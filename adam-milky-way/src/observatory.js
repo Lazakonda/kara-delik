@@ -1,4 +1,4 @@
-import { compareRanges, fetchBars, reviewScenarios, scenarioFor, structureBreaks, validBar } from './market.js?v=6';
+import { compareRanges, fetchBars, reviewScenarios, scenarioFor, structureBreaks, validBar } from './market.js?v=7';
 
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
@@ -40,6 +40,9 @@ let comparisonBars = [];
 let comparisonState = '';
 let loadedInterval = '';
 let replayEnd = null;
+let chartOffset = 0;
+let chartDrag = null;
+let chartStep = 1;
 let focusArea = null;
 let focusCorner = null;
 let focusCursor = null;
@@ -73,6 +76,25 @@ const peerSymbol = () => markets[groupIndex].symbols[peers[groupIndex][symbolInd
 const format = (value) => Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', { maximumFractionDigits: Math.abs(value) < 10 ? 6 : 2 });
 const timeLabel = (seconds) => new Date(seconds * 1000).toLocaleString(language ? 'tr-TR' : 'en-GB', { timeZone: 'UTC' }) + ' UTC';
 const revealed = () => replayEnd === null ? bars : bars.slice(0, replayEnd);
+const chartWindow = () => Number(byId('zoom').value);
+const maximumOffset = () => Math.max(0, (replayEnd ?? bars.length) - chartWindow());
+const setupMode = () => byId('setup-model').value;
+const setupName = (mode) => mode === 'pullback' ? phrase('Pullback', 'Geri çekilme') : phrase('Breakout', 'Kırılım');
+
+let journeyFrame = 0;
+function updateJourney() {
+  journeyFrame = 0;
+  const root = document.documentElement;
+  const length = Math.max(1, root.scrollHeight - innerHeight);
+  root.style.setProperty('--journey', String(Math.min(1, Math.max(0, scrollY / length))));
+}
+function requestJourney() {
+  if (!journeyFrame) journeyFrame = requestAnimationFrame(updateJourney);
+}
+addEventListener('scroll', requestJourney, { passive: true });
+addEventListener('resize', requestJourney);
+new ResizeObserver(requestJourney).observe(document.body);
+requestJourney();
 
 function log(english, turkish) {
   events = [[english, turkish], ...events].slice(0, 4);
@@ -173,7 +195,7 @@ reduced.addEventListener('change', resumeSky);
 new ResizeObserver(resumeSky).observe(sky);
 
 function analyze(data) {
-  const scenario = scenarioFor(data);
+  const scenario = scenarioFor(data, setupMode());
   if (!scenario) return null;
   const { recent, high, low, atr, direction, entry, stop, target, setup } = scenario;
   const marks = [
@@ -221,8 +243,8 @@ function report(info) {
   plan.hidden = screenshot || !info?.setup;
   plan.replaceChildren();
   if (!plan.hidden) {
-    [[phrase('Trigger', 'Tetik'), format(info.entry)], [phrase('Invalidation', 'Geçersizlik'), format(info.stop)],
-      [phrase('Target', 'Hedef'), format(info.target)], [phrase('Reward / risk', 'Getiri / risk'), '2 : 1']].forEach(([label, value]) => {
+    [[info.mode === 'pullback' ? phrase('Retest level', 'Geri çekilme seviyesi') : phrase('Breakout trigger', 'Kırılım tetiği'), format(info.entry)], [phrase('Invalidation', 'Geçersizlik'), format(info.stop)],
+      [phrase('Target', 'Hedef'), format(info.target)], [phrase('Reward / risk', 'Getiri / risk'), format(info.ratio) + ' : 1']].forEach(([label, value]) => {
       const card = document.createElement('div');
       card.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value }));
       plan.append(card);
@@ -246,9 +268,11 @@ function report(info) {
   bias.textContent = info?.setup ? (info.direction > 0 ? phrase('Bullish scenario', 'Yükseliş senaryosu') : phrase('Bearish scenario', 'Düşüş senaryosu')) : phrase('Wait for a clear setup', 'Net bir kurulum bekle');
   if (!info) reason.textContent = phrase('At least 12 closed candles are needed to evaluate structure.', 'Yapıyı değerlendirmek için en az 12 kapanmış mum gerekiyor.');
   else if (!info.direction) reason.textContent = phrase('Recent highs and lows do not agree on a direction.', 'Son tepeler ve dipler aynı yönü doğrulamıyor.');
-  else if (info.setup) reason.textContent = phrase('The highs and lows agree. Price is between the model entry and its invalidation level.', 'Tepeler ve dipler aynı yönde. Fiyat, model girişi ile geçersizlik seviyesi arasında.');
+  else if (info.setup && info.mode === 'pullback') reason.textContent = phrase('The highs and lows agree. This scenario waits for a retest of the marked level.', 'Tepeler ve dipler aynı yönde. Bu senaryo işaretlenen seviyeye geri çekilmeyi bekliyor.');
+  else if (info.setup) reason.textContent = phrase('The highs and lows agree. This scenario waits for price to cross the marked trigger.', 'Tepeler ve dipler aynı yönde. Bu senaryo fiyatın işaretli tetiği geçmesini bekliyor.');
   else if (info.distance < 0) reason.textContent = phrase('The last close is already beyond the model entry. Wait for a fresh setup.', 'Son kapanış model girişini geçmiş. Yeni bir kurulum bekle.');
-  else reason.textContent = phrase('The last close is outside the model’s entry-to-invalidation range.', 'Son kapanış, modelin giriş ile geçersizlik aralığının dışında.');
+  else if (info.ratio < 1.5) reason.textContent = phrase('The recent swing leaves less than 1.5R of room to the target.', 'Son salınım hedefe kadar 1,5R’den az alan bırakıyor.');
+  else reason.textContent = phrase('The last close is too far from this model’s entry.', 'Son kapanış bu modelin giriş seviyesine fazla uzak.');
   if (!bars.length) return;
   const data = revealed();
   fact(phrase('Source', 'Kaynak'), source === 'CSV' ? phrase('Local CSV · user selected', 'Yerel CSV · kullanıcı seçimi') : source + ' · OHLC');
@@ -289,14 +313,14 @@ function renderReview(info, data) {
     summary.textContent = phrase('Waiting for a directional structure', 'Yönlü yapı bekleniyor');
     return;
   }
-  const { counts, total } = reviewScenarios(data, info.direction);
+  const { counts, total } = reviewScenarios(data, info.direction, info.mode);
   const labels = [
     ['target', 'Target', 'Hedef', '#73daba'], ['stop', 'Invalidated', 'Geçersiz', '#fa8aa5'],
     ['open', 'Unresolved', 'Sonuçlanmadı', '#a8a7e7'], ['untriggered', 'No trigger', 'Tetiklenmedi', '#64748b'],
     ['ambiguous', 'Ambiguous', 'Belirsiz', '#ffd49d'],
   ];
   const side = info.direction > 0 ? phrase('Bullish', 'Yükseliş') : phrase('Bearish', 'Düşüş');
-  summary.textContent = side + ' · ' + total + phrase(' historical cases', ' geçmiş örnek') +
+  summary.textContent = setupName(info.mode) + ' · ' + side + ' · ' + total + phrase(' historical cases', ' geçmiş örnek') +
     (total < 20 ? phrase(' · small sample', ' · küçük örneklem') : '');
   labels.forEach(([key, english, turkish, color]) => {
     const count = counts[key];
@@ -370,18 +394,28 @@ function draw() {
     });
   } else if (bars.length) {
     const data = revealed();
-    const windowSize = Number(byId('zoom').value);
-    const visibleBars = data.slice(-windowSize);
-    const firstVisible = data.length - visibleBars.length;
+    const ending = data.length - chartOffset;
+    const firstVisible = Math.max(0, ending - chartWindow());
+    const visibleBars = data.slice(firstVisible, ending);
     const right = Math.max(110, width - (width < 420 ? 68 : 94));
     const bottom = height - 28;
-    const visibleMarks = (analysis?.marks || []).filter(([kind, , , , , end]) => enabled.has(kind) && (end === undefined || end >= firstVisible));
+    const visibleMarks = chartOffset ? [] : (analysis?.marks || []).filter(([kind, , , , , end]) => enabled.has(kind) && (end === undefined || end >= firstVisible));
     const high = Math.max(...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
     const low = Math.min(...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
     const priceY = (value) => 14 + ((high + span * .05 - value) / (span * 1.1)) * (bottom - 14);
     const step = (right - 16) / visibleBars.length;
+    chartStep = step;
     const position = (index) => 16 + (index + .5) * step;
+    if (!chartOffset && analysis?.setup && enabled.has('levels')) {
+      const entryY = priceY(analysis.entry);
+      const areaStart = right * .73;
+      for (const [level, tint] of [[analysis.stop, '#fa8aa523'], [analysis.target, '#73daba27']]) {
+        const levelY = priceY(level);
+        context.fillStyle = tint;
+        context.fillRect(areaStart, Math.min(entryY, levelY), right - areaStart, Math.abs(entryY - levelY));
+      }
+    }
     if (enabled.has('density')) {
       const bins = 24;
       const touches = Array(bins).fill(0);
@@ -429,12 +463,24 @@ function draw() {
       const label = new Date(visibleBars[index][0] * 1000).toISOString().slice(5, 16).replace('T', ' ');
       context.fillText(label, Math.min(Math.max(10, position(index) - 35), width - 84), height - 9);
     });
-    if (hovered !== null) {
-      const index = Math.min(visibleBars.length - 1, Math.max(0, Math.floor((hovered - 16) / step)));
+    if (hovered && hovered.x >= 10 && hovered.x <= right && hovered.y >= 14 && hovered.y <= bottom) {
+      const index = Math.min(visibleBars.length - 1, Math.max(0, Math.floor((hovered.x - 16) / step)));
       const bar = visibleBars[index];
-      context.fillStyle = '#d9c9ed66';
-      context.fillRect(position(index), 12, 1, bottom - 12);
-      byId('quote').textContent = ['O', 'H', 'L', 'C'].map((label, offset) => label + ' ' + format(bar[offset + 1])).join(' · ');
+      context.strokeStyle = '#cdd9ff9e';
+      context.setLineDash([3, 4]);
+      context.beginPath();
+      context.moveTo(position(index), 14);
+      context.lineTo(position(index), bottom);
+      context.moveTo(10, hovered.y);
+      context.lineTo(right, hovered.y);
+      context.stroke();
+      context.setLineDash([]);
+      const price = high + span * .05 - (hovered.y - 14) * span * 1.1 / (bottom - 14);
+      context.fillStyle = '#334863';
+      context.fillRect(right + 2, hovered.y - 9, width - right - 2, 18);
+      context.fillStyle = '#fff';
+      context.fillText(format(price), right + 6, hovered.y + 4);
+      byId('quote').textContent = timeLabel(bar[0]) + ' · ' + ['O', 'H', 'L', 'C'].map((label, offset) => label + ' ' + format(bar[offset + 1])).join(' · ');
     }
   }
   const cursor = progress * tracePoints.length;
@@ -528,6 +574,9 @@ function render() {
     error: phrase('Market feed unavailable. Retry, open the external chart, or import OHLC CSV.', 'Piyasa verisine ulaşılamadı. Tekrar dene, harici grafiği aç veya OHLC CSV aktar.'),
   };
   capture.hidden = view !== 'image';
+  chart.classList.toggle('market-chart', view === 'bars');
+  byId('chart-navigation').hidden = view !== 'bars' || !bars.length;
+  updateNavigation();
   byId('replay').hidden = view !== 'bars' || bars.length < 13;
   if (!byId('replay').hidden) {
     const position = replayEnd ?? bars.length;
@@ -546,7 +595,7 @@ function render() {
   byId('empty').textContent = messages[state] || '';
   const selecting = byId('focus').getAttribute('aria-pressed') === 'true';
   byId('clear-focus').disabled = !focusArea;
-  byId('quote').textContent = view === 'image' ? (selecting ? phrase('Click two opposite corners of the chart area', 'Grafik alanının karşılıklı iki köşesini seç') : phrase('Click the image to mark a level', 'Seviye çizmek için görsele tıkla')) : bars.length ? 'C ' + format(revealed().at(-1)[4]) : '';
+  byId('quote').textContent = view === 'image' ? (selecting ? phrase('Click two opposite corners of the chart area', 'Grafik alanının karşılıklı iki köşesini seç') : phrase('Click the image to mark a level', 'Seviye çizmek için görsele tıkla')) : restingQuote();
   analysis = analyze(revealed());
   report(analysis);
   renderReview(view === 'bars' ? analysis : null, revealed());
@@ -577,6 +626,7 @@ async function loadMarket() {
   view = 'bars';
   bars = [];
   replayEnd = null;
+  chartOffset = 0;
   hovered = null;
   state = 'loading';
   render();
@@ -730,6 +780,7 @@ byId('csv').addEventListener('change', async (event) => {
     hovered = null;
     bars = data.slice(-720);
     replayEnd = null;
+    chartOffset = 0;
     log('CSV loaded for ' + currentSymbol()[0], currentSymbol()[0] + ' için CSV yüklendi');
     render();
     trace();
@@ -916,6 +967,54 @@ byId('image').addEventListener('change', async (event) => {
   }
 });
 
+function restingQuote() {
+  if (!bars.length) return '';
+  if (chartOffset) return phrase('Historical view · chart overlays follow the replay cursor', 'Geçmiş görünüm · analiz katmanları tekrar konumunu izler');
+  return 'C ' + format(revealed().at(-1)[4]);
+}
+
+function updateNavigation() {
+  byId('chart-older').disabled = chartOffset >= maximumOffset();
+  byId('chart-newer').disabled = chartOffset === 0;
+  byId('chart-edge').disabled = chartOffset === 0;
+}
+
+function moveChart(offset) {
+  const next = Math.min(maximumOffset(), Math.max(0, offset));
+  if (next === chartOffset) return;
+  chartOffset = next;
+  hovered = null;
+  resetTrace();
+  byId('quote').textContent = restingQuote();
+  updateNavigation();
+  draw();
+}
+
+chart.addEventListener('pointerdown', (event) => {
+  if (view !== 'bars' || !bars.length || !event.isPrimary || event.button !== 0) return;
+  chartDrag = { x: event.clientX, offset: chartOffset, id: event.pointerId };
+  chart.setPointerCapture(event.pointerId);
+});
+
+function endChartDrag(event) {
+  if (chartDrag?.id !== event.pointerId) return;
+  chartDrag = null;
+  chart.classList.remove('dragging');
+}
+chart.addEventListener('pointerup', endChartDrag);
+chart.addEventListener('pointercancel', endChartDrag);
+chart.addEventListener('lostpointercapture', endChartDrag);
+chart.addEventListener('wheel', (event) => {
+  if (view !== 'bars' || !bars.length || !event.ctrlKey || !event.deltaY) return;
+  event.preventDefault();
+  const zoom = byId('zoom');
+  const next = Math.min(zoom.options.length - 1, Math.max(0, zoom.selectedIndex + Math.sign(event.deltaY)));
+  if (zoom.selectedIndex !== next) {
+    zoom.selectedIndex = next;
+    changeZoom();
+  }
+}, { passive: false });
+
 chart.addEventListener('pointermove', (event) => {
   if (view === 'image' && focusCorner) {
     focusCursor = imagePoint(event).map((coordinate) => Math.min(1, Math.max(0, coordinate)));
@@ -923,12 +1022,21 @@ chart.addEventListener('pointermove', (event) => {
     return;
   }
   if (view !== 'bars' || !bars.length) return;
-  hovered = event.offsetX;
+  if (chartDrag?.id === event.pointerId) {
+    const delta = event.clientX - chartDrag.x;
+    if (Math.abs(delta) > 4 || chart.classList.contains('dragging')) {
+      chart.classList.add('dragging');
+      moveChart(chartDrag.offset + Math.round(delta / chartStep));
+      return;
+    }
+  }
+  hovered = { x: event.offsetX, y: event.offsetY };
+  byId('quote').textContent = restingQuote();
   draw();
 });
 chart.addEventListener('pointerleave', () => {
   hovered = null;
-  if (view === 'bars' && bars.length) byId('quote').textContent = 'C ' + format(revealed().at(-1)[4]);
+  if (view === 'bars') byId('quote').textContent = restingQuote();
   draw();
 });
 chart.addEventListener('click', (event) => {
@@ -965,6 +1073,7 @@ byId('clear-focus').addEventListener('click', () => {
 });
 function moveReplay(position) {
   replayEnd = position >= bars.length ? null : Math.max(12, position);
+  chartOffset = 0;
   hovered = null;
   resetTrace();
   render();
@@ -973,11 +1082,23 @@ byId('replay-position').addEventListener('input', (event) => moveReplay(Number(e
 byId('step-back').addEventListener('click', () => moveReplay((replayEnd ?? bars.length) - 1));
 byId('step-forward').addEventListener('click', () => moveReplay((replayEnd ?? bars.length) + 1));
 byId('latest').addEventListener('click', () => moveReplay(bars.length));
-byId('zoom').addEventListener('change', () => {
+function changeZoom() {
+  chartOffset = Math.min(chartOffset, maximumOffset());
   hovered = null;
   resetTrace();
   render();
+}
+byId('zoom').addEventListener('change', changeZoom);
+byId('setup-model').addEventListener('change', () => {
+  chartOffset = 0;
+  hovered = null;
+  resetTrace();
+  render();
+  if (view === 'bars') trace();
 });
+byId('chart-older').addEventListener('click', () => moveChart(chartOffset + Math.ceil(chartWindow() / 2)));
+byId('chart-newer').addEventListener('click', () => moveChart(chartOffset - Math.ceil(chartWindow() / 2)));
+byId('chart-edge').addEventListener('click', () => moveChart(0));
 
 function renderJournal() {
   const nodes = journal.map((entry) => {
@@ -985,7 +1106,7 @@ function renderJournal() {
     const header = document.createElement('strong');
     const title = entry.side === 1 ? phrase('Bullish', 'Yükseliş') :
       entry.side === -1 ? phrase('Bearish', 'Düşüş') : phrase('Wait', 'Bekle');
-    header.textContent = [entry.symbol, entry.interval, title].filter(Boolean).join(' · ');
+    header.textContent = [entry.symbol, entry.interval, entry.mode ? setupName(entry.mode) : '', title].filter(Boolean).join(' · ');
     const detail = document.createElement('p');
     detail.textContent = [timeLabel(entry.time), entry.source].join(' · ');
     item.append(header, detail);
@@ -1014,6 +1135,7 @@ byId('journal-form').addEventListener('submit', (event) => {
     interval: source === 'CSV' ? '' : loadedInterval + 'm',
     time: revealed().at(-1)[0],
     source,
+    mode: analysis.mode,
     side: analysis.setup ? analysis.direction : 0,
     levels: analysis.marks.filter(([kind]) => kind === 'levels').map((mark) => mark[1]),
     note: note.value.trim(),

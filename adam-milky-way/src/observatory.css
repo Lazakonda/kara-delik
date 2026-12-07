@@ -207,3 +207,52 @@ body {
   .top-nav { gap: .65rem; }
 }
 
+:root {
+  --milky-photo: url('https://assets.science.nasa.gov/dynamicimage/assets/science/missions/webb/science/2021/10/STScI-01FJHR65YKDTY77QX4CG7HENNP.png?fit=clip&h=1645&w=2000');
+  --journey: 0;
+}
+body { isolation: isolate; }
+.universe { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; background: #080c16; }
+.universe-clouds, .universe-dust { position: absolute; inset: -8%; will-change: transform; }
+.universe-clouds {
+  background: var(--milky-photo) 58% center / cover;
+  opacity: calc(.49 + .12 * var(--journey));
+  transform: translate3d(calc(var(--journey) * -6%), calc(var(--journey) * -7%), 0) scale(calc(1.02 + var(--journey) * .18));
+}
+.universe-dust {
+  background:
+    radial-gradient(ellipse at 25% 78%, #1e305659, transparent 55%),
+    radial-gradient(ellipse at 83% 28%, #7c43983e, transparent 45%),
+    radial-gradient(circle at 22px 34px, #d4e6ff88 0 1px, transparent 1.8px) 0 0 / 157px 173px,
+    radial-gradient(circle at 108px 55px, #ffceaf88 0 .7px, transparent 1.7px) 0 0 / 229px 181px;
+  transform: translate3d(calc(var(--journey) * 5%), calc(var(--journey) * -14%), 0);
+}
+.universe::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 69% calc(23% + 50% * var(--journey)), transparent 0%, #080c165c 49%, #080c16e8 100%);
+}
+.travel-progress { position: fixed; inset: 0 0 auto; height: 2px; z-index: 9; background: linear-gradient(90deg, #8abaff, #ffd49d); transform-origin: left; transform: scaleX(var(--journey)); pointer-events: none; }
+.atlas { background: #0b10213b; border-color: #99a7d352; }
+.atlas::before { background: linear-gradient(90deg, #090d18f5, #0b1021a8 38%, #11152d00 76%), linear-gradient(0deg, #090d18ed, transparent 30%); }
+.panel { background: #101620e8; backdrop-filter: blur(12px); }
+.chart-stage { background: #0b1019ed; }
+.validation, .journal, .terminal, .atlas { scroll-margin-top: 20px; }
+.chart-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 0 12px 9px; }
+.chart-navigation button { padding: .3rem .55rem; font-size: .73rem; }
+.chart-navigation span { margin-left: auto; color: var(--muted); font: .7rem ui-monospace, monospace; }
+#chart.market-chart { cursor: crosshair; touch-action: pan-y; }
+#chart.dragging { cursor: grabbing; }
+.setup-picker { display: flex; flex-wrap: wrap; gap: 5px 10px; justify-content: space-between; align-items: center; color: var(--muted); font-size: .78rem; }
+.setup-picker select { padding: .33rem .55rem; font-size: .77rem; }
+@media (max-width: 680px) {
+  .top-nav { gap: .45rem; }
+  .top-nav a { font-size: .66rem; }
+  .universe-clouds { background-position: 63% center; }
+  .atlas-bottom a { max-width: 140px; text-align: right; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .universe-clouds, .universe-dust { transform: none; }
+}
+

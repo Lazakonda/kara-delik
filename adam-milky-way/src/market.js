@@ -79,7 +79,7 @@ export function compareRanges(primary, secondary) {
 
 export const reviewHorizon = 12;
 
-export function scenarioFor(data) {
+export function scenarioFor(data, mode = 'breakout') {
   const recent = data.slice(-24);
   if (recent.length < 12) return null;
   const highOf = (bars) => Math.max(...bars.map((bar) => bar[2]));
@@ -99,12 +99,20 @@ export function scenarioFor(data) {
   const rangeThreshold = atr * .25;
   const direction = highShift > rangeThreshold && lowShift > rangeThreshold ? 1 :
     highShift < -rangeThreshold && lowShift < -rangeThreshold ? -1 : 0;
-  const entry = direction > 0 ? high - atr * .65 : low + atr * .65;
-  const stop = entry - direction * atr * 1.2;
-  const target = entry + direction * atr * 2.4;
-  const distance = direction * (entry - last);
-  const setup = direction !== 0 && atr > 0 && distance >= 0 && distance < atr * 1.2;
-  return { recent, high, low, atr, highShift, lowShift, direction, entry, stop, target, distance, setup };
+  const pullback = mode === 'pullback';
+  const span = high - low;
+  const entry = pullback ? (high + low) / 2 + direction * span * .08 :
+    direction > 0 ? high - atr * .65 : low + atr * .65;
+  const risk = atr * (pullback ? .9 : 1.2);
+  const room = direction * ((direction > 0 ? high : low) - entry);
+  const reward = pullback ? Math.min(risk * 2, room) : risk * 2;
+  const stop = entry - direction * risk;
+  const target = entry + direction * reward;
+  const ratio = risk > 0 ? reward / risk : 0;
+  const distance = direction * (entry - last) * (pullback ? -1 : 1);
+  const maxDistance = atr * (pullback ? 2.8 : 1.2);
+  const setup = direction !== 0 && atr > 0 && distance >= 0 && distance < maxDistance && ratio >= 1.5;
+  return { recent, high, low, atr, highShift, lowShift, direction, entry, stop, target, distance, setup, mode, ratio };
 }
 
 export function classifyScenario(plan, forward) {
@@ -114,12 +122,13 @@ export function classifyScenario(plan, forward) {
     const stop = plan.direction > 0 ? low <= plan.stop : high >= plan.stop;
     const target = plan.direction > 0 ? high >= plan.target : low <= plan.target;
     if (!triggered) {
-      const touchesEntry = plan.direction > 0 ? high >= plan.entry : low <= plan.entry;
+      const entrySide = plan.mode === 'pullback' ? -plan.direction : plan.direction;
+      const touchesEntry = entrySide > 0 ? high >= plan.entry : low <= plan.entry;
       if (!touchesEntry) {
         if (stop) return 'untriggered';
         continue;
       }
-      if (stop || target || (plan.direction > 0 ? open > plan.entry : open < plan.entry)) return 'ambiguous';
+      if (stop || target || entrySide * (open - plan.entry) > 0) return 'ambiguous';
       triggered = true;
       continue;
     }
@@ -130,11 +139,11 @@ export function classifyScenario(plan, forward) {
   return triggered ? 'open' : 'untriggered';
 }
 
-export function reviewScenarios(data, direction) {
+export function reviewScenarios(data, direction, mode = 'breakout') {
   const counts = { target: 0, stop: 0, open: 0, untriggered: 0, ambiguous: 0 };
   let total = 0;
   for (let end = 24; end + reviewHorizon <= data.length; end++) {
-    const plan = scenarioFor(data.slice(end - 24, end));
+    const plan = scenarioFor(data.slice(end - 24, end), mode);
     if (!plan.setup || plan.direction !== direction) continue;
     const result = classifyScenario(plan, data.slice(end, end + reviewHorizon));
     counts[result]++;

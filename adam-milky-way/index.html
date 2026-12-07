@@ -5,17 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=6">
-  <script type="module" src="src/observatory.js?v=6"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=7">
+  <script type="module" src="src/observatory.js?v=7"></script>
 </head>
 <body>
+  <div class="universe" aria-hidden="true"><div class="universe-clouds"></div><div class="universe-dust"></div></div>
+  <div class="travel-progress" aria-hidden="true"></div>
   <header class="top">
     <a class="brand" href="./index.html"><span class="eclipse"></span><span>ADAM <small>MILKY WAY</small></span></a>
-    <nav class="top-nav" aria-label="Workspace"><a href="#terminal" data-tr="Terminal">Terminal</a><a href="#journal" data-tr="Günlük">Journal</a></nav>
+    <nav class="top-nav" aria-label="Workspace"><a href="#atlas" data-tr="Atlas">Atlas</a><a href="#terminal" data-tr="Grafik">Chart</a><a href="#validation" data-tr="Test">Review</a><a href="#journal" data-tr="Günlük">Journal</a></nav>
     <button id="language" type="button" aria-label="Türkçe">TR</button>
   </header>
   <main>
-    <section class="atlas" aria-labelledby="atlas-title">
+    <section class="atlas" id="atlas" aria-labelledby="atlas-title">
       <canvas id="galaxy" aria-hidden="true"></canvas>
       <div class="intro">
         <p class="label" data-tr="Piyasa atlası">Market atlas</p>
@@ -49,6 +51,12 @@
           <div class="panel-bar">
             <strong data-tr="Fiyat yapısı">Price structure</strong>
             <div id="layers" class="layers"></div>
+          </div>
+          <div id="chart-navigation" class="chart-navigation" hidden>
+            <button id="chart-older" type="button" data-tr="← Daha eski">← Older</button>
+            <button id="chart-newer" type="button" data-tr="Daha yeni →">Newer →</button>
+            <button id="chart-edge" type="button" data-tr="Grafik sonuna git">Go to chart edge</button>
+            <span data-tr="Sürükle: kaydır · Ctrl + tekerlek: yakınlaştır">Drag to pan · Ctrl + wheel to zoom</span>
           </div>
           <div class="chart-stage" id="stage">
             <canvas id="chart" role="img" aria-label="OHLC candlestick chart"></canvas>
@@ -94,6 +102,9 @@
         </div>
         <aside class="panel inspector">
           <p class="label" data-tr="Analiz raporu">Analysis report</p>
+          <label class="setup-picker"><span data-tr="Kurulum modeli">Setup model</span>
+            <select id="setup-model"><option value="breakout" data-tr="Kırılım">Breakout</option><option value="pullback" data-tr="Geri çekilme">Pullback</option></select>
+          </label>
           <h3 id="bias" aria-live="polite"></h3>
           <p id="reason"></p>
           <div id="plan" class="plan" hidden></div>
@@ -101,7 +112,7 @@
           <ol id="events" aria-label="Activity log"></ol>
         </aside>
       </div>
-      <section class="panel validation">
+      <section class="panel validation" id="validation">
         <div class="validation-head">
           <div><h3 data-tr="Senaryo geçmiş testi">Scenario review</h3><p data-tr="Aynı sembol ve zaman diliminde, geçmiş tetiklerden sonraki 12 kapanmış mum incelenir.">Review the next 12 closed candles after historical triggers on this symbol and interval.</p></div>
           <strong id="validation-summary" role="status"></strong>
