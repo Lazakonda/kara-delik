@@ -246,6 +246,24 @@ body { isolation: isolate; }
 #chart.dragging { cursor: grabbing; }
 .setup-picker { display: flex; flex-wrap: wrap; gap: 5px 10px; justify-content: space-between; align-items: center; color: var(--muted); font-size: .78rem; }
 .setup-picker select { padding: .33rem .55rem; font-size: .77rem; }
+.history-form { display: flex; align-items: end; gap: 9px; flex-wrap: wrap; }
+.history-form label { display: grid; gap: 5px; color: var(--muted); font-size: .8rem; }
+#history-price, #price-calibration input { max-width: 100%; border: 1px solid var(--edge); border-radius: 8px; padding: .53rem .65rem; background: #0e1420; color: var(--ink); font: inherit; }
+#price-calibration { width: 100%; padding-top: 7px; border-top: 1px solid var(--edge); }
+#price-calibration input { width: 148px; }
+#calibration-status { color: var(--amber); font-size: .78rem; }
+.history-detail { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, 1fr); gap: 12px; }
+.history-table { overflow: auto; max-height: 305px; }
+.history-table table { border-collapse: collapse; width: 100%; font: .75rem ui-monospace, monospace; text-align: left; }
+.history-table th, .history-table td { padding: .5rem; border-bottom: 1px solid var(--edge); }
+.history-table button { padding: .32rem .4rem; font: inherit; }
+#history-preview { min-width: 0; padding: 10px; align-self: start; }
+#history-chart { width: 100%; display: block; height: 146px; }
+#history-status { color: var(--amber); }
+.history-links { display: flex; gap: 1rem; }
+@media (max-width: 760px) {
+  .history-detail { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 680px) {
   .top-nav { gap: .45rem; }
   .top-nav a { font-size: .66rem; }

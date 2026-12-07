@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=7">
-  <script type="module" src="src/observatory.js?v=7"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=8">
+  <script type="module" src="src/observatory.js?v=8"></script>
 </head>
 <body>
   <div class="universe" aria-hidden="true"><div class="universe-clouds"></div><div class="universe-dust"></div></div>
   <div class="travel-progress" aria-hidden="true"></div>
   <header class="top">
     <a class="brand" href="./index.html"><span class="eclipse"></span><span>ADAM <small>MILKY WAY</small></span></a>
-    <nav class="top-nav" aria-label="Workspace"><a href="#atlas" data-tr="Atlas">Atlas</a><a href="#terminal" data-tr="Grafik">Chart</a><a href="#validation" data-tr="Test">Review</a><a href="#journal" data-tr="Günlük">Journal</a></nav>
+    <nav class="top-nav" aria-label="Workspace"><a href="#atlas" data-tr="Atlas">Atlas</a><a href="#terminal" data-tr="Grafik">Chart</a><a href="#history" data-tr="Arşiv">History</a><a href="#journal" data-tr="Günlük">Journal</a></nav>
     <button id="language" type="button" aria-label="Türkçe">TR</button>
   </header>
   <main>
@@ -76,6 +76,7 @@
               <button id="evidence" type="button" aria-pressed="true" data-tr="Mum izleri">Candle traces</button>
               <button id="focus" type="button" aria-pressed="false" data-tr="Alan seç">Select area</button>
               <button id="clear-focus" type="button" disabled data-tr="Tüm görseli tara">Scan full image</button>
+              <button id="calibrate" type="button" aria-pressed="false" data-tr="Fiyat ölçeğini ayarla">Calibrate prices</button>
               <select id="annotation" aria-label="Chart annotation">
                 <option value="note" data-tr="Not çizgisi">Note line</option>
                 <option value="entry" data-tr="Giriş">Entry</option>
@@ -84,6 +85,12 @@
               </select>
               <button id="undo" type="button" disabled data-tr="Çizgiyi geri al">Undo line</button>
               <button id="return" type="button" data-tr="Piyasa grafiğine dön">Back to market chart</button>
+            </div>
+            <div id="price-calibration" class="history-form" hidden>
+              <label><span data-tr="Üst seviye fiyatı">Upper level price</span><input id="upper-price" type="number" step="any" inputmode="decimal"></label>
+              <label><span data-tr="Alt seviye fiyatı">Lower level price</span><input id="lower-price" type="number" step="any" inputmode="decimal"></label>
+              <button id="reset-calibration" type="button" data-tr="Ölçeği sıfırla">Reset scale</button>
+              <span id="calibration-status" role="status"></span>
             </div>
           </div>
           <section class="replay" id="replay" aria-label="Candle replay" hidden>
@@ -125,6 +132,34 @@
         <section class="panel input-panel"><div><strong data-tr="CSV mum verisi">CSV candles</strong><p data-tr="Seçili sembol için time,open,high,low,close sütunları. Zaman ISO 8601 veya Unix saniye olmalı.">For the selected symbol: time,open,high,low,close. Use ISO 8601 or Unix seconds.</p></div><label class="file"><span data-tr="CSV seç">Choose CSV</span><input id="csv" aria-label="CSV" type="file" accept=".csv,text/csv"></label></section>
         <section class="panel input-panel"><div><strong data-tr="Ekran görüntüsü">Screenshot bay</strong><p data-tr="Görsel cihazında kalır. Önizlemede manuel çizgi ekleyebilirsin.">Images stay on this device. Add manual lines on the preview.</p></div><label class="file"><span data-tr="Görsel seç">Choose image</span><input id="image" aria-label="Chart image" type="file" accept="image/png,image/jpeg,image/webp"></label></section>
       </div>
+    </section>
+    <section id="history" class="panel journal history-panel" aria-labelledby="history-title">
+      <header class="journal-header">
+        <div><h2 id="history-title" data-tr="Geçmişte ne oldu?">What happened before?</h2><p id="history-context"></p></div>
+        <label class="file"><span data-tr="Arşiv CSV seç">Choose archive CSV</span><input id="history-file" aria-label="Archive CSV" type="file" accept=".csv,text/csv"></label>
+      </header>
+      <form id="history-form" class="history-form">
+        <label><span data-tr="Arama türü">Search type</span>
+          <select id="history-mode"><option value="zone" data-tr="Aynı fiyat bölgesi">Same price zone</option><option value="pattern" data-tr="Benzer grafik yapısı">Similar chart structure</option></select>
+        </label>
+        <label id="history-price-label"><span data-tr="Bölge merkezi (boşsa son kapanış)">Zone center (blank uses latest close)</span>
+          <input id="history-price" type="number" min="0" step="any" inputmode="decimal">
+        </label>
+        <label><span data-tr="Zaman filtresi">Time filter</span>
+          <select id="history-season"><option value="any" data-tr="Tüm saat ve aylar">All hours and months</option><option value="hour" data-tr="Aynı UTC saati">Same UTC hour</option><option value="month" data-tr="Aynı takvim ayı (UTC)">Same calendar month (UTC)</option></select>
+        </label>
+        <button id="history-run" type="submit" disabled data-tr="Geçmişi tara">Search history</button>
+      </form>
+      <p id="history-status" role="status"></p>
+      <p data-tr="Arşiv dosyası seçili sembol ve zaman dilimine ait olmalı. Sonraki 12 mumda önce hangi 1 ATR sınırının görüldüğü ölçülür.">Use an archive for the current symbol and timeframe. Results show which 1 ATR boundary was touched first over the next 12 candles.</p>
+      <div id="history-view" hidden>
+        <dl id="history-totals" class="validation-counts"></dl>
+        <div class="history-detail">
+          <div class="history-table"><table><thead><tr><th data-tr="Örnek (UTC)">Example (UTC)</th><th data-tr="İlk temas">First touch</th><th data-tr="12 mum değişimi">12-bar change</th></tr></thead><tbody id="history-results"></tbody></table></div>
+          <div id="history-preview" class="panel" hidden><p id="history-preview-title"></p><canvas id="history-chart" role="img" aria-label="Historical match, before and after"></canvas></div>
+        </div>
+      </div>
+      <p class="history-links"><a href="https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data" target="_blank" rel="noopener">Kraken CSV ↗</a> <a href="https://www.dukascopy.com/swiss/english/marketwatch/historical/" target="_blank" rel="noopener">Dukascopy ↗</a></p>
     </section>
     <section id="journal" class="panel journal">
       <div class="journal-header">

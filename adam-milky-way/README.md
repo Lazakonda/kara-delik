@@ -14,5 +14,9 @@ The breakout and pullback models use the same direction rules but define differe
 
 Drag or use the chart navigation buttons to inspect older candles. Ctrl+wheel or the window selector changes chart zoom. Pan changes the viewport; replay changes the analysis date. Analysis overlays are hidden when the viewport no longer ends at that date.
 
+The History panel can read an archive CSV for the selected symbol and interval (up to 20 MB or 160,000 rows). It accepts named OHLC columns or headerless Kraken OHLCVT. Choose first returns to a price band or similar ATR-normalized 24-candle structures, with optional matching UTC hour or calendar month. Results skip overlapping outcome windows and exclude the 24 reference candles. Each match shows the first ±1 ATR threshold touched and the following 12-candle chart. The rolling feed alone does not provide multi-year coverage. Archives stay in memory for the current page session.
+
+Higher-timeframe context uses complete candle groups from the current data only (5m → 1h, 1h → 4h, 4h → 1d). Screenshot calibration maps two user-supplied price ticks on a linear scale and displays estimated prices only between those anchors.
+
 Design references: TradingView's chart replay and toggles, Koyfin's cross-asset watchlists, and CoinGlass's price-level visualization. The full-page parallax scene uses the [infrared and X-ray galactic center composite](https://science.nasa.gov/asset/webb/galactic-center-chandra-hubble-spitzer/), credited to NASA, ESA, SSC, CXC and STScI. Reduced-motion preferences keep the background stationary.
 
