@@ -139,17 +139,23 @@ export function classifyScenario(plan, forward) {
   return triggered ? 'open' : 'untriggered';
 }
 
-export function reviewScenarios(data, direction, mode = 'breakout') {
+export function reviewScenarios(data, direction, mode = 'breakout', costBps = 0) {
   const counts = { target: 0, stop: 0, open: 0, untriggered: 0, ambiguous: 0 };
   let total = 0;
+  let netRiskUnits = 0;
   for (let end = 24; end + reviewHorizon <= data.length; end++) {
     const plan = scenarioFor(data.slice(end - 24, end), mode);
     if (!plan.setup || plan.direction !== direction) continue;
     const result = classifyScenario(plan, data.slice(end, end + reviewHorizon));
     counts[result]++;
     total++;
+    if (result === 'target' || result === 'stop') {
+      const cost = plan.entry * costBps / 10000;
+      netRiskUnits += (result === 'target' ? plan.ratio : -1) - cost / Math.abs(plan.entry - plan.stop);
+    }
     end += reviewHorizon - 1;
   }
-  return { counts, total };
+  const resolved = counts.target + counts.stop;
+  return { counts, total, resolved, meanNet: resolved ? netRiskUnits / resolved : null };
 }
 

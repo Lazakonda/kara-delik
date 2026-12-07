@@ -1,4 +1,4 @@
-import { compareRanges, fetchBars, reviewScenarios, scenarioFor, structureBreaks, validBar } from './market.js?v=8';
+import { compareRanges, fetchBars, reviewScenarios, scenarioFor, structureBreaks, validBar } from './market.js?v=9';
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
 
 const byId = (id) => document.getElementById(id);
@@ -325,13 +325,16 @@ function renderReview(info, data) {
   const target = byId('validation-counts');
   const bar = byId('validation-bar');
   const summary = byId('validation-summary');
+  const net = byId('review-net');
   target.replaceChildren();
   bar.replaceChildren();
+  net.textContent = '';
   if (!info?.direction) {
     summary.textContent = phrase('Waiting for a directional structure', 'Yönlü yapı bekleniyor');
     return;
   }
-  const { counts, total } = reviewScenarios(data, info.direction, info.mode);
+  const cost = Math.min(1000, Math.max(0, byId('review-cost').valueAsNumber || 0));
+  const { counts, total, resolved, meanNet } = reviewScenarios(data, info.direction, info.mode, cost);
   const labels = [
     ['target', 'Target', 'Hedef', '#73daba'], ['stop', 'Invalidated', 'Geçersiz', '#fa8aa5'],
     ['open', 'Unresolved', 'Sonuçlanmadı', '#a8a7e7'], ['untriggered', 'No trigger', 'Tetiklenmedi', '#64748b'],
@@ -340,6 +343,8 @@ function renderReview(info, data) {
   const side = info.direction > 0 ? phrase('Bullish', 'Yükseliş') : phrase('Bearish', 'Düşüş');
   summary.textContent = setupName(info.mode) + ' · ' + side + ' · ' + total + phrase(' historical cases', ' geçmiş örnek') +
     (total < 20 ? phrase(' · small sample', ' · küçük örneklem') : '');
+  net.textContent = meanNet === null ? phrase('No resolved examples for a net result.', 'Net sonuç için tamamlanmış örnek yok.') :
+    phrase('Estimated net average: ', 'Tahmini net ortalama: ') + format(meanNet) + 'R · ' + resolved + phrase(' resolved', ' tamamlanan örnek');
   labels.forEach(([key, english, turkish, color]) => {
     const count = counts[key];
     const group = document.createElement('div');
@@ -1188,6 +1193,7 @@ byId('setup-model').addEventListener('change', () => {
   render();
   if (view === 'bars') trace();
 });
+byId('review-cost').addEventListener('input', () => renderReview(view === 'bars' ? analysis : null, revealed()));
 byId('chart-older').addEventListener('click', () => moveChart(chartOffset + Math.ceil(chartWindow() / 2)));
 byId('chart-newer').addEventListener('click', () => moveChart(chartOffset - Math.ceil(chartWindow() / 2)));
 byId('chart-edge').addEventListener('click', () => moveChart(0));

@@ -248,7 +248,9 @@ body { isolation: isolate; }
 .setup-picker select { padding: .33rem .55rem; font-size: .77rem; }
 .history-form { display: flex; align-items: end; gap: 9px; flex-wrap: wrap; }
 .history-form label { display: grid; gap: 5px; color: var(--muted); font-size: .8rem; }
-#history-price, #price-calibration input { max-width: 100%; border: 1px solid var(--edge); border-radius: 8px; padding: .53rem .65rem; background: #0e1420; color: var(--ink); font: inherit; }
+#history-price, #price-calibration input, #review-cost { max-width: 100%; border: 1px solid var(--edge); border-radius: 8px; padding: .53rem .65rem; background: #0e1420; color: var(--ink); font: inherit; }
+#review-cost { width: 85px; }
+#review-net { color: var(--amber); }
 #price-calibration { width: 100%; padding-top: 7px; border-top: 1px solid var(--edge); }
 #price-calibration input { width: 148px; }
 #calibration-status { color: var(--amber); font-size: .78rem; }

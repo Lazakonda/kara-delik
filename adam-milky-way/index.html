@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=8">
-  <script type="module" src="src/observatory.js?v=8"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=9">
+  <script type="module" src="src/observatory.js?v=9"></script>
 </head>
 <body>
   <div class="universe" aria-hidden="true"><div class="universe-clouds"></div><div class="universe-dust"></div></div>
@@ -126,7 +126,9 @@
         </div>
         <div id="validation-bar" class="validation-bar" aria-hidden="true"></div>
         <dl id="validation-counts" class="validation-counts"></dl>
-        <p class="validation-note" data-tr="Aynı mumda sırası bilinmeyen temaslar belirsiz sayılır. Sonuçlar geçmiş örneklerin sıklığıdır; komisyon ve kayma dahil değildir.">Touches with unknown order within one candle count as ambiguous. Results are historical frequencies and exclude fees and slippage.</p>
+        <label class="setup-picker"><span data-tr="Toplam giriş + çıkış maliyeti (baz puan, 1 bp = %0,01)">Round-trip costs (basis points, 1 bp = 0.01%)</span><input id="review-cost" type="number" min="0" max="1000" step="1" value="0"></label>
+        <p id="review-net" aria-live="polite"></p>
+        <p class="validation-note" data-tr="Belirsiz ve açık sonuçlar net ortalamaya girmez. Girilen maliyet tahmini, komisyon ve kaymayı birlikte temsil eder.">Ambiguous and open outcomes are excluded from the net average. The entered estimate combines fees and slippage.</p>
       </section>
       <div class="inputs">
         <section class="panel input-panel"><div><strong data-tr="CSV mum verisi">CSV candles</strong><p data-tr="Seçili sembol için time,open,high,low,close sütunları. Zaman ISO 8601 veya Unix saniye olmalı.">For the selected symbol: time,open,high,low,close. Use ISO 8601 or Unix seconds.</p></div><label class="file"><span data-tr="CSV seç">Choose CSV</span><input id="csv" aria-label="CSV" type="file" accept=".csv,text/csv"></label></section>
