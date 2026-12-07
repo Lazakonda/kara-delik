@@ -263,8 +263,23 @@ body { isolation: isolate; }
 #history-chart { width: 100%; display: block; height: 146px; }
 #history-status { color: var(--amber); }
 .history-links { display: flex; gap: 1rem; }
+.lab { scroll-margin-top: 20px; }
+.lab-tools { display: flex; flex-wrap: wrap; gap: 7px; padding-block: 12px; }
+.lab-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; }
+.lab-grid > div { border: 1px solid var(--edge); border-radius: 10px; padding: 14px; background: #101a2b; }
+.lab-grid h3 { margin-top: 0; }
+.lab-grid ol { padding-left: 1.2rem; color: var(--muted); }
+.lab-grid li { margin-block: 7px; }
+.lab-grid li[data-ready=true] { color: var(--mint); }
+.lab-sources { margin-top: 15px; color: var(--muted); }
+.lab-sources summary { cursor: pointer; color: var(--ink); }
+.lab-sources li { margin-block: 6px; }
+#gann-scale { width: min(100%, 130px); background: #0e1420; border: 1px solid var(--edge); border-radius: 8px; color: var(--ink); padding: .42rem; }
+.chart-explainer { padding: 12px; border-top: 1px solid var(--edge); background: #182239; }
+.chart-explainer strong { color: var(--amber); }
+.chart-explainer p { color: var(--muted); margin: 4px 0 0; line-height: 1.45; }
 @media (max-width: 760px) {
-  .history-detail { grid-template-columns: minmax(0, 1fr); }
+  .history-detail, .lab-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 680px) {
   .top-nav { gap: .45rem; }

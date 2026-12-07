@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=9">
-  <script type="module" src="src/observatory.js?v=9"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=10">
+  <script type="module" src="src/observatory.js?v=10"></script>
 </head>
 <body>
   <div class="universe" aria-hidden="true"><div class="universe-clouds"></div><div class="universe-dust"></div></div>
   <div class="travel-progress" aria-hidden="true"></div>
   <header class="top">
     <a class="brand" href="./index.html"><span class="eclipse"></span><span>ADAM <small>MILKY WAY</small></span></a>
-    <nav class="top-nav" aria-label="Workspace"><a href="#atlas" data-tr="Atlas">Atlas</a><a href="#terminal" data-tr="Grafik">Chart</a><a href="#history" data-tr="Arşiv">History</a><a href="#journal" data-tr="Günlük">Journal</a></nav>
+    <nav class="top-nav" aria-label="Workspace"><a href="#terminal" data-tr="Grafik">Chart</a><a href="#lab" data-tr="Atölye">Lab</a><a href="#history" data-tr="Arşiv">History</a><a href="#journal" data-tr="Günlük">Journal</a></nav>
     <button id="language" type="button" aria-label="Türkçe">TR</button>
   </header>
   <main>
@@ -106,6 +106,9 @@
             </div>
           </section>
           <div class="panel-bar foot"><output id="quote" aria-live="off"></output><button id="trace" type="button" disabled data-tr="Örümcekle çiz">Trace with spider</button></div>
+          <div id="chart-explainer" class="chart-explainer" hidden>
+            <strong id="chart-guide-title"></strong><p id="chart-guide-detail"></p>
+          </div>
         </div>
         <aside class="panel inspector">
           <p class="label" data-tr="Analiz raporu">Analysis report</p>
@@ -134,6 +137,39 @@
         <section class="panel input-panel"><div><strong data-tr="CSV mum verisi">CSV candles</strong><p data-tr="Seçili sembol için time,open,high,low,close sütunları. Zaman ISO 8601 veya Unix saniye olmalı.">For the selected symbol: time,open,high,low,close. Use ISO 8601 or Unix seconds.</p></div><label class="file"><span data-tr="CSV seç">Choose CSV</span><input id="csv" aria-label="CSV" type="file" accept=".csv,text/csv"></label></section>
         <section class="panel input-panel"><div><strong data-tr="Ekran görüntüsü">Screenshot bay</strong><p data-tr="Görsel cihazında kalır. Önizlemede manuel çizgi ekleyebilirsin.">Images stay on this device. Add manual lines on the preview.</p></div><label class="file"><span data-tr="Görsel seç">Choose image</span><input id="image" aria-label="Chart image" type="file" accept="image/png,image/jpeg,image/webp"></label></section>
       </div>
+    </section>
+    <section id="lab" class="panel journal lab" aria-labelledby="lab-title">
+      <header class="journal-header">
+        <div><h2 id="lab-title" data-tr="Grafik atölyesi">Chart lab</h2>
+          <p data-tr="İşaretleri seç, grafikte gör ve oluşma koşullarını kontrol et.">Select a concept to see it on the chart and inspect the conditions behind it.</p>
+        </div>
+        <a href="#stage" data-tr="Grafiğe dön ↑">Back to chart ↑</a>
+      </header>
+      <div id="lab-tools" class="lab-tools"></div>
+      <div class="lab-grid">
+        <div>
+          <h3 data-tr="ICT / SMC koşul zinciri">ICT / SMC sequence</h3>
+          <ol id="lab-steps"></ol>
+        </div>
+        <div>
+          <h3 data-tr="Fiyat ve zaman">Price and time</h3>
+          <p id="lab-context"></p>
+          <label class="setup-picker"><span data-tr="Gann 1×1 fiyat/mum (boşsa ATR ÷ 6)">Gann 1×1 price per candle (blank: ATR ÷ 6)</span>
+            <input id="gann-scale" type="number" min="0" step="any" inputmode="decimal">
+          </label>
+        </div>
+      </div>
+      <details class="lab-sources">
+        <summary data-tr="Ders kaynakları ve uygulama sınırları">Lesson sources and implementation limits</summary>
+        <ul>
+          <li><a href="https://www.youtube.com/watch?v=Bkt8B3kLATQ" target="_blank" rel="noopener">ICT · 2022 Mentorship, Episode 6</a></li>
+          <li><a href="https://www.youtube.com/watch?v=Cg0-CFJOJvg" target="_blank" rel="noopener">ICT · OTE Primer</a></li>
+          <li><a href="https://www.youtube.com/watch?v=27S9gjgcSlI" target="_blank" rel="noopener">TTrades · SMT Divergence</a></li>
+          <li><a href="https://www.youtube.com/watch?v=XRcL5VWOgJo" target="_blank" rel="noopener">Fx Matik · Gann Fan</a></li>
+          <li><a href="https://www.youtube.com/watch?v=RXsFZvu315k" target="_blank" rel="noopener">Fx Matik · Gann + Fibonacci</a></li>
+        </ul>
+        <p data-tr="ADAM’ın ölçülebilir kurallarıyla hazırlanmış eğitim araçları. Gann açıları fiyat/mum ölçeğine bağlıdır. Bu araçlar emir göndermez.">Educational tools using ADAM’s measurable rules. Gann angles depend on the price-per-candle scale. These tools never submit orders.</p>
+      </details>
     </section>
     <section id="history" class="panel journal history-panel" aria-labelledby="history-title">
       <header class="journal-header">

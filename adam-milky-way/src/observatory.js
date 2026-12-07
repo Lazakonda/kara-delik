@@ -1,5 +1,6 @@
 import { compareRanges, fetchBars, reviewScenarios, scenarioFor, structureBreaks, validBar } from './market.js?v=9';
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
+import { educationFor, nyWindow } from './education.js?v=10';
 
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
@@ -20,12 +21,30 @@ const colors = { fib: '#b698eb', fvg: '#caa4ff', ob: '#ffb578', structure: '#e8d
 layerNames.smt = ['SMT', 'SMT'];
 colors.smt = '#f8a6d3';
 layerNames.density = ['Price touches', 'Fiyat temasları'];
+Object.assign(layerNames, {
+  sweep: ['Sweeps', 'Likidite süpürmesi'], mss: ['MSS', 'Yapı değişimi (MSS)'],
+  gapLife: ['FVG status', 'FVG durumu'], ote: ['OTE zone', 'OTE bölgesi'],
+  sessions: ['Sessions (NY)', 'Seanslar (NY)'], gann: ['Gann fan', 'Gann fanı'], prior: ['Prior NY range', 'Önceki NY aralığı'],
+});
+Object.assign(colors, { sweep: '#ffd597', mss: '#8fccf8', gapLife: '#bcaffb', ote: '#f8b6d7', gann: '#81d6c9', prior: '#dfc49a' });
+const lessonKeys = ['sweep', 'mss', 'gapLife', 'ote', 'smt', 'gann', 'sessions', 'prior'];
+const lessons = {
+  sweep: ['A wick pierces a confirmed high or low and the candle closes back inside. A continued close beyond the level is not a sweep here.', 'Fitil, teyitli tepeyi veya dibi aşar, mum tekrar içeride kapanır. Mum sınırın dışında kapanırsa ADAM bunu süpürme olarak işaretlemez.'],
+  mss: ['After a sweep, a strong candle must break the opposite structure in the reaction direction. ADAM checks both the body and the close.', 'Süpürmeden sonra güçlü bir mum, tepki yönünde karşı yapıyı kırmalı. ADAM hem mum gövdesini hem kapanışı kontrol eder.'],
+  gapLife: ['A gap between candle 1 and candle 3. ADAM marks its midpoint and tracks whether price touched, filled, or closed through the gap.', 'Birinci ve üçüncü mum arasındaki boşluk. ADAM orta çizgiyi gösterir ve fiyatın bölgeye değip değmediğini, doldurup doldurmadığını veya bölgenin ötesinde kapanıp kapanmadığını izler.'],
+  ote: ['The 62–79% retracement zone of the last confirmed swing leg. It is a place to check other conditions.', 'Son teyitli salınımın %62–79 geri çekilme bölgesi. Diğer koşulları kontrol etmek için kullanılır.'],
+  smt: ['Two aligned markets are compared at highs and lows. Divergence is supporting context; check direction and structure before using it.', 'Zamanı eşleşen iki piyasanın tepe ve dipleri karşılaştırılır. Ayrışma destekleyici bir bulgudur; önce yönü ve yapıyı kontrol et.'],
+  gann: ['Price-per-candle rays from the latest confirmed swing. The 1×1 scale controls all rays and does not change with screen zoom.', 'Son teyitli salınımdan çıkan fiyat–zaman çizgileri. 1×1 ölçeği tüm ışınları belirler ve grafik yakınlaştırılınca değişmez.'],
+  sessions: ['These study windows use New York local time: London 02–05 and New York 08–11. Shading supplies time context.', 'Bu çalışma pencereleri New York yerel saatini kullanır: Londra 02–05, New York 08–11. Gölge yalnızca zaman bağlamını gösterir.'],
+  prior: ['High and low of the previous New York date. ADAM shows them when the loaded candles cover both sides of that date; missing provider bars can still affect the range.', 'Önceki New York gününün tepesi ve dibi. ADAM bunları veri o günün iki yanını da kapsıyorsa gösterir; kaynakta eksik mum varsa seviye etkilenebilir.'],
+};
+const gapNames = { fresh: ['Untouched', 'Dokunulmadı'], touched: ['Touched', 'Temas etti'], filled: ['Filled', 'Doldu'], invalidated: ['Closed through', 'Aşılarak kapandı'] };
 const peers = [
   [1, 0, 0], [1, 0, 4, 6, 2, 2, 3], [1, 0], [1, 0], [1, 0, 0],
 ];
 const annotations = { note: ['Note', 'Not', '#d8a8fe'], entry: ['Entry', 'Giriş', '#91d5ff'], stop: ['Stop loss', 'Zarar durdur', '#ff829f'], target: ['Take profit', 'Hedef', '#81e0bc'] };
 const enabled = new Set(Object.keys(layerNames));
-enabled.delete('density');
+['density', ...lessonKeys.filter((key) => key !== 'smt')].forEach((key) => enabled.delete(key));
 const instruments = markets.flatMap((market, group) => market.symbols.map(([name], symbol) => ({ name, group, symbol, category: [market.name, market.tr] })));
 const watchKey = 'adam-milky-way-watchlist-v1';
 let watchlist = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
@@ -34,6 +53,8 @@ try {
   if (Array.isArray(saved)) watchlist = saved.filter((name) => instruments.some((instrument) => instrument.name === name));
 } catch {}
 let language = 0;
+try { language = localStorage.getItem('adam-language') === 'tr' ? 1 : 0; } catch {}
+let spotlight = '';
 let groupIndex = 0;
 let symbolIndex = 0;
 let bars = [];
@@ -243,7 +264,101 @@ function analyze(data) {
   const comparison = comparisonBars.length ? compareRanges(data, comparisonBars) : null;
   if (comparison?.high) marks.push(['smt', comparison.highBar[2], 'SMT ↑', data.indexOf(comparison.highBar)]);
   if (comparison?.low) marks.push(['smt', comparison.lowBar[3], 'SMT ↓', data.indexOf(comparison.lowBar)]);
-  return { ...scenario, marks, count: recent.length, lastBreak, comparison, higher, higherInterval };
+  const lab = educationFor(data);
+  if (lab?.sweep) {
+    const { index, origin, level, side } = lab.sweep;
+    marks.push(['sweep', level, side > 0 ? phrase('Low swept', 'Dip süpürüldü') : phrase('High swept', 'Tepe süpürüldü'), origin + lab.offset, undefined, index + lab.offset]);
+  }
+  if (lab?.shift) {
+    const { index, end, price, side } = lab.shift;
+    marks.push(['mss', price, 'MSS ' + (side > 0 ? '↑' : '↓'), index + lab.offset, undefined, end + lab.offset]);
+  }
+  const gap = lab?.gap || lab?.lastGap;
+  if (gap) {
+    const status = gapNames[gap.state][language];
+    const end = gap.end + lab.offset;
+    const start = gap.index + lab.offset;
+    marks.push(['gapLife', gap.high, 'FVG · ' + status, start, gap.low, end]);
+    marks.push(['gapLife', gap.middle, phrase('FVG midpoint', 'FVG orta çizgisi'), start, undefined, end]);
+  }
+  if (lab?.ote) {
+    const [near, middle, far] = lab.ote.values;
+    marks.push(['ote', Math.max(near, far), phrase('OTE retracement', 'OTE geri çekilmesi'), lab.ote.start, Math.min(near, far)]);
+    marks.push(['ote', middle, 'OTE 70.5%', lab.ote.start]);
+  }
+  if (lab?.day) {
+    const { first, high: dayHigh, low: dayLow } = lab.day;
+    const start = Math.max(0, data.length - 720) + first;
+    marks.push(['prior', dayHigh, phrase('Prior day high', 'Önceki gün tepesi'), start],
+      ['prior', dayLow, phrase('Prior day low', 'Önceki gün dibi'), start]);
+  }
+  return { ...scenario, marks, count: recent.length, lastBreak, comparison, higher, higherInterval, lab };
+}
+
+function chartLabel(label) {
+  const translated = {
+    'Range high': 'Aralık tepesi', 'Range low': 'Aralık dibi', 'Range midpoint': 'Aralık ortası',
+    'OB candidate': 'Olası emir bloğu', ENTRY: 'GİRİŞ', SL: 'STOP', TP: 'HEDEF',
+  };
+  return language ? translated[label] || label : label;
+}
+
+function renderLab(info) {
+  const data = info?.lab;
+  const toolSlot = byId('lab-tools');
+  const showConcept = (key) => {
+    if (spotlight === key) spotlight = '';
+    else {
+      spotlight = key;
+      enabled.add(key);
+    }
+    chartOffset = 0;
+    hovered = null;
+    resetTrace();
+    render();
+    if (view === 'bars' && spotlight) {
+      stage.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'center' });
+      trace();
+    }
+  };
+  if (!toolSlot.childElementCount) {
+    lessonKeys.forEach((key) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.lesson = key;
+      button.addEventListener('click', () => showConcept(key));
+      toolSlot.append(button);
+    });
+  }
+  toolSlot.querySelectorAll('button').forEach((button) => {
+    button.textContent = layerNames[button.dataset.lesson][language];
+    button.setAttribute('aria-pressed', String(spotlight === button.dataset.lesson));
+  });
+  document.querySelectorAll('#layers button').forEach((button) => button.setAttribute('aria-pressed', String(enabled.has(button.dataset.layer))));
+  const stamp = (index) => timeLabel(revealed()[data.offset + index][0]);
+  const checklist = [
+    [data?.sweep, phrase('Swing swept', 'Teyitli seviye süpürüldü'), data?.sweep && stamp(data.sweep.index)],
+    [data?.shift, phrase('Displacement confirmed the opposite break', 'Güçlü mum karşı yapıyı kırdı'), data?.shift && stamp(data.shift.end)],
+    [data?.gap, phrase('Matching three-candle gap', 'Yapıyla uyumlu üç mum boşluğu'), data?.gap && gapNames[data.gap.state][language]],
+    [info?.comparison?.high || info?.comparison?.low, phrase('SMT divergence', 'SMT ayrışması'), info?.comparison && peerSymbol()[0]],
+  ];
+  byId('lab-steps').replaceChildren(...checklist.map(([ready, label, detail]) => {
+    const item = document.createElement('li');
+    item.dataset.ready = String(Boolean(ready));
+    item.textContent = (ready ? '✓ ' : '○ ') + label + ' · ' + (ready ? detail : phrase('not confirmed', 'teyit yok'));
+    return item;
+  }));
+  const session = data?.session === 'london' ? phrase('London study window', 'Londra çalışma penceresi') :
+    data?.session === 'newYork' ? phrase('New York study window', 'New York çalışma penceresi') :
+      data ? phrase('Outside the study windows', 'Çalışma pencereleri dışında') : phrase('Load at least 15 candles.', 'En az 15 mum yükle.');
+  byId('lab-context').textContent = session + (data?.anchor ? ' · ' + phrase('Gann anchor ', 'Gann başlangıcı ') + format(data.anchor.price) : '');
+  byId('chart-explainer').hidden = view !== 'bars' || !spotlight;
+  if (spotlight) {
+    byId('chart-guide-title').textContent = layerNames[spotlight][language];
+    const hasMark = info?.marks.some(([kind]) => kind === spotlight);
+    const none = !hasMark && spotlight !== 'sessions' && (spotlight !== 'gann' || !data?.anchor);
+    byId('chart-guide-detail').textContent = lessons[spotlight][language] + (none ? ' ' + phrase('No matching mark in this view.', 'Bu görünümde eşleşen işaret yok.') : '');
+  }
 }
 
 function report(info) {
@@ -459,7 +574,8 @@ function draw() {
     const visibleBars = data.slice(firstVisible, ending);
     const right = Math.max(110, width - (width < 420 ? 68 : 94));
     const bottom = height - 28;
-    const visibleMarks = chartOffset ? [] : (analysis?.marks || []).filter(([kind, , , , , end]) => enabled.has(kind) && (end === undefined || end >= firstVisible));
+    const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key);
+    const visibleMarks = chartOffset ? [] : (analysis?.marks || []).filter(([kind, , , , , end]) => showLayer(kind) && (end === undefined || end >= firstVisible));
     const high = Math.max(...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
     const low = Math.min(...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
@@ -467,7 +583,15 @@ function draw() {
     const step = (right - 16) / visibleBars.length;
     chartStep = step;
     const position = (index) => 16 + (index + .5) * step;
-    if (!chartOffset && analysis?.setup && enabled.has('levels')) {
+    if (showLayer('sessions')) {
+      visibleBars.forEach(([time], index) => {
+        const session = nyWindow(time);
+        if (session === 'outside') return;
+        context.fillStyle = session === 'london' ? '#8abaff14' : '#ffcd8619';
+        context.fillRect(position(index) - step / 2, 14, step + .25, bottom - 14);
+      });
+    }
+    if (!chartOffset && analysis?.setup && showLayer('levels')) {
       const entryY = priceY(analysis.entry);
       const areaStart = right * .73;
       for (const [level, tint] of [[analysis.stop, '#fa8aa523'], [analysis.target, '#73daba27']]) {
@@ -476,7 +600,7 @@ function draw() {
         context.fillRect(areaStart, Math.min(entryY, levelY), right - areaStart, Math.abs(entryY - levelY));
       }
     }
-    if (enabled.has('density')) {
+    if (showLayer('density')) {
       const bins = 24;
       const touches = Array(bins).fill(0);
       for (const bar of visibleBars) {
@@ -504,12 +628,27 @@ function draw() {
     visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end]) => {
       const from = position(Math.max(0, start - firstVisible));
       const vertical = priceY(value);
+      const destination = end === undefined ? right : position(end - firstVisible);
       if (bottomValue !== undefined && progress === 1) {
         context.fillStyle = colors[kind] + '21';
-        context.fillRect(from, vertical, right - from, priceY(bottomValue) - vertical);
+        context.fillRect(from, vertical, Math.max(4, destination - from), priceY(bottomValue) - vertical);
       }
-      tracePoints.push([from, vertical, end === undefined ? right : position(end - firstVisible), colors[kind], label]);
+      tracePoints.push([from, vertical, destination, colors[kind], chartLabel(label)]);
     });
+    const anchor = analysis?.lab?.anchor;
+    if (!chartOffset && showLayer('gann') && anchor && anchor.index >= firstVisible && anchor.index < ending - 1) {
+      const entered = byId('gann-scale').valueAsNumber;
+      const unit = entered > 0 ? entered : analysis.atr / 6;
+      const anchorY = priceY(anchor.price);
+      const from = position(anchor.index - firstVisible);
+      const available = ending - 1 - anchor.index;
+      [[.5, '1×2'], [1, '1×1'], [2, '2×1']].forEach(([rate, label]) => {
+        const outcome = priceY(anchor.price - anchor.side * unit * rate * available);
+        const boundary = outcome > bottom ? bottom : outcome < 14 ? 14 : outcome;
+        const portion = outcome === anchorY ? 1 : Math.max(0, Math.min(1, (boundary - anchorY) / (outcome - anchorY)));
+        if (portion > 0) tracePoints.push([from, anchorY, from + available * step * portion, colors.gann, label, boundary]);
+      });
+    }
     visibleBars.forEach(([, open, highValue, lowValue, close], index) => {
       const horizontal = position(index);
       const top = priceY(Math.max(open, close));
@@ -540,28 +679,30 @@ function draw() {
       context.fillRect(right + 2, hovered.y - 9, width - right - 2, 18);
       context.fillStyle = '#fff';
       context.fillText(format(price), right + 6, hovered.y + 4);
-      byId('quote').textContent = timeLabel(bar[0]) + ' · ' + ['O', 'H', 'L', 'C'].map((label, offset) => label + ' ' + format(bar[offset + 1])).join(' · ');
+      const values = language ? ['Açılış', 'Yüksek', 'Düşük', 'Kapanış'] : ['Open', 'High', 'Low', 'Close'];
+      byId('quote').textContent = timeLabel(bar[0]) + ' · ' + values.map((label, offset) => label + ' ' + format(bar[offset + 1])).join(' · ');
     }
   }
   const cursor = progress * tracePoints.length;
-  tracePoints.forEach(([from, vertical, to, color, label], index) => {
+  tracePoints.forEach(([from, vertical, to, color, label, toY = vertical], index) => {
     const fraction = Math.max(0, Math.min(1, cursor - index));
     if (!fraction) return;
     const previous = tracePoints[index - 1];
     const drawing = previous ? Math.max(0, (fraction - .19) / .81) : fraction;
     const end = from + (to - from) * drawing;
+    const endY = vertical + (toY - vertical) * drawing;
     context.strokeStyle = color;
     context.fillStyle = color;
     context.setLineDash([5, 4]);
     context.beginPath();
     context.moveTo(from, vertical);
-    context.lineTo(end, vertical);
+    context.lineTo(end, endY);
     context.stroke();
     context.setLineDash([]);
     if (fraction === 1) {
       const labelWidth = context.measureText(label).width;
       const labelX = Math.max(4, end - labelWidth - 7);
-      const labelY = Math.max(12, vertical - 5);
+      const labelY = Math.max(12, endY - 5);
       context.fillStyle = '#110b1be8';
       context.fillRect(labelX - 3, labelY - 10, labelWidth + 6, 13);
       context.fillStyle = color;
@@ -570,8 +711,9 @@ function draw() {
     if (fraction < 1) {
       if (previous && fraction < .19) {
         const travel = fraction / .19;
-        moveSpider(previous[2] + (from - previous[2]) * travel, previous[1] + (vertical - previous[1]) * travel, 180);
-      } else moveSpider(end, vertical);
+        const previousY = previous[5] ?? previous[1];
+        moveSpider(previous[2] + (from - previous[2]) * travel, previousY + (vertical - previousY) * travel, 180);
+      } else moveSpider(end, endY, Math.atan2(toY - vertical, to - from) * 180 / Math.PI);
     }
   });
   byId('trace').disabled = !tracePoints.length && (view !== 'image' || !capture.naturalWidth);
@@ -659,6 +801,7 @@ function render() {
   byId('quote').textContent = view === 'image' ? (selecting ? phrase('Click two opposite corners of the chart area', 'Grafik alanının karşılıklı iki köşesini seç') : phrase('Click the image to mark a level', 'Seviye çizmek için görsele tıkla')) : restingQuote();
   analysis = analyze(revealed());
   report(analysis);
+  renderLab(view === 'bars' ? analysis : null);
   renderReview(view === 'bars' ? analysis : null, revealed());
   renderHistory();
   byId('journal-save').disabled = view !== 'bars' || !analysis;
@@ -773,6 +916,20 @@ function refreshLabels() {
   document.documentElement.lang = language ? 'tr' : 'en';
   byId('language').textContent = language ? 'EN' : 'TR';
   byId('language').setAttribute('aria-label', language ? 'English' : 'Türkçe');
+  const accessible = {
+    chart: ['OHLC candlestick chart', 'OHLC mum grafiği'],
+    capture: ['Selected chart screenshot', 'Seçilen grafik görüntüsü'],
+    replay: ['Candle replay', 'Mum tekrarı'],
+    'replay-position': ['Replay position', 'Tekrar konumu'],
+    'scan-progress': ['Scan progress', 'Tarama ilerlemesi'],
+    'history-file': ['Archive CSV', 'Arşiv CSV dosyası'],
+    'history-chart': ['Historical match, before and after', 'Geçmiş örneğin öncesi ve sonrası'],
+    'constellations': ['Markets', 'Piyasalar'],
+    annotation: ['Chart annotation', 'Grafik işareti'],
+    image: ['Chart image', 'Grafik görüntüsü'],
+    events: ['Activity log', 'İşlem günlüğü'],
+  };
+  Object.entries(accessible).forEach(([id, labels]) => byId(id).setAttribute(id === 'capture' ? 'alt' : 'aria-label', labels[language]));
   document.querySelectorAll('.cluster').forEach((button, index) => {
     button.textContent = language ? markets[index].tr : markets[index].name;
     button.setAttribute('aria-pressed', String(groupIndex === index));
@@ -809,10 +966,12 @@ Object.keys(layerNames).forEach((layer) => {
   button.dataset.layer = layer;
   button.setAttribute('aria-pressed', String(enabled.has(layer)));
   button.addEventListener('click', () => {
+    spotlight = '';
     if (enabled.has(layer)) enabled.delete(layer);
     else enabled.add(layer);
     button.setAttribute('aria-pressed', String(enabled.has(layer)));
     resetTrace();
+    renderLab(view === 'bars' ? analysis : null);
     draw();
   });
   byId('layers').append(button);
@@ -1039,7 +1198,7 @@ byId('image').addEventListener('change', async (event) => {
 function restingQuote() {
   if (!bars.length) return '';
   if (chartOffset) return phrase('Historical view · chart overlays follow the replay cursor', 'Geçmiş görünüm · analiz katmanları tekrar konumunu izler');
-  return 'C ' + format(revealed().at(-1)[4]);
+  return phrase('Close', 'Kapanış') + ' ' + format(revealed().at(-1)[4]);
 }
 
 function updateNavigation() {
@@ -1194,6 +1353,7 @@ byId('setup-model').addEventListener('change', () => {
   if (view === 'bars') trace();
 });
 byId('review-cost').addEventListener('input', () => renderReview(view === 'bars' ? analysis : null, revealed()));
+byId('gann-scale').addEventListener('input', draw);
 byId('chart-older').addEventListener('click', () => moveChart(chartOffset + Math.ceil(chartWindow() / 2)));
 byId('chart-newer').addEventListener('click', () => moveChart(chartOffset - Math.ceil(chartWindow() / 2)));
 byId('chart-edge').addEventListener('click', () => moveChart(0));
@@ -1432,6 +1592,7 @@ byId('pin-symbol').addEventListener('click', () => {
 });
 byId('language').addEventListener('click', () => {
   language = 1 - language;
+  try { localStorage.setItem('adam-language', language ? 'tr' : 'en'); } catch {}
   refreshLabels();
 });
 new ResizeObserver(draw).observe(chart);
