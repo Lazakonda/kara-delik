@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=4">
-  <script defer src="src/observatory.js?v=4"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=5">
+  <script type="module" src="src/observatory.js?v=5"></script>
 </head>
 <body>
   <header class="top">
     <a class="brand" href="./index.html"><span class="eclipse"></span><span>ADAM <small>MILKY WAY</small></span></a>
-    <span class="tag" data-tr="Piyasa gözlemevi">Market observatory</span>
+    <nav class="top-nav" aria-label="Workspace"><a href="#terminal" data-tr="Terminal">Terminal</a><a href="#journal" data-tr="Günlük">Journal</a></nav>
     <button id="language" type="button" aria-label="Türkçe">TR</button>
   </header>
   <main>
@@ -95,6 +95,18 @@
         <section class="panel input-panel"><div><strong data-tr="CSV mum verisi">CSV candles</strong><p data-tr="Seçili sembol için time,open,high,low,close sütunları. Zaman ISO 8601 veya Unix saniye olmalı.">For the selected symbol: time,open,high,low,close. Use ISO 8601 or Unix seconds.</p></div><label class="file"><span data-tr="CSV seç">Choose CSV</span><input id="csv" aria-label="CSV" type="file" accept=".csv,text/csv"></label></section>
         <section class="panel input-panel"><div><strong data-tr="Ekran görüntüsü">Screenshot bay</strong><p data-tr="Görsel cihazında kalır. Önizlemede manuel çizgi ekleyebilirsin.">Images stay on this device. Add manual lines on the preview.</p></div><label class="file"><span data-tr="Görsel seç">Choose image</span><input id="image" aria-label="Chart image" type="file" accept="image/png,image/jpeg,image/webp"></label></section>
       </div>
+    </section>
+    <section id="journal" class="panel journal">
+      <div class="journal-header">
+        <div><h2 data-tr="Analiz günlüğü">Analysis journal</h2><p data-tr="Kayıtlar bu tarayıcıda saklanır.">Entries are stored in this browser.</p></div>
+        <button id="journal-export" type="button" disabled data-tr="JSON indir">Export JSON</button>
+      </div>
+      <form id="journal-form">
+        <label><span data-tr="Senaryoya not ekle">Add a scenario note</span><input id="journal-note" maxlength="240"></label>
+        <button id="journal-save" type="submit" disabled data-tr="Senaryoyu kaydet">Save scenario</button>
+      </form>
+      <p id="journal-status" role="status"></p>
+      <ul id="journal-list"></ul>
     </section>
   </main>
   <footer><span>ADAM / MILKY WAY</span><span data-tr="Herkese açık önizleme · Emir gönderme yok">Public preview · No order execution</span></footer>

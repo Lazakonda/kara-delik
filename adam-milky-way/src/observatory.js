@@ -1,3 +1,5 @@
+import { compareRanges, fetchBars, structureBreaks, validBar } from './market.js?v=5';
+
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
 const sky = byId('galaxy');
@@ -9,17 +11,25 @@ const markets = [
   { name: 'Crypto', tr: 'Kripto', position: [65, 29], symbols: [['BTC/USD', 'XBTUSD', 'KRAKEN:BTCUSD'], ['ETH/USD', 'ETHUSD', 'KRAKEN:ETHUSD'], ['SOL/USD', 'SOLUSD', 'KRAKEN:SOLUSD']] },
   { name: 'Forex', tr: 'Döviz', position: [79, 47], symbols: [['EUR/USD', '', 'FX:EURUSD'], ['GBP/USD', '', 'FX:GBPUSD'], ['USD/JPY', '', 'FX:USDJPY'], ['AUD/USD', '', 'FX:AUDUSD'], ['USD/CAD', '', 'FX:USDCAD'], ['USD/CHF', '', 'FX:USDCHF'], ['NZD/USD', '', 'FX:NZDUSD']] },
   { name: 'Metals', tr: 'Metaller', position: [57, 56], symbols: [['XAU/USD', '', 'OANDA:XAUUSD'], ['XAG/USD', '', 'OANDA:XAGUSD']] },
-  { name: 'Indices', tr: 'Endeksler', position: [72, 72], symbols: [['S&P 500', '', 'SP:SPX'], ['NASDAQ 100', '', 'NASDAQ:NDX']] },
+  { name: 'Indices', tr: 'Endeksler', position: [72, 72], symbols: [['S&P 500 CFD', '', 'SP:SPX', 'US500'], ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC']] },
   { name: 'Stocks', tr: 'Hisseler', position: [39, 74], symbols: [['AAPL', '', 'NASDAQ:AAPL'], ['NVDA', '', 'NASDAQ:NVDA'], ['MSFT', '', 'NASDAQ:MSFT']] },
 ];
-const layerNames = { fib: ['Fibonacci', 'Fibonacci'], fvg: ['FVG', 'FVG'], ob: ['Order block', 'Emir bloğu'], structure: ['Structure', 'Yapı'], liquidity: ['Liquidity', 'Likidite'], levels: ['Entry / SL / TP', 'Giriş / SL / TP'] };
-const colors = { fib: '#b698eb', fvg: '#caa4ff', ob: '#ffb578', structure: '#e8dbf8', liquidity: '#f2ca8e', levels: '#77e5bf' };
+const layerNames = { fib: ['Fibonacci', 'Fibonacci'], fvg: ['FVG', 'FVG'], ob: ['Order block', 'Emir bloğu'], structure: ['Structure', 'Yapı'], breaks: ['BOS / CHoCH', 'BOS / CHoCH'], liquidity: ['Liquidity', 'Likidite'], levels: ['Entry / SL / TP', 'Giriş / SL / TP'] };
+const colors = { fib: '#b698eb', fvg: '#caa4ff', ob: '#ffb578', structure: '#e8dbf8', breaks: '#95d5ff', liquidity: '#f2ca8e', levels: '#77e5bf' };
+layerNames.smt = ['SMT', 'SMT'];
+colors.smt = '#f8a6d3';
+const peers = [
+  [1, 0, 0], [1, 0, 4, 6, 2, 2, 3], [1, 0], [1, 0], [1, 0, 0],
+];
 const annotations = { note: ['Note', 'Not', '#d8a8fe'], entry: ['Entry', 'Giriş', '#91d5ff'], stop: ['Stop loss', 'Zarar durdur', '#ff829f'], target: ['Take profit', 'Hedef', '#81e0bc'] };
 const enabled = new Set(Object.keys(layerNames));
 let language = 0;
 let groupIndex = 0;
 let symbolIndex = 0;
 let bars = [];
+let comparisonBars = [];
+let comparisonState = '';
+let loadedInterval = '';
 let replayEnd = null;
 let focusArea = null;
 let focusCorner = null;
@@ -42,8 +52,15 @@ let animation = 0;
 let progress = 1;
 let events = [];
 let imageBias = 0;
+const journalKey = 'adam-milky-way-journal-v1';
+let journal = [];
+try {
+  const stored = JSON.parse(localStorage.getItem(journalKey) || '[]');
+  if (Array.isArray(stored)) journal = stored.filter((entry) => typeof entry?.symbol === 'string' && Number.isFinite(entry.time));
+} catch {}
 const phrase = (english, turkish) => language ? turkish : english;
 const currentSymbol = () => markets[groupIndex].symbols[symbolIndex];
+const peerSymbol = () => markets[groupIndex].symbols[peers[groupIndex][symbolIndex]];
 const format = (value) => Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', { maximumFractionDigits: Math.abs(value) < 10 ? 6 : 2 });
 const timeLabel = (seconds) => new Date(seconds * 1000).toLocaleString(language ? 'tr-TR' : 'en-GB', { timeZone: 'UTC' }) + ' UTC';
 const revealed = () => replayEnd === null ? bars : bars.slice(0, replayEnd);
@@ -155,11 +172,6 @@ document.addEventListener('visibilitychange', resumeSky);
 reduced.addEventListener('change', resumeSky);
 new ResizeObserver(resumeSky).observe(sky);
 
-function validBar(bar) {
-  return bar.every(Number.isFinite) && bar[0] > 0 && bar[0] <= 253402300799 &&
-    bar[2] >= Math.max(bar[1], bar[4]) && bar[3] <= Math.min(bar[1], bar[4]);
-}
-
 function analyze(data) {
   if (data.length < 12) return null;
   const recent = data.slice(-24);
@@ -185,7 +197,9 @@ function analyze(data) {
     const first = recent[index - 2];
     const third = recent[index];
     const gap = third[3] > first[2] ? [third[3], first[2]] : first[3] > third[2] ? [first[3], third[2]] : null;
-    if (gap && gap[0] - gap[1] > atr * .15) {
+    const later = recent.slice(index + 1);
+    const unfilled = gap && !later.some((bar) => third[3] > first[2] ? bar[3] <= gap[1] : bar[2] >= gap[0]);
+    if (unfilled && gap[0] - gap[1] > atr * .15) {
       marks.push(['fvg', gap[0], 'FVG', offset + index - 2, gap[1]]);
       break;
     }
@@ -201,7 +215,16 @@ function analyze(data) {
   const distance = direction * (entry - last);
   const setup = direction !== 0 && atr > 0 && distance >= 0 && distance < atr * 1.2;
   if (setup) marks.push(['levels', entry, 'ENTRY'], ['levels', stop, 'SL'], ['levels', target, 'TP']);
-  return { direction, setup, marks, atr, highShift, lowShift, distance, count: recent.length };
+  const breaks = structureBreaks(data.slice(-120));
+  const breakOffset = Math.max(0, data.length - 120);
+  breaks.slice(-4).forEach(({ kind, price, index, end, side }) => {
+    marks.push(['breaks', price, kind + (side > 0 ? ' ↑' : ' ↓'), index + breakOffset, undefined, end + breakOffset]);
+  });
+  const lastBreak = breaks.at(-1);
+  const comparison = comparisonBars.length ? compareRanges(data, comparisonBars) : null;
+  if (comparison?.high) marks.push(['smt', comparison.highBar[2], 'SMT ↑', data.indexOf(comparison.highBar)]);
+  if (comparison?.low) marks.push(['smt', comparison.lowBar[3], 'SMT ↓', data.indexOf(comparison.lowBar)]);
+  return { direction, setup, marks, atr, highShift, lowShift, distance, count: recent.length, lastBreak, comparison };
 }
 
 function report(info) {
@@ -233,13 +256,31 @@ function report(info) {
   else reason.textContent = phrase('The last close is outside the model’s entry-to-invalidation range.', 'Son kapanış, modelin giriş ile geçersizlik aralığının dışında.');
   if (!bars.length) return;
   const data = revealed();
-  fact(phrase('Source', 'Kaynak'), source === 'CSV' ? phrase('Local CSV · user selected', 'Yerel CSV · kullanıcı seçimi') : 'Kraken · OHLC');
+  fact(phrase('Source', 'Kaynak'), source === 'CSV' ? phrase('Local CSV · user selected', 'Yerel CSV · kullanıcı seçimi') : source + ' · OHLC');
+  if (source !== 'CSV') {
+    fact(phrase('Interval', 'Zaman dilimi'), loadedInterval + 'm');
+    const age = Date.now() / 1000 - data.at(-1)[0] - Number(loadedInterval) * 60;
+    if (replayEnd === null && age > Math.max(20 * 60, Number(loadedInterval) * 60 * 2)) {
+      fact(phrase('Freshness', 'Güncellik'), phrase('Older feed · check market hours', 'Eski veri · piyasa saatlerini kontrol et'));
+    }
+  }
   fact(replayEnd === null ? phrase('Last candle opened', 'Son mumun açılışı') : phrase('Replay candle opened', 'Tekrar mumunun açılışı'), timeLabel(data.at(-1)[0]));
   if (info) {
     fact(phrase('Lookback', 'İncelenen mum'), String(info.count));
     fact(phrase('High shift', 'Tepe farkı'), format(info.highShift));
     fact(phrase('Low shift', 'Dip farkı'), format(info.lowShift));
     fact(phrase('Average true range', 'Ortalama gerçek aralık'), format(info.atr));
+    const lastBreak = info.lastBreak;
+    fact(phrase('Latest confirmed break', 'Son teyitli kırılım'), lastBreak ? lastBreak.kind + ' ' + (lastBreak.side > 0 ? '↑ ' : '↓ ') + format(lastBreak.price) : '—');
+    if (source !== 'CSV') {
+      const comparison = info.comparison;
+      const summary = comparison ? [
+        comparison.high ? phrase('high diverges', 'tepeler ayrışıyor') : '',
+        comparison.low ? phrase('low diverges', 'dipler ayrışıyor') : '',
+      ].filter(Boolean).join(' / ') || phrase('no range divergence', 'aralık ayrışması yok') :
+        comparisonState === 'loading' ? phrase('loading', 'yükleniyor') : phrase('insufficient matching candles', 'yeterli eşleşen mum yok');
+      fact('SMT · ' + peerSymbol()[0], summary + (comparison ? ' · ' + comparison.count : ''));
+    }
   }
   if (info?.setup) {
     info.marks.filter(([kind]) => kind === 'levels').forEach(([, value, label]) => fact(label === 'ENTRY' ? phrase('Entry', 'Giriş') : label, format(value)));
@@ -310,7 +351,7 @@ function draw() {
     const firstVisible = data.length - visibleBars.length;
     const right = Math.max(110, width - (width < 420 ? 68 : 94));
     const bottom = height - 28;
-    const visibleMarks = (analysis?.marks || []).filter(([kind]) => enabled.has(kind));
+    const visibleMarks = (analysis?.marks || []).filter(([kind, , , , , end]) => enabled.has(kind) && (end === undefined || end >= firstVisible));
     const high = Math.max(...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
     const low = Math.min(...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
@@ -325,14 +366,14 @@ function draw() {
       context.fillStyle = '#292237';
       context.fillRect(10, vertical, right - 10, 1);
     }
-    visibleMarks.forEach(([kind, value, label, start = 0, bottomValue]) => {
+    visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end]) => {
       const from = position(Math.max(0, start - firstVisible));
       const vertical = priceY(value);
       if (bottomValue !== undefined && progress === 1) {
         context.fillStyle = colors[kind] + '21';
         context.fillRect(from, vertical, right - from, priceY(bottomValue) - vertical);
       }
-      tracePoints.push([from, vertical, right, colors[kind], label]);
+      tracePoints.push([from, vertical, end === undefined ? right : position(end - firstVisible), colors[kind], label]);
     });
     visibleBars.forEach(([, open, highValue, lowValue, close], index) => {
       const horizontal = position(index);
@@ -441,8 +482,7 @@ function trace() {
 function render() {
   const messages = {
     loading: phrase('Loading candles…', 'Mumlar yükleniyor…'),
-    missing: phrase('Import OHLC CSV or open the external chart for this market.', 'Bu piyasa için OHLC CSV aktar veya harici grafiği aç.'),
-    error: phrase('Kraken data unavailable. Retry or import OHLC CSV.', 'Kraken verisine ulaşılamadı. Tekrar dene veya OHLC CSV aktar.'),
+    error: phrase('Market feed unavailable. Retry, open the external chart, or import OHLC CSV.', 'Piyasa verisine ulaşılamadı. Tekrar dene, harici grafiği aç veya OHLC CSV aktar.'),
   };
   capture.hidden = view !== 'image';
   byId('replay').hidden = view !== 'bars' || bars.length < 13;
@@ -466,6 +506,7 @@ function render() {
   byId('quote').textContent = view === 'image' ? (selecting ? phrase('Click two opposite corners of the chart area', 'Grafik alanının karşılıklı iki köşesini seç') : phrase('Click the image to mark a level', 'Seviye çizmek için görsele tıkla')) : bars.length ? 'C ' + format(revealed().at(-1)[4]) : '';
   analysis = analyze(revealed());
   report(analysis);
+  byId('journal-save').disabled = view !== 'bars' || !analysis;
   draw();
 }
 
@@ -481,29 +522,38 @@ async function loadMarket() {
   const selected = ++request;
   ++upload;
   resetTrace();
-  const [name, pair, external] = currentSymbol();
+  const symbol = currentSymbol();
+  const [name, , external] = symbol;
+  const interval = byId('lens').value;
+  loadedInterval = interval;
+  comparisonBars = [];
+  comparisonState = 'loading';
   byId('symbol-title').textContent = name;
   byId('external').href = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(external);
   view = 'bars';
   bars = [];
   replayEnd = null;
   hovered = null;
-  state = pair ? 'loading' : 'missing';
+  state = 'loading';
   render();
-  if (!pair) return;
-  try {
-    const response = await fetch('https://api.kraken.com/0/public/OHLC?' + new URLSearchParams({ pair, interval: byId('lens').value }), { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    const data = await response.json();
-    const rows = Object.values(data.result || {}).find(Array.isArray);
-    if (data.error?.length || !rows) throw new Error('Empty feed');
-    const closed = rows.slice(0, -1).slice(-720).map((row) => row.slice(0, 5).map(Number));
-    if (!closed.length || !closed.every(validBar)) throw new Error('Invalid OHLC');
+  const signal = AbortSignal.timeout(12000);
+  fetchBars(peerSymbol(), interval, signal).then(({ series }) => {
     if (selected !== request) return;
-    bars = closed;
-    source = 'Kraken';
+    comparisonBars = series;
+    comparisonState = 'ready';
+    if (bars.length) render();
+  }).catch(() => {
+    if (selected !== request) return;
+    comparisonState = 'error';
+    if (bars.length) render();
+  });
+  try {
+    const result = await fetchBars(symbol, interval, signal);
+    if (selected !== request) return;
+    bars = result.series;
+    source = result.source;
     state = 'ready';
-    log('Closed candles received from Kraken', 'Kraken kapanmış mumları alındı');
+    log('Closed candles received from ' + source, source + ' kapanmış mumları alındı');
   } catch {
     if (selected !== request) return;
     state = 'error';
@@ -533,6 +583,7 @@ function refreshLabels() {
     button.textContent = layerNames[button.dataset.layer][language];
   });
   renderEvents();
+  renderJournal();
   render();
 }
 
@@ -591,6 +642,7 @@ byId('csv').addEventListener('change', async (event) => {
     view = 'bars';
     state = 'ready';
     source = 'CSV';
+    comparisonBars = [];
     hovered = null;
     bars = data.slice(-720);
     replayEnd = null;
@@ -841,6 +893,66 @@ byId('zoom').addEventListener('change', () => {
   hovered = null;
   resetTrace();
   render();
+});
+
+function renderJournal() {
+  const nodes = journal.map((entry) => {
+    const item = document.createElement('li');
+    const header = document.createElement('strong');
+    const title = entry.side === 1 ? phrase('Bullish', 'Yükseliş') :
+      entry.side === -1 ? phrase('Bearish', 'Düşüş') : phrase('Wait', 'Bekle');
+    header.textContent = [entry.symbol, entry.interval, title].filter(Boolean).join(' · ');
+    const detail = document.createElement('p');
+    detail.textContent = [timeLabel(entry.time), entry.source].join(' · ');
+    item.append(header, detail);
+    if (Array.isArray(entry.levels) && entry.levels.length === 3 && entry.levels.every(Number.isFinite)) {
+      const levels = document.createElement('p');
+      levels.textContent = [phrase('Entry', 'Giriş'), 'SL', 'TP'].map((label, index) => label + ' ' + format(entry.levels[index])).join(' · ');
+      item.append(levels);
+    }
+    if (typeof entry.note === 'string' && entry.note) {
+      const note = document.createElement('p');
+      note.textContent = entry.note;
+      item.append(note);
+    }
+    return item;
+  });
+  byId('journal-list').replaceChildren(...nodes);
+  byId('journal-export').disabled = !journal.length;
+}
+
+byId('journal-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!analysis || view !== 'bars' || !bars.length) return;
+  const note = byId('journal-note');
+  const snapshot = {
+    symbol: currentSymbol()[0],
+    interval: source === 'CSV' ? '' : loadedInterval + 'm',
+    time: revealed().at(-1)[0],
+    source,
+    side: analysis.setup ? analysis.direction : 0,
+    levels: analysis.marks.filter(([kind]) => kind === 'levels').map((mark) => mark[1]),
+    note: note.value.trim(),
+  };
+  const next = [snapshot, ...journal].slice(0, 50);
+  try {
+    localStorage.setItem(journalKey, JSON.stringify(next));
+    journal = next;
+    byId('journal-status').textContent = phrase('Scenario saved in this browser.', 'Senaryo bu tarayıcıya kaydedildi.');
+    note.value = '';
+    renderJournal();
+  } catch {
+    byId('journal-status').textContent = phrase('Browser storage is unavailable.', 'Tarayıcı depolamasına erişilemiyor.');
+  }
+});
+
+byId('journal-export').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(journal, null, 2)], { type: 'application/json' }));
+  const download = document.createElement('a');
+  download.href = url;
+  download.download = 'adam-milky-way-journal.json';
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 byId('evidence').addEventListener('click', () => {
   evidenceVisible = !evidenceVisible;

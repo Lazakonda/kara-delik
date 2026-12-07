@@ -27,6 +27,8 @@ main, .top, footer { width: min(1440px, 100% - 40px); margin-inline: auto; }
 .top { min-height: 68px; }
 .brand { display: flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 800; letter-spacing: .17em; }
 .brand small { display: block; color: var(--muted); letter-spacing: .26em; font-size: .6rem; }
+.top-nav { display: flex; align-items: center; gap: clamp(.6rem, 3vw, 2.25rem); }
+.top-nav a { color: var(--muted); font: .78rem ui-monospace, monospace; }
 .eclipse { display: block; width: 27px; aspect-ratio: 1; border-radius: 50%; background: #08060c; border: 2px solid var(--amber); box-shadow: 0 0 18px #ff905a95, inset 0 0 5px #ffbb7870; }
 .tag, .label, .atlas-bottom, .foot, footer, #events, dt, dd { font: .76rem ui-monospace, monospace; }
 .tag, .label { color: var(--violet); letter-spacing: .13em; text-transform: uppercase; }
@@ -70,6 +72,16 @@ h2 { margin: 0; font-size: clamp(1.8rem, 4vw, 3rem); letter-spacing: -.045em; }
 dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
 #events { padding-left: 1.2rem; color: var(--violet); line-height: 1.7; overflow-wrap: anywhere; }
 .inputs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 12px; }
+.journal { padding: clamp(16px, 3vw, 28px); margin-bottom: 25px; scroll-margin-top: 12px; }
+.journal-header, #journal-form { display: flex; align-items: end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.journal h2 { font-size: clamp(1.4rem, 3vw, 2rem); }
+.journal p { color: var(--muted); margin-block: 6px 12px; }
+#journal-form label { flex: 1 1 230px; display: grid; gap: 5px; color: var(--muted); font-size: .82rem; }
+#journal-note { border: 1px solid var(--edge); border-radius: 8px; padding: .55rem .8rem; color: var(--ink); background: #0e0b16; font: inherit; width: 100%; }
+#journal-status:empty, #journal-list:empty { display: none; }
+#journal-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+#journal-list li { padding: 11px; border: 1px solid var(--edge); border-radius: 8px; background: #110e18; overflow-wrap: anywhere; }
+#journal-list li p { margin: 4px 0; font-size: .85rem; }
 .input-panel { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .input-panel p { margin: .35rem 0 0; font-size: .85rem; }
 .file { position: relative; flex: none; color: var(--amber); }
