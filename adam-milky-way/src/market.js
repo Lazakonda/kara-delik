@@ -77,3 +77,70 @@ export function compareRanges(primary, secondary) {
   };
 }
 
+export const reviewHorizon = 12;
+
+export function scenarioFor(data) {
+  const recent = data.slice(-24);
+  if (recent.length < 12) return null;
+  const highOf = (bars) => Math.max(...bars.map((bar) => bar[2]));
+  const lowOf = (bars) => Math.min(...bars.map((bar) => bar[3]));
+  const high = highOf(recent);
+  const low = lowOf(recent);
+  const last = recent.at(-1)[4];
+  const atr = recent.slice(1).reduce((total, bar, index) => {
+    const previous = recent[index][4];
+    return total + Math.max(bar[2] - bar[3], Math.abs(bar[2] - previous), Math.abs(bar[3] - previous));
+  }, 0) / (recent.length - 1);
+  const split = Math.floor(recent.length / 2);
+  const older = recent.slice(0, split);
+  const newer = recent.slice(split);
+  const highShift = highOf(newer) - highOf(older);
+  const lowShift = lowOf(newer) - lowOf(older);
+  const rangeThreshold = atr * .25;
+  const direction = highShift > rangeThreshold && lowShift > rangeThreshold ? 1 :
+    highShift < -rangeThreshold && lowShift < -rangeThreshold ? -1 : 0;
+  const entry = direction > 0 ? high - atr * .65 : low + atr * .65;
+  const stop = entry - direction * atr * 1.2;
+  const target = entry + direction * atr * 2.4;
+  const distance = direction * (entry - last);
+  const setup = direction !== 0 && atr > 0 && distance >= 0 && distance < atr * 1.2;
+  return { recent, high, low, atr, highShift, lowShift, direction, entry, stop, target, distance, setup };
+}
+
+export function classifyScenario(plan, forward) {
+  let triggered = false;
+  for (const bar of forward) {
+    const [, open, high, low] = bar;
+    const stop = plan.direction > 0 ? low <= plan.stop : high >= plan.stop;
+    const target = plan.direction > 0 ? high >= plan.target : low <= plan.target;
+    if (!triggered) {
+      const touchesEntry = plan.direction > 0 ? high >= plan.entry : low <= plan.entry;
+      if (!touchesEntry) {
+        if (stop) return 'untriggered';
+        continue;
+      }
+      if (stop || target || (plan.direction > 0 ? open > plan.entry : open < plan.entry)) return 'ambiguous';
+      triggered = true;
+      continue;
+    }
+    if (stop && target) return 'ambiguous';
+    if (target) return 'target';
+    if (stop) return 'stop';
+  }
+  return triggered ? 'open' : 'untriggered';
+}
+
+export function reviewScenarios(data, direction) {
+  const counts = { target: 0, stop: 0, open: 0, untriggered: 0, ambiguous: 0 };
+  let total = 0;
+  for (let end = 24; end + reviewHorizon <= data.length; end++) {
+    const plan = scenarioFor(data.slice(end - 24, end));
+    if (!plan.setup || plan.direction !== direction) continue;
+    const result = classifyScenario(plan, data.slice(end, end + reviewHorizon));
+    counts[result]++;
+    total++;
+    end += reviewHorizon - 1;
+  }
+  return { counts, total };
+}
+

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=5">
-  <script type="module" src="src/observatory.js?v=5"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=6">
+  <script type="module" src="src/observatory.js?v=6"></script>
 </head>
 <body>
   <header class="top">
@@ -20,10 +20,11 @@
       <div class="intro">
         <p class="label" data-tr="Piyasa atlası">Market atlas</p>
         <h1 id="atlas-title">Milky <em>Way.</em></h1>
-        <p data-tr="Bir piyasa seç. Grafiği aç ve yapısını incele.">Pick a market. Open its chart and trace its structure.</p>
+        <p data-tr="Piyasayı izle, yapıyı çözümle, senaryonu geçmiş mumlarda sınayarak kaydet.">Follow markets, trace structure, and put a scenario through candle replay.</p>
+        <a class="hero-action" href="#terminal" data-tr="Terminali aç ↗">Open terminal ↗</a>
       </div>
       <div id="constellations" class="constellations" aria-label="Markets"></div>
-      <div class="atlas-bottom"><span data-tr="● Etkileşimli piyasa haritası">● Interactive market map</span><a href="#terminal" data-tr="Grafiğe git ↓">Open terminal ↓</a></div>
+      <div class="atlas-bottom"><span data-tr="Samanyolu · Galaktik merkez">Milky Way · Galactic center</span><a href="https://science.nasa.gov/asset/webb/galactic-center-chandra-hubble-spitzer/" target="_blank" rel="noopener">NASA · ESA · SSC · CXC · STScI ↗</a></div>
     </section>
     <section id="terminal" class="terminal" aria-labelledby="symbol-title">
       <header class="terminal-header">
@@ -35,6 +36,14 @@
           <a id="external" target="_blank" rel="noopener" data-tr="Harici grafik ↗">External chart ↗</a>
         </div>
       </header>
+      <section class="panel navigator" aria-label="Market navigation">
+        <div class="navigator-head">
+          <label><span data-tr="Sembol ara">Find a symbol</span><input id="market-search" type="search" autocomplete="off" placeholder="XAU, EUR, BTC…" aria-controls="market-results"></label>
+          <button id="pin-symbol" type="button" aria-pressed="false" data-tr="İzleme listesine ekle">Pin to watchlist</button>
+        </div>
+        <div id="market-results" class="symbol-row" hidden></div>
+        <div class="watchlist-row"><span data-tr="İzleme listesi">Watchlist</span><div id="watchlist" class="symbol-row"></div></div>
+      </section>
       <div class="terminal-grid">
         <div class="panel chart-panel">
           <div class="panel-bar">
@@ -87,10 +96,20 @@
           <p class="label" data-tr="Analiz raporu">Analysis report</p>
           <h3 id="bias" aria-live="polite"></h3>
           <p id="reason"></p>
+          <div id="plan" class="plan" hidden></div>
           <dl id="facts"></dl>
           <ol id="events" aria-label="Activity log"></ol>
         </aside>
       </div>
+      <section class="panel validation">
+        <div class="validation-head">
+          <div><h3 data-tr="Senaryo geçmiş testi">Scenario review</h3><p data-tr="Aynı sembol ve zaman diliminde, geçmiş tetiklerden sonraki 12 kapanmış mum incelenir.">Review the next 12 closed candles after historical triggers on this symbol and interval.</p></div>
+          <strong id="validation-summary" role="status"></strong>
+        </div>
+        <div id="validation-bar" class="validation-bar" aria-hidden="true"></div>
+        <dl id="validation-counts" class="validation-counts"></dl>
+        <p class="validation-note" data-tr="Aynı mumda sırası bilinmeyen temaslar belirsiz sayılır. Sonuçlar geçmiş örneklerin sıklığıdır; komisyon ve kayma dahil değildir.">Touches with unknown order within one candle count as ambiguous. Results are historical frequencies and exclude fees and slippage.</p>
+      </section>
       <div class="inputs">
         <section class="panel input-panel"><div><strong data-tr="CSV mum verisi">CSV candles</strong><p data-tr="Seçili sembol için time,open,high,low,close sütunları. Zaman ISO 8601 veya Unix saniye olmalı.">For the selected symbol: time,open,high,low,close. Use ISO 8601 or Unix seconds.</p></div><label class="file"><span data-tr="CSV seç">Choose CSV</span><input id="csv" aria-label="CSV" type="file" accept=".csv,text/csv"></label></section>
         <section class="panel input-panel"><div><strong data-tr="Ekran görüntüsü">Screenshot bay</strong><p data-tr="Görsel cihazında kalır. Önizlemede manuel çizgi ekleyebilirsin.">Images stay on this device. Add manual lines on the preview.</p></div><label class="file"><span data-tr="Görsel seç">Choose image</span><input id="image" aria-label="Chart image" type="file" accept="image/png,image/jpeg,image/webp"></label></section>

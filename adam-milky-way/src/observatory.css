@@ -131,3 +131,79 @@ footer { border-top: 1px solid var(--edge); padding-block: 18px; color: var(--mu
   *, *::before { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
 
+:root {
+  --bg: #080b12;
+  --panel: #101620;
+  --edge: #2d3749;
+  --ink: #eef2fa;
+  --muted: #a5b3c8;
+  --violet: #bba8f0;
+  --amber: #ffd49d;
+}
+body {
+  background: radial-gradient(ellipse at 55% 5%, #19253b 0, transparent 52%), var(--bg);
+}
+.top { min-height: 76px; }
+.atlas {
+  min-height: clamp(455px, 67vh, 700px);
+  background: #0b0c17;
+}
+.atlas::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    linear-gradient(90deg, #090d18 2%, #0b1021e8 22%, #11152d38 66%, #090c1666),
+    linear-gradient(0deg, #0a0e1b 0%, transparent 24%, transparent 80%, #0e142532 100%),
+    url('https://assets.science.nasa.gov/dynamicimage/assets/science/missions/webb/science/2021/10/STScI-01FJHR65YKDTY77QX4CG7HENNP.png?fit=clip&h=1645&w=2000') 65% 47% / cover;
+}
+.intro { max-width: min(100%, 570px); padding-top: clamp(35px, 7vh, 96px); }
+.intro > p:not(.label) { color: #c5cee0; max-width: 36ch; line-height: 1.55; }
+.hero-action {
+  display: inline-block;
+  pointer-events: auto;
+  background: var(--amber);
+  color: #151321;
+  border-radius: 8px;
+  padding: .65rem .9rem;
+  font-weight: 700;
+  margin-top: .45rem;
+}
+.cluster { background: #131927ed; border-color: #a4a8d565; box-shadow: 0 3px 20px #0b0c18b0; }
+.cluster::before { box-shadow: 0 0 10px 1px #d7b0ff; }
+.atlas-bottom { color: #d7dfed; }
+.navigator, .validation { margin-bottom: 13px; padding: 14px 16px; }
+.navigator-head, .watchlist-row, .validation-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px; }
+.navigator-head label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: .8rem; }
+#market-search { width: min(56vw, 260px); border: 1px solid var(--edge); border-radius: 8px; background: #0b1019; color: var(--ink); padding: .55rem .7rem; font: inherit; }
+.watchlist-row { justify-content: start; border-top: 1px solid var(--edge); padding-top: 9px; margin-top: 10px; color: var(--muted); font: .76rem ui-monospace, monospace; }
+.symbol-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+#market-results { margin-top: 9px; }
+.symbol-row button { background: #182231; padding: .4rem .55rem; font: .77rem ui-monospace, monospace; }
+.plan { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.plan div { padding: 8px; border: 1px solid var(--edge); border-radius: 7px; background: #172737; }
+.plan b, .plan span { display: block; }
+.plan span { color: var(--muted); font-size: .74rem; }
+.plan b { color: var(--ink); font: 700 .98rem ui-monospace, monospace; margin-top: 5px; }
+.validation { margin-top: 13px; }
+.validation-head h3 { margin: 0; }
+.validation-head p, .validation-note { color: var(--muted); font-size: .85rem; margin: 5px 0; }
+.validation-bar { display: flex; height: 7px; background: #202c3e; border-radius: 20px; overflow: hidden; margin-block: 12px; }
+.validation-bar span { min-width: 0; }
+.validation-counts { display: grid; grid-template-columns: repeat(5, minmax(80px, 1fr)); gap: 8px; }
+.validation-counts div { border: 1px solid var(--edge); border-radius: 8px; padding: 8px; }
+.validation-counts dd { margin-top: 4px; font-size: .98rem; }
+.crawler-body { background: radial-gradient(ellipse at 28% 28%, #e4c4e5, #82637c 24%, #39243e 47%, #120d1a 87%); }
+.crawler-head { background: radial-gradient(ellipse at 55% 33%, #cda8ca, #59405c 40%, #130c1d 78%); }
+.crawler i { --stride: 13deg; border-color: #e6c1e8; }
+.crawler i::after { content: ''; position: absolute; width: 10px; height: 1px; background: #d5afdc; left: 20px; top: 6px; transform-origin: left; transform: rotate(32deg); }
+@media (max-width: 680px) {
+  .validation-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .intro { max-width: 280px; }
+  h1 { font-size: clamp(3.2rem, 13vw, 4.4rem); }
+  .atlas::before { background-position: center, center, 58% 50%; }
+  .atlas-bottom { align-items: end; font-size: .62rem; }
+  .top-nav { gap: .65rem; }
+}
+

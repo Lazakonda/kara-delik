@@ -1,4 +1,4 @@
-import { compareRanges, fetchBars, structureBreaks, validBar } from './market.js?v=5';
+import { compareRanges, fetchBars, reviewScenarios, scenarioFor, structureBreaks, validBar } from './market.js?v=6';
 
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
@@ -18,11 +18,20 @@ const layerNames = { fib: ['Fibonacci', 'Fibonacci'], fvg: ['FVG', 'FVG'], ob: [
 const colors = { fib: '#b698eb', fvg: '#caa4ff', ob: '#ffb578', structure: '#e8dbf8', breaks: '#95d5ff', liquidity: '#f2ca8e', levels: '#77e5bf' };
 layerNames.smt = ['SMT', 'SMT'];
 colors.smt = '#f8a6d3';
+layerNames.density = ['Price touches', 'Fiyat temasları'];
 const peers = [
   [1, 0, 0], [1, 0, 4, 6, 2, 2, 3], [1, 0], [1, 0], [1, 0, 0],
 ];
 const annotations = { note: ['Note', 'Not', '#d8a8fe'], entry: ['Entry', 'Giriş', '#91d5ff'], stop: ['Stop loss', 'Zarar durdur', '#ff829f'], target: ['Take profit', 'Hedef', '#81e0bc'] };
 const enabled = new Set(Object.keys(layerNames));
+enabled.delete('density');
+const instruments = markets.flatMap((market, group) => market.symbols.map(([name], symbol) => ({ name, group, symbol, category: [market.name, market.tr] })));
+const watchKey = 'adam-milky-way-watchlist-v1';
+let watchlist = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
+try {
+  const saved = JSON.parse(localStorage.getItem(watchKey) || 'null');
+  if (Array.isArray(saved)) watchlist = saved.filter((name) => instruments.some((instrument) => instrument.name === name));
+} catch {}
 let language = 0;
 let groupIndex = 0;
 let symbolIndex = 0;
@@ -131,25 +140,16 @@ function drawGalaxy(timestamp) {
     const horizontal = Math.cos(phase) * radius * span;
     const vertical = Math.sin(phase) * radius * span * .43;
     context.fillStyle = brightness > .77 ? '#ffc09b' : brightness > .31 ? '#bd8bf6' : '#f2deff';
-    context.globalAlpha = .08 + brightness ** 1.7 * .76;
+    context.globalAlpha = .03 + brightness ** 1.7 * .34;
     context.beginPath();
     context.arc(horizontal, vertical, .36 + brightness ** 4 * 2.5, 0, Math.PI * 2);
     context.fill();
   }
   context.restore();
-  const radius = Math.max(22, span * .105);
-  const halo = context.createRadialGradient(centerX, centerY, radius * .73, centerX, centerY, radius * 2.4);
-  halo.addColorStop(0, '#0a0810');
-  halo.addColorStop(.11, '#fff0c7');
-  halo.addColorStop(.22, '#da745fc7');
-  halo.addColorStop(.47, '#803da96b');
-  halo.addColorStop(1, '#803da900');
-  context.fillStyle = halo;
-  context.fillRect(centerX - radius * 3, centerY - radius * 3, radius * 6, radius * 6);
   context.beginPath();
-  context.arc(centerX, centerY, radius * .78, 0, Math.PI * 2);
-  context.fillStyle = '#0a0810';
-  context.fill();
+  context.arc(centerX, centerY, 13, 0, Math.PI * 2);
+  context.strokeStyle = '#fff3d6aa';
+  context.stroke();
   markets.forEach((market) => {
     const [horizontal, vertical] = market.position;
     context.beginPath();
@@ -173,20 +173,9 @@ reduced.addEventListener('change', resumeSky);
 new ResizeObserver(resumeSky).observe(sky);
 
 function analyze(data) {
-  if (data.length < 12) return null;
-  const recent = data.slice(-24);
-  const highs = recent.map((bar) => bar[2]);
-  const lows = recent.map((bar) => bar[3]);
-  const high = Math.max(...highs);
-  const low = Math.min(...lows);
-  const last = recent.at(-1)[4];
-  const atr = recent.slice(1).reduce((total, bar, index) => total + Math.max(bar[2] - bar[3], Math.abs(bar[2] - recent[index][4]), Math.abs(bar[3] - recent[index][4])), 0) / (recent.length - 1);
-  const midpoint = Math.floor(recent.length / 2);
-  const older = recent.slice(0, midpoint);
-  const newer = recent.slice(midpoint);
-  const highShift = Math.max(...newer.map((bar) => bar[2])) - Math.max(...older.map((bar) => bar[2]));
-  const lowShift = Math.min(...newer.map((bar) => bar[3])) - Math.min(...older.map((bar) => bar[3]));
-  const direction = highShift > atr * .25 && lowShift > atr * .25 ? 1 : highShift < -atr * .25 && lowShift < -atr * .25 ? -1 : 0;
+  const scenario = scenarioFor(data);
+  if (!scenario) return null;
+  const { recent, high, low, atr, direction, entry, stop, target, setup } = scenario;
   const marks = [
     ['liquidity', high, 'Range high'], ['liquidity', low, 'Range low'],
     ['structure', (high + low) / 2, 'Range midpoint'],
@@ -209,11 +198,6 @@ function analyze(data) {
     const base = recent[impulse - 1];
     marks.push(['ob', base[2], 'OB candidate', offset + impulse - 1, base[3]]);
   }
-  const entry = direction > 0 ? high - atr * .65 : low + atr * .65;
-  const stop = entry - direction * atr * 1.2;
-  const target = entry + direction * atr * 2.4;
-  const distance = direction * (entry - last);
-  const setup = direction !== 0 && atr > 0 && distance >= 0 && distance < atr * 1.2;
   if (setup) marks.push(['levels', entry, 'ENTRY'], ['levels', stop, 'SL'], ['levels', target, 'TP']);
   const breaks = structureBreaks(data.slice(-120));
   const breakOffset = Math.max(0, data.length - 120);
@@ -224,7 +208,7 @@ function analyze(data) {
   const comparison = comparisonBars.length ? compareRanges(data, comparisonBars) : null;
   if (comparison?.high) marks.push(['smt', comparison.highBar[2], 'SMT ↑', data.indexOf(comparison.highBar)]);
   if (comparison?.low) marks.push(['smt', comparison.lowBar[3], 'SMT ↓', data.indexOf(comparison.lowBar)]);
-  return { direction, setup, marks, atr, highShift, lowShift, distance, count: recent.length, lastBreak, comparison };
+  return { ...scenario, marks, count: recent.length, lastBreak, comparison };
 }
 
 function report(info) {
@@ -233,6 +217,17 @@ function report(info) {
   const bias = byId('bias');
   const reason = byId('reason');
   facts.replaceChildren();
+  const plan = byId('plan');
+  plan.hidden = screenshot || !info?.setup;
+  plan.replaceChildren();
+  if (!plan.hidden) {
+    [[phrase('Trigger', 'Tetik'), format(info.entry)], [phrase('Invalidation', 'Geçersizlik'), format(info.stop)],
+      [phrase('Target', 'Hedef'), format(info.target)], [phrase('Reward / risk', 'Getiri / risk'), '2 : 1']].forEach(([label, value]) => {
+      const card = document.createElement('div');
+      card.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value }));
+      plan.append(card);
+    });
+  }
   function fact(name, value) {
     const row = document.createElement('div');
     row.append(Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: value }));
@@ -282,10 +277,39 @@ function report(info) {
       fact('SMT · ' + peerSymbol()[0], summary + (comparison ? ' · ' + comparison.count : ''));
     }
   }
-  if (info?.setup) {
-    info.marks.filter(([kind]) => kind === 'levels').forEach(([, value, label]) => fact(label === 'ENTRY' ? phrase('Entry', 'Giriş') : label, format(value)));
-    fact(phrase('Model reward/risk', 'Model getiri/risk'), '2 : 1');
+}
+
+function renderReview(info, data) {
+  const target = byId('validation-counts');
+  const bar = byId('validation-bar');
+  const summary = byId('validation-summary');
+  target.replaceChildren();
+  bar.replaceChildren();
+  if (!info?.direction) {
+    summary.textContent = phrase('Waiting for a directional structure', 'Yönlü yapı bekleniyor');
+    return;
   }
+  const { counts, total } = reviewScenarios(data, info.direction);
+  const labels = [
+    ['target', 'Target', 'Hedef', '#73daba'], ['stop', 'Invalidated', 'Geçersiz', '#fa8aa5'],
+    ['open', 'Unresolved', 'Sonuçlanmadı', '#a8a7e7'], ['untriggered', 'No trigger', 'Tetiklenmedi', '#64748b'],
+    ['ambiguous', 'Ambiguous', 'Belirsiz', '#ffd49d'],
+  ];
+  const side = info.direction > 0 ? phrase('Bullish', 'Yükseliş') : phrase('Bearish', 'Düşüş');
+  summary.textContent = side + ' · ' + total + phrase(' historical cases', ' geçmiş örnek') +
+    (total < 20 ? phrase(' · small sample', ' · küçük örneklem') : '');
+  labels.forEach(([key, english, turkish, color]) => {
+    const count = counts[key];
+    const group = document.createElement('div');
+    const value = total >= 20 ? count + ' · ' + Math.round(count / total * 100) + '%' : String(count);
+    group.append(Object.assign(document.createElement('dt'), { textContent: phrase(english, turkish) }), Object.assign(document.createElement('dd'), { textContent: value }));
+    target.append(group);
+    if (!count) return;
+    const segment = document.createElement('span');
+    segment.style.flexGrow = count;
+    segment.style.background = color;
+    bar.append(segment);
+  });
 }
 
 function imageBounds(width, height) {
@@ -358,6 +382,23 @@ function draw() {
     const priceY = (value) => 14 + ((high + span * .05 - value) / (span * 1.1)) * (bottom - 14);
     const step = (right - 16) / visibleBars.length;
     const position = (index) => 16 + (index + .5) * step;
+    if (enabled.has('density')) {
+      const bins = 24;
+      const touches = Array(bins).fill(0);
+      for (const bar of visibleBars) {
+        const occupied = new Set(bar.slice(1).map((price) => Math.max(0, Math.min(bins - 1, Math.floor((price - low) / span * bins)))));
+        occupied.forEach((index) => touches[index]++);
+      }
+      const peak = Math.max(1, ...touches);
+      touches.forEach((count, index) => {
+        if (!count) return;
+        const from = priceY(low + (index + 1) / bins * span);
+        const to = priceY(low + index / bins * span);
+        const intensity = count / peak;
+        context.fillStyle = 'rgba(244, 172, 111,' + intensity * .28 + ')';
+        context.fillRect(10, from, (right - 10) * intensity, to - from);
+      });
+    }
     for (let row = 0; row < 6; row++) {
       const value = high - span * row / 5;
       const vertical = priceY(value);
@@ -465,7 +506,9 @@ function trace() {
       const next = imageEvidence[Math.ceil(position)] || point;
       if (point) {
         const mix = position % 1;
-        moveSpider(left + width * (point[0] + (next[0] - point[0]) * mix), top + height * (point[1] + (next[1] - point[1]) * mix), -12);
+        const heading = Math.atan2((next[1] - point[1]) * height, (next[0] - point[0]) * width) * 180 / Math.PI;
+        const stride = Math.sin(position * Math.PI * 2) * 2.8;
+        moveSpider(left + width * (point[0] + (next[0] - point[0]) * mix), top + height * (point[1] + (next[1] - point[1]) * mix) + stride, heading);
       } else moveSpider(left + width * (.1 + evidenceFraction * .8), top + height * (.5 + Math.sin(evidenceFraction * Math.PI * 3) * .15));
       showPhase('hunt', evidenceFraction * .64);
     } else {
@@ -506,6 +549,7 @@ function render() {
   byId('quote').textContent = view === 'image' ? (selecting ? phrase('Click two opposite corners of the chart area', 'Grafik alanının karşılıklı iki köşesini seç') : phrase('Click the image to mark a level', 'Seviye çizmek için görsele tıkla')) : bars.length ? 'C ' + format(revealed().at(-1)[4]) : '';
   analysis = analyze(revealed());
   report(analysis);
+  renderReview(view === 'bars' ? analysis : null, revealed());
   byId('journal-save').disabled = view !== 'bars' || !analysis;
   draw();
 }
@@ -565,6 +609,45 @@ async function loadMarket() {
 
 function fillSymbols() {
   byId('symbols').replaceChildren(...markets[groupIndex].symbols.map(([symbol], index) => new Option(symbol, index)));
+  byId('symbols').value = String(symbolIndex);
+}
+
+function selectInstrument(instrument) {
+  groupIndex = instrument.group;
+  symbolIndex = instrument.symbol;
+  byId('market-search').value = '';
+  fillSymbols();
+  loadMarket();
+  refreshLabels();
+}
+
+function renderSymbols() {
+  const selected = currentSymbol()[0];
+  const pin = byId('pin-symbol');
+  const pinned = watchlist.includes(selected);
+  pin.textContent = pinned ? phrase('Remove from watchlist', 'İzleme listesinden çıkar') : phrase('Pin to watchlist', 'İzleme listesine ekle');
+  pin.setAttribute('aria-pressed', String(pinned));
+  const makeButton = (instrument) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = instrument.name;
+    button.setAttribute('aria-pressed', String(instrument.name === selected));
+    button.addEventListener('click', () => selectInstrument(instrument));
+    return button;
+  };
+  byId('watchlist').replaceChildren(...watchlist.flatMap((name) => {
+    const instrument = instruments.find((record) => record.name === name);
+    return instrument ? [makeButton(instrument)] : [];
+  }));
+  const input = byId('market-search').value.trim().toLocaleUpperCase();
+  const query = input.replace(/[^\p{L}\p{N}]/gu, '');
+  const results = byId('market-results');
+  results.hidden = !query;
+  const matches = query ? instruments.filter(({ name, category }) => {
+    return [name, ...category].some((value) => value.toLocaleUpperCase().replace(/[^\p{L}\p{N}]/gu, '').includes(query));
+  }) : [];
+  results.replaceChildren(...matches.map(makeButton));
+  if (query && !matches.length) results.textContent = phrase('No matching symbol', 'Eşleşen sembol yok');
 }
 
 function refreshLabels() {
@@ -584,6 +667,7 @@ function refreshLabels() {
   });
   renderEvents();
   renderJournal();
+  renderSymbols();
   render();
 }
 
@@ -608,7 +692,7 @@ Object.keys(layerNames).forEach((layer) => {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.layer = layer;
-  button.setAttribute('aria-pressed', 'true');
+  button.setAttribute('aria-pressed', String(enabled.has(layer)));
   button.addEventListener('click', () => {
     if (enabled.has(layer)) enabled.delete(layer);
     else enabled.add(layer);
@@ -969,6 +1053,17 @@ byId('lens').addEventListener('change', loadMarket);
 byId('symbols').addEventListener('change', (event) => {
   symbolIndex = Number(event.target.value);
   loadMarket();
+  renderSymbols();
+});
+byId('market-search').addEventListener('input', renderSymbols);
+byId('market-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') byId('market-results').querySelector('button')?.click();
+});
+byId('pin-symbol').addEventListener('click', () => {
+  const symbol = currentSymbol()[0];
+  watchlist = watchlist.includes(symbol) ? watchlist.filter((name) => name !== symbol) : [...watchlist, symbol];
+  try { localStorage.setItem(watchKey, JSON.stringify(watchlist)); } catch {}
+  renderSymbols();
 });
 byId('language').addEventListener('click', () => {
   language = 1 - language;

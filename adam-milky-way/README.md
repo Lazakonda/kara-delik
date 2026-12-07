@@ -10,3 +10,7 @@ Replay scrubs up to 720 loaded candles and recalculates the scenario from only t
 
 BOS/CHoCH uses close crossings of confirmed two-sided swings. SMT compares range expansion between two equal windows of up to 24 timestamp-matched candles. The journal saves the latest 50 snapshots and notes in browser storage and can export JSON.
 
+The review panel runs the same entry model across revealed historical candles and evaluates the next 12 candles after each non-overlapping setup. Ambiguous intrabar touches and gap-through entries remain separate. Percentages appear only with at least 20 historical cases. Price touches is a candle-derived distribution, with no order book or liquidation data.
+
+Design references: TradingView's chart replay and toggles, Koyfin's cross-asset watchlists, and CoinGlass's price-level visualization. The atlas uses the [infrared and X-ray galactic center composite](https://science.nasa.gov/asset/webb/galactic-center-chandra-hubble-spitzer/), credited to NASA, ESA, SSC, CXC and STScI.
+
