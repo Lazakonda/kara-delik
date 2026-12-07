@@ -14,6 +14,7 @@ const markets = [
 ];
 const layerNames = { fib: ['Fibonacci', 'Fibonacci'], fvg: ['FVG', 'FVG'], ob: ['Order block', 'Emir bloğu'], structure: ['Structure', 'Yapı'], liquidity: ['Liquidity', 'Likidite'], levels: ['Entry / SL / TP', 'Giriş / SL / TP'] };
 const colors = { fib: '#b698eb', fvg: '#caa4ff', ob: '#ffb578', structure: '#e8dbf8', liquidity: '#f2ca8e', levels: '#77e5bf' };
+const annotations = { note: ['Note', 'Not', '#d8a8fe'], entry: ['Entry', 'Giriş', '#91d5ff'], stop: ['Stop loss', 'Zarar durdur', '#ff829f'], target: ['Take profit', 'Hedef', '#81e0bc'] };
 const enabled = new Set(Object.keys(layerNames));
 let language = 0;
 let groupIndex = 0;
@@ -24,6 +25,11 @@ let request = 0;
 let upload = 0;
 let imageUrl = '';
 let imageMarks = [];
+let imageEvidence = [];
+let evidenceVisible = true;
+let scanPhase = 'ready';
+let scanFraction = 1;
+let evidenceFraction = 1;
 let manualLines = [];
 let view = 'bars';
 let state = 'loading';
@@ -46,6 +52,26 @@ function renderEvents() {
   byId('events').replaceChildren(...events.map((entry) => Object.assign(document.createElement('li'), { textContent: entry[language] })));
 }
 
+function showPhase(phase, fraction) {
+  const phases = {
+    intake: ['Bringing the chart into orbit', 'Grafik yörüngeye alınıyor'],
+    hunt: ['Checking visible candle traces', 'Görünen mum izleri taranıyor'],
+    weave: ['Drawing structure levels', 'Yapı seviyeleri çiziliyor'],
+    ready: ['Scan complete', 'Tarama tamamlandı'],
+    unclear: ['Scan complete · unclear pattern', 'Tarama tamamlandı · desen belirsiz'],
+  };
+  scanPhase = phase;
+  scanFraction = fraction;
+  const label = phases[phase][language];
+  if (byId('scan-phase').textContent !== label) byId('scan-phase').textContent = label;
+  byId('scan-progress').value = Math.round(fraction * 100);
+}
+
+function moveSpider(horizontal, vertical, heading = 0) {
+  spider.style.transform = 'translate(' + horizontal + 'px,' + vertical + 'px)';
+  spider.style.setProperty('--heading', heading + 'deg');
+}
+
 function surface(canvas) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
@@ -62,7 +88,7 @@ function surface(canvas) {
   return { context, width, height };
 }
 
-const stars = Array.from({ length: 700 }, (_, index) => {
+const stars = Array.from({ length: 1100 }, (_, index) => {
   const angle = index * 2.399963;
   const radius = ((index * 0.618034) % 1) ** .63;
   return [angle, radius, (index % 17) / 17];
@@ -79,11 +105,11 @@ function drawGalaxy(timestamp) {
   context.rotate(-.34);
   for (const [angle, radius, brightness] of stars) {
     const arm = Math.floor(angle % 3) * Math.PI * 2 / 3;
-    const phase = arm + radius * 6 + Math.sin(angle) * .47 + spin;
+    const phase = arm + radius * 6 + Math.sin(angle * 1.39) * (.28 + radius * .55) + spin;
     const horizontal = Math.cos(phase) * radius * span;
     const vertical = Math.sin(phase) * radius * span * .43;
     context.fillStyle = brightness > .77 ? '#ffc09b' : brightness > .31 ? '#bd8bf6' : '#f2deff';
-    context.globalAlpha = .18 + brightness * .66;
+    context.globalAlpha = .08 + brightness ** 1.7 * .76;
     context.beginPath();
     context.arc(horizontal, vertical, .36 + brightness ** 4 * 2.5, 0, Math.PI * 2);
     context.fill();
@@ -187,7 +213,10 @@ function report(info) {
     bias.textContent = imageMarks.length ? phrase('Image structure', 'Görsel yapısı') : phrase('No readable candle pattern', 'Okunabilir mum deseni yok');
     reason.textContent = imageMarks.length ? phrase('A color-based estimate of visible candle positions. Price labels and trading levels require OHLC data.', 'Görünen mumların konumu renge göre tahmin edildi. Fiyat etiketleri ve işlem seviyeleri için OHLC verisi gerekir.') : phrase('Try a clean screenshot with contrasting red and green candles, or click to draw your own levels.', 'Belirgin kırmızı ve yeşil mumlar içeren bir grafik dene veya tıklayarak kendi seviyeni çiz.');
     fact(phrase('Input', 'Girdi'), phrase('Local screenshot', 'Yerel ekran görüntüsü'));
-    if (imageMarks.length) fact(phrase('Visible direction', 'Görsel yön'), imageBias > .07 ? phrase('Rising', 'Yukarı') : imageBias < -.07 ? phrase('Falling', 'Aşağı') : phrase('Mixed', 'Karışık'));
+    if (imageMarks.length) {
+      fact(phrase('Candle-like traces', 'Muma benzeyen izler'), String(imageEvidence.length));
+      fact(phrase('Visible direction', 'Görsel yön'), imageBias > .045 ? phrase('Rising', 'Yukarı') : imageBias < -.045 ? phrase('Falling', 'Aşağı') : phrase('Mixed · wait', 'Karışık · bekle'));
+    }
     return;
   }
   bias.textContent = info?.setup ? (info.direction > 0 ? phrase('Bullish scenario', 'Yükseliş senaryosu') : phrase('Bearish scenario', 'Düşüş senaryosu')) : phrase('Wait for a clear setup', 'Net bir kurulum bekle');
@@ -217,8 +246,32 @@ function draw() {
   context.font = '11px ui-monospace, monospace';
   if (view === 'image' && capture.naturalWidth) {
     const [left, top, imageWidth, imageHeight] = imageBounds(width, height);
+    if (evidenceVisible && imageEvidence.length && evidenceFraction > 0) {
+      const visible = imageEvidence.slice(0, Math.ceil(imageEvidence.length * evidenceFraction));
+      context.save();
+      context.strokeStyle = '#e8bbffb0';
+      context.lineWidth = 1.25;
+      context.setLineDash([2, 3]);
+      context.beginPath();
+      visible.forEach(([horizontal, vertical], index) => {
+        const point = [left + horizontal * imageWidth, top + vertical * imageHeight];
+        if (index === 0) context.moveTo(...point);
+        else context.lineTo(...point);
+      });
+      context.stroke();
+      context.fillStyle = '#ffddab';
+      for (const [horizontal, vertical] of visible) {
+        context.beginPath();
+        context.arc(left + horizontal * imageWidth, top + vertical * imageHeight, 2.15, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
+    }
     imageMarks.forEach(([start, end, vertical, label]) => tracePoints.push([left + start * imageWidth, top + vertical * imageHeight, left + end * imageWidth, '#ffd291', label[language]]));
-    manualLines.forEach((vertical) => tracePoints.push([left, top + vertical * imageHeight, left + imageWidth, '#d8a8fe', phrase('Manual', 'Manuel')]));
+    manualLines.forEach(([vertical, type]) => {
+      const annotation = annotations[type];
+      tracePoints.push([left, top + vertical * imageHeight, left + imageWidth, annotation[2], annotation[language] + phrase(' · manual', ' · manuel')]);
+    });
   } else if (bars.length) {
     const right = Math.max(110, width - (width < 420 ? 68 : 94));
     const bottom = height - 28;
@@ -271,7 +324,9 @@ function draw() {
   tracePoints.forEach(([from, vertical, to, color, label], index) => {
     const fraction = Math.max(0, Math.min(1, cursor - index));
     if (!fraction) return;
-    const end = from + (to - from) * fraction;
+    const previous = tracePoints[index - 1];
+    const drawing = previous ? Math.max(0, (fraction - .19) / .81) : fraction;
+    const end = from + (to - from) * drawing;
     context.strokeStyle = color;
     context.fillStyle = color;
     context.setLineDash([5, 4]);
@@ -290,48 +345,60 @@ function draw() {
       context.fillText(label, labelX, labelY);
     }
     if (fraction < 1) {
-      spider.style.left = end + 'px';
-      spider.style.top = vertical + 'px';
+      if (previous && fraction < .19) {
+        const travel = fraction / .19;
+        moveSpider(previous[2] + (from - previous[2]) * travel, previous[1] + (vertical - previous[1]) * travel, 180);
+      } else moveSpider(end, vertical);
     }
   });
-  byId('trace').disabled = !tracePoints.length;
+  byId('trace').disabled = !tracePoints.length && (view !== 'image' || !capture.naturalWidth);
+  byId('undo').disabled = !manualLines.length;
 }
 
 function trace() {
   cancelAnimationFrame(animation);
-  if (view === 'image' && !tracePoints.length && !reduced.matches) {
-    const [left, top, width, height] = imageBounds(chart.clientWidth, chart.clientHeight);
-    const token = upload;
-    const started = performance.now();
-    spider.classList.add('active');
-    function scout(timestamp) {
-      if (view !== 'image' || token !== upload) {
-        spider.classList.remove('active');
-        return;
-      }
-      const phase = Math.min(1, (timestamp - started) / 1600);
-      spider.style.left = left + width * (.1 + phase * .8) + 'px';
-      spider.style.top = top + height * (.5 + Math.sin(phase * Math.PI * 3) * .15) + 'px';
-      if (phase < 1) animation = requestAnimationFrame(scout);
-      else spider.classList.remove('active');
-    }
-    animation = requestAnimationFrame(scout);
-    return;
-  }
-  if (!tracePoints.length || reduced.matches) {
+  const screenshot = view === 'image';
+  const finish = () => {
     progress = 1;
+    evidenceFraction = 1;
     spider.classList.remove('active');
+    if (screenshot) showPhase(imageEvidence.length ? 'ready' : 'unclear', 1);
     draw();
+  };
+  if ((!tracePoints.length && !screenshot) || reduced.matches) {
+    finish();
     return;
   }
+  progress = 0;
+  evidenceFraction = screenshot ? 0 : 1;
   spider.classList.add('active');
   const started = performance.now();
-  const duration = Math.min(4600, 550 + tracePoints.length * 420);
+  const searchTime = screenshot ? 1900 : 0;
+  const drawingTime = tracePoints.length ? Math.min(4600, 550 + tracePoints.length * 470) : 0;
   function frame(timestamp) {
-    progress = Math.min(1, (timestamp - started) / duration);
+    const elapsed = timestamp - started;
+    if (elapsed >= searchTime + drawingTime) {
+      finish();
+      return;
+    }
+    if (elapsed < searchTime) {
+      const [left, top, width, height] = imageBounds(chart.clientWidth, chart.clientHeight);
+      evidenceFraction = Math.min(1, elapsed / searchTime);
+      const position = evidenceFraction * Math.max(0, imageEvidence.length - 1);
+      const point = imageEvidence[Math.floor(position)];
+      const next = imageEvidence[Math.ceil(position)] || point;
+      if (point) {
+        const mix = position % 1;
+        moveSpider(left + width * (point[0] + (next[0] - point[0]) * mix), top + height * (point[1] + (next[1] - point[1]) * mix), -12);
+      } else moveSpider(left + width * (.1 + evidenceFraction * .8), top + height * (.5 + Math.sin(evidenceFraction * Math.PI * 3) * .15));
+      showPhase('hunt', evidenceFraction * .64);
+    } else {
+      evidenceFraction = 1;
+      progress = Math.min(1, (elapsed - searchTime) / drawingTime);
+      if (screenshot) showPhase('weave', .64 + progress * .36);
+    }
     draw();
-    if (progress < 1) animation = requestAnimationFrame(frame);
-    else spider.classList.remove('active');
+    animation = requestAnimationFrame(frame);
   }
   animation = requestAnimationFrame(frame);
 }
@@ -343,6 +410,8 @@ function render() {
     error: phrase('Kraken data unavailable. Retry or import OHLC CSV.', 'Kraken verisine ulaşılamadı. Tekrar dene veya OHLC CSV aktar.'),
   };
   capture.hidden = view !== 'image';
+  byId('scan-console').hidden = view !== 'image';
+  if (view === 'image') showPhase(scanPhase, scanFraction);
   stage.classList.toggle('capture-mode', view === 'image');
   byId('empty').hidden = view === 'image' || !messages[state];
   byId('empty').textContent = messages[state] || '';
@@ -355,6 +424,8 @@ function render() {
 function resetTrace() {
   cancelAnimationFrame(animation);
   progress = 1;
+  evidenceFraction = 1;
+  stage.classList.remove('incoming');
   spider.classList.remove('active');
 }
 
@@ -483,42 +554,96 @@ byId('csv').addEventListener('change', async (event) => {
 
 function readImage(image) {
   const work = document.createElement('canvas');
-  const scale = Math.min(1, 640 / Math.max(image.naturalWidth, image.naturalHeight));
+  const scale = Math.min(1, 1000 / Math.max(image.naturalWidth, image.naturalHeight));
   work.width = Math.max(1, Math.round(image.naturalWidth * scale));
   work.height = Math.max(1, Math.round(image.naturalHeight * scale));
   const { width, height } = work;
   const context = work.getContext('2d', { willReadFrequently: true });
   context.drawImage(image, 0, 0, width, height);
   const pixels = context.getImageData(0, 0, width, height).data;
-  const candidates = [];
-  const bins = 32;
-  for (let bin = 0; bin < bins; bin++) {
-    const points = [];
-    const left = Math.floor((.08 + .79 * bin / bins) * width);
-    const right = Math.floor((.08 + .79 * (bin + 1) / bins) * width);
-    for (let vertical = Math.floor(height * .12); vertical < height * .86; vertical++) {
-      for (let horizontal = left; horizontal < right; horizontal++) {
-        const offset = (vertical * width + horizontal) * 4;
-        const [red, green, blue, alpha] = pixels.subarray(offset, offset + 4);
-        const colored = red > green + 42 && red > blue * 1.12 || green > red + 38 && green > blue * 1.04;
-        if (alpha > 200 && colored && Math.max(red, green) > 92) points.push(vertical / height);
-      }
-    }
-    if (points.length >= 8 && points.length < (right - left) * height * .22) {
-      const median = points[Math.floor(points.length / 2)];
-      if (points.at(-1) - points[0] < .42) candidates.push([bin, median]);
+  return detectCandles(pixels, width, height);
+}
+
+function detectCandles(pixels, width, height) {
+  const mask = new Uint8Array(width * height);
+  for (let row = Math.floor(height * .08); row < height * .87; row++) {
+    for (let column = Math.floor(width * .045); column < width * .92; column++) {
+      const pixel = row * width + column;
+      const offset = pixel * 4;
+      const red = pixels[offset];
+      const green = pixels[offset + 1];
+      const blue = pixels[offset + 2];
+      if (pixels[offset + 3] < 200) continue;
+      if (red > 105 && red > green + 44 && red > blue + 29) mask[pixel] = 1;
+      else if (green > 96 && green > red + 32 && green >= blue * .92) mask[pixel] = 2;
     }
   }
-  if (candidates.length < 14 || candidates.at(-1)[0] - candidates[0][0] < 20) return { marks: [], direction: 0 };
-  const sorted = candidates.map((point) => point[1]).sort((first, second) => first - second);
-  const upper = sorted[Math.floor(sorted.length * .15)];
-  const lower = sorted[Math.floor(sorted.length * .85)];
-  if (lower - upper < .07) return { marks: [], direction: 0 };
-  const average = (values) => values.reduce((total, point) => total + point[1], 0) / values.length;
-  return {
-    marks: [[.08, .87, upper, ['Approx. upper structure', 'Yaklaşık üst yapı']], [.08, .87, (upper + lower) / 2, ['Approx. midpoint', 'Yaklaşık orta çizgi']], [.08, .87, lower, ['Approx. lower structure', 'Yaklaşık alt yapı']]],
-    direction: average(candidates.slice(0, 5)) - average(candidates.slice(-5)),
-  };
+  const candidates = [];
+  for (let start = width; start < mask.length - width; start++) {
+    const color = mask[start];
+    if (!color) continue;
+    const queue = [start];
+    mask[start] = 0;
+    let left = width, right = 0, top = height, bottom = 0;
+    for (let head = 0; head < queue.length; head++) {
+      const pixel = queue[head];
+      const column = pixel % width;
+      const row = Math.floor(pixel / width);
+      left = Math.min(left, column);
+      right = Math.max(right, column);
+      top = Math.min(top, row);
+      bottom = Math.max(bottom, row);
+      for (const next of [pixel - 1, pixel + 1, pixel - width, pixel + width]) {
+        if (mask[next] !== color) continue;
+        mask[next] = 0;
+        queue.push(next);
+      }
+    }
+    const bodyWidth = right - left + 1;
+    const bodyHeight = bottom - top + 1;
+    if (queue.length < 6 || bodyHeight < 3 || bodyWidth > Math.max(8, width * .027) ||
+        bodyHeight > height * .31 || bodyWidth > bodyHeight * 3.2) continue;
+    candidates.push([(left + right) / (2 * width), (top + bottom) / (2 * height), queue.length]);
+  }
+  const columns = [];
+  for (const point of candidates.sort((first, second) => first[0] - second[0])) {
+    const last = columns.at(-1);
+    if (last && point[0] - last[0] < 2.5 / width) {
+      if (point[2] > last[2]) columns[columns.length - 1] = point;
+    } else columns.push(point);
+  }
+  const empty = { marks: [], points: [], direction: 0 };
+  if (columns.length < 8) return empty;
+  const points = columns.filter((point, index) => {
+    return [columns[index - 1], columns[index + 1]].some((neighbor) => neighbor &&
+      Math.abs(point[0] - neighbor[0]) < .09 && Math.abs(point[1] - neighbor[1]) < .16);
+  });
+  if (points.length < 8 || points.at(-1)[0] - points[0][0] < .28) return empty;
+  const median = (values) => values.sort((first, second) => first - second)[Math.floor(values.length / 2)];
+  const sorted = points.map((point) => point[1]).sort((first, second) => first - second);
+  const upper = sorted[Math.floor(sorted.length * .13)];
+  const lower = sorted[Math.floor(sorted.length * .87)];
+  const sample = Math.max(2, Math.floor(points.length / 5));
+  const direction = median(points.slice(0, sample).map((point) => point[1])) - median(points.slice(-sample).map((point) => point[1]));
+  const start = Math.max(.04, points[0][0] - .014);
+  const end = Math.min(.95, points.at(-1)[0] + .03);
+  const marks = lower - upper >= .035 ? [
+    [start, end, upper, ['Upper structure (est.)', 'Üst yapı (tahmini)']],
+    [start, end, (upper + lower) / 2, ['Midpoint', 'Orta çizgi']],
+    [start, end, lower, ['Lower structure (est.)', 'Alt yapı (tahmini)']],
+  ] : [[start, end, median(sorted), ['Compressed range', 'Dar fiyat aralığı']]];
+  return { marks, points, direction };
+}
+
+function returnToMarket() {
+  ++upload;
+  resetTrace();
+  view = 'bars';
+  capture.removeAttribute('src');
+  if (imageUrl) URL.revokeObjectURL(imageUrl);
+  imageUrl = '';
+  if (state === 'loading') loadMarket();
+  else render();
 }
 
 byId('image').addEventListener('change', async (event) => {
@@ -543,6 +668,7 @@ byId('image').addEventListener('change', async (event) => {
     capture.src = imageUrl;
     view = 'image';
     imageMarks = result.marks;
+    imageEvidence = result.points;
     imageBias = result.direction;
     manualLines = [];
     log('Screenshot inspected on this device', 'Ekran görüntüsü bu cihazda incelendi');
@@ -550,6 +676,8 @@ byId('image').addEventListener('change', async (event) => {
     await capture.decode();
     if (selected !== upload) return;
     progress = reduced.matches ? 1 : 0;
+    evidenceFraction = reduced.matches ? 1 : 0;
+    showPhase('intake', 0);
     render();
     stage.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
     stage.classList.add('incoming');
@@ -579,11 +707,21 @@ chart.addEventListener('click', (event) => {
   if (view !== 'image' || !capture.naturalWidth) return;
   const [left, top, width, height] = imageBounds(chart.clientWidth, chart.clientHeight);
   if (event.offsetX < left || event.offsetX > left + width || event.offsetY < top || event.offsetY > top + height) return;
-  manualLines = [...manualLines, (event.offsetY - top) / height].slice(-8);
+  manualLines = [...manualLines, [(event.offsetY - top) / height, byId('annotation').value]].slice(-8);
   draw();
   trace();
 });
 byId('trace').addEventListener('click', trace);
+byId('evidence').addEventListener('click', () => {
+  evidenceVisible = !evidenceVisible;
+  byId('evidence').setAttribute('aria-pressed', String(evidenceVisible));
+  draw();
+});
+byId('undo').addEventListener('click', () => {
+  manualLines.pop();
+  draw();
+});
+byId('return').addEventListener('click', returnToMarket);
 byId('refresh').addEventListener('click', loadMarket);
 byId('lens').addEventListener('change', loadMarket);
 byId('symbols').addEventListener('change', (event) => {

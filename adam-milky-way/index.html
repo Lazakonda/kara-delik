@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=2">
-  <script defer src="src/observatory.js?v=2"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=3">
+  <script defer src="src/observatory.js?v=3"></script>
 </head>
 <body>
   <header class="top">
@@ -45,8 +45,27 @@
             <canvas id="chart" role="img" aria-label="OHLC candlestick chart"></canvas>
             <img id="capture" hidden alt="Selected chart screenshot">
             <div id="hole" class="hole" aria-hidden="true"></div>
-            <div id="spider" class="spider" aria-hidden="true"><span>🕷</span></div>
+            <div id="spider" class="spider" aria-hidden="true">
+              <div class="crawler">
+                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                <b class="crawler-body"></b><b class="crawler-head"></b>
+              </div>
+            </div>
             <p id="empty" class="empty" data-tr="Mumlar yükleniyor…">Loading candles…</p>
+          </div>
+          <div class="scan-console" id="scan-console" hidden>
+            <div><span id="scan-phase" role="status"></span><progress id="scan-progress" max="100" value="0" aria-label="Scan progress"></progress></div>
+            <div class="scan-actions">
+              <button id="evidence" type="button" aria-pressed="true" data-tr="Mum izleri">Candle traces</button>
+              <select id="annotation" aria-label="Chart annotation">
+                <option value="note" data-tr="Not çizgisi">Note line</option>
+                <option value="entry" data-tr="Giriş">Entry</option>
+                <option value="stop" data-tr="Zarar durdur">Stop loss</option>
+                <option value="target" data-tr="Hedef">Take profit</option>
+              </select>
+              <button id="undo" type="button" disabled data-tr="Çizgiyi geri al">Undo line</button>
+              <button id="return" type="button" data-tr="Piyasa grafiğine dön">Back to market chart</button>
+            </div>
           </div>
           <div class="panel-bar foot"><output id="quote" aria-live="off"></output><button id="trace" type="button" disabled data-tr="Örümcekle çiz">Trace with spider</button></div>
         </div>
