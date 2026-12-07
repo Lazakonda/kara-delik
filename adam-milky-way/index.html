@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=3">
-  <script defer src="src/observatory.js?v=3"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=4">
+  <script defer src="src/observatory.js?v=4"></script>
 </head>
 <body>
   <header class="top">
@@ -57,6 +57,8 @@
             <div><span id="scan-phase" role="status"></span><progress id="scan-progress" max="100" value="0" aria-label="Scan progress"></progress></div>
             <div class="scan-actions">
               <button id="evidence" type="button" aria-pressed="true" data-tr="Mum izleri">Candle traces</button>
+              <button id="focus" type="button" aria-pressed="false" data-tr="Alan seç">Select area</button>
+              <button id="clear-focus" type="button" disabled data-tr="Tüm görseli tara">Scan full image</button>
               <select id="annotation" aria-label="Chart annotation">
                 <option value="note" data-tr="Not çizgisi">Note line</option>
                 <option value="entry" data-tr="Giriş">Entry</option>
@@ -67,6 +69,18 @@
               <button id="return" type="button" data-tr="Piyasa grafiğine dön">Back to market chart</button>
             </div>
           </div>
+          <section class="replay" id="replay" aria-label="Candle replay" hidden>
+            <div class="replay-heading"><strong data-tr="Mum tekrarı">Candle replay</strong><output id="replay-time"></output></div>
+            <input type="range" id="replay-position" min="12" max="12" value="12" aria-label="Replay position">
+            <div class="replay-actions">
+              <button id="step-back" type="button" data-tr="← Bir mum">← One candle</button>
+              <button id="step-forward" type="button" data-tr="Bir mum →">One candle →</button>
+              <button id="latest" type="button" data-tr="Son muma dön">Return to latest</button>
+              <label><span data-tr="Grafikte">Chart window</span> <select id="zoom">
+                <option value="30">30</option><option value="60" selected>60</option><option value="120">120</option>
+              </select></label>
+            </div>
+          </section>
           <div class="panel-bar foot"><output id="quote" aria-live="off"></output><button id="trace" type="button" disabled data-tr="Örümcekle çiz">Trace with spider</button></div>
         </div>
         <aside class="panel inspector">

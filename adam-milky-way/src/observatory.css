@@ -54,6 +54,14 @@ h2 { margin: 0; font-size: clamp(1.8rem, 4vw, 3rem); letter-spacing: -.045em; }
 #chart, #capture { width: 100%; height: 100%; display: block; }
 #capture { position: absolute; inset: 0; object-fit: contain; }
 .capture-mode #chart { position: relative; z-index: 1; cursor: crosshair; }
+.replay { border-top: 1px solid var(--edge); padding: 13px; display: grid; gap: 10px; background: #110e1b; }
+.replay-heading, .replay-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.replay input { width: 100%; margin: 0; accent-color: var(--violet); }
+.replay-actions { justify-content: start; }
+.replay-actions button, .replay-actions select { font-size: .75rem; padding: .38rem .55rem; }
+.replay-actions label, #replay-time { color: var(--muted); font: .76rem ui-monospace, monospace; }
+.replay-actions label { margin-left: auto; }
+.inspector:has(#facts div) { align-self: start; }
 .empty { position: absolute; inset: 0; margin: auto; width: min(80%, 45ch); height: fit-content; text-align: center; color: var(--muted); pointer-events: none; }
 .inspector, .input-panel { padding: 16px; }
 .inspector h3 { font-size: 1.45rem; margin-block: 12px 5px; }

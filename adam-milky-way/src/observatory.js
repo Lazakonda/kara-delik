@@ -20,6 +20,10 @@ let language = 0;
 let groupIndex = 0;
 let symbolIndex = 0;
 let bars = [];
+let replayEnd = null;
+let focusArea = null;
+let focusCorner = null;
+let focusCursor = null;
 let source = '';
 let request = 0;
 let upload = 0;
@@ -42,6 +46,7 @@ const phrase = (english, turkish) => language ? turkish : english;
 const currentSymbol = () => markets[groupIndex].symbols[symbolIndex];
 const format = (value) => Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', { maximumFractionDigits: Math.abs(value) < 10 ? 6 : 2 });
 const timeLabel = (seconds) => new Date(seconds * 1000).toLocaleString(language ? 'tr-TR' : 'en-GB', { timeZone: 'UTC' }) + ' UTC';
+const revealed = () => replayEnd === null ? bars : bars.slice(0, replayEnd);
 
 function log(english, turkish) {
   events = [[english, turkish], ...events].slice(0, 4);
@@ -193,9 +198,10 @@ function analyze(data) {
   const entry = direction > 0 ? high - atr * .65 : low + atr * .65;
   const stop = entry - direction * atr * 1.2;
   const target = entry + direction * atr * 2.4;
-  const setup = direction && atr > 0 && Math.abs(last - entry) <= atr * 2;
+  const distance = direction * (entry - last);
+  const setup = direction !== 0 && atr > 0 && distance >= 0 && distance < atr * 1.2;
   if (setup) marks.push(['levels', entry, 'ENTRY'], ['levels', stop, 'SL'], ['levels', target, 'TP']);
-  return { direction, setup, marks };
+  return { direction, setup, marks, atr, highShift, lowShift, distance, count: recent.length };
 }
 
 function report(info) {
@@ -220,11 +226,21 @@ function report(info) {
     return;
   }
   bias.textContent = info?.setup ? (info.direction > 0 ? phrase('Bullish scenario', 'Yükseliş senaryosu') : phrase('Bearish scenario', 'Düşüş senaryosu')) : phrase('Wait for a clear setup', 'Net bir kurulum bekle');
-  reason.textContent = info?.setup ? phrase('Range pullback model using recent highs, lows and average true range.', 'Son tepeler, dipler ve ortalama gerçek aralıkla hesaplanan geri çekilme senaryosu.') : phrase('A close near a qualifying level and consistent highs and lows are required.', 'Uyumlu tepe ve dipler ile uygun seviyeye yakın bir kapanış gerekiyor.');
+  if (!info) reason.textContent = phrase('At least 12 closed candles are needed to evaluate structure.', 'Yapıyı değerlendirmek için en az 12 kapanmış mum gerekiyor.');
+  else if (!info.direction) reason.textContent = phrase('Recent highs and lows do not agree on a direction.', 'Son tepeler ve dipler aynı yönü doğrulamıyor.');
+  else if (info.setup) reason.textContent = phrase('The highs and lows agree. Price is between the model entry and its invalidation level.', 'Tepeler ve dipler aynı yönde. Fiyat, model girişi ile geçersizlik seviyesi arasında.');
+  else if (info.distance < 0) reason.textContent = phrase('The last close is already beyond the model entry. Wait for a fresh setup.', 'Son kapanış model girişini geçmiş. Yeni bir kurulum bekle.');
+  else reason.textContent = phrase('The last close is outside the model’s entry-to-invalidation range.', 'Son kapanış, modelin giriş ile geçersizlik aralığının dışında.');
   if (!bars.length) return;
+  const data = revealed();
   fact(phrase('Source', 'Kaynak'), source === 'CSV' ? phrase('Local CSV · user selected', 'Yerel CSV · kullanıcı seçimi') : 'Kraken · OHLC');
-  fact(phrase('Last candle opened', 'Son mumun açılışı'), timeLabel(bars.at(-1)[0]));
-  fact(phrase('Candles', 'Mumlar'), String(bars.length));
+  fact(replayEnd === null ? phrase('Last candle opened', 'Son mumun açılışı') : phrase('Replay candle opened', 'Tekrar mumunun açılışı'), timeLabel(data.at(-1)[0]));
+  if (info) {
+    fact(phrase('Lookback', 'İncelenen mum'), String(info.count));
+    fact(phrase('High shift', 'Tepe farkı'), format(info.highShift));
+    fact(phrase('Low shift', 'Dip farkı'), format(info.lowShift));
+    fact(phrase('Average true range', 'Ortalama gerçek aralık'), format(info.atr));
+  }
   if (info?.setup) {
     info.marks.filter(([kind]) => kind === 'levels').forEach(([, value, label]) => fact(label === 'ENTRY' ? phrase('Entry', 'Giriş') : label, format(value)));
     fact(phrase('Model reward/risk', 'Model getiri/risk'), '2 : 1');
@@ -246,6 +262,21 @@ function draw() {
   context.font = '11px ui-monospace, monospace';
   if (view === 'image' && capture.naturalWidth) {
     const [left, top, imageWidth, imageHeight] = imageBounds(width, height);
+    const area = focusCorner && focusCursor ? corners(focusCorner, focusCursor) : focusArea;
+    if (area) {
+      context.save();
+      context.translate(left, top);
+      const [start, upper, wide, tall] = [area[0] * imageWidth, area[1] * imageHeight, area[2] * imageWidth, area[3] * imageHeight];
+      context.fillStyle = '#080611a8';
+      context.fillRect(0, 0, imageWidth, upper);
+      context.fillRect(0, upper + tall, imageWidth, imageHeight - upper - tall);
+      context.fillRect(0, upper, start, tall);
+      context.fillRect(start + wide, upper, imageWidth - start - wide, tall);
+      context.strokeStyle = '#ffce92';
+      context.setLineDash([6, 4]);
+      context.strokeRect(start, upper, wide, tall);
+      context.restore();
+    }
     if (evidenceVisible && imageEvidence.length && evidenceFraction > 0) {
       const visible = imageEvidence.slice(0, Math.ceil(imageEvidence.length * evidenceFraction));
       context.save();
@@ -273,14 +304,18 @@ function draw() {
       tracePoints.push([left, top + vertical * imageHeight, left + imageWidth, annotation[2], annotation[language] + phrase(' · manual', ' · manuel')]);
     });
   } else if (bars.length) {
+    const data = revealed();
+    const windowSize = Number(byId('zoom').value);
+    const visibleBars = data.slice(-windowSize);
+    const firstVisible = data.length - visibleBars.length;
     const right = Math.max(110, width - (width < 420 ? 68 : 94));
     const bottom = height - 28;
     const visibleMarks = (analysis?.marks || []).filter(([kind]) => enabled.has(kind));
-    const high = Math.max(...bars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
-    const low = Math.min(...bars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
+    const high = Math.max(...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
+    const low = Math.min(...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
     const priceY = (value) => 14 + ((high + span * .05 - value) / (span * 1.1)) * (bottom - 14);
-    const step = (right - 16) / bars.length;
+    const step = (right - 16) / visibleBars.length;
     const position = (index) => 16 + (index + .5) * step;
     for (let row = 0; row < 6; row++) {
       const value = high - span * row / 5;
@@ -291,7 +326,7 @@ function draw() {
       context.fillRect(10, vertical, right - 10, 1);
     }
     visibleMarks.forEach(([kind, value, label, start = 0, bottomValue]) => {
-      const from = position(start);
+      const from = position(Math.max(0, start - firstVisible));
       const vertical = priceY(value);
       if (bottomValue !== undefined && progress === 1) {
         context.fillStyle = colors[kind] + '21';
@@ -299,7 +334,7 @@ function draw() {
       }
       tracePoints.push([from, vertical, right, colors[kind], label]);
     });
-    bars.forEach(([, open, highValue, lowValue, close], index) => {
+    visibleBars.forEach(([, open, highValue, lowValue, close], index) => {
       const horizontal = position(index);
       const top = priceY(Math.max(open, close));
       context.fillStyle = close >= open ? '#81e0bc' : '#ff829f';
@@ -307,14 +342,14 @@ function draw() {
       const bodyWidth = Math.max(1.25, step * .66);
       context.fillRect(horizontal - bodyWidth / 2, top, bodyWidth, Math.max(1.5, priceY(Math.min(open, close)) - top));
     });
-    [0, Math.floor(bars.length / 2), bars.length - 1].forEach((index) => {
+    [...new Set([0, Math.floor(visibleBars.length / 2), visibleBars.length - 1])].forEach((index) => {
       context.fillStyle = '#b9adc9';
-      const label = new Date(bars[index][0] * 1000).toISOString().slice(5, 16).replace('T', ' ');
+      const label = new Date(visibleBars[index][0] * 1000).toISOString().slice(5, 16).replace('T', ' ');
       context.fillText(label, Math.min(Math.max(10, position(index) - 35), width - 84), height - 9);
     });
     if (hovered !== null) {
-      const index = Math.min(bars.length - 1, Math.max(0, Math.floor((hovered - 16) / step)));
-      const bar = bars[index];
+      const index = Math.min(visibleBars.length - 1, Math.max(0, Math.floor((hovered - 16) / step)));
+      const bar = visibleBars[index];
       context.fillStyle = '#d9c9ed66';
       context.fillRect(position(index), 12, 1, bottom - 12);
       byId('quote').textContent = ['O', 'H', 'L', 'C'].map((label, offset) => label + ' ' + format(bar[offset + 1])).join(' · ');
@@ -410,13 +445,26 @@ function render() {
     error: phrase('Kraken data unavailable. Retry or import OHLC CSV.', 'Kraken verisine ulaşılamadı. Tekrar dene veya OHLC CSV aktar.'),
   };
   capture.hidden = view !== 'image';
+  byId('replay').hidden = view !== 'bars' || bars.length < 13;
+  if (!byId('replay').hidden) {
+    const position = replayEnd ?? bars.length;
+    const slider = byId('replay-position');
+    slider.max = bars.length;
+    slider.value = position;
+    byId('replay-time').textContent = (replayEnd === null ? phrase('Latest', 'Son mum') : phrase('Replay', 'Tekrar')) + ' · ' + timeLabel(bars[position - 1][0]);
+    byId('step-back').disabled = position <= 12;
+    byId('step-forward').disabled = position >= bars.length;
+    byId('latest').disabled = replayEnd === null;
+  }
   byId('scan-console').hidden = view !== 'image';
   if (view === 'image') showPhase(scanPhase, scanFraction);
   stage.classList.toggle('capture-mode', view === 'image');
   byId('empty').hidden = view === 'image' || !messages[state];
   byId('empty').textContent = messages[state] || '';
-  byId('quote').textContent = view === 'image' ? phrase('Click the image to mark a level', 'Seviye çizmek için görsele tıkla') : bars.length ? 'C ' + format(bars.at(-1)[4]) : '';
-  analysis = analyze(bars);
+  const selecting = byId('focus').getAttribute('aria-pressed') === 'true';
+  byId('clear-focus').disabled = !focusArea;
+  byId('quote').textContent = view === 'image' ? (selecting ? phrase('Click two opposite corners of the chart area', 'Grafik alanının karşılıklı iki köşesini seç') : phrase('Click the image to mark a level', 'Seviye çizmek için görsele tıkla')) : bars.length ? 'C ' + format(revealed().at(-1)[4]) : '';
+  analysis = analyze(revealed());
   report(analysis);
   draw();
 }
@@ -438,6 +486,7 @@ async function loadMarket() {
   byId('external').href = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(external);
   view = 'bars';
   bars = [];
+  replayEnd = null;
   hovered = null;
   state = pair ? 'loading' : 'missing';
   render();
@@ -448,7 +497,7 @@ async function loadMarket() {
     const data = await response.json();
     const rows = Object.values(data.result || {}).find(Array.isArray);
     if (data.error?.length || !rows) throw new Error('Empty feed');
-    const closed = rows.slice(0, -1).slice(-90).map((row) => row.slice(0, 5).map(Number));
+    const closed = rows.slice(0, -1).slice(-720).map((row) => row.slice(0, 5).map(Number));
     if (!closed.length || !closed.every(validBar)) throw new Error('Invalid OHLC');
     if (selected !== request) return;
     bars = closed;
@@ -543,7 +592,8 @@ byId('csv').addEventListener('change', async (event) => {
     state = 'ready';
     source = 'CSV';
     hovered = null;
-    bars = data.slice(-90);
+    bars = data.slice(-720);
+    replayEnd = null;
     log('CSV loaded for ' + currentSymbol()[0], currentSymbol()[0] + ' için CSV yüklendi');
     render();
     trace();
@@ -552,16 +602,53 @@ byId('csv').addEventListener('change', async (event) => {
   }
 });
 
-function readImage(image) {
+function readImage(image, area = [0, 0, 1, 1]) {
+  const [left, top, areaWidth, areaHeight] = area;
+  const cropWidth = image.naturalWidth * areaWidth;
+  const cropHeight = image.naturalHeight * areaHeight;
   const work = document.createElement('canvas');
-  const scale = Math.min(1, 1000 / Math.max(image.naturalWidth, image.naturalHeight));
-  work.width = Math.max(1, Math.round(image.naturalWidth * scale));
-  work.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const scale = Math.min(1, 1000 / Math.max(cropWidth, cropHeight));
+  work.width = Math.max(1, Math.round(cropWidth * scale));
+  work.height = Math.max(1, Math.round(cropHeight * scale));
   const { width, height } = work;
   const context = work.getContext('2d', { willReadFrequently: true });
-  context.drawImage(image, 0, 0, width, height);
+  context.drawImage(image, left * image.naturalWidth, top * image.naturalHeight, cropWidth, cropHeight, 0, 0, width, height);
   const pixels = context.getImageData(0, 0, width, height).data;
-  return detectCandles(pixels, width, height);
+  const result = detectCandles(pixels, width, height);
+  return {
+    marks: result.marks.map(([start, end, vertical, label]) => [left + start * areaWidth, left + end * areaWidth, top + vertical * areaHeight, label]),
+    points: result.points.map(([horizontal, vertical]) => [left + horizontal * areaWidth, top + vertical * areaHeight]),
+    direction: result.direction,
+  };
+}
+
+function useImageResult(result) {
+  imageMarks = result.marks;
+  imageEvidence = result.points;
+  imageBias = result.direction;
+}
+
+function imagePoint(event) {
+  const [left, top, width, height] = imageBounds(chart.clientWidth, chart.clientHeight);
+  return [(event.offsetX - left) / width, (event.offsetY - top) / height];
+}
+
+function corners(first, second) {
+  return [Math.min(first[0], second[0]), Math.min(first[1], second[1]), Math.abs(first[0] - second[0]), Math.abs(first[1] - second[1])];
+}
+
+function stopSelecting() {
+  focusCorner = null;
+  focusCursor = null;
+  byId('focus').setAttribute('aria-pressed', 'false');
+}
+
+function scanSelection() {
+  stopSelecting();
+  resetTrace();
+  useImageResult(readImage(capture, focusArea || undefined));
+  render();
+  trace();
 }
 
 function detectCandles(pixels, width, height) {
@@ -667,9 +754,9 @@ byId('image').addEventListener('change', async (event) => {
     url = undefined;
     capture.src = imageUrl;
     view = 'image';
-    imageMarks = result.marks;
-    imageEvidence = result.points;
-    imageBias = result.direction;
+    focusArea = null;
+    stopSelecting();
+    useImageResult(result);
     manualLines = [];
     log('Screenshot inspected on this device', 'Ekran görüntüsü bu cihazda incelendi');
     stage.classList.remove('incoming');
@@ -694,24 +781,67 @@ byId('image').addEventListener('change', async (event) => {
 });
 
 chart.addEventListener('pointermove', (event) => {
+  if (view === 'image' && focusCorner) {
+    focusCursor = imagePoint(event).map((coordinate) => Math.min(1, Math.max(0, coordinate)));
+    draw();
+    return;
+  }
   if (view !== 'bars' || !bars.length) return;
   hovered = event.offsetX;
   draw();
 });
 chart.addEventListener('pointerleave', () => {
   hovered = null;
-  if (view === 'bars' && bars.length) byId('quote').textContent = 'C ' + format(bars.at(-1)[4]);
+  if (view === 'bars' && bars.length) byId('quote').textContent = 'C ' + format(revealed().at(-1)[4]);
   draw();
 });
 chart.addEventListener('click', (event) => {
   if (view !== 'image' || !capture.naturalWidth) return;
-  const [left, top, width, height] = imageBounds(chart.clientWidth, chart.clientHeight);
-  if (event.offsetX < left || event.offsetX > left + width || event.offsetY < top || event.offsetY > top + height) return;
-  manualLines = [...manualLines, [(event.offsetY - top) / height, byId('annotation').value]].slice(-8);
+  const point = imagePoint(event);
+  if (point.some((coordinate) => coordinate < 0 || coordinate > 1)) return;
+  if (byId('focus').getAttribute('aria-pressed') === 'true') {
+    if (!focusCorner) {
+      focusCorner = point;
+      return;
+    }
+    const area = corners(focusCorner, point);
+    if (area[2] < .15 || area[3] < .15) {
+      byId('quote').textContent = phrase('Choose a wider or taller area', 'Daha geniş veya yüksek bir alan seç');
+      return;
+    }
+    focusArea = area;
+    scanSelection();
+    return;
+  }
+  manualLines = [...manualLines, [point[1], byId('annotation').value]].slice(-8);
   draw();
   trace();
 });
 byId('trace').addEventListener('click', trace);
+byId('focus').addEventListener('click', () => {
+  if (byId('focus').getAttribute('aria-pressed') === 'true') stopSelecting();
+  else byId('focus').setAttribute('aria-pressed', 'true');
+  render();
+});
+byId('clear-focus').addEventListener('click', () => {
+  focusArea = null;
+  scanSelection();
+});
+function moveReplay(position) {
+  replayEnd = position >= bars.length ? null : Math.max(12, position);
+  hovered = null;
+  resetTrace();
+  render();
+}
+byId('replay-position').addEventListener('input', (event) => moveReplay(Number(event.target.value)));
+byId('step-back').addEventListener('click', () => moveReplay((replayEnd ?? bars.length) - 1));
+byId('step-forward').addEventListener('click', () => moveReplay((replayEnd ?? bars.length) + 1));
+byId('latest').addEventListener('click', () => moveReplay(bars.length));
+byId('zoom').addEventListener('change', () => {
+  hovered = null;
+  resetTrace();
+  render();
+});
 byId('evidence').addEventListener('click', () => {
   evidenceVisible = !evidenceVisible;
   byId('evidence').setAttribute('aria-pressed', String(evidenceVisible));
