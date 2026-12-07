@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=10">
-  <script type="module" src="src/observatory.js?v=10"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=11">
+  <script type="module" src="src/observatory.js?v=11"></script>
 </head>
 <body>
   <div class="universe" aria-hidden="true"><div class="universe-clouds"></div><div class="universe-dust"></div></div>
@@ -46,11 +46,31 @@
         <div id="market-results" class="symbol-row" hidden></div>
         <div class="watchlist-row"><span data-tr="İzleme listesi">Watchlist</span><div id="watchlist" class="symbol-row"></div></div>
       </section>
-      <div class="terminal-grid">
-        <div class="panel chart-panel">
+      <div class="terminal-grid" id="terminal-grid">
+        <div class="panel chart-panel" id="chart-panel">
           <div class="panel-bar">
             <strong data-tr="Fiyat yapısı">Price structure</strong>
+            <span id="chart-layer-count"></span>
+          </div>
+          <div class="chart-presets" id="chart-presets">
+            <button type="button" data-preset="basic" aria-pressed="true" data-tr="Sade">Clean</button>
+            <button type="button" data-preset="structure" aria-pressed="false" data-tr="Yapı ve likidite">Structure &amp; liquidity</button>
+            <button type="button" data-preset="ict" aria-pressed="false" data-tr="ICT inceleme">ICT study</button>
+            <button type="button" data-preset="gann" aria-pressed="false" data-tr="Gann &amp; Fibonacci">Gann &amp; Fibonacci</button>
+          </div>
+          <details class="chart-layer-menu">
+            <summary data-tr="Katmanları özelleştir">Customize layers</summary>
             <div id="layers" class="layers"></div>
+          </details>
+          <div id="chart-display" class="chart-display">
+            <button id="chart-wide" type="button" aria-pressed="false" data-tr="Geniş grafik">Wide chart</button>
+            <button id="chart-fullscreen" type="button" aria-pressed="false" data-tr="Tam ekran">Full screen</button>
+            <div class="height-controls">
+              <button id="height-down" type="button" aria-label="Decrease chart height">−</button>
+              <output id="chart-size"></output>
+              <button id="height-up" type="button" aria-label="Increase chart height">+</button>
+              <button id="height-reset" type="button" data-tr="Boyutu sıfırla">Reset size</button>
+            </div>
           </div>
           <div id="chart-navigation" class="chart-navigation" hidden>
             <button id="chart-older" type="button" data-tr="← Daha eski">← Older</button>
@@ -69,6 +89,9 @@
               </div>
             </div>
             <p id="empty" class="empty" data-tr="Mumlar yükleniyor…">Loading candles…</p>
+          </div>
+          <div id="resize-chart" class="resize-chart" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="stage" aria-valuemin="280" aria-valuemax="1400" aria-valuenow="470" aria-label="Resize chart height">
+            <span aria-hidden="true"></span><small data-tr="Yükseklik için sürükle">Drag to resize</small>
           </div>
           <div class="scan-console" id="scan-console" hidden>
             <div><span id="scan-phase" role="status"></span><progress id="scan-progress" max="100" value="0" aria-label="Scan progress"></progress></div>
@@ -93,8 +116,8 @@
               <span id="calibration-status" role="status"></span>
             </div>
           </div>
-          <section class="replay" id="replay" aria-label="Candle replay" hidden>
-            <div class="replay-heading"><strong data-tr="Mum tekrarı">Candle replay</strong><output id="replay-time"></output></div>
+          <details class="replay disclosure" id="replay" aria-label="Candle replay" hidden>
+            <summary class="replay-heading"><strong data-tr="Mum tekrarı">Candle replay</strong><output id="replay-time"></output></summary>
             <input type="range" id="replay-position" min="12" max="12" value="12" aria-label="Replay position">
             <div class="replay-actions">
               <button id="step-back" type="button" data-tr="← Bir mum">← One candle</button>
@@ -104,7 +127,7 @@
                 <option value="30">30</option><option value="60" selected>60</option><option value="120">120</option>
               </select></label>
             </div>
-          </section>
+          </details>
           <div class="panel-bar foot"><output id="quote" aria-live="off"></output><button id="trace" type="button" disabled data-tr="Örümcekle çiz">Trace with spider</button></div>
           <div id="chart-explainer" class="chart-explainer" hidden>
             <strong id="chart-guide-title"></strong><p id="chart-guide-detail"></p>
@@ -118,13 +141,17 @@
           <h3 id="bias" aria-live="polite"></h3>
           <p id="reason"></p>
           <div id="plan" class="plan" hidden></div>
-          <dl id="facts"></dl>
-          <ol id="events" aria-label="Activity log"></ol>
+          <details class="disclosure analysis-details">
+            <summary data-tr="Analiz ayrıntıları">Analysis details</summary>
+            <dl id="facts"></dl>
+            <ol id="events" aria-label="Activity log"></ol>
+          </details>
         </aside>
       </div>
-      <section class="panel validation" id="validation">
+      <details class="panel validation disclosure workspace-disclosure" id="validation">
+        <summary><span data-tr="Geçmiş test ve %74 hedefi">Backtest and 74% benchmark</span></summary>
         <div class="validation-head">
-          <div><h3 data-tr="Senaryo geçmiş testi">Scenario review</h3><p data-tr="Aynı sembol ve zaman diliminde, geçmiş tetiklerden sonraki 12 kapanmış mum incelenir.">Review the next 12 closed candles after historical triggers on this symbol and interval.</p></div>
+          <div><p data-tr="Aynı sembol ve zaman diliminde, geçmiş tetiklerden sonraki 12 kapanmış mum incelenir.">Review the next 12 closed candles after historical triggers on this symbol and interval.</p></div>
           <strong id="validation-summary" role="status"></strong>
         </div>
         <div id="validation-bar" class="validation-bar" aria-hidden="true"></div>
@@ -132,16 +159,28 @@
         <label class="setup-picker"><span data-tr="Toplam giriş + çıkış maliyeti (baz puan, 1 bp = %0,01)">Round-trip costs (basis points, 1 bp = 0.01%)</span><input id="review-cost" type="number" min="0" max="1000" step="1" value="0"></label>
         <p id="review-net" aria-live="polite"></p>
         <p class="validation-note" data-tr="Belirsiz ve açık sonuçlar net ortalamaya girmez. Girilen maliyet tahmini, komisyon ve kaymayı birlikte temsil eder.">Ambiguous and open outcomes are excluded from the net average. The entered estimate combines fees and slippage.</p>
-      </section>
-      <div class="inputs">
+        <div class="benchmark">
+          <div class="validation-head">
+            <div><h3 data-tr="%74 hedef testi">74% target check</h3><p data-tr="Aynı kurallar, önceki %70 ve sonraki %30 mumda ayrı ayrı sınanır.">The same rules are checked separately on the earlier 70% and later 30% of candles.</p></div>
+            <label><input id="benchmark-archive" type="checkbox" disabled> <span data-tr="Yüklü arşivi kullan">Use imported archive</span></label>
+          </div>
+          <div id="benchmark-periods" class="benchmark-periods"></div>
+          <p id="benchmark-status" role="status"></p>
+          <p class="validation-note" data-tr="Tetiklenen örneklerde hedefe ulaşma oranı ölçülür; açık ve belirsiz olanlar başarı sayılmaz. Wilson aralığı yaklaşık bir ölçüdür.">The rate counts target hits among triggered cases. Open and ambiguous cases are not successes. The Wilson interval is an approximate measure.</p>
+        </div>
+      </details>
+      <details class="panel disclosure workspace-disclosure inputs-disclosure" id="imports">
+        <summary><span data-tr="Dosya ekle · ekran görüntüsü veya mum CSV">Add a file · screenshot or candle CSV</span></summary>
+        <div class="inputs">
         <section class="panel input-panel"><div><strong data-tr="CSV mum verisi">CSV candles</strong><p data-tr="Seçili sembol için time,open,high,low,close sütunları. Zaman ISO 8601 veya Unix saniye olmalı.">For the selected symbol: time,open,high,low,close. Use ISO 8601 or Unix seconds.</p></div><label class="file"><span data-tr="CSV seç">Choose CSV</span><input id="csv" aria-label="CSV" type="file" accept=".csv,text/csv"></label></section>
         <section class="panel input-panel"><div><strong data-tr="Ekran görüntüsü">Screenshot bay</strong><p data-tr="Görsel cihazında kalır. Önizlemede manuel çizgi ekleyebilirsin.">Images stay on this device. Add manual lines on the preview.</p></div><label class="file"><span data-tr="Görsel seç">Choose image</span><input id="image" aria-label="Chart image" type="file" accept="image/png,image/jpeg,image/webp"></label></section>
-      </div>
+        </div>
+      </details>
     </section>
-    <section id="lab" class="panel journal lab" aria-labelledby="lab-title">
+    <details id="lab" class="panel journal lab disclosure workspace-disclosure" aria-labelledby="lab-title">
+      <summary><span id="lab-title" data-tr="Grafik atölyesi">Chart lab</span></summary>
       <header class="journal-header">
-        <div><h2 id="lab-title" data-tr="Grafik atölyesi">Chart lab</h2>
-          <p data-tr="İşaretleri seç, grafikte gör ve oluşma koşullarını kontrol et.">Select a concept to see it on the chart and inspect the conditions behind it.</p>
+        <div><p data-tr="İşaretleri seç, grafikte gör ve oluşma koşullarını kontrol et.">Select a concept to see it on the chart and inspect the conditions behind it.</p>
         </div>
         <a href="#stage" data-tr="Grafiğe dön ↑">Back to chart ↑</a>
       </header>
@@ -170,10 +209,11 @@
         </ul>
         <p data-tr="ADAM’ın ölçülebilir kurallarıyla hazırlanmış eğitim araçları. Gann açıları fiyat/mum ölçeğine bağlıdır. Bu araçlar emir göndermez.">Educational tools using ADAM’s measurable rules. Gann angles depend on the price-per-candle scale. These tools never submit orders.</p>
       </details>
-    </section>
-    <section id="history" class="panel journal history-panel" aria-labelledby="history-title">
+    </details>
+    <details id="history" class="panel journal history-panel disclosure workspace-disclosure" aria-labelledby="history-title">
+      <summary><span id="history-title" data-tr="Geçmişte ne oldu?">What happened before?</span></summary>
       <header class="journal-header">
-        <div><h2 id="history-title" data-tr="Geçmişte ne oldu?">What happened before?</h2><p id="history-context"></p></div>
+        <p id="history-context"></p>
         <label class="file"><span data-tr="Arşiv CSV seç">Choose archive CSV</span><input id="history-file" aria-label="Archive CSV" type="file" accept=".csv,text/csv"></label>
       </header>
       <form id="history-form" class="history-form">
@@ -198,10 +238,11 @@
         </div>
       </div>
       <p class="history-links"><a href="https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data" target="_blank" rel="noopener">Kraken CSV ↗</a> <a href="https://www.dukascopy.com/swiss/english/marketwatch/historical/" target="_blank" rel="noopener">Dukascopy ↗</a></p>
-    </section>
-    <section id="journal" class="panel journal">
+    </details>
+    <details id="journal" class="panel journal disclosure workspace-disclosure">
+      <summary><span data-tr="Analiz günlüğü">Analysis journal</span></summary>
       <div class="journal-header">
-        <div><h2 data-tr="Analiz günlüğü">Analysis journal</h2><p data-tr="Kayıtlar bu tarayıcıda saklanır.">Entries are stored in this browser.</p></div>
+        <p data-tr="Kayıtlar bu tarayıcıda saklanır.">Entries are stored in this browser.</p>
         <button id="journal-export" type="button" disabled data-tr="JSON indir">Export JSON</button>
       </div>
       <form id="journal-form">
@@ -210,7 +251,7 @@
       </form>
       <p id="journal-status" role="status"></p>
       <ul id="journal-list"></ul>
-    </section>
+    </details>
   </main>
   <footer><span>ADAM / MILKY WAY</span><span data-tr="Herkese açık önizleme · Emir gönderme yok">Public preview · No order execution</span></footer>
 </body>

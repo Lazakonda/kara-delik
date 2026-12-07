@@ -1,4 +1,4 @@
-import { compareRanges, fetchBars, reviewScenarios, scenarioFor, structureBreaks, validBar } from './market.js?v=9';
+import { compareRanges, fetchBars, reviewScenarios, scenarioFor, structureBreaks, validBar, validateScenarios } from './market.js?v=11';
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
 import { educationFor, nyWindow } from './education.js?v=10';
 
@@ -6,6 +6,7 @@ const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
 const sky = byId('galaxy');
 const stage = byId('stage');
+const chartPanel = byId('chart-panel');
 const capture = byId('capture');
 const spider = byId('spider');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -43,8 +44,14 @@ const peers = [
   [1, 0, 0], [1, 0, 4, 6, 2, 2, 3], [1, 0], [1, 0], [1, 0, 0],
 ];
 const annotations = { note: ['Note', 'Not', '#d8a8fe'], entry: ['Entry', 'Giriş', '#91d5ff'], stop: ['Stop loss', 'Zarar durdur', '#ff829f'], target: ['Take profit', 'Hedef', '#81e0bc'] };
-const enabled = new Set(Object.keys(layerNames));
-['density', ...lessonKeys.filter((key) => key !== 'smt')].forEach((key) => enabled.delete(key));
+const chartPresets = {
+  basic: ['structure', 'levels'],
+  structure: ['structure', 'breaks', 'liquidity', 'prior'],
+  ict: ['sweep', 'mss', 'gapLife', 'ote', 'smt'],
+  gann: ['gann', 'fib', 'structure'],
+};
+const enabled = new Set(chartPresets.basic);
+let activePreset = 'basic';
 const instruments = markets.flatMap((market, group) => market.symbols.map(([name], symbol) => ({ name, group, symbol, category: [market.name, market.tr] })));
 const watchKey = 'adam-milky-way-watchlist-v1';
 let watchlist = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
@@ -99,6 +106,126 @@ try {
   if (Array.isArray(stored)) journal = stored.filter((entry) => typeof entry?.symbol === 'string' && Number.isFinite(entry.time));
 } catch {}
 const phrase = (english, turkish) => language ? turkish : english;
+const chartDisplayKey = 'adam-chart-display-v1';
+const minChartHeight = 280;
+const maxChartHeight = 1400;
+let chartHeight = null;
+let wideChart = false;
+let resizeDrag = null;
+try {
+  const saved = JSON.parse(localStorage.getItem(chartDisplayKey) || '{}');
+  if (Number.isFinite(saved.height)) chartHeight = Math.max(minChartHeight, Math.min(maxChartHeight, saved.height));
+  wideChart = saved.wide === true;
+} catch {}
+
+function persistChartDisplay() {
+  try { localStorage.setItem(chartDisplayKey, JSON.stringify({ height: chartHeight, wide: wideChart })); } catch {}
+}
+
+function renderChartDisplay() {
+  const focused = document.fullscreenElement === chartPanel || chartPanel.classList.contains('chart-focus');
+  chartPanel.classList.toggle('custom-height', chartHeight !== null);
+  if (chartHeight !== null) chartPanel.style.setProperty('--chart-height', chartHeight + 'px');
+  else chartPanel.style.removeProperty('--chart-height');
+  byId('terminal-grid').classList.toggle('chart-wide', wideChart);
+  byId('chart-wide').setAttribute('aria-pressed', String(wideChart));
+  byId('chart-fullscreen').setAttribute('aria-pressed', String(focused));
+  byId('chart-fullscreen').textContent = focused ? phrase('Exit full screen', 'Tam ekrandan çık') : phrase('Full screen', 'Tam ekran');
+  const height = Math.round(stage.getBoundingClientRect().height);
+  byId('chart-size').textContent = height + ' px';
+  byId('height-down').disabled = height <= minChartHeight;
+  byId('height-up').disabled = height >= maxChartHeight;
+  byId('height-reset').disabled = chartHeight === null && !wideChart;
+  const grip = byId('resize-chart');
+  grip.setAttribute('aria-valuenow', String(Math.max(minChartHeight, Math.min(maxChartHeight, height))));
+  grip.setAttribute('aria-valuetext', height + phrase(' pixels', ' piksel'));
+}
+
+function setChartHeight(height, persist = true) {
+  chartHeight = Math.max(minChartHeight, Math.min(maxChartHeight, Math.round(height)));
+  if (persist) persistChartDisplay();
+  renderChartDisplay();
+}
+
+function closeChartFocus() {
+  chartPanel.classList.remove('chart-focus');
+  chartPanel.removeAttribute('role');
+  chartPanel.removeAttribute('aria-modal');
+  chartPanel.removeAttribute('aria-label');
+  document.body.classList.remove('chart-focus-open');
+  renderChartDisplay();
+}
+
+byId('chart-wide').addEventListener('click', () => {
+  wideChart = !wideChart;
+  persistChartDisplay();
+  renderChartDisplay();
+});
+byId('height-down').addEventListener('click', () => setChartHeight(stage.offsetHeight - 100));
+byId('height-up').addEventListener('click', () => setChartHeight(stage.offsetHeight + 100));
+byId('height-reset').addEventListener('click', () => {
+  chartHeight = null;
+  wideChart = false;
+  persistChartDisplay();
+  renderChartDisplay();
+});
+
+const chartGrip = byId('resize-chart');
+chartGrip.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary || event.button !== 0) return;
+  resizeDrag = { pointer: event.pointerId, startY: event.clientY, height: stage.offsetHeight };
+  chartGrip.setPointerCapture(event.pointerId);
+});
+chartGrip.addEventListener('pointermove', (event) => {
+  if (resizeDrag?.pointer === event.pointerId) setChartHeight(resizeDrag.height + event.clientY - resizeDrag.startY, false);
+});
+chartGrip.addEventListener('lostpointercapture', () => {
+  if (!resizeDrag) return;
+  resizeDrag = null;
+  persistChartDisplay();
+});
+chartGrip.addEventListener('keydown', (event) => {
+  const sizes = { ArrowUp: stage.offsetHeight - 50, ArrowDown: stage.offsetHeight + 50, Home: minChartHeight, End: maxChartHeight };
+  if (!(event.key in sizes)) return;
+  event.preventDefault();
+  setChartHeight(sizes[event.key]);
+});
+
+byId('chart-fullscreen').addEventListener('click', async () => {
+  if (document.fullscreenElement === chartPanel) await document.exitFullscreen();
+  else if (chartPanel.classList.contains('chart-focus')) closeChartFocus();
+  else {
+    try {
+      if (!chartPanel.requestFullscreen) throw new Error('Unavailable');
+      await chartPanel.requestFullscreen();
+    } catch {
+      chartPanel.classList.add('chart-focus');
+      chartPanel.setAttribute('role', 'dialog');
+      chartPanel.setAttribute('aria-modal', 'true');
+      chartPanel.setAttribute('aria-label', phrase('Full screen chart', 'Tam ekran grafik'));
+      document.body.classList.add('chart-focus-open');
+    }
+  }
+  renderChartDisplay();
+});
+document.addEventListener('fullscreenchange', renderChartDisplay);
+document.addEventListener('keydown', (event) => {
+  if (!chartPanel.classList.contains('chart-focus')) return;
+  if (event.key === 'Escape') {
+    closeChartFocus();
+    byId('chart-fullscreen').focus();
+  } else if (event.key === 'Tab') {
+    const controls = [...chartPanel.querySelectorAll('button, select, input, [tabindex="0"]')].filter((control) => !control.disabled && control.getClientRects().length);
+    if (event.shiftKey && document.activeElement === controls[0]) {
+      event.preventDefault();
+      controls.at(-1)?.focus();
+    } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {
+      event.preventDefault();
+      controls[0]?.focus();
+    }
+  }
+});
+new ResizeObserver(renderChartDisplay).observe(stage);
 const currentSymbol = () => markets[groupIndex].symbols[symbolIndex];
 const peerSymbol = () => markets[groupIndex].symbols[peers[groupIndex][symbolIndex]];
 const format = (value) => Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', { maximumFractionDigits: Math.abs(value) < 10 ? 6 : 2 });
@@ -335,6 +462,9 @@ function renderLab(info) {
     button.setAttribute('aria-pressed', String(spotlight === button.dataset.lesson));
   });
   document.querySelectorAll('#layers button').forEach((button) => button.setAttribute('aria-pressed', String(enabled.has(button.dataset.layer))));
+  byId('chart-presets').querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(!spotlight && button.dataset.preset === activePreset)));
+  const count = spotlight ? 1 : enabled.size;
+  byId('chart-layer-count').textContent = view === 'bars' ? count + phrase(count === 1 ? ' active layer' : ' active layers', ' aktif katman') : '';
   const stamp = (index) => timeLabel(revealed()[data.offset + index][0]);
   const checklist = [
     [data?.sweep, phrase('Swing swept', 'Teyitli seviye süpürüldü'), data?.sweep && stamp(data.sweep.index)],
@@ -449,7 +579,7 @@ function renderReview(info, data) {
     return;
   }
   const cost = Math.min(1000, Math.max(0, byId('review-cost').valueAsNumber || 0));
-  const { counts, total, resolved, meanNet } = reviewScenarios(data, info.direction, info.mode, cost);
+  const { counts, total, resolved, meanNet } = reviewScenarios(data, info.direction, info.mode, cost, source === 'CSV' ? 0 : Number(loadedInterval) * 60);
   const labels = [
     ['target', 'Target', 'Hedef', '#73daba'], ['stop', 'Invalidated', 'Geçersiz', '#fa8aa5'],
     ['open', 'Unresolved', 'Sonuçlanmadı', '#a8a7e7'], ['untriggered', 'No trigger', 'Tetiklenmedi', '#64748b'],
@@ -472,6 +602,47 @@ function renderReview(info, data) {
     segment.style.background = color;
     bar.append(segment);
   });
+}
+
+function renderBenchmark(data) {
+  if (!byId('validation').open) return;
+  const archive = archives.get(archiveKey());
+  const control = byId('benchmark-archive');
+  control.disabled = !archive;
+  const target = byId('benchmark-periods');
+  const status = byId('benchmark-status');
+  target.replaceChildren();
+  if (view !== 'bars' || !data.length) {
+    status.textContent = phrase('Load candles to run the target check.', 'Hedef testi için mum verisi yükle.');
+    return;
+  }
+  const useArchive = Boolean(archive && control.checked);
+  const cutoff = data.at(-1)[0];
+  const sample = useArchive ? archive.series.filter((bar) => bar[0] <= cutoff).slice(-30000) : data;
+  if (sample.length < 120) {
+    status.textContent = phrase('At least 120 matching candles are needed for a split comparison.', 'Dönemleri karşılaştırmak için en az 120 eşleşen mum gerekiyor.');
+    return;
+  }
+  const raw = byId('review-cost').valueAsNumber || 0;
+  const cadence = useArchive || source !== 'CSV' ? Number(byId('lens').value) * 60 : 0;
+  const { earlier, later } = validateScenarios(sample, 0, setupMode(), Math.min(1000, Math.max(0, raw)), cadence);
+  for (const [period, label] of [[earlier, phrase('Earlier period', 'Önceki dönem')], [later, phrase('Later period', 'Sonraki dönem')]]) {
+    const card = document.createElement('article');
+    card.className = 'panel';
+    const rate = period.hitRate === null ? '—' : format(period.hitRate * 100) + '%';
+    const range = period.bounds ? period.bounds.map((bound) => format(bound * 100) + '%').join(' – ') : '—';
+    card.append(
+      Object.assign(document.createElement('strong'), { textContent: label + ' · ' + rate }),
+      Object.assign(document.createElement('p'), { textContent: period.dates.map(dateOnly).join(' → ') }),
+      Object.assign(document.createElement('p'), { textContent: period.counts.target + ' / ' + period.judged + phrase(' triggered cases reached target', ' tetiklenen örnek hedefe ulaştı') }),
+      Object.assign(document.createElement('p'), { textContent: phrase('95% Wilson interval: ', '%95 Wilson aralığı: ') + range }),
+    );
+    target.append(card);
+  }
+  const verdict = later.judged < 30 ? phrase('Too few triggered cases in the later period for a 74% claim (minimum 30).', 'Sonraki dönemde %74 iddiası için yeterli tetik yok (en az 30 gerekir).') :
+    later.bounds[0] >= .74 ? phrase('The later period meets the historical benchmark.', 'Sonraki dönem geçmiş test eşiğini karşılıyor.') :
+      phrase('The later period does not substantiate 74%.', 'Sonraki dönem %74 sonucunu desteklemiyor.');
+  status.textContent = setupName(setupMode()) + ' · ' + verdict;
 }
 
 function imageBounds(width, height) {
@@ -684,6 +855,7 @@ function draw() {
     }
   }
   const cursor = progress * tracePoints.length;
+  const labelRows = [];
   tracePoints.forEach(([from, vertical, to, color, label, toY = vertical], index) => {
     const fraction = Math.max(0, Math.min(1, cursor - index));
     if (!fraction) return;
@@ -702,7 +874,20 @@ function draw() {
     if (fraction === 1) {
       const labelWidth = context.measureText(label).width;
       const labelX = Math.max(4, end - labelWidth - 7);
-      const labelY = Math.max(12, endY - 5);
+      let labelY = Math.max(13, Math.min(height - 7, endY - 5));
+      const conflicts = (candidate) => labelRows.some((row) => Math.abs(row - candidate) < 15);
+      const candidates = [labelY, labelY - 16, labelY + 16, labelY - 32, labelY + 32];
+      labelY = candidates.find((candidate) => candidate >= 13 && candidate <= height - 7 && !conflicts(candidate));
+      if (labelY === undefined) return;
+      labelRows.push(labelY);
+      if (Math.abs(labelY + 5 - endY) > 8) {
+        context.strokeStyle = color + '87';
+        context.beginPath();
+        context.moveTo(end, endY);
+        context.lineTo(end, labelY - 3);
+        context.lineTo(end - 5, labelY - 3);
+        context.stroke();
+      }
       context.fillStyle = '#110b1be8';
       context.fillRect(labelX - 3, labelY - 10, labelWidth + 6, 13);
       context.fillStyle = color;
@@ -803,6 +988,7 @@ function render() {
   report(analysis);
   renderLab(view === 'bars' ? analysis : null);
   renderReview(view === 'bars' ? analysis : null, revealed());
+  renderBenchmark(revealed());
   renderHistory();
   byId('journal-save').disabled = view !== 'bars' || !analysis;
   draw();
@@ -926,6 +1112,9 @@ function refreshLabels() {
     'history-chart': ['Historical match, before and after', 'Geçmiş örneğin öncesi ve sonrası'],
     'constellations': ['Markets', 'Piyasalar'],
     annotation: ['Chart annotation', 'Grafik işareti'],
+    'resize-chart': ['Resize chart height', 'Grafik yüksekliğini değiştir'],
+    'height-down': ['Decrease chart height', 'Grafiği kısalt'],
+    'height-up': ['Increase chart height', 'Grafiği uzat'],
     image: ['Chart image', 'Grafik görüntüsü'],
     events: ['Activity log', 'İşlem günlüğü'],
   };
@@ -940,6 +1129,7 @@ function refreshLabels() {
   renderEvents();
   renderJournal();
   renderSymbols();
+  renderChartDisplay();
   render();
 }
 
@@ -967,6 +1157,7 @@ Object.keys(layerNames).forEach((layer) => {
   button.setAttribute('aria-pressed', String(enabled.has(layer)));
   button.addEventListener('click', () => {
     spotlight = '';
+    activePreset = '';
     if (enabled.has(layer)) enabled.delete(layer);
     else enabled.add(layer);
     button.setAttribute('aria-pressed', String(enabled.has(layer)));
@@ -975,6 +1166,17 @@ Object.keys(layerNames).forEach((layer) => {
     draw();
   });
   byId('layers').append(button);
+});
+byId('chart-presets').addEventListener('click', (event) => {
+  const preset = event.target.closest('button')?.dataset.preset;
+  if (!preset || !chartPresets[preset]) return;
+  activePreset = preset;
+  spotlight = '';
+  enabled.clear();
+  chartPresets[preset].forEach((layer) => enabled.add(layer));
+  resetTrace();
+  renderLab(view === 'bars' ? analysis : null);
+  draw();
 });
 
 byId('csv').addEventListener('change', async (event) => {
@@ -1352,7 +1554,12 @@ byId('setup-model').addEventListener('change', () => {
   render();
   if (view === 'bars') trace();
 });
-byId('review-cost').addEventListener('input', () => renderReview(view === 'bars' ? analysis : null, revealed()));
+byId('review-cost').addEventListener('input', () => {
+  renderReview(view === 'bars' ? analysis : null, revealed());
+  renderBenchmark(revealed());
+});
+byId('benchmark-archive').addEventListener('change', () => renderBenchmark(revealed()));
+byId('validation').addEventListener('toggle', () => renderBenchmark(revealed()));
 byId('gann-scale').addEventListener('input', draw);
 byId('chart-older').addEventListener('click', () => moveChart(chartOffset + Math.ceil(chartWindow() / 2)));
 byId('chart-newer').addEventListener('click', () => moveChart(chartOffset - Math.ceil(chartWindow() / 2)));
@@ -1469,6 +1676,7 @@ byId('history-file').addEventListener('change', async (event) => {
     const series = parseArchive(content, interval);
     archives.set(key, { series });
     if (key !== archiveKey()) return;
+    renderBenchmark(revealed());
     clearHistory();
     historyMessage = [series.length + ' archive candles loaded for ' + currentSymbol()[0], currentSymbol()[0] + ' için ' + series.length + ' arşiv mumu yüklendi'];
   } catch (error) {
@@ -1595,6 +1803,17 @@ byId('language').addEventListener('click', () => {
   try { localStorage.setItem('adam-language', language ? 'tr' : 'en'); } catch {}
   refreshLabels();
 });
+const disclosureTargets = new Set(['validation', 'imports', 'lab', 'history', 'journal']);
+function openLinkedPanel(hash) {
+  const id = hash.slice(1);
+  if (disclosureTargets.has(id)) byId(id).open = true;
+}
+addEventListener('hashchange', () => openLinkedPanel(location.hash));
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('a[href^="#"]');
+  if (link) openLinkedPanel(link.hash);
+});
+openLinkedPanel(location.hash);
 new ResizeObserver(draw).observe(chart);
 fillSymbols();
 refreshLabels();

@@ -278,6 +278,58 @@ body { isolation: isolate; }
 .chart-explainer { padding: 12px; border-top: 1px solid var(--edge); background: #182239; }
 .chart-explainer strong { color: var(--amber); }
 .chart-explainer p { color: var(--muted); margin: 4px 0 0; line-height: 1.45; }
+.terminal-grid.chart-wide { grid-template-columns: minmax(0, 1fr); }
+.terminal-grid.chart-wide > .inspector { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 20px; }
+.terminal-grid.chart-wide > .inspector .label, .terminal-grid.chart-wide > .inspector #bias, .terminal-grid.chart-wide > .inspector #reason { grid-column: 1; }
+.terminal-grid.chart-wide > .inspector #facts { grid-column: 2; grid-row: 1 / span 5; }
+.chart-display { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 9px; }
+.chart-display button { padding: .4rem .6rem; font-size: .75rem; }
+.chart-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+.chart-presets button { padding: .38rem .58rem; font-size: .74rem; }
+.chart-layer-menu { margin: 0 12px 9px; padding: 6px 8px; border: 1px solid var(--edge); border-radius: 7px; }
+.chart-layer-menu summary { cursor: pointer; color: var(--muted); font-size: .76rem; }
+.chart-layer-menu .layers { margin-top: 8px; }
+#chart-layer-count { color: var(--muted); font: .71rem ui-monospace, monospace; }
+.benchmark { border-top: 1px solid var(--edge); padding-top: 14px; margin-top: 14px; }
+.benchmark-periods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.benchmark-periods .panel { padding: 11px; background: #111c2c; }
+.benchmark-periods p { margin: 5px 0 0; color: var(--muted); font-size: .8rem; }
+#benchmark-status { color: var(--amber); margin: 10px 0 4px; overflow-wrap: anywhere; }
+.atlas { min-height: clamp(390px, 59vh, 520px); }
+.intro { padding-top: clamp(32px, 6vh, 68px); }
+.intro h1 { font-size: clamp(3rem, 7.7vw, 6.7rem); }
+.terminal { padding-block: 24px; }
+.disclosure > summary { cursor: pointer; color: var(--ink); }
+.workspace-disclosure { padding: 14px 16px; margin-bottom: 11px; }
+.workspace-disclosure > summary { font-weight: 680; }
+.workspace-disclosure[open] > summary { padding-bottom: 12px; }
+.analysis-details { border-top: 1px solid var(--edge); padding-top: 9px; }
+.analysis-details > summary { font-size: .79rem; color: var(--muted); }
+.replay.disclosure:not([open]) { display: block; }
+.replay.disclosure[hidden] { display: none; }
+.replay-heading::marker { content: ''; }
+.replay-heading::before { content: '▸'; color: var(--amber); }
+.replay[open] .replay-heading::before { content: '▾'; }
+.replay-heading output { margin-left: auto; }
+.inputs-disclosure .inputs { margin-top: 0; }
+.terminal-grid.chart-wide > .inspector .analysis-details { grid-column: 2; grid-row: 1 / span 6; }
+.height-controls { display: flex; gap: 5px; align-items: center; margin-left: auto; }
+#chart-size { min-width: 6.5ch; text-align: center; color: var(--muted); font: .75rem ui-monospace, monospace; }
+#chart-panel.custom-height .chart-stage { height: var(--chart-height); }
+.resize-chart { display: flex; align-items: center; justify-content: center; gap: 8px; height: 30px; color: var(--muted); background: #141e2e; border-block: 1px solid var(--edge); cursor: ns-resize; touch-action: none; user-select: none; }
+.resize-chart span { width: 22px; height: 6px; border-block: 1px solid currentColor; }
+.resize-chart small { font: .7rem ui-monospace, monospace; }
+.resize-chart:hover, .resize-chart:focus-visible { color: var(--amber); }
+#chart-panel:fullscreen, #chart-panel.chart-focus { background: #101620; overflow: auto; overscroll-behavior: contain; border-radius: 0; }
+#chart-panel:fullscreen .chart-stage, #chart-panel.chart-focus .chart-stage { height: max(380px, calc(100dvh - 150px)); }
+#chart-panel.custom-height:fullscreen .chart-stage, #chart-panel.chart-focus.custom-height .chart-stage { height: var(--chart-height); }
+#chart-panel.chart-focus { position: fixed; z-index: 12; inset: 0; }
+body.chart-focus-open { overflow: hidden; }
+@media (max-width: 760px) {
+  .terminal-grid.chart-wide > .inspector { display: block; }
+  .height-controls { margin-left: 0; flex-wrap: wrap; }
+  .benchmark-periods { grid-template-columns: 1fr; }
+}
 @media (max-width: 760px) {
   .history-detail, .lab-grid { grid-template-columns: minmax(0, 1fr); }
 }

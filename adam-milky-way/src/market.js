@@ -139,13 +139,15 @@ export function classifyScenario(plan, forward) {
   return triggered ? 'open' : 'untriggered';
 }
 
-export function reviewScenarios(data, direction, mode = 'breakout', costBps = 0) {
+export function reviewScenarios(data, direction, mode = 'breakout', costBps = 0, cadence = 0) {
   const counts = { target: 0, stop: 0, open: 0, untriggered: 0, ambiguous: 0 };
   let total = 0;
   let netRiskUnits = 0;
   for (let end = 24; end + reviewHorizon <= data.length; end++) {
+    if (cadence > 0 && (data[end - 1][0] - data[end - 24][0] > cadence * 48 ||
+        data[end + reviewHorizon - 1][0] - data[end - 1][0] > cadence * reviewHorizon * 2)) continue;
     const plan = scenarioFor(data.slice(end - 24, end), mode);
-    if (!plan.setup || plan.direction !== direction) continue;
+    if (!plan.setup || (direction && plan.direction !== direction)) continue;
     const result = classifyScenario(plan, data.slice(end, end + reviewHorizon));
     counts[result]++;
     total++;
@@ -157,5 +159,30 @@ export function reviewScenarios(data, direction, mode = 'breakout', costBps = 0)
   }
   const resolved = counts.target + counts.stop;
   return { counts, total, resolved, meanNet: resolved ? netRiskUnits / resolved : null };
+}
+
+function wilsonBounds(successes, size) {
+  if (!size) return null;
+  const rate = successes / size;
+  const critical = 1.959963984540054;
+  const variance = critical ** 2;
+  const denominator = 1 + variance / size;
+  const center = rate + variance / (2 * size);
+  const margin = critical * Math.sqrt(rate * (1 - rate) / size + variance / (4 * size ** 2));
+  return [Math.max(0, (center - margin) / denominator), Math.min(1, (center + margin) / denominator)];
+}
+
+export function validateScenarios(data, direction, mode, costBps, cadence) {
+  const split = Math.floor(data.length * .7);
+  const older = data.slice(0, split);
+  const newer = data.slice(split);
+  const summarize = (period) => {
+    const review = reviewScenarios(period, direction, mode, costBps, cadence);
+    const judged = review.total - review.counts.untriggered;
+    const hitRate = judged ? review.counts.target / judged : null;
+    return { ...review, judged, hitRate, bounds: wilsonBounds(review.counts.target, judged),
+      dates: period.length ? [period[0][0], period.at(-1)[0]] : [] };
+  };
+  return { earlier: summarize(older), later: summarize(newer) };
 }
 

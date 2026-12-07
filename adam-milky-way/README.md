@@ -18,6 +18,10 @@ The History panel can read an archive CSV for the selected symbol and interval (
 
 The scenario review accepts an all-in round-trip cost in basis points. It reports an estimated net average in units of initial risk for resolved targets and stops, excluding untriggered, ambiguous and open cases.
 
+Chart presets keep layers grouped. The chart supports a full-width layout, drag or keyboard height resizing, and full-screen focus. Width and height are saved locally.
+
+The 74% comparison is a historical benchmark. It scores the earlier 70% and later 30% of the candle sample separately, without carrying lookback or outcomes across the split. The denominator includes every triggered setup, including open and ambiguous results. A later-period pass requires at least 30 triggered observations and an approximate Wilson lower bound of at least 74%. The result is not a calibrated forecast.
+
 Higher-timeframe context uses complete candle groups from the current data only (5m → 1h, 1h → 4h, 4h → 1d). Screenshot calibration maps two user-supplied price ticks on a linear scale and displays estimated prices only between those anchors.
 
 Design references: TradingView's chart replay and toggles, Koyfin's cross-asset watchlists, and CoinGlass's price-level visualization. The full-page parallax scene uses the [infrared and X-ray galactic center composite](https://science.nasa.gov/asset/webb/galactic-center-chandra-hubble-spitzer/), credited to NASA, ESA, SSC, CXC and STScI. Reduced-motion preferences keep the background stationary.
