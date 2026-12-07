@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="ADAM — Milky Way market intelligence dashboard" />
+    <title>ADAM — Milky Way</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="stars stars-a"></div><div class="stars stars-b"></div>
+    <div id="lock" class="lock-screen">
+      <div class="lock-orbit orbit-one"></div><div class="lock-orbit orbit-two"></div>
+      <div class="lock-card">
+        <div class="brand-mark"><span class="brand-core"></span><span>ADAM</span></div>
+        <p class="eyebrow">PRIVATE MARKET OBSERVATORY</p>
+        <h1>Enter the<br /><em>Milky Way.</em></h1>
+        <p class="muted">A visual intelligence space for reading market structure, liquidity and momentum.</p>
+        <form id="unlock-form">
+          <label for="password">Access code</label>
+          <div class="password-row"><input id="password" type="password" placeholder="••••••••" autocomplete="current-password" /><button type="submit">Enter <span>↗</span></button></div>
+          <p id="lock-message" class="lock-message">Private workspace · analysis only</p>
+        </form>
+      </div>
+      <div class="lock-footer"><span>ADAM / 01</span><span>NO ORDERS · NO EXECUTION</span><span>EUROPE / IST</span></div>
+    </div>
+
+    <main id="app" class="app hidden">
+      <header class="topbar">
+        <a class="brand" href="#"><span class="brand-mark"><span class="brand-core"></span><span>ADAM</span></span><span class="brand-sub">MILKY WAY</span></a>
+        <div class="system-status"><span class="pulse"></span><span id="status-label">OBSERVATORY ONLINE</span><span class="mono">UTC+03:00</span></div>
+        <div class="top-actions"><button class="icon-button" id="lang-toggle">TR</button><button class="icon-button" id="theme-toggle">◐</button><div class="avatar">LK</div></div>
+      </header>
+
+      <section class="hero-grid">
+        <div class="hero-copy"><p class="eyebrow">MARKET INTELLIGENCE / 07 DEC 2026</p><h1>Read the market<br /><em>between the stars.</em></h1><p class="hero-text">ADAM maps structure, liquidity and intent across every market — so your next decision starts with context.</p><div class="hero-actions"><button class="primary" id="scan-button">Scan the universe <span>✦</span></button><button class="ghost" id="upload-button">Upload a chart <span>↗</span></button><input id="chart-upload" type="file" accept="image/*" hidden /></div></div>
+        <div class="planet-stage"><div class="planet-glow"></div><div class="planet"></div><div class="planet-ring"></div><div class="planet-label"><span class="signal-dot"></span><span>LIVE SCAN</span><strong id="scan-readout">XAU / USD</strong></div><div class="spider" id="spider"><span class="spider-body"></span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="scan-line"></div></div>
+      </section>
+
+      <section class="ticker-strip"><div><span class="ticker-name">XAUUSD</span><strong>2,684.20</strong><b class="up">+0.82%</b></div><div><span class="ticker-name">EURUSD</span><strong>1.1712</strong><b class="down">-0.14%</b></div><div><span class="ticker-name">BTCUSD</span><strong>101,284</strong><b class="up">+1.92%</b></div><div><span class="ticker-name">NAS100</span><strong>21,544</strong><b class="up">+0.35%</b></div><div class="ticker-note"><span class="pulse"></span> DATA STREAM / SIMULATED PREVIEW</div></section>
+
+      <section class="workspace-head"><div><p class="eyebrow">OBSERVATORY / MARKET MAP</p><h2>Choose your lens</h2></div><div class="mode-tabs" id="mode-tabs"><button class="active" data-mode="scalp">Scalp</button><button data-mode="day">Day trade</button><button data-mode="swing">Swing</button></div></section>
+
+      <section class="workspace-grid">
+        <div class="chart-card panel"><div class="panel-head"><div><span class="asset-dot gold"></span><strong id="asset-name">XAU / USD</strong><span class="muted">Gold · 15m</span></div><div class="chart-tools"><button class="tool active">Structure</button><button class="tool">Liquidity</button><button class="tool">FVG</button><button class="tool">OB</button><button class="tool">Fibonacci</button></div></div><div class="chart-wrap"><svg id="chart" viewBox="0 0 900 420" role="img" aria-label="Illustrated market chart"><defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#a9f5d2" stop-opacity=".22"/><stop offset="1" stop-color="#a9f5d2" stop-opacity="0"/></linearGradient><filter id="glow"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g class="grid-lines"><path d="M0 70H900M0 140H900M0 210H900M0 280H900M0 350H900"/><path d="M90 0V420M180 0V420M270 0V420M360 0V420M450 0V420M540 0V420M630 0V420M720 0V420M810 0V420"/></g><path class="fib-line" d="M0 118H900M0 188H900M0 258H900"/><rect class="zone fvg-zone" x="420" y="113" width="188" height="46" rx="8"/><rect class="zone ob-zone" x="650" y="270" width="150" height="44" rx="8"/><rect class="liquidity-zone" x="250" y="50" width="130" height="18" rx="9"/><path class="area-fill" d="M0 325 C45 340 65 290 105 310 S160 270 205 284 S270 238 315 255 S365 180 410 225 S470 145 510 170 S560 205 600 184 S650 115 700 130 S760 92 810 112 S855 64 900 82 L900 420 L0 420Z"/><path class="price-path" d="M0 325 C45 340 65 290 105 310 S160 270 205 284 S270 238 315 255 S365 180 410 225 S470 145 510 170 S560 205 600 184 S650 115 700 130 S760 92 810 112 S855 64 900 82"/><g class="candles"><path d="M56 318V358M48 330H64"/><path d="M111 270V325M101 289H121"/><path d="M166 288V340M156 300H176"/><path d="M222 232V294M211 250H233"/><path d="M277 250V300M266 262H288"/><path d="M333 178V258M321 198H345"/><path d="M389 212V264M378 224H400"/><path d="M444 140V228M432 159H456"/><path d="M500 150V200M488 163H512"/><path d="M555 190V238M543 203H567"/><path d="M611 151V208M599 167H623"/><path d="M667 92V160M655 112H679"/><path d="M722 111V155M710 123H734"/><path d="M778 75V130M766 90H790"/><path d="M833 90V138M821 102H845"/></g><g class="analysis-labels"><text x="428" y="106">FVG / IMBALANCE</text><text x="660" y="264">BULLISH OB</text><text x="258" y="44">BUY-SIDE LIQUIDITY</text></g><g class="markers"><circle cx="450" cy="164" r="7"/><circle cx="600" cy="184" r="7"/><circle cx="778" cy="78" r="7"/></g></svg><div class="chart-axis"><span>08:00</span><span>10:00</span><span>12:00</span><span>14:00</span><span>16:00</span><span>NOW</span></div><div id="chart-scan" class="chart-scan"></div></div><div class="chart-footer"><span><i class="legend-line mint"></i> Market structure</span><span><i class="legend-box violet"></i> Fair value gap</span><span><i class="legend-box amber"></i> Order block</span><span class="chart-disclaimer">Illustrative preview · not financial advice</span></div></div>
+
+        <aside class="insight-column"><div class="insight-card panel"><div class="panel-head"><span class="eyebrow">ADAM'S READ</span><span class="confidence"><span class="signal-dot"></span><span id="confidence">72% CONFIDENCE</span></span></div><div class="read-status"><span class="read-icon">↗</span><div><strong id="read-title">Buyers are in control</strong><p id="read-copy">Price reclaimed the discount zone and is holding above the last bullish order block.</p></div></div><div class="scenario-list"><div class="scenario active"><span class="scenario-label">PRIMARY / LONG</span><strong>Continuation through 2,690</strong><div class="scenario-values"><span>Entry <b>2,678–2,682</b></span><span>SL <b>2,668</b></span><span>TP <b>2,704</b></span></div></div><div class="scenario muted-scenario"><span class="scenario-label">INVALIDATION</span><strong>Close below 2,668</strong></div></div><button class="full-button" id="focus-button">Focus this scenario <span>↗</span></button></div><div class="mini-card panel"><div class="panel-head"><span class="eyebrow">STRUCTURE CHECK</span><span class="mono">15M / XAUUSD</span></div><div class="check-row"><span class="check ok">✓</span><span>Market structure</span><b>bullish</b></div><div class="check-row"><span class="check ok">✓</span><span>Liquidity draw</span><b>above</b></div><div class="check-row"><span class="check warn">!</span><span>SMT confirmation</span><b class="warn-text">pending</b></div></div></aside>
+      </section>
+
+      <section class="bottom-grid"><div class="upload-card panel"><div class="upload-art"><span class="upload-orbit"></span><span class="upload-planet"></span></div><div><p class="eyebrow">VISION INPUT</p><h3>Give ADAM a chart to read.</h3><p class="muted">Upload a screenshot from any platform. The spider will trace the structure and return a scenario map.</p><button class="ghost" id="upload-button-2">Drop a chart here <span>↗</span></button></div></div><div class="watchlist panel"><div class="panel-head"><div><p class="eyebrow">YOUR CONSTELLATION</p><h3>Watchlist</h3></div><button class="add-button">+</button></div><div class="watch-row"><span class="asset-dot gold"></span><strong>XAUUSD</strong><span>2,684.20</span><b class="up">+0.82%</b><span class="spark mint-spark"></span></div><div class="watch-row"><span class="asset-dot blue"></span><strong>EURUSD</strong><span>1.1712</span><b class="down">-0.14%</b><span class="spark blue-spark"></span></div><div class="watch-row"><span class="asset-dot purple"></span><strong>BTCUSD</strong><span>101,284</span><b class="up">+1.92%</b><span class="spark purple-spark"></span></div></div></section>
+      <footer><span>ADAM / MILKY WAY</span><span>ANALYSIS ONLY · NO EXECUTION</span><span>BUILD 01.0.0</span></footer>
+    </main>
+    <div id="toast" class="toast">ADAM is scanning the constellation <span>✦</span></div>
+    <script src="app.js"></script>
+  </body>
+</html>
+
