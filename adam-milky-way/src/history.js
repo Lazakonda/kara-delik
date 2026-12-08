@@ -1,4 +1,4 @@
-import { validBar } from './market.js?v=44';
+import { validBar } from './market.js?v=45';
 
 export const forwardCount = 12;
 const lookback = 24;

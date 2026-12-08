@@ -32,7 +32,7 @@ export function mountWorkspaceShortcuts(anchor, { upload, restore, favorites, jo
     parent.append(item);
     return item;
   };
-  const uploadButton = button(upload);
+  const uploadButton = typeof upload === 'function' ? button(upload) : null;
   const resumeButton = button(restore);
   const status = Object.assign(document.createElement('small'), { className: 'workspace-status' });
   status.setAttribute('role', 'status');
@@ -55,7 +55,7 @@ export function mountWorkspaceShortcuts(anchor, { upload, restore, favorites, jo
     panel.setAttribute('aria-label', name);
     label.textContent = name;
     intro.textContent = phrase('Upload a chart and see what was read.', 'Grafiğini yükle, ne okunduğunu gör.');
-    uploadButton.textContent = phrase('Upload chart', 'Grafik yükle');
+    if (uploadButton) uploadButton.textContent = phrase('Upload chart', 'Grafik yükle');
     resumeButton.textContent = last ? phrase('Resume ', 'Devam et: ') + last.symbol + ' · ' + last.interval + phrase(' min', ' dk') :
       phrase('No previous chart', 'Önceki grafik yok');
     resumeButton.hidden = !last;

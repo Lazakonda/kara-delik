@@ -1133,3 +1133,26 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   .quiet-scan .scan-viewport-mode { width: 100%; display: grid; grid-template-columns: 1fr 1.1fr 1fr; }
   .quiet-scan .scan-viewport-mode button { padding-inline: .25rem; }
 }
+
+/* v45: task-first layout; disclosures keep advanced actions available. */
+#drawer-nav[hidden], #drawer-nav button[hidden], .focus-disclosure [hidden] { display: none; }
+.focus-disclosure { margin: .75rem 0; padding: .625rem .75rem; border: 1px solid var(--edge); border-radius: 8px; }
+.focus-disclosure > summary, #journal .journal-paper-results > summary { cursor: pointer; font-weight: 650; }
+.focus-disclosure[open] > summary { margin-bottom: .7rem; }
+.archive-import-disclosure > button { margin: .4rem 0; }
+#journal .journal-header:empty { display: none; }
+#journal .journal-paper-results > h3 { display: none; }
+#journal .journal-filter-disclosure { margin-block: .35rem .8rem; }
+#journal .journal-backup-tools { margin-top: 1rem; }
+#terminal .scan-review-card { margin-top: .5rem; }
+
+@media (max-width: 700px) {
+  #chart-drawer[open] { height: min(92dvh, 860px); }
+  .drawer-body { padding: 9px; }
+  .focus-disclosure { padding-inline: .55rem; }
+}
+.quiet-scan:not([data-reading-layer="estimated"]) .scan-workflow { display: none; }
+@media (max-width: 700px) {
+  #terminal { padding-top: 12px; scroll-margin-top: 100px; }
+  .chart-actions-main #quick-image { min-height: 44px; }
+}

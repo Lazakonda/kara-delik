@@ -43,3 +43,10 @@ Bu sürüm hesabı, ortak parolayı veya erişim sınırlarını değiştirmez. 
 Telefon ve bilgisayarda kısa okuma sonucu, bir sonraki işlem ve üç görünüm önde kalır: **Orijinal**, **Mum izleri**, **Senaryo**. Sarı düğme önerilen işlemi gösterir.
 Mum sayıları, ölçek, eşleşme ve kaydetme **Okuma ayrıntıları**; yakınlaştırma, alan seçme ve ölçek ayarı **Görsel araçları** altındadır.
 Favoriler, kayıtlı çalışmalar ve kılavuz **Çalışma araçları** altında. Okuma hataları ve bunların çözüm düğmesi kapalı menülere gizlenmez.
+
+## Sürüm 45 adayı: Önce grafik
+- Girişten sonra Grafik açılır. Samanyolu görünümüne üst menüden geri dönülebilir.
+- Grafikte tek yükleme düğmesi vardır; okuma kartı grafiğin altında, ayrıntılar kapalı başlar.
+- Atölye geçmiş testten başlar. Maliyetler ve teknik göstergeler ayrı açılır.
+- Arşivde arama ve CSV ekleme ayrıdır. Dosyayı seç, veri kaynağını kontrol et, önizle ve onayla.
+- Günlükte filtreler, not, deneme kararları ve yedekler ayrı açılır. Eski kayıtlar korunur.

@@ -1,4 +1,4 @@
-export const releaseVersion = '44';
+export const releaseVersion = '45';
 
 // The sealed terminal payload is not edited or re-encrypted during a UI release.
 // Only version the two local, reviewed entry assets when that payload is opened.

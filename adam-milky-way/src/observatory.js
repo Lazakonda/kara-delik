@@ -1,36 +1,36 @@
-import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=44';
-import { releaseVersion } from './release.js?v=44';
-import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=44';
-import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=44';
-import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=44';
-import { matchImageSources, readImageSequence } from './screenshot-match.js?v=44';
-import { readTradingStyle } from './style-study.js?v=44';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=44';
-import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=44';
-import { educationFor, nyWindow } from './education.js?v=44';
-import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=44';
-import { detectImageAxis } from './image-axis.js?v=44';
-import { alignedCandles, createPairCharts } from './pair-chart.js?v=44';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=44';
-import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=44';
-import { createScanReview } from './scan-review.js?v=44';
-import { brokerArchiveKey, isLiveInterval, normalizeBroker, parseBrokerCsv, parseBrokerOffset } from './broker-data.js?v=44';
-import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=44';
-import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=44';
+import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=45';
+import { releaseVersion } from './release.js?v=45';
+import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=45';
+import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=45';
+import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=45';
+import { matchImageSources, readImageSequence } from './screenshot-match.js?v=45';
+import { readTradingStyle } from './style-study.js?v=45';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=45';
+import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=45';
+import { educationFor, nyWindow } from './education.js?v=45';
+import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=45';
+import { detectImageAxis } from './image-axis.js?v=45';
+import { alignedCandles, createPairCharts } from './pair-chart.js?v=45';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=45';
+import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=45';
+import { createScanReview } from './scan-review.js?v=45';
+import { brokerArchiveKey, isLiveInterval, normalizeBroker, parseBrokerCsv, parseBrokerOffset } from './broker-data.js?v=45';
+import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=45';
+import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=45';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
-  validateJournalOutcome } from './journal-backup.js?v=44';
+  validateJournalOutcome } from './journal-backup.js?v=45';
 
-import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=44';
-import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=44';
+import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=45';
+import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=45';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=44';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=45';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
 
 import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
-  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=44';
+  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=45';
 
 const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
@@ -992,7 +992,12 @@ function reviewInputs(onChange) {
   label.append(caption, select);
   fields.append(label);
   bridge.append(fields, Object.assign(document.createElement('p'), { id: 'review-assumptions-note' }));
-  (legacy.closest('label') || legacy).after(bridge);
+  const legacyField = legacy.closest('label') || legacy;
+  const advanced = document.createElement('details');
+  advanced.className = 'focus-disclosure';
+  const title = Object.assign(document.createElement('summary'), { id: 'review-details-title' });
+  legacyField.before(advanced);
+  advanced.append(title, legacyField, bridge);
 }
 
 function reviewCostSummary(cost) {
@@ -1007,6 +1012,7 @@ function renderReviewControls() {
   const label = byId('review-assumptions-label');
   if (!label) return;
   label.textContent = phrase('Simulation assumptions', 'Simülasyon varsayımları');
+  byId('review-details-title').textContent = phrase('Cost and test settings', 'Maliyet ve test ayarları');
   for (const [id, english, turkish] of reviewParts) byId(id + '-label').textContent = phrase(english, turkish) + ' (bp)';
   byId('review-horizon-label').textContent = phrase('Outcome window (candles)', 'Sonuç penceresi (mum)');
   byId('review-assumptions-note').textContent = phrase(
@@ -2734,6 +2740,8 @@ function renderSymbols() {
 
 function refreshLabels() {
   updateWorkspaceShortcuts(phrase, lastWorkspace);
+  labelArchivePicker();
+  updateDrawerHeading();
   localizeBrokerControls(byId, phrase);
   renderDataImports();
   document.querySelectorAll('[data-tr]').forEach((element) => {
@@ -3781,9 +3789,47 @@ byId('open-broker-archive').addEventListener('click', () => {
   const archive = archives.get(archiveKey());
   if (archive?.series.length) showBrokerChart(archive.series, archiveBroker(), byId('lens').value);
 });
-byId('history-file').addEventListener('change', async (event) => {
+let archiveFilesToPreview = [];
+const archiveFile = byId('history-file');
+const archiveNote = document.createElement('p');
+archiveNote.setAttribute('role', 'status');
+const archivePreviewButton = Object.assign(document.createElement('button'), { type: 'button', disabled: true });
+const archiveImport = document.createElement('details');
+archiveImport.className = 'focus-disclosure archive-import-disclosure';
+const archiveImportTitle = document.createElement('summary');
+const archiveSource = document.createElement('details');
+archiveSource.className = 'focus-disclosure';
+const archiveSourceTitle = document.createElement('summary');
+const archiveHeader = byId('history-context').parentElement;
+const archivePicker = archiveFile.closest('label');
+const archiveFields = byId('broker-history-fields');
+const archiveAudit = archiveHeader.querySelector('.data-audit-card');
+archiveSource.append(archiveSourceTitle, archiveFields);
+archiveImport.append(archiveImportTitle, archivePicker, archiveNote, archiveSource, archivePreviewButton);
+if (archiveAudit) archiveImport.append(archiveAudit);
+byId('history-form').before(archiveImport);
+function labelArchivePicker() {
+  archiveImportTitle.textContent = phrase('Add archive data', 'Veri ekle');
+  archivePreviewButton.textContent = phrase('Preview selected files', 'Seçili dosyaları önizle');
+  archiveSourceTitle.textContent = phrase('Source and timezone', 'Arşiv kaynağı ve saat dilimi');
+  archivePreviewButton.hidden = !archiveFilesToPreview.length;
+  archiveNote.textContent = archiveFilesToPreview.length ?
+    archiveFilesToPreview.length + phrase(' selected CSV file(s). Set the source before previewing.', ' CSV seçildi. Önizlemeden önce veri kaynağını kontrol et.') : '';
+}
+archiveFile.addEventListener('change', (event) => {
   const files = Array.from(event.target.files);
   event.target.value = '';
+  if (!files.length) return;
+  ++archiveRead;
+  pendingImports.archive = null;
+  renderDataImports();
+  archiveFilesToPreview = files;
+  archiveSource.open = true;
+  archivePreviewButton.disabled = false;
+  labelArchivePicker();
+});
+archivePreviewButton.addEventListener('click', async () => {
+  const files = archiveFilesToPreview;
   if (!files.length) return;
   const version = ++archiveRead;
   pendingImports.archive = null;
@@ -3980,7 +4026,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=44', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=45', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;
@@ -4136,7 +4182,10 @@ function renderJournalBackupLabels() {
   if (!journalControls) return;
   const { heading, symbolLabel, intervalLabel, importButton, description, status, imageButton,
     workspaceExport, workspaceImport, workspaceNote } = journalControls;
-  heading.textContent = phrase('Filters and backup', 'Filtreler ve yedekleme');
+  heading.textContent = phrase('Backup and restore', 'Yedekleme ve geri yükleme');
+  journalControls.filterHeading.textContent = phrase('Filters', 'Filtreler');
+  journalControls.noteHeading.textContent = phrase('Add a scenario note', 'Senaryoya not ekle');
+  journalControls.paperHeading.textContent = phrase('Paper decisions', 'Deneme kararları');
   symbolLabel.textContent = phrase('Symbol', 'Sembol');
   intervalLabel.textContent = phrase('Timeframe', 'Zaman dilimi');
   importButton.textContent = phrase('Restore journal JSON', 'Günlük JSON yedeğini geri yükle');
@@ -4582,9 +4631,15 @@ function installWorkspaceBackup(controls) {
 
 function installJournalControls() {
   const list = byId('journal-list');
-  const root = document.createElement('div');
-  root.className = 'journal-backup-tools';
-  const heading = document.createElement('strong');
+  const root = document.createElement('details');
+  root.className = 'journal-backup-tools focus-disclosure';
+  const heading = document.createElement('summary');
+  const filterPanel = document.createElement('details');
+  filterPanel.className = 'focus-disclosure journal-filter-disclosure';
+  const filterHeading = document.createElement('summary');
+  const filterControls = document.createElement('div');
+  filterControls.className = 'journal-backup-controls';
+  filterPanel.append(filterHeading, filterControls);
   const controls = document.createElement('div');
   controls.className = 'journal-backup-controls';
   const createFilter = () => {
@@ -4592,7 +4647,7 @@ function installJournalControls() {
     const name = document.createElement('span');
     const select = document.createElement('select');
     label.append(name, select);
-    controls.append(label);
+    filterControls.append(label);
     select.addEventListener('change', renderJournal);
     return [name, select];
   };
@@ -4633,22 +4688,31 @@ function installJournalControls() {
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
   root.append(heading, controls, description, workspaceBackupControls.workspaceNote, status);
-  list.before(root);
+  controls.prepend(byId('journal-export'));
+  const notePanel = document.createElement('details');
+  notePanel.className = 'focus-disclosure';
+  const noteHeading = document.createElement('summary');
+  const noteForm = byId('journal-form');
+  noteForm.before(notePanel);
+  notePanel.append(noteHeading, noteForm, byId('journal-status'));
+  list.before(filterPanel);
+  list.after(root);
   const imageButton = document.createElement('button');
   imageButton.type = 'button';
   imageButton.className = 'journal-save-image';
   imageButton.hidden = true;
   imageButton.addEventListener('click', saveImageJournalReading);
   document.querySelector('.scan-review-more-actions')?.append(imageButton);
-  const paperSection = document.createElement('section');
+  const paperSection = document.createElement('details');
+  const paperHeading = document.createElement('summary');
   const paperTitle = document.createElement('h3');
   const paperNote = document.createElement('p');
   const paperList = document.createElement('ul');
   paperSection.className = 'journal-paper-results';
   paperSection.hidden = true;
-  paperSection.append(paperTitle, paperNote, paperList);
+  paperSection.append(paperHeading, paperTitle, paperNote, paperList);
   list.after(paperSection);
-  journalControls = { ...workspaceBackupControls, heading, symbolLabel, symbol, intervalLabel, interval, importButton, description, status,
+  journalControls = { ...workspaceBackupControls, heading, filterHeading, noteHeading, paperHeading, symbolLabel, symbol, intervalLabel, interval, importButton, description, status,
     imageButton, paperSection, paperTitle, paperNote, paperList };
   document.addEventListener('adam:paper-replay-saved', () => { if (byId('journal').open) renderJournal(); });
   renderJournalBackupLabels();
@@ -4701,9 +4765,21 @@ const drawer = byId('chart-drawer');
 const drawerSections = [...drawer.querySelectorAll('[data-drawer-panel]')];
 const drawerButtons = [...byId('drawer-nav').querySelectorAll('button')];
 let activeDrawer = 'analysis-panel';
+const primaryDrawerIds = new Set(['lab', 'history', 'journal']);
+const drawerNav = byId('drawer-nav');
+function updateDrawerHeading() {
+  const title = drawerButtons.find(button => button.dataset.drawerTarget === activeDrawer);
+  byId('chart-drawer-title').textContent = title?.textContent.trim() || phrase('Chart tools', 'Grafik araçları');
+}
 
 function activateDrawerPanel(id) {
   activeDrawer = id;
+  const workshop = id === 'lab' || id === 'validation';
+  drawerNav.hidden = primaryDrawerIds.has(id) && !workshop;
+  drawerButtons.forEach(button => {
+    const target = button.dataset.drawerTarget;
+    button.hidden = workshop ? !['validation', 'lab'].includes(target) : primaryDrawerIds.has(target);
+  });
   for (const section of drawerSections) {
     const active = id === section.dataset.drawerPanel;
     section.hidden = !active;
@@ -4711,6 +4787,7 @@ function activateDrawerPanel(id) {
     if (detail instanceof HTMLDetailsElement) detail.open = active;
   }
   drawerButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.drawerTarget === id)));
+  updateDrawerHeading();
   byId('drawer-body').scrollTop = 0;
 }
 
@@ -4724,7 +4801,7 @@ function closeChartDrawer() {
   if (drawer.open) drawer.close();
 }
 
-byId('open-chart-drawer').addEventListener('click', () => openChartDrawer());
+byId('open-chart-drawer').addEventListener('click', () => openChartDrawer('analysis-panel'));
 byId('style-range-toggle').addEventListener('click', () => {
   showStyleRange = !showStyleRange;
   render();
@@ -4752,26 +4829,32 @@ drawer.addEventListener('close', () => {
     const detail = section.firstElementChild;
     if (detail instanceof HTMLDetailsElement) detail.open = false;
   }
-  if (drawerSections.some((section) => '#' + section.dataset.drawerPanel === location.hash)) {
-    window.history.replaceState(null, '', '#stage');
+  if (!drawer.open && drawerSections.some((section) => '#' + section.dataset.drawerPanel === location.hash)) {
+    window.history.replaceState(null, '', '#terminal');
   }
 });
 function openLinkedPanel(hash) {
   const id = hash.slice(1);
   if (!drawerSections.some((section) => section.dataset.drawerPanel === id)) return false;
-  openChartDrawer(id);
+  openChartDrawer(id === 'lab' ? 'validation' : id);
   return true;
 }
-addEventListener('hashchange', () => openLinkedPanel(location.hash));
+addEventListener('hashchange', () => {
+  if (!openLinkedPanel(location.hash)) closeChartDrawer();
+});
 document.addEventListener('click', (event) => {
   const link = event.target.closest('a[href^="#"]');
   if (!link) return;
-  if (openLinkedPanel(link.hash)) event.preventDefault();
-  else if (drawer.open) closeChartDrawer();
+  if (drawerSections.some((section) => '#' + section.dataset.drawerPanel === link.hash)) {
+    event.preventDefault();
+    if (location.hash !== link.hash) window.history.pushState(null, '', link.hash);
+    openLinkedPanel(link.hash);
+  } else if (drawer.open) closeChartDrawer();
 });
 function renderScreenshotReview() {
   const visible = view === 'image';
   chartPanel.classList.toggle('quiet-scan', visible);
+  chartPanel.dataset.readingLayer = visible ? imageDisplayMode : '';
   refreshScanViewport();
   if (journalControls?.imageButton) journalControls.imageButton.hidden = !visible || Boolean(uploadState) || !imageCandles.some(Boolean);
   const help = byId('scan-keyboard-help');
@@ -4820,7 +4903,7 @@ function runScanReviewAction(action) {
   if (action === 'match') { byId('match-image').click(); return; }
   if (action === 'review') { openChartDrawer('analysis-panel'); return; }
   if (action === 'archive') {
-    const field = byId('broker-archive-name');
+    const field = byId('history-file');
     const owner = field.closest('[data-drawer-panel]');
     if (owner) openChartDrawer(owner.dataset.drawerPanel);
     for (let parent = field; parent; parent = parent.parentElement) {
@@ -4882,7 +4965,6 @@ installJournalControls();
 byId('language').addEventListener('click', renderJournalBackupLabels);
 
 updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
-  upload: () => byId('image').click(),
   restore: restoreWorkspace,
   favorites: () => {
     const list = byId('watchlist');
@@ -4900,5 +4982,12 @@ updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
 new ResizeObserver(draw).observe(chart);
 refreshLabels();
 loadMarket({ remember: false });
-openLinkedPanel(location.hash);
+const readCard = byId('scan-review-title')?.parentElement;
+if (readCard) stage.after(readCard);
+const atlasMenu = document.querySelector('nav a[href="#atlas"]');
+if (atlasMenu) atlasMenu.parentElement.append(atlasMenu);
+if (!location.hash) {
+  window.history.replaceState(null, '', '#terminal');
+  requestAnimationFrame(() => byId('terminal').scrollIntoView({ block: 'start', behavior: 'instant' }));
+} else openLinkedPanel(location.hash);
 
