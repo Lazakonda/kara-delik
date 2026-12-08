@@ -4,6 +4,8 @@ Public, read-only market observatory. Serve this directory as static files, or p
 
 BTC/USD, ETH/USD and SOL/USD use closed Kraken OHLC candles. Other listed instruments use biquote mid-price candles, including the two index CFDs. The selected lens determines the requested interval. CSV remains available. Dates may be ISO 8601 or Unix seconds, with a `time,open,high,low,close` header.
 
+The forex and metals catalog groups the verified biquote pairs into majors, crosses, Turkish lira, other forex, and metals. The snapshot shows a batch of latest available quotes with timestamps. Ask about a chart accepts a listed symbol or a supported metal name and an optional 5-minute, 1-hour, or 4-hour interval. The summary uses the current model and closed candles.
+
 The chart derives range, Fibonacci, FVG, candidate order block and rule-based example scenarios from the available candles. Screenshot inspection uses contiguous colored shapes to estimate structure. The crawler shows its candidate trace before drawing levels. Manual entry, stop, target and note lines can be added and undone. Files stay in the browser. There is no account login, broker integration, or calibrated trade probability.
 
 Replay scrubs up to 720 loaded candles and recalculates the scenario from only the candles revealed at that point. The chart window controls how many revealed candles are drawn. Screenshot area selection runs the crawler on the chosen rectangle and overlays its results in the original image coordinates.

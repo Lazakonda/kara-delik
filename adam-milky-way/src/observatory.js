@@ -1,6 +1,7 @@
 import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validBar, validateScenarios } from './market.js?v=15';
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
 import { educationFor, nyWindow } from './education.js?v=10';
+import { forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=17';
 
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
@@ -12,8 +13,8 @@ const spider = byId('spider');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const markets = [
   { name: 'Crypto', tr: 'Kripto', position: [65, 29], symbols: [['BTC/USD', 'XBTUSD', 'KRAKEN:BTCUSD'], ['ETH/USD', 'ETHUSD', 'KRAKEN:ETHUSD'], ['SOL/USD', 'SOLUSD', 'KRAKEN:SOLUSD']] },
-  { name: 'Forex', tr: 'Döviz', position: [79, 47], symbols: [['EUR/USD', '', 'FX:EURUSD'], ['GBP/USD', '', 'FX:GBPUSD'], ['USD/JPY', '', 'FX:USDJPY'], ['AUD/USD', '', 'FX:AUDUSD'], ['USD/CAD', '', 'FX:USDCAD'], ['USD/CHF', '', 'FX:USDCHF'], ['NZD/USD', '', 'FX:NZDUSD']] },
-  { name: 'Metals', tr: 'Metaller', position: [57, 56], symbols: [['XAU/USD', '', 'OANDA:XAUUSD'], ['XAG/USD', '', 'OANDA:XAGUSD']] },
+  { name: 'Forex', tr: 'Döviz', position: [79, 47], symbols: forexSymbols },
+  { name: 'Metals', tr: 'Metaller', position: [57, 56], symbols: metalSymbols },
   { name: 'Indices', tr: 'Endeksler', position: [72, 72], symbols: [['S&P 500 CFD', '', 'SP:SPX', 'US500'], ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC']] },
   { name: 'Stocks', tr: 'Hisseler', position: [39, 74], symbols: [['AAPL', '', 'NASDAQ:AAPL'], ['NVDA', '', 'NASDAQ:NVDA'], ['MSFT', '', 'NASDAQ:MSFT']] },
 ];
@@ -52,7 +53,20 @@ const chartPresets = {
 };
 const enabled = new Set(chartPresets.basic);
 let activePreset = 'basic';
-const instruments = markets.flatMap((market, group) => market.symbols.map(([name], symbol) => ({ name, group, symbol, category: [market.name, market.tr] })));
+const majorCurrencies = new Set(['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'NZD']);
+const instruments = markets.flatMap((market, group) => market.symbols.map((instrument, symbol) => {
+  const [name, , , , aliases = []] = instrument;
+  const currencies = name.split('/');
+  const filter = group === 2 ? 'metals' : group !== 1 ? '' : currencies.includes('TRY') ? 'try' :
+    currencies.every((currency) => majorCurrencies.has(currency)) ? (currencies.includes('USD') ? 'major' : 'cross') : 'other';
+  return { name, group, symbol, aliases, filter, category: [market.name, market.tr], code: symbolCode(instrument) };
+}));
+const instrumentsByName = new Map(instruments.map((instrument) => [instrument.name, instrument]));
+let marketFilter = 'major';
+let snapshotKind = '';
+let snapshot = null;
+let snapshotRequest = 0;
+let chartQuestion = null;
 const watchKey = 'adam-milky-way-watchlist-v1';
 let watchlist = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
 try {
@@ -238,8 +252,22 @@ document.addEventListener('keydown', (event) => {
 });
 new ResizeObserver(renderChartDisplay).observe(stage);
 const currentSymbol = () => markets[groupIndex].symbols[symbolIndex];
-const peerSymbol = () => markets[groupIndex].symbols[peers[groupIndex][symbolIndex]];
+function peerSymbol() {
+  const symbols = markets[groupIndex].symbols;
+  const peerIndex = peers[groupIndex][symbolIndex];
+  if (peerIndex !== undefined) return symbols[peerIndex];
+  const [base, quote] = currentSymbol()[0].split('/');
+  const candidates = symbols.filter((symbol) => symbol !== currentSymbol());
+  return candidates.find(([name]) => name.endsWith('/' + quote)) ||
+    candidates.find(([name]) => name.startsWith(base + '/')) || candidates[0];
+}
 const format = (value) => Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', { maximumFractionDigits: Math.abs(value) < 10 ? 6 : 2 });
+function priceText(value, symbol = currentSymbol()[0]) {
+  if (instrumentsByName.get(symbol)?.group !== 1) return format(value);
+  return Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', {
+    maximumFractionDigits: symbol.endsWith('/JPY') ? 3 : 5,
+  });
+}
 const timeLabel = (seconds) => new Date(seconds * 1000).toLocaleString(language ? 'tr-TR' : 'en-GB', { timeZone: 'UTC' }) + ' UTC';
 const axisTime = ['en-GB', 'tr-TR'].map((locale) => new Intl.DateTimeFormat(locale, {
   timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -557,7 +585,7 @@ function renderScenarioComparison() {
       const levels = [
         [phrase('Entry', 'Giriş'), model.entry], [phrase('Stop', 'Stop'), model.stop],
         [phrase('Target', 'Hedef'), model.target],
-      ].map(([label, value]) => label + ' ' + format(value));
+      ].map(([label, value]) => label + ' ' + priceText(value));
       article.append(Object.assign(document.createElement('p'), {
         className: 'scenario-prices', textContent: [...levels, format(model.ratio) + 'R'].join(' · '),
       }));
@@ -586,8 +614,8 @@ function report(info) {
   byId('track-setup').hidden = plan.hidden;
   plan.replaceChildren();
   if (!plan.hidden) {
-    [[info.mode === 'pullback' ? phrase('Retest level', 'Geri çekilme seviyesi') : phrase('Breakout trigger', 'Kırılım tetiği'), format(info.entry)], [phrase('Invalidation', 'Geçersizlik'), format(info.stop)],
-      [phrase('Target', 'Hedef'), format(info.target)], [phrase('Reward / risk', 'Getiri / risk'), format(info.ratio) + ' : 1']].forEach(([label, value]) => {
+    [[info.mode === 'pullback' ? phrase('Retest level', 'Geri çekilme seviyesi') : phrase('Breakout trigger', 'Kırılım tetiği'), priceText(info.entry)], [phrase('Invalidation', 'Geçersizlik'), priceText(info.stop)],
+      [phrase('Target', 'Hedef'), priceText(info.target)], [phrase('Reward / risk', 'Getiri / risk'), format(info.ratio) + ' : 1']].forEach(([label, value]) => {
       const card = document.createElement('div');
       card.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value }));
       plan.append(card);
@@ -622,7 +650,7 @@ function report(info) {
   if (info) {
     fact(phrase('Lookback', 'İncelenen mum'), String(info.count));
     fact(phrase('Price range · low / midpoint / high', 'Fiyat bandı · alt / orta / üst'),
-      [info.low, (info.high + info.low) / 2, info.high].map(format).join(' / '));
+      [info.low, (info.high + info.low) / 2, info.high].map((price) => priceText(price)).join(' / '));
     fact(phrase('High shift', 'Tepe farkı'), format(info.highShift));
     fact(phrase('Low shift', 'Dip farkı'), format(info.lowShift));
     fact(phrase('Average true range', 'Ortalama gerçek aralık'), format(info.atr));
@@ -935,7 +963,7 @@ function draw() {
       const value = high - span * row / 5;
       const vertical = priceY(value);
       context.fillStyle = '#b9adc9';
-      context.fillText(format(value), right + 5, vertical + 4);
+      context.fillText(priceText(value), right + 5, vertical + 4);
       context.fillStyle = '#292237';
       context.fillRect(10, vertical, right - 10, 1);
     }
@@ -945,9 +973,9 @@ function draw() {
       const rangeLow = Math.min(...recent.map((bar) => bar[3]));
       const from = position(visibleBars.length - recent.length);
       tracePoints.push([from, priceY(rangeHigh), right, colors.liquidity,
-        chartLabel('Price range high') + ' · ' + format(rangeHigh)]);
+        chartLabel('Price range high') + ' · ' + priceText(rangeHigh)]);
       if (rangeLow < rangeHigh) tracePoints.push([from, priceY(rangeLow), right, colors.liquidity,
-        chartLabel('Price range low') + ' · ' + format(rangeLow)]);
+        chartLabel('Price range low') + ' · ' + priceText(rangeLow)]);
     }
     visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end]) => {
       const from = position(Math.max(0, start - firstVisible));
@@ -1004,9 +1032,9 @@ function draw() {
       context.fillStyle = '#334863';
       context.fillRect(right + 2, hovered.y - 9, width - right - 2, 18);
       context.fillStyle = '#fff';
-      context.fillText(format(price), right + 6, hovered.y + 4);
+      context.fillText(priceText(price), right + 6, hovered.y + 4);
       const values = language ? ['Açılış', 'Yüksek', 'Düşük', 'Kapanış'] : ['Open', 'High', 'Low', 'Close'];
-      byId('quote').textContent = timeLabel(bar[0]) + ' · ' + values.map((label, offset) => label + ' ' + format(bar[offset + 1])).join(' · ');
+      byId('quote').textContent = timeLabel(bar[0]) + ' · ' + values.map((label, offset) => label + ' ' + priceText(bar[offset + 1])).join(' · ');
     }
   }
   const cursor = progress * tracePoints.length;
@@ -1152,6 +1180,7 @@ function render() {
   byId('journal-save').disabled = view !== 'bars' || !analysis;
   renderFeedControl();
   if (byId('journal').open) renderJournal();
+  renderChartAnswer();
   draw();
 }
 
@@ -1179,7 +1208,8 @@ async function loadMarket() {
   comparisonBars = [];
   comparisonState = 'loading';
   byId('symbol-title').textContent = name;
-  byId('external').href = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(external);
+  byId('external').href = external ? 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(external) :
+    'https://www.tradingview.com/symbols/' + encodeURIComponent(symbolCode(symbol)) + '/';
   view = 'bars';
   bars = [];
   historyResult = null;
@@ -1268,7 +1298,8 @@ byId('auto-follow').addEventListener('click', () => {
 setInterval(followCandles, 15000);
 
 function fillSymbols() {
-  byId('symbols').replaceChildren(...markets[groupIndex].symbols.map(([symbol], index) => new Option(symbol, index)));
+  byId('symbols').replaceChildren(...markets[groupIndex].symbols.map(([symbol, , , , aliases], index) =>
+    new Option(aliases ? symbol + ' · ' + aliases[language] : symbol, index)));
   byId('symbols').value = String(symbolIndex);
 }
 
@@ -1276,9 +1307,147 @@ function selectInstrument(instrument) {
   groupIndex = instrument.group;
   symbolIndex = instrument.symbol;
   byId('market-search').value = '';
-  fillSymbols();
   loadMarket();
   refreshLabels();
+}
+
+const marketSearchKey = (value) => value.toLowerCase().replaceAll('ı', 'i').normalize('NFD').replace(/[^a-z0-9]/g, '');
+
+function renderChartAnswer() {
+  const answer = byId('question-answer');
+  if (!chartQuestion) {
+    answer.textContent = '';
+    return;
+  }
+  const { name, interval } = chartQuestion;
+  if (!name) {
+    answer.textContent = phrase('Enter a known symbol such as EUR/JPY or XAU/USD.', 'EUR/JPY veya XAU/USD gibi listede yer alan bir sembol gir.');
+    return;
+  }
+  if (name !== currentSymbol()[0] || interval !== loadedInterval || view !== 'bars' || (source === 'CSV' && state === 'ready')) {
+    answer.textContent = phrase('Submit again to open the matching market feed.', 'Eşleşen piyasa grafiğini açmak için soruyu tekrar gönder.');
+    return;
+  }
+  if (state !== 'ready' || !analysis) {
+    answer.textContent = state === 'loading' ? phrase('Loading closed candles…', 'Kapanmış mumlar yükleniyor…') :
+      phrase('There are too few candles to assess this chart.', 'Bu grafiği değerlendirmek için yeterli mum yok.');
+    return;
+  }
+  const stats = analysis;
+  const threshold = stats.atr * .25;
+  const direction = stats.highShift > threshold && stats.lowShift > threshold ? phrase('Highs and lows are rising.', 'Tepeler ve dipler yükseliyor.') :
+    stats.highShift < -threshold && stats.lowShift < -threshold ? phrase('Highs and lows are falling.', 'Tepeler ve dipler düşüyor.') :
+      phrase('Price structure is mixed.', 'Fiyat yapısı karışık.');
+  const last = revealed().at(-1);
+  answer.textContent = [
+    name + ' · ' + interval + phrase('m', ' dk') + ' · ' + source + ' · ' + timeLabel(last[0]),
+    direction,
+    phrase('Recent band ', 'Son fiyat bandı ') + priceText(stats.low) + '–' + priceText(stats.high) + '.',
+    scenarioReason(stats),
+  ].join(' ');
+}
+
+byId('question-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = byId('question-input').value;
+  const key = marketSearchKey(input);
+  const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
+  const explicit = instruments.find(({ name }) => key.includes(marketSearchKey(name)));
+  const named = instruments.find(({ aliases }) => aliases.some((alias) => tokens.includes(marketSearchKey(alias))));
+  const instrument = explicit || named;
+  if (!instrument) {
+    chartQuestion = {};
+    renderChartAnswer();
+    return;
+  }
+  const interval = /\b(?:scalp|m5|5\s*(?:m|dk|min|dakika(?:da|l[ıi]k)?))\b/i.test(input) ? '5' :
+    /\b(?:swing|h4|4\s*(?:h|sa|saat(?:te|lik)?))\b/i.test(input) ? '240' :
+      /\b(?:h1|1\s*(?:h|sa|saat(?:te|lik)?)|day trade)\b/i.test(input) ? '60' : byId('lens').value;
+  chartQuestion = { name: instrument.name, interval };
+  byId('lens').value = interval;
+  selectInstrument(instrument);
+});
+
+function marketButton(instrument) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = instrument.name;
+  if (instrument.aliases.length) button.title = instrument.aliases[language];
+  button.setAttribute('aria-pressed', String(instrument.name === currentSymbol()[0]));
+  button.addEventListener('click', () => selectInstrument(instrument));
+  return button;
+}
+
+function renderMarketCatalog() {
+  if (!byId('market-catalog').open) return;
+  const matches = instruments.filter((instrument) => instrument.filter === marketFilter);
+  byId('market-catalog-count').textContent = matches.length + phrase(' symbols', ' sembol');
+  byId('market-catalog-list').replaceChildren(...matches.map(marketButton));
+  byId('market-filters').querySelectorAll('button').forEach((button) =>
+    button.setAttribute('aria-pressed', String(button.dataset.marketFilter === marketFilter)));
+  renderSnapshot();
+}
+
+function renderSnapshot() {
+  const kind = marketFilter === 'metals' ? 'metals' : 'forex';
+  const isCurrent = snapshotKind === kind;
+  const status = byId('snapshot-status');
+  const list = byId('snapshot-list');
+  list.replaceChildren();
+  if (!isCurrent) {
+    status.textContent = '';
+    return;
+  }
+  if (!snapshot) {
+    status.textContent = phrase('Loading biquote quotes…', 'biquote kotasyonları yükleniyor…');
+    return;
+  }
+  if (snapshot.error) {
+    status.textContent = phrase('Quotes unavailable. Try again.', 'Kotasyonlara ulaşılamadı. Tekrar dene.');
+    return;
+  }
+  status.textContent = phrase('biquote · latest available quotes', 'biquote · son alınabilen kotasyonlar');
+  for (const name of marketSnapshots[kind]) {
+    const instrument = instrumentsByName.get(name);
+    const item = snapshot[instrument.code];
+    const card = marketButton(instrument);
+    const title = name + (instrument.aliases.length ? ' · ' + instrument.aliases[language] : '');
+    const label = Object.assign(document.createElement('strong'), { textContent: title });
+    const details = document.createElement('span');
+    const stamp = Date.parse(item?.lastQuoteAt || item?.timestamp);
+    if (Number.isFinite(item?.mid) && item.mid > 0 && Number.isFinite(stamp)) {
+      details.textContent = priceText(item.mid, name);
+      const change = Number.isFinite(item.dayDiffPercent) ? new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
+        style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2,
+      }).format(item.dayDiffPercent / 100) : '';
+      const meta = document.createElement('small');
+      const state = item.marketState === 'closed' ? phrase('Closed', 'Kapalı') : item.stale ? phrase('Older quote', 'Eski kotasyon') : '';
+      meta.textContent = [change, state, timeLabel(stamp / 1000)].filter(Boolean).join(' · ');
+      card.replaceChildren(label, details, meta);
+    } else {
+      details.textContent = phrase('Quote unavailable', 'Kotasyon yok');
+      card.replaceChildren(label, details);
+    }
+    list.append(card);
+  }
+}
+
+async function loadSnapshot() {
+  const selected = ++snapshotRequest;
+  snapshotKind = marketFilter === 'metals' ? 'metals' : 'forex';
+  const parameters = new URLSearchParams();
+  marketSnapshots[snapshotKind].forEach((name) => parameters.append('symbols', instrumentsByName.get(name).code));
+  snapshot = null;
+  renderSnapshot();
+  try {
+    const response = await fetch('https://biquote.io/api/latest?' + parameters, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw Error('quote');
+    const result = await response.json();
+    if (selected === snapshotRequest) snapshot = result;
+  } catch {
+    if (selected === snapshotRequest) snapshot = { error: true };
+  }
+  if (selected === snapshotRequest) renderSnapshot();
 }
 
 function renderSymbols() {
@@ -1287,27 +1456,19 @@ function renderSymbols() {
   const pinned = watchlist.includes(selected);
   pin.textContent = pinned ? phrase('Remove from watchlist', 'İzleme listesinden çıkar') : phrase('Pin to watchlist', 'İzleme listesine ekle');
   pin.setAttribute('aria-pressed', String(pinned));
-  const makeButton = (instrument) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = instrument.name;
-    button.setAttribute('aria-pressed', String(instrument.name === selected));
-    button.addEventListener('click', () => selectInstrument(instrument));
-    return button;
-  };
   byId('watchlist').replaceChildren(...watchlist.flatMap((name) => {
-    const instrument = instruments.find((record) => record.name === name);
-    return instrument ? [makeButton(instrument)] : [];
+    const instrument = instrumentsByName.get(name);
+    return instrument ? [marketButton(instrument)] : [];
   }));
-  const input = byId('market-search').value.trim().toLocaleUpperCase();
-  const query = input.replace(/[^\p{L}\p{N}]/gu, '');
+  const query = marketSearchKey(byId('market-search').value);
   const results = byId('market-results');
   results.hidden = !query;
-  const matches = query ? instruments.filter(({ name, category }) => {
-    return [name, ...category].some((value) => value.toLocaleUpperCase().replace(/[^\p{L}\p{N}]/gu, '').includes(query));
+  const matches = query ? instruments.filter(({ name, category, aliases }) => {
+    return [name, ...category, ...aliases].some((value) => marketSearchKey(value).includes(query));
   }) : [];
-  results.replaceChildren(...matches.map(makeButton));
+  results.replaceChildren(...matches.map(marketButton));
   if (query && !matches.length) results.textContent = phrase('No matching symbol', 'Eşleşen sembol yok');
+  renderMarketCatalog();
 }
 
 function refreshLabels() {
@@ -1316,6 +1477,7 @@ function refreshLabels() {
     element.textContent = language ? element.dataset.tr : element.dataset.en;
   });
   document.documentElement.lang = language ? 'tr' : 'en';
+  byId('question-input').placeholder = phrase('How is XAU/USD on 1h?', 'Altın 1 saatte nasıl?');
   byId('language').textContent = language ? 'EN' : 'TR';
   byId('language').setAttribute('aria-label', language ? 'English' : 'Türkçe');
   const accessible = {
@@ -1343,6 +1505,7 @@ function refreshLabels() {
     button.textContent = layerNames[button.dataset.layer][language];
   });
   renderEvents();
+  fillSymbols();
   renderJournal();
   renderSymbols();
   renderChartDisplay();
@@ -1358,7 +1521,10 @@ markets.forEach((market, index) => {
   button.addEventListener('click', () => {
     groupIndex = index;
     symbolIndex = 0;
-    fillSymbols();
+    if (index === 1 || index === 2) {
+      marketFilter = index === 2 ? 'metals' : 'major';
+      byId('market-catalog').open = true;
+    }
     loadMarket();
     refreshLabels();
     byId('terminal').scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth' });
@@ -1652,7 +1818,7 @@ document.addEventListener('paste', (event) => {
 function restingQuote() {
   if (!bars.length) return '';
   if (chartOffset) return phrase('Analysis still uses the replay cursor or latest candle.', 'Analiz, tekrar konumundaki veya son mumdaki veriyi kullanıyor.');
-  return phrase('Close', 'Kapanış') + ' ' + format(revealed().at(-1)[4]);
+  return phrase('Close', 'Kapanış') + ' ' + priceText(revealed().at(-1)[4]);
 }
 
 function updateNavigation() {
@@ -2136,7 +2302,7 @@ function renderJournal() {
     item.append(header, detail);
     if (Array.isArray(entry.levels) && entry.levels.length === 3 && entry.levels.every(Number.isFinite)) {
       const levels = document.createElement('p');
-      levels.textContent = [phrase('Entry', 'Giriş'), 'SL', 'TP'].map((label, index) => label + ' ' + format(entry.levels[index])).join(' · ');
+      levels.textContent = [phrase('Entry', 'Giriş'), 'SL', 'TP'].map((label, index) => label + ' ' + priceText(entry.levels[index], entry.symbol)).join(' · ');
       item.append(levels);
     }
     if (typeof entry.note === 'string' && entry.note) {
@@ -2265,6 +2431,14 @@ byId('symbols').addEventListener('change', (event) => {
   renderSymbols();
 });
 byId('market-search').addEventListener('input', renderSymbols);
+byId('market-catalog').addEventListener('toggle', renderMarketCatalog);
+byId('market-filters').addEventListener('click', (event) => {
+  const filter = event.target.closest('button')?.dataset.marketFilter;
+  if (!filter || filter === marketFilter) return;
+  marketFilter = filter;
+  renderMarketCatalog();
+});
+byId('snapshot-refresh').addEventListener('click', loadSnapshot);
 byId('market-search').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') byId('market-results').querySelector('button')?.click();
 });
@@ -2291,6 +2465,5 @@ document.addEventListener('click', (event) => {
 });
 openLinkedPanel(location.hash);
 new ResizeObserver(draw).observe(chart);
-fillSymbols();
 refreshLabels();
 loadMarket();

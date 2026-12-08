@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=16">
-  <script type="module" src="src/observatory.js?v=16"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=17">
+  <script type="module" src="src/observatory.js?v=17"></script>
 </head>
 <body>
   <div class="universe" aria-hidden="true"><div class="universe-clouds"></div><div class="universe-dust"></div></div>
@@ -45,8 +45,34 @@
           <button id="pin-symbol" type="button" aria-pressed="false" data-tr="İzleme listesine ekle">Pin to watchlist</button>
         </div>
         <div id="market-results" class="symbol-row" hidden></div>
+        <details id="market-catalog" class="market-catalog disclosure">
+          <summary data-tr="Forex ve metaller">Forex and metals</summary>
+          <div id="market-filters" class="market-filters" role="group" aria-label="Markets">
+            <button type="button" data-market-filter="major" data-tr="Majörler" aria-pressed="true">Majors</button>
+            <button type="button" data-market-filter="cross" data-tr="Çaprazlar" aria-pressed="false">Crosses</button>
+            <button type="button" data-market-filter="try" data-tr="Türk lirası" aria-pressed="false">Turkish lira</button>
+            <button type="button" data-market-filter="other" data-tr="Diğer pariteler" aria-pressed="false">Other pairs</button>
+            <button type="button" data-market-filter="metals" data-tr="Metaller" aria-pressed="false">Metals</button>
+          </div>
+          <output id="market-catalog-count"></output>
+          <div id="market-catalog-list" class="symbol-row"></div>
+          <div class="market-snapshot">
+            <button id="snapshot-refresh" type="button" data-tr="Piyasa özetini al">Load market snapshot</button>
+            <output id="snapshot-status" role="status"></output>
+            <div id="snapshot-list" class="snapshot-list"></div>
+          </div>
+        </details>
         <div class="watchlist-row"><span data-tr="İzleme listesi">Watchlist</span><div id="watchlist" class="symbol-row"></div></div>
       </section>
+      <details id="market-question" class="panel disclosure market-question">
+        <summary data-tr="Grafiği sor">Ask about a chart</summary>
+        <form id="question-form">
+          <label for="question-input" data-tr="Sembol, zaman dilimi ve soru">Symbol, timeframe and question</label>
+          <input id="question-input" type="text" maxlength="120" autocomplete="off" placeholder="How is XAU/USD on 1h?">
+          <button type="submit" data-tr="Grafiği incele">Review chart</button>
+        </form>
+        <p id="question-answer" role="status"></p>
+      </details>
       <div class="terminal-grid" id="terminal-grid">
         <div class="panel chart-panel" id="chart-panel">
           <div class="panel-bar">
