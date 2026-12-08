@@ -1058,10 +1058,16 @@ function renderReview(info, data) {
   });
 }
 
+const researchSampleUrl = new URL('../data/xauusd-m1-sample.csv?v=' + releaseVersion, import.meta.url);
+
 let researchControls = null;
 let researchSaved = null;
 let researchBusy = false;
 let researchError = false;
+let researchSample = null;
+let researchSampleActive = false;
+let researchSampleLoading = false;
+let researchSampleError = false;
 
 function researchElement(tag, text = '') {
   return Object.assign(document.createElement(tag), { textContent: text });
@@ -1071,22 +1077,23 @@ function prepareResearch(data) {
   const archive = archives.get(archiveKey());
   const control = byId('benchmark-archive');
   control.disabled = !archive?.series?.length;
-  const useArchive = !control.disabled && control.checked;
-  const viewable = view === 'bars';
-  const cutoff = replayEnd === null ? null : data.at(-1)?.[0] ?? null;
-  const dataset = !viewable || (replayEnd !== null && cutoff === null) ? [] :
+  const useArchive = !researchSampleActive && !control.disabled && control.checked;
+  const viewable = researchSampleActive || view === 'bars';
+  const cutoff = researchSampleActive || replayEnd === null ? null : data.at(-1)?.[0] ?? null;
+  const dataset = researchSampleActive ? researchSample : !viewable || (replayEnd !== null && cutoff === null) ? [] :
     useArchive ? archive.series : state === 'ready' ? bars : [];
   const size = researchSampleRange(dataset, cutoff);
   const costs = historicalSettings();
-  const interval = useArchive ? byId('lens').value : loadedInterval || byId('lens').value;
-  const broker = useArchive ? archiveBroker() : source === 'CSV' ? chartBroker : '';
-  const provider = useArchive ? 'CSV archive' : source || 'OHLC';
-  const symbol = currentSymbol()[0];
+  const interval = researchSampleActive ? '1' : useArchive ? byId('lens').value : loadedInterval || byId('lens').value;
+  const broker = researchSampleActive ? '' : useArchive ? archiveBroker() : source === 'CSV' ? chartBroker : '';
+  const provider = researchSampleActive ? 'Hugging Face / ta4500/xauusd' : useArchive ? 'CSV archive' : source || 'OHLC';
+  const symbol = researchSampleActive ? 'XAUUSD' : currentSymbol()[0];
   const mode = setupMode();
   const ceiling = researchSampleCeiling(size.candles, costs.horizon);
   const key = JSON.stringify([symbol, provider, broker, interval, mode, cutoff, costs, size.start, size.end, size.dates]);
   return { size, dataset, key, ceiling, valid: viewable && Number(interval) > 0 && ceiling.earlier.maxCases + ceiling.later.maxCases > 0,
-    settings: { symbol, source: provider, broker, interval, mode, horizon: costs.horizon, cost: costs, cap: maxResearchCandles, cutoff } };
+    settings: { symbol, source: provider, broker, interval, mode,
+      timestampBasis: researchSampleActive ? 'Source clock encoded as UTC; original timezone unspecified' : undefined, horizon: costs.horizon, cost: costs, cap: maxResearchCandles, cutoff } };
 }
 
 function mountResearchControls(target) {
@@ -1097,16 +1104,44 @@ function mountResearchControls(target) {
   preview.setAttribute('role', 'status');
   const load = researchElement('button');
   const save = researchElement('button');
-  load.type = save.type = 'button';
+  const sample = researchElement('button');
+  const sampleNote = researchElement('p');
+  sampleNote.hidden = true;
+  load.type = save.type = sample.type = 'button';
   const actions = document.createElement('div');
   actions.className = 'paper-replay-actions';
-  actions.append(load, save);
-  block.append(preview, actions);
+  actions.append(load, save, sample);
+  block.append(preview, actions, sampleNote);
   target.before(block);
   load.addEventListener('click', runResearchFromChart);
   save.addEventListener('click', exportResearchReport);
-  researchControls = { preview, load, save };
+  sample.addEventListener('click', toggleResearchSample);
+  researchControls = { preview, load, save, sample, sampleNote };
   return researchControls;
+}
+
+async function toggleResearchSample() {
+  if (researchSampleLoading || researchBusy) return;
+  researchSampleError = false;
+  if (researchSample) {
+    researchSampleActive = !researchSampleActive;
+    renderBenchmark(revealed());
+    return;
+  }
+
+  researchSampleLoading = true;
+  renderBenchmark(revealed());
+  try {
+    const response = await fetch(researchSampleUrl);
+    if (!response.ok) throw new Error('sample');
+    researchSample = (await parseCsvFile(await response.blob(), 1, ['', ''], true)).series;
+    researchSampleActive = true;
+  } catch {
+    researchSampleError = true;
+  } finally {
+    researchSampleLoading = false;
+    renderBenchmark(revealed());
+  }
 }
 
 async function runResearchFromChart() {
@@ -1243,7 +1278,14 @@ function renderBenchmark(data) {
   const sourceLabel = input.settings.source === 'CSV archive' ? phrase('Local CSV archive', 'Yerel CSV arşivi') : input.settings.source;
   fields.load.textContent = researchBusy ? phrase('Running…', 'Hesaplanıyor…') : phrase('Run historical test', 'Geçmiş testi çalıştır');
   fields.save.textContent = phrase('Export frozen report (JSON)', 'Sabit raporu indir (JSON)');
-  fields.load.disabled = researchBusy || !input.valid;
+  fields.load.disabled = researchBusy || researchSampleLoading || !input.valid;
+  fields.sample.disabled = researchBusy || researchSampleLoading;
+  fields.sample.textContent = researchSampleLoading ? phrase('Loading sample…', 'Örnek yükleniyor…') :
+    researchSampleActive ? phrase('Return to chart data', 'Grafik verisine dön') : phrase('Try XAUUSD M1 sample', 'XAUUSD M1 örneğini dene');
+  fields.sampleNote.hidden = !researchSampleActive && !researchSampleError;
+  fields.sampleNote.textContent = researchSampleError ? phrase('Could not load the XAUUSD sample. Try again.', 'XAUUSD örneği yüklenemedi. Tekrar dene.') :
+    phrase('Sample source: Hugging Face / ta4500/xauusd (CC BY 4.0). Source timezone is unspecified; timestamps are displayed as supplied. Spread is absent from the dataset.',
+      'Örnek kaynağı: Hugging Face / ta4500/xauusd (CC BY 4.0). Kaynak saat dilimi belirtilmemiştir; saatler dosyadaki gibi gösterilir. Veri seti spread içermez.');
   fields.save.disabled = !researchSaved;
   fields.preview.textContent = !input.size.candles ? phrase('Load closed candles or select a local CSV archive.', 'Kapanmış mumları yükle veya yerel CSV arşivini seç.') :
     [input.settings.symbol, input.settings.broker || sourceLabel, input.settings.interval + phrase(' min', ' dk'), input.size.candles + phrase(' closed candles', ' kapanmış mum')].join(' · ') +
