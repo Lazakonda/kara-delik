@@ -213,7 +213,7 @@ async function runSpeech(file) {
   return (await transcribe(samples, { language: 'turkish', task: 'transcribe' })).text;
 }
 
-async function summarize(input) {
+async function summarizeWithQwen(input) {
   let adapter;
   try {
     adapter = await navigator.gpu?.requestAdapter();
@@ -230,6 +230,20 @@ async function summarize(input) {
   ], { max_new_tokens: 100, do_sample: false, enable_thinking: false });
   const value = result[0].generated_text;
   return Array.isArray(value) ? value.at(-1).content : value;
+}
+
+async function summarize(input) {
+  let deadline;
+  try {
+    return await Promise.race([
+      summarizeWithQwen(input),
+      new Promise((_, reject) => {
+        deadline = setTimeout(() => reject(new Error('Qwen 120 saniyede sonuç vermedi. Model indirmesi veya cihaz performansı sınırlayıcı olabilir.')), 120000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
 }
 
 async function sentiment(input) {
