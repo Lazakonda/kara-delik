@@ -1,0 +1,125 @@
+const node = (tag, className) => Object.assign(document.createElement(tag), { className });
+
+export function scanNextStep(state) {
+  const { upload, bodies, structure, axis, match, selection, calibration, resolvedIdentity, unsupported, monochrome } = state;
+  if (upload === 'reading') return ['loading', null];
+  if (upload === 'error') return ['failed', 'replace'];
+  if (selection) return ['selecting', 'crop'];
+  if (calibration) return ['calibrating', 'calibrate'];
+  if (!bodies || !structure) return ['candles', 'crop'];
+  if (axis === 'reading') return ['scaling', null];
+  if (axis === 'missing') return ['no-scale', 'calibrate'];
+  if (match === 'searching') return ['matching', null];
+  if (match === 'match') return ['matched', 'review'];
+  if (unsupported) return ['unsupported', 'review'];
+  if (monochrome) return ['mono', 'review'];
+  if (!resolvedIdentity || ['missingTimeframe', 'timeframe'].includes(match)) return ['no-identity', 'identity'];
+  if (match === 'no-data') return ['no-data', 'identity'];
+  if (match === 'insufficient') return ['no-sequence', 'crop'];
+  if (match === 'ambiguous') return ['several', 'review'];
+  if (match === 'none') return ['no-match', 'review'];
+  return ['estimated', 'match'];
+}
+
+const messages = {
+  loading: ['Opening your screenshot on this device…', 'Ekran görüntüsü bu cihazda açılıyor…'],
+  failed: ['The new image could not be opened. Choose a PNG, JPEG or WebP under 12 MB.', 'Yeni görsel açılamadı. 12 MB altında bir PNG, JPEG veya WebP seç.'],
+  selecting: ['Tap two opposite corners around the candles.', 'Mum alanının karşılıklı iki köşesine dokun.'],
+  calibrating: ['Mark the upper and lower price ticks, then enter their values below the chart.', 'Üst ve alt fiyat çizgilerini işaretle, ardından grafiğin altından değerlerini gir.'],
+  candles: ['The candle structure is unclear. Select just the candle area and keep the price scale visible in the original image.', 'Mum yapısı net değil. Yalnızca mumların olduğu alanı seç; orijinal görselde fiyat ölçeği görünsün.'],
+  scaling: ['The marks are from the image. The price scale is still being read.', 'İşaretler görselden çıkarıldı. Fiyat ölçeği hâlâ okunuyor.'],
+  'no-scale': ['Candle shapes are visible, but prices are not reliable without a readable scale.', 'Mum şekilleri görünüyor ama okunabilir ölçek olmadan güvenilir fiyat verilemez.'],
+  matching: ['Comparing the image with available candle data…', 'Görsel mevcut mum verisiyle karşılaştırılıyor…'],
+  matched: ['A likely historical match was found. The screenshot prices remain approximate.', 'Geçmiş veride olası bir eşleşme bulundu. Ekran görüntüsünden okunan fiyatlar hâlâ yaklaşık.'],
+  unsupported: ['The image can be read. History matching currently supports only 5m, 1h and 4h.', 'Görsel okunabiliyor. Geçmiş veriyle eşleştirme şimdilik yalnızca 5 dk, 1 sa ve 4 sa destekliyor.'],
+  mono: ['Shapes can be read, but this palette does not establish candle direction for matching.', 'Mum şekilleri okunabiliyor ama bu renk modu eşleştirme için mum yönünü ayıramıyor.'],
+  'no-identity': ['Confirm the symbol and timeframe before comparing with historical data.', 'Geçmiş veriyle karşılaştırmadan önce sembolü ve zaman dilimini seç.'],
+  'no-data': ['There is no available candle series for the selected symbol and timeframe.', 'Seçili sembol ve zaman dilimi için karşılaştırılabilir mum verisi yok.'],
+  'no-sequence': ['Matching needs 16 consecutive, readable candles within the calibrated scale. Try a clearer area.', 'Eşleştirme için fiyat ölçeği içinde ardışık 16 okunabilir mum gerekiyor. Daha net bir alan seç.'],
+  several: ['Multiple dates fit. The chart date is not confirmed.', 'Birden fazla tarih uyuyor. Grafiğin tarihi doğrulanmadı.'],
+  'no-match': ['No reliable match was found in the available data.', 'Mevcut veride güvenilir eşleşme bulunmadı.'],
+  estimated: ['This reading comes from the screenshot, not a verified market feed.', 'Bu sonuç ekran görüntüsünden tahmin edildi; henüz piyasa verisiyle eşleştirilmedi.'],
+};
+
+export function createScanReview(anchor, upload, onAction) {
+  if (!anchor?.parentNode || !upload) return () => {};
+  upload.classList.add('scan-review-upload');
+  const card = node('section', 'scan-review-card');
+  card.hidden = true;
+  const title = node('h2', 'scan-review-title');
+  title.id = 'scan-review-title';
+  card.setAttribute('aria-labelledby', title.id);
+  const list = node('dl', 'scan-review-facts');
+  const rows = Array.from({ length: 5 }, () => {
+    const group = node('div', 'scan-review-fact');
+    const term = document.createElement('dt');
+    const value = document.createElement('dd');
+    group.append(term, value);
+    list.append(group);
+    return [term, value];
+  });
+  const note = node('p', 'scan-review-note');
+  note.setAttribute('role', 'status');
+  const actions = node('div', 'scan-review-actions');
+  const button = node('button', 'scan-review-primary');
+  const identity = node('button', 'scan-review-secondary');
+  const overlay = node('button', 'scan-review-secondary');
+  for (const item of [button, identity, overlay]) item.type = 'button';
+  button.addEventListener('click', () => onAction(button.dataset.action, button));
+  identity.addEventListener('click', () => onAction('identity', identity));
+  overlay.addEventListener('click', () => onAction('overlay', overlay));
+  actions.append(button, identity, overlay);
+  card.append(title, list, note, actions);
+  anchor.before(card);
+
+  return (s, phrase) => {
+    const label = pair => phrase(...pair);
+    const unknown = phrase('Not read', 'Okunmadı');
+    const uploadLabel = s.visible ? phrase('Choose another screenshot', 'Başka grafik fotoğrafı seç') :
+      phrase('Upload chart screenshot', 'Grafik fotoğrafı yükle');
+    if (upload.textContent !== uploadLabel) upload.textContent = uploadLabel;
+    card.hidden = !(s.visible || s.upload);
+    if (card.hidden) return;
+    const [status, action] = scanNextStep(s);
+    const working = ['loading', 'failed'].includes(status);
+    list.hidden = working;
+    title.textContent = phrase('Screenshot reading', 'Görsel okuma sonucu');
+    const message = label(messages[status]);
+    if (note.textContent !== message) note.textContent = message;
+    const matchText = s.match === 'match' ? phrase('Likely match', 'Olası eşleşme') + (s.source ? ' · ' + s.source : '') :
+      s.match === 'searching' ? phrase('Comparing…', 'Karşılaştırılıyor…') :
+      ['none', 'ambiguous', 'no-data', 'insufficient', 'timeframe', 'missingTimeframe', 'monochrome'].includes(s.match) ? phrase('Not confirmed', 'Doğrulanamadı') :
+      phrase('Not compared', 'Karşılaştırılmadı');
+    const facts = [
+      [phrase('Symbol', 'Sembol'), (s.symbol || unknown) + (s.manualSymbol ? phrase(' · selected', ' · elle seçildi') : s.symbol ? phrase(' · from image', ' · görselden') : '')],
+      [phrase('Timeframe', 'Zaman dilimi'), s.minutes ? s.minutes + phrase(' min', ' dk') + (s.manualTime ? phrase(' · selected', ' · elle seçildi') : '') : unknown],
+      [phrase('Candle traces', 'Mum izleri'), s.bodies ? s.bodies + phrase(' bodies · ', ' gövde · ') + s.wicks + phrase(' wicks', ' fitil') : unknown],
+      [phrase('Price scale', 'Fiyat ölçeği'), s.axis === 'manual' ? phrase('Two manual price marks', 'Elle işaretlenen iki fiyat') :
+        s.axis === 'auto' ? s.ticks + phrase(' labels · approximate', ' etiket · yaklaşık') :
+        s.axis === 'reading' ? phrase('Reading…', 'Okunuyor…') : unknown],
+      [phrase('History match', 'Geçmiş veri eşleşmesi'), matchText],
+    ];
+    rows.forEach(([key, value], i) => {
+      key.textContent = facts[i][0];
+      value.textContent = facts[i][1];
+    });
+    const labels = {
+      crop: s.selection ? ['Cancel area selection', 'Alan seçimini iptal et'] : ['Select candle area', 'Mum alanını seç'],
+      calibrate: s.calibration ? ['Go to price marks', 'Fiyat işaretlerine git'] : ['Mark two prices', 'İki fiyatı işaretle'],
+      identity: ['Choose symbol and timeframe', 'Sembol ve zaman dilimini seç'],
+      match: ['Compare with history', 'Geçmiş veriyle karşılaştır'],
+      review: ['View analysis details', 'Analiz ayrıntılarını gör'],
+      replace: ['Choose another image', 'Başka görsel seç'],
+    };
+    button.hidden = !action;
+    if (action) {
+      button.dataset.action = action;
+      button.textContent = label(labels[action]);
+    }
+    identity.hidden = working || action === 'identity';
+    identity.textContent = phrase('Edit symbol / timeframe', 'Sembolü / zaman dilimini düzelt');
+    overlay.hidden = working || !s.traces;
+    overlay.textContent = phrase('Show candle traces', 'Mum izlerini göster');
+    overlay.setAttribute('aria-pressed', String(s.overlay));
+  };
+}

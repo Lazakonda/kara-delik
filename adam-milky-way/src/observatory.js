@@ -9,6 +9,8 @@ import { detectImageAxis } from './image-axis.js?v=32';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=21';
 import { loadArchive, mergeArchive, mergeCandles, mergeStoredArchive } from './archive-store.js?v=28';
 
+import { createScanReview } from './scan-review.js?v=1';
+
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
 const sky = byId('galaxy');
@@ -118,6 +120,8 @@ let marketRequest = new AbortController();
 let upload = 0;
 let imageUrl = '';
 let uploadMessage = null;
+let uploadState = '';
+let updateScreenshotReview = () => {};
 let csvMessage = null;
 let replayTimer = null;
 let imageMarks = [];
@@ -967,6 +971,7 @@ function renderImageNextStep() {
 }
 
 function renderImageScenarios() {
+  renderScreenshotReview();
   const panel = byId('image-scenarios');
   panel.hidden = view !== 'image';
   if (panel.hidden) return;
@@ -1137,6 +1142,7 @@ function drawImageMatch() {
 }
 
 function renderImageMatch() {
+  renderScreenshotReview();
   const button = byId('match-image');
   const status = byId('image-match-status');
   const { symbol, interval } = imageMatchScope();
@@ -1259,7 +1265,7 @@ function readScreenshotMarket(heading) {
   const duration = minutes.length === 1 ? minutes[0] : null;
   const supported = [5, 60, 240].includes(duration);
   if (!instrument && duration === null) return null;
-  return { instrument, interval: supported ? String(duration) : '', unsupported: duration !== null && !supported };
+  return { instrument, minutes: duration, interval: supported ? String(duration) : '', unsupported: duration !== null && !supported };
 }
 
 async function readScreenshotAxis() {
@@ -2464,6 +2470,7 @@ function releaseScreenshot() {
 function returnToMarket() {
   ++upload;
   uploadMessage = null;
+  uploadState = '';
   resetTrace();
   view = 'bars';
   releaseScreenshot();
@@ -2474,10 +2481,12 @@ function returnToMarket() {
 function showUploadStatus(message) {
   uploadMessage = message;
   byId('image-upload-status').textContent = message?.[language] || '';
+  renderScreenshotReview();
 }
 
 async function loadScreenshot(file) {
   const selected = ++upload;
+  uploadState = 'reading';
   showUploadStatus(['Reading screenshot…', 'Ekran görüntüsü okunuyor…']);
   let url;
   try {
@@ -2513,6 +2522,7 @@ async function loadScreenshot(file) {
     stage.classList.remove('incoming');
     await capture.decode();
     if (selected !== upload) return;
+    uploadState = '';
     showUploadStatus(null);
     progress = reduced.matches ? 1 : 0;
     evidenceFraction = reduced.matches ? 1 : 0;
@@ -2520,7 +2530,7 @@ async function loadScreenshot(file) {
     closeChartDrawer();
     render();
     readScreenshotAxis();
-    stage.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
+    (byId('scan-review-title') ?? stage).scrollIntoView({ block: 'start', behavior: reduced.matches ? 'instant' : 'smooth' });
     stage.classList.add('incoming');
     setTimeout(() => {
       if (selected !== upload) return;
@@ -2528,7 +2538,10 @@ async function loadScreenshot(file) {
       trace();
     }, reduced.matches ? 0 : 1000);
   } catch {
-    if (selected === upload) showUploadStatus(['Use a readable PNG, JPEG or WebP under 12 MB.', '12 MB altında, okunabilir bir PNG, JPEG veya WebP kullan.']);
+    if (selected === upload) {
+      uploadState = 'error';
+      showUploadStatus(['Use a readable PNG, JPEG or WebP under 12 MB.', '12 MB altında, okunabilir bir PNG, JPEG veya WebP kullan.']);
+    }
   } finally {
     if (url) URL.revokeObjectURL(url);
   }
@@ -3251,6 +3264,7 @@ byId('journal-export').addEventListener('click', () => {
 byId('evidence').addEventListener('click', () => {
   evidenceVisible = !evidenceVisible;
   byId('evidence').setAttribute('aria-pressed', String(evidenceVisible));
+  renderScreenshotReview();
   draw();
 });
 byId('undo').addEventListener('click', () => {
@@ -3361,6 +3375,67 @@ document.addEventListener('click', (event) => {
   if (openLinkedPanel(link.hash)) event.preventDefault();
   else if (drawer.open) closeChartDrawer();
 });
+function renderScreenshotReview() {
+  const visible = view === 'image';
+  if (!visible || uploadState) {
+    updateScreenshotReview({ visible, upload: uploadState }, phrase);
+    return;
+  }
+  const manualSymbol = byId('image-match-symbol').value;
+  const manualInterval = byId('image-match-interval').value;
+  const symbol = manualSymbol || screenshotMarket?.instrument?.name;
+  const candles = imageCandles.filter(Boolean);
+  const wicks = candles.filter(c => c.upper < c.bodyTop || c.lower > c.bodyBottom).length;
+  const scale = effectivePriceScale();
+  const manualPrice = Boolean(scale && scale !== automaticAxis);
+  const anchorsNeedPrices = priceAnchors.length === 2 &&
+    !(byId('upper-price').valueAsNumber > byId('lower-price').valueAsNumber);
+  updateScreenshotReview({
+    visible, symbol, manualSymbol: Boolean(manualSymbol), minutes: manualInterval || screenshotMarket?.minutes,
+    manualTime: Boolean(manualInterval), resolvedIdentity: Boolean(symbol && (manualInterval || screenshotMarket?.interval)),
+    unsupported: Boolean(screenshotMarket?.unsupported && !manualInterval),
+    bodies: candles.length, wicks, structure: Boolean(imageStructure), traces: imageEvidence.length,
+    overlay: evidenceVisible, selection: byId('focus').getAttribute('aria-pressed') === 'true',
+    calibration: anchorsNeedPrices || byId('calibrate').getAttribute('aria-pressed') === 'true',
+    axis: manualPrice ? 'manual' : axisState === 'reading' ? 'reading' : scale ? 'auto' : 'missing',
+    ticks: automaticAxis?.count, match: imageMatch?.state,
+    source: imageMatch?.label === 'archive' ? phrase('Archive', 'Arşiv') : imageMatch?.label,
+    monochrome: byId('image-palette').value === 'mono',
+  }, phrase);
+}
+
+function runScanReviewAction(action) {
+  const scroll = (element) => element.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
+  if (action === 'replace') { byId('quick-image').click(); return; }
+  if (action === 'match') { byId('match-image').click(); return; }
+  if (action === 'review') { openChartDrawer('analysis-panel'); return; }
+  if (action === 'overlay') { byId('evidence').click(); scroll(stage); return; }
+  if (action === 'identity') {
+    const scope = byId('image-match-scope');
+    const owner = scope.closest('[data-drawer-panel]');
+    if (owner) openChartDrawer(owner.dataset.drawerPanel);
+    for (let parent = scope; parent; parent = parent.parentElement) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+    }
+    const select = byId('image-match-symbol');
+    select.focus({ preventScroll: true });
+    scroll(select);
+    return;
+  }
+  if (action !== 'crop' && action !== 'calibrate') return;
+  byId('scan-advanced').open = true;
+  if (action === 'crop') byId('focus').click();
+  else if (priceAnchors.length === 2 && !(byId('upper-price').valueAsNumber > byId('lower-price').valueAsNumber)) {
+    const field = byId('upper-price');
+    field.focus({ preventScroll: true });
+    scroll(field);
+    return;
+  } else if (byId('calibrate').getAttribute('aria-pressed') !== 'true') byId('calibrate').click();
+  scroll(stage);
+}
+
+updateScreenshotReview = createScanReview(stage, byId('quick-image'), runScanReviewAction);
+
 new ResizeObserver(draw).observe(chart);
 refreshLabels();
 loadMarket();

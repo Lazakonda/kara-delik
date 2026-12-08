@@ -63,3 +63,5 @@ The market brief shows the active closed-candle setup beside the chart, with con
 The Energy catalogue includes WTI (USOIL) and Brent (UKOIL) from biquote. Copper remains XCU/USD in Metals. Search accepts petrol, oil, Brent, WTI, copper, and bakır.
 
 MetaTrader mobile screenshots with a light-gray chart and black/green candles are recognized in Standard mode. The scanner preserves finer candle detail, detects the chart header, and reads the original right-hand price axis even after a candle-area crop. Close any circular menu before capturing; hidden candles or labels cannot be reconstructed. Readable screenshot shapes and prices remain approximate, and the history matcher still requires a supported interval.
+
+The screenshot upload stays visible on touch devices. Above the chart, the screenshot reading card distinguishes the image's symbol, timeframe, candle traces, price scale, and history-match status. It suggests a next action when evidence is missing and never labels an image estimate as confirmed market data. Run its state checks with `node adam-milky-way/tests/scan-review.mjs` from the repository root.
