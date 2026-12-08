@@ -797,3 +797,5 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 
 #feed-warning { color: var(--amber); }
 #feed-warning:empty { display: none; }
+
+.scan-actions label { display: grid; gap: 4px; color: var(--muted); }

@@ -55,3 +55,5 @@ Matched candles can be inspected against the image-derived closing prices on a s
 Chart CSVs and archive CSVs share OHLC and timeframe validation. Archive searches run in a background worker. Switching the selected market cancels the superseded data request. Screenshot candle extraction is isolated in its own module.
 
 Archive imports merge by timestamp in a single storage transaction. The browser reports when newly imported data replaces differing OHLC values at an existing timestamp. A failed manual refresh retains the last valid chart snapshot.
+
+Screenshot controls support green/red, blue/orange and monochrome geometry. Monochrome mode leaves candle direction unresolved and does not compare OHLC. Price-axis OCR checks the right edge then the left, or an explicit side. When a chart area is selected, the OCR reads that area; include the price scale in the crop. Use a linear price scale.

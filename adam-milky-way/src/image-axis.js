@@ -57,7 +57,7 @@ export function fitAxis(ticks) {
 
 async function readAxisLines(worker, mode, panel, tsv) {
   const rows = [];
-  const words = readWords(tsv).filter((word) => word.x + word.width > panel.width * .40)
+  const words = readWords(tsv).filter((word) => word.x + word.width > panel.width * .22)
     .sort((first, second) => first.y - second.y);
   for (const word of words) {
     const row = rows.at(-1);
@@ -98,11 +98,12 @@ async function readChartHeader(worker, psm, image) {
   return text;
 }
 
-export async function detectImageAxis(image) {
-  // The worker sees only the right edge where conventional candle charts show their price ticks.
-  const crop = Math.max(1, Math.round(image.naturalWidth * .22));
-  const left = image.naturalWidth - crop;
-  const height = image.naturalHeight;
+function axisPanel(image, side, region) {
+  const [x, y, regionWidth, regionHeight] = region;
+  const croppedWidth = regionWidth * image.naturalWidth;
+  const crop = Math.max(1, Math.round(croppedWidth * .22));
+  const left = x * image.naturalWidth + (side === 'left' ? 0 : croppedWidth - crop);
+  const height = Math.max(1, Math.round(regionHeight * image.naturalHeight));
   const scale = Math.min(2.7, Math.max(1, 1050 / height), 1500 / height, 800 / crop);
   const panel = document.createElement('canvas');
   panel.width = Math.round(crop * scale) + 24;
@@ -110,11 +111,11 @@ export async function detectImageAxis(image) {
   const context = panel.getContext('2d', { willReadFrequently: true });
   context.fillStyle = '#111827';
   context.fillRect(0, 0, panel.width, panel.height);
-  context.drawImage(image, left, 0, crop, height, 0, 0, Math.max(1, Math.round(crop * scale)), panel.height);
+  context.drawImage(image, left, y * image.naturalHeight, crop, height, 0, 0, Math.max(1, Math.round(crop * scale)), panel.height);
   // Invert a dark axis for text recognition while keeping the original y coordinates.
   const pixels = context.getImageData(0, 0, panel.width, panel.height);
   const { data } = pixels;
-  const sampleX = Math.floor((panel.width - 24) * .86);
+  const sampleX = Math.floor((panel.width - 24) * (side === 'left' ? .14 : .86));
   let light = 0;
   for (let row = 0; row < panel.height; row++) {
     const index = (row * panel.width + sampleX) * 4;
@@ -127,19 +128,34 @@ export async function detectImageAxis(image) {
     data[index] = data[index + 1] = data[index + 2] = gray;
   }
   context.putImageData(pixels, 0, 0);
+  return panel;
+}
+
+async function readSide(worker, modes, image, side, region, minimum) {
+  const panel = axisPanel(image, side, region);
+  const position = fit => ({ ...fit, side, top: region[1] + fit.top * region[3], bottom: region[1] + fit.bottom * region[3] });
+  let lastTsv = '';
+  for (const mode of [modes.SINGLE_COLUMN, modes.SPARSE_TEXT]) {
+    await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789.,-' });
+    const { data: { tsv } } = await worker.recognize(panel, {}, { tsv: true });
+    const fit = fitAxis(readAxisTicks(tsv, panel.width, panel.height));
+    if (fit?.count >= minimum) return position(fit);
+    lastTsv = tsv;
+  }
+  const fit = await readAxisLines(worker, modes.SINGLE_LINE, panel, lastTsv);
+  return fit?.count >= minimum ? position(fit) : null;
+}
+
+export async function detectImageAxis(image, preference = 'auto', region = [0, 0, 1, 1]) {
   const { default: { createWorker, PSM, OEM } } = await import(ocrModule);
   const worker = await createWorker('eng', OEM.LSTM_ONLY);
   try {
+    const sides = preference === 'auto' ? ['right', 'left'] : [preference];
     let axis = null;
-    let lastTsv = '';
-    for (const mode of [PSM.SINGLE_COLUMN, PSM.SPARSE_TEXT]) {
-      await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789.,-' });
-      const { data: { tsv } } = await worker.recognize(panel, {}, { tsv: true });
-      axis = fitAxis(readAxisTicks(tsv, panel.width, panel.height));
+    for (const side of sides) {
+      axis = await readSide(worker, PSM, image, side, region, preference === 'auto' ? 4 : 3);
       if (axis) break;
-      lastTsv = tsv;
     }
-    axis ??= await readAxisLines(worker, PSM.SINGLE_LINE, panel, lastTsv);
     const heading = await readChartHeader(worker, PSM.SPARSE_TEXT, image).catch(() => '');
     return { axis, heading };
   } finally {

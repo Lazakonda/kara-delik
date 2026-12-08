@@ -19,7 +19,7 @@ export function readImageSequence(candles, priceAt) {
       priceAt(lower), priceAt(up ? bodyTop : bodyBottom)];
     const gap = centers[i] - centers[i - 1];
     if (gap < step * .55 || gap > step * 1.45) run = [];
-    if (!body.every(Number.isFinite)) {
+    if (up === null || !body.every(Number.isFinite)) {
       run = [];
       continue;
     }

@@ -1,16 +1,16 @@
-export function readImage(image, area = [0, 0, 1, 1]) {
+export function readImage(image, area = [0, 0, 1, 1], palette = 'standard') {
   const [left, top, areaWidth, areaHeight] = area;
   const cropWidth = image.naturalWidth * areaWidth;
   const cropHeight = image.naturalHeight * areaHeight;
   const work = document.createElement('canvas');
-  const scale = Math.min(1, 1000 / Math.max(cropWidth, cropHeight));
+  const scale = Math.min(1, 1280 / Math.max(cropWidth, cropHeight));
   work.width = Math.max(1, Math.round(cropWidth * scale));
   work.height = Math.max(1, Math.round(cropHeight * scale));
   const { width, height } = work;
   const context = work.getContext('2d', { willReadFrequently: true });
   context.drawImage(image, left * image.naturalWidth, top * image.naturalHeight, cropWidth, cropHeight, 0, 0, width, height);
   const pixels = context.getImageData(0, 0, width, height).data;
-  const result = detectCandles(pixels, width, height);
+  const result = detectCandles(pixels, width, height, palette);
   return {
     marks: result.marks.map(([start, end, vertical, label]) => [left + start * areaWidth, left + end * areaWidth, top + vertical * areaHeight, label]),
     points: result.points.map(([horizontal, vertical]) => [left + horizontal * areaWidth, top + vertical * areaHeight]),
@@ -50,7 +50,21 @@ export function measureImageStructure(candles) {
   return { bias: hasWickCoverage ? bias : 'wait', bodies: visible.length, wicks, hasWickCoverage };
 }
 
-function detectCandles(pixels, width, height) {
+export function detectCandles(pixels, width, height, palette = 'standard') {
+  const mono = palette === 'mono';
+  let light = false;
+  if (mono) {
+    let white = 0;
+    let samples = 0;
+    for (let y = 3; y < height; y += 17) {
+      for (let x = 5; x < width; x += 19) {
+        const p = (y * width + x) * 4;
+        if ((pixels[p] + pixels[p + 1] + pixels[p + 2]) / 3 > 155) white++;
+        samples++;
+      }
+    }
+    light = white > samples / 2;
+  }
   const mask = new Uint8Array(width * height);
   for (let row = Math.floor(height * .08); row < height * .87; row++) {
     for (let column = Math.floor(width * .045); column < width * .92; column++) {
@@ -60,8 +74,16 @@ function detectCandles(pixels, width, height) {
       const green = pixels[offset + 1];
       const blue = pixels[offset + 2];
       if (pixels[offset + 3] < 200) continue;
-      if (red > 105 && red > green + 44 && red > blue + 29) mask[pixel] = 1;
-      else if (green > 96 && green > red + 32 && green >= blue * .92) mask[pixel] = 2;
+      if (mono) {
+        const value = (red + green + blue) / 3;
+        if (light ? value < 105 : value > 170) mask[pixel] = 1;
+      } else if (palette === 'blue-orange') {
+        if (red > 135 && red > green + 26 && red > blue + 45) mask[pixel] = 1;
+        else if (blue > 100 && blue > red + 46 && blue > green + 14) mask[pixel] = 2;
+      } else {
+        if (red > 96 && red > green + 39 && red > blue + 24) mask[pixel] = 1;
+        else if (green > 75 && green > red + 30 && green >= blue * .87) mask[pixel] = 2;
+      }
     }
   }
   const candidates = [];
@@ -90,7 +112,19 @@ function detectCandles(pixels, width, height) {
     if (queue.length < 6 || boxHeight < 3 || boxWidth > Math.max(8, width * .027) ||
         boxHeight > height * .31 || boxWidth > boxHeight * 3.2) continue;
     const band = new Uint16Array(boxHeight);
-    for (const pixel of queue) band[Math.floor(pixel / width) - top]++;
+    if (mono) {
+      const rowLeft = new Int32Array(boxHeight).fill(width);
+      const rowRight = new Int32Array(boxHeight).fill(-1);
+      for (const pixel of queue) {
+        const row = Math.floor(pixel / width) - top;
+        const x = pixel % width;
+        rowLeft[row] = Math.min(rowLeft[row], x);
+        rowRight[row] = Math.max(rowRight[row], x);
+      }
+      for (let row = 0; row < boxHeight; row++) band[row] = Math.max(0, rowRight[row] - rowLeft[row] + 1);
+    } else {
+      for (const pixel of queue) band[Math.floor(pixel / width) - top]++;
+    }
     const peak = Math.max(...band);
     const minimum = Math.max(2, Math.ceil(peak * .55));
     let bodyStart = band.indexOf(peak);
@@ -100,7 +134,7 @@ function detectCandles(pixels, width, height) {
     const body = bodyEnd > bodyStart && peak >= minimum ? {
       left: left / width, right: right / width,
       upper: top / height, lower: bottom / height,
-      bodyTop: (top + bodyStart) / height, bodyBottom: (top + bodyEnd) / height, up: color === 2,
+      bodyTop: (top + bodyStart) / height, bodyBottom: (top + bodyEnd) / height, up: mono ? null : color === 2,
     } : null;
     candidates.push([(left + right) / (2 * width), (top + bottom) / (2 * height), queue.length, body]);
   }

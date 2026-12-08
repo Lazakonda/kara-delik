@@ -1,11 +1,11 @@
-import { measureImageStructure, readImage } from './screenshot-candles.js?v=28';
-import { matchImageSequence, readImageSequence } from './screenshot-match.js?v=27';
+import { measureImageStructure, readImage } from './screenshot-candles.js?v=29';
+import { matchImageSequence, readImageSequence } from './screenshot-match.js?v=29';
 import { readTradingStyle } from './style-study.js?v=24';
 import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validateScenarios } from './market.js?v=28';
 import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=28';
 import { educationFor, nyWindow } from './education.js?v=10';
 import { forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=17';
-import { detectImageAxis } from './image-axis.js?v=23';
+import { detectImageAxis } from './image-axis.js?v=29';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=21';
 import { loadArchive, mergeArchive, mergeCandles, mergeStoredArchive } from './archive-store.js?v=28';
 
@@ -974,7 +974,7 @@ function renderImageScenarios() {
     return;
   }
   const { strongEvidence, count } = imageScenarios;
-  const bias = imageScenarios.bias === imageStructure.bias ? imageStructure.bias : 'wait';
+  const bias = byId('image-palette').value !== 'mono' && imageScenarios.bias === imageStructure.bias ? imageStructure.bias : 'wait';
   const reading = bias === 'up' ? phrase('Leaning up', 'Yukarı yön ağır basıyor') :
     bias === 'down' ? phrase('Leaning down', 'Aşağı yön ağır basıyor') : phrase('Direction unclear', 'Yön belirsiz');
   evidence.textContent = reading + ' · ' + count + phrase(' traces · ', ' iz · ') +
@@ -1025,8 +1025,10 @@ function resetCalibration() {
 }
 
 function imageMatchScope() {
-  const symbol = byId('image-match-symbol').value || screenshotMarket?.instrument.name || currentSymbol()[0];
-  const interval = byId('image-match-interval').value || screenshotMarket?.interval || loadedInterval || byId('lens').value;
+  const symbol = byId('image-match-symbol').value || screenshotMarket?.instrument?.name || currentSymbol()[0];
+  const manual = byId('image-match-interval').value;
+  const needsInterval = screenshotMarket?.unsupported || (symbol !== currentSymbol()[0] && !screenshotMarket?.interval);
+  const interval = manual || (needsInterval ? '' : screenshotMarket?.interval || loadedInterval || byId('lens').value);
   return { symbol, interval };
 }
 
@@ -1092,7 +1094,7 @@ function renderImageMatch() {
   const button = byId('match-image');
   const status = byId('image-match-status');
   const { symbol, interval } = imageMatchScope();
-  byId('image-match-context').textContent = symbol + ' · ' + interval + phrase('m', ' dk');
+  byId('image-match-context').textContent = symbol + ' · ' + (interval ? interval + phrase('m', ' dk') : phrase('Choose a matching timeframe', 'Eşleşen zaman dilimini seç'));
   const review = byId('image-match-review');
   review.hidden = imageMatch?.state !== 'match';
   if (review.hidden) review.open = false;
@@ -1103,6 +1105,10 @@ function renderImageMatch() {
   }
   const messages = {
     searching: phrase('Comparing candles…', 'Mumlar karşılaştırılıyor…'),
+    missingTimeframe: phrase('Choose the screenshot timeframe in Symbol and timeframe before matching.', 'Eşleştirmeden önce Sembol ve zaman dilimi bölümünde görselin aralığını seç.'),
+    timeframe: phrase('The screenshot timeframe differs from the supported 5m, 1h and 4h intervals.', 'Görseldeki zaman dilimi desteklenen 5 dk, 1 sa ve 4 sa aralıklarından farklı.'),
+    monochrome: phrase('Monochrome mode reads candle shapes. To compare OHLC, upload a chart with different colors for rising and falling candles.',
+      'Tek renk modu mum şekillerini okur. OHLC eşleştirmesi için yükselen ve düşen mum renkleri farklı bir grafik yükle.'),
     insufficient: phrase('Matching needs 16 consecutive candle bodies and a readable price scale.',
       'Eşleştirme için ardışık 16 mum gövdesi ve okunabilir fiyat ölçeği gerekiyor.'),
     'no-data': phrase('No candle series available for this market and timeframe.',
@@ -1126,13 +1132,24 @@ function clearImageMatch() {
 }
 
 async function compareImageWithHistory() {
+  const { symbol: market, interval } = imageMatchScope();
+  if (!interval) {
+    imageMatch = { state: screenshotMarket?.unsupported ? 'timeframe' : 'missingTimeframe' };
+    if (!screenshotMarket?.unsupported) byId('image-match-scope').open = true;
+    renderImageMatch();
+    return;
+  }
   const data = imageStructure && effectivePriceScale() ? readImageSequence(imageCandles, scalePrice) : [];
+  if (byId('image-palette').value === 'mono') {
+    imageMatch = { state: 'monochrome' };
+    renderImageMatch();
+    return;
+  }
   if (!data.length) {
     imageMatch = { state: 'insufficient' };
     renderImageMatch();
     return;
   }
-  const { symbol: market, interval } = imageMatchScope();
   const key = market + '|' + interval;
   const job = { state: 'searching' };
   imageMatch = job;
@@ -1155,21 +1172,23 @@ async function compareImageWithHistory() {
 
 function renderAxisStatus() {
   byId('read-axis').disabled = axisState === 'reading';
+  byId('image-axis-side').disabled = axisState === 'reading';
   renderImageMatch();
   const messages = {
     reading: phrase('Reading price ticks…', 'Fiyat etiketleri okunuyor…'),
     ready: automaticAxis?.count + phrase(' consistent ticks · estimated prices between them',
-      ' tutarlı fiyat etiketi · etiketler arasında yaklaşık fiyat'),
-    unclear: phrase('Price scale unclear. Mark two price ticks manually.', 'Fiyat ölçeği belirsiz. İki fiyat çizgisini elle işaretle.'),
+      ' tutarlı fiyat etiketi · yaklaşık fiyat') + (automaticAxis?.side === 'left' ? phrase(' · left scale', ' · sol eksen') : phrase(' · right scale', ' · sağ eksen')),
+    unclear: phrase('Price scale unclear. Include it in the selected area or mark two ticks manually.', 'Fiyat ölçeği belirsiz. Seçtiğin alana ekseni de al veya iki fiyat çizgisini elle işaretle.'),
     error: phrase('Axis recognition unavailable. Manual calibration is available.', 'Otomatik eksen okuma kullanılamıyor. Elle ölçek ayarlayabilirsin.'),
   };
   byId('axis-status').textContent = messages[axisState] || '';
   const identification = byId('image-identity');
   identification.hidden = !screenshotMarket;
   if (screenshotMarket) {
-    const { instrument, interval } = screenshotMarket;
-    byId('image-identity-label').textContent = phrase('Read from image', 'Görselden okundu') + ' · ' +
-      instrument.name + (interval ? ' · ' + interval + phrase('m', ' dk') : '');
+    const { instrument, interval, unsupported } = screenshotMarket;
+    byId('open-image-market').hidden = !instrument || unsupported;
+    byId('image-identity-label').textContent = [phrase('Read from image', 'Görselden okundu'), instrument?.name,
+      unsupported ? phrase('Unsupported timeframe', 'Desteklenmeyen zaman dilimi') : interval ? interval + phrase('m', ' dk') : ''].filter(Boolean).join(' · ');
   }
   const bodies = imageCandles.filter(Boolean);
   const wicks = bodies.filter(({ upper, lower, bodyTop, bodyBottom }) => upper < bodyTop || lower > bodyBottom).length;
@@ -1178,26 +1197,41 @@ function renderAxisStatus() {
 }
 
 function readScreenshotMarket(heading) {
-  const tokens = heading.toUpperCase().match(/\b[A-Z]{3}\s*\/\s*[A-Z]{3}\b|\b[A-Z]{6}\b/g) || [];
+  const text = heading.toUpperCase();
+  const tokens = text.match(/\b[A-Z]{3}\s*\/\s*[A-Z]{3}\b|\b[A-Z]{1,6}\b/g) || [];
   const codes = new Set(tokens.map((token) => token.replace(/[^A-Z]/g, '')));
-  const matches = instruments.filter((instrument) => codes.has(instrument.code));
-  if (matches.length !== 1) return null;
-  const text = heading.toLowerCase();
-  const interval = /\b(?:4\s*(?:h|sa|saat)|h4)\b/.test(text) ? '240' :
-    /\b(?:1\s*(?:h|sa|saat)|h1)\b/.test(text) ? '60' : /\b(?:5\s*(?:m|dk|min|dakika)|m5)\b/.test(text) ? '5' : '';
-  return { instrument: matches[0], interval };
+  const matches = instruments.filter(({ code }) => codes.has(code));
+  const instrument = matches.length === 1 ? matches[0] : null;
+  const labels = text.match(/\b(?:[MHDW][1-9]\d{0,2}|[1-9]\d{0,2}\s*(?:MIN|DK|SA|[MHDW]))\b/g) || [];
+  const minutes = [...new Set(labels.map(label => {
+    const amount = Number(label.match(/\d+/)[0]);
+    const unit = label.replace(/[\d\s]/g, '');
+    return amount * ({ H: 60, SA: 60, D: 1440, W: 10080 }[unit] || 1);
+  }))];
+  const duration = minutes.length === 1 ? minutes[0] : null;
+  const supported = [5, 60, 240].includes(duration);
+  if (!instrument && duration === null) return null;
+  return { instrument, interval: supported ? String(duration) : '', unsupported: duration !== null && !supported };
 }
 
 async function readScreenshotAxis() {
   if (view !== 'image' || !capture.naturalWidth || axisState === 'reading') return;
   const selected = imageUrl;
+  const axisPreference = byId('image-axis-side').value;
+  const region = focusArea;
   clearImageMatch();
+  automaticAxis = null;
   axisState = 'reading';
   renderAxisStatus();
   renderImageScenarios();
   try {
-    const { axis, heading } = await detectImageAxis(capture);
+    const { axis, heading } = await detectImageAxis(capture, axisPreference, region || undefined);
     if (selected !== imageUrl || view !== 'image') return;
+    if (region !== focusArea) {
+      axisState = '';
+      readScreenshotAxis();
+      return;
+    }
     automaticAxis = axis;
     screenshotMarket = readScreenshotMarket(heading);
     axisState = axis ? 'ready' : 'unclear';
@@ -1277,8 +1311,8 @@ function draw() {
         const bodyTop = top + candle.bodyTop * imageHeight;
         const bodyBottom = top + candle.bodyBottom * imageHeight;
         const bodyWidth = Math.max(2, (candle.right - candle.left) * imageWidth);
-        context.strokeStyle = candle.up ? '#90f6dd' : '#ffadc1';
-        context.fillStyle = candle.up ? '#73ead866' : '#f69eb066';
+        context.strokeStyle = candle.up === null ? '#d5c8ff' : candle.up ? '#90f6dd' : '#ffadc1';
+        context.fillStyle = candle.up === null ? '#b7a2e966' : candle.up ? '#73ead866' : '#f69eb066';
         context.beginPath();
         context.moveTo(center, top + candle.upper * imageHeight);
         context.lineTo(center, bodyTop);
@@ -2338,7 +2372,7 @@ function useImageResult(result) {
   imageCandles = result.candles;
   imageStructure = measureImageStructure(result.candles);
   imageScenarios = imageStructure ? screenshotScenarios(result.points, result.marks) : null;
-  imageSide = imageScenarios && imageScenarios.bias === imageStructure.bias ? imageStructure.bias : 'wait';
+  imageSide = byId('image-palette').value !== 'mono' && imageScenarios && imageScenarios.bias === imageStructure.bias ? imageStructure.bias : 'wait';
 }
 
 function imagePoint(event) {
@@ -2359,7 +2393,7 @@ function stopSelecting() {
 function scanSelection() {
   stopSelecting();
   resetTrace();
-  useImageResult(readImage(capture, focusArea || undefined));
+  useImageResult(readImage(capture, focusArea || undefined, byId('image-palette').value));
   render();
   trace();
 }
@@ -2398,6 +2432,8 @@ async function loadScreenshot(file) {
     preview.src = url;
     await preview.decode();
     if (selected !== upload) return;
+    byId('image-palette').value = 'standard';
+    byId('image-axis-side').value = 'auto';
     const result = readImage(preview);
     renewMarketRequest();
     stopReplay();
@@ -2630,9 +2666,11 @@ byId('image-match-position').addEventListener('input', drawImageMatch);
 byId('image-match-review').addEventListener('toggle', drawImageMatch);
 new ResizeObserver(drawImageMatch).observe(byId('image-match-chart'));
 for (const id of ['upper-price', 'lower-price']) byId(id).addEventListener('input', clearImageMatch);
+byId('image-palette').addEventListener('change', scanSelection);
+byId('image-axis-side').addEventListener('change', readScreenshotAxis);
 byId('read-axis').addEventListener('click', readScreenshotAxis);
 byId('open-image-market').addEventListener('click', () => {
-  if (!screenshotMarket) return;
+  if (!screenshotMarket?.instrument || screenshotMarket.unsupported) return;
   const { instrument, interval } = screenshotMarket;
   if (interval) byId('lens').value = interval;
   returnToMarket();
