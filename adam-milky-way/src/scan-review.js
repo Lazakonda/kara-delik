@@ -15,7 +15,7 @@ export function scanNextStep(state) {
   if (match === 'match') return [state.matchProvenance === 'other-source' ? 'similar' : 'matched', 'review'];
   if (unsupported) return ['unsupported', 'review'];
   if (monochrome) return ['mono', 'review'];
-  if (!resolvedIdentity || ['missingTimeframe', 'timeframe'].includes(match)) return ['no-identity', 'identity'];
+  if (!resolvedIdentity || ['missingSymbol', 'missingTimeframe', 'timeframe'].includes(match)) return [state.ambiguousIdentity ? 'conflicting-identity' : 'no-identity', 'identity'];
   if (match === 'no-data') return String(state.minutes) === '1' ? ['no-data-m1', 'archive'] : ['no-data', 'identity'];
   if (match === 'insufficient') return ['no-sequence', 'crop'];
   if (match === 'ambiguous') return ['several', 'review'];
@@ -38,6 +38,7 @@ const messages = {
   similar: ['The price pattern is similar, but the source is not confirmed. Do not treat the date as verified.', 'Fiyat örüntüsü benzer ama kaynak doğrulanmadı. Tarihi doğrulanmış kabul etme.'],
   unsupported: ['The image can be read. Matching supports 1m from CSV and 5m, 1h and 4h.', 'Görsel okunabiliyor. Eşleştirme CSV ile 1 dk; ayrıca 5 dk, 1 sa ve 4 sa destekliyor.'],
   mono: ['Shapes can be read, but this palette does not establish candle direction for matching.', 'Mum şekilleri okunabiliyor ama bu renk modu eşleştirme için mum yönünü ayıramıyor.'],
+  'conflicting-identity': ['More than one symbol or timeframe was read. Select the chart information before matching.', 'Birden fazla sembol veya zaman dilimi okundu. Eşleştirmeden önce grafiğin bilgilerini seç.'],
   'no-identity': ['Confirm the symbol and timeframe before comparing with historical data.', 'Geçmişte aramadan önce sembolü ve zaman dilimini seç.'],
   'no-data-m1': ['There is no live M1 feed. Select the same chart symbol and import the matching broker M1 CSV in History.', 'Canlı 1 dk verisi yok. Grafikte aynı sembolü seçip Geçmiş panelinden aynı aracı kurumun M1 CSV dosyasını aktar.'],
   'no-data': ['There is no available candle series for the selected symbol and timeframe.', 'Seçili sembol ve zaman dilimi için karşılaştırılabilir mum verisi yok.'],
@@ -109,7 +110,7 @@ export function createScanReview(anchor, upload, onAction) {
     if (note.textContent !== message) note.textContent = message;
     const matchText = s.match === 'match' ? (s.matchProvenance === 'same-source' ? phrase('Likely match', 'Olası eşleşme') : phrase('Similar only', 'Yalnızca benzer')) + (s.source ? ' · ' + s.source : '') :
       s.match === 'searching' ? phrase('Comparing…', 'Karşılaştırılıyor…') :
-      ['none', 'ambiguous', 'no-data', 'insufficient', 'timeframe', 'missingTimeframe', 'monochrome'].includes(s.match) ? phrase('Not confirmed', 'Doğrulanamadı') :
+      ['none', 'ambiguous', 'no-data', 'insufficient', 'timeframe', 'missingTimeframe', 'missingSymbol', 'monochrome'].includes(s.match) ? phrase('Not confirmed', 'Doğrulanamadı') :
       phrase('Not compared', 'Karşılaştırılmadı');
     const facts = [
       [phrase('Symbol', 'Sembol'), (s.symbol || unknown) + (s.manualSymbol ? phrase(' · selected', ' · elle seçildi') : s.symbol ? phrase(' · from image', ' · görselden') : '')],

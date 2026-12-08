@@ -1,4 +1,4 @@
-import { followScenario, resolveReviewHorizon, scenarioFor, scenarioRuleVersion, validBar } from './market.js?v=46';
+import { followScenario, resolveReviewHorizon, scenarioFor, scenarioRuleVersion, validBar } from './market.js?v=47';
 
 export const researchVersion = 'adam-research-1';
 export const maxResearchCandles = 30000;

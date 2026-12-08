@@ -1156,3 +1156,31 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   #terminal { padding-top: 12px; scroll-margin-top: 100px; }
   .chart-actions-main #quick-image { min-height: 44px; }
 }
+
+/* Focused chart views: readable controls without a second toolbar. */
+#chart-drawer :is(button,select,input):focus-visible,
+#chart-drawer summary:focus-visible,
+.scan-viewport button:focus-visible,
+.scan-review-card :is(button,summary):focus-visible {
+  outline: 2px solid #f4cf88;
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  #chart-drawer .drawer-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #0e1624;
+  }
+  #chart-drawer .drawer-header button, .scan-viewport-mode button {
+    min-block-size: 44px;
+  }
+  #terminal .scan-review-card {
+    margin: 8px 6px 0;
+    border: 1px solid #303946;
+    border-radius: 9px;
+  }
+  #terminal .scan-review-actions > button {
+    min-block-size: 44px;
+  }
+}

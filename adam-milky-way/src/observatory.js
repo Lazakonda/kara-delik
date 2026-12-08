@@ -1,37 +1,38 @@
-import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=46';
-import { releaseVersion } from './release.js?v=46';
-import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=46';
-import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=46';
-import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=46';
-import { matchImageSources, readImageSequence } from './screenshot-match.js?v=46';
-import { readTradingStyle } from './style-study.js?v=46';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=46';
-import { aggregateClosed } from './history.js?v=46';
-import { parseCsvFile } from './csv-import.js?v=46';
-import { educationFor, nyWindow } from './education.js?v=46';
-import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=46';
-import { detectImageAxis } from './image-axis.js?v=46';
-import { alignedCandles, createPairCharts } from './pair-chart.js?v=46';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=46';
-import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=46';
-import { createScanReview } from './scan-review.js?v=46';
-import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=46';
-import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=46';
-import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=46';
+import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=47';
+import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=47';
+import { releaseVersion } from './release.js?v=47';
+import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=47';
+import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=47';
+import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=47';
+import { matchImageSources, readImageSequence } from './screenshot-match.js?v=47';
+import { readTradingStyle } from './style-study.js?v=47';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=47';
+import { aggregateClosed } from './history.js?v=47';
+import { parseCsvFile } from './csv-import.js?v=47';
+import { educationFor, nyWindow } from './education.js?v=47';
+import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=47';
+import { detectImageAxis } from './image-axis.js?v=47';
+import { alignedCandles, createPairCharts } from './pair-chart.js?v=47';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=47';
+import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=47';
+import { createScanReview } from './scan-review.js?v=47';
+import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=47';
+import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=47';
+import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=47';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
-  validateJournalOutcome } from './journal-backup.js?v=46';
+  validateJournalOutcome } from './journal-backup.js?v=47';
 
-import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=46';
-import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=46';
+import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=47';
+import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=47';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=46';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=47';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
 
 import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
-  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=46';
+  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=47';
 
 const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
@@ -1481,11 +1482,7 @@ function resetCalibration() {
 }
 
 function imageMatchScope() {
-  const symbol = byId('image-match-symbol').value || screenshotMarket?.instrument?.name || currentSymbol()[0];
-  const manual = byId('image-match-interval').value;
-  const needsInterval = screenshotMarket?.unsupported || (symbol !== currentSymbol()[0] && !screenshotMarket?.interval);
-  const interval = manual || (needsInterval ? '' : screenshotMarket?.interval || loadedInterval || byId('lens').value);
-  return { symbol, interval };
+  return imageIdentityScope(screenshotMarket, byId('image-match-symbol').value, byId('image-match-interval').value);
 }
 
 function drawImageMatch() {
@@ -1553,7 +1550,7 @@ function renderImageMatch() {
   const status = byId('image-match-status');
   const { symbol, interval } = imageMatchScope();
   const screenshotBroker = byId('broker-image-name').value.trim();
-  byId('image-match-context').textContent = symbol + ' · ' + (interval ? interval + phrase('m', ' dk') : phrase('Choose a matching timeframe', 'Eşleşen zaman dilimini seç')) + (screenshotBroker ? ' · ' + screenshotBroker : '');
+  byId('image-match-context').textContent = (symbol || phrase('Choose a symbol', 'Sembol seç')) + ' · ' + (interval ? interval + phrase('m', ' dk') : phrase('Choose a matching timeframe', 'Eşleşen zaman dilimini seç')) + (screenshotBroker ? ' · ' + screenshotBroker : '');
   const review = byId('image-match-review');
   review.hidden = imageMatch?.state !== 'match';
   if (review.hidden) review.open = false;
@@ -1564,6 +1561,7 @@ function renderImageMatch() {
   }
   const messages = {
     searching: phrase('Comparing candles…', 'Mumlar karşılaştırılıyor…'),
+    missingSymbol: phrase('Choose the screenshot symbol before matching.', 'Geçmişle karşılaştırmadan önce görselin sembolünü seç.'),
     missingTimeframe: phrase('Choose the screenshot timeframe in Symbol and timeframe before matching.', 'Eşleştirmeden önce Sembol ve zaman dilimi bölümünde görselin aralığını seç.'),
     timeframe: phrase('Supported matching intervals: 1m from a CSV archive, 5m, 1h and 4h.', 'Desteklenen eşleşmeler: CSV arşivinden 1 dk; ayrıca 5 dk, 1 sa ve 4 sa.'),
     monochrome: phrase('Monochrome mode reads candle shapes. To compare OHLC, upload a chart with different colors for rising and falling candles.',
@@ -1594,9 +1592,9 @@ function clearImageMatch() {
 
 async function compareImageWithHistory() {
   const { symbol: market, interval } = imageMatchScope();
-  if (!interval) {
-    imageMatch = { state: screenshotMarket?.unsupported ? 'timeframe' : 'missingTimeframe' };
-    if (!screenshotMarket?.unsupported) byId('image-match-scope').open = true;
+  if (!market || !interval) {
+    imageMatch = { state: !market ? 'missingSymbol' : screenshotMarket?.unsupported ? 'timeframe' : 'missingTimeframe' };
+    byId('image-match-scope').open = true;
     renderImageMatch();
     return;
   }
@@ -1652,7 +1650,7 @@ function renderAxisStatus() {
   identification.hidden = !screenshotMarket;
   if (screenshotMarket) {
     const { instrument, interval, unsupported } = screenshotMarket;
-    byId('open-image-market').hidden = !instrument || unsupported;
+    byId('open-image-market').hidden = !instrument || !interval;
     byId('image-identity-label').textContent = [phrase('Read from image', 'Görselden okundu'), instrument?.name,
       unsupported ? phrase('Unsupported timeframe', 'Desteklenmeyen zaman dilimi') : interval ? interval + phrase('m', ' dk') : ''].filter(Boolean).join(' · ');
   }
@@ -1660,26 +1658,6 @@ function renderAxisStatus() {
   const wicks = bodies.filter(({ upper, lower, bodyTop, bodyBottom }) => upper < bodyTop || lower > bodyBottom).length;
   byId('screenshot-traces').textContent = imageEvidence.length ?
     bodies.length + phrase(' body traces', ' gövde izi') + ' · ' + wicks + phrase(' wick traces', ' fitil izi') : '';
-}
-
-function readScreenshotMarket(heading) {
-  const text = heading.toUpperCase();
-  const tokens = text.match(/\b[A-Z]{3}\s*\/\s*[A-Z]{3}\b|\b[A-Z]{1,7}\b/g) || [];
-  const codes = new Set(tokens.map((token) => token.replace(/[^A-Z]/g, '').replace(/^([A-Z]{6})M$/, '$1')));
-  if (/\bGOLD\s+VS\s+US\s+DOLLAR\b/.test(text)) codes.add('XAUUSD');
-  if (/\bBITCOIN\s+VS\s+US\s+DOLLAR\b/.test(text)) codes.add('BTCUSD');
-  const matches = instruments.filter(({ code }) => codes.has(code));
-  const instrument = matches.length === 1 ? matches[0] : null;
-  const labels = text.match(/\b(?:[MHDW][1-9]\d{0,2}|[1-9]\d{0,2}\s*(?:MIN|DK|SA|[MHDW]))\b/g) || [];
-  const minutes = [...new Set(labels.map(label => {
-    const amount = Number(label.match(/\d+/)[0]);
-    const unit = label.replace(/[\d\s]/g, '');
-    return amount * ({ H: 60, SA: 60, D: 1440, W: 10080 }[unit] || 1);
-  }))];
-  const duration = minutes.length === 1 ? minutes[0] : null;
-  const supported = [1, 5, 60, 240].includes(duration);
-  if (!instrument && duration === null) return null;
-  return { instrument, minutes: duration, interval: supported ? String(duration) : '', unsupported: duration !== null && !supported };
 }
 
 async function readScreenshotAxis() {
@@ -1697,7 +1675,7 @@ async function readScreenshotAxis() {
     const { axis, heading } = await detectImageAxis(capture, axisPreference, undefined, job.signal);
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
     automaticAxis = axis;
-    screenshotMarket = readScreenshotMarket(heading);
+    screenshotMarket = readImageIdentity(heading, instruments);
     axisState = axis ? 'ready' : 'unclear';
   } catch {
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
@@ -3385,7 +3363,7 @@ byId('image-palette').addEventListener('change', scanSelection);
 byId('image-axis-side').addEventListener('change', readScreenshotAxis);
 byId('read-axis').addEventListener('click', readScreenshotAxis);
 byId('open-image-market').addEventListener('click', () => {
-  if (!screenshotMarket?.instrument || screenshotMarket.unsupported) return;
+  if (!screenshotMarket?.instrument || !screenshotMarket.interval) return;
   const { instrument, interval } = screenshotMarket;
   if (interval) byId('lens').value = interval;
   returnToMarket();
@@ -4018,7 +3996,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=46', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=47', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;
@@ -4867,7 +4845,7 @@ function renderScreenshotReview() {
   }
   const manualSymbol = byId('image-match-symbol').value;
   const manualInterval = byId('image-match-interval').value;
-  const symbol = manualSymbol || screenshotMarket?.instrument?.name;
+  const { symbol, interval } = imageIdentityScope(screenshotMarket, manualSymbol, manualInterval);
   const candles = imageCandles.filter(Boolean);
   const wicks = candles.filter(c => c.upper < c.bodyTop || c.lower > c.bodyBottom).length;
   const scale = effectivePriceScale();
@@ -4876,7 +4854,7 @@ function renderScreenshotReview() {
     !(byId('upper-price').valueAsNumber > byId('lower-price').valueAsNumber);
   updateScreenshotReview({
     visible, symbol, scanPending, scanError, manualSymbol: Boolean(manualSymbol), minutes: manualInterval || screenshotMarket?.minutes,
-    manualTime: Boolean(manualInterval), resolvedIdentity: Boolean(symbol && (manualInterval || screenshotMarket?.interval)),
+    manualTime: Boolean(manualInterval), resolvedIdentity: Boolean(symbol && interval), ambiguousIdentity: Boolean(screenshotMarket?.ambiguous),
     unsupported: Boolean(screenshotMarket?.unsupported && !manualInterval),
     bodies: candles.length, wicks, structure: Boolean(imageStructure), traces: imageEvidence.length,
     overlay: evidenceVisible, inspection: inspectingImage, gapCount: imageGaps.length,

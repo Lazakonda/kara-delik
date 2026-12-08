@@ -1,4 +1,4 @@
-import { maxPaperJournalEntries, validatePaperEntry } from './journal-backup.js?v=46';
+import { maxPaperJournalEntries, validatePaperEntry } from './journal-backup.js?v=47';
 
 // Browser-local paper decisions. Never place or route orders.
 export const paperReplayKey = 'adam-paper-replay-v1';

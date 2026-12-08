@@ -15,3 +15,12 @@ ADAM, tarayıcıda çalışan bir grafik inceleme aracıdır. Buradaki araştır
 Papa Parse upstream commit: `555c1c1b6175e7a043adf8694983776a1e6fdeeb`. Özgün minify dosyası SHA-256: `4d5d2d6e3282b66aafaa5e6de8ca3ae06f8d3440111ae99c6a30f6c00cfac33e`. Yalnız UMD giriş kabuğu yerel ESM export’a dönüştürüldü; MIT lisansı ve upstream başlığı korundu.
 
 UTF-8, BOM işaretli UTF-16 LE/BE, sekme/virgül/noktalı virgül ve tırnaklı hücreler desteklenir. Arşiv önizlemesi kullanıcı onayından önce kayıt yapmaz. Site hâlâ MT5’e doğrudan bağlanmaz, canlı M1 sağlamaz ve emir oluşturmaz.
+
+## Tasarım ve telefon grafiği · v47 adayı
+
+- [Tesseract.js örnekleri](https://github.com/naptha/tesseract.js/blob/master/docs/examples.md): İkinci bir OCR motoru eklemek yerine mevcut Tesseract ile kısa, sınırlı bir MT5 başlık okuması. Yazı belirsizse açık grafiğin sembolü veya zaman dilimi otomatik alınmaz.
+- [TradingView dokunma seçenekleri](https://tradingview.github.io/lightweight-charts/docs/api/interfaces/HandleScrollOptions): Grafiğin hareketlerini sayfa kaydırmasından ayırma referansı. Mevcut grafik motoru korunur.
+- [shadcn/ui Drawer](https://ui.shadcn.com/docs/components/radix/drawer): Telefonda ikincil araçları bir panelde toplama referansı; React/Tailwind eklenmedi.
+- [Adobe React Aria Modal](https://react-aria.adobe.com/Modal): Kapatma kontrolü, klavye odağı ve panel başlığının görünürlüğü için referans; kütüphane eklenmedi.
+
+v47, yeni panel veya menü açmadan okuma kontrolünü iyileştirir. Telefonda var olan katman seçicilerinin ve paneldeki kapatma düğmesinin dokunma alanları büyütüldü; klavye odağı belirginleştirildi.

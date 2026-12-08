@@ -122,16 +122,16 @@ function isolateLightInk(canvas, blueInk = false) {
   ctx.putImageData(pixels, 0, 0);
 }
 
-async function readChartHeader(worker, psm, image, plotTop) {
+async function readChartHeader(worker, psm, image, plotTop, compact = false) {
   const width = Math.max(1, Math.floor(image.naturalWidth * (plotTop === null ? .74 : .45)));
-  const height = Math.max(1, Math.floor(image.naturalHeight * (plotTop === null ? .14 : .077)));
+  const height = Math.max(1, Math.floor(image.naturalHeight * (plotTop === null ? .14 : compact ? .036 : .077)));
   const scale = Math.min(2, 1250 / width);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   canvas.getContext('2d').drawImage(image, 0, Math.round((plotTop ?? 0) * image.naturalHeight), width, height, 0, 0, canvas.width, canvas.height);
   if (plotTop !== null) isolateLightInk(canvas, true);
-  await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: '' });
+  await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: compact ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/' : '' });
   const { data: { text } } = await worker.recognize(canvas);
   return text;
 }
@@ -234,7 +234,14 @@ async function recognizeChart(image, preference, region, signal) {
     signal?.throwIfAborted();
     const sides = preference === 'auto' ? ['right', 'left'] : [preference];
     const plotTop = grayPlotTop(image);
-    const heading = await readChartHeader(worker, PSM.SPARSE_TEXT, image, plotTop).catch(() => '');
+    let heading = await readChartHeader(worker, PSM.SPARSE_TEXT, image, plotTop).catch(() => '');
+    // MT5's compact labels commonly lose H1's digit. Try the top line once,
+    // retaining both readings so disagreement cannot masquerade as certainty.
+    if (plotTop !== null && !/\b(?:[MHDW]\s*[1-9]\d{0,2}|[1-9]\d{0,2}\s*(?:MIN|DK|SA|[MHDW]))\b/i.test(heading)) {
+      signal?.throwIfAborted();
+      const compact = await readChartHeader(worker, PSM.SPARSE_TEXT, image, plotTop, true).catch(() => '');
+      if (compact) heading += '\n' + compact;
+    }
     const threeDecimals = plotTop !== null && /\b(?:XAU\s*USD\s*M?|GOLD\s+VS\s+US\s+DOLLAR)\b/i.test(heading);
     let axis = null;
     for (const side of sides) {

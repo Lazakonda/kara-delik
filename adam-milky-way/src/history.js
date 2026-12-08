@@ -1,5 +1,5 @@
-import { csvRecords } from './csv-input.js?v=46';
-import { validBar } from './market.js?v=46';
+import { csvRecords } from './csv-input.js?v=47';
+import { validBar } from './market.js?v=47';
 
 export const forwardCount = 12;
 const lookback = 24;

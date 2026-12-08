@@ -53,3 +53,6 @@ Favoriler, kayıtlı çalışmalar ve kılavuz **Çalışma araçları** altınd
 
 ## Sürüm 46 adayı: CSV uyumluluğu
 MT5 ve genel CSV dosyalarında UTF-8 ve BOM işaretli UTF-16 desteklenir. Tırnak içindeki ayırıcılar ve açıklamalar veri sütunlarını kaydırmaz. MT5 için aracı kurum ve dışa aktarılan dönemin UTC farkı hâlâ gereklidir. Arşivde önizlemeyi kontrol etmeden veri kaydedilmez. Entegrasyon kaynakları için [GitHub paketi](GITHUB-INTEGRATIONS.md).
+
+## Sürüm 47 adayı: Okunmayan başlığı tahmin etme
+Örümcek, MT5 başlığındaki sembol ve zaman dilimini beraber okur. Üst menüde görünen diğer zaman dilimlerini grafiğin aralığı saymaz. Sembol veya aralık belirsizse önce seçmeni ister; o anda açık olan piyasa grafiğini ekran görüntüsüne atamaz.

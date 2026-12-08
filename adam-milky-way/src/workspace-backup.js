@@ -1,4 +1,4 @@
-import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=46';
+import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=47';
 
 const format = 'ADAM-Milky-Way-Workspace';
 const version = 1;
