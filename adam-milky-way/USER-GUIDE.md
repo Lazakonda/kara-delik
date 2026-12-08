@@ -56,3 +56,6 @@ MT5 ve genel CSV dosyalarında UTF-8 ve BOM işaretli UTF-16 desteklenir. Tırna
 
 ## Sürüm 47 adayı: Okunmayan başlığı tahmin etme
 Örümcek, MT5 başlığındaki sembol ve zaman dilimini beraber okur. Üst menüde görünen diğer zaman dilimlerini grafiğin aralığı saymaz. Sembol veya aralık belirsizse önce seçmeni ister; o anda açık olan piyasa grafiğini ekran görüntüsüne atamaz.
+
+## Sürüm 48 adayı: Deneme ve tutarlılık
+Mum tekrarında **Denemeyi başlat** düğmesi son 24 muma kadar gizler; mumlar otomatik ilerlemez. Karar öncesi kontrol listesi isteğe bağlıdır ve yalnızca açık denemedeki adım için tutulur. Atölye raporu sonraki dönemlerin net ortalamalarını ve sonuçlanan örnek sayısını birlikte gösterir; az veriyle tutarlılık sonucu çıkarılmaz.

@@ -1,4 +1,4 @@
-import { csvRecords } from './csv-input.js?v=47';
+import { csvRecords } from './csv-input.js?v=48';
 const field = value => value.trim().replace(/^"|"$/g, '');
 const header = value => field(value).toLowerCase().replace(/[\s<>_-]/g, '');
 export const isLiveInterval = value => ['5', '60', '240'].includes(String(value));

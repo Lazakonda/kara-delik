@@ -24,3 +24,12 @@ UTF-8, BOM işaretli UTF-16 LE/BE, sekme/virgül/noktalı virgül ve tırnaklı 
 - [Adobe React Aria Modal](https://react-aria.adobe.com/Modal): Kapatma kontrolü, klavye odağı ve panel başlığının görünürlüğü için referans; kütüphane eklenmedi.
 
 v47, yeni panel veya menü açmadan okuma kontrolünü iyileştirir. Telefonda var olan katman seçicilerinin ve paneldeki kapatma düğmesinin dokunma alanları büyütüldü; klavye odağı belirginleştirildi.
+
+## Eğitim ve geçmiş test · v48 adayı
+
+- [Day Trader Skill: risk](https://github.com/Jakeschincariol/day-trader-skill/blob/main/trader-risk/SKILL.md): Yerel deneme kararı öncesi kısa kontrol listesi eklendi. Hesaba, gerçek emre veya otomatik pozisyon büyüklüğüne bağlanmaz.
+- [Day Trader Skill: Time Machine](https://github.com/Jakeschincariol/day-trader-skill/blob/main/trader-timemachine/SKILL.md): Ayrı bir tekrar motoru yerine mevcut oynatıcıya, son 24 muma kadar gizleyip duraklatılmış şekilde başlatan bir düğme eklendi. Görülmüş mumları geri sarınca yeni karar yazmama kuralı korunur.
+- [ML4T Walk-Forward](https://github.com/ml4t/skills/blob/main/validation/walk-forward-cv/SKILL.md): Var olan bağımsız dönem testine, alt dönemlerin net ortalamalarını ve örnek sayısını yan yana gösteren özet eklendi. Bu özellik yeni bir kaydırmalı model eğitimi değildir.
+- [Research Desk](https://github.com/Miles-Deutscher/Backtesting-Engine): Geçmiş sonuçların kısa özetini ayrıntıdan önce verme fikri kullanıldı; Node sunucusu veya sağlayıcı geçidi alınmadı.
+- [TechnicalIndicators](https://github.com/anandanand84/technicalindicators), [OpenCV.js](https://github.com/opencv/opencv), [idb](https://github.com/jakearchibald/idb): Mevcut gösterge, OCR ve depolamanın yerine kurulmadı. Yeni bağımlılığın ölçülmüş bir katkısı olmadan ağırlık eklememek için referans olarak kaldılar.
+- **Pakete alınmayanlar:** Broker bağlantısı ve gerçek emir yönlendirmesi; ayrıca sürekli tarama/haber/uyarı için gereken veri ve hizmet altyapısı. Bu sürüm, yerel araştırma ve denemeyle sınırlı.

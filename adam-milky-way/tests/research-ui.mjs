@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as research from '../src/research-review.js';
+import { periodStability } from '../src/research-practice.js';
 const text = readFileSync(new URL('../src/observatory.js', import.meta.url), 'utf8');
 const ui = text.slice(text.indexOf('let researchControls = null;'), text.indexOf('function imageBounds(width, height)'));
 assert(ui.includes('renderBenchmark') && ui.includes('exportResearchReport'));
@@ -29,7 +30,7 @@ const bars = Array.from({ length: 720 }, (_, i) => {
 });
 const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
 const env = {
-  ...research, map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
+  ...research, periodStability, map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
   state:'ready', language:1, archives:ref, archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
   setupMode:()=> 'range-up', setupName:x=>x, historicalSettings:()=>costs, archiveBroker:()=> 'Archive broker',
   revealed:()=> env.replayEnd === null ? bars : bars.slice(0,env.replayEnd), renderReviewControls(){},

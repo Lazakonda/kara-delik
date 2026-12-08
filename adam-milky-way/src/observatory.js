@@ -1,38 +1,39 @@
-import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=47';
-import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=47';
-import { releaseVersion } from './release.js?v=47';
-import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=47';
-import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=47';
-import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=47';
-import { matchImageSources, readImageSequence } from './screenshot-match.js?v=47';
-import { readTradingStyle } from './style-study.js?v=47';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=47';
-import { aggregateClosed } from './history.js?v=47';
-import { parseCsvFile } from './csv-import.js?v=47';
-import { educationFor, nyWindow } from './education.js?v=47';
-import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=47';
-import { detectImageAxis } from './image-axis.js?v=47';
-import { alignedCandles, createPairCharts } from './pair-chart.js?v=47';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=47';
-import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=47';
-import { createScanReview } from './scan-review.js?v=47';
-import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=47';
-import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=47';
-import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=47';
+import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=48';
+import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=48';
+import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=48';
+import { releaseVersion } from './release.js?v=48';
+import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=48';
+import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=48';
+import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=48';
+import { matchImageSources, readImageSequence } from './screenshot-match.js?v=48';
+import { readTradingStyle } from './style-study.js?v=48';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=48';
+import { aggregateClosed } from './history.js?v=48';
+import { parseCsvFile } from './csv-import.js?v=48';
+import { educationFor, nyWindow } from './education.js?v=48';
+import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=48';
+import { detectImageAxis } from './image-axis.js?v=48';
+import { alignedCandles, createPairCharts } from './pair-chart.js?v=48';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=48';
+import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=48';
+import { createScanReview } from './scan-review.js?v=48';
+import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=48';
+import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=48';
+import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=48';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
-  validateJournalOutcome } from './journal-backup.js?v=47';
+  validateJournalOutcome } from './journal-backup.js?v=48';
 
-import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=47';
-import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=47';
+import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=48';
+import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=48';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=47';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=48';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
 
 import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
-  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=47';
+  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=48';
 
 const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
@@ -1146,6 +1147,24 @@ function renderResearchReport(target, report) {
   const asR = n => n === null ? '—' : format(n) + 'R';
   const text = researchElement;
   const dates = stamps => stamps.length ? stamps.map(dateOnly).join(' → ') + ' UTC' : '—';
+  const stability = periodStability(report.periods.laterSegments);
+  if (stability.kind !== 'none') {
+    const labels = {
+      small: ['Too few resolved setups for a stable comparison.', 'Tutarlılığı değerlendirmek için sonuçlanan örnek sayısı az.'],
+      positive: ['Net means were positive in all later segments.', 'Sonraki bölümlerin tümünde net ortalama pozitif.'],
+      negative: ['Net means were negative in all later segments.', 'Sonraki bölümlerin tümünde net ortalama negatif.'],
+      mixed: ['Net means varied across later segments.', 'Net ortalama sonraki bölümlerde farklılaştı.'],
+      flat: ['Net means were zero across the later segments.', 'Sonraki bölümlerin net ortalaması sıfır.'],
+    };
+    const overview = text('section');
+    overview.className = 'panel review-period research-stability';
+    overview.append(text('strong', phrase('Consistency by period', 'Dönemlere göre tutarlılık')),
+      text('p', phrase(...labels[stability.kind])),
+      text('p', stability.values.map((v,i) => (i+1) + ': ' + asR(v) + ' · n=' + stability.resolved[i]).join(' / ')),
+      text('p', phrase('Later-period sections, minimum 20 resolved setups per section. Historical evidence, not a forecast.',
+        'Sonraki dönemin bölümleri, bölüm başına en az 20 sonuçlanan örnek. Bu bir geçmiş ölçümüdür, tahmin değildir.')));
+    target.append(overview);
+  }
   const groups = [
     [report.periods.earlier, phrase('Earlier period · 70%', 'Önceki dönem · %70')],
     [report.periods.later, phrase('Later holdout · 30%', 'Sonraki bağımsız test · %30')],
@@ -3403,7 +3422,8 @@ function stopReplay() {
 
 function startReplay() {
   if (view !== 'bars' || bars.length < 13) return;
-  const start = replayEnd ?? Math.max(12, bars.length - 24);
+  const start = replayEnd ?? practiceStart(bars.length);
+  if (start === null) return;
   replayTimer = setInterval(() => {
     const next = replayEnd + 1;
     if (next >= bars.length) stopReplay();
@@ -3504,8 +3524,29 @@ function mountPaperReplay() {
   accept.addEventListener('click', () => recordPaperReplay('accept'));
   skip.addEventListener('click', () => recordPaperReplay('skip'));
   form.append(note, accept, skip);
-  panel.append(title, status, form);
-  parent.append(panel);
+  const practice = Object.assign(document.createElement('button'), { id: 'paper-practice-start', type: 'button' });
+  practice.className = 'paper-practice-start';
+  practice.addEventListener('click', () => {
+    const start = view === 'bars' && replayEnd === null ? practiceStart(bars.length) : null;
+    if (start === null) return;
+    moveReplay(start);
+    byId('step-forward').focus({ preventScroll: true });
+  });
+  const checklist = Object.assign(document.createElement('details'), { id: 'paper-checklist', className:'focus-disclosure' });
+  const checklistTitle = Object.assign(document.createElement('summary'), { id: 'paper-checklist-title' });
+  const prompts = document.createElement('ul');
+  for (const [key] of practiceChecks) {
+    const row = document.createElement('li');
+    const label = document.createElement('label');
+    const check = Object.assign(document.createElement('input'), { type:'checkbox' });
+    const copy = Object.assign(document.createElement('span'), { id:'paper-check-' + key });
+    label.append(check,copy);
+    row.append(label);
+    prompts.append(row);
+  }
+  checklist.append(checklistTitle,prompts);
+  panel.append(title, status, form, checklist);
+  parent.append(practice,panel);
 }
 
 function paperReplayContext(data) {
@@ -3516,6 +3557,15 @@ function paperReplayContext(data) {
 function renderPaperReplay(data) {
   const panel = byId('paper-replay');
   if (!panel) return;
+  const practice = byId('paper-practice-start');
+  practice.textContent = phrase('Start practice · hide up to 24 candles', 'Denemeyi başlat · son 24 muma kadar gizle');
+  practice.hidden = view !== 'bars' || replayEnd !== null || practiceStart(bars.length) === null;
+  byId('paper-checklist-title').textContent = phrase('Before the practice decision', 'Deneme kararı öncesi kontrol');
+  for (const [key,en,tr] of practiceChecks) {
+    const label = byId('paper-check-' + key);
+    const text = phrase(en,tr);
+    if (label.textContent !== text) label.textContent = text;
+  }
   const completed = replayEnd === null && paperReplayComplete === bars;
   const playable = view === 'bars' && (replayEnd !== null || completed) && data.length >= 12;
   panel.hidden = !playable;
@@ -3524,6 +3574,12 @@ function renderPaperReplay(data) {
   paperCursorHigh.set(bars, highest);
   const rewind = data.length < highest;
   const context = paperReplayContext(data);
+  const checklist = byId('paper-checklist');
+  const checklistKey = JSON.stringify([context.symbol, context.interval, context.broker, context.source, context.mode, context.bar?.[0]]);
+  if (checklist.dataset.practiceKey !== checklistKey) {
+    checklist.dataset.practiceKey = checklistKey;
+    checklist.querySelectorAll('input[type=checkbox]').forEach(input => { input.checked = false; });
+  }
   let saved = [];
   try { saved = readPaperDecisions(localStorage); } catch {}
   const exact = saved.find(item => matchesPaperAnchor(item, context));
@@ -3996,7 +4052,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=47', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=48', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;
