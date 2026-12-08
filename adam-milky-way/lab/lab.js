@@ -1,3 +1,4 @@
+import { maxReportBytes, summarizeAdamReport } from './report-summary.js?v=3';
 import { detectImageAxis } from '../src/image-axis.js?v=49';
 import { mountOcrComparison } from './ocr-compare.js?v=2';
 import { parseArchive } from '../src/history.js?v=49';
@@ -284,7 +285,7 @@ function experiment(id, title, description, fields, actions) {
   const intro = document.createElement('p');
   intro.textContent = description;
   section.append(heading, intro, ...fields.map(item => item.wrapper));
-  for (const [label, run] of actions) {
+  for (const [label, run, waiting] of actions) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
@@ -292,7 +293,7 @@ function experiment(id, title, description, fields, actions) {
     output.setAttribute('role', 'status');
     button.addEventListener('click', async () => {
       button.disabled = true;
-      output.textContent = 'Hazırlanıyor… İlk indirme süreye dahil.';
+      output.textContent = waiting || 'Hazırlanıyor… İlk indirme süreye dahil.';
       const start = performance.now();
       try {
         const value = await run();
@@ -313,6 +314,7 @@ const image = fileField('Tek satırlık görüntü kırpımı (boşsa hazır ör
 const audio = fileField('Türkçe ses dosyası', 'audio/*');
 const query = field('Arama', 'Londra açılışında likidite süpürmesi', 1);
 const notes = field('Günlük notları, her satıra bir not', 'London sweep sonrası giriş yaptım.\nAsya seansında yatay piyasa vardı.\nNew York açılışında stop oldum.');
+const fixedReport = fileField('Atölye’den indirdiğin sabit JSON raporu (en fazla 5 MB)', '.json,application/json');
 const report = field('Özetlenecek rapor', 'XAUUSD örnek raporu: 1200 mum, 30 bağımsız pencere, 12 sonuç, net ortalama -0,20 R, en büyük düşüş 3 R.');
 const news = field('İngilizce finans haberi', 'The company reported stronger-than-expected earnings and raised its annual revenue outlook.');
 
@@ -331,8 +333,15 @@ experiment('journal', 'Anlamla günlük araması', 'Multilingual E5 notları ben
 experiment('speech', 'Türkçe sesli not', 'Whisper Tiny ile kısa bir ses dosyasını metne çevir.', [audio], [
   ['Sesi yazıya çevir', () => runSpeech(audio.input.files[0])],
 ]);
-experiment('summary', 'Geçmiş test raporu özeti', 'Qwen için WebGPU gerekir. İlk açılışta büyük bir model indirilir. Sonucu rapordaki rakamlarla karşılaştır.', [report], [
-  ['Raporu özetle', () => summarize(report.input.value)],
+experiment('local-summary', 'Geçmiş test raporu özeti', 'Sabit JSON raporundan sayıları tarayıcında çıkarır. Model veya WebGPU gerekmez; dosya sunucuya gönderilmez.', [fixedReport], [
+  ['JSON raporunu özetle', async () => {
+    const file = fixedReport.input.files[0];
+    if (!file || file.size > maxReportBytes) throw new Error('Atölye’den indirdiğin 5 MB altı JSON raporunu seç.');
+    return summarizeAdamReport(await file.text());
+  }, 'Rapor okunuyor…'],
+]);
+experiment('summary', 'Deneysel Qwen metin özeti', 'Serbest metin içindir. Qwen için WebGPU gerekir. İlk açılışta model indirilir.', [report], [
+  ['Qwen ile özetle', () => summarize(report.input.value)],
 ]);
 experiment('sentiment', 'Finans haberi tonu', 'FinBERT İngilizce metnin tonunu sınıflandırır. Bu model ticari olmayan deneme içindir.', [news], [
   ['Haber tonunu ölç', () => sentiment(news.input.value)],
