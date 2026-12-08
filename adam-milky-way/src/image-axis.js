@@ -85,6 +85,19 @@ async function readAxisLines(worker, mode, panel, tsv) {
   return fitAxis(ticks);
 }
 
+async function readChartHeader(worker, psm, image) {
+  const width = Math.max(1, Math.floor(image.naturalWidth * .74));
+  const height = Math.max(1, Math.floor(image.naturalHeight * .14));
+  const scale = Math.min(2, 1250 / width);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  canvas.getContext('2d').drawImage(image, 0, 0, width, height, 0, 0, canvas.width, canvas.height);
+  await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: '' });
+  const { data: { text } } = await worker.recognize(canvas);
+  return text;
+}
+
 export async function detectImageAxis(image) {
   // The worker sees only the right edge where conventional candle charts show their price ticks.
   const crop = Math.max(1, Math.round(image.naturalWidth * .22));
@@ -117,15 +130,18 @@ export async function detectImageAxis(image) {
   const { default: { createWorker, PSM, OEM } } = await import(ocrModule);
   const worker = await createWorker('eng', OEM.LSTM_ONLY);
   try {
+    let axis = null;
     let lastTsv = '';
     for (const mode of [PSM.SINGLE_COLUMN, PSM.SPARSE_TEXT]) {
       await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789.,-' });
       const { data: { tsv } } = await worker.recognize(panel, {}, { tsv: true });
-      const axis = fitAxis(readAxisTicks(tsv, panel.width, panel.height));
-      if (axis) return axis;
+      axis = fitAxis(readAxisTicks(tsv, panel.width, panel.height));
+      if (axis) break;
       lastTsv = tsv;
     }
-    return await readAxisLines(worker, PSM.SINGLE_LINE, panel, lastTsv);
+    axis ??= await readAxisLines(worker, PSM.SINGLE_LINE, panel, lastTsv);
+    const heading = await readChartHeader(worker, PSM.SPARSE_TEXT, image).catch(() => '');
+    return { axis, heading };
   } finally {
     await worker.terminate();
   }

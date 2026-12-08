@@ -2,8 +2,9 @@ import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenario
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
 import { educationFor, nyWindow } from './education.js?v=10';
 import { forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=17';
-import { detectImageAxis } from './image-axis.js?v=20';
+import { detectImageAxis } from './image-axis.js?v=23';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=21';
+import { loadArchive, saveArchive } from './archive-store.js?v=23';
 
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
@@ -102,6 +103,9 @@ let focusCursor = null;
 let priceAnchors = [];
 let automaticAxis = null;
 let axisState = '';
+let screenshotMarket = null;
+let spiderTravel = 0;
+let previousSpiderPosition = null;
 let source = '';
 let request = 0;
 let upload = 0;
@@ -135,6 +139,7 @@ let refreshDue = 0;
 let refreshFailures = 0;
 try { autoFollow = localStorage.getItem('adam-follow-candles') === 'on'; } catch {}
 const archives = new Map();
+const archiveReads = new Set();
 let archiveRead = 0;
 let historyResult = null;
 let historyMatch = null;
@@ -336,9 +341,17 @@ function showPhase(phase, fraction) {
   const label = phases[phase][language];
   if (byId('scan-phase').textContent !== label) byId('scan-phase').textContent = label;
   byId('scan-progress').value = Math.round(scanFraction * 100);
+  byId('scan-orbit').hidden = !(view === 'image' && phase === 'ready');
 }
 
 function moveSpider(horizontal, vertical, heading = 0) {
+  if (previousSpiderPosition) {
+    spiderTravel += Math.min(20, Math.hypot(horizontal - previousSpiderPosition[0], vertical - previousSpiderPosition[1]));
+  }
+  previousSpiderPosition = [horizontal, vertical];
+  const step = Math.sin(spiderTravel / 5);
+  spider.style.setProperty('--leg-step', (step * 13) + 'deg');
+  spider.style.setProperty('--leg-lift', (step * 1.6) + 'px');
   spider.style.transform = 'translate(' + horizontal + 'px,' + vertical + 'px)';
   spider.style.setProperty('--heading', heading + 'deg');
 }
@@ -596,6 +609,7 @@ function renderLab(info) {
     resetTrace();
     render();
     if (view === 'bars' && spotlight) {
+      closeChartDrawer();
       stage.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'center' });
       trace();
     }
@@ -667,7 +681,7 @@ function renderScenarioComparison() {
   const models = Object.keys(setupLabels).map((mode) => scenarioFor(data, mode));
   const ready = models.filter((model) => model.setup).length;
   byId('scenario-ready').textContent = ready ? ready + phrase(' to watch', ' izlenebilir') : phrase('Waiting', 'Beklemede');
-  if (!panel.open) return;
+  if (!panel.open || !byId('chart-drawer').open || activeDrawer !== 'analysis-panel') return;
   const cadence = source === 'CSV' ? 0 : Number(loadedInterval) * 60;
   const list = byId('scenario-list');
   list.replaceChildren(...models.sort((a, b) => Number(b.setup) - Number(a.setup)).map((model) => {
@@ -891,6 +905,10 @@ function renderImageScenarios() {
   const panel = byId('image-scenarios');
   panel.hidden = view !== 'image';
   if (panel.hidden) return;
+  const projected = imageScenarios?.[imageSide]?.[2];
+  const planetPrice = Number.isFinite(projected) ? scalePrice(projected) : null;
+  byId('scan-orbit-target').textContent = planetPrice === null ? phrase('Scan complete', 'Tarama tamamlandı') :
+    phrase('Target 1', 'Hedef 1') + ' ≈ ' + format(planetPrice);
   const controls = byId('image-scenario-controls');
   const evidence = byId('image-evidence-summary');
   const note = byId('image-scenario-note');
@@ -965,10 +983,28 @@ function renderAxisStatus() {
     error: phrase('Axis recognition unavailable. Manual calibration is available.', 'Otomatik eksen okuma kullanılamıyor. Elle ölçek ayarlayabilirsin.'),
   };
   byId('axis-status').textContent = messages[axisState] || '';
+  const identification = byId('image-identity');
+  identification.hidden = !screenshotMarket;
+  if (screenshotMarket) {
+    const { instrument, interval } = screenshotMarket;
+    byId('image-identity-label').textContent = phrase('Read from image', 'Görselden okundu') + ' · ' +
+      instrument.name + (interval ? ' · ' + interval + phrase('m', ' dk') : '');
+  }
   const bodies = imageCandles.filter(Boolean);
   const wicks = bodies.filter(({ upper, lower, bodyTop, bodyBottom }) => upper < bodyTop || lower > bodyBottom).length;
   byId('screenshot-traces').textContent = imageEvidence.length ?
     bodies.length + phrase(' body traces', ' gövde izi') + ' · ' + wicks + phrase(' wick traces', ' fitil izi') : '';
+}
+
+function readScreenshotMarket(heading) {
+  const tokens = heading.toUpperCase().match(/\b[A-Z]{3}\s*\/\s*[A-Z]{3}\b|\b[A-Z]{6}\b/g) || [];
+  const codes = new Set(tokens.map((token) => token.replace(/[^A-Z]/g, '')));
+  const matches = instruments.filter((instrument) => codes.has(instrument.code));
+  if (matches.length !== 1) return null;
+  const text = heading.toLowerCase();
+  const interval = /\b(?:4\s*(?:h|sa|saat)|h4)\b/.test(text) ? '240' :
+    /\b(?:1\s*(?:h|sa|saat)|h1)\b/.test(text) ? '60' : /\b(?:5\s*(?:m|dk|min|dakika)|m5)\b/.test(text) ? '5' : '';
+  return { instrument: matches[0], interval };
 }
 
 async function readScreenshotAxis() {
@@ -977,9 +1013,10 @@ async function readScreenshotAxis() {
   axisState = 'reading';
   renderAxisStatus();
   try {
-    const axis = await detectImageAxis(capture);
+    const { axis, heading } = await detectImageAxis(capture);
     if (selected !== imageUrl || view !== 'image') return;
     automaticAxis = axis;
+    screenshotMarket = readScreenshotMarket(heading);
     axisState = axis ? 'ready' : 'unclear';
   } catch {
     if (selected !== imageUrl || view !== 'image') return;
@@ -1559,6 +1596,8 @@ byId('pair-choice').addEventListener('change', (event) => {
 
 function resetTrace() {
   cancelAnimationFrame(animation);
+  spiderTravel = 0;
+  previousSpiderPosition = null;
   showSpiderRange = false;
   progress = 1;
   evidenceFraction = 1;
@@ -1582,6 +1621,7 @@ async function loadMarket() {
   }
   const interval = byId('lens').value;
   loadedInterval = interval;
+  restoreArchive(archiveKey());
   comparisonBars = [];
   comparisonState = 'loading';
   byId('symbol-title').textContent = name;
@@ -1716,12 +1756,33 @@ function renderChartAnswer() {
     stats.highShift < -threshold && stats.lowShift < -threshold ? phrase('Highs and lows are falling.', 'Tepeler ve dipler düşüyor.') :
       phrase('Price structure is mixed.', 'Fiyat yapısı karışık.');
   const last = revealed().at(-1);
-  answer.textContent = [
+  const parts = [
     name + ' · ' + interval + phrase('m', ' dk') + ' · ' + source + ' · ' + timeLabel(last[0]),
-    direction,
-    phrase('Recent band ', 'Son fiyat bandı ') + priceText(stats.low) + '–' + priceText(stats.high) + '.',
-    scenarioReason(stats),
-  ].join(' ');
+  ];
+  if (chartQuestion.intent === 'pressure') {
+    const bodies = revealed().slice(-12).map((bar) => bar[4] - bar[1]);
+    const up = bodies.reduce((total, value) => total + Math.max(0, value), 0);
+    const down = bodies.reduce((total, value) => total + Math.max(0, -value), 0);
+    if (up + down > 0) {
+      const share = Math.round(up / (up + down) * 100);
+      parts.push(phrase('Body size over the last 12 closed candles', 'Son 12 kapanmış mumun gövde büyüklüğü') +
+        ' · ' + phrase('Up ', 'Yükseliş ') + share + '% · ' + phrase('Down ', 'Düşüş ') + (100 - share) + '%.');
+    }
+    parts.push(direction);
+  } else if (chartQuestion.intent === 'timeframes') {
+    parts.push(direction);
+    const higher = stats.higher;
+    parts.push(higher ? stats.higherInterval + phrase('m structure ', ' dakikalık yapı ') +
+      (higher.direction > 0 ? phrase('rising', 'yükselişte') : higher.direction < 0 ? phrase('falling', 'düşüşte') : phrase('mixed', 'karışık')) + '.' :
+      phrase('Too few complete higher-timeframe candles.', 'Üst zaman dilimi için yeterli kapanmış mum yok.'));
+  } else {
+    parts.push(direction, phrase('Recent band ', 'Son fiyat bandı ') + priceText(stats.low) + '–' + priceText(stats.high) + '.');
+  }
+  if (chartQuestion.intent === 'levels' && stats.setup) {
+    parts.push([phrase('Entry', 'Giriş') + ' ' + priceText(stats.entry), 'SL ' + priceText(stats.stop), 'TP ' + priceText(stats.target)].join(' · ') + '.');
+  }
+  parts.push(scenarioReason(stats));
+  answer.textContent = parts.join(' ');
 }
 
 byId('question-form').addEventListener('submit', (event) => {
@@ -1732,17 +1793,22 @@ byId('question-form').addEventListener('submit', (event) => {
   const explicit = instruments.find(({ name }) => key.includes(marketSearchKey(name)));
   const named = instruments.find(({ aliases }) => aliases.some((alias) => tokens.includes(marketSearchKey(alias))));
   const instrument = explicit || named;
-  if (!instrument) {
-    chartQuestion = {};
+  const intent = /baski|alici|satici|pressure|buyers|sellers/.test(key) ? 'pressure' :
+    /scalp.*swing|swing.*scalp|timeframes|zamandilimi|ustzaman/.test(key) ? 'timeframes' :
+      /hedef|giris|target|entry|stop|takeprofit/.test(key) ? 'levels' : 'summary';
+  if (!key) return;
+  const interval = intent === 'timeframes' ? byId('lens').value :
+    /\b(?:scalp|m5|5\s*(?:m|dk|min|dakika(?:da|l[ıi]k)?))\b/i.test(input) ? '5' :
+    /\b(?:swing|h4|4\s*(?:h|sa|saat(?:te|lik)?))\b/i.test(input) ? '240' :
+      /\b(?:h1|1\s*(?:h|sa|saat(?:te|lik)?)|day trade)\b/i.test(input) ? '60' : byId('lens').value;
+  chartQuestion = { name: instrument?.name || currentSymbol()[0], interval, intent };
+  if (!instrument && interval === loadedInterval && source !== 'CSV' && view === 'bars') {
     renderChartAnswer();
     return;
   }
-  const interval = /\b(?:scalp|m5|5\s*(?:m|dk|min|dakika(?:da|l[ıi]k)?))\b/i.test(input) ? '5' :
-    /\b(?:swing|h4|4\s*(?:h|sa|saat(?:te|lik)?))\b/i.test(input) ? '240' :
-      /\b(?:h1|1\s*(?:h|sa|saat(?:te|lik)?)|day trade)\b/i.test(input) ? '60' : byId('lens').value;
-  chartQuestion = { name: instrument.name, interval };
   byId('lens').value = interval;
-  selectInstrument(instrument);
+  if (instrument) selectInstrument(instrument);
+  else loadMarket();
 });
 
 function marketButton(instrument) {
@@ -2178,6 +2244,7 @@ async function loadScreenshot(file) {
     resetCalibration();
     automaticAxis = null;
     axisState = '';
+    screenshotMarket = null;
     focusArea = null;
     stopSelecting();
     useImageResult(result);
@@ -2190,6 +2257,7 @@ async function loadScreenshot(file) {
     progress = reduced.matches ? 1 : 0;
     evidenceFraction = reduced.matches ? 1 : 0;
     showPhase('intake', 0);
+    closeChartDrawer();
     render();
     readScreenshotAxis();
     stage.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
@@ -2386,6 +2454,13 @@ byId('clear-focus').addEventListener('click', () => {
   scanSelection();
 });
 byId('read-axis').addEventListener('click', readScreenshotAxis);
+byId('open-image-market').addEventListener('click', () => {
+  if (!screenshotMarket) return;
+  const { instrument, interval } = screenshotMarket;
+  if (interval) byId('lens').value = interval;
+  returnToMarket();
+  selectInstrument(instrument);
+});
 byId('calibrate').addEventListener('click', () => {
   stopSelecting();
   priceAnchors = [];
@@ -2592,19 +2667,43 @@ function clearHistory() {
   renderHistory();
 }
 
+async function restoreArchive(key) {
+  if (archives.has(key) || archiveReads.has(key)) return;
+  archiveReads.add(key);
+  try {
+    const series = await loadArchive(key);
+    if (!Array.isArray(series) || archives.has(key)) return;
+    archives.set(key, { series });
+    if (archiveKey() === key) {
+      renderHistory();
+      renderBenchmark(revealed());
+    }
+  } catch {
+    // The current-session archive and history search remain available.
+  }
+}
+
 byId('history-file').addEventListener('change', async (event) => {
-  const file = event.target.files[0];
+  const files = Array.from(event.target.files);
   event.target.value = '';
-  if (!file) return;
+  if (!files.length) return;
   const version = ++archiveRead;
   const key = archiveKey();
   const interval = Number(byId('lens').value);
   try {
-    if (file.size > 20000000) throw new Error('size');
-    const content = await file.text();
+    if (files.reduce((size, file) => size + file.size, 0) > 20000000) throw new Error('size');
+    const previous = archives.get(key)?.series || await loadArchive(key).catch(() => null) || [];
     if (version !== archiveRead) return;
-    const series = parseArchive(content, interval);
+    const merged = new Map(previous.map((bar) => [bar[0], bar]));
+    for (const file of files) {
+      const content = await file.text();
+      if (version !== archiveRead) return;
+      parseArchive(content, interval).forEach((bar) => merged.set(bar[0], bar));
+      if (merged.size > 160000) throw new Error('size');
+    }
+    const series = [...merged.values()].sort((a, b) => a[0] - b[0]);
     archives.set(key, { series });
+    saveArchive(key, series).catch(() => {});
     if (key !== archiveKey()) return;
     renderBenchmark(revealed());
     clearHistory();
@@ -2706,6 +2805,7 @@ function openTrack(entry, position) {
   enabled.add('levels');
   moveReplay(position + 1);
   byId('replay').open = true;
+  closeChartDrawer();
   stage.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'center' });
 }
 
@@ -2876,17 +2976,62 @@ byId('language').addEventListener('click', () => {
   refreshLabels();
 });
 byId('lock-terminal').addEventListener('click', () => location.reload());
-const disclosureTargets = new Set(['validation', 'imports', 'lab', 'history', 'journal', 'pair-compare']);
+const drawer = byId('chart-drawer');
+const drawerSections = [...drawer.querySelectorAll('[data-drawer-panel]')];
+const drawerButtons = [...byId('drawer-nav').querySelectorAll('button')];
+let activeDrawer = 'analysis-panel';
+
+function activateDrawerPanel(id) {
+  activeDrawer = id;
+  for (const section of drawerSections) {
+    const active = id === section.dataset.drawerPanel;
+    section.hidden = !active;
+    const detail = section.firstElementChild;
+    if (detail instanceof HTMLDetailsElement) detail.open = active;
+  }
+  drawerButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.drawerTarget === id)));
+  byId('drawer-body').scrollTop = 0;
+}
+
+function openChartDrawer(id = activeDrawer) {
+  activateDrawerPanel(id);
+  if (!drawer.open) drawer.showModal();
+  render();
+}
+
+function closeChartDrawer() {
+  if (drawer.open) drawer.close();
+}
+
+byId('open-chart-drawer').addEventListener('click', () => openChartDrawer());
+byId('drawer-close').addEventListener('click', closeChartDrawer);
+byId('drawer-nav').addEventListener('click', (event) => {
+  const target = event.target.closest('button')?.dataset.drawerTarget;
+  if (target) openChartDrawer(target);
+});
+drawer.addEventListener('close', () => {
+  for (const section of drawerSections) {
+    const detail = section.firstElementChild;
+    if (detail instanceof HTMLDetailsElement) detail.open = false;
+  }
+  if (drawerSections.some((section) => '#' + section.dataset.drawerPanel === location.hash)) {
+    history.replaceState(null, '', '#stage');
+  }
+});
 function openLinkedPanel(hash) {
   const id = hash.slice(1);
-  if (disclosureTargets.has(id)) byId(id).open = true;
+  if (!drawerSections.some((section) => section.dataset.drawerPanel === id)) return false;
+  openChartDrawer(id);
+  return true;
 }
 addEventListener('hashchange', () => openLinkedPanel(location.hash));
 document.addEventListener('click', (event) => {
   const link = event.target.closest('a[href^="#"]');
-  if (link) openLinkedPanel(link.hash);
+  if (!link) return;
+  if (openLinkedPanel(link.hash)) event.preventDefault();
+  else if (drawer.open) closeChartDrawer();
 });
-openLinkedPanel(location.hash);
 new ResizeObserver(draw).observe(chart);
 refreshLabels();
 loadMarket();
+openLinkedPanel(location.hash);
