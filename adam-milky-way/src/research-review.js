@@ -1,4 +1,4 @@
-import { followScenario, resolveReviewHorizon, scenarioFor, scenarioRuleVersion, validBar } from './market.js?v=49';
+import { followScenario, resolveReviewHorizon, scenarioFor, scenarioRuleVersion, validBar } from './market.js?v=50';
 
 export const researchVersion = 'adam-research-1';
 export const maxResearchCandles = 30000;
@@ -150,7 +150,7 @@ const freeze = item => {
   return item;
 };
 
-export function buildResearchReport(sample, { symbol, source, broker, interval, mode, horizon, cost, fingerprint, cap, cutoff, createdAt, timestampBasis = 'UTC candle open, Unix seconds' }) {
+export function buildResearchReport(sample, { symbol, source, broker, interval, mode, horizon, cost, fingerprint, cap, cutoff, createdAt }) {
   if (!Array.isArray(sample) || sample.length > maxResearchCandles || !sample.every(validBar)) throw new Error('candles');
   const settings = { mode, horizon: resolveReviewHorizon(horizon), cadence: Number(interval) * 60,
     cost: { total: bps(cost.total), split: Boolean(cost.split), spread: bps(cost.spread), fee: bps(cost.fee), slippage: bps(cost.slippage) } };
@@ -160,7 +160,7 @@ export function buildResearchReport(sample, { symbol, source, broker, interval, 
   const cuts = [0, Math.floor(later.length / 3), Math.floor(later.length * 2 / 3), later.length];
   return freeze({
     version: researchVersion, ruleVersion: scenarioRuleVersion, createdAt, source: { symbol, provider: source, broker: broker || null,
-      intervalMinutes: Number(interval), timestampBasis },
+      intervalMinutes: Number(interval), timestampBasis: 'UTC candle open, Unix seconds' },
     input: { candles: sample.length, dates: sample.length ? [sample[0][0], sample.at(-1)[0]] : [],
       sha256: fingerprint || null, cap, replayCutoff: cutoff ?? null },
     settings: { ...settings, lookback: lookbackCandles, splitEarlierPercent: 70, outcomeWindows: 'nonoverlapping-calendar',

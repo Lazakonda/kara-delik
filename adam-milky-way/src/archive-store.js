@@ -1,4 +1,4 @@
-import { maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=49';
+import { maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=50';
 
 let archiveDatabase;
 

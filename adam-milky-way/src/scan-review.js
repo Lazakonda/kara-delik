@@ -10,7 +10,7 @@ export function scanNextStep(state) {
   if (calibration) return ['calibrating', 'calibrate'];
   if (!bodies || !structure) return ['candles', 'crop'];
   if (axis === 'reading') return ['scaling', null];
-  if (axis === 'missing') return ['no-scale', 'calibrate'];
+  if (axis === 'missing') return [state.axisReason === 'conflicting-scales' ? 'conflicting-scale' : 'no-scale', 'calibrate'];
   if (match === 'searching') return ['matching', null];
   if (match === 'match') return [state.matchProvenance === 'other-source' ? 'similar' : 'matched', 'review'];
   if (unsupported) return ['unsupported', 'review'];
@@ -32,6 +32,7 @@ const messages = {
   calibrating: ['Mark the upper and lower price ticks, then enter their values below the chart.', 'Üst ve alt fiyat çizgilerini işaretle, ardından grafiğin altından değerlerini gir.'],
   candles: ['The candle structure is unclear. Select just the candle area and keep the price scale visible in the original image.', 'Mum yapısı net değil. Yalnızca mumların olduğu alanı seç; orijinal görselde fiyat ölçeği görünsün.'],
   scaling: ['The marks are from the image. The price scale is still being read.', 'İşaretler görselden çıkarıldı. Fiyat ölçeği hâlâ okunuyor.'],
+  'conflicting-scale': ['The price labels disagree. Mark two visible prices to set the scale.', 'Fiyat etiketleri birbiriyle uyuşmuyor. Ölçeği ayarlamak için görünen iki fiyatı işaretle.'],
   'no-scale': ['Candles are visible. Mark two prices so the scale can be read.', 'Mumlar görünüyor. Fiyatı okumak için iki fiyat işaretle.'],
   matching: ['Checking the chart against history…', 'Geçmiş grafikler kontrol ediliyor…'],
   matched: ['A likely historical match was found. The screenshot prices remain approximate.', 'Geçmiş veride olası bir eşleşme bulundu. Ekran görüntüsünden okunan fiyatlar hâlâ yaklaşık.'],

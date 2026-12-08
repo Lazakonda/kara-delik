@@ -62,3 +62,9 @@ Mum tekrarında **Denemeyi başlat** düğmesi son 24 muma kadar gizler; mumlar 
 
 ## Sürüm 49 adayı: Geçmiş örneği mum mum incele
 Atölye’de geçmiş testi çalıştır, ardından **Örnekleri mum mum incele** bölümünü aç. Sonraki bağımsız test döneminden bir örnek seç; sonraki mumları tek tek göster veya doğrudan sonucu aç. Boşluk varsa grafik orada durur, sonraki mumları atlayıp sonuç uydurmaz. Gösterilen mumlar raporun çalıştığı anda sabitlenir; araştırma örnekleri gerçek emir değildir.
+
+## Sürüm 50 adayı: Ana Atölye’de özet ve denemeler
+- Üst menüde Grafik ve Atölye doğrudan, Arşiv / Günlük / Samanyolu **Diğer** altında. Parola ekranında ayrı Hugging Face bağlantısı yok.
+- Geçmiş testi çalıştırınca Atölye temel sonuçları raporun içinde gösterir; JSON indirip yeniden yüklemek gerekmez. Dönem ayrıntıları katlanır.
+- **Yapay zekâ denemeleri** isteğe bağlıdır: OCR karşılaştırması, metinle not arama, sesli not, finans haberi tonu ve Qwen metin özeti. Modeller bir işlem başlatılınca indirilebilir. Gerçek Günlük kayıtları bu bölüme otomatik aktarılmaz.
+- Deneme modelleri ana Örümcek’in yerine geçmez. Qwen WebGPU ister; Whisper ve OCR örneklerini kullanmadan önce metni kontrol et.

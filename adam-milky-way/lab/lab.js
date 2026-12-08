@@ -1,4 +1,4 @@
-import { maxReportBytes, summarizeAdamReport } from './report-summary.js?v=3';
+import { maxReportBytes, summarizeAdamReport } from './report-summary.js?v=4';
 import { detectImageAxis } from '../src/image-axis.js?v=49';
 import { mountOcrComparison } from './ocr-compare.js?v=2';
 import { parseArchive } from '../src/history.js?v=49';
@@ -277,9 +277,9 @@ function fileField(label, type) {
   return { wrapper, input };
 }
 
-function experiment(id, title, description, fields, actions) {
+function experiment(root, prefix, id, title, description, fields, actions) {
   const section = document.createElement('section');
-  section.id = id;
+  section.id = prefix + id;
   const heading = document.createElement('h2');
   heading.textContent = title;
   const intro = document.createElement('p');
@@ -307,53 +307,66 @@ function experiment(id, title, description, fields, actions) {
     });
     section.append(button, output);
   }
-  document.getElementById('experiments').append(section);
+  root.append(section);
 }
 
-const image = fileField('Tek satırlık görüntü kırpımı (boşsa hazır örnek)', 'image/png,image/jpeg,image/webp');
-const audio = fileField('Türkçe ses dosyası', 'audio/*');
-const query = field('Arama', 'Londra açılışında likidite süpürmesi', 1);
-const notes = field('Günlük notları, her satıra bir not', 'London sweep sonrası giriş yaptım.\nAsya seansında yatay piyasa vardı.\nNew York açılışında stop oldum.');
-const fixedReport = fileField('Atölye’den indirdiğin sabit JSON raporu (en fazla 5 MB)', '.json,application/json');
-const report = field('Özetlenecek rapor', 'XAUUSD örnek raporu: 1200 mum, 30 bağımsız pencere, 12 sonuç, net ortalama -0,20 R, en büyük düşüş 3 R.');
-const news = field('İngilizce finans haberi', 'The company reported stronger-than-expected earnings and raised its annual revenue outlook.');
+export function mountExperiments(root, { embedded = false } = {}) {
+  if (!root || root.dataset.mounted === 'true') return;
+  root.dataset.mounted = 'true';
+  const add = (...args) => experiment(root, embedded ? 'adam-lab-' : '', ...args);
+  const image = fileField('Tek satırlık görüntü kırpımı (boşsa hazır örnek)', 'image/png,image/jpeg,image/webp');
+  const audio = fileField('Türkçe ses dosyası', 'audio/*');
+  const query = field('Arama', 'Londra açılışında likidite süpürmesi', 1);
+  const notes = field('Günlük notları, her satıra bir not', 'London sweep sonrası giriş yaptım.\nAsya seansında yatay piyasa vardı.\nNew York açılışında stop oldum.');
+  const fixedReport = fileField('Atölye’den indirdiğin sabit JSON raporu (en fazla 5 MB)', '.json,application/json');
+  const report = field('Özetlenecek rapor', 'XAUUSD örnek raporu: 1200 mum, 30 bağımsız pencere, 12 sonuç, net ortalama -0,20 R, en büyük düşüş 3 R.');
+  const news = field('İngilizce finans haberi', 'The company reported stronger-than-expected earnings and raised its annual revenue outlook.');
 
-experiment('data', 'XAUUSD tarihsel veri', 'Atölyedeki M1 örneğini ve ayrı bid/ask tick örneğini kontrol et.', [], [
-  ['M1 örneğini doğrula', async () => (await readCandles()).length + ' kapanmış mum mevcut. Ana terminalde Atölye üzerinden geçmiş test çalıştırılabilir.'],
-  ['Tick spreadini hesapla', tickSummary],
-]);
-experiment('ocr', 'Ekran görüntüsü okuma', 'Aynı satırı üç motorda karşılaştır. Hazır örneğin doğru metni XAUUSD M1 1710.45.', [image], [
-  ['Tesseract', () => tesseract(image.input.files[0])],
-  ['TrOCR', () => trocr(image.input.files[0])],
-  ['PaddleOCR', () => paddle(image.input.files[0])],
-]);
-experiment('journal', 'Anlamla günlük araması', 'Multilingual E5 notları benzerliğe göre sıralar. Aşağıdaki notlar örnek olarak düzenlenebilir.', [query, notes], [
-  ['Notları sırala', () => journalSearch(query.input.value, notes.input.value)],
-]);
-experiment('speech', 'Türkçe sesli not', 'Whisper Tiny ile kısa bir ses dosyasını metne çevir.', [audio], [
-  ['Sesi yazıya çevir', () => runSpeech(audio.input.files[0])],
-]);
-experiment('local-summary', 'Geçmiş test raporu özeti', 'Sabit JSON raporundan sayıları tarayıcında çıkarır. Model veya WebGPU gerekmez; dosya sunucuya gönderilmez.', [fixedReport], [
-  ['JSON raporunu özetle', async () => {
-    const file = fixedReport.input.files[0];
-    if (!file || file.size > maxReportBytes) throw new Error('Atölye’den indirdiğin 5 MB altı JSON raporunu seç.');
-    return summarizeAdamReport(await file.text());
-  }, 'Rapor okunuyor…'],
-]);
-experiment('summary', 'Deneysel Qwen metin özeti', 'Serbest metin içindir. Qwen için WebGPU gerekir. İlk açılışta model indirilir.', [report], [
-  ['Qwen ile özetle', () => summarize(report.input.value)],
-]);
-experiment('sentiment', 'Finans haberi tonu', 'FinBERT İngilizce metnin tonunu sınıflandırır. Bu model ticari olmayan deneme içindir.', [news], [
-  ['Haber tonunu ölç', () => sentiment(news.input.value)],
-]);
-experiment('forecast', 'Chronos geçmiş test denemesi', 'Modeli aynı geçmiş pencerelerde son fiyatı sabit tutan referansla karşılaştır.', [], [
-  ['Tahmin hatalarını karşılaştır', forecast],
-]);
+  if (!embedded) add('data', 'XAUUSD tarihsel veri', 'Atölyedeki M1 örneğini ve ayrı bid/ask tick örneğini kontrol et.', [], [
+    ['M1 örneğini doğrula', async () => (await readCandles()).length + ' kapanmış mum mevcut. Ana terminalde Atölye üzerinden geçmiş test çalıştırılabilir.'],
+    ['Tick spreadini hesapla', tickSummary],
+  ]);
+  add('ocr', 'Ekran görüntüsü okuma', 'Kırpılmış tek satırı üç motorda dene. Bu deneme ana Örümcek’i değiştirmez.', [image], [
+    ['Tesseract', () => tesseract(image.input.files[0])],
+    ['TrOCR', () => trocr(image.input.files[0])],
+    ['PaddleOCR', () => paddle(image.input.files[0])],
+  ]);
+  add('journal', 'Anlamla günlük araması', 'Multilingual E5 notları benzerliğe göre sıralar. Aşağıdaki notlar örnek olarak düzenlenebilir.', [query, notes], [
+    ['Notları sırala', () => journalSearch(query.input.value, notes.input.value)],
+  ]);
+  add('speech', 'Türkçe sesli not', 'Deneysel. Metni kaydetmeden önce dinleyerek kontrol et; Türkçe testimizde sonuç güvenilir değildi.', [audio], [
+    ['Sesi yazıya çevir', () => runSpeech(audio.input.files[0])],
+  ]);
+  if (!embedded) add('local-summary', 'Geçmiş test raporu özeti', 'Sabit JSON raporundan sayıları tarayıcında çıkarır. Model veya WebGPU gerekmez; dosya sunucuya gönderilmez.', [fixedReport], [
+    ['JSON raporunu özetle', async () => {
+      const file = fixedReport.input.files[0];
+      if (!file || file.size > maxReportBytes) throw new Error('Atölye’den indirdiğin 5 MB altı JSON raporunu seç.');
+      return summarizeAdamReport(await file.text());
+    }, 'Rapor okunuyor…'],
+  ]);
+  add('summary', 'Deneysel Qwen metin özeti', 'Serbest metin içindir. Qwen için WebGPU gerekir. İlk açılışta model indirilir.', [report], [
+    ['Qwen ile özetle', () => summarize(report.input.value)],
+  ]);
+  add('sentiment', 'Finans haberi tonu', 'FinBERT İngilizce metnin tonunu sınıflandırır. Bu model ticari olmayan deneme içindir; alım-satım sinyali değildir.', [news], [
+    ['Haber tonunu ölç', () => sentiment(news.input.value)],
+  ]);
+  if (!embedded) add('forecast', 'Chronos geçmiş test denemesi', 'Modeli aynı geçmiş pencerelerde son fiyatı sabit tutan referansla karşılaştır.', [], [
+    ['Tahmin hatalarını karşılaştır', forecast],
+  ]);
+}
 
-mountOcrComparison(document.getElementById('ocr-compare'), {
+export function mountComparison(root) {
+  mountOcrComparison(root, {
   readSpider:(image,signal)=>detectImageAxis(image,'auto',undefined,signal),
   readTrOCR:async canvas=>{
     const read=await pipeline('image-to-text',models.trocr);
     return String((await read(canvas.toDataURL('image/png'),{max_new_tokens:28}))[0]?.generated_text || '');
   },
-});
+  });
+}
+
+const standalone = typeof document === 'undefined' ? null : document.getElementById('experiments');
+if (standalone) {
+  mountExperiments(standalone);
+  mountComparison(document.getElementById('ocr-compare'));
+}

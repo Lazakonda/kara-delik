@@ -1,40 +1,43 @@
-import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=49';
-import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=49';
-import { mountResearchCases } from './research-cases.js?v=49';
-import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=49';
-import { releaseVersion } from './release.js?v=49';
-import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=49';
-import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=49';
-import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=49';
-import { matchImageSources, readImageSequence } from './screenshot-match.js?v=49';
-import { readTradingStyle } from './style-study.js?v=49';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=49';
-import { aggregateClosed } from './history.js?v=49';
-import { parseCsvFile } from './csv-import.js?v=49';
-import { educationFor, nyWindow } from './education.js?v=49';
-import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=49';
-import { detectImageAxis } from './image-axis.js?v=49';
-import { alignedCandles, createPairCharts } from './pair-chart.js?v=49';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=49';
-import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=49';
-import { createScanReview } from './scan-review.js?v=49';
-import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=49';
-import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=49';
-import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=49';
+import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
+import { mountWorkshopLab } from './workshop-lab.js?v=50';
+import { formatAdamReport } from '../lab/report-summary.js?v=4';
+import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=50';
+import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=50';
+import { mountResearchCases } from './research-cases.js?v=50';
+import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
+import { releaseVersion } from './release.js?v=50';
+import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
+import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=50';
+import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
+import { matchImageSources, readImageSequence } from './screenshot-match.js?v=50';
+import { readTradingStyle } from './style-study.js?v=50';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=50';
+import { aggregateClosed } from './history.js?v=50';
+import { parseCsvFile } from './csv-import.js?v=50';
+import { educationFor, nyWindow } from './education.js?v=50';
+import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=50';
+import { detectImageAxis } from './image-axis.js?v=50';
+import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=50';
+import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
+import { createScanReview } from './scan-review.js?v=50';
+import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
+import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
+import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=50';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
-  validateJournalOutcome } from './journal-backup.js?v=49';
+  validateJournalOutcome } from './journal-backup.js?v=50';
 
-import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=49';
-import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=49';
+import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=50';
+import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=49';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=50';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
 
 import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
-  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=49';
+  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=50';
 
 const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
@@ -109,6 +112,8 @@ const knownWorkspaceSymbol = name => instrumentsByName.has(name);
 let lastWorkspace = null;
 try { lastWorkspace = loadWorkspace(localStorage, knownWorkspaceSymbol); } catch {}
 let updateWorkspaceShortcuts = () => {};
+let localizeWorkshopLab = () => {};
+let localizeWorkspaceNav = () => {};
 
 function rememberWorkspace(symbol, interval, broker = '') {
   const entry = { symbol, interval: String(interval), broker };
@@ -189,6 +194,7 @@ let focusCorner = null;
 let focusCursor = null;
 let priceAnchors = [];
 let automaticAxis = null;
+let axisReason = null;
 let axisState = '';
 let imageAxisRequest = null;
 let screenshotMarket = null;
@@ -1058,16 +1064,10 @@ function renderReview(info, data) {
   });
 }
 
-const researchSampleUrl = new URL('../data/xauusd-m1-sample.csv?v=' + releaseVersion, import.meta.url);
-
 let researchControls = null;
 let researchSaved = null;
 let researchBusy = false;
 let researchError = false;
-let researchSample = null;
-let researchSampleActive = false;
-let researchSampleLoading = false;
-let researchSampleError = false;
 
 function researchElement(tag, text = '') {
   return Object.assign(document.createElement(tag), { textContent: text });
@@ -1077,23 +1077,22 @@ function prepareResearch(data) {
   const archive = archives.get(archiveKey());
   const control = byId('benchmark-archive');
   control.disabled = !archive?.series?.length;
-  const useArchive = !researchSampleActive && !control.disabled && control.checked;
-  const viewable = researchSampleActive || view === 'bars';
-  const cutoff = researchSampleActive || replayEnd === null ? null : data.at(-1)?.[0] ?? null;
-  const dataset = researchSampleActive ? researchSample : !viewable || (replayEnd !== null && cutoff === null) ? [] :
+  const useArchive = !control.disabled && control.checked;
+  const viewable = view === 'bars';
+  const cutoff = replayEnd === null ? null : data.at(-1)?.[0] ?? null;
+  const dataset = !viewable || (replayEnd !== null && cutoff === null) ? [] :
     useArchive ? archive.series : state === 'ready' ? bars : [];
   const size = researchSampleRange(dataset, cutoff);
   const costs = historicalSettings();
-  const interval = researchSampleActive ? '1' : useArchive ? byId('lens').value : loadedInterval || byId('lens').value;
-  const broker = researchSampleActive ? '' : useArchive ? archiveBroker() : source === 'CSV' ? chartBroker : '';
-  const provider = researchSampleActive ? 'Hugging Face / ta4500/xauusd' : useArchive ? 'CSV archive' : source || 'OHLC';
-  const symbol = researchSampleActive ? 'XAUUSD' : currentSymbol()[0];
+  const interval = useArchive ? byId('lens').value : loadedInterval || byId('lens').value;
+  const broker = useArchive ? archiveBroker() : source === 'CSV' ? chartBroker : '';
+  const provider = useArchive ? 'CSV archive' : source || 'OHLC';
+  const symbol = currentSymbol()[0];
   const mode = setupMode();
   const ceiling = researchSampleCeiling(size.candles, costs.horizon);
   const key = JSON.stringify([symbol, provider, broker, interval, mode, cutoff, costs, size.start, size.end, size.dates]);
   return { size, dataset, key, ceiling, valid: viewable && Number(interval) > 0 && ceiling.earlier.maxCases + ceiling.later.maxCases > 0,
-    settings: { symbol, source: provider, broker, interval, mode,
-      timestampBasis: researchSampleActive ? 'Source clock encoded as UTC; original timezone unspecified' : undefined, horizon: costs.horizon, cost: costs, cap: maxResearchCandles, cutoff } };
+    settings: { symbol, source: provider, broker, interval, mode, horizon: costs.horizon, cost: costs, cap: maxResearchCandles, cutoff } };
 }
 
 function mountResearchControls(target) {
@@ -1104,44 +1103,16 @@ function mountResearchControls(target) {
   preview.setAttribute('role', 'status');
   const load = researchElement('button');
   const save = researchElement('button');
-  const sample = researchElement('button');
-  const sampleNote = researchElement('p');
-  sampleNote.hidden = true;
-  load.type = save.type = sample.type = 'button';
+  load.type = save.type = 'button';
   const actions = document.createElement('div');
   actions.className = 'paper-replay-actions';
-  actions.append(load, save, sample);
-  block.append(preview, actions, sampleNote);
+  actions.append(load, save);
+  block.append(preview, actions);
   target.before(block);
   load.addEventListener('click', runResearchFromChart);
   save.addEventListener('click', exportResearchReport);
-  sample.addEventListener('click', toggleResearchSample);
-  researchControls = { preview, load, save, sample, sampleNote };
+  researchControls = { preview, load, save };
   return researchControls;
-}
-
-async function toggleResearchSample() {
-  if (researchSampleLoading || researchBusy) return;
-  researchSampleError = false;
-  if (researchSample) {
-    researchSampleActive = !researchSampleActive;
-    renderBenchmark(revealed());
-    return;
-  }
-
-  researchSampleLoading = true;
-  renderBenchmark(revealed());
-  try {
-    const response = await fetch(researchSampleUrl);
-    if (!response.ok) throw new Error('sample');
-    researchSample = (await parseCsvFile(await response.blob(), 1, ['', ''], true)).series;
-    researchSampleActive = true;
-  } catch {
-    researchSampleError = true;
-  } finally {
-    researchSampleLoading = false;
-    renderBenchmark(revealed());
-  }
 }
 
 async function runResearchFromChart() {
@@ -1201,10 +1172,19 @@ function renderResearchReport(target, report) {
         'Sonraki dönemin bölümleri, bölüm başına en az 20 sonuçlanan örnek. Bu bir geçmiş ölçümüdür, tahmin değildir.')));
     target.append(overview);
   }
+  const instantSummary = text('details');
+  instantSummary.className = 'panel review-period research-local-summary';
+  instantSummary.open = true;
+  instantSummary.append(text('summary', phrase('Show report summary', 'Rapor özetini gör')),
+    text('pre', formatAdamReport(report, language ? 'tr-TR' : 'en-GB')));
+  target.prepend(instantSummary);
   const groups = [
     [report.periods.earlier, phrase('Earlier period · 70%', 'Önceki dönem · %70')],
     [report.periods.later, phrase('Later holdout · 30%', 'Sonraki bağımsız test · %30')],
   ];
+  const periodDetails = text('details');
+  periodDetails.className = 'panel research-method';
+  periodDetails.append(text('summary', phrase('Period breakdown','Dönem ayrıntıları')));
   for (const [period, label] of groups) {
     const card = document.createElement('article');
     card.className = 'panel review-period';
@@ -1223,8 +1203,9 @@ function renderResearchReport(target, report) {
       text('p', phrase('Only windows with both results (rule / control): ', 'Yalnız iki sonucu da olan pencereler (kural / kontrol): ') +
         asR(period.paired.meanRule) + ' / ' + asR(period.paired.meanBaseline) + ' · n=' + period.paired.windows));
     if (period.resolved < 20) card.append(text('p', phrase('Small sample; no robust comparison.', 'Örneklem küçük; güvenilir kıyas için yetersiz.')));
-    target.append(card);
+    periodDetails.append(card);
   }
+  target.append(periodDetails);
   const methods = document.createElement('details');
   methods.className = 'panel review-period research-method';
   methods.append(text('summary', phrase('How to read the control and assumptions', 'Kontrolü ve varsayımları nasıl okumalı?')),
@@ -1278,14 +1259,7 @@ function renderBenchmark(data) {
   const sourceLabel = input.settings.source === 'CSV archive' ? phrase('Local CSV archive', 'Yerel CSV arşivi') : input.settings.source;
   fields.load.textContent = researchBusy ? phrase('Running…', 'Hesaplanıyor…') : phrase('Run historical test', 'Geçmiş testi çalıştır');
   fields.save.textContent = phrase('Export frozen report (JSON)', 'Sabit raporu indir (JSON)');
-  fields.load.disabled = researchBusy || researchSampleLoading || !input.valid;
-  fields.sample.disabled = researchBusy || researchSampleLoading;
-  fields.sample.textContent = researchSampleLoading ? phrase('Loading sample…', 'Örnek yükleniyor…') :
-    researchSampleActive ? phrase('Return to chart data', 'Grafik verisine dön') : phrase('Try XAUUSD M1 sample', 'XAUUSD M1 örneğini dene');
-  fields.sampleNote.hidden = !researchSampleActive && !researchSampleError;
-  fields.sampleNote.textContent = researchSampleError ? phrase('Could not load the XAUUSD sample. Try again.', 'XAUUSD örneği yüklenemedi. Tekrar dene.') :
-    phrase('Sample source: Hugging Face / ta4500/xauusd (CC BY 4.0). Source timezone is unspecified; timestamps are displayed as supplied. Spread is absent from the dataset.',
-      'Örnek kaynağı: Hugging Face / ta4500/xauusd (CC BY 4.0). Kaynak saat dilimi belirtilmemiştir; saatler dosyadaki gibi gösterilir. Veri seti spread içermez.');
+  fields.load.disabled = researchBusy || !input.valid;
   fields.save.disabled = !researchSaved;
   fields.preview.textContent = !input.size.candles ? phrase('Load closed candles or select a local CSV archive.', 'Kapanmış mumları yükle veya yerel CSV arşivini seç.') :
     [input.settings.symbol, input.settings.broker || sourceLabel, input.settings.interval + phrase(' min', ' dk'), input.size.candles + phrase(' closed candles', ' kapanmış mum')].join(' · ') +
@@ -1731,13 +1705,15 @@ async function readScreenshotAxis() {
   imageAxisRequest = job;
   clearImageMatch();
   automaticAxis = null;
+  axisReason = null;
   axisState = 'reading';
   renderAxisStatus();
   renderImageScenarios();
   try {
-    const { axis, heading } = await detectImageAxis(capture, axisPreference, undefined, job.signal);
+    const { axis, heading, axisReason: reason } = await detectImageAxis(capture, axisPreference, undefined, job.signal);
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
     automaticAxis = axis;
+    axisReason = reason;
     screenshotMarket = readImageIdentity(heading, instruments);
     axisState = axis ? 'ready' : 'unclear';
   } catch {
@@ -2778,6 +2754,8 @@ function renderSymbols() {
 
 function refreshLabels() {
   updateWorkspaceShortcuts(phrase, lastWorkspace);
+  localizeWorkshopLab();
+  localizeWorkspaceNav();
   labelArchivePicker();
   updateDrawerHeading();
   localizeBrokerControls(byId, phrase);
@@ -3109,6 +3087,7 @@ async function loadScreenshot(file) {
     view = 'image';
     resetCalibration();
     automaticAxis = null;
+    axisReason = null;
     axisState = '';
     screenshotMarket = null;
     byId('image-match-symbol').value = '';
@@ -4096,7 +4075,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=49', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=50', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;
@@ -4961,7 +4940,7 @@ function renderScreenshotReview() {
     inspectionRange: scale ? [format(scale.upper), format(scale.lower)] : null, selection: byId('focus').getAttribute('aria-pressed') === 'true',
     calibration: anchorsNeedPrices || byId('calibrate').getAttribute('aria-pressed') === 'true',
     axis: manualPrice ? 'manual' : axisState === 'reading' ? 'reading' : scale ? 'auto' : 'missing',
-    ticks: automaticAxis?.count, match: imageMatch?.state, matchProvenance: imageMatch?.provenance,
+    axisReason, ticks: automaticAxis?.count, match: imageMatch?.state, matchProvenance: imageMatch?.provenance,
     source: imageMatch?.label === 'archive' ? phrase('Archive', 'Arşiv') : imageMatch?.label,
     monochrome: byId('image-palette').value === 'mono',
   }, phrase);
@@ -5049,13 +5028,13 @@ updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
   release: releaseVersion,
 });
 
+localizeWorkshopLab = mountWorkshopLab(byId('benchmark-periods'), phrase);
+localizeWorkspaceNav = simplifyWorkspaceNav(document.querySelector('.top-nav'), drawer, phrase);
 new ResizeObserver(draw).observe(chart);
 refreshLabels();
 loadMarket({ remember: false });
 const readCard = byId('scan-review-title')?.parentElement;
 if (readCard) stage.after(readCard);
-const atlasMenu = document.querySelector('nav a[href="#atlas"]');
-if (atlasMenu) atlasMenu.parentElement.append(atlasMenu);
 if (!location.hash) {
   window.history.replaceState(null, '', '#terminal');
   requestAnimationFrame(() => byId('terminal').scrollIntoView({ block: 'start', behavior: 'instant' }));

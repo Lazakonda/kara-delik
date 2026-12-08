@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { parseCsvFile } from '../src/csv-import.js';
 import * as research from '../src/research-review.js';
 import { periodStability } from '../src/research-practice.js';
+import { formatAdamReport } from '../lab/report-summary.js';
 const text = readFileSync(new URL('../src/observatory.js', import.meta.url), 'utf8');
 const ui = text.slice(text.indexOf('let researchControls = null;'), text.indexOf('function imageBounds(width, height)'));
 assert(ui.includes('renderBenchmark') && ui.includes('exportResearchReport'));
@@ -12,6 +12,7 @@ const map = new Map();
 class Element {
   constructor(tag) { this.tagName = tag.toUpperCase(); this.listeners = {}; this.dataset = {}; this.children = []; this.value = ''; this.open = false; this.checked = false; this.disabled = false; }
   append(...children) { this.children.push(...children); }
+  prepend(...children) { this.children.unshift(...children); }
   before(child) { this.previous = child; }
   setAttribute() {}
   set textContent(value) { this.text = value; this.children = []; }
@@ -31,7 +32,7 @@ const bars = Array.from({ length: 720 }, (_, i) => {
 });
 const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
 const env = {
-  ...research, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
+  ...research, formatAdamReport, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
   state:'ready', language:1, archives:ref, archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
   setupMode:()=> 'range-up', setupName:x=>x, historicalSettings:()=>costs, archiveBroker:()=> 'Archive broker',
   revealed:()=> env.replayEnd === null ? bars : bars.slice(0,env.replayEnd), renderReviewControls(){},
@@ -70,27 +71,6 @@ const replay = JSON.parse(await blob.text());
 assert.equal(replay.input.candles,104);
 assert.equal(replay.input.replayCutoff,bars[103][0]);
 assert.equal(replay.source.broker,'Archive broker');
-const sampleFile = new URL('../data/xauusd-m1-sample.csv', import.meta.url);
-env.researchSampleUrl = sampleFile;
-env.parseCsvFile = parseCsvFile;
-env.fetch = async url => {
-  assert.equal(url, sampleFile);
-  return new Response(readFileSync(url));
-};
-await run('toggleResearchSample()');
-assert.match(map.get('benchmark-periods').previous.textContent, /1200 kapanmış mum/);
-await run('runResearchFromChart()');
-run('exportResearchReport()');
-const sample = JSON.parse(await blob.text());
-assert.equal(sample.source.symbol, 'XAUUSD');
-assert.equal(sample.source.intervalMinutes, 1);
-assert.match(sample.source.provider, /ta4500/);
-assert.match(sample.source.timestampBasis, /timezone unspecified/);
-assert.equal(sample.input.candles, 1200);
-assert.equal(sample.input.replayCutoff, null);
-await run('toggleResearchSample()');
-assert.match(map.get('benchmark-periods').previous.textContent, /104 kapanmış mum/);
-await run('runResearchFromChart()');
 env.language = 0;
 run('renderBenchmark(revealed())');
 assert.match(map.get('benchmark-periods').textContent,/Later holdout/);

@@ -33,29 +33,73 @@ export function readAxisTicks(tsv, width, height, threeDecimals = false) {
     .sort((first, second) => first.y - second.y).slice(0, 45);
 }
 
-export function fitAxis(ticks) {
-  let best = null;
-  for (const top of ticks) for (const bottom of ticks) {
+const axisWidth = .20;
+const axisTolerance = .012;
+const rowSpacing = .024;
+
+export function fitAxis(ticks, diagnostics) {
+  const ordered = ticks.filter(tick => Number.isFinite(tick?.x) && Number.isFinite(tick.y) &&
+    Number.isFinite(tick.price) && tick.x >= 0 && tick.x <= 1 && tick.y >= 0 && tick.y <= 1)
+    .sort((first, second) => first.y - second.y).slice(0, 45);
+  const candidates = [];
+  for (const top of ordered) for (const bottom of ordered) {
     const span = bottom.y - top.y;
-    if (span < .20 || bottom.price >= top.price || Math.abs(bottom.x - top.x) > .24) continue;
+    if (span < axisWidth || bottom.price >= top.price || Math.abs(bottom.x - top.x) > .24) continue;
     const slope = (bottom.price - top.price) / span;
-    const predict = (y) => top.price + (y - top.y) * slope;
-    const matching = ticks.filter((tick) => Math.abs(tick.x - top.x) <= .24 &&
-      Math.abs(tick.price - predict(tick.y)) <= Math.abs(slope) * .012);
-    const distinct = matching.filter((tick, index) => index === 0 || tick.y - matching[index - 1].y >= .025);
-    if (distinct.length < 3) continue;
-    const fitError = distinct.reduce((sum, tick) => sum + Math.abs(tick.price - predict(tick.y)) / Math.abs(slope), 0);
-    const score = distinct.length - fitError * 3 + top.x * .1 + span * .1;
-    if (best && score <= best.score) continue;
-    best = { score, points: distinct.map((tick) => ({ y: tick.y, price: predict(tick.y), observed: tick.price })) };
+    if (!Number.isFinite(slope) || !(Math.abs(slope) > 0)) continue;
+    const predict = y => top.price + (y - top.y) * slope;
+    const tolerance = Math.abs(slope) * axisTolerance;
+    if (!Number.isFinite(tolerance) || !(tolerance > 0)) continue;
+    const matching = [];
+    for (const tick of ordered) {
+      const error = Math.abs(tick.price - predict(tick.y));
+      if (Math.abs(tick.x - top.x) > .24 || !Number.isFinite(error) || error > tolerance) continue;
+      const last = matching.at(-1);
+      if (last && tick.y - last.tick.y < rowSpacing) {
+        // OCR can tokenize one row twice. Its closest reading counts once.
+        if (error < last.error) matching[matching.length - 1] = { tick, error };
+      } else matching.push({ tick, error });
+    }
+    if (matching.length < 3) continue;
+    const points = matching.map(({ tick }) => ({ y: tick.y, observed: tick.price }));
+    if (points.at(-1).y - points[0].y < axisWidth) continue;
+    const fitError = matching.reduce((sum, point) => sum + point.error / Math.abs(slope), 0);
+    const score = matching.length - fitError * 3 + top.x * .1 + span * .1;
+    candidates.push({ score, points, slope, predict });
   }
+  candidates.sort((a, b) => b.score - a.score);
+  const best = candidates[0];
   if (!best) return null;
   const first = best.points[0];
   const last = best.points.at(-1);
-  return { top: first.y, bottom: last.y, upper: first.price, lower: last.price, count: best.points.length, ticks: best.points.map(({ y, observed }) => ({ y, price: observed })) };
+  for (const option of candidates.slice(1)) {
+    // Allow minor OCR disagreement. A second well-supported but incompatible
+    // scale requires new evidence or manual alignment, not a winning tie-break.
+    if (option.points.length < Math.max(3, best.points.length - Math.max(1, Math.floor(best.points.length * .18)))) continue;
+    const optionFirst = option.points[0].y;
+    const optionLast = option.points.at(-1).y;
+    if (optionLast - optionFirst < (last.y - first.y) * .58) continue;
+    const optionOnly = option.points.filter(point =>
+      Math.abs(point.observed - best.predict(point.y)) > Math.abs(best.slope) * axisTolerance * 1.5);
+    if (optionOnly.length < Math.max(2, Math.ceil(option.points.length * .35))) continue;
+    const overlapStart = Math.max(first.y, optionFirst);
+    const overlapEnd = Math.min(last.y, optionLast);
+    const low = overlapEnd - overlapStart >= .10 ? overlapStart : Math.min(first.y, optionFirst);
+    const high = overlapEnd - overlapStart >= .10 ? overlapEnd : Math.max(last.y, optionLast);
+    const delta = Math.max(Math.abs(best.predict(low) - option.predict(low)), Math.abs(best.predict(high) - option.predict(high)));
+    if (!Number.isFinite(delta) || delta > Math.max(Math.abs(best.slope), Math.abs(option.slope)) * .045) {
+      if (diagnostics) diagnostics.conflict = true;
+      return null;
+    }
+  }
+  const upper = best.predict(first.y);
+  const lower = best.predict(last.y);
+  if (!Number.isFinite(upper) || !Number.isFinite(lower) || upper <= lower) return null;
+  return { top: first.y, bottom: last.y, upper, lower, count: best.points.length,
+    ticks: best.points.map(({ y, observed }) => ({ y, price: observed })) };
 }
 
-async function readAxisLines(worker, mode, panel, tsv, signal, threeDecimals) {
+async function readAxisLines(worker, mode, panel, tsv, signal, threeDecimals, diagnostics) {
   const rows = [];
   const words = readWords(tsv).filter((word) => word.x + word.width > panel.width * .22)
     .sort((first, second) => first.y - second.y);
@@ -83,7 +127,7 @@ async function readAxisLines(worker, mode, panel, tsv, signal, threeDecimals) {
       ticks.push({ price: number.price, x: row.right / panel.width, y: (row.y + row.bottom) / (2 * panel.height) });
     }
   }
-  return fitAxis(ticks);
+  return fitAxis(ticks, diagnostics);
 }
 
 // Locate the light-gray MetaTrader plot below the phone's toolbar.
@@ -173,22 +217,27 @@ function axisPanel(image, side, region, lightAxis) {
   return panel;
 }
 
+const conflictingAxis = Symbol('conflicting OCR price scales');
+
 async function readSide(worker, modes, image, side, region, minimum, signal, threeDecimals, lightAxis) {
   const panel = axisPanel(image, side, region, lightAxis);
   const position = fit => ({ ...fit, side, top: region[1] + fit.top * region[3], bottom: region[1] + fit.bottom * region[3],
     ticks: fit.ticks.map(({ y, price }) => ({ y: region[1] + y * region[3], price })) });
   let lastTsv = '';
+  const diagnostics = {};
   for (const mode of [modes.SINGLE_COLUMN, modes.SPARSE_TEXT]) {
     signal?.throwIfAborted();
     await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789.,-' });
     signal?.throwIfAborted();
     const { data: { tsv } } = await worker.recognize(panel, {}, { tsv: true });
-    const fit = fitAxis(readAxisTicks(tsv, panel.width, panel.height, threeDecimals));
+    const fit = fitAxis(readAxisTicks(tsv, panel.width, panel.height, threeDecimals), diagnostics);
+    if (diagnostics.conflict) return conflictingAxis;
     if (fit?.count >= minimum) return position(fit);
     lastTsv = tsv;
   }
   signal?.throwIfAborted();
-  const fit = await readAxisLines(worker, modes.SINGLE_LINE, panel, lastTsv, signal, threeDecimals);
+  const fit = await readAxisLines(worker, modes.SINGLE_LINE, panel, lastTsv, signal, threeDecimals, diagnostics);
+  if (diagnostics.conflict) return conflictingAxis;
   return fit?.count >= minimum ? position(fit) : null;
 }
 
@@ -244,15 +293,17 @@ async function recognizeChart(image, preference, region, signal) {
     }
     const threeDecimals = plotTop !== null && /\b(?:XAU\s*USD\s*M?|GOLD\s+VS\s+US\s+DOLLAR)\b/i.test(heading);
     let axis = null;
+    let axisReason = 'insufficient';
     for (const side of sides) {
       signal?.throwIfAborted();
       const lightAxis = plotTop !== null && side === 'right';
       axis = await readSide(worker, PSM, image, side, lightAxis ? [0, 0, 1, 1] : region,
         preference === 'auto' ? 4 : 3, signal, threeDecimals, lightAxis);
+      if (axis === conflictingAxis) { axis = null; axisReason = 'conflicting-scales'; break; }
       if (axis) break;
     }
     signal?.throwIfAborted();
-    return { axis, heading };
+    return { axis, heading, axisReason: axis ? null : axisReason };
   } finally {
     signal?.removeEventListener('abort', terminate);
     await terminate();
