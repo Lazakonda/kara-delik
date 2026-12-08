@@ -60,7 +60,7 @@ export function matchImageSequence(observed, feeds, seconds) {
       }
       const error = total / (windowLength * 4) / unit;
       if (!complete || agreement < windowLength - 2 || error > .28) continue;
-      const match = { start: first[0], end: end[0], label, error, count: windowLength };
+      const match = { start: first[0], end: end[0], label, error, candles, startIndex: start, count: windowLength };
       if ((byTime.get(first[0])?.error ?? Infinity) > error) byTime.set(first[0], match);
     }
   }
@@ -69,5 +69,6 @@ export function matchImageSequence(observed, feeds, seconds) {
   const [best, second] = [...byTime.values()].sort((a, b) => a.error - b.error);
   if (!best) return { state: 'none' };
   if (second && second.error - best.error < .08) return { state: 'ambiguous' };
-  return { state: 'match', ...best };
+  const { candles, startIndex, ...details } = best;
+  return { state: 'match', ...details, candles: candles.slice(startIndex, startIndex + windowLength) };
 }

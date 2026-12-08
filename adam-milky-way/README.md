@@ -49,3 +49,5 @@ The bilingual chart lab links to the public [ICT Episode 6](https://www.youtube.
 The compact chart header keeps search, timeframe, upload and tools visible. The analysis panel includes closed-candle EMA 9/21 scalp context, a 10:00–11:00 New York range for the 1h day lens, and EMA 20/50 plus the prior 20 bars for swing. Screenshot scenario generation checks body coverage, spacing and visible wicks. The rightmost candle is excluded from image structure readings.
 
 The screenshot matching action checks sixteen consecutive calibrated image candle bodies against the matching local market buffer or CSV archive. Close, open, high, low, candle direction and cadence inform the comparison. Similar dates are reported as ambiguous. Screenshot data stays on-device.
+
+Matched candles can be inspected against the image-derived closing prices on a shared price axis. Choose a candle to compare its timestamp, closing price and image estimate. The symbol and interval can be corrected without leaving the uploaded screenshot.

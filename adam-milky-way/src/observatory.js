@@ -1,4 +1,4 @@
-import { matchImageSequence, readImageSequence } from './screenshot-match.js?v=26';
+import { matchImageSequence, readImageSequence } from './screenshot-match.js?v=27';
 import { readTradingStyle } from './style-study.js?v=24';
 import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validBar, validateScenarios } from './market.js?v=15';
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
@@ -286,8 +286,10 @@ function peerSymbol() {
     candidates.find(([name]) => name.startsWith(base + '/')) || candidates[0];
 }
 const format = (value) => Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', { maximumFractionDigits: Math.abs(value) < 10 ? 6 : 2 });
-function priceText(value, symbol = currentSymbol()[0]) {
-  if (instrumentsByName.get(symbol)?.group !== 1) return format(value);
+function priceText(value, symbol = currentSymbol()[0], scale = value) {
+  if (instrumentsByName.get(symbol)?.group !== 1) return Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', {
+    maximumFractionDigits: Math.abs(scale) < 10 ? 6 : 2,
+  });
   return Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', {
     maximumFractionDigits: symbol.endsWith('/JPY') ? 3 : 5,
   });
@@ -1017,9 +1019,78 @@ function resetCalibration() {
   byId('lower-price').value = '';
 }
 
+function imageMatchScope() {
+  const symbol = byId('image-match-symbol').value || screenshotMarket?.instrument.name || currentSymbol()[0];
+  const interval = byId('image-match-interval').value || screenshotMarket?.interval || loadedInterval || byId('lens').value;
+  return { symbol, interval };
+}
+
+function drawImageMatch() {
+  const review = byId('image-match-review');
+  if (review.hidden || !review.open || imageMatch?.state !== 'match') return;
+  const { candles, observed, market } = imageMatch;
+  const canvas = byId('image-match-chart');
+  const { context, width, height } = surface(canvas);
+  if (width < 90 || height < 80) return;
+
+  const closes = observed.map(candle => candle[3]);
+  const top = Math.max(...candles.map(candle => candle[2]), ...closes);
+  const bottom = Math.min(...candles.map(candle => candle[3]), ...closes);
+  const y = price => 10 + (top - price) / (top - bottom || 1) * (height - 30);
+  const price = value => priceText(value, market);
+  const ticks = [top, (top + bottom) / 2, bottom];
+  context.font = '11px system-ui';
+  const plotEnd = width - 9 - Math.max(...ticks.map(tick => context.measureText(price(tick)).width));
+  const step = (plotEnd - 10) / candles.length;
+  const x = index => 10 + (index + .5) * step;
+  const slider = byId('image-match-position');
+  const index = Number(slider.value);
+  const [time, , , , close] = candles[index];
+  const estimated = closes[index];
+
+  context.fillStyle = '#222e48';
+  context.fillRect(x(index) - step * .5, 0, step, height - 17);
+  for (const value of ticks) {
+    context.fillStyle = '#28354d';
+    context.fillRect(10, y(value), plotEnd - 10, 1);
+    context.fillStyle = '#bac4e0';
+    context.fillText(price(value), plotEnd + 3, y(value) + 4);
+  }
+  candles.forEach(([, open, high, low, end], offset) => {
+    const center = x(offset);
+    context.fillStyle = end >= open ? '#7bdbb8' : '#fa91a5';
+    context.fillRect(center - .5, y(high), 1, Math.max(1, y(low) - y(high)));
+    context.fillRect(center - step * .22, y(Math.max(open, end)), step * .44, Math.max(1, Math.abs(y(end) - y(open))));
+  });
+
+  context.strokeStyle = '#d5bdff';
+  context.beginPath();
+  closes.forEach((value, offset) => offset ? context.lineTo(x(offset), y(value)) : context.moveTo(x(offset), y(value)));
+  context.stroke();
+  context.fillStyle = '#eedbff';
+  context.beginPath();
+  context.arc(x(index), y(estimated), 3, 0, Math.PI * 2);
+  context.fill();
+  context.font = '11px system-ui';
+  const stamp = time => axisTime[language].format(time * 1000);
+  context.fillText(stamp(candles[0][0]), 10, height - 4);
+  const last = stamp(candles.at(-1)[0]);
+  context.fillText(last, plotEnd - context.measureText(last).width, height - 4);
+  byId('image-match-candle').textContent = timeLabel(time);
+  slider.setAttribute('aria-valuetext', timeLabel(time));
+  byId('image-match-actual').textContent = price(close);
+  byId('image-match-observed').textContent = '≈ ' + price(estimated);
+  byId('image-match-delta').textContent = (estimated > close ? '+' : '') + priceText(estimated - close, market, close);
+}
+
 function renderImageMatch() {
   const button = byId('match-image');
   const status = byId('image-match-status');
+  const { symbol, interval } = imageMatchScope();
+  byId('image-match-context').textContent = symbol + ' · ' + interval + phrase('m', ' dk');
+  const review = byId('image-match-review');
+  review.hidden = imageMatch?.state !== 'match';
+  if (review.hidden) review.open = false;
   button.disabled = axisState === 'reading' || imageMatch?.state === 'searching';
   if (!imageMatch) {
     status.textContent = '';
@@ -1041,6 +1112,7 @@ function renderImageMatch() {
       imageMatch.count + phrase(' candles · ', ' mum · ') +
       (imageMatch.label === 'archive' ? phrase('archive', 'arşiv') : imageMatch.label) :
     (messages[imageMatch.state] ?? '');
+  drawImageMatch();
 }
 
 function clearImageMatch() {
@@ -1055,20 +1127,24 @@ async function compareImageWithHistory() {
     renderImageMatch();
     return;
   }
-  const market = screenshotMarket?.instrument.name || currentSymbol()[0];
-  const interval = screenshotMarket?.interval || loadedInterval || byId('lens').value;
+  const { symbol: market, interval } = imageMatchScope();
   const key = market + '|' + interval;
   const job = { state: 'searching' };
   imageMatch = job;
   renderImageMatch();
-  const history = archives.get(key)?.series ?? await loadArchive(key).catch(() => null);
+  const instrument = instrumentsByName.get(market);
+  const selected = market === currentSymbol()[0] && interval === loadedInterval && state === 'ready';
+  const fresh = selected ? Promise.resolve({ source, series: bars }) : instrument ?
+    fetchBars(markets[instrument.group].symbols[instrument.symbol], interval, AbortSignal.timeout(8000)).catch(() => null) : null;
+  const [history, feed] = await Promise.all([
+    archives.get(key)?.series ?? loadArchive(key).catch(() => null), fresh,
+  ]);
   if (view !== 'image' || imageMatch !== job) return;
   const feeds = [];
-  if (market === currentSymbol()[0] && interval === loadedInterval && state === 'ready') {
-    feeds.push({ label: source, candles: bars });
-  }
+  if (feed?.series.length) feeds.push({ label: feed.source, candles: feed.series });
   if (history?.length) feeds.push({ label: 'archive', candles: history });
-  imageMatch = { ...matchImageSequence(data, feeds, Number(interval) * 60), market, interval };
+  imageMatch = { ...matchImageSequence(data, feeds, Number(interval) * 60), market, interval, observed: data };
+  byId('image-match-position').value = String(data.length - 1);
   renderImageMatch();
 }
 
@@ -2087,6 +2163,7 @@ function refreshLabels() {
     'replay-position': ['Replay position', 'Tekrar konumu'],
     'scan-progress': ['Scan progress', 'Tarama ilerlemesi'],
     'history-file': ['Archive CSV', 'Arşiv CSV dosyası'],
+    'image-match-chart': ['Matched candles with image closes', 'Eşleşen mumlar ve görsel kapanışları'],
     'history-chart': ['Historical match, before and after', 'Geçmiş örneğin öncesi ve sonrası'],
     'constellations': ['Markets', 'Piyasalar'],
     annotation: ['Chart annotation', 'Grafik işareti'],
@@ -2118,6 +2195,11 @@ function refreshLabels() {
       return group;
     }));
   comparisonSelect.value = pairChoice;
+  const imageSymbol = byId('image-match-symbol');
+  const savedImageSymbol = imageSymbol.value;
+  imageSymbol.replaceChildren(new Option(phrase('Automatic', 'Otomatik'), ''),
+    ...instruments.map(({ name }) => new Option(name, name)));
+  imageSymbol.value = savedImageSymbol;
   renderJournal();
   renderSymbols();
   renderChartDisplay();
@@ -2431,6 +2513,9 @@ async function loadScreenshot(file) {
     automaticAxis = null;
     axisState = '';
     screenshotMarket = null;
+    byId('image-match-symbol').value = '';
+    byId('image-match-interval').value = '';
+    byId('image-match-scope').open = false;
     focusArea = null;
     stopSelecting();
     useImageResult(result);
@@ -2641,6 +2726,10 @@ byId('clear-focus').addEventListener('click', () => {
   scanSelection();
 });
 byId('match-image').addEventListener('click', compareImageWithHistory);
+for (const id of ['image-match-symbol', 'image-match-interval']) byId(id).addEventListener('change', clearImageMatch);
+byId('image-match-position').addEventListener('input', drawImageMatch);
+byId('image-match-review').addEventListener('toggle', drawImageMatch);
+new ResizeObserver(drawImageMatch).observe(byId('image-match-chart'));
 for (const id of ['upper-price', 'lower-price']) byId(id).addEventListener('input', clearImageMatch);
 byId('read-axis').addEventListener('click', readScreenshotAxis);
 byId('open-image-market').addEventListener('click', () => {
