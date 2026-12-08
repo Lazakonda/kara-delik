@@ -1,4 +1,4 @@
-import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validBar, validateScenarios } from './market.js?v=13';
+import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validBar, validateScenarios } from './market.js?v=15';
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
 import { educationFor, nyWindow } from './education.js?v=10';
 
@@ -246,7 +246,11 @@ const revealed = () => replayEnd === null ? bars : bars.slice(0, replayEnd);
 const chartWindow = () => Number(byId('zoom').value);
 const maximumOffset = () => Math.max(0, (replayEnd ?? bars.length) - chartWindow());
 const setupMode = () => byId('setup-model').value;
-const setupName = (mode) => mode === 'pullback' ? phrase('Pullback', 'Geri çekilme') : phrase('Breakout', 'Kırılım');
+const setupLabels = {
+  breakout: ['Trend breakout', 'Trend kırılımı'], pullback: ['Pullback', 'Geri çekilme'],
+  'range-up': ['Range breakout up', 'Bant üstü kırılım'], 'range-down': ['Range breakout down', 'Bant altı kırılım'],
+};
+const setupName = (mode) => (Object.hasOwn(setupLabels, mode) ? setupLabels[mode] : setupLabels.breakout)[language];
 const higherIntervals = { 5: 60, 60: 240, 240: 1440 };
 const archiveKey = () => currentSymbol()[0] + '|' + byId('lens').value;
 const historyReferenceBars = () => revealed().length >= 24 ? revealed() : archives.get(archiveKey())?.series.slice(-24) || [];
@@ -504,9 +508,69 @@ function renderLab(info) {
   }
 }
 
+function scenarioReason(info) {
+  if (!info) return phrase('At least 12 closed candles are needed to evaluate structure.', 'Yapıyı değerlendirmek için en az 12 kapanmış mum gerekiyor.');
+  if (info.rangeReady === false) return phrase('This model needs a sideways band with room to move across 24 closed candles.',
+    'Bu model, 24 kapanmış mumda yeterli genişlikte yatay bir bant arıyor.');
+  if (info.rangeReady && info.setup) return info.direction > 0 ?
+    phrase('Watch for price to reach the trigger above the band.', 'Fiyatın bandın üstündeki tetiğe ulaşması bekleniyor.') :
+    phrase('Watch for price to reach the trigger below the band.', 'Fiyatın bandın altındaki tetiğe ulaşması bekleniyor.');
+  if (!info.direction) return phrase('Recent highs and lows do not agree on a direction.', 'Son tepeler ve dipler aynı yönü doğrulamıyor.');
+  if (info.setup && info.mode === 'pullback') return phrase('The highs and lows agree. This scenario waits for a retest of the marked level.', 'Tepeler ve dipler aynı yönde. Bu senaryo işaretlenen seviyeye geri çekilmeyi bekliyor.');
+  if (info.setup) return phrase('The highs and lows agree. This scenario waits for price to cross the marked trigger.', 'Tepeler ve dipler aynı yönde. Bu senaryo fiyatın işaretli tetiği geçmesini bekliyor.');
+  if (info.distance < 0) return phrase('The last close is already beyond the model entry. Wait for a fresh setup.', 'Son kapanış model girişini geçmiş. Yeni bir kurulum bekle.');
+  if (info.ratio < 1.5) return phrase('The recent swing leaves less than 1.5R of room to the target.', 'Son salınım hedefe kadar 1,5R’den az alan bırakıyor.');
+  return phrase('The last close is too far from this model’s entry.', 'Son kapanış bu modelin giriş seviyesine fazla uzak.');
+}
+
+function renderScenarioComparison() {
+  const panel = byId('scenario-compare');
+  const data = revealed();
+  panel.hidden = view !== 'bars' || data.length < 12;
+  if (panel.hidden || !panel.open) return;
+  const selected = setupMode();
+  const cadence = source === 'CSV' ? 0 : Number(loadedInterval) * 60;
+  const list = byId('scenario-list');
+  list.replaceChildren(...Object.keys(setupLabels).map((mode) => {
+    const model = scenarioFor(data, mode);
+    const review = reviewScenarios(data, model.direction, mode, 0, cadence);
+    const judged = review.total - review.counts.untriggered;
+    const percent = judged >= 20 ? new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
+      style: 'percent', maximumFractionDigits: 1,
+    }).format(review.counts.target / judged) : '';
+    const article = document.createElement('article');
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: setupName(mode) });
+    button.dataset.mode = mode;
+    button.setAttribute('aria-pressed', String(mode === selected));
+    const status = document.createElement('strong');
+    status.textContent = model.setup ? (model.direction > 0 ? phrase('↑ Watch trigger', '↑ Tetiği izle') :
+      phrase('↓ Watch trigger', '↓ Tetiği izle')) : phrase('Wait', 'Bekle');
+    const copy = Object.assign(document.createElement('p'), { textContent: scenarioReason(model) });
+    article.append(button, status, copy);
+    if (model.setup) {
+      const levels = [
+        [phrase('Entry', 'Giriş'), model.entry], [phrase('Stop', 'Stop'), model.stop],
+        [phrase('Target', 'Hedef'), model.target],
+      ].map(([label, value]) => label + ' ' + format(value));
+      article.append(Object.assign(document.createElement('p'), {
+        className: 'scenario-prices', textContent: [...levels, format(model.ratio) + 'R'].join(' · '),
+      }));
+    }
+    const history = judged ? [
+      phrase('Historical', 'Geçmiş') + ' · ' + review.counts.target + '/' + judged + phrase(' hit target', ' hedefe ulaştı'),
+      review.resolved + phrase(' resolved', ' sonuçlandı'), percent || phrase('small sample', 'örneklem küçük'),
+    ] : [phrase('No triggered historical cases', 'Geçmişte tetiklenen örnek yok')];
+    article.append(Object.assign(document.createElement('p'), {
+      className: 'scenario-sample', textContent: history.join(' · '),
+    }));
+    return article;
+  }));
+}
+
 function report(info) {
   const screenshot = view === 'image';
   renderImageScenarios();
+  renderScenarioComparison();
   const facts = byId('facts');
   const bias = byId('bias');
   const reason = byId('reason');
@@ -537,13 +601,7 @@ function report(info) {
     return;
   }
   bias.textContent = info?.setup ? (info.direction > 0 ? phrase('Bullish scenario', 'Yükseliş senaryosu') : phrase('Bearish scenario', 'Düşüş senaryosu')) : phrase('Wait for a clear setup', 'Net bir kurulum bekle');
-  if (!info) reason.textContent = phrase('At least 12 closed candles are needed to evaluate structure.', 'Yapıyı değerlendirmek için en az 12 kapanmış mum gerekiyor.');
-  else if (!info.direction) reason.textContent = phrase('Recent highs and lows do not agree on a direction.', 'Son tepeler ve dipler aynı yönü doğrulamıyor.');
-  else if (info.setup && info.mode === 'pullback') reason.textContent = phrase('The highs and lows agree. This scenario waits for a retest of the marked level.', 'Tepeler ve dipler aynı yönde. Bu senaryo işaretlenen seviyeye geri çekilmeyi bekliyor.');
-  else if (info.setup) reason.textContent = phrase('The highs and lows agree. This scenario waits for price to cross the marked trigger.', 'Tepeler ve dipler aynı yönde. Bu senaryo fiyatın işaretli tetiği geçmesini bekliyor.');
-  else if (info.distance < 0) reason.textContent = phrase('The last close is already beyond the model entry. Wait for a fresh setup.', 'Son kapanış model girişini geçmiş. Yeni bir kurulum bekle.');
-  else if (info.ratio < 1.5) reason.textContent = phrase('The recent swing leaves less than 1.5R of room to the target.', 'Son salınım hedefe kadar 1,5R’den az alan bırakıyor.');
-  else reason.textContent = phrase('The last close is too far from this model’s entry.', 'Son kapanış bu modelin giriş seviyesine fazla uzak.');
+  reason.textContent = scenarioReason(info);
   if (!bars.length) return;
   const data = revealed();
   fact(phrase('Source', 'Kaynak'), source === 'CSV' ? phrase('Local CSV · user selected', 'Yerel CSV · kullanıcı seçimi') : source + ' · OHLC');
@@ -1726,10 +1784,25 @@ function changeZoom() {
   render();
 }
 byId('zoom').addEventListener('change', changeZoom);
+byId('scenario-compare').addEventListener('toggle', renderScenarioComparison);
+byId('scenario-list').addEventListener('click', (event) => {
+  const mode = event.target.closest('button')?.dataset.mode;
+  if (!mode || (mode === setupMode() && !tracked)) return;
+  const control = byId('setup-model');
+  control.value = mode;
+  control.dispatchEvent(new Event('change'));
+  byId('scenario-list').querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+});
 byId('setup-model').addEventListener('change', () => {
   chartOffset = 0;
   hovered = null;
+  activeTrackId = '';
   resetTrace();
+  if (view === 'bars' && !enabled.has('levels')) {
+    enabled.add('levels');
+    activePreset = '';
+  }
+  if (view === 'bars') spotlight = '';
   render();
   if (view === 'bars') trace();
 });

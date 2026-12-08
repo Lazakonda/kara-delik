@@ -122,6 +122,17 @@ export function scenarioFor(data, mode = 'breakout') {
   const rangeThreshold = atr * .25;
   const direction = highShift > rangeThreshold && lowShift > rangeThreshold ? 1 :
     highShift < -rangeThreshold && lowShift < -rangeThreshold ? -1 : 0;
+  const structure = { recent, high, low, atr, highShift, lowShift, mode };
+  if (mode === 'range-up' || mode === 'range-down') {
+    const side = mode === 'range-up' ? 1 : -1;
+    const entry = (side > 0 ? high : low) + side * atr * .1;
+    const stop = entry - side * atr;
+    const target = entry + side * atr * 1.8;
+    const distance = side * (entry - last);
+    const rangeReady = recent.length === 24 && direction === 0 && high - low >= atr * 2 && atr > 0;
+    return { ...structure, direction: side, entry, stop, target, distance,
+      ratio: 1.8, rangeReady, setup: rangeReady && distance > 0 && distance <= atr * 3.5 };
+  }
   const pullback = mode === 'pullback';
   const span = high - low;
   const entry = pullback ? (high + low) / 2 + direction * span * .08 :
@@ -135,7 +146,7 @@ export function scenarioFor(data, mode = 'breakout') {
   const distance = direction * (entry - last) * (pullback ? -1 : 1);
   const maxDistance = atr * (pullback ? 2.8 : 1.2);
   const setup = direction !== 0 && atr > 0 && distance >= 0 && distance < maxDistance && ratio >= 1.5;
-  return { recent, high, low, atr, highShift, lowShift, direction, entry, stop, target, distance, setup, mode, ratio };
+  return { ...structure, direction, entry, stop, target, distance, setup, ratio };
 }
 
 export function followScenario(plan, forward, horizon = 12) {

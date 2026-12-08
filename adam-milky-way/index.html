@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=13">
-  <script type="module" src="src/observatory.js?v=14"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=15">
+  <script type="module" src="src/observatory.js?v=15"></script>
 </head>
 <body>
   <div class="universe" aria-hidden="true"><div class="universe-clouds"></div><div class="universe-dust"></div></div>
@@ -141,7 +141,12 @@
         <aside class="panel inspector">
           <p class="label" data-tr="Analiz raporu">Analysis report</p>
           <label class="setup-picker"><span data-tr="Kurulum modeli">Setup model</span>
-            <select id="setup-model"><option value="breakout" data-tr="Kırılım">Breakout</option><option value="pullback" data-tr="Geri çekilme">Pullback</option></select>
+            <select id="setup-model">
+              <option value="breakout" data-tr="Trend kırılımı">Trend breakout</option>
+              <option value="pullback" data-tr="Geri çekilme">Pullback</option>
+              <option value="range-up" data-tr="Bant üstü kırılım">Range breakout up</option>
+              <option value="range-down" data-tr="Bant altı kırılım">Range breakout down</option>
+            </select>
           </label>
           <h3 id="bias" aria-live="polite"></h3>
           <p id="reason"></p>
@@ -163,6 +168,11 @@
             <strong id="tracked-state"></strong><p id="tracked-detail"></p>
             <button id="tracked-clear" type="button" data-tr="Grafikteki takibi kapat">Close tracking on chart</button>
           </div>
+          <details id="scenario-compare" class="disclosure analysis-details" hidden>
+            <summary data-tr="Senaryoları karşılaştır">Compare scenarios</summary>
+            <p class="scenario-method" data-tr="Geçmiş sonuçlar 12 mumluk takipten gelir. Hedef oranının paydasına açık ve belirsiz sonuçlar da girer.">Historical results use a 12-candle window. Open and ambiguous cases count in the target-rate denominator.</p>
+            <div id="scenario-list" class="scenario-list"></div>
+          </details>
           <details class="disclosure analysis-details">
             <summary data-tr="Analiz ayrıntıları">Analysis details</summary>
             <dl id="facts"></dl>
