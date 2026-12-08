@@ -1,3 +1,13 @@
+import { mountComposerSpider } from './composer-spider.js?v=54';
+
+export function imagePlotPoints(points, width, height, naturalWidth, naturalHeight) {
+  if (!(width > 0 && height > 0 && naturalWidth > 0 && naturalHeight > 0)) return [];
+  const scale=Math.min(width/naturalWidth,height/naturalHeight);
+  const dx=(width-naturalWidth*scale)/2, dy=(height-naturalHeight*scale)/2;
+  return points.filter(([x,y])=>[x,y].every(Number.isFinite)&&x>=0&&x<=1&&y>=0&&y<=1)
+    .map(([x,y])=>[(dx+x*naturalWidth*scale)/width,(dy+y*naturalHeight*scale)/height]);
+}
+
 export function alignComposerBars(left, right, limit = 96) {
   const timestamps = new Map(right.map(bar => [bar[0], bar]));
   const shared = left.filter(bar => timestamps.has(bar[0])).slice(-limit);
@@ -22,19 +32,24 @@ export function mountComposerPlot(parent) {
     const image = document.createElement('img');
     image.decoding = 'async';
     const explanation = document.createElement('p');
+    const viewport = document.createElement('div');
+    viewport.className='composer-viewport';
     caption.append(title, detail);
-    root.append(caption, chart, image, explanation);
+    viewport.append(chart,image);
+    root.append(caption, viewport, explanation);
     cards.append(root);
-    const record = { root, title, detail, chart, image, explanation, bars: null, format: null, minutes: null, key: null };
+    const record = { root, title, detail, chart, image, explanation, viewport, bars: null, format: null,
+      minutes: null, spider: mountComposerSpider(viewport), spiderState:null, traceKey:null, frame:0, progress:0 };
     panes.push(record);
-    new ResizeObserver(() => paint(record)).observe(chart);
+    new ResizeObserver(() => draw(record)).observe(viewport);
+    image.addEventListener('load', ()=>draw(record));
     return record;
   }
 
   return { update(data = []) {
     cards.hidden = !data.length;
     cards.classList.toggle('has-pair', data.length === 2);
-    data.forEach(({ title, detail = '', bars, format, sourceImage, alt, text, interval }, index) => {
+    data.forEach(({ title, detail = '', bars, format, sourceImage, alt, text, interval, spider }, index) => {
       const entry = pane(index);
       entry.root.hidden = false;
       entry.title.textContent !== title && (entry.title.textContent = title);
@@ -50,15 +65,67 @@ export function mountComposerPlot(parent) {
       entry.bars = bars;
       entry.format = format;
       entry.minutes = Number(interval);
-      paint(entry);
+      entry.spiderState = spider ?? null;
+      entry.viewport.classList.toggle('is-scanning',
+        Boolean(spider?.phase==='reading' && !bars?.length && !sourceImage));
+      entry.viewport.hidden = !(bars?.length || sourceImage || spider?.phase==='reading');
+      draw(entry);
     });
     for (let index = data.length; index < panes.length; index++) {
       const entry = panes[index];
       entry.root.hidden = true;
       entry.bars = null;
       entry.image.removeAttribute('src');
+      entry.spiderState = null;
+      if(entry.frame) cancelAnimationFrame(entry.frame);
+      entry.frame = 0;
+      entry.traceKey = null;
+      entry.spider.update({phase:'idle'});
     }
   }};
+}
+
+function draw(entry) {
+  const sizeKey=entry.chart.clientWidth+'/'+entry.chart.clientHeight;
+  if(entry.bars!==entry.paintedBars||entry.format!==entry.paintedFormat||entry.sizeKey!==sizeKey) {
+    entry.paintedBars=entry.bars; entry.paintedFormat=entry.format; entry.sizeKey=sizeKey;
+    entry.marketPoints=paint(entry)||[];
+  }
+  const marketPoints=entry.marketPoints||[];
+  const state=entry.spiderState;
+  if (!state || entry.root.hidden) { entry.spider.update({phase:'idle'}); return; }
+  const points=state.points ? imagePlotPoints(state.points,entry.image.clientWidth,entry.image.clientHeight,
+    entry.image.naturalWidth,entry.image.naturalHeight) : marketPoints;
+  if (entry.traceKey!==state.key) {
+    entry.traceKey=state.key;
+    entry.progress=0;
+    if(entry.frame) cancelAnimationFrame(entry.frame);
+    entry.frame=0;
+  }
+  if(state.phase==='reading' && points.length<2) {
+    entry.spider.update({phase:'reading',points:[],progress:0,status:state.status});
+    return;
+  }
+  if (points.length<2 || (state.phase!=='tracing' && state.phase!=='reading')) {
+    entry.spider.update({phase:state.phase,points,progress:1,status:state.status});
+    return;
+  }
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const emit=progress=>entry.spider.update({phase:progress>=1 ?
+    (state.phase==='reading'?'reading':'complete') : 'tracing',points,progress,status:state.status});
+  if (reduced || entry.progress>=1) { emit(1); return; }
+  emit(entry.progress);
+  if(entry.frame) return;
+  const start=performance.now()-entry.progress*1250;
+  const key=entry.traceKey;
+  const tick=now=>{
+    if(entry.traceKey!==key || entry.root.hidden) {entry.frame=0;return;}
+    entry.progress=Math.min(1,(now-start)/1250);
+    entry.frame=entry.progress<1?requestAnimationFrame(tick):0;
+    // Plot resize or a status update can change the letterbox/phase during the trace.
+    draw(entry);
+  };
+  entry.frame=requestAnimationFrame(tick);
 }
 
 function paint({ chart, bars, format, minutes }) {
@@ -91,8 +158,10 @@ function paint({ chart, bars, format, minutes }) {
     ctx.fillStyle = '#e5d9f0';
     ctx.fillText(format(price), boundary + 4, y+4);
   }
+  const points = [];
   rows.forEach(([time, open, high, low, close], index) => {
     const x = 8 + (index + .5) * step;
+    points.push([x/width,priceY(close)/height]);
     if (index && minutes && time - rows[index-1][0] > minutes * 90) {
       ctx.fillStyle = '#b6a4cb48';
       ctx.fillRect(x - step / 2, 12, 1, height-27);
@@ -102,4 +171,5 @@ function paint({ chart, bars, format, minutes }) {
     const body = Math.max(1.2, step * .58);
     ctx.fillRect(x-body/2, priceY(Math.max(close, open)), body, Math.max(1, Math.abs(priceY(close)-priceY(open))));
   });
+  return points;
 }

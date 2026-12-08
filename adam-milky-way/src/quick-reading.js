@@ -142,7 +142,7 @@ export function mountQuickReading({ terminal, drawer, read, file, inspect }) {
   input.type = 'text';
   input.autocomplete = 'off';
   input.enterKeyHint = 'send';
-  input.maxLength = 160;
+  input.maxLength = 440;
   const attachment = make('button', 'quick-attach');
   attachment.type = 'button';
   attachment.textContent = '+';
@@ -198,7 +198,7 @@ export function mountQuickReading({ terminal, drawer, read, file, inspect }) {
   drawer?.addEventListener('close', () => { if (document.body.classList.contains('quick-mode')) focusInput(); });
   const refresh = phrase => {
     const label = phrase('Enter a chart command', 'Grafik komutu yaz');
-    input.placeholder = phrase('Try Gold H4 or Compare charts', 'Örn. Altın H4 veya Grafikleri kıyasla');
+    input.placeholder = phrase('Ask a question or enter a symbol', 'Soru sor veya sembol yaz');
     input.setAttribute('aria-label', label);
     form.setAttribute('aria-label', label);
     attachment.title = phrase('Add a screenshot', 'Grafik resmi ekle');

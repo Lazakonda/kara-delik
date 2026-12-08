@@ -1,4 +1,4 @@
-import { bustTerminalAssets } from './release.js?v=53';
+import { bustTerminalAssets } from './release.js?v=54';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');

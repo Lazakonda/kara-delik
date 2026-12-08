@@ -1585,3 +1585,10 @@ body.composer-mode:has(#chart-drawer[open]) { overflow: revert; }
 @media (max-width: 440px) {
   .composer-mode .quick-reading:has(.quick-result[hidden]) { padding-top: 65dvh; }
 }
+
+/* Keep the scanner in the same viewport as the evidence it is reading. */
+.composer-viewport { position: relative; margin-block-start: 8px; min-width: 0; }
+.composer-plot .composer-viewport :is(canvas,img) { margin-block-start: 0; }
+.composer-viewport.is-scanning { min-block-size: 52px; }
+.composer-plot .composer-viewport img { height: auto; max-height: min(43dvh, 355px); object-fit: contain; }
+.composer-viewport.is-scanning { border-radius: 8px; background: linear-gradient(90deg,#151324,#1b1828,#151324); }

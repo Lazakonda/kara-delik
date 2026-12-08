@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { answerGroundedQuestion } from '../src/grounded-questions.js';
+
+const t = 1_700_000_000;
+const candle = (i, p, volume) => [t + i * 3600, p, p + 2, p - 2, p + 1, volume];
+const bars = [100,103,102,104,115,113,117,120].map((p,i) => candle(i,p,200+i));
+const ctx = {symbol:'XAU/USD',interval:'60',candles:bars,source:'CSV · Broker A',stale:true};
+const quote = n => String(Number(n.toFixed(4)));
+const fmt = {price:quote,time:String,percent:n=>quote(n)+'%'};
+const tr = (_,s) => s;
+const ask=(q,c=ctx)=>answerGroundedQuestion(q,c,tr,fmt);
+
+assert.equal(ask('Bana şiir yaz.'), null);
+assert.match(ask('Altın alınır mı?'),/al-sat yönlendirmesi yapmam/);
+assert.match(ask('Son mumun en düşük fiyatı?'),/açılış 120.*tepe 122.*dip 118.*kapanış 121/);
+assert.match(ask('Kapanış kaç?'),/kapanış 121/);
+assert.match(ask('Son 2 mumda yüzde kaç değişti?'),/3\.4188%.*2 yüklü kapanmış mum/);
+assert.match(ask('Son 20 mumda yüzde kaç değişti?'),/Mevcut: 8/);
+assert.match(ask('Trend ne yönde?'),/daha yüksek/);
+assert.match(ask('Trend ne yönde?', {...ctx,candles:bars.slice(-4)}),/en az altı/);
+assert.match(ask('Destek direnç nerede?'),/Görülen fiyat aralığı: 98–122.*tahmin veya işlem giriş önerisi değildir/);
+assert.match(ask('Dip ve tepe kaç?'),/98–122/);
+assert.match(ask('Veri kaynağı nedir, güncel mi?'),/CSV · Broker A.*eski olabilir/);
+assert.match(ask('Sonda hacim ne kadar?'),/doğrulanmış hacim yok/);
+assert.match(ask('Hacim ne kadar?', {...ctx,verifiedVolume:true}),/207/);
+assert.match(ask('Hacim ne kadar?', {...ctx,verifiedVolume:true,candles:[candle(2,100,-1)]}),/doğrulanmış hacim yok/);
+assert.match(ask('Nerede ayrışıyorlar?'),/ikinci bir sembol/);
+const compare = {symbol:'BTC/USD',interval:'60',candles:[100,99,98,98,97,94,96,93].map((p,i)=>candle(i,p))};
+assert.match(ask('Grafikleri kıyasla?', {...ctx,comparison:compare}),/8 ortak mum zamanı.*21%.*-6%.*27 yüzde puan/);
+assert.match(ask('Grafikleri kıyasla?', {...ctx,comparison:{...compare,interval:'240'}}),/aynı zaman diliminde/);
+assert.match(ask('Grafikleri kıyasla?', {...ctx,comparison:{...compare,candles:[candle(100,500)]}}),/ortak kapanmış mum zamanı yetersiz/);
+assert.match(ask('Son mum?', {...ctx,candles:[candle(0,97),candle(1,99),candle(1,100)]}),/kapanış 98/);
+assert.match(ask('Son mum?', {candles:[[t,100,90,101,100]]}),/geçerli kapanmış mum yüklü değil/);
+const image={symbol:'XAU/USD',interval:'60',axis:'auto',bodies:18,wicks:16,bias:'up',
+  match:{state:'match',provenance:'other-source'}};
+assert.match(ask('Sonuç güvenilir mi?', {...ctx,image}),/18 mum gövdesi izi.*yaklaşık.*kaynakta benzer yapı/);
+assert.match(ask('Son mumun fiyatı kaç?', {...ctx,image}),/gerçek OHLC.*doğrulamaz/);
+assert.match(ask('Trend nedir?', {...ctx,image}),/Görünen mum yapısı yükseliyor/);
+assert.match(ask('Tarih ve kaynak?', {...ctx,image:{...image,match:'ambiguous'}}),/tarih doğrulanmadı/);
+assert.match(ask('Fiyat ölçeği?', {...ctx,image:{...image,axis:'reading'}}),/ölçeği okunuyor/);
+assert.match(ask('Hacim?', {...ctx,image,verifiedVolume:true}),/hacim.*doğrulamaz/);
+assert.match(answerGroundedQuestion('Last candle?', ctx, undefined, fmt), /open 120.*close 121/);
+assert.match(answerGroundedQuestion('What is the latest source?',ctx, undefined, fmt), /Source: CSV.*may be older/);
+assert.match(ask('Nerede ayrışıyorlar?', {...ctx,comparison:compare}),/Gözlenen en büyük ayrışma: 27 yüzde puan/);
+assert.match(ask('Altın bugün ne kadar yükseldi?'),/Bu takvim aralığı seçili değil/);
+assert.match(ask('Son fiyat kaç para?'),/kapanış 121/);
+console.log('Grounded question fixtures passed: TR/EN, validated OHLC, movement, range and swings, source, checked volume, exact-time comparisons, and screenshot limits.');
