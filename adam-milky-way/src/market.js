@@ -78,6 +78,19 @@ export function compareRanges(primary, secondary) {
 }
 
 export const reviewHorizon = 12;
+export const scenarioRuleVersion = 'adam-rules-1';
+export const reviewHorizons = Object.freeze([6, 12, 24, 48]);
+
+export function resolveReviewHorizon(value) {
+  return reviewHorizons.includes(Number(value)) ? Number(value) : reviewHorizon;
+}
+
+export function reviewCosts(legacy = 0, spread = null, fee = null, slippage = null) {
+  const bps = value => Math.max(0, Math.min(1000, Number.isFinite(Number(value)) ? Number(value) : 0));
+  const split = [spread, fee, slippage].some(value => value != null && String(value).trim() !== '');
+  const parts = split ? [bps(spread), bps(fee), bps(slippage)] : [0, 0, 0];
+  return { split, spread: parts[0], fee: parts[1], slippage: parts[2], total: split ? parts.reduce((sum, x) => sum + x, 0) : bps(legacy) };
+}
 
 export function screenshotScenarios(points, marks) {
   if (points.length < 12 || marks.length !== 3) return null;
@@ -149,7 +162,7 @@ export function scenarioFor(data, mode = 'breakout') {
   return { ...structure, direction, entry, stop, target, distance, setup, ratio };
 }
 
-export function followScenario(plan, forward, horizon = 12) {
+export function followScenario(plan, forward, horizon = 12, { conservativeGaps = false } = {}) {
   let triggerTime = null;
   const seen = forward.slice(0, horizon);
   for (const bar of seen) {
@@ -167,7 +180,8 @@ export function followScenario(plan, forward, horizon = 12) {
       triggerTime = time;
       continue;
     }
-    if (stop && target) return { status: 'ambiguous', triggerTime, outcomeTime: time };
+    const openBeyondExit = plan.direction > 0 ? open < plan.stop || open > plan.target : open > plan.stop || open < plan.target;
+    if ((stop && target) || (conservativeGaps && openBeyondExit)) return { status: 'ambiguous', triggerTime, outcomeTime: time };
     if (target) return { status: 'target', triggerTime, outcomeTime: time };
     if (stop) return { status: 'stop', triggerTime, outcomeTime: time };
   }
@@ -179,32 +193,57 @@ export function followScenario(plan, forward, horizon = 12) {
 }
 
 export function classifyScenario(plan, forward) {
-  const { status } = followScenario(plan, forward, forward.length || 12);
+  const { status } = followScenario(plan, forward, forward.length || 12, { conservativeGaps: true });
   if (status === 'unresolved' || status === 'active') return 'open';
   if (status === 'expired' || status === 'cancelled' || status === 'waiting') return 'untriggered';
   return status;
 }
 
-export function reviewScenarios(data, direction, mode = 'breakout', costBps = 0, cadence = 0) {
+export function scenarioHistory(data, direction, mode, cadence, horizon, onOutcome) {
+  if (!Array.isArray(data) || !onOutcome) return;
+  const step = Number.isFinite(cadence) && cadence > 0 ? cadence : 0;
+  // Gates missing candles using the selected cadence; longer windows are not
+  // allowed to disguise a missing section in the middle of either period.
+  const gaps = new Int32Array(data.length);
+  for (let i = 1; step && i < data.length; i++) {
+    const gap = data[i][0] - data[i - 1][0];
+    gaps[i] = gaps[i - 1] + Number(gap !== step);
+  }
+  for (let end = 24; end + horizon <= data.length; end++) {
+    if (step && gaps[end + horizon - 1] !== gaps[end - 24]) continue;
+    const plan = scenarioFor(data.slice(end - 24, end), mode);
+    if (!plan.setup || (direction && plan.direction !== direction)) continue;
+    const result = classifyScenario(plan, data.slice(end, end + horizon));
+    onOutcome(plan, result);
+    end += horizon - 1;
+  }
+}
+
+export function reviewScenarios(data, direction, mode = 'breakout', costBps = 0, cadence = 0, options = {}) {
+  const horizon = resolveReviewHorizon(options.horizon);
+  const candidateCost = Number(costBps);
+  const allIn = Number.isFinite(candidateCost) ? Math.max(0, Math.min(3000, candidateCost)) : 0;
   const counts = { target: 0, stop: 0, open: 0, untriggered: 0, ambiguous: 0 };
   let total = 0;
   let netRiskUnits = 0;
-  for (let end = 24; end + reviewHorizon <= data.length; end++) {
-    if (cadence > 0 && (data[end - 1][0] - data[end - 24][0] > cadence * 48 ||
-        data[end + reviewHorizon - 1][0] - data[end - 1][0] > cadence * reviewHorizon * 2)) continue;
-    const plan = scenarioFor(data.slice(end - 24, end), mode);
-    if (!plan.setup || (direction && plan.direction !== direction)) continue;
-    const result = classifyScenario(plan, data.slice(end, end + reviewHorizon));
-    counts[result]++;
+  let peak = 0;
+  let maxDrawdown = 0;
+  scenarioHistory(data, direction, mode, cadence, horizon, (plan, outcome) => {
+    counts[outcome]++;
     total++;
-    if (result === 'target' || result === 'stop') {
-      const cost = plan.entry * costBps / 10000;
-      netRiskUnits += (result === 'target' ? plan.ratio : -1) - cost / Math.abs(plan.entry - plan.stop);
+    if (outcome === 'target' || outcome === 'stop') {
+      // All-in basis points are measured against absolute entry price.
+      const cost = Math.abs(plan.entry) * allIn / 10000;
+      netRiskUnits += (outcome === 'target' ? plan.ratio : -1) - cost / Math.abs(plan.entry - plan.stop);
+      peak = Math.max(peak, netRiskUnits);
+      maxDrawdown = Math.max(maxDrawdown, peak - netRiskUnits);
     }
-    end += reviewHorizon - 1;
-  }
+  });
   const resolved = counts.target + counts.stop;
-  return { counts, total, resolved, meanNet: resolved ? netRiskUnits / resolved : null };
+  const triggered = total - counts.untriggered;
+  return { counts, total, resolved, triggered, horizon, candles: data.length,
+    maximumWindows: Math.max(0, Math.floor((data.length - 24) / horizon)),
+    meanNet: resolved ? netRiskUnits / resolved : null, maxDrawdown: resolved ? maxDrawdown : null };
 }
 
 function wilsonBounds(successes, size) {
@@ -218,16 +257,17 @@ function wilsonBounds(successes, size) {
   return [Math.max(0, (center - margin) / denominator), Math.min(1, (center + margin) / denominator)];
 }
 
-export function validateScenarios(data, direction, mode, costBps, cadence) {
-  const split = Math.floor(data.length * .7);
+export function validateScenarios(data, direction, mode, costBps, cadence, options = {}) {
+  const split = Math.floor(data.length * 7 / 10);
   const older = data.slice(0, split);
   const newer = data.slice(split);
   const summarize = (period) => {
-    const review = reviewScenarios(period, direction, mode, costBps, cadence);
+    const review = reviewScenarios(period, direction, mode, costBps, cadence, options);
     const judged = review.total - review.counts.untriggered;
     const hitRate = judged ? review.counts.target / judged : null;
     return { ...review, judged, hitRate, bounds: wilsonBounds(review.counts.target, judged),
       dates: period.length ? [period[0][0], period.at(-1)[0]] : [] };
   };
-  return { earlier: summarize(older), later: summarize(newer) };
+  return { earlier: summarize(older), later: summarize(newer), splitIndex: split, ruleVersion: scenarioRuleVersion };
 }
+

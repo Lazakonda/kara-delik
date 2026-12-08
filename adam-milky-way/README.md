@@ -10,15 +10,15 @@ The chart derives range, Fibonacci, FVG, candidate order block and rule-based ex
 
 Replay scrubs up to 720 loaded candles and recalculates the scenario from only the candles revealed at that point. The chart window controls how many revealed candles are drawn. Screenshot area selection runs the crawler on the chosen rectangle and overlays its results in the original image coordinates.
 
-BOS/CHoCH uses close crossings of confirmed two-sided swings. SMT compares range expansion between two equal windows of up to 24 timestamp-matched candles. The journal saves the latest 50 snapshots and notes in browser storage and can export JSON.
+BOS/CHoCH uses close crossings of confirmed two-sided swings. SMT compares range expansion between two equal windows of up to 24 timestamp-matched candles. The journal saves individual scenarios, derived screenshot notes and outcomes in browser storage, and supports versioned JSON backup and restore.
 
-The breakout and pullback models use the same direction rules but define different triggers. The pullback model sets a retracement level and caps the target at the recent extreme. It requires at least 1.5R of room. The review panel evaluates the next 12 candles after each non-overlapping setup for the selected model and direction. Ambiguous intrabar touches and gap-through entries remain separate. Percentages appear only with at least 20 historical cases. Price touches is a candle-derived distribution, with no order book or liquidation data.
+The breakout and pullback models use the same direction rules but define different triggers. The pullback model sets a retracement level and caps the target at the recent extreme. It requires at least 1.5R of room. The review panel defaults to evaluating the next 12 candles after each non-overlapping setup for the selected model and direction. Ambiguous intrabar touches and gap-through entries remain separate. Percentages appear only with at least 20 historical cases. Price touches is a candle-derived distribution, with no order book or liquidation data.
 
 Drag or use the chart navigation buttons to inspect older candles. Ctrl+wheel or the window selector changes chart zoom. Pan changes the viewport; replay changes the analysis date. Analysis overlays are hidden when the viewport no longer ends at that date.
 
-The History panel can read an archive CSV for the selected symbol and interval (up to 20 MB or 160,000 rows). It accepts named OHLC columns or headerless Kraken OHLCVT. Choose first returns to a price band or similar ATR-normalized 24-candle structures, with optional matching UTC hour or calendar month. Results skip overlapping outcome windows and exclude the 24 reference candles. Each match shows the first ±1 ATR threshold touched and the following 12-candle chart. The rolling feed alone does not provide multi-year coverage. Archives stay in memory for the current page session.
+The History panel can read an archive CSV for the selected symbol and interval (up to 20 MB or 160,000 rows). It accepts named OHLC columns or headerless Kraken OHLCVT. Choose first returns to a price band or similar ATR-normalized 24-candle structures, with optional matching UTC hour or calendar month. Results skip overlapping outcome windows and exclude the 24 reference candles. Each match shows the first ±1 ATR threshold touched and the following 12-candle chart. The rolling feed alone does not provide multi-year coverage. The combined archive is stored locally in IndexedDB when available.
 
-The scenario review accepts an all-in round-trip cost in basis points. It reports an estimated net average in units of initial risk for resolved targets and stops, excluding untriggered, ambiguous and open cases.
+The scenario review accepts either an all-in round-trip cost or a breakdown of spread, fees and slippage in basis points. It reports an estimated net average in units of initial risk for resolved targets and stops, excluding untriggered, ambiguous and open cases.
 
 Chart presets keep layers grouped. The chart supports a full-width layout, drag or keyboard height resizing, and full-screen focus. Width and height are saved locally.
 
@@ -32,7 +32,7 @@ Synchronized market charts show the selected symbol and its automatic peer or a 
 
 The screenshot overlay shows estimated candle bodies and connected wicks from the visible colors. A point marks color evidence with an unclear body. OCR remains a separate estimate of the screenshot's price axis.
 
-The 74% comparison is a historical benchmark. It scores the earlier 70% and later 30% of the candle sample separately, without carrying lookback or outcomes across the split. The denominator includes every triggered setup, including open and ambiguous results. A later-period pass requires at least 30 triggered observations and an approximate Wilson lower bound of at least 74%. The result is not a calibrated forecast.
+Period comparison applies frozen rules separately to an earlier 70% and later 30% of closed candles. The report identifies sample size, unresolved and ambiguous cases, estimated costs, resolved-only mean return and drawdown in units of initial risk. This is not a forecast.
 
 Track this scenario freezes the model's three levels in the local journal. Replay this setup returns to its exact source candle when available and shows waiting, triggered, target, stop, or ambiguous outcomes using at most the next 12 revealed candles. A missing data gap stops the assessment. The chart labels stay attached to the saved levels as new candles arrive. Optional automatic candle updates pause during replay, CSV use, historical panning, or when the tab is hidden.
 
@@ -65,3 +65,6 @@ The Energy catalogue includes WTI (USOIL) and Brent (UKOIL) from biquote. Copper
 MetaTrader mobile screenshots with a light-gray chart and black/green candles are recognized in Standard mode. The scanner preserves finer candle detail, detects the chart header, and reads the original right-hand price axis even after a candle-area crop. Close any circular menu before capturing; hidden candles or labels cannot be reconstructed. Readable screenshot shapes and prices remain approximate, and the history matcher still requires a supported interval.
 
 The screenshot upload stays visible on touch devices. Above the chart, the screenshot reading card distinguishes the image's symbol, timeframe, candle traces, price scale, and history-match status. It suggests a next action when evidence is missing and never labels an image estimate as confirmed market data. Run its state checks with `node adam-milky-way/tests/scan-review.mjs` from the repository root.
+
+
+See the [mobile, MetaTrader M1, backtest and journal guide](USER-GUIDE.md) for workflows and the release check.

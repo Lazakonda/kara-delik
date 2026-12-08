@@ -194,9 +194,27 @@ async function readSide(worker, modes, image, side, region, minimum, signal, thr
 let recognitionQueue = Promise.resolve();
 
 export function detectImageAxis(image, preference = 'auto', region = [0, 0, 1, 1], signal) {
-  const task = recognitionQueue.then(() => recognizeChart(image, preference, region, signal));
+  const task = recognitionQueue.then(() => withRecognitionAbort(signal, () => recognizeChart(image, preference, region, signal)));
   recognitionQueue = task.catch(() => {});
   return task;
+}
+
+// A terminated Tesseract worker can leave a pending recognize promise. Settle the
+// request ourselves on abort so a replacement image is not stuck in the queue.
+export function withRecognitionAbort(signal, run) {
+  if (!signal) return Promise.resolve().then(run);
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      signal.removeEventListener('abort', abort);
+      reject(signal.reason);
+    };
+    if (signal.aborted) { abort(); return; }
+    signal.addEventListener('abort', abort, { once: true });
+    Promise.resolve().then(() => {
+      signal.throwIfAborted();
+      return run();
+    }).then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
 }
 
 async function recognizeChart(image, preference, region, signal) {
@@ -204,7 +222,15 @@ async function recognizeChart(image, preference, region, signal) {
   const { default: { createWorker, PSM, OEM } } = await import(ocrModule);
   signal?.throwIfAborted();
   const worker = await createWorker('eng', OEM.LSTM_ONLY);
+  let stopped = false;
+  const terminate = async () => {
+    if (stopped) return;
+    stopped = true;
+    try { await worker.terminate(); } catch {}
+  };
+  signal?.addEventListener('abort', terminate, { once: true });
   try {
+    signal?.throwIfAborted();
     const sides = preference === 'auto' ? ['right', 'left'] : [preference];
     const plotTop = grayPlotTop(image);
     const heading = await readChartHeader(worker, PSM.SPARSE_TEXT, image, plotTop).catch(() => '');
@@ -220,6 +246,8 @@ async function recognizeChart(image, preference, region, signal) {
     signal?.throwIfAborted();
     return { axis, heading };
   } finally {
-    await worker.terminate();
+    signal?.removeEventListener('abort', terminate);
+    await terminate();
   }
 }
+

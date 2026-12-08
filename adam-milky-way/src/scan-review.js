@@ -1,20 +1,22 @@
 const node = (tag, className) => Object.assign(document.createElement(tag), { className });
 
 export function scanNextStep(state) {
-  const { upload, bodies, structure, axis, match, selection, calibration, resolvedIdentity, unsupported, monochrome } = state;
+  const { upload, scanPending, scanError, bodies, structure, axis, match, selection, calibration, resolvedIdentity, unsupported, monochrome } = state;
   if (upload === 'reading') return ['loading', null];
   if (upload === 'error') return ['failed', 'replace'];
+  if (scanPending) return ['rescanning', null];
+  if (scanError) return ['rescan-failed', 'crop'];
   if (selection) return ['selecting', 'crop'];
   if (calibration) return ['calibrating', 'calibrate'];
   if (!bodies || !structure) return ['candles', 'crop'];
   if (axis === 'reading') return ['scaling', null];
   if (axis === 'missing') return ['no-scale', 'calibrate'];
   if (match === 'searching') return ['matching', null];
-  if (match === 'match') return ['matched', 'review'];
+  if (match === 'match') return [state.matchProvenance === 'other-source' ? 'similar' : 'matched', 'review'];
   if (unsupported) return ['unsupported', 'review'];
   if (monochrome) return ['mono', 'review'];
   if (!resolvedIdentity || ['missingTimeframe', 'timeframe'].includes(match)) return ['no-identity', 'identity'];
-  if (match === 'no-data') return ['no-data', 'identity'];
+  if (match === 'no-data') return String(state.minutes) === '1' ? ['no-data-m1', 'archive'] : ['no-data', 'identity'];
   if (match === 'insufficient') return ['no-sequence', 'crop'];
   if (match === 'ambiguous') return ['several', 'review'];
   if (match === 'none') return ['no-match', 'review'];
@@ -24,6 +26,8 @@ export function scanNextStep(state) {
 const messages = {
   loading: ['Opening your screenshot on this device…', 'Ekran görüntüsü bu cihazda açılıyor…'],
   failed: ['The new image could not be opened. Choose a PNG, JPEG or WebP under 12 MB.', 'Yeni görsel açılamadı. 12 MB altında bir PNG, JPEG veya WebP seç.'],
+  rescanning: ['Reading candles in the selected area…', 'Seçilen alandaki mumlar okunuyor…'],
+  'rescan-failed': ['The selected area could not be read. Try selecting a smaller area or choose a new image.', 'Seçilen alan okunamadı. Daha küçük bir alan veya başka bir görsel seç.'],
   selecting: ['Tap two opposite corners around the candles.', 'Mum alanının karşılıklı iki köşesine dokun.'],
   calibrating: ['Mark the upper and lower price ticks, then enter their values below the chart.', 'Üst ve alt fiyat çizgilerini işaretle, ardından grafiğin altından değerlerini gir.'],
   candles: ['The candle structure is unclear. Select just the candle area and keep the price scale visible in the original image.', 'Mum yapısı net değil. Yalnızca mumların olduğu alanı seç; orijinal görselde fiyat ölçeği görünsün.'],
@@ -31,9 +35,11 @@ const messages = {
   'no-scale': ['Candle shapes are visible, but prices are not reliable without a readable scale.', 'Mum şekilleri görünüyor ama okunabilir ölçek olmadan güvenilir fiyat verilemez.'],
   matching: ['Comparing the image with available candle data…', 'Görsel mevcut mum verisiyle karşılaştırılıyor…'],
   matched: ['A likely historical match was found. The screenshot prices remain approximate.', 'Geçmiş veride olası bir eşleşme bulundu. Ekran görüntüsünden okunan fiyatlar hâlâ yaklaşık.'],
-  unsupported: ['The image can be read. History matching currently supports only 5m, 1h and 4h.', 'Görsel okunabiliyor. Geçmiş veriyle eşleştirme şimdilik yalnızca 5 dk, 1 sa ve 4 sa destekliyor.'],
+  similar: ['The price pattern is similar, but the source is not confirmed. Do not treat the date as verified.', 'Fiyat örüntüsü benzer ama kaynak doğrulanmadı. Tarihi doğrulanmış kabul etme.'],
+  unsupported: ['The image can be read. Matching supports 1m from CSV and 5m, 1h and 4h.', 'Görsel okunabiliyor. Eşleştirme CSV ile 1 dk; ayrıca 5 dk, 1 sa ve 4 sa destekliyor.'],
   mono: ['Shapes can be read, but this palette does not establish candle direction for matching.', 'Mum şekilleri okunabiliyor ama bu renk modu eşleştirme için mum yönünü ayıramıyor.'],
   'no-identity': ['Confirm the symbol and timeframe before comparing with historical data.', 'Geçmiş veriyle karşılaştırmadan önce sembolü ve zaman dilimini seç.'],
+  'no-data-m1': ['There is no live M1 feed. Select the same chart symbol and import the matching broker M1 CSV in History.', 'Canlı 1 dk verisi yok. Grafikte aynı sembolü seçip Geçmiş panelinden aynı aracı kurumun M1 CSV dosyasını aktar.'],
   'no-data': ['There is no available candle series for the selected symbol and timeframe.', 'Seçili sembol ve zaman dilimi için karşılaştırılabilir mum verisi yok.'],
   'no-sequence': ['Matching needs 16 consecutive, readable candles within the calibrated scale. Try a clearer area.', 'Eşleştirme için fiyat ölçeği içinde ardışık 16 okunabilir mum gerekiyor. Daha net bir alan seç.'],
   several: ['Multiple dates fit. The chart date is not confirmed.', 'Birden fazla tarih uyuyor. Grafiğin tarihi doğrulanmadı.'],
@@ -81,12 +87,12 @@ export function createScanReview(anchor, upload, onAction) {
     card.hidden = !(s.visible || s.upload);
     if (card.hidden) return;
     const [status, action] = scanNextStep(s);
-    const working = ['loading', 'failed'].includes(status);
+    const working = ['loading', 'failed', 'rescanning'].includes(status);
     list.hidden = working;
     title.textContent = phrase('Screenshot reading', 'Görsel okuma sonucu');
-    const message = label(messages[status]);
+    const message = status === 'failed' && s.uploadError ? s.uploadError : label(messages[status]);
     if (note.textContent !== message) note.textContent = message;
-    const matchText = s.match === 'match' ? phrase('Likely match', 'Olası eşleşme') + (s.source ? ' · ' + s.source : '') :
+    const matchText = s.match === 'match' ? (s.matchProvenance === 'same-source' ? phrase('Likely match', 'Olası eşleşme') : phrase('Similar only', 'Yalnızca benzer')) + (s.source ? ' · ' + s.source : '') :
       s.match === 'searching' ? phrase('Comparing…', 'Karşılaştırılıyor…') :
       ['none', 'ambiguous', 'no-data', 'insufficient', 'timeframe', 'missingTimeframe', 'monochrome'].includes(s.match) ? phrase('Not confirmed', 'Doğrulanamadı') :
       phrase('Not compared', 'Karşılaştırılmadı');
@@ -108,6 +114,7 @@ export function createScanReview(anchor, upload, onAction) {
       calibrate: s.calibration ? ['Go to price marks', 'Fiyat işaretlerine git'] : ['Mark two prices', 'İki fiyatı işaretle'],
       identity: ['Choose symbol and timeframe', 'Sembol ve zaman dilimini seç'],
       match: ['Compare with history', 'Geçmiş veriyle karşılaştır'],
+      archive: ['Open archive import settings', 'Arşiv aktarma ayarlarını aç'],
       review: ['View analysis details', 'Analiz ayrıntılarını gör'],
       replace: ['Choose another image', 'Başka görsel seç'],
     };
@@ -123,3 +130,4 @@ export function createScanReview(anchor, upload, onAction) {
     overlay.setAttribute('aria-pressed', String(s.overlay));
   };
 }
+

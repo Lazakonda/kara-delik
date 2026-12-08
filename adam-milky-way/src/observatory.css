@@ -881,3 +881,66 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   .scan-review-card { padding: 10px; }
   .scan-review-actions .scan-review-primary { flex: 1 0 100%; }
 }
+
+
+/* Source and clock controls for local MT5 data. */
+.broker-fields { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: end; margin: 8px 0; }
+.broker-field { display: grid; gap: 4px; flex: 1 1 13rem; min-width: 0; }
+.broker-field input { width: 100%; min-width: 0; min-height: 38px; }
+.broker-fields button { min-height: 38px; }
+
+/* Historical review and browser-local paper replay (package 3). */
+.review-assumptions {
+  background: #131e30;
+  border: 1px solid #455b78;
+  border-radius: 10px;
+  margin: 10px 0;
+  padding: 9px;
+  color: #eaf1fa;
+  min-width: 0;
+}
+.review-assumptions legend { padding: 0 5px; font-weight: 650; }
+.review-assumption-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 8px; }
+.review-assumption-fields label { display: grid; gap: 4px; font-size: .8rem; }
+.review-assumption-fields :is(input,select), .paper-replay-actions input {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid #698aac;
+  border-radius: 7px;
+  padding: .35rem .5rem;
+  background: #101827;
+  color: #eaf1fa;
+  font: inherit;
+}
+.review-assumptions p { color: #c5d3e9; font-size: .79rem; line-height: 1.4; margin: 5px 0; }
+.review-period p { overflow-wrap: anywhere; }
+.paper-replay[hidden] { display: none !important; }
+.paper-replay-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.paper-replay-actions input { flex: 1 1 155px; }
+.paper-replay-actions button { min-height: 44px; }
+
+/* Versioned local journal backup and cross-market filters. */
+.journal-backup-tools { padding: .7rem; margin: .65rem 0; border: 1px solid var(--edge); border-radius: 8px; }
+.journal-backup-controls { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: end; margin-block: .35rem; }
+.journal-backup-controls label { display: grid; min-width: min(150px, 100%); gap: .2rem; }
+.journal-backup-controls button, .journal-backup-controls select, .journal-save-image { min-height: 44px; }
+.journal-backup-tools p { margin: .4rem 0; overflow-wrap: anywhere; }
+.journal-backup-tools [role="status"]:empty { display: none; }
+
+/* Mobile scan feedback is read by assistive technology without obscuring the image. */
+.scan-keyboard-help {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+#stage.capture-mode #chart:focus-visible {
+  outline: 2px solid #ffdfaa;
+  outline-offset: -3px;
+}

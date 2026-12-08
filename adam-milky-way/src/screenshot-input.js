@@ -1,0 +1,21 @@
+export const MAX_SCREENSHOT_BYTES = 12000000;
+const accepted = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
+
+export function checkScreenshotFile(file) {
+  if (!file?.size) return 'empty';
+  if (file.size > MAX_SCREENSHOT_BYTES) return 'size';
+  if (accepted.has(file.type?.toLowerCase()) || (!file.type && /\.(?:png|jpe?g|webp)$/i.test(file.name || ''))) return null;
+  return 'type';
+}
+
+export function checkScreenshotDimensions(width, height) {
+  if (!(width >= 80 && height >= 80)) return 'small';
+  if (width * height > 24_000_000 || Math.max(width, height) > 12000) return 'dimensions';
+  return null;
+}
+
+export function moveImageCursor(point, key, large = false) {
+  const step = large ? .1 : .02;
+  const shift = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[key];
+  return shift ? point.map((value, index) => Math.max(0, Math.min(1, value + shift[index]))) : point;
+}

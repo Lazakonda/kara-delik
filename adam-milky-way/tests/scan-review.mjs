@@ -11,9 +11,10 @@ const cases = [
   [{axis:'reading'}, ['scaling',null]], [{axis:'missing'}, ['no-scale','calibrate']],
   [{match:'searching'}, ['matching',null]], [{match:'match'}, ['matched','review']],
   [{unsupported:true}, ['unsupported','review']], [{monochrome:true}, ['mono','review']],
-  [{resolvedIdentity:false}, ['no-identity','identity']], [{match:'no-data'}, ['no-data','identity']],
+  [{resolvedIdentity:false}, ['no-identity','identity']], [{match:'no-data'}, ['no-data','identity']], [{match:'no-data',minutes:'1'}, ['no-data-m1','archive']],
   [{match:'insufficient'}, ['no-sequence','crop']], [{match:'ambiguous'}, ['several','review']],
   [{match:'none'}, ['no-match','review']], [{}, ['estimated','match']],
 ];
 for (const [state, expected] of cases) assert.deepEqual(scanNextStep({ ...ready, ...state }), expected);
 console.log('Screenshot review states passed:', cases.length);
+

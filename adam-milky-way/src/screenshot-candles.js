@@ -13,7 +13,7 @@ function grayChartBackground(pixels, width, height) {
   return samples && peak > samples * .42 ? bins.indexOf(peak) * 8 + 4 : null;
 }
 
-export function readImage(image, area = [0, 0, 1, 1], palette = 'standard') {
+function rasterize(image, area) {
   const [left, top, areaWidth, areaHeight] = area;
   const cropWidth = image.naturalWidth * areaWidth;
   const cropHeight = image.naturalHeight * areaHeight;
@@ -25,7 +25,10 @@ export function readImage(image, area = [0, 0, 1, 1], palette = 'standard') {
   const context = work.getContext('2d', { willReadFrequently: true });
   context.drawImage(image, left * image.naturalWidth, top * image.naturalHeight, cropWidth, cropHeight, 0, 0, width, height);
   const pixels = context.getImageData(0, 0, width, height).data;
-  const result = detectCandles(pixels, width, height, palette);
+  return { pixels, width, height };
+}
+
+function normalizeResult(result, [left, top, areaWidth, areaHeight]) {
   return {
     marks: result.marks.map(([start, end, vertical, label]) => [left + start * areaWidth, left + end * areaWidth, top + vertical * areaHeight, label]),
     points: result.points.map(([horizontal, vertical]) => [left + horizontal * areaWidth, top + vertical * areaHeight]),
@@ -36,6 +39,55 @@ export function readImage(image, area = [0, 0, 1, 1], palette = 'standard') {
       up: body.up,
     }),
   };
+}
+
+
+// Keep the synchronous entry point for callers without workers and tests.
+export function readImage(image, area = [0, 0, 1, 1], palette = 'standard') {
+  const { pixels, width, height } = rasterize(image, area);
+  return normalizeResult(detectCandles(pixels, width, height, palette), area);
+}
+
+// Abort must terminate the worker: ignoring its answer alone still burns phone CPU.
+export function runCandleWorker(worker, frame, palette, signal) {
+  return new Promise((resolve, reject) => {
+    let complete = false;
+    const finish = (settle, result) => {
+      if (complete) return;
+      complete = true;
+      signal?.removeEventListener('abort', abort);
+      worker.terminate();
+      settle(result);
+    };
+    const abort = () => finish(reject, signal.reason);
+    if (signal?.aborted) { abort(); return; }
+    signal?.addEventListener('abort', abort, { once: true });
+    worker.onmessage = ({ data }) => data?.result ? finish(resolve, data.result) :
+      finish(reject, new Error('scan-worker'));
+    worker.onerror = () => finish(reject, new Error('scan-worker'));
+    worker.onmessageerror = () => finish(reject, new Error('scan-worker'));
+    try { worker.postMessage({ ...frame, palette }, [frame.pixels.buffer]); }
+    catch (error) { finish(reject, error); }
+  });
+}
+
+export async function scanScreenshot(image, area = [0, 0, 1, 1], palette = 'standard', signal) {
+  // Yield before rasterization so the upload state can reach the screen.
+  await new Promise(resolve => setTimeout(resolve, 0));
+  signal?.throwIfAborted();
+  if (typeof Worker === 'function') {
+    try {
+      const frame = rasterize(image, area);
+      const worker = new Worker(new URL('./screenshot-worker.js?v=1', import.meta.url), { type: 'module' });
+      const result = await runCandleWorker(worker, frame, palette, signal);
+      signal?.throwIfAborted();
+      return normalizeResult(result, area);
+    } catch {
+      signal?.throwIfAborted();
+      // CSP or older browsers may deny module workers; keep a bounded fallback.
+    }
+  }
+  return readImage(image, area, palette);
 }
 
 export function measureImageStructure(candles) {
@@ -196,4 +248,5 @@ export function detectCandles(pixels, width, height, palette = 'standard') {
   ] : [[start, end, median(sorted), ['Compressed range', 'Dar fiyat aralığı']]];
   return { marks, points };
 }
+
 

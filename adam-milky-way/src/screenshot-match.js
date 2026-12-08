@@ -68,7 +68,21 @@ export function matchImageSequence(observed, feeds, seconds) {
   if (!eligible) return { state: 'no-data' };
   const [best, second] = [...byTime.values()].sort((a, b) => a.error - b.error);
   if (!best) return { state: 'none' };
-  if (second && second.error - best.error < .08) return { state: 'ambiguous' };
+  if (second && second.error - best.error < .08) return { state: 'ambiguous', candidates: [best, second].map(({ start, end, label }) => ({ start, end, label })) };
   const { candles, startIndex, ...details } = best;
   return { state: 'match', ...details, candles: candles.slice(startIndex, startIndex + windowLength) };
+}
+
+
+/** Prefer the declared archive source without treating an image match as a verified observation. */
+export function matchImageSources(observed, feeds, seconds) {
+  const ready = feeds.filter(feed => (feed.candles?.length ?? 0) >= windowLength);
+  const same = ready.filter(feed => feed.sameSource);
+  const other = ready.filter(feed => !feed.sameSource);
+  const preferred = same.length ? matchImageSequence(observed, same, seconds) : null;
+  if (preferred && !['none','no-data'].includes(preferred.state)) {
+    return { ...preferred, provenance: 'same-source' };
+  }
+  if (!other.length) return preferred ?? { state: 'no-data' };
+  return { ...matchImageSequence(observed, other, seconds), provenance: 'other-source' };
 }
