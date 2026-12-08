@@ -47,12 +47,12 @@ export function fitAxis(ticks) {
     const fitError = distinct.reduce((sum, tick) => sum + Math.abs(tick.price - predict(tick.y)) / Math.abs(slope), 0);
     const score = distinct.length - fitError * 3 + top.x * .1 + span * .1;
     if (best && score <= best.score) continue;
-    best = { score, points: distinct.map((tick) => ({ y: tick.y, price: predict(tick.y) })) };
+    best = { score, points: distinct.map((tick) => ({ y: tick.y, price: predict(tick.y), observed: tick.price })) };
   }
   if (!best) return null;
   const first = best.points[0];
   const last = best.points.at(-1);
-  return { top: first.y, bottom: last.y, upper: first.price, lower: last.price, count: best.points.length };
+  return { top: first.y, bottom: last.y, upper: first.price, lower: last.price, count: best.points.length, ticks: best.points.map(({ y, observed }) => ({ y, price: observed })) };
 }
 
 async function readAxisLines(worker, mode, panel, tsv, signal, threeDecimals) {
@@ -175,7 +175,8 @@ function axisPanel(image, side, region, lightAxis) {
 
 async function readSide(worker, modes, image, side, region, minimum, signal, threeDecimals, lightAxis) {
   const panel = axisPanel(image, side, region, lightAxis);
-  const position = fit => ({ ...fit, side, top: region[1] + fit.top * region[3], bottom: region[1] + fit.bottom * region[3] });
+  const position = fit => ({ ...fit, side, top: region[1] + fit.top * region[3], bottom: region[1] + fit.bottom * region[3],
+    ticks: fit.ticks.map(({ y, price }) => ({ y: region[1] + y * region[3], price })) });
   let lastTsv = '';
   for (const mode of [modes.SINGLE_COLUMN, modes.SPARSE_TEXT]) {
     signal?.throwIfAborted();

@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const load = (name) => import('data:text/javascript;base64,' + readFileSync(new URL('../src/' + name, import.meta.url)).toString('base64'));
+const { scanGaps, inspectionGuides, drawScanInspection } = await load('scan-inspection.js');
+const { fitAxis } = await load('image-axis.js');
+const regular = Array.from({ length: 18 }, (_, i) => [i / 100, .3]);
+const bodies = regular.map(() => ({}));
+assert.deepEqual(scanGaps(regular, bodies), []);
+const gap = regular.map(([x, y], i) => [i > 8 ? x + .09 : x, y]);
+assert.deepEqual(scanGaps(gap, bodies), [[gap[8][0], gap[9][0]]]);
+assert.deepEqual(scanGaps(gap.slice(0, 10), bodies), []);
+assert.deepEqual(scanGaps(gap, gap.map(() => null)), []);
+const fit = fitAxis([.1, .3, .5, .7].map((y, i) => ({ x: .6, y, price: 200 - i * 20 })));
+assert.equal(fit.ticks.length, 4);
+assert.equal(fit.ticks[2].price, 160);
+assert.deepEqual(inspectionGuides({ ...fit, side: 'right' }), fit.ticks);
+assert.deepEqual(inspectionGuides(null, [.2]), [{ y: .2, pending: true }]);
+assert.equal(inspectionGuides({ top: .18, bottom: .99, upper: 100, lower: 50 }).length, 2);
+const ops = [];
+const context = Object.fromEntries(['save','restore','fillRect','beginPath','moveTo','lineTo','stroke','setLineDash'].map(key =>
+  [key, (...args) => ops.push([key, ...args])]));
+drawScanInspection(context, [5, 6, 200, 300], [[.2,.4]], [{ y: .5 }], 'right');
+assert(ops.some(op => op[0] === 'moveTo' && op[1] === 185 && op[2] === 156));
+assert(ops.some(op => op[0] === 'fillRect' && op[1] === 45 && op[3] === 40));
+assert.equal(ops.at(-1)[0], 'restore');
+console.log('Inspection: detected gaps, insufficient evidence, observed OCR ticks, manual marks, and exact canvas placement.');

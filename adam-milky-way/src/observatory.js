@@ -2,14 +2,15 @@ import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=41';
 import { matchImageSources, readImageSequence } from './screenshot-match.js?v=41';
 import { readTradingStyle } from './style-study.js?v=24';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validateScenarios, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=41';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validateScenarios, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=42';
 import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=28';
 import { educationFor, nyWindow } from './education.js?v=10';
 import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=31';
-import { detectImageAxis } from './image-axis.js?v=41';
+import { detectImageAxis } from './image-axis.js?v=42';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=21';
 import { loadArchive, mergeArchive, mergeCandles, mergeStoredArchive } from './archive-store.js?v=28';
-import { createScanReview } from './scan-review.js?v=41';
+import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=42';
+import { createScanReview } from './scan-review.js?v=42';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker, parseBrokerCsv, parseBrokerOffset } from './broker-data.js?v=41';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=41';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=41';
@@ -145,6 +146,8 @@ let styleRange = null;
 let showStyleRange = false;
 let imageCandles = [];
 let evidenceVisible = true;
+let inspectingImage = false;
+let imageGaps = [];
 let scanPhase = 'ready';
 let scanFraction = 1;
 let evidenceFraction = 1;
@@ -997,7 +1000,7 @@ function renderBenchmark(data) {
     const sample = useArchive ? dataset.filter((bar) => bar[0] <= cutoff).slice(-30000) : data;
     benchmarkCache = { data: dataset, key: inputKey, result: validateScenarios(sample, 0, mode, costs.total, candidateCadence, costs) };
   }
-  const { earlier, later, ruleVersion } = benchmarkCache.result;
+  const { earlier, later, laterSegments, ruleVersion } = benchmarkCache.result;
   const sourceLabel = useArchive ? phrase('Local archive', 'Yerel arşiv') : source || phrase('Current candles', 'Mevcut mumlar');
   const asR = n => n == null ? '—' : format(n) + 'R';
   const text = (tag, contents) => Object.assign(document.createElement(tag), { textContent: contents });
@@ -1028,6 +1031,20 @@ function renderBenchmark(data) {
     }
     target.append(card);
   }
+  const stability = document.createElement('article');
+  stability.className = 'panel review-period';
+  stability.append(text('strong', phrase('Consistency across 3 later windows', 'Sonraki 3 dönemde tutarlılık')),
+    text('p', phrase('The later 30% is split again, in date order. Each row uses the same rules and costs without borrowing candles from the next window.',
+      'Sonraki %30, tarih sırasıyla üçe ayrılır. Her satır aynı kural ve maliyetlerle, bir sonraki dönemin mumları kullanılmadan hesaplanır.')));
+  laterSegments.forEach((period, index) => {
+    const dates = period.dates.length ? period.dates.map(dateOnly).join(' → ') : '—';
+    const result = period.resolved < 20 ? phrase('too few resolved cases for comparison', 'karşılaştırma için örnek yetersiz') :
+      phrase('net mean ', 'net ortalama ') + asR(period.meanNet) + ' · ' +
+      phrase('drawdown ', 'düşüş ') + asR(period.maxDrawdown);
+    stability.append(text('p', (index + 1) + '. ' + dates + ' UTC · ' + period.resolved +
+      phrase(' resolved · ', ' sonuçlanan · ') + result));
+  });
+  target.append(stability);
   status.textContent = [setupName(setupMode()), ruleVersion, sourceLabel, costs.horizon + phrase(' candle window', ' mumluk pencere'), reviewCostSummary(costs)].join(' · ') +
     '. ' + phrase('The same frozen rules are tested independently; unknown paths are not scored and results are not a forecast.',
       'Aynı sabit kurallar bağımsız dönemlerde sınanıyor. Belirsiz sıralama getiri hesabına katılmaz; sonuç bir tahmin değildir.');
@@ -1384,7 +1401,7 @@ function renderAxisStatus() {
     reading: phrase('Reading price ticks…', 'Fiyat etiketleri okunuyor…'),
     ready: automaticAxis?.count + phrase(' consistent ticks · estimated prices between them',
       ' tutarlı fiyat etiketi · yaklaşık fiyat') + (automaticAxis?.side === 'left' ? phrase(' · left scale', ' · sol eksen') : phrase(' · right scale', ' · sağ eksen')),
-    unclear: phrase('Price scale unclear. Include it in the selected area or mark two ticks manually.', 'Fiyat ölçeği belirsiz. Seçtiğin alana ekseni de al veya iki fiyat çizgisini elle işaretle.'),
+    unclear: phrase('Price scale unclear. Keep it visible in the original image or mark two ticks manually.', 'Fiyat ölçeği belirsiz. Orijinal görselde eksen görünsün veya iki fiyat çizgisini elle işaretle.'),
     error: phrase('Axis recognition unavailable. Manual calibration is available.', 'Otomatik eksen okuma kullanılamıyor. Elle ölçek ayarlayabilirsin.'),
   };
   byId('axis-status').textContent = messages[axisState] || '';
@@ -1426,7 +1443,6 @@ async function readScreenshotAxis() {
   if (view !== 'image' || !capture.naturalWidth || uploadState === 'reading' || axisState === 'reading') return;
   const selected = imageUrl;
   const axisPreference = byId('image-axis-side').value;
-  const region = focusArea;
   const job = new AbortController();
   imageAxisRequest = job;
   clearImageMatch();
@@ -1435,13 +1451,8 @@ async function readScreenshotAxis() {
   renderAxisStatus();
   renderImageScenarios();
   try {
-    const { axis, heading } = await detectImageAxis(capture, axisPreference, region || undefined, job.signal);
+    const { axis, heading } = await detectImageAxis(capture, axisPreference, undefined, job.signal);
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
-    if (region !== focusArea) {
-      axisState = '';
-      readScreenshotAxis();
-      return;
-    }
     automaticAxis = axis;
     screenshotMarket = readScreenshotMarket(heading);
     axisState = axis ? 'ready' : 'unclear';
@@ -1524,8 +1535,8 @@ function draw() {
       context.strokeRect(start, upper, wide, tall);
       context.restore();
     }
-    if (evidenceVisible && imageEvidence.length && evidenceFraction > 0) {
-      const count = Math.ceil(imageEvidence.length * evidenceFraction);
+    if (evidenceVisible && imageEvidence.length && (inspectingImage || evidenceFraction > 0)) {
+      const count = inspectingImage ? imageEvidence.length : Math.ceil(imageEvidence.length * evidenceFraction);
       context.save();
       for (let index = 0; index < count; index++) {
         const [horizontal, vertical] = imageEvidence[index];
@@ -1552,7 +1563,7 @@ function draw() {
       }
       context.restore();
     }
-    if (scanPhase === 'hunt') {
+    if (!inspectingImage && scanPhase === 'hunt') {
       const index = Math.min(imageEvidence.length - 1, Math.floor(evidenceFraction * imageEvidence.length));
       const edge = left + imageWidth * (imageEvidence[index]?.[0] ?? evidenceFraction);
       const glow = context.createLinearGradient(edge - 30, 0, edge + 2, 0);
@@ -1562,24 +1573,31 @@ function draw() {
       context.fillStyle = glow;
       context.fillRect(Math.max(left, edge - 30), top, Math.min(32, edge - left + 2), imageHeight);
     }
-    context.fillStyle = '#84dfdb';
-    const scaleGuides = priceAnchors.length ? priceAnchors : automaticAxis ? [automaticAxis.top, automaticAxis.bottom] : [];
-    scaleGuides.forEach((vertical) => context.fillRect(left, top + vertical * imageHeight, imageWidth, 1));
-    const scenario = imageScenarios?.[imageSide];
-    if (scenario) {
-      const colors = ['#91d5ff', '#ff829f', '#81e0bc', '#81e0bc'];
-      const from = imageMarks[0][0];
-      const to = focusArea ? focusArea[0] + focusArea[2] : .98;
-      scenario.forEach((vertical, index) => {
-        if (vertical < 0 || vertical > 1) return;
-        const label = scaledLabel(imageLevelNames[index][language], vertical);
-        tracePoints.push([left + from * imageWidth, top + vertical * imageHeight, left + to * imageWidth, colors[index], label]);
+    if (inspectingImage) {
+      const scale = effectivePriceScale();
+      const guides = inspectionGuides(scale, priceAnchors);
+      drawScanInspection(context, [left, top, imageWidth, imageHeight], imageGaps, guides,
+        guides.some(guide => guide.pending) ? undefined : scale?.side);
+    } else {
+      context.fillStyle = '#84dfdb';
+      const scaleGuides = priceAnchors.length ? priceAnchors : automaticAxis ? [automaticAxis.top, automaticAxis.bottom] : [];
+      scaleGuides.forEach((vertical) => context.fillRect(left, top + vertical * imageHeight, imageWidth, 1));
+      const scenario = imageScenarios?.[imageSide];
+      if (scenario) {
+        const colors = ['#91d5ff', '#ff829f', '#81e0bc', '#81e0bc'];
+        const from = imageMarks[0][0];
+        const to = focusArea ? focusArea[0] + focusArea[2] : .98;
+        scenario.forEach((vertical, index) => {
+          if (vertical < 0 || vertical > 1) return;
+          const label = scaledLabel(imageLevelNames[index][language], vertical);
+          tracePoints.push([left + from * imageWidth, top + vertical * imageHeight, left + to * imageWidth, colors[index], label]);
+        });
+      } else imageMarks.forEach(([start, end, vertical, label]) => tracePoints.push([left + start * imageWidth, top + vertical * imageHeight, left + end * imageWidth, '#ffd291', scaledLabel(label[language], vertical)]));
+      manualLines.forEach(([vertical, type]) => {
+        const annotation = annotations[type];
+        tracePoints.push([left, top + vertical * imageHeight, left + imageWidth, annotation[2], scaledLabel(annotation[language] + phrase(' · manual', ' · manuel'), vertical)]);
       });
-    } else imageMarks.forEach(([start, end, vertical, label]) => tracePoints.push([left + start * imageWidth, top + vertical * imageHeight, left + end * imageWidth, '#ffd291', scaledLabel(label[language], vertical)]));
-    manualLines.forEach(([vertical, type]) => {
-      const annotation = annotations[type];
-      tracePoints.push([left, top + vertical * imageHeight, left + imageWidth, annotation[2], scaledLabel(annotation[language] + phrase(' · manual', ' · manuel'), vertical)]);
-    });
+    }
   } else if (bars.length) {
     const data = revealed();
     const ending = data.length - chartOffset;
@@ -1852,7 +1870,7 @@ function trace() {
     if (screenshot) showPhase(imageMarks.length ? 'ready' : 'unclear', 1);
     draw();
   };
-  if ((!tracePoints.length && !screenshot) || !motionAllowed()) {
+  if ((screenshot && inspectingImage) || (!tracePoints.length && !screenshot) || !motionAllowed()) {
     finish();
     return;
   }
@@ -2626,6 +2644,7 @@ function useImageResult(result) {
   imageMarks = result.marks;
   imageEvidence = result.points;
   imageCandles = result.candles;
+  imageGaps = scanGaps(imageEvidence, imageCandles);
   imageStructure = measureImageStructure(result.candles);
   imageScenarios = imageStructure ? screenshotScenarios(result.points, result.marks) : null;
   imageSide = byId('image-palette').value !== 'mono' && imageScenarios && imageScenarios.bias === imageStructure.bias ? imageStructure.bias : 'wait';
@@ -2662,9 +2681,7 @@ async function scanSelection() {
     const result = await scanScreenshot(capture, region || undefined, byId('image-palette').value, job.signal);
     if (candleRequest !== job || view !== 'image' || selected !== imageUrl) return;
     useImageResult(result);
-    imageAxisRequest?.abort();
-    axisState = '';
-    readScreenshotAxis();
+    if (!axisState) readScreenshotAxis();
   } catch {
     if (candleRequest !== job) return;
     scanError = true;
@@ -2690,6 +2707,9 @@ function releaseScreenshot() {
   scanError = false;
   uploadState = '';
   keyboardImagePoint = null;
+  inspectingImage = false;
+  evidenceVisible = true;
+  byId('evidence').setAttribute('aria-pressed', 'true');
   imageAxisRequest?.abort();
   imageAxisRequest = null;
   if (!imageUrl) return;
@@ -3967,6 +3987,7 @@ function installJournalControls() {
 
 byId('evidence').addEventListener('click', () => {
   evidenceVisible = !evidenceVisible;
+  if (!evidenceVisible) inspectingImage = false;
   byId('evidence').setAttribute('aria-pressed', String(evidenceVisible));
   renderScreenshotReview();
   draw();
@@ -4112,7 +4133,8 @@ function renderScreenshotReview() {
     manualTime: Boolean(manualInterval), resolvedIdentity: Boolean(symbol && (manualInterval || screenshotMarket?.interval)),
     unsupported: Boolean(screenshotMarket?.unsupported && !manualInterval),
     bodies: candles.length, wicks, structure: Boolean(imageStructure), traces: imageEvidence.length,
-    overlay: evidenceVisible, selection: byId('focus').getAttribute('aria-pressed') === 'true',
+    overlay: evidenceVisible, inspection: inspectingImage, gapCount: imageGaps.length,
+    inspectionRange: scale ? [format(scale.upper), format(scale.lower)] : null, selection: byId('focus').getAttribute('aria-pressed') === 'true',
     calibration: anchorsNeedPrices || byId('calibrate').getAttribute('aria-pressed') === 'true',
     axis: manualPrice ? 'manual' : axisState === 'reading' ? 'reading' : scale ? 'auto' : 'missing',
     ticks: automaticAxis?.count, match: imageMatch?.state, matchProvenance: imageMatch?.provenance,
@@ -4138,6 +4160,14 @@ function runScanReviewAction(action) {
     return;
   }
   if (action === 'overlay') { byId('evidence').click(); scroll(stage); return; }
+  if (action === 'inspection') {
+    inspectingImage = !inspectingImage;
+    if (inspectingImage && !evidenceVisible) byId('evidence').click();
+    renderScreenshotReview();
+    if (inspectingImage) { trace(); scroll(stage); }
+    else draw();
+    return;
+  }
   if (action === 'identity') {
     const scope = byId('image-match-scope');
     const owner = scope.closest('[data-drawer-panel]');

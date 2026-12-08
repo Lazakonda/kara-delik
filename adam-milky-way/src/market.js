@@ -268,6 +268,10 @@ export function validateScenarios(data, direction, mode, costBps, cadence, optio
     return { ...review, judged, hitRate, bounds: wilsonBounds(review.counts.target, judged),
       dates: period.length ? [period[0][0], period.at(-1)[0]] : [] };
   };
-  return { earlier: summarize(older), later: summarize(newer), splitIndex: split, ruleVersion: scenarioRuleVersion };
+  // Predeclared chronological thirds of the later holdout. Each segment
+  // evaluates the frozen rule independently and cannot read the next segment.
+  const cuts = [0, Math.floor(newer.length / 3), Math.floor(newer.length * 2 / 3), newer.length];
+  const laterSegments = cuts.slice(1).map((end, i) => summarize(newer.slice(cuts[i], end)));
+  return { earlier: summarize(older), later: summarize(newer), laterSegments, splitIndex: split, ruleVersion: scenarioRuleVersion };
 }
 

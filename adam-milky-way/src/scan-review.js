@@ -70,12 +70,17 @@ export function createScanReview(anchor, upload, onAction) {
   const button = node('button', 'scan-review-primary');
   const identity = node('button', 'scan-review-secondary');
   const overlay = node('button', 'scan-review-secondary');
-  for (const item of [button, identity, overlay]) item.type = 'button';
+  const inspection = node('button', 'scan-review-secondary');
+  const legend = node('p', 'scan-review-note');
+  legend.id = 'scan-inspection-legend';
+  for (const item of [button, identity, overlay, inspection]) item.type = 'button';
   button.addEventListener('click', () => onAction(button.dataset.action, button));
   identity.addEventListener('click', () => onAction('identity', identity));
   overlay.addEventListener('click', () => onAction('overlay', overlay));
-  actions.append(button, identity, overlay);
-  card.append(title, list, note, actions);
+  inspection.addEventListener('click', () => onAction('inspection', inspection));
+  inspection.setAttribute('aria-controls', 'scan-inspection-legend');
+  actions.append(button, identity, overlay, inspection);
+  card.append(title, list, note, actions, legend);
   anchor.before(card);
 
   return (s, phrase) => {
@@ -128,6 +133,22 @@ export function createScanReview(anchor, upload, onAction) {
     overlay.hidden = working || !s.traces;
     overlay.textContent = phrase('Show candle traces', 'Mum izlerini göster');
     overlay.setAttribute('aria-pressed', String(s.overlay));
+    inspection.hidden = working || !s.traces;
+    inspection.textContent = phrase('Inspect screenshot', 'Görseli denetle');
+    inspection.setAttribute('aria-pressed', String(Boolean(s.inspection)));
+    legend.hidden = inspection.hidden || !s.inspection;
+    if (!legend.hidden) {
+      const range = s.inspectionRange ? ' · ' + s.inspectionRange.join(' → ') : '';
+      const parts = [
+        phrase('Green / pink = detected up / down bodies. Purple = unknown direction. Small points = no confirmed body.',
+          'Yeşil / pembe = algılanan yükseliş / düşüş gövdeleri. Mor = yön belirsiz. Küçük noktalar = gövde okunmadı.'),
+        s.inspectionRange ? phrase('Turquoise = price scale markers', 'Turkuaz = fiyat ölçeği işaretleri') + range + '.' :
+          phrase('No confirmed price scale.', 'Doğrulanmış fiyat ölçeği yok.'),
+      ];
+      if (s.gapCount) parts.push(s.gapCount + phrase(' amber marks show gaps between detected bodies, not proven missing candles.',
+        ' sarı işaret algılanan gövdeler arasındaki boşlukları gösterir; mumun gerçekten eksik olduğunu kanıtlamaz.'));
+      legend.textContent = parts.join(' ');
+    }
   };
 }
 

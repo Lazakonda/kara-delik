@@ -20,3 +20,9 @@ Replay is local simulation. Do not interpret paper results as fills from a broke
 The Journal supports versioned JSON backup/restore, including supported legacy backups. Existing entries are not overwritten by conflicting imported entries. Screenshot journal entries store derived metadata and approximate levels, not the uploaded image. Paper decisions are displayed separately and are not in the scenario backup.
 
 From the repository root run \`node adam-milky-way/tests/release-check.mjs\`. The release check validates local module links and runs the deterministic package tests. Before a public update, also open the password-protected terminal on a phone and test one real broker CSV, one image whose symbol/timeframe is known, and one journal export/restore. Use a new browser tab or hard reload if the old interface remains cached.
+
+
+### Görsel denetim ve dönem tutarlılığı
+
+- **Görseli denetle**, tahmini senaryo çizgilerini geçici olarak kaldırır; algılanan gövde ve fitilleri, fiyat ölçeğini ve geniş okuma boşluklarını gösterir. Sarı işaretler eksik piyasa verisi kanıtı değildir. Menü grafiği kapatıyorsa menüyü kapatıp yeniden çek veya açık kalan mum bölgesini seç. Mum alanını daraltsan bile ölçek orijinal görselden okunur.
+- **Sonraki 3 dönemde tutarlılık**, sonraki %30’u üç bağımsız zaman dilimine böler. Her dilim aynı kural, maliyet ve sonuç penceresini kullanır. Sonuçlanan örnek sayısı 20’nin altındayken o dilimin net ortalaması karşılaştırma için gösterilmez. Bu bölüm kuralı eğitmez ve gelecek sonucu öngörmez.
