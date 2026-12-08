@@ -1,11 +1,11 @@
-import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
+import { mountQuickReading, parseQuickReading } from './quick-reading.js?v=51';
 import { mountWorkshopLab } from './workshop-lab.js?v=50';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
 import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=50';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=50';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { releaseVersion } from './release.js?v=50';
+import { releaseVersion } from './release.js?v=51';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=50';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
@@ -113,7 +113,8 @@ let lastWorkspace = null;
 try { lastWorkspace = loadWorkspace(localStorage, knownWorkspaceSymbol); } catch {}
 let updateWorkspaceShortcuts = () => {};
 let localizeWorkshopLab = () => {};
-let localizeWorkspaceNav = () => {};
+let quickReading;
+let quickRequest;
 
 function rememberWorkspace(symbol, interval, broker = '') {
   const entry = { symbol, interval: String(interval), broker };
@@ -1693,6 +1694,7 @@ function renderAxisStatus() {
   }
   const bodies = imageCandles.filter(Boolean);
   const wicks = bodies.filter(({ upper, lower, bodyTop, bodyBottom }) => upper < bodyTop || lower > bodyBottom).length;
+  renderQuickReading();
   byId('screenshot-traces').textContent = imageEvidence.length ?
     bodies.length + phrase(' body traces', ' gövde izi') + ' · ' + wicks + phrase(' wick traces', ' fitil izi') : '';
 }
@@ -1758,6 +1760,7 @@ function priceTickStep(span, count) {
 }
 
 function draw() {
+  if (!chart.clientWidth || !chart.clientHeight) return;
   const { context, width, height } = surface(chart);
   tracePoints = [];
   let screenshotClip = null;
@@ -2285,6 +2288,7 @@ function render() {
   renderFeedControl();
   if (byId('journal').open) renderJournal();
   renderChartAnswer();
+  renderQuickReading();
   renderPairView();
   draw();
 }
@@ -2568,6 +2572,74 @@ function selectInstrument(instrument) {
 
 const marketSearchKey = (value) => value.toLowerCase().replaceAll('ı', 'i').normalize('NFD').replace(/[^a-z0-9]/g, '');
 
+function submitQuickReading(value) {
+  const parsed = parseQuickReading(value, instruments);
+  if (parsed.error) {
+    quickRequest = { type: 'error', code: parsed.error };
+    renderQuickReading();
+    return;
+  }
+  quickRequest = { type: 'symbol', name: parsed.instrument.name, interval: parsed.interval };
+  byId('lens').value = parsed.interval;
+  selectInstrument(parsed.instrument);
+}
+
+function openUploadedImage(file) {
+  quickRequest = { type: 'image' };
+  loadScreenshot(file);
+}
+
+function renderQuickReading() {
+  if (!quickReading || !quickRequest) return;
+  const { type, code, name, interval } = quickRequest;
+  if (type === 'error') {
+    const messages = {
+      unknown: ['Symbol not found. Try XAU/USD, BTC/USD or EUR/JPY.', 'Sembol bulunamadı. XAU/USD, BTC/USD veya EUR/JPY yazmayı dene.'],
+      multiple: ['Enter one symbol at a time.', 'Her seferinde tek sembol yaz.'],
+      timeframe: ['Use one timeframe: 5m, H1 or H4.', 'Tek bir zaman dilimi yaz: 5 dk, H1 veya H4.'],
+    };
+    quickReading.show(phrase(...(messages[code] ?? messages.unknown)));
+    return;
+  }
+  if (type === 'image') {
+    if (uploadState === 'error' || uploadState === 'reading') {
+      quickReading.show(uploadMessage?.[language] || phrase('Reading screenshot…', 'Ekran görüntüsü okunuyor…'));
+      return;
+    }
+    if (view !== 'image') { quickReading.show(''); return; }
+    const { symbol, interval: minutes } = imageIdentityScope(screenshotMarket, byId('image-match-symbol').value, byId('image-match-interval').value);
+    const scope = [symbol, minutes ? minutes + phrase('m', ' dk') : ''].filter(Boolean).join(' · ');
+    const reading = [
+      scope || phrase('Symbol and timeframe not confirmed', 'Sembol ve zaman dilimi doğrulanamadı'),
+      imageStructure?.bias === 'up' ? phrase('Visible structure rises', 'Görünen yapı yükseliyor') :
+        imageStructure?.bias === 'down' ? phrase('Visible structure falls', 'Görünen yapı düşüyor') :
+          imageStructure ? phrase('Visible structure is mixed', 'Görünen yapı karışık') : phrase('Not enough clear candle traces', 'Yeterli net mum izi yok'),
+      axisState === 'reading' || !axisState ? phrase('Reading price scale…', 'Fiyat ölçeği okunuyor…') :
+        effectivePriceScale() ? phrase('Image estimate; not verified with market data', 'Görselden tahmin; piyasa verisiyle doğrulanmadı') :
+          phrase('Price scale unclear; no levels estimated', 'Fiyat ölçeği belirsiz; seviye tahmin edilmedi'),
+    ];
+    quickReading.show(reading.join(' · ') + '.', phrase('Inspect image', 'Görseli incele'));
+    return;
+  }
+  if (name !== currentSymbol()[0] || interval !== loadedInterval || view !== 'bars' || source === 'CSV') {
+    quickReading.show(name + ' · ' + phrase('Send again to refresh this reading.', 'Bu okumayı yenilemek için tekrar gönder.'));
+    return;
+  }
+  const last = revealed().at(-1);
+  const heading = name + ' · ' + interval + phrase('m', ' dk');
+  if (state !== 'ready' || !analysis || !last) {
+    quickReading.show(heading + ' · ' + (state === 'loading' ? phrase('Loading closed candles…', 'Kapanmış mumlar yükleniyor…') :
+      phrase('Could not get enough closed candles. No assessment.', 'Yeterli kapanmış mum alınamadı. Değerlendirme yapılmadı.')));
+    return;
+  }
+  const { highShift, lowShift, atr, low, high } = analysis;
+  const direction = highShift > atr * .25 && lowShift > atr * .25 ? phrase('Highs and lows are rising', 'Tepeler ve dipler yükseliyor') :
+    highShift < -atr * .25 && lowShift < -atr * .25 ? phrase('Highs and lows are falling', 'Tepeler ve dipler düşüyor') :
+      phrase('Price structure is mixed', 'Fiyat yapısı karışık');
+  quickReading.show([heading, phrase('Last close ', 'Son kapanış ') + priceText(last[4]), direction,
+    phrase('Recent range ', 'Son fiyat bandı ') + priceText(low) + '–' + priceText(high), source + ' · ' + timeLabel(last[0])].join(' · '));
+}
+
 function renderChartAnswer() {
   const answer = byId('question-answer');
   if (!chartQuestion) {
@@ -2755,7 +2827,7 @@ function renderSymbols() {
 function refreshLabels() {
   updateWorkspaceShortcuts(phrase, lastWorkspace);
   localizeWorkshopLab();
-  localizeWorkspaceNav();
+  quickReading?.refresh(phrase);
   labelArchivePicker();
   updateDrawerHeading();
   localizeBrokerControls(byId, phrase);
@@ -3036,6 +3108,7 @@ function showUploadStatus(message) {
   uploadMessage = message;
   byId('image-upload-status').textContent = message?.[language] || '';
   renderScreenshotReview();
+  renderQuickReading();
 }
 
 async function loadScreenshot(file) {
@@ -3112,7 +3185,7 @@ async function loadScreenshot(file) {
     closeChartDrawer();
     render();
     readScreenshotAxis();
-    (byId('scan-review-title') ?? stage).scrollIntoView({ block: 'start', behavior: reduced.matches ? 'instant' : 'smooth' });
+    if (!document.body.classList.contains('quick-mode')) (byId('scan-review-title') ?? stage).scrollIntoView({ block: 'start', behavior: reduced.matches ? 'instant' : 'smooth' });
     if (animate) {
       stage.classList.add('incoming');
       setTimeout(() => {
@@ -3137,7 +3210,7 @@ byId('quick-image').addEventListener('click', () => byId('image').click());
 byId('image').addEventListener('change', (event) => {
   const file = event.target.files[0];
   event.target.value = '';
-  if (file) loadScreenshot(file);
+  if (file) openUploadedImage(file);
 });
 stage.addEventListener('dragover', (event) => {
   if (!event.dataTransfer.types.includes('Files')) return;
@@ -3160,7 +3233,7 @@ document.addEventListener('paste', (event) => {
   const file = [...(event.clipboardData?.files || [])].find((item) => item.type.startsWith('image/'));
   if (!file) return;
   event.preventDefault();
-  loadScreenshot(file);
+  openUploadedImage(file);
 });
 
 function restingQuote() {
@@ -5029,14 +5102,23 @@ updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
 });
 
 localizeWorkshopLab = mountWorkshopLab(byId('benchmark-periods'), phrase);
-localizeWorkspaceNav = simplifyWorkspaceNav(document.querySelector('.top-nav'), drawer, phrase);
+// A modal drawer must not be a descendant of the hidden chart in quick mode.
+if (byId('terminal').contains(drawer)) byId('terminal').after(drawer);
+quickReading = mountQuickReading({
+  terminal: byId('terminal'), nav: document.querySelector('.top-nav'), drawer,
+  language: byId('language'), lock: byId('lock-terminal'), read: submitQuickReading,
+  file: image => image instanceof File ? openUploadedImage(image) : byId('image').click(),
+  inspect: () => (view === 'image' ? byId('scan-review-title') ?? stage : byId('terminal'))
+    .scrollIntoView({ block: 'start', behavior: 'instant' }),
+});
+quickReading.refresh(phrase);
+document.querySelector('.top-nav a[href="#terminal"]')?.addEventListener('click', () => {
+  if (view === 'bars' && !loadedInterval) loadMarket({ remember: false });
+});
 new ResizeObserver(draw).observe(chart);
 refreshLabels();
-loadMarket({ remember: false });
+if (!document.body.classList.contains('quick-mode') || ['#lab','#validation'].includes(location.hash)) loadMarket({ remember: false });
 const readCard = byId('scan-review-title')?.parentElement;
 if (readCard) stage.after(readCard);
-if (!location.hash) {
-  window.history.replaceState(null, '', '#terminal');
-  requestAnimationFrame(() => byId('terminal').scrollIntoView({ block: 'start', behavior: 'instant' }));
-} else openLinkedPanel(location.hash);
+if (location.hash) openLinkedPanel(location.hash);
 

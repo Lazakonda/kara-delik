@@ -1473,3 +1473,39 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   #chart-drawer details.research-method > summary { min-block-size: 44px; padding-block: 8px; }
   .top-nav-more-links a:focus-visible { outline-offset: -2px; }
 }
+
+/* A quiet entry: chart, catalog and workbench remain opt-in. */
+.site-header .top { grid-template-columns: minmax(0, 1fr) auto; }
+.site-header .header-actions:empty { display: none; }
+.site-header .top-nav { grid-column: 2; grid-row: 1; display: flex; width: auto; padding: 0; justify-content: end; }
+.site-header .top-nav-more-links { min-inline-size: 12rem; max-block-size: calc(100dvh - 75px); overflow: auto; }
+.site-header .top-nav-more-links button {
+  display: block; min-block-size: 44px; text-align: start; width: 100%; padding: 6px 9px;
+  color: #e8eef8; font: 550 .84rem/1.3 system-ui, sans-serif; border: 0; background: transparent;
+}
+.site-header .top-nav-more-links button:hover { background: #233247; }
+.quick-reading { display: none; }
+body.quick-mode { background: #0d141e; }
+.quick-mode :is(#atlas, #terminal, .orbit-library, .workspace-shortcuts, .universe-clouds, .universe-dust, #universe-stars, footer) { display: none !important; }
+.quick-mode .quick-reading {
+  display: grid; align-content: start; gap: 15px; width: min(36rem, calc(100% - 32px)); margin: 0 auto;
+  padding-block: clamp(38px, 15vh, 155px) 24px;
+}
+.quick-reading h1 { font: 620 clamp(1.28rem, 5vw, 1.8rem)/1.1 system-ui, sans-serif; color: #ecf2fa; margin: 0; }
+.quick-form {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 5px;
+  background: #182431; border: 1px solid #526277; border-radius: 15px;
+}
+.quick-form:focus-within { border-color: #c5a583; }
+.quick-form input {
+  min-width: 0; min-height: 46px; width: 100%; padding: 4px; border: 0; background: none; color: #f0f4fb;
+  font: 400 1rem system-ui, sans-serif;
+}
+.quick-form input::placeholder { color: #acb9c9; }
+.quick-form input:focus { outline: none; }
+.quick-form button { min-width: 44px; min-height: 44px; padding: 0; border-radius: 10px; font: 600 1.25rem system-ui, sans-serif; }
+.quick-form .quick-send { background: #f0d2a9; border-color: #f0d2a9; color: #20180e; }
+.quick-result { padding: 4px 2px; color: #d2dceb; font: 400 .97rem/1.55 system-ui, sans-serif; overflow-wrap: anywhere; }
+.quick-result p { margin: 0; }
+.quick-result .quick-details { min-height: 44px; margin-top: 10px; }
+.quick-reading [hidden] { display: none !important; }
