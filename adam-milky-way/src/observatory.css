@@ -553,6 +553,10 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
 .scan-console { background: #171b32; }
 #axis-status { flex-basis: 100%; margin: 0; color: #a8e5df; font-size: .76rem; }
 #axis-status:empty { display: none; }
+#screenshot-traces { color: #bac9e3; font-size: .75rem; }
+#screenshot-traces:empty { display: none; }
+.pair-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: .78rem; }
+.pair-choice select { max-width: 100%; padding: .42rem .58rem; font-size: .78rem; }
 .pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .pair-grid section { min-width: 0; overflow: hidden; background: #0b1321; border: 1px solid var(--edge); border-radius: 8px; }
 .pair-grid h3 { margin: 0; padding: 9px 12px; font-size: .85rem; color: var(--ink); }

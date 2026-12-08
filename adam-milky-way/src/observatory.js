@@ -3,7 +3,7 @@ import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
 import { educationFor, nyWindow } from './education.js?v=10';
 import { forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=17';
 import { detectImageAxis } from './image-axis.js?v=20';
-import { alignedCandles, createPairCharts } from './pair-chart.js?v=20';
+import { alignedCandles, createPairCharts } from './pair-chart.js?v=21';
 
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
@@ -88,6 +88,8 @@ let pairCharts = null;
 let pairLoading = false;
 let pairError = false;
 let pairDataKey = '';
+let pairChoice = '';
+let customPair = null;
 let loadedInterval = '';
 let replayEnd = null;
 let chartOffset = 0;
@@ -108,6 +110,7 @@ let uploadMessage = null;
 let replayTimer = null;
 let imageMarks = [];
 let imageEvidence = [];
+let imageCandles = [];
 let evidenceVisible = true;
 let scanPhase = 'ready';
 let scanFraction = 1;
@@ -962,6 +965,10 @@ function renderAxisStatus() {
     error: phrase('Axis recognition unavailable. Manual calibration is available.', 'Otomatik eksen okuma kullanılamıyor. Elle ölçek ayarlayabilirsin.'),
   };
   byId('axis-status').textContent = messages[axisState] || '';
+  const bodies = imageCandles.filter(Boolean);
+  const wicks = bodies.filter(({ upper, lower, bodyTop, bodyBottom }) => upper < bodyTop || lower > bodyBottom).length;
+  byId('screenshot-traces').textContent = imageEvidence.length ?
+    bodies.length + phrase(' body traces', ' gövde izi') + ' · ' + wicks + phrase(' wick traces', ' fitil izi') : '';
 }
 
 async function readScreenshotAxis() {
@@ -1036,23 +1043,30 @@ function draw() {
       context.restore();
     }
     if (evidenceVisible && imageEvidence.length && evidenceFraction > 0) {
-      const visible = imageEvidence.slice(0, Math.ceil(imageEvidence.length * evidenceFraction));
+      const count = Math.ceil(imageEvidence.length * evidenceFraction);
       context.save();
-      context.strokeStyle = '#e8bbffb0';
-      context.lineWidth = 1.25;
-      context.setLineDash([2, 3]);
-      context.beginPath();
-      visible.forEach(([horizontal, vertical], index) => {
-        const point = [left + horizontal * imageWidth, top + vertical * imageHeight];
-        if (index === 0) context.moveTo(...point);
-        else context.lineTo(...point);
-      });
-      context.stroke();
-      context.fillStyle = '#ffddab';
-      for (const [horizontal, vertical] of visible) {
+      for (let index = 0; index < count; index++) {
+        const [horizontal, vertical] = imageEvidence[index];
+        const center = left + horizontal * imageWidth;
+        const candle = imageCandles[index];
+        if (!candle) {
+          context.fillStyle = '#ffddab';
+          context.fillRect(center - 1, top + vertical * imageHeight - 1, 2, 2);
+          continue;
+        }
+        const bodyTop = top + candle.bodyTop * imageHeight;
+        const bodyBottom = top + candle.bodyBottom * imageHeight;
+        const bodyWidth = Math.max(2, (candle.right - candle.left) * imageWidth);
+        context.strokeStyle = candle.up ? '#90f6dd' : '#ffadc1';
+        context.fillStyle = candle.up ? '#73ead866' : '#f69eb066';
         context.beginPath();
-        context.arc(left + horizontal * imageWidth, top + vertical * imageHeight, 2.15, 0, Math.PI * 2);
-        context.fill();
+        context.moveTo(center, top + candle.upper * imageHeight);
+        context.lineTo(center, bodyTop);
+        context.moveTo(center, bodyBottom);
+        context.lineTo(center, top + candle.lower * imageHeight);
+        context.stroke();
+        context.fillRect(center - bodyWidth / 2, bodyTop, bodyWidth, Math.max(2, bodyBottom - bodyTop));
+        context.strokeRect(center - bodyWidth / 2, bodyTop, bodyWidth, Math.max(2, bodyBottom - bodyTop));
       }
       context.restore();
     }
@@ -1444,11 +1458,24 @@ function renderPairView() {
     unavailable(phrase('Open a market feed to see the paired chart.', 'Eş grafiği görmek için piyasa verisini aç.'));
     return;
   }
-  if (state === 'loading' || comparisonState === 'loading') {
+  if (state === 'loading') {
     unavailable(phrase('Loading matching candles…', 'Eşleşen mumlar yükleniyor…'));
     return;
   }
-  const data = alignedCandles(revealed(), comparisonBars);
+  const selected = pairChoice && pairChoice !== currentSymbol()[0] ? instrumentsByName.get(pairChoice) : null;
+  const [name] = currentSymbol();
+  const [peer] = selected ? [selected.name] : peerSymbol();
+  const companion = selected ? getCustomPair(selected) : { state: comparisonState, series: comparisonBars };
+  if (companion.state === 'loading') {
+    unavailable(phrase('Loading matching candles…', 'Eşleşen mumlar yükleniyor…'));
+    return;
+  }
+  if (companion.state === 'error') {
+    unavailable(phrase('Comparison feed unavailable. Choose another symbol or reopen the panel.',
+      'Karşılaştırma verisine ulaşılamadı. Başka bir sembol seç veya paneli yeniden aç.'));
+    return;
+  }
+  const data = alignedCandles(revealed(), companion.series);
   if (data[0].length < 12) {
     unavailable(phrase('At least 12 matching candles are needed.', 'En az 12 eşleşen mum gerekiyor.'));
     return;
@@ -1458,8 +1485,6 @@ function renderPairView() {
       'Karşılaştırma grafiğine ulaşılamadı. Tekrar denemek için paneli kapatıp aç.'));
     return;
   }
-  const [name] = currentSymbol();
-  const [peer] = peerSymbol();
   content.hidden = false;
   byId('pair-left-name').textContent = name;
   byId('pair-right-name').textContent = peer;
@@ -1467,8 +1492,12 @@ function renderPairView() {
     status.textContent = phrase('Opening comparison charts…', 'Karşılaştırma grafikleri açılıyor…');
     if (pairLoading) return;
     pairLoading = true;
-    createPairCharts([byId('pair-left'), byId('pair-right')], (time) => {
-      byId('pair-cursor').textContent = Number.isFinite(time) ? timeLabel(time) : '';
+    createPairCharts([byId('pair-left'), byId('pair-right')], (time, closes) => {
+      const symbols = [byId('pair-left-name').textContent, byId('pair-right-name').textContent];
+      byId('pair-cursor').textContent = Number.isFinite(time) ? [
+        timeLabel(time),
+        ...closes.map((close, index) => Number.isFinite(close) ? symbols[index] + ' ' + priceText(close, symbols[index]) : ''),
+      ].filter(Boolean).join(' · ') : '';
     }).then((charts) => { pairCharts = charts; }).catch(() => { pairError = true; }).finally(() => {
       pairLoading = false;
       renderPairView();
@@ -1485,9 +1514,37 @@ function renderPairView() {
   pairCharts.setData(data, [(price) => priceText(price, name), (price) => priceText(price, peer)]);
 }
 
+function getCustomPair(instrument) {
+  const key = [instrument.name, loadedInterval, request, bars.at(-1)?.[0]].join('|');
+  if (customPair?.key === key) return customPair;
+  const previous = customPair;
+  const entry = { key, state: 'loading', series: [] };
+  customPair = entry;
+  const interval = loadedInterval;
+  const symbol = markets[instrument.group].symbols[instrument.symbol];
+  if (previous?.state === 'loading') previous.controller.abort();
+  entry.controller = new AbortController();
+  fetchBars(symbol, interval, AbortSignal.any([entry.controller.signal, AbortSignal.timeout(10000)]))
+    .then(({ series }) => {
+      entry.state = 'ready';
+      entry.series = series;
+    }).catch(() => { entry.state = 'error'; }).finally(() => {
+      if (customPair === entry) renderPairView();
+    });
+  return entry;
+}
+
 byId('pair-compare').addEventListener('toggle', () => {
-  if (!byId('pair-compare').open) pairError = false;
+  if (!byId('pair-compare').open) {
+    pairError = false;
+    if (customPair?.state === 'error') customPair = null;
+  }
   else renderPairView();
+});
+byId('pair-choice').addEventListener('change', (event) => {
+  pairChoice = event.target.value === currentSymbol()[0] ? '' : event.target.value;
+  event.target.value = pairChoice;
+  renderPairView();
 });
 
 function resetTrace() {
@@ -1509,6 +1566,10 @@ async function loadMarket() {
   resetTrace();
   const symbol = currentSymbol();
   const [name, , external] = symbol;
+  if (pairChoice === name) {
+    pairChoice = '';
+    byId('pair-choice').value = '';
+  }
   const interval = byId('lens').value;
   loadedInterval = interval;
   comparisonBars = [];
@@ -1814,6 +1875,16 @@ function refreshLabels() {
   });
   renderEvents();
   fillSymbols();
+  const comparisonSelect = byId('pair-choice');
+  comparisonSelect.replaceChildren(new Option(phrase('Automatic comparison', 'Otomatik karşılaştırma'), ''),
+    ...markets.map((market, index) => {
+      const group = document.createElement('optgroup');
+      group.label = language ? market.tr : market.name;
+      group.append(...instruments.filter((instrument) => instrument.group === index).map((instrument) =>
+        new Option(instrument.name, instrument.name)));
+      return group;
+    }));
+  comparisonSelect.value = pairChoice;
   renderJournal();
   renderSymbols();
   renderChartDisplay();
@@ -1935,12 +2006,19 @@ function readImage(image, area = [0, 0, 1, 1]) {
   return {
     marks: result.marks.map(([start, end, vertical, label]) => [left + start * areaWidth, left + end * areaWidth, top + vertical * areaHeight, label]),
     points: result.points.map(([horizontal, vertical]) => [left + horizontal * areaWidth, top + vertical * areaHeight]),
+    candles: result.points.map(([, , , body]) => body && {
+      left: left + body.left * areaWidth, right: left + body.right * areaWidth,
+      upper: top + body.upper * areaHeight, lower: top + body.lower * areaHeight,
+      bodyTop: top + body.bodyTop * areaHeight, bodyBottom: top + body.bodyBottom * areaHeight,
+      up: body.up,
+    }),
   };
 }
 
 function useImageResult(result) {
   imageMarks = result.marks;
   imageEvidence = result.points;
+  imageCandles = result.candles;
   imageScenarios = screenshotScenarios(result.points, result.marks);
   imageSide = imageScenarios?.bias || 'wait';
 }
@@ -2003,11 +2081,24 @@ function detectCandles(pixels, width, height) {
         queue.push(next);
       }
     }
-    const bodyWidth = right - left + 1;
-    const bodyHeight = bottom - top + 1;
-    if (queue.length < 6 || bodyHeight < 3 || bodyWidth > Math.max(8, width * .027) ||
-        bodyHeight > height * .31 || bodyWidth > bodyHeight * 3.2) continue;
-    candidates.push([(left + right) / (2 * width), (top + bottom) / (2 * height), queue.length]);
+    const boxWidth = right - left + 1;
+    const boxHeight = bottom - top + 1;
+    if (queue.length < 6 || boxHeight < 3 || boxWidth > Math.max(8, width * .027) ||
+        boxHeight > height * .31 || boxWidth > boxHeight * 3.2) continue;
+    const band = new Uint16Array(boxHeight);
+    for (const pixel of queue) band[Math.floor(pixel / width) - top]++;
+    const peak = Math.max(...band);
+    const minimum = Math.max(2, Math.ceil(peak * .55));
+    let bodyStart = band.indexOf(peak);
+    let bodyEnd = bodyStart;
+    while (bodyStart > 0 && band[bodyStart - 1] >= minimum) bodyStart--;
+    while (bodyEnd + 1 < band.length && band[bodyEnd + 1] >= minimum) bodyEnd++;
+    const body = bodyEnd > bodyStart && peak >= minimum ? {
+      left: left / width, right: right / width,
+      upper: top / height, lower: bottom / height,
+      bodyTop: (top + bodyStart) / height, bodyBottom: (top + bodyEnd) / height, up: color === 2,
+    } : null;
+    candidates.push([(left + right) / (2 * width), (top + bottom) / (2 * height), queue.length, body]);
   }
   const columns = [];
   for (const point of candidates.sort((first, second) => first[0] - second[0])) {

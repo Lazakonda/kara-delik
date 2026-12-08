@@ -28,7 +28,9 @@ Screenshot scanning previews two conditional breaks of the visible price band. T
 
 The screenshot analyzer attempts to read the right-hand price axis with Tesseract.js in a browser worker. It applies a linear estimate within the range supported by at least three consistent labels. Manual calibration is available when the axis is unclear or needs correcting.
 
-Synchronized market charts show the selected symbol and its comparison peer with TradingView Lightweight Charts. They align candles by opening timestamp, share the time viewport and crosshair, and respect the main chart's replay cutoff.
+Synchronized market charts show the selected symbol and its automatic peer or a second symbol selected from the catalog. They align candles by opening timestamp, share the time viewport and crosshair, and respect the main chart's replay cutoff. The shared cursor displays both closing values.
+
+The screenshot overlay shows estimated candle bodies and connected wicks from the visible colors. A point marks color evidence with an unclear body. OCR remains a separate estimate of the screenshot's price axis.
 
 The 74% comparison is a historical benchmark. It scores the earlier 70% and later 30% of the candle sample separately, without carrying lookback or outcomes across the split. The denominator includes every triggered setup, including open and ambiguous results. A later-period pass requires at least 30 triggered observations and an approximate Wilson lower bound of at least 74%. The result is not a calibrated forecast.
 

@@ -34,7 +34,7 @@ export async function createPairCharts(elements, onCursor) {
         const price = other.prices.get(time);
         if (price === undefined) other.chart.clearCrosshairPosition();
         else other.chart.setCrosshairPosition(price, time, other.series);
-        onCursor(time);
+        onCursor(time, panes.map((pane) => pane.prices.get(time)));
       } finally {
         synchronizing = false;
       }

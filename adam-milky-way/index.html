@@ -6,8 +6,8 @@
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap">
-  <link rel="stylesheet" href="src/observatory.css?v=20">
-  <script type="module" src="src/observatory.js?v=20"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=21">
+  <script type="module" src="src/observatory.js?v=21"></script>
 </head>
 <body>
   <div class="universe" aria-hidden="true">
@@ -175,6 +175,7 @@
               <button id="return" type="button" data-tr="Piyasa grafiğine dön">Back to market chart</button>
             </div>
             <p id="axis-status" role="status"></p>
+            <output id="screenshot-traces"></output>
             <div id="price-calibration" class="history-form" hidden>
               <label><span data-tr="Üst seviye fiyatı">Upper level price</span><input id="upper-price" type="number" step="any" inputmode="decimal"></label>
               <label><span data-tr="Alt seviye fiyatı">Lower level price</span><input id="lower-price" type="number" step="any" inputmode="decimal"></label>
@@ -246,6 +247,7 @@
       </div>
       <details id="pair-compare" class="panel disclosure workspace-disclosure">
         <summary data-tr="Eş zamanlı piyasa grafikleri">Synchronized market charts</summary>
+        <label class="pair-choice"><span data-tr="İkinci sembol">Second symbol</span><select id="pair-choice"></select></label>
         <p id="pair-status" role="status"></p>
         <div id="pair-content" hidden>
           <div class="pair-grid">
