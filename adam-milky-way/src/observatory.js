@@ -1,3 +1,4 @@
+import { matchImageSequence, readImageSequence } from './screenshot-match.js?v=26';
 import { readTradingStyle } from './style-study.js?v=24';
 import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validBar, validateScenarios } from './market.js?v=15';
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
@@ -105,6 +106,7 @@ let priceAnchors = [];
 let automaticAxis = null;
 let axisState = '';
 let screenshotMarket = null;
+let imageMatch = null;
 let spiderTravel = 0;
 let previousSpiderPosition = null;
 let source = '';
@@ -1007,6 +1009,7 @@ function calibrationStatus() {
 }
 
 function resetCalibration() {
+  clearImageMatch();
   priceAnchors = [];
   byId('calibrate').setAttribute('aria-pressed', 'false');
   byId('price-calibration').hidden = true;
@@ -1014,8 +1017,64 @@ function resetCalibration() {
   byId('lower-price').value = '';
 }
 
+function renderImageMatch() {
+  const button = byId('match-image');
+  const status = byId('image-match-status');
+  button.disabled = axisState === 'reading' || imageMatch?.state === 'searching';
+  if (!imageMatch) {
+    status.textContent = '';
+    return;
+  }
+  const messages = {
+    searching: phrase('Comparing candles…', 'Mumlar karşılaştırılıyor…'),
+    insufficient: phrase('Matching needs 16 consecutive candle bodies and a readable price scale.',
+      'Eşleştirme için ardışık 16 mum gövdesi ve okunabilir fiyat ölçeği gerekiyor.'),
+    'no-data': phrase('No candle series available for this market and timeframe.',
+      'Bu sembol ve zaman dilimi için kullanılabilir mum verisi yok.'),
+    none: phrase('No reliable match in the available candles.', 'Kullanılabilir veride güvenilir eşleşme bulunamadı.'),
+    ambiguous: phrase('Several dates fit. The screenshot date remains uncertain.',
+      'Birden fazla tarih uyuyor. Görselin tarihi belirsiz.'),
+  };
+  status.textContent = imageMatch.state === 'match' ?
+    phrase('Likely match', 'Olası eşleşme') + ' · ' + imageMatch.market + ' · ' + imageMatch.interval +
+      phrase('m', ' dk') + ' · ' + timeLabel(imageMatch.start) + ' → ' + timeLabel(imageMatch.end) + ' · ' +
+      imageMatch.count + phrase(' candles · ', ' mum · ') +
+      (imageMatch.label === 'archive' ? phrase('archive', 'arşiv') : imageMatch.label) :
+    (messages[imageMatch.state] ?? '');
+}
+
+function clearImageMatch() {
+  imageMatch = null;
+  if (view === 'image') renderImageMatch();
+}
+
+async function compareImageWithHistory() {
+  const data = imageStructure && effectivePriceScale() ? readImageSequence(imageCandles, scalePrice) : [];
+  if (!data.length) {
+    imageMatch = { state: 'insufficient' };
+    renderImageMatch();
+    return;
+  }
+  const market = screenshotMarket?.instrument.name || currentSymbol()[0];
+  const interval = screenshotMarket?.interval || loadedInterval || byId('lens').value;
+  const key = market + '|' + interval;
+  const job = { state: 'searching' };
+  imageMatch = job;
+  renderImageMatch();
+  const history = archives.get(key)?.series ?? await loadArchive(key).catch(() => null);
+  if (view !== 'image' || imageMatch !== job) return;
+  const feeds = [];
+  if (market === currentSymbol()[0] && interval === loadedInterval && state === 'ready') {
+    feeds.push({ label: source, candles: bars });
+  }
+  if (history?.length) feeds.push({ label: 'archive', candles: history });
+  imageMatch = { ...matchImageSequence(data, feeds, Number(interval) * 60), market, interval };
+  renderImageMatch();
+}
+
 function renderAxisStatus() {
   byId('read-axis').disabled = axisState === 'reading';
+  renderImageMatch();
   const messages = {
     reading: phrase('Reading price ticks…', 'Fiyat etiketleri okunuyor…'),
     ready: automaticAxis?.count + phrase(' consistent ticks · estimated prices between them',
@@ -1051,6 +1110,7 @@ function readScreenshotMarket(heading) {
 async function readScreenshotAxis() {
   if (view !== 'image' || !capture.naturalWidth || axisState === 'reading') return;
   const selected = imageUrl;
+  clearImageMatch();
   axisState = 'reading';
   renderAxisStatus();
   renderImageScenarios();
@@ -2216,6 +2276,7 @@ function measureImageStructure(candles) {
 }
 
 function useImageResult(result) {
+  clearImageMatch();
   imageMarks = result.marks;
   imageEvidence = result.points;
   imageCandles = result.candles;
@@ -2529,6 +2590,7 @@ chart.addEventListener('click', (event) => {
       byId('calibration-status').textContent = phrase('Choose a lower tick farther from the first.', 'İlk işaretten daha aşağıda bir fiyat çizgisi seç.');
       return;
     }
+    clearImageMatch();
     priceAnchors.push(point[1]);
     if (priceAnchors.length === 2) byId('calibrate').setAttribute('aria-pressed', 'false');
     calibrationStatus();
@@ -2578,6 +2640,8 @@ byId('clear-focus').addEventListener('click', () => {
   focusArea = null;
   scanSelection();
 });
+byId('match-image').addEventListener('click', compareImageWithHistory);
+for (const id of ['upper-price', 'lower-price']) byId(id).addEventListener('input', clearImageMatch);
 byId('read-axis').addEventListener('click', readScreenshotAxis);
 byId('open-image-market').addEventListener('click', () => {
   if (!screenshotMarket) return;

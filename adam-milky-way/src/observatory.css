@@ -773,3 +773,6 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .image-quick dl div { display: flex; align-items: baseline; gap: 5px; }
 .image-quick dt { color: #b1bfd3; }
 .image-quick dd { color: #e6defb; margin: 0; }
+
+.image-match { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; margin-top: 10px; }
+.image-match output { color: #c8c7df; font-size: .76rem; max-width: 100%; }
