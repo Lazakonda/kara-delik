@@ -1,4 +1,4 @@
-import { compareRanges, fetchBars, reviewScenarios, scenarioFor, structureBreaks, validBar, validateScenarios } from './market.js?v=11';
+import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validBar, validateScenarios } from './market.js?v=13';
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
 import { educationFor, nyWindow } from './education.js?v=10';
 
@@ -45,7 +45,7 @@ const peers = [
 ];
 const annotations = { note: ['Note', 'Not', '#d8a8fe'], entry: ['Entry', 'Giriş', '#91d5ff'], stop: ['Stop loss', 'Zarar durdur', '#ff829f'], target: ['Take profit', 'Hedef', '#81e0bc'] };
 const chartPresets = {
-  basic: ['structure', 'levels'],
+  basic: ['levels'],
   structure: ['structure', 'breaks', 'liquidity', 'prior'],
   ict: ['sweep', 'mss', 'gapLife', 'ote', 'smt'],
   gann: ['gann', 'fib', 'structure'],
@@ -93,9 +93,18 @@ let hovered = null;
 let animation = 0;
 let progress = 1;
 let events = [];
-let imageBias = 0;
+let imageScenarios = null;
+let imageSide = 'wait';
+const imageLevelNames = [['Trigger', 'Tetik'], ['Invalidation', 'Geçersizlik'], ['Target 1', 'Hedef 1'], ['Target 2', 'Hedef 2']];
 const journalKey = 'adam-milky-way-journal-v1';
 let journal = [];
+let activeTrackId = '';
+let tracked = null;
+let autoFollow = false;
+let refreshBusy = false;
+let refreshDue = 0;
+let refreshFailures = 0;
+try { autoFollow = localStorage.getItem('adam-follow-candles') === 'on'; } catch {}
 const archives = new Map();
 let archiveRead = 0;
 let historyResult = null;
@@ -230,6 +239,9 @@ const currentSymbol = () => markets[groupIndex].symbols[symbolIndex];
 const peerSymbol = () => markets[groupIndex].symbols[peers[groupIndex][symbolIndex]];
 const format = (value) => Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', { maximumFractionDigits: Math.abs(value) < 10 ? 6 : 2 });
 const timeLabel = (seconds) => new Date(seconds * 1000).toLocaleString(language ? 'tr-TR' : 'en-GB', { timeZone: 'UTC' }) + ' UTC';
+const axisTime = ['en-GB', 'tr-TR'].map((locale) => new Intl.DateTimeFormat(locale, {
+  timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+}));
 const revealed = () => replayEnd === null ? bars : bars.slice(0, replayEnd);
 const chartWindow = () => Number(byId('zoom').value);
 const maximumOffset = () => Math.max(0, (replayEnd ?? bars.length) - chartWindow());
@@ -357,12 +369,12 @@ function analyze(data) {
   const scenario = scenarioFor(data, setupMode());
   if (!scenario) return null;
   const { recent, high, low, atr, direction, entry, stop, target, setup } = scenario;
+  const offset = data.length - recent.length;
   const marks = [
-    ['liquidity', high, 'Range high'], ['liquidity', low, 'Range low'],
-    ['structure', (high + low) / 2, 'Range midpoint'],
+    ['liquidity', high, 'Price range high', offset], ['liquidity', low, 'Price range low', offset],
+    ['structure', (high + low) / 2, 'Price range midpoint', offset],
   ];
   for (const ratio of [.382, .5, .618]) marks.push(['fib', high - (high - low) * ratio, 'Fib ' + ratio]);
-  const offset = data.length - recent.length;
   for (let index = recent.length - 1; index >= 2; index--) {
     const first = recent[index - 2];
     const third = recent[index];
@@ -424,7 +436,8 @@ function analyze(data) {
 
 function chartLabel(label) {
   const translated = {
-    'Range high': 'Aralık tepesi', 'Range low': 'Aralık dibi', 'Range midpoint': 'Aralık ortası',
+    'Price range high': 'Fiyat bandı üst sınırı', 'Price range low': 'Fiyat bandı alt sınırı',
+    'Price range midpoint': 'Fiyat bandı ortası',
     'OB candidate': 'Olası emir bloğu', ENTRY: 'GİRİŞ', SL: 'STOP', TP: 'HEDEF',
   };
   return language ? translated[label] || label : label;
@@ -493,12 +506,14 @@ function renderLab(info) {
 
 function report(info) {
   const screenshot = view === 'image';
+  renderImageScenarios();
   const facts = byId('facts');
   const bias = byId('bias');
   const reason = byId('reason');
   facts.replaceChildren();
   const plan = byId('plan');
-  plan.hidden = screenshot || !info?.setup;
+  plan.hidden = screenshot || !info?.setup || Boolean(tracked);
+  byId('track-setup').hidden = plan.hidden;
   plan.replaceChildren();
   if (!plan.hidden) {
     [[info.mode === 'pullback' ? phrase('Retest level', 'Geri çekilme seviyesi') : phrase('Breakout trigger', 'Kırılım tetiği'), format(info.entry)], [phrase('Invalidation', 'Geçersizlik'), format(info.stop)],
@@ -515,12 +530,10 @@ function report(info) {
   }
   if (screenshot) {
     bias.textContent = imageMarks.length ? phrase('Image structure', 'Görsel yapısı') : phrase('No readable candle pattern', 'Okunabilir mum deseni yok');
-    reason.textContent = imageMarks.length ? phrase('A color-based estimate of candle positions. Add two price anchors for approximate labels. Model entry and exit levels use OHLC data.', 'Mum konumları renge göre tahmin edilir. Yaklaşık etiketler için iki fiyat işareti ekle. Model giriş ve çıkış seviyeleri OHLC verisinden hesaplanır.') : phrase('Try a clean screenshot with contrasting red and green candles, or click to draw your own levels.', 'Belirgin kırmızı ve yeşil mumlar içeren bir grafik dene veya tıklayarak kendi seviyeni çiz.');
+    reason.textContent = imageMarks.length ? phrase('The spider traced candle shapes and mapped the visible price band.', 'Örümcek mum izlerini takip edip grafikteki fiyat bandını belirledi.') :
+      phrase('Select just the chart area or try a clear image with contrasting candles.', 'Yalnızca grafik alanını seç veya mumları belirgin bir görsel dene.');
     fact(phrase('Input', 'Girdi'), phrase('Local screenshot', 'Yerel ekran görüntüsü'));
-    if (imageMarks.length) {
-      fact(phrase('Candle-like traces', 'Muma benzeyen izler'), String(imageEvidence.length));
-      fact(phrase('Visible direction', 'Görsel yön'), imageBias > .045 ? phrase('Rising', 'Yukarı') : imageBias < -.045 ? phrase('Falling', 'Aşağı') : phrase('Mixed · wait', 'Karışık · bekle'));
-    }
+    fact(phrase('Candle-like traces', 'Muma benzeyen izler'), String(imageEvidence.length));
     return;
   }
   bias.textContent = info?.setup ? (info.direction > 0 ? phrase('Bullish scenario', 'Yükseliş senaryosu') : phrase('Bearish scenario', 'Düşüş senaryosu')) : phrase('Wait for a clear setup', 'Net bir kurulum bekle');
@@ -544,6 +557,8 @@ function report(info) {
   fact(replayEnd === null ? phrase('Last candle opened', 'Son mumun açılışı') : phrase('Replay candle opened', 'Tekrar mumunun açılışı'), timeLabel(data.at(-1)[0]));
   if (info) {
     fact(phrase('Lookback', 'İncelenen mum'), String(info.count));
+    fact(phrase('Price range · low / midpoint / high', 'Fiyat bandı · alt / orta / üst'),
+      [info.low, (info.high + info.low) / 2, info.high].map(format).join(' / '));
     fact(phrase('High shift', 'Tepe farkı'), format(info.highShift));
     fact(phrase('Low shift', 'Dip farkı'), format(info.lowShift));
     fact(phrase('Average true range', 'Ortalama gerçek aralık'), format(info.atr));
@@ -666,6 +681,52 @@ function scaledLabel(label, vertical) {
   return price === null ? label : label + ' · ' + format(price);
 }
 
+function renderImageScenarios() {
+  const panel = byId('image-scenarios');
+  panel.hidden = view !== 'image';
+  if (panel.hidden) return;
+  const controls = byId('image-scenario-controls');
+  const evidence = byId('image-evidence-summary');
+  const note = byId('image-scenario-note');
+  const levels = byId('image-scenario-levels');
+  controls.hidden = !imageScenarios;
+  levels.replaceChildren();
+  if (!imageScenarios) {
+    evidence.textContent = imageEvidence.length + phrase(' candle traces', ' mum izi');
+    note.textContent = phrase('Wait. The scan needs a clear price band and at least 12 candle traces to estimate levels.',
+      'Bekle. Seviye tahmini için belirgin bir fiyat bandı ve en az 12 mum izi gerekiyor.');
+    return;
+  }
+  const { bias, strongEvidence, count } = imageScenarios;
+  const reading = bias === 'up' ? phrase('Leaning up', 'Yukarı yön ağır basıyor') :
+    bias === 'down' ? phrase('Leaning down', 'Aşağı yön ağır basıyor') : phrase('Direction unclear', 'Yön belirsiz');
+  evidence.textContent = reading + ' · ' + count + phrase(' traces · ', ' iz · ') +
+    (strongEvidence ? phrase('clearer scan', 'daha net tarama') : phrase('limited scan', 'sınırlı tarama'));
+  controls.querySelectorAll('button').forEach((button) =>
+    button.setAttribute('aria-pressed', String(button.dataset.imageSide === imageSide)));
+  if (imageSide === 'wait') {
+    note.textContent = phrase('Wait for a confirmed candle close outside the marked band. Change direction above to preview the levels.',
+      'Mumun işaretli bandın dışında kapanmasını bekle. Seviyeleri görmek için yukarıdan yönü seç.');
+    return;
+  }
+  const scenario = imageScenarios[imageSide];
+  const condition = imageSide === 'up' ? phrase('If a candle closes above the band', 'Mum bandın üstünde kapanırsa') :
+    phrase('If a candle closes below the band', 'Mum bandın altında kapanırsa');
+  const calibrated = priceAnchors.length === 2 && scalePrice(priceAnchors[0]) !== null;
+  note.textContent = condition + ' · ' + (calibrated ? phrase('estimated prices', 'yaklaşık fiyatlar') :
+    phrase('set the price scale to see prices', 'fiyatları görmek için ölçeği ayarla'));
+  scenario.forEach((vertical, index) => {
+    const row = document.createElement('div');
+    const price = scalePrice(vertical);
+    const offscreen = vertical < 0 || vertical > 1;
+    const value = price !== null ? '≈ ' + format(price) : offscreen ? phrase('Outside image', 'Görsel dışında') :
+      calibrated ? phrase('Outside price anchors', 'Fiyat işaretleri dışında') : phrase('Marked on image', 'Görselde işaretli');
+    row.append(Object.assign(document.createElement('dt'), { textContent: imageLevelNames[index][language] }),
+      Object.assign(document.createElement('dd'), { textContent: value }));
+    levels.append(row);
+  });
+}
+
 function calibrationStatus() {
   const active = byId('calibrate').getAttribute('aria-pressed') === 'true';
   const status = byId('calibration-status');
@@ -677,6 +738,7 @@ function calibrationStatus() {
   } else {
     status.textContent = phrase('Enter both prices, with the upper price greater than the lower.', 'İki fiyatı gir. Üst fiyat alt fiyattan yüksek olmalı.');
   }
+  renderImageScenarios();
 }
 
 function resetCalibration() {
@@ -733,7 +795,17 @@ function draw() {
     }
     context.fillStyle = '#84dfdb';
     priceAnchors.forEach((vertical) => context.fillRect(left, top + vertical * imageHeight, imageWidth, 1));
-    imageMarks.forEach(([start, end, vertical, label]) => tracePoints.push([left + start * imageWidth, top + vertical * imageHeight, left + end * imageWidth, '#ffd291', scaledLabel(label[language], vertical)]));
+    const scenario = imageScenarios?.[imageSide];
+    if (scenario) {
+      const colors = ['#91d5ff', '#ff829f', '#81e0bc', '#81e0bc'];
+      const from = imageMarks[0][0];
+      const to = focusArea ? focusArea[0] + focusArea[2] : .98;
+      scenario.forEach((vertical, index) => {
+        if (vertical < 0 || vertical > 1) return;
+        const label = scaledLabel(imageLevelNames[index][language], vertical);
+        tracePoints.push([left + from * imageWidth, top + vertical * imageHeight, left + to * imageWidth, colors[index], label]);
+      });
+    } else imageMarks.forEach(([start, end, vertical, label]) => tracePoints.push([left + start * imageWidth, top + vertical * imageHeight, left + end * imageWidth, '#ffd291', scaledLabel(label[language], vertical)]));
     manualLines.forEach(([vertical, type]) => {
       const annotation = annotations[type];
       tracePoints.push([left, top + vertical * imageHeight, left + imageWidth, annotation[2], scaledLabel(annotation[language] + phrase(' · manual', ' · manuel'), vertical)]);
@@ -746,7 +818,11 @@ function draw() {
     const right = Math.max(110, width - (width < 420 ? 68 : 94));
     const bottom = height - 28;
     const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key);
-    const visibleMarks = chartOffset ? [] : (analysis?.marks || []).filter(([kind, , , , , end]) => showLayer(kind) && (end === undefined || end >= firstVisible));
+    const marks = tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
+      tracked.entry.levels.map((level, index) => ['levels', level, [
+        phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
+      ][index], tracked.position])) : (analysis?.marks || []);
+    const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => showLayer(kind) && (end === undefined || end >= firstVisible));
     const high = Math.max(...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
     const low = Math.min(...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
@@ -762,10 +838,12 @@ function draw() {
         context.fillRect(position(index) - step / 2, 14, step + .25, bottom - 14);
       });
     }
-    if (!chartOffset && analysis?.setup && showLayer('levels')) {
-      const entryY = priceY(analysis.entry);
+    const activeLevels = tracked?.entry.levels || (analysis?.setup ? [analysis.entry, analysis.stop, analysis.target] : null);
+    if (!chartOffset && activeLevels && showLayer('levels')) {
+      const [entry, stop, target] = activeLevels;
+      const entryY = priceY(entry);
       const areaStart = right * .73;
-      for (const [level, tint] of [[analysis.stop, '#fa8aa523'], [analysis.target, '#73daba27']]) {
+      for (const [level, tint] of [[stop, '#fa8aa523'], [target, '#73daba27']]) {
         const levelY = priceY(level);
         context.fillStyle = tint;
         context.fillRect(areaStart, Math.min(entryY, levelY), right - areaStart, Math.abs(entryY - levelY));
@@ -828,10 +906,12 @@ function draw() {
       const bodyWidth = Math.max(1.25, step * .66);
       context.fillRect(horizontal - bodyWidth / 2, top, bodyWidth, Math.max(1.5, priceY(Math.min(open, close)) - top));
     });
-    [...new Set([0, Math.floor(visibleBars.length / 2), visibleBars.length - 1])].forEach((index) => {
+    const ticks = width < 510 ? [0, visibleBars.length - 1] : [0, Math.floor(visibleBars.length / 2), visibleBars.length - 1];
+    [...new Set(ticks)].forEach((index) => {
       context.fillStyle = '#b9adc9';
-      const label = new Date(visibleBars[index][0] * 1000).toISOString().slice(5, 16).replace('T', ' ');
-      context.fillText(label, Math.min(Math.max(10, position(index) - 35), width - 84), height - 9);
+      const label = axisTime[language].format(visibleBars[index][0] * 1000);
+      const labelWidth = context.measureText(label).width;
+      context.fillText(label, Math.max(10, Math.min(position(index) - labelWidth / 2, right - labelWidth)), height - 9);
     });
     if (hovered && hovered.x >= 10 && hovered.x <= right && hovered.y >= 14 && hovered.y <= bottom) {
       const index = Math.min(visibleBars.length - 1, Math.max(0, Math.floor((hovered.x - 16) / step)));
@@ -912,7 +992,7 @@ function trace() {
     progress = 1;
     evidenceFraction = 1;
     spider.classList.remove('active');
-    if (screenshot) showPhase(imageEvidence.length ? 'ready' : 'unclear', 1);
+    if (screenshot) showPhase(imageMarks.length ? 'ready' : 'unclear', 1);
     draw();
   };
   if ((!tracePoints.length && !screenshot) || reduced.matches) {
@@ -985,12 +1065,15 @@ function render() {
   byId('clear-focus').disabled = !focusArea;
   byId('quote').textContent = view === 'image' ? (selecting ? phrase('Click two opposite corners of the chart area', 'Grafik alanının karşılıklı iki köşesini seç') : phrase('Click the image to mark a level', 'Seviye çizmek için görsele tıkla')) : restingQuote();
   analysis = analyze(revealed());
+  renderTracking();
   report(analysis);
   renderLab(view === 'bars' ? analysis : null);
   renderReview(view === 'bars' ? analysis : null, revealed());
   renderBenchmark(revealed());
   renderHistory();
   byId('journal-save').disabled = view !== 'bars' || !analysis;
+  renderFeedControl();
+  if (byId('journal').open) renderJournal();
   draw();
 }
 
@@ -1005,6 +1088,8 @@ function resetTrace() {
 async function loadMarket() {
   const selected = ++request;
   ++upload;
+  refreshDue = 0;
+  refreshFailures = 0;
   resetTrace();
   const symbol = currentSymbol();
   const [name, , external] = symbol;
@@ -1050,6 +1135,56 @@ async function loadMarket() {
   render();
   if (state === 'ready') trace();
 }
+
+function canFollow() {
+  return view === 'bars' && state === 'ready' && bars.length && source !== 'CSV' && replayEnd === null && chartOffset === 0;
+}
+
+function renderFeedControl() {
+  const control = byId('auto-follow');
+  control.setAttribute('aria-pressed', String(autoFollow));
+  control.textContent = !autoFollow ? phrase('Manual', 'Elle yenile') :
+    canFollow() ? phrase('Auto · closed candles', 'Otomatik · kapanan mumlar') : phrase('Auto paused', 'Otomatik yenileme duraklatıldı');
+}
+
+async function followCandles() {
+  if (!autoFollow || !canFollow() || refreshBusy || document.hidden || Date.now() < refreshDue) return;
+  refreshBusy = true;
+  const selected = request;
+  const interval = loadedInterval;
+  try {
+    const result = await fetchBars(currentSymbol(), interval, AbortSignal.timeout(10000));
+    if (selected !== request || !canFollow() || !autoFollow) return;
+    refreshFailures = 0;
+    refreshDue = Date.now() + 60000;
+    if (result.source !== source || result.series.at(-1)[0] <= bars.at(-1)[0]) return;
+    bars = result.series;
+    hovered = null;
+    resetTrace();
+    log('New closed candles received', 'Yeni kapanmış mumlar alındı');
+    render();
+    fetchBars(peerSymbol(), interval, AbortSignal.timeout(10000)).then(({ series }) => {
+      if (selected !== request || !canFollow()) return;
+      comparisonBars = series;
+      render();
+    }).catch(() => {});
+  } catch {
+    if (selected !== request || !canFollow()) return;
+    refreshFailures++;
+    refreshDue = Date.now() + Math.min(600000, 60000 * 2 ** Math.min(4, refreshFailures));
+    if (refreshFailures === 1) log('Feed paused briefly; keeping the last closed candles', 'Veri akışı kısa süreli durdu; son kapanmış mumlar korunuyor');
+  } finally {
+    refreshBusy = false;
+  }
+}
+
+byId('auto-follow').addEventListener('click', () => {
+  autoFollow = !autoFollow;
+  try { localStorage.setItem('adam-follow-candles', autoFollow ? 'on' : 'off'); } catch {}
+  renderFeedControl();
+  if (autoFollow) followCandles();
+});
+setInterval(followCandles, 15000);
 
 function fillSymbols() {
   byId('symbols').replaceChildren(...markets[groupIndex].symbols.map(([symbol], index) => new Option(symbol, index)));
@@ -1234,14 +1369,14 @@ function readImage(image, area = [0, 0, 1, 1]) {
   return {
     marks: result.marks.map(([start, end, vertical, label]) => [left + start * areaWidth, left + end * areaWidth, top + vertical * areaHeight, label]),
     points: result.points.map(([horizontal, vertical]) => [left + horizontal * areaWidth, top + vertical * areaHeight]),
-    direction: result.direction,
   };
 }
 
 function useImageResult(result) {
   imageMarks = result.marks;
   imageEvidence = result.points;
-  imageBias = result.direction;
+  imageScenarios = screenshotScenarios(result.points, result.marks);
+  imageSide = imageScenarios?.bias || 'wait';
 }
 
 function imagePoint(event) {
@@ -1315,7 +1450,7 @@ function detectCandles(pixels, width, height) {
       if (point[2] > last[2]) columns[columns.length - 1] = point;
     } else columns.push(point);
   }
-  const empty = { marks: [], points: [], direction: 0 };
+  const empty = { marks: [], points: [] };
   if (columns.length < 8) return empty;
   const points = columns.filter((point, index) => {
     return [columns[index - 1], columns[index + 1]].some((neighbor) => neighbor &&
@@ -1326,8 +1461,6 @@ function detectCandles(pixels, width, height) {
   const sorted = points.map((point) => point[1]).sort((first, second) => first - second);
   const upper = sorted[Math.floor(sorted.length * .13)];
   const lower = sorted[Math.floor(sorted.length * .87)];
-  const sample = Math.max(2, Math.floor(points.length / 5));
-  const direction = median(points.slice(0, sample).map((point) => point[1])) - median(points.slice(-sample).map((point) => point[1]));
   const start = Math.max(.04, points[0][0] - .014);
   const end = Math.min(.95, points.at(-1)[0] + .03);
   const marks = lower - upper >= .035 ? [
@@ -1335,7 +1468,7 @@ function detectCandles(pixels, width, height) {
     [start, end, (upper + lower) / 2, ['Midpoint', 'Orta çizgi']],
     [start, end, lower, ['Lower structure (est.)', 'Alt yapı (tahmini)']],
   ] : [[start, end, median(sorted), ['Compressed range', 'Dar fiyat aralığı']]];
-  return { marks, points, direction };
+  return { marks, points };
 }
 
 function returnToMarket() {
@@ -1399,7 +1532,7 @@ byId('image').addEventListener('change', async (event) => {
 
 function restingQuote() {
   if (!bars.length) return '';
-  if (chartOffset) return phrase('Historical view · chart overlays follow the replay cursor', 'Geçmiş görünüm · analiz katmanları tekrar konumunu izler');
+  if (chartOffset) return phrase('Analysis still uses the replay cursor or latest candle.', 'Analiz, tekrar konumundaki veya son mumdaki veriyi kullanıyor.');
   return phrase('Close', 'Kapanış') + ' ' + format(revealed().at(-1)[4]);
 }
 
@@ -1407,6 +1540,24 @@ function updateNavigation() {
   byId('chart-older').disabled = chartOffset >= maximumOffset();
   byId('chart-newer').disabled = chartOffset === 0;
   byId('chart-edge').disabled = chartOffset === 0;
+  const strip = byId('chart-context');
+  strip.hidden = view !== 'bars' || !bars.length;
+  if (strip.hidden) return;
+  const end = (replayEnd ?? bars.length) - chartOffset;
+  const first = bars[Math.max(0, end - chartWindow())][0];
+  const last = bars[end - 1][0];
+  const minutes = Number(loadedInterval);
+  const old = source !== 'CSV' && replayEnd === null &&
+    Date.now() / 1000 - bars.at(-1)[0] - minutes * 60 > Math.max(1200, minutes * 120);
+  const mode = replayEnd !== null ? phrase('Replay', 'Mum tekrarı') : chartOffset ? phrase('Historical view', 'Geçmiş görünüm') :
+    source === 'CSV' ? '' : old ? phrase('Older feed', 'Eski veri') : phrase('Latest closed candles', 'Son kapanan mumlar');
+  const interval = minutes >= 60 ? (minutes / 60) + phrase('h', ' sa') : minutes + phrase('m', ' dk');
+  byId('chart-feed').textContent = [source === 'CSV' ? phrase('Local CSV', 'Yerel CSV') : source + ' · ' + interval, mode].filter(Boolean).join(' · ');
+  const window = new Intl.DateTimeFormat(language ? 'tr-TR' : 'en-GB', {
+    timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short',
+  }).formatRange(first * 1000, last * 1000);
+  byId('chart-period').textContent = window + ' UTC';
+  strip.classList.toggle('older-feed', old);
 }
 
 function moveChart(offset) {
@@ -1417,6 +1568,7 @@ function moveChart(offset) {
   resetTrace();
   byId('quote').textContent = restingQuote();
   updateNavigation();
+  renderFeedControl();
   draw();
 }
 
@@ -1503,6 +1655,14 @@ chart.addEventListener('click', (event) => {
   trace();
 });
 byId('trace').addEventListener('click', trace);
+byId('image-scenario-controls').addEventListener('click', (event) => {
+  const side = event.target.closest('button')?.dataset.imageSide;
+  if (!imageScenarios || !side || side === imageSide) return;
+  imageSide = side;
+  renderImageScenarios();
+  draw();
+  trace();
+});
 byId('focus').addEventListener('click', () => {
   byId('calibrate').setAttribute('aria-pressed', 'false');
   if (byId('focus').getAttribute('aria-pressed') === 'true') stopSelecting();
@@ -1523,6 +1683,7 @@ byId('calibrate').addEventListener('click', () => {
 });
 byId('reset-calibration').addEventListener('click', () => {
   resetCalibration();
+  renderImageScenarios();
   draw();
 });
 ['upper-price', 'lower-price'].forEach((id) => byId(id).addEventListener('input', () => {
@@ -1711,6 +1872,74 @@ byId('history-form').addEventListener('submit', (event) => {
 ['history-mode', 'history-season', 'history-price'].forEach((id) => byId(id).addEventListener('change', clearHistory));
 new ResizeObserver(drawHistoryPreview).observe(byId('history-chart'));
 
+const trackingNames = {
+  waiting: ['Waiting for entry', 'Giriş bekleniyor'], active: ['Triggered · watching levels', 'Tetiklendi · seviyeler izleniyor'],
+  target: ['Target reached', 'Hedefe ulaştı'], stop: ['Stop touched', 'Stop seviyesine değdi'],
+  cancelled: ['Invalidated before entry', 'Girişten önce geçersiz kaldı'], ambiguous: ['Order unknown in the same candle', 'Aynı mumda temas sırası bilinmiyor'],
+  expired: ['No entry within 12 candles', '12 mumda tetiklenmedi'], unresolved: ['Open after 12 candles', '12 mum sonunda açık'],
+  gap: ['Candle gap · result unknown', 'Veri aralığı eksik · sonuç bilinmiyor'],
+};
+
+function hasTrackableLevels(entry) {
+  return entry?.id && (entry.side === 1 || entry.side === -1) && Array.isArray(entry.levels) &&
+    entry.levels.length === 3 && entry.levels.every(Number.isFinite);
+}
+
+function matchingTrackPosition(entry, data) {
+  if (!hasTrackableLevels(entry) || view !== 'bars' || entry.symbol !== currentSymbol()[0] || entry.source !== source ||
+      (source !== 'CSV' && entry.interval !== loadedInterval + 'm')) return -1;
+  return data.findIndex((bar) => bar[0] === entry.time && Array.isArray(entry.anchor) &&
+    entry.anchor.length === 4 && entry.anchor.every((value, index) => value === bar[index + 1]));
+}
+
+function trackStatus(entry, data, position) {
+  const [entryLevel, stop, target] = entry.levels;
+  const cadence = entry.cadence;
+  const future = data.slice(position + 1, position + 1 + reviewHorizon);
+  const gap = cadence > 0 ? future.findIndex((bar, index) => bar[0] - data[position + index][0] > cadence * 2) : -1;
+  const observed = gap < 0 ? future : future.slice(0, gap);
+  const outcome = followScenario({ entry: entryLevel, stop, target, direction: entry.side, mode: entry.mode }, observed);
+  if (gap >= 0 && ['waiting', 'active'].includes(outcome.status)) return { ...outcome, status: 'gap', observed: observed.length };
+  const result = { ...outcome, observed: observed.length };
+  if (result.outcomeTime !== null) {
+    const key = journalKey + '-result-' + entry.id;
+    try {
+      const serialized = JSON.stringify(result);
+      if (localStorage.getItem(key) !== serialized) localStorage.setItem(key, serialized);
+    } catch {}
+  }
+  return result;
+}
+
+function trackText(result) {
+  const time = result.outcomeTime ?? result.triggerTime;
+  return trackingNames[result.status][language] + ' · ' + result.observed + '/' + reviewHorizon +
+    phrase(' closed candles', ' kapanmış mum') + (time ? ' · ' + timeLabel(time) : '');
+}
+
+function renderTracking() {
+  tracked = null;
+  const entry = journal.find((item) => item.id === activeTrackId);
+  const data = revealed();
+  const position = matchingTrackPosition(entry, data);
+  const panel = byId('tracked-setup');
+  panel.hidden = position === -1;
+  if (panel.hidden) return;
+  const result = trackStatus(entry, data, position);
+  tracked = { entry, position, result };
+  byId('tracked-state').textContent = trackingNames[result.status][language];
+  byId('tracked-detail').textContent = entry.symbol + ' · ' + setupName(entry.mode) + ' · ' + trackText(result);
+}
+
+function openTrack(entry, position) {
+  activeTrackId = entry.id;
+  spotlight = '';
+  enabled.add('levels');
+  moveReplay(position + 1);
+  byId('replay').open = true;
+  stage.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'center' });
+}
+
 function renderJournal() {
   const nodes = journal.map((entry) => {
     const item = document.createElement('li');
@@ -1731,36 +1960,97 @@ function renderJournal() {
       note.textContent = entry.note;
       item.append(note);
     }
+    if (hasTrackableLevels(entry)) {
+      const data = revealed();
+      const asOf = matchingTrackPosition(entry, data);
+      const available = matchingTrackPosition(entry, bars);
+      let recorded = null;
+      try {
+        const stored = JSON.parse(localStorage.getItem(journalKey + '-result-' + entry.id) || 'null');
+        const inReplay = replayEnd !== null && entry.symbol === currentSymbol()[0];
+        if (stored && Object.hasOwn(trackingNames, stored.status) && Number.isFinite(stored.outcomeTime) &&
+            (!inReplay || stored.outcomeTime <= data.at(-1)?.[0])) recorded = stored;
+      } catch {}
+      const stateLine = document.createElement('p');
+      stateLine.className = 'journal-state';
+      stateLine.textContent = asOf >= 0 ? trackText(trackStatus(entry, data, asOf)) :
+        available >= 0 ? phrase('Scenario is ahead of the replay cursor.', 'Senaryo mum tekrarının ileriki bir noktasında.') :
+          recorded ? phrase('Recorded result: ', 'Kayıtlı sonuç: ') + trackText(recorded) :
+          phrase('Open its symbol, interval and matching candles to track it.', 'Takip için aynı sembolü, zaman dilimini ve eşleşen mumları aç.');
+      item.append(stateLine);
+      if (available >= 0) {
+        const actions = document.createElement('div');
+        actions.className = 'journal-actions';
+        const replay = document.createElement('button');
+        replay.type = 'button';
+        replay.textContent = phrase('Replay this setup', 'Bu kurulumu tekrar oynat');
+        replay.addEventListener('click', () => openTrack(entry, available));
+        actions.append(replay);
+        item.append(actions);
+      }
+    }
     return item;
   });
   byId('journal-list').replaceChildren(...nodes);
   byId('journal-export').disabled = !journal.length;
 }
 
-byId('journal-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  if (!analysis || view !== 'bars' || !bars.length) return;
-  const note = byId('journal-note');
+function saveScenario(note) {
+  if (!analysis || view !== 'bars' || !bars.length) return null;
+  const data = revealed();
+  const last = data.at(-1);
+  const previous = data.slice(-12);
+  const intervals = previous.slice(1).map((bar, index) => bar[0] - previous[index][0]).sort((first, second) => first - second);
+  const cadence = source === 'CSV' ? intervals[Math.floor(intervals.length / 2)] : Number(loadedInterval) * 60;
   const snapshot = {
+    id: crypto.randomUUID(),
     symbol: currentSymbol()[0],
     interval: source === 'CSV' ? '' : loadedInterval + 'm',
-    time: revealed().at(-1)[0],
+    time: last[0],
+    anchor: last.slice(1),
+    cadence,
     source,
     mode: analysis.mode,
     side: analysis.setup ? analysis.direction : 0,
     levels: analysis.marks.filter(([kind]) => kind === 'levels').map((mark) => mark[1]),
-    note: note.value.trim(),
+    note: note.trim(),
   };
   const next = [snapshot, ...journal].slice(0, 50);
   try {
     localStorage.setItem(journalKey, JSON.stringify(next));
     journal = next;
     byId('journal-status').textContent = phrase('Scenario saved in this browser.', 'Senaryo bu tarayıcıya kaydedildi.');
-    note.value = '';
     renderJournal();
+    return snapshot;
   } catch {
     byId('journal-status').textContent = phrase('Browser storage is unavailable.', 'Tarayıcı depolamasına erişilemiyor.');
+    byId('journal').open = true;
+    return null;
   }
+}
+
+byId('journal-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const note = byId('journal-note');
+  if (saveScenario(note.value)) note.value = '';
+});
+byId('track-setup').addEventListener('click', () => {
+  if (!analysis?.setup) return;
+  const entry = saveScenario('');
+  if (!entry) return;
+  activeTrackId = entry.id;
+  spotlight = '';
+  enabled.add('levels');
+  resetTrace();
+  render();
+});
+byId('tracked-clear').addEventListener('click', () => {
+  activeTrackId = '';
+  resetTrace();
+  render();
+});
+byId('journal').addEventListener('toggle', () => {
+  if (byId('journal').open) renderJournal();
 });
 
 byId('journal-export').addEventListener('click', () => {
@@ -1818,4 +2108,3 @@ new ResizeObserver(draw).observe(chart);
 fillSymbols();
 refreshLabels();
 loadMarket();
-

@@ -79,6 +79,29 @@ export function compareRanges(primary, secondary) {
 
 export const reviewHorizon = 12;
 
+export function screenshotScenarios(points, marks) {
+  if (points.length < 12 || marks.length !== 3) return null;
+  const upper = marks[0][2];
+  const lower = marks[2][2];
+  const span = lower - upper;
+  const coverage = points.at(-1)[0] - points[0][0];
+  if (!(span > 0) || coverage < .28) return null;
+
+  const sample = Math.max(3, Math.floor(points.length / 5));
+  const typical = (subset) => subset.map((point) => point[1]).sort((a, b) => a - b)[Math.floor(subset.length / 2)];
+  const early = typical(points.slice(0, sample));
+  const recent = typical(points.slice(-sample));
+  const drift = (early - recent) / span;
+  const strongEvidence = points.length >= 20 && coverage >= .52;
+  const bias = drift >= .45 ? 'up' : drift <= -.45 ? 'down' : 'wait';
+  const pullback = span * .25;
+  return {
+    bias: strongEvidence ? bias : 'wait', strongEvidence, count: points.length,
+    up: [upper, upper + pullback, upper - span * .5, upper - span],
+    down: [lower, lower - pullback, lower + span * .5, lower + span],
+  };
+}
+
 export function scenarioFor(data, mode = 'breakout') {
   const recent = data.slice(-24);
   if (recent.length < 12) return null;
@@ -115,28 +138,40 @@ export function scenarioFor(data, mode = 'breakout') {
   return { recent, high, low, atr, highShift, lowShift, direction, entry, stop, target, distance, setup, mode, ratio };
 }
 
-export function classifyScenario(plan, forward) {
-  let triggered = false;
-  for (const bar of forward) {
-    const [, open, high, low] = bar;
+export function followScenario(plan, forward, horizon = 12) {
+  let triggerTime = null;
+  const seen = forward.slice(0, horizon);
+  for (const bar of seen) {
+    const [time, open, high, low] = bar;
     const stop = plan.direction > 0 ? low <= plan.stop : high >= plan.stop;
     const target = plan.direction > 0 ? high >= plan.target : low <= plan.target;
-    if (!triggered) {
+    if (triggerTime === null) {
       const entrySide = plan.mode === 'pullback' ? -plan.direction : plan.direction;
       const touchesEntry = entrySide > 0 ? high >= plan.entry : low <= plan.entry;
       if (!touchesEntry) {
-        if (stop) return 'untriggered';
+        if (stop) return { status: 'cancelled', triggerTime, outcomeTime: time };
         continue;
       }
-      if (stop || target || entrySide * (open - plan.entry) > 0) return 'ambiguous';
-      triggered = true;
+      if (stop || target || entrySide * (open - plan.entry) > 0) return { status: 'ambiguous', triggerTime, outcomeTime: time };
+      triggerTime = time;
       continue;
     }
-    if (stop && target) return 'ambiguous';
-    if (target) return 'target';
-    if (stop) return 'stop';
+    if (stop && target) return { status: 'ambiguous', triggerTime, outcomeTime: time };
+    if (target) return { status: 'target', triggerTime, outcomeTime: time };
+    if (stop) return { status: 'stop', triggerTime, outcomeTime: time };
   }
-  return triggered ? 'open' : 'untriggered';
+  const expired = seen.length >= horizon;
+  return {
+    status: expired ? (triggerTime === null ? 'expired' : 'unresolved') : (triggerTime === null ? 'waiting' : 'active'),
+    triggerTime, outcomeTime: expired ? seen.at(-1)[0] : null,
+  };
+}
+
+export function classifyScenario(plan, forward) {
+  const { status } = followScenario(plan, forward, forward.length || 12);
+  if (status === 'unresolved' || status === 'active') return 'open';
+  if (status === 'expired' || status === 'cancelled' || status === 'waiting') return 'untriggered';
+  return status;
 }
 
 export function reviewScenarios(data, direction, mode = 'breakout', costBps = 0, cadence = 0) {
@@ -185,4 +220,3 @@ export function validateScenarios(data, direction, mode, costBps, cadence) {
   };
   return { earlier: summarize(older), later: summarize(newer) };
 }
-

@@ -242,6 +242,10 @@ body { isolation: isolate; }
 .chart-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 0 12px 9px; }
 .chart-navigation button { padding: .3rem .55rem; font-size: .73rem; }
 .chart-navigation span { margin-left: auto; color: var(--muted); font: .7rem ui-monospace, monospace; }
+.chart-context { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; padding: 8px 12px; border-top: 1px solid var(--edge); color: var(--muted); font-size: .76rem; }
+.chart-context strong { color: #b9dbec; font-weight: 600; }
+.chart-context.older-feed strong { color: var(--amber); }
+.chart-context span { font-variant-numeric: tabular-nums; }
 #chart.market-chart { cursor: crosshair; touch-action: pan-y; }
 #chart.dragging { cursor: grabbing; }
 .setup-picker { display: flex; flex-wrap: wrap; gap: 5px 10px; justify-content: space-between; align-items: center; color: var(--muted); font-size: .78rem; }
@@ -295,6 +299,23 @@ body { isolation: isolate; }
 .benchmark-periods .panel { padding: 11px; background: #111c2c; }
 .benchmark-periods p { margin: 5px 0 0; color: var(--muted); font-size: .8rem; }
 #benchmark-status { color: var(--amber); margin: 10px 0 4px; overflow-wrap: anywhere; }
+.tracked-setup { padding: 10px; margin: 8px 0; background: #162638; border: 1px solid #517389; border-radius: 9px; }
+.tracked-setup strong { color: #b5e9ee; }
+.tracked-setup p { font-size: .82rem; }
+#track-setup { margin-block: 8px; }
+.journal-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.journal-actions button { font-size: .76rem; padding: .35rem .55rem; }
+.journal-state { color: #d4e7fa !important; }
+.image-scenarios { margin-block: 12px; padding: 12px; border: 1px solid var(--edge); border-radius: 10px; background: #141b2b; }
+.image-scenarios h4 { margin: 0 0 6px; color: #d4e7fa; }
+.image-scenarios p { margin: 7px 0; font-size: .8rem; line-height: 1.45; }
+.image-scenario-controls { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 10px; }
+.image-scenario-controls button { font-size: .75rem; padding: .35rem .53rem; }
+.image-scenarios dl { margin: 6px 0; font-size: .78rem; }
+.image-scenarios dl:empty { display: none; }
+.image-scenarios dl div { display: flex; justify-content: space-between; gap: 8px; padding-block: 5px; border-top: 1px solid var(--edge); }
+.image-scenarios dd { margin: 0; text-align: right; color: #bfe7d8; }
+.image-scenarios .image-odds { color: var(--muted); margin-bottom: 0; }
 .atlas { min-height: clamp(390px, 59vh, 520px); }
 .intro { padding-top: clamp(32px, 6vh, 68px); }
 .intro h1 { font-size: clamp(3rem, 7.7vw, 6.7rem); }
@@ -342,4 +363,3 @@ body.chart-focus-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .universe-clouds, .universe-dust { transform: none; }
 }
-

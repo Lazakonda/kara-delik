@@ -20,11 +20,16 @@ The scenario review accepts an all-in round-trip cost in basis points. It report
 
 Chart presets keep layers grouped. The chart supports a full-width layout, drag or keyboard height resizing, and full-screen focus. Width and height are saved locally.
 
+The chart header shows the candle source and the visible date span in UTC. The clean preset displays the candles and any scenario levels. Switch to Structure & liquidity to see the high, low and midpoint of the recent price band.
+
+Screenshot scanning previews two conditional breaks of the visible price band. The selected direction draws a trigger, invalidation and two band-based projections. Wait mode shows the range landmarks. Calibrate with two labeled price ticks on a linear axis to convert levels between those ticks to approximate prices. Detection quality and visible direction are shown separately from historical win rates. A screenshot stays in the browser.
+
 The 74% comparison is a historical benchmark. It scores the earlier 70% and later 30% of the candle sample separately, without carrying lookback or outcomes across the split. The denominator includes every triggered setup, including open and ambiguous results. A later-period pass requires at least 30 triggered observations and an approximate Wilson lower bound of at least 74%. The result is not a calibrated forecast.
+
+Track this scenario freezes the model's three levels in the local journal. Replay this setup returns to its exact source candle when available and shows waiting, triggered, target, stop, or ambiguous outcomes using at most the next 12 revealed candles. A missing data gap stops the assessment. The chart labels stay attached to the saved levels as new candles arrive. Optional automatic candle updates pause during replay, CSV use, historical panning, or when the tab is hidden.
 
 Higher-timeframe context uses complete candle groups from the current data only (5m → 1h, 1h → 4h, 4h → 1d). Screenshot calibration maps two user-supplied price ticks on a linear scale and displays estimated prices only between those anchors.
 
 Design references: TradingView's chart replay and toggles, Koyfin's cross-asset watchlists, and CoinGlass's price-level visualization. The full-page parallax scene uses the [infrared and X-ray galactic center composite](https://science.nasa.gov/asset/webb/galactic-center-chandra-hubble-spitzer/), credited to NASA, ESA, SSC, CXC and STScI. Reduced-motion preferences keep the background stationary.
 
 The bilingual chart lab links to the public [ICT Episode 6](https://www.youtube.com/watch?v=Bkt8B3kLATQ), [ICT OTE Primer](https://www.youtube.com/watch?v=Cg0-CFJOJvg), [TTrades SMT](https://www.youtube.com/watch?v=27S9gjgcSlI), and [Fx Matik Gann Fan](https://www.youtube.com/watch?v=XRcL5VWOgJo) and [Gann + Fibonacci](https://www.youtube.com/watch?v=RXsFZvu315k) lessons. These overlays are ADAM's educational implementations. The MSS checklist needs a sweep followed by a displacement-confirmed CHoCH, then checks for a corresponding gap. SMT remains contextual. Gann uses three price-per-candle rays from a confirmed swing, with an adjustable scale. The working New York windows are context only.
-

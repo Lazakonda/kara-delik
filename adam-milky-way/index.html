@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=11">
-  <script type="module" src="src/observatory.js?v=11"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=13">
+  <script type="module" src="src/observatory.js?v=13"></script>
 </head>
 <body>
   <div class="universe" aria-hidden="true"><div class="universe-clouds"></div><div class="universe-dust"></div></div>
@@ -35,6 +35,7 @@
           <label><span data-tr="Sembol">Symbol</span><select id="symbols"></select></label>
           <label><span data-tr="İşlem stili">Trading lens</span><select id="lens"><option value="5" data-tr="Scalp · 5 dk">Scalp · 5m</option><option value="60" data-tr="Gün içi · 1 sa">Day trade · 1h</option><option value="240" data-tr="Swing · 4 sa">Swing · 4h</option></select></label>
           <button id="refresh" type="button" data-tr="Mumları yenile">Refresh candles</button>
+          <label class="follow-switch"><span data-tr="Mum akışı">Candle feed</span><button id="auto-follow" type="button" aria-pressed="false"></button></label>
           <a id="external" target="_blank" rel="noopener" data-tr="Harici grafik ↗">External chart ↗</a>
         </div>
       </header>
@@ -77,6 +78,10 @@
             <button id="chart-newer" type="button" data-tr="Daha yeni →">Newer →</button>
             <button id="chart-edge" type="button" data-tr="Grafik sonuna git">Go to chart edge</button>
             <span data-tr="Sürükle: kaydır · Ctrl + tekerlek: yakınlaştır">Drag to pan · Ctrl + wheel to zoom</span>
+          </div>
+          <div id="chart-context" class="chart-context" hidden>
+            <strong id="chart-feed"></strong>
+            <span id="chart-period"></span>
           </div>
           <div class="chart-stage" id="stage">
             <canvas id="chart" role="img" aria-label="OHLC candlestick chart"></canvas>
@@ -140,7 +145,24 @@
           </label>
           <h3 id="bias" aria-live="polite"></h3>
           <p id="reason"></p>
+          <section id="image-scenarios" class="image-scenarios" hidden aria-labelledby="image-scenarios-title">
+            <h4 id="image-scenarios-title" data-tr="Görseldeki senaryolar">Screenshot scenarios</h4>
+            <p id="image-evidence-summary"></p>
+            <div id="image-scenario-controls" class="image-scenario-controls" role="group" aria-label="Screenshot scenario">
+              <button type="button" data-image-side="up" aria-pressed="false" data-tr="↑ Yükseliş">↑ Upside</button>
+              <button type="button" data-image-side="wait" aria-pressed="true" data-tr="Bekle">Wait</button>
+              <button type="button" data-image-side="down" aria-pressed="false" data-tr="↓ Düşüş">↓ Downside</button>
+            </div>
+            <p id="image-scenario-note"></p>
+            <dl id="image-scenario-levels"></dl>
+            <p class="image-odds" data-tr="Başarı yüzdesi için geçmiş OHLC verisiyle ayrı test gerekir.">A win-rate estimate requires a separate test on historical OHLC data.</p>
+          </section>
           <div id="plan" class="plan" hidden></div>
+          <button id="track-setup" type="button" data-tr="Bu senaryoyu takip et" hidden>Track this scenario</button>
+          <div id="tracked-setup" class="tracked-setup" hidden>
+            <strong id="tracked-state"></strong><p id="tracked-detail"></p>
+            <button id="tracked-clear" type="button" data-tr="Grafikteki takibi kapat">Close tracking on chart</button>
+          </div>
           <details class="disclosure analysis-details">
             <summary data-tr="Analiz ayrıntıları">Analysis details</summary>
             <dl id="facts"></dl>
@@ -242,7 +264,7 @@
     <details id="journal" class="panel journal disclosure workspace-disclosure">
       <summary><span data-tr="Analiz günlüğü">Analysis journal</span></summary>
       <div class="journal-header">
-        <p data-tr="Kayıtlar bu tarayıcıda saklanır.">Entries are stored in this browser.</p>
+        <p data-tr="Kayıtlar bu tarayıcıda saklanır. Takip, kayıt anından sonraki 12 kapanmış mumu inceler.">Entries are stored in this browser. Tracking checks the next 12 closed candles after the saved point.</p>
         <button id="journal-export" type="button" disabled data-tr="JSON indir">Export JSON</button>
       </div>
       <form id="journal-form">
@@ -256,4 +278,3 @@
   <footer><span>ADAM / MILKY WAY</span><span data-tr="Herkese açık önizleme · Emir gönderme yok">Public preview · No order execution</span></footer>
 </body>
 </html>
-
