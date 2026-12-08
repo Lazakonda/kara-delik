@@ -1,39 +1,40 @@
-import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=48';
-import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=48';
-import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=48';
-import { releaseVersion } from './release.js?v=48';
-import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=48';
-import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=48';
-import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=48';
-import { matchImageSources, readImageSequence } from './screenshot-match.js?v=48';
-import { readTradingStyle } from './style-study.js?v=48';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=48';
-import { aggregateClosed } from './history.js?v=48';
-import { parseCsvFile } from './csv-import.js?v=48';
-import { educationFor, nyWindow } from './education.js?v=48';
-import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=48';
-import { detectImageAxis } from './image-axis.js?v=48';
-import { alignedCandles, createPairCharts } from './pair-chart.js?v=48';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=48';
-import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=48';
-import { createScanReview } from './scan-review.js?v=48';
-import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=48';
-import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=48';
-import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=48';
+import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=49';
+import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=49';
+import { mountResearchCases } from './research-cases.js?v=49';
+import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=49';
+import { releaseVersion } from './release.js?v=49';
+import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=49';
+import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=49';
+import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=49';
+import { matchImageSources, readImageSequence } from './screenshot-match.js?v=49';
+import { readTradingStyle } from './style-study.js?v=49';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=49';
+import { aggregateClosed } from './history.js?v=49';
+import { parseCsvFile } from './csv-import.js?v=49';
+import { educationFor, nyWindow } from './education.js?v=49';
+import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=49';
+import { detectImageAxis } from './image-axis.js?v=49';
+import { alignedCandles, createPairCharts } from './pair-chart.js?v=49';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=49';
+import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=49';
+import { createScanReview } from './scan-review.js?v=49';
+import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=49';
+import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=49';
+import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=49';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
-  validateJournalOutcome } from './journal-backup.js?v=48';
+  validateJournalOutcome } from './journal-backup.js?v=49';
 
-import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=48';
-import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=48';
+import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=49';
+import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=49';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=48';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=49';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
 
 import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
-  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=48';
+  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=49';
 
 const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
@@ -1118,11 +1119,11 @@ async function runResearchFromChart() {
   try {
     // Copy the selected candles/settings once. Price refreshes and control edits
     // cannot change the running report or a previously calculated result.
-    const candles = job.dataset.slice(job.size.start, job.size.end).map(bar => bar.slice());
+    const candles = Object.freeze(job.dataset.slice(job.size.start, job.size.end).map(bar => Object.freeze(bar.slice())));
     const createdAt = new Date().toISOString();
     const fingerprint = await fingerprintCandles(candles);
     const report = buildResearchReport(candles, { ...job.settings, fingerprint, createdAt });
-    researchSaved = { key: job.key, dataset: job.dataset, report };
+    researchSaved = { key: job.key, dataset: job.dataset, report, candles };
   } catch {
     researchError = true;
   } finally {
@@ -1198,6 +1199,7 @@ function renderResearchReport(target, report) {
       'Eksik mumlu, belirsiz veya açık kalan örneklere getiri uydurulmaz. İkili karşılaştırmada kuralın bilinmeyen sonuçları yoktur. Belirsiz sonuçlar gözlemlenebilen kayıp serisini keser.')),
     text('p', phrase('R is a unit of the setup’s initial stop distance, not an account return. Historical outcomes are not a forecast.',
       'R, kurulumun ilk stop uzaklığıdır; hesap getirisi değildir. Geçmiş sonuçlar tahmin değildir.')));
+  mountResearchCases(target,{report,candles:researchSaved?.candles,phrase,timeLabel,format});
   target.append(methods);
 
   const later = report.periods.later;
@@ -4052,7 +4054,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=48', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=49', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;

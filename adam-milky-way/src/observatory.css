@@ -1191,3 +1191,10 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 #paper-checklist label { display: flex; align-items: flex-start; gap: .6rem; margin-block: .5rem; }
 #paper-checklist input { flex: none; width: 1.12rem; height: 1.12rem; }
 .research-stability { border-color: #6c7798; }
+
+.research-cases summary { cursor: pointer; font-weight: 650; }
+.research-cases > label { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.research-cases-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .6rem; }
+.research-cases-buttons button, .research-cases select { min-block-size: 44px; }
+.research-cases svg { display: block; width: min(100%, 42rem); border: 1px solid #526180; border-radius: 8px; background: #0c1421; }
+.research-cases svg[hidden] { display: none; }

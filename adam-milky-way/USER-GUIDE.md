@@ -59,3 +59,6 @@ MT5 ve genel CSV dosyalarında UTF-8 ve BOM işaretli UTF-16 desteklenir. Tırna
 
 ## Sürüm 48 adayı: Deneme ve tutarlılık
 Mum tekrarında **Denemeyi başlat** düğmesi son 24 muma kadar gizler; mumlar otomatik ilerlemez. Karar öncesi kontrol listesi isteğe bağlıdır ve yalnızca açık denemedeki adım için tutulur. Atölye raporu sonraki dönemlerin net ortalamalarını ve sonuçlanan örnek sayısını birlikte gösterir; az veriyle tutarlılık sonucu çıkarılmaz.
+
+## Sürüm 49 adayı: Geçmiş örneği mum mum incele
+Atölye’de geçmiş testi çalıştır, ardından **Örnekleri mum mum incele** bölümünü aç. Sonraki bağımsız test döneminden bir örnek seç; sonraki mumları tek tek göster veya doğrudan sonucu aç. Boşluk varsa grafik orada durur, sonraki mumları atlayıp sonuç uydurmaz. Gösterilen mumlar raporun çalıştığı anda sabitlenir; araştırma örnekleri gerçek emir değildir.
