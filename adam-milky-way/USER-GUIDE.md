@@ -38,3 +38,8 @@ From the repository root run \`node adam-milky-way/tests/release-check.mjs\`. Th
 6. **Günlük:** Aynı kaynağa ve mum verisine bağlanan senaryo/deneme sonuçları birlikte izlenebilir. Günlük JSON yedeği yalnızca günlük, deneme kararları ve sonuçları kapsar. **Çalışma alanını ve arşivleri yedekle** bunlara yerel broker arşivlerini de ekler. İki yedek türü de orijinal ekran görüntüsünü içermez. Dosya şifresizdir; paylaşmadan önce içini kontrol et. Geri yükleme çakışan mevcut veriyi değiştirmez.
 
 Bu sürüm hesabı, ortak parolayı veya erişim sınırlarını değiştirmez. Bulut eşitlemesi ve gerçek emir yürütme yoktur.
+
+## Sürüm 44: Sade görünüm
+Telefon ve bilgisayarda kısa okuma sonucu, bir sonraki işlem ve üç grafik görünümü önde kalır.
+Mum sayıları, ölçek, eşleşme ve kaydetme **Okuma ayrıntıları**; yakınlaştırma, alan seçme ve ölçek ayarı **Görsel araçları** altındadır.
+Favoriler, kayıtlı çalışmalar ve kılavuz **Çalışma araçları** altında. Okuma hataları ve bunların çözüm düğmesi kapalı menülere gizlenmez.

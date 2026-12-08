@@ -23,24 +23,29 @@ export function mountWorkspaceShortcuts(anchor, { upload, restore, favorites, jo
   const label = Object.assign(document.createElement('span'), { className: 'workspace-shortcuts-label' });
   const version = Object.assign(document.createElement('small'), { className: 'workspace-release' });
   const actions = Object.assign(document.createElement('div'), { className: 'workspace-actions' });
-  const button = (action) => {
+  const button = (action, parent = actions) => {
     const item = Object.assign(document.createElement('button'), { type: 'button' });
     item.addEventListener('click', action);
-    actions.append(item);
+    parent.append(item);
     return item;
   };
   const uploadButton = button(upload);
   const resumeButton = button(restore);
-  const favoriteButton = button(favorites);
-  const journalButton = button(journal);
   const status = Object.assign(document.createElement('small'), { className: 'workspace-status' });
   status.setAttribute('role', 'status');
   status.hidden = true;
+  const more = Object.assign(document.createElement('details'), { className: 'workspace-more' });
+  const moreLabel = document.createElement('summary');
+  moreLabel.className = 'scan-disclosure-label';
+  const moreActions = Object.assign(document.createElement('div'), { className: 'workspace-more-actions' });
+  const favoriteButton = button(favorites, moreActions);
+  const journalButton = button(journal, moreActions);
   const guide = Object.assign(document.createElement('details'), { className: 'workspace-guide' });
   const summary = document.createElement('summary');
   const explanation = document.createElement('p');
   guide.append(summary, explanation);
-  panel.append(label, actions, version, status, guide);
+  more.append(moreLabel, moreActions, guide);
+  panel.append(label, actions, version, status, more);
   anchor.before(panel);
   const update = (phrase, last) => {
     const name = phrase('Quick start', 'Hızlı başlangıç');
@@ -49,7 +54,9 @@ export function mountWorkspaceShortcuts(anchor, { upload, restore, favorites, jo
     uploadButton.textContent = phrase('Upload chart', 'Grafik yükle');
     resumeButton.textContent = last ? phrase('Resume ', 'Devam et: ') + last.symbol + ' · ' + last.interval + phrase(' min', ' dk') :
       phrase('No previous chart', 'Önceki grafik yok');
+    resumeButton.hidden = !last;
     resumeButton.disabled = !last;
+    moreLabel.textContent = phrase('Workspace tools', 'Çalışma araçları');
     favoriteButton.textContent = phrase('Favorites', 'Favoriler');
     journalButton.textContent = phrase('Saved research', 'Kayıtlı çalışmalar');
     version.textContent = phrase('Release ', 'Sürüm ') + release;

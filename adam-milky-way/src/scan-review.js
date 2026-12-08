@@ -55,6 +55,7 @@ export function createScanReview(anchor, upload, onAction) {
   const title = node('h2', 'scan-review-title');
   title.id = 'scan-review-title';
   card.setAttribute('aria-labelledby', title.id);
+  const identityLine = node('p', 'scan-review-identity');
   const list = node('dl', 'scan-review-facts');
   const rows = Array.from({ length: 5 }, () => {
     const group = node('div', 'scan-review-fact');
@@ -67,31 +68,42 @@ export function createScanReview(anchor, upload, onAction) {
   const note = node('p', 'scan-review-note');
   note.setAttribute('role', 'status');
   const actions = node('div', 'scan-review-actions');
+  const details = node('details', 'scan-review-details');
+  const detailsLabel = node('summary', 'scan-disclosure-label');
+  const moreActions = node('div', 'scan-review-actions scan-review-more-actions');
+  const scenarios = node('button', 'scan-review-secondary');
   const button = node('button', 'scan-review-primary');
   const identity = node('button', 'scan-review-secondary');
   const inspection = node('button', 'scan-review-secondary');
   const legend = node('p', 'scan-review-note');
   legend.id = 'scan-inspection-legend';
-  for (const item of [button, identity, inspection]) item.type = 'button';
+  for (const item of [button, identity, inspection, scenarios]) item.type = 'button';
   button.addEventListener('click', () => onAction(button.dataset.action, button));
   identity.addEventListener('click', () => onAction('identity', identity));
   inspection.addEventListener('click', () => onAction('inspection', inspection));
+  scenarios.addEventListener('click', () => onAction('review', scenarios));
   inspection.setAttribute('aria-controls', 'scan-inspection-legend');
-  actions.append(button, identity, inspection);
-  card.append(title, list, note, actions, legend);
+  actions.append(button);
+  moreActions.append(identity, inspection, scenarios);
+  details.append(detailsLabel, list, legend, moreActions);
+  card.append(title, identityLine, note, actions, details);
   anchor.before(card);
 
   return (s, phrase) => {
     const label = pair => phrase(...pair);
     const unknown = phrase('Not read', 'Okunmadı');
-    const uploadLabel = s.visible ? phrase('Choose another screenshot', 'Başka grafik fotoğrafı seç') :
-      phrase('Upload chart screenshot', 'Grafik fotoğrafı yükle');
+    const uploadLabel = s.visible ? phrase('Change image', 'Görseli değiştir') :
+      phrase('Upload chart', 'Grafik yükle');
     if (upload.textContent !== uploadLabel) upload.textContent = uploadLabel;
     card.hidden = !(s.visible || s.upload);
-    if (card.hidden) return;
+    if (card.hidden) { details.open = false; return; }
     const [status, action] = scanNextStep(s);
     const working = ['loading', 'failed', 'rescanning'].includes(status);
-    list.hidden = working;
+    details.hidden = working;
+    detailsLabel.textContent = phrase('Reading details', 'Okuma ayrıntıları');
+    identityLine.textContent = [s.symbol, s.minutes ? s.minutes + phrase(' min', ' dk') : '', s.axis === 'auto' ?
+      phrase('Estimated scale', 'Yaklaşık ölçek') : s.axis === 'manual' ? phrase('Manual scale', 'Elle ayarlanan ölçek') : ''].filter(Boolean).join(' · ');
+    identityLine.hidden = working || !identityLine.textContent;
     title.textContent = phrase('Screenshot reading', 'Görsel okuma sonucu');
     const message = status === 'failed' && s.uploadError ? s.uploadError : label(messages[status]);
     if (note.textContent !== message) note.textContent = message;
@@ -128,6 +140,8 @@ export function createScanReview(anchor, upload, onAction) {
     }
     identity.hidden = working || action === 'identity';
     identity.textContent = phrase('Edit symbol / timeframe', 'Sembolü / zaman dilimini düzelt');
+    scenarios.hidden = working || !s.structure || action === 'review';
+    scenarios.textContent = phrase('View scenarios', 'Senaryoları gör');
     inspection.hidden = working || !s.traces || Boolean(s.inspection);
     inspection.textContent = phrase('Show detected candles', 'Algılanan mumları aç');
     legend.hidden = working || !s.traces || !s.inspection;

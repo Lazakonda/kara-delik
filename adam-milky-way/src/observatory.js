@@ -1,36 +1,36 @@
-import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=43';
-import { releaseVersion } from './release.js?v=43';
-import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=43';
-import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=43';
-import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=43';
-import { matchImageSources, readImageSequence } from './screenshot-match.js?v=43';
-import { readTradingStyle } from './style-study.js?v=43';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=43';
-import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=43';
-import { educationFor, nyWindow } from './education.js?v=43';
-import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=43';
-import { detectImageAxis } from './image-axis.js?v=43';
-import { alignedCandles, createPairCharts } from './pair-chart.js?v=43';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=43';
-import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=43';
-import { createScanReview } from './scan-review.js?v=43';
-import { brokerArchiveKey, isLiveInterval, normalizeBroker, parseBrokerCsv, parseBrokerOffset } from './broker-data.js?v=43';
-import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=43';
-import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=43';
+import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=44';
+import { releaseVersion } from './release.js?v=44';
+import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=44';
+import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=44';
+import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=44';
+import { matchImageSources, readImageSequence } from './screenshot-match.js?v=44';
+import { readTradingStyle } from './style-study.js?v=44';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=44';
+import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=44';
+import { educationFor, nyWindow } from './education.js?v=44';
+import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=44';
+import { detectImageAxis } from './image-axis.js?v=44';
+import { alignedCandles, createPairCharts } from './pair-chart.js?v=44';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=44';
+import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=44';
+import { createScanReview } from './scan-review.js?v=44';
+import { brokerArchiveKey, isLiveInterval, normalizeBroker, parseBrokerCsv, parseBrokerOffset } from './broker-data.js?v=44';
+import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=44';
+import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=44';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
-  validateJournalOutcome } from './journal-backup.js?v=43';
+  validateJournalOutcome } from './journal-backup.js?v=44';
 
-import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=43';
-import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=43';
+import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=44';
+import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=44';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=43';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=44';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
 
 import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
-  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=43';
+  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=44';
 
 const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
@@ -480,6 +480,7 @@ function showPhase(phase, fraction) {
     unclear: ['Scan complete · unclear pattern', 'Tarama tamamlandı · desen belirsiz'],
   };
   scanPhase = phase;
+  chartPanel.dataset.scanPhase = phase;
   scanFraction = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
   const label = phases[phase][language];
   if (byId('scan-phase').textContent !== label) byId('scan-phase').textContent = label;
@@ -3979,7 +3980,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=43', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=44', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;
@@ -4638,7 +4639,7 @@ function installJournalControls() {
   imageButton.className = 'journal-save-image';
   imageButton.hidden = true;
   imageButton.addEventListener('click', saveImageJournalReading);
-  document.querySelector('.scan-review-actions')?.append(imageButton);
+  document.querySelector('.scan-review-more-actions')?.append(imageButton);
   const paperSection = document.createElement('section');
   const paperTitle = document.createElement('h3');
   const paperNote = document.createElement('p');
@@ -4770,6 +4771,7 @@ document.addEventListener('click', (event) => {
 });
 function renderScreenshotReview() {
   const visible = view === 'image';
+  chartPanel.classList.toggle('quiet-scan', visible);
   refreshScanViewport();
   if (journalControls?.imageButton) journalControls.imageButton.hidden = !visible || Boolean(uploadState) || !imageCandles.some(Boolean);
   const help = byId('scan-keyboard-help');

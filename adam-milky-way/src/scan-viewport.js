@@ -128,11 +128,20 @@ export function createScanViewport(anchor, onAction) {
     rows[row].append(button);
     buttons[action] = button;
   }
-  box.append(heading, rows.mode, detail, rows.zoom, rows.pan, rows.recover);
+  const tools = document.createElement('details');
+  tools.className = 'scan-viewport-tools';
+  const toolsLabel = document.createElement('summary');
+  toolsLabel.className = 'scan-disclosure-label';
+  const toolsBody = document.createElement('div');
+  toolsBody.className = 'scan-viewport-tools-body';
+  toolsBody.append(detail, rows.zoom, rows.pan, rows.recover);
+  tools.append(toolsLabel, toolsBody);
+  box.append(heading, rows.mode, tools);
   anchor.before(box);
   return (state, phrase) => {
     box.hidden = !state.visible;
-    if (box.hidden) return;
+    if (box.hidden) { tools.open = false; return; }
+    toolsLabel.textContent = phrase('Image tools', 'Görsel araçları');
     const { mode, zoom, hasCrop, busy, axisBusy, selecting } = state;
     heading.textContent = phrase('Screenshot viewer', 'Görsel görünümü');
     for (const [row, names] of Object.entries({

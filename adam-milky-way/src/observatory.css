@@ -1039,3 +1039,41 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .research-method { margin-top: 8px; }
 .research-method summary { cursor: pointer; min-height: 36px; }
 .research-method p { line-height: 1.45; }
+
+/* The plot gets the first screen. Rare actions use native disclosures. */
+.scan-review-card { display: grid; gap: 5px; padding: 9px 13px; margin-block: 7px; }
+.scan-review-card .scan-review-title, .scan-review-card .scan-review-note { margin: 0; }
+.scan-review-identity { margin: 0; color: #cbdcf0; font-size: .8rem; overflow-wrap: anywhere; }
+.scan-disclosure-label { display: list-item; min-height: 40px; padding: .55rem .35rem; box-sizing: border-box; cursor: pointer; color: #deebfc; font: 600 .84rem/1.4 system-ui, sans-serif; }
+.scan-disclosure-label:focus-visible { outline: 2px solid #f2ce9c; outline-offset: 1px; border-radius: 5px; }
+.scan-review-details, .scan-viewport-tools, .workspace-more { min-width: 0; }
+.scan-review-more-actions { margin-block-start: 7px; }
+.scan-review-details .scan-review-note { margin-block-start: 7px; }
+.scan-review-details[open] .scan-disclosure-label { border-bottom: 1px solid #3b4c65; }
+.scan-viewport { grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 6px 12px; padding: 5px 10px; }
+.scan-viewport h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.scan-viewport-tools[open] { grid-column: 1 / -1; }
+.scan-viewport-tools-body { display: grid; gap: 8px; padding: 7px 0 3px; }
+.workspace-more[open] { flex-basis: 100%; }
+.workspace-more-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.workspace-more-actions button { min-height: 44px; }
+.workspace-actions [hidden] { display: none !important; }
+.quiet-scan #scan-orbit, .quiet-scan .scan-evidence { display: none; }
+.quiet-scan:is([data-scan-phase="ready"],[data-scan-phase="unclear"]) .scan-console progress { display: none; }
+@media (min-width: 751px) {
+  .scan-review-card { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; }
+  .scan-review-card .scan-review-title, .scan-review-identity, .scan-review-card > .scan-review-note { grid-column: 1; }
+  .scan-review-card > .scan-review-actions { grid-column: 2; grid-row: 1 / span 3; }
+  .scan-review-details { grid-column: 1 / -1; }
+}
+@media (max-width: 470px) {
+  .scan-viewport { grid-template-columns: minmax(0,1fr); }
+  .scan-viewport-tools .scan-disclosure-label { min-height: 36px; padding-block: .4rem; }
+  .scan-review-card { padding: 8px 10px; }
+}
+/* Desktop screenshot height follows its image aspect ratio up to a readable viewport. */
+@media (min-width: 681px) {
+  #chart-panel:not(.custom-height):not(.chart-focus):not(:fullscreen) .capture-mode {
+    height: clamp(330px, 68svh, 720px);
+  }
+}

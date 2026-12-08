@@ -34,8 +34,14 @@ const update=mountWorkspaceShortcuts(anchor,{upload:()=>clicked++,restore:()=>cl
 const buttons=anchor.previous.children[1].children;
 update((_,tr)=>tr,null);
 assert.equal(buttons[1].disabled,true);
+assert.equal(buttons[1].hidden,true);
+const more=anchor.previous.children[4];
+assert.equal(more.children[0].textContent,'Çalışma araçları');
+assert.equal(more.children[1].children.length,2);
+assert.notEqual(more.open,true);
 update((_,tr)=>tr,loadWorkspace(storage,known));
 assert.equal(buttons[1].disabled,false);
+assert.equal(buttons[1].hidden,false);
 assert.match(buttons[1].textContent,/XAU\/USD · 1 dk/);
 buttons[0].listeners.click();
 buttons[1].listeners.click();
