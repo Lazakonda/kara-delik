@@ -43,6 +43,7 @@ function intentOf(query) {
   if (matches(query, /\b(?:alayim|satayim|almaliyim|satmaliyim|alinir|satilir|tavsiye|sinyal|tahmin|predict\w*|forecast\w*|should i (?:buy|sell)|buy or sell|will it (?:rise|fall)|nereye gider|hedef fiyat|giris oner|islem oner|long mu short mu)\b/)) return 'trade';
   if (matches(query, /\b(?:guven\w*|confidence|reliab\w*|orumcek\w*|ne okudu|dogrulan\w*|kesin mi|verified|kalite|quality|fiyat olceg\w*|price scale|ocr|esles\w*|match\w*|fitil\w*|wicks?|govde\w*|body traces)\b/)) return 'evidence';
   if (matches(query, /\b(?:kiyas\w*|karsilas\w*|ayris\w*|compare|comparison|diverg\w*|hangisi daha (?:guclu|zayif|cok)|which (?:moved|rose|performed)|difference between|birbirinden fark\w*)\b/)) return 'comparison';
+  if (matches(query, /\b(?:satis baskisi|alis baskisi|alici baskisi|satici baskisi|selling pressure|buying pressure)\b/)) return 'pressure';
   if (matches(query, /\b(?:hacim\w*|volume\w*)\b/)) return 'volume';
   if (matches(query, /\b(?:destek\w*|direnc\w*|support\w*|resistance\w*|swing\w*|salinim\w*)\b/)) return 'levels';
   if (matches(query, /\b(?:son mumun|last candle|latest candle)\b/) && matches(query, /\b(?:fiyat\w*|en yuksek|en dusuk|tepe\w*|dip\w*|high|low|open|close|acilis\w*|kapanis\w*|ohlc)\b/)) return 'candle';
@@ -138,7 +139,7 @@ export function answerGroundedQuestion(query, context = {}, phrase = defaultPhra
     'Bu takvim aralığı seçili değil. “Son 12 mum” gibi bir mum sayısıyla sor.');
   if (requested !== null && (requested < 1 || requested > rows.length)) return phrase('Not enough loaded closed candles for the requested length. Available: ',
     'İstenen uzunluk için yeterli kapanmış mum yüklü değil. Mevcut: ') + rows.length + '.';
-  const sample = rows.slice(-(requested ?? Math.min(rows.length, 24)));
+  const sample = rows.slice(-(requested ?? Math.min(rows.length, kind==='pressure'?12:24)));
   const describeSample = batch => batch.length + phrase(' loaded closed candles', ' yüklü kapanmış mum') +
     ' · ' + time(batch[0][0]) + ' → ' + time(batch.at(-1)[0]);
   if (kind === 'comparison') {
@@ -168,6 +169,16 @@ export function answerGroundedQuestion(query, context = {}, phrase = defaultPhra
       ' · ' + time(shared[0][0]) + ' → ' + time(shared.at(-1)[0]),
       (symbol || phrase('First symbol','İlk sembol')) + ' ' + percent(first),
       other + ' ' + percent(second), phrase('First minus second: ', 'İlk eksi ikinci: ') + points(gap) + '.', peak, staleOther].filter(Boolean).join(' · '));
+  }
+  if(kind==='pressure') {
+    if(sample.length<3) return phrase('Not enough closed candles to compare their bodies.','Mum gövdelerini kıyaslamak için yeterli kapanmış mum yok.');
+    const up=sample.reduce((a,c)=>a+Math.max(0,c[4]-c[1]),0);
+    const down=sample.reduce((a,c)=>a+Math.max(0,c[1]-c[4]),0);
+    if(!(up+down>0)) return phrase('No directional candle bodies in the selected window.','Seçilen aralıkta yönlü mum gövdesi yok.');
+    const bullish=100*up/(up+down),bearish=100-bullish;
+    return withOld([describeSample(sample),phrase('Up-body share ', 'Yükseliş gövdesi payı ')+percent(bullish),
+      phrase('down-body share ','düşüş gövdesi payı ')+percent(bearish)].join(' · ')+'. '+phrase(
+      'This describes candle bodies, not measured order flow.','Bu mum gövdelerinin ölçümüdür, emir akışı değildir.'));
   }
   if (kind === 'movement') {
     const pct = movement(sample);

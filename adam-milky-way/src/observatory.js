@@ -1,7 +1,9 @@
 import { mountQuickReading, parseQuickCommand } from './quick-reading.js?v=52';
 import { mountCosmicScene } from './cosmic-scene.js?v=53';
 import { alignComposerBars, mountComposerPlot } from './composer-plot.js?v=54';
-import { answerGroundedQuestion } from './grounded-questions.js?v=54';
+import { answerGroundedQuestion } from './grounded-questions.js?v=55';
+import { interpretContextual, planContextualFollowup } from './contextual-intents.js?v=55';
+import { possibleAction, actionSuggestionPrompt, decodeActionSuggestion } from './intent-suggestion.js?v=55';
 import { planComposerRequest } from './composer-planner.js?v=54';
 import { comparisonIntent, describeQuickComparison, mountQuickComparison } from './quick-comparison.js?v=52';
 import { mountWorkshopLab } from './workshop-lab.js?v=50';
@@ -10,7 +12,7 @@ import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } fr
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=52';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { releaseVersion } from './release.js?v=54';
+import { releaseVersion } from './release.js?v=55';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=50';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
@@ -135,6 +137,7 @@ let generalAnswer = '';
 let generalRequest;
 let pendingGeneralQuestion = '';
 let allowLocalGeneral = false;
+let pendingIntentProposal;
 
 function rememberWorkspace(symbol, interval, broker = '') {
   const entry = { symbol, interval: String(interval), broker };
@@ -2675,6 +2678,7 @@ function openUploadedImage(file) {
   generalRequest?.abort();
   generalAnswer = '';
   pendingScreenshotPreview = '';
+  pendingIntentProposal = null;
   pairQuery?.abort();
   imageRefQuery?.abort();
   lastImageReference = null;
@@ -2766,7 +2770,7 @@ function answerComposerQuestion(value) {
   return candidate && answer ? phrase('Historical candidate, not a confirmed match: ', 'Geçmiş aday grafik, kesin eşleşme değil: ')+answer : answer;
 }
 
-function askComposerGeneral(value) {
+function askComposerGeneral(value, { intent = false } = {}) {
   if (!value?.trim()) {
     showComposerError(phrase('Write “General question: …”.','“Genel soru: …” diye yaz.'));
     return;
@@ -2782,7 +2786,11 @@ function askComposerGeneral(value) {
   const job = generalRequest = new AbortController();
   showComposerError(phrase('Checking this device for local AI…','Cihazın yerel yapay zekâ desteği kontrol ediliyor…'));
   let progressShown=-1;
-  import('./local-general.js?v=54').then(module=>module.askLocalGeneral(value,{
+  const targeted=Boolean(intent && possibleAction(value));
+  const viewed=quickRequest;
+  const photo=imageUrl;
+  const question=targeted ? actionSuggestionPrompt(value,viewed?.type) : value;
+  import('./local-general.js?v=54').then(module=>module.askLocalGeneral(question,{
     signal:job.signal,
     onProgress: update=>{
       if (job.signal.aborted || generalRequest!==job) return;
@@ -2797,6 +2805,16 @@ function askComposerGeneral(value) {
   })).then(answer=>{
     if (job.signal.aborted || generalRequest!==job) return;
     composerNote='';
+    if (targeted) {
+      const candidate=decodeActionSuggestion(answer,viewed?.type);
+      if (candidate && viewed===quickRequest && photo===imageUrl) {
+        pendingIntentProposal={candidate,viewed,photo};
+        showComposerError(phrase('Did you mean: ','Şunu mu kastettin: ')+phrase(...candidate.text)+
+          phrase('? Type “Apply” or “Cancel”. No action was taken.', '? “Uygula” veya “Vazgeç” yaz. Henüz hiçbir işlem yapmadım.'));
+      } else showComposerError(phrase('I could not identify a supported action. Name the item and what you want to do.',
+        'Hangi işlemi istediğini çıkaramadım. Neyi açmak, yenilemek ya da karşılaştırmak istediğini yaz.'));
+      return;
+    }
     generalAnswer=phrase('On-device AI, unverified: ','Cihaz içi yapay zekâ, doğrulanmamış: ')+answer;
     renderQuickReading();
   }).catch(error=>{
@@ -2810,10 +2828,114 @@ function askComposerGeneral(value) {
   });
 }
 
+function applyContextualIntent(intent) {
+  const active=quickRequest;
+  const image=active?.type==='image' && view==='image' && Boolean(imageUrl);
+  const market=active && ['symbol','compare'].includes(active.type) && view==='bars' &&
+    instrumentsByName.has(active.name) && currentSymbol()[0]===active.name;
+  const message=(en,tr)=>showComposerError(phrase(en,tr));
+  if(intent.type==='blocked-trade') {
+    message('No order was sent. This site reads charts; it is not connected to a trading account.',
+      'Emir gönderilmedi. Bu site grafikleri okur; işlem hesabına bağlı değil.');
+    return false;
+  }
+  if(intent.type==='no-action') {
+    message('Nothing changed.','Hiçbir şey değiştirilmedi.');
+    return false;
+  }
+  if(intent.type==='clarify-save') {
+    message('Nothing saved yet. Do you mean the Journal or a candle file?','Henüz kaydetmedim. Günlüğe not mu, mum verisini dosya olarak mı istiyorsun?');
+    return false;
+  }
+  if(intent.type==='clarify-repeat') {
+    message('Which symbol should I apply it to? For example, “Do the same for ETH”.',
+      'Aynı işi hangi sembole uygulayayım? Örneğin “Aynısını ETH’ye de yap”.');
+    return false;
+  }
+  if(intent.type==='clarify-peer') {
+    message('Which second market? For example, “Compare this with BTC”.','Hangi ikinci piyasa? Örneğin “Bunu BTC ile kıyasla”.');
+    return false;
+  }
+  if(intent.type==='rescan-image'||(intent.type==='refresh-context'&&image)) {
+    if(!image||uploadState==='reading') {
+      message('Add an image, or wait for the current scan to finish.','Önce bir görsel ekle veya devam eden taramanın bitmesini bekle.');
+      return false;
+    }
+    imageAxisRequest?.abort();
+    imageAxisRequest=null;
+    automaticAxis=null;
+    axisState='';
+    clearImageMatch();
+    showComposerError(phrase('Reading the same image again…','Aynı görsel yeniden okunuyor…'));
+    void scanSelection().finally(() => {
+      if(quickRequest===active){ composerNote=''; renderQuickReading(); }
+    });
+    return true;
+  }
+  if((intent.type==='set-context-interval'||intent.type==='compare-context')&&(intent.interval==='unsupported'||intent.unsupported)) {
+    message('Use 5 minutes, 1 hour or 4 hours. The existing chart was not changed.',
+      '5 dakika, 1 saat veya 4 saat kullan. Açık grafik değiştirilmedi.');
+    return false;
+  }
+  if(!market) {
+    if(image && intent.type==='set-context-interval') message('The screenshot timeframe cannot be changed. To correct its label, enter e.g. “Image XAU/USD H4”.',
+      'Görselin zaman dilimi değiştirilemez. Okunan etiketi düzeltmek için örneğin “Görsel XAU/USD H4” yaz.');
+    else message('Open a market chart first, for example “Gold H4”.','Önce bir piyasa grafiği aç. Örneğin “Altın H4”.');
+    return false;
+  }
+  if(intent.type==='replay-context') {
+    if(state!=='ready'||bars.length<13) {message('Not enough closed candles for replay.','Mum tekrarı için yeterli kapanmış mum yok.');return false;}
+    const shown=replayEnd??bars.length;
+    const next=intent.move===0?bars.length:Math.max(12,Math.min(bars.length,shown+intent.move));
+    if(next===shown&&intent.move!==0) {
+      message('There is no further candle in that direction.','O yönde gösterilecek başka mum yok.');
+      return false;
+    }
+    moveReplay(next);
+    message(next===bars.length?'Showing the latest loaded closed candle.':'Moved within loaded closed candles.',
+      next===bars.length?'Yüklenen en son kapanmış mum gösteriliyor.':'Yüklü kapanmış mumlar arasında ilerledim.');
+    return true;
+  }
+  if(source==='CSV'&&intent.type==='refresh-context') {
+    message('This chart comes from a CSV. Import a newer file to refresh it.','Bu grafik CSV’den geliyor. Yenilemek için daha yeni dosyayı içe aktar.');
+    return false;
+  }
+  const repeat=intent.type==='repeat-context';
+  const current=repeat?intent.target:instrumentsByName.get(active.name);
+  const interval=String(intent.interval||active.interval);
+  const peer=intent.type==='compare-context'?intent.other:active.type==='compare'?instrumentsByName.get(active.other):null;
+  if(peer?.name===current.name) {message('The second symbol is already open. Name a different one.','İkinci sembol zaten açık. Farklı bir sembol söyle.');return false;}
+  if(intent.type==='set-context-interval'&&interval===String(active.interval)) {
+    message('That timeframe is already open.','O zaman dilimi zaten açık.');
+    return true;
+  }
+  dismissComposerPanels();
+  if(peer) startComposerPair({instruments:[current,peer],interval});
+  else {
+    pairQuery?.abort();
+    quickRequest={type:'symbol',name:current.name,interval};
+    byId('lens').value=interval;
+    selectInstrument(current);
+  }
+  return true;
+}
+
 function submitQuickReading(value) {
   generalRequest?.abort();
   generalAnswer = '';
   const normalized = marketSearchKey(value);
+  const pending=pendingIntentProposal;
+  pendingIntentProposal=null;
+  if (/^(uygula|apply|vazgec|cancel)$/.test(normalized)) {
+    composerNote='';
+    if(normalized==='vazgec'||normalized==='cancel') {
+      showComposerError(phrase('Nothing changed.','Hiçbir şey değiştirilmedi.'));
+    } else if (!pending || pending.viewed!==quickRequest || pending.photo!==imageUrl) {
+      showComposerError(phrase('No current action is waiting for confirmation.','Onay bekleyen geçerli bir işlem yok.'));
+    } else if (pending.candidate.panel) openComposerPanel(pending.candidate.panel);
+    else applyContextualIntent(pending.candidate.intent);
+    return;
+  }
   const general=value.match(/^\s*(?:genel soru|general question)\s*:\s*(.*)$/iu);
   if (general) { askComposerGeneral(general[1]); return; }
   if (/^(yerelmodelibaslat|startlocalmodel)$/.test(normalized)) {
@@ -2861,6 +2983,26 @@ function submitQuickReading(value) {
     openComposerPanel('experiments');
     return;
   }
+  const surrounding={symbol:quickRequest?.name,interval:quickRequest?.interval,kind:quickRequest?.type};
+  const compound=planContextualFollowup(value,surrounding,instruments,q=>Boolean(answerGroundedQuestion(q,{},phrase)));
+  if(compound) {
+    composerNote='';
+    composerQuestion='';
+    if(applyContextualIntent(compound.action)) {composerQuestion=compound.question;renderQuickReading();}
+    return;
+  }
+  const follow=interpretContextual(value,surrounding,instruments);
+  if(follow) {
+    composerNote='';
+    if(['blocked-trade','no-action','clarify-repeat','clarify-save','clarify-peer'].includes(follow.type)) {
+      applyContextualIntent(follow);
+      return;
+    }
+    const repeatQuestion=follow.type==='repeat-context'?composerQuestion:'';
+    composerQuestion='';
+    if(applyContextualIntent(follow) && repeatQuestion) {composerQuestion=repeatQuestion;renderQuickReading();}
+    return;
+  }
   const plan=planComposerRequest(value,instruments);
   if(plan) {
     submitQuickReading(plan.action);
@@ -2893,7 +3035,7 @@ function submitQuickReading(value) {
       renderQuickReading();
       return;
     }
-    if (command.error==='unknown' && allowLocalGeneral) { askComposerGeneral(value); return; }
+    if (command.error==='unknown' && allowLocalGeneral) { askComposerGeneral(value,{intent:true}); return; }
     const messages = {
       unknown: ['I could not answer that from the open data. Try “Help” or prefix unrelated questions with “General question:”.',
         'Açık veriden buna yanıt bulamadım. Örnekler için “Yardım”, grafik dışı konular için “Genel soru: …” yaz.'],

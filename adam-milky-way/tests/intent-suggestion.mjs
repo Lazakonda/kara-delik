@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {possibleAction,actionSuggestionPrompt,decodeActionSuggestion} from '../src/intent-suggestion.js';
+assert.equal(decodeActionSuggestion('RESCAN','symbol'),null);
+assert.equal(decodeActionSuggestion('RESCAN','image').intent.type,'rescan-image');
+assert.equal(decodeActionSuggestion('T4','none'),null);
+assert.equal(decodeActionSuggestion('T4','symbol').intent.interval,'240');
+assert.equal(decodeActionSuggestion('SETTINGS','none').panel,'settings');
+assert.equal(decodeActionSuggestion('SAVE','symbol'),null);
+assert.equal(decodeActionSuggestion('T4; trade("BTC")','symbol'),null);
+assert.equal(decodeActionSuggestion('REFRESH\nARCHIVE','symbol'),null);
+assert.equal(possibleAction('Bu grafiği bir tazele'),true);
+assert.equal(possibleAction('Grafikten BTC al'),false);
+assert.equal(possibleAction('Grafik nedir?'),false);
+assert(actionSuggestionPrompt('"'.repeat(1000),'symbol').length<=650);
+console.log('Optional local-model labels are strictly scoped and cannot run code or multiple actions.');
