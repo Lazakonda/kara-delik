@@ -2,12 +2,13 @@ import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=50';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
 import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=50';
-import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=50';
+import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=57';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { releaseVersion } from './release.js?v=50';
+import { releaseVersion } from './release.js?v=57';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=50';
+import { readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=57';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
 import { matchImageSources, readImageSequence } from './screenshot-match.js?v=50';
 import { readTradingStyle } from './style-study.js?v=50';
@@ -20,7 +21,7 @@ import { detectImageAxis } from './image-axis.js?v=50';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=50';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview } from './scan-review.js?v=50';
+import { createScanReview } from './scan-review.js?v=57';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=50';
@@ -482,7 +483,7 @@ function showPhase(phase, fraction) {
     intake: ['Bringing the chart into orbit', 'Grafik yörüngeye alınıyor'],
     hunt: ['Checking visible candle traces', 'Görünen mum izleri taranıyor'],
     weave: ['Drawing structure levels', 'Yapı seviyeleri çiziliyor'],
-    ready: ['Scan complete', 'Tarama tamamlandı'],
+    ready: ['Candle scan complete', 'Mum taraması tamamlandı'],
     unclear: ['Scan complete · unclear pattern', 'Tarama tamamlandı · desen belirsiz'],
   };
   scanPhase = phase;
@@ -2157,6 +2158,29 @@ function trace() {
     if (screenshot) showPhase(imageMarks.length ? 'ready' : 'unclear', 1);
     draw();
   };
+  if (screenshot && imageDisplayMode === 'detected' && imageStructure && motionAllowed()) {
+    const detected=imageCandles.filter(Boolean).map(c=>[(c.left+c.right)/2,(c.bodyTop+c.bodyBottom)/2]);
+    if (detected.length>=12) {
+      const image=imageUrl;
+      const started=performance.now();
+      spider.classList.add('active');
+      const frame=timestamp=>{
+        if(view!=='image'||image!==imageUrl||imageDisplayMode!=='detected'||!motionAllowed()) return finish();
+        const [left,top,width,height]=imageBounds(chart.clientWidth,chart.clientHeight);
+        const fraction=Math.max(0,Math.min(1,(timestamp-started)/1150));
+        const offset=fraction*(detected.length-1);
+        const a=detected[Math.floor(offset)],b=detected[Math.ceil(offset)];
+        const mix=offset%1;
+        moveSpider(left+width*(a[0]+(b[0]-a[0])*mix),top+height*(a[1]+(b[1]-a[1])*mix),
+          Math.atan2((b[1]-a[1])*height,(b[0]-a[0])*width)*180/Math.PI);
+        showPhase('hunt',fraction);
+        if (fraction<1) animation=requestAnimationFrame(frame);
+        else finish();
+      };
+      animation=requestAnimationFrame(frame);
+      return;
+    }
+  }
   if ((screenshot && imageDisplayMode !== 'estimated') || (!tracePoints.length && !screenshot) || !motionAllowed()) {
     finish();
     return;
@@ -3057,7 +3081,7 @@ async function loadScreenshot(file) {
   scanPending = false;
   scanError = false;
   uploadState = 'reading';
-  showUploadStatus(['Reading screenshot…', 'Ekran görüntüsü okunuyor…']);
+  showUploadStatus(['Spider is opening the image…', 'Örümcek görseli açıyor…']);
   let url;
   let failure = checkScreenshotFile(file);
   try {
@@ -3071,10 +3095,11 @@ async function loadScreenshot(file) {
     failure = checkScreenshotDimensions(preview.naturalWidth, preview.naturalHeight);
     if (failure) throw new Error(failure);
     failure = 'scan';
-    const result = await scanScreenshot(preview, undefined, 'standard', job.signal);
+    showUploadStatus(['Spider is reading candle traces…', 'Örümcek mum izlerini okuyor…']);
+    const {result,palette} = await readChartAutomatically(preview,{signal:job.signal});
     if (selected !== upload || candleRequest !== job) return;
     candleRequest = null;
-    byId('image-palette').value = 'standard';
+    byId('image-palette').value = palette;
     byId('image-axis-side').value = 'auto';
     renewMarketRequest();
     stopReplay();
@@ -4933,10 +4958,12 @@ function renderScreenshotReview() {
     !(byId('upper-price').valueAsNumber > byId('lower-price').valueAsNumber);
   updateScreenshotReview({
     visible, symbol, scanPending, scanError, manualSymbol: Boolean(manualSymbol), minutes: manualInterval || screenshotMarket?.minutes,
-    manualTime: Boolean(manualInterval), resolvedIdentity: Boolean(symbol && interval), ambiguousIdentity: Boolean(screenshotMarket?.ambiguous),
+    manualTime: Boolean(manualInterval), candidateMinutes:screenshotMarket?.candidateMinutes, resolvedIdentity: Boolean(symbol && interval), ambiguousIdentity: Boolean(screenshotMarket?.ambiguous),
     unsupported: Boolean(screenshotMarket?.unsupported && !manualInterval),
     bodies: candles.length, wicks, structure: Boolean(imageStructure), traces: imageEvidence.length,
     overlay: evidenceVisible, inspection: inspectingImage, gapCount: imageGaps.length,
+    geometric: summarizeVisibleChart(imageCandles,imageStructure,{priceAt:scalePrice,palette:byId('image-palette').value}),
+    prettyPrice: format,
     inspectionRange: scale ? [format(scale.upper), format(scale.lower)] : null, selection: byId('focus').getAttribute('aria-pressed') === 'true',
     calibration: anchorsNeedPrices || byId('calibrate').getAttribute('aria-pressed') === 'true',
     axis: manualPrice ? 'manual' : axisState === 'reading' ? 'reading' : scale ? 'auto' : 'missing',

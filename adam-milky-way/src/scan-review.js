@@ -8,8 +8,8 @@ export function scanNextStep(state) {
   if (scanError) return ['rescan-failed', 'crop'];
   if (selection) return ['selecting', 'crop'];
   if (calibration) return ['calibrating', 'calibrate'];
-  if (!bodies || !structure) return ['candles', 'crop'];
   if (axis === 'reading') return ['scaling', null];
+  if (!bodies || !structure) return ['candles', 'crop'];
   if (axis === 'missing') return [state.axisReason === 'conflicting-scales' ? 'conflicting-scale' : 'no-scale', 'calibrate'];
   if (match === 'searching') return ['matching', null];
   if (match === 'match') return [state.matchProvenance === 'other-source' ? 'similar' : 'matched', 'review'];
@@ -67,6 +67,7 @@ export function createScanReview(anchor, upload, onAction) {
     list.append(group);
     return [term, value];
   });
+  const reading = node('p', 'scan-review-note scan-reading-summary');
   const note = node('p', 'scan-review-note');
   note.setAttribute('role', 'status');
   const actions = node('div', 'scan-review-actions');
@@ -88,7 +89,7 @@ export function createScanReview(anchor, upload, onAction) {
   actions.append(button);
   moreActions.append(identity, inspection, scenarios);
   details.append(detailsLabel, list, legend, moreActions);
-  card.append(title, identityLine, note, actions, details);
+  card.append(title, identityLine, reading, note, actions, details);
   anchor.before(card);
 
   return (s, phrase) => {
@@ -107,7 +108,21 @@ export function createScanReview(anchor, upload, onAction) {
       phrase('Estimated scale', 'Yaklaşık ölçek') : s.axis === 'manual' ? phrase('Manual scale', 'Elle ayarlanan ölçek') : ''].filter(Boolean).join(' · ');
     identityLine.hidden = working || !identityLine.textContent;
     title.textContent = phrase('Chart reading', 'Grafik okuması');
-    const message = status === 'failed' && s.uploadError ? s.uploadError : label(messages[status]);
+    const message = ['loading','failed'].includes(status) && s.uploadError ? s.uploadError : label(messages[status]);
+    const geometry=s.geometric;
+    const summary=[];
+    if (geometry) {
+      const direction=geometry.direction==='up' ? phrase('Recent visible highs and lows rise', 'Son görünen tepe ve dipler yükseliyor') :
+        geometry.direction==='down' ? phrase('Recent visible highs and lows fall', 'Son görünen tepe ve dipler düşüyor') :
+        geometry.direction==='mixed' ? phrase('Recent visible structure is mixed','Son görünen mumların yapısı karışık') :
+          phrase('Wicks are too unclear to describe direction','Fitiller yönü söylemek için yeterince net değil');
+      summary.push(direction + ' · ' + geometry.count + phrase(' visible candles', ' görünen mum'));
+      if(geometry.range && s.axis!=='reading' && typeof s.prettyPrice==='function')
+        summary.push(phrase('Approximate range in the image ','Görseldeki yaklaşık fiyat aralığı ') + geometry.range.map(s.prettyPrice).join('–'));
+    }
+    reading.hidden=working || !summary.length;
+    if(reading.textContent!==summary.join('. ') + (summary.length ? '.' : '')) reading.textContent=summary.join('. ') + (summary.length ? '.' : '');
+
     if (note.textContent !== message) note.textContent = message;
     const matchText = s.match === 'match' ? (s.matchProvenance === 'same-source' ? phrase('Likely match', 'Olası eşleşme') : phrase('Similar only', 'Yalnızca benzer')) + (s.source ? ' · ' + s.source : '') :
       s.match === 'searching' ? phrase('Comparing…', 'Karşılaştırılıyor…') :
@@ -115,7 +130,8 @@ export function createScanReview(anchor, upload, onAction) {
       phrase('Not compared', 'Karşılaştırılmadı');
     const facts = [
       [phrase('Symbol', 'Sembol'), (s.symbol || unknown) + (s.manualSymbol ? phrase(' · selected', ' · elle seçildi') : s.symbol ? phrase(' · from image', ' · görselden') : '')],
-      [phrase('Timeframe', 'Zaman dilimi'), s.minutes ? s.minutes + phrase(' min', ' dk') + (s.manualTime ? phrase(' · selected', ' · elle seçildi') : '') : unknown],
+      [phrase('Timeframe', 'Zaman dilimi'), s.minutes ? s.minutes + phrase(' min', ' dk') + (s.manualTime ? phrase(' · selected', ' · elle seçildi') : '') :
+        s.candidateMinutes ? s.candidateMinutes + phrase(' min · not linked to symbol', ' dk · sembolle eşleşmedi') : unknown],
       [phrase('Candle traces', 'Mum izleri'), s.bodies ? s.bodies + phrase(' bodies · ', ' gövde · ') + s.wicks + phrase(' wicks', ' fitil') : unknown],
       [phrase('Price scale', 'Fiyat ölçeği'), s.axis === 'manual' ? phrase('Two manual price marks', 'Elle işaretlenen iki fiyat') :
         s.axis === 'auto' ? s.ticks + phrase(' labels · approximate', ' etiket · yaklaşık') :
