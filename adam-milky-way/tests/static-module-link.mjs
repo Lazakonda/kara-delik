@@ -17,7 +17,7 @@ if (!SourceTextModule) {
     if (!cache.has(url.href)) cache.set(url.href,new SourceTextModule(readFileSync(fileURLToPath(url),'utf8'),{context:modContext,identifier:url.href}));
     return cache.get(url.href);
   };
-  for (const entry of ['access.js','observatory.js','screenshot-worker.js','history-worker.js']) {
+  for (const entry of ['access.js','observatory.js','screenshot-worker.js','history-worker.js','csv-worker.js']) {
     const m=load(new URL('../src/'+entry,import.meta.url));
     if (m.status==='unlinked') await m.link((specifier,ref)=>load(new URL(specifier,ref.identifier)));
     assert.equal(m.status,'linked');

@@ -1,36 +1,37 @@
-import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=45';
-import { releaseVersion } from './release.js?v=45';
-import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=45';
-import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=45';
-import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=45';
-import { matchImageSources, readImageSequence } from './screenshot-match.js?v=45';
-import { readTradingStyle } from './style-study.js?v=45';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=45';
-import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=45';
-import { educationFor, nyWindow } from './education.js?v=45';
-import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=45';
-import { detectImageAxis } from './image-axis.js?v=45';
-import { alignedCandles, createPairCharts } from './pair-chart.js?v=45';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=45';
-import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=45';
-import { createScanReview } from './scan-review.js?v=45';
-import { brokerArchiveKey, isLiveInterval, normalizeBroker, parseBrokerCsv, parseBrokerOffset } from './broker-data.js?v=45';
-import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=45';
-import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=45';
+import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=46';
+import { releaseVersion } from './release.js?v=46';
+import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=46';
+import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=46';
+import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=46';
+import { matchImageSources, readImageSequence } from './screenshot-match.js?v=46';
+import { readTradingStyle } from './style-study.js?v=46';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=46';
+import { aggregateClosed } from './history.js?v=46';
+import { parseCsvFile } from './csv-import.js?v=46';
+import { educationFor, nyWindow } from './education.js?v=46';
+import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=46';
+import { detectImageAxis } from './image-axis.js?v=46';
+import { alignedCandles, createPairCharts } from './pair-chart.js?v=46';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=46';
+import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=46';
+import { createScanReview } from './scan-review.js?v=46';
+import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=46';
+import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=46';
+import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=46';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
-  validateJournalOutcome } from './journal-backup.js?v=45';
+  validateJournalOutcome } from './journal-backup.js?v=46';
 
-import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=45';
-import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=45';
+import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=46';
+import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=46';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=45';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=46';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
 
 import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
-  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=45';
+  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=46';
 
 const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
@@ -431,14 +432,10 @@ const timeSource = (value) => value ? value + ' · CSV' : phrase('Local CSV', 'Y
 function brokerFields(role) {
   return [byId('broker-' + role + '-name').value.trim(), byId('broker-' + role + '-offset').value.trim()];
 }
-function importBrokerProfile([label, zone], content) {
-  const isMetaTrader = /^\s*<DATE>/im.test(content) ||
-    /^\s*"?\d{4}[./]\d\d[./]\d\d"?[;\t,]\s*"?\d\d:\d\d/m.test(content);
-  if ((isMetaTrader || zone) && !label) throw new Error('broker');
-  if (label && !zone) throw new Error('timezone');
-  return { label, offset: label ? parseBrokerOffset(zone) : 0 };
-}
 const brokerImportIssue = (error) => ({
+  encoding: ['Use UTF-8 or UTF-16 with a byte-order mark.', 'UTF-8 ya da BOM işaretli UTF-16 biçiminde dışa aktar.'],
+  quotes: ['Check the quotes around values on CSV row ', 'CSV satırındaki tırnakları kontrol et: '],
+  timedout: ['This CSV took too long to read. Try a shorter export.', 'CSV çok uzun sürdü. Daha kısa bir dosya dene.'],
   broker: ['Enter the MT5 broker or server as shown in the export source.', 'MT5 aracı kurumunu veya sunucusunu, verinin geldiği adla yaz.'],
   timezone: ['Enter the broker UTC offset for the exported period, for example +03:00.', 'Dışa aktarılan dönem için aracı kurumun UTC farkını yaz: örneğin +03:00.'],
   duplicate: ['Conflicting OHLC values share a timestamp; check row ', 'Aynı saatte çelişkili OHLC değerleri var; satırı kontrol et: '],
@@ -2903,12 +2900,10 @@ byId('csv').addEventListener('change', async (event) => {
   byId('csv-status').textContent = '';
   try {
     if (file.size > 3000000) throw new Error('size');
-    const content = await file.text();
+    const incoming = await parseCsvFile(file, interval, inputs, false);
     if (selected !== upload) return;
-    const profile = importBrokerProfile(inputs, content);
-    const incoming = profile.label ? parseBrokerCsv(content, interval, profile) : { series: parseCandleCsv(content, interval) };
     pendingImports.chart = {
-      symbol: currentSymbol()[0], version: selected, interval, inputs, label: profile.label,
+      symbol: currentSymbol()[0], version: selected, interval, inputs, label: inputs[0],
       zone: inputs[1] || 'UTC', before: source === 'CSV' ? bars : [], plan: planArchiveImport([], [incoming], interval),
     };
     renderDataImports();
@@ -3841,12 +3836,9 @@ archivePreviewButton.addEventListener('click', async () => {
     if (files.reduce((size, file) => size + file.size, 0) > 20000000) throw new Error('size');
     const parsed = [];
     for (const file of files) {
-      const content = await file.text();
+      const incoming = await parseCsvFile(file, interval, inputs, true);
       if (version !== archiveRead || key !== archiveKey()) return;
-      const profile = importBrokerProfile(inputs, content);
-      parsed.push(profile.label
-        ? parseBrokerCsv(content, interval, { ...profile, minimum: 36, coverage: .75 })
-        : { series: parseArchive(content, interval) });
+      parsed.push(incoming);
     }
     let memoryOnly = false;
     const before = await loadArchive(key).then(series => series ?? []).catch(() => {
@@ -4026,7 +4018,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=45', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=46', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;

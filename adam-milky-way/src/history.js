@@ -1,4 +1,5 @@
-import { validBar } from './market.js?v=45';
+import { csvRecords } from './csv-input.js?v=46';
+import { validBar } from './market.js?v=46';
 
 export const forwardCount = 12;
 const lookback = 24;
@@ -7,22 +8,19 @@ export function parseCandleCsv(text, interval, { minimum = 1, coverage = .5 } = 
   const step = Number(interval) * 60;
   if (!(step > 0)) throw new Error('interval');
   const latestClosed = Date.now() / 1000 - step;
-  const lines = text.trim().split(/\r?\n/).filter((line) => line.trim());
-  if (lines.length > 160001) throw new Error('size');
-  const separator = lines[0]?.includes(';') ? ';' : ',';
-  const first = lines[0]?.replace(/^\uFEFF/, '').split(separator).map((value) => value.trim().replace(/^"|"$/g, '').toLowerCase()) || [];
+  const { records } = csvRecords(text);
+  const first = records[0]?.map(value => value.toLowerCase()) || [];
   const labels = ['time', 'timestamp', 'datetime', 'date', 'opentime'];
   const hasHeader = labels.includes(first[0]);
   const columns = hasHeader ? [0, ...['open', 'high', 'low', 'close'].map((name) => first.indexOf(name))] : [0, 1, 2, 3, 4];
   if (columns.includes(-1)) throw new Error('columns');
-  const rows = lines.slice(Number(hasHeader)).map((line) => {
-    const fields = line.split(separator).map((value) => value.trim().replace(/^"|"$/g, ''));
+  const rows = records.slice(Number(hasHeader)).map((fields) => {
     const [time, ...prices] = columns.map((index) => fields[index]);
     if (!time || prices.some((value) => !value)) throw new Error('row');
     const explicitTime = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(time) ? time.replace(' ', 'T') + 'Z' : time;
     let stamp = /^\d+$/.test(time) ? Number(time) : Date.parse(explicitTime) / 1000;
     if (stamp > 100000000000) stamp /= 1000;
-    const bar = [stamp, ...prices.map(Number)];
+    const bar = [stamp, ...prices.map(value => Number(value.replace(',', '.')))];
     if (!validBar(bar) || stamp > latestClosed) throw new Error('row');
     return bar;
   }).sort((firstBar, secondBar) => firstBar[0] - secondBar[0]);

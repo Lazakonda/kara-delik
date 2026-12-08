@@ -50,3 +50,6 @@ Favoriler, kayıtlı çalışmalar ve kılavuz **Çalışma araçları** altınd
 - Atölye geçmiş testten başlar. Maliyetler ve teknik göstergeler ayrı açılır.
 - Arşivde arama ve CSV ekleme ayrıdır. Dosyayı seç, veri kaynağını kontrol et, önizle ve onayla.
 - Günlükte filtreler, not, deneme kararları ve yedekler ayrı açılır. Eski kayıtlar korunur.
+
+## Sürüm 46 adayı: CSV uyumluluğu
+MT5 ve genel CSV dosyalarında UTF-8 ve BOM işaretli UTF-16 desteklenir. Tırnak içindeki ayırıcılar ve açıklamalar veri sütunlarını kaydırmaz. MT5 için aracı kurum ve dışa aktarılan dönemin UTC farkı hâlâ gereklidir. Arşivde önizlemeyi kontrol etmeden veri kaydedilmez. Entegrasyon kaynakları için [GitHub paketi](GITHUB-INTEGRATIONS.md).

@@ -1,3 +1,4 @@
+import { csvRecords } from './csv-input.js?v=46';
 const field = value => value.trim().replace(/^"|"$/g, '');
 const header = value => field(value).toLowerCase().replace(/[\s<>_-]/g, '');
 export const isLiveInterval = value => ['5', '60', '240'].includes(String(value));
@@ -39,24 +40,23 @@ export function parseBrokerCsv(text, interval, { offset = 0, minimum = 1, covera
   const step = Number(interval) * 60;
   if (!Number.isInteger(step) || step <= 0) throw new Error('interval');
   if (!Number.isInteger(offset) || Math.abs(offset) > 840) throw new Error('timezone');
-  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map((line, i) => [line, i+1]).filter(([line])=>line.trim());
-  if (!lines.length) throw new Error('short');
-  if (lines.length > 160001) throw new Error('size');
-  const first = lines[0][0];
-  const delimiter = first.includes('\t') ? '\t' : first.includes(';') ? ';' : ',';
-  const columns = first.split(delimiter).map(header);
+  const { records, delimiter } = csvRecords(text);
+  if (!records.length) throw new Error('short');
+  const first = records[0];
+  const columns = first.map(header);
   const isHeader = columns.some(value => ['time','date','timestamp','datetime','opentime','open','close'].includes(value));
   const date = isHeader ? columns.indexOf('date') : -1;
   const hhmm = date >= 0 ? columns.indexOf('time') : -1;
   const datetime = isHeader ? columns.findIndex(c=>['time','date','timestamp','datetime','opentime'].includes(c)) : 0;
-  const mtHeaderless = !isHeader && /^\s*"?\d{4}[./-]\d\d[./-]\d\d"?\s*$/.test(first.split(delimiter)[0]) &&
-    /^\s*"?\d\d:\d\d/.test(first.split(delimiter)[1] ?? '');
+  const mtHeaderless = !isHeader && /^\s*"?\d{4}[./-]\d\d[./-]\d\d"?\s*$/.test(first[0]) &&
+    /^\s*"?\d\d:\d\d/.test(first[1] ?? '');
   const ohlc = isHeader ? ['open','high','low','close'].map(key=>columns.indexOf(key)) : mtHeaderless ? [2,3,4,5] : [1,2,3,4];
   if (datetime < 0 || ohlc.includes(-1)) throw new Error('columns');
   const seen = new Map();
   let duplicate = 0, openRows = 0;
-  for (const [line, row] of lines.slice(isHeader ? 1 : 0)) {
-    const fields = line.split(delimiter).map(field);
+  for (let i = Number(isHeader); i < records.length; i++) {
+    const fields = records[i];
+    const row = i + 1;
     const fail = code => { throw Object.assign(new Error(code), { row }); };
     let stamp;
     try {
@@ -64,7 +64,7 @@ export function parseBrokerCsv(text, interval, { offset = 0, minimum = 1, covera
     } catch { fail('row'); }
     const ohlcValues = ohlc.map(i => {
       const raw = fields[i] || '';
-      const value = delimiter === ',' ? raw : raw.replace(',', '.');
+      const value = delimiter !== ',' || raw.includes(',') ? raw.replace(',', '.') : raw;
       return /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ? Number(value) : NaN;
     });
     const [open,high,low,close] = ohlcValues;

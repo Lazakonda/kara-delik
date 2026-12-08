@@ -13,7 +13,7 @@ export async function createPairCharts(elements, onCursor) {
   const panes = elements.map((element) => {
     const chart = createChart(element, {
       autoSize: true,
-      layout: { background: { color: '#0b1321' }, textColor: '#afbdd3', attributionLogo: false },
+      layout: { background: { color: '#0b1321' }, textColor: '#afbdd3', attributionLogo: true },
       grid: { vertLines: { color: '#1d2a3d' }, horzLines: { color: '#1d2a3d' } },
       crosshair: { vertLine: { color: '#a697d5' }, horzLine: { visible: false, labelVisible: false } },
       timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#2b374e' },
@@ -69,3 +69,4 @@ export async function createPairCharts(elements, onCursor) {
     },
   };
 }
+
