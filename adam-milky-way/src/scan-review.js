@@ -24,7 +24,7 @@ export function scanNextStep(state) {
 }
 
 const messages = {
-  loading: ['Opening your screenshot on this device…', 'Ekran görüntüsü bu cihazda açılıyor…'],
+  loading: ['Opening image…', 'Görsel açılıyor…'],
   failed: ['The new image could not be opened. Choose a PNG, JPEG or WebP under 12 MB.', 'Yeni görsel açılamadı. 12 MB altında bir PNG, JPEG veya WebP seç.'],
   rescanning: ['Reading candles in the selected area…', 'Seçilen alandaki mumlar okunuyor…'],
   'rescan-failed': ['The selected area could not be read. Try selecting a smaller area or choose a new image.', 'Seçilen alan okunamadı. Daha küçük bir alan veya başka bir görsel seç.'],
@@ -32,19 +32,19 @@ const messages = {
   calibrating: ['Mark the upper and lower price ticks, then enter their values below the chart.', 'Üst ve alt fiyat çizgilerini işaretle, ardından grafiğin altından değerlerini gir.'],
   candles: ['The candle structure is unclear. Select just the candle area and keep the price scale visible in the original image.', 'Mum yapısı net değil. Yalnızca mumların olduğu alanı seç; orijinal görselde fiyat ölçeği görünsün.'],
   scaling: ['The marks are from the image. The price scale is still being read.', 'İşaretler görselden çıkarıldı. Fiyat ölçeği hâlâ okunuyor.'],
-  'no-scale': ['Candle shapes are visible, but prices are not reliable without a readable scale.', 'Mum şekilleri görünüyor ama okunabilir ölçek olmadan güvenilir fiyat verilemez.'],
-  matching: ['Comparing the image with available candle data…', 'Görsel mevcut mum verisiyle karşılaştırılıyor…'],
+  'no-scale': ['Candles are visible. Mark two prices so the scale can be read.', 'Mumlar görünüyor. Fiyatı okumak için iki fiyat işaretle.'],
+  matching: ['Checking the chart against history…', 'Geçmiş grafikler kontrol ediliyor…'],
   matched: ['A likely historical match was found. The screenshot prices remain approximate.', 'Geçmiş veride olası bir eşleşme bulundu. Ekran görüntüsünden okunan fiyatlar hâlâ yaklaşık.'],
   similar: ['The price pattern is similar, but the source is not confirmed. Do not treat the date as verified.', 'Fiyat örüntüsü benzer ama kaynak doğrulanmadı. Tarihi doğrulanmış kabul etme.'],
   unsupported: ['The image can be read. Matching supports 1m from CSV and 5m, 1h and 4h.', 'Görsel okunabiliyor. Eşleştirme CSV ile 1 dk; ayrıca 5 dk, 1 sa ve 4 sa destekliyor.'],
   mono: ['Shapes can be read, but this palette does not establish candle direction for matching.', 'Mum şekilleri okunabiliyor ama bu renk modu eşleştirme için mum yönünü ayıramıyor.'],
-  'no-identity': ['Confirm the symbol and timeframe before comparing with historical data.', 'Geçmiş veriyle karşılaştırmadan önce sembolü ve zaman dilimini seç.'],
+  'no-identity': ['Confirm the symbol and timeframe before comparing with historical data.', 'Geçmişte aramadan önce sembolü ve zaman dilimini seç.'],
   'no-data-m1': ['There is no live M1 feed. Select the same chart symbol and import the matching broker M1 CSV in History.', 'Canlı 1 dk verisi yok. Grafikte aynı sembolü seçip Geçmiş panelinden aynı aracı kurumun M1 CSV dosyasını aktar.'],
   'no-data': ['There is no available candle series for the selected symbol and timeframe.', 'Seçili sembol ve zaman dilimi için karşılaştırılabilir mum verisi yok.'],
   'no-sequence': ['Matching needs 16 consecutive, readable candles within the calibrated scale. Try a clearer area.', 'Eşleştirme için fiyat ölçeği içinde ardışık 16 okunabilir mum gerekiyor. Daha net bir alan seç.'],
   several: ['Multiple dates fit. The chart date is not confirmed.', 'Birden fazla tarih uyuyor. Grafiğin tarihi doğrulanmadı.'],
   'no-match': ['No reliable match was found in the available data.', 'Mevcut veride güvenilir eşleşme bulunmadı.'],
-  estimated: ['This reading comes from the screenshot, not a verified market feed.', 'Bu sonuç ekran görüntüsünden tahmin edildi; henüz piyasa verisiyle eşleştirilmedi.'],
+  estimated: ['Prices are estimated from the image. History hasn’t been checked yet.', 'Fiyatlar görselden okundu, yaklaşık. Henüz geçmiş veriyle karşılaştırılmadı.'],
 };
 
 export function createScanReview(anchor, upload, onAction) {
@@ -104,7 +104,7 @@ export function createScanReview(anchor, upload, onAction) {
     identityLine.textContent = [s.symbol, s.minutes ? s.minutes + phrase(' min', ' dk') : '', s.axis === 'auto' ?
       phrase('Estimated scale', 'Yaklaşık ölçek') : s.axis === 'manual' ? phrase('Manual scale', 'Elle ayarlanan ölçek') : ''].filter(Boolean).join(' · ');
     identityLine.hidden = working || !identityLine.textContent;
-    title.textContent = phrase('Screenshot reading', 'Görsel okuma sonucu');
+    title.textContent = phrase('Chart reading', 'Grafik okuması');
     const message = status === 'failed' && s.uploadError ? s.uploadError : label(messages[status]);
     if (note.textContent !== message) note.textContent = message;
     const matchText = s.match === 'match' ? (s.matchProvenance === 'same-source' ? phrase('Likely match', 'Olası eşleşme') : phrase('Similar only', 'Yalnızca benzer')) + (s.source ? ' · ' + s.source : '') :
@@ -128,7 +128,7 @@ export function createScanReview(anchor, upload, onAction) {
       crop: s.selection ? ['Cancel area selection', 'Alan seçimini iptal et'] : ['Select candle area', 'Mum alanını seç'],
       calibrate: s.calibration ? ['Go to price marks', 'Fiyat işaretlerine git'] : ['Mark two prices', 'İki fiyatı işaretle'],
       identity: ['Choose symbol and timeframe', 'Sembol ve zaman dilimini seç'],
-      match: ['Compare with history', 'Geçmiş veriyle karşılaştır'],
+      match: ['Search history', 'Geçmişte ara'],
       archive: ['Open archive import settings', 'Arşiv aktarma ayarlarını aç'],
       review: ['View analysis details', 'Analiz ayrıntılarını gör'],
       replace: ['Choose another image', 'Başka görsel seç'],

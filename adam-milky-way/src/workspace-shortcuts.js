@@ -21,6 +21,9 @@ export function mountWorkspaceShortcuts(anchor, { upload, restore, favorites, jo
   if (!anchor) return () => {};
   const panel = Object.assign(document.createElement('nav'), { className: 'workspace-shortcuts' });
   const label = Object.assign(document.createElement('span'), { className: 'workspace-shortcuts-label' });
+  const intro = Object.assign(document.createElement('span'), { className: 'workspace-shortcuts-intro' });
+  const heading = Object.assign(document.createElement('span'), { className: 'workspace-shortcuts-heading' });
+  heading.append(label, intro);
   const version = Object.assign(document.createElement('small'), { className: 'workspace-release' });
   const actions = Object.assign(document.createElement('div'), { className: 'workspace-actions' });
   const button = (action, parent = actions) => {
@@ -45,12 +48,13 @@ export function mountWorkspaceShortcuts(anchor, { upload, restore, favorites, jo
   const explanation = document.createElement('p');
   guide.append(summary, explanation);
   more.append(moreLabel, moreActions, guide);
-  panel.append(label, actions, version, status, more);
+  panel.append(heading, actions, version, status, more);
   anchor.before(panel);
   const update = (phrase, last) => {
-    const name = phrase('Quick start', 'Hızlı başlangıç');
+    const name = phrase('Chart workspace', 'Grafik çalışma alanı');
     panel.setAttribute('aria-label', name);
     label.textContent = name;
+    intro.textContent = phrase('Upload a chart and see what was read.', 'Grafiğini yükle, ne okunduğunu gör.');
     uploadButton.textContent = phrase('Upload chart', 'Grafik yükle');
     resumeButton.textContent = last ? phrase('Resume ', 'Devam et: ') + last.symbol + ' · ' + last.interval + phrase(' min', ' dk') :
       phrase('No previous chart', 'Önceki grafik yok');

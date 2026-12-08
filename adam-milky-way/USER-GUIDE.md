@@ -40,6 +40,6 @@ From the repository root run \`node adam-milky-way/tests/release-check.mjs\`. Th
 Bu sürüm hesabı, ortak parolayı veya erişim sınırlarını değiştirmez. Bulut eşitlemesi ve gerçek emir yürütme yoktur.
 
 ## Sürüm 44: Sade görünüm
-Telefon ve bilgisayarda kısa okuma sonucu, bir sonraki işlem ve üç grafik görünümü önde kalır.
+Telefon ve bilgisayarda kısa okuma sonucu, bir sonraki işlem ve üç görünüm önde kalır: **Orijinal**, **Mum izleri**, **Senaryo**. Sarı düğme önerilen işlemi gösterir.
 Mum sayıları, ölçek, eşleşme ve kaydetme **Okuma ayrıntıları**; yakınlaştırma, alan seçme ve ölçek ayarı **Görsel araçları** altındadır.
 Favoriler, kayıtlı çalışmalar ve kılavuz **Çalışma araçları** altında. Okuma hataları ve bunların çözüm düğmesi kapalı menülere gizlenmez.

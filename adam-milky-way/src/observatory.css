@@ -1077,3 +1077,59 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
     height: clamp(330px, 68svh, 720px);
   }
 }
+
+/* One quiet frame around the reading, switcher and image; the sky stays in the shell. */
+.workspace-shortcuts {
+  background: #121923;
+  border-color: #2b3544;
+  border-radius: 12px;
+  gap: .55rem .95rem;
+  padding: .7rem .95rem;
+}
+.workspace-shortcuts-heading { min-width: 0; display: grid; gap: 2px; }
+.workspace-shortcuts-label { color: #f2eee8; font-size: .94rem; letter-spacing: -.012em; }
+.workspace-shortcuts-intro { color: #b9c4d0; font-size: .76rem; line-height: 1.35; }
+.workspace-actions button:first-child, .scan-review-actions .scan-review-primary {
+  background: #efd1a2; color: #15181e; border-color: #efd1a2; font-weight: 700;
+}
+.workspace-actions button:first-child:hover, .scan-review-actions .scan-review-primary:hover {
+  background: #ffe1b2; color: #15181e; border-color: #ffe1b2;
+}
+.quiet-scan .scan-review-card {
+  margin: 7px 10px 0;
+  padding: 12px 14px 7px;
+  border: 1px solid #303946;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  background: #131c27;
+}
+.quiet-scan .scan-review-title { color: #f5f1eb; font-size: 1rem; letter-spacing: -.015em; }
+.quiet-scan .scan-review-identity { color: #c9c4b7; }
+.quiet-scan .scan-review-note { color: #c1cedb; }
+.quiet-scan .scan-viewport {
+  margin: 0 10px;
+  padding: 7px 14px;
+  border-inline: 1px solid #303946;
+  border-block: 0;
+  background: #131c27;
+}
+.quiet-scan .scan-viewport-mode {
+  width: fit-content; max-width: 100%; gap: 2px; padding: 2px;
+  border-radius: 9px; background: #0b121b;
+}
+.quiet-scan .scan-viewport-mode button {
+  flex: 1 0 auto; min-width: 0; min-height: 40px;
+  border: 1px solid transparent; padding-inline: .75rem;
+  background: transparent; color: #c6d2de; border-radius: 7px;
+}
+.quiet-scan .scan-viewport-mode button[aria-pressed="true"] {
+  background: #263342; border-color: #475563; color: #fff; box-shadow: none;
+}
+.quiet-scan .scan-disclosure-label { color: #c4d3de; font-weight: 600; }
+.quiet-scan #stage.capture-mode { background: #0c121b; box-shadow: none; }
+@media (max-width: 470px) {
+  .workspace-shortcuts { margin-block: .65rem; }
+  .quiet-scan .scan-review-card, .quiet-scan .scan-viewport { margin-inline: 5px; padding-inline: 10px; }
+  .quiet-scan .scan-viewport-mode { width: 100%; display: grid; grid-template-columns: 1fr 1.1fr 1fr; }
+  .quiet-scan .scan-viewport-mode button { padding-inline: .25rem; }
+}

@@ -64,7 +64,7 @@ assert.equal(toolsLabel.textContent,'Görsel araçları');
 assert.notEqual(tools.open,true);
 tools.open=true;
 assert.equal(title.textContent, 'Görsel görünümü');
-assert.deepEqual(mode.children.map(button => button.textContent), ['Orijinal', 'Algılanan', 'Tahmini']);
+assert.deepEqual(mode.children.map(button => button.textContent), ['Orijinal', 'Mum izleri', 'Senaryo']);
 assert.equal(mode.children[0].attributes['aria-pressed'], 'true');
 assert.match(detail.textContent, /Çizimler kapalı/);
 assert.equal(pan.hidden, true);

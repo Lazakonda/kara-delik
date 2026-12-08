@@ -80,8 +80,8 @@ export function scanClipRect(plot, bounds, width, height) {
 
 const modeCopy = {
   original: ['Original', 'Orijinal'],
-  detected: ['Detected', 'Algılanan'],
-  estimated: ['Estimated', 'Tahmini'],
+  detected: ['Candle marks', 'Mum izleri'],
+  estimated: ['Scenario', 'Senaryo'],
 };
 
 export function createScanViewport(anchor, onAction) {
@@ -164,7 +164,7 @@ export function createScanViewport(anchor, onAction) {
     buttons.axis.disabled = busy || axisBusy;
     detail.textContent = mode === 'original' ? phrase('Unchanged image. No overlays.', 'Orijinal görsel. Çizimler kapalı.') :
       mode === 'detected' ? phrase('Detected candles and price marks. These are not confirmed market data.',
-        'Algılanan mumlar ve fiyat işaretleri. Doğrulanmış piyasa verisi değildir.') :
+        'Örümcek’in gördüğü mumlar. Bunlar doğrulanmış piyasa verisi değil.') :
       phrase('Estimated scenario lines. Levels outside the chart or known price scale are not drawn.',
         'Tahmini senaryo çizgileri. Grafik veya bilinen fiyat ölçeği dışındaki seviyeler çizilmez.');
   };
