@@ -751,6 +751,7 @@ function resetCalibration() {
 
 let analysis = null;
 let tracePoints = [];
+let showSpiderRange = false;
 function draw() {
   const { context, width, height } = surface(chart);
   tracePoints = [];
@@ -874,6 +875,16 @@ function draw() {
       context.fillStyle = '#292237';
       context.fillRect(10, vertical, right - 10, 1);
     }
+    if (showSpiderRange) {
+      const recent = visibleBars.slice(-24);
+      const rangeHigh = Math.max(...recent.map((bar) => bar[2]));
+      const rangeLow = Math.min(...recent.map((bar) => bar[3]));
+      const from = position(visibleBars.length - recent.length);
+      tracePoints.push([from, priceY(rangeHigh), right, colors.liquidity,
+        chartLabel('Price range high') + ' · ' + format(rangeHigh)]);
+      if (rangeLow < rangeHigh) tracePoints.push([from, priceY(rangeLow), right, colors.liquidity,
+        chartLabel('Price range low') + ' · ' + format(rangeLow)]);
+    }
     visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end]) => {
       const from = position(Math.max(0, start - firstVisible));
       const vertical = priceY(value);
@@ -981,7 +992,7 @@ function draw() {
       } else moveSpider(end, endY, Math.atan2(toY - vertical, to - from) * 180 / Math.PI);
     }
   });
-  byId('trace').disabled = !tracePoints.length && (view !== 'image' || !capture.naturalWidth);
+  byId('trace').disabled = view === 'image' ? !capture.naturalWidth : bars.length === 0;
   byId('undo').disabled = !manualLines.length;
 }
 
@@ -1079,6 +1090,7 @@ function render() {
 
 function resetTrace() {
   cancelAnimationFrame(animation);
+  showSpiderRange = false;
   progress = 1;
   evidenceFraction = 1;
   stage.classList.remove('incoming');
@@ -1654,7 +1666,13 @@ chart.addEventListener('click', (event) => {
   draw();
   trace();
 });
-byId('trace').addEventListener('click', trace);
+byId('trace').addEventListener('click', () => {
+  if (view === 'bars' && bars.length && !tracePoints.length) {
+    showSpiderRange = true;
+    draw();
+  }
+  trace();
+});
 byId('image-scenario-controls').addEventListener('click', (event) => {
   const side = event.target.closest('button')?.dataset.imageSide;
   if (!imageScenarios || !side || side === imageSide) return;
