@@ -191,6 +191,7 @@ export function mountCosmicScene({ host = document.body, anchor = null } = {}) {
   const pointer = matchMedia('(hover: hover) and (pointer: fine)');
   const doc = host.ownerDocument;
   let gl, program;
+  let movie = null;
   let raf = 0, last = 0, lifetime = 0, active = false, visible = true, disposed = false;
   let manual = false, x = 0, y = 0, tx = 0, ty = 0;
   let lastWidth = 0, lastHeight = 0, observer;
@@ -236,12 +237,50 @@ export function mountCosmicScene({ host = document.body, anchor = null } = {}) {
     raf = requestAnimationFrame(tick);
   }
   function resetPointer() { tx = ty = 0; }
+  const backgroundMovie = () => {
+    if (movie) return movie;
+    movie = doc.createElement('video');
+    movie.className = 'adam-cosmic-film';
+    movie.setAttribute('aria-hidden', 'true');
+    movie.muted = true;
+    movie.defaultMuted = true;
+    movie.playsInline = true;
+    movie.loop = true;
+    movie.preload = 'none';
+    movie.hidden = true;
+    movie.addEventListener('playing', () => {
+      if (!disposed && !active && !manual && visible && !doc.hidden && !motion.matches) movie.hidden = false;
+    });
+    scene.append(movie);
+    return movie;
+  };
+  function manageFallback() {
+    const canPlay = !disposed && !active && !manual && visible && !doc.hidden && !motion.matches;
+    scene.classList.toggle('cosmic-cell-fallback', !active);
+    if (!canPlay) {
+      if (movie) {
+        movie.pause();
+        // Preserve the settled frame during a manual pause, not on mode/visibility changes.
+        if (active || motion.matches || disposed) movie.hidden = true;
+      }
+      return;
+    }
+    const video = backgroundMovie();
+    const basename = narrow.matches ? 'cosmic-tall.webm' : 'cosmic-wide.webm';
+    const src = new URL('./' + basename + '?v=53', import.meta.url).href;
+    if (video.src !== src) {
+      video.hidden = true;
+      video.src = src;
+    }
+    video.play()?.catch(() => { video.hidden = true; });
+  }
   function manage() {
     if (raf) cancelAnimationFrame(raf);
     raf = last = 0;
     if (motion.matches) x = y = tx = ty = 0;
     if (!doc.hidden && visible) paint();
     if (canRun()) raf = requestAnimationFrame(tick);
+    manageFallback();
   }
   function cursor(event) {
     if (!pointer.matches || !canRun()) return;
@@ -297,6 +336,7 @@ export function mountCosmicScene({ host = document.body, anchor = null } = {}) {
         gl.deleteBuffer(program.buf);
         gl.deleteProgram(program.prog);
       }
+      if (movie) { movie.pause(); movie.removeAttribute('src'); movie.load(); }
       scene.remove();
       doc.documentElement.classList.remove('adam-cosmic-ready');
       mounted.delete(host);

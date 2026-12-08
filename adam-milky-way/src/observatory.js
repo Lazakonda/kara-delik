@@ -1,5 +1,5 @@
 import { mountQuickReading, parseQuickCommand } from './quick-reading.js?v=52';
-import { mountCosmicScene } from './cosmic-scene.js?v=52';
+import { mountCosmicScene } from './cosmic-scene.js?v=53';
 import { alignComposerBars, mountComposerPlot } from './composer-plot.js?v=52';
 import { comparisonIntent, describeQuickComparison, mountQuickComparison } from './quick-comparison.js?v=52';
 import { mountWorkshopLab } from './workshop-lab.js?v=50';
@@ -8,7 +8,7 @@ import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } fr
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=52';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { releaseVersion } from './release.js?v=52';
+import { releaseVersion } from './release.js?v=53';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=50';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
@@ -5416,7 +5416,7 @@ quickReading.focusMode(true);
 document.body.classList.add('composer-mode');
 const cosmetic = document.createElement('link');
 cosmetic.rel = 'stylesheet';
-cosmetic.href = new URL('./cosmic-scene.css?v=52', import.meta.url);
+cosmetic.href = new URL('./cosmic-scene.css?v=53', import.meta.url);
 const compareStyle = document.createElement('link');
 compareStyle.rel = 'stylesheet';
 compareStyle.href = new URL('./quick-comparison.css?v=52', import.meta.url);

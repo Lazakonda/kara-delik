@@ -36,3 +36,18 @@ html.adam-cosmic-ready .universe { visibility: hidden; }
     background: linear-gradient(180deg, #04070dac, #04070d30 34%, transparent 66%, #04070d87);
   }
 }
+
+/* A rendered motion loop when WebGL is unavailable; no GPU shader or JS animating pixels. */
+.adam-cosmic-scene.cosmic-cell-fallback {
+  background: #06070d url('./cosmic-wide.webp?v=53') center center / cover no-repeat;
+}
+.adam-cosmic-scene .adam-cosmic-film {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center;
+}
+.adam-cosmic-scene .adam-cosmic-film[hidden] { display: none; }
+@media (max-width: 660px) {
+  .adam-cosmic-scene.cosmic-cell-fallback { background-image: url('./cosmic-tall.webp?v=53'); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adam-cosmic-scene .adam-cosmic-film { display: none; }
+}
