@@ -59,3 +59,5 @@ Archive imports merge by timestamp in a single storage transaction. The browser 
 Screenshot controls support green/red, blue/orange and monochrome geometry. Monochrome mode leaves candle direction unresolved and does not compare OHLC. Price-axis OCR checks the right edge then the left, or an explicit side. When a chart area is selected, the OCR reads that area; include the price scale in the crop. Use a linear price scale.
 
 The market brief shows the active closed-candle setup beside the chart, with conditional values when supported. Screenshot results offer a direct action for crop selection, price calibration, or scenario review. Leaving or replacing an image cancels obsolete price-axis recognition.
+
+The Energy catalogue includes WTI (USOIL) and Brent (UKOIL) from biquote. Copper remains XCU/USD in Metals. Search accepts petrol, oil, Brent, WTI, copper, and bakır.

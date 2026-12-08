@@ -36,11 +36,17 @@ export const forexSymbols = forexCodes.map((code, index) =>
 export const metalSymbols = metalCodes.map(([code, english, turkish]) =>
   [pairLabel(code), '', 'OANDA:' + code, code, [english, turkish]]);
 
+export const energySymbols = [
+  ['WTI', '', 'TVC:USOIL', 'USOIL', ['WTI Crude Oil', 'WTI Ham Petrol', 'petrol', 'oil', 'crude', 'USOIL']],
+  ['Brent', '', 'TVC:UKOIL', 'UKOIL', ['Brent Crude Oil', 'Brent Petrol', 'petrol', 'oil', 'crude', 'UKOIL']],
+];
+
 export function symbolCode([name, , , providerCode]) {
   return providerCode || name.replace('/', '');
 }
 
 export const marketSnapshots = {
   forex: ['EUR/USD', 'GBP/USD', 'USD/JPY', 'EUR/JPY', 'EUR/GBP', 'GBP/JPY', 'USD/TRY', 'EUR/TRY'],
+  energy: ['WTI', 'Brent'],
   metals: ['XAU/USD', 'XAG/USD', 'XAU/EUR', 'XAG/EUR', 'XPT/USD', 'XPD/USD', 'XCU/USD'],
 };

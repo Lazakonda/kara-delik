@@ -4,7 +4,7 @@ import { readTradingStyle } from './style-study.js?v=24';
 import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validateScenarios } from './market.js?v=28';
 import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=28';
 import { educationFor, nyWindow } from './education.js?v=10';
-import { forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=17';
+import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=31';
 import { detectImageAxis } from './image-axis.js?v=30';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=21';
 import { loadArchive, mergeArchive, mergeCandles, mergeStoredArchive } from './archive-store.js?v=28';
@@ -24,6 +24,7 @@ const markets = [
   { name: 'Metals', tr: 'Metaller', position: [74, 63], symbols: metalSymbols },
   { name: 'Indices', tr: 'Endeksler', position: [87, 73], symbols: [['S&P 500 CFD', '', 'SP:SPX', 'US500'], ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC']] },
   { name: 'Stocks', tr: 'Hisseler', position: [57, 73], symbols: [['AAPL', '', 'NASDAQ:AAPL'], ['NVDA', '', 'NASDAQ:NVDA'], ['MSFT', '', 'NASDAQ:MSFT']] },
+  { name: 'Energy', tr: 'Enerji', position: [54, 49], filter: 'energy', symbols: energySymbols },
 ];
 const layerNames = { fib: ['Fibonacci', 'Fibonacci'], fvg: ['FVG', 'FVG'], ob: ['Order block', 'Emir bloğu'], structure: ['Structure', 'Yapı'], breaks: ['BOS / CHoCH', 'BOS / CHoCH'], liquidity: ['Liquidity', 'Likidite'], levels: ['Entry / SL / TP', 'Giriş / SL / TP'] };
 const colors = { fib: '#b698eb', fvg: '#caa4ff', ob: '#ffb578', structure: '#e8dbf8', breaks: '#95d5ff', liquidity: '#f2ca8e', levels: '#77e5bf' };
@@ -49,7 +50,7 @@ const lessons = {
 };
 const gapNames = { fresh: ['Untouched', 'Dokunulmadı'], touched: ['Touched', 'Temas etti'], filled: ['Filled', 'Doldu'], invalidated: ['Closed through', 'Aşılarak kapandı'] };
 const peers = [
-  [1, 0, 0], [1, 0, 4, 6, 2, 2, 3], [1, 0], [1, 0], [1, 0, 0],
+  [1, 0, 0], [1, 0, 4, 6, 2, 2, 3], [1, 0], [1, 0], [1, 0, 0], [1, 0],
 ];
 const annotations = { note: ['Note', 'Not', '#d8a8fe'], entry: ['Entry', 'Giriş', '#91d5ff'], stop: ['Stop loss', 'Zarar durdur', '#ff829f'], target: ['Take profit', 'Hedef', '#81e0bc'] };
 const chartPresets = {
@@ -64,8 +65,8 @@ const majorCurrencies = new Set(['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD'
 const instruments = markets.flatMap((market, group) => market.symbols.map((instrument, symbol) => {
   const [name, , , , aliases = []] = instrument;
   const currencies = name.split('/');
-  const filter = group === 2 ? 'metals' : group !== 1 ? '' : currencies.includes('TRY') ? 'try' :
-    currencies.every((currency) => majorCurrencies.has(currency)) ? (currencies.includes('USD') ? 'major' : 'cross') : 'other';
+  const filter = market.filter || (group === 2 ? 'metals' : group !== 1 ? '' : currencies.includes('TRY') ? 'try' :
+    currencies.every((currency) => majorCurrencies.has(currency)) ? (currencies.includes('USD') ? 'major' : 'cross') : 'other');
   return { name, group, symbol, aliases, filter, category: [market.name, market.tr], code: symbolCode(instrument) };
 }));
 const instrumentsByName = new Map(instruments.map((instrument) => [instrument.name, instrument]));
@@ -2168,7 +2169,7 @@ function renderMarketCatalog() {
 }
 
 function renderSnapshot() {
-  const kind = marketFilter === 'metals' ? 'metals' : 'forex';
+  const kind = Object.hasOwn(marketSnapshots, marketFilter) ? marketFilter : 'forex';
   const isCurrent = snapshotKind === kind;
   const status = byId('snapshot-status');
   const list = byId('snapshot-list');
@@ -2213,7 +2214,7 @@ function renderSnapshot() {
 
 async function loadSnapshot() {
   const selected = ++snapshotRequest;
-  snapshotKind = marketFilter === 'metals' ? 'metals' : 'forex';
+  snapshotKind = Object.hasOwn(marketSnapshots, marketFilter) ? marketFilter : 'forex';
   const parameters = new URLSearchParams();
   marketSnapshots[snapshotKind].forEach((name) => parameters.append('symbols', instrumentsByName.get(name).code));
   snapshot = null;
@@ -2322,8 +2323,8 @@ markets.forEach((market, index) => {
   button.addEventListener('click', () => {
     groupIndex = index;
     symbolIndex = 0;
-    if (index === 1 || index === 2) {
-      marketFilter = index === 2 ? 'metals' : 'major';
+    if (index === 1 || index === 2 || market.filter) {
+      marketFilter = market.filter || (index === 2 ? 'metals' : 'major');
       byId('market-catalog').open = true;
     }
     loadMarket();
