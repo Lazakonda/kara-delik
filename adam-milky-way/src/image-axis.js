@@ -23,11 +23,11 @@ function readWords(tsv) {
   });
 }
 
-export function readAxisTicks(tsv, width, height) {
+export function readAxisTicks(tsv, width, height, threeDecimals = false) {
   if (!(width > 0 && height > 0)) return [];
   return readWords(tsv).flatMap(({ x, y, width: boxWidth, height: boxHeight, text }) => {
     const number = readNumber(text);
-    if (!number || number.ambiguous) return [];
+    if (!number || (number.ambiguous && !threeDecimals)) return [];
     return [{ price: number.price, x: (x + boxWidth) / width, y: (y + boxHeight / 2) / height }];
   }).filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y) && y >= .025 && y <= .94)
     .sort((first, second) => first.y - second.y).slice(0, 45);
@@ -55,7 +55,7 @@ export function fitAxis(ticks) {
   return { top: first.y, bottom: last.y, upper: first.price, lower: last.price, count: best.points.length };
 }
 
-async function readAxisLines(worker, mode, panel, tsv, signal) {
+async function readAxisLines(worker, mode, panel, tsv, signal, threeDecimals) {
   const rows = [];
   const words = readWords(tsv).filter((word) => word.x + word.width > panel.width * .22)
     .sort((first, second) => first.y - second.y);
@@ -79,30 +79,67 @@ async function readAxisLines(worker, mode, panel, tsv, signal) {
     if (!(width > 0 && height > 0)) continue;
     const { data: { text, confidence } } = await worker.recognize(panel, { rectangle: { left, top, width, height } });
     const number = readNumber(text.replace(/\s+/g, ''));
-    if (number && !number.ambiguous && confidence >= 53) {
+    if (number && (!number.ambiguous || threeDecimals) && confidence >= 53) {
       ticks.push({ price: number.price, x: row.right / panel.width, y: (row.y + row.bottom) / (2 * panel.height) });
     }
   }
   return fitAxis(ticks);
 }
 
-async function readChartHeader(worker, psm, image) {
-  const width = Math.max(1, Math.floor(image.naturalWidth * .74));
-  const height = Math.max(1, Math.floor(image.naturalHeight * .14));
+// Locate the light-gray MetaTrader plot below the phone's toolbar.
+function grayPlotTop(image) {
+  const probe = document.createElement('canvas');
+  probe.width = 100;
+  probe.height = 100;
+  const ctx = probe.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0, 100, 100);
+  const { data } = ctx.getImageData(0, 0, 100, 100);
+  const isGray = (x, y) => {
+    const p = (y * 100 + x) * 4;
+    const r = data[p], g = data[p + 1], b = data[p + 2];
+    return r >= 135 && r <= 180 && Math.max(r, g, b) - Math.min(r, g, b) <= 8;
+  };
+  let count = 0;
+  for (let y = 20; y < 75; y++) for (let x = 18; x < 52; x++) if (isGray(x, y)) count++;
+  if (count < 55 * 34 * .55) return null;
+  for (let y = 0; y < 28; y++) {
+    let row = 0;
+    for (let x = 18; x < 52; x++) if (isGray(x, y)) row++;
+    if (row >= 28) return Math.max(0, (y - 1) / 100);
+  }
+  return null;
+}
+
+function isolateLightInk(canvas, blueInk = false) {
+  const ctx = canvas.getContext('2d');
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = pixels.data;
+  for (let p = 0; p < d.length; p += 4) {
+    const value = (d[p] + d[p + 1] + d[p + 2]) / 3;
+    const ink = value > (blueInk ? 187 : 183) || (blueInk && d[p + 2] - d[p] > 25 && d[p + 2] > 165);
+    d[p] = d[p + 1] = d[p + 2] = ink ? 0 : 255;
+  }
+  ctx.putImageData(pixels, 0, 0);
+}
+
+async function readChartHeader(worker, psm, image, plotTop) {
+  const width = Math.max(1, Math.floor(image.naturalWidth * (plotTop === null ? .74 : .45)));
+  const height = Math.max(1, Math.floor(image.naturalHeight * (plotTop === null ? .14 : .077)));
   const scale = Math.min(2, 1250 / width);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
-  canvas.getContext('2d').drawImage(image, 0, 0, width, height, 0, 0, canvas.width, canvas.height);
+  canvas.getContext('2d').drawImage(image, 0, Math.round((plotTop ?? 0) * image.naturalHeight), width, height, 0, 0, canvas.width, canvas.height);
+  if (plotTop !== null) isolateLightInk(canvas, true);
   await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: '' });
   const { data: { text } } = await worker.recognize(canvas);
   return text;
 }
 
-function axisPanel(image, side, region) {
+function axisPanel(image, side, region, lightAxis) {
   const [x, y, regionWidth, regionHeight] = region;
   const croppedWidth = regionWidth * image.naturalWidth;
-  const crop = Math.max(1, Math.round(croppedWidth * .22));
+  const crop = Math.max(1, Math.round(croppedWidth * (lightAxis ? .17 : .22)));
   const left = x * image.naturalWidth + (side === 'left' ? 0 : croppedWidth - crop);
   const height = Math.max(1, Math.round(regionHeight * image.naturalHeight));
   const scale = Math.min(2.7, Math.max(1, 1050 / height), 1500 / height, 800 / crop);
@@ -113,6 +150,10 @@ function axisPanel(image, side, region) {
   context.fillStyle = '#111827';
   context.fillRect(0, 0, panel.width, panel.height);
   context.drawImage(image, left, y * image.naturalHeight, crop, height, 0, 0, Math.max(1, Math.round(crop * scale)), panel.height);
+  if (lightAxis) {
+    isolateLightInk(panel);
+    return panel;
+  }
   // Invert a dark axis for text recognition while keeping the original y coordinates.
   const pixels = context.getImageData(0, 0, panel.width, panel.height);
   const { data } = pixels;
@@ -132,8 +173,8 @@ function axisPanel(image, side, region) {
   return panel;
 }
 
-async function readSide(worker, modes, image, side, region, minimum, signal) {
-  const panel = axisPanel(image, side, region);
+async function readSide(worker, modes, image, side, region, minimum, signal, threeDecimals, lightAxis) {
+  const panel = axisPanel(image, side, region, lightAxis);
   const position = fit => ({ ...fit, side, top: region[1] + fit.top * region[3], bottom: region[1] + fit.bottom * region[3] });
   let lastTsv = '';
   for (const mode of [modes.SINGLE_COLUMN, modes.SPARSE_TEXT]) {
@@ -141,12 +182,12 @@ async function readSide(worker, modes, image, side, region, minimum, signal) {
     await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789.,-' });
     signal?.throwIfAborted();
     const { data: { tsv } } = await worker.recognize(panel, {}, { tsv: true });
-    const fit = fitAxis(readAxisTicks(tsv, panel.width, panel.height));
+    const fit = fitAxis(readAxisTicks(tsv, panel.width, panel.height, threeDecimals));
     if (fit?.count >= minimum) return position(fit);
     lastTsv = tsv;
   }
   signal?.throwIfAborted();
-  const fit = await readAxisLines(worker, modes.SINGLE_LINE, panel, lastTsv, signal);
+  const fit = await readAxisLines(worker, modes.SINGLE_LINE, panel, lastTsv, signal, threeDecimals);
   return fit?.count >= minimum ? position(fit) : null;
 }
 
@@ -165,14 +206,17 @@ async function recognizeChart(image, preference, region, signal) {
   const worker = await createWorker('eng', OEM.LSTM_ONLY);
   try {
     const sides = preference === 'auto' ? ['right', 'left'] : [preference];
+    const plotTop = grayPlotTop(image);
+    const heading = await readChartHeader(worker, PSM.SPARSE_TEXT, image, plotTop).catch(() => '');
+    const threeDecimals = plotTop !== null && /\b(?:XAU\s*USD\s*M?|GOLD\s+VS\s+US\s+DOLLAR)\b/i.test(heading);
     let axis = null;
     for (const side of sides) {
       signal?.throwIfAborted();
-      axis = await readSide(worker, PSM, image, side, region, preference === 'auto' ? 4 : 3, signal);
+      const lightAxis = plotTop !== null && side === 'right';
+      axis = await readSide(worker, PSM, image, side, lightAxis ? [0, 0, 1, 1] : region,
+        preference === 'auto' ? 4 : 3, signal, threeDecimals, lightAxis);
       if (axis) break;
     }
-    signal?.throwIfAborted();
-    const heading = await readChartHeader(worker, PSM.SPARSE_TEXT, image).catch(() => '');
     signal?.throwIfAborted();
     return { axis, heading };
   } finally {

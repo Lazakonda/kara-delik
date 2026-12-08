@@ -61,3 +61,5 @@ Screenshot controls support green/red, blue/orange and monochrome geometry. Mono
 The market brief shows the active closed-candle setup beside the chart, with conditional values when supported. Screenshot results offer a direct action for crop selection, price calibration, or scenario review. Leaving or replacing an image cancels obsolete price-axis recognition.
 
 The Energy catalogue includes WTI (USOIL) and Brent (UKOIL) from biquote. Copper remains XCU/USD in Metals. Search accepts petrol, oil, Brent, WTI, copper, and bakır.
+
+MetaTrader mobile screenshots with a light-gray chart and black/green candles are recognized in Standard mode. The scanner preserves finer candle detail, detects the chart header, and reads the original right-hand price axis even after a candle-area crop. Close any circular menu before capturing; hidden candles or labels cannot be reconstructed. Readable screenshot shapes and prices remain approximate, and the history matcher still requires a supported interval.

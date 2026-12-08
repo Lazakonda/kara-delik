@@ -1,9 +1,24 @@
+function grayChartBackground(pixels, width, height) {
+  const bins = new Uint32Array(32);
+  let samples = 0;
+  for (let y = Math.floor(height * .15); y < height * .85; y += 13) {
+    for (let x = Math.floor(width * .12); x < width * .85; x += 13) {
+      const p = (y * width + x) * 4;
+      const r = pixels[p], g = pixels[p + 1], b = pixels[p + 2];
+      if (r >= 105 && r <= 195 && Math.max(r, g, b) - Math.min(r, g, b) <= 7) bins[r >> 3]++;
+      samples++;
+    }
+  }
+  const peak = Math.max(...bins);
+  return samples && peak > samples * .42 ? bins.indexOf(peak) * 8 + 4 : null;
+}
+
 export function readImage(image, area = [0, 0, 1, 1], palette = 'standard') {
   const [left, top, areaWidth, areaHeight] = area;
   const cropWidth = image.naturalWidth * areaWidth;
   const cropHeight = image.naturalHeight * areaHeight;
   const work = document.createElement('canvas');
-  const scale = Math.min(1, 1280 / Math.max(cropWidth, cropHeight));
+  const scale = Math.min(1, 2048 / Math.max(cropWidth, cropHeight));
   work.width = Math.max(1, Math.round(cropWidth * scale));
   work.height = Math.max(1, Math.round(cropHeight * scale));
   const { width, height } = work;
@@ -52,6 +67,7 @@ export function measureImageStructure(candles) {
 
 export function detectCandles(pixels, width, height, palette = 'standard') {
   const mono = palette === 'mono';
+  const gray = palette === 'standard' ? grayChartBackground(pixels, width, height) : null;
   let light = false;
   if (mono) {
     let white = 0;
@@ -66,8 +82,8 @@ export function detectCandles(pixels, width, height, palette = 'standard') {
     light = white > samples / 2;
   }
   const mask = new Uint8Array(width * height);
-  for (let row = Math.floor(height * .08); row < height * .87; row++) {
-    for (let column = Math.floor(width * .045); column < width * .92; column++) {
+  for (let row = Math.max(1, Math.floor(height * (gray === null ? .08 : .035))); row < height * (gray === null ? .87 : .94); row++) {
+    for (let column = Math.max(1, Math.floor(width * (gray === null ? .045 : .005))); column < width * .92; column++) {
       const pixel = row * width + column;
       const offset = pixel * 4;
       const red = pixels[offset];
@@ -77,6 +93,10 @@ export function detectCandles(pixels, width, height, palette = 'standard') {
       if (mono) {
         const value = (red + green + blue) / 3;
         if (light ? value < 105 : value > 170) mask[pixel] = 1;
+      } else if (gray !== null) {
+        const greenFill = green > red + 12 && green > blue + 23 && green < gray + 65;
+        const darkOutline = Math.max(red, green, blue) < gray - 33;
+        if (greenFill || darkOutline) mask[pixel] = 1;
       } else if (palette === 'blue-orange') {
         if (red > 135 && red > green + 26 && red > blue + 45) mask[pixel] = 1;
         else if (blue > 100 && blue > red + 46 && blue > green + 14) mask[pixel] = 2;
@@ -131,10 +151,21 @@ export function detectCandles(pixels, width, height, palette = 'standard') {
     let bodyEnd = bodyStart;
     while (bodyStart > 0 && band[bodyStart - 1] >= minimum) bodyStart--;
     while (bodyEnd + 1 < band.length && band[bodyEnd + 1] >= minimum) bodyEnd++;
+    let direction = mono ? null : color === 2;
+    if (gray !== null) {
+      let greenPixels = 0;
+      for (const pixel of queue) {
+        const row = Math.floor(pixel / width) - top;
+        if (row < bodyStart || row > bodyEnd) continue;
+        const p = pixel * 4;
+        if (pixels[p + 1] > pixels[p] + 12 && pixels[p + 1] > pixels[p + 2] + 23) greenPixels++;
+      }
+      direction = greenPixels >= 2;
+    }
     const body = bodyEnd > bodyStart && peak >= minimum ? {
       left: left / width, right: right / width,
       upper: top / height, lower: bottom / height,
-      bodyTop: (top + bodyStart) / height, bodyBottom: (top + bodyEnd) / height, up: mono ? null : color === 2,
+      bodyTop: (top + bodyStart) / height, bodyBottom: (top + bodyEnd) / height, up: direction,
     } : null;
     candidates.push([(left + right) / (2 * width), (top + bottom) / (2 * height), queue.length, body]);
   }

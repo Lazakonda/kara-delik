@@ -1,11 +1,11 @@
-import { measureImageStructure, readImage } from './screenshot-candles.js?v=29';
+import { measureImageStructure, readImage } from './screenshot-candles.js?v=32';
 import { matchImageSequence, readImageSequence } from './screenshot-match.js?v=29';
 import { readTradingStyle } from './style-study.js?v=24';
 import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validateScenarios } from './market.js?v=28';
 import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=28';
 import { educationFor, nyWindow } from './education.js?v=10';
 import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=31';
-import { detectImageAxis } from './image-axis.js?v=30';
+import { detectImageAxis } from './image-axis.js?v=32';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=21';
 import { loadArchive, mergeArchive, mergeCandles, mergeStoredArchive } from './archive-store.js?v=28';
 
@@ -1244,8 +1244,10 @@ function renderAxisStatus() {
 
 function readScreenshotMarket(heading) {
   const text = heading.toUpperCase();
-  const tokens = text.match(/\b[A-Z]{3}\s*\/\s*[A-Z]{3}\b|\b[A-Z]{1,6}\b/g) || [];
-  const codes = new Set(tokens.map((token) => token.replace(/[^A-Z]/g, '')));
+  const tokens = text.match(/\b[A-Z]{3}\s*\/\s*[A-Z]{3}\b|\b[A-Z]{1,7}\b/g) || [];
+  const codes = new Set(tokens.map((token) => token.replace(/[^A-Z]/g, '').replace(/^([A-Z]{6})M$/, '$1')));
+  if (/\bGOLD\s+VS\s+US\s+DOLLAR\b/.test(text)) codes.add('XAUUSD');
+  if (/\bBITCOIN\s+VS\s+US\s+DOLLAR\b/.test(text)) codes.add('BTCUSD');
   const matches = instruments.filter(({ code }) => codes.has(code));
   const instrument = matches.length === 1 ? matches[0] : null;
   const labels = text.match(/\b(?:[MHDW][1-9]\d{0,2}|[1-9]\d{0,2}\s*(?:MIN|DK|SA|[MHDW]))\b/g) || [];
