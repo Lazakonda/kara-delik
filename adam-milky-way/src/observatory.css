@@ -406,3 +406,164 @@ body.chart-focus-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .universe-clouds, .universe-dust { transform: none; }
 }
+
+/* Milky Way observatory */
+:root {
+  --bg: #080a13;
+  --panel: #0d1320;
+  --edge: #272f43;
+  --ink: #f4f4f8;
+  --muted: #a9b4c9;
+  --amber: #f3cf9e;
+  --violet: #c1b5f1;
+  --mint: #55dac0;
+  --rose: #fa889e;
+  --display-font: "Instrument Serif", Georgia, serif;
+  --observatory-art: url('milky-way-observatory.webp');
+}
+body { background: var(--bg); }
+main, .top, footer { width: min(1600px, 100% - clamp(24px, 6vw, 112px)); }
+.site-header { position: sticky; z-index: 8; top: 0; background: #090c16e6; border-bottom: 1px solid #a4aacf26; backdrop-filter: blur(18px); }
+.top { min-height: 61px; gap: 12px; }
+.brand { letter-spacing: .15em; }
+.brand:hover { text-decoration: none; }
+.eclipse { width: 22px; border: 1px solid #ffe0b4; box-shadow: 0 0 13px #ffad684d, inset 3px 1px 4px #ffcc8629; }
+.top-nav a { color: #c5cede; font: .82rem system-ui, sans-serif; }
+.top-nav a:hover { color: var(--amber); }
+button, select, .file { background: #151d2c; border-color: #303b53; border-radius: 7px; }
+button:not(:disabled):hover, .file:hover { border-color: #9ba4c9; }
+button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #ffffff; }
+#language { padding: .37rem .64rem; font-size: .77rem; }
+.universe-clouds { opacity: calc(.32 + .12 * var(--journey)); background-image: var(--observatory-art, var(--milky-photo)); }
+.universe-dust { opacity: .55; }
+#universe-stars { position: absolute; inset: 0; width: 100%; height: 100%; }
+.universe::after { background: linear-gradient(90deg, #080a13d9, #080a1347 64%, #080a1394), linear-gradient(180deg, transparent, #080a135e); }
+.atlas {
+  display: grid;
+  align-items: center;
+  min-height: clamp(430px, 70svh, 730px);
+  margin-top: clamp(12px, 2.4vw, 34px);
+  border-color: #ddd5ff31;
+  border-radius: 16px;
+  background: #090d18;
+}
+.atlas::before {
+  background:
+    linear-gradient(90deg, #0a0c17 2%, #0a0c17eb 18%, #0a0c17a3 39%, transparent 72%),
+    linear-gradient(0deg, #070a14e6, transparent 25%),
+    var(--observatory-art, var(--milky-photo)) 68% 52% / cover;
+}
+.intro { max-width: 650px; padding: clamp(25px, 5vw, 82px); }
+.intro .label { color: #e6cfae; letter-spacing: .16em; margin: 0 0 17px; }
+.intro h1 {
+  font: 400 clamp(4.8rem, 11.8vw, 12rem) / .76 var(--display-font);
+  letter-spacing: -.055em;
+  color: #fffaf2;
+  text-shadow: 0 4px 40px #070a14aa;
+}
+.intro h1 em { font-style: italic; color: var(--amber); }
+.intro > p:not(.label) { color: #d8dbe6; max-width: 32ch; margin: 28px 0 16px; font-size: clamp(.9rem, 1.45vw, 1.07rem); }
+.hero-action { border: 1px solid #ffdfb6; border-radius: 5px; padding: .65rem 1.14rem; background: var(--amber); color: #1b1520; box-shadow: 0 5px 25px #ffbf6a25; }
+.hero-action:hover { background: #ffe3bb; text-decoration: none; }
+.atlas-bottom { justify-content: space-between; color: #c7ccd8; }
+.atlas-bottom a { color: #c7ccd8; }
+#scene-motion { padding: .34rem .52rem; background: #121828c9; border-color: #5c647e; font-size: .7rem; }
+.motion-paused .universe-clouds, .motion-paused .universe-dust { transform: none; }
+.cluster { padding: .46rem .63rem; background: #0d1424e8; border-color: #a9a3c269; color: #eae6ff; border-radius: 5px; font-size: .76rem; }
+.cluster::before { width: 5px; background: var(--amber); box-shadow: 0 0 9px #edbb86; }
+.terminal, .orbit-library { scroll-margin-top: 72px; }
+.terminal { padding-block: clamp(30px, 5vw, 66px) 18px; }
+.terminal-header { gap: 16px; align-items: end; }
+.terminal-header .label { margin-block: 0 3px; }
+.terminal-header h2 { font: 400 clamp(3rem, 6vw, 5.1rem) / .9 var(--display-font); letter-spacing: -.033em; }
+.toolbar { gap: 7px 10px; }
+.toolbar select, .toolbar button, .toolbar a { padding: .5rem .65rem; font-size: .79rem; }
+.toolbar select { max-width: min(100%, 240px); }
+.market-dock { display: grid; gap: 8px; margin-bottom: 12px; }
+.market-dock > .panel { margin: 0; background: #0e1523ed; }
+.market-dock .navigator { padding: 10px 13px; }
+.panel { background: #0e1422ed; border-radius: 9px; }
+.terminal-grid { grid-template-columns: minmax(0, 1fr) minmax(260px, 310px); gap: 12px; }
+.chart-panel { overflow: clip; background: #0b101b; }
+.chart-command, .chart-primary { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
+.chart-command { justify-content: space-between; padding: 10px 13px; }
+.chart-primary strong { font-size: .91rem; font-weight: 650; }
+.chart-types { display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--edge); border-radius: 7px; }
+.chart-types button { padding: .32rem .56rem; border-color: transparent; background: transparent; color: var(--muted); font-size: .75rem; }
+.chart-types button[aria-pressed=true] { border-color: #5c5f87; background: #292a41; color: var(--ink); }
+.chart-command .chart-uploads { padding: 0; }
+.chart-command .chart-uploads button { font-size: .75rem; padding: .35rem .55rem; }
+.chart-tools { padding: 0 13px 7px; }
+.chart-tools > summary { font-size: .76rem; color: var(--muted); }
+.chart-tools #chart-layer-count { display: inline; margin-inline-start: .4rem; color: var(--violet); }
+.chart-tools .chart-presets, .chart-tools .chart-layer-menu, .chart-tools .chart-display { padding-inline: 0; }
+.chart-context { border-top-color: #202a3a; padding: 7px 13px; }
+#image-upload-status:not(:empty) { display: block; color: var(--amber); padding: 5px 13px; font-size: .78rem; }
+.chart-ohlc { margin: 0; padding: 7px 13px 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; border-top: 1px solid #1b2638; background: #0e1523; }
+.chart-ohlc div { display: flex; align-items: baseline; gap: 5px; }
+.chart-ohlc dt, .chart-ohlc dd { font-size: .7rem; font-variant-numeric: tabular-nums; }
+.chart-ohlc dt { color: #a6b4c8; }
+.chart-ohlc dd { color: #eef3ff; }
+#candle-change[data-direction=up] { color: var(--mint); }
+#candle-change[data-direction=down] { color: var(--rose); }
+.chart-stage { height: clamp(370px, 53vh, 670px); background: #0b101a; }
+.chart-navigation { justify-content: flex-start; padding: 6px 13px 9px; }
+.chart-navigation label { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+.chart-navigation label span { margin: 0; }
+.chart-navigation select { padding: .3rem .48rem; font-size: .73rem; }
+.resize-chart { height: 22px; border-color: #222e43; background: #111a2b; }
+.foot, .replay { background: #101827; }
+.foot { border-top: 1px solid var(--edge); }
+.chart-command #trace { color: #f4e1ff; border-color: #735e9b; }
+.inspector { padding: 16px; border-top: 2px solid #8476b3; background: #111827f5; }
+.inspector .label { color: #c7bcef; font-size: .7rem; margin-top: 0; }
+.inspector h3 { font: 400 2rem / 1.03 var(--display-font); letter-spacing: -.008em; }
+.inspector .plan { gap: 5px; }
+.inspector .plan > div { border-color: #29364d; background: #151e31; padding: 8px; }
+.inspector .plan > div:nth-child(2) b { color: var(--rose); }
+.inspector .plan > div:nth-child(3) b { color: var(--mint); }
+.workspace-disclosure { padding: 14px 16px; margin: 11px 0 0; }
+.workspace-disclosure > summary { color: #e7e6f8; font-weight: 570; }
+.orbit-library { margin-block: 20px 45px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.orbit-library > h2 { grid-column: 1 / -1; color: #f5e8d7; font: 400 clamp(2.6rem, 5vw, 4.5rem) / 1 var(--display-font); }
+.orbit-library > details { margin: 0; align-self: start; }
+.orbit-library > details[open] { grid-column: 1 / -1; }
+.atlas, #stage, .workspace-disclosure { scroll-margin-top: 75px; }
+.capture-mode { background: radial-gradient(ellipse at 50% 49%, #25243e, #101320 60%, #090c17); }
+.hole { width: clamp(110px, 27%, 220px); background: #05060a; box-shadow: 0 0 8px 2px #fce6c1, 0 0 38px 9px #d9a579a1, 0 0 92px 27px #8682ea5c; }
+.capture-mode::after { border-color: #9286d95c; }
+.scan-console { background: #171b32; }
+.crawler { filter: drop-shadow(0 0 6px #a699ff99); }
+.crawler-body, .crawler-head { border-color: #e8defd; background: linear-gradient(135deg, #c2aad6, #453d66 54%, #111725); }
+
+@media (max-width: 880px) {
+  .terminal-grid { grid-template-columns: minmax(0, 1fr); }
+  .inspector { margin-bottom: 3px; }
+}
+@media (max-width: 680px) {
+  .top { flex-wrap: wrap; min-height: 0; padding-block: 8px 7px; gap: 7px; }
+  .top-nav { order: 3; flex: 1 1 100%; justify-content: space-between; padding-top: 5px; }
+  .top-nav a { font-size: .75rem; }
+  .atlas { min-height: 385px; align-items: start; }
+  .atlas::before { background:
+    linear-gradient(90deg, #080a13de 0%, #080a1390 52%, transparent),
+    linear-gradient(0deg, #090c17, transparent 42%),
+    var(--observatory-art, var(--milky-photo)) 64% center / cover; }
+  .intro { max-width: 100%; padding: 28px 17px 0; }
+  .intro .label { font-size: .62rem; }
+  .intro h1 { font-size: clamp(4.5rem, 16vw, 6.7rem); }
+  .intro > p:not(.label) { margin-block: 20px 8px; }
+  .constellations { inset: auto 14px 44px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .cluster { position: static; transform: none; font-size: .66rem; }
+  .atlas-bottom { inset: auto 14px 13px; }
+  .atlas-bottom a { max-width: none; }
+  .terminal .toolbar { max-width: 100%; }
+  .terminal .toolbar label { max-width: 100%; }
+  .chart-stage { height: clamp(330px, 48svh, 490px); }
+  .chart-types { margin-left: auto; }
+  .chart-command { padding: 9px 9px; gap: 7px; }
+  .chart-ohlc { gap: 4px 8px; padding-inline: 9px; }
+  .chart-ohlc div { gap: 3px; }
+  .chart-ohlc dt, .chart-ohlc dd { font-size: .65rem; }
+  .orbit-library { grid-template-columns: minmax(0, 1fr); }
+}

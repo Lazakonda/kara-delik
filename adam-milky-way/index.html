@@ -5,28 +5,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=17">
-  <script type="module" src="src/observatory.js?v=17"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap">
+  <link rel="stylesheet" href="src/observatory.css?v=18">
+  <script type="module" src="src/observatory.js?v=18"></script>
 </head>
 <body>
-  <div class="universe" aria-hidden="true"><div class="universe-clouds"></div><div class="universe-dust"></div></div>
+  <div class="universe" aria-hidden="true">
+    <div class="universe-clouds"></div><div class="universe-dust"></div><canvas id="universe-stars"></canvas>
+  </div>
   <div class="travel-progress" aria-hidden="true"></div>
-  <header class="top">
+  <header class="site-header"><div class="top">
     <a class="brand" href="./index.html"><span class="eclipse"></span><span>ADAM <small>MILKY WAY</small></span></a>
     <nav class="top-nav" aria-label="Workspace"><a href="#terminal" data-tr="Grafik">Chart</a><a href="#lab" data-tr="Atölye">Lab</a><a href="#history" data-tr="Arşiv">History</a><a href="#journal" data-tr="Günlük">Journal</a></nav>
     <button id="language" type="button" aria-label="Türkçe">TR</button>
-  </header>
+  </div></header>
   <main>
     <section class="atlas" id="atlas" aria-labelledby="atlas-title">
       <canvas id="galaxy" aria-hidden="true"></canvas>
       <div class="intro">
-        <p class="label" data-tr="Piyasa atlası">Market atlas</p>
-        <h1 id="atlas-title">Milky <em>Way.</em></h1>
-        <p data-tr="Piyasayı izle, yapıyı çözümle, senaryonu geçmiş mumlarda sınayarak kaydet.">Follow markets, trace structure, and put a scenario through candle replay.</p>
-        <a class="hero-action" href="#terminal" data-tr="Terminali aç ↗">Open terminal ↗</a>
+        <p class="label" data-tr="ADAM Piyasa Gözlemevi">ADAM Market Observatory</p>
+        <h1 id="atlas-title">Milky <em>Way</em></h1>
+        <p data-tr="Forex, metaller ve kriptoyu keşfet. Fiyat yapısını grafikte gör, senaryonu geçmiş mumlarla sına.">Explore forex, metals and crypto. Trace market structure and replay your scenarios against historical candles.</p>
+        <a class="hero-action" href="#terminal" data-tr="Grafiği aç ↓">Open chart ↓</a>
       </div>
       <div id="constellations" class="constellations" aria-label="Markets"></div>
-      <div class="atlas-bottom"><span data-tr="Samanyolu · Galaktik merkez">Milky Way · Galactic center</span><a href="https://science.nasa.gov/asset/webb/galactic-center-chandra-hubble-spitzer/" target="_blank" rel="noopener">NASA · ESA · SSC · CXC · STScI ↗</a></div>
+      <div class="atlas-bottom">
+        <button id="scene-motion" type="button" aria-pressed="false">Pause motion</button>
+        <a href="https://science.nasa.gov/asset/webb/galactic-center-chandra-hubble-spitzer/" target="_blank" rel="noopener" data-tr="Samanyolu · NASA gözlemi ↗">Milky Way · NASA observation ↗</a>
+      </div>
     </section>
     <section id="terminal" class="terminal" aria-labelledby="symbol-title">
       <header class="terminal-header">
@@ -39,7 +45,7 @@
           <a id="external" target="_blank" rel="noopener" data-tr="Harici grafik ↗">External chart ↗</a>
         </div>
       </header>
-      <section class="panel navigator" aria-label="Market navigation">
+      <div class="market-dock"><section class="panel navigator" aria-label="Market navigation">
         <div class="navigator-head">
           <label><span data-tr="Sembol ara">Find a symbol</span><input id="market-search" type="search" autocomplete="off" placeholder="XAU, EUR, BTC…" aria-controls="market-results"></label>
           <button id="pin-symbol" type="button" aria-pressed="false" data-tr="İzleme listesine ekle">Pin to watchlist</button>
@@ -73,12 +79,25 @@
         </form>
         <p id="question-answer" role="status"></p>
       </details>
+      </div>
       <div class="terminal-grid" id="terminal-grid">
         <div class="panel chart-panel" id="chart-panel">
-          <div class="panel-bar">
-            <strong data-tr="Fiyat yapısı">Price structure</strong>
-            <span id="chart-layer-count"></span>
+          <div class="chart-command">
+            <div class="chart-primary">
+              <strong id="chart-title" data-tr="Fiyat grafiği">Price chart</strong>
+              <div id="chart-types" class="chart-types" role="group" aria-label="Chart type">
+                <button type="button" data-chart-type="candles" aria-pressed="true" data-tr="Mum">Candles</button>
+                <button type="button" data-chart-type="line" aria-pressed="false" data-tr="Çizgi">Line</button>
+              </div>
+            </div>
+            <div class="chart-uploads">
+              <button id="trace" type="button" disabled data-tr="Örümcekle çiz">Trace with spider</button>
+              <button id="quick-image" type="button" data-tr="Görsel ekle">Add screenshot</button>
+              <button id="chart-fullscreen" type="button" aria-pressed="false" data-tr="Tam ekran">Full screen</button>
+            </div>
           </div>
+          <details id="chart-tools" class="chart-tools disclosure">
+          <summary><span data-tr="Katmanlar ve görünüm">Layers and display</span> <span id="chart-layer-count"></span></summary>
           <div class="chart-presets" id="chart-presets">
             <button type="button" data-preset="basic" aria-pressed="true" data-tr="Sade">Clean</button>
             <button type="button" data-preset="structure" aria-pressed="false" data-tr="Yapı ve likidite">Structure &amp; liquidity</button>
@@ -91,7 +110,6 @@
           </details>
           <div id="chart-display" class="chart-display">
             <button id="chart-wide" type="button" aria-pressed="false" data-tr="Geniş grafik">Wide chart</button>
-            <button id="chart-fullscreen" type="button" aria-pressed="false" data-tr="Tam ekran">Full screen</button>
             <div class="height-controls">
               <button id="height-down" type="button" aria-label="Decrease chart height">−</button>
               <output id="chart-size"></output>
@@ -99,21 +117,19 @@
               <button id="height-reset" type="button" data-tr="Boyutu sıfırla">Reset size</button>
             </div>
           </div>
-          <div id="chart-navigation" class="chart-navigation" hidden>
-            <button id="chart-older" type="button" data-tr="← Daha eski">← Older</button>
-            <button id="chart-newer" type="button" data-tr="Daha yeni →">Newer →</button>
-            <button id="chart-edge" type="button" data-tr="Grafik sonuna git">Go to chart edge</button>
-            <span data-tr="Sürükle: kaydır · Ctrl + tekerlek: yakınlaştır">Drag to pan · Ctrl + wheel to zoom</span>
-          </div>
+          </details>
           <div id="chart-context" class="chart-context" hidden>
             <strong id="chart-feed"></strong>
             <span id="chart-period"></span>
           </div>
-          <div class="chart-uploads">
-            <button id="quick-image" type="button" data-tr="Ekran görüntüsü ekle">Add screenshot</button>
-            <span class="upload-shortcut" data-tr="Grafiğe sürükle veya Ctrl / ⌘ + V">Drop on the chart or press Ctrl / ⌘ + V</span>
-            <output id="image-upload-status" role="status"></output>
-          </div>
+          <output id="image-upload-status" role="status"></output>
+          <dl id="chart-ohlc" class="chart-ohlc" hidden>
+            <div><dt data-tr="Açılış">Open</dt><dd id="candle-open"></dd></div>
+            <div><dt data-tr="Yüksek">High</dt><dd id="candle-high"></dd></div>
+            <div><dt data-tr="Düşük">Low</dt><dd id="candle-low"></dd></div>
+            <div><dt data-tr="Kapanış">Close</dt><dd id="candle-close"></dd></div>
+            <div><dt data-tr="Mum değişimi">Candle change</dt><dd id="candle-change"></dd></div>
+          </dl>
           <div class="chart-stage" id="stage">
             <span class="drop-message" aria-hidden="true" data-tr="Ekran görüntüsünü buraya bırak">Drop your screenshot here</span>
             <canvas id="chart" role="img" aria-label="OHLC candlestick chart"></canvas>
@@ -129,6 +145,14 @@
           </div>
           <div id="resize-chart" class="resize-chart" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="stage" aria-valuemin="280" aria-valuemax="1400" aria-valuenow="470" aria-label="Resize chart height">
             <span aria-hidden="true"></span><small data-tr="Yükseklik için sürükle">Drag to resize</small>
+          </div>
+          <div id="chart-navigation" class="chart-navigation" hidden>
+            <button id="chart-older" type="button" data-tr="← Eski">← Older</button>
+            <button id="chart-newer" type="button" data-tr="Yeni →">Newer →</button>
+            <button id="chart-edge" type="button" data-tr="Son mumlar">Go to edge</button>
+            <label><span data-tr="Mum sayısı">Candles</span> <select id="zoom">
+              <option value="30">30</option><option value="60" selected>60</option><option value="120">120</option>
+            </select></label>
           </div>
           <div class="scan-console" id="scan-console" hidden>
             <div><span id="scan-phase" role="status"></span><progress id="scan-progress" max="100" value="0" aria-label="Scan progress"></progress></div>
@@ -161,9 +185,6 @@
               <button id="replay-play" type="button" aria-pressed="false">Play</button>
               <button id="step-forward" type="button" data-tr="Bir mum →">One candle →</button>
               <button id="latest" type="button" data-tr="Son muma dön">Return to latest</button>
-              <label><span data-tr="Grafikte">Chart window</span> <select id="zoom">
-                <option value="30">30</option><option value="60" selected>60</option><option value="120">120</option>
-              </select></label>
               <label><span data-tr="Hız">Speed</span> <select id="replay-speed">
                 <option value="1400" data-tr="Yavaş">Slow</option>
                 <option value="750" data-tr="Normal" selected>Normal</option>
@@ -171,7 +192,7 @@
               </select></label>
             </div>
           </details>
-          <div class="panel-bar foot"><output id="quote" aria-live="off"></output><button id="trace" type="button" disabled data-tr="Örümcekle çiz">Trace with spider</button></div>
+          <div class="panel-bar foot"><output id="quote" aria-live="off"></output></div>
           <div id="chart-explainer" class="chart-explainer" hidden>
             <strong id="chart-guide-title"></strong><p id="chart-guide-detail"></p>
           </div>
@@ -247,6 +268,8 @@
         </div>
       </details>
     </section>
+    <section class="orbit-library" aria-labelledby="library-title">
+      <h2 id="library-title" data-tr="Araştırma masası">Research desk</h2>
     <details id="lab" class="panel journal lab disclosure workspace-disclosure" aria-labelledby="lab-title">
       <summary><span id="lab-title" data-tr="Grafik atölyesi">Chart lab</span></summary>
       <header class="journal-header">
@@ -326,6 +349,7 @@
       <p id="journal-status" role="status"></p>
       <ul id="journal-list"></ul>
     </details>
+    </section>
   </main>
   <footer><span>ADAM / MILKY WAY</span><span data-tr="Herkese açık önizleme · Emir gönderme yok">Public preview · No order execution</span></footer>
 </body>

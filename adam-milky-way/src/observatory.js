@@ -6,17 +6,18 @@ import { forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instr
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
 const sky = byId('galaxy');
+const universeSky = byId('universe-stars');
 const stage = byId('stage');
 const chartPanel = byId('chart-panel');
 const capture = byId('capture');
 const spider = byId('spider');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const markets = [
-  { name: 'Crypto', tr: 'Kripto', position: [65, 29], symbols: [['BTC/USD', 'XBTUSD', 'KRAKEN:BTCUSD'], ['ETH/USD', 'ETHUSD', 'KRAKEN:ETHUSD'], ['SOL/USD', 'SOLUSD', 'KRAKEN:SOLUSD']] },
-  { name: 'Forex', tr: 'Döviz', position: [79, 47], symbols: forexSymbols },
-  { name: 'Metals', tr: 'Metaller', position: [57, 56], symbols: metalSymbols },
-  { name: 'Indices', tr: 'Endeksler', position: [72, 72], symbols: [['S&P 500 CFD', '', 'SP:SPX', 'US500'], ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC']] },
-  { name: 'Stocks', tr: 'Hisseler', position: [39, 74], symbols: [['AAPL', '', 'NASDAQ:AAPL'], ['NVDA', '', 'NASDAQ:NVDA'], ['MSFT', '', 'NASDAQ:MSFT']] },
+  { name: 'Crypto', tr: 'Kripto', position: [65, 28], symbols: [['BTC/USD', 'XBTUSD', 'KRAKEN:BTCUSD'], ['ETH/USD', 'ETHUSD', 'KRAKEN:ETHUSD'], ['SOL/USD', 'SOLUSD', 'KRAKEN:SOLUSD']] },
+  { name: 'Forex', tr: 'Döviz', position: [84, 43], symbols: forexSymbols },
+  { name: 'Metals', tr: 'Metaller', position: [74, 63], symbols: metalSymbols },
+  { name: 'Indices', tr: 'Endeksler', position: [87, 73], symbols: [['S&P 500 CFD', '', 'SP:SPX', 'US500'], ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC']] },
+  { name: 'Stocks', tr: 'Hisseler', position: [57, 73], symbols: [['AAPL', '', 'NASDAQ:AAPL'], ['NVDA', '', 'NASDAQ:NVDA'], ['MSFT', '', 'NASDAQ:MSFT']] },
 ];
 const layerNames = { fib: ['Fibonacci', 'Fibonacci'], fvg: ['FVG', 'FVG'], ob: ['Order block', 'Emir bloğu'], structure: ['Structure', 'Yapı'], breaks: ['BOS / CHoCH', 'BOS / CHoCH'], liquidity: ['Liquidity', 'Likidite'], levels: ['Entry / SL / TP', 'Giriş / SL / TP'] };
 const colors = { fib: '#b698eb', fvg: '#caa4ff', ob: '#ffb578', structure: '#e8dbf8', breaks: '#95d5ff', liquidity: '#f2ca8e', levels: '#77e5bf' };
@@ -86,6 +87,7 @@ let replayEnd = null;
 let chartOffset = 0;
 let chartDrag = null;
 let chartStep = 1;
+let chartType = 'candles';
 let focusArea = null;
 let focusCorner = null;
 let focusCursor = null;
@@ -346,18 +348,54 @@ function surface(canvas) {
   return { context, width, height };
 }
 
-const stars = Array.from({ length: 1100 }, (_, index) => {
+const stars = Array.from({ length: 470 }, (_, index) => {
   const angle = index * 2.399963;
   const radius = ((index * 0.618034) % 1) ** .63;
   return [angle, radius, (index % 17) / 17];
 });
 
+const fieldStars = Array.from({ length: 260 }, (_, index) => ({
+  x: (index * .6180339887) % 1,
+  y: (index * .7548776662) % 1,
+  depth: .2 + (index % 11) / 12,
+  phase: index * 2.399963,
+}));
+const skyPointer = { x: 0, y: 0 };
+const skyOffset = { x: 0, y: 0 };
+
+function drawStarfield(timestamp) {
+  const { context, width, height } = surface(universeSky);
+  const seconds = timestamp / 1000;
+  const scroll = window.scrollY;
+  const wrap = (position) => position - Math.floor(position);
+  skyOffset.x += (skyPointer.x - skyOffset.x) * .08;
+  skyOffset.y += (skyPointer.y - skyOffset.y) * .08;
+  const count = width < 680 ? 140 : fieldStars.length;
+  context.fillStyle = '#e6edf9';
+  for (let index = 0; index < count; index++) {
+    const star = fieldStars[index];
+    const offsetX = (seconds * (3 + star.depth * 8) + skyOffset.x * 22) / Math.max(1, width);
+    const offsetY = (seconds * star.depth * 2 + skyOffset.y * 14 + scroll * .08) / Math.max(1, height);
+    const x = wrap(star.x + offsetX * star.depth) * width;
+    const y = wrap(star.y - offsetY * star.depth) * height;
+    const glint = .43 + .24 * Math.sin(seconds * (.44 + star.depth * .68) + star.phase);
+    context.globalAlpha = glint * star.depth;
+    const radius = .46 + star.depth * .9;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.globalAlpha = 1;
+}
+
 function drawGalaxy(timestamp) {
   const { context, width, height } = surface(sky);
-  const centerX = width * .64;
-  const centerY = height * .53;
-  const span = Math.min(width * .57, height * 1.04);
-  const spin = reduced.matches ? 0 : timestamp / 58000;
+  const fittedWidth = Math.max(width, height * 2);
+  const fittedHeight = fittedWidth / 2;
+  const centerX = (width - fittedWidth) * (width <= 680 ? .64 : .68) + fittedWidth * .72;
+  const centerY = (height - fittedHeight) * .52 + fittedHeight * .495;
+  const span = Math.min(width * .46, height * .97);
+  const spin = timestamp / 145000;
   context.save();
   context.translate(centerX, centerY);
   context.rotate(-.34);
@@ -366,38 +404,94 @@ function drawGalaxy(timestamp) {
     const phase = arm + radius * 6 + Math.sin(angle * 1.39) * (.28 + radius * .55) + spin;
     const horizontal = Math.cos(phase) * radius * span;
     const vertical = Math.sin(phase) * radius * span * .43;
-    context.fillStyle = brightness > .77 ? '#ffc09b' : brightness > .31 ? '#bd8bf6' : '#f2deff';
-    context.globalAlpha = .03 + brightness ** 1.7 * .34;
+    context.fillStyle = brightness > .77 ? '#ffe3b3' : brightness > .31 ? '#cad3ed' : '#efeaff';
+    context.globalAlpha = .028 + brightness ** 1.7 * .20;
     context.beginPath();
     context.arc(horizontal, vertical, .36 + brightness ** 4 * 2.5, 0, Math.PI * 2);
     context.fill();
   }
   context.restore();
-  context.beginPath();
-  context.arc(centerX, centerY, 13, 0, Math.PI * 2);
-  context.strokeStyle = '#fff3d6aa';
-  context.stroke();
+  // The accretion arc uses the same center as the photographic layer.
+  context.save();
+  context.translate(centerX, centerY);
+  context.rotate(-.36);
+  const ring = Math.max(17, fittedWidth * .022);
+  for (let index = 0; index < 3; index++) {
+    const angle = timestamp / (1250 + index * 370) + index * Math.PI * 2 / 3;
+    context.beginPath();
+    context.ellipse(0, 0, ring * (1 + index * .16), ring * (.24 + index * .06), 0, angle, angle + .48);
+    context.lineWidth = 1.1 - index * .16;
+    context.strokeStyle = ['#ffe5b1a6', '#f3a96b87', '#cac5f374'][index];
+    context.shadowColor = '#eab67f';
+    context.shadowBlur = 9;
+    context.stroke();
+  }
+  context.restore();
+  if (width < 680) return;
   markets.forEach((market) => {
     const [horizontal, vertical] = market.position;
     context.beginPath();
     context.moveTo(centerX, centerY);
     context.lineTo(width * horizontal / 100, height * vertical / 100);
-    context.strokeStyle = '#cba2ff38';
+    context.setLineDash([2, 5]);
+    context.strokeStyle = '#c9c4f550';
     context.stroke();
   });
 }
 
 let skyFrame = 0;
+let skyInView = true;
+let motionPaused = false;
+let sceneTime = 0;
+let sceneFrameTime = 0;
+const motionAllowed = () => !motionPaused && !reduced.matches;
+
 function animateSky(timestamp) {
-  drawGalaxy(timestamp);
-  skyFrame = reduced.matches || document.hidden ? 0 : requestAnimationFrame(animateSky);
+  skyFrame = 0;
+  if (document.hidden) return;
+  const motion = motionAllowed();
+  if (!sceneFrameTime || timestamp - sceneFrameTime >= 32 || !motion) {
+    if (motion && sceneFrameTime) sceneTime += Math.min(100, timestamp - sceneFrameTime);
+    sceneFrameTime = motion ? timestamp : 0;
+    drawStarfield(sceneTime);
+    if (skyInView) drawGalaxy(sceneTime);
+  }
+  if (motion) skyFrame = requestAnimationFrame(animateSky);
 }
 function resumeSky() {
   if (!skyFrame && !document.hidden) animateSky(performance.now());
 }
+function renderSceneMotion() {
+  const button = byId('scene-motion');
+  button.hidden = reduced.matches;
+  button.textContent = motionPaused ? phrase('Resume motion', 'Hareketi başlat') : phrase('Pause motion', 'Hareketi duraklat');
+  button.setAttribute('aria-pressed', String(motionPaused));
+  document.documentElement.classList.toggle('motion-paused', !motionAllowed());
+  if (!motionAllowed()) {
+    skyPointer.x = skyPointer.y = skyOffset.x = skyOffset.y = 0;
+    if (skyFrame) cancelAnimationFrame(skyFrame);
+    skyFrame = 0;
+  }
+  sceneFrameTime = 0;
+  resumeSky();
+}
 document.addEventListener('visibilitychange', resumeSky);
-reduced.addEventListener('change', resumeSky);
+document.addEventListener('pointermove', (event) => {
+  if (!motionAllowed() || event.pointerType !== 'mouse') return;
+  skyPointer.x = event.clientX / Math.max(1, innerWidth) - .5;
+  skyPointer.y = event.clientY / Math.max(1, innerHeight) - .5;
+}, { passive: true });
+reduced.addEventListener('change', renderSceneMotion);
+byId('scene-motion').addEventListener('click', () => {
+  motionPaused = !motionPaused;
+  renderSceneMotion();
+});
+new IntersectionObserver(([entry]) => {
+  skyInView = entry.isIntersecting;
+  resumeSky();
+}).observe(sky);
 new ResizeObserver(resumeSky).observe(sky);
+new ResizeObserver(resumeSky).observe(universeSky);
 
 function analyze(data) {
   const scenario = scenarioFor(data, setupMode());
@@ -844,10 +938,38 @@ function resetCalibration() {
 let analysis = null;
 let tracePoints = [];
 let showSpiderRange = false;
+const ohlcFields = ['candle-open', 'candle-high', 'candle-low', 'candle-close'];
+
+function showOHLC(bar) {
+  const container = byId('chart-ohlc');
+  container.hidden = !bar;
+  if (!bar) return;
+  ohlcFields.forEach((id, index) => {
+    const item = byId(id);
+    const text = priceText(bar[index + 1]);
+    if (item.textContent !== text) item.textContent = text;
+  });
+  const change = byId('candle-change');
+  const difference = bar[4] - bar[1];
+  change.dataset.direction = difference > 0 ? 'up' : difference < 0 ? 'down' : '';
+  const text = bar[1] === 0 ? '—' : new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
+    style: 'percent', maximumFractionDigits: 2, signDisplay: 'exceptZero',
+  }).format(difference / Math.abs(bar[1]));
+  if (change.textContent !== text) change.textContent = text;
+}
+
+function priceTickStep(span, count) {
+  const raw = span / count;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const unit = [1, 2, 2.5, 5, 10].find((candidate) => candidate >= raw / magnitude) || 10;
+  return unit * magnitude;
+}
+
 function draw() {
   const { context, width, height } = surface(chart);
   tracePoints = [];
   context.font = '11px ui-monospace, monospace';
+  if (view !== 'bars' || !bars.length) showOHLC(null);
   if (view === 'image' && capture.naturalWidth) {
     const [left, top, imageWidth, imageHeight] = imageBounds(width, height);
     const area = focusCorner && focusCursor ? corners(focusCorner, focusCursor) : focusArea;
@@ -886,6 +1008,16 @@ function draw() {
       }
       context.restore();
     }
+    if (scanPhase === 'hunt') {
+      const index = Math.min(imageEvidence.length - 1, Math.floor(evidenceFraction * imageEvidence.length));
+      const edge = left + imageWidth * (imageEvidence[index]?.[0] ?? evidenceFraction);
+      const glow = context.createLinearGradient(edge - 30, 0, edge + 2, 0);
+      glow.addColorStop(0, '#beabff00');
+      glow.addColorStop(.92, '#b6a0ff56');
+      glow.addColorStop(1, '#f1e1ffbb');
+      context.fillStyle = glow;
+      context.fillRect(Math.max(left, edge - 30), top, Math.min(32, edge - left + 2), imageHeight);
+    }
     context.fillStyle = '#84dfdb';
     priceAnchors.forEach((vertical) => context.fillRect(left, top + vertical * imageHeight, imageWidth, 1));
     const scenario = imageScenarios?.[imageSide];
@@ -908,7 +1040,6 @@ function draw() {
     const ending = data.length - chartOffset;
     const firstVisible = Math.max(0, ending - chartWindow());
     const visibleBars = data.slice(firstVisible, ending);
-    const right = Math.max(110, width - (width < 420 ? 68 : 94));
     const bottom = height - 28;
     const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key);
     const marks = tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
@@ -919,10 +1050,24 @@ function draw() {
     const high = Math.max(...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
     const low = Math.min(...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
+    const axisWidth = Math.max(63, Math.ceil(Math.max(context.measureText(priceText(low)).width,
+      context.measureText(priceText(high)).width)) + 14);
+    const right = Math.max(96, width - axisWidth);
     const priceY = (value) => 14 + ((high + span * .05 - value) / (span * 1.1)) * (bottom - 14);
     const step = (right - 16) / visibleBars.length;
     chartStep = step;
     const position = (index) => 16 + (index + .5) * step;
+    const tickCount = Math.max(4, Math.min(7, Math.floor(height / 75)));
+    const labelCount = Math.min(tickCount, visibleBars.length);
+    const timeTicks = Array.from({ length: labelCount }, (_, index) =>
+      Math.round(index * (visibleBars.length - 1) / Math.max(1, labelCount - 1)));
+    const visibleTimeTicks = width < 510 ? [0, visibleBars.length - 1] : timeTicks;
+    context.fillStyle = '#0d1524';
+    context.fillRect(right, 0, width - right, height);
+    context.fillRect(0, bottom, width, height - bottom);
+    context.fillStyle = '#202c42';
+    context.fillRect(right, 0, 1, bottom);
+    context.fillRect(0, bottom, width, 1);
     if (showLayer('sessions')) {
       visibleBars.forEach(([time], index) => {
         const session = nyWindow(time);
@@ -959,12 +1104,19 @@ function draw() {
         context.fillRect(10, from, (right - 10) * intensity, to - from);
       });
     }
-    for (let row = 0; row < 6; row++) {
-      const value = high - span * row / 5;
+    for (const tick of visibleTimeTicks) {
+      context.fillStyle = '#1b2537';
+      context.fillRect(position(tick), 14, 1, bottom - 14);
+    }
+    const priceStep = priceTickStep(span, tickCount);
+    const firstTick = Math.ceil(low / priceStep);
+    const lastTick = Math.floor(high / priceStep);
+    for (let tick = firstTick; tick <= lastTick && tick - firstTick < 20; tick++) {
+      const value = tick * priceStep;
       const vertical = priceY(value);
-      context.fillStyle = '#b9adc9';
-      context.fillText(priceText(value), right + 5, vertical + 4);
-      context.fillStyle = '#292237';
+      context.fillStyle = '#a8b5cb';
+      context.fillText(priceText(value), right + 6, vertical + 4);
+      context.fillStyle = '#1b2537';
       context.fillRect(10, vertical, right - 10, 1);
     }
     if (showSpiderRange) {
@@ -1001,24 +1153,57 @@ function draw() {
         if (portion > 0) tracePoints.push([from, anchorY, from + available * step * portion, colors.gann, label, boundary]);
       });
     }
-    visibleBars.forEach(([, open, highValue, lowValue, close], index) => {
+    if (chartType === 'line') {
+      context.beginPath();
+      visibleBars.forEach((bar, index) => {
+        if (index === 0) context.moveTo(position(index), priceY(bar[4]));
+        else context.lineTo(position(index), priceY(bar[4]));
+      });
+      context.lineWidth = 1.8;
+      context.strokeStyle = '#a8c5ff';
+      context.stroke();
+      context.lineWidth = 1;
+      context.lineTo(position(visibleBars.length - 1), bottom);
+      context.lineTo(position(0), bottom);
+      context.closePath();
+      const fill = context.createLinearGradient(0, 14, 0, bottom);
+      fill.addColorStop(0, '#7da7ee53');
+      fill.addColorStop(1, '#7da7ee03');
+      context.fillStyle = fill;
+      context.fill();
+    } else visibleBars.forEach(([, open, highValue, lowValue, close], index) => {
       const horizontal = position(index);
       const top = priceY(Math.max(open, close));
-      context.fillStyle = close >= open ? '#81e0bc' : '#ff829f';
+      context.fillStyle = close >= open ? '#55dac0' : '#fa889e';
       context.fillRect(horizontal - .5, priceY(highValue), 1, Math.max(1, priceY(lowValue) - priceY(highValue)));
-      const bodyWidth = Math.max(1.25, step * .66);
+      const bodyWidth = Math.max(1.25, Math.min(15, step * .68));
       context.fillRect(horizontal - bodyWidth / 2, top, bodyWidth, Math.max(1.5, priceY(Math.min(open, close)) - top));
     });
-    const ticks = width < 510 ? [0, visibleBars.length - 1] : [0, Math.floor(visibleBars.length / 2), visibleBars.length - 1];
-    [...new Set(ticks)].forEach((index) => {
-      context.fillStyle = '#b9adc9';
+    const last = visibleBars.at(-1);
+    const lastY = priceY(last[4]);
+    const candleColor = last[4] >= last[1] ? '#55dac0' : '#fa889e';
+    context.strokeStyle = candleColor + '91';
+    context.setLineDash([3, 4]);
+    context.beginPath();
+    context.moveTo(10, lastY);
+    context.lineTo(right, lastY);
+    context.stroke();
+    context.setLineDash([]);
+    context.fillStyle = candleColor;
+    context.fillRect(right + 2, lastY - 9, width - right - 3, 18);
+    context.fillStyle = '#101827';
+    context.fillText(priceText(last[4]), right + 6, lastY + 4);
+    [...new Set(visibleTimeTicks)].forEach((index) => {
+      context.fillStyle = '#9eafc7';
       const label = axisTime[language].format(visibleBars[index][0] * 1000);
       const labelWidth = context.measureText(label).width;
       context.fillText(label, Math.max(10, Math.min(position(index) - labelWidth / 2, right - labelWidth)), height - 9);
     });
+    let displayedCandle = last;
     if (hovered && hovered.x >= 10 && hovered.x <= right && hovered.y >= 14 && hovered.y <= bottom) {
       const index = Math.min(visibleBars.length - 1, Math.max(0, Math.floor((hovered.x - 16) / step)));
       const bar = visibleBars[index];
+      displayedCandle = bar;
       context.strokeStyle = '#cdd9ff9e';
       context.setLineDash([3, 4]);
       context.beginPath();
@@ -1033,9 +1218,16 @@ function draw() {
       context.fillRect(right + 2, hovered.y - 9, width - right - 2, 18);
       context.fillStyle = '#fff';
       context.fillText(priceText(price), right + 6, hovered.y + 4);
-      const values = language ? ['Açılış', 'Yüksek', 'Düşük', 'Kapanış'] : ['Open', 'High', 'Low', 'Close'];
-      byId('quote').textContent = timeLabel(bar[0]) + ' · ' + values.map((label, offset) => label + ' ' + priceText(bar[offset + 1])).join(' · ');
+      const hoverTime = axisTime[language].format(bar[0] * 1000);
+      const tagWidth = context.measureText(hoverTime).width + 12;
+      const tagLeft = Math.max(1, Math.min(position(index) - tagWidth / 2, right - tagWidth));
+      context.fillStyle = '#334863';
+      context.fillRect(tagLeft, bottom + 4, tagWidth, 21);
+      context.fillStyle = '#fff';
+      context.fillText(hoverTime, tagLeft + 6, bottom + 18);
+      byId('quote').textContent = timeLabel(bar[0]);
     }
+    showOHLC(displayedCandle);
   }
   const cursor = progress * tracePoints.length;
   const labelRows = [];
@@ -1071,7 +1263,7 @@ function draw() {
         context.lineTo(end - 5, labelY - 3);
         context.stroke();
       }
-      context.fillStyle = '#110b1be8';
+      context.fillStyle = '#101828ed';
       context.fillRect(labelX - 3, labelY - 10, labelWidth + 6, 13);
       context.fillStyle = color;
       context.fillText(label, labelX, labelY);
@@ -1144,6 +1336,8 @@ function render() {
     error: phrase('Market feed unavailable. Retry, open the external chart, or import OHLC CSV.', 'Piyasa verisine ulaşılamadı. Tekrar dene, harici grafiği aç veya OHLC CSV aktar.'),
   };
   capture.hidden = view !== 'image';
+  byId('chart-types').hidden = view !== 'bars';
+  byId('chart-tools').hidden = view !== 'bars';
   chart.classList.toggle('market-chart', view === 'bars');
   byId('chart-navigation').hidden = view !== 'bars' || !bars.length;
   updateNavigation();
@@ -1477,11 +1671,13 @@ function refreshLabels() {
     element.textContent = language ? element.dataset.tr : element.dataset.en;
   });
   document.documentElement.lang = language ? 'tr' : 'en';
+  byId('quick-image').title = phrase('You can also paste a screenshot or drop it on the chart.', 'Ekran görüntüsünü yapıştırabilir veya grafiğe sürükleyebilirsin.');
   byId('question-input').placeholder = phrase('How is XAU/USD on 1h?', 'Altın 1 saatte nasıl?');
   byId('language').textContent = language ? 'EN' : 'TR';
   byId('language').setAttribute('aria-label', language ? 'English' : 'Türkçe');
   const accessible = {
     chart: ['OHLC candlestick chart', 'OHLC mum grafiği'],
+    'chart-types': ['Chart type', 'Grafik türü'],
     capture: ['Selected chart screenshot', 'Seçilen grafik görüntüsü'],
     replay: ['Candle replay', 'Mum tekrarı'],
     'replay-position': ['Replay position', 'Tekrar konumu'],
@@ -1509,6 +1705,7 @@ function refreshLabels() {
   renderJournal();
   renderSymbols();
   renderChartDisplay();
+  renderSceneMotion();
   render();
 }
 
@@ -1558,6 +1755,14 @@ byId('chart-presets').addEventListener('click', (event) => {
   chartPresets[preset].forEach((layer) => enabled.add(layer));
   resetTrace();
   renderLab(view === 'bars' ? analysis : null);
+  draw();
+});
+byId('chart-types').addEventListener('click', (event) => {
+  const type = event.target.closest('button')?.dataset.chartType;
+  if (!type || type === chartType) return;
+  chartType = type;
+  byId('chart-types').querySelectorAll('button').forEach((button) =>
+    button.setAttribute('aria-pressed', String(button.dataset.chartType === type)));
   draw();
 });
 
