@@ -1,3 +1,4 @@
+import { readTradingStyle } from './style-study.js?v=24';
 import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validBar, validateScenarios } from './market.js?v=15';
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
 import { educationFor, nyWindow } from './education.js?v=10';
@@ -114,6 +115,9 @@ let uploadMessage = null;
 let replayTimer = null;
 let imageMarks = [];
 let imageEvidence = [];
+let imageStructure = null;
+let styleRange = null;
+let showStyleRange = false;
 let imageCandles = [];
 let evidenceVisible = true;
 let scanPhase = 'ready';
@@ -913,19 +917,27 @@ function renderImageScenarios() {
   const evidence = byId('image-evidence-summary');
   const note = byId('image-scenario-note');
   const levels = byId('image-scenario-levels');
+  const structure = byId('image-structure-reading');
+  const quality = byId('image-quality');
+  quality.textContent = imageStructure?.hasWickCoverage ? phrase('Candle geometry looks consistent', 'Mum geometrisi tutarlı') : imageStructure ? phrase('Bodies found · wicks limited', 'Gövdeler okundu · fitiller sınırlı') :
+    phrase('Limited candle evidence', 'Mum izleri yetersiz');
+  structure.textContent = imageStructure ?
+    imageStructure.bodies + phrase(' bodies · ', ' gövde · ') + imageStructure.wicks + phrase(' wicks · rightmost candle excluded from structure',
+      ' fitil · sağdaki son mum yapı hesabına dahil edilmedi') : '';
   controls.hidden = !imageScenarios;
   levels.replaceChildren();
   if (!imageScenarios) {
     evidence.textContent = imageEvidence.length + phrase(' candle traces', ' mum izi');
-    note.textContent = phrase('Wait. The scan needs a clear price band and at least 12 candle traces to estimate levels.',
-      'Bekle. Seviye tahmini için belirgin bir fiyat bandı ve en az 12 mum izi gerekiyor.');
+    note.textContent = phrase('Wait for clearer evidence. Crop to the candle area with Select area, and keep the price axis visible in the original image.',
+      'Daha net veri bekle. Alan seç ile mum bölgesine odaklan. Asıl görselde fiyat ekseni görünür kalsın.');
     return;
   }
-  const { bias, strongEvidence, count } = imageScenarios;
+  const { strongEvidence, count } = imageScenarios;
+  const bias = imageScenarios.bias === imageStructure.bias ? imageStructure.bias : 'wait';
   const reading = bias === 'up' ? phrase('Leaning up', 'Yukarı yön ağır basıyor') :
     bias === 'down' ? phrase('Leaning down', 'Aşağı yön ağır basıyor') : phrase('Direction unclear', 'Yön belirsiz');
   evidence.textContent = reading + ' · ' + count + phrase(' traces · ', ' iz · ') +
-    (strongEvidence ? phrase('clearer scan', 'daha net tarama') : phrase('limited scan', 'sınırlı tarama'));
+    (strongEvidence && imageStructure.hasWickCoverage ? phrase('clearer scan', 'daha net tarama') : phrase('limited scan', 'sınırlı tarama'));
   controls.querySelectorAll('button').forEach((button) =>
     button.setAttribute('aria-pressed', String(button.dataset.imageSide === imageSide)));
   if (imageSide === 'wait') {
@@ -1147,8 +1159,9 @@ function draw() {
         phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
       ][index], tracked.position])) : (analysis?.marks || []);
     const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => showLayer(kind) && (end === undefined || end >= firstVisible));
-    const high = Math.max(...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
-    const low = Math.min(...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
+    const band = !chartOffset && showStyleRange ? styleRange ?? [] : [];
+    const high = Math.max(...band, ...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
+    const low = Math.min(...band, ...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
     const axisWidth = Math.max(63, Math.ceil(Math.max(context.measureText(priceText(low)).width,
       context.measureText(priceText(high)).width)) + 14);
@@ -1218,6 +1231,21 @@ function draw() {
       context.fillText(priceText(value), right + 6, vertical + 4);
       context.fillStyle = '#1b2537';
       context.fillRect(10, vertical, right - 10, 1);
+    }
+    if (band.length) {
+      context.save();
+      context.strokeStyle = '#ac99e0';
+      context.setLineDash([5, 4]);
+      for (const value of band) {
+        const vertical = priceY(value);
+        context.beginPath();
+        context.moveTo(10, vertical);
+        context.lineTo(right, vertical);
+        context.stroke();
+        context.fillStyle = '#c9bcf7';
+        context.fillText(priceText(value), right + 6, vertical + 4);
+      }
+      context.restore();
     }
     if (showSpiderRange) {
       const recent = visibleBars.slice(-24);
@@ -1430,6 +1458,40 @@ function trace() {
   animation = requestAnimationFrame(frame);
 }
 
+function renderStyleStudy(data) {
+  const panel = byId('style-study');
+  const minutes = Number(loadedInterval);
+  const study = view === 'bars' ? readTradingStyle(data, minutes) : null;
+  panel.hidden = !study;
+  styleRange = study?.range ?? null;
+  const toggle = byId('style-range-toggle');
+  toggle.hidden = !styleRange;
+  toggle.textContent = showStyleRange ? phrase('Hide band', 'Bandı gizle') : phrase('Show band on chart', 'Bandı grafikte göster');
+  toggle.setAttribute('aria-pressed', String(showStyleRange));
+  if (!study) return;
+  const name = minutes === 60 ? phrase('Day trade · New York range', 'Gün içi · New York bandı') :
+    minutes === 240 ? phrase('Swing · Trend and channel', 'Swing · Trend ve kanal') :
+      phrase('Scalp · Momentum', 'Scalp · Momentum');
+  byId('style-study-title').textContent = name;
+  const direction = study.bias === 'up' ? phrase('Upward', 'Yukarı') :
+    study.bias === 'down' ? phrase('Downward', 'Aşağı') : phrase('Mixed', 'Karışık');
+  const rangeText = study.range?.map(priceText).join(' – ');
+  let reading = study.kind === 'day' ? (study.bias === 'wait' ? phrase('Close inside the band', 'Kapanış bant içinde') :
+    study.bias === 'up' ? phrase('Close above the band', 'Kapanış bant üstünde') : phrase('Close below the band', 'Kapanış bant altında')) : direction;
+  let details = '';
+  if (study.kind === 'day') details = '10:00–11:00 New York · ' + rangeText;
+  if (study.kind === 'session' || study.kind === 'missing') {
+    reading = phrase('Waiting for the 10:00–11:00 New York candle', 'New York 10.00–11.00 mumu bekleniyor');
+    details = phrase('Available during the New York study window, ending at 16:00.', 'New York inceleme penceresi 16.00’da sona erer.');
+  }
+  if (study.kind === 'short') reading = phrase('Closed candles required · ', 'Gereken kapalı mum · ') + study.required;
+  if (study.averages) details = (minutes === 240 ? 'EMA 20/50 · ' : 'EMA 9/21 · ') + study.averages.map(priceText).join(' / ');
+  if (study.kind === 'swing') details += phrase(' · Prior 20-candle channel ', ' · Önceki 20 mumun kanalı ') + rangeText;
+  if (study.kind === 'scalp' && study.extended) reading += phrase(' · Price stretched from EMA 9', ' · Fiyat EMA 9’dan uzak');
+  byId('style-study-reading').textContent = reading;
+  byId('style-study-details').textContent = details;
+}
+
 function render() {
   const messages = {
     loading: phrase('Loading candles…', 'Mumlar yükleniyor…'),
@@ -1437,6 +1499,7 @@ function render() {
   };
   capture.hidden = view !== 'image';
   byId('chart-types').hidden = view !== 'bars';
+  byId('setup-model').closest('label').hidden = view === 'image';
   byId('chart-tools').hidden = view !== 'bars';
   chart.classList.toggle('market-chart', view === 'bars');
   byId('chart-navigation').hidden = view !== 'bars' || !bars.length;
@@ -1470,6 +1533,8 @@ function render() {
   analysis = analyze(revealed());
   renderTracking();
   report(analysis);
+  renderStyleStudy(revealed());
+  byId('show-image-review').hidden = view !== 'image';
   renderLab(view === 'bars' ? analysis : null);
   renderReview(view === 'bars' ? analysis : null, revealed());
   renderBenchmark(revealed());
@@ -1939,6 +2004,8 @@ function refreshLabels() {
     'height-down': ['Decrease chart height', 'Grafiği kısalt'],
     'height-up': ['Increase chart height', 'Grafiği uzat'],
     image: ['Chart image', 'Grafik görüntüsü'],
+    'market-search': ['Find a symbol', 'Sembol ara'],
+    'drawer-nav': ['Chart tools', 'Grafik araçları'],
     events: ['Activity log', 'İşlem günlüğü'],
   };
   Object.entries(accessible).forEach(([id, labels]) => byId(id).setAttribute(id === 'capture' ? 'alt' : 'aria-label', labels[language]));
@@ -2091,12 +2158,40 @@ function readImage(image, area = [0, 0, 1, 1]) {
   };
 }
 
+function measureImageStructure(candles) {
+  const minimum = 12;
+  const visible = candles.filter(Boolean);
+  if (visible.length < minimum || visible.length / candles.length < .65) return null;
+  const middle = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  const centers = visible.map(candle => (candle.left + candle.right) / 2);
+  const spacing = centers.slice(1).map((center, index) => center - centers[index]);
+  const typicalSpacing = middle([...spacing]);
+  const regular = spacing.filter(gap => gap >= typicalSpacing * .6 && gap <= typicalSpacing * 1.45).length / spacing.length;
+  const wicks = visible.filter(candle => candle.upper < candle.bodyTop || candle.lower > candle.bodyBottom).length;
+  if (regular < .62) return null;
+  const hasWickCoverage = wicks / visible.length >= .35;
+
+  // The rightmost trace may be a forming candle. Exclude it from directional analysis.
+  const prior = visible.slice(0, -1).slice(-32);
+  const size = Math.floor(prior.length / 2);
+  const before = prior.slice(0, size);
+  const after = prior.slice(-size);
+  const bodySize = middle(prior.map(candle => candle.bodyBottom - candle.bodyTop));
+  const highShift = middle(before.map(candle => candle.upper)) - middle(after.map(candle => candle.upper));
+  const lowShift = middle(before.map(candle => candle.lower)) - middle(after.map(candle => candle.lower));
+  const threshold = bodySize * .65;
+  const bias = highShift > threshold && lowShift > threshold ? 'up' :
+    highShift < -threshold && lowShift < -threshold ? 'down' : 'wait';
+  return { bias: hasWickCoverage ? bias : 'wait', bodies: visible.length, wicks, hasWickCoverage };
+}
+
 function useImageResult(result) {
   imageMarks = result.marks;
   imageEvidence = result.points;
   imageCandles = result.candles;
-  imageScenarios = screenshotScenarios(result.points, result.marks);
-  imageSide = imageScenarios?.bias || 'wait';
+  imageStructure = measureImageStructure(result.candles);
+  imageScenarios = imageStructure ? screenshotScenarios(result.points, result.marks) : null;
+  imageSide = imageScenarios && imageScenarios.bias === imageStructure.bias ? imageStructure.bias : 'wait';
 }
 
 function imagePoint(event) {
@@ -3004,6 +3099,12 @@ function closeChartDrawer() {
 }
 
 byId('open-chart-drawer').addEventListener('click', () => openChartDrawer());
+byId('style-range-toggle').addEventListener('click', () => {
+  showStyleRange = !showStyleRange;
+  render();
+  closeChartDrawer();
+});
+byId('show-image-review').addEventListener('click', () => openChartDrawer('analysis-panel'));
 byId('drawer-close').addEventListener('click', closeChartDrawer);
 byId('drawer-nav').addEventListener('click', (event) => {
   const target = event.target.closest('button')?.dataset.drawerTarget;
@@ -3015,7 +3116,7 @@ drawer.addEventListener('close', () => {
     if (detail instanceof HTMLDetailsElement) detail.open = false;
   }
   if (drawerSections.some((section) => '#' + section.dataset.drawerPanel === location.hash)) {
-    history.replaceState(null, '', '#stage');
+    window.history.replaceState(null, '', '#stage');
   }
 });
 function openLinkedPanel(hash) {
