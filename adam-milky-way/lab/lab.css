@@ -15,3 +15,7 @@ textarea { width: 100%; padding: .5rem; resize: vertical; }
 button { min-height: 44px; padding: .45rem .8rem; border: 1px solid #adc6ff; border-radius: .4rem; color: #101622; background: #b9d0ff; cursor: pointer; }
 button:disabled { opacity: .6; cursor: wait; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; }
+.ocr-compare-choices,.ocr-compare-results { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.65rem; }
+.ocr-compare-choices select { font:inherit; min-height:44px; max-width:100%; }
+.ocr-compare-results > div { border:1px solid #465372; border-radius:.5rem; padding:.7rem; min-width:0; }
+.ocr-compare-results pre { white-space:pre-wrap; overflow-wrap:anywhere; }

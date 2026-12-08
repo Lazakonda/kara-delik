@@ -1,3 +1,5 @@
+import { detectImageAxis } from '../src/image-axis.js?v=49';
+import { mountOcrComparison } from './ocr-compare.js?v=2';
 import { parseArchive } from '../src/history.js?v=49';
 
 const models = {
@@ -338,3 +340,11 @@ experiment('sentiment', 'Finans haberi tonu', 'FinBERT İngilizce metnin tonunu 
 experiment('forecast', 'Chronos geçmiş test denemesi', 'Modeli aynı geçmiş pencerelerde son fiyatı sabit tutan referansla karşılaştır.', [], [
   ['Tahmin hatalarını karşılaştır', forecast],
 ]);
+
+mountOcrComparison(document.getElementById('ocr-compare'), {
+  readSpider:(image,signal)=>detectImageAxis(image,'auto',undefined,signal),
+  readTrOCR:async canvas=>{
+    const read=await pipeline('image-to-text',models.trocr);
+    return String((await read(canvas.toDataURL('image/png'),{max_new_tokens:28}))[0]?.generated_text || '');
+  },
+});
