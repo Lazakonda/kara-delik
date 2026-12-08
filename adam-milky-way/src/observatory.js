@@ -1,11 +1,14 @@
-import { mountQuickReading, parseQuickReading } from './quick-reading.js?v=51';
+import { mountQuickReading, parseQuickCommand } from './quick-reading.js?v=52';
+import { mountCosmicScene } from './cosmic-scene.js?v=52';
+import { alignComposerBars, mountComposerPlot } from './composer-plot.js?v=52';
+import { comparisonIntent, describeQuickComparison, mountQuickComparison } from './quick-comparison.js?v=52';
 import { mountWorkshopLab } from './workshop-lab.js?v=50';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
 import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=50';
-import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=50';
+import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=52';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { releaseVersion } from './release.js?v=51';
+import { releaseVersion } from './release.js?v=52';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=50';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
@@ -115,6 +118,15 @@ let updateWorkspaceShortcuts = () => {};
 let localizeWorkshopLab = () => {};
 let quickReading;
 let quickRequest;
+let composerPlot;
+let composerComparison;
+let cosmicScene;
+let pairQuery;
+let needsImageReference = false;
+let lastImageReference = null;
+let imageRefQuery = null;
+let composerNote = '';
+let composerCompareVisible = false;
 
 function rememberWorkspace(symbol, interval, broker = '') {
   const entry = { symbol, interval: String(interval), broker };
@@ -623,7 +635,7 @@ const motionAllowed = () => !motionPaused && !reduced.matches;
 
 function animateSky(timestamp) {
   skyFrame = 0;
-  if (document.hidden) return;
+  if (document.hidden || document.body.classList.contains('composer-mode')) return;
   const motion = motionAllowed();
   if (!sceneFrameTime || timestamp - sceneFrameTime >= 32 || !motion) {
     if (motion && sceneFrameTime) sceneTime += Math.min(100, timestamp - sceneFrameTime);
@@ -634,7 +646,7 @@ function animateSky(timestamp) {
   if (motion) skyFrame = requestAnimationFrame(animateSky);
 }
 function resumeSky() {
-  if (!skyFrame && !document.hidden) animateSky(performance.now());
+  if (!skyFrame && !document.hidden && !document.body.classList.contains('composer-mode')) animateSky(performance.now());
 }
 function renderSceneMotion() {
   const button = byId('scene-motion');
@@ -652,7 +664,7 @@ function renderSceneMotion() {
 }
 document.addEventListener('visibilitychange', resumeSky);
 document.addEventListener('pointermove', (event) => {
-  if (!motionAllowed() || event.pointerType !== 'mouse') return;
+  if (document.body.classList.contains('composer-mode') || !motionAllowed() || event.pointerType !== 'mouse') return;
   skyPointer.x = event.clientX / Math.max(1, innerWidth) - .5;
   skyPointer.y = event.clientY / Math.max(1, innerHeight) - .5;
 }, { passive: true });
@@ -1584,6 +1596,7 @@ function drawImageMatch() {
 function renderImageMatch() {
   renderScreenshotReview();
   updateMatchAudit(importUI, imageMatch, phrase, timeLabel);
+  renderQuickReading();
   const button = byId('match-image');
   const status = byId('image-match-status');
   const { symbol, interval } = imageMatchScope();
@@ -1727,6 +1740,9 @@ async function readScreenshotAxis() {
   renderAxisStatus();
   renderImageScenarios();
   draw();
+  renderQuickReading();
+  if (quickRequest?.type === 'image' && imageMatchScope().symbol && imageMatchScope().interval && effectivePriceScale())
+    void compareImageWithHistory();
 }
 
 let analysis = null;
@@ -2572,72 +2588,336 @@ function selectInstrument(instrument) {
 
 const marketSearchKey = (value) => value.toLowerCase().replaceAll('ı', 'i').normalize('NFD').replace(/[^a-z0-9]/g, '');
 
-function submitQuickReading(value) {
-  const parsed = parseQuickReading(value, instruments);
-  if (parsed.error) {
-    quickRequest = { type: 'error', code: parsed.error };
-    renderQuickReading();
-    return;
+const composerDrawerTargets = {
+  archive: 'history', journal: 'journal', backtest: 'validation', analysis: 'analysis-panel',
+  pair: 'pair-compare', files: 'imports', settings: 'chart-settings', experiments: 'lab',
+};
+
+function dismissComposerPanels() {
+  delete document.body.dataset.composerPanel;
+  closeChartDrawer();
+}
+
+function openComposerPanel(panel) {
+  if (!quickReading) return;
+  dismissComposerPanels();
+  if (panel === 'catalog') document.body.dataset.composerPanel = 'catalog';
+  else if (panel === 'drawing' || panel === 'replay') {
+    document.body.dataset.composerPanel = 'chart';
+    if (!loadedInterval && view === 'bars') void loadMarket({ remember: false });
+    if (panel === 'replay' && view === 'bars') {
+      byId('replay').open = true;
+      requestAnimationFrame(() => byId('replay').scrollIntoView({ block:'nearest' }));
+    }
+  } else if (composerDrawerTargets[panel]) {
+    if (['backtest','pair','analysis'].includes(panel) && !loadedInterval && view === 'bars')
+      void loadMarket({ remember: false });
+    openChartDrawer(composerDrawerTargets[panel]);
   }
-  quickRequest = { type: 'symbol', name: parsed.instrument.name, interval: parsed.interval };
-  byId('lens').value = parsed.interval;
-  selectInstrument(parsed.instrument);
+  const names = {
+    archive: ['Archive', 'Arşiv'], journal: ['Journal', 'Günlük'], backtest: ['Backtest', 'Geçmiş testi'],
+    analysis: ['Analysis', 'Analiz'], pair: ['Comparison tools', 'Kıyaslama araçları'], files: ['Files', 'Dosyalar'],
+    settings: ['Settings', 'Ayarlar'], catalog:['Markets', 'Piyasalar'], drawing:['Chart details', 'Grafik ayrıntıları'],
+    replay:['Candle replay', 'Mum tekrarı'], experiments:['AI experiments', 'Yapay zekâ denemeleri'],
+  };
+  composerNote = names[panel] ? phrase(...names[panel]) : '';
+  if (!quickRequest) quickRequest = { type:'panel' };
+  renderQuickReading();
+}
+
+function snapshotComparisonState() {
+  const { symbol, interval } = imageMatchScope();
+  return { visible: quickRequest?.type === 'image' && view === 'image' && composerCompareVisible,
+    imageId: imageUrl, scope: { symbol, interval, broker: byId('broker-image-name').value.trim(), unsupported: screenshotMarket?.unsupported },
+    match: imageMatch, axis: axisState === 'reading' ? 'reading' : effectivePriceScale() ?
+      (automaticAxis === effectivePriceScale() ? 'auto' : 'manual') : 'missing',
+    live: lastImageReference, position: Number(byId('image-match-position').value) };
+}
+
+function showComposerError(text) {
+  composerNote = text;
+  if (!quickRequest) quickRequest = { type:'panel' };
+  renderQuickReading();
+}
+
+function startComposerPair(command) {
+  pairQuery?.abort();
+  pairQuery = new AbortController();
+  const active = { type:'compare', name:command.instruments[0].name, interval:command.interval,
+    other: command.instruments[1].name, status:'loading', companion: null };
+  quickRequest = active;
+  byId('lens').value = command.interval;
+  selectInstrument(command.instruments[0]);
+  const { group, symbol } = command.instruments[1];
+  fetchBars(markets[group].symbols[symbol], command.interval,
+    AbortSignal.any([pairQuery.signal, AbortSignal.timeout(12000)])).then(result => {
+    if (quickRequest !== active) return;
+    active.companion = result;
+    active.status = 'ready';
+    renderQuickReading();
+  }).catch(() => {
+    if (quickRequest === active) { active.status = 'error'; renderQuickReading(); }
+  });
 }
 
 function openUploadedImage(file) {
+  dismissComposerPanels();
+  composerNote = '';
+  pairQuery?.abort();
+  imageRefQuery?.abort();
+  lastImageReference = null;
+  needsImageReference = false;
+  composerCompareVisible = false;
   quickRequest = { type: 'image' };
-  loadScreenshot(file);
+  quickReading?.setInput('');
+  void loadScreenshot(file);
+}
+
+function requestImageReference() {
+  const scope = imageMatchScope();
+  const instrument = instrumentsByName.get(scope.symbol);
+  if (!instrument || !scope.interval || !isLiveInterval(scope.interval)) {
+    showComposerError(phrase('Confirm the screenshot symbol and timeframe first.','Önce görselin sembolünü ve zaman dilimini doğrula.'));
+    return;
+  }
+  imageRefQuery?.abort();
+  const controller = imageRefQuery = new AbortController();
+  const image = imageUrl;
+  needsImageReference = true;
+  lastImageReference = null;
+  composerNote = phrase('Loading latest candles. This is not the screenshot date.', 'Son mumlar yükleniyor. Bu, ekran görüntüsünün tarihi değil.');
+  renderQuickReading();
+  fetchBars(markets[instrument.group].symbols[instrument.symbol], scope.interval,
+    AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])).then(({ source, series }) => {
+    if (controller.signal.aborted || imageRefQuery !== controller || image !== imageUrl || quickRequest?.type !== 'image') return;
+    const last = series.at(-1);
+    lastImageReference = { requested:true, symbol:scope.symbol, interval:scope.interval, source,
+      series, close:last?.[4], lastClosed:last?.[0], stale:!last || Date.now()/1000-last[0]>Number(scope.interval)*180 };
+    composerNote = '';
+    renderQuickReading();
+  }).catch(() => {
+    if (!controller.signal.aborted && quickRequest?.type === 'image' && image === imageUrl)
+      showComposerError(phrase('Latest candles unavailable.', 'Son mum verisine ulaşılamadı.'));
+  });
+}
+
+function submitQuickReading(value) {
+  const normalized = marketSearchKey(value);
+  if (quickRequest?.type === 'image' && /^(orumcek|orumcegiac|crawleriac|spider|crawler)$/.test(normalized)) {
+    openComposerPanel('drawing');
+    return;
+  }
+  if (quickRequest?.type === 'image' && /^(guncelgrafigigoster|songrafigigoster|latestchart|currentchart)$/.test(normalized)) {
+    requestImageReference();
+    return;
+  }
+  if (['favoriler','favorilerimiac','favorileriac','favorites','openfavorites'].includes(normalized)) {
+    openComposerPanel('drawing');
+    const list = byId('watchlist');
+    for (let node = list; node; node = node.parentElement) if (node instanceof HTMLDetailsElement) node.open = true;
+    list?.scrollIntoView({ block:'nearest' });
+    return;
+  }
+  if (['soncalismaalani','soncalismaalaniniac','lastworkspace','resumeworkspace'].includes(normalized)) {
+    if (!lastWorkspace) showComposerError(phrase('No saved workspace.', 'Kayıtlı çalışma alanı yok.'));
+    else { quickRequest = {type:'symbol', name:lastWorkspace.symbol, interval:String(lastWorkspace.interval)}; restoreWorkspace(); }
+    return;
+  }
+  if (['atolye','atolyeyiac','yapayzekadenemeleri','workshop','openworkshop','aiexperiments'].includes(normalized)) {
+    openComposerPanel('experiments');
+    return;
+  }
+  const command = parseQuickCommand(value, instruments);
+  composerNote = '';
+  if (command.error) {
+    if (command.error === 'empty') return;
+    if (command.error === 'unknown' && quickRequest?.type === 'image' && view === 'image' && comparisonIntent(value) !== 'unsupported') {
+      composerCompareVisible = true;
+      quickRequest.question = value;
+      renderQuickReading();
+      return;
+    }
+    const messages = {
+      unknown: ['Try Gold H4, Compare BTC with ETH, Open journal, or attach an image.',
+        'Örn. Altın H4, BTC ile ETH’yi kıyasla veya Günlüğü aç. İstersen + ile görsel ekle.'],
+      multiple: ['Enter one symbol or two with “compare”.', 'Bir sembol yaz ya da “kıyasla” ile iki sembol belirt.'],
+      comparison: ['To compare markets, name both symbols.','İki piyasayı kıyaslamak için iki sembolü de yaz.'],
+      timeframe: ['Use 5m, H1 or H4.', '5 dk, H1 veya H4 kullan.'],
+    };
+    showComposerError(phrase(...(messages[command.error] ?? messages.unknown)));
+    return;
+  }
+  if (command.type === 'lock') { byId('lock-terminal').click(); return; }
+  if (command.type === 'language') {
+    quickReading.setInput('');
+    if (!command.language || (command.language === 'tr') !== Boolean(language)) byId('language').click();
+    return;
+  }
+  if (command.type === 'motion') {
+    if (command.enabled) cosmicScene?.resume();
+    else cosmicScene?.pause();
+    showComposerError(command.enabled ? phrase('Motion resumed, unless reduced motion is set on your device.',
+      'Cihazın azaltılmış hareket ayarı açık değilse sahne yeniden hareket eder.') : phrase('Scene motion paused.', 'Sahne hareketi durduruldu.'));
+    return;
+  }
+  if (command.type === 'home') {
+    dismissComposerPanels();
+    pairQuery?.abort();
+    imageRefQuery?.abort();
+    if (quickRequest?.type === 'image') {
+      ++upload;
+      uploadMessage = null;
+      releaseScreenshot();
+      view = 'bars';
+    }
+    quickRequest = null;
+    quickReading.setInput('', true);
+    renderQuickReading();
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (command.type === 'upload') { byId('image').click(); return; }
+  if (command.type === 'panel') { openComposerPanel(command.panel); return; }
+  if (command.type === 'image-scope') {
+    if (quickRequest?.type !== 'image' || view !== 'image') {
+      showComposerError(phrase('Attach a chart screenshot first.', 'Önce bir grafik ekran görüntüsü ekle.'));
+      return;
+    }
+    byId('image-match-symbol').value = command.instrument.name;
+    byId('image-match-interval').value = command.interval;
+    lastImageReference = null;
+    needsImageReference = false;
+    imageRefQuery?.abort();
+    clearImageMatch();
+    composerCompareVisible = true;
+    void compareImageWithHistory();
+    return;
+  }
+  if (command.type === 'followup') {
+    if (quickRequest?.type === 'image' && view === 'image') {
+      if (command.topic === 'image') { openComposerPanel('drawing'); return; }
+      if (command.topic === 'graph') { requestImageReference(); return; }
+      composerCompareVisible = true;
+      if (!imageMatch && axisState !== 'reading' && command.topic === 'compare') void compareImageWithHistory();
+      if (command.topic === 'divergence') quickRequest.question = phrase('Price difference','Fiyat farkı');
+      else if (command.topic === 'summary') quickRequest.question = phrase('Summary','Özet');
+      else quickRequest.question = '';
+      renderQuickReading();
+      return;
+    }
+    if (quickRequest?.type === 'compare' && ['compare','divergence','summary'].includes(command.topic)) {
+      renderQuickReading();
+      return;
+    }
+    if (quickRequest?.type === 'symbol' && ['summary','graph'].includes(command.topic)) {
+      dismissComposerPanels(); renderQuickReading(); return;
+    }
+    showComposerError(phrase('Send a symbol, two symbols to compare, or add an image first.',
+      'Önce bir sembol, kıyaslamak için iki sembol veya bir görsel gönder.'));
+    return;
+  }
+  dismissComposerPanels();
+  imageRefQuery?.abort();
+  if (command.type === 'compare') { startComposerPair(command); return; }
+  if (command.type !== 'read') return;
+  pairQuery?.abort();
+  quickRequest = { type:'symbol', name:command.instrument.name, interval:command.interval };
+  byId('lens').value = command.interval;
+  selectInstrument(command.instrument);
 }
 
 function renderQuickReading() {
-  if (!quickReading || !quickRequest) return;
-  const { type, code, name, interval } = quickRequest;
-  if (type === 'error') {
-    const messages = {
-      unknown: ['Symbol not found. Try XAU/USD, BTC/USD or EUR/JPY.', 'Sembol bulunamadı. XAU/USD, BTC/USD veya EUR/JPY yazmayı dene.'],
-      multiple: ['Enter one symbol at a time.', 'Her seferinde tek sembol yaz.'],
-      timeframe: ['Use one timeframe: 5m, H1 or H4.', 'Tek bir zaman dilimi yaz: 5 dk, H1 veya H4.'],
-    };
-    quickReading.show(phrase(...(messages[code] ?? messages.unknown)));
-    return;
-  }
+  if (!quickReading || !composerPlot || !composerComparison) return;
+  const type = quickRequest?.type;
+  const formatters = { timeLabel, formatPrice: value => priceText(value, imageMatchScope().symbol || currentSymbol()[0]) };
+  const display = (text = '', action = '', plots = []) => {
+    composerPlot.update(plots);
+    composerComparison.update(type === 'image' ? snapshotComparisonState() : { visible:false }, phrase, formatters);
+    quickReading.show([text, composerNote].filter(Boolean).join(' '), action);
+    quickReading.updateResultVisibility();
+  };
+  if (!type || type === 'panel') { display(); return; }
   if (type === 'image') {
     if (uploadState === 'error' || uploadState === 'reading') {
-      quickReading.show(uploadMessage?.[language] || phrase('Reading screenshot…', 'Ekran görüntüsü okunuyor…'));
+      display(uploadMessage?.[language] || phrase('Reading screenshot…', 'Ekran görüntüsü okunuyor…'));
       return;
     }
-    if (view !== 'image') { quickReading.show(''); return; }
-    const { symbol, interval: minutes } = imageIdentityScope(screenshotMarket, byId('image-match-symbol').value, byId('image-match-interval').value);
-    const scope = [symbol, minutes ? minutes + phrase('m', ' dk') : ''].filter(Boolean).join(' · ');
-    const reading = [
-      scope || phrase('Symbol and timeframe not confirmed', 'Sembol ve zaman dilimi doğrulanamadı'),
-      imageStructure?.bias === 'up' ? phrase('Visible structure rises', 'Görünen yapı yükseliyor') :
-        imageStructure?.bias === 'down' ? phrase('Visible structure falls', 'Görünen yapı düşüyor') :
-          imageStructure ? phrase('Visible structure is mixed', 'Görünen yapı karışık') : phrase('Not enough clear candle traces', 'Yeterli net mum izi yok'),
-      axisState === 'reading' || !axisState ? phrase('Reading price scale…', 'Fiyat ölçeği okunuyor…') :
-        effectivePriceScale() ? phrase('Image estimate; not verified with market data', 'Görselden tahmin; piyasa verisiyle doğrulanmadı') :
-          phrase('Price scale unclear; no levels estimated', 'Fiyat ölçeği belirsiz; seviye tahmin edilmedi'),
-    ];
-    quickReading.show(reading.join(' · ') + '.', phrase('Inspect image', 'Görseli incele'));
+    if (view !== 'image' || !imageUrl) { display(); return; }
+    const model = snapshotComparisonState();
+    const { symbol, interval } = model.scope;
+    const name = [symbol, interval ? interval + phrase('m',' dk') : ''].filter(Boolean).join(' · ');
+    const scopeInfo = name || phrase('Symbol and timeframe not confirmed', 'Sembol ve zaman dilimi doğrulanamadı');
+    const detection = imageStructure?.bias === 'up' ? phrase('Visible structure rises', 'Görünen yapı yükseliyor') :
+      imageStructure?.bias === 'down' ? phrase('Visible structure falls', 'Görünen yapı düşüyor') :
+      imageStructure?.hasWickCoverage ? phrase('Visible structure is mixed', 'Görünen yapı karışık') :
+      phrase('Not enough clear candle traces', 'Yeterli net mum izi yok');
+    const scale = axisState === 'reading' || !axisState ? phrase('Reading price scale…', 'Fiyat ölçeği okunuyor…') :
+      effectivePriceScale() ? phrase('Prices estimated from image','Fiyatlar görselden yaklaşık okundu') :
+      phrase('Unclear scale; no levels estimated', 'Fiyat ölçeği belirsiz; seviye tahmin edilmedi');
+    const format = value => priceText(value, symbol || currentSymbol()[0]);
+    const plots = [{ title:phrase('Submitted screenshot','Gönderdiğin görsel'), detail: scopeInfo, sourceImage:imageUrl }];
+    const historical = imageMatch?.state === 'match' && imageMatch.market === symbol && String(imageMatch.interval) === String(interval)
+      && Boolean(effectivePriceScale()) && (imageMatch.provenance !== 'same-source' ||
+        normalizeBroker(imageMatch.label) === normalizeBroker(model.scope.broker));
+    if (historical) plots.push({ title:phrase('Historical candidate','Geçmişteki aday grafik'),
+      detail:[imageMatch.label, timeLabel(imageMatch.start) + ' → ' + timeLabel(imageMatch.end)].join(' · '),
+      bars:imageMatch.candles, interval, format });
+    else if (needsImageReference && lastImageReference?.series?.length) plots.push({
+      title:phrase('Latest chart · not matched','Son grafik · eşleşme değil'),
+      detail:lastImageReference.source + ' · ' + timeLabel(lastImageReference.lastClosed),
+      bars:lastImageReference.series, interval, format });
+    else plots.push({ title:phrase('Market chart','Piyasa grafiği'), text:axisState === 'reading' || imageMatch?.state === 'searching' ?
+      phrase('Looking for the corresponding period…','İlgili dönem aranıyor…') :
+      phrase('No matching period shown. You can type “Latest chart” to see the recent market separately.',
+        'Eşleşen dönem gösterilemiyor. Son piyasa verisini ayrı görmek için “Güncel grafiği göster” yazabilirsin.') });
+    let answer = [scopeInfo, detection, scale].join(' · ') + '.';
+    if (model.visible && quickRequest.question) {
+      const response = describeQuickComparison(model, phrase, formatters, quickRequest.question);
+      if (response.answer) answer = response.answer;
+    }
+    display(answer, composerCompareVisible || axisState === 'reading' ? '' : phrase('Compare charts', 'Grafikleri kıyasla'), plots);
     return;
   }
-  if (name !== currentSymbol()[0] || interval !== loadedInterval || view !== 'bars' || source === 'CSV') {
-    quickReading.show(name + ' · ' + phrase('Send again to refresh this reading.', 'Bu okumayı yenilemek için tekrar gönder.'));
+  const { name, interval } = quickRequest;
+  const heading = name + ' · ' + interval + phrase('m', ' dk');
+  if (name !== currentSymbol()[0] || interval !== loadedInterval || view !== 'bars') {
+    display(heading + ' · ' + phrase('Send again to refresh this reading.', 'Bu okumayı yenilemek için tekrar gönder.'));
     return;
   }
   const last = revealed().at(-1);
-  const heading = name + ' · ' + interval + phrase('m', ' dk');
-  if (state !== 'ready' || !analysis || !last) {
-    quickReading.show(heading + ' · ' + (state === 'loading' ? phrase('Loading closed candles…', 'Kapanmış mumlar yükleniyor…') :
+  if (state !== 'ready' || !last) {
+    display(heading + ' · ' + (state === 'loading' ? phrase('Loading closed candles…', 'Kapanmış mumlar yükleniyor…') :
       phrase('Could not get enough closed candles. No assessment.', 'Yeterli kapanmış mum alınamadı. Değerlendirme yapılmadı.')));
     return;
   }
-  const { highShift, lowShift, atr, low, high } = analysis;
-  const direction = highShift > atr * .25 && lowShift > atr * .25 ? phrase('Highs and lows are rising', 'Tepeler ve dipler yükseliyor') :
-    highShift < -atr * .25 && lowShift < -atr * .25 ? phrase('Highs and lows are falling', 'Tepeler ve dipler düşüyor') :
+  const plot = (symbol, rows, provenance) => ({
+    title:symbol + ' · ' + interval + phrase('m', ' dk'),
+    detail:provenance + ' · ' + timeLabel(rows.at(-1)[0]), bars:rows, interval, format:price => priceText(price,symbol),
+  });
+  let plots = [plot(name, revealed(), source)];
+  if (type === 'compare') {
+    const { other, companion, status } = quickRequest;
+    if (source === 'CSV') { display(phrase('An imported chart is open. Send both market symbols again.','İçe aktarılan grafik açık. Kıyaslamak için iki piyasa sembolünü tekrar yaz.'), '', plots); return; }
+    if (status !== 'ready') {
+      display(status === 'loading' ? phrase('Loading the second market…','İkinci piyasa yükleniyor…') :
+        phrase('Could not load the second market.','İkinci piyasa yüklenemedi.'), '', plots);
+      return;
+    }
+    const [a,b] = alignComposerBars(revealed(), companion.series);
+    if (a.length < 12) { display(phrase('Fewer than 12 matching closed candles.','Ortak kapanmış mum sayısı 12’den az.'), '', plots); return; }
+    plots = [plot(name,a,source),plot(other,b,companion.source)];
+    const movement = new Intl.NumberFormat(language ? 'tr-TR' : 'en', {style:'percent', maximumFractionDigits:2,signDisplay:'exceptZero'});
+    const periods = [[name,a],[other,b]].map(([symbol,rows]) => symbol + ' ' +
+      (rows[0][1] > 0 ? movement.format(rows.at(-1)[4]/rows[0][1]-1) : '—'));
+    display(a.length + phrase(' common candles · ', ' ortak mum · ') + periods.join(' · '), '', plots);
+    return;
+  }
+  const changes = analysis;
+  const direction = !changes ? phrase('Not enough candles to assess structure','Yapıyı değerlendirmek için yeterli mum yok') :
+    changes.highShift > changes.atr * .25 && changes.lowShift > changes.atr * .25 ? phrase('Highs and lows are rising', 'Tepeler ve dipler yükseliyor') :
+    changes.highShift < -changes.atr * .25 && changes.lowShift < -changes.atr * .25 ? phrase('Highs and lows are falling', 'Tepeler ve dipler düşüyor') :
       phrase('Price structure is mixed', 'Fiyat yapısı karışık');
-  quickReading.show([heading, phrase('Last close ', 'Son kapanış ') + priceText(last[4]), direction,
-    phrase('Recent range ', 'Son fiyat bandı ') + priceText(low) + '–' + priceText(high), source + ' · ' + timeLabel(last[0])].join(' · '));
+  display([phrase('Last close ', 'Son kapanış ') + priceText(last[4]), direction].join(' · '), '', plots);
 }
 
 function renderChartAnswer() {
@@ -3470,7 +3750,7 @@ byId('clear-focus').addEventListener('click', () => {
 byId('match-image').addEventListener('click', compareImageWithHistory);
 for (const id of ['image-match-symbol', 'image-match-interval']) byId(id).addEventListener('change', clearImageMatch);
 byId('broker-image-name').addEventListener('input', clearImageMatch);
-byId('image-match-position').addEventListener('input', drawImageMatch);
+byId('image-match-position').addEventListener('input', () => { drawImageMatch(); renderQuickReading(); });
 byId('image-match-review').addEventListener('toggle', drawImageMatch);
 new ResizeObserver(drawImageMatch).observe(byId('image-match-chart'));
 for (const id of ['upper-price', 'lower-price']) byId(id).addEventListener('input', clearImageMatch);
@@ -4915,7 +5195,10 @@ function activateDrawerPanel(id) {
 
 function openChartDrawer(id = activeDrawer) {
   activateDrawerPanel(id);
-  if (!drawer.open) drawer.showModal();
+  if (!drawer.open) {
+    if (document.body.classList.contains('composer-mode')) drawer.show();
+    else drawer.showModal();
+  }
   render();
 }
 
@@ -4947,6 +5230,7 @@ byId('drawer-nav').addEventListener('click', (event) => {
   if (target) openChartDrawer(target);
 });
 drawer.addEventListener('close', () => {
+  if (drawer.open) return;
   for (const section of drawerSections) {
     const detail = section.firstElementChild;
     if (detail instanceof HTMLDetailsElement) detail.open = false;
@@ -5102,23 +5386,44 @@ updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
 });
 
 localizeWorkshopLab = mountWorkshopLab(byId('benchmark-periods'), phrase);
-// A modal drawer must not be a descendant of the hidden chart in quick mode.
 if (byId('terminal').contains(drawer)) byId('terminal').after(drawer);
 quickReading = mountQuickReading({
-  terminal: byId('terminal'), nav: document.querySelector('.top-nav'), drawer,
-  language: byId('language'), lock: byId('lock-terminal'), read: submitQuickReading,
+  terminal: byId('terminal'), drawer, read: submitQuickReading,
   file: image => image instanceof File ? openUploadedImage(image) : byId('image').click(),
-  inspect: () => (view === 'image' ? byId('scan-review-title') ?? stage : byId('terminal'))
-    .scrollIntoView({ block: 'start', behavior: 'instant' }),
+  inspect: () => {
+    if (quickRequest?.type === 'image') return submitQuickReading(phrase('Compare charts', 'Grafikleri kıyasla'));
+    openComposerPanel('drawing');
+  },
 });
+const originalResult = quickReading.resultMount;
+const compareAnchor = document.createElement('span');
+compareAnchor.hidden = true;
+originalResult.append(compareAnchor);
+composerPlot = mountComposerPlot(originalResult);
+composerComparison = mountQuickComparison(compareAnchor, {
+  match: () => { void compareImageWithHistory(); },
+  review: () => { openComposerPanel('drawing'); byId('image-match-review').open = true; drawImageMatch(); },
+  scope: () => {
+    quickReading.setInput(phrase('Image ', 'Görsel '), true);
+    composerNote = phrase('Enter symbol and timeframe, e.g. Image XAU/USD H4.', 'Sembolü ve zaman dilimini gir. Örnek: Görsel XAU/USD H4.');
+    renderQuickReading();
+  },
+  calibrate: () => { openComposerPanel('drawing'); runScanReviewAction('calibrate'); },
+  archive: () => openComposerPanel('archive'),
+});
+originalResult.insertBefore(originalResult.querySelector('.composer-plot-grid'), composerComparison.element);
+quickReading.focusMode(true);
+document.body.classList.add('composer-mode');
+const cosmetic = document.createElement('link');
+cosmetic.rel = 'stylesheet';
+cosmetic.href = new URL('./cosmic-scene.css?v=52', import.meta.url);
+const compareStyle = document.createElement('link');
+compareStyle.rel = 'stylesheet';
+compareStyle.href = new URL('./quick-comparison.css?v=52', import.meta.url);
+document.head.append(cosmetic, compareStyle);
+cosmicScene = mountCosmicScene();
 quickReading.refresh(phrase);
-document.querySelector('.top-nav a[href="#terminal"]')?.addEventListener('click', () => {
-  if (view === 'bars' && !loadedInterval) loadMarket({ remember: false });
-});
 new ResizeObserver(draw).observe(chart);
 refreshLabels();
-if (!document.body.classList.contains('quick-mode') || ['#lab','#validation'].includes(location.hash)) loadMarket({ remember: false });
 const readCard = byId('scan-review-title')?.parentElement;
 if (readCard) stage.after(readCard);
-if (location.hash) openLinkedPanel(location.hash);
-

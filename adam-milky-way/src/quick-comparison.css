@@ -1,0 +1,15 @@
+.quick-comparison {
+  display: grid; gap: .4rem; padding: .75rem; margin: .65rem 0;
+  color: #e7effd; background: #142138; border: 1px solid #445e84; border-radius: .75rem;
+  font-size: .9rem; overflow-wrap: anywhere;
+}
+.quick-comparison[hidden], .quick-comparison [hidden] { display: none !important; }
+.quick-comparison > * { margin: 0; }
+.quick-comparison-heading { font-size: 1rem; }
+.quick-comparison-context { color: #b9cbea; }
+.quick-comparison > ol { padding-inline-start: 1.4rem; }
+.quick-comparison-form { display: flex; flex-wrap: wrap; gap: .4rem; }
+.quick-comparison input { flex: 1 1 13rem; min-width: 0; }
+.quick-comparison button, .quick-comparison input { min-height: 44px; }
+.quick-comparison-answer { padding-block-start: .4rem; border-top: 1px solid #445e84; }
+

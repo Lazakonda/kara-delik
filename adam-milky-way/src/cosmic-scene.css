@@ -1,0 +1,38 @@
+/* Original procedural environment. All controls and text remain in DOM above it. */
+.adam-cosmic-scene {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 68% 52%, #03040a 0 3.6%, #5c3c2e 4.5%, #2e202a 5.3%, transparent 17%),
+    radial-gradient(ellipse at 70% 45%, #15233e, transparent 53%),
+    radial-gradient(ellipse at 25% 25%, #17223b, transparent 60%),
+    #05080e;
+}
+body:has(> .adam-cosmic-scene) { isolation: isolate; }
+.adam-cosmic-scene > canvas { width: 100%; height: 100%; display: block; }
+.adam-cosmic-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, #04070db0 0%, #04070d2e 57%, transparent 100%),
+    linear-gradient(180deg,#04070d73,transparent 34%,transparent 69%,#04070d83);
+}
+/* Hide the old universe only once the new procedural frame has rendered. */
+html.adam-cosmic-ready .universe { visibility: hidden; }
+@media (max-width: 660px) {
+  .adam-cosmic-scene {
+    background:
+      radial-gradient(ellipse at 60% 59%, #03040a 0 4%, #4e382e 5%, #241d2c 6%, transparent 22%),
+      radial-gradient(ellipse at 62% 48%, #15223b, transparent 65%), #05080e;
+  }
+  .adam-cosmic-scene::after {
+    background: linear-gradient(180deg, #04070dac, #04070d30 34%, transparent 66%, #04070d87);
+  }
+}
