@@ -905,10 +905,42 @@ function scaledLabel(label, vertical) {
   return price === null ? label : label + ' · ' + format(price);
 }
 
+function appendImageLevel(list, index, text) {
+  const row = document.createElement('div');
+  row.append(Object.assign(document.createElement('dt'), { textContent: imageLevelNames[index][language] }),
+    Object.assign(document.createElement('dd'), { textContent: text }));
+  list.append(row);
+}
+
 function renderImageScenarios() {
   const panel = byId('image-scenarios');
   panel.hidden = view !== 'image';
   if (panel.hidden) return;
+  const summary = byId('image-quick-reading');
+  const levelsQuick = byId('image-quick-levels');
+  levelsQuick.replaceChildren();
+  if (axisState === 'reading') {
+    summary.textContent = phrase('Checking price scale…', 'Fiyat ölçeği kontrol ediliyor…');
+  } else if (!imageScenarios) {
+    summary.textContent = phrase('Candle structure unclear. Select just the candle area to rescan.',
+      'Mum yapısı belirsiz. Yeniden taramak için yalnızca mumların olduğu alanı seç.');
+  } else if (imageSide === 'wait') {
+    summary.textContent = phrase('Wait for a close outside the marked band.', 'İşaretli bandın dışında mum kapanışı bekle.');
+  } else {
+    summary.textContent = imageSide === 'up' ?
+      phrase('Upside scenario after a close above the band.', 'Bant üstü kapanışta yükseliş senaryosu.') :
+      phrase('Downside scenario after a close below the band.', 'Bant altı kapanışta düşüş senaryosu.');
+    const scenario = imageScenarios[imageSide];
+    scenario.slice(0, 3).forEach((vertical, index) => {
+      const price = scalePrice(vertical);
+      if (price === null) return;
+      appendImageLevel(levelsQuick, index, '≈ ' + format(price));
+    });
+    if (!levelsQuick.childElementCount) {
+      summary.textContent += phrase(' Price marks are visual until calibrated.',
+        ' Fiyat ölçeği doğrulanana kadar seviyeler görsel üzerinde gösterilir.');
+    }
+  }
   const projected = imageScenarios?.[imageSide]?.[2];
   const planetPrice = Number.isFinite(projected) ? scalePrice(projected) : null;
   byId('scan-orbit-target').textContent = planetPrice === null ? phrase('Scan complete', 'Tarama tamamlandı') :
@@ -952,14 +984,11 @@ function renderImageScenarios() {
   note.textContent = condition + ' · ' + (calibrated ? phrase('estimated prices', 'yaklaşık fiyatlar') :
     phrase('set the price scale to see prices', 'fiyatları görmek için ölçeği ayarla'));
   scenario.forEach((vertical, index) => {
-    const row = document.createElement('div');
     const price = scalePrice(vertical);
     const offscreen = vertical < 0 || vertical > 1;
     const value = price !== null ? '≈ ' + format(price) : offscreen ? phrase('Outside image', 'Görsel dışında') :
       calibrated ? phrase('Outside price anchors', 'Fiyat işaretleri dışında') : phrase('Marked on image', 'Görselde işaretli');
-    row.append(Object.assign(document.createElement('dt'), { textContent: imageLevelNames[index][language] }),
-      Object.assign(document.createElement('dd'), { textContent: value }));
-    levels.append(row);
+    appendImageLevel(levels, index, value);
   });
 }
 
@@ -1024,6 +1053,7 @@ async function readScreenshotAxis() {
   const selected = imageUrl;
   axisState = 'reading';
   renderAxisStatus();
+  renderImageScenarios();
   try {
     const { axis, heading } = await detectImageAxis(capture);
     if (selected !== imageUrl || view !== 'image') return;

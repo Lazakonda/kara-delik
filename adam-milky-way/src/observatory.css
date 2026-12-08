@@ -765,3 +765,11 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 }
 
 .style-study button { margin-top: 7px; font-size: .76rem; }
+
+#image-quick-reading { color: #eff0fa; line-height: 1.4; }
+.image-quick { padding: 10px 0 3px; margin-top: 7px; border-top: 1px solid #384159; }
+.image-quick dl { display: flex; flex-wrap: wrap; gap: 5px 16px; margin: 6px 0 0; }
+.image-quick dl:empty { display: none; }
+.image-quick dl div { display: flex; align-items: baseline; gap: 5px; }
+.image-quick dt { color: #b1bfd3; }
+.image-quick dd { color: #e6defb; margin: 0; }
