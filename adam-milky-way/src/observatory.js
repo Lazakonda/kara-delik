@@ -5,7 +5,7 @@ import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenario
 import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=28';
 import { educationFor, nyWindow } from './education.js?v=10';
 import { forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=17';
-import { detectImageAxis } from './image-axis.js?v=29';
+import { detectImageAxis } from './image-axis.js?v=30';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=21';
 import { loadArchive, mergeArchive, mergeCandles, mergeStoredArchive } from './archive-store.js?v=28';
 
@@ -106,6 +106,7 @@ let focusCursor = null;
 let priceAnchors = [];
 let automaticAxis = null;
 let axisState = '';
+let imageAxisRequest = null;
 let screenshotMarket = null;
 let imageMatch = null;
 let spiderTravel = 0;
@@ -921,6 +922,49 @@ function appendImageLevel(list, index, text) {
   list.append(row);
 }
 
+function renderMarketBrief(info) {
+  const panel = byId('market-brief');
+  panel.hidden = view !== 'bars' || state !== 'ready' || !bars.length;
+  if (panel.hidden) return;
+  const hasSetup = chartOffset === 0 && Boolean(info?.setup) && !tracked;
+  const direction = info?.direction > 0 ? 'up' : 'down';
+  panel.dataset.state = hasSetup ? direction : 'waiting';
+  const status = chartOffset ? phrase('Historical view', 'Geçmiş görünüm') :
+    tracked ? phrase('Watching saved scenario', 'Kayıtlı senaryo izleniyor') :
+    hasSetup ? direction === 'up' ? phrase('Upside trigger pending', 'Yükseliş tetiği bekleniyor') :
+      phrase('Downside trigger pending', 'Düşüş tetiği bekleniyor') : phrase('Wait', 'Bekle');
+  byId('market-brief-title').textContent = status;
+  byId('market-brief-model').textContent = [replayEnd !== null ? phrase('Replay', 'Mum tekrarı') : '', setupName(setupMode())].filter(Boolean).join(' · ');
+  byId('market-brief-reason').textContent = chartOffset ?
+    phrase('Return to the latest visible candle to see its scenario.', 'Senaryoyu görmek için son görünen muma dön.') :
+    tracked ? phrase('Open analysis to see the tracked entry, invalidation and target.', 'İzlenen giriş, geçersizlik ve hedef için analizi aç.') :
+    scenarioReason(info);
+  byId('market-brief-levels').hidden = !hasSetup;
+  if (!hasSetup) return;
+  byId('market-brief-trigger-label').textContent = info.mode === 'pullback' ? phrase('Retest', 'Geri çekilme') : phrase('Trigger', 'Tetik');
+  byId('market-brief-trigger').textContent = priceText(info.entry);
+  byId('market-brief-stop').textContent = priceText(info.stop);
+  byId('market-brief-target').textContent = priceText(info.target);
+}
+
+function renderImageNextStep() {
+  const button = byId('image-next-step');
+  const scale = effectivePriceScale();
+  const searching = axisState === 'reading';
+  byId('image-scale-summary').textContent = searching ? phrase('Reading scale', 'Ölçek okunuyor') :
+    scale ? priceAnchors.length === 2 && scale !== automaticAxis ? phrase('Manual scale', 'Elle ayarlanan ölçek') :
+      automaticAxis.count + phrase(' scale labels', ' fiyat etiketi') : phrase('Scale unclear', 'Ölçek belirsiz');
+  button.dataset.action = !imageScenarios ? 'crop' : !scale && !searching ? 'calibrate' : 'review';
+  const selecting = byId('focus').getAttribute('aria-pressed') === 'true';
+  button.textContent = button.dataset.action === 'crop' ? selecting ? phrase('Cancel area selection', 'Alan seçimini iptal et') : phrase('Select chart area', 'Grafik alanını seç') :
+    button.dataset.action === 'calibrate' ? phrase('Set price scale', 'Fiyat ölçeğini ayarla') :
+      phrase('View scenarios', 'Senaryoları gör');
+  button.disabled = searching && button.dataset.action !== 'crop';
+  button.setAttribute('aria-controls', button.dataset.action === 'review' ? 'chart-drawer' : 'stage');
+  if (button.dataset.action === 'review') button.setAttribute('aria-haspopup', 'dialog');
+  else button.removeAttribute('aria-haspopup');
+}
+
 function renderImageScenarios() {
   const panel = byId('image-scenarios');
   panel.hidden = view !== 'image';
@@ -962,6 +1006,7 @@ function renderImageScenarios() {
   const quality = byId('image-quality');
   quality.textContent = imageStructure?.hasWickCoverage ? phrase('Candle geometry looks consistent', 'Mum geometrisi tutarlı') : imageStructure ? phrase('Bodies found · wicks limited', 'Gövdeler okundu · fitiller sınırlı') :
     phrase('Limited candle evidence', 'Mum izleri yetersiz');
+  renderImageNextStep();
   structure.textContent = imageStructure ?
     imageStructure.bodies + phrase(' bodies · ', ' gövde · ') + imageStructure.wicks + phrase(' wicks · rightmost candle excluded from structure',
       ' fitil · sağdaki son mum yapı hesabına dahil edilmedi') : '';
@@ -1001,7 +1046,7 @@ function renderImageScenarios() {
   });
 }
 
-function calibrationStatus() {
+function calibrationStatus(updateScenarios = true) {
   const active = byId('calibrate').getAttribute('aria-pressed') === 'true';
   const status = byId('calibration-status');
   if (priceAnchors.length === 2 && byId('upper-price').valueAsNumber > byId('lower-price').valueAsNumber) {
@@ -1012,7 +1057,7 @@ function calibrationStatus() {
   } else {
     status.textContent = phrase('Enter both prices, with the upper price greater than the lower.', 'İki fiyatı gir. Üst fiyat alt fiyattan yüksek olmalı.');
   }
-  renderImageScenarios();
+  if (updateScenarios) renderImageScenarios();
 }
 
 function resetCalibration() {
@@ -1219,14 +1264,16 @@ async function readScreenshotAxis() {
   const selected = imageUrl;
   const axisPreference = byId('image-axis-side').value;
   const region = focusArea;
+  const job = new AbortController();
+  imageAxisRequest = job;
   clearImageMatch();
   automaticAxis = null;
   axisState = 'reading';
   renderAxisStatus();
   renderImageScenarios();
   try {
-    const { axis, heading } = await detectImageAxis(capture, axisPreference, region || undefined);
-    if (selected !== imageUrl || view !== 'image') return;
+    const { axis, heading } = await detectImageAxis(capture, axisPreference, region || undefined, job.signal);
+    if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
     if (region !== focusArea) {
       axisState = '';
       readScreenshotAxis();
@@ -1236,8 +1283,10 @@ async function readScreenshotAxis() {
     screenshotMarket = readScreenshotMarket(heading);
     axisState = axis ? 'ready' : 'unclear';
   } catch {
-    if (selected !== imageUrl || view !== 'image') return;
+    if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
     axisState = 'error';
+  } finally {
+    if (imageAxisRequest === job) imageAxisRequest = null;
   }
   renderAxisStatus();
   renderImageScenarios();
@@ -1726,7 +1775,7 @@ function render() {
   byId('scan-console').hidden = view !== 'image';
   if (view === 'image') showPhase(scanPhase, scanFraction);
   if (view === 'image') {
-    calibrationStatus();
+    calibrationStatus(false);
     renderAxisStatus();
   }
   stage.classList.toggle('capture-mode', view === 'image');
@@ -1735,14 +1784,15 @@ function render() {
   const selecting = byId('focus').getAttribute('aria-pressed') === 'true';
   byId('clear-focus').disabled = !focusArea;
   byId('quote').textContent = view === 'image' ? (selecting ? phrase('Click two opposite corners of the chart area', 'Grafik alanının karşılıklı iki köşesini seç') : phrase('Click the image to mark a level', 'Seviye çizmek için görsele tıkla')) : restingQuote();
-  analysis = analyze(revealed());
+  const data = revealed();
+  analysis = analyze(data);
   renderTracking();
   report(analysis);
-  renderStyleStudy(revealed());
-  byId('show-image-review').hidden = view !== 'image';
+  renderMarketBrief(analysis);
+  renderStyleStudy(data);
   renderLab(view === 'bars' ? analysis : null);
-  renderReview(view === 'bars' ? analysis : null, revealed());
-  renderBenchmark(revealed());
+  renderReview(view === 'bars' ? analysis : null, data);
+  renderBenchmark(data);
   renderHistory();
   byId('journal-save').disabled = view !== 'bars' || !analysis;
   renderFeedControl();
@@ -2399,6 +2449,8 @@ function scanSelection() {
 }
 
 function releaseScreenshot() {
+  imageAxisRequest?.abort();
+  imageAxisRequest = null;
   if (!imageUrl) return;
   capture.removeAttribute('src');
   URL.revokeObjectURL(imageUrl);
@@ -2438,7 +2490,7 @@ async function loadScreenshot(file) {
     renewMarketRequest();
     stopReplay();
     resetTrace();
-    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    releaseScreenshot();
     imageUrl = url;
     url = undefined;
     capture.src = imageUrl;
@@ -2544,6 +2596,7 @@ function moveChart(offset) {
   const next = Math.min(maximumOffset(), Math.max(0, offset));
   if (next === chartOffset) return;
   chartOffset = next;
+  renderMarketBrief(analysis);
   hovered = null;
   resetTrace();
   byId('quote').textContent = restingQuote();
@@ -3266,7 +3319,18 @@ byId('style-range-toggle').addEventListener('click', () => {
   render();
   closeChartDrawer();
 });
-byId('show-image-review').addEventListener('click', () => openChartDrawer('analysis-panel'));
+byId('market-brief-open').addEventListener('click', () => openChartDrawer('analysis-panel'));
+byId('image-next-step').addEventListener('click', (event) => {
+  const action = event.currentTarget.dataset.action;
+  if (action === 'review') {
+    openChartDrawer('analysis-panel');
+    return;
+  }
+  byId('scan-advanced').open = true;
+  if (action === 'crop') byId('focus').click();
+  else byId('calibrate').click();
+  stage.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
+});
 byId('drawer-close').addEventListener('click', closeChartDrawer);
 byId('drawer-nav').addEventListener('click', (event) => {
   const target = event.target.closest('button')?.dataset.drawerTarget;

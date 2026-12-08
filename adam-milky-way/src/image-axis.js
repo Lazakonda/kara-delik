@@ -55,7 +55,7 @@ export function fitAxis(ticks) {
   return { top: first.y, bottom: last.y, upper: first.price, lower: last.price, count: best.points.length };
 }
 
-async function readAxisLines(worker, mode, panel, tsv) {
+async function readAxisLines(worker, mode, panel, tsv, signal) {
   const rows = [];
   const words = readWords(tsv).filter((word) => word.x + word.width > panel.width * .22)
     .sort((first, second) => first.y - second.y);
@@ -71,6 +71,7 @@ async function readAxisLines(worker, mode, panel, tsv) {
   await worker.setParameters({ tessedit_pageseg_mode: mode });
   const ticks = [];
   for (const row of rows) {
+    signal?.throwIfAborted();
     const left = Math.max(0, row.left - 10);
     const top = Math.max(0, row.y - 8);
     const width = Math.min(panel.width, row.right + 10) - left;
@@ -131,32 +132,48 @@ function axisPanel(image, side, region) {
   return panel;
 }
 
-async function readSide(worker, modes, image, side, region, minimum) {
+async function readSide(worker, modes, image, side, region, minimum, signal) {
   const panel = axisPanel(image, side, region);
   const position = fit => ({ ...fit, side, top: region[1] + fit.top * region[3], bottom: region[1] + fit.bottom * region[3] });
   let lastTsv = '';
   for (const mode of [modes.SINGLE_COLUMN, modes.SPARSE_TEXT]) {
+    signal?.throwIfAborted();
     await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789.,-' });
+    signal?.throwIfAborted();
     const { data: { tsv } } = await worker.recognize(panel, {}, { tsv: true });
     const fit = fitAxis(readAxisTicks(tsv, panel.width, panel.height));
     if (fit?.count >= minimum) return position(fit);
     lastTsv = tsv;
   }
-  const fit = await readAxisLines(worker, modes.SINGLE_LINE, panel, lastTsv);
+  signal?.throwIfAborted();
+  const fit = await readAxisLines(worker, modes.SINGLE_LINE, panel, lastTsv, signal);
   return fit?.count >= minimum ? position(fit) : null;
 }
 
-export async function detectImageAxis(image, preference = 'auto', region = [0, 0, 1, 1]) {
+let recognitionQueue = Promise.resolve();
+
+export function detectImageAxis(image, preference = 'auto', region = [0, 0, 1, 1], signal) {
+  const task = recognitionQueue.then(() => recognizeChart(image, preference, region, signal));
+  recognitionQueue = task.catch(() => {});
+  return task;
+}
+
+async function recognizeChart(image, preference, region, signal) {
+  signal?.throwIfAborted();
   const { default: { createWorker, PSM, OEM } } = await import(ocrModule);
+  signal?.throwIfAborted();
   const worker = await createWorker('eng', OEM.LSTM_ONLY);
   try {
     const sides = preference === 'auto' ? ['right', 'left'] : [preference];
     let axis = null;
     for (const side of sides) {
-      axis = await readSide(worker, PSM, image, side, region, preference === 'auto' ? 4 : 3);
+      signal?.throwIfAborted();
+      axis = await readSide(worker, PSM, image, side, region, preference === 'auto' ? 4 : 3, signal);
       if (axis) break;
     }
+    signal?.throwIfAborted();
     const heading = await readChartHeader(worker, PSM.SPARSE_TEXT, image).catch(() => '');
+    signal?.throwIfAborted();
     return { axis, heading };
   } finally {
     await worker.terminate();
