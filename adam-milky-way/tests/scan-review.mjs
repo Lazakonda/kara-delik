@@ -37,6 +37,7 @@ const card = anchor.beforeNode;
 const details = card.children[5];
 const [summary, facts, legend, moreActions] = details.children;
 const inspect = moreActions.children[1];
+const levels = moreActions.children[3];
 const primary = card.children[4].children[0];
 const tr = (_, turkish) => turkish;
 render({ ...ready, visible:true, traces:32, inspection:false }, tr);
@@ -74,4 +75,9 @@ assert.match(card.children[2].textContent,/tepe ve dipler düşüyor.*31 görün
 render({...ready,visible:true,upload:'reading',uploadError:'Örümcek mum izlerini okuyor…'},tr);
 assert.equal(card.children[2].hidden,true);
 assert.equal(card.children[3].textContent,'Örümcek mum izlerini okuyor…');
-console.log('Screenshot inspection, evidence summary, legend, and reset passed.');
+render({...ready,visible:true,observedLines:2,imageLinesVisible:true,detectedLayer:true},tr);
+assert.equal(levels.textContent,'Tepe ve dip çizgilerini gizle');
+levels.listeners.click();assert.equal(action,'levels');
+render({...ready,visible:true,observedLines:2,imageLinesVisible:true,detectedLayer:false},tr);
+assert.equal(levels.textContent,'Tepe ve dip çizgilerini göster');
+console.log('Screenshot inspection, evidence summary, layer toggle, legend, and reset passed.');

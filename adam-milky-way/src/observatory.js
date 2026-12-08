@@ -5,10 +5,11 @@ import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } fr
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=57';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { releaseVersion } from './release.js?v=57';
+import { releaseVersion } from './release.js?v=58';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=50';
 import { readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=57';
+import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=58';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
 import { matchImageSources, readImageSequence } from './screenshot-match.js?v=50';
 import { readTradingStyle } from './style-study.js?v=50';
@@ -21,7 +22,7 @@ import { detectImageAxis } from './image-axis.js?v=50';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=50';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview } from './scan-review.js?v=57';
+import { createScanReview } from './scan-review.js?v=58';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=50';
@@ -220,6 +221,8 @@ let replayTimer = null;
 let imageMarks = [];
 let imageEvidence = [];
 let imageStructure = null;
+let observedImageLines = [];
+let imageLinesVisible = true;
 let styleRange = null;
 let showStyleRange = false;
 let imageCandles = [];
@@ -1844,6 +1847,14 @@ function draw() {
       const guides = inspectionGuides(scale, priceAnchors);
       drawScanInspection(context, [left, top, imageWidth, imageHeight], imageGaps, guides,
         guides.some(guide => guide.pending) ? undefined : scale?.side);
+      if (imageLinesVisible && !choosingArea && !uploadState && !scanPending && !scanError &&
+          byId('calibrate').getAttribute('aria-pressed') !== 'true' && observedImageLines.length) {
+        const lines = projectObservedChartLines(observedImageLines, bounds, [width,height], {priceAt:scalePrice,format,phrase});
+        if(lines.length) {
+          screenshotClip=[Math.max(0,left),Math.max(0,top),Math.min(width,left+imageWidth),Math.min(height,top+imageHeight)];
+          tracePoints.push(...lines);
+        }
+      }
     } else if (imageDisplayMode === 'estimated') {
       const plot = currentScenarioPlot();
       screenshotClip = scanClipRect(plot, bounds, width, height);
@@ -2100,9 +2111,22 @@ function draw() {
     const fraction = Math.max(0, Math.min(1, cursor - index));
     if (!fraction) return;
     const previous = tracePoints[index - 1];
+    const readingLines = view==='image' && imageDisplayMode==='detected';
     const drawing = previous ? Math.max(0, (fraction - .19) / .81) : fraction;
     const end = from + (to - from) * drawing;
     const endY = vertical + (toY - vertical) * drawing;
+    if (readingLines) {
+      // A dark stroke underneath keeps measured levels visible on white or light screenshots.
+      context.save();
+      context.strokeStyle='#0c1424eb';
+      context.lineWidth=3.7;
+      context.setLineDash([]);
+      context.beginPath();
+      context.moveTo(from,vertical);
+      context.lineTo(end,endY);
+      context.stroke();
+      context.restore();
+    }
     context.strokeStyle = color;
     context.fillStyle = color;
     context.setLineDash([5, 4]);
@@ -2968,6 +2992,7 @@ function useImageResult(result) {
   imageCandles = result.candles;
   imageGaps = scanGaps(imageEvidence, imageCandles);
   imageStructure = measureImageStructure(result.candles);
+  observedImageLines = findObservedChartLines(result.candles, imageStructure);
   imageScenarios = imageStructure ? screenshotScenarios(result.points, result.marks) : null;
   imageSide = byId('image-palette').value !== 'mono' && imageScenarios && imageScenarios.bias === imageStructure.bias ? imageStructure.bias : 'wait';
 }
@@ -3022,6 +3047,7 @@ function startCandleScan() {
 }
 
 function releaseScreenshot() {
+  observedImageLines = [];
   candleRequest?.abort();
   candleRequest = null;
   scanPending = false;
@@ -4964,6 +4990,7 @@ function renderScreenshotReview() {
     overlay: evidenceVisible, inspection: inspectingImage, gapCount: imageGaps.length,
     geometric: summarizeVisibleChart(imageCandles,imageStructure,{priceAt:scalePrice,palette:byId('image-palette').value}),
     prettyPrice: format,
+    observedLines:observedImageLines.length, imageLinesVisible, detectedLayer:imageDisplayMode==='detected',
     inspectionRange: scale ? [format(scale.upper), format(scale.lower)] : null, selection: byId('focus').getAttribute('aria-pressed') === 'true',
     calibration: anchorsNeedPrices || byId('calibrate').getAttribute('aria-pressed') === 'true',
     axis: manualPrice ? 'manual' : axisState === 'reading' ? 'reading' : scale ? 'auto' : 'missing',
@@ -4990,6 +5017,17 @@ function runScanReviewAction(action) {
     return;
   }
   if (action === 'overlay') { byId('evidence').click(); scroll(stage); return; }
+  if (action === 'levels') {
+    if (imageDisplayMode !== 'detected') {
+      imageLinesVisible=true;
+      chooseScreenshotLayer('detected');
+    } else {
+      imageLinesVisible=!imageLinesVisible;
+      renderScreenshotReview();
+      draw();
+    }
+    return;
+  }
   if (action === 'inspection') {
     chooseScreenshotLayer('detected');
     scroll(stage);

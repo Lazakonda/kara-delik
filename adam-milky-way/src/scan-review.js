@@ -78,16 +78,18 @@ export function createScanReview(anchor, upload, onAction) {
   const button = node('button', 'scan-review-primary');
   const identity = node('button', 'scan-review-secondary');
   const inspection = node('button', 'scan-review-secondary');
+  const lines = node('button', 'scan-review-secondary');
   const legend = node('p', 'scan-review-note');
   legend.id = 'scan-inspection-legend';
-  for (const item of [button, identity, inspection, scenarios]) item.type = 'button';
+  for (const item of [button, identity, inspection, scenarios, lines]) item.type = 'button';
   button.addEventListener('click', () => onAction(button.dataset.action, button));
   identity.addEventListener('click', () => onAction('identity', identity));
   inspection.addEventListener('click', () => onAction('inspection', inspection));
   scenarios.addEventListener('click', () => onAction('review', scenarios));
+  lines.addEventListener('click', () => onAction('levels',lines));
   inspection.setAttribute('aria-controls', 'scan-inspection-legend');
   actions.append(button);
-  moreActions.append(identity, inspection, scenarios);
+  moreActions.append(identity, inspection, scenarios, lines);
   details.append(detailsLabel, list, legend, moreActions);
   card.append(title, identityLine, reading, note, actions, details);
   anchor.before(card);
@@ -142,6 +144,11 @@ export function createScanReview(anchor, upload, onAction) {
       key.textContent = facts[i][0];
       value.textContent = facts[i][1];
     });
+    const displayedLines=s.imageLinesVisible&&s.detectedLayer;
+    lines.hidden=working||!s.observedLines;
+    lines.setAttribute('aria-pressed',String(Boolean(displayedLines)));
+    lines.textContent=displayedLines?phrase('Hide high and low lines','Tepe ve dip çizgilerini gizle'):
+      phrase('Show high and low lines','Tepe ve dip çizgilerini göster');
     const labels = {
       crop: s.selection ? ['Cancel area selection', 'Alan seçimini iptal et'] : ['Select candle area', 'Mum alanını seç'],
       calibrate: s.calibration ? ['Go to price marks', 'Fiyat işaretlerine git'] : ['Mark two prices', 'İki fiyatı işaretle'],
@@ -171,6 +178,9 @@ export function createScanReview(anchor, upload, onAction) {
         s.inspectionRange ? phrase('Turquoise = price scale markers', 'Turkuaz = fiyat ölçeği işaretleri') + range + '.' :
           phrase('No confirmed price scale.', 'Doğrulanmış fiyat ölçeği yok.'),
       ];
+      if (displayedLines && s.observedLines) parts.push(phrase(
+        'Dashed high and low lines mark visible wicks, not trade targets.',
+        'Kesik tepe ve dip çizgileri görünen fitilleri gösterir; işlem hedefi değildir.'));
       if (s.gapCount) parts.push(s.gapCount + phrase(' amber marks show gaps between detected bodies, not proven missing candles.',
         ' sarı işaret algılanan gövdeler arasındaki boşlukları gösterir; mumun gerçekten eksik olduğunu kanıtlamaz.'));
       legend.textContent = parts.join(' ');
