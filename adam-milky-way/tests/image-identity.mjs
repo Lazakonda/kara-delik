@@ -7,7 +7,6 @@ for(const [text,symbol,interval] of [
  ['BTCUSDm, H4\nBitcojn vs US Dollar','BTC/USD','240'],
  ['XAUUSDm » H4\nGold vs US Dollar\nM1 M5 M30','XAU/USD','240'],
  ['XAUUSDOm + H1\nGold vs US Dollar','XAU/USD','60'],
- ['XAUUSDOMm ¢ M1\n\nGold vs US Dollar','XAU/USD','1'],
  ['XAUUSDm ¢ Hi\nGold vs US Dollar\nXAUUSDH1','XAU/USD','60'],
  ['XAU/USD · 1 SA','XAU/USD','60'],
  ['XAU USDm + M1\nGold vs US Dollar','XAU/USD','1'],
@@ -23,23 +22,4 @@ assert.deepEqual(imageIdentityScope(conflict,'BTC/USD','240'),{symbol:'BTC/USD',
 assert.deepEqual(scanNextStep({bodies:50,structure:true,axis:'auto',resolvedIdentity:false,ambiguousIdentity:true}),['conflicting-identity','identity']);
 assert(parse('XAUUSD M15').unsupported);
 assert.equal(imageIdentityScope(parse('XAUUSD M15'),'','1').interval,'1');
-const toolbarOnly=parse('Quotes M5\nXAUUSD\nGold vs US Dollar');
-assert.equal(toolbarOnly.candidateMinutes,5);
-assert.equal(toolbarOnly.minutes,null);
-assert.deepEqual(imageIdentityScope(toolbarOnly,'',''),{symbol:'XAU/USD',interval:''});
-assert.deepEqual(imageIdentityScope(toolbarOnly,'','5'),{symbol:'XAU/USD',interval:'5'});
-const twoSymbols=parse('BTCUSD\nXAUUSD H1');
-assert(twoSymbols.ambiguous);
-assert.equal(twoSymbols.candidateMinutes,60);
-assert.deepEqual(imageIdentityScope(twoSymbols,'BTC/USD',''),{symbol:'BTC/USD',interval:''});
-assert.deepEqual(imageIdentityScope(twoSymbols,'BTC/USD','240'),{symbol:'BTC/USD',interval:'240'});
-const bound=parse('XAUUSD H1\nQuotes M5');
-assert.deepEqual(imageIdentityScope(bound,'XAU/USD',''),{symbol:'XAU/USD',interval:'60'});
-assert.deepEqual(imageIdentityScope(bound,'BTC/USD',''),{symbol:'BTC/USD',interval:''});
-assert.deepEqual(imageIdentityScope(parse('M5'),'XAU/USD',''),{symbol:'XAU/USD',interval:''});
-assert.equal(parse('Quotes M15\nXAUUSD').unsupported,false);
-assert.equal(parse('XAUUSDOm H1\nAccount / menu\nGold vs US Dollar').minutes,null);
-assert.equal(parse('XAUUOOm M1\nGold vs US Dollar').minutes,null); // too many ticker mismatches
-assert.equal(parse('XAUUSDOm H1\nGold vs US Dollar\nBTCUSD').minutes,null); // two symbols still require confirmation
-
 console.log('MT5 header fixtures: attached H1, broker suffix, menu noise, conflicts and manual override; no active chart fallback.');
