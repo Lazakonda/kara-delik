@@ -69,17 +69,15 @@ export function createScanReview(anchor, upload, onAction) {
   const actions = node('div', 'scan-review-actions');
   const button = node('button', 'scan-review-primary');
   const identity = node('button', 'scan-review-secondary');
-  const overlay = node('button', 'scan-review-secondary');
   const inspection = node('button', 'scan-review-secondary');
   const legend = node('p', 'scan-review-note');
   legend.id = 'scan-inspection-legend';
-  for (const item of [button, identity, overlay, inspection]) item.type = 'button';
+  for (const item of [button, identity, inspection]) item.type = 'button';
   button.addEventListener('click', () => onAction(button.dataset.action, button));
   identity.addEventListener('click', () => onAction('identity', identity));
-  overlay.addEventListener('click', () => onAction('overlay', overlay));
   inspection.addEventListener('click', () => onAction('inspection', inspection));
   inspection.setAttribute('aria-controls', 'scan-inspection-legend');
-  actions.append(button, identity, overlay, inspection);
+  actions.append(button, identity, inspection);
   card.append(title, list, note, actions, legend);
   anchor.before(card);
 
@@ -130,13 +128,9 @@ export function createScanReview(anchor, upload, onAction) {
     }
     identity.hidden = working || action === 'identity';
     identity.textContent = phrase('Edit symbol / timeframe', 'Sembolü / zaman dilimini düzelt');
-    overlay.hidden = working || !s.traces;
-    overlay.textContent = phrase('Show candle traces', 'Mum izlerini göster');
-    overlay.setAttribute('aria-pressed', String(s.overlay));
-    inspection.hidden = working || !s.traces;
-    inspection.textContent = phrase('Inspect screenshot', 'Görseli denetle');
-    inspection.setAttribute('aria-pressed', String(Boolean(s.inspection)));
-    legend.hidden = inspection.hidden || !s.inspection;
+    inspection.hidden = working || !s.traces || Boolean(s.inspection);
+    inspection.textContent = phrase('Show detected candles', 'Algılanan mumları aç');
+    legend.hidden = working || !s.traces || !s.inspection;
     if (!legend.hidden) {
       const range = s.inspectionRange ? ' · ' + s.inspectionRange.join(' → ') : '';
       const parts = [

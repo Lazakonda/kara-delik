@@ -1,27 +1,46 @@
-import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=41';
-import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=41';
-import { matchImageSources, readImageSequence } from './screenshot-match.js?v=41';
-import { readTradingStyle } from './style-study.js?v=24';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validateScenarios, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=42';
-import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=28';
-import { educationFor, nyWindow } from './education.js?v=10';
-import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=31';
-import { detectImageAxis } from './image-axis.js?v=42';
-import { alignedCandles, createPairCharts } from './pair-chart.js?v=21';
-import { loadArchive, mergeArchive, mergeCandles, mergeStoredArchive } from './archive-store.js?v=28';
-import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=42';
-import { createScanReview } from './scan-review.js?v=42';
-import { brokerArchiveKey, isLiveInterval, normalizeBroker, parseBrokerCsv, parseBrokerOffset } from './broker-data.js?v=41';
-import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=41';
-import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=41';
-import { journalInterval, makeJournalBackup, maxJournalBytes, maxJournalEntries, mergeJournalBackup,
-  parseJournalBackup, validateJournalEntry, validateJournalOutcome } from './journal-backup.js?v=41';
+import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=43';
+import { releaseVersion } from './release.js?v=43';
+import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=43';
+import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=43';
+import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=43';
+import { matchImageSources, readImageSequence } from './screenshot-match.js?v=43';
+import { readTradingStyle } from './style-study.js?v=43';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=43';
+import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=43';
+import { educationFor, nyWindow } from './education.js?v=43';
+import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=43';
+import { detectImageAxis } from './image-axis.js?v=43';
+import { alignedCandles, createPairCharts } from './pair-chart.js?v=43';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=43';
+import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=43';
+import { createScanReview } from './scan-review.js?v=43';
+import { brokerArchiveKey, isLiveInterval, normalizeBroker, parseBrokerCsv, parseBrokerOffset } from './broker-data.js?v=43';
+import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=43';
+import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=43';
+import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
+  maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
+  validateJournalOutcome } from './journal-backup.js?v=43';
+
+import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=43';
+import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=43';
+
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=43';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
 
+import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
+  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=43';
+
 const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
+const importUI = mountDataAudit(byId, {
+  accept: applyDataImport, cancel: cancelDataImport, export: exportPreImport,
+  undo: undoDataImport, context: () => updateNavigation(),
+});
+const pendingImports = { chart: null, archive: null };
+let lastArchiveImport = null;
+const contextSeries = new Map();
 const chart = byId('chart');
 const sky = byId('galaxy');
 const universeSky = byId('universe-stars');
@@ -82,6 +101,54 @@ const instruments = markets.flatMap((market, group) => market.symbols.map((instr
   return { name, group, symbol, aliases, filter, category: [market.name, market.tr], code: symbolCode(instrument) };
 }));
 const instrumentsByName = new Map(instruments.map((instrument) => [instrument.name, instrument]));
+const knownWorkspaceSymbol = name => instrumentsByName.has(name);
+let lastWorkspace = null;
+try { lastWorkspace = loadWorkspace(localStorage, knownWorkspaceSymbol); } catch {}
+let updateWorkspaceShortcuts = () => {};
+
+function rememberWorkspace(symbol, interval, broker = '') {
+  const entry = { symbol, interval: String(interval), broker };
+  try {
+    if (saveWorkspace(localStorage, entry, knownWorkspaceSymbol)) lastWorkspace = loadWorkspace(localStorage, knownWorkspaceSymbol);
+  } catch {}
+  updateWorkspaceShortcuts(phrase, lastWorkspace);
+}
+
+function restoreWorkspace() {
+  if (!lastWorkspace) return;
+  updateWorkspaceShortcuts.setStatus?.('');
+  const { symbol, interval, broker } = lastWorkspace;
+  const instrument = instrumentsByName.get(symbol);
+  if (!instrument) return;
+  byId('lens').value = interval;
+  const brokerField = byId('broker-archive-name');
+  if (brokerField) brokerField.value = broker;
+  if (broker) {
+    groupIndex = instrument.group;
+    symbolIndex = instrument.symbol;
+    const key = archiveKey();
+    const selected = renewMarketRequest();
+    updateWorkspaceShortcuts.setStatus?.(phrase('Opening the saved local archive…', 'Kayıtlı yerel arşiv açılıyor…'));
+    const show = series => {
+      if (request !== selected) return;
+      if (series?.length) {
+        byId('symbol-title').textContent = symbol;
+        showBrokerChart(series, broker, interval);
+        updateWorkspaceShortcuts.setStatus?.('');
+      } else {
+        updateWorkspaceShortcuts.setStatus?.(phrase(
+          'The saved archive is no longer available. The chart below does not use that broker archive.',
+          'Kayıtlı arşiv artık bulunamıyor. Aşağıdaki grafik o aracı kurumun arşivini kullanmıyor.'));
+        loadMarket({ remember: false });
+      }
+      refreshLabels();
+    };
+    const stored = archives.get(key)?.series;
+    if (stored) show(stored);
+    else loadArchive(key).then(show, () => show(null));
+  } else selectInstrument(instrument);
+  byId('terminal').scrollIntoView({ block: 'start', behavior: reduced.matches ? 'instant' : 'smooth' });
+}
 let marketFilter = 'major';
 let snapshotKind = '';
 let snapshot = null;
@@ -146,7 +213,12 @@ let styleRange = null;
 let showStyleRange = false;
 let imageCandles = [];
 let evidenceVisible = true;
-let inspectingImage = false;
+let inspectingImage = true;
+let imageDisplayMode = 'detected';
+let screenshotViewport = { ...defaultScanViewport };
+let updateScanViewport = () => {};
+let viewportDrag = null;
+let suppressImageClickUntil = 0;
 let imageGaps = [];
 let scanPhase = 'ready';
 let scanFraction = 1;
@@ -165,6 +237,8 @@ const imageLevelNames = [['Trigger', 'Tetik'], ['Invalidation', 'Geçersizlik'],
 const journalKey = 'adam-milky-way-journal-v1';
 let journal = [];
 let restoredJournalOutcomes = Object.create(null);
+let backedUpPaperDecisions = [];
+let journalPaperOutcomes = Object.create(null);
 let journalControls = null;
 let journalBackupStatus = null;
 let activeTrackId = '';
@@ -185,10 +259,14 @@ try {
   const stored = JSON.parse(localStorage.getItem(journalKey) || '[]');
   if (Array.isArray(stored)) journal = stored.filter((entry) => typeof entry?.symbol === 'string' && Number.isFinite(entry.time));
   else {
-    if (stored?.version === 2 && Array.isArray(stored.entries)) {
+    if ([2, 3].includes(stored?.version) && Array.isArray(stored.entries)) {
       journal = stored.entries.filter((entry) => typeof entry?.symbol === 'string' && Number.isFinite(entry.time));
       if (stored.results && typeof stored.results === 'object') {
         restoredJournalOutcomes = Object.assign(Object.create(null), stored.results);
+      }
+      if (stored.version === 3 && Array.isArray(stored.paper)) backedUpPaperDecisions = stored.paper;
+      if (stored.version === 3 && stored.paperResults && typeof stored.paperResults === 'object') {
+        journalPaperOutcomes = Object.assign(Object.create(null), stored.paperResults);
       }
     }
   }
@@ -973,88 +1051,247 @@ function renderReview(info, data) {
   });
 }
 
-let benchmarkCache = null;
+let researchControls = null;
+let researchSaved = null;
+let researchBusy = false;
+let researchError = false;
 
-function renderBenchmark(data) {
-  renderReviewControls();
-  const validation = byId('validation');
-  if (!validation.open) return;
+function researchElement(tag, text = '') {
+  return Object.assign(document.createElement(tag), { textContent: text });
+}
+
+function prepareResearch(data) {
   const archive = archives.get(archiveKey());
   const control = byId('benchmark-archive');
-  control.disabled = !archive;
-  const target = byId('benchmark-periods');
-  const status = byId('benchmark-status');
-  target.replaceChildren();
-  if (view !== 'bars' || !data.length) {
-    status.textContent = phrase('Load closed candles for a period comparison.', 'Dönem karşılaştırması için kapanmış mumları yükle.');
-    return;
-  }
-  const useArchive = Boolean(archive && control.checked);
-  const cutoff = data.at(-1)[0];
+  control.disabled = !archive?.series?.length;
+  const useArchive = !control.disabled && control.checked;
+  const viewable = view === 'bars';
+  const cutoff = replayEnd === null ? null : data.at(-1)?.[0] ?? null;
+  const dataset = !viewable || (replayEnd !== null && cutoff === null) ? [] :
+    useArchive ? archive.series : state === 'ready' ? bars : [];
+  const size = researchSampleRange(dataset, cutoff);
   const costs = historicalSettings();
-  const candidateCadence = Number(loadedInterval || byId('lens').value) * 60;
-  const dataset = useArchive ? archive.series : bars;
+  const interval = useArchive ? byId('lens').value : loadedInterval || byId('lens').value;
+  const broker = useArchive ? archiveBroker() : source === 'CSV' ? chartBroker : '';
+  const provider = useArchive ? 'CSV archive' : source || 'OHLC';
+  const symbol = currentSymbol()[0];
   const mode = setupMode();
-  const inputKey = [useArchive, cutoff, data.length, costs.total, costs.horizon, candidateCadence, mode].join('|');
-  if (benchmarkCache?.data !== dataset || benchmarkCache.key !== inputKey) {
-    const sample = useArchive ? dataset.filter((bar) => bar[0] <= cutoff).slice(-30000) : data;
-    benchmarkCache = { data: dataset, key: inputKey, result: validateScenarios(sample, 0, mode, costs.total, candidateCadence, costs) };
+  const ceiling = researchSampleCeiling(size.candles, costs.horizon);
+  const key = JSON.stringify([symbol, provider, broker, interval, mode, cutoff, costs, size.start, size.end, size.dates]);
+  return { size, dataset, key, ceiling, valid: viewable && Number(interval) > 0 && ceiling.earlier.maxCases + ceiling.later.maxCases > 0,
+    settings: { symbol, source: provider, broker, interval, mode, horizon: costs.horizon, cost: costs, cap: maxResearchCandles, cutoff } };
+}
+
+function mountResearchControls(target) {
+  if (researchControls) return researchControls;
+  const block = document.createElement('section');
+  block.className = 'review-assumptions research-controls';
+  const preview = researchElement('p');
+  preview.setAttribute('role', 'status');
+  const load = researchElement('button');
+  const save = researchElement('button');
+  load.type = save.type = 'button';
+  const actions = document.createElement('div');
+  actions.className = 'paper-replay-actions';
+  actions.append(load, save);
+  block.append(preview, actions);
+  target.before(block);
+  load.addEventListener('click', runResearchFromChart);
+  save.addEventListener('click', exportResearchReport);
+  researchControls = { preview, load, save };
+  return researchControls;
+}
+
+async function runResearchFromChart() {
+  if (researchBusy) return;
+  const job = prepareResearch(revealed());
+  if (!job.valid) return;
+  researchBusy = true;
+  researchError = false;
+  renderBenchmark(revealed());
+  try {
+    // Copy the selected candles/settings once. Price refreshes and control edits
+    // cannot change the running report or a previously calculated result.
+    const candles = job.dataset.slice(job.size.start, job.size.end).map(bar => bar.slice());
+    const createdAt = new Date().toISOString();
+    const fingerprint = await fingerprintCandles(candles);
+    const report = buildResearchReport(candles, { ...job.settings, fingerprint, createdAt });
+    researchSaved = { key: job.key, dataset: job.dataset, report };
+  } catch {
+    researchError = true;
+  } finally {
+    researchBusy = false;
+    renderBenchmark(revealed());
   }
-  const { earlier, later, laterSegments, ruleVersion } = benchmarkCache.result;
-  const sourceLabel = useArchive ? phrase('Local archive', 'Yerel arşiv') : source || phrase('Current candles', 'Mevcut mumlar');
-  const asR = n => n == null ? '—' : format(n) + 'R';
-  const text = (tag, contents) => Object.assign(document.createElement(tag), { textContent: contents });
-  const messages = [
-    [earlier, phrase('Earlier period · 70%', 'Önceki dönem · %70')],
-    [later, phrase('Later period (separate test) · 30%', 'Sonraki dönem (ayrı test) · %30')],
+}
+
+function exportResearchReport() {
+  const report = researchSaved?.report;
+  if (!report) return;
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const instrument = report.source.symbol.replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 40);
+  Object.assign(link, { href: url, download: 'adam-test-' + instrument + '-' + report.createdAt.replace(/[:.]/g, '-') + '.json' });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function renderResearchReport(target, report) {
+  const asR = n => n === null ? '—' : format(n) + 'R';
+  const text = researchElement;
+  const dates = stamps => stamps.length ? stamps.map(dateOnly).join(' → ') + ' UTC' : '—';
+  const groups = [
+    [report.periods.earlier, phrase('Earlier period · 70%', 'Önceki dönem · %70')],
+    [report.periods.later, phrase('Later holdout · 30%', 'Sonraki bağımsız test · %30')],
   ];
-  for (const [period, label] of messages) {
+  for (const [period, label] of groups) {
     const card = document.createElement('article');
     card.className = 'panel review-period';
     const counts = period.counts;
-    const labels = period.dates.length ? period.dates.map(dateOnly).join(' → ') : '—';
-    card.append(
-      text('strong', label),
-      text('p', labels + ' UTC · ' + period.candles + phrase(' closed candles', ' kapanmış mum')),
-      text('p', period.total + phrase(' eligible setups · ', ' uygun kurulum · ') + period.triggered +
-        phrase(' triggered (includes ambiguous entry) · ', ' tetiklenen (belirsiz giriş dâhil) · ') +
-        period.resolved + phrase(' resolved', ' sonuçlanan')),
-      text('p', [counts.target + phrase(' target', ' hedef'), counts.stop + phrase(' stop', ' stop'),
-        counts.open + phrase(' open', ' açık'), counts.ambiguous + phrase(' ambiguous', ' belirsiz'),
+    card.append(text('strong', label),
+      text('p', dates(period.dates) + ' · ' + period.candles + phrase(' closed candles', ' kapanmış mum')),
+      text('p', period.total + phrase(' setups · ', ' kurulum · ') + period.triggered + phrase(' triggered including uncertain entries · ', ' tetiklenen (belirsiz giriş dâhil) · ') +
+        period.resolved + phrase(' resolved · ', ' sonuçlanan · ') + period.unresolvable + phrase(' unresolvable', ' sonucu belirlenemeyen')),
+      text('p', [counts.target + phrase(' target', ' hedef'), counts.stop + ' stop', counts.open + phrase(' open', ' açık'),
+        counts.ambiguous + phrase(' ambiguous', ' belirsiz'), counts.gap + phrase(' with missing candles', ' eksik mumlu'),
         counts.untriggered + phrase(' untriggered', ' tetiklenmedi')].join(' · ')),
-      text('p', phrase('Estimated mean net (resolved only): ', 'Tahmini net ortalama (yalnız sonuçlananlar): ') + asR(period.meanNet)),
-      text('p', phrase('Maximum closed-case drawdown: ', 'Sonuçlanan örneklerde en büyük düşüş: ') + asR(period.maxDrawdown)),
-    );
-    if (period.resolved < 20) {
-      card.append(text('p', phrase('Small sample. At most ', 'Örneklem küçük. Bu döneme en fazla ') +
-        period.maximumWindows + phrase(' outcome windows fit in this period before filters.', ' sonuç penceresi sığar; filtreler bu sayıyı azaltabilir.')));
-    }
+      text('p', phrase('Net mean (resolved only): ', 'Net ortalama (yalnız sonuçlananlar): ') + asR(period.meanNet) + ' · ' +
+        phrase('Drawdown: ', 'En büyük düşüş: ') + asR(period.maxDrawdown) + ' · ' +
+        phrase('Consecutive net losses: ', 'Arka arkaya net kayıp: ') + (period.maxLossStreak ?? '—')),
+      text('p', phrase('Long-only control, same windows: ', 'Yalnız alış kontrolü, aynı zaman pencereleri: ') + asR(period.baseline.meanNet) + ' · n=' + period.baseline.windows),
+      text('p', phrase('Only windows with both results (rule / control): ', 'Yalnız iki sonucu da olan pencereler (kural / kontrol): ') +
+        asR(period.paired.meanRule) + ' / ' + asR(period.paired.meanBaseline) + ' · n=' + period.paired.windows));
+    if (period.resolved < 20) card.append(text('p', phrase('Small sample; no robust comparison.', 'Örneklem küçük; güvenilir kıyas için yetersiz.')));
     target.append(card);
   }
-  const stability = document.createElement('article');
-  stability.className = 'panel review-period';
-  stability.append(text('strong', phrase('Consistency across 3 later windows', 'Sonraki 3 dönemde tutarlılık')),
-    text('p', phrase('The later 30% is split again, in date order. Each row uses the same rules and costs without borrowing candles from the next window.',
-      'Sonraki %30, tarih sırasıyla üçe ayrılır. Her satır aynı kural ve maliyetlerle, bir sonraki dönemin mumları kullanılmadan hesaplanır.')));
-  laterSegments.forEach((period, index) => {
-    const dates = period.dates.length ? period.dates.map(dateOnly).join(' → ') : '—';
-    const result = period.resolved < 20 ? phrase('too few resolved cases for comparison', 'karşılaştırma için örnek yetersiz') :
-      phrase('net mean ', 'net ortalama ') + asR(period.meanNet) + ' · ' +
-      phrase('drawdown ', 'düşüş ') + asR(period.maxDrawdown);
-    stability.append(text('p', (index + 1) + '. ' + dates + ' UTC · ' + period.resolved +
-      phrase(' resolved · ', ' sonuçlanan · ') + result));
-  });
-  target.append(stability);
-  status.textContent = [setupName(setupMode()), ruleVersion, sourceLabel, costs.horizon + phrase(' candle window', ' mumluk pencere'), reviewCostSummary(costs)].join(' · ') +
-    '. ' + phrase('The same frozen rules are tested independently; unknown paths are not scored and results are not a forecast.',
-      'Aynı sabit kurallar bağımsız dönemlerde sınanıyor. Belirsiz sıralama getiri hesabına katılmaz; sonuç bir tahmin değildir.');
+  const methods = document.createElement('details');
+  methods.className = 'panel review-period research-method';
+  methods.append(text('summary', phrase('How to read the control and assumptions', 'Kontrolü ve varsayımları nasıl okumalı?')),
+    text('p', phrase('The control takes a hypothetical long at the next bar open and exits at the last close of the scheduled window. It uses the same eligible time windows, initial risk dimension and round-trip basis points, but not the rule’s entry, exit or holding time.',
+      'Kontrol, sonraki mumun açılışında varsayımsal alış yapar ve planlanan pencerenin son kapanışında çıkar. Aynı zaman pencereleri, başlangıç risk birimi ve gidiş-dönüş baz puanları kullanılır; kuralın giriş, çıkış veya pozisyonda kalma süresi kopyalanmaz.')),
+    text('p', phrase('Missing candles, ambiguous fills and unresolved windows do not receive a fabricated return. Paired results omit unknown rule outcomes. Missing or unknown outcomes interrupt the observable loss streak.',
+      'Eksik mumlu, belirsiz veya açık kalan örneklere getiri uydurulmaz. İkili karşılaştırmada kuralın bilinmeyen sonuçları yoktur. Belirsiz sonuçlar gözlemlenebilen kayıp serisini keser.')),
+    text('p', phrase('R is a unit of the setup’s initial stop distance, not an account return. Historical outcomes are not a forecast.',
+      'R, kurulumun ilk stop uzaklığıdır; hesap getirisi değildir. Geçmiş sonuçlar tahmin değildir.')));
+  target.append(methods);
+
+  const later = report.periods.later;
+  const diagnostics = document.createElement('details');
+  diagnostics.className = 'panel review-period research-method';
+  const names = {
+    up: ['Trending up', 'Yükseliş yönlü'], down: ['Trending down', 'Düşüş yönlü'], range: ['Range', 'Yatay'],
+    low: ['Low relative volatility', 'Düşük göreli oynaklık'], normal: ['Normal relative volatility', 'Normal göreli oynaklık'],
+    high: ['High relative volatility', 'Yüksek göreli oynaklık'],
+  };
+  const stress = { spread: ['Spread', 'Spread'], fee: ['Fees', 'Komisyon'], slippage: ['Slippage', 'Kayma'], combined: ['Combined', 'Birleşik'] };
+  diagnostics.append(text('summary', phrase('Later period: regime, cost stress and consistency', 'Sonraki dönem: piyasa koşulu, maliyet stresi ve tutarlılık')),
+    text('p', phrase('Regime uses only the 24 previous closed candles. Direction measures price efficiency; volatility compares recent ranges with that same lookback.',
+      'Piyasa koşulu yalnızca önceki 24 kapanmış mumdan hesaplanır. Yön hareketin tutarlılığına, oynaklık son aralıkların aynı geçmişe oranına bakar.')));
+  for (const group of [later.regime.trend, later.regime.volatility]) {
+    for (const [name, row] of Object.entries(group)) {
+      diagnostics.append(text('p', phrase(...names[name]) + ' · n=' + row.resolved + ' · ' +
+        phrase('net ', 'net ') + asR(row.meanNet) + ' · ' + phrase('unresolvable ', 'belirsiz/açık/eksik ') + row.unresolvable));
+    }
+  }
+  for (const row of later.stress) {
+    diagnostics.append(text('p', phrase(...stress[row.id]) + ' +' + (row.spread + row.fee + row.slippage) + ' bp · ' +
+      phrase('total cost ', 'toplam maliyet ') + row.totalCostBps + ' bp · ' + phrase('rule net ', 'kural net ') + asR(row.meanNet) +
+      ' · ' + phrase('control net ', 'kontrol net ') + asR(row.baseline.meanNet) + ' · ' +
+      phrase('drawdown ', 'düşüş ') + asR(row.maxDrawdown)));
+  }
+  report.periods.laterSegments.forEach((row, i) => diagnostics.append(text('p', (i + 1) + '. ' + dates(row.dates) + ' · n=' + row.resolved + ' · ' +
+    phrase('net ', 'net ') + asR(row.meanNet) + ' · ' + phrase('drawdown ', 'düşüş ') + asR(row.maxDrawdown))));
+  target.append(diagnostics);
+}
+
+function renderBenchmark(data) {
+  renderReviewControls();
+  if (!byId('validation').open) return;
+  const target = byId('benchmark-periods');
+  const status = byId('benchmark-status');
+  const fields = mountResearchControls(target);
+  const input = prepareResearch(data);
+  const ceiling = input.ceiling;
+  const wanted = Math.ceil((24 + 20 * ceiling.horizon) * 10 / 3);
+  const sourceLabel = input.settings.source === 'CSV archive' ? phrase('Local CSV archive', 'Yerel CSV arşivi') : input.settings.source;
+  fields.load.textContent = researchBusy ? phrase('Running…', 'Hesaplanıyor…') : phrase('Run historical test', 'Geçmiş testi çalıştır');
+  fields.save.textContent = phrase('Export frozen report (JSON)', 'Sabit raporu indir (JSON)');
+  fields.load.disabled = researchBusy || !input.valid;
+  fields.save.disabled = !researchSaved;
+  fields.preview.textContent = !input.size.candles ? phrase('Load closed candles or select a local CSV archive.', 'Kapanmış mumları yükle veya yerel CSV arşivini seç.') :
+    [input.settings.symbol, input.settings.broker || sourceLabel, input.settings.interval + phrase(' min', ' dk'), input.size.candles + phrase(' closed candles', ' kapanmış mum')].join(' · ') +
+    '. ' + phrase('Before filtering, at most ', 'Filtrelerden önce en fazla ') + ceiling.earlier.maxCases + ' / ' + ceiling.later.maxCases +
+    phrase(' complete outcome windows fit in earlier / later data.', ' sonuç penceresi önceki / sonraki döneme sığar.') +
+    (ceiling.later.maxCases < 20 ? ' ' + phrase('Try a longer same-source CSV archive; roughly ', 'Aynı kaynaktan daha uzun bir CSV arşivi dene; yaklaşık ') +
+      wanted + phrase(' candles are needed even to fit 20 later windows. Actual resolved cases may be fewer.', ' mum, sonraki döneme 20 pencere sığdırmak için bile gerekir. Çözülebilen örnek daha az olabilir.') : '') +
+    (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
+  const report = researchSaved?.report;
+  const stale = report && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset);
+  status.textContent = [researchError ? phrase('Could not calculate this sample.', 'Bu örneklem hesaplanamadı.') : '',
+    stale ? phrase('Inputs have changed; the result below is the previous frozen report.', 'Girdiler değişti; aşağıdaki sonuç önceki sabit rapora ait.') : '',
+    !report ? phrase('Settings are frozen when you run the test. No files are uploaded.', 'Testi başlatınca ayarlar sabitlenir. Dosyalar yüklenmez.') :
+      [report.source.symbol, report.source.broker || report.source.provider, setupName(report.settings.mode), report.ruleVersion,
+        report.settings.horizon + phrase(' candle window', ' mumluk pencere'), reviewCostSummary(report.settings.cost),
+        report.createdAt].join(' · ')].filter(Boolean).join(' ');
+  const renderedLanguage = String(language) + '|' + (report?.createdAt || '');
+  if (target.dataset.researchRendered === renderedLanguage) return;
+  target.dataset.researchRendered = renderedLanguage;
+  target.replaceChildren();
+  if (report) renderResearchReport(target, report);
 }
 
 function imageBounds(width, height) {
-  const scale = Math.min(width / capture.naturalWidth, height / capture.naturalHeight);
-  const imageWidth = capture.naturalWidth * scale;
-  const imageHeight = capture.naturalHeight * scale;
-  return [(width - imageWidth) / 2, (height - imageHeight) / 2, imageWidth, imageHeight];
+  return scanViewportBounds(width, height, capture.naturalWidth, capture.naturalHeight, screenshotViewport);
+}
+
+function currentScenarioPlot() {
+  return safeScenarioPlot(focusArea, imageCandles, effectivePriceScale());
+}
+
+function scenarioImagePrice(vertical, plot) {
+  return scenarioLevelIsVisible(plot, vertical) ? scalePrice(vertical) : null;
+}
+
+function refreshScanViewport() {
+  updateScanViewport({
+    visible: view === 'image' && !capture.hidden, mode: imageDisplayMode, zoom: screenshotViewport.zoom,
+    hasCrop: Boolean(focusArea), busy: uploadState === 'reading' || scanPending,
+    axisBusy: axisState === 'reading', selecting: byId('focus').getAttribute('aria-pressed') === 'true',
+  }, phrase);
+}
+
+function syncCaptureBounds([left, top, width, height]) {
+  for (const [property, value] of Object.entries({ left, top, width, height })) {
+    const next = value + 'px';
+    if (capture.style[property] !== next) capture.style[property] = next;
+  }
+  const initialized = capture.naturalWidth + ' / ' + capture.naturalHeight;
+  if (stage.style.getPropertyValue('--scan-ratio') !== initialized) stage.style.setProperty('--scan-ratio', initialized);
+  stage.classList.toggle('scan-zoomed', screenshotViewport.zoom > 1);
+}
+
+function changeScreenshotViewport(command) {
+  screenshotViewport = stepScanViewport(screenshotViewport, command, [chart.clientWidth, chart.clientHeight],
+    [capture.naturalWidth, capture.naturalHeight]);
+  refreshScanViewport();
+  draw();
+}
+
+function chooseScreenshotLayer(mode) {
+  if (!scanModes.includes(mode)) return;
+  imageDisplayMode = mode;
+  keyboardImagePoint = null;
+  inspectingImage = mode === 'detected';
+  if (inspectingImage) {
+    evidenceVisible = true;
+    byId('evidence').setAttribute('aria-pressed', 'true');
+  }
+  resetTrace();
+  if (view === 'image') showPhase(imageMarks.length ? 'ready' : 'unclear', 1);
+  renderScreenshotReview();
+  renderImageScenarios();
+  draw();
 }
 
 function effectivePriceScale() {
@@ -1137,6 +1374,7 @@ function renderImageScenarios() {
   if (panel.hidden) return;
   const summary = byId('image-quick-reading');
   const levelsQuick = byId('image-quick-levels');
+  const plot = currentScenarioPlot();
   levelsQuick.replaceChildren();
   if (axisState === 'reading') {
     summary.textContent = phrase('Checking price scale…', 'Fiyat ölçeği kontrol ediliyor…');
@@ -1150,18 +1388,21 @@ function renderImageScenarios() {
       phrase('Upside scenario after a close above the band.', 'Bant üstü kapanışta yükseliş senaryosu.') :
       phrase('Downside scenario after a close below the band.', 'Bant altı kapanışta düşüş senaryosu.');
     const scenario = imageScenarios[imageSide];
-    scenario.slice(0, 3).forEach((vertical, index) => {
-      const price = scalePrice(vertical);
+    scenario.forEach((vertical, index) => {
+      const price = scenarioImagePrice(vertical, plot);
       if (price === null) return;
       appendImageLevel(levelsQuick, index, '≈ ' + format(price));
     });
-    if (!levelsQuick.childElementCount) {
-      summary.textContent += phrase(' Price marks are visual until calibrated.',
-        ' Fiyat ölçeği doğrulanana kadar seviyeler görsel üzerinde gösterilir.');
+    if (scenario.some(vertical => !scenarioLevelIsVisible(plot, vertical))) {
+      summary.textContent += phrase(' Levels outside the chart or its price scale are hidden.',
+        ' Grafik veya fiyat ölçeği dışındaki seviyeler gizlendi.');
+    } else if (!levelsQuick.childElementCount) {
+      summary.textContent += phrase(' Set the price scale to see approximate prices.',
+        ' Yaklaşık fiyatları görmek için fiyat ölçeğini ayarla.');
     }
   }
   const projected = imageScenarios?.[imageSide]?.[2];
-  const planetPrice = Number.isFinite(projected) ? scalePrice(projected) : null;
+  const planetPrice = scenarioImagePrice(projected, plot);
   byId('scan-orbit-target').textContent = planetPrice === null ? phrase('Scan complete', 'Tarama tamamlandı') :
     phrase('Target 1', 'Hedef 1') + ' ≈ ' + format(planetPrice);
   const controls = byId('image-scenario-controls');
@@ -1204,10 +1445,10 @@ function renderImageScenarios() {
   note.textContent = condition + ' · ' + (calibrated ? phrase('estimated prices', 'yaklaşık fiyatlar') :
     phrase('set the price scale to see prices', 'fiyatları görmek için ölçeği ayarla'));
   scenario.forEach((vertical, index) => {
-    const price = scalePrice(vertical);
-    const offscreen = vertical < 0 || vertical > 1;
-    const value = price !== null ? '≈ ' + format(price) : offscreen ? phrase('Outside image', 'Görsel dışında') :
-      calibrated ? phrase('Outside price anchors', 'Fiyat işaretleri dışında') : phrase('Marked on image', 'Görselde işaretli');
+    const visible = scenarioLevelIsVisible(plot, vertical);
+    const price = scenarioImagePrice(vertical, plot);
+    const value = !visible ? phrase('Outside chart or scale · not drawn', 'Grafik veya ölçek dışında · çizilmedi') :
+      price !== null ? '≈ ' + format(price) : phrase('Visual only · no price', 'Yalnızca görsel işaret · fiyat yok');
     appendImageLevel(levels, index, value);
   });
 }
@@ -1303,6 +1544,7 @@ function drawImageMatch() {
 
 function renderImageMatch() {
   renderScreenshotReview();
+  updateMatchAudit(importUI, imageMatch, phrase, timeLabel);
   const button = byId('match-image');
   const status = byId('image-match-status');
   const { symbol, interval } = imageMatchScope();
@@ -1338,9 +1580,6 @@ function renderImageMatch() {
       imageMatch.count + phrase(' candles · ', ' mum · ') +
       (imageMatch.label === 'archive' ? phrase('archive', 'arşiv') : imageMatch.label) :
     (messages[imageMatch.state] ?? '');
-  if (imageMatch.state === 'ambiguous' && imageMatch.candidates?.length) {
-    status.textContent += ' · ' + imageMatch.candidates.map(item => timeLabel(item.start)).join(' / ');
-  }
   drawImageMatch();
 }
 
@@ -1500,10 +1739,13 @@ function priceTickStep(span, count) {
 function draw() {
   const { context, width, height } = surface(chart);
   tracePoints = [];
+  let screenshotClip = null;
   context.font = '11px ui-monospace, monospace';
   if (view !== 'bars' || !bars.length) showOHLC(null);
   if (view === 'image' && capture.naturalWidth) {
-    const [left, top, imageWidth, imageHeight] = imageBounds(width, height);
+    const bounds = imageBounds(width, height);
+    const [left, top, imageWidth, imageHeight] = bounds;
+    syncCaptureBounds(bounds);
     if (keyboardImagePoint && document.activeElement === chart) {
       const [x, y] = [left + keyboardImagePoint[0] * imageWidth, top + keyboardImagePoint[1] * imageHeight];
       context.save();
@@ -1520,7 +1762,9 @@ function draw() {
       context.stroke();
       context.restore();
     }
-    const area = focusCorner && focusCursor ? corners(focusCorner, focusCursor) : focusArea;
+    const choosingArea = byId('focus').getAttribute('aria-pressed') === 'true';
+    const area = focusCorner && focusCursor ? corners(focusCorner, focusCursor) :
+      (imageDisplayMode !== 'original' || choosingArea) ? focusArea : null;
     if (area) {
       context.save();
       context.translate(left, top);
@@ -1535,8 +1779,8 @@ function draw() {
       context.strokeRect(start, upper, wide, tall);
       context.restore();
     }
-    if (evidenceVisible && imageEvidence.length && (inspectingImage || evidenceFraction > 0)) {
-      const count = inspectingImage ? imageEvidence.length : Math.ceil(imageEvidence.length * evidenceFraction);
+    if (imageDisplayMode === 'detected' && evidenceVisible && imageEvidence.length) {
+      const count = imageEvidence.length;
       context.save();
       for (let index = 0; index < count; index++) {
         const [horizontal, vertical] = imageEvidence[index];
@@ -1563,7 +1807,7 @@ function draw() {
       }
       context.restore();
     }
-    if (!inspectingImage && scanPhase === 'hunt') {
+    if (imageDisplayMode === 'estimated' && scanPhase === 'hunt') {
       const index = Math.min(imageEvidence.length - 1, Math.floor(evidenceFraction * imageEvidence.length));
       const edge = left + imageWidth * (imageEvidence[index]?.[0] ?? evidenceFraction);
       const glow = context.createLinearGradient(edge - 30, 0, edge + 2, 0);
@@ -1573,30 +1817,43 @@ function draw() {
       context.fillStyle = glow;
       context.fillRect(Math.max(left, edge - 30), top, Math.min(32, edge - left + 2), imageHeight);
     }
-    if (inspectingImage) {
+    if (imageDisplayMode === 'detected') {
       const scale = effectivePriceScale();
       const guides = inspectionGuides(scale, priceAnchors);
       drawScanInspection(context, [left, top, imageWidth, imageHeight], imageGaps, guides,
         guides.some(guide => guide.pending) ? undefined : scale?.side);
-    } else {
-      context.fillStyle = '#84dfdb';
-      const scaleGuides = priceAnchors.length ? priceAnchors : automaticAxis ? [automaticAxis.top, automaticAxis.bottom] : [];
-      scaleGuides.forEach((vertical) => context.fillRect(left, top + vertical * imageHeight, imageWidth, 1));
-      const scenario = imageScenarios?.[imageSide];
-      if (scenario) {
-        const colors = ['#91d5ff', '#ff829f', '#81e0bc', '#81e0bc'];
-        const from = imageMarks[0][0];
-        const to = focusArea ? focusArea[0] + focusArea[2] : .98;
-        scenario.forEach((vertical, index) => {
-          if (vertical < 0 || vertical > 1) return;
-          const label = scaledLabel(imageLevelNames[index][language], vertical);
-          tracePoints.push([left + from * imageWidth, top + vertical * imageHeight, left + to * imageWidth, colors[index], label]);
+    } else if (imageDisplayMode === 'estimated') {
+      const plot = currentScenarioPlot();
+      screenshotClip = scanClipRect(plot, bounds, width, height);
+      if (screenshotClip) {
+        const [leftEdge, topEdge, rightEdge] = screenshotClip;
+        const scenario = imageScenarios?.[imageSide];
+        if (scenario) {
+          const colors = ['#91d5ff', '#ff829f', '#81e0bc', '#81e0bc'];
+          scenario.forEach((vertical, index) => {
+            const y = top + vertical * imageHeight;
+            if (!scenarioLevelIsVisible(plot, vertical) || y < topEdge || y > screenshotClip[3]) return;
+            const price = scenarioImagePrice(vertical, plot);
+            const label = imageLevelNames[index][language] + (price === null ? '' : ' ≈ ' + format(price));
+            tracePoints.push([leftEdge, y, rightEdge, colors[index], label]);
+          });
+        } else imageMarks.forEach(([start, end, vertical, label]) => {
+          const y = top + vertical * imageHeight;
+          const x1 = Math.max(leftEdge, left + start * imageWidth);
+          const x2 = Math.min(rightEdge, left + end * imageWidth);
+          if (!scenarioLevelIsVisible(plot, vertical) || y < topEdge || y > screenshotClip[3] || x2 <= x1) return;
+          tracePoints.push([x1, y, x2, '#ffd291', scaledLabel(label[language], vertical)]);
         });
-      } else imageMarks.forEach(([start, end, vertical, label]) => tracePoints.push([left + start * imageWidth, top + vertical * imageHeight, left + end * imageWidth, '#ffd291', scaledLabel(label[language], vertical)]));
-      manualLines.forEach(([vertical, type]) => {
-        const annotation = annotations[type];
-        tracePoints.push([left, top + vertical * imageHeight, left + imageWidth, annotation[2], scaledLabel(annotation[language] + phrase(' · manual', ' · manuel'), vertical)]);
-      });
+        manualLines.forEach(([vertical, type]) => {
+          const y = top + vertical * imageHeight;
+          if (!scenarioLevelIsVisible(plot, vertical) || y < topEdge || y > screenshotClip[3]) return;
+          const annotation = annotations[type];
+          tracePoints.push([leftEdge, y, rightEdge, annotation[2], scaledLabel(annotation[language] + phrase(' · manual', ' · manuel'), vertical)]);
+        });
+      }
+    }
+    if (byId('calibrate').getAttribute('aria-pressed') === 'true' && imageDisplayMode !== 'detected') {
+      drawScanInspection(context, bounds, [], inspectionGuides(null, priceAnchors), undefined);
     }
   } else if (bars.length) {
     const data = revealed();
@@ -1810,6 +2067,13 @@ function draw() {
   }
   const cursor = progress * tracePoints.length;
   const labelRows = [];
+  const [labelLeft, labelTop, labelRight, labelBottom] = screenshotClip || [0, 0, width, height];
+  if (screenshotClip) {
+    context.save();
+    context.beginPath();
+    context.rect(labelLeft, labelTop, labelRight - labelLeft, labelBottom - labelTop);
+    context.clip();
+  }
   tracePoints.forEach(([from, vertical, to, color, label, toY = vertical], index) => {
     const fraction = Math.max(0, Math.min(1, cursor - index));
     if (!fraction) return;
@@ -1827,11 +2091,12 @@ function draw() {
     context.setLineDash([]);
     if (fraction === 1) {
       const labelWidth = context.measureText(label).width;
-      const labelX = Math.max(4, end - labelWidth - 7);
-      let labelY = Math.max(13, Math.min(height - 7, endY - 5));
+      if (labelWidth + 8 > labelRight - labelLeft) return;
+      const labelX = Math.max(labelLeft + 4, Math.min(labelRight - labelWidth - 4, end - labelWidth - 7));
+      let labelY = Math.max(labelTop + 13, Math.min(labelBottom - 7, endY - 5));
       const conflicts = (candidate) => labelRows.some((row) => Math.abs(row - candidate) < 15);
       const candidates = [labelY, labelY - 16, labelY + 16, labelY - 32, labelY + 32];
-      labelY = candidates.find((candidate) => candidate >= 13 && candidate <= height - 7 && !conflicts(candidate));
+      labelY = candidates.find((candidate) => candidate >= labelTop + 13 && candidate <= labelBottom - 7 && !conflicts(candidate));
       if (labelY === undefined) return;
       labelRows.push(labelY);
       if (Math.abs(labelY + 5 - endY) > 8) {
@@ -1855,6 +2120,7 @@ function draw() {
       } else moveSpider(end, endY, Math.atan2(toY - vertical, to - from) * 180 / Math.PI);
     }
   });
+  if (screenshotClip) context.restore();
   byId('trace').disabled = view === 'image' ? !capture.naturalWidth : bars.length === 0;
   byId('undo').disabled = !manualLines.length;
 }
@@ -1870,7 +2136,7 @@ function trace() {
     if (screenshot) showPhase(imageMarks.length ? 'ready' : 'unclear', 1);
     draw();
   };
-  if ((screenshot && inspectingImage) || (!tracePoints.length && !screenshot) || !motionAllowed()) {
+  if ((screenshot && imageDisplayMode !== 'estimated') || (!tracePoints.length && !screenshot) || !motionAllowed()) {
     finish();
     return;
   }
@@ -2132,7 +2398,7 @@ function renewMarketRequest() {
   return ++request;
 }
 
-async function loadMarket({ keepCurrent = false } = {}) {
+async function loadMarket({ keepCurrent = false, remember = true } = {}) {
   const retained = keepCurrent && state === 'ready' && source !== 'CSV' && bars.length ? bars : null;
   stopReplay();
   feedWarning = false;
@@ -2149,6 +2415,7 @@ async function loadMarket({ keepCurrent = false } = {}) {
     byId('pair-choice').value = '';
   }
   const interval = byId('lens').value;
+  if (remember) rememberWorkspace(name, interval, isLiveInterval(interval) ? '' : archiveBroker());
   loadedInterval = interval;
   chartBroker = '';
   const key = archiveKey();
@@ -2465,7 +2732,9 @@ function renderSymbols() {
 }
 
 function refreshLabels() {
+  updateWorkspaceShortcuts(phrase, lastWorkspace);
   localizeBrokerControls(byId, phrase);
+  renderDataImports();
   document.querySelectorAll('[data-tr]').forEach((element) => {
     element.dataset.en ??= element.textContent;
     element.textContent = language ? element.dataset.tr : element.dataset.en;
@@ -2595,6 +2864,7 @@ function showBrokerChart(data, label, interval) {
   state = 'ready';
   source = 'CSV';
   chartBroker = label;
+  rememberWorkspace(currentSymbol()[0], interval, label);
   loadedInterval = String(interval);
   feedWarning = false;
   historyResult = null;
@@ -2616,6 +2886,8 @@ byId('csv').addEventListener('change', async (event) => {
   event.target.value = '';
   if (!file) return;
   const selected = ++upload;
+  pendingImports.chart = null;
+  renderDataImports();
   const interval = Number(byId('lens').value);
   const inputs = brokerFields('chart');
   csvMessage = null;
@@ -2625,9 +2897,12 @@ byId('csv').addEventListener('change', async (event) => {
     const content = await file.text();
     if (selected !== upload) return;
     const profile = importBrokerProfile(inputs, content);
-    const data = profile.label ? parseBrokerCsv(content, interval, profile).series : parseCandleCsv(content, interval);
-    log('CSV loaded for ' + currentSymbol()[0], currentSymbol()[0] + ' için CSV yüklendi');
-    showBrokerChart(data, profile.label, interval);
+    const incoming = profile.label ? parseBrokerCsv(content, interval, profile) : { series: parseCandleCsv(content, interval) };
+    pendingImports.chart = {
+      symbol: currentSymbol()[0], version: selected, interval, inputs, label: profile.label,
+      zone: inputs[1] || 'UTC', before: source === 'CSV' ? bars : [], plan: planArchiveImport([], [incoming], interval),
+    };
+    renderDataImports();
   } catch (error) {
     if (selected !== upload) return;
     const issues = {
@@ -2651,8 +2926,7 @@ function useImageResult(result) {
 }
 
 function imagePoint(event) {
-  const [left, top, width, height] = imageBounds(chart.clientWidth, chart.clientHeight);
-  return [(event.offsetX - left) / width, (event.offsetY - top) / height];
+  return imagePosition(event.offsetX, event.offsetY, imageBounds(chart.clientWidth, chart.clientHeight));
 }
 
 function corners(first, second) {
@@ -2707,7 +2981,12 @@ function releaseScreenshot() {
   scanError = false;
   uploadState = '';
   keyboardImagePoint = null;
-  inspectingImage = false;
+  inspectingImage = true;
+  imageDisplayMode = 'detected';
+  screenshotViewport = { ...defaultScanViewport };
+  if (viewportDrag) chart.classList.remove('dragging');
+  viewportDrag = null;
+  suppressImageClickUntil = 0;
   evidenceVisible = true;
   byId('evidence').setAttribute('aria-pressed', 'true');
   imageAxisRequest?.abort();
@@ -2802,7 +3081,7 @@ async function loadScreenshot(file) {
     if (selected !== upload) return;
     uploadState = '';
     showUploadStatus(null);
-    const animate = motionAllowed();
+    const animate = motionAllowed() && imageDisplayMode === 'estimated';
     progress = animate ? 0 : 1;
     evidenceFraction = animate ? 0 : 1;
     showPhase(animate ? 'intake' : imageMarks.length ? 'ready' : 'unclear', animate ? 0 : 1);
@@ -2872,7 +3151,10 @@ function updateNavigation() {
   byId('chart-edge').disabled = chartOffset === 0;
   const strip = byId('chart-context');
   strip.hidden = view !== 'bars' || !bars.length;
-  if (strip.hidden) return;
+  if (strip.hidden) {
+    updateProvenance(importUI, null, null, phrase, timeLabel, priceText);
+    return;
+  }
   const end = (replayEnd ?? bars.length) - chartOffset;
   const first = bars[Math.max(0, end - chartWindow())][0];
   const last = bars[end - 1][0];
@@ -2889,6 +3171,10 @@ function updateNavigation() {
   byId('chart-period').textContent = window + ' UTC';
   byId('feed-warning').textContent = feedWarning ? phrase('Refresh failed · last candles kept', 'Yenileme başarısız · son mumlar korunuyor') : '';
   strip.classList.toggle('older-feed', old || feedWarning);
+  const badge = ageState({ source, interval: minutes, lastOpen: last, now: Date.now() / 1000,
+    replay: replayEnd !== null, panned: chartOffset !== 0, refreshFailed: feedWarning });
+  badge.source = source === 'CSV' ? timeSource(chartBroker) : source;
+  updateProvenance(importUI, badge, importUI.details.open ? readAlignedContext(badge.closedAt) : null, phrase, timeLabel, priceText);
 }
 
 function moveChart(offset) {
@@ -2905,12 +3191,22 @@ function moveChart(offset) {
 }
 
 chart.addEventListener('pointerdown', (event) => {
+  if (view === 'image' && screenshotViewport.zoom > 1 && event.isPrimary && event.button === 0 &&
+      byId('focus').getAttribute('aria-pressed') !== 'true' && byId('calibrate').getAttribute('aria-pressed') !== 'true') {
+    viewportDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch', moved: false };
+    return;
+  }
   if (view !== 'bars' || !bars.length || !event.isPrimary || event.button !== 0) return;
   chartDrag = { x: event.clientX, offset: chartOffset, id: event.pointerId };
   chart.setPointerCapture(event.pointerId);
 });
 
 function endChartDrag(event) {
+  if (viewportDrag?.id === event.pointerId) {
+    if (viewportDrag.moved) suppressImageClickUntil = performance.now() + 300;
+    viewportDrag = null;
+    chart.classList.remove('dragging');
+  }
   if (chartDrag?.id !== event.pointerId) return;
   chartDrag = null;
   chart.classList.remove('dragging');
@@ -2919,6 +3215,11 @@ chart.addEventListener('pointerup', endChartDrag);
 chart.addEventListener('pointercancel', endChartDrag);
 chart.addEventListener('lostpointercapture', endChartDrag);
 chart.addEventListener('wheel', (event) => {
+  if (view === 'image' && event.ctrlKey && event.deltaY) {
+    event.preventDefault();
+    changeScreenshotViewport(event.deltaY < 0 ? 'in' : 'out');
+    return;
+  }
   if (view !== 'bars' || !bars.length || !event.ctrlKey || !event.deltaY) return;
   event.preventDefault();
   const zoom = byId('zoom');
@@ -2930,6 +3231,20 @@ chart.addEventListener('wheel', (event) => {
 }, { passive: false });
 
 chart.addEventListener('pointermove', (event) => {
+  if (view === 'image' && viewportDrag?.id === event.pointerId) {
+    const dx = event.clientX - viewportDrag.x, dy = event.clientY - viewportDrag.y;
+    if (!viewportDrag.moved && (viewportDrag.touch ? Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) :
+        Math.hypot(dx, dy) < 6)) return;
+    if (!viewportDrag.moved) {
+      viewportDrag.moved = true;
+      chart.setPointerCapture(event.pointerId);
+      chart.classList.add('dragging');
+    }
+    viewportDrag.x = event.clientX;
+    viewportDrag.y = event.clientY;
+    changeScreenshotViewport([dx, viewportDrag.touch ? 0 : dy]);
+    return;
+  }
   if (view === 'image' && focusCorner) {
     focusCursor = imagePoint(event).map((coordinate) => Math.min(1, Math.max(0, coordinate)));
     draw();
@@ -2988,7 +3303,7 @@ function useChartImagePoint(point) {
 }
 
 chart.addEventListener('click', (event) => {
-  if (view !== 'image' || !capture.naturalWidth) return;
+  if (view !== 'image' || !capture.naturalWidth || performance.now() < suppressImageClickUntil) return;
   keyboardImagePoint = null;
   useChartImagePoint(imagePoint(event));
 });
@@ -3007,12 +3322,14 @@ chart.addEventListener('keydown', (event) => {
   }
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', ' '].includes(event.key)) return;
   event.preventDefault();
-  keyboardImagePoint ??= [.5, .5];
+  const frame = [chart.clientWidth, chart.clientHeight];
+  const bounds = imageBounds(...frame);
+  keyboardImagePoint ??= clampImageCursor(imagePosition(frame[0] / 2, frame[1] / 2, bounds), bounds, frame);
   if (event.key === 'Enter' || event.key === ' ') {
     useChartImagePoint(keyboardImagePoint);
     return;
   }
-  keyboardImagePoint = moveImageCursor(keyboardImagePoint, event.key, event.shiftKey);
+  keyboardImagePoint = clampImageCursor(moveImageCursor(keyboardImagePoint, event.key, event.shiftKey), bounds, frame);
   if (selecting && focusCorner) focusCursor = keyboardImagePoint;
   const [x, y] = keyboardImagePoint.map(value => Math.round(value * 100));
   byId('scan-keyboard-help').textContent = phrase(
@@ -3027,6 +3344,7 @@ chart.addEventListener('blur', () => {
   }
 });
 byId('trace').addEventListener('click', () => {
+  if (view === 'image' && imageDisplayMode !== 'estimated') chooseScreenshotLayer('estimated');
   if (view === 'bars' && bars.length && !tracePoints.length) {
     showSpiderRange = true;
     draw();
@@ -3037,6 +3355,7 @@ byId('image-scenario-controls').addEventListener('click', (event) => {
   const side = event.target.closest('button')?.dataset.imageSide;
   if (!imageScenarios || !side || side === imageSide) return;
   imageSide = side;
+  if (imageDisplayMode !== 'estimated') chooseScreenshotLayer('estimated');
   renderImageScenarios();
   draw();
   trace();
@@ -3209,7 +3528,7 @@ function mountPaperReplay() {
 
 function paperReplayContext(data) {
   return { bar: data.at(-1), plan: analysis, symbol: currentSymbol()[0], source, interval: loadedInterval || byId('lens').value,
-    mode: setupMode(), ruleVersion: scenarioRuleVersion, horizon: historicalSettings().horizon };
+    broker: source === 'CSV' ? chartBroker : '', mode: setupMode(), ruleVersion: scenarioRuleVersion, horizon: historicalSettings().horizon };
 }
 
 function renderPaperReplay(data) {
@@ -3243,6 +3562,7 @@ function renderPaperReplay(data) {
     (last.decision === 'accept' ? phrase('Try ', 'Dene ') : phrase('Skip ', 'Pas geç ')) + timeLabel(last.time) + '. ' : '';
   const outcome = last && paperOutcome(last, data, context, (plan, visible, horizon) =>
     followScenario(plan, visible, horizon, { conservativeGaps: true }));
+  if (outcome) saveJournalPaperOutcome(last, outcome);
   const detail = outcome ? phrase(...paperLabels[outcome.status]) + ' · ' + outcome.observed + '/' + last.horizon + phrase(' visible future candles', ' gösterilen sonraki mum') + '. ' : '';
   const next = completed ? phrase('Replay reached the last loaded candle.', 'Tekrar son yüklü muma ulaştı.') :
     rewind ? phrase('You have already viewed later candles in this replay. Return to its farthest candle to record another decision.',
@@ -3262,7 +3582,13 @@ function recordPaperReplay(decision) {
   try {
     const draft = makePaperDecision(paperReplayContext(data), { decision, note: note.value }, crypto.randomUUID());
     if (!draft) return;
-    if (storePaperDecision(localStorage, draft) === 'saved') {
+    const stored = storePaperDecision(localStorage, draft);
+    if (stored === 'capacity') {
+      byId('paper-replay-status').textContent = phrase('The local paper journal is full. Existing decisions were kept.',
+        'Yerel deneme günlüğü dolu. Mevcut kararlar korundu.');
+      return;
+    }
+    if (stored === 'saved') {
       note.value = '';
       document.dispatchEvent(new CustomEvent(paperReplayEvent, { detail: draft }));
     }
@@ -3350,6 +3676,7 @@ function drawHistoryPreview() {
 }
 
 function renderHistory() {
+  renderDataImports();
   const archive = archives.get(archiveKey());
   const reference = historyReferenceBars();
   const anchor = reference.at(-1);
@@ -3443,6 +3770,8 @@ async function restoreArchive(key) {
 
 byId('broker-archive-name').addEventListener('change', () => {
   ++archiveRead;
+  pendingImports.archive = null;
+  renderDataImports();
   clearHistory();
   restoreArchive(archiveKey());
   renderBenchmark(revealed());
@@ -3456,50 +3785,32 @@ byId('history-file').addEventListener('change', async (event) => {
   event.target.value = '';
   if (!files.length) return;
   const version = ++archiveRead;
+  pendingImports.archive = null;
+  renderDataImports();
   const key = archiveKey();
   const interval = Number(byId('lens').value);
   const inputs = brokerFields('archive');
   try {
     if (files.reduce((size, file) => size + file.size, 0) > 20000000) throw new Error('size');
-    const added = [];
-    let duplicateRows = 0;
-    let openRows = 0;
+    const parsed = [];
     for (const file of files) {
       const content = await file.text();
-      if (version !== archiveRead) return;
+      if (version !== archiveRead || key !== archiveKey()) return;
       const profile = importBrokerProfile(inputs, content);
-      if (profile.label) {
-        const result = parseBrokerCsv(content, interval, { ...profile, minimum: 36, coverage: .75 });
-        duplicateRows += result.quality.duplicate;
-        openRows += result.quality.openRows;
-        for (const bar of result.series) added.push(bar);
-      } else {
-        for (const bar of parseArchive(content, interval)) added.push(bar);
-      }
+      parsed.push(profile.label
+        ? parseBrokerCsv(content, interval, { ...profile, minimum: 36, coverage: .75 })
+        : { series: parseArchive(content, interval) });
     }
-    let temporary = false;
-    let merged;
-    try {
-      merged = await mergeStoredArchive(key, added, 160000);
-    } catch (error) {
-      if (error.message === 'size') throw error;
-      temporary = true;
-      merged = mergeArchive(archives.get(key)?.series ?? [], added, 160000);
-    }
-    if (version !== archiveRead) return;
-    const { series, changed } = merged;
-    const gaps = series.slice(1).reduce((n, bar, index) => n + Number(bar[0] - series[index][0] !== interval * 60), 0);
-    archives.set(key, { series, quality: { count: series.length, gaps, duplicate: duplicateRows, openRows } });
-    if (key !== archiveKey()) return;
-    renderBenchmark(revealed());
-    clearHistory();
-    historyMessage = temporary ?
-      ['Browser storage is unavailable. The imported archive is available for this session.', 'Tarayıcı depolaması kullanılamıyor. Aktarılan arşiv bu oturumda açık.'] :
-      [series.length + ' archive candles loaded for ' + currentSymbol()[0], currentSymbol()[0] + ' için ' + series.length + ' arşiv mumu yüklendi'];
-    if (changed) {
-      historyMessage[0] += ' · Updated ' + changed + ' existing candles from the new files.';
-      historyMessage[1] += ' · Yeni dosyalardan ' + changed + ' mevcut mum güncellendi.';
-    }
+    let memoryOnly = false;
+    const before = await loadArchive(key).then(series => series ?? []).catch(() => {
+      memoryOnly = true;
+      return archives.get(key)?.series ?? [];
+    });
+    if (version !== archiveRead || key !== archiveKey()) return;
+    const plan = planArchiveImport(before, parsed, interval);
+    pendingImports.archive = { key, interval, inputs, version, before, prior: archives.get(key),
+      zone: inputs[1] || 'UTC', label: inputs[0], memoryOnly, plan, symbol: currentSymbol()[0] };
+    renderDataImports();
   } catch (error) {
     if (version !== archiveRead || key !== archiveKey()) return;
     clearHistory();
@@ -3512,6 +3823,148 @@ byId('history-file').addEventListener('change', async (event) => {
   }
   renderHistory();
 });
+
+function currentImportScope(record, role) {
+  return record.symbol === currentSymbol()[0] && record.interval === Number(byId('lens').value) &&
+    (role === 'chart' ? record.version === upload : record.key === archiveKey() && record.version === archiveRead) &&
+    brokerFields(role).every((value, index) => value === record.inputs[index]);
+}
+
+function renderDataImports() {
+  for (const role of ['chart','archive']) {
+    const pending = pendingImports[role];
+    const valid = pending?.busy || (pending && currentImportScope(pending, role));
+    const undo = role === 'archive' && lastArchiveImport?.key === archiveKey() ? lastArchiveImport : null;
+    updateImportAudit(importUI.preview[role], valid ? pending : null, undo, phrase, timeLabel);
+  }
+}
+
+function cancelDataImport(role) {
+  if (pendingImports[role]?.busy) return;
+  pendingImports[role] = null;
+  renderDataImports();
+}
+
+function exportPreImport(role) {
+  const record = pendingImports[role] || (role === 'archive' ? lastArchiveImport : null);
+  if (!record?.before?.length) return;
+  const chunks = ['time,open,high,low,close\n', ...record.before.map(bar => bar.join(',') + '\n')];
+  const url = URL.createObjectURL(new Blob(chunks, { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'adam-archive-before-' + record.symbol.replace(/[^a-z0-9]/gi,'-') + '-' + record.interval + 'm.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function applyDataImport(role) {
+  const record = pendingImports[role];
+  if (!record || record.busy || record.plan.batchConflicts || !currentImportScope(record,role)) return;
+  if (role === 'chart') {
+    pendingImports.chart = null;
+    log('CSV loaded for ' + record.symbol, record.symbol + ' için CSV yüklendi');
+    showBrokerChart(record.plan.series, record.label, record.interval);
+    renderDataImports();
+    return;
+  }
+  record.busy = true;
+  renderDataImports();
+  const { key, interval, before, memoryOnly, plan } = record;
+  try {
+    if (memoryOnly) {
+      if (!sameSeries(archives.get(key)?.series ?? [], before)) throw new Error('archive-changed');
+    } else await replaceArchiveIfUnchanged(key, before, plan.series);
+    archives.set(key, { series: plan.series, quality: {
+      count: plan.series.length, gaps: plan.series.slice(1).reduce((n,bar,index)=>n+(bar[0]-plan.series[index][0]>interval*60),0),
+      duplicate: plan.duplicates, openRows: plan.openRows,
+    } });
+    contextSeries.clear();
+    lastArchiveImport = { ...record, busy: false, after: plan.series };
+    if (key === archiveKey()) {
+      clearHistory();
+      historyMessage = memoryOnly
+        ? ['Saved for this session only; permanent storage unavailable.', 'Kalıcı depolama yok; sadece bu oturuma kaydedildi.']
+        : ['Archive saved. Undo is available for this session.', 'Arşiv kaydedildi. Bu oturumda geri alabilirsin.'];
+    }
+  } catch (error) {
+    if (key === archiveKey()) historyMessage = error.message === 'archive-changed'
+      ? ['The archive changed elsewhere. Reopen the CSV to check a new preview.', 'Arşiv başka yerde değişti. Yeni önizleme için CSV’yi tekrar aç.']
+      : ['Archive save failed; nothing was replaced.', 'Arşiv kaydedilemedi; hiçbir kayıt değiştirilmedi.'];
+  } finally {
+    if (pendingImports.archive === record) pendingImports.archive = null;
+    updateNavigation();
+    renderHistory();
+    renderBenchmark(revealed());
+  }
+}
+
+async function undoDataImport(role) {
+  const record = lastArchiveImport;
+  if (role !== 'archive' || !record || record.busy || record.key !== archiveKey() || pendingImports.archive) return;
+  record.busy = true;
+  renderDataImports();
+  try {
+    if (record.memoryOnly) {
+      if (!sameSeries(archives.get(record.key)?.series ?? [], record.after)) throw new Error('archive-changed');
+    } else await replaceArchiveIfUnchanged(record.key, record.after, record.before);
+    if (!record.before.length) archives.delete(record.key);
+    else archives.set(record.key, record.prior?.series === record.before ? record.prior : { series: record.before });
+    contextSeries.clear();
+    if (record.key === archiveKey()) {
+      clearHistory();
+      historyMessage = ['Last archive import undone.', 'Son arşiv aktarımı geri alındı.'];
+    }
+  } catch {
+    if (record.key === archiveKey()) historyMessage = [
+      'Could not undo because the archive changed or storage is unavailable. Download your pre-import CSV.',
+      'Arşiv değişti veya depolama kullanılamıyor; geri alınamadı. Aktarım öncesi CSV’yi indir.',
+    ];
+    record.busy = false;
+    renderHistory();
+    return;
+  }
+  lastArchiveImport = null;
+  updateNavigation();
+  renderHistory();
+  renderBenchmark(revealed());
+}
+
+function readAlignedContext(cutoff) {
+  const [symbol] = currentSymbol();
+  const baseInterval = Number(loadedInterval);
+  const broker = chartBroker;
+  const liveSource = source === 'CSV' ? '' : source;
+  const raw = new Map([[baseInterval,bars]]);
+  let checking = false;
+  for (const interval of contextIntervals) {
+    if (interval === baseInterval) continue;
+    if ((!liveSource && !broker) || (liveSource && !isLiveInterval(interval))) continue;
+    const archive = brokerArchiveKey(symbol, interval, broker);
+    if (broker && archives.get(archive)?.series.length) {
+      raw.set(interval, archives.get(archive).series);
+      continue;
+    }
+    const key = (liveSource || 'broker:' + normalizeBroker(broker)) + '|' + symbol + '|' + interval;
+    let cached = contextSeries.get(key);
+    if (!cached || (liveSource && !cached.pending && Date.now() - cached.time > 300000)) {
+      cached = { pending: true, time: Date.now() };
+      contextSeries.set(key,cached);
+      if (contextSeries.size > 30) contextSeries.delete(contextSeries.keys().next().value);
+      const entry = cached;
+      const result = liveSource
+        ? fetchBars(currentSymbol(), String(interval), AbortSignal.timeout(9000)).then(data => data.source === liveSource ? data.series : null)
+        : loadArchive(archive);
+      result.then(series => { entry.series = Array.isArray(series) ? series : null; }).catch(() => {})
+        .finally(() => {
+          entry.pending = false;
+          if (importUI.details.open && contextSeries.get(key) === entry) updateNavigation();
+        });
+    }
+    if (cached.series?.length) raw.set(interval,cached.series);
+    checking ||= cached.pending;
+  }
+  return checking ? null : alignClosedContext(raw, cutoff);
+}
 
 byId('history-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -3526,7 +3979,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=28', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=43', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;
@@ -3558,7 +4011,7 @@ const trackingNames = {
   waiting: ['Waiting for entry', 'Giriş bekleniyor'], active: ['Triggered · watching levels', 'Tetiklendi · seviyeler izleniyor'],
   target: ['Target reached', 'Hedefe ulaştı'], stop: ['Stop touched', 'Stop seviyesine değdi'],
   cancelled: ['Invalidated before entry', 'Girişten önce geçersiz kaldı'], ambiguous: ['Order unknown in the same candle', 'Aynı mumda temas sırası bilinmiyor'],
-  expired: ['No entry within 12 candles', '12 mumda tetiklenmedi'], unresolved: ['Open after 12 candles', '12 mum sonunda açık'],
+  expired: ['No entry in its window', 'Pencerede tetiklenmedi'], unresolved: ['Open at window end', 'Pencere sonunda açık'],
   gap: ['Candle gap · result unknown', 'Veri aralığı eksik · sonuç bilinmiyor'],
 };
 
@@ -3569,7 +4022,8 @@ function hasTrackableLevels(entry) {
 
 function matchingTrackPosition(entry, data) {
   if (!hasTrackableLevels(entry) || view !== 'bars' || entry.symbol !== currentSymbol()[0] || entry.source !== source ||
-      (source !== 'CSV' && entry.interval !== loadedInterval + 'm')) return -1;
+      (entry.interval && entry.interval !== loadedInterval + 'm') ||
+      (entry.broker && normalizeBroker(entry.broker) !== normalizeBroker(chartBroker))) return -1;
   return data.findIndex((bar) => bar[0] === entry.time && Array.isArray(entry.anchor) &&
     entry.anchor.length === 4 && entry.anchor.every((value, index) => value === bar[index + 1]));
 }
@@ -3577,10 +4031,11 @@ function matchingTrackPosition(entry, data) {
 function trackStatus(entry, data, position) {
   const [entryLevel, stop, target] = entry.levels;
   const cadence = entry.cadence;
-  const future = data.slice(position + 1, position + 1 + reviewHorizon);
+  const length = entry.horizon || reviewHorizon;
+  const future = data.slice(position + 1, position + 1 + length);
   const gap = cadence > 0 ? future.findIndex((bar, index) => bar[0] - data[position + index][0] > cadence * 2) : -1;
   const observed = gap < 0 ? future : future.slice(0, gap);
-  const outcome = followScenario({ entry: entryLevel, stop, target, direction: entry.side, mode: entry.mode }, observed);
+  const outcome = followScenario({ entry: entryLevel, stop, target, direction: entry.side, mode: entry.mode }, observed, length);
   if (gap >= 0 && ['waiting', 'active'].includes(outcome.status)) return { ...outcome, status: 'gap', observed: observed.length };
   const result = { ...outcome, observed: observed.length };
   if (result.outcomeTime !== null) {
@@ -3593,9 +4048,9 @@ function trackStatus(entry, data, position) {
   return result;
 }
 
-function trackText(result) {
+function trackText(result, entry) {
   const time = result.outcomeTime ?? result.triggerTime;
-  return trackingNames[result.status][language] + ' · ' + result.observed + '/' + reviewHorizon +
+  return trackingNames[result.status][language] + ' · ' + result.observed + '/' + (entry?.horizon || reviewHorizon) +
     phrase(' closed candles', ' kapanmış mum') + (time ? ' · ' + timeLabel(time) : '');
 }
 
@@ -3610,7 +4065,7 @@ function renderTracking() {
   const result = trackStatus(entry, data, position);
   tracked = { entry, position, result };
   byId('tracked-state').textContent = trackingNames[result.status][language];
-  byId('tracked-detail').textContent = entry.symbol + ' · ' + setupName(entry.mode) + ' · ' + trackText(result);
+  byId('tracked-detail').textContent = entry.symbol + ' · ' + setupName(entry.mode) + ' · ' + trackText(result, entry);
 }
 
 function openTrack(entry, position) {
@@ -3641,12 +4096,34 @@ function allJournalOutcomes() {
   return out;
 }
 
-function persistJournal(entries, outcomes = restoredJournalOutcomes) {
-  // Keep legacy entries as-is in storage. Only an external import is normalized.
-  const payload = { ...makeJournalBackup([], null), entries, results: outcomes };
+function persistJournal(entries, outcomes = restoredJournalOutcomes,
+  paper = backedUpPaperDecisions, paperResults = journalPaperOutcomes) {
+  // One browser write keeps the imported scenario, decision, and outcome changes together.
+  const payload = { ...makeJournalBackup([], null), entries, results: outcomes, paper, paperResults };
   localStorage.setItem(journalKey, JSON.stringify(payload));
   journal = entries;
   restoredJournalOutcomes = outcomes;
+  backedUpPaperDecisions = paper;
+  journalPaperOutcomes = paperResults;
+}
+
+function savedPaperOutcome(entry) {
+  const result = validateJournalOutcome(journalPaperOutcomes[entry?.id], entry);
+  if (!result || result.observed > entry.horizon) return null;
+  if (view === 'bars' && replayEnd !== null && entry.symbol === currentSymbol()[0] &&
+      !(result.outcomeTime <= revealed().at(-1)?.[0])) return null;
+  return result;
+}
+
+function saveJournalPaperOutcome(entry, outcome) {
+  if (entry?.decision !== 'accept') return;
+  const result = validateJournalOutcome(outcome, entry);
+  if (!result || result.observed > entry.horizon || validateJournalOutcome(journalPaperOutcomes[entry.id], entry)) return;
+  try {
+    const details = Object.assign(Object.create(null), journalPaperOutcomes, { [entry.id]: result });
+    persistJournal(journal, restoredJournalOutcomes, backedUpPaperDecisions, details);
+    if (byId('journal').open) renderJournal();
+  } catch {}
 }
 
 function setJournalBackupStatus(message) {
@@ -3656,14 +4133,19 @@ function setJournalBackupStatus(message) {
 
 function renderJournalBackupLabels() {
   if (!journalControls) return;
-  const { heading, symbolLabel, intervalLabel, importButton, description, status, imageButton } = journalControls;
+  const { heading, symbolLabel, intervalLabel, importButton, description, status, imageButton,
+    workspaceExport, workspaceImport, workspaceNote } = journalControls;
   heading.textContent = phrase('Filters and backup', 'Filtreler ve yedekleme');
   symbolLabel.textContent = phrase('Symbol', 'Sembol');
   intervalLabel.textContent = phrase('Timeframe', 'Zaman dilimi');
-  importButton.textContent = phrase('Restore JSON backup', 'JSON yedeğini geri yükle');
+  importButton.textContent = phrase('Restore journal JSON', 'Günlük JSON yedeğini geri yükle');
+  workspaceExport.textContent = phrase('Back up workspace + archives', 'Çalışma alanını ve arşivleri yedekle');
+  workspaceImport.textContent = phrase('Restore workspace + archives', 'Çalışma alanını ve arşivleri geri yükle');
+  workspaceNote.textContent = phrase('The workspace backup also includes archives stored in this browser. Keep the JSON private; it is not encrypted. Restoring keeps existing records on conflicts.',
+    'Çalışma alanı yedeği bu tarayıcıda saklanan arşivleri de içerir. JSON dosyası şifreli değildir; özel tut. Geri yüklemede çakışan mevcut kayıtlar korunur.');
   description.textContent = phrase(
-    'Saved in this browser only. Export JSON to keep a portable backup; image files are never saved or exported.',
-    'Kayıtlar yalnızca bu tarayıcıda. Taşınabilir yedek için JSON dışa aktar; görsel dosyaları kayda veya yedeğe alınmaz.');
+    'Local JSON backup includes the journal, paper decisions, and saved outcomes. Original screenshots and broker archive files are not included.',
+    'Yerel JSON yedeği günlük kayıtlarını, deneme kararlarını ve kaydedilen sonuçları içerir. Orijinal görseller ve aracı kurum arşiv dosyaları dahil değildir.');
   status.textContent = journalBackupStatus ? phrase(...journalBackupStatus) : '';
   if (imageButton) imageButton.textContent = phrase('Save screenshot reading', 'Görsel okumasını kaydet');
 }
@@ -3678,10 +4160,15 @@ function setJournalFilter(select, values, all) {
 function renderJournal() {
   renderJournalBackupLabels();
   const controls = journalControls;
+  let paper = [];
+  try { paper = readPaperDecisions(localStorage); } catch {}
+  const recordsForFilters = [...journal, ...paper.map(entry => ({ ...entry, interval: entry.interval + 'm' }))];
+  const linkedScenarios = indexLinkedJournalRecords(journal);
+  const linkedPaper = indexLinkedJournalRecords(paper);
   if (controls) {
-    setJournalFilter(controls.symbol, [...new Set(journal.map(entry => entry.symbol))].sort(),
+    setJournalFilter(controls.symbol, [...new Set(recordsForFilters.map(entry => entry.symbol))].sort(),
       phrase('All symbols', 'Tüm semboller'));
-    setJournalFilter(controls.interval, [...new Set(journal.map(journalInterval).filter(Boolean))]
+    setJournalFilter(controls.interval, [...new Set(recordsForFilters.map(journalInterval).filter(Boolean))]
       .sort((a, b) => parseInt(a) - parseInt(b)), phrase('All timeframes', 'Tüm zaman dilimleri'));
   }
   const preferredSymbol = controls?.symbol.value || (byId('journal-symbol-only').checked ? currentSymbol()[0] : '');
@@ -3722,6 +4209,15 @@ function renderJournal() {
           phrase('Historical match unconfirmed', 'Geçmiş veri eşleşmesi doğrulanmadı'),
       ].join(' · ');
       item.append(evidence);
+      if (entry.image.provenance === 'other-source') {
+        const warning = document.createElement('p');
+        warning.textContent = phrase('Different-source similarity, not a linked broker chart.',
+          'Farklı kaynak benzerliği; aracı kurum grafiğine bağlanmadı.');
+        item.append(warning);
+      }
+      if (entry.image.candles?.length) {
+        appendJournalImageLinks(item, entry, linkedScenarios, linkedPaper);
+      }
     }
     if (hasTrackableLevels(entry)) {
       const data = revealed();
@@ -3732,9 +4228,9 @@ function renderJournal() {
       const recorded = known && (!inReplay || known.outcomeTime <= data.at(-1)?.[0]) ? known : null;
       const stateLine = document.createElement('p');
       stateLine.className = 'journal-state';
-      stateLine.textContent = asOf >= 0 ? trackText(trackStatus(entry, data, asOf)) :
+      stateLine.textContent = asOf >= 0 ? trackText(trackStatus(entry, data, asOf), entry) :
         available >= 0 ? phrase('Scenario is ahead of the replay cursor.', 'Senaryo mum tekrarının ileriki bir noktasında.') :
-          recorded ? phrase('Recorded result: ', 'Kayıtlı sonuç: ') + trackText(recorded) :
+          recorded ? phrase('Recorded result: ', 'Kayıtlı sonuç: ') + trackText(recorded, entry) :
           phrase('Open its symbol, interval and matching candles to track it.', 'Takip için aynı sembolü, zaman dilimini ve eşleşen mumları aç.');
       item.append(stateLine);
       if (available >= 0) {
@@ -3751,36 +4247,116 @@ function renderJournal() {
     return item;
   });
   byId('journal-list').replaceChildren(...nodes);
-  byId('journal-export').disabled = !journal.length;
-  renderPaperJournal(preferredSymbol, preferredInterval);
+  byId('journal-export').disabled = !journal.length && !paper.length;
+  renderPaperJournal(preferredSymbol, preferredInterval, paper);
 }
 
-function renderPaperJournal(symbol, interval) {
+let journalArchiveRequest = 0;
+
+async function openJournalMatchedArchive(record, button) {
+  const image = record.image;
+  const interval = (record.interval || '').replace(/m$/, '');
+  const instrument = instrumentsByName.get(record.symbol);
+  const storedAnchor = image.candles.at(-1);
+  if (!instrument || !storedAnchor) return;
+  const token = ++journalArchiveRequest, revision = request, previousUpload = upload;
+  button.disabled = true;
+  try {
+    const key = brokerArchiveKey(record.symbol, interval, image.broker);
+    const candles = archives.get(key)?.series || await loadArchive(key);
+    if (token !== journalArchiveRequest || revision !== request || previousUpload !== upload || !byId('journal').open) return;
+    const position = candles?.findIndex(bar => bar.every((value, index) => storedAnchor[index] === value)) ?? -1;
+    if (position < 11 || ![...byId('lens').options].some(option => option.value === interval)) {
+      setJournalBackupStatus(['The matching broker archive or its preceding candles are not available. Import the same archive in History.',
+        'Eşleşen aracı kurum arşivi veya önceki mumları bulunamadı. Aynı arşivi Geçmiş paneline aktar.']);
+      return;
+    }
+    const first = Math.max(0, position - 480);
+    const context = candles.slice(first, Math.min(position + 1 + 239, candles.length));
+    const replayPosition = position - first + 1;
+    groupIndex = instrument.group;
+    symbolIndex = instrument.symbol;
+    byId('lens').value = interval;
+    byId('broker-archive-name').value = image.broker;
+    showBrokerChart(context, image.broker, interval);
+    // Limit replay to the matched candle; do not pre-show later candles in the chart transition.
+    if (replayPosition < bars.length) moveReplay(replayPosition);
+    byId('replay').open = true;
+    refreshLabels();
+    stage.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'center' });
+  } catch {
+    if (token === journalArchiveRequest) {
+      setJournalBackupStatus(['The local archive could not be opened.', 'Yerel arşiv açılamadı.']);
+    }
+  } finally { button.disabled = false; }
+}
+
+function appendJournalImageLinks(item, reading, scenarioIndex, paperIndex) {
+  const scenarios = linkedJournalRecords(reading, scenarioIndex);
+  const paper = linkedJournalRecords(reading, paperIndex);
+  const box = document.createElement('div');
+  box.className = 'journal-evidence-chain';
+  const summary = document.createElement('p');
+  summary.textContent = phrase('Linked by matching broker, symbol, timeframe and candle prices. The image match is still only likely.',
+    'Aracı kurum, sembol, zaman dilimi ve mum fiyatları tutarlı olan kayıtlar bağlandı. Görsel eşleşmesi hâlâ olasıdır.');
+  box.append(summary);
+  for (const scenario of scenarios.slice(0, 6)) {
+    const note = document.createElement('p');
+    const outcome = recordedJournalOutcome(scenario);
+    const canShow = outcome && (view !== 'bars' || replayEnd === null || scenario.symbol !== currentSymbol()[0] ||
+      outcome.outcomeTime <= revealed().at(-1)?.[0]);
+    note.textContent = [phrase('Saved scenario', 'Kayıtlı senaryo'), timeLabel(scenario.time), setupName(scenario.mode),
+      canShow ? phrase(...trackingNames[outcome.status]) : ''].filter(Boolean).join(' · ');
+    box.append(note);
+  }
+  for (const decision of paper.slice(0, 6)) {
+    const note = document.createElement('p');
+    const matchingScenario = scenarios.some(scenario => equivalentJournalScenario(scenario, decision));
+    const result = savedPaperOutcome(decision);
+    const status = decision.decision === 'skip' ? phrase('Skipped', 'Pas geçildi') : result ? phrase(...paperLabels[result.status]) :
+      phrase('Outcome not saved', 'Sonuç kayıtlı değil');
+    note.textContent = [matchingScenario ? phrase('Paper decision for saved scenario', 'Kayıtlı senaryonun deneme kararı') :
+      phrase('Paper decision at same candle', 'Aynı mumdaki deneme kararı'), timeLabel(decision.time), status].join(' · ');
+    box.append(note);
+  }
+  if (!scenarios.length && !paper.length) {
+    const next = document.createElement('p');
+    next.textContent = phrase('No saved scenario or paper decision on these matched candles yet.',
+      'Bu eşleşen mumlarda henüz kayıtlı senaryo veya deneme kararı yok.');
+    box.append(next);
+  }
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.textContent = phrase('Open matched broker candles', 'Eşleşen aracı kurum mumlarını aç');
+  open.addEventListener('click', () => openJournalMatchedArchive(reading, open));
+  box.append(open);
+  item.append(box);
+}
+
+function renderPaperJournal(symbol, interval, paper) {
   if (!journalControls) return;
   const { paperSection, paperTitle, paperNote, paperList } = journalControls;
-  let paper = [];
-  try {
-    const stored = JSON.parse(localStorage.getItem('adam-paper-replay-v1') || '[]');
-    if (Array.isArray(stored)) paper = stored.slice(0, 50);
-  } catch {}
-  const records = paper.filter(entry => entry && typeof entry.symbol === 'string' &&
-    Number.isFinite(entry.time) && entry.time > 0 && entry.time <= 253402300799 &&
-    ['accept', 'skip'].includes(entry.decision) && (!symbol || symbol === entry.symbol) &&
-    (!interval || interval === entry.interval + 'm'));
+  const records = paper.filter(entry => (!symbol || symbol === entry.symbol) && (!interval || interval === entry.interval + 'm'));
   paperSection.hidden = !records.length;
   if (paperSection.hidden) return;
   paperTitle.textContent = phrase('Paper replay decisions', 'Deneme tekrarındaki kararlar');
-  paperNote.textContent = phrase('Stored separately on this device; not included in the scenario JSON backup.',
-    'Bu cihazda ayrı tutulur; senaryo JSON yedeğine dahil değildir.');
+  paperNote.textContent = phrase('Simulated decisions and outcomes are local and included in the JSON backup. No orders were placed.',
+    'Deneme kararları ve sonuçları yereldir ve JSON yedeğine dahildir. Emir gönderilmedi.');
   paperList.replaceChildren(...records.map(entry => {
     const item = document.createElement('li');
     const info = document.createElement('strong');
     info.textContent = [entry.symbol, entry.interval ? entry.interval + 'm' : '',
       entry.decision === 'accept' ? phrase('Accepted', 'Alındı') : phrase('Skipped', 'Pas geçildi')].filter(Boolean).join(' · ');
     const detail = document.createElement('p');
-    detail.textContent = [timeLabel(entry.time), entry.source, entry.ruleVersion,
+    detail.textContent = [timeLabel(entry.time), entry.broker || entry.source, entry.ruleVersion,
       typeof entry.note === 'string' ? entry.note : ''].filter(Boolean).join(' · ');
     item.append(info, detail);
+    const result = savedPaperOutcome(entry);
+    if (result) {
+      const status = document.createElement('p');
+      status.textContent = phrase(...paperLabels[result.status]) + ' · ' + timeLabel(result.outcomeTime);
+      item.append(status);
+    }
     return item;
   }));
 }
@@ -3797,11 +4373,14 @@ function saveScenario(note) {
   const snapshot = {
     id: crypto.randomUUID(),
     symbol: currentSymbol()[0],
-    interval: source === 'CSV' ? '' : loadedInterval + 'm',
+    interval: loadedInterval ? loadedInterval + 'm' : '',
     time: last[0],
     anchor: last.slice(1),
     cadence,
     source,
+    ...(source === 'CSV' && chartBroker ? { broker: chartBroker } : {}),
+    horizon: historicalSettings().horizon,
+    ruleVersion: scenarioRuleVersion,
     mode: analysis.mode,
     side: analysis.setup ? analysis.direction : 0,
     levels: analysis.marks.filter(([kind]) => kind === 'levels').map((mark) => mark[1]),
@@ -3849,7 +4428,8 @@ byId('journal').addEventListener('toggle', () => {
 });
 
 byId('journal-export').addEventListener('click', () => {
-  const backup = makeJournalBackup(journal, allJournalOutcomes());
+  const backup = makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
+    readPaperDecisions(localStorage), journalPaperOutcomes);
   const json = JSON.stringify(backup);
   const blob = new Blob([json], { type: 'application/json' });
   if (blob.size > maxJournalBytes) {
@@ -3876,7 +4456,11 @@ function journalRestoreError(error) {
     return ['Invalid journal entry at row ' + index + '. Nothing was changed.',
       index + '. günlük kaydı geçersiz. Hiçbir kayıt değiştirilmedi.'];
   }
-  if (['format', 'json'].includes(error)) return ['This is not a supported ADAM journal backup. Nothing was changed.',
+  if (error === 'paper-capacity') return ['The restored paper journal would exceed its capacity. Nothing was changed.',
+    'Deneme günlüğü geri yükleme sınırını aşardı. Hiçbir kayıt değiştirilmedi.'];
+  if (error.startsWith('paper:')) return ['Invalid paper record at row ' + error.split(':')[1] + '. Nothing was changed.',
+    error.split(':')[1] + '. deneme kaydı geçersiz. Hiçbir kayıt değiştirilmedi.'];
+  if (['format', 'json', 'paper'].includes(error)) return ['This is not a supported ADAM journal backup. Nothing was changed.',
     'Bu dosya desteklenen bir ADAM günlük yedeği değil. Hiçbir kayıt değiştirilmedi.'];
   return ['The backup could not be restored. Existing entries were kept.',
     'Yedek geri yüklenemedi. Mevcut kayıtlar korundu.'];
@@ -3896,6 +4480,9 @@ function saveImageJournalReading() {
     image: { bodies: imageCandles.filter(Boolean).length,
       axis: scale ? (scale === automaticAxis ? 'auto' : 'manual') : 'missing',
       match: imageMatch?.state, source: matched ? imageMatch.label : '',
+      provenance: matched ? imageMatch.provenance : '', broker: matched && imageMatch.provenance === 'same-source' ?
+        byId('broker-image-name').value : '',
+      candles: matched && imageMatch.provenance === 'same-source' ? imageMatch.candles : [],
       start: matched ? imageMatch.start : null, end: matched ? imageMatch.end : null },
   });
   if (!entry) return;
@@ -3913,6 +4500,83 @@ function saveImageJournalReading() {
     openChartDrawer(byId('journal').closest('[data-drawer-panel]')?.dataset.drawerPanel || 'journal');
     byId('journal').open = true;
   }
+}
+
+function prepareJournalRestore(incoming) {
+  const currentPaper = readPaperDecisions(localStorage);
+  const merged = mergeJournalBackup(journal, allJournalOutcomes(), incoming);
+  const paper = mergePaperBackup(currentPaper, journalPaperOutcomes, incoming.paper, incoming.paperResults);
+  const backedUpIds = new Set(backedUpPaperDecisions.map(entry => entry.id));
+  const nativeIds = new Set(currentPaper.filter(entry => !backedUpIds.has(entry.id)).map(entry => entry.id));
+  return { merged, paper, nativeIds };
+}
+
+function applyJournalRestore({ merged, paper, nativeIds }) {
+  if (merged.added || merged.restoredResults || paper.added || paper.restoredResults) {
+    persistJournal(merged.entries, merged.results, paper.paper.filter(entry => !nativeIds.has(entry.id)), paper.results);
+  }
+}
+
+function installWorkspaceBackup(controls) {
+  const workspaceExport = Object.assign(document.createElement('button'), { type:'button' });
+  const workspaceImport = Object.assign(document.createElement('button'), { type:'button' });
+  const picker = Object.assign(document.createElement('input'), { type:'file', accept:'.json,application/json', hidden:true });
+  const workspaceNote = document.createElement('p');
+  workspaceExport.addEventListener('click', async () => {
+    workspaceExport.disabled = true;
+    try {
+      const files = await listArchiveEntries();
+      const backup = makeWorkspaceBackup(makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
+        readPaperDecisions(localStorage), journalPaperOutcomes), files);
+      const blob = new Blob([JSON.stringify(backup)], { type:'application/json' });
+      if (blob.size > maxWorkspaceBackupBytes) throw new Error('size');
+      const download = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      download.href = url;
+      download.download = 'adam-milky-way-workspace.json';
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setJournalBackupStatus(['Workspace backup prepared locally.', 'Çalışma alanı yedeği bu cihazda hazırlandı.']);
+    } catch (error) {
+      setJournalBackupStatus(error.message === 'size' ? ['The workspace exceeds the backup limit. Export individual archives instead.', 'Çalışma alanı toplu yedek sınırını aşıyor. Arşivleri ayrı ayrı dışa aktar.'] :
+        ['The workspace could not be exported. Existing records were kept.', 'Çalışma alanı dışa aktarılamadı. Mevcut kayıtlar korundu.']);
+    } finally { workspaceExport.disabled = false; }
+  });
+  workspaceImport.addEventListener('click', () => picker.click());
+  picker.addEventListener('change', async () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    workspaceImport.disabled = true;
+    let archiveDone = false;
+    try {
+      if (file.size > maxWorkspaceBackupBytes) throw new Error('size');
+      const { journalBackup: incoming, archives: entries } = parseWorkspaceBackup(await file.text());
+      prepareJournalRestore(incoming);
+      const archive = await restoreArchiveEntries(entries);
+      archiveDone = true;
+      for (const { key } of entries) archives.delete(key);
+      contextSeries.clear();
+      clearImageMatch();
+      clearHistory();
+      restoreArchive(archiveKey());
+      // Recompute against current notes after the async archive transaction.
+      const plan = prepareJournalRestore(incoming);
+      applyJournalRestore(plan);
+      const conflicts = plan.merged.conflicts + plan.paper.conflicts + archive.conflicts;
+      setJournalBackupStatus([
+        archive.added + ' candles, ' + plan.merged.added + ' journal entries and ' + plan.paper.added + ' paper decisions added; ' + conflicts + ' conflicts kept as-is.',
+        archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.',
+      ]);
+      renderJournal();
+    } catch {
+      setJournalBackupStatus(archiveDone ?
+        ['Archives were restored, but the journal could not be saved. Retry after checking browser storage; existing records are kept.', 'Arşivler geri yüklendi ama günlük kaydedilemedi. Tarayıcı depolamasını kontrol edip tekrar dene; mevcut kayıtlar korunur.'] :
+        ['The workspace backup could not be restored. Existing records were kept.', 'Çalışma alanı yedeği geri yüklenemedi. Mevcut kayıtlar korundu.']);
+    } finally { workspaceImport.disabled = false; }
+  });
+  controls.append(workspaceExport, workspaceImport, picker);
+  return { workspaceExport, workspaceImport, workspaceNote };
 }
 
 function installJournalControls() {
@@ -3948,11 +4612,14 @@ function installJournalControls() {
     try {
       if (file.size > maxJournalBytes) throw new Error('size');
       const incoming = parseJournalBackup(await file.text());
-      const merged = mergeJournalBackup(journal, allJournalOutcomes(), incoming);
-      if (merged.added || merged.restoredResults) persistJournal(merged.entries, merged.results);
+      const plan = prepareJournalRestore(incoming);
+      const { merged, paper } = plan;
+      applyJournalRestore(plan);
+      const conflicts = merged.conflicts + paper.conflicts;
+      const outcomes = merged.restoredResults + paper.restoredResults;
       setJournalBackupStatus([
-        merged.added + ' entries added, ' + merged.kept + ' duplicates kept, ' + merged.conflicts + ' conflicts skipped; ' + merged.restoredResults + ' results restored.',
-        merged.added + ' kayıt eklendi, ' + merged.kept + ' mevcut kayıt korundu, ' + merged.conflicts + ' çakışma atlandı; ' + merged.restoredResults + ' sonuç geri yüklendi.',
+        merged.added + ' journal entries, ' + paper.added + ' paper decisions, ' + outcomes + ' outcomes restored; ' + conflicts + ' conflicts skipped.',
+        merged.added + ' günlük kaydı, ' + paper.added + ' deneme kararı, ' + outcomes + ' sonuç geri yüklendi; ' + conflicts + ' çakışma atlandı.',
       ]);
       renderJournal();
     } catch (error) {
@@ -3960,10 +4627,11 @@ function installJournalControls() {
     } finally { importButton.disabled = false; }
   });
   controls.append(importButton, picker);
+  const workspaceBackupControls = installWorkspaceBackup(controls);
   const description = document.createElement('p');
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
-  root.append(heading, controls, description, status);
+  root.append(heading, controls, description, workspaceBackupControls.workspaceNote, status);
   list.before(root);
   const imageButton = document.createElement('button');
   imageButton.type = 'button';
@@ -3979,7 +4647,7 @@ function installJournalControls() {
   paperSection.hidden = true;
   paperSection.append(paperTitle, paperNote, paperList);
   list.after(paperSection);
-  journalControls = { heading, symbolLabel, symbol, intervalLabel, interval, importButton, description, status,
+  journalControls = { ...workspaceBackupControls, heading, symbolLabel, symbol, intervalLabel, interval, importButton, description, status,
     imageButton, paperSection, paperTitle, paperNote, paperList };
   document.addEventListener('adam:paper-replay-saved', () => { if (byId('journal').open) renderJournal(); });
   renderJournalBackupLabels();
@@ -3987,7 +4655,7 @@ function installJournalControls() {
 
 byId('evidence').addEventListener('click', () => {
   evidenceVisible = !evidenceVisible;
-  if (!evidenceVisible) inspectingImage = false;
+  if (evidenceVisible && imageDisplayMode !== 'detected') chooseScreenshotLayer('detected');
   byId('evidence').setAttribute('aria-pressed', String(evidenceVisible));
   renderScreenshotReview();
   draw();
@@ -4102,6 +4770,7 @@ document.addEventListener('click', (event) => {
 });
 function renderScreenshotReview() {
   const visible = view === 'image';
+  refreshScanViewport();
   if (journalControls?.imageButton) journalControls.imageButton.hidden = !visible || Boolean(uploadState) || !imageCandles.some(Boolean);
   const help = byId('scan-keyboard-help');
   if (help) {
@@ -4161,11 +4830,8 @@ function runScanReviewAction(action) {
   }
   if (action === 'overlay') { byId('evidence').click(); scroll(stage); return; }
   if (action === 'inspection') {
-    inspectingImage = !inspectingImage;
-    if (inspectingImage && !evidenceVisible) byId('evidence').click();
-    renderScreenshotReview();
-    if (inspectingImage) { trace(); scroll(stage); }
-    else draw();
+    chooseScreenshotLayer('detected');
+    scroll(stage);
     return;
   }
   if (action === 'identity') {
@@ -4201,11 +4867,36 @@ keyboardHelp.setAttribute('role', 'status');
 chart.after(keyboardHelp);
 
 updateScreenshotReview = createScanReview(stage, byId('quick-image'), runScanReviewAction);
+updateScanViewport = createScanViewport(stage, (action) => {
+  if (scanModes.includes(action)) { chooseScreenshotLayer(action); return; }
+  if (action === 'market') { returnToMarket(); return; }
+  if (action === 'axis') { readScreenshotAxis(); return; }
+  if (action === 'clear') { byId('clear-focus').click(); return; }
+  if (action === 'crop' || action === 'calibrate') { runScanReviewAction(action); return; }
+  const delta = { left: [65, 0], right: [-65, 0], up: [0, 65], down: [0, -65] }[action];
+  changeScreenshotViewport(delta || action);
+});
 installJournalControls();
 byId('language').addEventListener('click', renderJournalBackupLabels);
 
+updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
+  upload: () => byId('image').click(),
+  restore: restoreWorkspace,
+  favorites: () => {
+    const list = byId('watchlist');
+    if (!list) return;
+    for (let parent = list; parent; parent = parent.parentElement) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+    }
+    list.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
+    (list.querySelector('button') ?? byId('pin-symbol'))?.focus({ preventScroll: true });
+  },
+  journal: () => openChartDrawer(drawerSections.find(section => section.contains(byId('journal')))?.dataset.drawerPanel || 'journal-panel'),
+  release: releaseVersion,
+});
+
 new ResizeObserver(draw).observe(chart);
 refreshLabels();
-loadMarket();
+loadMarket({ remember: false });
 openLinkedPanel(location.hash);
 

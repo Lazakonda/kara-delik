@@ -1,4 +1,4 @@
-import { validBar } from './market.js?v=28';
+import { validBar } from './market.js?v=43';
 
 export const forwardCount = 12;
 const lookback = 24;
@@ -145,3 +145,4 @@ export function aggregateClosed(data, interval, target) {
   }
   return result;
 }
+

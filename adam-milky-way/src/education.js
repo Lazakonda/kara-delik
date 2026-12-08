@@ -1,4 +1,4 @@
-import { structureBreaks } from './market.js?v=10';
+import { structureBreaks } from './market.js?v=43';
 
 export function confirmedSwings(bars) {
   const points = [];
@@ -125,4 +125,5 @@ export function educationFor(data) {
     session: nyWindow(bars.at(-1)[0]), day: previousNyRange(data.slice(-720)),
   };
 }
+
 

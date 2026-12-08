@@ -26,3 +26,15 @@ From the repository root run \`node adam-milky-way/tests/release-check.mjs\`. Th
 
 - **Görseli denetle**, tahmini senaryo çizgilerini geçici olarak kaldırır; algılanan gövde ve fitilleri, fiyat ölçeğini ve geniş okuma boşluklarını gösterir. Sarı işaretler eksik piyasa verisi kanıtı değildir. Menü grafiği kapatıyorsa menüyü kapatıp yeniden çek veya açık kalan mum bölgesini seç. Mum alanını daraltsan bile ölçek orijinal görselden okunur.
 - **Sonraki 3 dönemde tutarlılık**, sonraki %30’u üç bağımsız zaman dilimine böler. Her dilim aynı kural, maliyet ve sonuç penceresini kullanır. Sonuçlanan örnek sayısı 20’nin altındayken o dilimin net ortalaması karşılaştırma için gösterilmez. Bu bölüm kuralı eğitmez ve gelecek sonucu öngörmez.
+
+
+## Sürüm 43: Baştan sona kullanım
+
+1. **Hızlı başlangıç:** **Grafik yükle**, **Favoriler** ve **Kayıtlı çalışmalar** girişten sonra görünür. **Devam et** son sembolü/zaman dilimini açar; son görsel dosyasını saklamaz. Arşiv silindiyse site kaynak değişikliğini bildirir.
+2. **Örümcek:** Orijinali, algılanan mumları ve tahmini senaryoyu ayrı ayrı seç. %100–300 yakınlaştırma, kaydırma ve sıfırlama ile fiyat etiketlerini incele. Tahmini çizgiler grafik bölgesi ve varsa geçerli fiyat ölçeğiyle sınırlandırılır. Okuma izi sayısı bir doğruluk yüzdesi değildir. Kırpma yalnız mum alanını etkiler; ölçek asıl görselden okunur.
+3. **Veri:** Kapanan son mumun zamanına ve kaynak etiketine bak. Aynı kaynaklı zaman dilimi bağlamında veri yoksa başka broker veya canlı M1 varsayılmaz. CSV’yi kaydetmeden önce saat farkını, tarih aralığını ve çakışmaları kontrol et. Aynı oturumda, arşiv o sırada değişmediyse son arşiv içe aktarımını geri alabilirsin.
+4. **Geçmiş eşleşmesi:** Benzer adayları ve mevcut eşleşme ayrıntılarını incele. Başka kaynak benzerliği ya da birden çok olası aday tarih doğrulaması değildir.
+5. **Araştırma:** Başlatmadan önce uygun pencere sayısının üst sınırını kontrol et. Sonuçları aynı zaman/maliyet pencerelerindeki basit karşılaştırma, dönemler, piyasa durumu, kayıp serisi ve maliyet artışıyla oku. Sabit raporu JSON olarak sakla. Gerçek işlem sonucu değildir.
+6. **Günlük:** Aynı kaynağa ve mum verisine bağlanan senaryo/deneme sonuçları birlikte izlenebilir. Günlük JSON yedeği yalnızca günlük, deneme kararları ve sonuçları kapsar. **Çalışma alanını ve arşivleri yedekle** bunlara yerel broker arşivlerini de ekler. İki yedek türü de orijinal ekran görüntüsünü içermez. Dosya şifresizdir; paylaşmadan önce içini kontrol et. Geri yükleme çakışan mevcut veriyi değiştirmez.
+
+Bu sürüm hesabı, ortak parolayı veya erişim sınırlarını değiştirmez. Bulut eşitlemesi ve gerçek emir yürütme yoktur.

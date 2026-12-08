@@ -56,7 +56,7 @@ Chart CSVs and archive CSVs share OHLC and timeframe validation. Archive searche
 
 Archive imports merge by timestamp in a single storage transaction. The browser reports when newly imported data replaces differing OHLC values at an existing timestamp. A failed manual refresh retains the last valid chart snapshot.
 
-Screenshot controls support green/red, blue/orange and monochrome geometry. Monochrome mode leaves candle direction unresolved and does not compare OHLC. Price-axis OCR checks the right edge then the left, or an explicit side. When a chart area is selected, the OCR reads that area; include the price scale in the crop. Use a linear price scale.
+Screenshot controls support green/red, blue/orange and monochrome geometry. Monochrome mode leaves candle direction unresolved and does not compare OHLC. Price-axis OCR checks the right edge then the left, or an explicit side. Selecting a candle area does not crop the OCR input; keep the price scale visible in the original screenshot. Use a linear price scale.
 
 The market brief shows the active closed-candle setup beside the chart, with conditional values when supported. Screenshot results offer a direct action for crop selection, price calibration, or scenario review. Leaving or replacing an image cancels obsolete price-axis recognition.
 
@@ -68,3 +68,5 @@ The screenshot upload stays visible on touch devices. Above the chart, the scree
 
 
 See the [mobile, MetaTrader M1, backtest and journal guide](USER-GUIDE.md) for workflows and the release check.
+
+Release 43 adds mobile image modes and safe plot clipping, archive review and same-source context, frozen research reports, and local workspace backup. See [USER-GUIDE.md](USER-GUIDE.md) and [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).

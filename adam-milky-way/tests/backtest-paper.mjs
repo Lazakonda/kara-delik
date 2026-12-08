@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-const load = async (filename) => import('data:text/javascript;base64,' +
-  readFileSync(new URL('../src/' + filename, import.meta.url)).toString('base64'));
+const moduleUrl = (source) => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
+const read = filename => readFileSync(new URL('../src/' + filename, import.meta.url), 'utf8');
+const load = filename => import(moduleUrl(read(filename).replace(/['"]\.\/journal-backup\.js\?v=\d+['"]/g,
+  () => JSON.stringify(moduleUrl(read('journal-backup.js'))))));
 const { classifyScenario, followScenario, reviewScenarios, scenarioFor, validateScenarios, reviewCosts, resolveReviewHorizon, scenarioRuleVersion } = await load('market.js');
 const { makePaperDecision, matchesPaperAnchor, paperOutcome, readPaperDecisions, storePaperDecision } = await load('paper-replay.js');
 assert.deepEqual(reviewCosts('12.5'), { split:false, spread:0, fee:0, slippage:0, total:12.5 });

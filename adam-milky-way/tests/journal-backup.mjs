@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../src/journal-backup.js', import.meta.url), 'utf8');
 const {
   journalInterval, makeJournalBackup, mergeJournalBackup, parseJournalBackup,
-  validateJournalEntry, validateJournalOutcome, maxJournalEntries,
+  validateJournalEntry, validateJournalOutcome, maxJournalEntries, validatePaperEntry, mergePaperBackup,
+  indexLinkedJournalRecords, linkedJournalRecords, equivalentJournalScenario,
 } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 const entry = validateJournalEntry({
   id: 'a', symbol: 'XAU/USD', interval: '60m', mode: 'breakout', source: 'CSV',
@@ -19,7 +20,7 @@ assert(!Object.hasOwn(picture, 'anchor'));
 assert(!Object.hasOwn(picture.image, 'screenshot'));
 assert.equal(validateJournalOutcome(outcome, picture), null);
 const backup = makeJournalBackup([entry, picture], { a: outcome, b: outcome }, '2026-01-01T00:00:00.000Z');
-assert.equal(backup.version, 2);
+assert.equal(backup.version, 3);
 assert(!JSON.stringify(backup).includes('private-photo'));
 const imported = parseJournalBackup(JSON.stringify(backup));
 assert.equal(imported.entries.length, 2);
@@ -44,4 +45,38 @@ assert.throws(() => parseJournalBackup(JSON.stringify([entry, { ...entry, id: 'b
 assert.throws(() => mergeJournalBackup(Array(maxJournalEntries).fill(entry), {}, { entries: [picture], results: {} }), /capacity/);
 assert.equal(validateJournalOutcome({ ...outcome, observed: 12345 }, entry), null);
 assert.equal(validateJournalOutcome({ ...outcome, outcomeTime: entry.time }, entry), null);
-console.log('journal backup: versioned and legacy import, privacy allowlist, chronological outcome validation, conflicts and capacity passed');
+
+const broker = 'Test Broker';
+const scenario = validateJournalEntry({ ...entry, broker, horizon: 12, side: 1, ruleVersion: 'rules-1' });
+const paper = validatePaperEntry({
+  ...scenario, id: 'paper-1', interval: '60', decision: 'accept', createdAt: 1704000000 * 1000, document: 'private',
+});
+assert(paper);
+assert.equal(paper.document, undefined);
+assert(equivalentJournalScenario(scenario, paper));
+assert(!equivalentJournalScenario(scenario, { ...paper, horizon: 6 }));
+const migrated = parseJournalBackup(JSON.stringify({ ...backup, version: 2 }));
+assert.equal(migrated.entries.length, 2);
+assert.deepEqual(migrated.paper, []);
+const complete = makeJournalBackup([scenario], { a: outcome }, undefined, [paper], { 'paper-1': outcome });
+const parsed = parseJournalBackup(JSON.stringify(complete));
+assert.deepEqual(parsed.paper, [paper]);
+assert.deepEqual(parsed.paperResults['paper-1'], outcome);
+assert.throws(() => parseJournalBackup(JSON.stringify({ ...complete, paper: [null] })), /paper:1/);
+assert.equal(mergePaperBackup([], {}, parsed.paper, parsed.paperResults).restoredResults, 1);
+assert.equal(mergePaperBackup([paper], {}, parsed.paper, parsed.paperResults).added, 0);
+assert.equal(mergePaperBackup([paper], {}, [{ ...paper, id: 'new-id', decision: 'skip' }], {}).conflicts, 1);
+assert.equal(mergePaperBackup([paper], {}, [{ ...paper, id: 'new-id' }], { 'new-id': outcome }).results[paper.id].status, 'target');
+
+const candles = [[entry.time, ...entry.anchor], [entry.time + 3600, 120, 126, 115, 125]];
+const same = validateJournalEntry({ ...picture, image: { ...picture.image, broker: 'TEST  BROKER', candles, provenance: 'same-source' } });
+assert.deepEqual(same.image.candles, candles);
+const paperOther = { ...paper, id: 'paper-2', broker: 'Test Broker 2' };
+const altered = { ...scenario, id: 'c', anchor:[120, 125, 118, 122] };
+assert.deepEqual(linkedJournalRecords(same, indexLinkedJournalRecords([scenario, paper, paperOther, altered])), [scenario, paper]);
+const other = validateJournalEntry({ ...picture, image: { ...same.image, provenance: 'other-source' } });
+assert(!Object.hasOwn(other.image, 'candles'));
+assert.deepEqual(linkedJournalRecords(other, indexLinkedJournalRecords([scenario])), []);
+assert(!JSON.stringify(makeJournalBackup([same], {}, undefined, [paper], {})).includes('private'));
+console.log('journal v3 backup: v2 and legacy import, paper outcomes, non-destructive conflicts, privacy, and exact broker/anchor links passed');
+

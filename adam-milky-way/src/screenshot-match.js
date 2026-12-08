@@ -35,6 +35,7 @@ export function matchImageSequence(observed, feeds, seconds) {
   if (!(unit > 0)) return { state: 'insufficient' };
   const tolerance = unit * .62;
   const byTime = new Map();
+  let checked = 0;
   let eligible = false;
 
   for (const { label, candles } of feeds) {
@@ -42,8 +43,9 @@ export function matchImageSequence(observed, feeds, seconds) {
     for (let start = 0; start <= candles.length - windowLength; start++) {
       const end = candles[start + windowLength - 1];
       const first = candles[start];
-      if (end[0] - first[0] !== seconds * (windowLength - 1) ||
-          Math.abs(first[4] - observed[0][3]) > tolerance ||
+      if (end[0] - first[0] !== seconds * (windowLength - 1)) continue;
+      checked++;
+      if (Math.abs(first[4] - observed[0][3]) > tolerance ||
           Math.abs(end[4] - observed.at(-1)[3]) > tolerance) continue;
       let total = 0;
       let agreement = 0;
@@ -60,17 +62,21 @@ export function matchImageSequence(observed, feeds, seconds) {
       }
       const error = total / (windowLength * 4) / unit;
       if (!complete || agreement < windowLength - 2 || error > .28) continue;
-      const match = { start: first[0], end: end[0], label, error, candles, startIndex: start, count: windowLength };
+      const match = { start: first[0], end: end[0], label, agreement, error, candles, startIndex: start, count: windowLength };
       if ((byTime.get(first[0])?.error ?? Infinity) > error) byTime.set(first[0], match);
     }
   }
 
-  if (!eligible) return { state: 'no-data' };
-  const [best, second] = [...byTime.values()].sort((a, b) => a.error - b.error);
-  if (!best) return { state: 'none' };
-  if (second && second.error - best.error < .08) return { state: 'ambiguous', candidates: [best, second].map(({ start, end, label }) => ({ start, end, label })) };
+  const ranked = [...byTime.values()].sort((a, b) => a.error - b.error || a.start - b.start);
+  const search = { checked, matches: ranked.length };
+  const candidates = ranked.slice(0, 4).map(({ start, end, label, agreement, count, error }) =>
+    ({ start, end, label, agreement, count, error }));
+  if (!eligible) return { state: 'no-data', search, candidates };
+  const [best, second] = ranked;
+  if (!best) return { state: 'none', search, candidates };
+  if (second && second.error - best.error < .08) return { state: 'ambiguous', search, candidates };
   const { candles, startIndex, ...details } = best;
-  return { state: 'match', ...details, candles: candles.slice(startIndex, startIndex + windowLength) };
+  return { state: 'match', ...details, search, candidates, candles: candles.slice(startIndex, startIndex + windowLength) };
 }
 
 

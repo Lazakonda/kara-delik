@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import * as research from '../src/research-review.js';
+const text = readFileSync(new URL('../src/observatory.js', import.meta.url), 'utf8');
+const ui = text.slice(text.indexOf('let researchControls = null;'), text.indexOf('function imageBounds(width, height)'));
+assert(ui.includes('renderBenchmark') && ui.includes('exportResearchReport'));
+
+const map = new Map();
+class Element {
+  constructor(tag) { this.tagName = tag.toUpperCase(); this.listeners = {}; this.dataset = {}; this.children = []; this.value = ''; this.open = false; this.checked = false; this.disabled = false; }
+  append(...children) { this.children.push(...children); }
+  before(child) { this.previous = child; }
+  setAttribute() {}
+  set textContent(value) { this.text = value; this.children = []; }
+  get textContent() { return [this.text || '', ...this.children.map(child => child.textContent)].filter(Boolean).join(' '); }
+  addEventListener(key, fn) { this.listeners[key] = fn; }
+  replaceChildren() { this.children = []; this.text = ''; }
+  click() { if (this.download) fileName = this.download; }
+}
+for (const id of ['validation','benchmark-periods','benchmark-status','benchmark-archive','lens']) map.set(id,new Element('div'));
+map.get('validation').open = true;
+map.get('lens').value = '1';
+const ref = new Map();
+let fileName = '', blob;
+const bars = Array.from({ length: 720 }, (_, i) => {
+  const p = 100 + [0,1,2,3,4,5,6,7,8,9,9,8][i % 12];
+  return [60 * (i + 1), p, p+.5,p-.5,p];
+});
+const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
+const env = {
+  ...research, map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
+  state:'ready', language:1, archives:ref, archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
+  setupMode:()=> 'range-up', setupName:x=>x, historicalSettings:()=>costs, archiveBroker:()=> 'Archive broker',
+  revealed:()=> env.replayEnd === null ? bars : bars.slice(0,env.replayEnd), renderReviewControls(){},
+  phrase:(english,turkish)=>env.language?turkish:english, dateOnly:n=>new Date(n*1000).toISOString().slice(0,10),
+  format:Number, reviewCostSummary:x=>x.total+' bp',
+  document:{createElement:tag=>new Element(tag)}, Blob, URL:{createObjectURL:b=>{blob=b;return 'blob:report';},revokeObjectURL(){}}, setTimeout:()=>{},
+};
+const context = vm.createContext(env);
+const run = code => vm.runInContext(code, context);
+run(ui);
+run('renderBenchmark(revealed())');
+assert.match(map.get('benchmark-periods').previous.textContent,/40 \/ 16/);
+assert.match(map.get('benchmark-periods').previous.textContent,/CSV arşivi/);
+assert.equal(map.get('benchmark-periods').children.length,0);
+await run('runResearchFromChart()');
+assert.match(map.get('benchmark-periods').textContent,/Sonraki bağımsız test/);
+assert.match(map.get('benchmark-periods').textContent,/arka arkaya net kayıp/i);
+assert.match(map.get('benchmark-status').textContent,/7 bp/);
+await run('exportResearchReport()');
+assert(fileName.endsWith('.json'));
+const result = JSON.parse(await blob.text());
+assert.equal(result.input.candles,720);
+assert.equal(result.source.broker,'Test broker');
+assert.equal(result.settings.cost.total,7);
+costs.total = 10;
+run('renderBenchmark(revealed())');
+assert.match(map.get('benchmark-status').textContent,/Girdiler değişti/);
+run('exportResearchReport()');
+assert.equal(JSON.parse(await blob.text()).settings.cost.total,7);
+env.replayEnd = 104;
+ref.set('archive', { series:bars });
+map.get('benchmark-archive').checked = true;
+await run('runResearchFromChart()');
+run('exportResearchReport()');
+const replay = JSON.parse(await blob.text());
+assert.equal(replay.input.candles,104);
+assert.equal(replay.input.replayCutoff,bars[103][0]);
+assert.equal(replay.source.broker,'Archive broker');
+env.language = 0;
+run('renderBenchmark(revealed())');
+assert.match(map.get('benchmark-periods').textContent,/Later holdout/);
+console.log('Research DOM: preflight, on-demand run, frozen export, stale input badge, replay archive cutoff, TR/EN passed.');

@@ -78,7 +78,7 @@ export async function scanScreenshot(image, area = [0, 0, 1, 1], palette = 'stan
   if (typeof Worker === 'function') {
     try {
       const frame = rasterize(image, area);
-      const worker = new Worker(new URL('./screenshot-worker.js?v=1', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./screenshot-worker.js?v=43', import.meta.url), { type: 'module' });
       const result = await runCandleWorker(worker, frame, palette, signal);
       signal?.throwIfAborted();
       return normalizeResult(result, area);

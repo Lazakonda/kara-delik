@@ -944,3 +944,98 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   outline: 2px solid #ffdfaa;
   outline-offset: -3px;
 }
+
+.workspace-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .9rem auto; padding: .75rem; border: 1px solid #a4aacf40; border-radius: 12px; background: #101b2bea; color: #f0f5ff; max-width: min(95%, 1180px); }
+.workspace-shortcuts-label { font-size: .88rem; font-weight: 650; }
+.workspace-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.workspace-actions button { min-height: 44px; padding: .4rem .7rem; overflow-wrap: anywhere; }
+.workspace-actions button:first-child { background: #2a4763; border-color: #789abd; color: #fff; }
+.workspace-actions button:focus-visible { outline: 2px solid #f2cd91; outline-offset: 2px; }
+.workspace-release { margin-inline-start: auto; color: #ccdaf0; }
+@media (max-width: 560px) {
+  .workspace-actions { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .workspace-actions button { width: 100%; }
+}
+.workspace-status:not([hidden]), .workspace-guide[open] { flex-basis: 100%; }
+.workspace-status { color: #f5d5a4; overflow-wrap: anywhere; }
+.workspace-guide summary { min-height: 36px; display: list-item; padding: .5rem 0; cursor: pointer; }
+.workspace-guide p { margin: .25rem 0; max-width: 65ch; color: #d2deee; line-height: 1.5; }
+/* Data audit: archive review, provenance and candidate evidence. */
+.data-audit-card {
+  display: grid;
+  gap: .45rem;
+  margin: .65rem 0;
+  padding: .7rem .85rem;
+  border: 1px solid #405676;
+  border-radius: 10px;
+  background: #131f34;
+  color: #dbe8fb;
+  font-size: .84rem;
+  overflow-wrap: anywhere;
+}
+.data-audit-card[hidden], .data-audit-card [hidden] { display: none !important; }
+.data-audit-card > *, .data-audit-card details ul { margin: 0; }
+.data-audit-card > h3 { font-size: .92rem; }
+.data-audit-card ul, .data-audit-card ol { padding-inline-start: 1.2rem; }
+.data-audit-card li + li { margin-block-start: .24rem; }
+.data-audit-card > div { display: flex; flex-wrap: wrap; gap: .4rem; }
+.data-audit-card button, .data-audit-card summary { min-height: 44px; }
+.data-audit-card summary { cursor: pointer; align-content: center; }
+/* Locally linked evidence; image files are not retained. */
+.journal-evidence-chain { padding: .5rem .65rem; margin-block-start: .5rem; border-inline-start: 2px solid var(--edge); }
+.journal-evidence-chain p { overflow-wrap: anywhere; }
+.journal-evidence-chain button { min-height: 44px; }
+/* Screenshot viewport: crop and price coordinates stay in the source image. */
+.scan-viewport {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-block: 1px solid #3b4c65;
+  background: #121e2f;
+}
+.scan-viewport[hidden], .scan-viewport [hidden] { display: none !important; }
+.scan-viewport h3 { margin: 0; font: 650 .93rem/1.3 system-ui, sans-serif; }
+.scan-viewport-detail { margin: 0; color: #d3e0f1; font-size: .84rem; line-height: 1.4; }
+.scan-viewport :is(.scan-viewport-mode, .scan-viewport-zoom, .scan-viewport-pan, .scan-viewport-recover) {
+  display: flex; flex-wrap: wrap; gap: 5px; min-width: 0;
+}
+.scan-viewport button {
+  min-height: 44px; min-width: 44px; max-width: 100%;
+  padding: 5px 8px; font-size: .8rem; white-space: normal; overflow-wrap: anywhere;
+}
+.scan-viewport button[aria-pressed="true"] {
+  color: #fff; border-color: #a1c9e6; background: #25415d; box-shadow: inset 0 0 0 1px #a1c9e6;
+}
+.scan-viewport button:focus-visible { outline: 2px solid #ffdfaa; outline-offset: 1px; }
+.scan-viewport .scan-viewport-mode button { flex: 0 1 7rem; }
+.scan-viewport .scan-viewport-recover button { flex: 0 1 auto; }
+#stage.capture-mode #chart { touch-action: pan-y pinch-zoom; }
+#stage.capture-mode.scan-zoomed #chart.dragging { cursor: grabbing; }
+#stage.capture-mode #capture { right: auto; bottom: auto; pointer-events: none; }
+@media (max-width: 680px) {
+  .scan-viewport { padding: 8px; }
+  .scan-viewport .scan-viewport-mode button { flex: 1 1 0; }
+  .scan-viewport .scan-viewport-recover button { flex: 1 1 8rem; }
+  #chart-panel:not(.custom-height):not(.chart-focus):not(:fullscreen) .capture-mode {
+    height: auto;
+    aspect-ratio: var(--scan-ratio, 1 / 1);
+    min-height: 220px;
+    max-height: clamp(360px, 72svh, 620px);
+    width: 100%;
+  }
+  #chart-panel:not(.custom-height):not(.chart-focus):not(:fullscreen) .capture-mode #chart {
+    position: absolute;
+    inset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-viewport button, #stage.capture-mode #capture { animation: none !important; transition: none !important; }
+}
+/* Frozen historical reports and preflight. */
+.research-controls .paper-replay-actions { margin-top: 8px; }
+.research-controls button { max-width: 100%; white-space: normal; }
+.research-method { margin-top: 8px; }
+.research-method summary { cursor: pointer; min-height: 36px; }
+.research-method p { line-height: 1.45; }

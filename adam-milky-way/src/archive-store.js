@@ -1,3 +1,5 @@
+import { maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=43';
+
 let archiveDatabase;
 
 function openArchiveDatabase() {
@@ -69,5 +71,108 @@ export async function mergeStoredArchive(key, added, limit) {
     };
     transaction.oncomplete = () => resolve(merged);
     transaction.onabort = () => reject(failure || transaction.error || new DOMException('Archive transaction aborted', 'AbortError'));
+  });
+}
+
+
+/** A previewed archive must not overwrite another tab or a concurrent import. */
+export async function replaceArchiveIfUnchanged(key, expected, next) {
+  const database = await openArchiveDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('archives', 'readwrite');
+    const store = transaction.objectStore('archives');
+    const request = store.get(key);
+    let mismatch = false;
+    request.onsuccess = () => {
+      const saved = request.result ?? [];
+      mismatch = saved.length !== expected.length || saved.some((bar, i) => {
+        const prior = expected[i];
+        return bar.length !== prior.length || bar.some((value, column) => value !== prior[column]);
+      });
+      if (mismatch) transaction.abort();
+      else if (next.length) store.put(next, key);
+      else store.delete(key);
+    };
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(mismatch ? new Error('archive-changed') : transaction.error || new Error('archive-unavailable'));
+  });
+}
+
+export async function listArchiveEntries() {
+  const database = await openArchiveDatabase();
+  return new Promise((resolve, reject) => {
+    const entries = [];
+    let totalBars = 0;
+    const transaction = database.transaction('archives', 'readonly');
+    const request = transaction.objectStore('archives').openCursor();
+    let failure;
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      try {
+        const entry = { key: cursor.key, series: cursor.value };
+        validateWorkspaceArchives([entry]);
+        totalBars += entry.series.length;
+        if (entries.length === maxWorkspaceArchives || totalBars > maxWorkspaceTotalBars) throw new Error('archives-size');
+        entries.push(entry);
+        cursor.continue();
+      } catch (error) {
+        failure = error;
+        transaction.abort();
+      }
+    };
+    transaction.oncomplete = () => resolve(entries);
+    transaction.onabort = () => reject(failure || transaction.error || new Error('archive-unavailable'));
+  });
+}
+
+function combineArchiveRestore(existing, backup) {
+  if (!Array.isArray(existing) || existing.length > maxWorkspaceArchiveBars) throw new Error('archive-rows');
+  const rows = new Map(existing.map(bar => [bar[0], bar]));
+  let added = 0, kept = 0, conflicts = 0;
+  for (const bar of backup) {
+    const old = rows.get(bar[0]);
+    if (old) {
+      if (bar.every((value, i) => value === old[i])) kept++;
+      else conflicts++;
+      continue;
+    }
+    rows.set(bar[0], bar);
+    added++;
+    if (rows.size > maxWorkspaceArchiveBars) throw new Error('archives-size');
+  }
+  return { series: added ? [...rows.values()].sort((a, b) => a[0] - b[0]) : existing, added, kept, conflicts };
+}
+
+/** Non-destructive, all-or-nothing within IndexedDB, even if an individual archive exceeds its cap. */
+export async function restoreArchiveEntries(entries) {
+  validateWorkspaceArchives(entries);
+  const totals = { archives: entries.length, added: 0, kept: 0, conflicts: 0 };
+  if (!entries.length) return totals;
+  const database = await openArchiveDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('archives', 'readwrite');
+    const store = transaction.objectStore('archives');
+    let failure;
+    for (const { key, series } of entries) {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        if (failure) return;
+        try {
+          const existing = request.result ?? [];
+          if (existing.length) validateWorkspaceArchives([{ key, series: existing }]);
+          const merged = combineArchiveRestore(existing, series);
+          totals.added += merged.added;
+          totals.kept += merged.kept;
+          totals.conflicts += merged.conflicts;
+          if (merged.added) store.put(merged.series, key);
+        } catch (error) {
+          failure = error;
+          transaction.abort();
+        }
+      };
+    }
+    transaction.oncomplete = () => resolve(totals);
+    transaction.onabort = () => reject(failure || transaction.error || new Error('archive-unavailable'));
   });
 }

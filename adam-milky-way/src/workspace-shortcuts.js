@@ -1,0 +1,66 @@
+const key = 'adam-milky-way-last-workspace-v1';
+const minutes = new Set(['1', '5', '60', '240']);
+export function validateWorkspace(value, known) {
+  if (!value || typeof value.symbol !== 'string' || !known(value.symbol) || !minutes.has(value.interval)) return null;
+  return { symbol: value.symbol, interval: value.interval,
+    broker: typeof value.broker === 'string' ? value.broker.trim().slice(0, 80) : '' };
+}
+export function loadWorkspace(storage, known) {
+  try { return validateWorkspace(JSON.parse(storage.getItem(key) ?? 'null'), known); } catch { return null; }
+}
+export function saveWorkspace(storage, value, known) {
+  try {
+    const entry = validateWorkspace(value, known);
+    if (!entry) return false;
+    storage.setItem(key, JSON.stringify(entry));
+    return true;
+  } catch { return false; }
+}
+
+export function mountWorkspaceShortcuts(anchor, { upload, restore, favorites, journal, release }) {
+  if (!anchor) return () => {};
+  const panel = Object.assign(document.createElement('nav'), { className: 'workspace-shortcuts' });
+  const label = Object.assign(document.createElement('span'), { className: 'workspace-shortcuts-label' });
+  const version = Object.assign(document.createElement('small'), { className: 'workspace-release' });
+  const actions = Object.assign(document.createElement('div'), { className: 'workspace-actions' });
+  const button = (action) => {
+    const item = Object.assign(document.createElement('button'), { type: 'button' });
+    item.addEventListener('click', action);
+    actions.append(item);
+    return item;
+  };
+  const uploadButton = button(upload);
+  const resumeButton = button(restore);
+  const favoriteButton = button(favorites);
+  const journalButton = button(journal);
+  const status = Object.assign(document.createElement('small'), { className: 'workspace-status' });
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+  const guide = Object.assign(document.createElement('details'), { className: 'workspace-guide' });
+  const summary = document.createElement('summary');
+  const explanation = document.createElement('p');
+  guide.append(summary, explanation);
+  panel.append(label, actions, version, status, guide);
+  anchor.before(panel);
+  const update = (phrase, last) => {
+    const name = phrase('Quick start', 'Hızlı başlangıç');
+    panel.setAttribute('aria-label', name);
+    label.textContent = name;
+    uploadButton.textContent = phrase('Upload chart', 'Grafik yükle');
+    resumeButton.textContent = last ? phrase('Resume ', 'Devam et: ') + last.symbol + ' · ' + last.interval + phrase(' min', ' dk') :
+      phrase('No previous chart', 'Önceki grafik yok');
+    resumeButton.disabled = !last;
+    favoriteButton.textContent = phrase('Favorites', 'Favoriler');
+    journalButton.textContent = phrase('Saved research', 'Kayıtlı çalışmalar');
+    version.textContent = phrase('Release ', 'Sürüm ') + release;
+    summary.textContent = phrase('Reading guide', 'Okuma kılavuzu');
+    explanation.textContent = phrase(
+      'Upload a chart, inspect candle evidence, choose the matching source, then save the result. Scenario lines are estimates, not orders. Use local backup before clearing browser data.',
+      'Grafiği yükle, mum izlerini denetle, eşleşen veri kaynağını seç ve sonucu kaydet. Senaryo çizgileri tahmindir, emir değildir. Tarayıcı verilerini silmeden önce yerel yedek al.');
+  };
+  update.setStatus = text => {
+    status.textContent = text;
+    status.hidden = !text;
+  };
+  return update;
+}

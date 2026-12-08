@@ -1,3 +1,5 @@
+import { bustTerminalAssets } from './release.js?v=43';
+
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
 const unlock = document.getElementById('access-submit');
@@ -93,7 +95,7 @@ form.addEventListener('submit', async (event) => {
     passwordInput.value = '';
     const fragment = location.hash.slice(1);
     document.open();
-    document.write(html);
+    document.write(bustTerminalAssets(html));
     if (fragment) window.addEventListener('load', () => {
       document.getElementById(fragment)?.scrollIntoView({ block: 'start' });
     }, { once: true });

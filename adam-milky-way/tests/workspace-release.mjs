@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const load = name => import('data:text/javascript;base64,' + readFileSync(new URL('../src/' + name, import.meta.url)).toString('base64'));
+const { releaseVersion, bustTerminalAssets } = await load('release.js');
+const { loadWorkspace, saveWorkspace, validateWorkspace, mountWorkspaceShortcuts } = await load('workspace-shortcuts.js');
+const shell = '<link rel="stylesheet" href="src/observatory.css?v=23"><script type="module" src=\'./src/observatory.js?v=31\'></script><script src="https://e.test/src/observatory.js?v=31"></script>';
+const expanded = bustTerminalAssets(shell);
+assert(expanded.includes('observatory.css?v=' + releaseVersion));
+assert(expanded.includes('observatory.js?v=' + releaseVersion));
+assert(expanded.includes('https://e.test/src/observatory.js?v=31'));
+assert.equal(bustTerminalAssets(expanded), expanded);
+assert.equal(bustTerminalAssets('<body>src/observatory.js?v=31</body>'), '<body>src/observatory.js?v=31</body>');
+assert.throws(() => bustTerminalAssets(shell, '<44>'));
+assert(readFileSync(new URL('../index.html', import.meta.url), 'utf8').includes('src/access.js?v=' + releaseVersion));
+const local = new Map();
+const storage = { getItem:name=>local.get(name), setItem:(name,value)=>local.set(name,value) };
+const known = name => name === 'XAU/USD';
+assert.equal(loadWorkspace(storage, known), null);
+assert.equal(validateWorkspace({symbol:'XAU/USD',interval:'12'}, known), null);
+assert(saveWorkspace(storage,{symbol:'XAU/USD', interval:'1', broker:'  Broker-Time  ', image:'not retained'},known));
+assert.deepEqual(loadWorkspace(storage,known),{symbol:'XAU/USD',interval:'1',broker:'Broker-Time'});
+assert(!saveWorkspace(storage,{symbol:'Other',interval:'1'},known));
+let clicked=0;
+class Node {
+  constructor(){this.children=[];this.listeners={};}
+  addEventListener(name,fn){this.listeners[name]=fn;}
+  setAttribute(name,value){this[name]=value;}
+  append(...nodes){this.children.push(...nodes);}
+  before(node){this.previous=node;}
+}
+globalThis.document={createElement:()=>new Node()};
+const anchor=new Node();
+const update=mountWorkspaceShortcuts(anchor,{upload:()=>clicked++,restore:()=>clicked+=10,favorites:()=>{},journal:()=>{},release:releaseVersion});
+const buttons=anchor.previous.children[1].children;
+update((_,tr)=>tr,null);
+assert.equal(buttons[1].disabled,true);
+update((_,tr)=>tr,loadWorkspace(storage,known));
+assert.equal(buttons[1].disabled,false);
+assert.match(buttons[1].textContent,/XAU\/USD · 1 dk/);
+buttons[0].listeners.click();
+buttons[1].listeners.click();
+assert.equal(clicked,11);
+console.log('Sealed release asset revisioning, workspace resume, and entry actions passed.');
