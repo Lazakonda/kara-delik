@@ -1,4 +1,4 @@
-import { bustTerminalAssets } from './release.js?v=55';
+import { prepareTerminalBoot } from './release.js?v=56';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -95,7 +95,7 @@ form.addEventListener('submit', async (event) => {
     passwordInput.value = '';
     const fragment = location.hash.slice(1);
     document.open();
-    document.write(bustTerminalAssets(html));
+    document.write(prepareTerminalBoot(html, { turkish }));
     if (fragment) window.addEventListener('load', () => {
       document.getElementById(fragment)?.scrollIntoView({ block: 'start' });
     }, { once: true });

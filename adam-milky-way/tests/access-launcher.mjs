@@ -7,7 +7,7 @@ const moduleUrl = s => 'data:text/javascript;base64,'+Buffer.from(s).toString('b
 const release = moduleUrl(source('release.js'));
 const index = readFileSync(new URL('../index.html', import.meta.url),'utf8');
 const version = index.match(/src\/access\.js\?v=(\d+)/)[1];
-const clear = '<!doctype html><link href="src/observatory.css?v=31" rel="stylesheet"><script type="module" src="./src/observatory.js?v=31"></script><h1>Fixture</h1>';
+const clear = '<!doctype html><html><head><link href="src/observatory.css?v=31" rel="stylesheet"><script type="module" src="./src/observatory.js?v=31"></script></head><body><h1>Fixture</h1></body></html>';
 const password = randomBytes(20).toString('hex');
 const salt = randomBytes(16), iv = randomBytes(12);
 const aes = createCipheriv('aes-256-gcm',pbkdf2Sync(password,salt,600000,32,'sha256'),iv);
@@ -55,5 +55,9 @@ assert(document.closed);
 assert.equal(input.value,'');
 assert(written.includes('src/observatory.js?v='+version));
 assert(written.includes('src/observatory.css?v='+version));
+assert.match(written, /^<!doctype html><html data-adam-starting>/);
+assert(written.indexOf('id="adam-entry-style"') < written.indexOf('observatory.css'));
+assert(written.indexOf('id="adam-entry-wait"') < written.indexOf('<h1>Fixture'));
+assert(written.includes('Sohbet açılıyor…') && written.includes('Tekrar dene'));
 assert(!written.includes(password));
 console.log('Access launcher: restored Turkish UI, rejected bad fixture password, unlocked valid fixture and versioned both entry assets.');

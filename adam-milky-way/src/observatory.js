@@ -12,7 +12,7 @@ import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } fr
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=52';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { releaseVersion } from './release.js?v=55';
+import { finishTerminalBoot, releaseVersion } from './release.js?v=56';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=50';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
@@ -5769,3 +5769,6 @@ new ResizeObserver(draw).observe(chart);
 refreshLabels();
 const readCard = byId('scan-review-title')?.parentElement;
 if (readCard) stage.after(readCard);
+
+// The new composer is mounted and localized; expose it in a single paint.
+finishTerminalBoot();
