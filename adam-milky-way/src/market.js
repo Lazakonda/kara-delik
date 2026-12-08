@@ -1,7 +1,7 @@
 const intervals = { '5': '5m', '60': '1h', '240': '4h' };
 
 export function validBar(bar) {
-  return bar.every(Number.isFinite) && bar[0] > 0 && bar[0] <= 253402300799 &&
+  return Array.isArray(bar) && bar.length === 5 && bar.every(Number.isFinite) && bar[0] > 0 && bar[0] <= 253402300799 &&
     bar[2] >= Math.max(bar[1], bar[4]) && bar[3] <= Math.min(bar[1], bar[4]);
 }
 

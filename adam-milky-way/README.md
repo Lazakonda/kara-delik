@@ -51,3 +51,7 @@ The compact chart header keeps search, timeframe, upload and tools visible. The 
 The screenshot matching action checks sixteen consecutive calibrated image candle bodies against the matching local market buffer or CSV archive. Close, open, high, low, candle direction and cadence inform the comparison. Similar dates are reported as ambiguous. Screenshot data stays on-device.
 
 Matched candles can be inspected against the image-derived closing prices on a shared price axis. Choose a candle to compare its timestamp, closing price and image estimate. The symbol and interval can be corrected without leaving the uploaded screenshot.
+
+Chart CSVs and archive CSVs share OHLC and timeframe validation. Archive searches run in a background worker. Switching the selected market cancels the superseded data request. Screenshot candle extraction is isolated in its own module.
+
+Archive imports merge by timestamp in a single storage transaction. The browser reports when newly imported data replaces differing OHLC values at an existing timestamp. A failed manual refresh retains the last valid chart snapshot.

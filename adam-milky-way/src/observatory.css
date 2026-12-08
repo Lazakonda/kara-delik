@@ -792,3 +792,8 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .image-match-values { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 8px 0 0; }
 .image-match-values dt { color: var(--muted); }
 .image-match-values dd { margin: 0; color: #efe8fc; font-variant-numeric: tabular-nums; }
+
+.csv-status:not(:empty) { flex-basis: 100%; color: #ffcba6; }
+
+#feed-warning { color: var(--amber); }
+#feed-warning:empty { display: none; }

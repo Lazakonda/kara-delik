@@ -1,12 +1,13 @@
+import { measureImageStructure, readImage } from './screenshot-candles.js?v=28';
 import { matchImageSequence, readImageSequence } from './screenshot-match.js?v=27';
 import { readTradingStyle } from './style-study.js?v=24';
-import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validBar, validateScenarios } from './market.js?v=15';
-import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
+import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, validateScenarios } from './market.js?v=28';
+import { aggregateClosed, parseArchive, parseCandleCsv } from './history.js?v=28';
 import { educationFor, nyWindow } from './education.js?v=10';
 import { forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=17';
 import { detectImageAxis } from './image-axis.js?v=23';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=21';
-import { loadArchive, saveArchive } from './archive-store.js?v=23';
+import { loadArchive, mergeArchive, mergeCandles, mergeStoredArchive } from './archive-store.js?v=28';
 
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
@@ -111,9 +112,11 @@ let spiderTravel = 0;
 let previousSpiderPosition = null;
 let source = '';
 let request = 0;
+let marketRequest = new AbortController();
 let upload = 0;
 let imageUrl = '';
 let uploadMessage = null;
+let csvMessage = null;
 let replayTimer = null;
 let imageMarks = [];
 let imageEvidence = [];
@@ -128,6 +131,7 @@ let evidenceFraction = 1;
 let manualLines = [];
 let view = 'bars';
 let state = 'loading';
+let feedWarning = false;
 let hovered = null;
 let animation = 0;
 let progress = 1;
@@ -148,6 +152,7 @@ const archives = new Map();
 const archiveReads = new Set();
 let archiveRead = 0;
 let historyResult = null;
+let historySearch = null;
 let historyMatch = null;
 let historyMessage = null;
 try {
@@ -1135,7 +1140,7 @@ async function compareImageWithHistory() {
   const instrument = instrumentsByName.get(market);
   const selected = market === currentSymbol()[0] && interval === loadedInterval && state === 'ready';
   const fresh = selected ? Promise.resolve({ source, series: bars }) : instrument ?
-    fetchBars(markets[instrument.group].symbols[instrument.symbol], interval, AbortSignal.timeout(8000)).catch(() => null) : null;
+    fetchBars(markets[instrument.group].symbols[instrument.symbol], interval, AbortSignal.any([marketRequest.signal, AbortSignal.timeout(8000)])).catch(() => null) : null;
   const [history, feed] = await Promise.all([
     archives.get(key)?.series ?? loadArchive(key).catch(() => null), fresh,
   ]);
@@ -1836,10 +1841,19 @@ function resetTrace() {
   spider.classList.remove('active');
 }
 
-async function loadMarket() {
+function renewMarketRequest() {
+  marketRequest.abort();
+  marketRequest = new AbortController();
+  stopHistorySearch();
+  return ++request;
+}
+
+async function loadMarket({ keepCurrent = false } = {}) {
+  const retained = keepCurrent && state === 'ready' && source !== 'CSV' && bars.length ? bars : null;
   stopReplay();
+  feedWarning = false;
   uploadMessage = null;
-  const selected = ++request;
+  const selected = renewMarketRequest();
   ++upload;
   refreshDue = 0;
   refreshFailures = 0;
@@ -1859,7 +1873,8 @@ async function loadMarket() {
   byId('external').href = external ? 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(external) :
     'https://www.tradingview.com/symbols/' + encodeURIComponent(symbolCode(symbol)) + '/';
   view = 'bars';
-  bars = [];
+  releaseScreenshot();
+  bars = retained ?? [];
   historyResult = null;
   historyMatch = null;
   historyMessage = null;
@@ -1868,7 +1883,7 @@ async function loadMarket() {
   hovered = null;
   state = 'loading';
   render();
-  const signal = AbortSignal.timeout(12000);
+  const signal = AbortSignal.any([marketRequest.signal, AbortSignal.timeout(12000)]);
   fetchBars(peerSymbol(), interval, signal).then(({ series }) => {
     if (selected !== request) return;
     comparisonBars = series;
@@ -1888,7 +1903,8 @@ async function loadMarket() {
     log('Closed candles received from ' + source, source + ' kapanmış mumları alındı');
   } catch {
     if (selected !== request) return;
-    state = 'error';
+    feedWarning = Boolean(retained);
+    state = retained ? 'ready' : 'error';
     log('Market feed unavailable', 'Piyasa verisine ulaşılamadı');
   }
   render();
@@ -1911,9 +1927,14 @@ async function followCandles() {
   refreshBusy = true;
   const selected = request;
   const interval = loadedInterval;
+  const signal = AbortSignal.any([marketRequest.signal, AbortSignal.timeout(10000)]);
   try {
-    const result = await fetchBars(currentSymbol(), interval, AbortSignal.timeout(10000));
+    const result = await fetchBars(currentSymbol(), interval, signal);
     if (selected !== request || !canFollow() || !autoFollow) return;
+    if (feedWarning) {
+      feedWarning = false;
+      updateNavigation();
+    }
     refreshFailures = 0;
     refreshDue = Date.now() + 60000;
     if (result.source !== source || result.series.at(-1)[0] <= bars.at(-1)[0]) return;
@@ -1922,7 +1943,7 @@ async function followCandles() {
     resetTrace();
     log('New closed candles received', 'Yeni kapanmış mumlar alındı');
     render();
-    fetchBars(peerSymbol(), interval, AbortSignal.timeout(10000)).then(({ series }) => {
+    fetchBars(peerSymbol(), interval, signal).then(({ series }) => {
       if (selected !== request || !canFollow()) return;
       comparisonBars = series;
       render();
@@ -2151,6 +2172,7 @@ function refreshLabels() {
     element.textContent = language ? element.dataset.tr : element.dataset.en;
   });
   document.documentElement.lang = language ? 'tr' : 'en';
+  byId('csv-status').textContent = csvMessage?.[language] || '';
   byId('quick-image').title = phrase('You can also paste a screenshot or drop it on the chart.', 'Ekran görüntüsünü yapıştırabilir veya grafiğe sürükleyebilirsin.');
   byId('question-input').placeholder = phrase('How is XAU/USD on 1h?', 'Altın 1 saatte nasıl?');
   byId('language').textContent = language ? 'EN' : 'TR';
@@ -2269,26 +2291,23 @@ byId('csv').addEventListener('change', async (event) => {
   event.target.value = '';
   if (!file) return;
   const selected = ++upload;
+  const interval = Number(byId('lens').value);
+  csvMessage = null;
+  byId('csv-status').textContent = '';
   try {
-    if (file.size > 3000000) throw new Error('File too large');
-    const lines = (await file.text()).trim().split(/\r?\n/).filter((line) => line.trim());
-    const header = lines.shift()?.replace(/^\uFEFF/, '').trim().toLowerCase();
-    if (header !== 'time,open,high,low,close') throw new Error('Invalid columns');
-    const data = lines.map((line) => {
-      const fields = line.split(',').map((value) => value.trim());
-      if (fields.length !== 5 || fields.some((value) => !value)) throw new Error('Invalid row');
-      const timestamp = /^\d+$/.test(fields[0]) ? Number(fields[0]) : Date.parse(fields[0]) / 1000;
-      return [timestamp, ...fields.slice(1).map(Number)];
-    }).sort((first, second) => first[0] - second[0]);
-    if (!data.length || !data.every((bar, index) => validBar(bar) && (!index || bar[0] !== data[index - 1][0]))) throw new Error('Invalid OHLC');
+    if (file.size > 3000000) throw new Error('size');
+    const content = await file.text();
     if (selected !== upload) return;
-    ++request;
+    const data = parseCandleCsv(content, interval);
+    renewMarketRequest();
     stopReplay();
     showUploadStatus(null);
     resetTrace();
     view = 'bars';
+    releaseScreenshot();
     state = 'ready';
     source = 'CSV';
+    feedWarning = false;
     historyResult = null;
     historyMatch = null;
     historyMessage = null;
@@ -2298,64 +2317,19 @@ byId('csv').addEventListener('change', async (event) => {
     replayEnd = null;
     chartOffset = 0;
     log('CSV loaded for ' + currentSymbol()[0], currentSymbol()[0] + ' için CSV yüklendi');
+    closeChartDrawer();
     render();
     trace();
-  } catch {
-    if (selected === upload) log('CSV rejected: check header, dates, duplicates and OHLC values', 'CSV okunamadı. Başlığı, tarihleri, tekrarları ve OHLC değerlerini kontrol et.');
+  } catch (error) {
+    if (selected !== upload) return;
+    const issues = {
+      interval: ['CSV interval differs from the chart. Choose the matching timeframe first.', 'CSV zaman dilimi grafikle uyuşmuyor. Önce uygun zaman dilimini seç.'],
+      size: ['Choose a CSV under 3 MB.', '3 MB altında bir CSV seç.'],
+    };
+    csvMessage = issues[error.message] ?? ['Check CSV dates, duplicate rows and OHLC values.', 'CSV tarihlerini, yinelenen satırları ve OHLC değerlerini kontrol et.'];
+    byId('csv-status').textContent = csvMessage[language];
   }
 });
-
-function readImage(image, area = [0, 0, 1, 1]) {
-  const [left, top, areaWidth, areaHeight] = area;
-  const cropWidth = image.naturalWidth * areaWidth;
-  const cropHeight = image.naturalHeight * areaHeight;
-  const work = document.createElement('canvas');
-  const scale = Math.min(1, 1000 / Math.max(cropWidth, cropHeight));
-  work.width = Math.max(1, Math.round(cropWidth * scale));
-  work.height = Math.max(1, Math.round(cropHeight * scale));
-  const { width, height } = work;
-  const context = work.getContext('2d', { willReadFrequently: true });
-  context.drawImage(image, left * image.naturalWidth, top * image.naturalHeight, cropWidth, cropHeight, 0, 0, width, height);
-  const pixels = context.getImageData(0, 0, width, height).data;
-  const result = detectCandles(pixels, width, height);
-  return {
-    marks: result.marks.map(([start, end, vertical, label]) => [left + start * areaWidth, left + end * areaWidth, top + vertical * areaHeight, label]),
-    points: result.points.map(([horizontal, vertical]) => [left + horizontal * areaWidth, top + vertical * areaHeight]),
-    candles: result.points.map(([, , , body]) => body && {
-      left: left + body.left * areaWidth, right: left + body.right * areaWidth,
-      upper: top + body.upper * areaHeight, lower: top + body.lower * areaHeight,
-      bodyTop: top + body.bodyTop * areaHeight, bodyBottom: top + body.bodyBottom * areaHeight,
-      up: body.up,
-    }),
-  };
-}
-
-function measureImageStructure(candles) {
-  const minimum = 12;
-  const visible = candles.filter(Boolean);
-  if (visible.length < minimum || visible.length / candles.length < .65) return null;
-  const middle = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
-  const centers = visible.map(candle => (candle.left + candle.right) / 2);
-  const spacing = centers.slice(1).map((center, index) => center - centers[index]);
-  const typicalSpacing = middle([...spacing]);
-  const regular = spacing.filter(gap => gap >= typicalSpacing * .6 && gap <= typicalSpacing * 1.45).length / spacing.length;
-  const wicks = visible.filter(candle => candle.upper < candle.bodyTop || candle.lower > candle.bodyBottom).length;
-  if (regular < .62) return null;
-  const hasWickCoverage = wicks / visible.length >= .35;
-
-  // The rightmost trace may be a forming candle. Exclude it from directional analysis.
-  const prior = visible.slice(0, -1).slice(-32);
-  const size = Math.floor(prior.length / 2);
-  const before = prior.slice(0, size);
-  const after = prior.slice(-size);
-  const bodySize = middle(prior.map(candle => candle.bodyBottom - candle.bodyTop));
-  const highShift = middle(before.map(candle => candle.upper)) - middle(after.map(candle => candle.upper));
-  const lowShift = middle(before.map(candle => candle.lower)) - middle(after.map(candle => candle.lower));
-  const threshold = bodySize * .65;
-  const bias = highShift > threshold && lowShift > threshold ? 'up' :
-    highShift < -threshold && lowShift < -threshold ? 'down' : 'wait';
-  return { bias: hasWickCoverage ? bias : 'wait', bodies: visible.length, wicks, hasWickCoverage };
-}
 
 function useImageResult(result) {
   clearImageMatch();
@@ -2390,86 +2364,12 @@ function scanSelection() {
   trace();
 }
 
-function detectCandles(pixels, width, height) {
-  const mask = new Uint8Array(width * height);
-  for (let row = Math.floor(height * .08); row < height * .87; row++) {
-    for (let column = Math.floor(width * .045); column < width * .92; column++) {
-      const pixel = row * width + column;
-      const offset = pixel * 4;
-      const red = pixels[offset];
-      const green = pixels[offset + 1];
-      const blue = pixels[offset + 2];
-      if (pixels[offset + 3] < 200) continue;
-      if (red > 105 && red > green + 44 && red > blue + 29) mask[pixel] = 1;
-      else if (green > 96 && green > red + 32 && green >= blue * .92) mask[pixel] = 2;
-    }
-  }
-  const candidates = [];
-  for (let start = width; start < mask.length - width; start++) {
-    const color = mask[start];
-    if (!color) continue;
-    const queue = [start];
-    mask[start] = 0;
-    let left = width, right = 0, top = height, bottom = 0;
-    for (let head = 0; head < queue.length; head++) {
-      const pixel = queue[head];
-      const column = pixel % width;
-      const row = Math.floor(pixel / width);
-      left = Math.min(left, column);
-      right = Math.max(right, column);
-      top = Math.min(top, row);
-      bottom = Math.max(bottom, row);
-      for (const next of [pixel - 1, pixel + 1, pixel - width, pixel + width]) {
-        if (mask[next] !== color) continue;
-        mask[next] = 0;
-        queue.push(next);
-      }
-    }
-    const boxWidth = right - left + 1;
-    const boxHeight = bottom - top + 1;
-    if (queue.length < 6 || boxHeight < 3 || boxWidth > Math.max(8, width * .027) ||
-        boxHeight > height * .31 || boxWidth > boxHeight * 3.2) continue;
-    const band = new Uint16Array(boxHeight);
-    for (const pixel of queue) band[Math.floor(pixel / width) - top]++;
-    const peak = Math.max(...band);
-    const minimum = Math.max(2, Math.ceil(peak * .55));
-    let bodyStart = band.indexOf(peak);
-    let bodyEnd = bodyStart;
-    while (bodyStart > 0 && band[bodyStart - 1] >= minimum) bodyStart--;
-    while (bodyEnd + 1 < band.length && band[bodyEnd + 1] >= minimum) bodyEnd++;
-    const body = bodyEnd > bodyStart && peak >= minimum ? {
-      left: left / width, right: right / width,
-      upper: top / height, lower: bottom / height,
-      bodyTop: (top + bodyStart) / height, bodyBottom: (top + bodyEnd) / height, up: color === 2,
-    } : null;
-    candidates.push([(left + right) / (2 * width), (top + bottom) / (2 * height), queue.length, body]);
-  }
-  const columns = [];
-  for (const point of candidates.sort((first, second) => first[0] - second[0])) {
-    const last = columns.at(-1);
-    if (last && point[0] - last[0] < 2.5 / width) {
-      if (point[2] > last[2]) columns[columns.length - 1] = point;
-    } else columns.push(point);
-  }
-  const empty = { marks: [], points: [] };
-  if (columns.length < 8) return empty;
-  const points = columns.filter((point, index) => {
-    return [columns[index - 1], columns[index + 1]].some((neighbor) => neighbor &&
-      Math.abs(point[0] - neighbor[0]) < .09 && Math.abs(point[1] - neighbor[1]) < .16);
-  });
-  if (points.length < 8 || points.at(-1)[0] - points[0][0] < .28) return empty;
-  const median = (values) => values.sort((first, second) => first - second)[Math.floor(values.length / 2)];
-  const sorted = points.map((point) => point[1]).sort((first, second) => first - second);
-  const upper = sorted[Math.floor(sorted.length * .13)];
-  const lower = sorted[Math.floor(sorted.length * .87)];
-  const start = Math.max(.04, points[0][0] - .014);
-  const end = Math.min(.95, points.at(-1)[0] + .03);
-  const marks = lower - upper >= .035 ? [
-    [start, end, upper, ['Upper structure (est.)', 'Üst yapı (tahmini)']],
-    [start, end, (upper + lower) / 2, ['Midpoint', 'Orta çizgi']],
-    [start, end, lower, ['Lower structure (est.)', 'Alt yapı (tahmini)']],
-  ] : [[start, end, median(sorted), ['Compressed range', 'Dar fiyat aralığı']]];
-  return { marks, points };
+function releaseScreenshot() {
+  if (!imageUrl) return;
+  capture.removeAttribute('src');
+  URL.revokeObjectURL(imageUrl);
+  imageUrl = '';
+  imageMatch = null;
 }
 
 function returnToMarket() {
@@ -2477,9 +2377,7 @@ function returnToMarket() {
   uploadMessage = null;
   resetTrace();
   view = 'bars';
-  capture.removeAttribute('src');
-  if (imageUrl) URL.revokeObjectURL(imageUrl);
-  imageUrl = '';
+  releaseScreenshot();
   if (state === 'loading') loadMarket();
   else render();
 }
@@ -2501,7 +2399,7 @@ async function loadScreenshot(file) {
     await preview.decode();
     if (selected !== upload) return;
     const result = readImage(preview);
-    ++request;
+    renewMarketRequest();
     stopReplay();
     resetTrace();
     if (imageUrl) URL.revokeObjectURL(imageUrl);
@@ -2602,7 +2500,8 @@ function updateNavigation() {
     timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short',
   }).formatRange(first * 1000, last * 1000);
   byId('chart-period').textContent = window + ' UTC';
-  strip.classList.toggle('older-feed', old);
+  byId('feed-warning').textContent = feedWarning ? phrase('Refresh failed · last candles kept', 'Yenileme başarısız · son mumlar korunuyor') : '';
+  strip.classList.toggle('older-feed', old || feedWarning);
 }
 
 function moveChart(offset) {
@@ -2895,12 +2794,12 @@ function renderHistory() {
     phrase('Current candle buffer only. Import CSV for older years.', 'Yalnızca yüklenen mumlar kullanılır. Eski yıllar için CSV aktar.');
   byId('history-context').textContent = currentSymbol()[0] + ' · ' + byId('lens').value + 'm · ' + fileInfo +
     (anchor ? ' · ' + phrase('Reference', 'Referans') + ' ' + timeLabel(anchor[0]) : '');
-  byId('history-run').disabled = view !== 'bars' || !anchor;
+  byId('history-run').disabled = view !== 'bars' || !anchor || Boolean(historySearch);
   byId('history-price-label').hidden = byId('history-mode').value === 'pattern';
   byId('history-price').placeholder = anchor ? String(anchor[4]) : '';
   const active = historyResult?.reference === historyReference() ? historyResult : null;
   const note = byId('history-status');
-  note.textContent = historyMessage?.[language] || '';
+  note.textContent = historySearch ? phrase('Searching archive…', 'Arşiv taranıyor…') : historyMessage?.[language] || '';
   byId('history-view').hidden = !active || !active.result.count;
   if (!active) return;
   const { count, coverage, counts, matches } = active.result;
@@ -2938,7 +2837,13 @@ function renderHistory() {
   drawHistoryPreview();
 }
 
+function stopHistorySearch() {
+  historySearch?.terminate();
+  historySearch = null;
+}
+
 function clearHistory() {
+  stopHistorySearch();
   historyResult = null;
   historyMatch = null;
   historyMessage = null;
@@ -2958,6 +2863,8 @@ async function restoreArchive(key) {
     }
   } catch {
     // The current-session archive and history search remain available.
+  } finally {
+    archiveReads.delete(key);
   }
 }
 
@@ -2970,22 +2877,34 @@ byId('history-file').addEventListener('change', async (event) => {
   const interval = Number(byId('lens').value);
   try {
     if (files.reduce((size, file) => size + file.size, 0) > 20000000) throw new Error('size');
-    const previous = archives.get(key)?.series || await loadArchive(key).catch(() => null) || [];
-    if (version !== archiveRead) return;
-    const merged = new Map(previous.map((bar) => [bar[0], bar]));
+    const added = [];
     for (const file of files) {
       const content = await file.text();
       if (version !== archiveRead) return;
-      parseArchive(content, interval).forEach((bar) => merged.set(bar[0], bar));
-      if (merged.size > 160000) throw new Error('size');
+      for (const bar of parseArchive(content, interval)) added.push(bar);
     }
-    const series = [...merged.values()].sort((a, b) => a[0] - b[0]);
+    let temporary = false;
+    let merged;
+    try {
+      merged = await mergeStoredArchive(key, added, 160000);
+    } catch (error) {
+      if (error.message === 'size') throw error;
+      temporary = true;
+      merged = mergeArchive(archives.get(key)?.series ?? [], added, 160000);
+    }
+    if (version !== archiveRead) return;
+    const { series, changed } = merged;
     archives.set(key, { series });
-    saveArchive(key, series).catch(() => {});
     if (key !== archiveKey()) return;
     renderBenchmark(revealed());
     clearHistory();
-    historyMessage = [series.length + ' archive candles loaded for ' + currentSymbol()[0], currentSymbol()[0] + ' için ' + series.length + ' arşiv mumu yüklendi'];
+    historyMessage = temporary ?
+      ['Browser storage is unavailable. The imported archive is available for this session.', 'Tarayıcı depolaması kullanılamıyor. Aktarılan arşiv bu oturumda açık.'] :
+      [series.length + ' archive candles loaded for ' + currentSymbol()[0], currentSymbol()[0] + ' için ' + series.length + ' arşiv mumu yüklendi'];
+    if (changed) {
+      historyMessage[0] += ' · Updated ' + changed + ' existing candles from the new files.';
+      historyMessage[1] += ' · Yeni dosyalardan ' + changed + ' mevcut mum güncellendi.';
+    }
   } catch (error) {
     if (version !== archiveRead || key !== archiveKey()) return;
     clearHistory();
@@ -3002,18 +2921,40 @@ byId('history-file').addEventListener('change', async (event) => {
 byId('history-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const reference = historyReferenceBars();
-  if (reference.length < 24) return;
+  if (view !== 'bars' || reference.length < 24 || historySearch) return;
   const archive = archives.get(archiveKey());
   const interval = Number(byId('lens').value);
-  const series = archive ? [...new Map([...archive.series, ...(source === 'CSV' ? [] : revealed())].map((bar) => [bar[0], bar])).values()].sort((first, second) => first[0] - second[0]) : reference;
+  const series = archive ? mergeCandles(archive.series, source === 'CSV' ? [] : revealed()) : reference;
   const mode = byId('history-mode').value;
   const price = mode === 'zone' ? (Number(byId('history-price').value) || reference.at(-1)[4]) : null;
-  const season = byId('history-season').value;
-  const result = findHistory(series, reference, { mode, price, season, interval });
-  historyMessage = null;
-  historyResult = { reference: historyReference(), price, result };
-  historyMatch = result.matches[0] || null;
-  renderHistory();
+  const options = { mode, price, season: byId('history-season').value, interval };
+  const key = historyReference();
+  let worker;
+  try {
+    worker = new Worker(new URL('./history-worker.js?v=28', import.meta.url), { type: 'module' });
+    historySearch = worker;
+    historyMessage = null;
+    historyResult = null;
+    historyMatch = null;
+    renderHistory();
+    const finish = ({ result } = {}) => {
+      if (historySearch !== worker) return;
+      stopHistorySearch();
+      if (historyReference() === key && view === 'bars') {
+        historyMessage = result ? null : ['History search could not finish. Try again.', 'Arşiv taraması tamamlanamadı. Tekrar dene.'];
+        historyResult = result ? { reference: key, price, result } : null;
+        historyMatch = result?.matches[0] ?? null;
+      }
+      renderHistory();
+    };
+    worker.addEventListener('message', ({ data }) => finish(data), { once: true });
+    worker.addEventListener('error', () => finish(), { once: true });
+    worker.postMessage({ series, reference, options });
+  } catch {
+    stopHistorySearch();
+    historyMessage = ['History search is unavailable in this browser.', 'Bu tarayıcıda arşiv taraması başlatılamadı.'];
+    renderHistory();
+  }
 });
 ['history-mode', 'history-season', 'history-price'].forEach((id) => byId(id).addEventListener('change', clearHistory));
 new ResizeObserver(drawHistoryPreview).observe(byId('history-chart'));
@@ -3223,7 +3164,7 @@ byId('undo').addEventListener('click', () => {
   draw();
 });
 byId('return').addEventListener('click', returnToMarket);
-byId('refresh').addEventListener('click', loadMarket);
+byId('refresh').addEventListener('click', () => loadMarket({ keepCurrent: view === 'bars' }));
 byId('lens').addEventListener('change', loadMarket);
 byId('symbols').addEventListener('change', (event) => {
   symbolIndex = Number(event.target.value);

@@ -1,0 +1,134 @@
+export function readImage(image, area = [0, 0, 1, 1]) {
+  const [left, top, areaWidth, areaHeight] = area;
+  const cropWidth = image.naturalWidth * areaWidth;
+  const cropHeight = image.naturalHeight * areaHeight;
+  const work = document.createElement('canvas');
+  const scale = Math.min(1, 1000 / Math.max(cropWidth, cropHeight));
+  work.width = Math.max(1, Math.round(cropWidth * scale));
+  work.height = Math.max(1, Math.round(cropHeight * scale));
+  const { width, height } = work;
+  const context = work.getContext('2d', { willReadFrequently: true });
+  context.drawImage(image, left * image.naturalWidth, top * image.naturalHeight, cropWidth, cropHeight, 0, 0, width, height);
+  const pixels = context.getImageData(0, 0, width, height).data;
+  const result = detectCandles(pixels, width, height);
+  return {
+    marks: result.marks.map(([start, end, vertical, label]) => [left + start * areaWidth, left + end * areaWidth, top + vertical * areaHeight, label]),
+    points: result.points.map(([horizontal, vertical]) => [left + horizontal * areaWidth, top + vertical * areaHeight]),
+    candles: result.points.map(([, , , body]) => body && {
+      left: left + body.left * areaWidth, right: left + body.right * areaWidth,
+      upper: top + body.upper * areaHeight, lower: top + body.lower * areaHeight,
+      bodyTop: top + body.bodyTop * areaHeight, bodyBottom: top + body.bodyBottom * areaHeight,
+      up: body.up,
+    }),
+  };
+}
+
+export function measureImageStructure(candles) {
+  const minimum = 12;
+  const visible = candles.filter(Boolean);
+  if (visible.length < minimum || visible.length / candles.length < .65) return null;
+  const middle = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  const centers = visible.map(candle => (candle.left + candle.right) / 2);
+  const spacing = centers.slice(1).map((center, index) => center - centers[index]);
+  const typicalSpacing = middle([...spacing]);
+  const regular = spacing.filter(gap => gap >= typicalSpacing * .6 && gap <= typicalSpacing * 1.45).length / spacing.length;
+  const wicks = visible.filter(candle => candle.upper < candle.bodyTop || candle.lower > candle.bodyBottom).length;
+  if (regular < .62) return null;
+  const hasWickCoverage = wicks / visible.length >= .35;
+
+  // The rightmost trace may be a forming candle. Exclude it from directional analysis.
+  const prior = visible.slice(0, -1).slice(-32);
+  const size = Math.floor(prior.length / 2);
+  const before = prior.slice(0, size);
+  const after = prior.slice(-size);
+  const bodySize = middle(prior.map(candle => candle.bodyBottom - candle.bodyTop));
+  const highShift = middle(before.map(candle => candle.upper)) - middle(after.map(candle => candle.upper));
+  const lowShift = middle(before.map(candle => candle.lower)) - middle(after.map(candle => candle.lower));
+  const threshold = bodySize * .65;
+  const bias = highShift > threshold && lowShift > threshold ? 'up' :
+    highShift < -threshold && lowShift < -threshold ? 'down' : 'wait';
+  return { bias: hasWickCoverage ? bias : 'wait', bodies: visible.length, wicks, hasWickCoverage };
+}
+
+function detectCandles(pixels, width, height) {
+  const mask = new Uint8Array(width * height);
+  for (let row = Math.floor(height * .08); row < height * .87; row++) {
+    for (let column = Math.floor(width * .045); column < width * .92; column++) {
+      const pixel = row * width + column;
+      const offset = pixel * 4;
+      const red = pixels[offset];
+      const green = pixels[offset + 1];
+      const blue = pixels[offset + 2];
+      if (pixels[offset + 3] < 200) continue;
+      if (red > 105 && red > green + 44 && red > blue + 29) mask[pixel] = 1;
+      else if (green > 96 && green > red + 32 && green >= blue * .92) mask[pixel] = 2;
+    }
+  }
+  const candidates = [];
+  for (let start = width; start < mask.length - width; start++) {
+    const color = mask[start];
+    if (!color) continue;
+    const queue = [start];
+    mask[start] = 0;
+    let left = width, right = 0, top = height, bottom = 0;
+    for (let head = 0; head < queue.length; head++) {
+      const pixel = queue[head];
+      const column = pixel % width;
+      const row = Math.floor(pixel / width);
+      left = Math.min(left, column);
+      right = Math.max(right, column);
+      top = Math.min(top, row);
+      bottom = Math.max(bottom, row);
+      for (const next of [pixel - 1, pixel + 1, pixel - width, pixel + width]) {
+        if (mask[next] !== color) continue;
+        mask[next] = 0;
+        queue.push(next);
+      }
+    }
+    const boxWidth = right - left + 1;
+    const boxHeight = bottom - top + 1;
+    if (queue.length < 6 || boxHeight < 3 || boxWidth > Math.max(8, width * .027) ||
+        boxHeight > height * .31 || boxWidth > boxHeight * 3.2) continue;
+    const band = new Uint16Array(boxHeight);
+    for (const pixel of queue) band[Math.floor(pixel / width) - top]++;
+    const peak = Math.max(...band);
+    const minimum = Math.max(2, Math.ceil(peak * .55));
+    let bodyStart = band.indexOf(peak);
+    let bodyEnd = bodyStart;
+    while (bodyStart > 0 && band[bodyStart - 1] >= minimum) bodyStart--;
+    while (bodyEnd + 1 < band.length && band[bodyEnd + 1] >= minimum) bodyEnd++;
+    const body = bodyEnd > bodyStart && peak >= minimum ? {
+      left: left / width, right: right / width,
+      upper: top / height, lower: bottom / height,
+      bodyTop: (top + bodyStart) / height, bodyBottom: (top + bodyEnd) / height, up: color === 2,
+    } : null;
+    candidates.push([(left + right) / (2 * width), (top + bottom) / (2 * height), queue.length, body]);
+  }
+  const columns = [];
+  for (const point of candidates.sort((first, second) => first[0] - second[0])) {
+    const last = columns.at(-1);
+    if (last && point[0] - last[0] < 2.5 / width) {
+      if (point[2] > last[2]) columns[columns.length - 1] = point;
+    } else columns.push(point);
+  }
+  const empty = { marks: [], points: [] };
+  if (columns.length < 8) return empty;
+  const points = columns.filter((point, index) => {
+    return [columns[index - 1], columns[index + 1]].some((neighbor) => neighbor &&
+      Math.abs(point[0] - neighbor[0]) < .09 && Math.abs(point[1] - neighbor[1]) < .16);
+  });
+  if (points.length < 8 || points.at(-1)[0] - points[0][0] < .28) return empty;
+  const median = (values) => values.sort((first, second) => first - second)[Math.floor(values.length / 2)];
+  const sorted = points.map((point) => point[1]).sort((first, second) => first - second);
+  const upper = sorted[Math.floor(sorted.length * .13)];
+  const lower = sorted[Math.floor(sorted.length * .87)];
+  const start = Math.max(.04, points[0][0] - .014);
+  const end = Math.min(.95, points.at(-1)[0] + .03);
+  const marks = lower - upper >= .035 ? [
+    [start, end, upper, ['Upper structure (est.)', 'Üst yapı (tahmini)']],
+    [start, end, (upper + lower) / 2, ['Midpoint', 'Orta çizgi']],
+    [start, end, lower, ['Lower structure (est.)', 'Alt yapı (tahmini)']],
+  ] : [[start, end, median(sorted), ['Compressed range', 'Dar fiyat aralığı']]];
+  return { marks, points };
+}
+
