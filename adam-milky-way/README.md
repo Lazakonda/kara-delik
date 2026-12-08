@@ -26,6 +26,10 @@ The chart header shows the candle source and the visible date span in UTC. The c
 
 Screenshot scanning previews two conditional breaks of the visible price band. The selected direction draws a trigger, invalidation and two band-based projections. Wait mode shows the range landmarks. Calibrate with two labeled price ticks on a linear axis to convert levels between those ticks to approximate prices. Detection quality and visible direction are shown separately from historical win rates. A screenshot stays in the browser.
 
+The screenshot analyzer attempts to read the right-hand price axis with Tesseract.js in a browser worker. It applies a linear estimate within the range supported by at least three consistent labels. Manual calibration is available when the axis is unclear or needs correcting.
+
+Synchronized market charts show the selected symbol and its comparison peer with TradingView Lightweight Charts. They align candles by opening timestamp, share the time viewport and crosshair, and respect the main chart's replay cutoff.
+
 The 74% comparison is a historical benchmark. It scores the earlier 70% and later 30% of the candle sample separately, without carrying lookback or outcomes across the split. The denominator includes every triggered setup, including open and ambiguous results. A later-period pass requires at least 30 triggered observations and an approximate Wilson lower bound of at least 74%. The result is not a calibrated forecast.
 
 Track this scenario freezes the model's three levels in the local journal. Replay this setup returns to its exact source candle when available and shows waiting, triggered, target, stop, or ambiguous outcomes using at most the next 12 revealed candles. A missing data gap stops the assessment. The chart labels stay attached to the saved levels as new candles arrive. Optional automatic candle updates pause during replay, CSV use, historical panning, or when the tab is hidden.

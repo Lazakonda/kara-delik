@@ -2,6 +2,8 @@ import { compareRanges, fetchBars, followScenario, reviewHorizon, reviewScenario
 import { aggregateClosed, findHistory, parseArchive } from './history.js?v=8';
 import { educationFor, nyWindow } from './education.js?v=10';
 import { forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=17';
+import { detectImageAxis } from './image-axis.js?v=20';
+import { alignedCandles, createPairCharts } from './pair-chart.js?v=20';
 
 const byId = (id) => document.getElementById(id);
 const chart = byId('chart');
@@ -82,6 +84,10 @@ let symbolIndex = 0;
 let bars = [];
 let comparisonBars = [];
 let comparisonState = '';
+let pairCharts = null;
+let pairLoading = false;
+let pairError = false;
+let pairDataKey = '';
 let loadedInterval = '';
 let replayEnd = null;
 let chartOffset = 0;
@@ -92,6 +98,8 @@ let focusArea = null;
 let focusCorner = null;
 let focusCursor = null;
 let priceAnchors = [];
+let automaticAxis = null;
+let axisState = '';
 let source = '';
 let request = 0;
 let upload = 0;
@@ -853,11 +861,20 @@ function imageBounds(width, height) {
   return [(width - imageWidth) / 2, (height - imageHeight) / 2, imageWidth, imageHeight];
 }
 
-function scalePrice(vertical) {
+function effectivePriceScale() {
   const upper = byId('upper-price').valueAsNumber;
   const lower = byId('lower-price').valueAsNumber;
-  if (priceAnchors.length !== 2 || !(upper > lower)) return null;
-  const [top, bottom] = priceAnchors;
+  if (priceAnchors.length === 2 && upper > lower) {
+    const [top, bottom] = priceAnchors;
+    return { upper, lower, top, bottom };
+  }
+  return automaticAxis;
+}
+
+function scalePrice(vertical) {
+  const scale = effectivePriceScale();
+  if (!scale) return null;
+  const { upper, lower, top, bottom } = scale;
   if (vertical < top || vertical > bottom) return null;
   return upper - (upper - lower) * ((vertical - top) / (bottom - top));
 }
@@ -898,7 +915,7 @@ function renderImageScenarios() {
   const scenario = imageScenarios[imageSide];
   const condition = imageSide === 'up' ? phrase('If a candle closes above the band', 'Mum bandın üstünde kapanırsa') :
     phrase('If a candle closes below the band', 'Mum bandın altında kapanırsa');
-  const calibrated = priceAnchors.length === 2 && scalePrice(priceAnchors[0]) !== null;
+  const calibrated = Boolean(effectivePriceScale());
   note.textContent = condition + ' · ' + (calibrated ? phrase('estimated prices', 'yaklaşık fiyatlar') :
     phrase('set the price scale to see prices', 'fiyatları görmek için ölçeği ayarla'));
   scenario.forEach((vertical, index) => {
@@ -916,7 +933,7 @@ function renderImageScenarios() {
 function calibrationStatus() {
   const active = byId('calibrate').getAttribute('aria-pressed') === 'true';
   const status = byId('calibration-status');
-  if (priceAnchors.length === 2 && scalePrice(priceAnchors[0]) !== null) {
+  if (priceAnchors.length === 2 && byId('upper-price').valueAsNumber > byId('lower-price').valueAsNumber) {
     status.textContent = phrase('Linear scale applied between the anchors', 'İki işaret arasına doğrusal fiyat ölçeği uygulandı');
   } else if (active) {
     status.textContent = priceAnchors.length ? phrase('Click the lower price tick', 'Alt fiyat çizgisine tıkla') :
@@ -933,6 +950,37 @@ function resetCalibration() {
   byId('price-calibration').hidden = true;
   byId('upper-price').value = '';
   byId('lower-price').value = '';
+}
+
+function renderAxisStatus() {
+  byId('read-axis').disabled = axisState === 'reading';
+  const messages = {
+    reading: phrase('Reading price ticks…', 'Fiyat etiketleri okunuyor…'),
+    ready: automaticAxis?.count + phrase(' consistent ticks · estimated prices between them',
+      ' tutarlı fiyat etiketi · etiketler arasında yaklaşık fiyat'),
+    unclear: phrase('Price scale unclear. Mark two price ticks manually.', 'Fiyat ölçeği belirsiz. İki fiyat çizgisini elle işaretle.'),
+    error: phrase('Axis recognition unavailable. Manual calibration is available.', 'Otomatik eksen okuma kullanılamıyor. Elle ölçek ayarlayabilirsin.'),
+  };
+  byId('axis-status').textContent = messages[axisState] || '';
+}
+
+async function readScreenshotAxis() {
+  if (view !== 'image' || !capture.naturalWidth || axisState === 'reading') return;
+  const selected = imageUrl;
+  axisState = 'reading';
+  renderAxisStatus();
+  try {
+    const axis = await detectImageAxis(capture);
+    if (selected !== imageUrl || view !== 'image') return;
+    automaticAxis = axis;
+    axisState = axis ? 'ready' : 'unclear';
+  } catch {
+    if (selected !== imageUrl || view !== 'image') return;
+    axisState = 'error';
+  }
+  renderAxisStatus();
+  renderImageScenarios();
+  draw();
 }
 
 let analysis = null;
@@ -1019,7 +1067,8 @@ function draw() {
       context.fillRect(Math.max(left, edge - 30), top, Math.min(32, edge - left + 2), imageHeight);
     }
     context.fillStyle = '#84dfdb';
-    priceAnchors.forEach((vertical) => context.fillRect(left, top + vertical * imageHeight, imageWidth, 1));
+    const scaleGuides = priceAnchors.length ? priceAnchors : automaticAxis ? [automaticAxis.top, automaticAxis.bottom] : [];
+    scaleGuides.forEach((vertical) => context.fillRect(left, top + vertical * imageHeight, imageWidth, 1));
     const scenario = imageScenarios?.[imageSide];
     if (scenario) {
       const colors = ['#91d5ff', '#ff829f', '#81e0bc', '#81e0bc'];
@@ -1357,7 +1406,10 @@ function render() {
   }
   byId('scan-console').hidden = view !== 'image';
   if (view === 'image') showPhase(scanPhase, scanFraction);
-  if (view === 'image') calibrationStatus();
+  if (view === 'image') {
+    calibrationStatus();
+    renderAxisStatus();
+  }
   stage.classList.toggle('capture-mode', view === 'image');
   byId('empty').hidden = view === 'image' || !messages[state];
   byId('empty').textContent = messages[state] || '';
@@ -1375,8 +1427,68 @@ function render() {
   renderFeedControl();
   if (byId('journal').open) renderJournal();
   renderChartAnswer();
+  renderPairView();
   draw();
 }
+
+function renderPairView() {
+  const panel = byId('pair-compare');
+  if (!panel.open) return;
+  const content = byId('pair-content');
+  const status = byId('pair-status');
+  const unavailable = (message) => {
+    content.hidden = true;
+    status.textContent = message;
+  };
+  if (view !== 'bars' || (source === 'CSV' && state === 'ready')) {
+    unavailable(phrase('Open a market feed to see the paired chart.', 'Eş grafiği görmek için piyasa verisini aç.'));
+    return;
+  }
+  if (state === 'loading' || comparisonState === 'loading') {
+    unavailable(phrase('Loading matching candles…', 'Eşleşen mumlar yükleniyor…'));
+    return;
+  }
+  const data = alignedCandles(revealed(), comparisonBars);
+  if (data[0].length < 12) {
+    unavailable(phrase('At least 12 matching candles are needed.', 'En az 12 eşleşen mum gerekiyor.'));
+    return;
+  }
+  if (pairError) {
+    unavailable(phrase('Comparison chart unavailable. Close and reopen to retry.',
+      'Karşılaştırma grafiğine ulaşılamadı. Tekrar denemek için paneli kapatıp aç.'));
+    return;
+  }
+  const [name] = currentSymbol();
+  const [peer] = peerSymbol();
+  content.hidden = false;
+  byId('pair-left-name').textContent = name;
+  byId('pair-right-name').textContent = peer;
+  if (!pairCharts) {
+    status.textContent = phrase('Opening comparison charts…', 'Karşılaştırma grafikleri açılıyor…');
+    if (pairLoading) return;
+    pairLoading = true;
+    createPairCharts([byId('pair-left'), byId('pair-right')], (time) => {
+      byId('pair-cursor').textContent = Number.isFinite(time) ? timeLabel(time) : '';
+    }).then((charts) => { pairCharts = charts; }).catch(() => { pairError = true; }).finally(() => {
+      pairLoading = false;
+      renderPairView();
+    });
+    return;
+  }
+  status.textContent = data[0].length + phrase(' matching candles · UTC · linked time axis', ' eşleşen mum · UTC · eş zaman ekseni');
+  const last = data[0].at(-1);
+  const peerLast = data[1].at(-1);
+  const key = [name, peer, loadedInterval, data[0][0].time, last.time, last.close, peerLast.close, language].join('|');
+  if (key === pairDataKey) return;
+  pairDataKey = key;
+  byId('pair-cursor').textContent = '';
+  pairCharts.setData(data, [(price) => priceText(price, name), (price) => priceText(price, peer)]);
+}
+
+byId('pair-compare').addEventListener('toggle', () => {
+  if (!byId('pair-compare').open) pairError = false;
+  else renderPairView();
+});
 
 function resetTrace() {
   cancelAnimationFrame(animation);
@@ -1963,6 +2075,8 @@ async function loadScreenshot(file) {
     capture.src = imageUrl;
     view = 'image';
     resetCalibration();
+    automaticAxis = null;
+    axisState = '';
     focusArea = null;
     stopSelecting();
     useImageResult(result);
@@ -1976,6 +2090,7 @@ async function loadScreenshot(file) {
     evidenceFraction = reduced.matches ? 1 : 0;
     showPhase('intake', 0);
     render();
+    readScreenshotAxis();
     stage.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
     stage.classList.add('incoming');
     setTimeout(() => {
@@ -2169,6 +2284,7 @@ byId('clear-focus').addEventListener('click', () => {
   focusArea = null;
   scanSelection();
 });
+byId('read-axis').addEventListener('click', readScreenshotAxis);
 byId('calibrate').addEventListener('click', () => {
   stopSelecting();
   priceAnchors = [];

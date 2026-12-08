@@ -551,6 +551,16 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
 .hole { width: clamp(110px, 27%, 220px); background: #05060a; box-shadow: 0 0 8px 2px #fce6c1, 0 0 38px 9px #d9a579a1, 0 0 92px 27px #8682ea5c; }
 .capture-mode::after { border-color: #9286d95c; }
 .scan-console { background: #171b32; }
+#axis-status { flex-basis: 100%; margin: 0; color: #a8e5df; font-size: .76rem; }
+#axis-status:empty { display: none; }
+.pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.pair-grid section { min-width: 0; overflow: hidden; background: #0b1321; border: 1px solid var(--edge); border-radius: 8px; }
+.pair-grid h3 { margin: 0; padding: 9px 12px; font-size: .85rem; color: var(--ink); }
+.pair-canvas { min-height: 235px; height: clamp(235px, 30vw, 320px); }
+#pair-status, #pair-cursor, .pair-credit { color: var(--muted); font-size: .76rem; }
+#pair-cursor { display: block; min-height: 1rem; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.pair-credit { margin: 0; }
+@media (max-width: 620px) { .pair-grid { grid-template-columns: minmax(0, 1fr); } }
 .crawler { filter: drop-shadow(0 0 6px #a699ff99); }
 .crawler-body, .crawler-head { border-color: #e8defd; background: linear-gradient(135deg, #c2aad6, #453d66 54%, #111725); }
 

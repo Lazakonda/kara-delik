@@ -6,8 +6,8 @@
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap">
-  <link rel="stylesheet" href="src/observatory.css?v=19">
-  <script type="module" src="src/observatory.js?v=18"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=20">
+  <script type="module" src="src/observatory.js?v=20"></script>
 </head>
 <body>
   <div class="universe" aria-hidden="true">
@@ -163,6 +163,7 @@
               <button id="evidence" type="button" aria-pressed="true" data-tr="Mum izleri">Candle traces</button>
               <button id="focus" type="button" aria-pressed="false" data-tr="Alan seç">Select area</button>
               <button id="clear-focus" type="button" disabled data-tr="Tüm görseli tara">Scan full image</button>
+              <button id="read-axis" type="button" data-tr="Fiyat eksenini oku">Read price axis</button>
               <button id="calibrate" type="button" aria-pressed="false" data-tr="Fiyat ölçeğini ayarla">Calibrate prices</button>
               <select id="annotation" aria-label="Chart annotation">
                 <option value="note" data-tr="Not çizgisi">Note line</option>
@@ -173,6 +174,7 @@
               <button id="undo" type="button" disabled data-tr="Çizgiyi geri al">Undo line</button>
               <button id="return" type="button" data-tr="Piyasa grafiğine dön">Back to market chart</button>
             </div>
+            <p id="axis-status" role="status"></p>
             <div id="price-calibration" class="history-form" hidden>
               <label><span data-tr="Üst seviye fiyatı">Upper level price</span><input id="upper-price" type="number" step="any" inputmode="decimal"></label>
               <label><span data-tr="Alt seviye fiyatı">Lower level price</span><input id="lower-price" type="number" step="any" inputmode="decimal"></label>
@@ -242,6 +244,18 @@
           </details>
         </aside>
       </div>
+      <details id="pair-compare" class="panel disclosure workspace-disclosure">
+        <summary data-tr="Eş zamanlı piyasa grafikleri">Synchronized market charts</summary>
+        <p id="pair-status" role="status"></p>
+        <div id="pair-content" hidden>
+          <div class="pair-grid">
+            <section><h3 id="pair-left-name"></h3><div id="pair-left" class="pair-canvas"></div></section>
+            <section><h3 id="pair-right-name"></h3><div id="pair-right" class="pair-canvas"></div></section>
+          </div>
+          <output id="pair-cursor"></output>
+          <p class="pair-credit">TradingView Lightweight Charts™ · Copyright (c) 2025 TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView ↗</a></p>
+        </div>
+      </details>
       <details class="panel validation disclosure workspace-disclosure" id="validation">
         <summary><span data-tr="Geçmiş test ve %74 hedefi">Backtest and 74% benchmark</span></summary>
         <div class="validation-head">
