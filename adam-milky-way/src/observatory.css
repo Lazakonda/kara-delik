@@ -246,6 +246,17 @@ body { isolation: isolate; }
 .chart-context strong { color: #b9dbec; font-weight: 600; }
 .chart-context.older-feed strong { color: var(--amber); }
 .chart-context span { font-variant-numeric: tabular-nums; }
+.chart-uploads { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 4px 12px 9px; }
+.chart-uploads button { color: #d6eafb; padding: .35rem .64rem; font-size: .75rem; }
+.chart-uploads span, .chart-uploads output { color: var(--muted); font-size: .73rem; }
+.chart-uploads output:empty { display: none; }
+.chart-stage.upload-hover { box-shadow: inset 0 0 0 2px #94dbe9; }
+.chart-stage.upload-hover::after { content: ''; position: absolute; inset: 0; background: #94dbe92b; pointer-events: none; }
+.drop-message { display: none; }
+.chart-stage.upload-hover .drop-message { display: block; position: absolute; z-index: 6; inset: 50% auto auto 50%; transform: translate(-50%, -50%); padding: .65rem 1rem; border-radius: 8px; background: #152c40; color: #eef6fa; text-align: center; pointer-events: none; }
+.journal-filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin: 10px 0; color: var(--muted); font-size: .78rem; }
+.journal-filters label { display: flex; align-items: center; gap: 6px; }
+@media (hover: none) { .chart-uploads .upload-shortcut { display: none; } }
 #chart.market-chart { cursor: crosshair; touch-action: pan-y; }
 #chart.dragging { cursor: grabbing; }
 .setup-picker { display: flex; flex-wrap: wrap; gap: 5px 10px; justify-content: space-between; align-items: center; color: var(--muted); font-size: .78rem; }
@@ -326,6 +337,7 @@ body { isolation: isolate; }
 .workspace-disclosure[open] > summary { padding-bottom: 12px; }
 .analysis-details { border-top: 1px solid var(--edge); padding-top: 9px; }
 .analysis-details > summary { font-size: .79rem; color: var(--muted); }
+#scenario-ready { margin-left: .45rem; color: #b5e9ee; font-weight: 600; }
 .inspector .scenario-method { margin: 8px 0 0; color: var(--muted); font-size: .73rem; }
 .scenario-list { display: grid; gap: 7px; padding-block: 8px; }
 .scenario-list article { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 8px; border: 1px solid var(--edge); border-radius: 8px; }

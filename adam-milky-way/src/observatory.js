@@ -80,6 +80,8 @@ let source = '';
 let request = 0;
 let upload = 0;
 let imageUrl = '';
+let uploadMessage = null;
+let replayTimer = null;
 let imageMarks = [];
 let imageEvidence = [];
 let evidenceVisible = true;
@@ -527,12 +529,16 @@ function renderScenarioComparison() {
   const panel = byId('scenario-compare');
   const data = revealed();
   panel.hidden = view !== 'bars' || data.length < 12;
-  if (panel.hidden || !panel.open) return;
+  if (panel.hidden) return;
   const selected = setupMode();
+  const models = Object.keys(setupLabels).map((mode) => scenarioFor(data, mode));
+  const ready = models.filter((model) => model.setup).length;
+  byId('scenario-ready').textContent = ready ? ready + phrase(' to watch', ' izlenebilir') : phrase('Waiting', 'Beklemede');
+  if (!panel.open) return;
   const cadence = source === 'CSV' ? 0 : Number(loadedInterval) * 60;
   const list = byId('scenario-list');
-  list.replaceChildren(...Object.keys(setupLabels).map((mode) => {
-    const model = scenarioFor(data, mode);
+  list.replaceChildren(...models.sort((a, b) => Number(b.setup) - Number(a.setup)).map((model) => {
+    const { mode } = model;
     const review = reviewScenarios(data, model.direction, mode, 0, cadence);
     const judged = review.total - review.counts.untriggered;
     const percent = judged >= 20 ? new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
@@ -1114,12 +1120,15 @@ function render() {
   byId('chart-navigation').hidden = view !== 'bars' || !bars.length;
   updateNavigation();
   byId('replay').hidden = view !== 'bars' || bars.length < 13;
+  if (byId('replay').hidden) stopReplay();
+  renderReplayButton();
+  showUploadStatus(uploadMessage);
   if (!byId('replay').hidden) {
     const position = replayEnd ?? bars.length;
     const slider = byId('replay-position');
     slider.max = bars.length;
     slider.value = position;
-    byId('replay-time').textContent = (replayEnd === null ? phrase('Latest', 'Son mum') : phrase('Replay', 'Tekrar')) + ' · ' + timeLabel(bars[position - 1][0]);
+    byId('replay-time').textContent = (replayEnd === null ? phrase('Latest', 'Son mum') : position + '/' + bars.length) + ' · ' + timeLabel(bars[position - 1][0]);
     byId('step-back').disabled = position <= 12;
     byId('step-forward').disabled = position >= bars.length;
     byId('latest').disabled = replayEnd === null;
@@ -1156,6 +1165,8 @@ function resetTrace() {
 }
 
 async function loadMarket() {
+  stopReplay();
+  uploadMessage = null;
   const selected = ++request;
   ++upload;
   refreshDue = 0;
@@ -1403,6 +1414,8 @@ byId('csv').addEventListener('change', async (event) => {
     if (!data.length || !data.every((bar, index) => validBar(bar) && (!index || bar[0] !== data[index - 1][0]))) throw new Error('Invalid OHLC');
     if (selected !== upload) return;
     ++request;
+    stopReplay();
+    showUploadStatus(null);
     resetTrace();
     view = 'bars';
     state = 'ready';
@@ -1543,6 +1556,7 @@ function detectCandles(pixels, width, height) {
 
 function returnToMarket() {
   ++upload;
+  uploadMessage = null;
   resetTrace();
   view = 'bars';
   capture.removeAttribute('src');
@@ -1552,11 +1566,14 @@ function returnToMarket() {
   else render();
 }
 
-byId('image').addEventListener('change', async (event) => {
-  const file = event.target.files[0];
-  event.target.value = '';
-  if (!file) return;
+function showUploadStatus(message) {
+  uploadMessage = message;
+  byId('image-upload-status').textContent = message?.[language] || '';
+}
+
+async function loadScreenshot(file) {
   const selected = ++upload;
+  showUploadStatus(['Reading screenshot…', 'Ekran görüntüsü okunuyor…']);
   let url;
   try {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 12000000) throw new Error('Unsupported image');
@@ -1567,6 +1584,7 @@ byId('image').addEventListener('change', async (event) => {
     if (selected !== upload) return;
     const result = readImage(preview);
     ++request;
+    stopReplay();
     resetTrace();
     if (imageUrl) URL.revokeObjectURL(imageUrl);
     imageUrl = url;
@@ -1582,6 +1600,7 @@ byId('image').addEventListener('change', async (event) => {
     stage.classList.remove('incoming');
     await capture.decode();
     if (selected !== upload) return;
+    showUploadStatus(null);
     progress = reduced.matches ? 1 : 0;
     evidenceFraction = reduced.matches ? 1 : 0;
     showPhase('intake', 0);
@@ -1594,10 +1613,40 @@ byId('image').addEventListener('change', async (event) => {
       trace();
     }, reduced.matches ? 0 : 1000);
   } catch {
-    if (selected === upload) log('Image rejected. Use PNG, JPEG or WebP under 12 MB.', 'Görsel okunamadı. 12 MB altında PNG, JPEG veya WebP kullan.');
+    if (selected === upload) showUploadStatus(['Use a readable PNG, JPEG or WebP under 12 MB.', '12 MB altında, okunabilir bir PNG, JPEG veya WebP kullan.']);
   } finally {
     if (url) URL.revokeObjectURL(url);
   }
+}
+
+byId('quick-image').addEventListener('click', () => byId('image').click());
+byId('image').addEventListener('change', (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (file) loadScreenshot(file);
+});
+stage.addEventListener('dragover', (event) => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  stage.classList.add('upload-hover');
+});
+stage.addEventListener('dragleave', (event) => {
+  if (!stage.contains(event.relatedTarget)) stage.classList.remove('upload-hover');
+});
+stage.addEventListener('drop', (event) => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  stage.classList.remove('upload-hover');
+  const file = event.dataTransfer.files[0];
+  if (file) loadScreenshot(file);
+});
+document.addEventListener('paste', (event) => {
+  if (event.target.closest?.('input, textarea, [contenteditable]')) return;
+  const file = [...(event.clipboardData?.files || [])].find((item) => item.type.startsWith('image/'));
+  if (!file) return;
+  event.preventDefault();
+  loadScreenshot(file);
 });
 
 function restingQuote() {
@@ -1766,7 +1815,33 @@ byId('reset-calibration').addEventListener('click', () => {
   calibrationStatus();
   draw();
 }));
-function moveReplay(position) {
+function renderReplayButton() {
+  const button = byId('replay-play');
+  const playing = replayTimer !== null;
+  button.textContent = playing ? phrase('Pause', 'Duraklat') : phrase('Play', 'Oynat');
+  button.setAttribute('aria-pressed', String(playing));
+}
+
+function stopReplay() {
+  if (replayTimer === null) return;
+  clearInterval(replayTimer);
+  replayTimer = null;
+  renderReplayButton();
+}
+
+function startReplay() {
+  if (view !== 'bars' || bars.length < 13) return;
+  const start = replayEnd ?? Math.max(12, bars.length - 24);
+  replayTimer = setInterval(() => {
+    const next = replayEnd + 1;
+    if (next >= bars.length) stopReplay();
+    moveReplay(next, true);
+  }, Number(byId('replay-speed').value));
+  moveReplay(start, true);
+}
+
+function moveReplay(position, autoplay = false) {
+  if (!autoplay) stopReplay();
   replayEnd = position >= bars.length ? null : Math.max(12, position);
   chartOffset = 0;
   hovered = null;
@@ -1777,6 +1852,21 @@ byId('replay-position').addEventListener('input', (event) => moveReplay(Number(e
 byId('step-back').addEventListener('click', () => moveReplay((replayEnd ?? bars.length) - 1));
 byId('step-forward').addEventListener('click', () => moveReplay((replayEnd ?? bars.length) + 1));
 byId('latest').addEventListener('click', () => moveReplay(bars.length));
+byId('replay-play').addEventListener('click', () => {
+  if (replayTimer === null) startReplay();
+  else stopReplay();
+});
+byId('replay-speed').addEventListener('change', () => {
+  if (replayTimer === null) return;
+  stopReplay();
+  startReplay();
+});
+byId('replay').addEventListener('toggle', (event) => {
+  if (!event.target.open) stopReplay();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopReplay();
+});
 function changeZoom() {
   chartOffset = Math.min(chartOffset, maximumOffset());
   hovered = null;
@@ -2032,7 +2122,10 @@ function openTrack(entry, position) {
 }
 
 function renderJournal() {
-  const nodes = journal.map((entry) => {
+  const entries = byId('journal-symbol-only').checked ? journal.filter((entry) => entry.symbol === currentSymbol()[0]) : journal;
+  byId('journal-count').textContent = entries.length ? entries.length + phrase(' saved scenarios', ' kayıtlı senaryo') :
+    phrase('No matching scenarios', 'Eşleşen senaryo yok');
+  const nodes = entries.map((entry) => {
     const item = document.createElement('li');
     const header = document.createElement('strong');
     const title = entry.side === 1 ? phrase('Bullish', 'Yükseliş') :
@@ -2085,6 +2178,8 @@ function renderJournal() {
   byId('journal-list').replaceChildren(...nodes);
   byId('journal-export').disabled = !journal.length;
 }
+
+byId('journal-symbol-only').addEventListener('change', renderJournal);
 
 function saveScenario(note) {
   if (!analysis || view !== 'bars' || !bars.length) return null;

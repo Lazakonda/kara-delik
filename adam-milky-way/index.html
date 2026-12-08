@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="ADAM Milky Way market observatory">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="src/observatory.css?v=15">
-  <script type="module" src="src/observatory.js?v=15"></script>
+  <link rel="stylesheet" href="src/observatory.css?v=16">
+  <script type="module" src="src/observatory.js?v=16"></script>
 </head>
 <body>
   <div class="universe" aria-hidden="true"><div class="universe-clouds"></div><div class="universe-dust"></div></div>
@@ -83,7 +83,13 @@
             <strong id="chart-feed"></strong>
             <span id="chart-period"></span>
           </div>
+          <div class="chart-uploads">
+            <button id="quick-image" type="button" data-tr="Ekran görüntüsü ekle">Add screenshot</button>
+            <span class="upload-shortcut" data-tr="Grafiğe sürükle veya Ctrl / ⌘ + V">Drop on the chart or press Ctrl / ⌘ + V</span>
+            <output id="image-upload-status" role="status"></output>
+          </div>
           <div class="chart-stage" id="stage">
+            <span class="drop-message" aria-hidden="true" data-tr="Ekran görüntüsünü buraya bırak">Drop your screenshot here</span>
             <canvas id="chart" role="img" aria-label="OHLC candlestick chart"></canvas>
             <img id="capture" hidden alt="Selected chart screenshot">
             <div id="hole" class="hole" aria-hidden="true"></div>
@@ -126,10 +132,16 @@
             <input type="range" id="replay-position" min="12" max="12" value="12" aria-label="Replay position">
             <div class="replay-actions">
               <button id="step-back" type="button" data-tr="← Bir mum">← One candle</button>
+              <button id="replay-play" type="button" aria-pressed="false">Play</button>
               <button id="step-forward" type="button" data-tr="Bir mum →">One candle →</button>
               <button id="latest" type="button" data-tr="Son muma dön">Return to latest</button>
               <label><span data-tr="Grafikte">Chart window</span> <select id="zoom">
                 <option value="30">30</option><option value="60" selected>60</option><option value="120">120</option>
+              </select></label>
+              <label><span data-tr="Hız">Speed</span> <select id="replay-speed">
+                <option value="1400" data-tr="Yavaş">Slow</option>
+                <option value="750" data-tr="Normal" selected>Normal</option>
+                <option value="350" data-tr="Hızlı">Fast</option>
               </select></label>
             </div>
           </details>
@@ -169,7 +181,7 @@
             <button id="tracked-clear" type="button" data-tr="Grafikteki takibi kapat">Close tracking on chart</button>
           </div>
           <details id="scenario-compare" class="disclosure analysis-details" hidden>
-            <summary data-tr="Senaryoları karşılaştır">Compare scenarios</summary>
+            <summary><span data-tr="Senaryoları karşılaştır">Compare scenarios</span><span id="scenario-ready"></span></summary>
             <p class="scenario-method" data-tr="Geçmiş sonuçlar 12 mumluk takipten gelir. Hedef oranının paydasına açık ve belirsiz sonuçlar da girer.">Historical results use a 12-candle window. Open and ambiguous cases count in the target-rate denominator.</p>
             <div id="scenario-list" class="scenario-list"></div>
           </details>
@@ -276,6 +288,10 @@
       <div class="journal-header">
         <p data-tr="Kayıtlar bu tarayıcıda saklanır. Takip, kayıt anından sonraki 12 kapanmış mumu inceler.">Entries are stored in this browser. Tracking checks the next 12 closed candles after the saved point.</p>
         <button id="journal-export" type="button" disabled data-tr="JSON indir">Export JSON</button>
+      </div>
+      <div class="journal-filters">
+        <label><input id="journal-symbol-only" type="checkbox"><span data-tr="Yalnızca seçili sembol">Selected symbol only</span></label>
+        <output id="journal-count"></output>
       </div>
       <form id="journal-form">
         <label><span data-tr="Senaryoya not ekle">Add a scenario note</span><input id="journal-note" maxlength="240"></label>
