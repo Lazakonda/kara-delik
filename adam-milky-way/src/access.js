@@ -1,0 +1,118 @@
+const form = document.getElementById('access-form');
+const passwordInput = document.getElementById('access-password');
+const unlock = document.getElementById('access-submit');
+const reveal = document.getElementById('access-reveal');
+const languageButton = document.getElementById('access-language');
+const status = document.getElementById('access-status');
+const payloadUrl = new URL('./terminal.v22.enc.json', import.meta.url);
+let turkish = false;
+let code = '';
+let pending = false;
+try { turkish = localStorage.getItem('adam-language') === 'tr'; } catch {}
+
+const phrase = (en, tr) => turkish ? tr : en;
+const bytes = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+
+function updateLabels() {
+  document.documentElement.lang = phrase('en', 'tr');
+  document.querySelectorAll('[data-tr]').forEach((node) => {
+    node.dataset.en ??= node.textContent;
+    node.textContent = phrase(node.dataset.en, node.dataset.tr);
+  });
+  languageButton.textContent = phrase('TR', 'EN');
+  languageButton.setAttribute('aria-label', phrase('Türkçe', 'English'));
+  const shown = passwordInput.type === 'text';
+  reveal.textContent = shown ? phrase('Hide', 'Gizle') : phrase('Show', 'Göster');
+  reveal.setAttribute('aria-label', shown ? phrase('Hide password', 'Parolayı gizle') : phrase('Show password', 'Parolayı göster'));
+  reveal.setAttribute('aria-pressed', String(shown));
+  const messages = {
+    loading: phrase('Opening the terminal…', 'Terminal açılıyor…'),
+    invalid: phrase('Incorrect password.', 'Parola yanlış.'),
+    unavailable: phrase('The terminal could not load. Check your connection and try again.', 'Terminal yüklenemedi. Bağlantını kontrol edip tekrar dene.'),
+    unsupported: phrase('Open this page over HTTPS in a browser with Web Crypto.', 'Bu sayfayı Web Crypto destekli bir tarayıcıda HTTPS üzerinden aç.'),
+  };
+  status.textContent = messages[code] || '';
+}
+
+languageButton.addEventListener('click', () => {
+  turkish = !turkish;
+  try { localStorage.setItem('adam-language', phrase('en', 'tr')); } catch {}
+  updateLabels();
+});
+reveal.addEventListener('click', () => {
+  passwordInput.type = passwordInput.type === 'password' ? 'text' : 'password';
+  updateLabels();
+});
+passwordInput.addEventListener('input', () => {
+  passwordInput.removeAttribute('aria-invalid');
+  if (!pending) {
+    code = '';
+    updateLabels();
+  }
+});
+
+let payloadPromise;
+function readPayload() {
+  if (!payloadPromise) {
+    payloadPromise = fetch(payloadUrl, { signal: AbortSignal.timeout(12000) }).then(async (response) => {
+      if (!response.ok) throw new Error('Could not load terminal');
+      const payload = await response.json();
+      if (payload.format !== 1) throw new Error('Unsupported terminal format');
+      const [salt, iv, ciphertext] = [payload.salt, payload.iv, payload.ciphertext].map(bytes);
+      if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 32) throw new Error('Invalid terminal payload');
+      return { salt, iv, ciphertext };
+    }).catch((error) => {
+      payloadPromise = null;
+      throw error;
+    });
+  }
+  return payloadPromise;
+}
+
+async function openTerminal(password, { salt, iv, ciphertext }) {
+  const raw = new TextEncoder().encode(password);
+  const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']);
+  raw.fill(0);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const clear = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+  return new TextDecoder('utf-8', { fatal: true }).decode(clear);
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (pending || !passwordInput.value || !globalThis.crypto?.subtle) return;
+  pending = true;
+  unlock.disabled = true;
+  form.setAttribute('aria-busy', 'true');
+  code = 'loading';
+  updateLabels();
+  try {
+    const payload = await readPayload();
+    const html = await openTerminal(passwordInput.value, payload);
+    passwordInput.value = '';
+    const fragment = location.hash.slice(1);
+    document.open();
+    document.write(html);
+    if (fragment) window.addEventListener('load', () => {
+      document.getElementById(fragment)?.scrollIntoView({ block: 'start' });
+    }, { once: true });
+    document.close();
+  } catch (error) {
+    code = error.name === 'OperationError' ? 'invalid' : 'unavailable';
+    if (code === 'invalid') {
+      passwordInput.value = '';
+      passwordInput.setAttribute('aria-invalid', 'true');
+      passwordInput.focus();
+    }
+    updateLabels();
+  } finally {
+    pending = false;
+    unlock.disabled = false;
+    form.removeAttribute('aria-busy');
+  }
+});
+
+if (globalThis.crypto?.subtle) unlock.disabled = false;
+else code = 'unsupported';
+updateLabels();

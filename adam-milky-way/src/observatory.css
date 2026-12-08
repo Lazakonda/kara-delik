@@ -435,6 +435,8 @@ button, select, .file { background: #151d2c; border-color: #303b53; border-radiu
 button:not(:disabled):hover, .file:hover { border-color: #9ba4c9; }
 button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #ffffff; }
 #language { padding: .37rem .64rem; font-size: .77rem; }
+.header-actions { display: flex; align-items: center; gap: 6px; }
+#lock-terminal { padding: .37rem .62rem; font-size: .77rem; }
 .universe-clouds { opacity: calc(.64 + .14 * var(--journey)); background-image: var(--observatory-art, var(--milky-photo)); }
 .universe-dust { opacity: .78; }
 #universe-stars { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -506,6 +508,7 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
 .chart-types button[aria-pressed=true] { border-color: #5c5f87; background: #292a41; color: var(--ink); }
 .chart-command .chart-uploads { padding: 0; }
 .chart-command .chart-uploads button { font-size: .75rem; padding: .35rem .55rem; }
+.chart-command .chart-jump { padding: .38rem .5rem; font-size: .75rem; }
 .chart-tools { padding: 0 13px 7px; }
 .chart-tools > summary { font-size: .76rem; color: var(--muted); }
 .chart-tools #chart-layer-count { display: inline; margin-inline-start: .4rem; color: var(--violet); }
@@ -555,6 +558,7 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
 #axis-status:empty { display: none; }
 #screenshot-traces { color: #bac9e3; font-size: .75rem; }
 #screenshot-traces:empty { display: none; }
+#pair-performance { color: var(--ink); font-size: .82rem; font-variant-numeric: tabular-nums; }
 .pair-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: .78rem; }
 .pair-choice select { max-width: 100%; padding: .42rem .58rem; font-size: .78rem; }
 .pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }

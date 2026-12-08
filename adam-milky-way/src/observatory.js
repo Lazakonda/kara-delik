@@ -1511,6 +1511,16 @@ function renderPairView() {
   if (key === pairDataKey) return;
   pairDataKey = key;
   byId('pair-cursor').textContent = '';
+  const change = new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
+    style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2,
+  });
+  const moves = data.map((candles, index) => {
+    const start = candles[0].close;
+    const end = candles.at(-1).close;
+    const label = start > 0 ? change.format((end - start) / start) : '—';
+    return [name, peer][index] + ' ' + label;
+  });
+  byId('pair-performance').textContent = [...moves, phrase('same window', 'aynı zaman aralığı')].join(' · ');
   pairCharts.setData(data, [(price) => priceText(price, name), (price) => priceText(price, peer)]);
 }
 
@@ -2865,7 +2875,8 @@ byId('language').addEventListener('click', () => {
   try { localStorage.setItem('adam-language', language ? 'tr' : 'en'); } catch {}
   refreshLabels();
 });
-const disclosureTargets = new Set(['validation', 'imports', 'lab', 'history', 'journal']);
+byId('lock-terminal').addEventListener('click', () => location.reload());
+const disclosureTargets = new Set(['validation', 'imports', 'lab', 'history', 'journal', 'pair-compare']);
 function openLinkedPanel(hash) {
   const id = hash.slice(1);
   if (disclosureTargets.has(id)) byId(id).open = true;
