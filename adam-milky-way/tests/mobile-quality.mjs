@@ -41,6 +41,17 @@ for (let x = 75; x < 680; x += 25) {
   }
 }
 assert.ok(detectCandles(chart.pixels, chart.width, chart.height).points.length >= 20);
+const phone = structuredClone(chart);
+const paint = (x,y,color) => phone.pixels.set(color,(y*phone.width+x)*4);
+for(let y=0;y<62;y++)for(let x=0;x<800;x++)paint(x,y,[23,29,35,255]);
+for(let y=62;y<440;y++)paint(688,y,[17,18,20,255]);
+for(const [x,y] of [[700,176],[713,181],[726,185]]) {
+  for(let dy=-7;dy<18;dy++)for(let dx=0;dx<(dy>=0&&dy<=10?7:1);dx++)paint(x+dx,y+dy,[28,28,28,255]);
+}
+const corrected = detectCandles(phone.pixels,phone.width,phone.height);
+assert(corrected.points.length>=20);
+assert(corrected.points.every(([x,y])=>x<688/800&&y>=62/440),'phone price-scale UI is not candle evidence');
+
 const mock = (handler) => ({
   stopped: 0, posted: 0,
   postMessage(payload, transfers) { this.posted++; assert.deepEqual(transfers, [payload.pixels.buffer]); handler?.(this, payload); },

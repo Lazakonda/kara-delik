@@ -13,6 +13,37 @@ function grayChartBackground(pixels, width, height) {
   return samples && peak > samples * .42 ? bins.indexOf(peak) * 8 + 4 : null;
 }
 
+// On MetaTrader phone screenshots, the gray chart may include a top toolbar
+// and a dark divider before the price scale. Do not count those as candles.
+function grayPlotBounds(pixels,width,height,gray) {
+  const isGray=p=>Math.max(pixels[p],pixels[p+1],pixels[p+2])-Math.min(pixels[p],pixels[p+1],pixels[p+2])<=9 &&
+    Math.abs(pixels[p]-gray)<=10;
+  let top=Math.floor(height*.035), right=Math.ceil(width*.92);
+  const plotRow=y=>{
+    let count=0;
+    for(let i=0;i<20;i++){
+      const x=Math.floor(width*(.20+i*.026));
+      if(isGray((y*width+x)*4))count++;
+    }
+    return count>=14;
+  };
+  for(let y=1;y<height*.23;y++){
+    if(plotRow(y)&&plotRow(y+3)&&plotRow(y+8)){top=Math.max(top,y+2);break;}
+  }
+  const padding=Math.max(5,Math.ceil(width*.005));
+  for(let x=Math.floor(width*.76);x<right;x++){
+    let dark=0,graySides=0,n=0;
+    for(let y=Math.floor(height*.22);y<height*.82;y+=4){
+      const p=(y*width+x)*4;
+      if(Math.max(pixels[p],pixels[p+1],pixels[p+2])<gray-33)dark++;
+      if(isGray(p-padding*4)&&isGray(p+padding*4))graySides++;
+      n++;
+    }
+    if(n&&dark>=n*.90&&graySides>=n*.70){right=x;break;}
+  }
+  return {top,right};
+}
+
 function rasterize(image, area) {
   const [left, top, areaWidth, areaHeight] = area;
   const cropWidth = image.naturalWidth * areaWidth;
@@ -81,7 +112,7 @@ export async function scanScreenshot(image, area = [0, 0, 1, 1], palette = 'stan
   if (typeof Worker === 'function') {
     try {
       const frame = rasterize(image, area);
-      const worker = new Worker(new URL('./screenshot-worker.js?v=61', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./screenshot-worker.js?v=67', import.meta.url), { type: 'module' });
       const result = await runCandleWorker(worker, frame, palette, signal);
       signal?.throwIfAborted();
       return normalizeResult(result, area);
@@ -137,8 +168,9 @@ export function detectCandles(pixels, width, height, palette = 'standard') {
     light = white > samples / 2;
   }
   const mask = new Uint8Array(width * height);
-  for (let row = Math.max(1, Math.floor(height * (gray === null ? .08 : .035))); row < height * (gray === null ? .87 : .94); row++) {
-    for (let column = Math.max(1, Math.floor(width * (gray === null ? .045 : .005))); column < width * .92; column++) {
+  const plot = gray === null ? {top:Math.floor(height*.08),right:Math.ceil(width*.92)} : grayPlotBounds(pixels,width,height,gray);
+  for (let row = Math.max(1,plot.top); row < height * (gray === null ? .87 : .94); row++) {
+    for (let column = Math.max(1, Math.floor(width * (gray === null ? .045 : .005))); column < plot.right; column++) {
       const pixel = row * width + column;
       const offset = pixel * 4;
       const red = pixels[offset];

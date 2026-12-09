@@ -1,5 +1,10 @@
 # ADAM — Milky Way: mobile, archive, backtest and journal
 
+## Sürüm 67: Canlı grafik ve telefon görselleri
+- **Canlı · açık mum** turunda açık mum ve mavi fiyat çizgisi yaklaşık 12 saniyede bir Kraken ya da biquote’tan güncellenir. Bu her işlemde akan bir akış veya Exness/MT5 kotasyonu değildir. Başarısız ya da eski yanıt açık mum gibi gösterilmez; son kapanış kullanılabilir.
+- CSV, mum tekrarı, eski mumlara kaydırma veya arka plan sekmede açık mum durur. Atölye, uyarılar ve analizler kapanmamış mumu kullanmaz. 1 dakikalık halka açık veri eklenmedi.
+- Örümcek, uygun gri MetaTrader telefon grafiklerinde üst araç çubuğu ile sağdaki fiyat alanını mum sayımından ayırır. Sınır belirsizse önceden kullanılan taramaya döner. Fiyat ölçeği asıl görselden okunmaya devam eder.
+
 ## Sürüm 66: Aracı kurum grafiği ve piyasa kıyası
 - **Dosyalar → CSV** altında doğru sembol ve zaman dilimini seçip MT5’in aracı kurum mum dışa aktarımını aç. Aracı kurum adı ve sunucunun UTC farkını kontrol et. Bu durumda grafik CSV’deki mumları çizer, canlı fiyatla karıştırmaz.
 - CSV grafiği açıkken **Piyasa verisiyle kıyasla → Kapanmış mumları kıyasla** bölümü yalnızca sembol ve zaman dilimiyle halka açık veriyi ister. CSV cihazdan çıkmaz. Aynı UTC saatindeki mumlar ve kaçının açılış/tepe/dip/kapanışının aynı olduğu gösterilir. Eşleşmeyen saatler birbirine yaklaştırılmaz. Bakırın birimi teyitli değilse fark hesaplanmaz.

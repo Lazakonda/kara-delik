@@ -334,3 +334,33 @@ export function validateScenarios(data, direction, mode, costBps, cadence, optio
   return { earlier: summarize(older), later: summarize(newer), laterSegments, splitIndex: split, ruleVersion: scenarioRuleVersion };
 }
 
+
+// This series is display-only. Public OHLC history above deliberately excludes it.
+export function parseOpenMarketCandle(data,interval,kraken,now=Date.now()/1000) {
+  const numeric=Number(interval);
+  if(!Object.hasOwn(intervals,interval))throw new Error('Unsupported market interval');
+  const arrays=Object.values(data?.result??{}).filter(Array.isArray);
+  const row=kraken ? (arrays.length===1?arrays[0].at(-1):null) : data?.bars?.find?.(x=>x?.isOpen===true);
+  if(!row||data?.error?.length)return null;
+  const bar=kraken ?
+    [parseOhlcTime(row[0]),...row.slice(1,5).map(value=>parseOhlcNumber(value))] :
+    [parseOhlcTime(row.openTime),...[row.open,row.high,row.low,row.close].map(value=>parseOhlcNumber(value))];
+  return validBar(bar)&&bar[0]<=now&&now<bar[0]+numeric*60?bar:null;
+}
+
+export async function fetchOpenMarketCandle([name,kraken,,marketSymbol],interval,signal) {
+  if(!Object.hasOwn(intervals,interval))throw new Error('Unsupported market interval');
+  const symbol=marketSymbol||name.replace('/','');
+  let payload;
+  if(kraken){
+    const query=new URLSearchParams({pair:kraken,interval,since:Math.max(0,Math.floor(Date.now()/1000)-Number(interval)*120)});
+    const response=await fetch('https://api.kraken.com/0/public/OHLC?'+query,{signal});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    payload=await response.json();
+  }else{
+    const query=new URLSearchParams({interval:intervals[interval],limit:2});
+    payload=await requestBiquoteJson('/api/'+encodeURIComponent(symbol)+'/ohlc?'+query,signal);
+  }
+  if(!matchesMarketResponse(payload,{symbol,interval:intervals[interval],kraken}))throw new Error('Market response identity mismatch');
+  return parseOpenMarketCandle(payload,interval,Boolean(kraken));
+}

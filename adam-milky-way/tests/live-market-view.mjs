@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {fetchOpenMarketCandle,parseMarketCandles,parseOpenMarketCandle} from '../src/market.js';
+import {createLiveMarketView,visibleOpenCandle} from '../src/live-market-view.js';
+const t=1_704_067_200, interval=60;
+const open={openTime:t+3600,open:5.61,high:5.64,low:5.60,close:5.625,isOpen:true};
+const closed={openTime:t,open:5.59,high:5.63,low:5.56,close:5.61,isOpen:false};
+const data={symbol:'COPPERUSDT',interval:'1h',bars:[open,closed]};
+assert.deepEqual(parseOpenMarketCandle(data,interval,false,t+3660),[t+3600,5.61,5.64,5.60,5.625]);
+assert.equal(parseOpenMarketCandle(data,interval,false,t+3590),null);
+assert.equal(parseOpenMarketCandle(data,interval,false,t+7200),null);
+assert.equal(parseOpenMarketCandle({...data,bars:[closed]},interval,false,t+3650),null);
+const history=parseMarketCandles(data,interval,false,t+3660).series;
+assert.equal(history.length,1);assert.equal(history[0][0],t);
+const kraken={result:{XXBTZUSD:[[t,100,103,98,101],[t+3600,101,104,99,102]],last:t}};
+assert.equal(parseOpenMarketCandle(kraken,interval,true,t+3660)[4],102);
+assert.equal(parseMarketCandles(kraken,interval,true,t+3660).series.at(-1)[4],101);
+const s={kind:'ready',receivedAt:t+3650,bar:parseOpenMarketCandle(data,interval,false,t+3660)};
+assert(visibleOpenCandle(s,history[0],interval,t+3660));
+assert.equal(visibleOpenCandle(s,history[0],interval,t+3700),null);
+assert.equal(visibleOpenCandle(s,s.bar,interval,t+3660),null);
+assert.equal(visibleOpenCandle(s,history[0],interval,t+7201),null);
+const old=globalThis.fetch;
+try{
+ const now=Math.floor(Date.now()/1000), current=now-5;
+ globalThis.fetch=async url=>{
+  assert.equal(new URL(url).searchParams.get('limit'),'2');
+  return {ok:true,json:async()=>({symbol:'COPPERUSDT',interval:'1h',bars:[{...open,openTime:current}]})};
+ };
+ assert.equal((await fetchOpenMarketCandle(['COPPERUSDT','','','COPPERUSDT'],'60'))[4],5.625);
+ await assert.rejects(fetchOpenMarketCandle(['COPPERUSDT'],'1'),/Unsupported/);
+}finally{globalThis.fetch=old;}
+const events=[],jobs=[],timers=new Map();
+let run=0;
+const view=createLiveMarketView((scope,signal)=>new Promise((resolve,reject)=>jobs.push({scope,signal,resolve,reject})),state=>events.push(state),
+ {now:()=> (t+3660)*1000,setTimer:(fn,ms)=>{const id=++run;timers.set(id,{fn,ms});return id;},cancelTimer:id=>timers.delete(id)});
+view.set({key:'one'});view.set({key:'two'});
+assert(jobs[0].signal.aborted);
+jobs[0].resolve([t,9,9,9,9]);jobs[1].resolve(s.bar);
+await Promise.resolve();
+assert.equal(events.at(-1).bar,s.bar);
+assert.equal(timers.size,1);
+assert.equal([...timers.values()][0].ms,12000);
+const scheduled=[...timers.entries()][0];timers.delete(scheduled[0]);scheduled[1].fn();
+jobs[2].reject(new Error('offline'));
+await Promise.resolve();
+assert.equal(events.at(-1).kind,'unavailable');
+assert.equal([...timers.values()][0].ms,60000);
+view.set(null);
+assert.equal(timers.size,0);
+assert.equal(view.state().kind,'idle');
+console.log('Open candle: strict scope and window, unchanged closed series, no stale or duplicate candle, 12-second polling, cancellation and backoff.');

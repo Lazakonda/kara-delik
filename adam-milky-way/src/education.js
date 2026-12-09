@@ -1,4 +1,4 @@
-import { structureBreaks } from './market.js?v=65';
+import { structureBreaks } from './market.js?v=67';
 
 export function confirmedSwings(bars) {
   const points = [];

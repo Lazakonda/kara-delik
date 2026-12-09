@@ -1,4 +1,4 @@
-import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=61';
+import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=67';
 
 // Read a fallback palette only when the preceding pass has weak evidence.
 export function candleReadQuality(result) {
