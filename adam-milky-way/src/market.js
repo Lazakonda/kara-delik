@@ -1,4 +1,4 @@
-import { matchesMarketResponse } from './quote-integrity.js?v=64';
+import { matchesMarketResponse, requestBiquoteJson } from './quote-integrity.js?v=65';
 
 const intervals = { '5': '5m', '60': '1h', '240': '4h' };
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
@@ -72,11 +72,14 @@ export async function fetchBars([name, kraken, , marketSymbol], interval, signal
   const symbol = marketSymbol || name.replace('/', '');
   const params = kraken ? new URLSearchParams({ pair: kraken, interval }) :
     new URLSearchParams({ interval: intervals[interval], limit: '720' });
-  const endpoint = kraken ? 'https://api.kraken.com/0/public/OHLC' :
-    'https://biquote.io/api/' + encodeURIComponent(symbol) + '/ohlc';
-  const response = await fetch(endpoint + '?' + params, { signal });
-  if (!response.ok) throw new Error('HTTP ' + response.status);
-  const payload=await response.json();
+  let payload;
+  if(kraken){
+    const response=await fetch('https://api.kraken.com/0/public/OHLC?'+params,{signal});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    payload=await response.json();
+  }else{
+    payload=await requestBiquoteJson('/api/'+encodeURIComponent(symbol)+'/ohlc?'+params,signal);
+  }
   if(!matchesMarketResponse(payload,{symbol,interval:intervals[interval],kraken}))throw new Error('Market response identity mismatch');
   return parseMarketCandles(payload, interval, Boolean(kraken));
 }

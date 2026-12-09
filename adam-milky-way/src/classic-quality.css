@@ -155,3 +155,10 @@ footer {
 .research-evidence-brief dl > div { min-width: min(100%,9rem); }
 .research-evidence-brief dt { color:#c4cadd; }
 .research-evidence-brief dd { margin:3px 0 0; color:#f4e9ff; }
+
+/* Local broker comparison is part of the chart, not a new main menu. */
+.broker-price-compare { inline-size: 100%; min-inline-size: 0; }
+.broker-price-compare summary, .broker-price-compare button { min-block-size: 44px; }
+.broker-price-table { max-inline-size: 100%; overflow-x: auto; }
+.broker-price-table table { border-collapse: collapse; inline-size: 100%; font-variant-numeric: tabular-nums; }
+.broker-price-table :is(th,td) { padding: 6px 8px; text-align: start; white-space: nowrap; }

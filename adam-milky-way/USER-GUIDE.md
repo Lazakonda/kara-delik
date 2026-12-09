@@ -1,5 +1,16 @@
 # ADAM — Milky Way: mobile, archive, backtest and journal
 
+## Sürüm 66: Aracı kurum grafiği ve piyasa kıyası
+- **Dosyalar → CSV** altında doğru sembol ve zaman dilimini seçip MT5’in aracı kurum mum dışa aktarımını aç. Aracı kurum adı ve sunucunun UTC farkını kontrol et. Bu durumda grafik CSV’deki mumları çizer, canlı fiyatla karıştırmaz.
+- CSV grafiği açıkken **Piyasa verisiyle kıyasla → Kapanmış mumları kıyasla** bölümü yalnızca sembol ve zaman dilimiyle halka açık veriyi ister. CSV cihazdan çıkmaz. Aynı UTC saatindeki mumlar ve kaçının açılış/tepe/dip/kapanışının aynı olduğu gösterilir. Eşleşmeyen saatler birbirine yaklaştırılmaz. Bakırın birimi teyitli değilse fark hesaplanmaz.
+- Canlı piyasaya dönmek ayrı bir eylemdir. Mevcut 1 dk arşiv desteği değişmedi; bu zaman diliminde halka açık karşılaştırma yapılmaz.
+
+## Sürüm 65: Bağlantı, tekrar ve yedek dayanıklılığı
+- Biquote bağlantısı kesilirse aynı sağlayıcının ikinci adresi denenebilir. Başka sembole veya başka fiyat kaynağına geçilmez. Otomatik yenileme açıksa ilk yükleme hatasından sonra artan aralıklarla yeniden denenir.
+- Bir mumda pas geçmek, daha önce kabul edilen denemenin sonucunu silmez. Denemeler yalnızca o ana kadar açılmış mumlarla güncellenir.
+- Geçici arşivlerin durumu ayrı izlenir. Yedek alınırken oturumdaki arşivler de dahil edilir. Kalıcı arşivler okunamadıysa yedeğin kısmi olduğu açıkça yazılır.
+- Girişte gönderilen parola, yükleme sırasında değişmez. Görsel araçları açıkken Escape önce aracı kapatır; tarayıcı içi tam ekran için ikinci kez basılır.
+
 ## Sürüm 64: Bakır ve grafik kapanışları
 - **Bakır · COPPERUSDT** 5–6 ölçeğinde ayrı bir birleşik biquote serisidir; aramaya “Bakır” yazarak açabilirsin. **Bakır OTC · XCU/USD** eski sağlayıcı serisi olarak ayrıca durur. Fiyatlar çevrilmez, arşivler birbirine karışmaz. Bu grafikler doğrudan OANDA veya Exness kotasyonu değildir.
 - Grafik durum satırı, görünen mumun kapanış fiyatını, kapanış saatini ve kaynağı birlikte gösterir. Canlı piyasa grafiği kapanmış mumları yeniler; fiyat her işlemde değişmez. Yerel arşiv ve mum tekrarı canlı değildir.

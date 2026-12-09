@@ -61,6 +61,14 @@ function parseJournalPart(journal) {
   catch (error) { throw new Error('journal-' + error.message); }
 }
 
+export function collectBackupArchives(persistent, current) {
+  const files = new Map((persistent ?? []).map(({key,series})=>[key,{key,series}]));
+  for(const [key,archive] of current){
+    if(archive?.memoryOnly && archive.series?.length)files.set(key,{key,series:archive.series});
+  }
+  return {files:[...files.values()],partial:persistent===null};
+}
+
 export function makeWorkspaceBackup(journalBackup, archives, exportedAt = new Date().toISOString()) {
   const parsed = parseJournalPart(journalBackup);
   const journal = makeJournalBackup(parsed.entries, parsed.results, exportedAt, parsed.paper, parsed.paperResults);

@@ -64,11 +64,13 @@ export function storePaperDecision(storage, decision) {
   return 'saved';
 }
 
-export function paperOutcome(decision, revealed, context, simulator) {
+export function paperOutcome(decision, revealed, context, simulator, anchorHint) {
   const safe = validatePaperEntry(decision);
   if (safe?.decision !== 'accept' || Number(safe.interval) <= 0 || safe.ruleVersion !== context?.ruleVersion ||
     !Array.isArray(revealed) || typeof simulator !== 'function') return null;
-  const anchor = revealed.findIndex(bar => matchesPaperAnchor(safe, { ...context, bar }));
+  const anchor = Number.isInteger(anchorHint) ?
+    (matchesPaperAnchor(safe,{...context,bar:revealed[anchorHint]}) ? anchorHint : -1) :
+    revealed.findIndex(bar => matchesPaperAnchor(safe, { ...context, bar }));
   if (anchor < 0) return null;
   const [entry, stop, target] = safe.levels;
   const future = revealed.slice(anchor + 1, anchor + 1 + safe.horizon);
