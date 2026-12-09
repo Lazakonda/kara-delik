@@ -4,29 +4,59 @@ function median(values) {
   return [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 }
 
-export function readImageSequence(candles, priceAt) {
+// Keep the anchor the same size as before. A separate contiguous segment checks
+// whether a visually similar 16-candle window has the right preceding context.
+export function readImageEvidence(candles, priceAt) {
   const bodies = candles.filter(Boolean);
-  if (bodies.length < windowLength + 1) return [];
+  if (bodies.length < windowLength + 1) return { anchor:[], context:[] };
   const centers = bodies.map(candle => (candle.left + candle.right) / 2);
   const step = median(centers.slice(1).map((x, i) => x - centers[i]));
-  if (!(step > 0)) return [];
-  let run = [];
-  let latest = [];
-  // The last candle can still be forming.
+  if (!(step > 0)) return { anchor:[], context:[] };
+  let run = [], latest = [];
   for (let i = 0; i < bodies.length - 1; i++) {
     const { bodyTop, bodyBottom, upper, lower, up } = bodies[i];
     const body = [priceAt(up ? bodyBottom : bodyTop), priceAt(upper),
       priceAt(lower), priceAt(up ? bodyTop : bodyBottom)];
     const gap = centers[i] - centers[i - 1];
     if (gap < step * .55 || gap > step * 1.45) run = [];
-    if (up === null || !body.every(Number.isFinite)) {
-      run = [];
-      continue;
-    }
+    if (typeof up!=='boolean' || !body.every(Number.isFinite)) { run=[]; continue; }
     run.push(body);
-    if (run.length >= windowLength) latest = run.slice(-windowLength);
+    if (run.length > windowLength*2) run.shift();
+    if (run.length >= windowLength) latest = run.slice();
   }
-  return latest;
+  return { anchor:latest.slice(-windowLength), context:latest.length>=windowLength+8 ? latest.slice(0,-windowLength) : [] };
+}
+
+export function readImageSequence(candles, priceAt) {
+  return readImageEvidence(candles,priceAt).anchor;
+}
+
+export function checkCandidateContext(candidate, evidence, feeds, seconds) {
+  if (candidate?.state!=='match') return candidate;
+  const observed=evidence?.context;
+  const unchecked={...candidate, contextCheck:'single-window', contextCount:0};
+  if (!Number.isFinite(seconds)||seconds<=0||!Array.isArray(observed)||observed.length<8||observed.length>16) return unchecked;
+  const unit=median(evidence.anchor.map(([,hi,lo])=>hi-lo));
+  if (!(unit>0)) return unchecked;
+  const eligible=feeds.filter(f=>f.label===candidate.label && Boolean(f.sameSource)===(candidate.provenance==='same-source'));
+  let checked=false;
+  for(const feed of eligible) {
+    const cursor=feed.candles.findIndex(row=>row[0]===candidate.start);
+    if(cursor<observed.length)continue;
+    const segment=feed.candles.slice(cursor-observed.length,cursor);
+    if(!segment.every((row,i)=>row[0]===candidate.start-seconds*(segment.length-i)))continue;
+    checked=true;
+    let error=0, direction=0;
+    for(let i=0;i<segment.length;i++){
+      for(let field=0;field<4;field++)error+=Math.abs(segment[i][field+1]-observed[i][field]);
+      if(Math.sign(segment[i][4]-segment[i][1])===Math.sign(observed[i][3]-observed[i][0]))direction++;
+    }
+    if(error/(segment.length*4*unit)<=.36 && direction>=Math.ceil(segment.length*.78))
+      return {...candidate,contextCheck:'consistent',contextCount:observed.length};
+  }
+  if(!checked) return {...unchecked,contextCheck:'context-unavailable'};
+  // Do not present a price overlay or selected date for a known conflict.
+  return {state:'context-conflict',contextCheck:'conflict',contextCount:observed.length,search:candidate.search};
 }
 
 export function matchImageSequence(observed, feeds, seconds) {

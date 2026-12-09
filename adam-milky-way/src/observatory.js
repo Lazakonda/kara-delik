@@ -5,13 +5,17 @@ import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } fr
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=57';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { releaseVersion } from './release.js?v=58';
+import { finishTerminalBoot, releaseVersion } from './release.js?v=60';
+import { formatWorkshopEvidence } from './workshop-evidence.js?v=60';
+import { describeMarketReadiness } from './market-readiness.js?v=60';
+import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=50';
 import { readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=57';
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=58';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
-import { matchImageSources, readImageSequence } from './screenshot-match.js?v=50';
+import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
+import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
 import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=50';
 import { aggregateClosed } from './history.js?v=50';
@@ -22,7 +26,7 @@ import { detectImageAxis } from './image-axis.js?v=50';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=50';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview } from './scan-review.js?v=58';
+import { createScanReview } from './scan-review.js?v=59';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=50';
@@ -201,9 +205,11 @@ let axisState = '';
 let imageAxisRequest = null;
 let screenshotMarket = null;
 let imageMatch = null;
+let imageMatchRequest = null;
 let spiderTravel = 0;
 let previousSpiderPosition = null;
 let source = '';
+let marketFetchedAt = null;
 let chartBroker = '';
 let request = 0;
 let marketRequest = new AbortController();
@@ -264,6 +270,9 @@ let refreshFailures = 0;
 try { autoFollow = localStorage.getItem('adam-follow-candles') === 'on'; } catch {}
 const archives = new Map();
 const archiveReads = new Set();
+const archiveLookups = new Map();
+let updateArchiveStatus=()=>{};
+let journalReadStatus='ready';
 let archiveRead = 0;
 let historyResult = null;
 let historySearch = null;
@@ -284,7 +293,7 @@ try {
       }
     }
   }
-} catch {}
+} catch { journalReadStatus='unavailable'; }
 const phrase = (english, turkish) => language ? turkish : english;
 const chartDisplayKey = 'adam-chart-display-v1';
 const minChartHeight = 280;
@@ -1182,6 +1191,22 @@ function renderResearchReport(target, report) {
   instantSummary.append(text('summary', phrase('Show report summary', 'Rapor özetini gör')),
     text('pre', formatAdamReport(report, language ? 'tr-TR' : 'en-GB')));
   target.prepend(instantSummary);
+  const evidence = formatWorkshopEvidence(report, language ? 'tr-TR' : 'en-GB');
+  if(evidence) {
+    const card=text('section');
+    card.className='panel review-period research-evidence-brief';
+    card.dataset.kind=evidence.kind;
+    card.append(text('strong',evidence.title),text('p',evidence.headline));
+    if(evidence.facts?.length) {
+      const facts=text('dl');
+      for(const row of evidence.facts) {
+        const group=text('div');group.append(text('dt',row.label),text('dd',row.value));facts.append(group);
+      }
+      card.append(facts);
+    }
+    if(evidence.caveat)card.append(text('p',evidence.caveat));
+    target.prepend(card);
+  }
   const groups = [
     [report.periods.earlier, phrase('Earlier period · 70%', 'Önceki dönem · %70')],
     [report.periods.later, phrase('Later holdout · 30%', 'Sonraki bağımsız test · %30')],
@@ -1621,12 +1646,16 @@ function renderImageMatch() {
       phrase('Similar only · source not confirmed', 'Yalnızca benzer · kaynak doğrulanmadı')) + ' · ' + imageMatch.market + ' · ' + imageMatch.interval +
       phrase('m', ' dk') + ' · ' + timeLabel(imageMatch.start) + ' → ' + timeLabel(imageMatch.end) + ' · ' +
       imageMatch.count + phrase(' candles · ', ' mum · ') +
-      (imageMatch.label === 'archive' ? phrase('archive', 'arşiv') : imageMatch.label) :
+      (imageMatch.label === 'archive' ? phrase('archive', 'arşiv') : imageMatch.label) +
+      (imageMatch.contextCheck==='consistent' ? ' · ' + imageMatch.contextCount + phrase(' earlier candles also consistent', ' önceki mum da tutarlı') :
+        phrase(' · only one window checked',' · yalnızca tek pencere denendi')) :
     (messages[imageMatch.state] ?? '');
   drawImageMatch();
 }
 
 function clearImageMatch() {
+  imageMatchRequest?.abort();
+  imageMatchRequest=null;
   imageMatch = null;
   if (view === 'image') renderImageMatch();
 }
@@ -1639,7 +1668,8 @@ async function compareImageWithHistory() {
     renderImageMatch();
     return;
   }
-  const data = imageStructure && effectivePriceScale() ? readImageSequence(imageCandles, scalePrice) : [];
+  const evidence=imageStructure && effectivePriceScale() ? readImageEvidence(imageCandles,scalePrice) : {anchor:[],context:[]};
+  const data=evidence.anchor;
   if (byId('image-palette').value === 'mono') {
     imageMatch = { state: 'monochrome' };
     renderImageMatch();
@@ -1653,16 +1683,19 @@ async function compareImageWithHistory() {
   const broker = byId('broker-image-name').value.trim();
   const key = brokerArchiveKey(market, interval, broker);
   const job = { state: 'searching' };
+  imageMatchRequest?.abort();
+  const controller=imageMatchRequest=new AbortController();
   imageMatch = job;
   renderImageMatch();
   const instrument = instrumentsByName.get(market);
   const selected = market === currentSymbol()[0] && interval === loadedInterval && state === 'ready' && source !== 'CSV';
   const fresh = !isLiveInterval(interval) ? null : selected ? Promise.resolve({ source, series: bars }) : instrument ?
-    fetchBars(markets[instrument.group].symbols[instrument.symbol], interval, AbortSignal.any([marketRequest.signal, AbortSignal.timeout(8000)])).catch(() => null) : null;
+    fetchBars(markets[instrument.group].symbols[instrument.symbol], interval, AbortSignal.any([controller.signal,marketRequest.signal, AbortSignal.timeout(8000)])).catch(() => null) : null;
   const [history, feed] = await Promise.all([
     archives.get(key)?.series ?? loadArchive(key).catch(() => null), fresh,
   ]);
-  if (view !== 'image' || imageMatch !== job) return;
+  if (view !== 'image' || imageMatch !== job || controller.signal.aborted) return;
+  if (imageMatchRequest===controller) imageMatchRequest=null;
   const feeds = [];
   if (history?.length) feeds.push({ label: broker || 'archive', candles: history, sameSource: Boolean(broker) });
   if (broker && market === currentSymbol()[0] && interval === loadedInterval && source === 'CSV' &&
@@ -1670,7 +1703,9 @@ async function compareImageWithHistory() {
     feeds.push({ label: broker, candles: bars, sameSource: true });
   }
   if (feed?.series.length) feeds.push({ label: feed.source, candles: feed.series, sameSource: false });
-  imageMatch = { ...matchImageSources(data, feeds, Number(interval) * 60), market, interval, observed: data };
+  const seconds=Number(interval)*60;
+  const candidate=checkCandidateContext(matchImageSources(data,feeds,seconds),evidence,feeds,seconds);
+  imageMatch={...candidate,market,interval,observed:candidate.state==='match'?data:[]};
   byId('image-match-position').value = String(data.length - 1);
   renderImageMatch();
 }
@@ -2497,6 +2532,7 @@ async function loadMarket({ keepCurrent = false, remember = true } = {}) {
   view = 'bars';
   releaseScreenshot();
   bars = retained ?? [];
+  if(!retained) marketFetchedAt=null;
   historyResult = null;
   historyMatch = null;
   historyMessage = null;
@@ -2529,6 +2565,7 @@ async function loadMarket({ keepCurrent = false, remember = true } = {}) {
     if (selected !== request) return;
     bars = result.series;
     source = result.source;
+    marketFetchedAt=Date.now()/1000;
     state = 'ready';
     log('Closed candles received from ' + source, source + ' kapanmış mumları alındı');
   } catch {
@@ -2561,13 +2598,17 @@ async function followCandles() {
   try {
     const result = await fetchBars(currentSymbol(), interval, signal);
     if (selected !== request || !canFollow() || !autoFollow) return;
-    if (feedWarning) {
-      feedWarning = false;
+    if(result.source!==source) {
+      refreshDue=Date.now()+60000;
+      feedWarning=true;
       updateNavigation();
+      return;
     }
+    marketFetchedAt=Date.now()/1000;
+    feedWarning=false;
     refreshFailures = 0;
     refreshDue = Date.now() + 60000;
-    if (result.source !== source || result.series.at(-1)[0] <= bars.at(-1)[0]) return;
+    if(result.series.at(-1)[0]<=bars.at(-1)[0]) {updateNavigation();return;}
     bars = result.series;
     hovered = null;
     resetTrace();
@@ -2928,6 +2969,7 @@ byId('chart-types').addEventListener('click', (event) => {
 });
 
 function showBrokerChart(data, label, interval) {
+  marketFetchedAt=null;
   renewMarketRequest();
   stopReplay();
   showUploadStatus(null);
@@ -3047,6 +3089,8 @@ function startCandleScan() {
 }
 
 function releaseScreenshot() {
+  imageMatchRequest?.abort();
+  imageMatchRequest=null;
   observedImageLines = [];
   candleRequest?.abort();
   candleRequest = null;
@@ -3224,28 +3268,28 @@ function updateNavigation() {
   byId('chart-older').disabled = chartOffset >= maximumOffset();
   byId('chart-newer').disabled = chartOffset === 0;
   byId('chart-edge').disabled = chartOffset === 0;
-  const strip = byId('chart-context');
-  strip.hidden = view !== 'bars' || !bars.length;
-  if (strip.hidden) {
+  const strip=byId('chart-context');
+  strip.hidden=view!=='bars';
+  const end=bars.length?(replayEnd??bars.length)-chartOffset:0;
+  const minutes=Number(loadedInterval);
+  const last=bars[end-1]?.[0];
+  const display=describeMarketReadiness({source,sourceLabel:source==='CSV'?timeSource(chartBroker):source,
+    archived:source==='CSV',interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
+    state,view,replay:replayEnd!==null,panned:chartOffset!==0,online:navigator.onLine,refreshFailed:feedWarning,paused:!autoFollow},
+    phrase,{timeLabel});
+  byId('chart-feed').textContent=display.headline;
+  byId('feed-warning').textContent=display.detail || '';
+  strip.classList.toggle('older-feed',Boolean(display.stale)||feedWarning);
+  byId('chart-period').hidden=strip.hidden||!end;
+  if (strip.hidden||!end) {
     updateProvenance(importUI, null, null, phrase, timeLabel, priceText);
     return;
   }
-  const end = (replayEnd ?? bars.length) - chartOffset;
-  const first = bars[Math.max(0, end - chartWindow())][0];
-  const last = bars[end - 1][0];
-  const minutes = Number(loadedInterval);
-  const old = source !== 'CSV' && replayEnd === null &&
-    Date.now() / 1000 - bars.at(-1)[0] - minutes * 60 > Math.max(1200, minutes * 120);
-  const mode = replayEnd !== null ? phrase('Replay', 'Mum tekrarı') : chartOffset ? phrase('Historical view', 'Geçmiş görünüm') :
-    source === 'CSV' ? '' : old ? phrase('Older feed', 'Eski veri') : phrase('Latest closed candles', 'Son kapanan mumlar');
-  const interval = minutes >= 60 ? (minutes / 60) + phrase('h', ' sa') : minutes + phrase('m', ' dk');
-  byId('chart-feed').textContent = [source === 'CSV' ? timeSource(chartBroker) + ' · ' + interval : source + ' · ' + interval, mode, 'UTC'].filter(Boolean).join(' · ');
+  const first=bars[Math.max(0,end-chartWindow())][0];
   const window = new Intl.DateTimeFormat(language ? 'tr-TR' : 'en-GB', {
     timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short',
   }).formatRange(first * 1000, last * 1000);
   byId('chart-period').textContent = window + ' UTC';
-  byId('feed-warning').textContent = feedWarning ? phrase('Refresh failed · last candles kept', 'Yenileme başarısız · son mumlar korunuyor') : '';
-  strip.classList.toggle('older-feed', old || feedWarning);
   const badge = ageState({ source, interval: minutes, lastOpen: last, now: Date.now() / 1000,
     replay: replayEnd !== null, panned: chartOffset !== 0, refreshFailed: feedWarning });
   badge.source = source === 'CSV' ? timeSource(chartBroker) : source;
@@ -3789,7 +3833,12 @@ function drawHistoryPreview() {
 
 function renderHistory() {
   renderDataImports();
-  const archive = archives.get(archiveKey());
+  const key=archiveKey();
+  const archive = archives.get(key);
+  updateArchiveStatus({status:archive?'ready':archiveReads.has(key)?'loading':archiveLookups.get(key)??'loading',
+    candleCount:archive?.series?.length ?? (archiveLookups.get(key)==='ready'?0:undefined),
+    sessionOnly:lastArchiveImport?.key===key&&Boolean(lastArchiveImport?.memoryOnly),
+    symbol:currentSymbol()[0],interval:byId('lens').value,broker:archiveBroker(),filtered:true},phrase);
   const reference = historyReferenceBars();
   const anchor = reference.at(-1);
   const fileInfo = archive ? phrase('Archive', 'Arşiv') + ' · ' + (archiveBroker() ? archiveBroker() + ' · ' : '') + dateOnly(archive.series[0][0]) + ' → ' + dateOnly(archive.series.at(-1)[0]) :
@@ -3863,9 +3912,11 @@ function clearHistory() {
 async function restoreArchive(key) {
   if (archives.has(key) || archiveReads.has(key)) return;
   archiveReads.add(key);
+  archiveLookups.set(key,'loading');
   try {
     const series = await loadArchive(key);
-    if (!Array.isArray(series) || archives.has(key)) return;
+    archiveLookups.set(key,'ready');
+    if(!Array.isArray(series)||!series.length||archives.has(key)) return;
     const interval = Number(key.split('|')[1]);
     const gaps = series.slice(1).reduce((n, bar, index) => n + Number(bar[0] - series[index][0] !== interval * 60), 0);
     archives.set(key, { series, quality: { count: series.length, gaps } });
@@ -3874,9 +3925,11 @@ async function restoreArchive(key) {
       renderBenchmark(revealed());
     }
   } catch {
+    archiveLookups.set(key,'unavailable');
     // The current-session archive and history search remain available.
   } finally {
     archiveReads.delete(key);
+    if(archiveKey()===key) renderHistory();
   }
 }
 
@@ -3904,6 +3957,7 @@ const archiveSource = document.createElement('details');
 archiveSource.className = 'focus-disclosure';
 const archiveSourceTitle = document.createElement('summary');
 const archiveHeader = byId('history-context').parentElement;
+updateArchiveStatus=createLocalWorkspaceStatus(byId('history-context'),{kind:'archive'});
 const archivePicker = archiveFile.closest('label');
 const archiveFields = byId('broker-history-fields');
 const archiveAudit = archiveHeader.querySelector('.data-audit-card');
@@ -4248,6 +4302,7 @@ function persistJournal(entries, outcomes = restoredJournalOutcomes,
   // One browser write keeps the imported scenario, decision, and outcome changes together.
   const payload = { ...makeJournalBackup([], null), entries, results: outcomes, paper, paperResults };
   localStorage.setItem(journalKey, JSON.stringify(payload));
+  journalReadStatus='ready';
   journal = entries;
   restoredJournalOutcomes = outcomes;
   backedUpPaperDecisions = paper;
@@ -4325,8 +4380,10 @@ function renderJournal() {
   const preferredInterval = controls?.interval.value;
   const entries = journal.filter(entry => (!preferredSymbol || entry.symbol === preferredSymbol) &&
     (!preferredInterval || journalInterval(entry) === preferredInterval));
-  byId('journal-count').textContent = entries.length ? entries.length + phrase(' saved scenarios', ' kayıtlı senaryo') :
-    phrase('No matching scenarios', 'Eşleşen senaryo yok');
+  const visiblePaperCount=paper.filter(entry=>(!preferredSymbol||entry.symbol===preferredSymbol)&&
+    (!preferredInterval||journalInterval({...entry,interval:entry.interval+'m'})===preferredInterval)).length;
+  byId('journal-count').textContent=describeLocalWorkspaceStatus('journal',{status:journalReadStatus,journalCount:journal.length,
+    paperCount:paper.length,visibleCount:entries.length+visiblePaperCount,filtered:Boolean(preferredSymbol||preferredInterval)},phrase);
   const nodes = entries.map((entry) => {
     const item = document.createElement('li');
     const header = document.createElement('strong');
@@ -4617,7 +4674,7 @@ function journalRestoreError(error) {
 }
 
 function saveImageJournalReading() {
-  if (view !== 'image' || uploadState || !imageCandles.some(Boolean)) return;
+  if (view !== 'image' || uploadState || scanPending || scanError || !imageCandles.some(Boolean)) return;
   const scale = effectivePriceScale();
   const symbol = byId('image-match-symbol').value || screenshotMarket?.instrument?.name ||
     phrase('Unknown symbol', 'Bilinmeyen sembol');
@@ -4627,6 +4684,10 @@ function saveImageJournalReading() {
   const entry = validateJournalEntry({
     id: crypto.randomUUID(), symbol, interval: minutes ? minutes + 'm' : '', time: Math.floor(Date.now() / 1000),
     source: 'Screenshot', origin: 'image', side: 0, levels,
+    note: matched ? (imageMatch.contextCheck==='consistent' ?
+      phrase('Earlier candles also agree. The screenshot date is still not verified.','Önceki mumlar da tutarlı. Görselin tarihi yine de doğrulanmadı.') :
+      phrase('Only one candle window was checked. No date confirmed.','Yalnızca tek mum penceresi denendi. Tarih doğrulanmadı.')) :
+      imageMatch?.state==='context-conflict' ? phrase('Previous candles conflicted; no date selected.','Önceki mumlar uyuşmadı, tarih seçilmedi.') : '',
     image: { bodies: imageCandles.filter(Boolean).length,
       axis: scale ? (scale === automaticAxis ? 'auto' : 'manual') : 'missing',
       match: imageMatch?.state, source: matched ? imageMatch.label : '',
@@ -4956,7 +5017,7 @@ function renderScreenshotReview() {
   chartPanel.classList.toggle('quiet-scan', visible);
   chartPanel.dataset.readingLayer = visible ? imageDisplayMode : '';
   refreshScanViewport();
-  if (journalControls?.imageButton) journalControls.imageButton.hidden = !visible || Boolean(uploadState) || !imageCandles.some(Boolean);
+  if (journalControls?.imageButton) journalControls.imageButton.hidden = !visible || Boolean(uploadState) || scanPending || scanError || !imageCandles.some(Boolean);
   const help = byId('scan-keyboard-help');
   if (help) {
     const active = visible && (byId('focus').getAttribute('aria-pressed') === 'true' ||
@@ -4996,14 +5057,49 @@ function renderScreenshotReview() {
     axis: manualPrice ? 'manual' : axisState === 'reading' ? 'reading' : scale ? 'auto' : 'missing',
     axisReason, ticks: automaticAxis?.count, match: imageMatch?.state, matchProvenance: imageMatch?.provenance,
     source: imageMatch?.label === 'archive' ? phrase('Archive', 'Arşiv') : imageMatch?.label,
+    matchContextCheck:imageMatch?.contextCheck,matchContextCount:imageMatch?.contextCount,
+    canExport:!scanPending&&!scanError&&candles.length>0,
     monochrome: byId('image-palette').value === 'mono',
   }, phrase);
+}
+
+function exportImageReading() {
+  if(view!=='image'||uploadState||scanPending||scanError||!imageCandles.some(Boolean)) return;
+  const {symbol,interval}=imageMatchScope();
+  const scale=effectivePriceScale();
+  const palette=byId('image-palette').value;
+  const geometric=summarizeVisibleChart(imageCandles,imageStructure,{priceAt:scalePrice,palette});
+  const report=makeImageEvidenceReport({
+    symbol,interval,palette,geometric,
+    symbolManual:Boolean(byId('image-match-symbol').value),
+    intervalManual:Boolean(byId('image-match-interval').value),
+    axis:scale?(scale===automaticAxis?'auto':'manual'):axisState==='reading'?'reading':'missing',
+    axisReason,ticks:automaticAxis?.count,
+    bodies:imageCandles.filter(Boolean).length,wicks:imageStructure?.wicks,
+    levels:observedImageLines.map(line=>({kind:line.kind,relativeY:line.y,price:scalePrice(line.y)})),
+    match:imageMatch, readAt:new Date().toISOString(),
+  });
+  const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(file);
+  const anchor=document.createElement('a');
+  anchor.href=url;
+  anchor.download='adam-orumcek-okumasi.json';
+  anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 
 function runScanReviewAction(action) {
   const scroll = (element) => element.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
   if (action === 'replace') { byId('quick-image').click(); return; }
   if (action === 'match') { byId('match-image').click(); return; }
+  if (action === 'match-review') {
+    openChartDrawer('analysis-panel');
+    const panel=byId('image-match-review');
+    for(let el=panel;el&&el!==drawer;el=el.parentElement)if(el instanceof HTMLDetailsElement)el.open=true;
+    requestAnimationFrame(()=>{if(view!=='image'||imageMatch?.state!=='match')return;drawImageMatch();scroll(panel);});
+    return;
+  }
+  if (action === 'export-reading') { exportImageReading(); return; }
   if (action === 'review') { openChartDrawer('analysis-panel'); return; }
   if (action === 'archive') {
     const field = byId('history-file');
@@ -5100,8 +5196,17 @@ refreshLabels();
 loadMarket({ remember: false });
 const readCard = byId('scan-review-title')?.parentElement;
 if (readCard) stage.after(readCard);
-if (!location.hash) {
-  window.history.replaceState(null, '', '#terminal');
-  requestAnimationFrame(() => byId('terminal').scrollIntoView({ block: 'start', behavior: 'instant' }));
-} else openLinkedPanel(location.hash);
+window.addEventListener('online',updateNavigation);
+window.addEventListener('offline',updateNavigation);
+const startupHash=location.hash;
+if(!startupHash||startupHash==='#terminal') {
+  if(!startupHash) window.history.replaceState(null,'','#terminal');
+  requestAnimationFrame(() => {
+    try { byId('terminal').scrollIntoView({block:'start',behavior:'instant'}); }
+    finally { finishTerminalBoot(); }
+  });
+} else {
+  openLinkedPanel(startupHash);
+  finishTerminalBoot();
+}
 

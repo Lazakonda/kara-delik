@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as research from '../src/research-review.js';
 import { periodStability } from '../src/research-practice.js';
+import { formatWorkshopEvidence } from '../src/workshop-evidence.js';
 import { formatAdamReport } from '../lab/report-summary.js';
 const text = readFileSync(new URL('../src/observatory.js', import.meta.url), 'utf8');
 const ui = text.slice(text.indexOf('let researchControls = null;'), text.indexOf('function imageBounds(width, height)'));
@@ -32,7 +33,7 @@ const bars = Array.from({ length: 720 }, (_, i) => {
 });
 const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
 const env = {
-  ...research, formatAdamReport, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
+  ...research, formatAdamReport, formatWorkshopEvidence, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
   state:'ready', language:1, archives:ref, archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
   setupMode:()=> 'range-up', setupName:x=>x, historicalSettings:()=>costs, archiveBroker:()=> 'Archive broker',
   revealed:()=> env.replayEnd === null ? bars : bars.slice(0,env.replayEnd), renderReviewControls(){},

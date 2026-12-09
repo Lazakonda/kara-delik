@@ -1,0 +1,156 @@
+/* ADAM classic layout polish. Load after observatory.css. */
+:root {
+  --adam-gutter: clamp(12px, 3vw, 46px);
+  --adam-readable-border: #33435a;
+  --adam-canvas: #0c1520;
+  --adam-control: #172434;
+  --adam-focus: #ffdb9f;
+  --shell-sticky-clearance: calc(70px + env(safe-area-inset-top, 0px));
+}
+.site-header {
+  padding-block-start: env(safe-area-inset-top, 0px);
+  border-color: #283649;
+}
+.site-header .top,
+main,
+footer {
+  width: min(1600px, calc(100% - 2 * var(--adam-gutter)));
+}
+.site-header .top-nav a,
+.site-header .top-nav-more > summary {
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.site-header .top-nav-more-links {
+  max-block-size: min(55dvh, 420px);
+  overscroll-behavior: contain;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.atlas, #terminal, #stage, #history, #journal, #lab, .orbit-library, .workspace-disclosure {
+  scroll-margin-block-start: var(--shell-sticky-clearance);
+}
+#terminal .workspace-shortcuts {
+  border-color: var(--adam-readable-border);
+  background: #121e2c;
+}
+.workspace-shortcuts,
+.workspace-shortcuts-heading,
+.workspace-actions,
+.workspace-more-actions,
+.chart-panel,
+.chart-actions-main,
+.chart-review-bar,
+.chart-meta,
+.drawer-body,
+.history-detail,
+.history-table,
+.data-audit-card,
+.research-controls,
+.research-assumption-fields,
+.paper-replay-actions,
+.journal-backup-controls {
+  min-inline-size: 0;
+}
+.workspace-shortcuts-intro, .chart-meta, .chart-panel .scan-console { color: #c5d1e1; }
+#chart-panel > .terminal-header {
+  background: #152130;
+  border-color: var(--adam-readable-border);
+}
+#chart-panel > .terminal-header h2 {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.13;
+}
+#chart-panel #stage:not(.capture-mode) { background: var(--adam-canvas); }
+.chart-meta { border-block: 1px solid #243347; background: #101a28; }
+.chart-meta .chart-context, .chart-meta .chart-ohlc { min-inline-size: 0; }
+#chart-period, #chart-feed, #feed-warning, #image-upload-status {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+:where(.chart-meta, .history-table, .research-controls, .review-period, .scan-review-facts, .data-audit-card) :is(dd, td, output, strong) {
+  font-variant-numeric: tabular-nums;
+}
+:where(.chart-actions-main, .chart-review-bar, .workspace-actions, .workspace-more-actions, .scan-viewport-tools,
+  .drawer-body, .broker-fields, .journal-backup-controls, .paper-replay-actions, .research-controls) :is(button, a, label, input, select, textarea, output) {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+:where(.drawer-body, .workspace-more-actions, .scan-actions, .paper-replay-actions) :is(button, a) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:where(.broker-fields, .journal-backup-controls, .research-assumption-fields, .paper-replay-actions) :is(input, select, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+:where(.data-audit-card, .review-period, .journal-backup-tools, .workshop-lab, .research-local-summary) :is(p, dd, pre, output) {
+  overflow-wrap: anywhere;
+}
+:where(.workshop-lab, .research-local-summary) pre { white-space: pre-wrap; }
+.history-table {
+  overflow: auto;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  max-block-size: min(46dvh, 360px);
+  overscroll-behavior-inline: contain;
+  background: #0e1927;
+  border: 1px solid var(--adam-readable-border);
+  border-radius: 7px;
+}
+.history-table table { min-inline-size: 29rem; border-collapse: separate; border-spacing: 0; line-height: 1.35; }
+.history-table th, .history-table td { padding: 8px 10px; }
+.history-table thead th { position: sticky; inset-block-start: 0; z-index: 1; background: #1c2a3b; color: #edf3fa; text-align: start; }
+.history-table tbody tr:nth-child(even) td { background: #142131; }
+.history-table :is(th, td) :is(button, a) { display: inline-flex; align-items: center; }
+#chart-drawer .drawer-header { background: #111d2b; border-color: var(--adam-readable-border); }
+#chart-drawer .drawer-header > h2 { min-inline-size: 0; overflow-wrap: anywhere; }
+#chart-drawer .drawer-nav { background: #142233; border-color: var(--adam-readable-border); }
+:where(.site-header, #chart-panel, #chart-drawer, .workspace-shortcuts) :is(a, button, summary, select, input, textarea):focus-visible {
+  outline: 2px solid var(--adam-focus);
+  outline-offset: 2px;
+}
+.history-table :is(a, button):focus-visible { outline-offset: -2px; }
+@media (max-width: 740px) {
+  :root { --adam-gutter: clamp(9px, 2.7vw, 17px); --shell-sticky-clearance: calc(110px + env(safe-area-inset-top, 0px)); }
+  #chart-panel > .terminal-header { padding: 7px 9px; gap: 5px 8px; }
+  #chart-panel > .terminal-header h2 { font-size: clamp(1.05rem, 4vw, 1.35rem); }
+  .chart-meta { padding-inline: 9px; gap: 5px 9px; }
+  .chart-actions-main label { flex: 1 1 7.5rem; }
+  .chart-actions-main :is(button, input),
+  #chart-panel .terminal-header select,
+  #chart-panel .scan-viewport :is(button, summary),
+  #chart-drawer :is(.drawer-header button, .drawer-nav button, .history-table button, .workspace-more summary) { min-block-size: 44px; }
+  #chart-panel .scan-viewport-mode button { min-height: 44px; }
+  #chart-drawer[open] { max-block-size: calc(100dvh - env(safe-area-inset-top, 0px)); }
+  .drawer-body { padding-block-end: max(10px, env(safe-area-inset-bottom, 0px)); }
+  #terminal .workspace-shortcuts { margin-block: 7px 0; padding: 7px 9px; }
+  .scan-review-facts, .research-assumption-fields, .ocr-compare-results { gap: 6px; }
+  .history-table th, .history-table td { padding-inline: 8px; }
+}
+@media (max-width: 360px) {
+  .chart-actions-main label { flex-basis: 100%; }
+  .chart-actions-main button { flex: 1 1 auto; padding-inline: 6px; }
+  .scan-review-actions { gap: 4px; }
+  :where(.chart-navigation, .chart-review-bar) { gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  :where(.site-header, #chart-panel, #chart-drawer, .workspace-shortcuts) :is(button, a, summary, input, select),
+  :where(#stage, #stage #capture, #stage .crawler) { transition: none !important; }
+}
+
+
+/* Short evidence and storage messages live in existing panels. */
+.local-workspace-status,.research-evidence-brief p,#feed-warning {
+  color: #d5ddee;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.research-evidence-brief { margin-block: 0 11px; }
+.research-evidence-brief dl { display:flex; flex-wrap:wrap; gap:.5rem .85rem; margin:.65rem 0; }
+.research-evidence-brief dl > div { min-width: min(100%,9rem); }
+.research-evidence-brief dt { color:#c4cadd; }
+.research-evidence-brief dd { margin:3px 0 0; color:#f4e9ff; }

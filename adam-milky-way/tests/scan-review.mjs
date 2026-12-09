@@ -9,11 +9,11 @@ const cases = [
   [{selection:true}, ['selecting','crop']], [{calibration:true}, ['calibrating','calibrate']],
   [{bodies:0}, ['candles','crop']], [{structure:false}, ['candles','crop']],
   [{axis:'reading'}, ['scaling',null]], [{axis:'missing'}, ['no-scale','calibrate']],
-  [{match:'searching'}, ['matching',null]], [{match:'match'}, ['matched','review']],
+  [{match:'searching'}, ['matching',null]], [{match:'match'}, ['matched','match-review']],
   [{unsupported:true}, ['unsupported','review']], [{monochrome:true}, ['mono','review']],
   [{resolvedIdentity:false}, ['no-identity','identity']], [{match:'no-data'}, ['no-data','identity']], [{match:'no-data',minutes:'1'}, ['no-data-m1','archive']],
   [{match:'insufficient'}, ['no-sequence','crop']], [{match:'ambiguous'}, ['several','review']],
-  [{match:'none'}, ['no-match','review']], [{}, ['estimated','match']],
+  [{match:'context-conflict'}, ['context-conflict','review']], [{match:'none'}, ['no-match','review']], [{}, ['estimated','match']],
 ];
 for (const [state, expected] of cases) assert.deepEqual(scanNextStep({ ...ready, ...state }), expected);
 console.log('Screenshot review states passed:', cases.length);
@@ -38,6 +38,7 @@ const details = card.children[5];
 const [summary, facts, legend, moreActions] = details.children;
 const inspect = moreActions.children[1];
 const levels = moreActions.children[3];
+const exportReading = moreActions.children[4];
 const primary = card.children[4].children[0];
 const tr = (_, turkish) => turkish;
 render({ ...ready, visible:true, traces:32, inspection:false }, tr);
@@ -80,4 +81,13 @@ assert.equal(levels.textContent,'Tepe ve dip çizgilerini gizle');
 levels.listeners.click();assert.equal(action,'levels');
 render({...ready,visible:true,observedLines:2,imageLinesVisible:true,detectedLayer:false},tr);
 assert.equal(levels.textContent,'Tepe ve dip çizgilerini göster');
-console.log('Screenshot inspection, evidence summary, layer toggle, legend, and reset passed.');
+render({...ready,visible:true,canExport:true,match:'match',matchContextCheck:'consistent',matchContextCount:12},tr);
+assert.equal(primary.textContent,'Kıyaslama grafiğini aç');
+assert.match(card.children[3].textContent,/12 önceki mum/);
+assert.equal(exportReading.hidden,false);
+exportReading.listeners.click();
+assert.equal(action,'export-reading');
+render({...ready,visible:true,match:'context-conflict'},tr);
+assert.match(card.children[3].textContent,/Tarih seçilmedi/);
+assert.equal(exportReading.hidden,true);
+console.log('Screenshot inspection, overlay toggle, verified-context status and text-only export controls passed.');

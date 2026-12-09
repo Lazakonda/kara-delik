@@ -1,6 +1,14 @@
 # ADAM — Milky Way: mobile, archive, backtest and journal
 
-ADAM is a read-only analysis terminal. It does not place orders. The entry page and password-protected terminal payload are unchanged by these packages.
+## Kısa kullanım kılavuzu
+
+- **Giriş ve Grafik:** Paroladan sonra grafik açılır. Yükleme yavaşsa koyu bir açılış mesajı görünür. Grafiğin altında son mumun kapanış zamanı ve verinin tarayıcıya alınma zamanı ayrı yazılır. Arşiv ve mum tekrarı canlı veri değildir.
+- **Örümcek:** **Grafik yükle** ile resim seçince tarama otomatik başlar. **Görünen tepe** ve **Görünen dip** ölçülmüş fitillerin seviyeleridir. Eksen okunmazsa fiyat etiketi yoktur. **Geçmişte ara** isteğe bağlıdır; önceki mumlar uyuşmazsa kısa benzerlik tek başına aday sayılmaz. Bir aday bulunduğunda **Kıyaslama grafiğini aç** ile inceleyebilirsin. Aday tarih, görüntünün tarihi olduğunu kanıtlamaz.
+- **Okuma ayrıntıları:** **Okumayı indir · JSON** yalnızca gözlemleri kaydeder; orijinal resim, ham arşiv ve günlük verisi içermez. **Görsel okumasını kaydet** ayrı bir işlemdir, bu tarayıcıdaki Günlük’e kaydeder.
+- **Atölye:** Testi çalıştırınca önce veri, çözülen son dönem örnekleri ve hesaplanan maliyetlere bak. Az örnek veya çözülemeyen mumlarla kârlılık sonucu çıkarma.
+- **Arşiv ve Günlük:** **Diğer** menüsünden ulaşılır. Kayıtlar tarayıcıda yereldir, cihazlar arasında kendiliğinden eşitlenmez. Tarayıcı verisini temizlemeden önce JSON yedeği al; arşivin orijinal CSV’sini de sakla.
+
+ADAM is a read-only analysis terminal. It does not place orders. The classic chart-first layout remains. The password-protected terminal payload is kept unchanged.
 
 ## Import a MetaTrader archive
 
