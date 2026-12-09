@@ -199,8 +199,11 @@ export function createScanReview(anchor, upload, onAction) {
           phrase('No confirmed price scale.', 'Doğrulanmış fiyat ölçeği yok.'),
       ];
       if (displayedLines && s.observedLines) parts.push(phrase(
-        'Dashed high and low lines mark visible wicks, not trade targets.',
-        'Kesik tepe ve dip çizgileri görünen fitilleri gösterir; işlem hedefi değildir.'));
+        'Dots mark the measured wick tips; dashes are visual guides, not trade targets.',
+        'Noktalar ölçülen fitil uçlarını, kesik çizgiler seviyelerini gösterir. Bunlar işlem hedefi değildir.'));
+      if(displayedLines && s.observedLines && s.unpricedLines) parts.push(phrase(
+        'A line without a number falls outside the readable price scale.',
+        'Fiyat yazmayan çizgi, okunabilen fiyat ölçeğinin dışında kalıyor.'));
       if (s.gapCount) parts.push(s.gapCount + phrase(' amber marks show gaps between detected bodies, not proven missing candles.',
         ' sarı işaret algılanan gövdeler arasındaki boşlukları gösterir; mumun gerçekten eksik olduğunu kanıtlamaz.'));
       legend.textContent = parts.join(' ');

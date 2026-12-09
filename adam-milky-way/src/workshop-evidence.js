@@ -108,7 +108,13 @@ export function formatWorkshopEvidence(report, locale = 'tr-TR') {
     facts.push({ label: l('Chronological test', 'Kronolojik test'), value: evidence.chronological ? stability :
       l('Separate dates not confirmed.', 'Ayrı tarihler doğrulanamadı.') });
   }
-  return { kind: evidence.kind, title: l('Evidence at a glance', 'Kanıt özeti'), headline, facts,
+  const sampleCount=f(evidence.resolved);
+  const compactCost=evidence.costBps===null?l('Unknown','Bilinmiyor'):
+    f(evidence.costBps)+l(' bp round-trip',' bp gidiş-dönüş');
+  const afterCosts=evidence.kind==='insufficient'||!(evidence.costBps>0)||evidence.meanNet===null?
+    l('Not enough evidence','Yeterli kanıt yok'):
+    r(evidence.meanNet)+' · '+compactCost;
+  return { kind: evidence.kind, compact:{sampleCount,afterCosts}, title: l('Evidence at a glance', 'Kanıt özeti'), headline, facts,
     caveat: l('Historical simulation only. Costs are assumptions, R is setup risk, and the report does not prove profitability.',
       'Yalnızca geçmiş simülasyonu. Maliyetler varsayım, R kurulum riski; rapor kârlılığı kanıtlamaz.') };
 }

@@ -74,3 +74,7 @@ assert(assessWorkshopEvidence(missingSections).reasons.includes('periods-not-ass
 assert.equal(formatWorkshopEvidence(missingSections).kind,'limited');
 
 console.log('Workshop evidence: cautious holdout, resolution, cost stress, integrity and TR/EN diagnostics passed.');
+
+assert.deepEqual(formatWorkshopEvidence(valid,'en-GB').compact,{sampleCount:'80',afterCosts:'0.03R · 3 bp round-trip'});
+assert.equal(formatWorkshopEvidence(small).compact.afterCosts,'Yeterli kanıt yok');
+assert.equal(formatWorkshopEvidence(fixture({},0)).compact.afterCosts,'Yeterli kanıt yok');

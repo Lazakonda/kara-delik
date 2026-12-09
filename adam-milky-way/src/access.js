@@ -1,4 +1,4 @@
-import { prepareTerminalBoot } from './release.js?v=69';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=71';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -7,10 +7,11 @@ const reveal = document.getElementById('access-reveal');
 const languageButton = document.getElementById('access-language');
 const status = document.getElementById('access-status');
 const payloadUrl = new URL('./terminal.v31.enc.json', import.meta.url);
-let turkish = false;
+let savedLanguage;
+try { savedLanguage = localStorage.getItem('adam-language'); } catch {}
+let turkish = terminalLanguage(savedLanguage, navigator.language) === 'tr';
 let code = '';
 let pending = false;
-try { turkish = localStorage.getItem('adam-language') === 'tr'; } catch {}
 
 const phrase = (en, tr) => turkish ? tr : en;
 const bytes = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));

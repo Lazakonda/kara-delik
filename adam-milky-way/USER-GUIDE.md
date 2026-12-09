@@ -1,4 +1,19 @@
-# ADAM — Milky Way: mobile, archive, backtest and journal
+# ADAM — Milky Way kullanım kılavuzu
+
+## Başlamak için
+1. **Grafik:** Girişten sonra Grafik açılır. İlk dil tarayıcıdan gelir; seçimini değiştirdiğinde site hatırlar.
+2. **Piyasa:** Sembol, kaynak ve son kapanış saatine bak. Mavi fiyat canlı kotasyondur; açık veya kapanmış mumla aynı olmak zorunda değildir. biquote seçili sembolün kapalı olduğunu bildirirse son kapanmış mum gösterilir.
+3. **Örümcek:** Grafik yükleyince okuma başlar. Noktalar bulunan tepe/dip fitillerini, çizgiler seviyelerini gösterir. Fiyat etiketi yoksa o seviyede güvenilir ölçek okunamadı. Geçmiş benzerliği görselin tarihini doğrulamaz.
+4. **Atölye:** Veri kaynağı, sonuçlanan örnek sayısı ve maliyet sonrası ortalama önce gelir. Diğer ölçümler katlanır. Sonuçlar geçmiş simülasyonudur; hesap getirisi değildir.
+5. **Arşiv ve Günlük:** Diğer menüsünden açılır. Kayıtlar bu tarayıcıya aittir. Cihaz değiştirirken JSON yedeği al; yedek ekran görüntüsünün kendisini içermez. CSV isteğe bağlıdır, canlı grafiği açmak için gerekmez.
+
+## v71’de ne değişti?
+Türkçe tarayıcıda ilk açılış Türkçe, Örümcek çizgilerinde fitil noktaları var ve Atölye özetinde üç temel ölçüm önde. Aşağıdaki sürüm notları geçmiş değişiklikleri anlatır.
+
+## Sürüm 70: Piyasa durumu ve fiyat kaynağı
+- biquote seçili sembolü kapalı bildirirse grafikte **Piyasa kapalı · son kapanmış mum** görünür. Bağlantı yoksa veya sağlayıcı durumu doğrulamıyorsa kapanış varsayılmaz. Taze fiyat akışı başladığında kapalı etiketi kalkar.
+- Grafik kaynağıyla birlikte tam sembol kodu gösterilir. **Bileşik bakır · COPPERUSDT** ve **OTC bakır · XCUUSD** ayrı serilerdir. Aralarında otomatik birim veya fiyat dönüşümü yapılmaz. Exness/MT5 fiyatı olarak sunulmaz.
+- Mavi canlı fiyat, açık mum ve kapanış farklı değerler olabilir. Yerel CSV, mum tekrarı ve geçmiş görünüm canlı değildir. Yeni menü ya da canlı M1 eklenmedi.
 
 ## Sürüm 69: Anlık piyasa çizgisi
 - Biquote grafiklerinde **Canlı fiyat** etiketi ve mavi çizgi, güncel alış/satış orta fiyatıyla değişir. Etikette kotasyon saati; ayrıntılarda son kapanış ayrı görünür. Mum gövdesi ve fitili hâlâ aralıklı alınan sağlayıcı mumudur. Bunlar işlem gerçekleşme ya da Exness fiyatı değildir.
@@ -47,14 +62,6 @@
 - Atölye’de **arşiv** seçiliyse uygun arşiv bulunmadan test çalışmaz; grafik verisine geçmek için arşiv seçimini kaldır. Az çözülen örnekten başarı oranı çıkarılmaz.
 - Çelişen kimlikler içeren günlük yedeği kayıtları değiştirmeden reddedilir. **Tüm semboller** filtresi yalnızca açık grafiğe gizlice daraltılmaz.
 
-## Kısa kullanım kılavuzu
-
-- **Giriş ve Grafik:** Paroladan sonra grafik açılır. Yükleme yavaşsa koyu bir açılış mesajı görünür. Grafiğin altında son mumun kapanış zamanı ve verinin tarayıcıya alınma zamanı ayrı yazılır. Arşiv ve mum tekrarı canlı veri değildir.
-- **Örümcek:** **Grafik yükle** ile resim seçince tarama otomatik başlar. **Görünen tepe** ve **Görünen dip** ölçülmüş fitillerin seviyeleridir. Eksen okunmazsa fiyat etiketi yoktur. **Geçmişte ara** isteğe bağlıdır; önceki mumlar uyuşmazsa kısa benzerlik tek başına aday sayılmaz. Bir aday bulunduğunda **Kıyaslama grafiğini aç** ile inceleyebilirsin. Aday tarih, görüntünün tarihi olduğunu kanıtlamaz.
-- **Okuma ayrıntıları:** **Okumayı indir · JSON** yalnızca gözlemleri kaydeder; orijinal resim, ham arşiv ve günlük verisi içermez. **Görsel okumasını kaydet** ayrı bir işlemdir, bu tarayıcıdaki Günlük’e kaydeder.
-- **Atölye:** Testi çalıştırınca önce veri, çözülen son dönem örnekleri ve hesaplanan maliyetlere bak. Az örnek veya çözülemeyen mumlarla kârlılık sonucu çıkarma.
-- **Arşiv ve Günlük:** **Diğer** menüsünden ulaşılır. Kayıtlar tarayıcıda yereldir, cihazlar arasında kendiliğinden eşitlenmez. Tarayıcı verisini temizlemeden önce JSON yedeği al; arşivin orijinal CSV’sini de sakla.
-
 ADAM is a read-only analysis terminal. It does not place orders. The classic chart-first layout remains. The password-protected terminal payload is kept unchanged.
 
 ## Import a MetaTrader archive
@@ -72,7 +79,7 @@ Replay is local simulation. Do not interpret paper results as fills from a broke
 
 ## Save, restore and check locally
 
-The Journal supports versioned JSON backup/restore, including supported legacy backups. Existing entries are not overwritten by conflicting imported entries. Screenshot journal entries store derived metadata and approximate levels, not the uploaded image. Paper decisions are displayed separately and are not in the scenario backup.
+The Journal supports versioned JSON backup/restore, including supported legacy backups. Existing entries are not overwritten by conflicting imported entries. Screenshot journal entries store derived metadata and approximate levels, not the uploaded image. Paper decisions are displayed separately and are included in the current versioned Journal JSON backup.
 
 From the repository root run \`node adam-milky-way/tests/release-check.mjs\`. The release check validates local module links and runs the deterministic package tests. Before a public update, also open the password-protected terminal on a phone and test one real broker CSV, one image whose symbol/timeframe is known, and one journal export/restore. Use a new browser tab or hard reload if the old interface remains cached.
 
