@@ -15,3 +15,9 @@ finishTerminalBoot({documentElement:{removeAttribute(name){assert.equal(name,'da
 getElementById(id){return {remove(){removed.push(id);}}}});
 assert(unmasked);assert.deepEqual(removed,['adam-entry-wait','adam-entry-style']);
 console.log('Protected shell is dark before legacy rendering; ready only after the chart, retries if the module cannot start.');
+
+const { terminalLanguage } = await import('../src/release.js');
+assert.equal(terminalLanguage(null,'tr-TR'),'tr');
+assert.equal(terminalLanguage('en','tr-TR'),'en');
+assert.equal(terminalLanguage('tr','en-GB'),'tr');
+assert.equal(terminalLanguage(null,'en-GB'),'en');

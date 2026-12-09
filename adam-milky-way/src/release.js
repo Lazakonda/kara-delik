@@ -1,4 +1,9 @@
-export const releaseVersion = '69';
+export const releaseVersion = '71';
+
+export function terminalLanguage(saved, browserLanguage) {
+  if(saved==='tr'||saved==='en')return saved;
+  return /^tr(?:-|$)/i.test(String(browserLanguage??''))?'tr':'en';
+}
 
 // The sealed terminal payload is not edited or re-encrypted during a UI release.
 // Only version the two local, reviewed entry assets when that payload is opened.

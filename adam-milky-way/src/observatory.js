@@ -1,6 +1,6 @@
-import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=69';
+import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=71';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
-import { createLiveMarketView, visibleLiveQuote, visibleOpenCandle } from './live-market-view.js?v=69';
+import { createLiveMarketView, visibleLiveQuote, visibleOpenCandle } from './live-market-view.js?v=71';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=66';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
@@ -10,14 +10,15 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion } from './release.js?v=69';
-import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=61';
-import { describeMarketReadiness } from './market-readiness.js?v=60';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=71';
+import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=71';
+import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=71';
+import { describeMarketReadiness } from './market-readiness.js?v=71';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=67';
 import { keepPreviousReading, readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=67';
-import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=58';
+import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=71';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
 import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
@@ -31,7 +32,7 @@ import { detectImageAxis } from './image-axis.js?v=50';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=65';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview } from './scan-review.js?v=62';
+import { createScanReview } from './scan-review.js?v=71';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=65';
@@ -181,7 +182,9 @@ try {
   if (Array.isArray(saved)) watchlist = saved.filter((name) => instruments.some((instrument) => instrument.name === name));
 } catch {}
 let language = 0;
-try { language = localStorage.getItem('adam-language') === 'tr' ? 1 : 0; } catch {}
+let savedLanguage;
+try { savedLanguage = localStorage.getItem('adam-language'); } catch {}
+language = terminalLanguage(savedLanguage, navigator.language) === 'tr' ? 1 : 0;
 let spotlight = '';
 let groupIndex = 0;
 let symbolIndex = 0;
@@ -1197,9 +1200,9 @@ function renderResearchReport(target, report) {
       mixed: ['Net means varied across later segments.', 'Net ortalama sonraki bölümlerde farklılaştı.'],
       flat: ['Net means were zero across the later segments.', 'Sonraki bölümlerin net ortalaması sıfır.'],
     };
-    const overview = text('section');
+    const overview = text('details');
     overview.className = 'panel review-period research-stability';
-    overview.append(text('strong', phrase('Consistency by period', 'Dönemlere göre tutarlılık')),
+    overview.append(text('summary', phrase('Consistency by period', 'Dönemlere göre tutarlılık')),
       text('p', phrase(...labels[stability.kind])),
       text('p', stability.values.map((v,i) => (i+1) + ': ' + asR(v) + ' · n=' + stability.resolved[i]).join(' / ')),
       text('p', phrase('Later-period sections, minimum 20 resolved setups per section. Historical evidence, not a forecast.',
@@ -1208,7 +1211,6 @@ function renderResearchReport(target, report) {
   }
   const instantSummary = text('details');
   instantSummary.className = 'panel review-period research-local-summary';
-  instantSummary.open = true;
   instantSummary.append(text('summary', phrase('Show report summary', 'Rapor özetini gör')),
     text('pre', formatAdamReport(report, language ? 'tr-TR' : 'en-GB')));
   target.prepend(instantSummary);
@@ -1217,15 +1219,31 @@ function renderResearchReport(target, report) {
     const card=text('section');
     card.className='panel review-period research-evidence-brief';
     card.dataset.kind=evidence.kind;
-    card.append(text('strong',evidence.title),text('p',evidence.headline));
+    card.append(text('strong',phrase('Test result · later period','Test sonucu · sonraki dönem')),text('p',evidence.headline));
+    const source=report.source;
+    if(source&&evidence.compact){
+      const rows=[
+        [phrase('Data source','Veri kaynağı'),[source.symbol,source.broker||source.provider].filter(Boolean).join(' · ')],
+        [phrase('Resolved setups','Sonuçlanan örnek'),evidence.compact.sampleCount],
+        [phrase('Average after costs','Maliyet sonrası ortalama'),evidence.compact.afterCosts]
+      ];
+      const brief=text('dl');
+      for(const [label,value] of rows){
+        const group=text('div');group.append(text('dt',label),text('dd',value));brief.append(group);
+      }
+      card.append(brief);
+    }
     if(evidence.facts?.length) {
+      const extra=text('details');
+      extra.append(text('summary',evidence.title));
       const facts=text('dl');
       for(const row of evidence.facts) {
         const group=text('div');group.append(text('dt',row.label),text('dd',row.value));facts.append(group);
       }
-      card.append(facts);
+      extra.append(facts);
+      if(evidence.caveat)extra.append(text('p',evidence.caveat));
+      card.append(extra);
     }
-    if(evidence.caveat)card.append(text('p',evidence.caveat));
     target.prepend(card);
   }
   const groups = [
@@ -2177,7 +2195,7 @@ function draw() {
     context.rect(labelLeft, labelTop, labelRight - labelLeft, labelBottom - labelTop);
     context.clip();
   }
-  tracePoints.forEach(([from, vertical, to, color, label, toY = vertical], index) => {
+  tracePoints.forEach(([from, vertical, to, color, label, toY = vertical, wickX = null], index) => {
     const fraction = Math.max(0, Math.min(1, cursor - index));
     if (!fraction) return;
     const previous = tracePoints[index - 1];
@@ -2206,6 +2224,17 @@ function draw() {
     context.stroke();
     context.setLineDash([]);
     if (fraction === 1) {
+      if(readingLines&&Number.isFinite(wickX)){
+        context.save();
+        context.beginPath();
+        context.arc(wickX,vertical,3.3,0,Math.PI*2);
+        context.fillStyle=color;
+        context.fill();
+        context.lineWidth=1.6;
+        context.strokeStyle='#0c1424';
+        context.stroke();
+        context.restore();
+      }
       const labelWidth = context.measureText(label).width;
       if (labelWidth + 8 > labelRight - labelLeft) return;
       const labelX = Math.max(labelLeft + 4, Math.min(labelRight - labelWidth - 4, end - labelWidth - 7));
@@ -2546,8 +2575,8 @@ function renewMarketRequest() {
 function refreshMarketReference() {
   const symbol = currentSymbol();
   const [name, , external] = symbol;
-  byId('symbol-title').textContent = name === copperReference ? phrase('Copper · COPPERUSDT','Bakır · COPPERUSDT') :
-    name === 'XCU/USD' ? phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD') : name;
+  byId('symbol-title').textContent = name === copperReference ? phrase('Aggregate copper · COPPERUSDT','Bileşik bakır · COPPERUSDT') :
+    name === 'XCU/USD' ? phrase('OTC copper · XCUUSD','OTC bakır · XCUUSD') : name;
   const reference = byId('external');
   const copperPage = name === copperReference ? 'copperusdt' : name === 'XCU/USD' ? 'xcuusd' : '';
   reference.href = copperPage ? 'https://api.biquote.io/commodities/' + copperPage :
@@ -2648,7 +2677,8 @@ function canRetryMarket() {
 
 const liveViewActive=()=>autoFollow && canFollow() && !document.hidden && navigator.onLine!==false && liveState.key===liveScopeKey();
 function currentOpenCandle() {
-  return liveViewActive()?visibleOpenCandle(liveState,bars.at(-1),loadedInterval):null;
+  if(!liveViewActive()||source==='biquote'&&visibleBiquoteMarketStatus(liveState)?.kind==='closed'&&!currentLiveQuote())return null;
+  return visibleOpenCandle(liveState,bars.at(-1),loadedInterval);
 }
 function currentLiveQuote() {
   return source==='biquote'&&liveViewActive()?visibleLiveQuote(liveState):null;
@@ -2664,7 +2694,7 @@ function renderFeedControl() {
   const control = byId('auto-follow');
   control.setAttribute('aria-pressed', String(autoFollow));
   control.textContent = !autoFollow ? phrase('Enable live', 'Canlıyı aç') :
-    canFollow() ? phrase('Live · open candle', 'Canlı · açık mum') :
+    canFollow() ? phrase('Auto refresh on', 'Otomatik yenileme açık') :
     canRetryMarket() ? phrase('Auto · will retry','Otomatik · yeniden denenecek') : phrase('Auto paused', 'Otomatik yenileme duraklatıldı');
 }
 
@@ -2835,8 +2865,8 @@ byId('question-form').addEventListener('submit', (event) => {
 function marketButton(instrument) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = instrument.name === copperReference ? phrase('Copper · COPPERUSDT','Bakır · COPPERUSDT') :
-    instrument.name === 'XCU/USD' ? phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD') : instrument.name;
+  button.textContent = instrument.name === copperReference ? phrase('Aggregate copper · COPPERUSDT','Bileşik bakır · COPPERUSDT') :
+    instrument.name === 'XCU/USD' ? phrase('OTC copper · XCUUSD','OTC bakır · XCUUSD') : instrument.name;
   if (instrument.aliases.length) button.title = instrument.aliases[language];
   button.setAttribute('aria-pressed', String(instrument.name === currentSymbol()[0]));
   button.addEventListener('click', () => selectInstrument(instrument));
@@ -3386,17 +3416,18 @@ function visibleCandleEnd() { return bars.length ? (replayEnd??bars.length)-char
 function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterval),last=bars[end-1]?.[0]) {
   const strip=byId('chart-context');
   strip.hidden=view!=='bars';
-  const sourceLabel=source==='CSV'?timeSource(chartBroker):source==='biquote'?phrase('biquote · bid/ask midpoint','biquote · alış/satış orta fiyatı'):
+  const sourceLabel=source==='CSV'?timeSource(chartBroker):source==='biquote'?'biquote · '+symbolCode(currentSymbol()):
     source==='Kraken'?'Kraken · spot':source;
-  const display=describeMarketReadiness({source,sourceLabel,
+  const tick=currentLiveQuote();
+  const status=source==='biquote'&&liveViewActive()&&!tick?visibleBiquoteMarketStatus(liveState):null;
+  const display=describeMarketReadiness({source,sourceLabel,marketState:status?.kind,
     archived:source==='CSV',interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
     state,view,replay:replayEnd!==null,panned:chartOffset!==0,online:navigator.onLine,refreshFailed:feedWarning,paused:!autoFollow},
     phrase,{timeLabel});
   const headline=byId('chart-feed');
   const bar=bars[end-1];
   const visibleClose = display.lastClosed !== null && Number.isFinite(bar?.[4]) ? priceText(bar[4]) : '';
-  const open=currentOpenCandle();
-  const tick=currentLiveQuote();
+  const open=display.kind==='closed'?null:currentOpenCandle();
   const mode=tick || open&&liveState.mode==='stream' ? 'stream' : open ? 'sample' : 'closed';
   const priceLine=tick ? phrase('Live price: ','Canlı fiyat: ')+priceText(tick.price) :
     open ? phrase('Open candle: ','Açık mum: ')+priceText(open[4]) : '';
@@ -3408,14 +3439,15 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   const basis=display.lastClosed === null ? '' : quoteBasis(currentSymbol()[0],source,phrase);
   const liveNote=priceLine ? (mode==='stream'?phrase('Price stream: ','Fiyat akışı: '):phrase('Last checked: ','Son kontrol: '))+
     timeLabel(tick ? tick.timestamp/1000 : liveState.receivedAt) :
-    autoFollow&&canFollow()&&!document.hidden ?
+    display.kind==='closed'||display.kind==='closed-empty'||!autoFollow||!canFollow()||document.hidden ? '' :
       (navigator.onLine===false ? phrase('Live update offline','Canlı güncelleme çevrimdışı') :
       liveState.kind==='waiting' ? phrase('No current open candle','Bu aralıkta açık mum yok') :
       liveState.kind==='unavailable'||liveState.kind==='ready' ? phrase('Live update pending · showing closed candles','Canlı veri bekleniyor · kapanmış mumlar gösteriliyor') :
-      phrase('Checking open candle…','Açık mum kontrol ediliyor…')) : '';
-  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,basis,liveNote].filter(Boolean).join(' · ');
+      phrase('Checking open candle…','Açık mum kontrol ediliyor…'));
+  const midpoint=source==='biquote'&&priceLine?phrase('Bid/ask midpoint','Alış/satış orta fiyatı'):'';
+  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,basis,midpoint,liveNote].filter(Boolean).join(' · ');
   if(details.textContent!==text)details.textContent=text;
-  strip.classList.toggle('older-feed',Boolean(display.stale)||feedWarning);
+  strip.classList.toggle('older-feed',Boolean(display.stale)||(feedWarning&&!['closed','closed-empty'].includes(display.kind)));
   return strip.hidden;
 }
 
@@ -5248,6 +5280,7 @@ function renderScreenshotReview() {
     geometric: summarizeVisibleChart(imageCandles,imageStructure,{priceAt:scalePrice,palette:byId('image-palette').value}),
     prettyPrice: format,
     observedLines:observedImageLines.length, imageLinesVisible, detectedLayer:imageDisplayMode==='detected',
+    unpricedLines:observedImageLines.some(line=>scalePrice(line.y)===null),
     inspectionRange: scale ? [format(scale.upper), format(scale.lower)] : null, selection: byId('focus').getAttribute('aria-pressed') === 'true',
     calibration: anchorsNeedPrices || byId('calibrate').getAttribute('aria-pressed') === 'true',
     axis: manualPrice ? 'manual' : axisState === 'reading' ? 'reading' : scale ? 'auto' : 'missing',
@@ -5411,7 +5444,7 @@ liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketC
     livePaint=0;
     if(view==='bars'){ renderQuoteReadiness(); draw(); }
   });
-},{connect:(scope,onBar,onDisconnect,onQuote)=>{
+},{loadStatus:loadBiquoteMarketStatus,connect:(scope,onBar,onDisconnect,onQuote)=>{
   if(scope.symbol[1])return subscribeKrakenCandles(scope,onBar,onDisconnect);
   const host=biquoteAlternate?'wss://api.biquote.io/hubs/tick':'wss://biquote.io/hubs/tick';
   return subscribeBiquoteQuotes(scope,onQuote,()=>{biquoteAlternate=!biquoteAlternate;onDisconnect();},{host});

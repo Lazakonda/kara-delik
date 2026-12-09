@@ -23,6 +23,20 @@ assert.equal(lines[1][4],'Görünen dip');
 const scaled=projectObservedChartLines(levels,bounds,viewport,{priceAt:y=>y<.2?120:null,phrase:translated});
 assert.equal(scaled[0][4],'Görünen tepe ≈ 120');
 assert.equal(scaled[1][4],'Görünen dip');
+for(const [i,[,y,,,,endY,anchor]] of scaled.entries()){
+  const wick=candles.find(c=>(i?c.lower:c.upper)===levels[i].y);
+  assert(wick);
+  const expected=bounds[0]+(wick.left+wick.right)/2*bounds[2];
+  assert.equal(y,endY);
+  assert.equal(anchor,expected<3?null:expected);
+}
+assert(projectObservedChartLines(levels,[0,0,330,320],[360,500]).every(l=>Number.isFinite(l[6])));
+const tiny=projectObservedChartLines([{kind:'high',x:.10,end:.13,y:.3,wickX:.115}],[25,10,190,330],[360,480]);
+assert.equal(tiny.length,1);
+assert(tiny[0][2]-tiny[0][0]>=28);
+assert.equal(tiny[0][6],46.85);
+assert.deepEqual(projectObservedChartLines([{kind:'high',x:.1,end:.13,y:.3,wickX:.115}],[-45,10,190,330],[360,480]),[]);
+
 assert.deepEqual(projectObservedChartLines(levels,[700,0,330,490],viewport),[]);
 assert.deepEqual(projectObservedChartLines(levels,[0,700,330,490],viewport),[]);
 const js=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
