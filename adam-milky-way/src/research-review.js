@@ -72,10 +72,14 @@ export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode 
     const start = anchor + step;
     const finish = start + (horizon - 1) * step;
     const incomplete = gaps[end + horizon - 1] !== gaps[end - 1];
-    const forward = incomplete ? [] : data.slice(end, end + horizon);
-    const timing = incomplete ? {} : followScenario(plan, forward, horizon, { conservativeGaps: true });
+    const window = data.slice(end,end+horizon);
+    const gapAt = incomplete ? window.findIndex((bar,index)=>bar[0]!==anchor+(index+1)*step) : -1;
+    const forward = gapAt<0?window:window.slice(0,gapAt);
+    const timing = followScenario(plan,forward,horizon,{conservativeGaps:true});
     const status = timing.status;
-    const outcome = incomplete ? 'gap' : ['expired', 'cancelled', 'waiting'].includes(status) ? 'untriggered' :
+    // Already observed terminal outcomes are not invalidated by a later gap.
+    const unknown = incomplete && ['waiting','active'].includes(status);
+    const outcome = unknown ? 'gap' : ['expired', 'cancelled', 'waiting'].includes(status) ? 'untriggered' :
       ['unresolved', 'active'].includes(status) ? 'open' : status;
     // Use a reproducible always-long control over the predeclared calendar window.
     // It has no discretionary entries/stops; its own open price supplies its costs.

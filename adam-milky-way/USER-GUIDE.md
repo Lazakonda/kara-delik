@@ -1,5 +1,11 @@
 # ADAM — Milky Way: mobile, archive, backtest and journal
 
+## Sürüm 68: Canlı akış ve veri koruması
+- BTC/USD, ETH/USD ve SOL/USD açık mumları Kraken’in işlem akışından güncellenir. Akış kesilir veya sessiz kalırsa aynı Kraken verisi aralıklarla alınır ve bağlantı yeniden denenir. biquote grafikleri aynı aralıklı güncellemeyi kullanır; kapalı piyasalarda istek sıklığı azalır.
+- Örümcek’te **Orijinal** ve **Mum izleri** modlarında grafiğe dokunmak işaret eklemez. İşaretler yalnızca **Senaryo** katmanında eklenir; kırpma ve ölçek ayarı diğer katmanlarda çalışmaya devam eder.
+- Atölye’de sonradan gelen bir veri boşluğu, önceden görülen hedefi veya stopu silmez. Sonucu görmeden boşluk oluşursa sonuç bilinmiyor kalır. Tam pencere isteyen karşılaştırma veri eksikse yapılmaz.
+- Günlük açık başka bir sekmede değişirse eski sekme yeni kayıtları ezmez. Uyarı çıktığında kaydetmeden veya yedeği geri yüklemeden önce sayfayı yenile.
+
 ## Sürüm 67: Canlı grafik ve telefon görselleri
 - **Canlı · açık mum** turunda açık mum ve mavi fiyat çizgisi yaklaşık 12 saniyede bir Kraken ya da biquote’tan güncellenir. Bu her işlemde akan bir akış veya Exness/MT5 kotasyonu değildir. Başarısız ya da eski yanıt açık mum gibi gösterilmez; son kapanış kullanılabilir.
 - CSV, mum tekrarı, eski mumlara kaydırma veya arka plan sekmede açık mum durur. Atölye, uyarılar ve analizler kapanmamış mumu kullanmaz. 1 dakikalık halka açık veri eklenmedi.

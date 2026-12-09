@@ -1,4 +1,5 @@
-import { createLiveMarketView, visibleOpenCandle } from './live-market-view.js?v=67';
+import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
+import { createLiveMarketView, visibleOpenCandle } from './live-market-view.js?v=68';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=66';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
@@ -8,7 +9,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion } from './release.js?v=67';
+import { finishTerminalBoot, releaseVersion } from './release.js?v=68';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=61';
 import { describeMarketReadiness } from './market-readiness.js?v=60';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
@@ -40,7 +41,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=50';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=67';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=68';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -284,13 +285,17 @@ const archiveReads = new Set();
 const archiveLookups = new Map();
 let updateArchiveStatus=()=>{};
 let journalReadStatus='ready';
+let journalStorageBaseline;
 let archiveRead = 0;
 let historyResult = null;
 let historySearch = null;
 let historyMatch = null;
 let historyMessage = null;
 try {
-  const stored = JSON.parse(localStorage.getItem(journalKey) || '[]');
+  const raw = localStorage.getItem(journalKey);
+  const stored = JSON.parse(raw || '[]');
+  if(!Array.isArray(stored)&&!([2,3].includes(stored?.version)&&Array.isArray(stored.entries)))throw new Error('journal-format');
+  journalStorageBaseline=raw;
   if (Array.isArray(stored)) journal = stored.filter((entry) => typeof entry?.symbol === 'string' && Number.isFinite(entry.time));
   else {
     if ([2, 3].includes(stored?.version) && Array.isArray(stored.entries)) {
@@ -3388,7 +3393,8 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   if(headline.textContent!==summary)headline.textContent=summary;
   const basis=display.lastClosed === null ? '' : quoteBasis(currentSymbol()[0],source,phrase);
   const open=currentOpenCandle();
-  const liveNote=open ? phrase('Open candle: ','Açık mum: ')+priceText(open[4])+phrase(' · checked ',' · kontrol: ')+timeLabel(liveState.receivedAt) :
+  const liveNote=open ? phrase('Open candle: ','Açık mum: ')+priceText(open[4])+
+    (liveState.mode==='stream'?phrase(' · stream ',' · veri akışı '):phrase(' · checked ',' · kontrol: '))+timeLabel(liveState.receivedAt) :
     autoFollow&&canFollow()&&!document.hidden ?
       (navigator.onLine===false ? phrase('Live update offline','Canlı güncelleme çevrimdışı') :
       liveState.kind==='waiting' ? phrase('No current open candle','Bu aralıkta açık mum yok') :
@@ -3544,6 +3550,8 @@ function useChartImagePoint(point) {
     scanSelection({ region: area });
     return;
   }
+  // The original and candle trace layers are read-only outside crop/calibration.
+  if (imageDisplayMode !== 'estimated') return;
   manualLines = [...manualLines, [point[1], byId('annotation').value]].slice(-8);
   draw();
   trace();
@@ -4434,11 +4442,21 @@ function allJournalOutcomes() {
   return out;
 }
 
+function ensureCurrentJournal() {
+  if(journalStorageBaseline===undefined)throw new Error('journal-unavailable');
+  if(localStorage.getItem(journalKey)!==journalStorageBaseline)throw new Error('journal-changed');
+}
+const journalChangedMessage=['Journal changed in another tab. Refresh this page before saving or restoring.',
+  'Günlük başka bir sekmede değişti. Kaydetmeden veya geri yüklemeden önce bu sayfayı yenile.'];
+
 function persistJournal(entries, outcomes = restoredJournalOutcomes,
   paper = backedUpPaperDecisions, paperResults = journalPaperOutcomes) {
   // One browser write keeps the imported scenario, decision, and outcome changes together.
   const payload = { ...makeJournalBackup([], null), entries, results: outcomes, paper, paperResults };
-  localStorage.setItem(journalKey, JSON.stringify(payload));
+  const serialized=JSON.stringify(payload);
+  ensureCurrentJournal();
+  localStorage.setItem(journalKey,serialized);
+  journalStorageBaseline=serialized;
   journalReadStatus='ready';
   journal = entries;
   restoredJournalOutcomes = outcomes;
@@ -4466,7 +4484,7 @@ function saveJournalPaperOutcomes(updates) {
     const details = Object.assign(Object.create(null), journalPaperOutcomes, Object.fromEntries(entries));
     persistJournal(journal, restoredJournalOutcomes, backedUpPaperDecisions, details);
     if (byId('journal').open) renderJournal();
-  } catch {}
+  } catch(error) { if(error.message==='journal-changed')setJournalBackupStatus(journalChangedMessage); }
 }
 
 function setJournalBackupStatus(message) {
@@ -4752,8 +4770,9 @@ function saveScenario(note) {
     byId('journal-status').textContent = phrase('Scenario saved in this browser.', 'Senaryo bu tarayıcıya kaydedildi.');
     renderJournal();
     return snapshot;
-  } catch {
-    byId('journal-status').textContent = phrase('Browser storage is unavailable.', 'Tarayıcı depolamasına erişilemiyor.');
+  } catch(error) {
+    byId('journal-status').textContent = error.message==='journal-changed' ? phrase(...journalChangedMessage) :
+      phrase('Browser storage is unavailable.', 'Tarayıcı depolamasına erişilemiyor.');
     byId('journal').open = true;
     return null;
   }
@@ -4804,6 +4823,7 @@ byId('journal-export').addEventListener('click', () => {
 });
 
 function journalRestoreError(error) {
+  if(error==='journal-changed')return journalChangedMessage;
   if (error === 'size') return ['Choose a JSON backup under 2 MB.', '2 MB altında bir JSON yedeği seç.'];
   if (error === 'capacity') return ['The restored journal would be too large. Nothing was changed.',
     'Geri yüklenen günlük sınırı aşacaktı. Hiçbir kayıt değiştirilmedi.'];
@@ -4854,8 +4874,8 @@ function saveImageJournalReading() {
     openChartDrawer(byId('journal').closest('[data-drawer-panel]')?.dataset.drawerPanel || 'journal');
     byId('journal').open = true;
     renderJournal();
-  } catch {
-    setJournalBackupStatus(['The reading could not be saved. Existing entries were kept.',
+  } catch(error) {
+    setJournalBackupStatus(error.message==='journal-changed'?journalChangedMessage:['The reading could not be saved. Existing entries were kept.', 
       'Görsel okuması kaydedilemedi. Mevcut kayıtlar korundu.']);
     openChartDrawer(byId('journal').closest('[data-drawer-panel]')?.dataset.drawerPanel || 'journal');
     byId('journal').open = true;
@@ -4863,6 +4883,7 @@ function saveImageJournalReading() {
 }
 
 function prepareJournalRestore(incoming) {
+  ensureCurrentJournal();
   const currentPaper = readPaperDecisions(localStorage);
   const merged = mergeJournalBackup(journal, allJournalOutcomes(), incoming);
   const paper = mergePaperBackup(currentPaper, journalPaperOutcomes, incoming.paper, incoming.paperResults);
@@ -4937,8 +4958,10 @@ function installWorkspaceBackup(controls) {
         archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.',
       ]);
       renderJournal();
-    } catch {
-      setJournalBackupStatus(archiveDone ?
+    } catch(error) {
+      setJournalBackupStatus(error.message==='journal-changed' ?
+        (archiveDone ? ['Archives were restored. The journal changed in another tab. Reload before restoring the journal.',
+          'Arşivler geri yüklendi. Günlük başka sekmede değişti; günlüğü yüklemeden önce sayfayı yenile.'] : journalChangedMessage) : archiveDone ?
         ['Archives were restored, but the journal could not be saved. Retry after checking browser storage; existing records are kept.', 'Arşivler geri yüklendi ama günlük kaydedilemedi. Tarayıcı depolamasını kontrol edip tekrar dene; mevcut kayıtlar korunur.'] :
         ['The workspace backup could not be restored. Existing records were kept.', 'Çalışma alanı yedeği geri yüklenemedi. Mevcut kayıtlar korundu.']);
     } finally { workspaceImport.disabled = false; }
@@ -5373,12 +5396,18 @@ liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketC
     livePaint=0;
     if(view==='bars'){ renderQuoteReadiness(); draw(); }
   });
-});
+},{connect:subscribeKrakenCandles});
 document.addEventListener('visibilitychange',()=>{syncLiveMarketView();if(!document.hidden&&view==='bars'){renderQuoteReadiness();draw();}});
 refreshLabels();
 loadMarket({ remember: false });
 const readCard = byId('scan-review-title')?.parentElement;
 if (readCard) stage.after(readCard);
+window.addEventListener('storage',event=>{
+  if(event.storageArea===localStorage&&(event.key===journalKey||event.key===null)&&
+    journalStorageBaseline!==undefined && localStorage.getItem(journalKey)!==journalStorageBaseline){
+    setJournalBackupStatus(journalChangedMessage);
+  }
+});
 window.addEventListener('online',updateNavigation);
 window.addEventListener('offline',updateNavigation);
 const startupHash=location.hash;
