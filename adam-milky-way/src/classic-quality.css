@@ -162,3 +162,11 @@ footer {
 .broker-price-table { max-inline-size: 100%; overflow-x: auto; }
 .broker-price-table table { border-collapse: collapse; inline-size: 100%; font-variant-numeric: tabular-nums; }
 .broker-price-table :is(th,td) { padding: 6px 8px; text-align: start; white-space: nowrap; }
+
+/* Keep the changing price distinct from closed-candle and source details. */
+.chart-context[data-live-mode="stream"] #chart-feed { color: #a3d6ff; }
+.chart-context[data-live-mode="sample"] #chart-feed { color: #bddbf5; }
+@media (max-width: 740px) {
+  .chart-context[data-live-mode="stream"] #chart-feed,
+  .chart-context[data-live-mode="sample"] #chart-feed { flex-basis: 100%; font-size: .92rem; }
+}

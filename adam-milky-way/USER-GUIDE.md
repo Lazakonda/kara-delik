@@ -1,5 +1,10 @@
 # ADAM — Milky Way: mobile, archive, backtest and journal
 
+## Sürüm 69: Anlık piyasa çizgisi
+- Biquote grafiklerinde **Canlı fiyat** etiketi ve mavi çizgi, güncel alış/satış orta fiyatıyla değişir. Etikette kotasyon saati; ayrıntılarda son kapanış ayrı görünür. Mum gövdesi ve fitili hâlâ aralıklı alınan sağlayıcı mumudur. Bunlar işlem gerçekleşme ya da Exness fiyatı değildir.
+- Akış kesilirse farklı sembol kullanılmaz. Güncel kotasyon yokken yalnızca sağlayıcıdan alınmış açık veya son kapanmış mum görünür. Analiz, Atölye ve CSV kayıtları akıştaki kotasyonlardan etkilenmez.
+- Telefon görünümünde canlı fiyat ayrı satırda; kaynak, kontrol saati ve kapanış altında. Yeni ana menü veya düğme eklenmedi.
+
 ## Sürüm 68: Canlı akış ve veri koruması
 - BTC/USD, ETH/USD ve SOL/USD açık mumları Kraken’in işlem akışından güncellenir. Akış kesilir veya sessiz kalırsa aynı Kraken verisi aralıklarla alınır ve bağlantı yeniden denenir. biquote grafikleri aynı aralıklı güncellemeyi kullanır; kapalı piyasalarda istek sıklığı azalır.
 - Örümcek’te **Orijinal** ve **Mum izleri** modlarında grafiğe dokunmak işaret eklemez. İşaretler yalnızca **Senaryo** katmanında eklenir; kırpma ve ölçek ayarı diğer katmanlarda çalışmaya devam eder.

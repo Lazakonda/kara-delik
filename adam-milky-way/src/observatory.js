@@ -1,5 +1,6 @@
+import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=69';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
-import { createLiveMarketView, visibleOpenCandle } from './live-market-view.js?v=68';
+import { createLiveMarketView, visibleLiveQuote, visibleOpenCandle } from './live-market-view.js?v=69';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=66';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
@@ -9,7 +10,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion } from './release.js?v=68';
+import { finishTerminalBoot, releaseVersion } from './release.js?v=69';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=61';
 import { describeMarketReadiness } from './market-readiness.js?v=60';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
@@ -1954,6 +1955,7 @@ function draw() {
     const closedBars = data.slice(firstVisible, ending);
     // Analysis, replay, and storage continue reading only the closed data.
     const openBar = !chartOffset && replayEnd===null ? currentOpenCandle() : null;
+    const tick = !chartOffset && replayEnd===null ? currentLiveQuote() : null;
     const visibleBars = openBar ? [...closedBars, openBar] : closedBars;
     const bottom = height - 28;
     const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key);
@@ -1963,8 +1965,8 @@ function draw() {
       ][index], tracked.position])) : (analysis?.marks || []);
     const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => showLayer(kind) && (end === undefined || end >= firstVisible));
     const band = !chartOffset && showStyleRange ? styleRange ?? [] : [];
-    const high = Math.max(...band, ...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
-    const low = Math.min(...band, ...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
+    const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
+    const low = Math.min(tick?.price ?? Infinity,...band, ...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
     const axisWidth = Math.max(63, Math.ceil(Math.max(context.measureText(priceText(low)).width,
       context.measureText(priceText(high)).width)) + 14);
@@ -2116,8 +2118,9 @@ function draw() {
       } else context.fillRect(horizontal-bodyWidth/2,top,bodyWidth,bodyHeight);
     });
     const last = visibleBars.at(-1);
-    const lastY = priceY(last[4]);
-    const candleColor = openBar ? '#a3d6ff' : last[4] >= last[1] ? '#55dac0' : '#fa889e';
+    const linePrice=tick?.price??last[4];
+    const lastY=priceY(linePrice);
+    const candleColor = tick || openBar ? '#a3d6ff' : last[4] >= last[1] ? '#55dac0' : '#fa889e';
     context.strokeStyle = candleColor + '91';
     context.setLineDash([3, 4]);
     context.beginPath();
@@ -2128,7 +2131,7 @@ function draw() {
     context.fillStyle = candleColor;
     context.fillRect(right + 2, lastY - 9, width - right - 3, 18);
     context.fillStyle = '#101827';
-    context.fillText(priceText(last[4]), right + 6, lastY + 4);
+    context.fillText(priceText(linePrice), right + 6, lastY + 4);
     [...new Set(visibleTimeTicks)].forEach((index) => {
       context.fillStyle = '#9eafc7';
       const label = axisTime[language].format(visibleBars[index][0] * 1000);
@@ -2643,9 +2646,12 @@ function canRetryMarket() {
     !document.hidden && navigator.onLine!==false && uploadState!=='reading';
 }
 
+const liveViewActive=()=>autoFollow && canFollow() && !document.hidden && navigator.onLine!==false && liveState.key===liveScopeKey();
 function currentOpenCandle() {
-  if(!autoFollow || !canFollow() || document.hidden || navigator.onLine===false || liveState.key!==liveScopeKey())return null;
-  return visibleOpenCandle(liveState,bars.at(-1),loadedInterval);
+  return liveViewActive()?visibleOpenCandle(liveState,bars.at(-1),loadedInterval):null;
+}
+function currentLiveQuote() {
+  return source==='biquote'&&liveViewActive()?visibleLiveQuote(liveState):null;
 }
 function liveScopeKey() { return [request,currentSymbol()[0],loadedInterval,source].join('|'); }
 
@@ -2723,7 +2729,7 @@ setInterval(() => {
   syncLiveMarketView();
   if (!document.hidden && view === 'bars') {
     renderQuoteReadiness();
-    if(liveState.kind==='ready'&&!currentOpenCandle())draw();
+    if((liveState.kind==='ready'&&!currentOpenCandle())||(liveState.quote&&!currentLiveQuote()))draw();
   }
   followCandles();
 }, 15000);
@@ -3389,18 +3395,25 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   const headline=byId('chart-feed');
   const bar=bars[end-1];
   const visibleClose = display.lastClosed !== null && Number.isFinite(bar?.[4]) ? priceText(bar[4]) : '';
-  const summary = visibleClose ? display.headline + ' · ' + phrase('Close: ', 'Kapanış: ') + visibleClose : display.headline;
-  if(headline.textContent!==summary)headline.textContent=summary;
-  const basis=display.lastClosed === null ? '' : quoteBasis(currentSymbol()[0],source,phrase);
   const open=currentOpenCandle();
-  const liveNote=open ? phrase('Open candle: ','Açık mum: ')+priceText(open[4])+
-    (liveState.mode==='stream'?phrase(' · stream ',' · veri akışı '):phrase(' · checked ',' · kontrol: '))+timeLabel(liveState.receivedAt) :
+  const tick=currentLiveQuote();
+  const mode=tick || open&&liveState.mode==='stream' ? 'stream' : open ? 'sample' : 'closed';
+  const priceLine=tick ? phrase('Live price: ','Canlı fiyat: ')+priceText(tick.price) :
+    open ? phrase('Open candle: ','Açık mum: ')+priceText(open[4]) : '';
+  const closeLabel = visibleClose ? phrase('Close: ', 'Kapanış: ') + visibleClose : '';
+  const summary=priceLine||[display.headline,closeLabel].filter(Boolean).join(' · ');
+  const closedStatus=priceLine&&['stale','offline','refreshing','paused'].includes(display.kind)?display.headline:'';
+  if(headline.textContent!==summary)headline.textContent=summary;
+  strip.dataset.liveMode=mode;
+  const basis=display.lastClosed === null ? '' : quoteBasis(currentSymbol()[0],source,phrase);
+  const liveNote=priceLine ? (mode==='stream'?phrase('Price stream: ','Fiyat akışı: '):phrase('Last checked: ','Son kontrol: '))+
+    timeLabel(tick ? tick.timestamp/1000 : liveState.receivedAt) :
     autoFollow&&canFollow()&&!document.hidden ?
       (navigator.onLine===false ? phrase('Live update offline','Canlı güncelleme çevrimdışı') :
       liveState.kind==='waiting' ? phrase('No current open candle','Bu aralıkta açık mum yok') :
       liveState.kind==='unavailable'||liveState.kind==='ready' ? phrase('Live update pending · showing closed candles','Canlı veri bekleniyor · kapanmış mumlar gösteriliyor') :
       phrase('Checking open candle…','Açık mum kontrol ediliyor…')) : '';
-  const details=byId('feed-warning'), text=[display.detail,basis,liveNote].filter(Boolean).join(' · ');
+  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,basis,liveNote].filter(Boolean).join(' · ');
   if(details.textContent!==text)details.textContent=text;
   strip.classList.toggle('older-feed',Boolean(display.stale)||feedWarning);
   return strip.hidden;
@@ -5384,6 +5397,8 @@ localizeWorkshopLab = mountWorkshopLab(byId('benchmark-periods'), phrase);
 localizeWorkspaceNav = simplifyWorkspaceNav(document.querySelector('.top-nav'), drawer, phrase);
 new ResizeObserver(draw).observe(chart);
 let livePaint=0;
+let biquoteAlternate=false;
+for(const id of ['chart-feed','feed-warning'])byId(id).setAttribute('aria-live','off');
 liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketCandle(symbol,interval,signal),next=>{
   liveState=next;
   const forming=currentOpenCandle();
@@ -5396,7 +5411,11 @@ liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketC
     livePaint=0;
     if(view==='bars'){ renderQuoteReadiness(); draw(); }
   });
-},{connect:subscribeKrakenCandles});
+},{connect:(scope,onBar,onDisconnect,onQuote)=>{
+  if(scope.symbol[1])return subscribeKrakenCandles(scope,onBar,onDisconnect);
+  const host=biquoteAlternate?'wss://api.biquote.io/hubs/tick':'wss://biquote.io/hubs/tick';
+  return subscribeBiquoteQuotes(scope,onQuote,()=>{biquoteAlternate=!biquoteAlternate;onDisconnect();},{host});
+}});
 document.addEventListener('visibilitychange',()=>{syncLiveMarketView();if(!document.hidden&&view==='bars'){renderQuoteReadiness();draw();}});
 refreshLabels();
 loadMarket({ remember: false });
