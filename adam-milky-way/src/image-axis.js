@@ -1,18 +1,30 @@
 const ocrModule = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
 
-function readNumber(text) {
-  const value = text.trim().replaceAll('−', '-');
+// Preserve separator meaning. OCR of a whole row can contain multiple values;
+// joining every whitespace-separated token would fabricate a different price.
+export function readPriceLabel(text) {
+  if (typeof text !== 'string') return null;
+  const value = text.trim().replaceAll('−', '-').replace(/[^\S\r\n]*([.,-])[^\S\r\n]*/g, '$1');
   if (!/^-?\d+(?:[.,]\d+)*$/.test(value)) return null;
   const separators = value.match(/[.,]/g) || [];
-  if (!separators.length) return { price: Number(value), ambiguous: false };
   const decimal = separators.at(-1);
-  const chunks = value.split(decimal);
-  // A single three-digit suffix is only a possible thousands group if the
-  // group before it is a non-zero 1–3 digit number. 3834.765 and 0.125 are decimals.
+  const chunks = decimal ? value.split(decimal) : [value];
   const ambiguous = separators.length === 1 && chunks[1].length === 3 && /^-?[1-9]\d{0,2}$/.test(chunks[0]);
-  const grouped = separators.length > 1 && separators.every((part) => part === decimal) &&
-    chunks.slice(1).every((part) => part.length === 3);
-  const normalized = grouped ? chunks.join('') : chunks.slice(0, -1).join('').replace(/[.,]/g, '') + '.' + chunks.at(-1);
+  let normalized = value;
+  if (separators.length === 1) {
+    normalized = chunks.join('.');
+  } else if (separators.length > 1) {
+    const group = decimal === '.' ? ',' : '.';
+    if (separators.every(part => part === decimal)) {
+      if (!/^-?[1-9]\d{0,2}$/.test(chunks[0]) || !chunks.slice(1).every(part => /^\d{3}$/.test(part))) return null;
+      normalized = chunks.join('');
+    } else {
+      const groups = chunks[0].split(group);
+      if (chunks.length !== 2 || !/^-?[1-9]\d{0,2}$/.test(groups[0]) ||
+          !groups.slice(1).every(part => /^\d{3}$/.test(part))) return null;
+      normalized = groups.join('') + '.' + chunks[1];
+    }
+  }
   const price = Number(normalized);
   return Number.isFinite(price) ? { price, ambiguous } : null;
 }
@@ -28,7 +40,7 @@ function readWords(tsv) {
 export function readAxisTicks(tsv, width, height, threeDecimals = false) {
   if (!(width > 0 && height > 0)) return [];
   return readWords(tsv).flatMap(({ x, y, width: boxWidth, height: boxHeight, text }) => {
-    const number = readNumber(text);
+    const number = readPriceLabel(text);
     if (!number || (number.ambiguous && !threeDecimals)) return [];
     return [{ price: number.price, x: (x + boxWidth) / width, y: (y + boxHeight / 2) / height }];
   }).filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y) && y >= .025 && y <= .94)
@@ -94,8 +106,23 @@ export function fitAxis(ticks, diagnostics) {
       return null;
     }
   }
-  const upper = best.predict(first.y);
-  const lower = best.predict(last.y);
+  // Use all agreeing label positions, rather than stretching the scale across
+  // a single pair of OCR boxes. Keep the original robust model if this refit
+  // would place any selected tick outside its existing acceptance window.
+  const meanY = best.points.reduce((sum, point) => sum + point.y / best.points.length, 0);
+  const meanPrice = best.points.reduce((sum, point) => sum + point.observed / best.points.length, 0);
+  let covariance = 0, spread = 0;
+  for (const { y, observed } of best.points) {
+    covariance += (y - meanY) * (observed - meanPrice);
+    spread += (y - meanY) ** 2;
+  }
+  const slope = covariance / spread;
+  const estimate = y => meanPrice + slope * (y - meanY);
+  const refined = Number.isFinite(slope) && slope < 0 && best.points.every(({ y, observed }) =>
+    Math.abs(observed - estimate(y)) <= Math.abs(best.slope) * axisTolerance);
+  const predict = refined ? estimate : best.predict;
+  const upper = predict(first.y);
+  const lower = predict(last.y);
   if (!Number.isFinite(upper) || !Number.isFinite(lower) || upper <= lower) return null;
   return { top: first.y, bottom: last.y, upper, lower, count: best.points.length,
     ticks: best.points.map(({ y, observed }) => ({ y, price: observed })) };
@@ -124,7 +151,7 @@ async function readAxisLines(worker, mode, panel, tsv, signal, threeDecimals, di
     const height = Math.min(panel.height, row.bottom + 8) - top;
     if (!(width > 0 && height > 0)) continue;
     const { data: { text, confidence } } = await worker.recognize(panel, { rectangle: { left, top, width, height } });
-    const number = readNumber(text.replace(/\s+/g, ''));
+    const number = readPriceLabel(text);
     if (number && (!number.ambiguous || threeDecimals) && confidence >= 53) {
       ticks.push({ price: number.price, x: row.right / panel.width, y: (row.y + row.bottom) / (2 * panel.height) });
     }

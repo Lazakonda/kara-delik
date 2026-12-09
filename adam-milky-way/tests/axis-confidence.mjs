@@ -49,3 +49,19 @@ assert.deepEqual(scanNextStep({bodies:30,structure:true,axis:'missing',axisReaso
 const decimalTsv=['3834.765','3803,335','0.125','100.250','99.950'].map((value,i)=>
   `5	1	1	1	1	1	50	${10+i*12}	35	8	75	${value}`).join('\n');
 assert.deepEqual(readAxisTicks(decimalTsv,100,100).map(t=>t.price),[3834.765,3803.335,.125]);
+
+const {readPriceLabel}=await import('../src/image-axis.js');
+for (const clean of ['3.834,765','3,834.765','3834.765','3 , 834 . 765',' 3834,765 ']) {
+  assert.deepEqual(readPriceLabel(clean), {price:3834.765,ambiguous:false});
+}
+assert.deepEqual(readPriceLabel('−1.234.567,89'), {price:-1234567.89,ambiguous:false});
+assert.deepEqual(readPriceLabel('1,234,567'), {price:1234567,ambiguous:false});
+for (const invalid of ['3834 765','3834.765 3819.050','3834.765\n3819.050','3,83.765','3.83.765','3,,834.765','3.834,76,5','1.23,456','1'.repeat(400)]) {
+  assert.equal(readPriceLabel(invalid),null,invalid);
+}
+const jitters=[.009,-.002,.003,-.002,.002,-.008];
+const jittered=fitAxis(points(positions,(y,i)=>600-100*(y-jitters[i])));
+assert.equal(jittered?.count,6);
+assert(Math.abs((jittered.upper+jittered.lower)/2-554)<.2);
+assert.notEqual(jittered.upper,jittered.ticks[0].price,'a noisy endpoint does not set the entire scale');
+console.log('OCR price grouping, multi-token rejection and multi-label calibration passed.');
