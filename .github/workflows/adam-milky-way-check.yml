@@ -1,0 +1,37 @@
+name: Milky Way release checks
+
+on:
+  push:
+    branches: [main, 'adam-*']
+    paths:
+      - 'adam-milky-way/**'
+      - '.github/workflows/adam-milky-way-check.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'adam-milky-way/**'
+      - '.github/workflows/adam-milky-way-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify Milky Way
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out release candidate
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Run release checks
+        run: node adam-milky-way/tests/release-check.mjs
