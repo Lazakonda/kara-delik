@@ -1,4 +1,4 @@
-import { readImageIdentity } from '../src/image-identity.js?v=49';
+import { readImageIdentity } from '../src/image-identity.js?v=64';
 
 const symbols = [{code:'XAUUSD',name:'XAU/USD'},{code:'BTCUSD',name:'BTC/USD'},{code:'EURUSD',name:'EUR/USD'}];
 const timeframes = {1:'M1',5:'M5',60:'H1',240:'H4'};

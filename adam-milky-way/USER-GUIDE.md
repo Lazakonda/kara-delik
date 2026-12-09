@@ -1,5 +1,9 @@
 # ADAM — Milky Way: mobile, archive, backtest and journal
 
+## Sürüm 64: Bakır ve grafik kapanışları
+- **Bakır · COPPERUSDT** 5–6 ölçeğinde ayrı bir birleşik biquote serisidir; aramaya “Bakır” yazarak açabilirsin. **Bakır OTC · XCU/USD** eski sağlayıcı serisi olarak ayrıca durur. Fiyatlar çevrilmez, arşivler birbirine karışmaz. Bu grafikler doğrudan OANDA veya Exness kotasyonu değildir.
+- Grafik durum satırı, görünen mumun kapanış fiyatını, kapanış saatini ve kaynağı birlikte gösterir. Canlı piyasa grafiği kapanmış mumları yeniler; fiyat her işlemde değişmez. Yerel arşiv ve mum tekrarı canlı değildir.
+
 ## Sürüm 63: Fiyat denetimi
 - Grafik kapanmış mumları gösterir. Kotasyon kartları ise sağlayıcıdan alınan alış ve satışın orta fiyatını ve saatini gösterir; bunlar anlık emir fiyatı değildir.
 - Bakır XCUUSD grafiği biquote OTC kaynağının özgün sayısal ölçeğini korur. Sağlayıcı fiziksel birimi belirtmediği için otomatik ton/libre dönüşümü yapılmaz. Harici düğme aynı sağlayıcının XCUUSD sayfasına gider. OANDA, COMEX, LME ve COPPERUSDT ürünleri aynı fiyat değildir.

@@ -26,15 +26,18 @@ const metalCodes = [
   ['XAUEUR', 'Gold', 'Altın'], ['XAUGBP', 'Gold', 'Altın'], ['XAUAUD', 'Gold', 'Altın'],
   ['XAGEUR', 'Silver', 'Gümüş'], ['XAGGBP', 'Silver', 'Gümüş'], ['XAGAUD', 'Silver', 'Gümüş'],
   ['XAGJPY', 'Silver', 'Gümüş'], ['XPTUSD', 'Platinum', 'Platin'],
-  ['XPDUSD', 'Palladium', 'Paladyum'], ['XCUUSD', 'Copper', 'Bakır'],
+  ['XPDUSD', 'Palladium', 'Paladyum'], ['XCUUSD', 'Copper OTC', 'Bakır OTC'],
 ];
 
 const pairLabel = (code) => code.slice(0, 3) + '/' + code.slice(3);
 
 export const forexSymbols = forexCodes.map((code, index) =>
   [pairLabel(code), '', index < 7 ? 'FX:' + code : '']);
-export const metalSymbols = metalCodes.map(([code, english, turkish]) =>
+export const copperReference = 'COPPERUSDT';
+const copper = [copperReference, '', '', copperReference, ['Copper', 'Bakır', 'bakir']];
+const traditionalMetals = metalCodes.map(([code, english, turkish]) =>
   [pairLabel(code), '', 'OANDA:' + code, code, [english, turkish]]);
+export const metalSymbols = [...traditionalMetals.slice(0,-1), copper, traditionalMetals.at(-1)];
 
 export const energySymbols = [
   ['WTI', '', 'TVC:USOIL', 'USOIL', ['WTI Crude Oil', 'WTI Ham Petrol', 'petrol', 'oil', 'crude', 'USOIL']],
@@ -48,5 +51,6 @@ export function symbolCode([name, , , providerCode]) {
 export const marketSnapshots = {
   forex: ['EUR/USD', 'GBP/USD', 'USD/JPY', 'EUR/JPY', 'EUR/GBP', 'GBP/JPY', 'USD/TRY', 'EUR/TRY'],
   energy: ['WTI', 'Brent'],
-  metals: ['XAU/USD', 'XAG/USD', 'XAU/EUR', 'XAG/EUR', 'XPT/USD', 'XPD/USD', 'XCU/USD'],
+  metals: ['XAU/USD', 'XAG/USD', 'XAU/EUR', 'XAG/EUR', 'XPT/USD', 'XPD/USD', copperReference, 'XCU/USD'],
 };
+

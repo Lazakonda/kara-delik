@@ -1,12 +1,12 @@
-import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote } from './quote-integrity.js?v=63';
+import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote } from './quote-integrity.js?v=64';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
-import { mountWorkshopLab } from './workshop-lab.js?v=63';
+import { mountWorkshopLab } from './workshop-lab.js?v=64';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
 import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=61';
-import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=57';
+import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion } from './release.js?v=63';
+import { finishTerminalBoot, releaseVersion } from './release.js?v=64';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=61';
 import { describeMarketReadiness } from './market-readiness.js?v=60';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
@@ -18,11 +18,11 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from 
 import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=63';
-import { aggregateClosed } from './history.js?v=63';
-import { parseCsvFile } from './csv-import.js?v=63';
-import { educationFor, nyWindow } from './education.js?v=63';
-import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=50';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=64';
+import { aggregateClosed } from './history.js?v=64';
+import { parseCsvFile } from './csv-import.js?v=64';
+import { educationFor, nyWindow } from './education.js?v=64';
+import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import { detectImageAxis } from './image-axis.js?v=50';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=61';
@@ -38,7 +38,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=50';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=63';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=64';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -2519,12 +2519,14 @@ function renewMarketRequest() {
 function refreshMarketReference() {
   const symbol = currentSymbol();
   const [name, , external] = symbol;
-  byId('symbol-title').textContent = name;
+  byId('symbol-title').textContent = name === copperReference ? phrase('Copper · COPPERUSDT','Bakır · COPPERUSDT') :
+    name === 'XCU/USD' ? phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD') : name;
   const reference = byId('external');
-  reference.href = name === 'XCU/USD' ? 'https://api.biquote.io/commodities/xcuusd' :
+  const copperPage = name === copperReference ? 'copperusdt' : name === 'XCU/USD' ? 'xcuusd' : '';
+  reference.href = copperPage ? 'https://api.biquote.io/commodities/' + copperPage :
     external ? 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(external) :
     'https://www.tradingview.com/symbols/' + encodeURIComponent(symbolCode(symbol)) + '/';
-  reference.title = name === 'XCU/USD' ? phrase('biquote XCUUSD · provider reference','biquote XCUUSD · sağlayıcı referansı') :
+  reference.title = copperPage ? phrase('biquote · provider reference','biquote · sağlayıcı referansı') :
     phrase('External reference · provider or contract can differ','Harici referans · sağlayıcı veya sözleşme farklı olabilir');
 }
 
@@ -2666,6 +2668,7 @@ byId('auto-follow').addEventListener('click', () => {
   autoFollow = !autoFollow;
   try { localStorage.setItem('adam-follow-candles', autoFollow ? 'on' : 'off'); } catch {}
   renderFeedControl();
+  renderQuoteReadiness();
   if (autoFollow) followCandles();
 });
 setInterval(() => {
@@ -2749,7 +2752,8 @@ byId('question-form').addEventListener('submit', (event) => {
   const input = byId('question-input').value;
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
-  const explicit = instruments.find(({ name }) => key.includes(marketSearchKey(name)));
+  const explicit = instruments.find(({ name }) => key.includes(marketSearchKey(name))) ||
+    (/bakirotc|copperotc/.test(key) ? instrumentsByName.get('XCU/USD') : undefined);
   const named = instruments.find(({ aliases }) => aliases.some((alias) => tokens.includes(marketSearchKey(alias))));
   const instrument = explicit || named;
   const intent = /baski|alici|satici|pressure|buyers|sellers/.test(key) ? 'pressure' :
@@ -2773,7 +2777,8 @@ byId('question-form').addEventListener('submit', (event) => {
 function marketButton(instrument) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = instrument.name;
+  button.textContent = instrument.name === copperReference ? phrase('Copper · COPPERUSDT','Bakır · COPPERUSDT') :
+    instrument.name === 'XCU/USD' ? phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD') : instrument.name;
   if (instrument.aliases.length) button.title = instrument.aliases[language];
   button.setAttribute('aria-pressed', String(instrument.name === currentSymbol()[0]));
   button.addEventListener('click', () => selectInstrument(instrument));
@@ -3332,7 +3337,10 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
     state,view,replay:replayEnd!==null,panned:chartOffset!==0,online:navigator.onLine,refreshFailed:feedWarning,paused:!autoFollow},
     phrase,{timeLabel});
   const headline=byId('chart-feed');
-  if(headline.textContent!==display.headline)headline.textContent=display.headline;
+  const bar=bars[end-1];
+  const visibleClose = display.lastClosed !== null && Number.isFinite(bar?.[4]) ? priceText(bar[4]) : '';
+  const summary = visibleClose ? display.headline + ' · ' + phrase('Close: ', 'Kapanış: ') + visibleClose : display.headline;
+  if(headline.textContent!==summary)headline.textContent=summary;
   const basis=display.lastClosed === null ? '' : quoteBasis(currentSymbol()[0],source,phrase);
   const details=byId('feed-warning'), text=[display.detail,basis].filter(Boolean).join(' · ');
   if(details.textContent!==text)details.textContent=text;
@@ -4244,7 +4252,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=63', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=64', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;

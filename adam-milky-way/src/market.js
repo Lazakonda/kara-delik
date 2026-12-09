@@ -1,4 +1,4 @@
-import { matchesMarketResponse } from './quote-integrity.js?v=63';
+import { matchesMarketResponse } from './quote-integrity.js?v=64';
 
 const intervals = { '5': '5m', '60': '1h', '240': '4h' };
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;

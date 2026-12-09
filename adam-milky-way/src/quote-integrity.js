@@ -16,6 +16,7 @@ export function matchesMarketResponse(data,{symbol,interval,kraken}){
 export function quoteBasis(name,source,phrase=(en)=>en){
   if(source==='CSV')return '';
   const [base,quote]=name.split('/');
+  if(name==='COPPERUSDT') return phrase('Aggregate copper · separate from XCUUSD OTC','Birleşik bakır serisi · XCUUSD OTC’den ayrı');
   if(name==='XCU/USD') return phrase('XCUUSD OTC · provider scale, unit unconfirmed','XCUUSD OTC · sağlayıcı ölçeği, birim teyitsiz');
   if(metals.has(base)&&currencies.test(quote)) return quote+'/'+phrase('troy oz','troy ons');
   if(name==='WTI'||name==='Brent')return 'USD/'+phrase('barrel','varil');
@@ -31,7 +32,7 @@ export function formatMarketPrice(value,name,scale,locale){
   let digits=4;
   if(crypto.has(base))digits=Math.abs(scale)<10?6:2;
   else if(metals.has(base)||name.endsWith(' CFD')||name==='WTI'||name==='Brent')digits=3;
-  else if(name==='XCU/USD')digits=3;
+  else if(name==='XCU/USD'||name==='COPPERUSDT')digits=4;
   else if(currencies.test(base)&&currencies.test(quote))digits=quote==='JPY'?3:6;
   return value.toLocaleString(locale,{maximumFractionDigits:digits});
 }
