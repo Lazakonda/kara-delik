@@ -1,4 +1,4 @@
-import { prepareTerminalBoot } from './release.js?v=64';
+import { prepareTerminalBoot } from './release.js?v=65';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -26,7 +26,7 @@ function updateLabels() {
   const shown = passwordInput.type === 'text';
   reveal.textContent = shown ? phrase('Hide', 'Gizle') : phrase('Show', 'Göster');
   reveal.setAttribute('aria-label', shown ? phrase('Hide password', 'Parolayı gizle') : phrase('Show password', 'Parolayı göster'));
-  reveal.setAttribute('aria-pressed', String(shown));
+
   const messages = {
     loading: phrase('Opening the terminal…', 'Terminal açılıyor…'),
     invalid: phrase('Incorrect password.', 'Parola yanlış.'),
@@ -84,14 +84,16 @@ async function openTerminal(password, { salt, iv, ciphertext }) {
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (pending || !passwordInput.value || !globalThis.crypto?.subtle) return;
+  const submittedPassword = passwordInput.value;
   pending = true;
+  passwordInput.readOnly = true;
   unlock.disabled = true;
   form.setAttribute('aria-busy', 'true');
   code = 'loading';
   updateLabels();
   try {
     const payload = await readPayload();
-    const html = await openTerminal(passwordInput.value, payload);
+    const html = await openTerminal(submittedPassword, payload);
     passwordInput.value = '';
     const fragment = location.hash.slice(1);
     document.open();
@@ -110,6 +112,7 @@ form.addEventListener('submit', async (event) => {
     updateLabels();
   } finally {
     pending = false;
+    passwordInput.readOnly = false;
     unlock.disabled = false;
     form.removeAttribute('aria-busy');
   }

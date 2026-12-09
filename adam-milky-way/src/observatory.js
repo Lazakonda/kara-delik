@@ -1,12 +1,12 @@
-import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote } from './quote-integrity.js?v=64';
+import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
-import { mountWorkshopLab } from './workshop-lab.js?v=64';
+import { mountWorkshopLab } from './workshop-lab.js?v=65';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=61';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=65';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion } from './release.js?v=64';
+import { finishTerminalBoot, releaseVersion } from './release.js?v=65';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=61';
 import { describeMarketReadiness } from './market-readiness.js?v=60';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
@@ -18,19 +18,19 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from 
 import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=64';
-import { aggregateClosed } from './history.js?v=64';
-import { parseCsvFile } from './csv-import.js?v=64';
-import { educationFor, nyWindow } from './education.js?v=64';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=65';
+import { aggregateClosed } from './history.js?v=65';
+import { parseCsvFile } from './csv-import.js?v=65';
+import { educationFor, nyWindow } from './education.js?v=65';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import { detectImageAxis } from './image-axis.js?v=50';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=61';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=65';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview } from './scan-review.js?v=62';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
-import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=61';
+import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=65';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
   validateJournalOutcome } from './journal-backup.js?v=61';
@@ -38,7 +38,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=50';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=64';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=65';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -404,7 +404,7 @@ byId('chart-fullscreen').addEventListener('click', async () => {
 });
 document.addEventListener('fullscreenchange', renderChartDisplay);
 document.addEventListener('keydown', (event) => {
-  if (!chartPanel.classList.contains('chart-focus')) return;
+  if (event.defaultPrevented || !chartPanel.classList.contains('chart-focus')) return;
   if (event.key === 'Escape') {
     closeChartFocus();
     byId('chart-fullscreen').focus();
@@ -2530,7 +2530,7 @@ function refreshMarketReference() {
     phrase('External reference · provider or contract can differ','Harici referans · sağlayıcı veya sözleşme farklı olabilir');
 }
 
-async function loadMarket({ keepCurrent = false, remember = true } = {}) {
+async function loadMarket({ keepCurrent = false, remember = true, retry = false } = {}) {
   const retained = keepCurrent && state === 'ready' && source !== 'CSV' && bars.length ? bars : null;
   stopReplay();
   feedWarning = false;
@@ -2538,7 +2538,7 @@ async function loadMarket({ keepCurrent = false, remember = true } = {}) {
   const selected = renewMarketRequest();
   ++chartUpload;
   refreshDue = 0;
-  refreshFailures = 0;
+  if(!retry)refreshFailures = 0;
   resetTrace();
   const symbol = currentSymbol();
   const [name] = symbol;
@@ -2596,12 +2596,15 @@ async function loadMarket({ keepCurrent = false, remember = true } = {}) {
       log('Closed candles received from ' + result.source, result.source + ' kapanmış mumları alındı');
     }
     source = result.source;
+    refreshFailures=0;
+    refreshDue=Date.now()+60000;
     state = 'ready';
   } catch {
     if (selected !== request) return;
     feedWarning = Boolean(retained);
     state = retained ? 'ready' : 'error';
-    log('Market feed unavailable', 'Piyasa verisine ulaşılamadı');
+    refreshDue=Date.now()+retryDelay(++refreshFailures);
+    if(!retry)log('Market feed unavailable', 'Piyasa verisine ulaşılamadı');
   }
   render();
   if (state === 'ready') trace();
@@ -2611,15 +2614,23 @@ function canFollow() {
   return view === 'bars' && state === 'ready' && bars.length && source !== 'CSV' && replayEnd === null && chartOffset === 0;
 }
 
+function canRetryMarket() {
+  return view==='bars' && state==='error' && isLiveInterval(loadedInterval) &&
+    !document.hidden && navigator.onLine!==false && uploadState!=='reading';
+}
+
 function renderFeedControl() {
   const control = byId('auto-follow');
   control.setAttribute('aria-pressed', String(autoFollow));
   control.textContent = !autoFollow ? phrase('Manual', 'Elle yenile') :
-    canFollow() ? phrase('Auto · closed candles', 'Otomatik · kapanan mumlar') : phrase('Auto paused', 'Otomatik yenileme duraklatıldı');
+    canFollow() ? phrase('Auto · closed candles', 'Otomatik · kapanan mumlar') :
+    canRetryMarket() ? phrase('Auto · will retry','Otomatik · yeniden denenecek') : phrase('Auto paused', 'Otomatik yenileme duraklatıldı');
 }
 
 async function followCandles() {
-  if (!autoFollow || !canFollow() || refreshBusy || document.hidden || Date.now() < refreshDue) return;
+  if (!autoFollow || refreshBusy || document.hidden || navigator.onLine===false || Date.now() < refreshDue) return;
+  if(canRetryMarket()) { await loadMarket({remember:false,retry:true}); return; }
+  if(!canFollow())return;
   refreshBusy = true;
   const selected = request;
   const interval = loadedInterval;
@@ -2847,9 +2858,7 @@ async function loadSnapshot() {
   snapshot = null;
   renderSnapshot();
   try {
-    const response = await fetch('https://biquote.io/api/latest?' + parameters, { signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw Error('quote');
-    const result = await response.json();
+    const result = await requestBiquoteJson('/api/latest?' + parameters, AbortSignal.timeout(9000));
     if (selected === snapshotRequest) snapshot = result;
   } catch {
     if (selected === snapshotRequest) snapshot = { error: true };
@@ -3772,9 +3781,10 @@ function renderPaperReplay(data) {
   }
   let saved = [];
   try { saved = readPaperDecisions(localStorage); } catch {}
-  const exact = saved.find(item => matchesPaperAnchor(item, context));
-  const last = exact || saved.find(item => item.time < context.bar[0] && item.symbol === context.symbol && item.source === context.source &&
-    item.interval === String(context.interval) && data.some(candle => matchesPaperAnchor(item, { ...context, bar: candle })));
+  const byTime = new Map(data.map((bar,index)=>[bar[0],index]));
+  const seen = saved.filter(item=>matchesPaperAnchor(item,{...context,bar:data[byTime.get(item.time)]}));
+  const exact = seen.find(item => item.time===context.bar[0]);
+  const last = exact || seen[0];
   const status = byId('paper-replay-status');
   byId('paper-replay-title').textContent = phrase('Paper replay decision', 'Mum tekrarında deneme kararı');
   const note = byId('paper-note');
@@ -3788,10 +3798,19 @@ function renderPaperReplay(data) {
   accept.disabled = skip.disabled || !analysis?.setup;
   const recorded = last ? phrase('Recorded: ', 'Kayıt: ') +
     (last.decision === 'accept' ? phrase('Try ', 'Dene ') : phrase('Skip ', 'Pas geç ')) + timeLabel(last.time) + '. ' : '';
-  const outcome = last && paperOutcome(last, data, context, (plan, visible, horizon) =>
-    followScenario(plan, visible, horizon, { conservativeGaps: true }));
-  if (outcome) saveJournalPaperOutcome(last, outcome);
-  const detail = outcome ? phrase(...paperLabels[outcome.status]) + ' · ' + outcome.observed + '/' + last.horizon + phrase(' visible future candles', ' gösterilen sonraki mum') + '. ' : '';
+  let detail = '';
+  const updates = [];
+  for(const item of seen){
+    if(item.decision!=='accept')continue;
+    const stored = savedPaperOutcome(item);
+    const outcome = stored ?? paperOutcome(item, data, context, (plan, visible, horizon) =>
+      followScenario(plan, visible, horizon, { conservativeGaps: true }), byTime.get(item.time));
+    if(!outcome)continue;
+    if(!stored)updates.push([item,outcome]);
+    if(!detail)detail=phrase('Scenario at ', 'Senaryo: ')+timeLabel(item.time)+' · '+phrase(...paperLabels[outcome.status])+
+      ' · '+outcome.observed+'/'+item.horizon+phrase(' visible future candles', ' gösterilen sonraki mum')+'. ';
+  }
+  saveJournalPaperOutcomes(updates);
   const next = completed ? phrase('Replay reached the last loaded candle.', 'Tekrar son yüklü muma ulaştı.') :
     rewind ? phrase('You have already viewed later candles in this replay. Return to its farthest candle to record another decision.',
     'Bu tekrarda sonraki mumları zaten gördün. Yeni karar kaydetmek için en ileri konuma dön.') :
@@ -3909,7 +3928,7 @@ function renderHistory() {
   const archive = archives.get(key);
   updateArchiveStatus({status:archive?'ready':archiveReads.has(key)?'loading':archiveLookups.get(key)??'loading',
     candleCount:archive?.series?.length ?? (archiveLookups.get(key)==='ready'?0:undefined),
-    sessionOnly:lastArchiveImport?.key===key&&Boolean(lastArchiveImport?.memoryOnly),
+    sessionOnly:archive?.memoryOnly===true,
     symbol:currentSymbol()[0],interval:byId('lens').value,broker:archiveBroker(),filtered:true},phrase);
   const reference = historyReferenceBars();
   const anchor = reference.at(-1);
@@ -4147,7 +4166,7 @@ async function applyDataImport(role) {
     if (memoryOnly) {
       if (!sameSeries(archives.get(key)?.series ?? [], before)) throw new Error('archive-changed');
     } else await replaceArchiveIfUnchanged(key, before, plan.series);
-    archives.set(key, { series: plan.series, quality: {
+    archives.set(key, { memoryOnly, series: plan.series, quality: {
       count: plan.series.length, gaps: plan.series.slice(1).reduce((n,bar,index)=>n+(bar[0]-plan.series[index][0]>interval*60),0),
       duplicate: plan.duplicates, openRows: plan.openRows,
     } });
@@ -4181,7 +4200,7 @@ async function undoDataImport(role) {
       if (!sameSeries(archives.get(record.key)?.series ?? [], record.after)) throw new Error('archive-changed');
     } else await replaceArchiveIfUnchanged(record.key, record.after, record.before);
     if (!record.before.length) archives.delete(record.key);
-    else archives.set(record.key, record.prior?.series === record.before ? record.prior : { series: record.before });
+    else archives.set(record.key, record.prior?.series === record.before ? record.prior : { memoryOnly: record.memoryOnly, series: record.before });
     contextSeries.clear();
     if (record.key === archiveKey()) {
       clearHistory();
@@ -4252,7 +4271,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=64', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=65', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;
@@ -4389,12 +4408,16 @@ function savedPaperOutcome(entry) {
   return result;
 }
 
-function saveJournalPaperOutcome(entry, outcome) {
-  if (entry?.decision !== 'accept') return;
-  const result = validateJournalOutcome(outcome, entry);
-  if (!result || result.observed > entry.horizon || validateJournalOutcome(journalPaperOutcomes[entry.id], entry)) return;
+function saveJournalPaperOutcomes(updates) {
+  if(!updates.length)return;
+  const entries = updates.flatMap(([entry,outcome])=>{
+    if(entry?.decision!=='accept' || validateJournalOutcome(journalPaperOutcomes[entry.id],entry))return [];
+    const result=validateJournalOutcome(outcome,entry);
+    return result && result.observed<=entry.horizon ? [[entry.id,result]] : [];
+  });
+  if(!entries.length)return;
   try {
-    const details = Object.assign(Object.create(null), journalPaperOutcomes, { [entry.id]: result });
+    const details = Object.assign(Object.create(null), journalPaperOutcomes, Object.fromEntries(entries));
     persistJournal(journal, restoredJournalOutcomes, backedUpPaperDecisions, details);
     if (byId('journal').open) renderJournal();
   } catch {}
@@ -4816,7 +4839,12 @@ function installWorkspaceBackup(controls) {
   workspaceExport.addEventListener('click', async () => {
     workspaceExport.disabled = true;
     try {
-      const files = await listArchiveEntries();
+      const stored = await listArchiveEntries().catch(error=>{
+        if(error.message==='archives-size')throw error;
+        return null;
+      });
+      const {files,partial}=collectBackupArchives(stored,archives);
+      if(partial && !files.length)throw new Error('archive-unavailable');
       const backup = makeWorkspaceBackup(makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
         readPaperDecisions(localStorage), journalPaperOutcomes), files);
       const blob = new Blob([JSON.stringify(backup)], { type:'application/json' });
@@ -4827,9 +4855,12 @@ function installWorkspaceBackup(controls) {
       download.download = 'adam-milky-way-workspace.json';
       download.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setJournalBackupStatus(['Workspace backup prepared locally.', 'Çalışma alanı yedeği bu cihazda hazırlandı.']);
+      setJournalBackupStatus(partial ?
+        ['Partial backup: journal and session archives included. Browser archives could not be read.',
+          'Kısmi yedek: Günlük ve oturum arşivleri dahil. Tarayıcıda saklanan arşivler okunamadı.'] :
+        ['Workspace backup prepared locally.', 'Çalışma alanı yedeği bu cihazda hazırlandı.']);
     } catch (error) {
-      setJournalBackupStatus(error.message === 'size' ? ['The workspace exceeds the backup limit. Export individual archives instead.', 'Çalışma alanı toplu yedek sınırını aşıyor. Arşivleri ayrı ayrı dışa aktar.'] :
+      setJournalBackupStatus(['size','archives-size'].includes(error.message) ? ['The workspace exceeds the backup limit. Export individual archives instead.', 'Çalışma alanı toplu yedek sınırını aşıyor. Arşivleri ayrı ayrı dışa aktar.'] :
         ['The workspace could not be exported. Existing records were kept.', 'Çalışma alanı dışa aktarılamadı. Mevcut kayıtlar korundu.']);
     } finally { workspaceExport.disabled = false; }
   });

@@ -65,3 +65,33 @@ export function mergeFeedCandles(before,incoming){
   for(const bar of incoming)known.set(bar[0],bar);
   return [...known.values()].sort((a,b)=>a[0]-b[0]).slice(-720);
 }
+
+// Both addresses are the same public provider, not fallback instruments.
+const biquoteHosts=['https://biquote.io','https://api.biquote.io'];
+export async function requestBiquoteJson(path, signal, request=globalThis.fetch) {
+  if(!/^\/api\/(?:latest\?|[A-Z0-9]+\/ohlc\?)/.test(path)) throw new Error('Unsupported public price route');
+  for(const [index,host] of biquoteHosts.entries()){
+    signal?.throwIfAborted();
+    const budget=AbortSignal.timeout(index===0?3800:5000);
+    const attempt=signal?AbortSignal.any([signal,budget]):budget;
+    let response;
+    try {
+      response=await request(host+path,{signal:attempt});
+    } catch(error) {
+      signal?.throwIfAborted();
+      if(index===0)continue;
+      throw error;
+    }
+    if(!response.ok){
+      if(index===0 && response.status>=500)continue;
+      throw new Error('HTTP '+response.status);
+    }
+    try { return await response.json(); }
+    catch(error){signal?.throwIfAborted();if(index===0&&budget.aborted)continue;throw error;}
+  }
+  throw new Error('Provider unavailable');
+}
+
+export function retryDelay(failures){
+  return Math.min(240000,60000*2**Math.min(2,Math.max(0,failures-1)));
+}
