@@ -1,5 +1,5 @@
 import { csvRecords } from './csv-input.js?v=50';
-import { validBar } from './market.js?v=50';
+import { parseOhlcNumber, parseOhlcTime, validBar } from './market.js?v=61';
 
 export const forwardCount = 12;
 const lookback = 24;
@@ -14,26 +14,24 @@ export function parseCandleCsv(text, interval, { minimum = 1, coverage = .5 } = 
   const hasHeader = labels.includes(first[0]);
   const columns = hasHeader ? [0, ...['open', 'high', 'low', 'close'].map((name) => first.indexOf(name))] : [0, 1, 2, 3, 4];
   if (columns.includes(-1)) throw new Error('columns');
-  const rows = records.slice(Number(hasHeader)).map((fields) => {
-    const [time, ...prices] = columns.map((index) => fields[index]);
-    if (!time || prices.some((value) => !value)) throw new Error('row');
-    const explicitTime = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(time) ? time.replace(' ', 'T') + 'Z' : time;
-    let stamp = /^\d+$/.test(time) ? Number(time) : Date.parse(explicitTime) / 1000;
-    if (stamp > 100000000000) stamp /= 1000;
-    const bar = [stamp, ...prices.map(value => Number(value.replace(',', '.')))];
-    if (!validBar(bar) || stamp > latestClosed) throw new Error('row');
-    return bar;
-  }).sort((firstBar, secondBar) => firstBar[0] - secondBar[0]);
+  const rows = records.slice(Number(hasHeader)).map((fields, index) => {
+    const row = index + 1 + Number(hasHeader);
+    const [time, ...prices] = columns.map(column => fields[column]);
+    const stamp = parseOhlcTime(time);
+    const bar = [stamp, ...prices.map(value => parseOhlcNumber(value, true))];
+    if (!validBar(bar) || stamp > latestClosed) throw Object.assign(new Error('row'), { row });
+    return { bar, row };
+  }).sort((firstBar, secondBar) => firstBar.bar[0] - secondBar.bar[0]);
   if (rows.length < minimum) throw new Error('short');
   let onInterval = 0;
   for (let index = 1; index < rows.length; index++) {
-    const difference = rows[index][0] - rows[index - 1][0];
-    if (!difference) throw new Error('duplicate');
+    const difference = rows[index].bar[0] - rows[index - 1].bar[0];
+    if (!difference) throw Object.assign(new Error('duplicate'), { row: rows[index].row });
     if (difference === step) onInterval++;
-    if (difference % step !== 0) throw new Error('interval');
+    if (difference % step !== 0) throw Object.assign(new Error('interval'), { row: rows[index].row });
   }
   if (onInterval < (rows.length - 1) * coverage) throw new Error('interval');
-  return rows;
+  return rows.map(item => item.bar);
 }
 
 export function parseArchive(text, interval) {

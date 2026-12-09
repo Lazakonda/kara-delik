@@ -27,7 +27,8 @@ footer {
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
-.atlas, #terminal, #stage, #history, #journal, #lab, .orbit-library, .workspace-disclosure {
+/* Upload scrolls to the result title, which needs the same sticky-header clearance. */
+.atlas, #terminal, #stage, #scan-review-title, #history, #journal, #lab, .orbit-library, .workspace-disclosure {
   scroll-margin-block-start: var(--shell-sticky-clearance);
 }
 #terminal .workspace-shortcuts {

@@ -1,11 +1,72 @@
 const intervals = { '5': '5m', '60': '1h', '240': '4h' };
+const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+const maxEpoch = 253402300799;
+
+export function parseOhlcNumber(value, decimalComma = false) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = decimalComma ? value.trim().replace(',', '.') : value.trim();
+  const parsed = decimal.test(text) ? Number(text) : NaN;
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+export function parseOhlcTime(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' || /^\d+$/.test(text)) {
+    const epoch = typeof value === 'number' ? value : Number(text);
+    return Number.isSafeInteger(epoch) && epoch > 0 ? (epoch > 100000000000 ? epoch / 1000 : epoch) : NaN;
+  }
+  const parts = text.match(/^(\d{4})([-/.])(\d\d)\2(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,9}))?)?(Z|[+-]\d\d:?\d\d)?)?$/i);
+  if (!parts) return NaN;
+  const [,year,,month,day,hour='0',minute='0',second='0',fraction='',zone='Z'] = parts;
+  // Date.parse normalizes impossible dates differently across engines. Verify
+  // the exact calendar fields first, then apply an explicit offset (or UTC).
+  const stamp = Date.UTC(+year, +month - 1, +day, +hour, +minute, +second, Number(fraction.slice(0,3).padEnd(3,'0')));
+  const date = new Date(stamp);
+  const actual = [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(),
+    date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()];
+  if (!actual.every((part,i)=>part === +[year,month,day,hour,minute,second][i])) return NaN;
+  if (zone.toUpperCase() === 'Z') return stamp / 1000;
+  const digits = zone.replace(':','');
+  const h = Number(digits.slice(1,3));
+  const m = Number(digits.slice(3));
+  if (h > 14 || m > 59 || (h === 14 && m > 0)) return NaN;
+  return stamp / 1000 - (zone[0] === '-' ? -1 : 1) * (h * 60 + m) * 60;
+}
 
 export function validBar(bar) {
-  return Array.isArray(bar) && bar.length === 5 && bar.every(Number.isFinite) && bar[0] > 0 && bar[0] <= 253402300799 &&
+  return Array.isArray(bar) && bar.length === 5 &&
+    [0,1,2,3,4].every(i => Number.isFinite(bar[i])) && bar[0] > 0 && bar[0] <= maxEpoch &&
     bar[2] >= Math.max(bar[1], bar[4]) && bar[3] <= Math.min(bar[1], bar[4]);
 }
 
+export function parseMarketCandles(data, interval, kraken, now = Date.now() / 1000) {
+  if (!Object.hasOwn(intervals, interval)) throw new Error('Unsupported market interval');
+  const sources = kraken && data?.result ? Object.values(data.result).filter(Array.isArray) : [];
+  const records = kraken ? (sources.length === 1 ? sources[0] : null) : data?.bars;
+  if (data?.error?.length || !Array.isArray(records)) throw new Error('No candles');
+  const latestOpen = now - Number(interval) * 60;
+  const closed = new Map();
+  // Kraken documents the final record as uncommitted, even if clocks differ.
+  const complete = kraken ? records.slice(0,-1) : records;
+  for (const row of complete) {
+    let bar;
+    if (kraken) {
+      if (!Array.isArray(row) || row.length < 5) continue;
+      bar = [parseOhlcTime(row[0]), ...row.slice(1,5).map(value => parseOhlcNumber(value))];
+    } else {
+      if (!row || row.isOpen === true) continue;
+      bar = [parseOhlcTime(row.openTime), ...[row.open,row.high,row.low,row.close].map(value => parseOhlcNumber(value))];
+    }
+    if (validBar(bar) && bar[0] <= latestOpen) closed.set(bar[0],bar);
+  }
+  const series = [...closed.values()].sort((first,second)=>first[0]-second[0]).slice(-720);
+  if (!series.length) throw new Error('No closed candles');
+  return { series, source: kraken ? 'Kraken' : 'biquote' };
+}
+
 export async function fetchBars([name, kraken, , marketSymbol], interval, signal) {
+  if (!Object.hasOwn(intervals, interval)) throw new Error('Unsupported market interval');
   const symbol = marketSymbol || name.replace('/', '');
   const params = kraken ? new URLSearchParams({ pair: kraken, interval }) :
     new URLSearchParams({ interval: intervals[interval], limit: '720' });
@@ -13,16 +74,7 @@ export async function fetchBars([name, kraken, , marketSymbol], interval, signal
     'https://biquote.io/api/' + encodeURIComponent(symbol) + '/ohlc';
   const response = await fetch(endpoint + '?' + params, { signal });
   if (!response.ok) throw new Error('HTTP ' + response.status);
-  const data = await response.json();
-  const records = kraken ? Object.values(data.result || {}).find(Array.isArray) : data.bars;
-  if (data.error?.length || !Array.isArray(records)) throw new Error('No candles');
-  const closed = kraken ? records.slice(0, -1).map((row) => row.slice(0, 5).map(Number)) :
-    records.filter((row) => row.isOpen !== true && Date.parse(row.openTime) + Number(interval) * 60000 <= Date.now())
-      .map((row) => [Date.parse(row.openTime) / 1000, row.open, row.high, row.low, row.close]);
-  const series = [...new Map(closed.filter(validBar).map((bar) => [bar[0], bar])).values()]
-    .sort((first, second) => first[0] - second[0]).slice(-720);
-  if (!series.length) throw new Error('No closed candles');
-  return { series, source: kraken ? 'Kraken' : 'biquote' };
+  return parseMarketCandles(await response.json(), interval, Boolean(kraken));
 }
 
 export function structureBreaks(data) {

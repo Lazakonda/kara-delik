@@ -1,4 +1,4 @@
-import { detectCandles } from './screenshot-candles.js?v=50';
+import { detectCandles } from './screenshot-candles.js?v=61';
 
 self.onmessage = ({ data }) => {
   try {

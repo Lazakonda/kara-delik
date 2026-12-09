@@ -1,5 +1,12 @@
 # ADAM — Milky Way: mobile, archive, backtest and journal
 
+## Sürüm 61: Hata durumlarında ne olur?
+
+- Yeni görsel bozuksa önceki Örümcek okuması, çizgileri ve indirme seçeneği kullanılabilir kalır. Başka bir görsel seçmek veya piyasa grafiğine dönmek eski taramayı iptal eder.
+- Hatalı CSV tarihi veya geçersiz fiyat kabul edilmez. Bir veri sağlayıcısında birkaç satır bozuksa sağlam mumlar korunur.
+- Atölye’de **arşiv** seçiliyse uygun arşiv bulunmadan test çalışmaz; grafik verisine geçmek için arşiv seçimini kaldır. Az çözülen örnekten başarı oranı çıkarılmaz.
+- Çelişen kimlikler içeren günlük yedeği kayıtları değiştirmeden reddedilir. **Tüm semboller** filtresi yalnızca açık grafiğe gizlice daraltılmaz.
+
 ## Kısa kullanım kılavuzu
 
 - **Giriş ve Grafik:** Paroladan sonra grafik açılır. Yükleme yavaşsa koyu bir açılış mesajı görünür. Grafiğin altında son mumun kapanış zamanı ve verinin tarayıcıya alınma zamanı ayrı yazılır. Arşiv ve mum tekrarı canlı veri değildir.

@@ -66,6 +66,7 @@ export function validateJournalOutcome(input, entry) {
       !Number.isInteger(input.observed) || input.observed < 0 || input.observed > 240 ||
       (input.triggerTime !== null && !validTime(input.triggerTime))) return null;
   if (entry && (entry.origin === 'image' || input.outcomeTime <= entry.time ||
+      (Number.isInteger(entry.horizon) && entry.horizon > 0 && input.observed > entry.horizon) ||
       (input.triggerTime !== null && input.triggerTime <= entry.time))) return null;
   if (input.triggerTime !== null && input.triggerTime > input.outcomeTime) return null;
   return { status: input.status, observed: input.observed, triggerTime: input.triggerTime, outcomeTime: input.outcomeTime };
@@ -73,8 +74,27 @@ export function validateJournalOutcome(input, entry) {
 
 const resultFor = (record, id) => record && Object.hasOwn(record, id) ? record[id] : undefined;
 
+function parseUniqueRecords(records, validate, issue) {
+  const seen = new Map();
+  const clean = [];
+  for (let index = 0; index < records.length; index++) {
+    const entry = validate(records[index]);
+    if (!entry) throw new Error(issue + ':' + (index + 1));
+    const previous = seen.get(entry.id);
+    if (previous) {
+      // The outcomes map cannot disambiguate two different records sharing one ID.
+      if (JSON.stringify(previous) !== JSON.stringify(entry)) throw new Error(issue + ':' + (index + 1));
+      continue;
+    }
+    seen.set(entry.id, entry);
+    clean.push(entry);
+  }
+  return clean;
+}
+
 export function parseJournalBackup(source) {
-  if (typeof source !== 'string' || source.length > maxJournalBytes) throw new Error('size');
+  if (typeof source !== 'string' || source.length > maxJournalBytes ||
+      (/[^\u0000-\u007f]/.test(source) && new TextEncoder().encode(source).byteLength > maxJournalBytes)) throw new Error('size');
   let raw;
   try { raw = JSON.parse(source); } catch { throw new Error('json'); }
   if (!Array.isArray(raw) && (!isObject(raw) || raw.format !== format || ![2, journalSchemaVersion].includes(raw.version))) throw new Error('format');
@@ -82,23 +102,19 @@ export function parseJournalBackup(source) {
   if (!Array.isArray(entries)) throw new Error('format');
   if (entries.length > maxJournalEntries) throw new Error('size');
   const results = Object.create(null);
-  const sanitized = entries.map((input, i) => {
-    const entry = validateJournalEntry(input);
-    if (!entry) throw new Error('entry:' + (i + 1));
+  const sanitized = parseUniqueRecords(entries, validateJournalEntry, 'entry');
+  for (const entry of sanitized) {
     const outcome = validateJournalOutcome(resultFor(raw.results, entry.id), entry);
     if (outcome) results[entry.id] = outcome;
-    return entry;
-  });
+  }
   const paper = raw.version === 3 ? raw.paper ?? [] : [];
   if (!Array.isArray(paper) || paper.length > maxPaperJournalEntries) throw new Error('paper');
   const paperResults = Object.create(null);
-  const decisions = paper.map((item, index) => {
-    const decision = validatePaperEntry(item);
-    if (!decision) throw new Error('paper:' + (index + 1));
+  const decisions = parseUniqueRecords(paper, validatePaperEntry, 'paper');
+  for (const decision of decisions) {
     const result = decision.decision === 'accept' ? validateJournalOutcome(resultFor(raw.paperResults, decision.id), decision) : null;
-    if (result && result.observed <= decision.horizon) paperResults[decision.id] = result;
-    return decision;
-  });
+    if (result) paperResults[decision.id] = result;
+  }
   return { entries: sanitized, results, paper: decisions, paperResults };
 }
 

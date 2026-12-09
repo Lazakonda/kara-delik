@@ -28,7 +28,7 @@ const server=http.createServer((request,response)=>{
   '/src/release.js':['text/javascript',release],
   '/src/terminal.v31.enc.json':['application/json',payload],
   '/src/observatory.css':['text/css','h1 { color: rgb(12, 34, 56) }'],
-  '/src/observatory.js':['text/javascript','document.body.dataset.fixture="ready"'],
+  '/src/observatory.js':['text/javascript', `import { finishTerminalBoot } from './release.js?v=${version}';document.body.dataset.fixture="ready";finishTerminalBoot();`],
  };
  const entry = entries[url.pathname];
  if (!entry) {response.writeHead(404).end();return;}
@@ -43,6 +43,7 @@ try {
  const page=await context.newPage();
  const errors=[]; page.on('pageerror',error=>errors.push(String(error)));
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
+ await page.getByLabel('Release '+version).waitFor();
  await page.getByRole('button',{name:'Türkçe'}).click();
  await page.getByLabel('Parola',{exact:true}).fill('incorrect fixture value');
  await page.getByRole('button',{name:'Terminali aç'}).click();

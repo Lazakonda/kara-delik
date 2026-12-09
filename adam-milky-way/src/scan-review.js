@@ -116,6 +116,8 @@ export function createScanReview(anchor, upload, onAction) {
     identityLine.hidden = working || !identityLine.textContent;
     title.textContent = phrase('Chart reading', 'Grafik okuması');
     const message = ['loading','failed'].includes(status) && s.uploadError ? s.uploadError : label(messages[status]);
+    const replacement = s.replacementError ? phrase(
+      'Previous image kept. ', 'Önceki görsel korundu. ') + s.replacementError + ' ' : '';
     const geometry=s.geometric;
     const summary=[];
     if (geometry) {
@@ -133,7 +135,7 @@ export function createScanReview(anchor, upload, onAction) {
     const contextLabel=s.match==='match' ? s.matchContextCheck==='consistent' ?
       ' '+s.matchContextCount+phrase(' earlier candles are consistent too.', ' önceki mum da tutarlı.') :
       phrase(' Only one window checked; the date is unverified.', ' Yalnızca tek pencere denendi; tarih doğrulanmadı.') : '';
-    if (note.textContent !== message+contextLabel) note.textContent = message+contextLabel;
+    if (note.textContent !== replacement + message+contextLabel) note.textContent = replacement + message+contextLabel;
     const matchText = s.match === 'match' ? (s.matchProvenance === 'same-source' ? phrase('Likely match', 'Olası eşleşme') : phrase('Similar only', 'Yalnızca benzer')) + (s.source ? ' · ' + s.source : '') :
       s.match === 'searching' ? phrase('Comparing…', 'Karşılaştırılıyor…') :
       ['none', 'ambiguous', 'no-data', 'context-conflict', 'insufficient', 'timeframe', 'missingTimeframe', 'missingSymbol', 'monochrome'].includes(s.match) ? phrase('Not confirmed', 'Doğrulanamadı') :

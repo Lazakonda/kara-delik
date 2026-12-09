@@ -49,12 +49,13 @@ export function readImage(image, area = [0, 0, 1, 1], palette = 'standard') {
 }
 
 // Abort must terminate the worker: ignoring its answer alone still burns phone CPU.
-export function runCandleWorker(worker, frame, palette, signal) {
+export function runCandleWorker(worker, frame, palette, signal, timeout = 7000) {
   return new Promise((resolve, reject) => {
-    let complete = false;
+    let complete = false, timer;
     const finish = (settle, result) => {
       if (complete) return;
       complete = true;
+      clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
       worker.terminate();
       settle(result);
@@ -66,6 +67,8 @@ export function runCandleWorker(worker, frame, palette, signal) {
       finish(reject, new Error('scan-worker'));
     worker.onerror = () => finish(reject, new Error('scan-worker'));
     worker.onmessageerror = () => finish(reject, new Error('scan-worker'));
+    // A worker that neither responds nor throws must not strand the reader.
+    timer = setTimeout(() => finish(reject, new Error('scan-worker-timeout')), timeout);
     try { worker.postMessage({ ...frame, palette }, [frame.pixels.buffer]); }
     catch (error) { finish(reject, error); }
   });
@@ -78,7 +81,7 @@ export async function scanScreenshot(image, area = [0, 0, 1, 1], palette = 'stan
   if (typeof Worker === 'function') {
     try {
       const frame = rasterize(image, area);
-      const worker = new Worker(new URL('./screenshot-worker.js?v=50', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./screenshot-worker.js?v=61', import.meta.url), { type: 'module' });
       const result = await runCandleWorker(worker, frame, palette, signal);
       signal?.throwIfAborted();
       return normalizeResult(result, area);

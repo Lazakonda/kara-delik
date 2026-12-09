@@ -112,3 +112,20 @@ export function formatWorkshopEvidence(report, locale = 'tr-TR') {
     caveat: l('Historical simulation only. Costs are assumptions, R is setup risk, and the report does not prove profitability.',
       'Yalnızca geçmiş simülasyonu. Maliyetler varsayım, R kurulum riski; rapor kârlılığı kanıtlamaz.') };
 }
+
+// Quick comparison cards remain descriptive when the observed cases leave
+// too little evidence for a standalone percentage.
+export function historicalComparisonBasis(review) {
+  const total = count(review?.total) ?? 0;
+  const target = count(review?.counts?.target) ?? 0;
+  const untriggered = count(review?.counts?.untriggered) ?? total;
+  const resolved = count(review?.resolved) ?? 0;
+  const open = count(review?.counts?.open) ?? 0;
+  const ambiguous = count(review?.counts?.ambiguous) ?? 0;
+  const judged = Math.max(0,total-untriggered);
+  const unsettled = open+ambiguous;
+  const consistent = target <= resolved && Number.isSafeInteger(resolved+unsettled) && resolved+unsettled === judged;
+  const rate = consistent && resolved >= workshopEvidenceRules.minimumResolved &&
+    unsettled/judged < workshopEvidenceRules.unresolvedCaution ? target/judged : null;
+  return { judged, resolved, target, unsettled, rate };
+}
