@@ -1,5 +1,9 @@
 # ADAM — Milky Way: mobile, archive, backtest and journal
 
+## Sürüm 62: Örümcek yeniden tarama
+- Yeni alan veya renk seçimi işe yaramazsa önceki okuma, çizgiler, fiyat ölçeği ve varsa karşılaştırma korunur. Mesajdan sonra daha geniş bir alan veya başka bir renk modu deneyebilirsin.
+- Daha az mum içeren ama gövdeleri ve fitilleri tutarlı bir kırpma kabul edilir. Karşılaştırma artık yeni okuma için yeniden başlatılabilir; önceki mum dizisinin sonucu yeni alana aktarılmaz.
+
 ## Sürüm 61: Hata durumlarında ne olur?
 
 - Yeni görsel bozuksa önceki Örümcek okuması, çizgileri ve indirme seçeneği kullanılabilir kalır. Başka bir görsel seçmek veya piyasa grafiğine dönmek eski taramayı iptal eder.

@@ -15,6 +15,17 @@ export function candleReadQuality(result) {
       Math.min(20,wicks) + Math.round(Math.min(1,span)*20) };
 }
 
+// Keep meaningful geometry when a hand-picked area contains a menu, empty
+// space, or palette noise. A coherent tighter crop need not match its old count.
+export function keepPreviousReading(previousCandles, previousStructure, nextCandles) {
+  const before = previousCandles.filter(Boolean).length;
+  if (!before) return false;
+  const after = nextCandles.filter(Boolean).length;
+  if (!after) return true;
+  if (measureImageStructure(nextCandles)?.hasWickCoverage) return false;
+  return Boolean(previousStructure?.hasWickCoverage || after < before);
+}
+
 export async function readChartAutomatically(image,{signal,scan=scanScreenshot}={}) {
   const profiles=['standard','blue-orange','mono'];
   let best=null, failure;

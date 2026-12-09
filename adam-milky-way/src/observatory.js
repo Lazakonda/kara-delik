@@ -5,13 +5,13 @@ import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } fr
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=57';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion } from './release.js?v=61';
+import { finishTerminalBoot, releaseVersion } from './release.js?v=62';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=61';
 import { describeMarketReadiness } from './market-readiness.js?v=60';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=61';
-import { readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=61';
+import { keepPreviousReading, readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=62';
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=58';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
 import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
@@ -26,7 +26,7 @@ import { detectImageAxis } from './image-axis.js?v=50';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=61';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview } from './scan-review.js?v=61';
+import { createScanReview } from './scan-review.js?v=62';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=61';
@@ -222,6 +222,8 @@ let uploadState = '';
 let candleRequest = null;
 let scanPending = false;
 let scanError = false;
+let scanRecovery = null;
+let appliedImagePalette = null;
 let keyboardImagePoint = null;
 let updateScreenshotReview = () => {};
 let csvMessage = null;
@@ -1674,6 +1676,7 @@ function clearImageMatch() {
 }
 
 async function compareImageWithHistory() {
+  if (view !== 'image' || scanPending || uploadState === 'reading') return;
   const { symbol: market, interval } = imageMatchScope();
   if (!market || !interval) {
     imageMatch = { state: !market ? 'missingSymbol' : screenshotMarket?.unsupported ? 'timeframe' : 'missingTimeframe' };
@@ -3042,6 +3045,7 @@ byId('csv').addEventListener('change', async (event) => {
 });
 
 function useImageResult(result) {
+  appliedImagePalette = byId('image-palette').value;
   clearImageMatch();
   imageMarks = result.marks;
   imageEvidence = result.points;
@@ -3067,30 +3071,42 @@ function stopSelecting() {
   byId('focus').setAttribute('aria-pressed', 'false');
 }
 
-async function scanSelection() {
+async function scanSelection({ region = focusArea, palette = byId('image-palette').value } = {}) {
+  const control = byId('image-palette');
+  if (appliedImagePalette !== null) control.value = appliedImagePalette;
   if (view !== 'image' || !capture.naturalWidth || uploadState === 'reading') return;
   stopSelecting();
   resetTrace();
-  const region = focusArea;
   const selected = imageUrl;
   const job = startCandleScan();
+  const current = () => candleRequest === job && view === 'image' && selected === imageUrl;
   scanPending = true;
   scanError = false;
+  scanRecovery = null;
   showPhase('hunt', 0);
-  useImageResult({ marks: [], points: [], candles: [] });
   render();
   try {
-    const result = await scanScreenshot(capture, region || undefined, byId('image-palette').value, job.signal);
-    if (candleRequest !== job || view !== 'image' || selected !== imageUrl) return;
-    useImageResult(result);
-    if (!axisState) readScreenshotAxis();
+    const result = await scanScreenshot(capture, region || undefined, palette, job.signal);
+    if (!current()) return;
+    if (keepPreviousReading(imageCandles, imageStructure, result.candles)) {
+      scanRecovery = 'weak';
+    } else {
+      // Publish the crop, palette and evidence together. Old axes remain valid
+      // because they are calibrated in original-image coordinates.
+      focusArea = region;
+      control.value = palette;
+      useImageResult(result);
+      if (!axisState) readScreenshotAxis();
+    }
   } catch {
-    if (candleRequest !== job) return;
-    scanError = true;
+    if (!current()) return;
+    if (imageCandles.some(Boolean)) scanRecovery = 'error';
+    else scanError = true;
   } finally {
-    if (candleRequest === job) {
+    if (current()) {
       candleRequest = null;
       scanPending = false;
+      showPhase(imageMarks.length ? 'ready' : 'unclear', 1);
       render();
       trace();
     }
@@ -3117,6 +3133,8 @@ function releaseScreenshot({ accepting = false } = {}) {
   candleRequest = null;
   scanPending = false;
   scanError = false;
+  scanRecovery = null;
+  appliedImagePalette = null;
   uploadState = '';
   keyboardImagePoint = null;
   inspectingImage = true;
@@ -3434,8 +3452,7 @@ function useChartImagePoint(point) {
       byId('quote').textContent = phrase('Choose a wider or taller area', 'Daha geniş veya yüksek bir alan seç');
       return;
     }
-    focusArea = area;
-    scanSelection();
+    scanSelection({ region: area });
     return;
   }
   manualLines = [...manualLines, [point[1], byId('annotation').value]].slice(-8);
@@ -3508,8 +3525,7 @@ byId('focus').addEventListener('click', () => {
   render();
 });
 byId('clear-focus').addEventListener('click', () => {
-  focusArea = null;
-  scanSelection();
+  scanSelection({ region: null });
 });
 byId('match-image').addEventListener('click', compareImageWithHistory);
 for (const id of ['image-match-symbol', 'image-match-interval']) byId(id).addEventListener('change', clearImageMatch);
@@ -3518,7 +3534,7 @@ byId('image-match-position').addEventListener('input', drawImageMatch);
 byId('image-match-review').addEventListener('toggle', drawImageMatch);
 new ResizeObserver(drawImageMatch).observe(byId('image-match-chart'));
 for (const id of ['upper-price', 'lower-price']) byId(id).addEventListener('input', clearImageMatch);
-byId('image-palette').addEventListener('change', scanSelection);
+byId('image-palette').addEventListener('change', event => scanSelection({ palette: event.target.value }));
 byId('image-axis-side').addEventListener('change', readScreenshotAxis);
 byId('read-axis').addEventListener('click', readScreenshotAxis);
 byId('open-image-market').addEventListener('click', () => {
@@ -5077,7 +5093,7 @@ function renderScreenshotReview() {
   const anchorsNeedPrices = priceAnchors.length === 2 &&
     !(byId('upper-price').valueAsNumber > byId('lower-price').valueAsNumber);
   updateScreenshotReview({
-    visible, replacementError: uploadMessage?.[language], symbol, scanPending, scanError, manualSymbol: Boolean(manualSymbol), minutes: manualInterval || screenshotMarket?.minutes,
+    visible, replacementError: uploadMessage?.[language], symbol, scanPending, scanError, scanRecovery, manualSymbol: Boolean(manualSymbol), minutes: manualInterval || screenshotMarket?.minutes,
     manualTime: Boolean(manualInterval), candidateMinutes:screenshotMarket?.candidateMinutes, resolvedIdentity: Boolean(symbol && interval), ambiguousIdentity: Boolean(screenshotMarket?.ambiguous),
     unsupported: Boolean(screenshotMarket?.unsupported && !manualInterval),
     bodies: candles.length, wicks, structure: Boolean(imageStructure), traces: imageEvidence.length,

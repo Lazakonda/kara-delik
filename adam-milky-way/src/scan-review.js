@@ -135,7 +135,13 @@ export function createScanReview(anchor, upload, onAction) {
     const contextLabel=s.match==='match' ? s.matchContextCheck==='consistent' ?
       ' '+s.matchContextCount+phrase(' earlier candles are consistent too.', ' önceki mum da tutarlı.') :
       phrase(' Only one window checked; the date is unverified.', ' Yalnızca tek pencere denendi; tarih doğrulanmadı.') : '';
-    if (note.textContent !== replacement + message+contextLabel) note.textContent = replacement + message+contextLabel;
+    const recovery = s.scanRecovery === 'weak' ? phrase(
+      'The new area or colors did not reveal enough candle detail. The previous reading was kept. Try a wider area or another color mode. ',
+      'Yeni alan veya renkler yeterli mum ayrıntısı vermedi. Önceki okuma korundu. Daha geniş bir alan veya başka bir renk modu dene. ') : s.scanRecovery === 'error' ? phrase(
+      'The new scan did not finish. The previous reading was kept. You can try again. ',
+      'Yeni tarama tamamlanamadı. Önceki okuma korundu. Tekrar deneyebilirsin. ') : '';
+    const noteText = replacement + recovery + message + contextLabel;
+    if (note.textContent !== noteText) note.textContent = noteText;
     const matchText = s.match === 'match' ? (s.matchProvenance === 'same-source' ? phrase('Likely match', 'Olası eşleşme') : phrase('Similar only', 'Yalnızca benzer')) + (s.source ? ' · ' + s.source : '') :
       s.match === 'searching' ? phrase('Comparing…', 'Karşılaştırılıyor…') :
       ['none', 'ambiguous', 'no-data', 'context-conflict', 'insufficient', 'timeframe', 'missingTimeframe', 'missingSymbol', 'monochrome'].includes(s.match) ? phrase('Not confirmed', 'Doğrulanamadı') :
