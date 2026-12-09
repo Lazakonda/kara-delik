@@ -12,13 +12,14 @@ export function scanNextStep(state) {
   if (!bodies || !structure) return ['candles', 'crop'];
   if (axis === 'missing') return [state.axisReason === 'conflicting-scales' ? 'conflicting-scale' : 'no-scale', 'calibrate'];
   if (match === 'searching') return ['matching', null];
-  if (match === 'match') return [state.matchProvenance === 'other-source' ? 'similar' : 'matched', 'review'];
+  if (match === 'match') return [state.matchProvenance === 'other-source' ? 'similar' : 'matched', 'match-review'];
   if (unsupported) return ['unsupported', 'review'];
   if (monochrome) return ['mono', 'review'];
   if (!resolvedIdentity || ['missingSymbol', 'missingTimeframe', 'timeframe'].includes(match)) return [state.ambiguousIdentity ? 'conflicting-identity' : 'no-identity', 'identity'];
   if (match === 'no-data') return String(state.minutes) === '1' ? ['no-data-m1', 'archive'] : ['no-data', 'identity'];
   if (match === 'insufficient') return ['no-sequence', 'crop'];
   if (match === 'ambiguous') return ['several', 'review'];
+  if (match === 'context-conflict') return ['context-conflict', 'review'];
   if (match === 'none') return ['no-match', 'review'];
   return ['estimated', 'match'];
 }
@@ -45,6 +46,8 @@ const messages = {
   'no-data': ['There is no available candle series for the selected symbol and timeframe.', 'Seçili sembol ve zaman dilimi için karşılaştırılabilir mum verisi yok.'],
   'no-sequence': ['Matching needs 16 consecutive, readable candles within the calibrated scale. Try a clearer area.', 'Eşleştirme için fiyat ölçeği içinde ardışık 16 okunabilir mum gerekiyor. Daha net bir alan seç.'],
   several: ['Multiple dates fit. The chart date is not confirmed.', 'Birden fazla tarih uyuyor. Grafiğin tarihi doğrulanmadı.'],
+  'context-conflict': ['A short pattern was similar, but its preceding candles did not agree. No date selected.',
+    'Kısa desen benzedi ama önceki mumlar uyuşmadı. Tarih seçilmedi.'],
   'no-match': ['No reliable match was found in the available data.', 'Mevcut veride güvenilir eşleşme bulunmadı.'],
   estimated: ['Prices are estimated from the image. History hasn’t been checked yet.', 'Fiyatlar görselden okundu, yaklaşık. Henüz geçmiş veriyle karşılaştırılmadı.'],
 };
@@ -79,17 +82,19 @@ export function createScanReview(anchor, upload, onAction) {
   const identity = node('button', 'scan-review-secondary');
   const inspection = node('button', 'scan-review-secondary');
   const lines = node('button', 'scan-review-secondary');
+  const exportButton = node('button', 'scan-review-secondary');
   const legend = node('p', 'scan-review-note');
   legend.id = 'scan-inspection-legend';
-  for (const item of [button, identity, inspection, scenarios, lines]) item.type = 'button';
+  for (const item of [button, identity, inspection, scenarios, lines, exportButton]) item.type = 'button';
   button.addEventListener('click', () => onAction(button.dataset.action, button));
   identity.addEventListener('click', () => onAction('identity', identity));
   inspection.addEventListener('click', () => onAction('inspection', inspection));
   scenarios.addEventListener('click', () => onAction('review', scenarios));
   lines.addEventListener('click', () => onAction('levels',lines));
+  exportButton.addEventListener('click', () => onAction('export-reading',exportButton));
   inspection.setAttribute('aria-controls', 'scan-inspection-legend');
   actions.append(button);
-  moreActions.append(identity, inspection, scenarios, lines);
+  moreActions.append(identity, inspection, scenarios, lines, exportButton);
   details.append(detailsLabel, list, legend, moreActions);
   card.append(title, identityLine, reading, note, actions, details);
   anchor.before(card);
@@ -125,10 +130,13 @@ export function createScanReview(anchor, upload, onAction) {
     reading.hidden=working || !summary.length;
     if(reading.textContent!==summary.join('. ') + (summary.length ? '.' : '')) reading.textContent=summary.join('. ') + (summary.length ? '.' : '');
 
-    if (note.textContent !== message) note.textContent = message;
+    const contextLabel=s.match==='match' ? s.matchContextCheck==='consistent' ?
+      ' '+s.matchContextCount+phrase(' earlier candles are consistent too.', ' önceki mum da tutarlı.') :
+      phrase(' Only one window checked; the date is unverified.', ' Yalnızca tek pencere denendi; tarih doğrulanmadı.') : '';
+    if (note.textContent !== message+contextLabel) note.textContent = message+contextLabel;
     const matchText = s.match === 'match' ? (s.matchProvenance === 'same-source' ? phrase('Likely match', 'Olası eşleşme') : phrase('Similar only', 'Yalnızca benzer')) + (s.source ? ' · ' + s.source : '') :
       s.match === 'searching' ? phrase('Comparing…', 'Karşılaştırılıyor…') :
-      ['none', 'ambiguous', 'no-data', 'insufficient', 'timeframe', 'missingTimeframe', 'missingSymbol', 'monochrome'].includes(s.match) ? phrase('Not confirmed', 'Doğrulanamadı') :
+      ['none', 'ambiguous', 'no-data', 'context-conflict', 'insufficient', 'timeframe', 'missingTimeframe', 'missingSymbol', 'monochrome'].includes(s.match) ? phrase('Not confirmed', 'Doğrulanamadı') :
       phrase('Not compared', 'Karşılaştırılmadı');
     const facts = [
       [phrase('Symbol', 'Sembol'), (s.symbol || unknown) + (s.manualSymbol ? phrase(' · selected', ' · elle seçildi') : s.symbol ? phrase(' · from image', ' · görselden') : '')],
@@ -149,6 +157,9 @@ export function createScanReview(anchor, upload, onAction) {
     lines.setAttribute('aria-pressed',String(Boolean(displayedLines)));
     lines.textContent=displayedLines?phrase('Hide high and low lines','Tepe ve dip çizgilerini gizle'):
       phrase('Show high and low lines','Tepe ve dip çizgilerini göster');
+    exportButton.hidden=working||!s.canExport;
+    exportButton.textContent=phrase('Download reading · JSON','Okumayı indir · JSON');
+    exportButton.title=phrase('Reading evidence only, not the image file', 'Yalnızca okuma kanıtı, görsel dosyası dahil değil');
     const labels = {
       crop: s.selection ? ['Cancel area selection', 'Alan seçimini iptal et'] : ['Select candle area', 'Mum alanını seç'],
       calibrate: s.calibration ? ['Go to price marks', 'Fiyat işaretlerine git'] : ['Mark two prices', 'İki fiyatı işaretle'],
@@ -156,6 +167,7 @@ export function createScanReview(anchor, upload, onAction) {
       match: ['Search history', 'Geçmişte ara'],
       archive: ['Open archive import settings', 'Arşiv aktarma ayarlarını aç'],
       review: ['View analysis details', 'Analiz ayrıntılarını gör'],
+      'match-review': ['Open comparison chart', 'Kıyaslama grafiğini aç'],
       replace: ['Choose another image', 'Başka görsel seç'],
     };
     button.hidden = !action;

@@ -5,13 +5,14 @@ import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } fr
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=57';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { releaseVersion } from './release.js?v=58';
+import { releaseVersion } from './release.js?v=59';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=50';
 import { readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=57';
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=58';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
-import { matchImageSources, readImageSequence } from './screenshot-match.js?v=50';
+import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
+import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
 import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=50';
 import { aggregateClosed } from './history.js?v=50';
@@ -22,7 +23,7 @@ import { detectImageAxis } from './image-axis.js?v=50';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=50';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview } from './scan-review.js?v=58';
+import { createScanReview } from './scan-review.js?v=59';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=50';
@@ -201,6 +202,7 @@ let axisState = '';
 let imageAxisRequest = null;
 let screenshotMarket = null;
 let imageMatch = null;
+let imageMatchRequest = null;
 let spiderTravel = 0;
 let previousSpiderPosition = null;
 let source = '';
@@ -1621,12 +1623,16 @@ function renderImageMatch() {
       phrase('Similar only · source not confirmed', 'Yalnızca benzer · kaynak doğrulanmadı')) + ' · ' + imageMatch.market + ' · ' + imageMatch.interval +
       phrase('m', ' dk') + ' · ' + timeLabel(imageMatch.start) + ' → ' + timeLabel(imageMatch.end) + ' · ' +
       imageMatch.count + phrase(' candles · ', ' mum · ') +
-      (imageMatch.label === 'archive' ? phrase('archive', 'arşiv') : imageMatch.label) :
+      (imageMatch.label === 'archive' ? phrase('archive', 'arşiv') : imageMatch.label) +
+      (imageMatch.contextCheck==='consistent' ? ' · ' + imageMatch.contextCount + phrase(' earlier candles also consistent', ' önceki mum da tutarlı') :
+        phrase(' · only one window checked',' · yalnızca tek pencere denendi')) :
     (messages[imageMatch.state] ?? '');
   drawImageMatch();
 }
 
 function clearImageMatch() {
+  imageMatchRequest?.abort();
+  imageMatchRequest=null;
   imageMatch = null;
   if (view === 'image') renderImageMatch();
 }
@@ -1639,7 +1645,8 @@ async function compareImageWithHistory() {
     renderImageMatch();
     return;
   }
-  const data = imageStructure && effectivePriceScale() ? readImageSequence(imageCandles, scalePrice) : [];
+  const evidence=imageStructure && effectivePriceScale() ? readImageEvidence(imageCandles,scalePrice) : {anchor:[],context:[]};
+  const data=evidence.anchor;
   if (byId('image-palette').value === 'mono') {
     imageMatch = { state: 'monochrome' };
     renderImageMatch();
@@ -1653,16 +1660,19 @@ async function compareImageWithHistory() {
   const broker = byId('broker-image-name').value.trim();
   const key = brokerArchiveKey(market, interval, broker);
   const job = { state: 'searching' };
+  imageMatchRequest?.abort();
+  const controller=imageMatchRequest=new AbortController();
   imageMatch = job;
   renderImageMatch();
   const instrument = instrumentsByName.get(market);
   const selected = market === currentSymbol()[0] && interval === loadedInterval && state === 'ready' && source !== 'CSV';
   const fresh = !isLiveInterval(interval) ? null : selected ? Promise.resolve({ source, series: bars }) : instrument ?
-    fetchBars(markets[instrument.group].symbols[instrument.symbol], interval, AbortSignal.any([marketRequest.signal, AbortSignal.timeout(8000)])).catch(() => null) : null;
+    fetchBars(markets[instrument.group].symbols[instrument.symbol], interval, AbortSignal.any([controller.signal,marketRequest.signal, AbortSignal.timeout(8000)])).catch(() => null) : null;
   const [history, feed] = await Promise.all([
     archives.get(key)?.series ?? loadArchive(key).catch(() => null), fresh,
   ]);
-  if (view !== 'image' || imageMatch !== job) return;
+  if (view !== 'image' || imageMatch !== job || controller.signal.aborted) return;
+  if (imageMatchRequest===controller) imageMatchRequest=null;
   const feeds = [];
   if (history?.length) feeds.push({ label: broker || 'archive', candles: history, sameSource: Boolean(broker) });
   if (broker && market === currentSymbol()[0] && interval === loadedInterval && source === 'CSV' &&
@@ -1670,7 +1680,9 @@ async function compareImageWithHistory() {
     feeds.push({ label: broker, candles: bars, sameSource: true });
   }
   if (feed?.series.length) feeds.push({ label: feed.source, candles: feed.series, sameSource: false });
-  imageMatch = { ...matchImageSources(data, feeds, Number(interval) * 60), market, interval, observed: data };
+  const seconds=Number(interval)*60;
+  const candidate=checkCandidateContext(matchImageSources(data,feeds,seconds),evidence,feeds,seconds);
+  imageMatch={...candidate,market,interval,observed:candidate.state==='match'?data:[]};
   byId('image-match-position').value = String(data.length - 1);
   renderImageMatch();
 }
@@ -3047,6 +3059,8 @@ function startCandleScan() {
 }
 
 function releaseScreenshot() {
+  imageMatchRequest?.abort();
+  imageMatchRequest=null;
   observedImageLines = [];
   candleRequest?.abort();
   candleRequest = null;
@@ -4617,7 +4631,7 @@ function journalRestoreError(error) {
 }
 
 function saveImageJournalReading() {
-  if (view !== 'image' || uploadState || !imageCandles.some(Boolean)) return;
+  if (view !== 'image' || uploadState || scanPending || scanError || !imageCandles.some(Boolean)) return;
   const scale = effectivePriceScale();
   const symbol = byId('image-match-symbol').value || screenshotMarket?.instrument?.name ||
     phrase('Unknown symbol', 'Bilinmeyen sembol');
@@ -4627,6 +4641,10 @@ function saveImageJournalReading() {
   const entry = validateJournalEntry({
     id: crypto.randomUUID(), symbol, interval: minutes ? minutes + 'm' : '', time: Math.floor(Date.now() / 1000),
     source: 'Screenshot', origin: 'image', side: 0, levels,
+    note: matched ? (imageMatch.contextCheck==='consistent' ?
+      phrase('Earlier candles also agree. The screenshot date is still not verified.','Önceki mumlar da tutarlı. Görselin tarihi yine de doğrulanmadı.') :
+      phrase('Only one candle window was checked. No date confirmed.','Yalnızca tek mum penceresi denendi. Tarih doğrulanmadı.')) :
+      imageMatch?.state==='context-conflict' ? phrase('Previous candles conflicted; no date selected.','Önceki mumlar uyuşmadı, tarih seçilmedi.') : '',
     image: { bodies: imageCandles.filter(Boolean).length,
       axis: scale ? (scale === automaticAxis ? 'auto' : 'manual') : 'missing',
       match: imageMatch?.state, source: matched ? imageMatch.label : '',
@@ -4956,7 +4974,7 @@ function renderScreenshotReview() {
   chartPanel.classList.toggle('quiet-scan', visible);
   chartPanel.dataset.readingLayer = visible ? imageDisplayMode : '';
   refreshScanViewport();
-  if (journalControls?.imageButton) journalControls.imageButton.hidden = !visible || Boolean(uploadState) || !imageCandles.some(Boolean);
+  if (journalControls?.imageButton) journalControls.imageButton.hidden = !visible || Boolean(uploadState) || scanPending || scanError || !imageCandles.some(Boolean);
   const help = byId('scan-keyboard-help');
   if (help) {
     const active = visible && (byId('focus').getAttribute('aria-pressed') === 'true' ||
@@ -4996,14 +5014,49 @@ function renderScreenshotReview() {
     axis: manualPrice ? 'manual' : axisState === 'reading' ? 'reading' : scale ? 'auto' : 'missing',
     axisReason, ticks: automaticAxis?.count, match: imageMatch?.state, matchProvenance: imageMatch?.provenance,
     source: imageMatch?.label === 'archive' ? phrase('Archive', 'Arşiv') : imageMatch?.label,
+    matchContextCheck:imageMatch?.contextCheck,matchContextCount:imageMatch?.contextCount,
+    canExport:!scanPending&&!scanError&&candles.length>0,
     monochrome: byId('image-palette').value === 'mono',
   }, phrase);
+}
+
+function exportImageReading() {
+  if(view!=='image'||uploadState||scanPending||scanError||!imageCandles.some(Boolean)) return;
+  const {symbol,interval}=imageMatchScope();
+  const scale=effectivePriceScale();
+  const palette=byId('image-palette').value;
+  const geometric=summarizeVisibleChart(imageCandles,imageStructure,{priceAt:scalePrice,palette});
+  const report=makeImageEvidenceReport({
+    symbol,interval,palette,geometric,
+    symbolManual:Boolean(byId('image-match-symbol').value),
+    intervalManual:Boolean(byId('image-match-interval').value),
+    axis:scale?(scale===automaticAxis?'auto':'manual'):axisState==='reading'?'reading':'missing',
+    axisReason,ticks:automaticAxis?.count,
+    bodies:imageCandles.filter(Boolean).length,wicks:imageStructure?.wicks,
+    levels:observedImageLines.map(line=>({kind:line.kind,relativeY:line.y,price:scalePrice(line.y)})),
+    match:imageMatch, readAt:new Date().toISOString(),
+  });
+  const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(file);
+  const anchor=document.createElement('a');
+  anchor.href=url;
+  anchor.download='adam-orumcek-okumasi.json';
+  anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 
 function runScanReviewAction(action) {
   const scroll = (element) => element.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
   if (action === 'replace') { byId('quick-image').click(); return; }
   if (action === 'match') { byId('match-image').click(); return; }
+  if (action === 'match-review') {
+    openChartDrawer('analysis-panel');
+    const panel=byId('image-match-review');
+    for(let el=panel;el&&el!==drawer;el=el.parentElement)if(el instanceof HTMLDetailsElement)el.open=true;
+    requestAnimationFrame(()=>{if(view!=='image'||imageMatch?.state!=='match')return;drawImageMatch();scroll(panel);});
+    return;
+  }
+  if (action === 'export-reading') { exportImageReading(); return; }
   if (action === 'review') { openChartDrawer('analysis-panel'); return; }
   if (action === 'archive') {
     const field = byId('history-file');
