@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { screenshotDecodeFailure } from '../src/screenshot-input.js';
 import { readFile } from 'node:fs/promises';
 const scripts = async name => readFile(new URL('../src/' + name + '.js', import.meta.url), 'utf8');
 const code = await scripts('observatory');
 const functions = code.slice(code.indexOf('function releaseScreenshot('), code.indexOf("byId('quick-image').addEventListener('click'"));
 const deferred = () => { let resolve; const promise = new Promise(r => {resolve = r;}); return {promise, resolve}; };
-const setup = new Function('handles', 'deferred', `
+const setup = new Function('screenshotDecodeFailure', 'deferred', `
   let uploadState='',uploadMessage=null,view='image',imageUrl='old', screenshotUpload=0, chartUpload=0, screenshotRequest=null;
   let imageMatchRequest=null,observedImageLines=[],candleRequest=null,scanPending=false,scanError=false,keyboardImagePoint=null,inspectingImage,imageDisplayMode,screenshotViewport,viewportDrag,suppressImageClickUntil,evidenceVisible,imageAxisRequest=new AbortController(),imageMatch={};
   let automaticAxis,axisReason,axisState='reading',screenshotMarket,focusArea,manualLines,progress,evidenceFraction;
@@ -14,14 +15,14 @@ const setup = new Function('handles', 'deferred', `
   const capture={src:'old',removeAttribute(){this.src='';},async decode(){}},stage={classList:{add(){},remove(){}}};
   const URL={createObjectURL(file){return file.name;},revokeObjectURL(url){ releases.push(url); }};
   const Image=class { naturalWidth=100; naturalHeight=100; async decode(){ if (this.src.startsWith('bad')) throw Error('decode'); } };
-  const checkScreenshotFile=file=>file.type==='png'?null:'type',checkScreenshotDimensions=()=>null;
+  const checkScreenshotFile=file=>['png','image/heic'].includes(file.type)?null:'type',checkScreenshotDimensions=()=>null;
   const readChartAutomatically=async (image,{signal})=>{ const waiting=deferred(); jobs.push({source:image.src,waiting,signal}); return waiting.promise; };
   const resetTrace=()=>{},renewMarketRequest=()=>{},stopReplay=()=>{},resetCalibration=()=>{},stopSelecting=()=>{},useImageResult=()=>{},log=()=>{},closeChartDrawer=()=>{},render=()=>{},trace=()=>{},draw=()=>{},readScreenshotAxis=()=>{},showPhase=()=>{},motionAllowed=()=>false,renderScreenshotReview=()=>{};
   const state='ready',imageMarks=[];
   ${functions}
   return { loadScreenshot, returnToMarket, releases,jobs, axis:imageAxisRequest, state:()=>({uploadState,uploadMessage,imageUrl,view,chartUpload}), setCsvPreview:()=>++chartUpload };
 `);
-const get = () => setup({}, deferred);
+const get = () => setup(screenshotDecodeFailure, deferred);
 const file = (name,type='png') => ({name,type});
 {
   const browser=get();
@@ -29,6 +30,13 @@ const file = (name,type='png') => ({name,type});
   assert.deepEqual(browser.state(),{uploadState:'',uploadMessage:['The image could not be opened. Export a new PNG, JPEG or WebP file.','Görsel açılamadı. Yeni bir PNG, JPEG veya WebP dosyası kaydet.'],imageUrl:'old',view:'image',chartUpload:0});
   assert.equal(browser.axis.signal.aborted,false);
   assert.deepEqual(browser.releases,['bad-image']);
+}
+{
+  const browser=get();
+  await browser.loadScreenshot(file('bad-iphone.heic','image/heic'));
+  assert.match(browser.state().uploadMessage[1],/HEIC\/HEIF.*PNG veya JPEG/);
+  assert.equal(browser.state().imageUrl,'old');
+  assert.equal(browser.axis.signal.aborted,false);
 }
 {
   const browser=get();

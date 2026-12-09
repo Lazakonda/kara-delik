@@ -1,3 +1,9 @@
+export function visibleLiveQuoteAge(state,now=Date.now()) {
+  const timestamp=state?.lastQuoteAt;
+  if(!Number.isFinite(timestamp)||timestamp<=0||timestamp>now+1500)return null;
+  return {timestamp,ageMs:Math.max(0,now-timestamp)};
+}
+
 export function visibleLiveQuote(state,now=Date.now()) {
   const quote=state?.quote;
   if(!quote||!Number.isFinite(quote.price)||!Number.isFinite(quote.timestamp)||quote.timestamp>now+1500||now-quote.timestamp>30000)return null;
@@ -16,11 +22,12 @@ export function createLiveMarketView(load,onChange,{
   delay=12000,timeout=9500,setTimer=setTimeout,cancelTimer=clearTimeout,now=Date.now,connect,loadStatus,
 }={}){
   let target=null,timer=null,job=null,failures=0,empties=0,lastState={kind:'idle'};
-  let endStream=null,reconnect=null,streamAt=null,streamFailures=0,quote=null;
-  let marketStatus=null,statusDue=0,statusJob=null;
+  let endStream=null,reconnect=null,streamAt=null,streamFailures=0,quote=null,lastQuoteAt=null,suspended=false;
+  let marketStatus=null,statusDue=0,statusJob=null,activeStream=null;
   const publish=state=>{
     lastState={...state};
     if(quote)lastState.quote=quote;else delete lastState.quote;
+    if(lastQuoteAt!==null)lastState.lastQuoteAt=lastQuoteAt;else delete lastState.lastQuoteAt;
     if(marketStatus)lastState.marketStatus=marketStatus;else delete lastState.marketStatus;
     onChange(lastState);
   };
@@ -29,6 +36,7 @@ export function createLiveMarketView(load,onChange,{
   function stop(){
     if(timer!==null)cancelTimer(timer);
     if(reconnect!==null)cancelTimer(reconnect);
+    activeStream=null;
     job?.abort();statusJob?.abort();endStream?.();
     statusJob=null;marketStatus=null;statusDue=0;
     timer=null;job=null;reconnect=null;endStream=null;streamAt=null;failures=0;empties=0;streamFailures=0;quote=null;
@@ -38,15 +46,17 @@ export function createLiveMarketView(load,onChange,{
     timer=setTimer(()=>{timer=null;poll();},ms);
   }
   function startStream(){
-    if(!target||!connect||endStream)return;
+    if(!target||suspended||!connect||endStream)return;
     const captured=target;
+    const token={};
+    activeStream=token;
     endStream=connect(captured,bar=>{
-      if(target!==captured)return;
+      if(target!==captured||activeStream!==token)return;
       streamAt=now();failures=0;empties=0;streamFailures=0;
       publish({kind:'ready',bar,receivedAt:streamAt/1000,key:captured.key,mode:'stream'});
     },()=>{
-      if(target!==captured)return;
-      endStream=null;streamAt=null;
+      if(target!==captured||activeStream!==token)return;
+      activeStream=null;endStream=null;streamAt=null;
       const hadQuote=quote!==null;quote=null;
       if(lastState.mode==='stream')publish({kind:'loading',key:captured.key});
       else if(hadQuote)publish(lastState);
@@ -55,8 +65,10 @@ export function createLiveMarketView(load,onChange,{
       const pause=Math.min(90000,15000*2**Math.min(3,streamFailures++));
       reconnect=setTimer(()=>{reconnect=null;startStream();},pause);
     },next=>{
-      if(target!==captured || (quote&&next.timestamp<quote.timestamp))return;
-      quote=next;streamFailures=0;
+      if(target!==captured||activeStream!==token||!Number.isFinite(next?.price)||next.price<=0||
+        !Number.isFinite(next?.timestamp)||next.timestamp<=0||next.timestamp>now()+1500||now()-next.timestamp>30000||
+        (lastQuoteAt!==null&&(next.timestamp<lastQuoteAt||(!quote&&next.timestamp===lastQuoteAt))))return;
+      quote=next;lastQuoteAt=next.timestamp;streamFailures=0;
       if(marketStatus?.kind==='closed')marketStatus=null;
       publish(lastState);
     });
@@ -81,7 +93,7 @@ export function createLiveMarketView(load,onChange,{
     }
   }
   async function poll(){
-    if(!target||job)return;
+    if(!target||suspended||job)return;
     refreshStatus();
     if(streamFresh()){schedule(delay);return;}
     const captured=target,started=now();
@@ -105,11 +117,16 @@ export function createLiveMarketView(load,onChange,{
     }
   }
   return {
-    set(next){
-      if(same(target,next))return;
-      stop();target=next;
-      publish(next?{kind:'loading',key:next.key}:{kind:'idle'});
-      if(next){startStream();poll();}
+    set(next,{suspended:pause=false}={}){
+      const sameScope=same(target,next);
+      pause=Boolean(next&&pause);
+      if(sameScope&&suspended===pause)return;
+      stop();
+      if(!sameScope)lastQuoteAt=null;
+      // A new identity fences pending callbacks even if the same key is resumed.
+      target=next?{...next}:null;suspended=pause;
+      publish(next?{kind:pause?'suspended':'loading',key:next.key}:{kind:'idle'});
+      if(next&&!pause){startStream();poll();}
     },
     state:()=>lastState,
   };

@@ -45,3 +45,7 @@ console.log('Axis confidence fixtures passed: competing columns, split scales, d
 
 const {scanNextStep}=await import('../src/scan-review.js');
 assert.deepEqual(scanNextStep({bodies:30,structure:true,axis:'missing',axisReason:'conflicting-scales'}),['conflicting-scale','calibrate']);
+
+const decimalTsv=['3834.765','3803,335','0.125','100.250','99.950'].map((value,i)=>
+  `5	1	1	1	1	1	50	${10+i*12}	35	8	75	${value}`).join('\n');
+assert.deepEqual(readAxisTicks(decimalTsv,100,100).map(t=>t.price),[3834.765,3803.335,.125]);

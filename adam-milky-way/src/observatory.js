@@ -1,25 +1,25 @@
-import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=71';
+import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=72';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
-import { createLiveMarketView, visibleLiveQuote, visibleOpenCandle } from './live-market-view.js?v=71';
+import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=72';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=66';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=67';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=65';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=72';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=71';
-import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=71';
-import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=71';
-import { describeMarketReadiness } from './market-readiness.js?v=71';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=72';
+import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
+import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
+import { describeMarketReadiness } from './market-readiness.js?v=72';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=67';
 import { keepPreviousReading, readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=67';
-import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=71';
-import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from './screenshot-input.js?v=50';
+import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=72';
+import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotAccept, screenshotDecodeFailure } from './screenshot-input.js?v=72';
 import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
 import { readTradingStyle } from './style-study.js?v=50';
@@ -28,11 +28,11 @@ import { aggregateClosed } from './history.js?v=67';
 import { parseCsvFile } from './csv-import.js?v=67';
 import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
-import { detectImageAxis } from './image-axis.js?v=50';
+import { detectImageAxis } from './image-axis.js?v=72';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=65';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview } from './scan-review.js?v=71';
+import { createScanReview } from './scan-review.js?v=72';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=65';
@@ -1325,6 +1325,11 @@ function renderBenchmark(data) {
   const ceiling = input.ceiling;
   const wanted = Math.ceil((24 + 20 * ceiling.horizon) * 10 / 3);
   const sourceLabel = input.settings.source === 'CSV archive' ? phrase('Local CSV archive', 'Yerel CSV arşivi') : input.settings.source;
+  const isLocal = input.settings.source === 'CSV archive' || input.settings.source === 'CSV';
+  const inputLimit = isLocal
+    ? phrase('Local CSV · newest up to 30,000 eligible candles.', 'Yerel CSV · en yeni uygun 30.000 muma kadar.')
+    : phrase('Public feed · up to 720 closed candles; the provider may return fewer.',
+      'Herkese açık kaynak · en fazla 720 kapanmış mum; sağlayıcı daha az verebilir.');
   fields.load.textContent = researchBusy ? phrase('Running…', 'Hesaplanıyor…') : phrase('Run historical test', 'Geçmiş testi çalıştır');
   fields.save.textContent = phrase('Export frozen report (JSON)', 'Sabit raporu indir (JSON)');
   fields.load.disabled = researchBusy || !input.valid;
@@ -1334,9 +1339,10 @@ function renderBenchmark(data) {
     'Seçili arşiv kullanılamıyor. Aynı sembol, zaman dilimi ve aracı kurum arşivini yükle ya da grafik mumlarını kullanmak için arşiv seçimini kaldır.') :
     !input.size.candles ? phrase('Load closed candles or select a local CSV archive.', 'Kapanmış mumları yükle veya yerel CSV arşivini seç.') :
     [input.settings.symbol, input.settings.broker || sourceLabel, input.settings.interval + phrase(' min', ' dk'), input.size.candles + phrase(' closed candles', ' kapanmış mum')].join(' · ') +
-    '. ' + phrase('Before filtering, at most ', 'Filtrelerden önce en fazla ') + ceiling.earlier.maxCases + ' / ' + ceiling.later.maxCases +
+    '. ' + inputLimit + ' ' + phrase('Before filtering, at most ', 'Filtrelerden önce en fazla ') + ceiling.earlier.maxCases + ' / ' + ceiling.later.maxCases +
     phrase(' complete outcome windows fit in earlier / later data.', ' sonuç penceresi önceki / sonraki döneme sığar.') +
-    (ceiling.later.maxCases < 20 ? ' ' + phrase('Try a longer same-source CSV archive; roughly ', 'Aynı kaynaktan daha uzun bir CSV arşivi dene; yaklaşık ') +
+    (ceiling.later.maxCases < 20 ? ' ' + phrase('Short sample: use this test to explore, not validate performance. Try a longer same-source CSV archive; roughly ',
+      'Kısa örneklem: bu testi performansı doğrulamak için değil, incelemek için kullan. Aynı kaynaktan daha uzun bir CSV arşivi dene; yaklaşık ') +
       wanted + phrase(' candles are needed even to fit 20 later windows. Actual resolved cases may be fewer.', ' mum, sonraki döneme 20 pencere sığdırmak için bile gerekir. Çözülebilen örnek daha az olabilir.') : '') +
     (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
   const report = researchSaved?.report;
@@ -2675,7 +2681,8 @@ function canRetryMarket() {
     !document.hidden && navigator.onLine!==false && uploadState!=='reading';
 }
 
-const liveViewActive=()=>autoFollow && canFollow() && !document.hidden && navigator.onLine!==false && liveState.key===liveScopeKey();
+const liveViewScope=()=>autoFollow&&canFollow()&&isLiveInterval(loadedInterval);
+const liveViewActive=()=>liveViewScope()&&!document.hidden&&navigator.onLine!==false&&liveState.key===liveScopeKey();
 function currentOpenCandle() {
   if(!liveViewActive()||source==='biquote'&&visibleBiquoteMarketStatus(liveState)?.kind==='closed'&&!currentLiveQuote())return null;
   return visibleOpenCandle(liveState,bars.at(-1),loadedInterval);
@@ -2686,8 +2693,8 @@ function currentLiveQuote() {
 function liveScopeKey() { return [request,currentSymbol()[0],loadedInterval,source].join('|'); }
 
 function syncLiveMarketView() {
-  const enabled=autoFollow&&canFollow()&&!document.hidden&&navigator.onLine!==false&&isLiveInterval(loadedInterval);
-  liveMarketView?.set(enabled?{key:liveScopeKey(),symbol:currentSymbol(),interval:loadedInterval}:null);
+  const scope=liveViewScope()?{key:liveScopeKey(),symbol:currentSymbol(),interval:loadedInterval}:null;
+  liveMarketView?.set(scope,{suspended:document.hidden||navigator.onLine===false});
 }
 
 function renderFeedControl() {
@@ -3286,6 +3293,7 @@ async function loadScreenshot(file) {
     small: ['The image is too small to read a chart. Choose the original screenshot.', 'Görsel bir grafik okumak için fazla küçük. Orijinal ekran görüntüsünü seç.'],
     dimensions: ['The image is very large. Crop the screenshot to the chart.', 'Görsel çok büyük. Ekran görüntüsünü grafik alanına kırp.'],
     decode: ['The image could not be opened. Export a new PNG, JPEG or WebP file.', 'Görsel açılamadı. Yeni bir PNG, JPEG veya WebP dosyası kaydet.'],
+    'decode-heif': ['This browser could not open HEIC/HEIF. Save the chart as PNG or JPEG and try again.', 'Bu tarayıcı HEIC/HEIF görselini açamadı. Grafiği PNG veya JPEG olarak kaydedip tekrar dene.'],
     scan: ['This screenshot could not be scanned. Try a smaller crop.', 'Bu ekran görüntüsü taranamadı. Daha küçük bir alanla dene.'],
   };
   // A replacement owns its own job. The currently visible image can finish
@@ -3300,7 +3308,7 @@ async function loadScreenshot(file) {
   let failure = checkScreenshotFile(file);
   try {
     if (failure) throw new Error(failure);
-    failure = 'decode';
+    failure = screenshotDecodeFailure(file);
     url = URL.createObjectURL(file);
     const preview = new Image();
     preview.src = url;
@@ -3340,7 +3348,7 @@ async function loadScreenshot(file) {
     manualLines = [];
     log('Screenshot inspected on this device', 'Ekran görüntüsü bu cihazda incelendi');
     stage.classList.remove('incoming');
-    failure = 'decode';
+    failure = screenshotDecodeFailure(file);
     await capture.decode();
     if (!current()) return;
     uploadState = '';
@@ -3376,6 +3384,7 @@ async function loadScreenshot(file) {
 }
 
 byId('quick-image').addEventListener('click', () => byId('image').click());
+byId('image').accept = screenshotAccept;
 byId('image').addEventListener('change', (event) => {
   const file = event.target.files[0];
   event.target.value = '';
@@ -3419,6 +3428,13 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   const sourceLabel=source==='CSV'?timeSource(chartBroker):source==='biquote'?'biquote · '+symbolCode(currentSymbol()):
     source==='Kraken'?'Kraken · spot':source;
   const tick=currentLiveQuote();
+  const lastTick=source==='biquote'&&liveViewScope()&&!document.hidden&&liveState.key===liveScopeKey()&&!tick?
+    visibleLiveQuoteAge(liveState):null;
+  const ageMinutes=lastTick?Math.floor(lastTick.ageMs/60000):0;
+  const ageHours=Math.floor(ageMinutes/60);
+  const ago=ageHours ? phrase(ageHours+' h '+ageMinutes%60+' min ago',ageHours+' sa. '+ageMinutes%60+' dk. önce') :
+    ageMinutes ? phrase(ageMinutes+' min ago',ageMinutes+' dk. önce') : phrase('<1 min ago','<1 dk. önce');
+  const previousTick=lastTick?phrase('Last stream quote: ','Akıştaki son kotasyon: ')+timeLabel(lastTick.timestamp/1000)+' ('+ago+')':'';
   const status=source==='biquote'&&liveViewActive()&&!tick?visibleBiquoteMarketStatus(liveState):null;
   const display=describeMarketReadiness({source,sourceLabel,marketState:status?.kind,
     archived:source==='CSV',interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
@@ -3444,8 +3460,8 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
       liveState.kind==='waiting' ? phrase('No current open candle','Bu aralıkta açık mum yok') :
       liveState.kind==='unavailable'||liveState.kind==='ready' ? phrase('Live update pending · showing closed candles','Canlı veri bekleniyor · kapanmış mumlar gösteriliyor') :
       phrase('Checking open candle…','Açık mum kontrol ediliyor…'));
-  const midpoint=source==='biquote'&&priceLine?phrase('Bid/ask midpoint','Alış/satış orta fiyatı'):'';
-  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,basis,midpoint,liveNote].filter(Boolean).join(' · ');
+  const midpoint=tick?phrase('Bid/ask midpoint','Alış/satış orta fiyatı'):'';
+  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,basis,midpoint,liveNote,previousTick].filter(Boolean).join(' · ');
   if(details.textContent!==text)details.textContent=text;
   strip.classList.toggle('older-feed',Boolean(display.stale)||(feedWarning&&!['closed','closed-empty'].includes(display.kind)));
   return strip.hidden;
@@ -4943,6 +4959,36 @@ function applyJournalRestore({ merged, paper, nativeIds }) {
   }
 }
 
+function restoreWorkspacePreferences(preferences) {
+  const summary={applied:0,kept:0,failed:0};
+  if(!preferences)return summary;
+  try{
+    const keys={favorites:watchKey,language:'adam-language',chartDisplay:chartDisplayKey};
+    const raw=Object.fromEntries(Object.entries(keys).map(([name,key])=>[name,localStorage.getItem(key)]));
+    let favorites=null;
+    try {
+      const list=JSON.parse(raw.favorites);
+      if(Array.isArray(list)&&list.every(knownWorkspaceSymbol))favorites=list;
+    } catch {}
+    const {patch,skipped}=planWorkspacePreferencesRestore(preferences,{
+      favorites,hasFavorites:raw.favorites!==null,hasLanguage:raw.language!==null,hasChartDisplay:raw.chartDisplay!==null,
+    },knownWorkspaceSymbol);
+    summary.kept=skipped.length;
+    for(const [name,value] of Object.entries(patch)){
+      try {
+        if(localStorage.getItem(keys[name])!==raw[name]){summary.kept++;continue;}
+        localStorage.setItem(keys[name],name==='language'?value:JSON.stringify(value));
+        summary.applied++;
+        if(name==='favorites')watchlist=value;
+        if(name==='language')language=value==='tr'?1:0;
+        if(name==='chartDisplay'){chartHeight=value.height;wideChart=value.wide;}
+      } catch {summary.failed++;}
+    }
+    if(summary.applied){refreshLabels();renderChartDisplay();}
+  } catch {summary.failed++;}
+  return summary;
+}
+
 function installWorkspaceBackup(controls) {
   const workspaceExport = Object.assign(document.createElement('button'), { type:'button' });
   const workspaceImport = Object.assign(document.createElement('button'), { type:'button' });
@@ -4958,7 +5004,8 @@ function installWorkspaceBackup(controls) {
       const {files,partial}=collectBackupArchives(stored,archives);
       if(partial && !files.length)throw new Error('archive-unavailable');
       const backup = makeWorkspaceBackup(makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
-        readPaperDecisions(localStorage), journalPaperOutcomes), files);
+        readPaperDecisions(localStorage), journalPaperOutcomes), files, undefined,
+        {favorites:watchlist,language:language?'tr':'en',chartDisplay:{height:chartHeight,wide:wideChart}});
       const blob = new Blob([JSON.stringify(backup)], { type:'application/json' });
       if (blob.size > maxWorkspaceBackupBytes) throw new Error('size');
       const download = document.createElement('a');
@@ -4985,7 +5032,7 @@ function installWorkspaceBackup(controls) {
     let archiveDone = false;
     try {
       if (file.size > maxWorkspaceBackupBytes) throw new Error('size');
-      const { journalBackup: incoming, archives: entries } = parseWorkspaceBackup(await file.text());
+      const { journalBackup: incoming, archives: entries, preferences } = parseWorkspaceBackup(await file.text());
       prepareJournalRestore(incoming);
       const archive = await restoreArchiveEntries(entries);
       archiveDone = true;
@@ -4998,9 +5045,12 @@ function installWorkspaceBackup(controls) {
       const plan = prepareJournalRestore(incoming);
       applyJournalRestore(plan);
       const conflicts = plan.merged.conflicts + plan.paper.conflicts + archive.conflicts;
+      const settings=restoreWorkspacePreferences(preferences);
+      const enSettings=preferences?' Preferences: '+settings.applied+' applied, '+settings.kept+' kept, '+settings.failed+' failed.':'';
+      const trSettings=preferences?' Ayarlar: '+settings.applied+' uygulandı, '+settings.kept+' korundu, '+settings.failed+' kaydedilemedi.':'';
       setJournalBackupStatus([
-        archive.added + ' candles, ' + plan.merged.added + ' journal entries and ' + plan.paper.added + ' paper decisions added; ' + conflicts + ' conflicts kept as-is.',
-        archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.',
+        archive.added + ' candles, ' + plan.merged.added + ' journal entries and ' + plan.paper.added + ' paper decisions added; ' + conflicts + ' conflicts kept as-is.' + enSettings,
+        archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.' + trSettings,
       ]);
       renderJournal();
     } catch(error) {

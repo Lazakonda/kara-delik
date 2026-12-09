@@ -1,7 +1,8 @@
 import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=61';
 
 const format = 'ADAM-Milky-Way-Workspace';
-const version = 1;
+const legacyVersion = 1, preferencesVersion = 2;
+const maximumFavorites = 512;
 export const maxWorkspaceBackupBytes = 64_000_000;
 export const maxWorkspaceArchives = 512;
 export const maxWorkspaceArchiveBars = 160_000;
@@ -69,10 +70,58 @@ export function collectBackupArchives(persistent, current) {
   return {files:[...files.values()],partial:persistent===null};
 }
 
-export function makeWorkspaceBackup(journalBackup, archives, exportedAt = new Date().toISOString()) {
+export function sanitizeWorkspacePreferences(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const normalized = {};
+  if (Array.isArray(input.favorites)) {
+    const favorites = [...new Set(input.favorites.slice(0, maximumFavorites).filter(value =>
+      typeof value === 'string' && value.length > 0 && value.length <= 80 && value.trim() === value &&
+      !/[\u0000-\u001f\u007f]/.test(value)))];
+    if (!input.favorites.length || favorites.length) normalized.favorites = favorites;
+  }
+  if (['tr','en'].includes(input.language)) normalized.language = input.language;
+  const display = input.chartDisplay;
+  if (display && typeof display === 'object' && !Array.isArray(display) && typeof display.wide === 'boolean' &&
+      (display.height === null || (Number.isFinite(display.height) && display.height >= 280 && display.height <= 1400))) {
+    normalized.chartDisplay = { height: display.height, wide: display.wide };
+  }
+  return Object.keys(normalized).length ? normalized : null;
+}
+
+/** Copy only recognized settings; never replace an explicit destination language/layout or remove favorites. */
+export function planWorkspacePreferencesRestore(preferences, saved = {}, knownSymbol = () => true) {
+  const input = sanitizeWorkspacePreferences(preferences);
+  const patch = {};
+  const skipped = [];
+  if (!input) return { patch, skipped };
+  if (input.favorites) {
+    const incoming = input.favorites.filter(knownSymbol);
+    if (!saved.hasFavorites && (incoming.length || !input.favorites.length)) {
+      patch.favorites = incoming;
+    } else if (saved.hasFavorites && Array.isArray(saved.favorites)) {
+      const retained = new Set(saved.favorites);
+      const additions = incoming.filter(name => !retained.has(name));
+      if (additions.length) patch.favorites = [...saved.favorites, ...additions];
+    } else if (saved.hasFavorites) skipped.push('favorites');
+  }
+  if (input.language) {
+    if (saved.hasLanguage) skipped.push('language');
+    else patch.language = input.language;
+  }
+  if (input.chartDisplay) {
+    if (saved.hasChartDisplay) skipped.push('chartDisplay');
+    else patch.chartDisplay = input.chartDisplay;
+  }
+  return { patch, skipped };
+}
+
+export function makeWorkspaceBackup(journalBackup, archives, exportedAt = new Date().toISOString(), preferences) {
   const parsed = parseJournalPart(journalBackup);
   const journal = makeJournalBackup(parsed.entries, parsed.results, exportedAt, parsed.paper, parsed.paperResults);
-  return { format, version, exportedAt, journal, archives: validateWorkspaceArchives(archives).map(({ key, series }) => ({ key, series })) };
+  const settings = sanitizeWorkspacePreferences(preferences);
+  return { format, version: settings ? preferencesVersion : legacyVersion, exportedAt, journal,
+    archives: validateWorkspaceArchives(archives).map(({ key, series }) => ({ key, series })),
+    ...(settings ? { preferences: settings } : {}) };
 }
 
 export function parseWorkspaceBackup(text) {
@@ -81,8 +130,10 @@ export function parseWorkspaceBackup(text) {
   if (/[^\u0000-\u007f]/.test(text) && new Blob([text]).size > maxWorkspaceBackupBytes) throw new Error('size');
   let backup;
   try { backup = JSON.parse(text); } catch { throw new Error('json'); }
-  if (!backup || Array.isArray(backup) || backup.format !== format || backup.version !== version) throw new Error('format');
+  if (!backup || Array.isArray(backup) || backup.format !== format || ![legacyVersion, preferencesVersion].includes(backup.version) ||
+      (backup.version === preferencesVersion && (!backup.preferences || typeof backup.preferences !== 'object' || Array.isArray(backup.preferences)))) throw new Error('format');
   const journalBackup = parseJournalPart(backup.journal);
   const archives = validateWorkspaceArchives(backup.archives).map(({ key, series }) => ({ key, series }));
-  return { journalBackup, archives };
+  const preferences = backup.version === preferencesVersion ? sanitizeWorkspacePreferences(backup.preferences) : null;
+  return { journalBackup, archives, ...(preferences ? { preferences } : {}) };
 }

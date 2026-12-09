@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const source = name => readFileSync(new URL('../src/' + name + '.js', import.meta.url), 'utf8');
 const mod = name => import('data:text/javascript;base64,' + Buffer.from(source(name)).toString('base64'));
-const { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } = await mod('screenshot-input');
+const { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotDecodeFailure } = await mod('screenshot-input');
 const { detectCandles, runCandleWorker, scanScreenshot } = await mod('screenshot-candles');
 const { withRecognitionAbort } = await mod('image-axis');
 const { scanNextStep } = await mod('scan-review');
@@ -13,6 +13,10 @@ assert.equal(checkScreenshotFile({ size: 12000001, type: 'image/png' }), 'size')
 assert.equal(checkScreenshotFile({ size: 100, type: 'image/gif', name: 'chart.png' }), 'type');
 assert.equal(checkScreenshotFile({ size: 100, type: '', name: 'chart.jpg' }), null);
 assert.equal(checkScreenshotFile({ size: 100, type: 'image/webp' }), null);
+assert.equal(checkScreenshotFile({ size: 100, type:'image/heic' }),null);
+assert.equal(checkScreenshotFile({ size: 100, type:'',name:'Chart.HEIF' }),null);
+assert.equal(screenshotDecodeFailure({type:'image/heif'}),'decode-heif');
+assert.equal(screenshotDecodeFailure({type:'image/jpeg'}),'decode');
 assert.equal(checkScreenshotDimensions(80, 79), 'small');
 assert.equal(checkScreenshotDimensions(6000, 5000), 'dimensions');
 assert.equal(checkScreenshotDimensions(13000, 80), 'dimensions');

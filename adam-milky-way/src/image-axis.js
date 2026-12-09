@@ -7,7 +7,9 @@ function readNumber(text) {
   if (!separators.length) return { price: Number(value), ambiguous: false };
   const decimal = separators.at(-1);
   const chunks = value.split(decimal);
-  const ambiguous = separators.length === 1 && chunks[1].length === 3;
+  // A single three-digit suffix is only a possible thousands group if the
+  // group before it is a non-zero 1–3 digit number. 3834.765 and 0.125 are decimals.
+  const ambiguous = separators.length === 1 && chunks[1].length === 3 && /^-?[1-9]\d{0,2}$/.test(chunks[0]);
   const grouped = separators.length > 1 && separators.every((part) => part === decimal) &&
     chunks.slice(1).every((part) => part.length === 3);
   const normalized = grouped ? chunks.join('') : chunks.slice(0, -1).join('').replace(/[.,]/g, '') + '.' + chunks.at(-1);

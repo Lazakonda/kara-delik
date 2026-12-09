@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {createLiveMarketView,visibleLiveQuote,visibleLiveQuoteAge} from '../src/live-market-view.js';
+const t=Date.parse('2026-12-09T12:00:00Z');
+let time=t, n=0;
+const jobs=[],streams=[],timers=new Map();
+const view=createLiveMarketView(async (scope,signal)=>{jobs.push(signal);return null;},()=>{},{
+  now:()=>time,setTimer:(fn,ms)=>{const id=++n;timers.set(id,{fn,ms});return id;},cancelTimer:id=>timers.delete(id),
+  connect:(_scope,_bar,down,tick)=>{streams.push({down,tick});return ()=>{};},
+});
+const copper={key:'copper',symbol:['Copper'],interval:60};
+const gold={key:'gold',symbol:['Gold'],interval:60};
+view.set(copper);
+streams[0].tick({price:5.62,timestamp:t});
+assert.equal(visibleLiveQuote(view.state(),time).price,5.62);
+time+=31_000;
+assert.equal(visibleLiveQuote(view.state(),time),null);
+assert.deepEqual(visibleLiveQuoteAge(view.state(),time),{timestamp:t,ageMs:31_000});
+streams[0].down();
+assert.equal(view.state().quote,undefined);
+streams[0].tick({price:5.7,timestamp:time});
+assert.deepEqual(visibleLiveQuoteAge(view.state(),time),{timestamp:t,ageMs:31_000});
+view.set(copper,{suspended:true});
+assert.equal(timers.size,0);
+assert(jobs[0].aborted);
+assert.deepEqual(visibleLiveQuoteAge(view.state(),time),{timestamp:t,ageMs:31_000});
+view.set(copper);
+streams[1].tick({price:NaN,timestamp:time});
+assert.equal(view.state().quote,undefined);
+streams[1].tick({price:5.65,timestamp:time});
+assert.equal(view.state().quote.price,5.65);
+view.set(copper,{suspended:true});view.set(copper);
+streams[2].tick({price:5.65,timestamp:time});
+assert.equal(view.state().quote,undefined,'replayed timestamp is not reanimated as current');
+streams[2].tick({price:5.66,timestamp:time+1});
+assert.equal(view.state().quote.price,5.66);
+view.set(gold,{suspended:true});
+assert.equal(visibleLiveQuoteAge(view.state(),time),null);
+streams[2].tick({price:5.7,timestamp:time+20});
+assert.equal(visibleLiveQuoteAge(view.state(),time),null);
+view.set(null);
+assert.equal(view.state().kind,'idle');
+assert.equal(visibleLiveQuoteAge({lastQuoteAt:time+1501},time),null);
+console.log('Live quote age: TTL, disconnection, suspension/resume, old callback fencing, replayed ticks and scope isolation.');

@@ -1,10 +1,18 @@
 export const MAX_SCREENSHOT_BYTES = 12000000;
 const accepted = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
+const highEfficiency=new Set(['image/heic','image/heif']);
+export const screenshotAccept='image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif';
+
+export function screenshotDecodeFailure(file){
+  const mime=file?.type?.toLowerCase();
+  return highEfficiency.has(mime)||(!mime&&/\.(?:heic|heif)$/i.test(file?.name||''))?'decode-heif':'decode';
+}
 
 export function checkScreenshotFile(file) {
   if (!file?.size) return 'empty';
   if (file.size > MAX_SCREENSHOT_BYTES) return 'size';
-  if (accepted.has(file.type?.toLowerCase()) || (!file.type && /\.(?:png|jpe?g|webp)$/i.test(file.name || ''))) return null;
+  if (accepted.has(file.type?.toLowerCase()) || screenshotDecodeFailure(file)==='decode-heif' ||
+      (!file.type && /\.(?:png|jpe?g|webp)$/i.test(file.name || ''))) return null;
   return 'type';
 }
 

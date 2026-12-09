@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {makeWorkspaceBackup,parseWorkspaceBackup,sanitizeWorkspacePreferences,planWorkspacePreferencesRestore} from '../src/workspace-backup.js';
+import {makeJournalBackup} from '../src/journal-backup.js';
+const journal=makeJournalBackup([{id:'sample',symbol:'XAU/USD',source:'CSV',interval:'1m',time:60}],{});
+const archive=[{key:'XAU/USD|1',series:[[60,100,102,98,101]]}];
+const preferences={favorites:['XAU/USD','BTC/USD','XAU/USD'],language:'tr',chartDisplay:{height:510,wide:true,apiKey:'SECRET_C'},
+  broker:'Excluded',password:'SECRET_A',token:'SECRET_B',autoFollow:false};
+const legacy=makeWorkspaceBackup(journal,archive);
+assert.equal(legacy.version,1);
+assert.equal(parseWorkspaceBackup(JSON.stringify({...legacy,preferences})).preferences,undefined);
+const backup=makeWorkspaceBackup(journal,archive,undefined,preferences);
+assert.equal(backup.version,2);
+assert.doesNotMatch(JSON.stringify(backup),/SECRET|Excluded|autoFollow/);
+const parsed=parseWorkspaceBackup(JSON.stringify(backup));
+assert.deepEqual(parsed.archives,archive);
+assert.equal(parsed.journalBackup.entries[0].id,'sample');
+const correct={favorites:['XAU/USD','BTC/USD'],language:'tr',chartDisplay:{height:510,wide:true}};
+assert.deepEqual(parsed.preferences,correct);
+const known=name=>['XAU/USD','BTC/USD','EUR/USD'].includes(name);
+assert.deepEqual(planWorkspacePreferencesRestore(correct,{},known),{patch:correct,skipped:[]});
+const existing={favorites:['EUR/USD','XAU/USD'],hasFavorites:true,hasLanguage:true,hasChartDisplay:true};
+const merged=planWorkspacePreferencesRestore(correct,existing,known);
+assert.deepEqual(merged,{patch:{favorites:['EUR/USD','XAU/USD','BTC/USD']},skipped:['language','chartDisplay']});
+assert.deepEqual(existing.favorites,['EUR/USD','XAU/USD']); // planner never mutates the active workspace
+assert.deepEqual(planWorkspacePreferencesRestore({favorites:[]},{},known).patch,{favorites:[]});
+assert.deepEqual(planWorkspacePreferencesRestore({favorites:[]},existing,known).patch,{});
+assert.deepEqual(planWorkspacePreferencesRestore({favorites:['Unknown']},{},known).patch,{});
+assert.deepEqual(planWorkspacePreferencesRestore({favorites:['\x00']},{},known).patch,{});
+assert.deepEqual(planWorkspacePreferencesRestore(correct,{...existing,favorites:null},known).skipped,['favorites','language','chartDisplay']);
+assert.deepEqual(sanitizeWorkspacePreferences({language:'tr-TR',chartDisplay:{height:10000,wide:'true'}}),null);
+assert.deepEqual(sanitizeWorkspacePreferences({chartDisplay:{height:null,wide:false}}),{chartDisplay:{height:null,wide:false}});
+assert.throws(()=>parseWorkspaceBackup(JSON.stringify({...backup,version:11})),/format/);
+assert.throws(()=>parseWorkspaceBackup(JSON.stringify({...backup,preferences:null})),/format/);
+console.log('Workspace prefs backup v2: legacy v1 archive/journal roundtrip, allowlisted settings, conflict-preserving merge, ignored unknowns and no secrets.');
