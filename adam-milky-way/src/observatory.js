@@ -1,4 +1,4 @@
-import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=72';
+import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=72';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=66';
@@ -10,7 +10,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=72';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=73';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -28,7 +28,7 @@ import { aggregateClosed } from './history.js?v=67';
 import { parseCsvFile } from './csv-import.js?v=67';
 import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
-import { detectImageAxis } from './image-axis.js?v=72';
+import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=73';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=65';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
@@ -1768,6 +1768,8 @@ function renderAxisStatus() {
     ready: automaticAxis?.count + phrase(' consistent ticks · estimated prices between them',
       ' tutarlı fiyat etiketi · yaklaşık fiyat') + (automaticAxis?.side === 'left' ? phrase(' · left scale', ' · sol eksen') : phrase(' · right scale', ' · sağ eksen')),
     unclear: phrase('Price scale unclear. Keep it visible in the original image or mark two ticks manually.', 'Fiyat ölçeği belirsiz. Orijinal görselde eksen görünsün veya iki fiyat çizgisini elle işaretle.'),
+    timeout: phrase('Price scale reading timed out. Retry or mark two price ticks manually.',
+      'Fiyat ölçeğini okuma zaman aşımına uğradı. Tekrar dene veya iki fiyat çizgisini elle işaretle.'),
     error: phrase('Axis recognition unavailable. Manual calibration is available.', 'Otomatik eksen okuma kullanılamıyor. Elle ölçek ayarlayabilirsin.'),
   };
   byId('axis-status').textContent = messages[axisState] || '';
@@ -1797,8 +1799,10 @@ async function readScreenshotAxis() {
   axisState = 'reading';
   renderAxisStatus();
   renderImageScenarios();
+  const timeout = AbortSignal.timeout(imageAxisTimeoutMs);
   try {
-    const { axis, heading, axisReason: reason } = await detectImageAxis(capture, axisPreference, undefined, job.signal);
+    const signal = AbortSignal.any([job.signal, timeout]);
+    const { axis, heading, axisReason: reason } = await detectImageAxis(capture, axisPreference, undefined, signal);
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
     automaticAxis = axis;
     axisReason = reason;
@@ -1806,7 +1810,7 @@ async function readScreenshotAxis() {
     axisState = axis ? 'ready' : 'unclear';
   } catch {
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
-    axisState = 'error';
+    axisState = timeout.aborted ? 'timeout' : 'error';
   } finally {
     if (imageAxisRequest === job) imageAxisRequest = null;
   }

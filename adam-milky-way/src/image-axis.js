@@ -245,10 +245,13 @@ async function readSide(worker, modes, image, side, region, minimum, signal, thr
 
 let recognitionQueue = Promise.resolve();
 
+export const imageAxisTimeoutMs = 45000;
+
 export function detectImageAxis(image, preference = 'auto', region = [0, 0, 1, 1], signal) {
   const task = recognitionQueue.then(() => withRecognitionAbort(signal, () => recognizeChart(image, preference, region, signal)));
   recognitionQueue = task.catch(() => {});
-  return task;
+  // An aborted request should also settle while it is still waiting its turn.
+  return withRecognitionAbort(signal, () => task);
 }
 
 // A terminated Tesseract worker can leave a pending recognize promise. Settle the

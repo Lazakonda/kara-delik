@@ -19,11 +19,11 @@ export function subscribeBiquoteQuotes({symbol,interval},onQuote,onDisconnect,{
   if(symbol?.[1]||!code||!/^[A-Z0-9]{3,20}$/.test(code)||![5,60,240].includes(Number(interval))||
     !socket||![primary,alternate].includes(host))return null;
   let ws,record='',closed=false,wired=false,stamp=0,price=null,seen=null,drawnAt=0;
-  let deadline=null,keepAlive=null,paint=null;
+  let deadline=null,quoteDeadline=null,keepAlive=null,paint=null;
   function stop(){
     if(closed)return;
     closed=true;
-    for(const timer of [deadline,keepAlive,paint])if(timer!==null)cancelTimer(timer);
+    for(const timer of [deadline,quoteDeadline,keepAlive,paint])if(timer!==null)cancelTimer(timer);
     if(ws)try{ws.close();}catch{}
   }
   const fail=()=>{if(!closed){stop();onDisconnect();}};
@@ -63,6 +63,12 @@ export function subscribeBiquoteQuotes({symbol,interval},onQuote,onDisconnect,{
       if(message.type!==1||String(message.target).toLowerCase()!=='receivetick')continue;
       const next=readBiquoteTick(message.arguments?.[0],code,now());
       if(!next||next.timestamp<stamp||(next.timestamp===stamp&&next.price===price))continue;
+      // Heartbeats prove the socket is reachable, not that this symbol is updating.
+      // Arm only after a real quote; a closed or quiet market need not send an initial one.
+      if(next.timestamp>stamp){
+        if(quoteDeadline!==null)cancelTimer(quoteDeadline);
+        quoteDeadline=setTimer(fail,45000);
+      }
       stamp=next.timestamp;price=next.price;seen=next;
       const remaining=drawnAt?300-(now()-drawnAt):0;
       if(remaining>0){if(paint===null)paint=setTimer(push,remaining);}

@@ -53,3 +53,40 @@ down();
 assert.equal(last.quote,undefined);assert.equal(last.bar,serverBar);
 live.set(null);assert.equal(timers.size,0);
 console.log('Biquote quotes: framed public handshake, strict symbol/mid/time, recovery and independent open candle.');
+
+// The socket still responds to pings, but prices for the chosen symbol stop.
+clock=t;
+let id=0;
+const due=new Map(), status=[];
+const tickClock=ms=>{
+ const until=clock+ms;
+ while(true){
+  const event=[...due].sort((a,b)=>a[1].at-b[1].at)[0];
+  if(!event||event[1].at>until)break;
+  due.delete(event[0]);clock=event[1].at;event[1].fn();
+ }
+ clock=until;
+};
+const closePaused=subscribeBiquoteQuotes(scope,x=>status.push(x),()=>status.push('disconnected'),{
+ socket:MockSocket,now:()=>clock,setTimer:(fn,ms)=>{due.set(++id,{fn,at:clock+ms});return id;},cancelTimer:k=>due.delete(k),
+});
+ws.onopen();ws.message('{}'+sep);
+const ping=JSON.stringify({type:6})+sep;
+for(let j=0;j<4;j++){tickClock(15000);ws.message(ping);}
+assert(!ws.closed,'do not reconnect a quiet market before any quote');
+const fresh={...quote,timestamp:new Date(clock).toISOString()};
+ws.message(frame(fresh));
+tickClock(20000);ws.message(ping);
+const nextFresh={...fresh,timestamp:new Date(clock).toISOString()};
+ws.message(frame(nextFresh));
+tickClock(15000);ws.message(ping);
+assert(!ws.closed,'a real newer quote extends the watchdog');
+ws.message(frame({...nextFresh,bid:5.655,ask:5.657,mid:5.656}));
+tickClock(15000);ws.message(ping);ws.message(frame({...nextFresh,symbol:'XCUUSD'}));
+tickClock(14999);
+assert(!ws.closed);
+tickClock(1);
+assert(ws.closed,'heartbeat, another symbol or duplicate timestamp cannot extend the watchdog');
+assert.equal(status.at(-1),'disconnected');assert.equal(due.size,0);
+closePaused();
+console.log('Biquote watchdog: silent quote stream reconnects despite heartbeats; a quiet market is not treated as an outage before the first quote.');

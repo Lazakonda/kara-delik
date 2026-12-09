@@ -7,6 +7,10 @@
 4. **Atölye:** Veri kaynağı, sonuçlanan örnek sayısı ve maliyet sonrası ortalama önce gelir. Diğer ölçümler katlanır. Sonuçlar geçmiş simülasyonudur; hesap getirisi değildir.
 5. **Arşiv ve Günlük:** Diğer menüsünden açılır. Kayıtlar bu tarayıcıya aittir. Cihaz değiştirirken JSON yedeği al; yedek ekran görüntüsünün kendisini içermez. CSV isteğe bağlıdır, canlı grafiği açmak için gerekmez.
 
+## Sürüm 73: Takılan okumalar ve canlı akış
+- Örümcek fiyat ölçeğini 45 saniyede bitiremezse yeniden deneme ve elle ölçek ayarı açılır. Bulunan mum izleri kaybolmaz.
+- Biquote akışında kotasyon geldikten sonra fiyat zamanı 45 saniye ilerlemezse, sunucu bağlantıya cevap verse bile site akışı yeniden bağlamayı dener. Kotasyon yokken son fiyat canlıymış gibi çizilmez.
+
 ## Sürüm 72: Mobil okuma, veri ve yedek
 - Örümcek, `3834.765` gibi binlik ayracı olamayacak fiyatları başlık okunmasa da ölçek için kullanabilir. `100.250` gibi belirsiz sayılarda, enstrüman bağlamı yoksa eminmiş gibi fiyat vermez. Görselden türetilen değerler yaklaşık kalır.
 - HEIC/HEIF yalnızca tarayıcın doğal olarak açabiliyorsa çalışır. Açılamazsa PNG veya JPEG olarak kaydet; önceki okuma silinmez.
