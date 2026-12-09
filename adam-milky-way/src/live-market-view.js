@@ -13,17 +13,24 @@ export function visibleOpenCandle(state, closed, minutes, now=Date.now()/1000) {
 }
 
 export function createLiveMarketView(load,onChange,{
-  delay=12000,timeout=9500,setTimer=setTimeout,cancelTimer=clearTimeout,now=Date.now,connect,
+  delay=12000,timeout=9500,setTimer=setTimeout,cancelTimer=clearTimeout,now=Date.now,connect,loadStatus,
 }={}){
   let target=null,timer=null,job=null,failures=0,empties=0,lastState={kind:'idle'};
   let endStream=null,reconnect=null,streamAt=null,streamFailures=0,quote=null;
-  const publish=state=>{lastState=quote?{...state,quote}:{...state};if(!quote)delete lastState.quote;onChange(lastState);};
+  let marketStatus=null,statusDue=0,statusJob=null;
+  const publish=state=>{
+    lastState={...state};
+    if(quote)lastState.quote=quote;else delete lastState.quote;
+    if(marketStatus)lastState.marketStatus=marketStatus;else delete lastState.marketStatus;
+    onChange(lastState);
+  };
   const same=(a,b)=>a?.key===b?.key;
   const streamFresh=()=>streamAt!==null&&now()-streamAt<22000;
   function stop(){
     if(timer!==null)cancelTimer(timer);
     if(reconnect!==null)cancelTimer(reconnect);
-    job?.abort();endStream?.();
+    job?.abort();statusJob?.abort();endStream?.();
+    statusJob=null;marketStatus=null;statusDue=0;
     timer=null;job=null;reconnect=null;endStream=null;streamAt=null;failures=0;empties=0;streamFailures=0;quote=null;
   }
   function schedule(ms){
@@ -50,11 +57,32 @@ export function createLiveMarketView(load,onChange,{
     },next=>{
       if(target!==captured || (quote&&next.timestamp<quote.timestamp))return;
       quote=next;streamFailures=0;
+      if(marketStatus?.kind==='closed')marketStatus=null;
       publish(lastState);
     });
   }
+  async function refreshStatus(){
+    if(!loadStatus||!target?.symbol||target.symbol[1]||statusJob||
+        now()<statusDue||(quote&&now()-quote.timestamp<30000))return;
+    const captured=target,started=now(),controller=statusJob=new AbortController();
+    statusDue=started+60000;
+    try{
+      const result=await loadStatus(captured,AbortSignal.any([controller.signal,AbortSignal.timeout(timeout)]));
+      if(controller!==statusJob||target!==captured)return;
+      // A recent tick received while this request was in flight wins.
+      marketStatus=quote&&now()-quote.timestamp<30000?null:result;
+      publish(lastState);
+    }catch{
+      if(controller!==statusJob||target!==captured||!marketStatus)return;
+      marketStatus=null;
+      publish(lastState);
+    }finally{
+      if(controller===statusJob)statusJob=null;
+    }
+  }
   async function poll(){
     if(!target||job)return;
+    refreshStatus();
     if(streamFresh()){schedule(delay);return;}
     const captured=target,started=now();
     const controller=job=new AbortController();

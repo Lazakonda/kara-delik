@@ -5,7 +5,7 @@ const utc = time => new Date(time * 1000).toISOString().replace('T', ' ').replac
 
 export function describeMarketReadiness(input = {}, phrase = label, { timeLabel = utc } = {}) {
   const {
-    interval, lastOpen, fetchedAt, state, view, replay, panned, online, refreshFailed, paused,
+    interval, lastOpen, fetchedAt, state, view, replay, panned, online, refreshFailed, paused, marketState,
   } = input;
   const selectedSource = typeof input.source === 'string' ? input.source.trim() : '';
   const sourceLabel = typeof input.sourceLabel === 'string' ? input.sourceLabel.trim() : '';
@@ -19,13 +19,15 @@ export function describeMarketReadiness(input = {}, phrase = label, { timeLabel 
   const received = !archived && seconds(fetchedAt) !== null && fetchedAt <= now ? fetchedAt : null;
   const visible = view === undefined || view === 'bars';
   const hasData = lastClosed !== null;
-  const stale = !archived && hasData && (Boolean(refreshFailed) || now - lastClosed > Math.max(1200, minutes * 120));
+  const closed = selectedSource === 'biquote' && !archived && marketState === 'closed' && online !== false && !paused;
+  const stale = !closed && !archived && hasData && (Boolean(refreshFailed) || now - lastClosed > Math.max(1200, minutes * 120));
   const offline = !archived && online === false;
   let kind;
   if (!visible) kind = 'hidden';
   else if (!hasData) {
     if (state === 'archive-only') kind = 'archive-empty';
     else if (offline) kind = 'offline-empty';
+    else if (closed) kind = 'closed-empty';
     else if (state === 'loading') kind = 'loading';
     else if (state === 'error' || refreshFailed) kind = 'unavailable';
     else kind = 'empty';
@@ -33,6 +35,7 @@ export function describeMarketReadiness(input = {}, phrase = label, { timeLabel 
   else if (panned) kind = 'history';
   else if (archived) kind = 'archive';
   else if (offline) kind = 'offline';
+  else if (closed) kind = 'closed';
   else if (state === 'loading') kind = 'refreshing';
   else if (stale) kind = 'stale';
   else if (paused) kind = 'paused';
@@ -52,6 +55,8 @@ export function describeMarketReadiness(input = {}, phrase = label, { timeLabel 
     refreshing: ['Refreshing · keeping last candles', 'Yenileniyor · son mumlar korunuyor'],
     stale: ['Stale · last known data', 'Eski veri · son bilinen mumlar'],
     paused: ['Automatic refresh paused', 'Otomatik yenileme duraklatıldı'],
+    closed: ['Market closed · last closed candle', 'Piyasa kapalı · son kapanmış mum'],
+    'closed-empty': ['Market closed · candle not available', 'Piyasa kapalı · mum verisi yok'],
     latest: ['Latest available closed candles', 'Eldeki son kapanmış mumlar'],
   };
   const closureLabel = replay || panned ? phrase('Visible close: ', 'Görünen kapanış: ') : phrase('Last closed candle: ', 'Son mum kapanışı: ');

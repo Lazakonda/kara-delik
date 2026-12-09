@@ -1,6 +1,6 @@
-import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=69';
+import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=70';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
-import { createLiveMarketView, visibleLiveQuote, visibleOpenCandle } from './live-market-view.js?v=69';
+import { createLiveMarketView, visibleLiveQuote, visibleOpenCandle } from './live-market-view.js?v=70';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=66';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
@@ -10,9 +10,10 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion } from './release.js?v=69';
+import { finishTerminalBoot, releaseVersion } from './release.js?v=70';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=61';
-import { describeMarketReadiness } from './market-readiness.js?v=60';
+import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=70';
+import { describeMarketReadiness } from './market-readiness.js?v=70';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=67';
@@ -2546,8 +2547,8 @@ function renewMarketRequest() {
 function refreshMarketReference() {
   const symbol = currentSymbol();
   const [name, , external] = symbol;
-  byId('symbol-title').textContent = name === copperReference ? phrase('Copper · COPPERUSDT','Bakır · COPPERUSDT') :
-    name === 'XCU/USD' ? phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD') : name;
+  byId('symbol-title').textContent = name === copperReference ? phrase('Aggregate copper · COPPERUSDT','Bileşik bakır · COPPERUSDT') :
+    name === 'XCU/USD' ? phrase('OTC copper · XCUUSD','OTC bakır · XCUUSD') : name;
   const reference = byId('external');
   const copperPage = name === copperReference ? 'copperusdt' : name === 'XCU/USD' ? 'xcuusd' : '';
   reference.href = copperPage ? 'https://api.biquote.io/commodities/' + copperPage :
@@ -2648,7 +2649,8 @@ function canRetryMarket() {
 
 const liveViewActive=()=>autoFollow && canFollow() && !document.hidden && navigator.onLine!==false && liveState.key===liveScopeKey();
 function currentOpenCandle() {
-  return liveViewActive()?visibleOpenCandle(liveState,bars.at(-1),loadedInterval):null;
+  if(!liveViewActive()||source==='biquote'&&visibleBiquoteMarketStatus(liveState)?.kind==='closed'&&!currentLiveQuote())return null;
+  return visibleOpenCandle(liveState,bars.at(-1),loadedInterval);
 }
 function currentLiveQuote() {
   return source==='biquote'&&liveViewActive()?visibleLiveQuote(liveState):null;
@@ -2664,7 +2666,7 @@ function renderFeedControl() {
   const control = byId('auto-follow');
   control.setAttribute('aria-pressed', String(autoFollow));
   control.textContent = !autoFollow ? phrase('Enable live', 'Canlıyı aç') :
-    canFollow() ? phrase('Live · open candle', 'Canlı · açık mum') :
+    canFollow() ? phrase('Auto refresh on', 'Otomatik yenileme açık') :
     canRetryMarket() ? phrase('Auto · will retry','Otomatik · yeniden denenecek') : phrase('Auto paused', 'Otomatik yenileme duraklatıldı');
 }
 
@@ -2835,8 +2837,8 @@ byId('question-form').addEventListener('submit', (event) => {
 function marketButton(instrument) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = instrument.name === copperReference ? phrase('Copper · COPPERUSDT','Bakır · COPPERUSDT') :
-    instrument.name === 'XCU/USD' ? phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD') : instrument.name;
+  button.textContent = instrument.name === copperReference ? phrase('Aggregate copper · COPPERUSDT','Bileşik bakır · COPPERUSDT') :
+    instrument.name === 'XCU/USD' ? phrase('OTC copper · XCUUSD','OTC bakır · XCUUSD') : instrument.name;
   if (instrument.aliases.length) button.title = instrument.aliases[language];
   button.setAttribute('aria-pressed', String(instrument.name === currentSymbol()[0]));
   button.addEventListener('click', () => selectInstrument(instrument));
@@ -3386,17 +3388,18 @@ function visibleCandleEnd() { return bars.length ? (replayEnd??bars.length)-char
 function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterval),last=bars[end-1]?.[0]) {
   const strip=byId('chart-context');
   strip.hidden=view!=='bars';
-  const sourceLabel=source==='CSV'?timeSource(chartBroker):source==='biquote'?phrase('biquote · bid/ask midpoint','biquote · alış/satış orta fiyatı'):
+  const sourceLabel=source==='CSV'?timeSource(chartBroker):source==='biquote'?'biquote · '+symbolCode(currentSymbol()):
     source==='Kraken'?'Kraken · spot':source;
-  const display=describeMarketReadiness({source,sourceLabel,
+  const tick=currentLiveQuote();
+  const status=source==='biquote'&&liveViewActive()&&!tick?visibleBiquoteMarketStatus(liveState):null;
+  const display=describeMarketReadiness({source,sourceLabel,marketState:status?.kind,
     archived:source==='CSV',interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
     state,view,replay:replayEnd!==null,panned:chartOffset!==0,online:navigator.onLine,refreshFailed:feedWarning,paused:!autoFollow},
     phrase,{timeLabel});
   const headline=byId('chart-feed');
   const bar=bars[end-1];
   const visibleClose = display.lastClosed !== null && Number.isFinite(bar?.[4]) ? priceText(bar[4]) : '';
-  const open=currentOpenCandle();
-  const tick=currentLiveQuote();
+  const open=display.kind==='closed'?null:currentOpenCandle();
   const mode=tick || open&&liveState.mode==='stream' ? 'stream' : open ? 'sample' : 'closed';
   const priceLine=tick ? phrase('Live price: ','Canlı fiyat: ')+priceText(tick.price) :
     open ? phrase('Open candle: ','Açık mum: ')+priceText(open[4]) : '';
@@ -3408,14 +3411,15 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   const basis=display.lastClosed === null ? '' : quoteBasis(currentSymbol()[0],source,phrase);
   const liveNote=priceLine ? (mode==='stream'?phrase('Price stream: ','Fiyat akışı: '):phrase('Last checked: ','Son kontrol: '))+
     timeLabel(tick ? tick.timestamp/1000 : liveState.receivedAt) :
-    autoFollow&&canFollow()&&!document.hidden ?
+    display.kind==='closed'||display.kind==='closed-empty'||!autoFollow||!canFollow()||document.hidden ? '' :
       (navigator.onLine===false ? phrase('Live update offline','Canlı güncelleme çevrimdışı') :
       liveState.kind==='waiting' ? phrase('No current open candle','Bu aralıkta açık mum yok') :
       liveState.kind==='unavailable'||liveState.kind==='ready' ? phrase('Live update pending · showing closed candles','Canlı veri bekleniyor · kapanmış mumlar gösteriliyor') :
-      phrase('Checking open candle…','Açık mum kontrol ediliyor…')) : '';
-  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,basis,liveNote].filter(Boolean).join(' · ');
+      phrase('Checking open candle…','Açık mum kontrol ediliyor…'));
+  const midpoint=source==='biquote'&&priceLine?phrase('Bid/ask midpoint','Alış/satış orta fiyatı'):'';
+  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,basis,midpoint,liveNote].filter(Boolean).join(' · ');
   if(details.textContent!==text)details.textContent=text;
-  strip.classList.toggle('older-feed',Boolean(display.stale)||feedWarning);
+  strip.classList.toggle('older-feed',Boolean(display.stale)||(feedWarning&&!['closed','closed-empty'].includes(display.kind)));
   return strip.hidden;
 }
 
@@ -5411,7 +5415,7 @@ liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketC
     livePaint=0;
     if(view==='bars'){ renderQuoteReadiness(); draw(); }
   });
-},{connect:(scope,onBar,onDisconnect,onQuote)=>{
+},{loadStatus:loadBiquoteMarketStatus,connect:(scope,onBar,onDisconnect,onQuote)=>{
   if(scope.symbol[1])return subscribeKrakenCandles(scope,onBar,onDisconnect);
   const host=biquoteAlternate?'wss://api.biquote.io/hubs/tick':'wss://biquote.io/hubs/tick';
   return subscribeBiquoteQuotes(scope,onQuote,()=>{biquoteAlternate=!biquoteAlternate;onDisconnect();},{host});

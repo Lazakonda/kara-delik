@@ -1,5 +1,10 @@
 # ADAM — Milky Way: mobile, archive, backtest and journal
 
+## Sürüm 70: Piyasa durumu ve fiyat kaynağı
+- biquote seçili sembolü kapalı bildirirse grafikte **Piyasa kapalı · son kapanmış mum** görünür. Bağlantı yoksa veya sağlayıcı durumu doğrulamıyorsa kapanış varsayılmaz. Taze fiyat akışı başladığında kapalı etiketi kalkar.
+- Grafik kaynağıyla birlikte tam sembol kodu gösterilir. **Bileşik bakır · COPPERUSDT** ve **OTC bakır · XCUUSD** ayrı serilerdir. Aralarında otomatik birim veya fiyat dönüşümü yapılmaz. Exness/MT5 fiyatı olarak sunulmaz.
+- Mavi canlı fiyat, açık mum ve kapanış farklı değerler olabilir. Yerel CSV, mum tekrarı ve geçmiş görünüm canlı değildir. Yeni menü ya da canlı M1 eklenmedi.
+
 ## Sürüm 69: Anlık piyasa çizgisi
 - Biquote grafiklerinde **Canlı fiyat** etiketi ve mavi çizgi, güncel alış/satış orta fiyatıyla değişir. Etikette kotasyon saati; ayrıntılarda son kapanış ayrı görünür. Mum gövdesi ve fitili hâlâ aralıklı alınan sağlayıcı mumudur. Bunlar işlem gerçekleşme ya da Exness fiyatı değildir.
 - Akış kesilirse farklı sembol kullanılmaz. Güncel kotasyon yokken yalnızca sağlayıcıdan alınmış açık veya son kapanmış mum görünür. Analiz, Atölye ve CSV kayıtları akıştaki kotasyonlardan etkilenmez.
@@ -72,7 +77,7 @@ Replay is local simulation. Do not interpret paper results as fills from a broke
 
 ## Save, restore and check locally
 
-The Journal supports versioned JSON backup/restore, including supported legacy backups. Existing entries are not overwritten by conflicting imported entries. Screenshot journal entries store derived metadata and approximate levels, not the uploaded image. Paper decisions are displayed separately and are not in the scenario backup.
+The Journal supports versioned JSON backup/restore, including supported legacy backups. Existing entries are not overwritten by conflicting imported entries. Screenshot journal entries store derived metadata and approximate levels, not the uploaded image. Paper decisions are displayed separately and are included in the current versioned Journal JSON backup.
 
 From the repository root run \`node adam-milky-way/tests/release-check.mjs\`. The release check validates local module links and runs the deterministic package tests. Before a public update, also open the password-protected terminal on a phone and test one real broker CSV, one image whose symbol/timeframe is known, and one journal export/restore. Use a new browser tab or hard reload if the old interface remains cached.
 
