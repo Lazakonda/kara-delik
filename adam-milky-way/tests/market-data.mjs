@@ -53,7 +53,7 @@ globalThis.fetch=async function(url,{signal}){
   assert(url.startsWith('https://biquote.io/api/XAUUSD/ohlc?'));
   assert.equal(new URL(url).searchParams.get('interval'),'1h');
   assert(signal instanceof AbortSignal);
-  return {ok:true,async json(){return {bars:[candle('2024-01-01T00:00:00Z')]};}};
+  return {ok:true,async json(){return {symbol:'XAUUSD',interval:'1h',bars:[candle('2024-01-01T00:00:00Z')]};}};
 };
 try {
   await assert.rejects(fetchBars(['XAU/USD',false],'1'),/Unsupported market interval/);

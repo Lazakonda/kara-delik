@@ -1,11 +1,12 @@
+import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote } from './quote-integrity.js?v=63';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
-import { mountWorkshopLab } from './workshop-lab.js?v=61';
+import { mountWorkshopLab } from './workshop-lab.js?v=63';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
 import { makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes } from './workspace-backup.js?v=61';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=57';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion } from './release.js?v=62';
+import { finishTerminalBoot, releaseVersion } from './release.js?v=63';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=61';
 import { describeMarketReadiness } from './market-readiness.js?v=60';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
@@ -17,10 +18,10 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor } from 
 import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=61';
-import { aggregateClosed } from './history.js?v=61';
-import { parseCsvFile } from './csv-import.js?v=61';
-import { educationFor, nyWindow } from './education.js?v=61';
+import { compareRanges, fetchBars as fetchPublicBars, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=63';
+import { aggregateClosed } from './history.js?v=63';
+import { parseCsvFile } from './csv-import.js?v=63';
+import { educationFor, nyWindow } from './education.js?v=63';
 import { energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=50';
 import { detectImageAxis } from './image-axis.js?v=50';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
@@ -37,7 +38,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=50';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=61';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=63';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -431,13 +432,9 @@ function peerSymbol() {
 }
 const format = (value) => Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', { maximumFractionDigits: Math.abs(value) < 10 ? 6 : 2 });
 function priceText(value, symbol = currentSymbol()[0], scale = value) {
-  if (instrumentsByName.get(symbol)?.group !== 1) return Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', {
-    maximumFractionDigits: Math.abs(scale) < 10 ? 6 : 2,
-  });
-  return Number(value).toLocaleString(language ? 'tr-TR' : 'en-US', {
-    maximumFractionDigits: symbol.endsWith('/JPY') ? 3 : 5,
-  });
+  return formatMarketPrice(value,symbol,scale,language ? 'tr-TR' : 'en-US');
 }
+
 const timeLabel = (seconds) => new Date(seconds * 1000).toLocaleString(language ? 'tr-TR' : 'en-GB', { timeZone: 'UTC' }) + ' UTC';
 const axisTime = ['en-GB', 'tr-TR'].map((locale) => new Intl.DateTimeFormat(locale, {
   timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -2313,7 +2310,7 @@ function renderStyleStudy(data) {
   byId('style-study-title').textContent = name;
   const direction = study.bias === 'up' ? phrase('Upward', 'Yukarı') :
     study.bias === 'down' ? phrase('Downward', 'Aşağı') : phrase('Mixed', 'Karışık');
-  const rangeText = study.range?.map(priceText).join(' – ');
+  const rangeText = study.range?.map(value=>priceText(value)).join(' – ');
   let reading = study.kind === 'day' ? (study.bias === 'wait' ? phrase('Close inside the band', 'Kapanış bant içinde') :
     study.bias === 'up' ? phrase('Close above the band', 'Kapanış bant üstünde') : phrase('Close below the band', 'Kapanış bant altında')) : direction;
   let details = '';
@@ -2323,7 +2320,7 @@ function renderStyleStudy(data) {
     details = phrase('Available during the New York study window, ending at 16:00.', 'New York inceleme penceresi 16.00’da sona erer.');
   }
   if (study.kind === 'short') reading = phrase('Closed candles required · ', 'Gereken kapalı mum · ') + study.required;
-  if (study.averages) details = (minutes === 240 ? 'EMA 20/50 · ' : 'EMA 9/21 · ') + study.averages.map(priceText).join(' / ');
+  if (study.averages) details = (minutes === 240 ? 'EMA 20/50 · ' : 'EMA 9/21 · ') + study.averages.map(value=>priceText(value)).join(' / ');
   if (study.kind === 'swing') details += phrase(' · Prior 20-candle channel ', ' · Önceki 20 mumun kanalı ') + rangeText;
   if (study.kind === 'scalp' && study.extended) reading += phrase(' · Price stretched from EMA 9', ' · Fiyat EMA 9’dan uzak');
   byId('style-study-reading').textContent = reading;
@@ -2331,6 +2328,7 @@ function renderStyleStudy(data) {
 }
 
 function render() {
+  if(view==='bars')refreshMarketReference();
   const messages = {
     loading: phrase('Loading candles…', 'Mumlar yükleniyor…'),
     error: phrase('Market feed unavailable. Retry, open the external chart, or import OHLC CSV.', 'Piyasa verisine ulaşılamadı. Tekrar dene, harici grafiği aç veya OHLC CSV aktar.'),
@@ -2518,6 +2516,18 @@ function renewMarketRequest() {
   return ++request;
 }
 
+function refreshMarketReference() {
+  const symbol = currentSymbol();
+  const [name, , external] = symbol;
+  byId('symbol-title').textContent = name;
+  const reference = byId('external');
+  reference.href = name === 'XCU/USD' ? 'https://api.biquote.io/commodities/xcuusd' :
+    external ? 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(external) :
+    'https://www.tradingview.com/symbols/' + encodeURIComponent(symbolCode(symbol)) + '/';
+  reference.title = name === 'XCU/USD' ? phrase('biquote XCUUSD · provider reference','biquote XCUUSD · sağlayıcı referansı') :
+    phrase('External reference · provider or contract can differ','Harici referans · sağlayıcı veya sözleşme farklı olabilir');
+}
+
 async function loadMarket({ keepCurrent = false, remember = true } = {}) {
   const retained = keepCurrent && state === 'ready' && source !== 'CSV' && bars.length ? bars : null;
   stopReplay();
@@ -2529,7 +2539,7 @@ async function loadMarket({ keepCurrent = false, remember = true } = {}) {
   refreshFailures = 0;
   resetTrace();
   const symbol = currentSymbol();
-  const [name, , external] = symbol;
+  const [name] = symbol;
   if (pairChoice === name) {
     pairChoice = '';
     byId('pair-choice').value = '';
@@ -2542,9 +2552,6 @@ async function loadMarket({ keepCurrent = false, remember = true } = {}) {
   restoreArchive(key);
   comparisonBars = [];
   comparisonState = 'loading';
-  byId('symbol-title').textContent = name;
-  byId('external').href = external ? 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(external) :
-    'https://www.tradingview.com/symbols/' + encodeURIComponent(symbolCode(symbol)) + '/';
   view = 'bars';
   releaseScreenshot();
   bars = retained ?? [];
@@ -2579,11 +2586,15 @@ async function loadMarket({ keepCurrent = false, remember = true } = {}) {
   try {
     const result = await fetchBars(symbol, interval, signal);
     if (selected !== request) return;
-    bars = result.series;
+    const revision = retained ? compareFeedRevision(retained,result.series) : 'new';
+    if (retained && (source!==result.source || revision==='older')) throw new Error('Older or different feed');
+    if (revision!=='unchanged') {
+      bars = retained ? mergeFeedCandles(retained,result.series) : result.series;
+      marketFetchedAt=Date.now()/1000;
+      log('Closed candles received from ' + result.source, result.source + ' kapanmış mumları alındı');
+    }
     source = result.source;
-    marketFetchedAt=Date.now()/1000;
     state = 'ready';
-    log('Closed candles received from ' + source, source + ' kapanmış mumları alındı');
   } catch {
     if (selected !== request) return;
     feedWarning = Boolean(retained);
@@ -2614,21 +2625,23 @@ async function followCandles() {
   try {
     const result = await fetchBars(currentSymbol(), interval, signal);
     if (selected !== request || !canFollow() || !autoFollow) return;
-    if(result.source!==source) {
+    const revision=compareFeedRevision(bars,result.series);
+    if(result.source!==source || revision==='older') {
       refreshDue=Date.now()+60000;
       feedWarning=true;
       updateNavigation();
       return;
     }
-    marketFetchedAt=Date.now()/1000;
     feedWarning=false;
     refreshFailures = 0;
     refreshDue = Date.now() + 60000;
-    if(result.series.at(-1)[0]<=bars.at(-1)[0]) {updateNavigation();return;}
-    bars = result.series;
+    if(revision==='unchanged') {updateNavigation();return;}
+    bars = mergeFeedCandles(bars,result.series);
+    marketFetchedAt=Date.now()/1000;
     hovered = null;
     resetTrace();
-    log('New closed candles received', 'Yeni kapanmış mumlar alındı');
+    if (revision==='revised') log('Provider corrected closed candles','Sağlayıcı kapanmış mumları düzeltti');
+    else log('New closed candles received', 'Yeni kapanmış mumlar alındı');
     render();
     fetchBars(peerSymbol(), interval, signal).then(({ series }) => {
       if (selected !== request || !canFollow()) return;
@@ -2655,7 +2668,10 @@ byId('auto-follow').addEventListener('click', () => {
   renderFeedControl();
   if (autoFollow) followCandles();
 });
-setInterval(followCandles, 15000);
+setInterval(() => {
+  if (!document.hidden && view === 'bars') renderQuoteReadiness();
+  followCandles();
+}, 15000);
 
 function fillSymbols() {
   byId('symbols').replaceChildren(...markets[groupIndex].symbols.map(([symbol, , , , aliases], index) =>
@@ -2700,7 +2716,7 @@ function renderChartAnswer() {
       phrase('Price structure is mixed.', 'Fiyat yapısı karışık.');
   const last = revealed().at(-1);
   const parts = [
-    name + ' · ' + interval + phrase('m', ' dk') + ' · ' + source + ' · ' + timeLabel(last[0]),
+    [name + ' · ' + interval + phrase('m', ' dk'), source, quoteBasis(name,source,phrase), phrase('Closed: ', 'Kapanış: ') + timeLabel(last[0]+Number(interval)*60)].filter(Boolean).join(' · '),
   ];
   if (chartQuestion.intent === 'pressure') {
     const bodies = revealed().slice(-12).map((bar) => bar[4] - bar[1]);
@@ -2792,7 +2808,7 @@ function renderSnapshot() {
     status.textContent = phrase('Quotes unavailable. Try again.', 'Kotasyonlara ulaşılamadı. Tekrar dene.');
     return;
   }
-  status.textContent = phrase('biquote · latest available quotes', 'biquote · son alınabilen kotasyonlar');
+  status.textContent = phrase('biquote · saved bid/ask midpoints (see timestamps)', 'biquote · alınan alış/satış orta fiyatları (saate bak)');
   for (const name of marketSnapshots[kind]) {
     const instrument = instrumentsByName.get(name);
     const item = snapshot[instrument.code];
@@ -2800,15 +2816,15 @@ function renderSnapshot() {
     const title = name + (instrument.aliases.length ? ' · ' + instrument.aliases[language] : '');
     const label = Object.assign(document.createElement('strong'), { textContent: title });
     const details = document.createElement('span');
-    const stamp = Date.parse(item?.lastQuoteAt || item?.timestamp);
-    if (Number.isFinite(item?.mid) && item.mid > 0 && Number.isFinite(stamp)) {
-      details.textContent = priceText(item.mid, name);
-      const change = Number.isFinite(item.dayDiffPercent) ? new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
+    const quote = readSnapshotQuote(item,instrument.code);
+    if (quote) {
+      details.textContent = priceText(quote.mid, name);
+      const change = quote.change !== null ? new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
         style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2,
-      }).format(item.dayDiffPercent / 100) : '';
+      }).format(quote.change / 100) : '';
       const meta = document.createElement('small');
-      const state = item.marketState === 'closed' ? phrase('Closed', 'Kapalı') : item.stale ? phrase('Older quote', 'Eski kotasyon') : '';
-      meta.textContent = [change, state, timeLabel(stamp / 1000)].filter(Boolean).join(' · ');
+      const state = quote.closed ? phrase('Closed', 'Kapalı') : quote.stale ? phrase('Older quote', 'Eski kotasyon') : '';
+      meta.textContent = [quoteBasis(name,'biquote',phrase),change, state, timeLabel(quote.timestamp / 1000)].filter(Boolean).join(' · ');
       card.replaceChildren(label, details, meta);
     } else {
       details.textContent = phrase('Quote unavailable', 'Kotasyon yok');
@@ -3304,24 +3320,34 @@ function restingQuote() {
   return phrase('Close', 'Kapanış') + ' ' + priceText(revealed().at(-1)[4]);
 }
 
+function visibleCandleEnd() { return bars.length ? (replayEnd??bars.length)-chartOffset : 0; }
+
+function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterval),last=bars[end-1]?.[0]) {
+  const strip=byId('chart-context');
+  strip.hidden=view!=='bars';
+  const sourceLabel=source==='CSV'?timeSource(chartBroker):source==='biquote'?phrase('biquote · bid/ask midpoint','biquote · alış/satış orta fiyatı'):
+    source==='Kraken'?'Kraken · spot':source;
+  const display=describeMarketReadiness({source,sourceLabel,
+    archived:source==='CSV',interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
+    state,view,replay:replayEnd!==null,panned:chartOffset!==0,online:navigator.onLine,refreshFailed:feedWarning,paused:!autoFollow},
+    phrase,{timeLabel});
+  const headline=byId('chart-feed');
+  if(headline.textContent!==display.headline)headline.textContent=display.headline;
+  const basis=display.lastClosed === null ? '' : quoteBasis(currentSymbol()[0],source,phrase);
+  const details=byId('feed-warning'), text=[display.detail,basis].filter(Boolean).join(' · ');
+  if(details.textContent!==text)details.textContent=text;
+  strip.classList.toggle('older-feed',Boolean(display.stale)||feedWarning);
+  return strip.hidden;
+}
+
 function updateNavigation() {
   byId('chart-older').disabled = chartOffset >= maximumOffset();
   byId('chart-newer').disabled = chartOffset === 0;
   byId('chart-edge').disabled = chartOffset === 0;
-  const strip=byId('chart-context');
-  strip.hidden=view!=='bars';
-  const end=bars.length?(replayEnd??bars.length)-chartOffset:0;
-  const minutes=Number(loadedInterval);
-  const last=bars[end-1]?.[0];
-  const display=describeMarketReadiness({source,sourceLabel:source==='CSV'?timeSource(chartBroker):source,
-    archived:source==='CSV',interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
-    state,view,replay:replayEnd!==null,panned:chartOffset!==0,online:navigator.onLine,refreshFailed:feedWarning,paused:!autoFollow},
-    phrase,{timeLabel});
-  byId('chart-feed').textContent=display.headline;
-  byId('feed-warning').textContent=display.detail || '';
-  strip.classList.toggle('older-feed',Boolean(display.stale)||feedWarning);
-  byId('chart-period').hidden=strip.hidden||!end;
-  if (strip.hidden||!end) {
+  const end=visibleCandleEnd(),minutes=Number(loadedInterval),last=bars[end-1]?.[0];
+  const hidden=renderQuoteReadiness(end,minutes,last);
+  byId('chart-period').hidden=hidden||!end;
+  if (hidden||!end) {
     updateProvenance(importUI, null, null, phrase, timeLabel, priceText);
     return;
   }
@@ -4218,7 +4244,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=61', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=63', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;

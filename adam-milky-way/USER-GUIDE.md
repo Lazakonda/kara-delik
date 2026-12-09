@@ -1,5 +1,10 @@
 # ADAM — Milky Way: mobile, archive, backtest and journal
 
+## Sürüm 63: Fiyat denetimi
+- Grafik kapanmış mumları gösterir. Kotasyon kartları ise sağlayıcıdan alınan alış ve satışın orta fiyatını ve saatini gösterir; bunlar anlık emir fiyatı değildir.
+- Bakır XCUUSD grafiği biquote OTC kaynağının özgün sayısal ölçeğini korur. Sağlayıcı fiziksel birimi belirtmediği için otomatik ton/libre dönüşümü yapılmaz. Harici düğme aynı sağlayıcının XCUUSD sayfasına gider. OANDA, COMEX, LME ve COPPERUSDT ürünleri aynı fiyat değildir.
+- Ham OHLC verisi değişmeden altın, gümüş, petrol ve endekste üçüncü ondalık basamak görünür. Yenileme yanlış sembol veya zaman dilimini kabul etmez; eski yanıt son bilinen grafiğin üstüne yazılmaz. Sağlayıcı aynı kapanışı düzeltirse mevcut seri güncellenir.
+
 ## Sürüm 62: Örümcek yeniden tarama
 - Yeni alan veya renk seçimi işe yaramazsa önceki okuma, çizgiler, fiyat ölçeği ve varsa karşılaştırma korunur. Mesajdan sonra daha geniş bir alan veya başka bir renk modu deneyebilirsin.
 - Daha az mum içeren ama gövdeleri ve fitilleri tutarlı bir kırpma kabul edilir. Karşılaştırma artık yeni okuma için yeniden başlatılabilir; önceki mum dizisinin sonucu yeni alana aktarılmaz.

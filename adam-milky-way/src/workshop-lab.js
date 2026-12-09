@@ -1,5 +1,5 @@
 // Lab dependencies start only after an explicit disclosure open.
-export function mountWorkshopLab(anchor, phrase, load = () => import('../lab/lab.js?v=61')) {
+export function mountWorkshopLab(anchor, phrase, load = () => import('../lab/lab.js?v=63')) {
   if (!anchor) return () => {};
   const root = document.createElement('details');
   root.className = 'focus-disclosure workshop-lab';

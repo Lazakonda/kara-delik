@@ -1,3 +1,5 @@
+import { matchesMarketResponse } from './quote-integrity.js?v=63';
+
 const intervals = { '5': '5m', '60': '1h', '240': '4h' };
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const maxEpoch = 253402300799;
@@ -74,7 +76,9 @@ export async function fetchBars([name, kraken, , marketSymbol], interval, signal
     'https://biquote.io/api/' + encodeURIComponent(symbol) + '/ohlc';
   const response = await fetch(endpoint + '?' + params, { signal });
   if (!response.ok) throw new Error('HTTP ' + response.status);
-  return parseMarketCandles(await response.json(), interval, Boolean(kraken));
+  const payload=await response.json();
+  if(!matchesMarketResponse(payload,{symbol,interval:intervals[interval],kraken}))throw new Error('Market response identity mismatch');
+  return parseMarketCandles(payload, interval, Boolean(kraken));
 }
 
 export function structureBreaks(data) {
