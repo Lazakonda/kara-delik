@@ -1,3 +1,4 @@
+import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
 import { mountTradeDesk } from './trade-desk.js?v=82';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
 import { installMissionShell } from './mission-shell.js?v=80';
@@ -14,7 +15,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=82';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=83';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -5181,6 +5182,11 @@ function openLinkedPanel(hash) {
   return true;
 }
 addEventListener('hashchange', () => {
+  if(location.hash===tradeDeskHash){
+    closeChartDrawer();
+    requestAnimationFrame(()=>afterTerminalVisible(document,()=>tradeDesk.open()));
+    return;
+  }
   if (!openLinkedPanel(location.hash)) closeChartDrawer();
 });
 document.addEventListener('click', (event) => {
@@ -5386,7 +5392,7 @@ const missionShell = installMissionShell({header:document.querySelector('.site-h
     chartDrag || viewportDrag || state==='loading' || document.documentElement.hasAttribute('data-adam-starting'))});
 localizeWorkspaceNav = simplifyWorkspaceNav(document.querySelector('.top-nav'), drawer, phrase);
 const tradeDesk = mountTradeDesk(document,{
-  anchor:document.querySelector('.mission-view-title'),phrase,
+  anchor:document.querySelector('.mission-view-title')??byId('terminal').firstElementChild??byId('terminal'),phrase,
   symbols:()=>[currentSymbol()[0],...watchlist,'XAU/USD','BTC/USD','EUR/USD','COPPERUSDT']
     .filter(name=>instrumentsByName.has(name)),
   load:(name,interval,signal)=>{
@@ -5441,14 +5447,19 @@ window.addEventListener('storage',event=>{
 window.addEventListener('online',updateNavigation);
 window.addEventListener('offline',updateNavigation);
 const startupHash=location.hash;
-if(!startupHash||startupHash==='#terminal') {
-  if(!startupHash) window.history.replaceState(null,'','#terminal');
-  requestAnimationFrame(() => {
-    try { byId('terminal').scrollIntoView({block:'start',behavior:'instant'}); }
-    finally { finishTerminalBoot(); tradeDesk.open(); }
-  });
-} else {
+const entry=terminalEntryRoute(startupHash,drawerSections.map(section=>section.dataset.drawerPanel));
+if(entry.drawer) {
   openLinkedPanel(startupHash);
   finishTerminalBoot();
+} else {
+  // Canonicalize old anchors, and reset the scroll position after the legacy
+  // document has mounted so its load handler cannot hide the chooser.
+  if(startupHash!=='#terminal')window.history.replaceState(null,'','#terminal');
+  requestAnimationFrame(() => {
+    try { byId('terminal').scrollIntoView({block:'start',behavior:'instant'}); }
+    finally {
+      finishTerminalBoot();
+      afterTerminalVisible(document,()=>tradeDesk.open());
+    }
+  });
 }
-

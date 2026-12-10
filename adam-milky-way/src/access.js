@@ -1,4 +1,4 @@
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=82';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=83';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -102,13 +102,9 @@ form.addEventListener('submit', async (event) => {
     const payload = await readPayload();
     const html = await openTerminal(submittedPassword, payload);
     passwordInput.value = '';
-    const fragment = location.hash.slice(1);
     loginGalaxy?.destroy();
     document.open();
     document.write(prepareTerminalBoot(html, { turkish }));
-    if (fragment) window.addEventListener('load', () => {
-      document.getElementById(fragment)?.scrollIntoView({ block: 'start' });
-    }, { once: true });
     document.close();
   } catch (error) {
     code = error.name === 'OperationError' ? 'invalid' : 'unavailable';

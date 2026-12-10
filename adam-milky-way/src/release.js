@@ -1,4 +1,4 @@
-export const releaseVersion = '82';
+export const releaseVersion = '83';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
