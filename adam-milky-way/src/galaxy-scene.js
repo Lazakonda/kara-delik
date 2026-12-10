@@ -1,3 +1,4 @@
+import {mountPhotoGalaxy} from './galaxy-photo.js?v=99121';
 import {mountGpuGalaxy} from './galaxy-gpu.js?v=99120';
 import {easeFlight,flightPose,diskSlice,createFlightStars,projectFlightStar,renderScale,renderInterval} from './galaxy-flight.js?v=99119';
 import {makeGalaxyDisk} from './galaxy-disk.js?v=99118';
@@ -105,7 +106,20 @@ export function projectGalaxyParallax(point,camera,time) {
 }
 const armAngle=(r,a,t)=>a+t*.027+Math.sin(t*.12/(.37+r))*(.04+.07*r);
 export function mountGalaxyScene(canvas,options={}){
-  const {seed=70211,speed=1,onFrame,preferGpu=true,allowSoftware=false}=options;
+  const {seed=70211,speed=1,onFrame,preferGpu=true,allowSoftware=false,preferPhoto=true}=options;
+  if(preferPhoto){
+    let paused=false,cinematic=false,next;
+    const photo=mountPhotoGalaxy(canvas,{onFrame,onFallback(){
+      next=mountGalaxyScene(canvas,{...options,preferPhoto:false});
+      next.setCinematic(cinematic);
+      if(paused)next.pause();
+    }});
+    if(photo){
+      next=photo;
+      return {pause(){paused=true;next.pause();},resume(){paused=false;next.resume();},render(){next.render();},
+        setCinematic(value){cinematic=Boolean(value);next.setCinematic(cinematic);},destroy(){next.destroy();}};
+    }
+  }
   if(preferGpu){
     let paused=false,cinematic=false,next;
     const gpu=mountGpuGalaxy(canvas,{seed,speed,onFrame,allowSoftware,onFallback(){

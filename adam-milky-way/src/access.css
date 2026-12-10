@@ -49,3 +49,22 @@ button:disabled{opacity:.58;cursor:default}
 @media(max-height:500px){.access-main{padding-block:25px}}
 @media(prefers-reduced-transparency:reduce){.access-panel{background:var(--base)}}
 @media(forced-colors:active){.access-sky{display:none}.access-field{border-color:ButtonText}#access-password[aria-invalid=true]{outline:1px solid Mark}}
+/* Observatory entry: photographic composition, not a framed login widget. */
+.access-header{justify-content:flex-start}
+.access-brand{display:inline-flex;align-items:center;gap:.65rem;font-size:.81rem;font-weight:730;letter-spacing:.11em}
+.access-brand i{width:.69rem;aspect-ratio:1;border:1px solid #d9e1ed;border-radius:50%;background:#a9c1e9;box-shadow:inset 0 0 0 2px #121924}
+.access-brand-sub{font-size:.71rem;color:#9fabc0;letter-spacing:.095em;font-weight:550}
+.access-release{margin-inline-start:auto}
+.access-kicker{border-inline-start:2px solid #9cb9e8;padding-inline-start:11px;color:#c7d6ec}
+.access-panel h1{letter-spacing:-.074em}
+.access-sky::after{background:linear-gradient(90deg,#070a0efc 5%,#070a0eff 23%,#070a0e5c 47%,transparent 72%),linear-gradient(0deg,#070a0ed8,transparent 29%)}
+.access-photo-caption{position:fixed;bottom:25px;right:clamp(22px,7vw,128px);display:flex;gap:.65rem;align-items:center;color:#bdc6d4;font-size:.75rem}
+.access-photo-caption a{color:#bdc6d4;text-underline-offset:.23em}
+.access-photo-label{color:#edf5ff;font-family:ui-monospace,monospace;font-weight:700}
+@media(max-width:670px){
+ .access-brand-sub{display:none}
+ .access-main{min-height:calc(100svh - 64px);padding-block:max(28px,20svh) max(56px,env(safe-area-inset-bottom,0px))}
+ .access-sky::after{background:linear-gradient(180deg,#070a0e44 2%,transparent 24%,#070a0e69 47%,#070a0ef5 70%)}
+ .access-photo-caption{position:static;margin:-30px max(22px,env(safe-area-inset-right,0px)) 16px;justify-content:flex-start}
+}
+@media(max-height:500px){.access-main{padding-block:25px 50px}}

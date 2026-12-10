@@ -41,6 +41,7 @@ const server=http.createServer((request,response)=>{
   '/':['text/html',index.replace(/<link[^>]+fonts\.googleapis[^>]*>/,'')],
   '/src/access.css':['text/css',accessStyles],
   '/src/mission-shell.css':['text/css',missionStyles],
+  '/src/galaxy-photo.css':['text/css',''],
   '/src/access.js':['text/javascript',launcher],
   '/src/release.js':['text/javascript',release],
   '/src/terminal.v31.enc.json':['application/json',payload],

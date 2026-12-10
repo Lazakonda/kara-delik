@@ -1,0 +1,19 @@
+.photo-sky{position:absolute;inset:0;overflow:hidden;pointer-events:none;isolation:isolate}
+.photo-sky[hidden]{display:none!important}
+.photo-sky-plate{position:absolute;max-width:none;transform:translate3d(-50%,-50%,0);will-change:transform}
+.photo-sky-plate img{display:block;width:100%;height:auto;user-select:none}
+.photo-sky--m100{background:#03060a}
+.photo-sky--m100 .photo-sky-plate{top:47%;left:68%;width:min(73vw,132svh);height:auto;max-height:none;mask-image:radial-gradient(ellipse at 47% 47%,#000 33%,#000c 53%,transparent 73%)}
+.photo-sky--galactic .photo-sky-plate{top:47%;left:50%;width:max(110vw,211svh);opacity:.72;object-fit:cover}
+.photo-sky--galactic{background:#03060a}
+.photo-sky--cinematic .photo-sky-plate{top:49%;opacity:1}
+.photo-sky-credit{display:none;position:absolute;top:24px;left:26px;color:#dce3ec;font:500 .77rem/1.2 ui-monospace,monospace;padding:6px 10px;background:#03060aba;border-radius:4px}
+.photo-sky--galactic .photo-sky-credit{display:block;top:auto;left:12px;bottom:12px;font-size:.69rem}
+.photo-sky--cinematic .photo-sky-credit{top:24px;left:26px;bottom:auto;font-size:.77rem}
+@media(max-width:670px){
+ .photo-sky--m100 .photo-sky-plate{top:32%;left:58%;width:min(115vw,69svh)}
+ .photo-sky--galactic .photo-sky-plate{width:max(116vw,176svh);top:43%}
+ .photo-sky--cinematic .photo-sky-credit{top:16px;left:16px}
+}
+@media(prefers-reduced-motion:reduce){.photo-sky-plate{will-change:auto}}
+@media(forced-colors:active){.photo-sky{display:none}}
