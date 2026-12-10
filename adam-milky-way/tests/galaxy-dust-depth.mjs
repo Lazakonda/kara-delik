@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {galaxyDustLane,projectDustLane} from '../src/galaxy-scene.js';
+const list=galaxyDustLane(461);
+assert.equal(list.length,90);
+assert.deepEqual(galaxyDustLane(461),list);
+assert.notDeepEqual(galaxyDustLane(462),list);
+assert.equal(new Set(list.map(k=>k.arm)).size,3);
+assert(list.every(k=>k.radius>=.24&&k.radius<=1.01&&k.density>0&&k.density<=1));
+assert(list[29].density<list[14].density);
+const start=list.map(k=>projectDustLane(k,0,.5));
+assert(start.some(p=>p.depth>.8)&&start.some(p=>p.depth<-.8));
+assert(start.every(p=>[p.x,p.y,p.angle,p.depth].every(Number.isFinite)));
+assert(start.every((p,i)=>Math.abs(Math.hypot(p.x,p.y/.5)-list[i].radius)<1e-12));
+assert(start.some((p,i)=>Math.abs(p.x-projectDustLane(list[i],4,.5).x)>.05));
+assert.equal(Math.abs(projectDustLane(list[4],3,0).y),0);
+console.log('Dust lanes: seeded 3-arm structure, radial fade, moving tangent and near/far projection.');

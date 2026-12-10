@@ -8,21 +8,42 @@ export function alignedCandles(primary, peer, limit = 120) {
   return [shared.map(point), shared.map((bar) => point(available.get(bar[0])))];
 }
 
-export async function createPairCharts(elements, onCursor) {
-  const { createChart, CandlestickSeries } = await import(chartModule);
+export function translatePairRange(previous, next, range) {
+  if (!previous.length || !next.length || !Number.isFinite(range?.from) ||
+    !Number.isFinite(range?.to) || range.from >= range.to) return null;
+  const nextPositions = new Map(next.map(({time},index)=>[time,index]));
+  // At the newest edge, preserve the number of visible bars and follow a new
+  // close. When studying history, anchor the middle of the viewport instead.
+  if (range.to >= previous.length - 1.25 && nextPositions.has(previous.at(-1).time)) {
+    const shift = next.length - previous.length;
+    return { from:range.from+shift,to:range.to+shift };
+  }
+  const index = Math.max(0, Math.min(previous.length-1, Math.round((range.from+range.to)/2)));
+  const nextIndex = nextPositions.get(previous[index].time);
+  if (nextIndex === undefined) return null;
+  const shift = nextIndex-index;
+  return { from:range.from+shift,to:range.to+shift };
+}
+
+export async function createPairCharts(elements, onCursor, library) {
+  const { createChart, CandlestickSeries } = library ?? await import(chartModule);
   const panes = elements.map((element) => {
     const chart = createChart(element, {
       autoSize: true,
-      layout: { background: { color: '#0b1321' }, textColor: '#afbdd3', attributionLogo: true },
+      layout: { background: { color: 'rgba(0,0,0,0)' }, textColor: '#c5d2e6', attributionLogo: true },
       grid: { vertLines: { color: '#1d2a3d' }, horzLines: { color: '#1d2a3d' } },
-      crosshair: { vertLine: { color: '#a697d5' }, horzLine: { visible: false, labelVisible: false } },
+      crosshair: { vertLine: { color: '#c8bbfb', labelBackgroundColor: '#31244f' },
+        horzLine: { color: '#9fb9da', labelVisible: true, labelBackgroundColor: '#223655' } },
       timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#2b374e' },
-      rightPriceScale: { borderColor: '#2b374e' },
+      rightPriceScale: { borderColor: '#2b374e', scaleMargins: { top: .12, bottom: .12 } },
+      // Vertical gestures scroll the page; horizontal drag and pinch retain chart control.
+      handleScroll: { vertTouchDrag: false, horzTouchDrag: true },
+      handleScale: { pinch: true },
     });
     const series = chart.addSeries(CandlestickSeries, {
       upColor: '#55dac0', downColor: '#fa889e', borderVisible: false, wickUpColor: '#55dac0', wickDownColor: '#fa889e',
     });
-    return { chart, series, prices: new Map() };
+    return { chart, series, prices: new Map(), candles: [] };
   });
   let synchronizing = false;
   panes.forEach(({ chart }, index) => {
@@ -31,10 +52,14 @@ export async function createPairCharts(elements, onCursor) {
       if (synchronizing) return;
       synchronizing = true;
       try {
-        const price = other.prices.get(time);
-        if (price === undefined) other.chart.clearCrosshairPosition();
-        else other.chart.setCrosshairPosition(price, time, other.series);
-        onCursor(time, panes.map((pane) => pane.prices.get(time)));
+        const closes = panes.map((pane) => pane.prices.get(time));
+        if (!closes.every(Number.isFinite)) {
+          other.chart.clearCrosshairPosition();
+          onCursor(undefined, []);
+        } else {
+          other.chart.setCrosshairPosition(closes[1-index], time, other.series);
+          onCursor(time, closes);
+        }
       } finally {
         synchronizing = false;
       }
@@ -56,13 +81,19 @@ export async function createPairCharts(elements, onCursor) {
     setData(data, priceFormatters) {
       synchronizing = true;
       try {
+        const range = translatePairRange(panes[0].candles, data[0], panes[0].chart.timeScale().getVisibleLogicalRange());
         panes.forEach(({ chart, series }, index) => {
           const candles = data[index];
+          panes[index].candles = candles;
           panes[index].prices = new Map(candles.map(({ time, close }) => [time, close]));
           chart.applyOptions({ localization: { priceFormatter: priceFormatters[index] } });
+          chart.clearCrosshairPosition();
           series.setData(candles);
-          chart.timeScale().fitContent();
+          const scale = chart.timeScale();
+          if (range) scale.setVisibleLogicalRange(range);
+          else scale.fitContent();
         });
+        onCursor(undefined, []);
       } finally {
         synchronizing = false;
       }

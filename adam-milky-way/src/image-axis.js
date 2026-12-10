@@ -183,10 +183,60 @@ function grayPlotTop(image) {
   return null;
 }
 
-function isolateLightInk(canvas, blueInk = false) {
+// On the light-gray MT5 axis, the quote and its time-left share a teal
+// backdrop. Neither is a regular scale tick. Exclude the whole banner,
+// including its white digit pixels, before thresholding away the color.
+export function maskMt5AxisBanner(data, width, height, contentWidth = width) {
+  const minInk = Math.max(6, Math.ceil(contentWidth * .18));
+  const minRows = Math.max(3, Math.ceil(height * .006));
+  const maxRows = Math.ceil(height * .09);
+  const markerRow = y => {
+    let left = contentWidth, right = -1, ink = 0;
+    for (let x = 0; x < contentWidth; x++) {
+      const pos = (y * width + x) * 4;
+      const r = data[pos], g = data[pos + 1], b = data[pos + 2];
+      if (g < 101 || b < 95 || g - r < 38 || b - r < 32 || Math.abs(g - b) > 42) continue;
+      left = Math.min(left, x);
+      right = x;
+      ink++;
+    }
+    if (right < contentWidth * .68 || ink < minInk || ink < (right - left + 1) * .32) return null;
+    return { left, right };
+  };
+  const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  let first = -1;
+  let rows = [];
+  for (let y = 0; y <= height; y++) {
+    const row = y < height ? markerRow(y) : null;
+    if (row) {
+      if (!rows.length) first = y;
+      rows.push(row);
+      continue;
+    }
+    if (!rows.length) continue;
+    if (rows.length >= minRows && rows.length <= maxRows) {
+      // A thin price line may span the plot on one banner row. Robust bounds
+      // keep its full-width extent out of the mask.
+      const left = median(rows.map(item => item.left));
+      const right = median(rows.map(item => item.right));
+      if (left >= contentWidth * .12 && right - left + 1 >= minInk &&
+          rows.filter(item => Math.abs(item.left - left) <= contentWidth * .08 &&
+            Math.abs(item.right - right) <= contentWidth * .08).length >= rows.length * .65) {
+        for (let rowY = first; rowY < y; rowY++) for (let x = left; x <= right; x++) {
+          const pos = (rowY * width + x) * 4;
+          data[pos] = data[pos + 1] = data[pos + 2] = 158;
+        }
+      }
+    }
+    rows = [];
+  }
+}
+
+function isolateLightInk(canvas, blueInk = false, lightAxisWidth = 0) {
   const ctx = canvas.getContext('2d');
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const d = pixels.data;
+  if (lightAxisWidth) maskMt5AxisBanner(d, canvas.width, canvas.height, lightAxisWidth);
   for (let p = 0; p < d.length; p += 4) {
     const value = (d[p] + d[p + 1] + d[p + 2]) / 3;
     const ink = value > (blueInk ? 187 : 183) || (blueInk && d[p + 2] - d[p] > 25 && d[p + 2] > 165);
@@ -224,7 +274,7 @@ function axisPanel(image, side, region, lightAxis) {
   context.fillRect(0, 0, panel.width, panel.height);
   context.drawImage(image, left, y * image.naturalHeight, crop, height, 0, 0, Math.max(1, Math.round(crop * scale)), panel.height);
   if (lightAxis) {
-    isolateLightInk(panel);
+    isolateLightInk(panel, false, panel.width - 24);
     return panel;
   }
   // Invert a dark axis for text recognition while keeping the original y coordinates.
@@ -256,7 +306,7 @@ async function readSide(worker, modes, image, side, region, minimum, signal, thr
   const diagnostics = {};
   for (const mode of [modes.SINGLE_COLUMN, modes.SPARSE_TEXT]) {
     signal?.throwIfAborted();
-    await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789.,-' });
+    await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789.,-:' });
     signal?.throwIfAborted();
     const { data: { tsv } } = await worker.recognize(panel, {}, { tsv: true });
     const fit = fitAxis(readAxisTicks(tsv, panel.width, panel.height, threeDecimals), diagnostics);

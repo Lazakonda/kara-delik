@@ -1466,3 +1466,22 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   #chart-drawer details.research-method > summary { min-block-size: 44px; padding-block: 8px; }
   .top-nav-more-links a:focus-visible { outline-offset: -2px; }
 }
+
+/* Quiet instrument surfaces above the galaxy; untouched canvas and screenshot. */
+:root.mission-shell #chart-panel > .terminal-header { background:linear-gradient(120deg,#162338fa,#101a2bfa); }
+:root.mission-shell #chart-panel .chart-meta { background:#101c2ef5; color:#d6e2f3; }
+:root.mission-shell #terminal :is(.scan-review-card,.market-brief) { background:#111d30fa; border-color:#7186a16b; }
+:root.mission-shell #terminal :is(.market-brief p,.market-brief dt,.scan-review-identity) { color:#d7e4f5; line-height:1.46; }
+:root.mission-shell #terminal .scan-review-identity { overflow-wrap:anywhere; }
+:root.mission-shell #terminal .scan-review-title { color:#f3f7ff; }
+:root.mission-shell #chart-drawer[open] { background-color:#111d2dfc; }
+@media(max-width:620px){
+ :root.mission-shell #chart-panel .chart-meta { padding-block:6px; column-gap:7px; }
+ :root.mission-shell #terminal :is(.scan-review-card,.market-brief) { border-radius:10px; }
+}
+@media(forced-colors:active) {
+ :root.mission-shell #chart-panel > .terminal-header,
+ :root.mission-shell #chart-panel .chart-meta,
+ :root.mission-shell #terminal :is(.scan-review-card,.market-brief),
+ :root.mission-shell #chart-drawer[open] { background:Canvas; color:CanvasText; border-color:CanvasText; }
+}

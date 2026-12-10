@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { alignedCandles, createPairCharts, translatePairRange } from '../src/pair-chart.js';
+const primary = Array.from({length:8},(_,i)=>[300*(i+1),100+i,102+i,98+i,101+i]);
+const peer = primary.map(([t,o,h,l,c])=>[t,2*o,2*h,2*l,2*c]);
+const data=alignedCandles(primary,peer,6);
+const series=data[0];
+assert.deepEqual(alignedCandles(primary,[peer[1],peer[4]])[0].map(p=>p.time),[600,1500]);
+assert.equal(series.length,6);
+assert.equal(series[0].time,900);
+const fresh=alignedCandles(primary.slice(1).concat([[2700,108,110,106,109]]),peer.slice(1).concat([[2700,216,220,212,218]]),6);
+assert.deepEqual(translatePairRange(series,fresh[0],{from:.25,to:2.25}),{from:-.75,to:1.25},'historical zoom anchors shared time');
+assert.deepEqual(translatePairRange(series,fresh[0],{from:2.25,to:5.25}),{from:2.25,to:5.25},'rolling latest window follows newest close');
+assert.deepEqual(translatePairRange(series,series.concat([{time:2700}]),{from:2,to:5}),{from:3,to:6},'append latest scrolls rather than resetting zoom');
+assert.equal(translatePairRange(series,[{time:90000}],{from:2,to:5}),null,'nonoverlap resets normally');
+
+const mocks=[],cursors=[];
+const library={CandlestickSeries:Symbol('series'),createChart(el,options){
+  const log={options,sets:0,clears:0,fits:0,range:null};
+  const scale={
+    getVisibleLogicalRange:()=>log.range,
+    setVisibleLogicalRange(range){log.range=range;log.onRange(range);},
+    subscribeVisibleLogicalRangeChange(fn){log.onRange=fn;},
+    fitContent(){log.fits++;},
+  };
+  const chart={
+    addSeries:()=>({setData(c){log.candles=c;}}),
+    applyOptions(o){log.price=o.localization.priceFormatter;},
+    timeScale:()=>scale,
+    setCrosshairPosition(price,time){log.sets++;log.cross=[price,time];log.onCross({time});},
+    clearCrosshairPosition(){log.clears++;log.onCross({});},
+    subscribeCrosshairMove(fn){log.onCross=fn;},
+  };
+  mocks.push(log);
+  return chart;
+}};
+const controller=await createPairCharts([{},{}],(...args)=>cursors.push(args),library);
+const f1=x=>'USD '+x, f2=x=>'JPY '+x;
+controller.setData(data,[f1,f2]);
+for(const m of mocks){
+  assert.equal(m.options.layout.background.color,'rgba(0,0,0,0)');
+  assert.equal(m.options.layout.attributionLogo,true);
+  assert.equal(m.options.crosshair.horzLine.labelVisible,true);
+  assert.equal(m.options.handleScroll.vertTouchDrag,false);
+  assert.equal(m.options.handleScroll.horzTouchDrag,true);
+  assert.equal(m.options.handleScale.pinch,true);
+  assert.equal(m.fits,1);
+}
+assert.equal(mocks[0].price(3),'USD 3');
+assert.equal(mocks[1].price(3),'JPY 3');
+mocks[0].onCross({time:1500});
+assert.deepEqual(mocks[1].cross,[210,1500]);
+assert.deepEqual(cursors.at(-1),[1500,[105,210]]);
+assert.equal(mocks[0].sets,0,'no crosshair event ping-pong');
+mocks[0].onCross({time:950});
+assert.deepEqual(cursors.at(-1),[undefined,[]]);
+mocks[0].range={from:.25,to:2.25};
+mocks[0].onRange(mocks[0].range);
+assert.deepEqual(mocks[1].range,mocks[0].range);
+controller.setData(fresh,[f1,f2]);
+for(const m of mocks){
+  assert.deepEqual(m.range,{from:-.75,to:1.25});
+  assert.equal(m.fits,1,'refresh preserves zoom rather than fit all');
+  assert(m.clears>=2,'refresh clears any stale data cursor');
+}
+assert.deepEqual(cursors.at(-1),[undefined,[]]);
+controller.setData([[{time:50000,close:10}],[{time:50000,close:20}]],[f1,f2]);
+assert.equal(mocks[0].fits,2);
+assert.equal(mocks[1].fits,2);
+console.log('Pair-chart readability: transparency, mobile touch gestures, exact aligned dual-price cursor, historical zoom preservation and reset verified.');

@@ -126,3 +126,16 @@ h1 em { color: var(--amber); }
 }
 @media(max-height:500px) {.access-main {padding-block:20px;} }
 @media(forced-colors:active) { .access-sky,.access-panel::before {display:none;} .access-panel {border:1px solid CanvasText;} }
+
+/* The moving canvas remains visible around a clearly readable entry surface. */
+.access-header .access-release { display:inline-flex; align-items:center; min-height:30px; margin-inline-end:9px; padding:3px 9px; border:1px solid #7484a277; border-radius:999px; background:#111827; color:#d6dff0; font-variant-numeric:tabular-nums; }
+.access-main .access-panel { border-color:#8699b783; background:linear-gradient(155deg,#171e31f7,#090f1cf5 74%); }
+.access-main .access-panel .access-intro { color:#e1e8f5; line-height:1.5; margin-block:.85rem 1.32rem; }
+#access-form label { color:#f0f4fc; }
+#access-password { border-color:#7183a2; background:#090f1b; }
+#access-password[aria-invalid=true] { border-color:#ffacbc; }
+#access-reveal,#access-language { border-color:#7183a2; background:#132034; color:#e1e8f5; }
+#access-form button:focus-visible,#access-password:focus-visible,#access-language:focus-visible { outline:2px solid #ffe0ae; outline-offset:3px; }
+@media(max-width:550px){ .access-main .access-panel{padding:clamp(18px,5.7vw,26px);} .access-panel .access-kicker {letter-spacing:.095em;margin-bottom:.82rem;} }
+@media(prefers-reduced-transparency:reduce) { .access-main .access-panel{background:#101625;} }
+@media(forced-colors:active){ .access-main .access-panel{background:Canvas;border-color:CanvasText;} #access-password,#access-reveal,#access-language,.access-header .access-release{border-color:ButtonText;} }

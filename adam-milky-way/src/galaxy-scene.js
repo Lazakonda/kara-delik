@@ -65,6 +65,21 @@ export function projectGalaxyFlythrough(knot, time, approach){
     *smooth((1.48-Math.max(Math.abs(x),Math.abs(y)))/.65)
     *smooth((Math.hypot(x,y)-.30)/.49)};
 }
+// A coherent spiral dust lane. Seeded width/clumps soften it into a filament rather
+// than an overlaid vector spiral. Far lanes are behind the disk; near lanes cross it.
+export function galaxyDustLane(seed=70211, count=30) {
+  const r=galaxyRandom(seed+5737);
+  return Array.from({length:count*3},(_,i)=>{
+    const arm=Math.floor(i/count), q=(i%count+.5)/count, radius=.24+.77*q;
+    return {arm,radius,phase:arm*TAU/3+1.61*Math.log(radius+.095)+.22+.035*Math.sin(q*25+arm),
+      width:.04+.04*r(),density:(.62+.38*r())*smooth((1.03-radius)/.22)*smooth((radius-.21)/.17)};
+  });
+}
+export function projectDustLane(knot,time,thin) {
+  const r=knot.radius, a=armAngle(r,knot.phase,time), c=Math.cos(a), s=Math.sin(a);
+  const gradient=1.61*r/(r+.095);
+  return {x:c*r,y:s*r*thin,angle:Math.atan2((s+gradient*c)*thin,c-gradient*s),depth:s};
+}
 const armAngle=(r,a,t)=>a+t*.027+Math.sin(t*.12/(.37+r))*(.04+.07*r);
 export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const doc=canvas.ownerDocument, win=doc.defaultView, context=canvas.getContext('2d',{alpha:false});
@@ -78,6 +93,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const groups=colors.map((_,i)=>all.filter(p=>p.color===i));
   const clouds=galaxyClouds(seed), dust=galaxyClouds(seed+23,390);
   const nearby=galaxyFlythrough(seed).sort((a,b)=>b.z-a.z);
+  const lanes=galaxyDustLane(seed);
   // Cache tiny soft gradients; the animated frame just moves and scales them.
   const glowSprite=(color, dark=false)=>{
     const sprite=doc.createElement('canvas'); sprite.width=sprite.height=64;
@@ -157,6 +173,31 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
       context.globalAlpha=opacity;
       context.drawImage(sprite,x-sx,y-sy,sx*2,sy*2);
     };
+    const lanesInFrame=[];
+    for(let i=0;i<lanes.length;i+=mobile?2:1){
+      const knot=lanes[i], p=projectDustLane(knot,clock,thin);
+      lanesInFrame.push({knot,...p});
+    }
+    const drawLanes=near=>{
+      if(!shadow||!sprites[2])return;
+      for(const p of lanesInFrame){
+        // Crossfade across the disk edge instead of changing order abruptly.
+        const side=smooth((p.depth*(near?1:-1)+.13)/.38);
+        if(side<.008||p.knot.density<.008)continue;
+        const length=radius*p.knot.width*1.45, width=length*(near?.24:.31), alpha=side*p.knot.density;
+        context.save();
+        context.translate(p.x*radius,p.y*radius);
+        context.rotate(p.angle);
+        context.globalCompositeOperation='screen';
+        context.globalAlpha=alpha*(near?.32:.44);
+        context.drawImage(sprites[2],-length,-width*1.65,2*length,2*width);
+        context.globalCompositeOperation='source-over';
+        context.globalAlpha=alpha*(near?.77:.38);
+        context.drawImage(shadow,-length,-width*.54,2*length,2*width);
+        context.restore();
+      }
+    };
+    drawLanes(false);
     context.globalCompositeOperation='screen';
     for(let i=0;i<clouds.length;i+=mobile?2:1){
       const p=clouds[i], a=armAngle(p.r,p.phase,clock);
@@ -183,6 +224,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
       }
     }
     context.globalAlpha=1;
+    drawLanes(true);
 
     const core=Math.max(8.6,Math.min(23,radius*.029))*(1+camera.approach*1.34);
     haze(0,0,core*5.2,core*3.1,[[0,'#ffc58978'],[.25,'#fb975b4a'],[.58,'#b85e7038'],[1,'#5f487e00']]);
