@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import {galaxyAngle,galaxyParticles,mountGalaxyScene} from '../src/galaxy-scene.js';
+import {galaxyAngle,galaxyParticles,galaxyClouds,mountGalaxyScene} from '../src/galaxy-scene.js';
 assert.deepEqual(galaxyParticles(7),galaxyParticles(7));
 assert.notDeepEqual(galaxyParticles(7,3),galaxyParticles(8,3));
 assert(galaxyAngle(.1,0,10)>galaxyAngle(.8,0,10));
+assert.deepEqual(galaxyClouds(9,5),galaxyClouds(9,5));
+assert.notDeepEqual(galaxyClouds(9,5),galaxyClouds(10,5));
+assert(galaxyClouds().every(p=>p.r>=0.075 && p.r<=1.005 && p.size>0 && p.color>=0 && p.color<=5));
 let draws=0,id=0,sz=0;
 const raf=new Map(), docEvents=new Map(), mediaEvents=new Map();
 const media={matches:false,addEventListener:(k,f)=>mediaEvents.set(k,f),removeEventListener:k=>mediaEvents.delete(k)};
