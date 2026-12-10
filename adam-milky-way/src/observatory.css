@@ -1523,3 +1523,19 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-level-note[hidden]{display:none!important}
 .chart-level-note:not([hidden]) {padding:.45rem .65rem;background:#14263b;border-inline-start:3px solid #f2ca8e;border-radius:6px;min-height:2rem}
 .chart-level-note[data-entry-state="technical"],.chart-level-note[data-entry-state="supported"] {border-inline-start-color:#8fe2be}
+
+/* Keep scan choices folded after selection so phone users see the result first. */
+.trade-desk .trade-profile-picker {margin:.55rem 0 .7rem}
+.trade-desk .trade-profile-picker > summary,.structure-context > summary {min-height:44px;padding:.65rem .7rem;cursor:pointer}
+.trade-desk .trade-profile-picker > summary {border:1px solid #526681;border-radius:8px;color:#d4e8ff}
+.trade-desk .trade-profile-picker .trade-desk-intro {margin:.55rem 0}
+.trade-desk .trade-profile-picker .trade-desk-profiles {gap:.45rem}
+.trade-desk .trade-profile-picker .trade-desk-profiles button {min-height:54px}
+.structure-context {margin:.35rem 0 .7rem;border:1px solid #435874;background:#101e32;border-radius:8px;max-width:100%}
+.structure-context[hidden],.structure-context [hidden]{display:none!important}
+.structure-context > p,.structure-context > small{display:block;margin:.3rem .75rem .6rem;color:#d1e0f2;font-size:.84rem;line-height:1.45;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+  .trade-desk .trade-profile-picker > summary,.trade-desk button,.structure-context > summary{
+    transition: color 160ms ease-out,background-color 160ms ease-out,border-color 160ms ease-out;
+  }
+}

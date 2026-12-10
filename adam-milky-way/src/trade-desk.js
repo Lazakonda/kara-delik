@@ -311,6 +311,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   skip.autofocus=true;
   const intro=element(doc,'p','trade-desk-intro');
   const row=element(doc,'div','trade-desk-profiles');
+  const profilePicker=element(doc,'details','trade-profile-picker'), profileLabel=element(doc,'summary');
+  profilePicker.open=true;profilePicker.append(profileLabel,intro,row);
   const state=element(doc,'p','trade-desk-status');state.setAttribute('role','status');
   state.setAttribute('aria-live','polite');
   const toolbar=element(doc,'div','trade-desk-expand');
@@ -352,7 +354,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     control.addEventListener('click',()=>void start(id));
     return {id,profile,control,title,detail};
   });
-  top.append(heading,skip);scanHost.append(intro,row,toolbar,state,filterBar,noCases,results,noSetupGroup.disclosure,feedGroup.disclosure,foot);
+  top.append(heading,skip);scanHost.append(profilePicker,toolbar,state,filterBar,noCases,results,noSetupGroup.disclosure,feedGroup.disclosure,foot);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
     openChart:plan=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan);},onChange:selectWatch,
@@ -369,7 +371,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   function selectWatch(yes) {
     showingWatch=yes;scanHost.hidden=yes;
     heading.textContent=yes?phrase('Watching','Takiptekiler'):
-      phrase('What kind of trade are you looking for today?','Bugün hangi tarz işlem arıyorsun?');
+      phrase('Scan for scenarios','Senaryo tara');
     scanButton.setAttribute('aria-pressed',String(!yes));
     watch.show(yes);
     if(dial.open)refresh();
@@ -390,7 +392,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   });
   dial.addEventListener('close',()=>{
     if(dial.open)return;
-    clearJob();selectWatch(false);phase='select';style='';rows=[];remaining=[];progress=[0,0];refresh();
+    clearJob();selectWatch(false);phase='select';style='';rows=[];remaining=[];progress=[0,0];profilePicker.open=true;refresh();
   });
 
   function refresh(){
@@ -402,16 +404,16 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     scanButton.setAttribute('aria-pressed',String(!showingWatch));
     watch.render();
     heading.textContent=showingWatch?phrase('Watching','Takiptekiler'):
-      phrase('What kind of trade are you looking for today?','Bugün hangi tarz işlem arıyorsun?');
+      phrase('Scan for scenarios','Senaryo tara');
     skip.textContent=phrase('Skip to chart','Grafiğe geç');
-    intro.textContent=phrase('Pick a style. Start with the active chart and favourite markets, then scan the rest in batches.',
-      'Tarzını seç. Önce açık grafiği ve favorileri, sonra istersen diğer piyasaları tara.');
+    profileLabel.textContent=style?phrase('Timeframe: ','Zaman dilimi: ')+
+      phrase(...tradeProfiles[style].labels)+' · '+phrase('change','değiştir'):phrase('Choose a timeframe','Zaman dilimini seç');
+    intro.textContent=phrase('Starts with the open chart and your favourites.','Önce açık grafik ve favoriler taranır.');
     for(const {id,profile,control,title,detail} of controls){
       control.setAttribute('aria-pressed',String(id===style));title.textContent=phrase(...profile.labels);
       detail.textContent=phrase(...profile.detail);
     }
-    foot.textContent=phrase('Based on closed candles, not a live execution quote. A trigger is not a filled trade. Nothing here sends an order.',
-      'Kapanmış mumlara dayanır; anlık işlem fiyatı değildir. Tetik, gerçekleşmiş işlem demek değildir. Buradan emir gönderilmez.');
+    foot.textContent=phrase('Closed candles only. No orders are sent.','Yalnız kapanmış mumlar; emir gönderilmez.');
     const {counts,visible}=scanOverview(currentRows(),filter.value);
     const {candidates,noSetup,feedIssues}=classifyScanResults(visible);
     filterBar.hidden=counts.all===0;
@@ -616,12 +618,14 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       ' · '+progress[0]+'/'+progress[1]:
       phase==='ready'&&!candidates.length&&!noSetup.length&&feedIssues.length?
         phrase('Data could not be read in ','Verisi okunamayan piyasa: ')+feedIssues.length:
-      phase==='ready'?[phrase(confirmed+' plans ready to review',confirmed+' teyitli plan incelenebilir'),
-        phrase(unproven+' technical references without historical support',unproven+' teknik referans, geçmiş test desteği yok'),
-        phrase(blocked+' confirmed triggers without a current entry',blocked+' teyitli tetik, güncel giriş yok'),
-        phrase(waiting+' markets waiting for confirmation',waiting+' piyasada tetik bekleniyor'),
-        phrase(noSetup.length+' with no scenario',noSetup.length+' piyasada senaryo yok'),
-        phrase(feedIssues.length+' not assessed',feedIssues.length+' değerlendirilemedi')].join(' · '):'';
+      phase==='ready'?[
+        phrase('Markets checked: ','Okunan piyasa: ')+(candidates.length+noSetup.length)+'/'+(candidates.length+noSetup.length+feedIssues.length),
+        confirmed?phrase('Confirmed ','Teyitli ')+confirmed:null,
+        unproven?phrase('Technical references ','Teknik referans ')+unproven:null,
+        blocked?phrase('No current entry ','Güncel giriş yok ')+blocked:null,
+        waiting?phrase('Waiting ','Bekleyen ')+waiting:null,
+        feedIssues.length?phrase('Data issues ','Veri sorunu ')+feedIssues.length:null,
+      ].filter(Boolean).join(' · '):'';
     if(state.textContent!==summary)state.textContent=summary;
   }
   async function start(id,additional=false,onlyFailed=false){
@@ -631,6 +635,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const controller=job=new AbortController();
     style=id;
     if(!additional&&!onlyFailed){
+      profilePicker.open=false;
+      profileLabel.focus({preventScroll:true});
       rows=[];filter.value='all';noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;
       const focus=tradeScanUniverse(symbols()).slice(0,4);
       remaining=tradeScanUniverse(otherSymbols()).filter(name=>!focus.includes(name));

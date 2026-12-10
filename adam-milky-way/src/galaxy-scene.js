@@ -132,7 +132,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const starGlow=glowSprite('#badcff');
   const lens=createGalaxyLens(doc);
   let planet=null;
-  let w=0,h=0,scale=1,af=0,clock=0,previous=0,lastPaint=null,cinematic=false,cinemaSince=0,enabled=true,onscreen=true,dead=false;
+  let w=0,h=0,scale=1,af=0,clock=0,previous=null,nextPaint=null,needsMeasure=true,cinematic=false,cinemaSince=0,enabled=true,onscreen=true,dead=false;
   function backgroundImage(){
     if(!backgroundCtx)return;
     background.width=canvas.width;background.height=canvas.height;
@@ -166,7 +166,8 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     context.fillStyle=glow;context.fillRect(-1,-1,2,2);context.restore();
   }
   function paint(){
-    if(!resize())return;
+    // Observer-driven sizing avoids a synchronous layout read on every frame.
+    if(needsMeasure||!win.ResizeObserver){if(!resize())return;needsMeasure=false;}
     context.setTransform(scale,0,0,scale,0,0);
     if(backgroundCtx)context.drawImage(background,0,0,w,h);
     else {context.fillStyle='#040612';context.fillRect(0,0,w,h);}
@@ -185,6 +186,8 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     context.scale(camera.zoom,camera.zoom);
     haze(0,0,radius*1.14,radius*thin*1.14,[[0,'#dad0ff22'],[.23,'#9d8ae12b'],[.59,'#514b9d2d'],[.83,'#2f478829'],[1,'#25233b00']]);
     haze(0,0,radius*.48,radius*.26,[[0,'#ffdbacaa'],[.20,'#ffc9938b'],[.48,'#d7756b50'],[.75,'#8c5d9936'],[1,'#49334900']]);
+    // A broader, much fainter cool envelope separates the disk from the star field.
+    if(cinematic)haze(0,0,radius*1.40,radius*thin*1.40,[[0,'#07112300'],[.42,'#405da925'],[.73,'#54479325'],[1,'#243d7200']]);
 
     const drawCloud=(p,sprite,a,opacity,widthScale)=>{
       if(!sprite)return;
@@ -220,16 +223,18 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     };
     drawLanes(false);
     context.globalCompositeOperation='screen';
-    for(let i=0;i<clouds.length;i+=mobile?2:1){
+    // Screen-blended cloud stamps cost far more than point stars.
+    // Alternate knots on all screens and compensate density on desktop.
+    for(let i=0;i<clouds.length;i+=2){
       const p=clouds[i], a=armAngle(p.r,p.phase,clock);
-      drawCloud(p,sprites[p.color],a,p.alpha*(1-p.r*.38)*(cinematic?1.14:1.02),1.19);
+      drawCloud(p,sprites[p.color],a,Math.min(.72,p.alpha*(1-p.r*.38)*(cinematic?1.14:1.02)*(mobile?1:1.24)),1.19);
     }
     context.globalCompositeOperation='source-over';
     // Dust passes in front of the clouds on the near side only, with soft edges.
-    for(let i=0;i<dust.length;i+=mobile?2:1) {
+    for(let i=0;i<dust.length;i+=2) {
       const p=dust[i], a=armAngle(p.r,p.phase+.24,clock), far=Math.sin(a);
       if(p.r>.96||far<-.04)continue;
-      drawCloud(p,shadow,a,p.alpha*(.49+.59*far),1.14);
+      drawCloud(p,shadow,a,Math.min(.75,p.alpha*(.49+.59*far)*(mobile?1:1.18)),1.14);
     }
 
     const step=mobile?2:1;
@@ -328,27 +333,35 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const active=()=>enabled&&onscreen&&!dead&&!doc.hidden&&!media?.matches&&rate>0;
   function stop(){
     if(af)win.cancelAnimationFrame(af);
-    af=0;previous=0;lastPaint=null;
+    af=0;previous=null;nextPaint=null;
   }
   function frame(at){
     af=0;
     if(!active()){stop();return;}
-    if(previous)clock+=Math.min(80,at-previous)*rate/1000;
+    if(previous!==null)clock+=Math.max(0,Math.min(80,at-previous))*rate/1000;
     previous=at;
-    if(lastPaint===null||at-lastPaint>=32){paint();lastPaint=at;}
+    // Retain a 30 Hz deadline across display refreshes. Measuring from the
+    // last paint instead drops 90 Hz displays to ~22.5 Hz under small jitter.
+    const interval=1000/30;
+    nextPaint??=at;
+    if(at+0.15>=nextPaint){
+      paint();
+      nextPaint+=interval*Math.max(1,1+Math.floor((at-nextPaint)/interval));
+    }
     if(active()&&!af)af=win.requestAnimationFrame(frame);
   }
   function sync(){if(active()){if(!af)af=win.requestAnimationFrame(frame);}else stop();}
   function preference(){paint();sync();}
-  const observer=win.ResizeObserver?new win.ResizeObserver(()=>{paint();sync();}):null;
+  function measure(){needsMeasure=true;preference();}
+  const observer=win.ResizeObserver?new win.ResizeObserver(measure):null;
   const intersection=win.IntersectionObserver?new win.IntersectionObserver(([entry])=>{onscreen=entry.isIntersecting;sync();}):null;
   observer?.observe(canvas);intersection?.observe(canvas);
-  win.addEventListener('resize',preference);doc.addEventListener('visibilitychange',sync);
+  win.addEventListener('resize',measure);doc.addEventListener('visibilitychange',sync);
   media?.addEventListener?.('change',preference);
   paint();sync();
   return {pause(){enabled=false;stop();},resume(){enabled=true;sync();},render(){if(!dead)paint();},
     setCinematic(mode){if(dead||cinematic===Boolean(mode))return;cinematic=Boolean(mode);cinemaSince=clock;paint();sync();},
     destroy(){dead=true;stop();observer?.disconnect();intersection?.disconnect();
-      win.removeEventListener('resize',preference);doc.removeEventListener('visibilitychange',sync);media?.removeEventListener?.('change',preference);}};
+      win.removeEventListener('resize',measure);doc.removeEventListener('visibilitychange',sync);media?.removeEventListener?.('change',preference);}};
 }
 

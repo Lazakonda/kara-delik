@@ -1,5 +1,14 @@
 # GitHub-Paketi · ADAM Milky Way
 
+## v1.1 · İncelenen yöntemler ve sınırlar
+
+- [TradingView: Repainting](https://www.tradingview.com/pine-script-docs/concepts/repainting/) ve [yayınlama kuralları](https://www.tradingview.com/support/solutions/43000590599-script-publishing-rules/): Açık mumla teyit verilmez; bir tepe veya dip ancak sağındaki kapanışlar geldikten sonra kullanılabilir. Başka bir script bu sürüme kopyalanmadı.
+- [Kloom Turtle](https://www.tradingview.com/script/TnkefIeX-Kloom-Turtle-System-Donchian-Breakout-with-Trend-Filter/) ve [CTA-min D1](https://www.tradingview.com/script/fVg6KT1K/): Önceki mumlarla sabitlenen bant ve kapanış teyidi için tasarım referansı. Bunların eşikleri veya performans iddiaları ADAM'a taşınmadı. ADAM, önceki 20 kapanmış mumun bandını kendi koduyla ölçer; açık mum banda dahil değildir.
+- [TA-Lib GitHub](https://github.com/TA-Lib/ta-lib) ([göstergeler](https://ta-lib.org/functions/)): SMA/ATR ve formasyon hesapları için ileride sabit sürümle kullanılabilecek çevrimdışı karşılaştırma kaynağı. Siteye bağımlılık olarak eklenmedi.
+- [TechnicalIndicators](https://github.com/anandanand84/technicalindicators#readme): Tarayıcıda göstergeler sunuyor; kendi belgesine göre eski formasyon tanıma özelliği v3'ten çıkarılmış. Bu nedenle formasyon motoru için bütün paketi taşımadık.
+- Yeni **Grafik yapısı** gözlemi: teyitli yerel kırılım → ayrı geri test → ardından tuttu/başarısız. Boşlukta sonuç uydurulmaz. Bu bilgi tek başına işlem, Entry/TP/SL veya kazanma olasılığı üretmez. Eğimli kanal, trend merdiveni, kupa-kulp ve sembole göre otomatik haber bu sürümde yok.
+
+
 ADAM, tarayıcıda çalışan bir grafik inceleme aracıdır. Buradaki araştırma GitHub Pages, yerel dosya ve emir yürütmeme sınırlarıyla yapılmıştır. Agent skill bir geliştirme kılavuzudur; her skill bir web bileşeni değildir.
 
 | Kaynak | Karar |
