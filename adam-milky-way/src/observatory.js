@@ -9,7 +9,7 @@ import { mountPersonalWorkspace } from './personal-workspace.js?v=95';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=9910';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99101';
+import { mountTradeDesk } from './trade-desk.js?v=99102';
 import { mountGalaxyScene } from './galaxy-scene.js?v=98';
 import { installMissionShell } from './mission-shell.js?v=95';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -25,7 +25,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99101';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99102';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
