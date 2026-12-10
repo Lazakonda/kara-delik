@@ -1485,3 +1485,14 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
  :root.mission-shell #terminal :is(.scan-review-card,.market-brief),
  :root.mission-shell #chart-drawer[open] { background:Canvas; color:CanvasText; border-color:CanvasText; }
 }
+
+/* Readiness is stated in text, not only through the status accent. */
+.trade-desk .trade-scan-confirmation {
+  margin-block: .4rem; padding: .72rem;
+  background: #192839; border: 1px solid #829bb58c; border-radius: 9px;
+}
+.trade-desk .trade-scan-confirmation[data-confirmation="eligible"] {
+  border-inline-start: 4px solid #8fe2be; background: #162d2f; color: #e2fff3;
+}
+.trade-desk .trade-scan-confirmation strong { display: block; overflow-wrap: anywhere; }
+.trade-desk .trade-scan-confirmation button { min-block-size: 44px; }

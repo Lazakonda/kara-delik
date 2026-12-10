@@ -8,7 +8,7 @@ import { mountPersonalWorkspace } from './personal-workspace.js?v=95';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=95';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=95';
+import { mountTradeDesk } from './trade-desk.js?v=97';
 import { mountGalaxyScene } from './galaxy-scene.js?v=96';
 import { installMissionShell } from './mission-shell.js?v=95';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -24,7 +24,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=96';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=97';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -5530,6 +5530,16 @@ const tradeDesk = mountTradeDesk(document,{
     byId('terminal').scrollIntoView({block:'start',behavior:'instant'});
   },
   formatPrice:priceText,formatTime:timeLabel,followHorizon:()=>historicalSettings().horizon,
+  currentCost:()=>historicalSettings().total,online:()=>navigator.onLine!==false,
+  study:async(plan,candidates,series,signal)=>{
+    const cost=historicalSettings().total, span=Number(plan.interval)*60;
+    const visible=series.filter(row=>row[0]+span<=plan.closedAt);
+    const history=(await positionHistoryFor(plan.symbol,plan.source,plan.interval,visible)).filter(row=>row[0]+span<=plan.closedAt);
+    signal.throwIfAborted();
+    const report=await runPositionEvidence(history,{verified:true,symbol:plan.symbol,source:plan.source,
+      interval:plan.interval,horizon:plan.horizon,cutoff:plan.closedAt,costBps:cost},signal,candidates);
+    return {report,cost};
+  },
 });
 const updatePersonalWorkspace=mountPersonalWorkspace(byId('mission-workspace'),{
   phrase,watchSnapshot:tradeDesk.watchSnapshot,restoreWatch:tradeDesk.restoreWatch,
