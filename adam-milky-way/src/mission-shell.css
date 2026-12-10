@@ -10,7 +10,7 @@
 .mission-shell .site-header :is(#language,#lock-terminal) { min-height:44px; min-width:44px; }
 .mission-shell .travel-progress, .mission-shell .universe-clouds, .mission-shell .universe-dust,
 .mission-shell #galaxy { display:none; }
-.mission-shell .universe::after { background:linear-gradient(120deg,#05081291,#05081214 57%,#05081230); }
+.mission-shell .universe::after { background:linear-gradient(120deg,#0508124d,#05081206 57%,#0508121c); }
 .mission-shell main { width:min(1480px,calc(100% - 2 * clamp(10px,3vw,40px))); }
 .mission-shell #terminal { margin-block-start:12px; padding-block-start:0; }
 .mission-dock { min-width:0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:0 2px 10px; }
@@ -28,13 +28,13 @@
 .mission-about-body .mission-scene-note { max-width:65ch; color:#c8d6e7; font-size:.88rem; }
 .mission-shell #atlas { background:#0a132077; min-height:auto; padding:clamp(14px,4vw,28px); margin-block:12px 0; }
 .mission-shell .atlas .intro h1 { font-size:clamp(2.05rem,6vw,4rem); font-weight:400; }
-.mission-shell #chart-panel { background:#08111d4f; border-color:#91aac35b; border-radius:16px; }
+.mission-shell #chart-panel { background:transparent; border-color:#91aac35b; border-radius:16px; }
 .mission-shell #chart-panel #stage:not(.capture-mode) {
-  background:linear-gradient(125deg,#07111da6 4%,#0a122063 76%,#07111db0);
+  background:linear-gradient(125deg,#07111d49 4%,#09112125 63%,#07111d55);
 }
 .mission-shell #chart-panel #stage.capture-mode { background:#0b1323f2; }
-.mission-shell #chart-panel > .terminal-header, .mission-shell .chart-meta { background:#111d2ceb; }
-.mission-shell #chart-panel .chart-command, .mission-shell #chart-panel .chart-actions { background-color:#101b29e6; }
+.mission-shell #chart-panel > .terminal-header, .mission-shell .chart-meta { background:#111d2cbf; }
+.mission-shell #chart-panel .chart-command, .mission-shell #chart-panel .chart-actions { background-color:#101b29c9; }
 .mission-shell :is(.scan-review-card,.market-brief,#chart-drawer) { border-color:#84a5c446; background-color:#101b29f2; }
 .mission-shell #chart-panel:fullscreen, .mission-shell #chart-panel.chart-focus { background:#0b1324; }
 .mission-shell :is(#atlas,#mission-about,#mission-workspace) { scroll-margin-block-start:var(--shell-sticky-clearance); }
