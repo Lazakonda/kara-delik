@@ -1496,3 +1496,17 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 }
 .trade-desk .trade-scan-confirmation strong { display: block; overflow-wrap: anywhere; }
 .trade-desk .trade-scan-confirmation button { min-block-size: 44px; }
+
+.trade-follow [data-kind="technical"],
+.trade-follow [data-kind="supported"] {
+  margin-block: .45rem;
+  padding: .55rem .66rem;
+  border: 1px solid #95a9c18c;
+  border-inline-start: 4px solid #c4b1f3;
+  background: #182135e8;
+  border-radius: 8px;
+  color: #edf2ff;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.trade-follow [data-kind="supported"] { border-inline-start-color: #8fe2be; }

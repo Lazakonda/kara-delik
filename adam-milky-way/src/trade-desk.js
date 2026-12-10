@@ -1,6 +1,6 @@
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=97';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=98';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=94';
-import { freezeTradePlan } from './trade-follow.js?v=95';
+import { freezeTradePlan } from './trade-follow.js?v=98';
 import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=86';
@@ -311,8 +311,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       ' · '+phrase('Trigger close ','Tetik kapanışı ')+formatPrice(read.triggerPrice,plan.symbol,read.triggerPrice)+
       ' · '+formatTime(confirmedAt)+'. '+(status==='eligible'?
         phrase('Open the chart to recheck the plan on current data.','Güncel veriyle planı yeniden kontrol etmek için grafiği aç.'):
-        phrase('Historical evidence or trading cost conditions are not met. TP/SL remain hidden.',
-          'Geçmiş kanıtı veya işlem maliyeti koşulları karşılanmadı. TP/SL gösterilmez.'));
+        phrase('Historical evidence or trading cost conditions are not met. Technical reference levels are checked on the chart.',
+          'Geçmiş kanıtı veya işlem maliyeti koşulları karşılanmadı. Teknik seviyeler grafikte yeniden değerlendirilir.'));
     const go=element(doc,'button');
     go.type='button';go.textContent=phrase('Review confirmed scenario','Teyitli senaryoyu incele');
     go.addEventListener('click',()=>{
@@ -349,8 +349,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       phrase('. Then check whether a closed candle moves back in the scenario direction.','. Ardından kapanan mumun senaryo yönüne yeniden dönüp dönmediğine bak.'):
       (plan.direction>0?phrase('Watch for a closed candle above ','Şu seviyenin üstünde mum kapanışı beklenir: '):
         phrase('Watch for a closed candle below ','Şu seviyenin altında mum kapanışı beklenir: '))+price(plan.entry)+'.';
-    condition.textContent=triggerRule+' '+phrase('This is a watch condition only. TP/SL require a confirmed close and historical evidence.',
-      'Bu yalnızca izleme koşulu. TP/SL için kapanış teyidi ve geçmiş test kanıtı gerekli.');
+    condition.textContent=triggerRule+' '+phrase('This is a watch condition only. Entry, TP and SL require a confirmed close.',
+      'Bu yalnızca izleme koşulu. Entry, TP ve SL için kapanış teyidi gerekli.');
     const marks=element(doc,'dl'), number=(value,digits=2)=>
       Number.isFinite(value)?new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:digits}).format(value):'—';
     [

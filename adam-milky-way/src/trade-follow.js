@@ -1,4 +1,5 @@
-import {allowsConditionalLevels,scenarioCandidateKey} from './scenario-selection.js?v=95';
+import { confirmedChartLevels } from './confirmed-chart-levels.js?v=98';
+import {scenarioCandidateKey} from './scenario-selection.js?v=95';
 import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=94';
 import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion} from './market.js?v=86';
 
@@ -32,7 +33,7 @@ export function pinnedTradeView(plan,context,bars,{now=Date.now()/1000}={}) {
   const stale=now-readyBars.at(-1)[0]-span>Math.max(900,span*2.5);
   const paused=Boolean(context.feedPaused)||stale;
   return {...read,canStudy:true,viewingHistory:Boolean(context.panned),feedPaused:paused,
-    checkedAt:Math.floor(now),fresh:!paused&&!context.panned};
+    checkedAt:Math.floor(now),lastClose:readyBars.at(-1)[4],fresh:!paused&&!context.panned};
 }
 export function followFrozenTrade(plan,bars,{now=Date.now()/1000}={}) {
   const cadence=Number(plan.interval)*60,anchorTime=plan.closedAt-cadence;
@@ -62,7 +63,7 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
   box.append(heading,time,status,levels,branchInfo,windowCopy,next,indicators,tools,candidateList,output);anchor.after(box);
   let current=null, research=null, job=null, failed=false, attempted=false;
   const states={
-    loading:['Loading original-source candles. Saved levels are shown below.','Asıl kaynağın mumları yükleniyor. Kayıtlı seviyeler aşağıda.'],
+    loading:['Loading original-source candles.','Asıl kaynağın mumları yükleniyor.'],
     unavailable:['Market candles unavailable. Saved levels are not a verified outcome.','Mum verisine ulaşılamadı. Seviyeler kayıtlı, sonuç doğrulanmadı.'],
     'source-mismatch':['Different feed. The saved scenario’s lines and outcome do not apply to this chart.','Veri kaynağı farklı. Kayıtlı planın çizgileri bu grafiğe uygulanmadı; sonuç doğrulanmadı.'],
     waiting:['Waiting for a closed-candle trigger','Mum kapanışı bekleniyor'],
@@ -101,14 +102,16 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
       (result.viewingHistory?' · '+phrase('Status from last available close, not the candle in view','Durum baktığın mumdan değil, eldeki son kapanıştan'):'');
     if(status.textContent!==statusText)status.textContent=statusText;
     const report=research?.report;
-    const reveal=allowsConditionalLevels(report,plan,result,currentCost?.()??research?.cost);
-    const reason=result.status!=='active'?phrase('TP/SL locked until closing confirmation','TP/SL kapalı: kapanış teyidi yok'):
-      !result.fresh?phrase('TP/SL locked: fresh data from the original source are required','TP/SL kapalı: asıl kaynağın güncel mumu gerekiyor'):
-      !report?.selectedKey?phrase('TP/SL locked: no model leads with sufficient evidence','TP/SL kapalı: kanıtı yeterli tek bir model önde değil'):
-      report.selectedKey!==scenarioCandidateKey(plan)?phrase('TP/SL locked: a different model led the test','TP/SL kapalı: testte başka bir model önde'):
-      phrase('TP/SL locked: the independent test or cost condition was not met','TP/SL kapalı: ayrı test veya masraf koşulu karşılanmadı');
-    levels.textContent=phrase('Trigger region ','Tetik bölgesi ')+display(plan.entry)+
-      (reveal?' · SL '+display(plan.stop)+' · TP '+display(plan.target):' · '+reason);
+    const approved=confirmedChartLevels(plan,result,report,currentCost?.()??research?.cost??0);
+    const reason=result.status!=='active'?phrase('Entry / TP / SL hidden until a clean closing confirmation','Entry / TP / SL gizli: temiz kapanış teyidi bekleniyor'):
+      !result.fresh?phrase('Entry / TP / SL require fresh data from the original source','Entry / TP / SL için asıl kaynağın güncel mumu gerekiyor'):
+      phrase('Entry / TP / SL not usable at current risk/reward','Entry / TP / SL gösterilmedi: fiyat ilerledi veya getiri/riske değmiyor');
+    levels.dataset.kind=approved?(approved.supported?'supported':'technical'):'waiting';
+    levels.textContent=approved?
+      'Entry '+display(approved.entry)+' · TP '+display(approved.target)+' · SL '+display(approved.stop)+' · '+
+        (approved.supported?phrase('Closed-candle reference with historical evidence','Kapanış referansı · geçmiş test desteği var'):
+          phrase('Technical references only; historical edge not established','Teknik referans · geçmişte avantaj doğrulanmadı')):
+      phrase('Trigger region ','Tetik bölgesi ')+display(plan.entry)+' · '+reason;
     const rows=report?.rows??[];
     const key=JSON.stringify([report?.state,report?.selectedKey,scenarioCandidateKey(plan),rows.map(x=>[x.key,x.entry,x.later?.rate,x.later?.resolved]),phrase('en','tr'),result.canStudy]);
     if(candidateList.dataset.summary!==key){

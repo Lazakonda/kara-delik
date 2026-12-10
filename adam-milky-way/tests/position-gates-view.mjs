@@ -14,9 +14,9 @@ const demo={state:'ready',later:{rate:.6,interval95:[.5,.7],cases:50,triggered:3
  timeToTarget:{n:20,p25Candles:2,medianCandles:4,p75Candles:6}}};
 assert.match(formatHistoricalEvidence(demo,10,tr),/%60.*%95 aralık.*Bu işlemin olasılığı değil.*0,2 R.*4 mum ortanca/);
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
-assert.match(app,/approved\?\[pin.entry,pin.stop,pin.target\]:\[pin.entry\]/);
+assert.match(app,/approved\?\[approved.entry,approved.stop,approved.target\]:\[pin.entry\]/);
 assert.match(app,/imageScenarios\?\.\[imageSide\]\?\.slice\(0,1\)/);
-assert.match(app,/if\(plan&&eligibleFrozenLevels\(plan\)\)parts.push/);
+assert.match(app,/const levels=eligibleFrozenLevels\(frozenTradePlan\)/);
 assert.doesNotMatch(app,/priceText\(stats\.(stop|target)\)/);
 let worker;
 class ExampleWorker {

@@ -1,5 +1,5 @@
-import {createPlanetFlyby} from './galaxy-planet.js?v=81';
-import {createGalaxyLens} from './galaxy-lens.js?v=79';
+import {createPlanetFlyby} from './galaxy-planet.js?v=98';
+import {createGalaxyLens} from './galaxy-lens.js?v=98';
 import {makeGalaxyTexture} from './galaxy-texture.js?v=79';
 // Procedural time-compressed illustration, not a physical simulation.
 const TAU=2*Math.PI;
@@ -80,6 +80,26 @@ export function projectDustLane(knot,time,thin) {
   const gradient=1.61*r/(r+.095);
   return {x:c*r,y:s*r*thin,angle:Math.atan2((s+gradient*c)*thin,c-gradient*s),depth:s};
 }
+// A separate foreground star sheet in perspective. No stars are drawn at the
+// center or teleported across screen edges when they leave the camera frustum.
+export function galaxyParallaxField(seed=70211, count=144) {
+  const rnd=galaxyRandom(seed+46743);
+  return Array.from({length:count},(_,i)=>{
+    const a=rnd()*TAU, r=.16+1.28*Math.sqrt(rnd());
+    return {x:Math.cos(a)*r,y:Math.sin(a)*r*.77,z:.58+rnd()*1.62,
+      size:.58+Math.pow(rnd(),4)*1.66,light:.2+.8*rnd(),tone:i%8===0?'#ffd7aa':i%3===0?'#a9c8fa':'#edf2ff'};
+  });
+}
+export function projectGalaxyParallax(point,camera,time) {
+  const depth=point.z-camera.approach*.68;
+  if(depth<=.13)return null;
+  const x=(point.x-camera.x*.39+Math.sin(time*.23)*.025)/depth;
+  const y=(point.y-camera.y*.20+.028*Math.cos(time*.20))/depth;
+  const edge=smooth((1.16-Math.max(Math.abs(x),Math.abs(y)))/.23);
+  const clear=smooth((Math.hypot(x,y)-.17)/.42);
+  const alpha=edge*clear*smooth((depth-.13)/.22)*smooth((camera.approach-.04)/.32)*point.light;
+  return {x,y,alpha,depth,size:Math.min(2.9,point.size*(.55+.52/depth))};
+}
 const armAngle=(r,a,t)=>a+t*.027+Math.sin(t*.12/(.37+r))*(.04+.07*r);
 export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const doc=canvas.ownerDocument, win=doc.defaultView, context=canvas.getContext('2d',{alpha:false});
@@ -93,6 +113,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const groups=colors.map((_,i)=>all.filter(p=>p.color===i));
   const clouds=galaxyClouds(seed), dust=galaxyClouds(seed+23,390);
   const nearby=galaxyFlythrough(seed).sort((a,b)=>b.z-a.z);
+  const parallax=galaxyParallaxField(seed);
   const lanes=galaxyDustLane(seed);
   // Cache tiny soft gradients; the animated frame just moves and scales them.
   const glowSprite=(color, dark=false)=>{
@@ -236,6 +257,34 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
       context.fillStyle='#02040e';context.beginPath();context.arc(0,0,core*.79,0,TAU);context.fill();
     }
     context.restore();
+    if(cinematic&&camera.approach>.04){
+      // Sample a short earlier shutter position for camera-driven glints.
+      // True perspective (near points move faster), not randomized screen streaks.
+      const priorTime=Math.max(0,movieTime-.20);
+      const priorCamera=galaxyCamera(priorTime,true);
+      context.save();
+      context.lineCap='round';
+      for(let i=0;i<parallax.length;i+=mobile?2:1){
+        const star=parallax[i], p=projectGalaxyParallax(star,camera,movieTime);
+        if(!p||p.alpha<.02)continue;
+        const x=w*(.52+p.x*.48), y=h*(.47+p.y*.51);
+        context.fillStyle=star.tone;
+        context.globalAlpha=p.alpha*.76;
+        context.fillRect(x-p.size*.5,y-p.size*.5,p.size,p.size);
+        const before=projectGalaxyParallax(star,priorCamera,priorTime);
+        if(!before||p.depth>.86||p.alpha<.20)continue;
+        const dx=w*(before.x-p.x)*.48, dy=h*(before.y-p.y)*.51;
+        const length=Math.hypot(dx,dy);
+        if(length<1.3)continue;
+        const cap=Math.min(1,(mobile?8:17)/length);
+        context.strokeStyle=star.tone;
+        context.lineWidth=Math.min(.9,p.size*.50);
+        context.globalAlpha=p.alpha*.37;
+        context.beginPath();
+        context.moveTo(x,y);context.lineTo(x+dx*cap,y+dy*cap);context.stroke();
+      }
+      context.restore();
+    }
     if(cinematic&&camera.approach>.13){
       // Near-side dust occludes the far structure; cooler ionized rims pass at a different depth.
       const step=mobile?2:1;

@@ -20,8 +20,10 @@ export function lensGeometry(x,y) {
   const close=gauss(v/(slope*.40))*(1-smooth(1.25,2.90,diskR));
   const above=y<0?.83:.27;
   const tangent=smooth(.02,.63,abs(y))*above+.105;
-  const caustic=(.90*tangent*gauss((ellipse-.906)/.032)+
-       .65*tangent*gauss((ellipse-.967)/.074))*smooth(.77,.895,r)*(.73-.25*x);
+  const approaching=.84+.25*Math.tanh(-x*1.7);
+  const farSide=gauss((y+.63)/.58);
+  const caustic=(1.04*tangent*gauss((ellipse-.918)/.030)+.58*tangent*gauss((ellipse-.985)/.066)
+       +(.052+.13*farSide)*gauss((ellipse-.823)/.014))*smooth(.77,.895,r)*approaching;
   const flare=(1-smooth(.85,2.68,r))*.20*gauss((y+.045)/(.36+.055*abs(x)));
   const softHalo=flare*(1-shadow);
   const handed=.73+.29*Math.tanh(-x*.85);
@@ -58,13 +60,13 @@ export function createGalaxyLens(doc,{width=256,height=150}={}) {
         const diskLight=disk*Math.max(.20,ribbon)*1.83;
         const ringLight=ridge*(.96+.105*Math.sin(a*13-time*.79+grain));
         const radiation=Math.max(0,diskLight+ringLight+bloom);
-        const warm=smooth(.07,.91,radiation);
+        const temperature=smooth(.28,1.65,radiation);
         const opaque=Math.max(shadow*.987,1-exp(-radiation*2.2));
         const emitted=(diskLight+ringLight+bloom*.88)/(opaque+.0001);
         const blend=Math.min(1,emitted*1.22);
         pixels[col]=Math.round(3+251*blend);
-        pixels[col+1]=Math.round(4+(88+134*warm)*blend);
-        pixels[col+2]=Math.round(12+(25+178*warm)*blend);
+        pixels[col+1]=Math.round(4+(77+151*temperature)*blend);
+        pixels[col+2]=Math.round(12+(16+201*temperature)*blend);
         pixels[col+3]=Math.round(255*opaque);
       }
       ctx.putImageData(image,0,0);last=time;

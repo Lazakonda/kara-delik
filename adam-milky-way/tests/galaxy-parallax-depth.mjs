@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {galaxyParallaxField,projectGalaxyParallax,galaxyCamera} from '../src/galaxy-scene.js';
+const stars=galaxyParallaxField(121);
+assert.equal(stars.length,144);
+assert.deepEqual(stars,galaxyParallaxField(121));
+assert.notDeepEqual(stars,galaxyParallaxField(122));
+assert(stars.every(star=>projectGalaxyParallax(star,galaxyCamera(0,true),0).alpha===0));
+assert(stars.filter(star=>(projectGalaxyParallax(star,galaxyCamera(6,true),6)?.alpha??0)>.1).length>35);
+const fixed={x:0,y:0,approach:.42}, t=0;
+const near={x:.3,y:0,z:.84,size:1,light:1},far={...near,z:1.94};
+const delta=star=>Math.abs(projectGalaxyParallax(star,{...fixed,approach:.50},t).x-projectGalaxyParallax(star,fixed,t).x);
+assert(delta(near)>delta(far)*5);
+assert.equal(projectGalaxyParallax({...near,x:20},fixed,t).alpha,0);
+assert.equal(projectGalaxyParallax({...near,x:0},fixed,t).alpha,0);
+assert.equal(projectGalaxyParallax({...near,z:.3},{...fixed,approach:1},t),null);
+assert(stars.map(star=>projectGalaxyParallax(star,galaxyCamera(10,true),10)).filter(Boolean).every(p=>p.alpha>=0&&p.alpha<=1&&p.size<=2.9));
+console.log('Sky parallax: deterministic depth, accelerating nearer stars, bounded highlights and graceful off-frame/center fades.');

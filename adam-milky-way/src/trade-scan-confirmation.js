@@ -1,5 +1,5 @@
 import { scenarioFor } from './market.js?v=86';
-import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=95';
+import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=98';
 import { allowsConditionalLevels, scenarioCandidateKey } from './scenario-selection.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 
