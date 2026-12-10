@@ -30,7 +30,9 @@ addEventListener:(k,f)=>docEvents.set(k,f),removeEventListener:k=>docEvents.dele
 const canvas={ownerDocument:doc,getContext:()=>ctx,getBoundingClientRect:()=>({width:420,height:360}),set width(a){sz=a;}};
 const ticks=[];
 const scene=mountGalaxyScene(canvas,{onFrame:t=>ticks.push(t)});
-assert(draws>1000 && sz===735 && raf.size===1);
+assert(draws>1000,'The fallback sky draws the stars');
+assert.equal(sz,840,'Phone canvas is capped at 2x device scale');
+assert.equal(raf.size,1);
 function frame(time){const [key,fn]=raf.entries().next().value;raf.delete(key);fn(time);}
 frame(100);frame(140);assert(ticks.at(-1)>0);
 doc.hidden=true;docEvents.get('visibilitychange')();assert.equal(raf.size,0);

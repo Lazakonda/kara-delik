@@ -1,3 +1,4 @@
+import {easeFlight,flightPose,diskSlice,createFlightStars,projectFlightStar,renderScale,renderInterval} from './galaxy-flight.js?v=99119';
 import {makeGalaxyDisk} from './galaxy-disk.js?v=99118';
 import {createPlanetFlyby} from './galaxy-planet.js?v=98';
 import {createGalaxyLens} from './galaxy-lens.js?v=98';
@@ -115,6 +116,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const clouds=galaxyClouds(seed), dust=galaxyClouds(seed+23,390);
   const nearby=galaxyFlythrough(seed).sort((a,b)=>b.z-a.z);
   const parallax=galaxyParallaxField(seed);
+  const flightStars=createFlightStars(galaxyRandom(seed+312113));
   const lanes=galaxyDustLane(seed);
   // Cache tiny soft gradients; the animated frame just moves and scales them.
   const glowSprite=(color, dark=false)=>{
@@ -132,7 +134,11 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const shadow=supportsTextures?makeGalaxyTexture(doc,{kind:'dust',color:'#06081a',seed:seed+421,size:90}):glowSprite('#050716',true);
   const starGlow=glowSprite('#badcff');
   const lens=createGalaxyLens(doc);
-  let planet=null,disk=null,diskDetail=0;
+  let planet=null,disk=null,diskDetail=0,spinFrame=-1;
+  const spin=doc.createElement('canvas'), spinCtx=spin.getContext('2d');
+  const warp=doc.createElement('canvas'), warpCtx=warp.getContext('2d');
+  const perf=typeof win.performance?.now==='function'?win.performance:null;
+  let quality=1,cap=perf?60:30,averageMs=0,samples=0;
   let w=0,h=0,scale=1,af=0,clock=0,previous=null,nextPaint=null,needsMeasure=true,cinematic=false,cinemaSince=0,enabled=true,onscreen=true,dead=false;
   function backgroundImage(){
     if(!backgroundCtx)return;
@@ -152,7 +158,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   function resize(){
     const b=canvas.getBoundingClientRect(), width=Math.round(b.width), height=Math.round(b.height);
     if(width<2||height<2)return false;
-    const pixelRatio=Math.min(1.75,win.devicePixelRatio||1,Math.sqrt(2100000/(width*height)));
+    const pixelRatio=renderScale(width,height,win.devicePixelRatio,quality);
     if(width!==w||height!==h||pixelRatio!==scale){
       w=width;h=height;scale=pixelRatio;
       canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
@@ -179,14 +185,24 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     const fixed=galaxyCamera(movieTime,cinematic);
     const intro=cinematic?smooth(movieTime/1.8):0;
     const camera=Object.fromEntries(Object.keys(resting).map(k=>[k,resting[k]+(fixed[k]-resting[k])*intro]));
-    const lean=(mobile?-.58:-.37)+camera.tilt;
-    const thin=.45+Math.sin(clock*.053)*.034+intro*.12-camera.approach*.20;
-    const diskSize=mobile?352:672;
-    if(supportsTextures&&diskDetail!==diskSize){disk=makeGalaxyDisk(doc,seed,diskSize);diskDetail=diskSize;}
+    const flight=flightPose(movieTime);
+    const steer=intro*(supportsTextures?1:0);
+    const lean=((mobile?-.58:-.37)+camera.tilt)*(1-steer)+flight.lean*steer;
+    const pitch=Math.acos(.45+Math.sin(clock*.053)*.034)*(1-steer)+flight.pitch*steer;
+    const thin=Math.cos(pitch), bend=.13+steer*(flight.perspective-.13);
+    const zoom=camera.zoom+(flight.zoom-camera.zoom)*steer;
+    const diskSize=mobile?416:canvas.width>=2560?1024:768;
+    if(supportsTextures&&diskDetail!==diskSize){
+      disk=makeGalaxyDisk(doc,seed,diskSize);diskDetail=diskSize;
+      spin.width=spin.height=diskSize;spinFrame=-1;
+      warp.width=Math.round(diskSize*2.14);warp.height=Math.round(diskSize*1.35);
+    }
     context.save();
-    context.translate(w*((mobile?.55:.58)+(.52-(mobile?.55:.58))*intro+camera.x),h*((mobile?.43:.46)+camera.y));
+    const cx=w*((mobile?.55:.58)+(.52-(mobile?.55:.58))*intro+camera.x*(1-steer)+flight.x*steer);
+    const cy=h*((mobile?.43:.46)+camera.y*(1-steer)+flight.y*steer);
+    context.translate(cx,cy);
     context.rotate(lean);
-    context.scale(camera.zoom,camera.zoom);
+    context.scale(zoom,zoom);
     haze(0,0,radius*1.14,radius*thin*1.14,[[0,'#dad0ff22'],[.23,'#9d8ae12b'],[.59,'#514b9d2d'],[.83,'#2f478829'],[1,'#25233b00']]);
     haze(0,0,radius*.48,radius*.26,[[0,'#ffdbacaa'],[.20,'#ffc9938b'],[.48,'#d7756b50'],[.75,'#8c5d9936'],[1,'#49334900']]);
     // A broader, much fainter cool envelope separates the disk from the star field.
@@ -224,18 +240,37 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
         context.restore();
       }
     };
-    if(disk){
-      context.save();
-      context.scale(1,thin);
-      context.rotate(clock*.027-.62);
-      context.globalAlpha=cinematic?.98:.89;
-      context.drawImage(disk,-radius*1.18,-radius*1.18,radius*2.36,radius*2.36);
-      context.restore();
+    if(disk&&spinCtx&&warpCtx){
+      const stamp=Math.floor(clock*24);
+      if(spinFrame!==stamp){
+        spinCtx.clearRect(0,0,diskDetail,diskDetail);
+        spinCtx.save();spinCtx.translate(diskDetail*.5,diskDetail*.5);
+        spinCtx.rotate(clock*.027-.62);
+        spinCtx.drawImage(disk,-diskDetail*.5,-diskDetail*.5);
+        spinCtx.restore();spinFrame=stamp;
+      }
+      const bands=mobile?28:44, d=2.36*radius;
+      // Assemble adjacent rows at integer pixel boundaries before rotating.
+      // Painting translucent strips individually onto the rotated main canvas
+      // leaves visible bright seams where the antialiased edges overlap.
+      warpCtx.clearRect(0,0,warp.width,warp.height);
+      for(let i=0;i<bands;i++){
+        const lo=Math.floor(i*diskDetail/bands),hi=Math.floor((i+1)*diskDetail/bands);
+        const slice=diskSlice(2*lo/diskDetail-1,2*hi/diskDetail-1,pitch,bend);
+        const top=Math.round(warp.height*.5+slice.top*diskDetail*.5);
+        const bottom=Math.round(warp.height*.5+slice.bottom*diskDetail*.5);
+        const width=Math.round(diskDetail*slice.scale);
+        if(bottom>top)warpCtx.drawImage(spin,0,lo,diskDetail,hi-lo,Math.round((warp.width-width)*.5),top,width,bottom-top);
+      }
+      context.globalAlpha=cinematic?.97:.86;
+      const pw=d*warp.width/diskDetail,ph=d*warp.height/diskDetail;
+      context.drawImage(warp,-pw*.5,-ph*.5,pw,ph);
+      context.globalAlpha=1;
     }else drawLanes(false);
     context.globalCompositeOperation='screen';
     // Screen-blended cloud stamps cost far more than point stars.
     // Alternate knots on all screens and compensate density on desktop.
-    for(let i=0;i<clouds.length;i+=disk?4:2){
+    for(let i=0;i<clouds.length;i+=disk?(cinematic?7:12):2){
       const p=clouds[i], a=armAngle(p.r,p.phase,clock);
       drawCloud(p,sprites[p.color],a,Math.min(.72,p.alpha*(1-p.r*.38)*(cinematic?1.14:1.02)*(mobile?1:1.24)*(disk?.29:1)),1.19);
     }
@@ -247,7 +282,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
       drawCloud(p,shadow,a,Math.min(.75,p.alpha*(.49+.59*far)*(mobile?1:1.18)),1.14);
     }
 
-    const step=mobile?2:1;
+    const step=disk?(mobile?4:3):(mobile?2:1);
     for(let k=0;k<groups.length;k++){
       context.fillStyle=colors[k];
       const group=groups[k];
@@ -272,7 +307,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
       context.fillStyle='#02040e';context.beginPath();context.arc(0,0,core*.79,0,TAU);context.fill();
     }
     context.restore();
-    if(cinematic&&camera.approach>.04){
+    if(cinematic&&!disk&&camera.approach>.04){
       // Sample a short earlier shutter position for camera-driven glints.
       // True perspective (near points move faster), not randomized screen streaks.
       const priorTime=Math.max(0,movieTime-.20);
@@ -297,6 +332,34 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
         context.globalAlpha=p.alpha*.37;
         context.beginPath();
         context.moveTo(x,y);context.lineTo(x+dx*cap,y+dy*cap);context.stroke();
+      }
+      context.restore();
+    }
+    if(cinematic&&disk&&steer>.04){
+      const fade=steer*(.30+.70*easeFlight(flight.approach*1.8));
+      const near=flightPose(Math.max(0,movieTime-.14));
+      context.save();
+      context.lineCap='round';
+      for(let i=0;i<flightStars.length;i+=(mobile?2:1)){
+        const star=flightStars[i], p=projectFlightStar(star,flight);
+        if(!p||p.alpha<.025)continue;
+        const x=w*(.52+p.x*.54),y=h*(.46+p.y*.56);
+        const clearing=easeFlight((Math.hypot(x-cx,y-cy)/Math.min(w,h)-.048)/.13);
+        if(clearing<.01)continue;
+        const color=['#f5eeff','#a9c7ff','#ffd8a8'][star.tint];
+        const highlight=Math.min(2.8,star.size*(.45+.85/p.depth));
+        const alpha=p.alpha*fade*clearing;
+        context.fillStyle=color;context.globalAlpha=alpha*.79;
+        context.fillRect(x-highlight*.5,y-highlight*.5,highlight,highlight);
+        if(p.depth<.85&&alpha>.11){
+          const prev=projectFlightStar(star,near);
+          if(!prev)continue;
+          const dx=(prev.x-p.x)*w*.54,dy=(prev.y-p.y)*h*.56;
+          const length=Math.hypot(dx,dy), clip=Math.min(1,15/length);
+          if(length<1.7)continue;
+          context.globalAlpha=alpha*.38;context.strokeStyle=color;context.lineWidth=.78;
+          context.beginPath();context.moveTo(x+dx*clip,y+dy*clip);context.lineTo(x,y);context.stroke();
+        }
       }
       context.restore();
     }
@@ -350,12 +413,23 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     if(!active()){stop();return;}
     if(previous!==null)clock+=Math.max(0,Math.min(80,at-previous))*rate/1000;
     previous=at;
-    // Retain a 30 Hz deadline across display refreshes. Measuring from the
-    // last paint instead drops 90 Hz displays to ~22.5 Hz under small jitter.
-    const interval=1000/30;
+    // Retain an absolute deadline across refreshes, including modest jitter.
+    const interval=renderInterval(cap);
     nextPaint??=at;
     if(at+0.15>=nextPaint){
+      const start=perf?.now();
       paint();
+      if(perf&&Number.isFinite(start)){
+        const elapsed=Math.max(.1,perf.now()-start);
+        averageMs=samples===0?elapsed:averageMs*.94+elapsed*.06;
+        if(++samples>=32){
+          // Leave room for input/compositing; actual repaint is still paced by
+          // the display's RAF. Reduce backing pixels only under sustained load.
+          const next=averageMs>17?30:averageMs>10?48:averageMs>6?60:averageMs>3.7?90:averageMs>2.1?144:250;
+          if(next<=48&&quality>.58){quality=Math.max(.58,quality*.86);needsMeasure=true;}
+          cap=next;samples=0;
+        }
+      }
       nextPaint+=interval*Math.max(1,1+Math.floor((at-nextPaint)/interval));
     }
     if(active()&&!af)af=win.requestAnimationFrame(frame);
