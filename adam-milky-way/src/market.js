@@ -60,7 +60,11 @@ export function parseMarketCandles(data, interval, kraken, now = Date.now() / 10
       if (!row || row.isOpen === true) continue;
       bar = [parseOhlcTime(row.openTime), ...[row.open,row.high,row.low,row.close].map(value => parseOhlcNumber(value))];
     }
-    if (validBar(bar) && bar[0] <= latestOpen) closed.set(bar[0],bar);
+    if (!validBar(bar) || bar[0] > latestOpen) continue;
+    const prior=closed.get(bar[0]);
+    // Never let response ordering choose between two conflicting closed prices.
+    if (prior && prior.some((value,index)=>value!==bar[index])) throw new Error('Conflicting closed candles');
+    if (!prior) closed.set(bar[0],bar);
   }
   const series = [...closed.values()].sort((first,second)=>first[0]-second[0]).slice(-720);
   if (!series.length) throw new Error('No closed candles');

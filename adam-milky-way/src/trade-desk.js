@@ -107,6 +107,7 @@ export function scanFailureReason(error){
   if(/^HTTP 429\b/.test(message))return 'limited';
   if(/^HTTP (?:401|403)\b/.test(message))return 'forbidden';
   if(/^HTTP 5\d\d\b/.test(message))return 'server';
+  if(message==='Conflicting closed candles')return 'conflicting-candles';
   if(message==='Market response identity mismatch')return 'wrong-source';
   if(message==='No candles'||message==='No closed candles')return 'no-candles';
   if(/AbortSignal\.(?:any|timeout) is not a function/.test(message))return 'browser';
@@ -283,6 +284,7 @@ const scanIssueCopy={
   forbidden:['The provider did not permit this browser request.','Veri kaynağı bu tarayıcı isteğine izin vermedi.'],
   server:['The provider reported a temporary service error.','Veri kaynağı geçici bir sunucu hatası bildirdi.'],
   'wrong-source':['The returned instrument or timeframe did not match.','Gelen veri seçilen ürünle veya zaman dilimiyle uyuşmadı.'],
+  'conflicting-candles':['The source returned different prices for the same closed candle.','Kaynak aynı kapanmış mum için çelişen fiyatlar gönderdi.'],
   'no-candles':['The source returned no usable closed candles.','Kaynak kullanılabilir kapanmış mum göndermedi.'],
   browser:['This browser lacks a feature needed by the price source. Update the browser and try again.','Bu tarayıcıda fiyat kaynağının ihtiyaç duyduğu bir özellik yok. Tarayıcıyı güncelle ve tekrar dene.'],
 };
