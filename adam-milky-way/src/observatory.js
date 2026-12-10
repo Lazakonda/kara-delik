@@ -1,5 +1,5 @@
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=82';
+import { mountTradeDesk } from './trade-desk.js?v=84';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
 import { installMissionShell } from './mission-shell.js?v=80';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -15,7 +15,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=83';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=84';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -5395,6 +5395,14 @@ const tradeDesk = mountTradeDesk(document,{
   anchor:document.querySelector('.mission-view-title')??byId('terminal').firstElementChild??byId('terminal'),phrase,
   symbols:()=>[currentSymbol()[0],...watchlist,'XAU/USD','BTC/USD','EUR/USD','COPPERUSDT']
     .filter(name=>instrumentsByName.has(name)),
+  otherSymbols:()=>[
+    ...markets[0].symbols.map(([name])=>name),
+    ...markets[2].symbols.map(([name])=>name),
+    ...markets[5].symbols.map(([name])=>name),
+    ...markets[3].symbols.map(([name])=>name),
+    ...marketSnapshots.forex,
+    ...forexSymbols.map(([name])=>name),
+  ].filter(name=>instrumentsByName.has(name)),
   load:(name,interval,signal)=>{
     const item=instrumentsByName.get(name);
     return fetchBars(markets[item.group].symbols[item.symbol],interval,signal);

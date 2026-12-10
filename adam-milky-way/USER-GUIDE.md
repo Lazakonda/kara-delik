@@ -166,3 +166,6 @@ Bekleme sahnesi, aydınlık kenarı ve dönen bulut kuşakları olan bir gaz dev
 
 ## Sürüm 82: İşlem masası
 Normal girişte kısa vadeli (5 dk), gün içi (1 sa) ve birkaç günlük (4 sa) tarzlardan birini seçebilir ya da doğrudan grafiğe geçebilirsin. **İşlem masası** en fazla dört sembol tarar; açık grafik ve favoriler önceliklidir. Uygun koşullarda tetik, geçersizlik ve senaryo hedefi gösterilir. Mum dizisi eksik, eski veya koşullar uygunsuzsa sonuç açıkça belirtilir. Analiz kapanmış mumlara dayanır; bir pozisyon açılmaz ve veri aracı kurum fiyatı olarak gösterilmez.
+
+## Sürüm 84: Başka piyasaları tarama
+İşlem Masası’nda tarz seçtikten sonra **Diğer piyasaları tara** ile en fazla 24 yeni sembolü bir sonraki gruba ekleyebilirsin. Sonuçlar birikir; sıradaki grubu tekrar tarayabilirsin. Yalnızca senaryosu olanlar ana listede görünür. Bakır dahil koşulları sağlamayanlar veya veri alınamayanlar ayrı bir açılır bölümde nedenleriyle yer alır. Kısa vadeli tarama bant kırılımı, trend kırılımı ve geri çekilmeyi kontrol eder; koşul yoksa yapay bir aday üretmez.

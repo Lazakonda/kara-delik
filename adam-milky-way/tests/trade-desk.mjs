@@ -39,3 +39,31 @@ const partial=await scanTradeDesk('intraday',['FAST','SLOW'],async (name,_min,si
 },undefined,{now:()=>NOW+20,timeout:10});
 assert.equal(partial[0].kind,'scenario');assert.equal(partial[1].kind,'unavailable');
 console.log('Trade desk: 5m/1h/4h profiles, distinct public sources, scenario levels, gaps, stale/open bars, cancellation, and partial results passed.');
+
+const {splitTradeCandidates,tradeScanPageSize}=await import('../src/trade-desk.js');
+assert.equal(tradeScanPageSize,24);
+assert(tradeProfiles.fast.modes.includes('pullback'));
+const fiveMinute=sample.map(([_,...ohlc],i)=>[NOW-(sample.length-i)*300,...ohlc]);
+assert.equal(assessTradeCandidate({series:fiveMinute,source:'biquote'},'fast',NOW+20).kind,'scenario');
+const flatCopper=fiveMinute.map(([t])=>[t,5,5.1,4.9,5]);
+assert.equal(assessTradeCandidate({series:flatCopper,source:'biquote'},'fast',NOW+20).kind,'none');
+let concurrent=0,maxConcurrent=0;
+const updates=[];
+const expanded=await scanTradeDesk('fast',Array.from({length:30},(_,i)=>'symbol-'+i),async name=>{
+  concurrent++;maxConcurrent=Math.max(maxConcurrent,concurrent);
+  await Promise.resolve();
+  concurrent--;
+  return {series:name==='symbol-15'?fiveMinute:flatCopper,source:'biquote'};
+},undefined,{now:()=>NOW+10,limit:30,pace:0,onProgress:(done,total)=>updates.push([done,total])});
+assert.equal(expanded.length,24);
+assert.equal(maxConcurrent,4);
+assert.deepEqual(updates.at(-1),[24,24]);
+const groups=splitTradeCandidates(expanded);
+assert.deepEqual(groups.candidates.map(x=>x.symbol),['symbol-15']);
+assert.equal(groups.other.length,23);
+const cancelRun=new AbortController();let started=0;
+await assert.rejects(scanTradeDesk('fast',Array.from({length:10},(_,i)=>'C'+i),async()=>{
+  if(++started===4)cancelRun.abort();return {series:fiveMinute,source:'biquote'};
+},cancelRun.signal,{limit:24,pace:10}),{name:'AbortError'});
+assert.equal(started,4,'not another batch after cancel');
+console.log('Broader scan: bounded batches, dynamic progress, evidence-only candidate grouping, Copper no-setup and cancel passed.');

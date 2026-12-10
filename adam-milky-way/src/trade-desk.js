@@ -1,8 +1,8 @@
 import {scenarioFor} from './market.js?v=67';
 
 export const tradeProfiles=Object.freeze({
-  fast:Object.freeze({interval:'5',modes:Object.freeze(['range-up','range-down','breakout']),
-    labels:['Quick scan','Kısa vadeli'], detail:['5 min · range and momentum','5 dk · bant ve momentum']}),
+  fast:Object.freeze({interval:'5',modes:Object.freeze(['range-up','range-down','breakout','pullback']),
+    labels:['Quick scan','Kısa vadeli'], detail:['5 min · breakout and pullback','5 dk · kırılım ve geri çekilme']}),
   intraday:Object.freeze({interval:'60',modes:Object.freeze(['breakout','pullback']),
     labels:['Intraday','Gün içi'],detail:['1 hour · breakout and pullback','1 sa · kırılım ve geri çekilme']}),
   swing:Object.freeze({interval:'240',modes:Object.freeze(['pullback','breakout']),
@@ -38,25 +38,52 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000) {
     entry:plan.entry,stop:plan.stop,target:plan.target,ratio:plan.ratio}:{kind:'none',...common};
 }
 
-export async function scanTradeDesk(style,symbols,load,signal,{now=()=>Date.now()/1000,timeout=9000}={}) {
+export const tradeScanPageSize=24;
+
+export function tradeScanUniverse(symbols) {
+  return [...new Set(symbols.filter(s=>typeof s==='string'&&s.length>0&&s.length<65))];
+}
+
+const delayForBatch=(ms,signal)=>new Promise((resolve,reject)=>{
+  if(signal?.aborted){reject(signal.reason);return;}
+  const abort=()=>{clearTimeout(id);signal.removeEventListener('abort',abort);reject(signal.reason);};
+  const id=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},ms);
+  signal?.addEventListener('abort',abort,{once:true});
+});
+
+export async function scanTradeDesk(style,symbols,load,signal,
+  {now=()=>Date.now()/1000,timeout=9000,limit=4,pace=330,onProgress}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
-  const unique=[...new Set(symbols.filter(s=>typeof s==='string'&&s.length>0&&s.length<65))].slice(0,4);
-  const tasks=unique.map(async symbol=>{
-    const interval=tradeProfiles[style].interval;
-    try {
-      signal?.throwIfAborted();
-      const deadline=AbortSignal.timeout(timeout);
-      const request=signal?AbortSignal.any([signal,deadline]):deadline;
-      const row=await load(symbol,interval,request);
-      request.throwIfAborted();
-      return {symbol,interval,...assessTradeCandidate(row,style,now())};
-    } catch(error) {
-      if(signal?.aborted)throw error;
-      return {symbol,interval,kind:'unavailable'};
-    }
-  });
-  const rows=await Promise.all(tasks);
+  const scope=tradeScanUniverse(symbols).slice(0,Math.max(1,Math.min(tradeScanPageSize,Number(limit)||4)));
+  let done=0;
+  const interval=tradeProfiles[style].interval;
+  const rows=[];
+  onProgress?.(done,scope.length);
+  for(let i=0;i<scope.length;i+=4){
+    signal?.throwIfAborted();
+    const group=await Promise.all(scope.slice(i,i+4).map(async symbol=>{
+      try {
+        signal?.throwIfAborted();
+        const deadline=AbortSignal.timeout(timeout);
+        const request=signal?AbortSignal.any([signal,deadline]):deadline;
+        const row=await load(symbol,interval,request);
+        request.throwIfAborted();
+        return {symbol,interval,...assessTradeCandidate(row,style,now())};
+      } catch(error) {
+        if(signal?.aborted)throw error;
+        return {symbol,interval,kind:'unavailable'};
+      } finally {
+        if(!signal?.aborted)onProgress?.(++done,scope.length);
+      }
+    }));
+    rows.push(...group);
+    if(i+4<scope.length&&pace>0)await delayForBatch(pace,signal);
+  }
   return rows.sort((a,b)=>Number(b.kind==='scenario')-Number(a.kind==='scenario'));
+}
+
+export function splitTradeCandidates(rows){
+  return { candidates:rows.filter(r=>r.kind==='scenario'), other:rows.filter(r=>r.kind!=='scenario') };
 }
 
 function element(doc,tag,cls) {
@@ -75,7 +102,7 @@ const messages={
   unavailable:['Public market data unavailable','Piyasa verisine ulaşılamadı'],
   none:['No qualifying scenario yet','Şu an koşulları sağlayan senaryo yok'],
 };
-export function mountTradeDesk(doc,{anchor,phrase,symbols,load,openChart,formatPrice,formatTime}={}) {
+export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],load,openChart,formatPrice,formatTime}={}) {
   const dial=element(doc,'dialog','trade-desk');dial.id='trade-desk';
   const top=element(doc,'header','trade-desk-header');
   const heading=element(doc,'h2');heading.id='trade-desk-title';dial.setAttribute('aria-labelledby',heading.id);
@@ -86,7 +113,14 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,load,openChart,formatP
   const row=element(doc,'div','trade-desk-profiles');
   const state=element(doc,'p','trade-desk-status');state.setAttribute('role','status');
   state.setAttribute('aria-live','polite');
+  const toolbar=element(doc,'div','trade-desk-expand');
+  const expand=element(doc,'button');expand.type='button';
   const results=element(doc,'div','trade-desk-results');
+  const noCases=element(doc,'p','trade-desk-meta');
+  const rejected=element(doc,'details','trade-desk-rejected');
+  const rejectionHeading=element(doc,'summary');
+  const outside=element(doc,'div','trade-desk-results');
+  rejected.append(rejectionHeading,outside);toolbar.append(expand);
   const foot=element(doc,'p','trade-desk-note');
   const controls=Object.entries(tradeProfiles).map(([id,profile])=>{
     const control=element(doc,'button');control.type='button';
@@ -95,8 +129,10 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,load,openChart,formatP
     control.addEventListener('click',()=>void start(id));
     return {id,profile,control,title,detail};
   });
-  top.append(heading,skip);dial.append(top,intro,row,state,results,foot);doc.body.append(dial);
-  let job=null, phase='select', style='', rows=[];
+  top.append(heading,skip);dial.append(top,intro,row,toolbar,state,noCases,results,rejected,foot);doc.body.append(dial);
+  let job=null, phase='select', style='', rows=[], progress=[0,0];
+  let remaining=[];
+  expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   function clearJob(){job?.abort();job=null;}
   function open(){
     if(dial.open||doc.querySelector('dialog[open]'))return false;
@@ -105,29 +141,34 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,load,openChart,formatP
   skip.addEventListener('click',()=>dial.close());
   openButton.addEventListener('click',open);
   dial.addEventListener('close',()=>{
-    clearJob();phase='select';style='';rows=[];refresh();
+    clearJob();phase='select';style='';rows=[];remaining=[];progress=[0,0];refresh();
   });
 
   function refresh(){
     openButton.textContent=phrase('Trade desk','İşlem masası');
     heading.textContent=phrase('What kind of trade are you looking for today?','Bugün hangi tarz işlem arıyorsun?');
     skip.textContent=phrase('Skip to chart','Grafiğe geç');
-    intro.textContent=phrase('Compare conditional scenarios from up to four markets. Pick a timeframe to start.',
-      'Dört piyasaya kadar koşullu senaryoları karşılaştır. Başlamak için tarzını seç.');
+    intro.textContent=phrase('Pick a style. Start with the active chart and favourite markets, then scan the rest in batches.',
+      'Tarzını seç. Önce açık grafiği ve favorileri, sonra istersen diğer piyasaları tara.');
     for(const {id,profile,control,title,detail} of controls){
       control.setAttribute('aria-pressed',String(id===style));title.textContent=phrase(...profile.labels);
       detail.textContent=phrase(...profile.detail);
     }
     foot.textContent=phrase('Based on closed candles, not a live execution quote. A trigger is not a filled trade. Nothing here sends an order.',
       'Kapanmış mumlara dayanır; anlık işlem fiyatı değildir. Tetik, gerçekleşmiş işlem demek değildir. Buradan emir gönderilmez.');
-    const count=rows.filter(r=>r.kind==='scenario').length;
-    const summary=phase==='loading'?phrase('Checking closed candles…','Kapanmış mumlar taranıyor…'):
-      phase==='ready'?phrase(count+' of '+rows.length+' markets have a scenario.',rows.length+' piyasanın '+count+' tanesinde koşullu senaryo var.'):'';
-    state.textContent=summary;
+    const {candidates,other}=splitTradeCandidates(rows);
+    toolbar.hidden=!style||remaining.length===0;
+    expand.disabled=phase==='loading';
+    expand.textContent=phrase('Scan other markets','Diğer piyasaları tara')+' · '+Math.min(tradeScanPageSize,remaining.length);
+    updateSummary();
     results.setAttribute('aria-busy',String(phase==='loading'));
-    results.replaceChildren();
-    if(phase!=='ready')return;
-    for(const data of rows) {
+    results.replaceChildren();outside.replaceChildren();
+    rejected.hidden=other.length===0;
+    rejectionHeading.textContent=phrase('No scenario or unavailable','Senaryo yok veya veri alınamadı')+' ('+other.length+')';
+    noCases.hidden=phase!=='ready'||Boolean(candidates.length);
+    noCases.textContent=phrase('No qualifying scenario. You can scan the next group if available.',
+      'Koşulları sağlayan senaryo yok. İstersen sıradaki piyasaları tara.');
+    for(const data of [...candidates,...other]) {
       const item=element(doc,'article','trade-desk-card');
       item.dataset.kind=data.kind;
       const title=element(doc,'h3'),meta=element(doc,'p','trade-desk-meta'),text=element(doc,'p'),go=element(doc,'button');
@@ -155,25 +196,41 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,load,openChart,formatP
         text.textContent=phrase(...(messages[data.kind]||messages.unavailable));
         item.append(title,meta,text,go);
       }
-      results.append(item);
+      (data.kind==='scenario'?results:outside).append(item);
     }
   }
-  async function start(id){
+  function updateSummary(){
+    const count=rows.filter(r=>r.kind==='scenario').length;
+    const summary=phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
+      ' · '+progress[0]+'/'+progress[1]:
+      phase==='ready'?phrase(count+' scenarios across '+rows.length+' checked markets.',
+        rows.length+' taranan piyasada '+count+' koşullu senaryo.'):'';
+    state.textContent=summary;
+  }
+  async function start(id,additional=false){
     clearJob();
     const controller=job=new AbortController();
-    style=id;phase='loading';rows=[];refresh();
+    style=id;
+    if(!additional){
+      rows=[];rejected.open=false;
+      const focus=tradeScanUniverse(symbols()).slice(0,4);
+      remaining=tradeScanUniverse(otherSymbols()).filter(name=>!focus.includes(name));
+    }
+    const scope=additional?remaining.slice(0,tradeScanPageSize):tradeScanUniverse(symbols()).slice(0,4);
+    phase='loading';progress=[0,scope.length];refresh();
+    let reply=[];
     try {
-      // Use the same public OHLC feed as the chart; cap independent scan work.
-      const reply=await scanTradeDesk(id,symbols(),load,controller.signal);
-      if(job!==controller||!dial.open||controller.signal.aborted)return;
-      rows=reply;phase='ready';
+      reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional?tradeScanPageSize:4,onProgress:(done,total)=>{
+        if(job!==controller)return;
+        progress=[done,total];updateSummary();
+      }});
     } catch {
       if(job!==controller||!dial.open||controller.signal.aborted)return;
-      rows=[...new Set(symbols())].slice(0,4).map(symbol=>({symbol,interval:tradeProfiles[id].interval,kind:'unavailable'}));
-      phase='ready';
+      reply=scope.map(symbol=>({symbol,interval:tradeProfiles[id].interval,kind:'unavailable'}));
     }
-    if(job===controller)job=null;
-    refresh();
+    if(job!==controller||!dial.open||controller.signal.aborted)return;
+    if(additional)remaining=remaining.slice(scope.length);
+    rows=[...rows,...reply];phase='ready';job=null;refresh();
   }
   refresh();
   return {open,refresh};

@@ -120,3 +120,8 @@
   .trade-desk-header {align-items:stretch; flex-direction:column;}
   .trade-desk-header button {align-self:start;}
 }
+.trade-desk-expand {margin-top:8px;}
+.trade-desk-expand[hidden], .trade-desk-rejected[hidden] {display:none;}
+.trade-desk-rejected {margin-top:.72rem; border-top:1px solid #92aac72f; padding-top:.35rem;}
+.trade-desk-rejected summary {min-height:44px; cursor:pointer; padding:9px 4px;}
+.trade-desk-rejected .trade-desk-results {margin-top:5px;}
