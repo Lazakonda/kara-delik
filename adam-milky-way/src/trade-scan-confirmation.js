@@ -1,6 +1,7 @@
+import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99';
 import { scenarioFor } from './market.js?v=86';
-import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=98';
-import { allowsConditionalLevels, scenarioCandidateKey } from './scenario-selection.js?v=95';
+import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=99';
+import { scenarioCandidateKey } from './scenario-selection.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 
 const modes=['breakout','pullback','range-up','range-down'];
@@ -50,7 +51,8 @@ export async function readScanConfirmation(data,options,study,signal){
   const {report,cost}=outcome??{};
   const best=setup.matches.find(match=>scenarioCandidateKey(match.plan)===report?.selectedKey);
   const chosen=best??setup.matches[0];
-  return {...chosen,expiresAt:setup.expiresAt,
-    status:best&&Number.isFinite(cost)&&allowsConditionalLevels(report,best.plan,best.read,cost)?'eligible':'unproven',
-    cost};
+  const currentRead={...chosen.read,checkedAt:Math.floor(options.clock?.()??options.now)};
+  const decision=confirmedChartDecision(chosen.plan,currentRead,best?report:null,cost??0);
+  return {...chosen,read:currentRead,expiresAt:setup.expiresAt,reason:decision.reason,
+    status:Number.isFinite(cost)&&decision.reason==='supported'?'eligible':'unproven',cost};
 }

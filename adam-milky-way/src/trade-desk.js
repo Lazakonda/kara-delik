@@ -1,6 +1,6 @@
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=98';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=94';
-import { freezeTradePlan } from './trade-follow.js?v=98';
+import { freezeTradePlan } from './trade-follow.js?v=99';
 import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=86';
@@ -299,7 +299,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       (data.kind==='scenario'?results:data.kind==='none'?noSetupGroup.list:feedGroup.list).append(item);
     }
   }
-  function confirmationCard({plan,read,confirmedAt,status}){
+  function confirmationCard({plan,read,confirmedAt,status,reason}){
     const card=element(doc,'section','trade-plan trade-scan-confirmation');
     card.dataset.confirmation=status;
     const title=element(doc,'strong');
@@ -311,8 +311,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       ' · '+phrase('Trigger close ','Tetik kapanışı ')+formatPrice(read.triggerPrice,plan.symbol,read.triggerPrice)+
       ' · '+formatTime(confirmedAt)+'. '+(status==='eligible'?
         phrase('Open the chart to recheck the plan on current data.','Güncel veriyle planı yeniden kontrol etmek için grafiği aç.'):
-        phrase('Historical evidence or trading cost conditions are not met. Technical reference levels are checked on the chart.',
-          'Geçmiş kanıtı veya işlem maliyeti koşulları karşılanmadı. Teknik seviyeler grafikte yeniden değerlendirilir.'));
+        reason==='risk'?phrase('Remaining reward falls short of risk after costs.','Masraf sonrası kalan hedef mesafesi riski karşılamıyor.'):
+        phrase('Historical evidence does not support this signal. Technical references are checked again on the chart.',
+          'Geçmiş test desteği doğrulanmadı. Teknik seviyeler grafikte yeniden kontrol edilir.'));
     const go=element(doc,'button');
     go.type='button';go.textContent=phrase('Review confirmed scenario','Teyitli senaryoyu incele');
     go.addEventListener('click',()=>{

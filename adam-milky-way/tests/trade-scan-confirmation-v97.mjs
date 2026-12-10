@@ -41,3 +41,14 @@ const validRows=await scanTradeDesk('fast',['TEST/USD'],async()=>ready,undefined
 assert.equal(classifyScanResults(validRows).candidates[0].confirmation.status,'eligible');
 assert.equal((await scanTradeDesk('fast',['TEST/USD'],async()=>ready,undefined,{now:()=>options.now,study:async()=>null}))[0].confirmation.status,'unproven');
 console.log('v97 scan: causal recent confirmation, actual independent evidence, stale/finished/gap/partial-data veto, and explicit unproven fallback passed.');
+
+// A good historical sample cannot override too little reward on the actual
+// confirmed price after the configured spread, fees and slippage.
+const withCost=await readScanConfirmation(ready,options,async plan=>{
+  const key=plan.mode+':'+plan.direction;
+  return {cost:110,report:{state:'selected',selectedKey:key,source:plan.source,symbol:plan.symbol,
+    interval:Number(plan.interval),cutoff:plan.closedAt,costBps:110,rows:[{...plan,key,eligible:true,
+      later:{rate:.97,lastClose:plan.closedAt,meanNet:1.3,interval95:[.94,.99]}}]}};
+});
+assert.equal(withCost.status,'unproven');
+assert.equal(withCost.reason,'risk');

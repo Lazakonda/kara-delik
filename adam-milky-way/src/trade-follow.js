@@ -1,4 +1,4 @@
-import { confirmedChartLevels } from './confirmed-chart-levels.js?v=98';
+import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99';
 import {scenarioCandidateKey} from './scenario-selection.js?v=95';
 import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=94';
 import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion} from './market.js?v=86';
@@ -102,10 +102,15 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
       (result.viewingHistory?' · '+phrase('Status from last available close, not the candle in view','Durum baktığın mumdan değil, eldeki son kapanıştan'):'');
     if(status.textContent!==statusText)status.textContent=statusText;
     const report=research?.report;
-    const approved=confirmedChartLevels(plan,result,report,currentCost?.()??research?.cost??0);
-    const reason=result.status!=='active'?phrase('Entry / TP / SL hidden until a clean closing confirmation','Entry / TP / SL gizli: temiz kapanış teyidi bekleniyor'):
-      !result.fresh?phrase('Entry / TP / SL require fresh data from the original source','Entry / TP / SL için asıl kaynağın güncel mumu gerekiyor'):
-      phrase('Entry / TP / SL not usable at current risk/reward','Entry / TP / SL gösterilmedi: fiyat ilerledi veya getiri/riske değmiyor');
+    const {levels:approved,reason:blocked}=confirmedChartDecision(plan,result,report,currentCost?.()??research?.cost??0);
+    const reason=result.status==='target'||result.status==='stop'?
+      phrase('This scenario is already closed','Bu senaryo sonuçlandı'):
+      blocked==='not-confirmed'?phrase('Entry / TP / SL hidden until a clean closing confirmation','Entry / TP / SL gizli: temiz kapanış teyidi bekleniyor'):
+      blocked==='feed'?phrase('Entry / TP / SL require fresh data from the original source','Entry / TP / SL için asıl kaynağın güncel mumu gerekiyor'):
+      blocked==='window'?phrase('The fresh-entry window has ended','Güncel giriş aralığı sona erdi'):
+      blocked==='reverted'?phrase('The price closed back inside the trigger','Fiyat tetiğin içine geri kapandı'):
+      blocked==='risk'?phrase('Remaining reward falls short of risk after costs','Masraf sonrası kalan hedef mesafesi riski karşılamıyor'):
+      phrase('Entry / TP / SL cannot be verified for this setup','Bu senaryo için Entry / TP / SL doğrulanamıyor');
     levels.dataset.kind=approved?(approved.supported?'supported':'technical'):'waiting';
     levels.textContent=approved?
       'Entry '+display(approved.entry)+' · TP '+display(approved.target)+' · SL '+display(approved.stop)+' · '+
