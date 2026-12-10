@@ -163,3 +163,6 @@ Terminal açıkken ve görünür sekmede 90 saniye işlem yapılmazsa Samanyolu 
 
 ## Sürüm 81: Gezegen yakın geçişi
 Bekleme sahnesi, aydınlık kenarı ve dönen bulut kuşakları olan bir gaz devinin yakınından başlar. Gezegen görüş alanından kayarken galaksi ve kara delik görünür. Bu ek sahne normal grafik görünümünü değiştirmez. Hareket azaltma tercihinde ilk kare sabit kalır; dönüş için yine ekrana tıklanır.
+
+## Sürüm 82: İşlem masası
+Normal girişte kısa vadeli (5 dk), gün içi (1 sa) ve birkaç günlük (4 sa) tarzlardan birini seçebilir ya da doğrudan grafiğe geçebilirsin. **İşlem masası** en fazla dört sembol tarar; açık grafik ve favoriler önceliklidir. Uygun koşullarda tetik, geçersizlik ve senaryo hedefi gösterilir. Mum dizisi eksik, eski veya koşullar uygunsuzsa sonuç açıkça belirtilir. Analiz kapanmış mumlara dayanır; bir pozisyon açılmaz ve veri aracı kurum fiyatı olarak gösterilmez.

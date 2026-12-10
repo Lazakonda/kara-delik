@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {assessTradeCandidate,scanTradeDesk,tradeProfiles} from '../src/trade-desk.js';
+const NOW=1782509200;
+const sample=Array.from({length:27},(_,i)=>{
+ const c=100+.25*i;
+ return [NOW-(27-i)*3600,c-.12,c+.9,c-.35,c];
+});
+const result={series:sample,source:'Kraken'};
+const ready=assessTradeCandidate(result,'intraday',NOW+20);
+assert.equal(ready.kind,'scenario');
+assert.equal(ready.direction,1);
+assert(ready.stop<ready.entry&&ready.entry<ready.target);
+const gap=sample.filter((_,i)=>i!==22);
+assert.equal(assessTradeCandidate({...result,series:gap},'intraday',NOW+20).kind,'gap');
+assert.equal(assessTradeCandidate(result,'intraday',NOW+11000).kind,'stale');
+assert.equal(assessTradeCandidate(result,'intraday',NOW-1).kind,'insufficient','no open candle');
+assert.equal(assessTradeCandidate({...result,source:'CSV'},'intraday',NOW+20).kind,'unavailable');
+const flat=sample.map(([t])=>[t,5,5.1,4.9,5]);
+assert.equal(assessTradeCandidate({series:flat,source:'Kraken'},'intraday',NOW+10).kind,'none');
+assert.equal(assessTradeCandidate(result,'constructor',NOW+20).kind,'unavailable');
+assert.deepEqual(Object.values(tradeProfiles).map(p=>p.interval),['5','60','240']);
+const request=[];
+const rows=await scanTradeDesk('intraday',['STALE','BTC','BTC','GOLD','FX','NOT SCANNED'],async (name,interval,signal)=>{
+  request.push([name,interval]);assert(!signal.aborted);
+  if(name==='GOLD')throw Error('offline');
+  if(name==='STALE')return {...result,series:sample.slice(0,24)};
+  return result;
+},undefined,{now:()=>NOW+20});
+assert.equal(request.length,4);
+assert.equal(rows[0].kind,'scenario');
+assert(rows.some(row=>row.symbol==='GOLD'&&row.kind==='unavailable'));
+assert(rows.some(row=>row.symbol==='STALE'&&row.kind==='stale'));
+const abort=new AbortController();abort.abort();
+await assert.rejects(scanTradeDesk('fast',['BTC'],async()=>result,abort.signal),{name:'AbortError'});
+const partial=await scanTradeDesk('intraday',['FAST','SLOW'],async (name,_min,signal)=>{
+ if(name==='FAST')return result;
+ return await new Promise((_,reject)=>{const ref=setTimeout(()=>reject(new Error('late')),100);
+  signal.addEventListener('abort',()=>{clearTimeout(ref);reject(signal.reason);},{once:true});});
+},undefined,{now:()=>NOW+20,timeout:10});
+assert.equal(partial[0].kind,'scenario');assert.equal(partial[1].kind,'unavailable');
+console.log('Trade desk: 5m/1h/4h profiles, distinct public sources, scenario levels, gaps, stale/open bars, cancellation, and partial results passed.');

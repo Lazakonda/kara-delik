@@ -1,3 +1,4 @@
+import { mountTradeDesk } from './trade-desk.js?v=82';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
 import { installMissionShell } from './mission-shell.js?v=80';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -13,7 +14,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=81';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=82';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -2871,6 +2872,7 @@ function renderSpiderDecision() {
 
 function refreshLabels() {
   missionShell.localize(phrase);
+  tradeDesk.refresh();
   updateWorkspaceShortcuts(phrase, lastWorkspace);
   localizeWorkshopLab();
   localizeWorkspaceNav();
@@ -5383,6 +5385,24 @@ const missionShell = installMissionShell({header:document.querySelector('.site-h
   sceneBusy:()=>Boolean(uploadState==='reading' || scanPending || axisState==='reading' || replayTimer!==null ||
     chartDrag || viewportDrag || state==='loading' || document.documentElement.hasAttribute('data-adam-starting'))});
 localizeWorkspaceNav = simplifyWorkspaceNav(document.querySelector('.top-nav'), drawer, phrase);
+const tradeDesk = mountTradeDesk(document,{
+  anchor:document.querySelector('.mission-view-title'),phrase,
+  symbols:()=>[currentSymbol()[0],...watchlist,'XAU/USD','BTC/USD','EUR/USD','COPPERUSDT']
+    .filter(name=>instrumentsByName.has(name)),
+  load:(name,interval,signal)=>{
+    const item=instrumentsByName.get(name);
+    return fetchBars(markets[item.group].symbols[item.symbol],interval,signal);
+  },
+  openChart:(name,interval,mode)=>{
+    const item=instrumentsByName.get(name);
+    if(!item)return;
+    byId('lens').value=interval;
+    if(mode&&[...byId('setup-model').options].some(option=>option.value===mode))byId('setup-model').value=mode;
+    selectInstrument(item);
+    byId('terminal').scrollIntoView({block:'start',behavior:'instant'});
+  },
+  formatPrice:priceText,formatTime:timeLabel,
+});
 const updateSpiderIndicators = mountSpiderIndicatorView(byId('market-brief'),phrase,{
   readTime:timeLabel,readPrice:priceText,onProfile:decision=>{spiderDecision=decision;renderMarketBrief(analysis);},
 });
@@ -5425,7 +5445,7 @@ if(!startupHash||startupHash==='#terminal') {
   if(!startupHash) window.history.replaceState(null,'','#terminal');
   requestAnimationFrame(() => {
     try { byId('terminal').scrollIntoView({block:'start',behavior:'instant'}); }
-    finally { finishTerminalBoot(); }
+    finally { finishTerminalBoot(); tradeDesk.open(); }
   });
 } else {
   openLinkedPanel(startupHash);
