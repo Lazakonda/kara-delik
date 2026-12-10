@@ -8,7 +8,7 @@ const server=createServer(async (req,res)=>{
  const file=path==='/'?'/index.html':path, visual=path==='/visual';
  let data=visual?`<!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{margin:0}canvas{width:100vw;height:100vh;display:block}</style><canvas></canvas><script type="module">import{mountGalaxyScene} from '/src/galaxy-scene.js';window.framesPainted=0;window.scene=mountGalaxyScene(document.querySelector('canvas'),{allowSoftware:true,preferPhoto:false,speed:4,onFrame:t=>{window.framesPainted++;window.sceneTime=t;}});window.scene.setCinematic(true)</script>`:await readFile('.'+file,'utf8');
  if(path==='/src/access.js'&&new URL(req.url,'http://x').searchParams.has('gpu-fixture'))data=data.replace('mountGalaxyScene(loginCanvas)','mountGalaxyScene(loginCanvas,{allowSoftware:true,preferPhoto:false})');
- if(path==='/'&&new URL(req.url,'http://x').searchParams.has('gpu-fixture'))data=data.replace('access.js?v=99121','access.js?v=99121&gpu-fixture=1');
+ if(path==='/'&&new URL(req.url,'http://x').searchParams.has('gpu-fixture'))data=data.replace('access.js?v=99122','access.js?v=99122&gpu-fixture=1');
  const kind=visual||file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'text/javascript';
  res.writeHead(200,{'Content-Type':kind}).end(data);
  }catch(e){res.writeHead(404).end();}

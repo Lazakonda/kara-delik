@@ -15,7 +15,7 @@ const server=createServer(async (req,res)=>{
      <style>body{margin:0;background:#050608}canvas{width:100vw;height:100vh;display:block}</style>
      <canvas id="universe-stars"></canvas><script type="module">
      import{mountGalaxyScene}from'/src/galaxy-scene.js';
-     window.scene=mountGalaxyScene(document.querySelector('canvas'));window.scene.setCinematic(true);
+     window.scene=mountGalaxyScene(document.querySelector('canvas'),{withFlight:false});window.scene.setCinematic(true);
      </script>`);
    return;
  }
