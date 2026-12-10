@@ -1,7 +1,7 @@
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=94';
 import { mountMacroContext } from './macro-context.js?v=94';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=94';
-import { chartEntryStatus, chartEntryCopy, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99106';
+import { chartEntryStatus, chartEntryCopy, chartTriggerLabel, selectRecentChartPlan, pendingEntryExplanation } from './chart-entry-status.js?v=99107';
 import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99105';
 import { runPositionEvidence } from './position-evidence-runner.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
@@ -26,7 +26,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99106';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99107';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -1798,10 +1798,12 @@ function renderChartLevelStatus(note){
   const decision=frozenChartDecision(frozenTradePlan);
   const approved=decision.levels;
   note.dataset.entryState=decision.reason;
+  const reading=latestFrozenRead?.plan===frozenTradePlan?latestFrozenRead.read:null;
+  const pending=pendingEntryExplanation(frozenTradePlan,reading,decision.reason,{phrase,price:priceText,time:timeLabel});
   const text=approved?
     'Entry '+priceText(approved.entry)+' · TP '+priceText(approved.target)+' · SL '+priceText(approved.stop)+
       ' · '+phrase('closing reference, not an order','kapanış referansı, emir değil'):
-    'Entry / TP / SL: '+phrase(...(chartEntryCopy[decision.reason]??chartEntryCopy.invalid));
+    'Entry / TP / SL: '+(pending??phrase(...(chartEntryCopy[decision.reason]??chartEntryCopy.invalid)));
   if(note.textContent!==text)note.textContent=text;
 }
 function inspectCurrentScenario(){
@@ -2010,7 +2012,7 @@ function draw() {
     const savedConfirmed=tracked&&Number.isFinite(tracked.result.triggerTime)&&
       ['active','target','stop','unresolved'].includes(tracked.result.status);
     const marks = fixed ? (analysis?.marks||[]).filter(([kind])=>kind!=='levels').concat(
-      fixed.map((level,index)=>['levels',level,[approved?'Entry':chartTriggerLabel(pinDecision?.reason,phrase),
+      fixed.map((level,index)=>['levels',level,[approved?'Entry':chartTriggerLabel(pinDecision?.reason,phrase,pin),
         'SL','TP'][index]+(approved&&!approved.supported?phrase(' · technical',' · teknik'):'')+' · '+priceText(level),firstVisible,
         undefined,undefined,approved?['#7bd7fa','#ff9da7','#8fe2be'][index]:'#f2ca8e']))
       : tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(

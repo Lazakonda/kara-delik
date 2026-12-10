@@ -39,7 +39,30 @@ export const chartEntryCopy={
   invalid:['The plan or its price levels could not be verified.','Plan veya seviyeleri doğrulanamadı.'],
   'not-confirmed':['The trigger is not confirmed.','Tetik teyit edilmedi.'],
 };
-export function chartTriggerLabel(reason,phrase=en=>en){
+// Only describe the next *scheduled* candle slot, not a prediction.
+export function pendingEntryExplanation(plan,read,reason,{phrase=en=>en,price=String,time=String}={}){
+  const span=Number(plan?.interval)*60;
+  if(![300,3600,14400].includes(span)||!['waiting','retested'].includes(reason)||
+    ![1,-1].includes(plan.direction)||!Number.isFinite(plan.entry))return null;
+  const condition=plan.direction===1?
+    phrase('a rising candle close above ','bir yükseliş mumunun şu seviyenin üstünde kapanması: '):
+    phrase('a falling candle close below ','bir düşüş mumunun şu seviyenin altında kapanması: ');
+  const level=price(plan.entry);
+  const behavior=plan.mode==='pullback'&&reason==='waiting'?
+    phrase('Retest the level first: ','Önce fiyatın şu seviyeye geri değmesi gerekiyor: ')+level+'. '+
+      phrase('Then wait for ','Sonra ')+condition+level+'.':
+    phrase('Waiting for ','Beklenen teyit: ')+condition+level+'.';
+  const observed=read?.observed;
+  const next=Number.isSafeInteger(observed)&&observed>=0&&observed<plan.horizon&&Number.isSafeInteger(plan.closedAt)?
+    plan.closedAt+(observed+1)*span:null;
+  const cadenceText=!next?'':read.checkedAt<next?
+    ' '+phrase('Next scheduled close: ','Bir sonraki planlı kapanış: ')+time(next)+'.':
+    ' '+phrase('The next close has not arrived from the source yet.','Sıradaki kapanış henüz veri kaynağından gelmedi.');
+  return behavior+cadenceText+' '+phrase('The open candle is not confirmation.','Açık mum teyit sayılmaz.');
+}
+
+export function chartTriggerLabel(reason,phrase=en=>en,plan=null){
+  if(reason==='waiting'&&plan?.mode==='pullback')return phrase('Waiting for a retest','Geri test bekleniyor');
   if(reason==='retested')return phrase('Retest · next close needed','Geri test · kapanış bekleniyor');
   if(reason==='finished'||reason==='window')return phrase('Past trigger','Geçmiş tetik');
   if(reason==='risk'||reason==='reverted')return phrase('Trigger · no current entry','Tetik · güncel giriş yok');
