@@ -1,4 +1,4 @@
-import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99';
+import { confirmedChartDecision } from './confirmed-chart-levels.js?v=9910';
 import {scenarioCandidateKey} from './scenario-selection.js?v=95';
 import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=94';
 import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion} from './market.js?v=86';
@@ -55,12 +55,13 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
   const doc=anchor.ownerDocument, make=(tag,cls)=>{const n=doc.createElement(tag);if(cls)n.className=cls;return n;};
   const box=make('section','trade-follow');box.hidden=true;
   const heading=make('strong'), time=make('small'), status=make('p'), levels=make('p');
+  const math=make('small','trade-follow-math'), explanation=make('small','trade-follow-exits');
   const branchInfo=make('p','trade-follow-rule'), windowCopy=make('p','trade-follow-window'), next=make('p','trade-follow-next'), indicators=make('small','trade-follow-context');
   const test=make('button'), remove=make('button'), tools=make('div','trade-follow-tools'), output=make('p','trade-follow-evidence');
   const candidateList=make('ul','trade-follow-candidates');
   test.type=remove.type='button';tools.append(test,remove);
   status.setAttribute('role','status');output.setAttribute('aria-live','polite');
-  box.append(heading,time,status,levels,branchInfo,windowCopy,next,indicators,tools,candidateList,output);anchor.after(box);
+  box.append(heading,time,status,levels,math,explanation,branchInfo,windowCopy,next,indicators,tools,candidateList,output);anchor.after(box);
   let current=null, research=null, job=null, failed=false, attempted=false;
   const states={
     loading:['Loading original-source candles.','Asıl kaynağın mumları yükleniyor.'],
@@ -102,7 +103,7 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
       (result.viewingHistory?' · '+phrase('Status from last available close, not the candle in view','Durum baktığın mumdan değil, eldeki son kapanıştan'):'');
     if(status.textContent!==statusText)status.textContent=statusText;
     const report=research?.report;
-    const {levels:approved,reason:blocked}=confirmedChartDecision(plan,result,report,currentCost?.()??research?.cost??0);
+    const {levels:approved,execution,reason:blocked}=confirmedChartDecision(plan,result,report,currentCost?.()??research?.cost??0);
     const reason=result.status==='target'||result.status==='stop'?
       phrase('This scenario is already closed','Bu senaryo sonuçlandı'):
       blocked==='not-confirmed'?phrase('Entry / TP / SL hidden until a clean closing confirmation','Entry / TP / SL gizli: temiz kapanış teyidi bekleniyor'):
@@ -117,6 +118,22 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
         (approved.supported?phrase('Closed-candle reference with historical evidence','Kapanış referansı · geçmiş test desteği var'):
           phrase('Technical references only; historical edge not established','Teknik referans · geçmişte avantaj doğrulanmadı')):
       phrase('Trigger region ','Tetik bölgesi ')+display(plan.entry)+' · '+reason;
+    math.hidden=explanation.hidden=!execution;
+    if(execution){
+      const fmt=new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:2,minimumFractionDigits:2});
+      // Preserve the safe side of the boundary after display rounding.
+      const digits=Math.max(5,Math.min(12,Math.ceil(-Math.log10(Math.abs(execution.limit||1)))+6));
+      const scale=10**digits;
+      const limit=(plan.direction>0?Math.floor(execution.limit*scale):Math.ceil(execution.limit*scale))/scale;
+      const limitText=new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:digits}).format(limit);
+      math.textContent=phrase('Entry limit after costs: ','Masraf sonrası giriş sınırı: ')+
+        (plan.direction>0?'≤ ':'≥ ')+limitText+' · '+
+        phrase('Reward / risk at the less favorable close: ','Daha elverişsiz kapanışta getiri / risk: ')+fmt.format(execution.ratio)+'R'+
+        ' · '+phrase('modeled costs ','hesaplanan masraf ')+fmt.format(execution.costBps)+' bp';
+      explanation.textContent=phrase(
+        'Entry = confirmation close, not a fill. SL invalidates the setup; TP is its modeled target, not a price forecast.',
+        'Entry = teyit kapanışı, gerçekleşen emir değil. SL senaryoyu geçersiz kılan seviye; TP model hedefi, fiyat tahmini değil.');
+    }
     const rows=report?.rows??[];
     const key=JSON.stringify([report?.state,report?.selectedKey,scenarioCandidateKey(plan),rows.map(x=>[x.key,x.entry,x.later?.rate,x.later?.resolved]),phrase('en','tr'),result.canStudy]);
     if(candidateList.dataset.summary!==key){

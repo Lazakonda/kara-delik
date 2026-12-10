@@ -1,6 +1,6 @@
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=9910';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=94';
-import { freezeTradePlan } from './trade-follow.js?v=99';
+import { freezeTradePlan } from './trade-follow.js?v=9910';
 import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=86';
@@ -299,7 +299,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       (data.kind==='scenario'?results:data.kind==='none'?noSetupGroup.list:feedGroup.list).append(item);
     }
   }
-  function confirmationCard({plan,read,confirmedAt,status,reason}){
+  function confirmationCard({plan,read,confirmedAt,status,reason,execution}){
     const card=element(doc,'section','trade-plan trade-scan-confirmation');
     card.dataset.confirmation=status;
     const title=element(doc,'strong');
@@ -320,7 +320,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(!currentRows().some(row=>row.confirmation?.plan===plan)){refresh();return;}
       dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan);
     });
-    card.append(title,detail,go);return card;
+    const ratio=element(doc,'small','trade-plan-context');
+    if(execution){
+      const value=new Intl.NumberFormat(phrase('en-US','tr-TR'),{minimumFractionDigits:2,maximumFractionDigits:2}).format(execution.ratio);
+      ratio.textContent=phrase('Net reward / risk at the reference: ','Referansta masraf sonrası getiri / risk: ')+value+'R';
+    }
+    ratio.hidden=!execution;
+    card.append(title,detail,ratio,go);return card;
   }
   function chartLink(data,plan=data){
     const go=element(doc,'button');

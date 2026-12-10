@@ -50,7 +50,7 @@ try {
  page.on('request',request=>{ if(!request.url().startsWith('http://127.0.0.1:')) errors.push('Unexpected external request'); });
  const errors=[]; page.on('pageerror',error=>errors.push(String(error)));
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
- await page.getByLabel('Release '+version).waitFor();
+ await page.getByLabel(index.match(/aria-label="(Release [^"]+)"/)[1]).waitFor();
  const box = await page.getByRole('button',{name:'Open terminal'}).boundingBox();
  assert(box && box.height>=44,'The main action must have a large tap area');
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'The login must fit the viewport');

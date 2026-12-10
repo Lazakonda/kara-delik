@@ -1,7 +1,6 @@
-import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99';
+import { confirmedChartDecision } from './confirmed-chart-levels.js?v=9910';
 import { scenarioFor } from './market.js?v=86';
-import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=99';
-import { scenarioCandidateKey } from './scenario-selection.js?v=95';
+import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=9910';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 
 const modes=['breakout','pullback','range-up','range-down'];
@@ -28,8 +27,11 @@ export function recentScanConfirmation(data,{symbol,interval,scanModes,horizon,n
       if(read?.status!=='active'||!read.fresh||now>=plan.closedAt+horizon*step||
          now-confirmedAt>step+120||plan.direction*(close-plan.entry)<=0||
          plan.direction*(plan.target-close)<Math.abs(close-plan.stop))continue;
-      matches.push({plan,read,close,atr:candidate.atr,confirmedAt});
+      const zeroCost=confirmedChartDecision(plan,read,null,0);
+      if(!zeroCost.execution)continue;
+      matches.push({plan,read,close,atr:candidate.atr,confirmedAt,referenceRatio:zeroCost.execution.ratio});
     }
+    matches.sort((a,b)=>b.referenceRatio-a.referenceRatio||b.confirmedAt-a.confirmedAt);
     if(matches.length)return {candidates,matches,expiresAt:Math.min(
       bars.at(-1)[0]+step*2, ...matches.map(({plan,confirmedAt})=>Math.min(plan.closedAt+horizon*step,confirmedAt+step+120)))};
   }
@@ -49,10 +51,14 @@ export async function readScanConfirmation(data,options,study,signal){
   }catch(error){if(signal?.aborted)throw error;}
   if(!readyNow())return null;
   const {report,cost}=outcome??{};
-  const best=setup.matches.find(match=>scenarioCandidateKey(match.plan)===report?.selectedKey);
-  const chosen=best??setup.matches[0];
-  const currentRead={...chosen.read,checkedAt:Math.floor(options.clock?.()??options.now)};
-  const decision=confirmedChartDecision(chosen.plan,currentRead,best?report:null,cost??0);
-  return {...chosen,read:currentRead,expiresAt:setup.expiresAt,reason:decision.reason,
+  const checkedAt=Math.floor(options.clock?.()??options.now);
+  const ranked=setup.matches.map(match=>{
+    const read={...match.read,checkedAt};
+    const decision=confirmedChartDecision(match.plan,read,report,cost??0);
+    return {match,read,decision};
+  }).sort((a,b)=>Number(b.decision.reason==='supported')-Number(a.decision.reason==='supported')||
+    (b.decision.execution?.ratio??-1)-(a.decision.execution?.ratio??-1));
+  const {match:chosen,read:currentRead,decision}=ranked[0];
+  return {...chosen,read:currentRead,expiresAt:setup.expiresAt,reason:decision.reason, execution:decision.execution,
     status:Number.isFinite(cost)&&decision.reason==='supported'?'eligible':'unproven',cost};
 }

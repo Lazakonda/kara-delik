@@ -1510,3 +1510,6 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   overflow-wrap: anywhere;
 }
 .trade-follow [data-kind="supported"] { border-inline-start-color: #8fe2be; }
+.trade-follow-math:not([hidden]),.trade-follow-exits:not([hidden]) {display:block;margin:.4rem 0;line-height:1.45;overflow-wrap:anywhere}
+.trade-follow .trade-follow-math:not([hidden]) {color:#baf1da;font-variant-numeric:tabular-nums}
+.trade-follow [hidden],.trade-plan [hidden] {display:none!important}
