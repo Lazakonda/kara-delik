@@ -190,6 +190,17 @@ export function scanOverview(rows,filter='all'){
   return {counts,visible:filter==='all'?rows:rows.filter(row=>scanResultStage(row)===filter)};
 }
 
+export function scanChartDestination(row,selected=row){
+  if(!row)return null;
+  const proof=row.confirmation;
+  if(row===selected&&proof?.levels&&proof.plan?.symbol===row.symbol&&
+     String(proof.plan.interval)===String(row.interval)&&proof.plan.source===row.source){
+    return {mode:proof.plan.mode,plan:proof.plan};
+  }
+  return {mode:selected?.mode,plan:row.kind==='scenario'&&selected?.mode?
+    {...selected,closedAt:row.closedAt,source:row.source}:null};
+}
+
 function element(doc,tag,cls) {
   const el=doc.createElement(tag);if(cls)el.className=cls;return el;
 }
@@ -446,8 +457,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     go.type='button';go.textContent=phrase('Open chart','Grafiği aç');
     go.setAttribute('aria-label',phrase('Open chart for ','Grafiği aç: ')+data.symbol);
     go.addEventListener('click',()=>{
-      dial.close();openChart(data.symbol,data.interval,plan.mode,
-        data.kind==='scenario'?{...plan,closedAt:data.closedAt,source:data.source}:null);
+      const current=currentRows().find(row=>row.symbol===data.symbol&&row.interval===data.interval);
+      const selected=plan===data?current:current?.alternatives?.find(candidate=>candidate.mode===plan.mode&&candidate.entry===plan.entry);
+      const destination=scanChartDestination(current,selected??(plan===data?current:null));
+      dial.close();openChart(data.symbol,data.interval,destination?.mode,destination?.plan??null);
     });
     return go;
   }

@@ -1521,3 +1521,5 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .scenario-preview svg {display:block;width:100%;height:auto;max-height:125px;background:#0d1a29;border:1px solid #425875;border-radius:8px}
 .scenario-preview figcaption,.chart-level-note {display:block;color:#d6e6ff;font-size:.82rem;margin-top:.24rem;overflow-wrap:anywhere}
 .chart-level-note[hidden]{display:none!important}
+.chart-level-note:not([hidden]) {padding:.45rem .65rem;background:#14263b;border-inline-start:3px solid #f2ca8e;border-radius:6px;min-height:2rem}
+.chart-level-note[data-entry-state="technical"],.chart-level-note[data-entry-state="supported"] {border-inline-start-color:#8fe2be}
