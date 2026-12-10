@@ -425,13 +425,25 @@ export function validateScenarios(data, direction, mode, costBps, cadence, optio
 export function parseOpenMarketCandle(data,interval,kraken,now=Date.now()/1000) {
   const numeric=Number(interval);
   if(!Object.hasOwn(intervals,interval))throw new Error('Unsupported market interval');
-  const arrays=Object.values(data?.result??{}).filter(Array.isArray);
-  const row=kraken ? (arrays.length===1?arrays[0].at(-1):null) : data?.bars?.find?.(x=>x?.isOpen===true);
-  if(!row||data?.error?.length)return null;
-  const bar=kraken ?
-    [parseOhlcTime(row[0]),...row.slice(1,5).map(value=>parseOhlcNumber(value))] :
-    [parseOhlcTime(row.openTime),...[row.open,row.high,row.low,row.close].map(value=>parseOhlcNumber(value))];
-  return validBar(bar)&&bar[0]<=now&&now<bar[0]+numeric*60?bar:null;
+  if(data?.error?.length)return null;
+  const isCurrent=bar=>validBar(bar)&&bar[0]<=now&&now<bar[0]+numeric*60;
+  if(kraken){
+    const arrays=Object.values(data?.result??{}).filter(Array.isArray);
+    const row=arrays.length===1?arrays[0].at(-1):null;
+    if(!Array.isArray(row))return null;
+    const bar=[parseOhlcTime(row[0]),...row.slice(1,5).map(value=>parseOhlcNumber(value))];
+    return isCurrent(bar)?bar:null;
+  }
+  let current=null;
+  for(const row of Array.isArray(data?.bars)?data.bars:[]){
+    if(row?.isOpen!==true)continue;
+    const bar=[parseOhlcTime(row.openTime),...[row.open,row.high,row.low,row.close].map(value=>parseOhlcNumber(value))];
+    if(!isCurrent(bar))continue;
+    // Ignore expired flags and do not choose between incompatible current rows.
+    if(current&&bar.some((value,index)=>value!==current[index]))return null;
+    current=bar;
+  }
+  return current;
 }
 
 export async function fetchOpenMarketCandle([name,kraken,,marketSymbol],interval,signal) {
