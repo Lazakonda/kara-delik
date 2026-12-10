@@ -1,3 +1,4 @@
+import {makeGalaxyDisk} from './galaxy-disk.js?v=99118';
 import {createPlanetFlyby} from './galaxy-planet.js?v=98';
 import {createGalaxyLens} from './galaxy-lens.js?v=98';
 import {makeGalaxyTexture} from './galaxy-texture.js?v=79';
@@ -131,7 +132,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const shadow=supportsTextures?makeGalaxyTexture(doc,{kind:'dust',color:'#06081a',seed:seed+421,size:90}):glowSprite('#050716',true);
   const starGlow=glowSprite('#badcff');
   const lens=createGalaxyLens(doc);
-  let planet=null;
+  let planet=null,disk=null,diskDetail=0;
   let w=0,h=0,scale=1,af=0,clock=0,previous=null,nextPaint=null,needsMeasure=true,cinematic=false,cinemaSince=0,enabled=true,onscreen=true,dead=false;
   function backgroundImage(){
     if(!backgroundCtx)return;
@@ -179,7 +180,9 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     const intro=cinematic?smooth(movieTime/1.8):0;
     const camera=Object.fromEntries(Object.keys(resting).map(k=>[k,resting[k]+(fixed[k]-resting[k])*intro]));
     const lean=(mobile?-.58:-.37)+camera.tilt;
-    const thin=.53+Math.sin(clock*.053)*.055-camera.approach*.22;
+    const thin=.45+Math.sin(clock*.053)*.034+intro*.12-camera.approach*.20;
+    const diskSize=mobile?352:672;
+    if(supportsTextures&&diskDetail!==diskSize){disk=makeGalaxyDisk(doc,seed,diskSize);diskDetail=diskSize;}
     context.save();
     context.translate(w*((mobile?.55:.58)+(.52-(mobile?.55:.58))*intro+camera.x),h*((mobile?.43:.46)+camera.y));
     context.rotate(lean);
@@ -221,17 +224,24 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
         context.restore();
       }
     };
-    drawLanes(false);
+    if(disk){
+      context.save();
+      context.scale(1,thin);
+      context.rotate(clock*.027-.62);
+      context.globalAlpha=cinematic?.98:.89;
+      context.drawImage(disk,-radius*1.18,-radius*1.18,radius*2.36,radius*2.36);
+      context.restore();
+    }else drawLanes(false);
     context.globalCompositeOperation='screen';
     // Screen-blended cloud stamps cost far more than point stars.
     // Alternate knots on all screens and compensate density on desktop.
-    for(let i=0;i<clouds.length;i+=2){
+    for(let i=0;i<clouds.length;i+=disk?4:2){
       const p=clouds[i], a=armAngle(p.r,p.phase,clock);
-      drawCloud(p,sprites[p.color],a,Math.min(.72,p.alpha*(1-p.r*.38)*(cinematic?1.14:1.02)*(mobile?1:1.24)),1.19);
+      drawCloud(p,sprites[p.color],a,Math.min(.72,p.alpha*(1-p.r*.38)*(cinematic?1.14:1.02)*(mobile?1:1.24)*(disk?.29:1)),1.19);
     }
     context.globalCompositeOperation='source-over';
     // Dust passes in front of the clouds on the near side only, with soft edges.
-    for(let i=0;i<dust.length;i+=2) {
+    for(let i=0;!disk&&i<dust.length;i+=2) {
       const p=dust[i], a=armAngle(p.r,p.phase+.24,clock), far=Math.sin(a);
       if(p.r>.96||far<-.04)continue;
       drawCloud(p,shadow,a,Math.min(.75,p.alpha*(.49+.59*far)*(mobile?1:1.18)),1.14);
@@ -244,16 +254,16 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
       for(let i=0;i<group.length;i+=step){
         const p=group[i], a=galaxyAngle(p.r,p.phase,clock), far=Math.sin(a);
         const x=Math.cos(a)*p.r*radius,y=(far*p.r*thin+p.z)*radius;
-        context.globalAlpha=p.alpha*(.78+.22*far)*(1-p.r*.43);
+        context.globalAlpha=p.alpha*(.78+.22*far)*(1-p.r*.43)*(disk?.56:1);
         const size=p.size*(radius>400?1.24:.90)/(camera.zoom**.65);
         context.fillRect(x,y,size,size);
       }
     }
     context.globalAlpha=1;
-    drawLanes(true);
+    if(!disk)drawLanes(true);
 
-    const core=Math.max(8.6,Math.min(23,radius*.029))*(1+camera.approach*1.34);
-    haze(0,0,core*5.2,core*3.1,[[0,'#ffc58978'],[.25,'#fb975b4a'],[.58,'#b85e7038'],[1,'#5f487e00']]);
+    const core=Math.max(8.6,Math.min(19,radius*.022))*(.72+intro*.28+camera.approach*1.34);
+    haze(0,0,core*5.2,core*3.1,[[0,'#ffdbac4f'],[.25,'#e8a4762d'],[.58,'#b85e7017'],[1,'#5f487e00']]);
     if(lens){
       context.globalAlpha=cinematic?1:.94;
       lens(context,0,0,core,clock);
