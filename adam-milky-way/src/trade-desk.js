@@ -37,6 +37,28 @@ export function scenarioRail({entry,stop,target,close}) {
   const pos=value=>6+88*((value-low)/span);
   return {stop:pos(stop),entry:pos(entry),target:pos(target),close:pos(close)};
 }
+// Diagnostics describe the evaluated model and never expose Entry / TP / SL
+// for a rejected candidate.
+export function scanRejection(plan,mode){
+  if(!plan||!Number.isFinite(plan.atr)||plan.atr<=0)return {mode,reason:'volatility'};
+  if(plan.setup)return null;
+  if(mode==='range-up'||mode==='range-down'){
+    if(!plan.rangeReady)return {mode,reason:'range'};
+  }else if(!plan.direction)return {mode,reason:'trend'};
+  if(!Number.isFinite(plan.distance))return {mode,reason:'conditions'};
+  if(plan.distance<0)return {mode,reason:mode==='pullback'?'retest-side':'trigger-side'};
+  if(!Number.isFinite(plan.ratio)||plan.ratio<1.5)return {mode,reason:'room'};
+  if(plan.distance===0&&(mode==='range-up'||mode==='range-down'))return {mode,reason:'at-level'};
+  return {mode,reason:'distance'};
+}
+
+export function nextScannedClose(closedAt,interval,checkedAt){
+  const step=Number(interval)*60;
+  if(![300,3600,14400].includes(step)||!Number.isSafeInteger(closedAt)||closedAt<=0||
+    !Number.isFinite(checkedAt)||checkedAt<closedAt||checkedAt>=closedAt+step)return null;
+  return closedAt+step;
+}
+
 export function assessTradeCandidate(result,style,now=Date.now()/1000) {
   const profile=Object.hasOwn(tradeProfiles,style)?tradeProfiles[style]:null;
   const source=sourceOf(result);
@@ -48,19 +70,21 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000) {
     !validBar(bar)||bar[0]+step>now||i>0&&bar[0]<=bars[i-1][0]))return {kind:'insufficient',source};
   const feed=describeTradeFeedContext({bars,interval:profile.interval,source,symbol:result.symbol,
     providerState:result.providerState,now});
-  const common={source,closedAt,feed};
+  const common={source,closedAt,feed,nextCloseAt:nextScannedClose(closedAt,profile.interval,now)};
   if(feed.kind==='closed')return {kind:'closed',...common};
-  if(now-closedAt>Math.max(900,step*2.5))return {kind:'stale',...common};
+  if(feed.kind==='stale')return {kind:'stale',...common};
   // Do not build an apparent short-term structure around missing candles.
   if(bars.some((bar,i)=>i>0&&bar[0]-bars[i-1][0]!==step))return {kind:'gap',...common};
-  const plans=profile.modes.map(mode=>scenarioFor(bars,mode)).filter(plan=>plan?.setup&&
+  const evaluated=profile.modes.map(mode=>({mode,plan:scenarioFor(bars,mode)}));
+  const plans=evaluated.map(({plan})=>plan).filter(plan=>plan?.setup&&
     [plan.entry,plan.stop,plan.target,plan.atr,plan.distance,plan.ratio].every(Number.isFinite)&&
     (plan.direction===1||plan.direction===-1)&&plan.atr>0&&
     (plan.target-plan.entry)*plan.direction>0&&(plan.entry-plan.stop)*plan.direction>0);
   const viable=plans.map(plan=>scenarioEvidence(plan,bars.at(-1)[4])).filter(Boolean)
     .sort((a,b)=>a.distanceAtr-b.distanceAtr||b.ratio-a.ratio);
   const [best,...alternatives]=viable;
-  return best?{kind:'scenario',...common,...best,alternatives}:{kind:'none',...common};
+  return best?{kind:'scenario',...common,...best,alternatives}:{kind:'none',...common,
+    rejections:evaluated.map(({plan,mode})=>scanRejection(plan,mode)??{mode,reason:'conditions'})};
 }
 
 export const tradeScanPageSize=24;
@@ -114,11 +138,13 @@ export async function scanTradeDesk(style,symbols,load,signal,
   return rows.sort((a,b)=>Number(b.kind==='scenario')-Number(a.kind==='scenario'));
 }
 
-const rankConfirmation=c=>c?.status==='eligible'?0:c?.status==='unproven'?1:2;
+const rankConfirmation=c=>c?.status==='eligible'?0:c?.execution?1:c?3:2;
 
 export function splitTradeCandidates(rows){
   return { candidates:rows.filter(r=>r.kind==='scenario')
-    .sort((a,b)=>rankConfirmation(a.confirmation)-rankConfirmation(b.confirmation)||(a.distanceAtr??Infinity)-(b.distanceAtr??Infinity)), other:rows.filter(r=>r.kind!=='scenario') };
+    .sort((a,b)=>rankConfirmation(a.confirmation)-rankConfirmation(b.confirmation)||
+      (b.confirmation?.execution?.ratio??-1)-(a.confirmation?.execution?.ratio??-1)||
+      (a.distanceAtr??Infinity)-(b.distanceAtr??Infinity)), other:rows.filter(r=>r.kind!=='scenario') };
 }
 
 export function classifyScanResults(rows) {
@@ -134,6 +160,17 @@ const directions={
   'range-down':['Range break below','Bant altı kırılım'],
   pullback:['Pullback','Geri çekilme'],
   breakout:['Trend breakout','Trend kırılımı'],
+};
+const rejectionCopy={
+  volatility:['Candle movement could not support a valid level calculation.','Mum hareketi geçerli seviye hesabı için yeterli değil.'],
+  range:['The last 24 closes did not form a suitable range.','Son 24 mum uygun bir fiyat bandı oluşturmadı.'],
+  trend:['Recent highs and lows did not confirm the same direction.','Son tepeler ve dipler aynı yönü doğrulamadı.'],
+  'trigger-side':['The last close is already past the model trigger. A new setup is needed.','Son kapanış model tetiğini geçmiş. Yeni kurulum gerekiyor.'],
+  'retest-side':['The last close is on the wrong side for a retest setup.','Son kapanış geri çekilme senaryosu için gereken tarafta değil.'],
+  room:['There was not enough room to the model target relative to risk.','Model hedefine kalan mesafe riske göre yetersiz.'],
+  'at-level':['The latest close is on the trigger, not beyond it.','Son kapanış tam tetik seviyesinde; seviyeyi aşmadı.'],
+  distance:['The trigger or retest is too far relative to recent candle movement.','Tetik veya geri çekilme seviyesi mum hareketine göre fazla uzakta.'],
+  conditions:['The calculation did not produce a valid setup.','Hesaplama geçerli bir senaryo üretmedi.'],
 };
 const messages={
   closed:['Provider reports the market closed','Sağlayıcı piyasayı kapalı bildiriyor'],
@@ -294,7 +331,18 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         if(data.kind==='gap'&&Number.isFinite(data.feed?.contiguous))text.textContent+=' · '+
           data.feed.contiguous+'/24'+phrase(' consecutive candles. This is not a market closure confirmation.',
             ' ardışık mum. Bu, piyasanın kapalı olduğunu göstermez.');
-        item.append(text,chartLink(data));
+        item.append(text);
+        if(data.kind==='none'&&data.rejections?.length){
+          const explanation=element(doc,'details','trade-plan-more'),label=element(doc,'summary'),reasons=element(doc,'ul');
+          label.textContent=phrase('Why no setup?','Neden senaryo yok?');
+          for(const {mode,reason} of data.rejections){
+            const li=element(doc,'li');
+            li.textContent=phrase(...directions[mode])+': '+phrase(...rejectionCopy[reason]);
+            reasons.append(li);
+          }
+          explanation.append(label,reasons);item.append(explanation);
+        }
+        item.append(chartLink(data));
       }
       (data.kind==='scenario'?results:data.kind==='none'?noSetupGroup.list:feedGroup.list).append(item);
     }
@@ -371,13 +419,21 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     });
     const quick=element(doc,'div','trade-quick'), short=element(doc,'p');
     short.textContent=(pullback?phrase('Retest ','Geri çekilme '):phrase('Trigger ','Tetik '))+price(plan.entry)+
-      ' · '+phrase('Awaiting confirmation','Teyit bekleniyor');
+      ' · '+(pullback?phrase('Retest, then a later close','Önce geri çekilme, sonra ayrı bir kapanış'):
+        plan.direction>0?phrase('Wait for a close above','Üstünde kapanış bekleniyor'):phrase('Wait for a close below','Altında kapanış bekleniyor'));
     quick.append(short,chartLink(data,plan));
     const more=element(doc,'details','trade-plan-more'),summary=element(doc,'summary');
     summary.textContent=phrase('Conditions and distances','Koşullar ve mesafeler');
     const alternative=element(doc,'p','trade-plan-rule');
     alternative.textContent=branch?.next??'';
-    more.append(summary,marks,condition,alternative);
+    more.append(summary,marks,condition);
+    if(Number.isFinite(data.nextCloseAt)){
+      const schedule=element(doc,'p','trade-plan-context');
+      schedule.textContent=phrase('Next scheduled candle close at scan time: ','Tarama anındaki bir sonraki planlı mum kapanışı: ')+
+        formatTime(data.nextCloseAt)+' · '+phrase('Not a trigger time forecast.','Tetik zamanı tahmini değil.');
+      more.append(schedule);
+    }
+    more.append(alternative);
     const save=element(doc,'button','trade-watch-save'),saveNote=element(doc,'small','trade-watch-feedback');
     save.type='button';saveNote.setAttribute('role','status');
     const stored=()=>freezeTradePlan(data.symbol,data.interval,{...plan,closedAt:data.closedAt,source:data.source},followHorizon());
@@ -404,12 +460,14 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   function updateSummary(){
     const {candidates,noSetup,feedIssues}=classifyScanResults(currentRows());
     const confirmed=candidates.filter(row=>row.confirmation?.status==='eligible').length;
-    const unproven=candidates.filter(row=>row.confirmation?.status==='unproven').length;
+    const unproven=candidates.filter(row=>row.confirmation?.status==='unproven'&&row.confirmation.execution).length;
+    const blocked=candidates.filter(row=>row.confirmation?.status==='unproven'&&!row.confirmation.execution).length;
     const waiting=candidates.filter(row=>row.mode&&!row.confirmation).length;
     const summary=phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
       ' · '+progress[0]+'/'+progress[1]:
       phase==='ready'?[phrase(confirmed+' plans ready to review',confirmed+' teyitli plan incelenebilir'),
-        phrase(unproven+' triggers without sufficient evidence',unproven+' tetik teyitli, kanıt yetersiz'),
+        phrase(unproven+' technical references without historical support',unproven+' teknik referans, geçmiş test desteği yok'),
+        phrase(blocked+' confirmed triggers without a current entry',blocked+' teyitli tetik, güncel giriş yok'),
         phrase(waiting+' markets waiting for confirmation',waiting+' piyasada tetik bekleniyor'),
         phrase(noSetup.length+' with no scenario',noSetup.length+' piyasada senaryo yok'),
         phrase(feedIssues.length+' not assessed',feedIssues.length+' değerlendirilemedi')].join(' · '):'';
