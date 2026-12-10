@@ -1,6 +1,6 @@
-import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=61';
+import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=91';
 
-import { cleanTradeWatchItems } from './trade-watch.js?v=90';
+import { cleanTradeWatchItems } from './trade-watch.js?v=91';
 
 const format = 'ADAM-Milky-Way-Workspace';
 const legacyVersion = 1, preferencesVersion = 2;

@@ -80,3 +80,11 @@ assert.deepEqual(linkedJournalRecords(other, indexLinkedJournalRecords([scenario
 assert(!JSON.stringify(makeJournalBackup([same], {}, undefined, [paper], {})).includes('private'));
 console.log('journal v3 backup: v2 and legacy import, paper outcomes, non-destructive conflicts, privacy, and exact broker/anchor links passed');
 
+
+const corroborated=validateJournalEntry({...same,image:{...same.image,contextCheck:'consistent'}});
+assert.equal(corroborated.image.contextCheck,'consistent');
+assert.equal(same.image.contextCheck,undefined,'Old backups do not retroactively become corroborated');
+assert.equal(validateJournalEntry({...same,image:{...same.image,candles:[],contextCheck:'consistent'}}).image.contextCheck,undefined);
+const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+assert.match(app,/entry\.image\.candles\?\.length && entry\.image\.contextCheck === 'consistent'/);
+assert.match(app,/candles: matched && imageMatch\.provenance === 'same-source' && imageMatch\.contextCheck === 'consistent'/);

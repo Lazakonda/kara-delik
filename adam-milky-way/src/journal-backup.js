@@ -29,7 +29,7 @@ function cleanImage(input) {
     ...(matched ? { source: text(input.source, 80), start: input.start, end: input.end,
       provenance: sameSource ? 'same-source' : input.provenance === 'other-source' ? 'other-source' : '' } : {}),
     ...(sameSource ? { broker: text(input.broker, 80) } : {}),
-    ...(ordered ? { candles } : {}),
+    ...(ordered ? { candles, ...(input.contextCheck==='consistent'?{contextCheck:'consistent'}:{}) } : {}),
   };
 }
 

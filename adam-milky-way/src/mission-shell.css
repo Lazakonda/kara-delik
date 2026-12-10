@@ -175,3 +175,7 @@
 .trade-desk-watch [data-watch-state="confirmed"] {border-color:#70c9ad;}
 .trade-desk-watch [data-watch-state="review"] {border-color:#c7a174;}
 @media(max-width:560px) { .trade-watch-launch {margin-inline-start:0;} }
+.broker-price-compare [hidden] { display:none!important; }
+.broker-price-compare .mission-idle-preference {margin-block:.65rem;}
+.broker-price-compare .broker-price-table {max-inline-size:100%;overflow:auto;}
+.broker-price-table:focus-visible {outline:2px solid #d1f9ff;outline-offset:2px;}
