@@ -1,15 +1,15 @@
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=94';
 import { mountMacroContext } from './macro-context.js?v=94';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=94';
-import { confirmedChartLevels } from './confirmed-chart-levels.js?v=99';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99';
+import { confirmedChartLevels } from './confirmed-chart-levels.js?v=9910';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=9910';
 import { runPositionEvidence } from './position-evidence-runner.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import { mountPersonalWorkspace } from './personal-workspace.js?v=95';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=9910';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99';
+import { mountTradeDesk } from './trade-desk.js?v=9910';
 import { mountGalaxyScene } from './galaxy-scene.js?v=98';
 import { installMissionShell } from './mission-shell.js?v=95';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -25,7 +25,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=99';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=9910';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -1969,7 +1969,8 @@ function draw() {
       ['active','target','stop','unresolved'].includes(tracked.result.status);
     const marks = fixed ? (analysis?.marks||[]).filter(([kind])=>kind!=='levels').concat(
       fixed.map((level,index)=>['levels',level,[approved?'Entry':phrase('Pinned trigger','Sabit tetik'),
-        'SL','TP'][index]+(approved&&!approved.supported?phrase(' · technical',' · teknik'):'')+' · '+priceText(level),firstVisible]))
+        'SL','TP'][index]+(approved&&!approved.supported?phrase(' · technical',' · teknik'):'')+' · '+priceText(level),firstVisible,
+        undefined,undefined,approved?['#7bd7fa','#ff9da7','#8fe2be'][index]:'#f2ca8e']))
       : tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
       tracked.entry.levels.slice(0,savedConfirmed?3:1).map((level, index) => ['levels', level, [
         phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
@@ -2075,7 +2076,7 @@ function draw() {
       if (rangeLow < rangeHigh) tracePoints.push([from, priceY(rangeLow), right, colors.liquidity,
         chartLabel('Price range low') + ' · ' + priceText(rangeLow)]);
     }
-    visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end]) => {
+    visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end, lineColor]) => {
       const from = position(Math.max(0, start - firstVisible));
       const vertical = priceY(value);
       const destination = end === undefined ? right : position(end - firstVisible);
@@ -2083,7 +2084,7 @@ function draw() {
         context.fillStyle = colors[kind] + '21';
         context.fillRect(from, vertical, Math.max(4, destination - from), priceY(bottomValue) - vertical);
       }
-      tracePoints.push([from, vertical, destination, colors[kind], chartLabel(label)]);
+      tracePoints.push([from, vertical, destination, lineColor??colors[kind], chartLabel(label)]);
     });
     const anchor = analysis?.lab?.anchor;
     if (!chartOffset && showLayer('gann') && anchor && anchor.index >= firstVisible && anchor.index < ending - 1) {
@@ -5518,7 +5519,7 @@ updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
     (list.querySelector('button') ?? byId('pin-symbol'))?.focus({ preventScroll: true });
   },
   journal: () => openChartDrawer(drawerSections.find(section => section.contains(byId('journal')))?.dataset.drawerPanel || 'journal-panel'),
-  release: releaseVersion,
+  release: releaseLabel,
 });
 
 localizeWorkshopLab = mountWorkshopLab(byId('benchmark-periods'), phrase);
