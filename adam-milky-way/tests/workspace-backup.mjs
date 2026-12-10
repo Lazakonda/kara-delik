@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { makeJournalBackup } from '../src/journal-backup.js';
 import { makeWorkspaceBackup, parseWorkspaceBackup, validWorkspaceArchiveKey, validateWorkspaceArchives,
-  maxWorkspaceArchiveBars } from '../src/workspace-backup.js';
+  collectBackupArchives, maxWorkspaceArchiveBars } from '../src/workspace-backup.js';
 import { listArchiveEntries, restoreArchiveEntries } from '../src/archive-store.js';
 
 const first = 'XAU/USD|1|broker:exness%20demo';
@@ -25,6 +25,24 @@ assert.throws(()=>validateWorkspaceArchives([{key:first,series:[[60,100,97,98,10
 assert.throws(()=>validateWorkspaceArchives([{key:first,series:[bar(60,Infinity)]}]),/archive-row/);
 assert.throws(()=>parseWorkspaceBackup(JSON.stringify({...backup,version:2})),/^Error: format$/);
 assert.throws(()=>parseWorkspaceBackup(JSON.stringify({...backup,journal:[]})),/journal-format/);
+
+// Same-key durable and session records must survive a full export/import.
+const session = new Map([
+  [first, { memoryOnly:true, series:[bar(120),bar(180)] }],
+  [third, { memoryOnly:true, series:[bar(14400)] }],
+  [second, { memoryOnly:false, series:[bar(7200)] }], // stale cached copy
+]);
+const collected = collectBackupArchives(archives, session);
+assert.equal(collected.partial,false);
+assert.deepEqual(parseWorkspaceBackup(JSON.stringify(makeWorkspaceBackup(journal,collected.files))).archives, [
+  {key:first,series:[bar(60),bar(120),bar(180)]}, archives[1], {key:third,series:[bar(14400)]},
+]);
+assert.deepEqual(archives[0].series,[bar(60),bar(120)]);
+assert.deepEqual(session.get(first).series,[bar(120),bar(180)]);
+assert.throws(()=>collectBackupArchives(archives,new Map([[first,{memoryOnly:true,series:[bar(120,80)]}]])), /archive-backup-conflict/);
+assert.deepEqual(collectBackupArchives(null,session),{partial:true,files:[
+  {key:first,series:[bar(120),bar(180)]},{key:third,series:[bar(14400)]},
+]});
 
 // Each fake transaction stages its changes and commits only after all requests succeed.
 let failWriteKey;
@@ -98,6 +116,8 @@ assert.equal(disk.get(third).length,1);
 failWriteKey=null;
 const atLimit=Array.from({length:maxWorkspaceArchiveBars},(_,i)=>bar((i+1)*3600));
 disk.set(second,atLimit);
+assert.throws(()=>collectBackupArchives([{key:second,series:atLimit}],
+  new Map([[second,{memoryOnly:true,series:[bar((maxWorkspaceArchiveBars+1)*3600)]}]])), /archives-size/);
 await assert.rejects(restoreArchiveEntries([{key:first,series:[bar(180)]},{key:second,series:[bar((maxWorkspaceArchiveBars+1)*3600)]}]),/archives-size/);
 assert.equal(disk.get(first).length,2);
 assert.equal(disk.get(second).length,maxWorkspaceArchiveBars);

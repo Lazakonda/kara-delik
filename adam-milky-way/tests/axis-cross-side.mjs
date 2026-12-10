@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {fitAxis,imageAxesAgree,readImageAxisSides} from '../src/image-axis.js';
+
+const ys=[.08,.22,.36,.50,.64,.78,.92];
+const create=(side,base,slope,points=ys)=>({...fitAxis(points.map(y=>({x:.88,y,price:base+slope*y}))),side});
+const right=create('right',3800,-120), left=create('left',40000,-600);
+assert.equal(right.count,7);
+assert.equal(left.count,7);
+assert.equal(imageAxesAgree(right,left),false);
+assert.equal(imageAxesAgree(right,create('left',3800.27,-119.6)),true);
+assert.equal(imageAxesAgree(right,create('left',3870,-260)),false,'crossing fits disagree away from their intersection');
+const shortRight=create('right',3800,-120,[.08,.22,.36,.50]);
+const shortLeft=create('left',3800,-120,[.50,.64,.78,.92]);
+assert.equal(imageAxesAgree(shortRight,shortLeft),true,'same price scale on disjoint label regions');
+assert.equal(imageAxesAgree(shortRight,create('left',3808,-131,[.50,.64,.78,.92])),false);
+assert.equal(imageAxesAgree(right,{...left,upper:NaN}),false);
+
+const seen=[];
+const conflicting=(side,count)=>{seen.push([side,count]);return side==='right'?right:left;};
+assert.deepEqual(await readImageAxisSides('auto',conflicting),{axis:null,axisReason:'conflicting-scales'});
+assert.deepEqual(seen,[['right',4],['left',4]]);
+seen.length=0;
+assert.deepEqual(await readImageAxisSides('left',conflicting),{axis:left,axisReason:null});
+assert.deepEqual(seen,[['left',3]]);
+seen.length=0;
+assert.deepEqual(await readImageAxisSides('right',conflicting),{axis:right,axisReason:null});
+assert.deepEqual(seen,[['right',3]]);
+assert.deepEqual(await readImageAxisSides('auto',side=>side==='right'?null:left),{axis:left,axisReason:null});
+assert.deepEqual(await readImageAxisSides('auto',side=>side==='left'?null:right),{axis:right,axisReason:null});
+assert.deepEqual(await readImageAxisSides('auto',()=>null),{axis:null,axisReason:'insufficient'});
+const compatible=create('left',3800,-120);
+assert.equal((await readImageAxisSides('auto',side=>side==='right'?right:compatible)).axis,right);
+assert.equal((await readImageAxisSides('auto',side=>side==='right'?shortRight:compatible)).axis,compatible);
+const controller=new AbortController();
+let passes=0;
+await assert.rejects(readImageAxisSides('auto',side=>{
+  passes++;
+  if(side==='left')controller.abort();
+  return right;
+},controller.signal),{name:'AbortError'});
+assert.equal(passes,2,'aborted second side cannot reuse the first fit');
+console.log('Dual axes: both sides checked in Auto, shifted/sloped fits rejected, explicit sides bypass the other side, valid fallback and cancellation.');

@@ -64,10 +64,43 @@ function parseJournalPart(journal) {
   catch (error) { throw new Error('journal-' + error.message); }
 }
 
+function mergeBackupArchiveSeries(saved, session) {
+  const merged = [];
+  let i = 0, j = 0;
+  while (i < saved.length || j < session.length) {
+    const durable = saved[i], temporary = session[j];
+    if (!temporary || (durable && durable[0] < temporary[0])) {
+      merged.push(durable);
+      i++;
+    } else if (!durable || temporary[0] < durable[0]) {
+      merged.push(temporary);
+      j++;
+    } else {
+      // A workspace backup can carry only one candle per archive/timestamp.
+      // Do not silently choose a value or mark an incomplete file complete.
+      if (!durable.every((value, column) => value === temporary[column])) throw new Error('archive-backup-conflict');
+      merged.push(durable);
+      i++;
+      j++;
+    }
+    if (merged.length > maxWorkspaceArchiveBars) throw new Error('archives-size');
+  }
+  return merged;
+}
+
 export function collectBackupArchives(persistent, current) {
-  const files = new Map((persistent ?? []).map(({key,series})=>[key,{key,series}]));
-  for(const [key,archive] of current){
-    if(archive?.memoryOnly && archive.series?.length)files.set(key,{key,series:archive.series});
+  const saved = validateWorkspaceArchives(persistent ?? []);
+  const files = new Map(saved.map(({key,series})=>[key,{key,series}]));
+  let total = saved.reduce((sum, {series}) => sum + series.length, 0);
+  for (const [key,archive] of current) {
+    if (!archive?.memoryOnly || !archive.series?.length) continue;
+    const session = {key,series:archive.series};
+    validateWorkspaceArchives([session]);
+    const previous = files.get(key);
+    const series = previous ? mergeBackupArchiveSeries(previous.series, session.series) : session.series;
+    total += series.length - (previous?.series.length ?? 0);
+    if ((!previous && files.size >= maxWorkspaceArchives) || total > maxWorkspaceTotalBars) throw new Error('archives-size');
+    files.set(key,{key,series});
   }
   return {files:[...files.values()],partial:persistent===null};
 }

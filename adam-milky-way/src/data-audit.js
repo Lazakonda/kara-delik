@@ -5,7 +5,17 @@ export const sameSeries = (a = [], b = []) => a.length === b.length && a.every((
 
 export function planArchiveImport(previous, files, minutes, limit = 160000) {
   const step = Number(minutes) * 60;
-  if (!(step > 0)) throw new Error('interval');
+  if (!Number.isSafeInteger(step) || step <= 0) throw new Error('interval');
+  let phase = null;
+  function validate(bar) {
+    if (!Array.isArray(bar) || bar.length !== 5 || ![0, 1, 2, 3, 4].every(i => Number.isFinite(bar[i])) ||
+        !Number.isSafeInteger(bar[0]) || bar[0] <= 0 || bar[0] > 253402300799 ||
+        bar[2] < Math.max(bar[1], bar[4]) || bar[3] > Math.min(bar[1], bar[4])) throw new Error('row');
+    const first = bar[0] % step;
+    if (phase !== null && phase !== first) throw new Error('interval-grid');
+    phase = first;
+  }
+  for (const bar of previous) validate(bar);
   const added = new Map();
   const conflicts = new Set();
   let duplicates = 0;
@@ -16,6 +26,7 @@ export function planArchiveImport(previous, files, minutes, limit = 160000) {
     duplicates += file.quality?.duplicate ?? 0;
     openRows += file.quality?.openRows ?? 0;
     for (const bar of file.series) {
+      validate(bar);
       rows++;
       const prior = added.get(bar[0]);
       if (sameBar(prior, bar)) {

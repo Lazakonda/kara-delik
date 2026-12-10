@@ -25,13 +25,14 @@ await assert.rejects(requestBiquoteJson(path,controller.signal,async()=>{count++
 assert.equal(count,1);
 assert.deepEqual([1,2,3,4,5,6].map(retryDelay),[60000,120000,240000,240000,240000,240000]);
 
+const candle=t=>[t,10,12,8,11];
 const memory=new Map([
- ['EUR/USD|60',{series:[[5]],memoryOnly:true}],
- ['XCU/USD|60',{series:[[6]],memoryOnly:true}],
- ['USD/JPY|60',{series:[[7]]}],
+ ['EUR/USD|60',{series:[candle(7200)],memoryOnly:true}],
+ ['XCU/USD|60',{series:[candle(10800)],memoryOnly:true}],
+ ['USD/JPY|60',{series:[candle(14400)]}],
 ]);
-assert.deepEqual(collectBackupArchives([{key:'EUR/USD|60',series:[[1]]}],memory),
- {partial:false,files:[{key:'EUR/USD|60',series:[[5]]},{key:'XCU/USD|60',series:[[6]]}]});
+assert.deepEqual(collectBackupArchives([{key:'EUR/USD|60',series:[candle(3600)]}],memory),
+ {partial:false,files:[{key:'EUR/USD|60',series:[candle(3600),candle(7200)]},{key:'XCU/USD|60',series:[candle(10800)]}]});
 assert.equal(collectBackupArchives(null,memory).partial,true);
 
 const code=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');

@@ -1,5 +1,12 @@
 # ADAM — Milky Way kullanım kılavuzu
 
+## Hızlı başlangıç · v1.0.4
+
+- **İşlem Masası:** Önce zaman dilimini seç. Teyitli, bekleyen ve veri sorunu olan adaylar ayrı filtrelenir. Eski tarama güncel giriş değildir.
+- **Örümcek:** Çift eksen uyuşmazsa doğru tarafı seç veya iki fiyat çizgisini elle işaretle. Eşleştirme aranılan veri aralığını gösterir; görselin tarihini doğrulamaz.
+- **Grafik ve Atölye:** Entry teyit kapanışıdır, gerçekleşmiş emir değildir. Geçmiş benzerlik yalnız eldeki veriyi tarar; bulunan geçmiş oran geleceği göstermez.
+- **Günlük ve Arşiv:** Kayıtlar tarayıcıya aittir. Cihaz değiştirirken yedek al ve dosyayı sakla. Başka sekmede günlük değişmişse yedeklemeden önce sayfayı yenile. Çelişki varsa uygulama eksik bir dosyayı tam yedek diye indirmez.
+
 ## Başlamak için
 1. **Grafik:** Girişten sonra Grafik açılır. İlk dil tarayıcıdan gelir; seçimini değiştirdiğinde site hatırlar.
 2. **Piyasa:** Sembol, kaynak ve son kapanış saatine bak. Mavi fiyat canlı kotasyondur; açık veya kapanmış mumla aynı olmak zorunda değildir. biquote seçili sembolün kapalı olduğunu bildirirse son kapanmış mum gösterilir.

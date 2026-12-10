@@ -101,6 +101,8 @@ export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode 
   return { cases, skippedLookbacks };
 }
 
+const scoredCase = (row, cost) => netResearchR(row.grossR, row.triggerPrice ?? row.entry, row.initialRisk, cost);
+
 export function summarizeResearchCases(cases, cost) {
   const counts = Object.fromEntries(outcomeNames.map(key => [key, 0]));
   let net = 0, peak = 0, maxDrawdown = 0, lossStreak = 0, maxLossStreak = 0;
@@ -108,7 +110,7 @@ export function summarizeResearchCases(cases, cost) {
   let n = 0;
   for (const row of cases) {
     counts[row.outcome]++;
-    const score = netResearchR(row.grossR, row.triggerPrice??row.entry, row.initialRisk, cost);
+    const score = scoredCase(row, cost);
     const control = row.baseline ? netResearchR(row.baseline.grossR, row.baseline.entry, row.initialRisk, cost) : null;
     if (control !== null) { baselineCount++; baselineNet += control; }
     if (score !== null) {
@@ -143,7 +145,7 @@ function estimatePeriod(data, settings, maximum, detailed = true) {
       const cost = settings.cost.total + profile.spread + profile.fee + profile.slippage;
       return { ...profile, totalCostBps: cost, ...summarizeResearchCases(cases, cost) };
     }),
-    cases: cases.map(row => ({ ...row, netR: netResearchR(row.grossR, row.entry, row.initialRisk, settings.cost.total),
+    cases: cases.map(row => ({ ...row, netR: scoredCase(row, settings.cost.total),
       baseline: row.baseline ? { ...row.baseline, netR: netResearchR(row.baseline.grossR, row.baseline.entry, row.initialRisk, settings.cost.total) } : null })),
   };
 }

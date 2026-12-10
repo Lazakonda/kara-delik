@@ -298,6 +298,39 @@ function axisPanel(image, side, region, lightAxis) {
 
 const conflictingAxis = Symbol('conflicting OCR price scales');
 
+// Both fits are in the original image's normalized y-coordinate system.
+export function imageAxesAgree(first, second) {
+  const valid = item => item && [item.top,item.bottom,item.upper,item.lower].every(Number.isFinite) &&
+    item.bottom > item.top && item.upper > item.lower;
+  if (!valid(first) || !valid(second)) return false;
+  const slopeOf = a => (a.lower-a.upper)/(a.bottom-a.top);
+  const slope1 = slopeOf(first), slope2 = slopeOf(second);
+  if (!Number.isFinite(slope1) || !Number.isFinite(slope2)) return false;
+  const start = Math.max(first.top,second.top), end = Math.min(first.bottom,second.bottom);
+  // A tiny/shared sliver alone can hide two intersecting but incompatible scales.
+  const bounds = end-start >= .12 ? [start,end] :
+    [(first.top+first.bottom)/2,(second.top+second.bottom)/2];
+  const yDiff = y => Math.abs((first.upper-second.upper)+(y-first.top)*slope1-(y-second.top)*slope2);
+  const screenSpan = Math.max(Math.abs(slope1),Math.abs(slope2));
+  const epsilon = Math.max(screenSpan*.025,Number.EPSILON*Math.max(1,Math.abs(first.upper),Math.abs(second.upper))*8);
+  return Math.abs(slope1-slope2) <= screenSpan*.065 && bounds.every(y=>yDiff(y)<=epsilon);
+}
+
+export async function readImageAxisSides(preference, read, signal) {
+  const sides = preference==='auto' ? ['right','left'] : ['left','right'].includes(preference) ? [preference] : [];
+  let axis = null;
+  for (const side of sides) {
+    signal?.throwIfAborted();
+    const candidate = await read(side,preference==='auto'?4:3);
+    signal?.throwIfAborted();
+    if (candidate===conflictingAxis || (axis && candidate && !imageAxesAgree(axis,candidate))) {
+      return {axis:null,axisReason:'conflicting-scales'};
+    }
+    if (candidate && (!axis || candidate.count>axis.count)) axis = candidate;
+  }
+  return {axis,axisReason:axis?null:'insufficient'};
+}
+
 async function readSide(worker, modes, image, side, region, minimum, signal, threeDecimals, lightAxis) {
   const panel = axisPanel(image, side, region, lightAxis);
   const position = fit => ({ ...fit, side, top: region[1] + fit.top * region[3], bottom: region[1] + fit.bottom * region[3],
@@ -351,9 +384,16 @@ export function withRecognitionAbort(signal, run) {
 
 async function recognizeChart(image, preference, region, signal) {
   signal?.throwIfAborted();
-  const { default: { createWorker, PSM, OEM } } = await import(ocrModule);
-  signal?.throwIfAborted();
-  const worker = await createWorker('eng', OEM.LSTM_ONLY);
+  let PSM, worker;
+  try {
+    const {default:ocr} = await import(ocrModule);
+    signal?.throwIfAborted();
+    PSM = ocr.PSM;
+    worker = await ocr.createWorker('eng',ocr.OEM.LSTM_ONLY);
+  } catch {
+    signal?.throwIfAborted();
+    throw Object.assign(new Error('OCR engine or its language assets could not start'),{code:'ocr-assets-unavailable'});
+  }
   let stopped = false;
   const terminate = async () => {
     if (stopped) return;
@@ -363,7 +403,6 @@ async function recognizeChart(image, preference, region, signal) {
   signal?.addEventListener('abort', terminate, { once: true });
   try {
     signal?.throwIfAborted();
-    const sides = preference === 'auto' ? ['right', 'left'] : [preference];
     const plotTop = grayPlotTop(image);
     let heading = await readChartHeader(worker, PSM.SPARSE_TEXT, image, plotTop).catch(() => '');
     // MT5's compact labels commonly lose H1's digit. Try the top line once,
@@ -374,18 +413,12 @@ async function recognizeChart(image, preference, region, signal) {
       if (compact) heading += '\n' + compact;
     }
     const threeDecimals = plotTop !== null && /\b(?:XAU\s*USD\s*M?|GOLD\s+VS\s+US\s+DOLLAR)\b/i.test(heading);
-    let axis = null;
-    let axisReason = 'insufficient';
-    for (const side of sides) {
-      signal?.throwIfAborted();
+    const output = await readImageAxisSides(preference,(side,minimum)=>{
       const lightAxis = plotTop !== null && side === 'right';
-      axis = await readSide(worker, PSM, image, side, lightAxis ? [0, 0, 1, 1] : region,
-        preference === 'auto' ? 4 : 3, signal, threeDecimals, lightAxis);
-      if (axis === conflictingAxis) { axis = null; axisReason = 'conflicting-scales'; break; }
-      if (axis) break;
-    }
-    signal?.throwIfAborted();
-    return { axis, heading, axisReason: axis ? null : axisReason };
+      return readSide(worker,PSM,image,side,lightAxis?[0,0,1,1]:region,
+        minimum,signal,threeDecimals,lightAxis);
+    },signal);
+    return {...output,heading};
   } finally {
     signal?.removeEventListener('abort', terminate);
     await terminate();

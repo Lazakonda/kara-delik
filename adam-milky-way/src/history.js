@@ -74,22 +74,34 @@ export function readOutcome(bars, anchor, distance) {
 }
 
 export function findHistory(data, reference, options) {
+  const empty = { count: 0, matches: [], coverage: [], counts: { up: 0, down: 0, open: 0, ambiguous: 0, gap: 0 } };
+  const step = Number(options.interval) * 60;
+  if (!Number.isSafeInteger(step) || step <= 0) return empty;
+  const tail = reference.slice(-lookback);
+  const consecutive = (row, index, all) => validBar(row) && (!index || row[0] - all[index - 1][0] === step);
+  if (tail.length < lookback) return empty;
+  if (!tail.every(consecutive)) return { ...empty, referenceGap: true };
   const now = describe(reference, reference.length - 1);
-  if (!now) return { count: 0, matches: [], coverage: [] };
+  if (!now) return empty;
   const cutoff = reference.at(-lookback)[0];
   const referenceDate = new Date(reference.at(-1)[0] * 1000);
   const band = now.atr * .3;
   const hits = [];
   const eligible = data.filter((bar) => bar[0] < cutoff);
-  for (let end = lookback - 1; end + forwardCount < eligible.length; end++) {
+  const breaks = new Uint32Array(eligible.length + 1);
+  eligible.forEach((bar, index) => {
+    breaks[index + 1] = breaks[index] + Number(!consecutive(bar, index, eligible));
+  });
+  for (let end = lookback - 1; end < eligible.length; end++) {
     const [time, , high, low, close] = eligible[end];
+    if (time + forwardCount * step >= cutoff) break;
+    // A discontinuity before the first lookback candle is outside the window.
+    if (breaks[end + 1] !== breaks[end - lookback + 2] || !validBar(eligible[end - lookback + 1])) continue;
     if (options.season !== 'any') {
       const date = new Date(time * 1000);
       if (options.season === 'month' && date.getUTCMonth() !== referenceDate.getUTCMonth()) continue;
       if (options.season === 'hour' && date.getUTCHours() !== referenceDate.getUTCHours()) continue;
     }
-    const later = eligible.slice(end + 1, end + 1 + forwardCount);
-    if (later.at(-1)[0] - time > options.interval * 60 * forwardCount * 3) continue;
     if (options.mode === 'zone') {
       const touch = (bar) => bar[3] <= options.price + band && bar[2] >= options.price - band;
       if (low > options.price + band || high < options.price - band || eligible.slice(end - 3, end).some(touch)) continue;
@@ -99,7 +111,17 @@ export function findHistory(data, reference, options) {
     const distance = Math.abs(now.trend - profile.trend) * .26 + Math.abs(now.impulse - profile.impulse) * .32 +
       Math.abs(now.location - profile.location) * 2 + Math.abs(Math.log(now.volatility / profile.volatility)) * .6;
     if (options.mode === 'pattern' && distance > 1.65) continue;
-    hits.push({ index: end, time, close, distance, outcome: readOutcome(later, close, profile.atr), change: (later.at(-1)[4] / close - 1) * 100 });
+    const observed = [];
+    for (let slot = 1; slot <= forwardCount; slot++) {
+      const bar = eligible[end + slot];
+      if (!validBar(bar) || bar[0] !== time + slot * step) break;
+      observed.push(bar);
+    }
+    const incomplete = observed.length < forwardCount;
+    const firstTouch = readOutcome(observed, close, profile.atr);
+    hits.push({ index: end, time, close, distance, observed: observed.length,
+      outcome: incomplete && firstTouch === 'open' ? 'gap' : firstTouch,
+      change: incomplete ? null : (observed.at(-1)[4] / close - 1) * 100 });
   }
   if (options.mode === 'pattern') hits.sort((first, second) => first.distance - second.distance || second.time - first.time);
   else hits.reverse();
@@ -110,12 +132,12 @@ export function findHistory(data, reference, options) {
     selected.push(hit);
     for (let index = hit.index - forwardCount; index <= hit.index + forwardCount; index++) occupied.add(index);
   }
-  const counts = { up: 0, down: 0, open: 0, ambiguous: 0 };
+  const counts = { up: 0, down: 0, open: 0, ambiguous: 0, gap: 0 };
   selected.forEach((hit) => counts[hit.outcome]++);
   return {
     count: selected.length, counts, coverage: [eligible[0]?.[0], eligible.at(-1)?.[0]],
     matches: selected.slice(0, 24).map((hit) => ({
-      ...hit, window: eligible.slice(hit.index - lookback + 1, hit.index + forwardCount + 1),
+      ...hit, window: eligible.slice(hit.index - lookback + 1, hit.index + hit.observed + 1),
     })),
   };
 }

@@ -21,11 +21,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=67';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=95';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99104';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99103';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99104';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -43,7 +43,7 @@ import { aggregateClosed } from './history.js?v=67';
 import { parseCsvFile } from './csv-import.js?v=67';
 import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
-import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=96';
+import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99104';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=96';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=65';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
@@ -55,10 +55,10 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
   validateJournalOutcome } from './journal-backup.js?v=91';
 
-import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=50';
+import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=86';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99104';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -486,6 +486,7 @@ function brokerFields(role) {
 }
 const brokerImportIssue = (error) => ({
   encoding: ['Use UTF-8 or UTF-16 with a byte-order mark.', 'UTF-8 ya da BOM işaretli UTF-16 biçiminde dışa aktar.'],
+  'interval-grid': ['Candle opens are not aligned to the selected timeframe. No data was changed.', 'Mum açılış saatleri seçilen zaman dilimine uymuyor. Veri değiştirilmedi.'],
   quotes: ['Check the quotes around values on CSV row ', 'CSV satırındaki tırnakları kontrol et: '],
   timedout: ['This CSV took too long to read. Try a shorter export.', 'CSV çok uzun sürdü. Daha kısa bir dosya dene.'],
   broker: ['Enter the MT5 broker or server as shown in the export source.', 'MT5 aracı kurumunu veya sunucusunu, verinin geldiği adla yaz.'],
@@ -1584,17 +1585,18 @@ function renderImageMatch() {
     timeframe: phrase('Supported matching intervals: 1m from a CSV archive, 5m, 1h and 4h.', 'Desteklenen eşleşmeler: CSV arşivinden 1 dk; ayrıca 5 dk, 1 sa ve 4 sa.'),
     monochrome: phrase('Monochrome mode reads candle shapes. To compare OHLC, upload a chart with different colors for rising and falling candles.',
       'Tek renk modu mum şekillerini okur. OHLC eşleştirmesi için yükselen ve düşen mum renkleri farklı bir grafik yükle.'),
-    insufficient: phrase('Matching needs 16 consecutive candle bodies and a readable price scale.',
-      'Eşleştirme için ardışık 16 mum gövdesi ve okunabilir fiyat ölçeği gerekiyor.'),
+    insufficient: phrase('Matching needs 17 visible consecutive bodies and a readable scale. The last visible candle is excluded.',
+      'Eşleştirme için en az 17 ardışık görünür mum ve okunabilir eksen gerekiyor. Son görünen mum hesaba katılmaz.'),
     'no-data': phrase('No candle series available for this market and timeframe.',
       'Bu sembol ve zaman dilimi için kullanılabilir mum verisi yok.'),
     none: phrase('No reliable match in the available candles.', 'Kullanılabilir veride güvenilir eşleşme bulunamadı.'),
     ambiguous: phrase('Several dates fit. The screenshot date remains uncertain.',
       'Birden fazla tarih uyuyor. Görselin tarihi belirsiz.'),
+    'context-conflict': phrase('Earlier candles did not agree. No date was selected.', 'Önceki mumlar uyuşmadı. Görsele tarih atanmadı.'),
   };
   status.textContent = imageMatch.state === 'match' ?
     (imageMatch.provenance === 'same-source' ?
-      phrase('Likely match · selected broker archive', 'Olası eşleşme · seçili aracı kurum arşivi') :
+      phrase('Likely match · user-labeled broker archive', 'Olası eşleşme · aracı kurum adı kullanıcı beyanı') :
       phrase('Similar only · source not confirmed', 'Yalnızca benzer · kaynak doğrulanmadı')) + ' · ' + imageMatch.market + ' · ' + imageMatch.interval +
       phrase('m', ' dk') + ' · ' + timeLabel(imageMatch.start) + ' → ' + timeLabel(imageMatch.end) + ' · ' +
       imageMatch.count + phrase(' candles · ', ' mum · ') +
@@ -1603,6 +1605,10 @@ function renderImageMatch() {
         phrase(' · only one window checked',' · yalnızca tek pencere denendi')) +
       phrase(' · screenshot date not verified',' · görsel tarihi doğrulanmadı') :
     (messages[imageMatch.state] ?? '');
+  if (imageMatch.state!=='match' && imageMatch.coverage?.length) {
+    const range=imageMatch.coverage.map(({label,start,end})=>label+' '+dateOnly(start)+' → '+dateOnly(end)).join(' · ');
+    status.textContent+=' '+phrase('Data ranges checked (UTC): ', 'Bakılan veri aralıkları (UTC): ')+range+'.';
+  }
   drawImageMatch();
 }
 
@@ -1659,7 +1665,11 @@ async function compareImageWithHistory() {
   if (feed?.series.length) feeds.push({ label: feed.source, candles: feed.series, sameSource: false });
   const seconds=Number(interval)*60;
   const candidate=checkCandidateContext(matchImageSources(data,feeds,seconds),evidence,feeds,seconds);
-  imageMatch={...candidate,market,interval,observed:candidate.state==='match'?data:[]};
+  const coverage=feeds.filter(({candles})=>candles.length>=16&&
+    Number.isFinite(candles[0]?.[0])&&Number.isFinite(candles.at(-1)?.[0])).map(({label,candles})=>({
+      label,start:candles[0][0],end:candles.at(-1)[0],
+    }));
+  imageMatch={...candidate,market,interval,coverage,observed:candidate.state==='match'?data:[]};
   byId('image-match-position').value = String(data.length - 1);
   renderImageMatch();
 }
@@ -1675,9 +1685,14 @@ function renderAxisStatus() {
     unclear: phrase('Price scale unclear. Keep it visible in the original image or mark two ticks manually.', 'Fiyat ölçeği belirsiz. Orijinal görselde eksen görünsün veya iki fiyat çizgisini elle işaretle.'),
     timeout: phrase('Price scale reading timed out. Retry or mark two price ticks manually.',
       'Fiyat ölçeğini okuma zaman aşımına uğradı. Tekrar dene veya iki fiyat çizgisini elle işaretle.'),
+    assets: phrase('Automatic text recognition could not start. Check the connection or mark two ticks manually.',
+      'Otomatik yazı okuma başlatılamadı. Bağlantıyı kontrol et veya iki fiyat çizgisini elle işaretle.'),
     error: phrase('Axis recognition unavailable. Manual calibration is available.', 'Otomatik eksen okuma kullanılamıyor. Elle ölçek ayarlayabilirsin.'),
   };
-  byId('axis-status').textContent = messages[axisState] || '';
+  byId('axis-status').textContent = axisState==='unclear'&&axisReason==='conflicting-scales'?
+    phrase('Price scales disagree. Select the scale of the chart or mark two ticks manually.',
+      'Fiyat ölçekleri uyuşmuyor. Grafiğine ait ekseni seç veya iki fiyat çizgisini elle işaretle.'):
+    (messages[axisState] || '');
   const identification = byId('image-identity');
   if (view === 'image') renderSpiderDecision();
   identification.hidden = !screenshotMarket;
@@ -1714,9 +1729,9 @@ async function readScreenshotAxis() {
     axisReason = reason;
     screenshotMarket = readImageIdentity(heading, instruments);
     axisState = axis ? 'ready' : 'unclear';
-  } catch {
+  } catch (error) {
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
-    axisState = timeout.aborted ? 'timeout' : 'error';
+    axisState = timeout.aborted ? 'timeout' : error?.code==='ocr-assets-unavailable' ? 'assets' : 'error';
   } finally {
     if (imageAxisRequest === job) imageAxisRequest = null;
   }
@@ -2736,6 +2751,8 @@ async function followCandles() {
     refreshDue = Date.now() + 60000;
     if(revision==='unchanged') {updateNavigation();return;}
     bars = mergeFeedCandles(bars,result.series);
+    // Capture accepted revisions in the active source and instrument scope.
+    void rememberPositionHistory(currentSymbol()[0],result.source,interval,result.series);
     marketFetchedAt=Date.now()/1000;
     hovered = null;
     resetTrace();
@@ -4037,6 +4054,7 @@ byId('chart-edge').addEventListener('click', () => moveChart(0));
 const historyLabels = {
   up: ['Upper boundary', 'Üst sınır'], down: ['Lower boundary', 'Alt sınır'],
   open: ['Neither touched', 'İkisine de değmedi'], ambiguous: ['Ambiguous', 'Belirsiz sıra'],
+  gap: ['Missing candles', 'Eksik mum · sonuç yok'],
 };
 const dateOnly = (seconds) => new Date(seconds * 1000).toISOString().slice(0, 10);
 
@@ -4046,7 +4064,7 @@ function drawHistoryPreview() {
   if (!historyMatch) return;
   const { context, width, height } = surface(byId('history-chart'));
   if (width < 40 || height < 40) return;
-  byId('history-preview-title').textContent = timeLabel(historyMatch.time) + ' · ' + phrase('24 before / 12 after', '24 önce / 12 sonra');
+  byId('history-preview-title').textContent = timeLabel(historyMatch.time) + ' · ' + phrase('24 reference / ', '24 referans / ') + (historyMatch.observed??12) + phrase(' next candles',' sonraki mum');
   const highs = historyMatch.window.map((bar) => bar[2]);
   const lows = historyMatch.window.map((bar) => bar[3]);
   const high = Math.max(...highs);
@@ -4070,7 +4088,7 @@ function drawHistoryPreview() {
   context.fillStyle = '#c6d5ed';
   context.font = '10px ui-monospace, monospace';
   context.fillText(phrase('Before match', 'Örnek öncesi'), 8, height - 5);
-  context.fillText(phrase('Next 12', 'Sonraki 12'), boundary + 5, height - 5);
+  if(historyMatch.observed!==0)context.fillText(phrase('Next ', 'Sonraki ')+(historyMatch.observed??12), boundary + 5, height - 5);
 }
 
 function renderHistory() {
@@ -4105,7 +4123,10 @@ function renderHistory() {
   if (!active) return;
   const { count, coverage, counts, matches } = active.result;
   if (!count) {
-    note.textContent = phrase('No matching examples in the selected data or time filter.', 'Seçilen veri veya zaman filtresinde eşleşme bulunamadı.');
+    note.textContent = active.result.referenceGap?
+      phrase('The reference has missing candles. Use a continuous sequence to find historical analogs.',
+        'Referans grafikte eksik mum var. Geçmiş benzerlik için kesintisiz mum dizisi gerekiyor.'):
+      phrase('No matching examples in the selected data or time filter.', 'Seçilen veri veya zaman filtresinde eşleşme bulunamadı.');
     return;
   }
   note.textContent = count + phrase(' non-overlapping outcome windows', ' sonuç penceresi çakışmayan örnek') + ' · ' +
@@ -4132,7 +4153,7 @@ function renderHistory() {
     });
     first.append(button);
     row.append(first, Object.assign(document.createElement('td'), { textContent: historyLabels[match.outcome][language] }),
-      Object.assign(document.createElement('td'), { textContent: (match.change > 0 ? '+' : '') + format(match.change) + '%' }));
+      Object.assign(document.createElement('td'), { textContent: Number.isFinite(match.change)?(match.change > 0 ? '+' : '') + format(match.change) + '%':'—' }));
     return row;
   }));
   drawHistoryPreview();
@@ -4260,6 +4281,8 @@ archivePreviewButton.addEventListener('click', async () => {
     const errors = {
       short: ['Use at least 36 closed candles.', 'En az 36 kapanmış mum kullan.'],
       interval: ['Archive interval does not match the selected chart.', 'Arşivin zaman dilimi seçilen grafikle eşleşmiyor.'],
+      'interval-grid': ['This file starts candles at different times. No archive was changed. Check the timeframe and broker timezone.',
+        'Dosyadaki mum açılış saatleri arşivle uyuşmuyor. Hiçbir arşiv değişmedi; zaman dilimini ve aracı kurum saatini kontrol et.'],
       size: ['Use a CSV under 20 MB and 160,000 rows.', '20 MB ve 160.000 satır altında bir CSV kullan.'],
     };
     historyMessage = brokerImportIssue(error) || errors[error.message] || ['Check CSV dates, duplicates and OHLC columns.', 'CSV tarihlerini, tekrarları ve OHLC sütunlarını kontrol et.'];
@@ -4422,7 +4445,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=67', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=99104', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;
@@ -4547,6 +4570,11 @@ function ensureCurrentJournal() {
 }
 const journalChangedMessage=['Journal changed in another tab. Refresh this page before saving or restoring.',
   'Günlük başka bir sekmede değişti. Kaydetmeden veya geri yüklemeden önce bu sayfayı yenile.'];
+
+const journalExportChanged=['The journal changed in another tab. Reload to include those changes before exporting.',
+  'Günlük başka bir sekmede değişti. Bu kayıtları da yedeğe almak için sayfayı yenile ve tekrar dışa aktar.'];
+const journalExportUnavailable=['The current journal could not be verified. No backup was created.',
+  'Güncel günlük doğrulanamadı. Yedek dosyası oluşturulmadı.'];
 
 function persistJournal(entries, outcomes = restoredJournalOutcomes,
   paper = backedUpPaperDecisions, paperResults = journalPaperOutcomes) {
@@ -4895,6 +4923,10 @@ byId('journal').addEventListener('toggle', () => {
 });
 
 byId('journal-export').addEventListener('click', () => {
+  try { ensureCurrentJournal(); } catch(error) {
+    setJournalBackupStatus(error.message==='journal-changed'?journalExportChanged:journalExportUnavailable);
+    return;
+  }
   const backup = makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
     readPaperDecisions(localStorage), journalPaperOutcomes);
   const json = JSON.stringify(backup);
@@ -5036,6 +5068,7 @@ function installWorkspaceBackup(controls) {
         return null;
       });
       const {files,partial}=collectBackupArchives(stored,archives);
+      ensureCurrentJournal();
       const backup = makeWorkspaceBackup(makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
         readPaperDecisions(localStorage), journalPaperOutcomes), files, undefined,
         {favorites:watchlist,language:language?'tr':'en',chartDisplay:{height:chartHeight,wide:wideChart}},tradeDesk.watchSnapshot());
@@ -5053,8 +5086,14 @@ function installWorkspaceBackup(controls) {
           'Kısmi yedek: Günlük, takiptekiler ve varsa oturum arşivleri dahil. Tarayıcıdaki arşivler okunamadı.'] :
         ['Workspace backup prepared locally.', 'Çalışma alanı yedeği bu cihazda hazırlandı.']);
     } catch (error) {
-      setJournalBackupStatus(['size','archives-size'].includes(error.message) ? ['The workspace exceeds the backup limit. Export individual archives instead.', 'Çalışma alanı toplu yedek sınırını aşıyor. Arşivleri ayrı ayrı dışa aktar.'] :
-        ['The workspace could not be exported. Existing records were kept.', 'Çalışma alanı dışa aktarılamadı. Mevcut kayıtlar korundu.']);
+      setJournalBackupStatus(error.message==='journal-changed'?journalExportChanged:
+        error.message==='journal-unavailable'?journalExportUnavailable:
+        error.message==='archive-backup-conflict'?
+          ['The session and saved archive disagree on a candle. No backup was created; existing records were kept.',
+            'Oturum arşiviyle kayıtlı arşiv aynı mumda uyuşmuyor. Yedek oluşturulmadı; mevcut kayıtlar korundu.']:
+        ['size','archives-size'].includes(error.message)?
+          ['The workspace exceeds the backup limit. No backup was created.', 'Çalışma alanı toplu yedek sınırını aşıyor. Yedek dosyası oluşturulmadı.']:
+          ['The workspace could not be exported. Existing records were kept.', 'Çalışma alanı dışa aktarılamadı. Mevcut kayıtlar korundu.']);
     } finally { workspaceExport.disabled = false; }
   });
   workspaceImport.addEventListener('click', () => picker.click());
