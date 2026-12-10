@@ -4,7 +4,7 @@ export function runPositionEvidence(series,options,signal,candidates=[],{WorkerT
   if(signal?.aborted)return Promise.reject(signal.reason);
   const cap=Array.isArray(series)?series.slice(-12000):[];
   let worker;
-  try{worker=new WorkerType(new URL('./position-evidence-worker.js?v=94',import.meta.url),{type:'module'});}
+  try{worker=new WorkerType(new URL('./position-evidence-worker.js?v=95',import.meta.url),{type:'module'});}
   catch{return Promise.reject(Error('worker-unavailable'));}
   return new Promise((resolve,reject)=>{
     const done=(error,result)=>{

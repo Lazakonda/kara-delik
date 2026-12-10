@@ -4,6 +4,8 @@ const modes=new Set(['breakout','pullback','range-up','range-down']);
 const maxCandidates=6;
 const tieTolerance=.005; // Half a percentage point in the earlier Wilson lower bound.
 const finite=Number.isFinite;
+const stamp=n=>Number.isSafeInteger(n)&&n>0&&n<=253402300799;
+const horizons=new Set([6,12,24,48]);
 export function scenarioCandidateKey(plan){
   if(!modes.has(plan?.mode)||![1,-1].includes(plan.direction)||
     plan.mode==='range-up'&&plan.direction!==1||plan.mode==='range-down'&&plan.direction!==-1)return null;
@@ -31,14 +33,14 @@ export function selectScenarioEvidence(series,candidates,options={}){
   if(!normalized.length)return {...result,state:'limited'};
   const rows=[];
   for(const plan of normalized){
-    const {state,earlier,later,limitations,ruleVersion}=readScenarioEvidence(series,{...options,cutoff:result.cutoff,costBps,
+    const {state,earlier,later,limitations,ruleVersion,horizon}=readScenarioEvidence(series,{...options,cutoff:result.cutoff,costBps,
       mode:plan.mode,direction:plan.direction});
     if(['invalid','unverified'].includes(state))return {...result,state};
     // Selection is determined on the earlier sample exclusively. The later
     // test cannot repair a missing early sample, break ties or move rank.
     const rankBound=earlier?.interval95?.[0]??null;
     const eligible=finite(rankBound)&&finite(earlier?.meanNet)&&earlier.meanNet>0;
-    rows.push({...plan,earlier,later,limitations,ruleVersion,eligible,rankBound,
+    rows.push({...plan,earlier,later,limitations,ruleVersion,horizon,eligible,rankBound,
       reason:eligible?null:rankBound===null?'insufficient-earlier-evidence':'earlier-net-not-positive'});
   }
   rows.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||(b.rankBound??-Infinity)-(a.rankBound??-Infinity)||a.key.localeCompare(b.key));
@@ -55,21 +57,28 @@ export function selectScenarioEvidence(series,candidates,options={}){
 export function allowsConditionalLevels(report,plan,result,costBps=report?.costBps){
   if(report?.state!=='selected'||!Array.isArray(report.rows)||!finite(costBps)||costBps!==report.costBps||
     result?.status!=='active'||result.fresh!==true||result.feedStale===true||result.feedPaused===true||
-    result.marketClosed===true||result.offline===true)return false;
+    result.marketClosed===true||result.offline===true||result.viewingHistory===true)return false;
   const candidate=readCandidate(plan);
   const selected=report.rows.find(row=>row.key===report.selectedKey);
   const later=selected?.later;
   if(!candidate||!selected?.eligible||candidate.key!==selected.key||
     ['entry','stop','target'].some(key=>candidate[key]!==selected[key])||
-    ['symbol','source','broker'].some(key=>plan[key]!=null&&plan[key]!==report[key])||
-    (plan.interval!=null&&Number(plan.interval)!==report.interval)||
-    (finite(plan.closedAt)&&plan.closedAt!==report.cutoff)||
-    (plan.ruleVersion!=null&&plan.ruleVersion!==selected.ruleVersion)||
+    typeof plan.symbol!=='string'||!plan.symbol||plan.symbol!==report.symbol||
+    typeof plan.source!=='string'||!plan.source||plan.source!==report.source||
+    (plan.broker??'')!==(report.broker??'')||Number(plan.interval)!==report.interval||
+    !stamp(plan.closedAt)||plan.closedAt!==report.cutoff||
+    typeof plan.ruleVersion!=='string'||!plan.ruleVersion||plan.ruleVersion!==selected.ruleVersion||
+    !horizons.has(plan.horizon)||selected.horizon!==plan.horizon||
+    !stamp(later?.lastClose)||later.lastClose>plan.closedAt||
     !finite(later?.rate)||!finite(later?.meanNet)||later.meanNet<=0||!finite(later?.interval95?.[0]))return false;
   const step=report.interval*60,price=result.triggerPrice;
-  if(!Number.isSafeInteger(result.triggerTime)||!finite(result.checkedAt)||!finite(step)||step<=0||
-    result.triggerTime+step>result.checkedAt||!finite(price)||
-    (finite(plan.closedAt)&&(result.triggerTime<plan.closedAt||(result.triggerTime-plan.closedAt)%step!==0))||
+  const triggerIndex=(result.triggerTime-plan.closedAt)/step;
+  // Active is possible only before the whole forward window has elapsed.
+  // A forged or stale 'active' label cannot outlive closed replay evidence.
+  if(!stamp(result.triggerTime)||!stamp(result.checkedAt)||!finite(step)||step<=0||
+    !Number.isInteger(result.observed)||result.observed<1||result.observed>=plan.horizon||
+    !Number.isInteger(triggerIndex)||triggerIndex<0||triggerIndex>=result.observed||
+    plan.closedAt+result.observed*step>result.checkedAt||result.checkedAt>=plan.closedAt+plan.horizon*step||!finite(price)||
     candidate.direction*(price-candidate.entry)<=0||candidate.direction*(candidate.target-price)<=0)return false;
   const cost=Math.abs(price)*costBps/10000;
   const risk=Math.abs(price-candidate.stop);

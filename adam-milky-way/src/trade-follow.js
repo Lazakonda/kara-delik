@@ -1,4 +1,4 @@
-import {allowsConditionalLevels,scenarioCandidateKey} from './scenario-selection.js?v=94';
+import {allowsConditionalLevels,scenarioCandidateKey} from './scenario-selection.js?v=95';
 import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=94';
 import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion} from './market.js?v=86';
 

@@ -37,7 +37,7 @@ export function readImageIdentity(heading, instruments) {
   function instrumentsOn(line) {
     const hits = new Set();
     if (/\bCOPPER\s*\/?\s*USDT\b/.test(line) && byCode.has('COPPERUSDT')) hits.add(byCode.get('COPPERUSDT'));
-    for (const value of line.match(/\b[A-Z]{3}\s*[/]\s*[A-Z]{3}\b|\b[A-Z]{3}\s+[A-Z]{3}M?\b|\b[A-Z]{1,7}\b/g) || []) {
+    for (const value of line.match(/\b[A-Z]{3}\s*[/]\s*[A-Z]{3}M?\b|\b[A-Z]{3}\s+[A-Z]{3}M?\b|\b[A-Z]{1,7}\b/g) || []) {
       const key = value.replace(/[^A-Z]/g, '');
       const candidate = byCode.get(key) || (key.length === 7 && key.endsWith('M') ? byCode.get(key.slice(0,-1)) : null);
       if (candidate) hits.add(candidate);

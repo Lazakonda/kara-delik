@@ -1,16 +1,16 @@
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=94';
 import { mountMacroContext } from './macro-context.js?v=94';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=94';
-import { allowsConditionalLevels } from './scenario-selection.js?v=94';
-import { runPositionEvidence } from './position-evidence-runner.js?v=94';
+import { allowsConditionalLevels } from './scenario-selection.js?v=95';
+import { runPositionEvidence } from './position-evidence-runner.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=94';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=95';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=94';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=95';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=94';
+import { mountTradeDesk } from './trade-desk.js?v=95';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
-import { installMissionShell } from './mission-shell.js?v=86';
+import { installMissionShell } from './mission-shell.js?v=95';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
@@ -20,11 +20,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=67';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=94';
-import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=95';
+import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=94';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=95';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -1982,7 +1982,9 @@ function draw() {
         context.fillRect(position(index) - step / 2, 14, step + .25, bottom - 14);
       });
     }
-    const activeLevels = approved?fixed:savedConfirmed?tracked.entry.levels:null;
+    // A pending new plan may not borrow risk shading from a previously viewed journal replay.
+    const activeLevels = fixed?(approved?fixed:null):
+      savedConfirmed&&replayEnd!==null?tracked.entry.levels:null;
     if (!chartOffset && activeLevels && (fixed||showLayer('levels'))) {
       const [entry, stop, target] = activeLevels;
       const entryY = priceY(entry);
@@ -3989,6 +3991,8 @@ function updateReviewOptions() {
   renderBenchmark(data);
   renderScenarioComparison();
   renderPaperReplay(data);
+  refreshFrozenTradePanel();
+  draw();
 }
 reviewInputs(updateReviewOptions);
 mountPaperReplay();
@@ -5518,7 +5522,7 @@ const tradeDesk = mountTradeDesk(document,{
   openChart:(name,interval,mode,frozen)=>{
     const item=instrumentsByName.get(name);
     if(!item)return;
-    if(frozen)frozenTradePlan=freezeTradePlan(name,interval,frozen,frozen.horizon??historicalSettings().horizon);
+    if(frozen){activeTrackId='';frozenTradePlan=freezeTradePlan(name,interval,frozen,frozen.horizon??historicalSettings().horizon);}
     else frozenTradePlan=null;
     byId('lens').value=interval;
     if(mode&&[...byId('setup-model').options].some(option=>option.value===mode))byId('setup-model').value=mode;
