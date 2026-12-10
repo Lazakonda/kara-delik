@@ -155,8 +155,7 @@ body {
   z-index: -2;
   background:
     linear-gradient(90deg, #090d18 2%, #0b1021e8 22%, #11152d38 66%, #090c1666),
-    linear-gradient(0deg, #0a0e1b 0%, transparent 24%, transparent 80%, #0e142532 100%),
-    url('https://assets.science.nasa.gov/dynamicimage/assets/science/missions/webb/science/2021/10/STScI-01FJHR65YKDTY77QX4CG7HENNP.png?fit=clip&h=1645&w=2000') 65% 47% / cover;
+    linear-gradient(0deg, #0a0e1b 0%, transparent 24%, transparent 80%, #0e142532 100%);
 }
 .intro { max-width: min(100%, 570px); padding-top: clamp(35px, 7vh, 96px); }
 .intro > p:not(.label) { color: #c5cee0; max-width: 36ch; line-height: 1.55; }
@@ -230,14 +229,13 @@ body {
 }
 
 :root {
-  --milky-photo: url('https://assets.science.nasa.gov/dynamicimage/assets/science/missions/webb/science/2021/10/STScI-01FJHR65YKDTY77QX4CG7HENNP.png?fit=clip&h=1645&w=2000');
   --journey: 0;
 }
 body { isolation: isolate; }
 .universe { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; background: #080c16; }
 .universe-clouds, .universe-dust { position: absolute; inset: -8%; will-change: transform; }
 .universe-clouds {
-  background: var(--milky-photo) 58% center / cover;
+  background: #090d18;
   opacity: calc(.49 + .12 * var(--journey));
   transform: translate3d(calc(var(--journey) * -6%), calc(var(--journey) * -7%), 0) scale(calc(1.02 + var(--journey) * .18));
 }
@@ -419,7 +417,6 @@ body.chart-focus-open { overflow: hidden; }
   --mint: #55dac0;
   --rose: #fa889e;
   --display-font: "Instrument Serif", Georgia, serif;
-  --observatory-art: url('milky-way-observatory.webp');
 }
 body { background: var(--bg); }
 main, .top, footer { width: min(1600px, 100% - clamp(24px, 6vw, 112px)); }
@@ -437,7 +434,7 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
 #language { padding: .37rem .64rem; font-size: .77rem; }
 .header-actions { display: flex; align-items: center; gap: 6px; }
 #lock-terminal { padding: .37rem .62rem; font-size: .77rem; }
-.universe-clouds { opacity: calc(.64 + .14 * var(--journey)); background-image: var(--observatory-art, var(--milky-photo)); }
+.universe-clouds { opacity: calc(.64 + .14 * var(--journey));  }
 .universe-dust { opacity: .78; }
 #universe-stars { position: absolute; inset: 0; width: 100%; height: 100%; }
 .universe::after { background: linear-gradient(90deg, #080a13a6, #080a1317 63%, #080a1352), linear-gradient(180deg, transparent, #080a133b); }
@@ -453,8 +450,7 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
 .atlas::before {
   background:
     linear-gradient(90deg, #0a0c17e3 2%, #0a0c17b8 21%, #0a0c174a 45%, transparent 69%),
-    linear-gradient(0deg, #070a149e, transparent 23%),
-    var(--observatory-art, var(--milky-photo)) 68% 52% / cover;
+    linear-gradient(0deg, #070a149e, transparent 23%);
 }
 .intro { max-width: 650px; padding: clamp(25px, 5vw, 82px); }
 .intro .label { color: #e6cfae; letter-spacing: .16em; margin: 0 0 17px; }
@@ -485,8 +481,7 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
   border-radius: 10px;
   background:
     linear-gradient(90deg, #0b101bd9, #0b101b43 64%, #0b101b00),
-    linear-gradient(0deg, #0b101be8, #0b101b00 78%),
-    var(--observatory-art, var(--milky-photo)) 68% calc(40% + var(--journey) * 33%) / cover;
+    linear-gradient(0deg, #0b101be8, #0b101b00 78%);
 }
 .motion-paused .terminal-header { background-position: center, center, 68% 48%; }
 .terminal-header .label { margin-block: 0 3px; }
@@ -525,8 +520,7 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
 .chart-stage {
   height: clamp(370px, 53vh, 670px);
   background:
-    linear-gradient(120deg, #0b101afa 0%, #0b101ae8 50%, #0b101ac4 100%),
-    var(--observatory-art, var(--milky-photo)) 67% 50% / cover;
+    linear-gradient(120deg, #0b101afa 0%, #0b101ae8 50%, #0b101ac4 100%);
 }
 .chart-navigation { justify-content: flex-start; padding: 6px 13px 9px; }
 .chart-navigation label { display: flex; align-items: center; gap: 5px; margin-left: auto; }
@@ -584,8 +578,7 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
   .atlas { min-height: clamp(455px, 74svh, 620px); align-items: start; }
   .atlas::before { background:
     linear-gradient(90deg, #080a13b8 0%, #080a1354 49%, transparent 77%),
-    linear-gradient(0deg, #090c17b5, transparent 32%),
-    var(--observatory-art, var(--milky-photo)) 64% center / cover; }
+    linear-gradient(0deg, #090c17b5, transparent 32%); }
   .intro { max-width: 100%; padding: 28px 17px 0; }
   .intro .label { font-size: .62rem; }
   .intro h1 { font-size: clamp(4.5rem, 16vw, 6.7rem); }
@@ -619,7 +612,7 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
   border-radius: 0;
   padding: 12px 14px;
   align-items: center;
-  background: linear-gradient(90deg, #0c1321f5, #0c1321b4), var(--observatory-art, var(--milky-photo)) 64% 50% / cover;
+  background: linear-gradient(90deg, #0c1321f5, #0c1321b4);
 }
 .chart-panel > .terminal-header h2 { font-size: clamp(2rem, 5vw, 3.4rem); }
 .chart-panel > .terminal-header .label { font-size: .65rem; }

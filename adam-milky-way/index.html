@@ -8,25 +8,24 @@
   <meta name="description" content="ADAM Milky Way market observatory">
   <meta name="robots" content="noindex">
   <title>ADAM — Milky Way</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap">
-  <link rel="stylesheet" href="src/access.css?v=74">
-  <script type="module" src="src/access.js?v=74"></script>
+  <link rel="stylesheet" href="src/access.css?v=75">
+  <script type="module" src="src/access.js?v=75"></script>
 </head>
 <body>
-  <div class="access-sky" aria-hidden="true"></div>
+  <div class="access-sky" aria-hidden="true"><canvas id="access-galaxy"></canvas></div>
   <header class="access-header">
-    <span class="access-brand"><i aria-hidden="true"></i> ADAM MILKY WAY</span>
-    <small class="access-release" aria-label="Release 72">v72</small>
+    <small class="access-release" aria-label="Release 75">v75</small>
     <button id="access-language" type="button" aria-label="Türkçe">TR</button>
   </header>
   <main class="access-main">
     <section class="access-panel" aria-labelledby="access-title">
+      <div class="access-kicker"><i aria-hidden="true"></i><span data-tr="ADAM · Özel grafik terminali">ADAM · Private chart terminal</span></div>
       <h1 id="access-title">Milky <em>Way</em></h1>
-      <p data-tr="Grafik terminalini açmak için parolanı gir.">Enter your password to open the chart terminal.</p>
+      <p class="access-intro" data-tr="Grafik terminalini açmak için parolanı gir.">Enter your password to open the chart terminal.</p>
       <form id="access-form">
         <label for="access-password" data-tr="Parola">Password</label>
         <div class="access-field">
-          <input id="access-password" type="password" autocomplete="current-password" required aria-describedby="access-status">
+          <input id="access-password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required aria-describedby="access-status">
           <button id="access-reveal" type="button" aria-controls="access-password" aria-label="Show password">Show</button>
         </div>
         <button id="access-submit" type="submit" disabled data-tr="Terminali aç">Open terminal</button>

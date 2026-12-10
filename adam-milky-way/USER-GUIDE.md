@@ -145,3 +145,9 @@ Atölye’de geçmiş testi çalıştır, ardından **Örnekleri mum mum incele*
 - Geçmiş testi çalıştırınca Atölye temel sonuçları raporun içinde gösterir; JSON indirip yeniden yüklemek gerekmez. Dönem ayrıntıları katlanır.
 - **Yapay zekâ denemeleri** isteğe bağlıdır: OCR karşılaştırması, metinle not arama, sesli not, finans haberi tonu ve Qwen metin özeti. Modeller bir işlem başlatılınca indirilebilir. Gerçek Günlük kayıtları bu bölüme otomatik aktarılmaz.
 - Deneme modelleri ana Örümcek’in yerine geçmez. Qwen WebGPU ister; Whisper ve OCR örneklerini kullanmadan önce metni kontrol et.
+
+## Sürüm 75: Yenilenen Milky Way
+- Üst çubukta sadece kilit ve dil var. Grafik ve Atölye bağlantıları grafiğin yanında; marka ve Piyasa Gözlemevi, **Samanyolu · Hakkında ve sahne ayarları** altında. Kaydedilen grafik ve favorilere **Grafik çalışma alanı** bölümünden ulaş.
+- Arka plan fotoğraf değil: yıldızlar, toz şeritleri ve dönüş hareketi yerel olarak çizilir. **Samanyolu’nu izle** grafiksiz görünümü açar. Hareket, Samanyolu’ndan esinlenir; zaman, boyut ve uzaklıklar gerçek ölçekte değildir. Azaltılmış hareket ayarında sahne sabitlenir.
+- Örümcek gösterge kontrolü kapanmış mumlarda SMA profilleri, ICT süpürme ve yapı, RSI ve ATR sunar. Uyuşmayan veya yetersiz göstergelerde senaryo, tetik, geçersizlik ve hedef görünür kalır; gösterge teyidi ayrı açıklanır. Ekran görüntüsündeki tahmini piksellerden indikatör üretilmez; eşleşen piyasa grafiği ayrı açılır.
+- Parola ve eski kayıtlar değişmedi. Sitenin mevcut parola koruması ödeme, ayrı kullanıcı hesapları veya ticari veri lisansı anlamına gelmez.

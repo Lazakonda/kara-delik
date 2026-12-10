@@ -10,18 +10,10 @@
 * { box-sizing: border-box; }
 body { min-height: 100svh; margin: 0; isolation: isolate; color: var(--text); background: var(--bg); }
 .access-sky { position: fixed; inset: 0; overflow: hidden; z-index: -1; }
-.access-sky::before, .access-sky::after { content: ''; position: absolute; inset: 0; }
-.access-sky::before {
-  background: url('milky-way-observatory.webp') 68% center / cover;
-  transform: scale(1.025);
-  animation: sky-drift 26s ease-in-out infinite alternate;
-}
+#access-galaxy { position:absolute; inset:0; width:100%; height:100%; }
 .access-sky::after {
-  background: linear-gradient(90deg, #070a15e3 1%, #070a15a1 35%, #070a1517 75%),
-    linear-gradient(0deg, #090b16ca, transparent 42%);
-}
-@keyframes sky-drift {
-  to { transform: translate3d(-1%, .6%, 0) scale(1.075); }
+  content:''; position:absolute; inset:0;
+  background:linear-gradient(90deg,#070a17db 0%,#070a17a4 25%,#070a1708 70%),linear-gradient(0deg,#080b166f,transparent 43%);
 }
 .access-header {
   min-height: 67px;
@@ -103,3 +95,34 @@ h1 em { color: var(--amber); }
 
 
 .access-release { margin-inline-start: auto; padding-inline-end: .75rem; opacity: .8; font-size: .78rem; }
+
+/* Procedural scene and keyboard-friendly glass entry. */
+.access-header { min-height:60px; background:#080b1566; }
+.access-release { color:var(--muted); opacity:1; }
+.access-main { min-height:calc(100svh - 60px); }
+.access-panel { position:relative; width:min(100%,29rem); padding:clamp(23px,4vw,43px); overflow-wrap:break-word; border-color:#a3b2d64d; border-radius:19px; background:linear-gradient(155deg,#15192bf0,#080d1ae8 72%); box-shadow:0 22px 85px #02040aa6,inset 0 1px #f8dbac1a; }
+.access-panel::before { content:''; pointer-events:none; position:absolute; top:-1px; inset-inline:11% 31%; height:1px; background:linear-gradient(90deg,transparent,#f5cb95,transparent); }
+.access-kicker { display:flex; align-items:center; gap:.55rem; color:#f9d7a9; margin:0 0 1.05rem; font-size:.72rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.access-kicker i { flex:none; width:13px; height:13px; border:1px solid #f5cb95; border-radius:100%; box-shadow:0 0 9px #f9c18866; }
+.access-panel h1 { font:400 clamp(2.65rem,9vw,5.15rem)/.94 Georgia,serif; letter-spacing:-.068em; text-wrap:balance; }
+.access-panel .access-intro { margin:1.08rem 0 1.5rem; max-width:32ch; }
+#access-form { gap:.56rem; }
+#access-form label { font-weight:650; }
+#access-language,#access-reveal,#access-submit { min-height:44px; font-weight:670; }
+#access-language { min-width:44px; }
+#access-reveal,#access-password { border-radius:9px; }
+#access-password { min-height:48px; font-size:16px; }
+#access-submit { min-height:48px; border-radius:9px; background:linear-gradient(135deg,#ffe1ae,#efb883); }
+#access-submit[disabled] { cursor:default; }
+#access-form[aria-busy=true] #access-submit[disabled] { cursor:progress; }
+.access-panel #access-status { font-size:.87rem; }
+@media(max-width:550px) {
+ .access-main { align-items:center; padding-block:clamp(20px,7svh,68px) max(22px,env(safe-area-inset-bottom,0px)); }
+ .access-sky::after { background:linear-gradient(180deg,#080b1500,#080b1533 34%,#080b15e0 96%); }
+ .access-panel { margin-inline:auto; }
+}
+@media(max-width:550px) and (min-height:700px) {
+ .access-main { align-items:end; padding-bottom:max(26px,env(safe-area-inset-bottom,0px)); }
+}
+@media(max-height:500px) {.access-main {padding-block:20px;} }
+@media(forced-colors:active) { .access-sky,.access-panel::before {display:none;} .access-panel {border:1px solid CanvasText;} }

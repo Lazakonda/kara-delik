@@ -1,4 +1,4 @@
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=74';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=75';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -12,6 +12,12 @@ try { savedLanguage = localStorage.getItem('adam-language'); } catch {}
 let turkish = terminalLanguage(savedLanguage, navigator.language) === 'tr';
 let code = '';
 let pending = false;
+let loginGalaxy;
+const loginCanvas = document.getElementById('access-galaxy');
+if (loginCanvas) import('./galaxy-scene.js?v=75').then(({ mountGalaxyScene }) => {
+  if (loginCanvas.isConnected) loginGalaxy = mountGalaxyScene(loginCanvas);
+}).catch(() => {});
+
 
 const phrase = (en, tr) => turkish ? tr : en;
 const bytes = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
@@ -97,6 +103,7 @@ form.addEventListener('submit', async (event) => {
     const html = await openTerminal(submittedPassword, payload);
     passwordInput.value = '';
     const fragment = location.hash.slice(1);
+    loginGalaxy?.destroy();
     document.open();
     document.write(prepareTerminalBoot(html, { turkish }));
     if (fragment) window.addEventListener('load', () => {

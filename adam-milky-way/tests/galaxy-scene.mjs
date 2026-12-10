@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {galaxyAngle,galaxyParticles,mountGalaxyScene} from '../src/galaxy-scene.js';
+assert.deepEqual(galaxyParticles(7),galaxyParticles(7));
+assert.notDeepEqual(galaxyParticles(7,3),galaxyParticles(8,3));
+assert(galaxyAngle(.1,0,10)>galaxyAngle(.8,0,10));
+let draws=0,id=0,sz=0;
+const raf=new Map(), docEvents=new Map(), mediaEvents=new Map();
+const media={matches:false,addEventListener:(k,f)=>mediaEvents.set(k,f),removeEventListener:k=>mediaEvents.delete(k)};
+const gradient={addColorStop(){}};
+const ctx=new Proxy({createRadialGradient:()=>gradient,fillRect:()=>draws++},{get:(x,k)=>x[k]??(()=>{})});
+const win={requestAnimationFrame:f=>{raf.set(++id,f);return id;},cancelAnimationFrame:key=>raf.delete(key),
+matchMedia:()=>media,devicePixelRatio:3,addEventListener(){},removeEventListener(){}};
+const doc={hidden:false,defaultView:win,createElement:()=>({getContext:()=>ctx}),
+addEventListener:(k,f)=>docEvents.set(k,f),removeEventListener:k=>docEvents.delete(k)};
+const canvas={ownerDocument:doc,getContext:()=>ctx,getBoundingClientRect:()=>({width:420,height:360}),set width(a){sz=a;}};
+const ticks=[];
+const scene=mountGalaxyScene(canvas,{onFrame:t=>ticks.push(t)});
+assert(draws>1000 && sz===735 && raf.size===1);
+function frame(time){const [key,fn]=raf.entries().next().value;raf.delete(key);fn(time);}
+frame(100);frame(140);assert(ticks.at(-1)>0);
+doc.hidden=true;docEvents.get('visibilitychange')();assert.equal(raf.size,0);
+doc.hidden=false;docEvents.get('visibilitychange')();assert.equal(raf.size,1);
+scene.pause();assert.equal(raf.size,0);scene.resume();assert.equal(raf.size,1);
+media.matches=true;mediaEvents.get('change')();assert.equal(raf.size,0);
+media.matches=false;mediaEvents.get('change')();assert.equal(raf.size,1);
+scene.destroy();assert.equal(raf.size,0);assert.equal(docEvents.size+mediaEvents.size,0);
+console.log('Galaxy scene: predictable particles and rotation, device-pixel cap, animation clock, hidden/reduced motion and cleanup.');
+

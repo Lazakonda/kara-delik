@@ -1,3 +1,6 @@
+import { mountGalaxyScene } from './galaxy-scene.js?v=75';
+import { installMissionShell } from './mission-shell.js?v=75';
+import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=72';
@@ -10,7 +13,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=74';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=75';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -61,7 +64,6 @@ const pendingImports = { chart: null, archive: null };
 let lastArchiveImport = null;
 const contextSeries = new Map();
 const chart = byId('chart');
-const sky = byId('galaxy');
 const universeSky = byId('universe-stars');
 const stage = byId('stage');
 const chartPanel = byId('chart-panel');
@@ -551,139 +553,17 @@ function surface(canvas) {
   return { context, width, height };
 }
 
-const stars = Array.from({ length: 470 }, (_, index) => {
-  const angle = index * 2.399963;
-  const radius = ((index * 0.618034) % 1) ** .63;
-  return [angle, radius, (index % 17) / 17];
-});
-
-const fieldStars = Array.from({ length: 260 }, (_, index) => ({
-  x: (index * .6180339887) % 1,
-  y: (index * .7548776662) % 1,
-  depth: .2 + (index % 11) / 12,
-  phase: index * 2.399963,
-}));
-const skyPointer = { x: 0, y: 0 };
-const skyOffset = { x: 0, y: 0 };
-
-function drawStarfield(timestamp) {
-  const { context, width, height } = surface(universeSky);
-  const seconds = timestamp / 1000;
-  const scroll = window.scrollY;
-  const wrap = (position) => position - Math.floor(position);
-  skyOffset.x += (skyPointer.x - skyOffset.x) * .08;
-  skyOffset.y += (skyPointer.y - skyOffset.y) * .08;
-  const count = width < 680 ? 140 : fieldStars.length;
-  context.fillStyle = '#e6edf9';
-  for (let index = 0; index < count; index++) {
-    const star = fieldStars[index];
-    const offsetX = (seconds * (3 + star.depth * 8) + skyOffset.x * 22) / Math.max(1, width);
-    const offsetY = (seconds * star.depth * 2 + skyOffset.y * 14 + scroll * .08) / Math.max(1, height);
-    const x = wrap(star.x + offsetX * star.depth) * width;
-    const y = wrap(star.y - offsetY * star.depth) * height;
-    const glint = .43 + .24 * Math.sin(seconds * (.44 + star.depth * .68) + star.phase);
-    context.globalAlpha = glint * star.depth;
-    const radius = .46 + star.depth * .9;
-    context.beginPath();
-    context.arc(x, y, radius, 0, Math.PI * 2);
-    context.fill();
-  }
-  context.globalAlpha = 1;
-}
-
-function drawGalaxy(timestamp) {
-  const { context, width, height } = surface(sky);
-  const fittedWidth = Math.max(width, height * 2);
-  const fittedHeight = fittedWidth / 2;
-  const centerX = (width - fittedWidth) * (width <= 680 ? .64 : .68) + fittedWidth * .72;
-  const centerY = (height - fittedHeight) * .52 + fittedHeight * .495;
-  const span = Math.min(width * .46, height * .97);
-  const spin = timestamp / 145000;
-  context.save();
-  context.translate(centerX, centerY);
-  context.rotate(-.34);
-  for (const [angle, radius, brightness] of stars) {
-    const arm = Math.floor(angle % 3) * Math.PI * 2 / 3;
-    const phase = arm + radius * 6 + Math.sin(angle * 1.39) * (.28 + radius * .55) + spin;
-    const horizontal = Math.cos(phase) * radius * span;
-    const vertical = Math.sin(phase) * radius * span * .43;
-    context.fillStyle = brightness > .77 ? '#ffe3b3' : brightness > .31 ? '#cad3ed' : '#efeaff';
-    context.globalAlpha = .028 + brightness ** 1.7 * .20;
-    context.beginPath();
-    context.arc(horizontal, vertical, .36 + brightness ** 4 * 2.5, 0, Math.PI * 2);
-    context.fill();
-  }
-  context.restore();
-  // The accretion arc uses the same center as the photographic layer.
-  context.save();
-  context.translate(centerX, centerY);
-  context.rotate(-.36);
-  const ring = Math.max(17, fittedWidth * .022);
-  for (let index = 0; index < 3; index++) {
-    const angle = timestamp / (1250 + index * 370) + index * Math.PI * 2 / 3;
-    context.beginPath();
-    context.ellipse(0, 0, ring * (1 + index * .16), ring * (.24 + index * .06), 0, angle, angle + .48);
-    context.lineWidth = 1.1 - index * .16;
-    context.strokeStyle = ['#ffe5b1a6', '#f3a96b87', '#cac5f374'][index];
-    context.shadowColor = '#eab67f';
-    context.shadowBlur = 9;
-    context.stroke();
-  }
-  context.restore();
-  if (width < 680) return;
-  markets.forEach((market) => {
-    const [horizontal, vertical] = market.position;
-    context.beginPath();
-    context.moveTo(centerX, centerY);
-    context.lineTo(width * horizontal / 100, height * vertical / 100);
-    context.setLineDash([2, 5]);
-    context.strokeStyle = '#c9c4f550';
-    context.stroke();
-  });
-}
-
-let skyFrame = 0;
-let skyInView = true;
+const galaxy = universeSky ? mountGalaxyScene(universeSky) : null;
 let motionPaused = false;
-let sceneTime = 0;
-let sceneFrameTime = 0;
 const motionAllowed = () => !motionPaused && !reduced.matches;
-
-function animateSky(timestamp) {
-  skyFrame = 0;
-  if (document.hidden) return;
-  const motion = motionAllowed();
-  if (!sceneFrameTime || timestamp - sceneFrameTime >= 32 || !motion) {
-    if (motion && sceneFrameTime) sceneTime += Math.min(100, timestamp - sceneFrameTime);
-    sceneFrameTime = motion ? timestamp : 0;
-    drawStarfield(sceneTime);
-    if (skyInView) drawGalaxy(sceneTime);
-  }
-  if (motion) skyFrame = requestAnimationFrame(animateSky);
-}
-function resumeSky() {
-  if (!skyFrame && !document.hidden) animateSky(performance.now());
-}
 function renderSceneMotion() {
   const button = byId('scene-motion');
   button.hidden = reduced.matches;
   button.textContent = motionPaused ? phrase('Resume motion', 'Hareketi başlat') : phrase('Pause motion', 'Hareketi duraklat');
   button.setAttribute('aria-pressed', String(motionPaused));
   document.documentElement.classList.toggle('motion-paused', !motionAllowed());
-  if (!motionAllowed()) {
-    skyPointer.x = skyPointer.y = skyOffset.x = skyOffset.y = 0;
-    if (skyFrame) cancelAnimationFrame(skyFrame);
-    skyFrame = 0;
-  }
-  sceneFrameTime = 0;
-  resumeSky();
+  if (motionAllowed()) galaxy?.resume(); else galaxy?.pause();
 }
-document.addEventListener('visibilitychange', resumeSky);
-document.addEventListener('pointermove', (event) => {
-  if (!motionAllowed() || event.pointerType !== 'mouse') return;
-  skyPointer.x = event.clientX / Math.max(1, innerWidth) - .5;
-  skyPointer.y = event.clientY / Math.max(1, innerHeight) - .5;
-}, { passive: true });
 reduced.addEventListener('change', () => {
   renderSceneMotion();
   if (reduced.matches && view === 'image') trace();
@@ -693,12 +573,6 @@ byId('scene-motion').addEventListener('click', () => {
   renderSceneMotion();
   if (motionPaused && view === 'image') trace();
 });
-new IntersectionObserver(([entry]) => {
-  skyInView = entry.isIntersecting;
-  resumeSky();
-}).observe(sky);
-new ResizeObserver(resumeSky).observe(sky);
-new ResizeObserver(resumeSky).observe(universeSky);
 
 function analyze(data) {
   const scenario = scenarioFor(data, setupMode());
@@ -1449,17 +1323,23 @@ function renderMarketBrief(info) {
   if (panel.hidden) return;
   const hasSetup = chartOffset === 0 && Boolean(info?.setup) && !tracked;
   const direction = info?.direction > 0 ? 'up' : 'down';
-  panel.dataset.state = hasSetup ? direction : 'waiting';
+  const confirmation = hasSetup ? scenarioIndicatorStatus(spiderDecision,direction) : 'untested';
+  panel.dataset.state = hasSetup && confirmation === 'aligned' ? direction : 'waiting';
   const status = chartOffset ? phrase('Historical view', 'Geçmiş görünüm') :
     tracked ? phrase('Watching saved scenario', 'Kayıtlı senaryo izleniyor') :
-    hasSetup ? direction === 'up' ? phrase('Upside trigger pending', 'Yükseliş tetiği bekleniyor') :
-      phrase('Downside trigger pending', 'Düşüş tetiği bekleniyor') : phrase('Wait', 'Bekle');
+    hasSetup ? (direction === 'up' ? phrase('Upside scenario', 'Yükseliş senaryosu') :
+      phrase('Downside scenario', 'Düşüş senaryosu')) + (confirmation==='aligned' ?
+        phrase(' · trigger pending', ' · tetik bekleniyor') : '') : phrase('Wait', 'Bekle');
   byId('market-brief-title').textContent = status;
   byId('market-brief-model').textContent = [replayEnd !== null ? phrase('Replay', 'Mum tekrarı') : '', setupName(setupMode())].filter(Boolean).join(' · ');
   byId('market-brief-reason').textContent = chartOffset ?
     phrase('Return to the latest visible candle to see its scenario.', 'Senaryoyu görmek için son görünen muma dön.') :
     tracked ? phrase('Open analysis to see the tracked entry, invalidation and target.', 'İzlenen giriş, geçersizlik ve hedef için analizi aç.') :
-    scenarioReason(info);
+    [scenarioReason(info), confirmation==='conflict' ?
+      phrase('Indicators disagree; the scenario levels remain visible for comparison.', 'Göstergeler çelişiyor; senaryo seviyeleri karşılaştırma için görünür.') :
+      confirmation==='aligned'?phrase('SMA and ICT agree; a closed-candle trigger is still required.',
+        'SMA ve ICT aynı yönde; kapanmış mum tetiği hâlâ aranır.') : hasSetup ?
+      phrase('Indicator confirmation is not established; the scenario is still shown.', 'Gösterge teyidi yok; senaryo yine gösterilir.') : ''].filter(Boolean).join(' ');
   byId('market-brief-levels').hidden = !hasSetup;
   if (!hasSetup) return;
   byId('market-brief-trigger-label').textContent = info.mode === 'pullback' ? phrase('Retest', 'Geri çekilme') : phrase('Trigger', 'Tetik');
@@ -1774,6 +1654,7 @@ function renderAxisStatus() {
   };
   byId('axis-status').textContent = messages[axisState] || '';
   const identification = byId('image-identity');
+  if (view === 'image') renderSpiderDecision();
   identification.hidden = !screenshotMarket;
   if (screenshotMarket) {
     const { instrument, interval, unsupported } = screenshotMarket;
@@ -1820,6 +1701,7 @@ async function readScreenshotAxis() {
 }
 
 let analysis = null;
+let spiderDecision = null;
 let tracePoints = [];
 let showSpiderRange = false;
 const ohlcFields = ['candle-open', 'candle-high', 'candle-low', 'candle-close'];
@@ -2437,6 +2319,7 @@ function render() {
   analysis = analyze(data);
   renderTracking();
   report(analysis);
+  renderSpiderDecision();
   renderMarketBrief(analysis);
   renderStyleStudy(data);
   renderLab(view === 'bars' ? analysis : null);
@@ -2975,7 +2858,19 @@ function renderSymbols() {
   renderMarketCatalog();
 }
 
+function renderSpiderDecision() {
+  const end = Math.max(0,(replayEnd??bars.length)-chartOffset);
+  const relevant = view === 'bars' && state === 'ready';
+  spiderDecision=updateSpiderIndicators({
+    data: relevant ? (end===bars.length?bars:bars.slice(0,end)) : [],
+    retained:bars, size:end, type:view, kind:state, source,
+    instrument:relevant?currentSymbol()[0]:'',interval:loadedInterval,
+    replay:replayEnd!==null||chartOffset!==0,contextual:Boolean(screenshotMarket?.instrument&&screenshotMarket.interval),
+  });
+}
+
 function refreshLabels() {
+  missionShell.localize(phrase);
   updateWorkspaceShortcuts(phrase, lastWorkspace);
   localizeWorkshopLab();
   localizeWorkspaceNav();
@@ -3498,6 +3393,7 @@ function moveChart(offset) {
   const next = Math.min(maximumOffset(), Math.max(0, offset));
   if (next === chartOffset) return;
   chartOffset = next;
+  renderSpiderDecision();
   renderMarketBrief(analysis);
   hovered = null;
   resetTrace();
@@ -5481,7 +5377,13 @@ updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
 });
 
 localizeWorkshopLab = mountWorkshopLab(byId('benchmark-periods'), phrase);
+const missionShell = installMissionShell({header:document.querySelector('.site-header'),terminal:byId('terminal'),
+  atlas:byId('atlas'),nav:document.querySelector('.top-nav'),shortcuts:document.querySelector('.workspace-shortcuts'),
+  chartPanel,motionControl:byId('scene-motion')});
 localizeWorkspaceNav = simplifyWorkspaceNav(document.querySelector('.top-nav'), drawer, phrase);
+const updateSpiderIndicators = mountSpiderIndicatorView(byId('market-brief'),phrase,{
+  readTime:timeLabel,readPrice:priceText,onProfile:decision=>{spiderDecision=decision;renderMarketBrief(analysis);},
+});
 new ResizeObserver(draw).observe(chart);
 let livePaint=0;
 let biquoteAlternate=false;

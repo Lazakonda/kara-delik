@@ -1,4 +1,4 @@
-export const releaseVersion = '74';
+export const releaseVersion = '75';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
@@ -28,6 +28,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   const shell = bustTerminalAssets(html, version);
   if (/\sdata-adam-starting(?:\s|>)/i.test(shell)) return shell;
   if (!/<html\b[^>]*>/i.test(shell) || !/<head\b[^>]*>/i.test(shell) || !/<body\b[^>]*>/i.test(shell)) return shell;
+  const missionCss = Number(version) >= 75 ? '<link rel="stylesheet" href="src/mission-shell.css?v=' + version + '">' : '';
   const message = turkish ? 'Grafik açılıyor…' : 'Opening the chart…';
   const failed = turkish ? 'Grafik yüklenemedi. Tekrar deneyebilirsin.' : 'The chart could not load. You can try again.';
   const retry = turkish ? 'Tekrar dene' : 'Try again';
@@ -47,7 +48,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   return shell
     .replace(/<html\b/i, '<html data-adam-starting')
     .replace(/<head\b[^>]*>/i, head => head + startStyle)
-    .replace(/<\/head>/i, '<link rel="stylesheet" href="src/classic-quality.css?v=' + version + '"></head>')
+    .replace(/<\/head>/i, '<link rel="stylesheet" href="src/classic-quality.css?v=' + version + '">' + missionCss + '</head>')
     .replace(/<body\b[^>]*>/i, body => body + gate);
 }
 
