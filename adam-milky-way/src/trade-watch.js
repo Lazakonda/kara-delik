@@ -1,4 +1,6 @@
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=95';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=9910';
+import {confirmedChartDecision} from './confirmed-chart-levels.js?v=9910';
+import {describeTradeFeedContext} from './trade-feed-context.js?v=86';
 
 export const tradeWatchKey='adam-scenario-watch-v1';
 export const tradeWatchMax=12;
@@ -66,7 +68,7 @@ export function cleanTradeWatchItems(items){
 export function tradeWatchBucket(result){
   if(resolved.has(result?.status))return 'finished';
   if(result?.feedStale||result?.marketClosed)return 'review';
-  if(result?.status==='active')return 'confirmed';
+  if(result?.status==='active')return result.entryReady===true?'confirmed':'review';
   if(result?.status==='waiting'||result?.status==='retested'||!result)return 'pending';
   return 'review';
 }
@@ -143,7 +145,15 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
   }
   return {read,add,remove,record,restore,state};
 }
-export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000}={}) {
+export function tradeWatchEntry(plan,result,costBps=0,checkedAt=result?.checkedAt){
+  if(!result || result.status!=='active')return result;
+  const fresh=result.fresh===true&&Number.isFinite(checkedAt)&&
+    Number.isFinite(result.latestCloseAt)&&checkedAt-result.latestCloseAt<=Number(plan.interval)*60+120;
+  const decision=confirmedChartDecision(plan,{...result,fresh,checkedAt},null,costBps);
+  return {...result,entryReady:Boolean(decision.levels),entryReason:decision.reason,entryRatio:decision.execution?.ratio};
+}
+
+export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000,costBps=0}={}) {
   const groups=new Map();
   for(const row of rows.filter(row=>!row.lastOutcome).slice(0,tradeWatchMax)){
     const p=row.plan,key=lane(p);
@@ -167,9 +177,12 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
         const latest=Number(closed.at(-1)?.[0])+cadence;
         const feedStale=!Number.isFinite(latest)||checkedAt-latest>Math.max(900,cadence*2.5);
         const marketClosed=data.providerState?.kind==='closed';
-        for(const row of group)output.set(row.key,{
+        const feed=describeTradeFeedContext({bars:closed.slice(-24),symbol:p.symbol,interval:p.interval,
+          source:p.source,providerState:data.providerState,now:checkedAt});
+        for(const row of group)output.set(row.key,tradeWatchEntry(row.plan,{
           ...followFrozenTrade(row.plan,closed,{now:checkedAt}),checkedAt,feedStale,marketClosed,
-        });
+          latestCloseAt:latest,lastClose:closed.at(-1)?.[4],fresh:!feedStale&&!marketClosed&&feed.kind==='ready',
+        },costBps));
       } catch(error) {
         if(signal?.aborted)throw error;
         for(const row of group)output.set(row.key,{status:'unavailable'});
@@ -187,7 +200,7 @@ const labels={
   expired:['Window ended without confirmation','Süre doldu · teyit yok'],unresolved:['Window ended without an exit','Süre doldu · hedef veya geçersizlik yok'],
   target:['Target observed after confirmation','Teyit sonrası hedef görüldü'],stop:['Invalidation observed after confirmation','Teyit sonrası geçersizlik görüldü'],
 };
-export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPrice,formatTime,onCount=()=>{},onChange=()=>{}}={}) {
+export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPrice,formatTime,currentCost=()=>0,onCount=()=>{},onChange=()=>{}}={}) {
   const el=(tag,cls)=>{const n=doc.createElement(tag);if(cls)n.className=cls;return n;};
   const tab=el('button','trade-watch-tab'), heading=el('p','trade-desk-meta');
   const refreshButton=el('button'), status=el('p','trade-desk-status');
@@ -199,8 +212,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   let readJob=null, timer=null,current=new Map(), shown=false, persistWarning=false, note='';
   tab.type=refreshButton.type='button';status.setAttribute('role','status');
   const tools=el('div','trade-watch-tools'), filter=el('select');
-  const filters=[['confirmed','Confirmed setups','Teyitli senaryolar'],['pending','Pending','Bekleyenler'],
-    ['review','Unverified','Doğrulanamayanlar'],['finished','History','Bitenler · Geçmiş']];
+  const filters=[['confirmed','Current entry references','Güncel giriş referansları'],['pending','Pending','Bekleyenler'],
+    ['review','Not currently eligible','Girişe uygun değil'],['finished','History','Bitenler · Geçmiş']];
   for(const [value] of filters){const option=el('option');option.value=value;filter.append(option);}
   tools.append(filter,refreshButton);host.append(heading,tools,status,emptyActions,list,notice);
   filter.addEventListener('change',render);
@@ -216,7 +229,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     tab.setAttribute('aria-pressed',String(shown));
     if(!shown)return;
     filter.setAttribute('aria-label',phrase('Filter saved scenarios','Takiptekileri filtrele'));
-    const resultFor=row=>row.lastOutcome||current.get(row.key);
+    const now=Math.floor(Date.now()/1000),cost=currentCost();
+    const resultFor=row=>row.lastOutcome||tradeWatchEntry(row.plan,current.get(row.key),cost,now);
     const bucketFor=row=>tradeWatchBucket(resultFor(row));
     const visible=rows.filter(row=>bucketFor(row)===filter.value);
     const counts={confirmed:0,pending:0,review:0,finished:0};
@@ -227,10 +241,10 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     emptyActions.hidden=Boolean(readJob)||filter.value!=='confirmed'||Boolean(visible.length)||!(counts.pending+counts.review);
     pendingLink.hidden=!counts.pending;reviewLink.hidden=!counts.review;
     pendingLink.textContent=phrase('Pending','Bekleyenler')+' ('+counts.pending+')';
-    reviewLink.textContent=phrase('Unverified','Doğrulanamayanlar')+' ('+counts.review+')';
+    reviewLink.textContent=phrase('Not currently eligible','Girişe uygun değil')+' ('+counts.review+')';
     filter.disabled=!rows.length;
-    heading.textContent=phrase('Only fresh confirmations from the original source appear here by default. Confirmation is not a fill or an order.',
-      'İlk ekranda yalnız asıl kaynağın güncel mumlarıyla teyitli senaryolar görünür. Teyit, gerçekleşen işlem veya emir değildir.');
+    heading.textContent=phrase('Current entries require the original fresh feed and sufficient reward after costs. A confirmation is not a fill.',
+      'Güncel giriş için asıl kaynağın yeni mumları ve masraf sonrası yeterli hedef mesafesi gerekir. Teyit, gerçekleşen işlem değildir.');
     refreshButton.textContent=phrase('Check statuses','Durumları güncelle');
     refreshButton.disabled=!openCount||Boolean(readJob);
     status.textContent=readJob?phrase('Checking saved scenarios…','Kayıtlı senaryolar kontrol ediliyor…'):note||
@@ -243,7 +257,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     const focused=doc.activeElement, focusedId=focused?.dataset.watchAction;
     list.replaceChildren();
     for(const row of visible){
-      const {plan}=row, result=row.lastOutcome||current.get(row.key);
+      const {plan}=row, result=resultFor(row);
       const card=el('article','trade-desk-card'), title=el('h3'), meta=el('p','trade-desk-meta'), s=el('p'), levels=el('p'), buttons=el('div','trade-watch-actions');
       const price=n=>formatPrice(n,plan.symbol,n);
       title.textContent=plan.symbol+' · '+(plan.direction>0?phrase('Upside','Yükseliş'):phrase('Downside','Düşüş'));
@@ -252,6 +266,19 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       s.textContent=result?phrase(...(labels[result.status]||['No verified status','Doğrulanmış durum yok'])):
         phrase('Not checked yet','Henüz kontrol edilmedi');
       if(Number.isFinite(result?.triggerPrice))s.textContent+=' · '+phrase('Confirmation ','Teyit kapanışı ')+price(result.triggerPrice);
+      if(result?.status==='active'&&!result.entryReady){
+        const reason={
+          window:['Entry window ended','Giriş süresi doldu'],
+          reverted:['Price closed back inside the trigger','Fiyat tetiğin içine geri kapandı'],
+          risk:['Reward no longer covers risk after costs','Masraf sonrası hedef mesafesi riski karşılamıyor'],
+          feed:['Fresh, consecutive candles required','Güncel ve kesintisiz mumlar gerekiyor'],
+        }[result.entryReason]??['No current entry reference','Güncel giriş referansı yok'];
+        s.textContent+=' · '+phrase(...reason);
+      }
+      if(result?.entryReady&&Number.isFinite(result.entryRatio)){
+        const ratio=new Intl.NumberFormat(phrase('en-US','tr-TR'),{minimumFractionDigits:2,maximumFractionDigits:2}).format(result.entryRatio);
+        s.textContent+=' · '+phrase('Net reward / risk ','Masraf sonrası getiri / risk ')+ratio+'R';
+      }
       if(result?.marketClosed&&!row.lastOutcome)s.textContent+=' · '+phrase('Market closed','Piyasa kapalı');
       if(result?.feedStale&&!row.lastOutcome)s.textContent+=' · '+phrase('Source data are old','Kaynak verisi eski');
       if(result?.checkedAt)s.textContent+=' · '+phrase('Last checked ','Son kontrol ') + formatTime(result.checkedAt);
@@ -287,7 +314,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     if(rows.every(row=>row.lastOutcome)){render();return;}
     const request=readJob=new AbortController();current=new Map();note='';render();
     try {
-      const output=await readTradeWatchStatuses(rows,load,request.signal);
+      const output=await readTradeWatchStatuses(rows,load,request.signal,{costBps:currentCost()});
       if(request!==readJob||request.signal.aborted)return;
       current=output;persistWarning=!store.record(output)||persistWarning;
       note=phrase('Status check finished. No orders are placed.','Durum kontrolü tamamlandı. Emir gönderilmez.');
@@ -296,7 +323,19 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     }
     if(request===readJob)readJob=null;
     render();
-    if(shown&&store.read().some(row=>!row.lastOutcome))timer=setTimeout(()=>void check(),60000);
+    if(shown&&store.read().some(row=>!row.lastOutcome)){
+      const now=Date.now();
+      let wait=60000;
+      for(const {plan,key,lastOutcome} of store.read()){
+        if(lastOutcome)continue;
+        const r=tradeWatchEntry(plan,current.get(key),currentCost(),Math.floor(now/1000));
+        if(!r?.entryReady)continue;
+        const step=Number(plan.interval)*60;
+        const end=Math.min(r.triggerTime+step*2+120,plan.closedAt+(r.observed+1)*step+120,plan.closedAt+plan.horizon*step);
+        wait=Math.min(wait,Math.max(250,end*1000-now));
+      }
+      timer=setTimeout(()=>void check(),wait);
+    }
   }
   refreshButton.addEventListener('click',()=>void check());
   tab.addEventListener('click',()=>onChange(!shown));

@@ -1,7 +1,7 @@
 import { readScanConfirmation } from './trade-scan-confirmation.js?v=9910';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=94';
 import { freezeTradePlan } from './trade-follow.js?v=9910';
-import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=95';
+import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=99101';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=86';
 
@@ -167,8 +167,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const currentRows=()=>rows.map(({confirmation,...row})=>{
     const active=confirmation&&online()&&Date.now()/1000<confirmation.expiresAt;
     if(!active)return {...row,kind:row.kind==='scenario'&&!row.mode?'none':row.kind};
-    return {...row,confirmation:confirmation.status==='eligible'&&currentCost?.()!==confirmation.cost?
-      {...confirmation,status:'unproven'}:confirmation};
+    return {...row,confirmation:typeof currentCost==='function'&&currentCost()!==confirmation.cost?
+      {...confirmation,status:'unproven',reason:'cost-changed',execution:undefined}:confirmation};
   });
   const noCases=element(doc,'p','trade-desk-meta');
   const makeGroup=()=>{
@@ -196,7 +196,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   });
   top.append(heading,skip);scanHost.append(intro,row,toolbar,state,noCases,results,noSetupGroup.disclosure,feedGroup.disclosure,foot);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
-  const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,
+  const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
     openChart:plan=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan);},onChange:selectWatch,
     onCount:count=>{
       quickLabel.textContent=phrase('Watching','Takiptekiler');
@@ -312,6 +312,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       ' · '+formatTime(confirmedAt)+'. '+(status==='eligible'?
         phrase('Open the chart to recheck the plan on current data.','Güncel veriyle planı yeniden kontrol etmek için grafiği aç.'):
         reason==='risk'?phrase('Remaining reward falls short of risk after costs.','Masraf sonrası kalan hedef mesafesi riski karşılamıyor.'):
+        reason==='cost-changed'?phrase('Costs changed. Rescan or open the chart to recheck.','Masraf ayarı değişti. Yeniden tara veya grafikte kontrol et.'):
         phrase('Historical evidence does not support this signal. Technical references are checked again on the chart.',
           'Geçmiş test desteği doğrulanmadı. Teknik seviyeler grafikte yeniden kontrol edilir.'));
     const go=element(doc,'button');

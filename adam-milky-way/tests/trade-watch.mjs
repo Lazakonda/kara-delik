@@ -23,12 +23,28 @@ const migrated=readTradeWatch(asRaw(oldRows));
 assert.equal(migrated.length,2);
 assert.equal(migrated.find(r=>r.plan.interval==='5').plan.entry,100,'Legacy duplicates retain first followed');
 const rows=store.read();
-const data={source:'Kraken',series:[[at,98,100.5,97,99],[at+300,99,103,98,102],[at+600,102,114,101,113]]};
+const baseline=Array.from({length:24},(_,i)=>[at+(i-24)*300,98,100,97,99]);
+const data={source:'Kraken',series:[...baseline,[at,98,100.5,97,99],[at+300,99,103,98,102],[at+600,102,114,101,113]]};
 let calls=0;
 const read=await readTradeWatchStatuses(rows,async()=>{calls++;return data;},undefined,{now:()=>at+900});
 assert.equal(calls,1);assert.equal(read.get(a.key).status,'target');assert.equal(read.get(a.key).triggerPrice,102);
 const active=await readTradeWatchStatuses(rows,async()=>data,undefined,{now:()=>at+601});
 assert.equal(tradeWatchBucket(active.get(a.key)),'confirmed','Still-open target candle cannot finish a plan');
+const costly=await readTradeWatchStatuses(rows,async()=>data,undefined,{now:()=>at+601,costBps:400});
+assert.equal(tradeWatchBucket(costly.get(a.key)),'review');
+assert.equal(costly.get(a.key).entryReason,'risk');
+const lateBar=(close)=>[at+600,102,Math.max(102,close)+.2,Math.min(102,close)-.2,close];
+for(const [last,reason] of [[99.5,'reverted'],[110,'risk']]){
+ const shifted=await readTradeWatchStatuses(rows,async()=>({...data,series:[...data.series.slice(0,-1),lateBar(last)]}),undefined,{now:()=>at+901});
+ assert.equal(shifted.get(a.key).status,'active','Original confirmation remains in history');
+ assert.equal(tradeWatchBucket(shifted.get(a.key)),'review');
+ assert.equal(shifted.get(a.key).entryReason,reason);
+}
+const expiredEntry=await readTradeWatchStatuses(rows,async()=>({...data,series:[...data.series.slice(0,-1),lateBar(102)]}),undefined,{now:()=>at+1021});
+assert.equal(expiredEntry.get(a.key).status,'active');
+assert.equal(expiredEntry.get(a.key).entryReason,'window');
+const shortFeed=await readTradeWatchStatuses(rows,async()=>({...data,series:data.series.slice(-3)}),undefined,{now:()=>at+601});
+assert.equal(shortFeed.get(a.key).entryReason,'feed');
 const offlineMarket=await readTradeWatchStatuses(rows,async()=>({...data,providerState:{kind:'closed'}}),undefined,{now:()=>at+601});
 assert.equal(tradeWatchBucket(offlineMarket.get(a.key)),'review','Known closed market is not presented as actionable');
 assert(store.record(read));
@@ -43,7 +59,7 @@ assert.equal(store.add(changed,at+1001).kind,'saved','An actually new plan is al
 assert.equal(store.read().length,2,'Archive and new watch can coexist');
 const foreign=await readTradeWatchStatuses(rows,async()=>({...data,source:'biquote'}),undefined,{now:()=>at+900});
 assert.equal(foreign.get(a.key).status,'unavailable');
-const gaps=await readTradeWatchStatuses(rows,async()=>({...data,series:data.series.slice(1)}),undefined,{now:()=>at+900});
+const gaps=await readTradeWatchStatuses(rows,async()=>({...data,series:data.series.filter(x=>x[0]!==at)}),undefined,{now:()=>at+900});
 assert.equal(gaps.get(a.key).status,'gap');
 const old=await readTradeWatchStatuses(rows,async()=>({...data,series:data.series.slice(0,1)}),undefined,{now:()=>at+30000});
 assert.equal(old.get(a.key).feedStale,true);
