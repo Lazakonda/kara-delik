@@ -184,3 +184,6 @@ Aday kartları son kapanışı, tetiğe mesafeyi ve masraf hariç hedef/risk ora
 
 ## Sürüm 88: Grafikten Takiptekiler
 Grafiğin üstündeki **Takiptekiler** düğmesi kayıt sayısını gösterir ve İşlem Masası’na girmeden listeyi açar. **Grafiği aç** kayıtlı sembolü, zaman dilimini ve sabit seviyeleri açar. Bekleyen, teyitli, sonuçlanan ve veri kontrolü gereken senaryolar ayrı ayrı filtrelenebilir. Günlük’teki **Çalışma alanı yedeği** artık takip kayıtlarını da içerir. Bir yedeği yüklemek mevcut kayıtları silmez; liste doluysa eklenemeyenler raporlanır.
+
+## Sürüm 89: Sabit plan ve veri durumu
+Sabit senaryo, mumlar yüklenirken veya kaynak bağlantısı kesildiğinde kaybolmaz. Kayıtlı seviyeler ve planın ait olduğu kaynak görünür; farklı veri kaynağında çizgi ve sonuç gösterilmez. Geçmişe kaydırınca panel, sonucun ekranda baktığın mumdan gelmediğini söyler. Görsel ve tekrar kipleri, canlı planın durumunu kendi sonuçlarıyla karıştırmaz.

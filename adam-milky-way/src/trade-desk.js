@@ -1,5 +1,5 @@
 import { freezeTradePlan } from './trade-follow.js?v=86';
-import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=88';
+import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=89';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=86';
 

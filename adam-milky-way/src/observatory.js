@@ -1,7 +1,7 @@
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
-import { backtestFrozenTrade, followFrozenTrade, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=86';
+import { pinnedTradeView, backtestFrozenTrade, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=89';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=88';
+import { mountTradeDesk } from './trade-desk.js?v=89';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
 import { installMissionShell } from './mission-shell.js?v=86';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -13,11 +13,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=67';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=88';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=89';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=88';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=89';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -2283,16 +2283,11 @@ function renderStyleStudy(data) {
 }
 
 function refreshFrozenTradePanel() {
-  const plan=state==='ready'&&matchingTradePlan(frozenTradePlan,{
+  const reading=pinnedTradeView(frozenTradePlan,{
     symbol:currentSymbol()[0],interval:loadedInterval,source,view,replay:replayEnd!==null,
-  })?frozenTradePlan:null;
-  const reading=plan?followFrozenTrade(plan,bars):null;
-  if(reading){
-    const span=Number(plan.interval)*60;
-    reading.feedPaused=navigator.onLine===false||!autoFollow||Boolean(feedWarning)||
-      Date.now()/1000-(bars.at(-1)?.[0]??0)-span>Math.max(900,span*2.5);
-  }
-  updateTradeFollow(plan,reading);
+    state,panned:chartOffset!==0,feedPaused:navigator.onLine===false||!autoFollow||Boolean(feedWarning),
+  },bars);
+  updateTradeFollow(reading?frozenTradePlan:null,reading);
 }
 
 function render() {
@@ -2672,6 +2667,7 @@ byId('auto-follow').addEventListener('click', () => {
   renderFeedControl();
   syncLiveMarketView();
   renderQuoteReadiness();
+  refreshFrozenTradePanel();
   draw();
   if (autoFollow) followCandles();
 });
@@ -3423,6 +3419,7 @@ function moveChart(offset) {
   chartOffset = next;
   renderSpiderDecision();
   renderMarketBrief(analysis);
+  refreshFrozenTradePanel();
   hovered = null;
   resetTrace();
   byId('quote').textContent = restingQuote();

@@ -1,4 +1,4 @@
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=86';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=89';
 
 export const tradeWatchKey='adam-scenario-watch-v1';
 export const tradeWatchMax=12;

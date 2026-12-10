@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {freezeTradePlan,matchingTradePlan,followFrozenTrade,backtestFrozenTrade} from '../src/trade-follow.js';
+import {freezeTradePlan,matchingTradePlan,pinnedTradeView,followFrozenTrade,backtestFrozenTrade} from '../src/trade-follow.js';
 const end=1800010000;
 const raw={source:'Kraken',closedAt:end,mode:'breakout',direction:1,entry:100,stop:95,target:112};
 const plan=freezeTradePlan('BTC/USD','5',raw);
@@ -28,3 +28,19 @@ const study=backtestFrozenTrade(plan,[[end-300,98,102,97,99],wick,confirm,target
 assert.equal(study.candles,1);
 assert.equal(study.resolved,0);
 console.log('Frozen plans: stable scope and levels, closed-only transitions, gaps, retests and pre-signal model test.');
+assert.equal(pinnedTradeView(plan,{...scope,state:'loading'},[]).status,'loading');
+assert.equal(pinnedTradeView(plan,{...scope,state:'error'},[]).status,'unavailable');
+assert.equal(pinnedTradeView(plan,{...scope,state:'ready',source:'CSV'},[wick]).status,'source-mismatch');
+assert.equal(pinnedTradeView(plan,{...scope,state:'ready',view:'image'},[]),null);
+assert.equal(pinnedTradeView(plan,{...scope,state:'ready',replay:true},[]),null);
+assert.equal(pinnedTradeView(plan,{...scope,state:'ready',interval:60},[]),null);
+const view=(context,bars,now)=>pinnedTradeView(plan,{...scope,state:'ready',...context},bars,{now});
+assert.deepEqual(view({},[target],end+601),{status:'unavailable',canStudy:false});
+assert.equal(view({},[wick,confirm,target],end+601).status,'active');
+assert.equal(view({panned:true},[wick,confirm,target],end+900).viewingHistory,true);
+assert.equal(view({},[wick,confirm,target],end+5700).feedPaused,true);
+assert.equal(view({feedPaused:true},[wick],end+300).feedPaused,true);
+assert.equal(view({},[wick,confirm,target],end+900).canStudy,true);
+const {readFileSync}=await import('node:fs');
+const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+assert.match(app,/function moveChart\(offset\) \{[\s\S]{0,340}refreshFrozenTradePanel\(\)/);
