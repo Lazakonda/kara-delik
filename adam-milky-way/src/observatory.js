@@ -1,7 +1,7 @@
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, backtestFrozenTrade, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=89';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=89';
+import { mountTradeDesk } from './trade-desk.js?v=90';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
 import { installMissionShell } from './mission-shell.js?v=86';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -13,11 +13,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=67';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=89';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=90';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=89';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=90';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';

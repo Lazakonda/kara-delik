@@ -1,5 +1,5 @@
 import { freezeTradePlan } from './trade-follow.js?v=86';
-import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=89';
+import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=90';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=86';
 
@@ -316,8 +316,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     save.type='button';saveNote.setAttribute('role','status');
     const stored=()=>freezeTradePlan(data.symbol,data.interval,{...plan,closedAt:data.closedAt,source:data.source},followHorizon());
     const renderSave=()=>{
-      const yes=watch.has(stored());
-      save.textContent=yes?phrase('Watching','Takipte'):phrase('Watch','Takibe al');save.disabled=yes;
+      const state=watch.state(stored());
+      save.textContent=state==='finished'?phrase('Finished','Sonuçlandı'):
+        state==='watching'?phrase('Watching','Takipte'):phrase('Watch','Takibe al');
+      save.disabled=Boolean(state);
     };
     renderSave();
     save.addEventListener('click',()=>{

@@ -2,6 +2,9 @@ import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=89';
 
 export const tradeWatchKey='adam-scenario-watch-v1';
 export const tradeWatchMax=12;
+export const tradeWatchHistoryMax=12;
+const maxRows=tradeWatchMax+tradeWatchHistoryMax;
+const lane=p=>JSON.stringify([p.symbol,p.interval,p.source]);
 const resolved=new Set(['cancelled','expired','unresolved','stop','target']);
 const maxStamp=253402300799;
 const stamp=n=>Number.isSafeInteger(n)&&n>0&&n<=maxStamp;
@@ -26,27 +29,43 @@ export function readTradeWatch(raw) {
   let root;
   try {if(typeof raw!=='string'||raw.length>64000)return [];root=JSON.parse(raw);}catch{return [];}
   if(root?.version!==1||!Array.isArray(root.items))return [];
+  return compactTradeWatch(validatedRows(root.items));
+}
+function validatedRows(items) {
   const seen=new Set(),rows=[];
-  for(const item of root.items.slice(0,tradeWatchMax*2)){
+  for(const item of items.slice(0,maxRows)){
     const plan=normalized(item?.plan);
     if(!plan||!stamp(item?.savedAt)||item.savedAt<plan.closedAt)continue;
     const key=fingerprint(plan);
     if(seen.has(key))continue;
     seen.add(key);rows.push({key,plan,savedAt:item.savedAt,lastOutcome:settledOutcome(item.lastOutcome,plan)});
-    if(rows.length>=tradeWatchMax)break;
   }
   return rows;
 }
+function compactTradeWatch(rows){
+  const active=new Map();
+  for(const row of rows){
+    if(row.lastOutcome)continue;
+    const key=lane(row.plan),prior=active.get(key);
+    // Migrate older rescan duplicates without changing the original thresholds.
+    if(!prior||row.savedAt<prior.savedAt||(row.savedAt===prior.savedAt&&row.plan.closedAt<prior.plan.closedAt))active.set(key,row);
+  }
+  const ongoing=[...active.values()].sort((a,b)=>b.savedAt-a.savedAt).slice(0,tradeWatchMax);
+  const history=rows.filter(row=>row.lastOutcome)
+    .sort((a,b)=>b.lastOutcome.outcomeTime-a.lastOutcome.outcomeTime||b.savedAt-a.savedAt)
+    .slice(0,tradeWatchHistoryMax);
+  return [...ongoing,...history];
+}
 export function cleanTradeWatchItems(items){
-  if(!Array.isArray(items)||items.length>tradeWatchMax)throw Error('trade-watch-format');
-  const rows=readTradeWatch(JSON.stringify({version:1,items}));
+  if(!Array.isArray(items)||items.length>maxRows)throw Error('trade-watch-format');
+  const rows=validatedRows(items);
   if(rows.length!==items.length||items.some((item,i)=>item.lastOutcome!=null&&!rows[i]?.lastOutcome))throw Error('trade-watch-format');
   return rows;
 }
 
 export function tradeWatchBucket(result){
   if(resolved.has(result?.status))return 'finished';
-  if(result?.feedStale)return 'review';
+  if(result?.feedStale||result?.marketClosed)return 'review';
   if(result?.status==='active')return 'confirmed';
   if(result?.status==='waiting'||result?.status==='retested'||!result)return 'pending';
   return 'review';
@@ -62,6 +81,7 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
     } catch {return memory;}
   }
   function write(rows) {
+    rows=compactTradeWatch(rows);
     memory=rows;
     try {
       const storage=getStorage();
@@ -75,8 +95,11 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
     plan=normalized(plan);
     if(!plan||!stamp(savedAt)||savedAt<plan.closedAt)return {kind:'invalid'};
     const rows=read(),key=fingerprint(plan);
-    if(rows.some(row=>row.key===key))return {kind:'exists',key};
-    if(rows.length>=tradeWatchMax)return {kind:'full'};
+    const exact=rows.find(row=>row.key===key);
+    if(exact)return {kind:exact.lastOutcome?'finished':'exists',key};
+    const followed=rows.find(row=>!row.lastOutcome&&lane(row.plan)===lane(plan));
+    if(followed)return {kind:'exists',key:followed.key};
+    if(rows.filter(row=>!row.lastOutcome).length>=tradeWatchMax)return {kind:'full'};
     const persisted=write([{key,plan,savedAt,lastOutcome:null},...rows]);
     return {kind:persisted?'saved':'session',key};
   }
@@ -86,7 +109,7 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
     let changed=false;
     const next=rows.map(row=>{
       const outcome=settledOutcome(settled.get(row.key),row.plan);
-      if(!outcome||row.lastOutcome&&row.lastOutcome.checkedAt>=outcome.checkedAt)return row;
+      if(!outcome||row.lastOutcome)return row;
       changed=true;return {...row,lastOutcome:outcome};
     });
     return changed?write(next):true;
@@ -94,22 +117,32 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
   function restore(incoming) {
     const rows=read(), known=new Set(rows.map(row=>row.key)), next=[...rows];
     let added=0, kept=0, full=0;
-    for(const row of cleanTradeWatchItems(incoming)){
-      if(known.has(row.key)){kept++;continue;}
-      if(next.length>=tradeWatchMax){full++;continue;}
+    for(const row of cleanTradeWatchItems(incoming).sort((a,b)=>a.savedAt-b.savedAt)){
+      if(known.has(row.key)||!row.lastOutcome&&next.some(existing=>!existing.lastOutcome&&lane(existing.plan)===lane(row.plan))){
+        kept++;continue;
+      }
+      const sameKind=next.filter(candidate=>Boolean(candidate.lastOutcome)===Boolean(row.lastOutcome)).length;
+      if(sameKind>=(row.lastOutcome?tradeWatchHistoryMax:tradeWatchMax)){full++;continue;}
       // Keep destination outcomes untouched; import is an additive operation.
       known.add(row.key);next.push(row);added++;
     }
     if(added&&!write(next))return {added:0,session:added,kept,full};
     return {added,session:0,kept,full};
   }
-  return {read,add,remove,record,restore};
+  function state(plan){
+    const clean=normalized(plan);
+    if(!clean)return null;
+    const rows=read();
+    const query=fingerprint(clean), exact=rows.find(row=>row.key===query);
+    if(exact?.lastOutcome)return 'finished';
+    return rows.some(row=>!row.lastOutcome&&lane(row.plan)===lane(clean))?'watching':null;
+  }
+  return {read,add,remove,record,restore,state};
 }
 export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000}={}) {
   const groups=new Map();
-  for(const row of rows.slice(0,tradeWatchMax)){
-    if(row.lastOutcome)continue;
-    const p=row.plan,key=JSON.stringify([p.symbol,p.interval,p.source]);
+  for(const row of rows.filter(row=>!row.lastOutcome).slice(0,tradeWatchMax)){
+    const p=row.plan,key=lane(p);
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(row);
   }
@@ -126,9 +159,13 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
         if(data?.source!==p.source||!Array.isArray(data.series))throw Error('source');
         const checkedAt=Math.floor(now());
         const cadence=Number(p.interval)*60;
-        const latest=Number(data.series.at(-1)?.[0])+cadence;
+        const closed=data.series.filter(row=>row[0]+cadence<=checkedAt);
+        const latest=Number(closed.at(-1)?.[0])+cadence;
         const feedStale=!Number.isFinite(latest)||checkedAt-latest>Math.max(900,cadence*2.5);
-        for(const row of group)output.set(row.key,{...followFrozenTrade(row.plan,data.series,{now:checkedAt}),checkedAt,feedStale});
+        const marketClosed=data.providerState?.kind==='closed';
+        for(const row of group)output.set(row.key,{
+          ...followFrozenTrade(row.plan,closed,{now:checkedAt}),checkedAt,feedStale,marketClosed,
+        });
       } catch(error) {
         if(signal?.aborted)throw error;
         for(const row of group)output.set(row.key,{status:'unavailable'});
@@ -152,37 +189,42 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   const refreshButton=el('button'), status=el('p','trade-desk-status');
   const list=el('div','trade-desk-results'), notice=el('p','trade-desk-note');
   const store=createTradeWatchStore();
-  let readJob=null, current=new Map(), shown=false, persistWarning=false, note='';
+  let readJob=null, timer=null,current=new Map(), shown=false, persistWarning=false, note='';
   tab.type=refreshButton.type='button';status.setAttribute('role','status');
   const tools=el('div','trade-watch-tools'), filter=el('select');
-  const filters=[['all','All','Tümü'],['pending','Pending','Bekleyen'],['confirmed','Confirmed','Teyitli'],
-    ['finished','Finished','Sonuçlanan'],['review','Needs review','Veri kontrolü gerekli']];
+  const filters=[['confirmed','Confirmed setups','Teyitli senaryolar'],['pending','Pending','Bekleyenler'],
+    ['review','Unverified','Doğrulanamayanlar'],['finished','History','Bitenler · Geçmiş']];
   for(const [value] of filters){const option=el('option');option.value=value;filter.append(option);}
   tools.append(filter,refreshButton);host.append(heading,tools,status,list,notice);
   filter.addEventListener('change',render);
   anchor.append(tab);host.hidden=true;
   function render(){
     const rows=store.read();
-    onCount(rows.length);
-    tab.textContent=phrase('Watch list','Takip listesi')+' ('+rows.length+')';
+    const openCount=rows.filter(row=>!row.lastOutcome).length;
+    onCount(openCount);
+    tab.textContent=phrase('Watch list','Takip listesi')+' ('+openCount+')';
     tab.setAttribute('aria-pressed',String(shown));
     if(!shown)return;
     filter.setAttribute('aria-label',phrase('Filter saved scenarios','Takiptekileri filtrele'));
-    const visible=rows.filter(row=>filter.value==='all'||tradeWatchBucket(row.lastOutcome||current.get(row.key))===filter.value);
+    const resultFor=row=>row.lastOutcome||current.get(row.key);
+    const bucketFor=row=>tradeWatchBucket(resultFor(row));
+    const visible=rows.filter(row=>bucketFor(row)===filter.value);
     filters.forEach(([value,en,tr],i)=>{
-      const count=value==='all'?rows.length:rows.filter(row=>tradeWatchBucket(row.lastOutcome||current.get(row.key))===value).length;
+      const count=rows.filter(row=>bucketFor(row)===value).length;
       filter.options[i].textContent=phrase(en,tr)+' ('+count+')';
     });
     filter.disabled=!rows.length;
-    heading.textContent=phrase('Saved on this browser. Checks use closed candles from the original source.',
-      'Kayıtlar bu tarayıcıda kalır. Durum kontrolü aynı kaynağın kapanmış mumlarını kullanır.');
+    heading.textContent=phrase('Only fresh confirmations from the original source appear here by default. Confirmation is not a fill or an order.',
+      'İlk ekranda yalnız asıl kaynağın güncel mumlarıyla teyitli senaryolar görünür. Teyit, gerçekleşen işlem veya emir değildir.');
     refreshButton.textContent=phrase('Check statuses','Durumları güncelle');
-    refreshButton.disabled=!rows.length||Boolean(readJob);
+    refreshButton.disabled=!openCount||Boolean(readJob);
     status.textContent=readJob?phrase('Checking saved scenarios…','Kayıtlı senaryolar kontrol ediliyor…'):note||
       (!rows.length?phrase('No saved scenario. Use “Watch” on a candidate.','Kayıtlı senaryo yok. Aday kartından “Takibe al”ı seç.'):'');
     notice.textContent=persistWarning?phrase('Browser storage failed. Changes may disappear on reload.',
       'Tarayıcı kaydedemedi. Değişiklikler sayfa yenilendiğinde kaybolabilir.'):'';
-    if(!readJob&&rows.length&&!visible.length)status.textContent=phrase('No saved scenarios in this view.','Bu filtrede kayıt yok.');
+    if(!readJob&&rows.length&&!visible.length)status.textContent=filter.value==='confirmed'?
+      phrase('No fresh confirmed setup. Check Pending or Unverified.','Güncel ve teyitli senaryo yok. Bekleyenler veya Doğrulanamayanlar’a bakabilirsin.'):
+      phrase('No saved scenarios in this view.','Bu filtrede kayıt yok.');
     const focused=doc.activeElement, focusedId=focused?.dataset.watchAction;
     list.replaceChildren();
     for(const row of visible){
@@ -195,6 +237,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       s.textContent=result?phrase(...(labels[result.status]||['No verified status','Doğrulanmış durum yok'])):
         phrase('Not checked yet','Henüz kontrol edilmedi');
       if(Number.isFinite(result?.triggerPrice))s.textContent+=' · '+phrase('Confirmation ','Teyit kapanışı ')+price(result.triggerPrice);
+      if(result?.marketClosed&&!row.lastOutcome)s.textContent+=' · '+phrase('Market closed','Piyasa kapalı');
       if(result?.feedStale&&!row.lastOutcome)s.textContent+=' · '+phrase('Source data are old','Kaynak verisi eski');
       if(result?.checkedAt)s.textContent+=' · '+phrase('Last checked ','Son kontrol ') + formatTime(result.checkedAt);
       levels.textContent=phrase('Trigger ','Tetik ')+price(plan.entry)+' · '+phrase('Invalidation ','Geçersizlik ')+price(plan.stop)+' · '+phrase('Target ','Hedef ')+price(plan.target);
@@ -215,10 +258,19 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       (replacement||(!filter.disabled?filter:tab)).focus({preventScroll:true});
     }
   }
-  function cancel(){readJob?.abort();readJob=null;}
+  function cancel(){readJob?.abort();readJob=null;clearTimeout(timer);timer=null;}
+  function suspend(){
+    cancel();current=new Map();
+    if(doc.defaultView?.navigator.onLine===false){
+      for(const row of store.read())if(!row.lastOutcome)current.set(row.key,{status:'unavailable'});
+    }
+    if(shown)render();
+  }
   async function check(){
-    cancel();const rows=store.read();if(!rows.length){render();return;}
-    const request=readJob=new AbortController();note='';render();
+    cancel();const rows=store.read();
+    if(!shown||doc.hidden||doc.defaultView?.navigator.onLine===false){suspend();return;}
+    if(rows.every(row=>row.lastOutcome)){render();return;}
+    const request=readJob=new AbortController();current=new Map();note='';render();
     try {
       const output=await readTradeWatchStatuses(rows,load,request.signal);
       if(request!==readJob||request.signal.aborted)return;
@@ -229,15 +281,18 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     }
     if(request===readJob)readJob=null;
     render();
+    if(shown&&store.read().some(row=>!row.lastOutcome))timer=setTimeout(()=>void check(),60000);
   }
   refreshButton.addEventListener('click',()=>void check());
   tab.addEventListener('click',()=>onChange(!shown));
-  function has(plan){const clean=normalized(plan);return Boolean(clean&&store.read().some(row=>row.key===fingerprint(clean)));}
+  doc.addEventListener('visibilitychange',()=>{if(shown)(doc.hidden?suspend():void check());});
+  doc.defaultView?.addEventListener('offline',()=>{if(shown)suspend();});
+  doc.defaultView?.addEventListener('online',()=>{if(shown)void check();});
   function show(enabled){
     if(shown===enabled)return;
     shown=enabled;host.hidden=!shown;
-    if(shown)filter.value='all';
-    if(!shown)cancel();
+    if(shown)filter.value='confirmed';
+    if(!shown)suspend();
     render();
     if(shown)void check();
   }
@@ -251,5 +306,5 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     const result=store.restore(items);if(result.session)persistWarning=true;
     render();return result;
   }
-  return {render,show,add,has,cancel,restore,snapshot:store.read};
+  return {render,show,add,state:store.state,cancel,restore,snapshot:store.read};
 }

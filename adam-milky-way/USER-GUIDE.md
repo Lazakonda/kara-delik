@@ -187,3 +187,6 @@ Grafiğin üstündeki **Takiptekiler** düğmesi kayıt sayısını gösterir ve
 
 ## Sürüm 89: Sabit plan ve veri durumu
 Sabit senaryo, mumlar yüklenirken veya kaynak bağlantısı kesildiğinde kaybolmaz. Kayıtlı seviyeler ve planın ait olduğu kaynak görünür; farklı veri kaynağında çizgi ve sonuç gösterilmez. Geçmişe kaydırınca panel, sonucun ekranda baktığın mumdan gelmediğini söyler. Görsel ve tekrar kipleri, canlı planın durumunu kendi sonuçlarıyla karıştırmaz.
+
+## Sürüm 90: Tek kayıt ve güncel teyit
+Aynı piyasa, zaman dilimi ve kaynak için birden fazla açık takip oluşmaz; yeniden taramak ilk planın seviyelerini değiştirmez. Grafikteki sayı devam eden kayıtların sayısıdır. Panel ilk açıldığında güncel kapanışla teyitli olanları gösterir. **Bekleyenler**, **Doğrulanamayanlar** ve **Bitenler · Geçmiş** filtrelerinden diğerlerine ulaşılır. Sonuçlanan planlar takip sayısından düşer; en yeni 12 sonuç geçmişte tutulur. Panel görünürken yaklaşık dakikada bir kontrol eder; kapalıyken takip veya emir göndermez.
