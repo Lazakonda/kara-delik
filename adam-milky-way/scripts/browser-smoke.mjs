@@ -12,14 +12,28 @@ const chromium=testedBrowserModule.chromium??testedBrowserModule.default?.chromi
 const root = dirname(fileURLToPath(new URL('../index.html', import.meta.url)));
 const [index, launcher, release, accessStyles, missionStyles] = await Promise.all(['index.html','src/access.js','src/release.js','src/access.css','src/mission-shell.css'].map(x=>readFile(join(root,x),'utf8')));
 const version = release.match(/releaseVersion = '(\d+)'/)[1];
-const clear = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="src/observatory.css?v=31"><script type="module" src="./src/observatory.js?v=31"></script></head><body><h1>Fixture terminal</h1></body></html>';
+const clear = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="src/observatory.css?v=31"><script type="module" src="./src/observatory.js?v=31"></script></head><body><main><h1>Fixture terminal</h1><div id="watch-anchor"></div><output id="fixture-chart" aria-label="Fixture chart"></output></main></body></html>';
 const password = randomBytes(20).toString('hex');
 const salt = randomBytes(16), iv = randomBytes(12), key = pbkdf2Sync(password,salt,600000,32,'sha256');
 const cipher = createCipheriv('aes-256-gcm',key,iv);
 const ciphertext=Buffer.concat([cipher.update(clear,'utf8'),cipher.final(),cipher.getAuthTag()]);
 const payload=JSON.stringify({format:1,salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')});
 const seen=[];
-const galaxyAssets=new Map(await Promise.all((await readdir(join(root,"src"))).filter(name=>/^galaxy-[a-z]+\.js$/.test(name)).map(async name=>["/src/"+name,["text/javascript",await readFile(join(root,"src",name),"utf8")]])));
+const sourceAssets=new Map(await Promise.all((await readdir(join(root,'src'))).filter(name=>/^[a-z][a-z0-9-]*\.js$/.test(name)&&name!=='observatory.js').map(async name=>['/src/'+name,['text/javascript',await readFile(join(root,'src',name),'utf8')]])));
+const scenarioFixture=`
+import { finishTerminalBoot } from './release.js?v=${version}';
+import { mountTradeDesk } from './trade-desk.js';
+const span=3600, at=Math.floor(Date.now()/1000)-5;
+const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
+const chart=document.getElementById('fixture-chart');
+mountTradeDesk(document,{
+  anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
+  symbols:()=>['BTC/USD'],currentCost:()=>0,
+  load:async (symbol,interval)=>{if(symbol!=='BTC/USD'||interval!=='60')throw Error('unexpected fixture scope');return {source:'Kraken',series};},
+  formatPrice:n=>Number(n).toFixed(2),formatTime:n=>String(n),
+  openChart:(symbol,interval,mode,plan)=>{chart.dataset.scope=JSON.stringify([symbol,String(interval),mode,plan?.source,plan?.closedAt,plan?.entry]);chart.textContent='Fixture chart: '+symbol;}
+});
+document.body.dataset.fixture='ready';finishTerminalBoot();`;
 const server=http.createServer((request,response)=>{
  const url = new URL(request.url,'http://localhost');
  seen.push(url.pathname+url.search);
@@ -31,9 +45,9 @@ const server=http.createServer((request,response)=>{
   '/src/release.js':['text/javascript',release],
   '/src/terminal.v31.enc.json':['application/json',payload],
   '/src/observatory.css':['text/css','h1 { color: rgb(12, 34, 56) }'],
-  '/src/observatory.js':['text/javascript', `import { finishTerminalBoot } from './release.js?v=${version}';document.body.dataset.fixture="ready";finishTerminalBoot();`],
+  '/src/observatory.js':['text/javascript',scenarioFixture],
  };
- const entry = entries[url.pathname]??galaxyAssets.get(url.pathname);
+ const entry = entries[url.pathname]??sourceAssets.get(url.pathname);
  if (!entry) {response.writeHead(404).end();return;}
  response.writeHead(200,{'Content-Type':entry[0]}).end(entry[1]);
 });
@@ -72,8 +86,26 @@ try {
  assert(seen.includes('/src/observatory.js?v='+version));
  assert(seen.includes('/src/observatory.css?v='+version));
  assert(!seen.includes('/src/observatory.js?v=31'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Gün içi/}).click();
+ const card=page.locator('.trade-desk-card[data-kind="scenario"] > .trade-plan:not(.trade-scan-confirmation)').first();
+ await card.getByRole('button',{name:'Takibe al',exact:true}).click();
+ await card.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
+ const chart=page.locator('#fixture-chart');
+ await page.getByText('Fixture chart: BTC/USD',{exact:true}).waitFor();
+ const selected=JSON.parse(await chart.getAttribute('data-scope'));
+ assert.deepEqual(selected.slice(0,2),['BTC/USD','60']);
+ assert(['breakout','pullback'].includes(selected[2])&&selected[3]==='Kraken');
+ assert(Number.isFinite(selected[4])&&Number.isFinite(selected[5]),'Scan selection must pass fixed anchor and trigger');
+ await page.getByRole('button',{name:'Takiptekiler (1)',exact:true}).click();
+ await page.getByRole('combobox',{name:'Takiptekileri filtrele'}).selectOption('pending');
+ const watch=page.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true});
+ await watch.waitFor();
+ await chart.evaluate(el=>el.removeAttribute('data-scope'));
+ await watch.click();
+ assert.deepEqual(JSON.parse(await chart.getAttribute('data-scope')),selected,'Opening watch must restore the same scenario');
  assert.deepEqual(errors,[]);
- console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow.');
+ console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, same chart handoff.');
 } finally {
  await browser?.close();
  await new Promise(resolve=>server.close(resolve));

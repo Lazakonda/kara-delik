@@ -10,7 +10,7 @@ const a=store.add(make(),at+10);assert.equal(a.kind,'saved');
 const changed=make('BTC/USD',101,'5',{closedAt:at+300,mode:'pullback'});
 const b=store.add(changed,at+310);
 assert.deepEqual(b,{kind:'exists',key:a.key},'Same market and period remains one live plan even after rescanning');
-assert.equal(store.state(changed),'watching');
+assert.equal(store.state(changed,at+310),'watching');
 assert.equal(createTradeWatchStore(()=>storage).read().length,1);
 assert.equal(store.read()[0].plan.entry,100,'The levels first followed stay fixed');
 assert.deepEqual(readTradeWatch('not json'),[]);
@@ -45,13 +45,27 @@ assert.equal(expiredEntry.get(a.key).status,'active');
 assert.equal(expiredEntry.get(a.key).entryReason,'window');
 const shortFeed=await readTradeWatchStatuses(rows,async()=>({...data,series:data.series.slice(-3)}),undefined,{now:()=>at+601});
 assert.equal(shortFeed.get(a.key).entryReason,'feed');
-const offlineMarket=await readTradeWatchStatuses(rows,async()=>({...data,providerState:{kind:'closed'}}),undefined,{now:()=>at+601});
-assert.equal(tradeWatchBucket(offlineMarket.get(a.key)),'review','Known closed market is not presented as actionable');
+const providerRows=[{key:'provider',plan:make('XAU/USD',100,'5',{source:'biquote'})}];
+const providerCheck=async(providerState,now=at+601)=>readTradeWatchStatuses(providerRows,
+ async()=>({...data,source:'biquote',providerState}),undefined,{now:()=>now});
+const providerEnd=(at+601)*1000;
+const verifiedClose=await providerCheck({kind:'closed',checkedAt:providerEnd-120000});
+assert.equal(tradeWatchBucket(verifiedClose.get('provider')),'review','Known closed market is not presented as actionable');
+const closedWithinSecond=await providerCheck({kind:'closed',checkedAt:providerEnd+250},at+601.5);
+assert.equal(tradeWatchBucket(closedWithinSecond.get('provider')),'review','Millisecond timestamps are not rounded before checking closure');
+for(const checkedAt of [providerEnd+1,providerEnd-120001,undefined]){
+ const stale=await providerCheck({kind:'closed',checkedAt});
+ assert.equal(stale.get('provider').marketClosed,false,'Unverified closure is not a market-close signal');
+ assert.equal(tradeWatchBucket(stale.get('provider')),'confirmed','A stale closure cannot suppress a fresh valid confirmation');
+}
+const wrongProvider=await readTradeWatchStatuses(rows,async()=>({...data,providerState:{kind:'closed',checkedAt:providerEnd}}),
+ undefined,{now:()=>at+601});
+assert.equal(tradeWatchBucket(wrongProvider.get(a.key)),'confirmed','Do not apply a biquote closure to Kraken');
 assert(store.record(read));
 assert.equal(store.read()[0].lastOutcome.status,'target');
-assert.equal(store.state(make()),'finished');
+assert.equal(store.state(make(),at+1000),'finished');
 assert.equal(store.add(make(),at+1000).kind,'finished','Identical completed scenario cannot reappear as active');
-assert.equal(store.state(changed),null);
+assert.equal(store.state(changed,at+1000),null);
 let blockedCalls=0;
 await readTradeWatchStatuses(store.read(),async()=>{blockedCalls++;return data;});
 assert.equal(blockedCalls,0,'Archived outcomes are not re-fetched');
@@ -61,7 +75,7 @@ const foreign=await readTradeWatchStatuses(rows,async()=>({...data,source:'biquo
 assert.equal(foreign.get(a.key).status,'unavailable');
 const gaps=await readTradeWatchStatuses(rows,async()=>({...data,series:data.series.filter(x=>x[0]!==at)}),undefined,{now:()=>at+900});
 assert.equal(gaps.get(a.key).status,'gap');
-const old=await readTradeWatchStatuses(rows,async()=>({...data,series:data.series.slice(0,1)}),undefined,{now:()=>at+30000});
+const old=await readTradeWatchStatuses(rows,async()=>({...data,series:data.series.slice(0,1)}),undefined,{now:()=>at+1000});
 assert.equal(old.get(a.key).feedStale,true);
 const unavailable=createTradeWatchStore(()=>{throw Error('blocked');});
 assert.equal(unavailable.add(make(),at+11).kind,'session');
@@ -88,6 +102,46 @@ assert.equal(tradeWatchBucket(null),'pending');
 assert.equal(tradeWatchBucket({status:'active',feedStale:true}),'review');
 assert.equal(tradeWatchBucket({status:'gap'}),'review');
 assert.equal(tradeWatchBucket({status:'target'}),'finished');
+
+const end=at+12*300;
+const later=Array.from({length:30},(_,i)=>[at+i*300,99,99.5,97,99]);
+const missing={...data,series:[...baseline,...later.slice(1)]};
+const uncertain={...data,series:[...baseline,[at,99,115,94,102],...later.slice(1)]};
+for(const [supply,before] of [
+ [async()=>missing,'gap'],[async()=>uncertain,'ambiguous'],
+ [async()=>({...data,series:[]}),'waiting'],[async()=>{throw Error('offline');},'unavailable'],
+ [async()=>({...data,source:'biquote'}),'unavailable'],
+]){
+ const cache=disk(), tracking=createTradeWatchStore(()=>cache),{key}=tracking.add(make(),at);
+ const tracked=tracking.read();
+ const early=await readTradeWatchStatuses(tracked,supply,undefined,{now:()=>end-1});
+ assert.equal(early.get(key).status,before);
+ assert(tracking.record(early));
+ assert.equal(tracking.read()[0].lastOutcome,null,'An uncertain result stays active until the window ends');
+ const ended=await readTradeWatchStatuses(tracked,supply,undefined,{now:()=>end});
+ const report=ended.get(key);
+ assert.equal(tradeWatchBucket(report),'finished');
+ assert.equal(report.status,'ended-unknown');
+ assert.equal(report.outcomeTime,end);
+ assert.equal(report.triggerTime,null);
+ assert.equal(report.triggerPrice,null);
+ assert(tracking.record(ended));
+ const reopened=createTradeWatchStore(()=>cache);
+ assert.equal(reopened.read()[0].lastOutcome.status,'ended-unknown','The status survives storage and backup validation');
+ assert.equal(cleanTradeWatchItems(reopened.read()).length,1);
+ assert.equal(reopened.add(make('BTC/USD',101,'5',{closedAt:end}),end).kind,'saved','A new scenario can reuse the market slot');
+}
+const lastAtEnd={...data,series:[...baseline,...later]};
+const outcomes=await readTradeWatchStatuses(rows,async()=>lastAtEnd,undefined,{now:()=>end});
+assert.equal(outcomes.get(a.key).status,'expired','Complete historical evidence is not replaced with an unknown outcome');
+const knownTarget=await readTradeWatchStatuses(rows,async()=>data,undefined,{now:()=>end});
+assert.equal(knownTarget.get(a.key).status,'target','A verified early target remains known after the deadline');
+const supersededDisk=disk(),superseded=createTradeWatchStore(()=>supersededDisk);
+superseded.add(make(),at);
+const newer=make('BTC/USD',101,'5',{closedAt:end});
+assert.equal(superseded.state(newer,end),null,'An elapsed plan cannot disable the Watch button for a new scan');
+assert.equal(superseded.add(newer,end).kind,'saved','The lane can be reused without opening the watch drawer or refreshing data first');
+assert.equal(superseded.read().find(row=>row.plan.closedAt===at).lastOutcome.status,'ended-unknown');
 console.log('Trade watch: rescan deduplication and migration, fresh confirms, closed-market gate, expiry lifecycle, separate history cap, and non-destructive restore passed.');
 
 const shared=disk(), tabA=createTradeWatchStore(()=>shared);
