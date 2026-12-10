@@ -79,11 +79,11 @@
 .mission-theater::backdrop { background:transparent; }
 .mission-theater-open { overflow:hidden; }
 .mission-theater-open :is(.mission-main,.site-header,footer) { visibility:hidden; }
-.mission-theater .mission-scene-note {
-  position:absolute; inset:auto clamp(12px,4vw,34px) clamp(12px,4vw,34px);
-  width:fit-content; max-width:min(55ch,94%); margin:0; padding:8px 12px;
-  background:#0a1222eb; border:1px solid #a8bbdc45; border-radius:8px;
+#chart-panel { scroll-margin-block-start:var(--shell-sticky-clearance); }
+.mission-theater { cursor:pointer; }
+.mission-theater .mission-scene-close {
+  position:absolute; inset:auto 50% max(22px,env(safe-area-inset-bottom,0px)) auto;
+  translate:50% 0; width:max-content; max-width:calc(100% - 28px); min-height:44px;
+  padding:.68rem 1rem; border-radius:16px; border-color:#a7baed61;
+  color:#f5f0fe; background:#080e20e0; font-weight:650; text-wrap:balance;
 }
-.mission-scene-close,.mission-scene-open,.mission-scene-pause { min-height:44px; }
-.mission-scene-pause { margin-inline-start:8px; }
-@media(max-width:380px) { .mission-scene-pause { margin-inline-start:4px; padding-inline:.5rem; } }

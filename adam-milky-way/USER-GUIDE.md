@@ -157,3 +157,6 @@ Grafiğin arkasında hafif derinlik hareketi var. **Samanyolu’nu izle** açıl
 
 ## Sürüm 79: Işık bükülmesi ve galaksi dokusu
 Kara deliğin çevresi düz çizgiler yerine yumuşak, asimetrik ışık eğrileriyle canlandırılır. Gaz ve toz şeritleri yerel olarak üretilen dokulardır. Grafik arka planının ortası daha açık, eksenlerin ve yüklenen görsellerin kontrastı korunur. Yakın plan bilimsel ölçekte bir benzetim değildir.
+
+## Sürüm 80: Otomatik Samanyolu
+Terminal açıkken ve görünür sekmede 90 saniye işlem yapılmazsa Samanyolu sahnesi açılır. Kaldığın grafiğe dönmek için ekrana tıkla, dokun veya bir tuşa bas. Sayfa yenilenmez; sembol, zaman dilimi, görsel ve kayıtlar değişmez. Açık bir araç penceresi, tarama veya oynayan tekrar varken bekleme sahnesi çalışmayı bölmez. Sistemin azaltılmış hareket tercihinde sahne sabittir.

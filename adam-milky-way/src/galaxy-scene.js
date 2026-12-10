@@ -45,6 +45,25 @@ export function galaxyCamera(seconds, cinematic=false) {
   const glide=Math.sin(t*Math.PI/13.5);
   return {zoom:1+approach*2.25,tilt:approach*.45+glide*.09,x:glide*.13,y:approach*.08,approach};
 }
+// Foreground knots cross near the edges of the moving frame, not through the lens.
+export function galaxyFlythrough(seed=70211,count=57){
+  const rnd=galaxyRandom(seed+25197);
+  return Array.from({length:count},(_,i)=>{
+    const lane=i%3, u=rnd(), spread=rnd()-.5;
+    return {x:(u-.5)*2.2,y:(lane-1)*.58+Math.sin(u*Math.PI*2+lane)*.24+spread*.18,
+      z:.26+rnd()*.74, width:.042+rnd()*.10, phase:rnd()*TAU, tone:i%5===0?3:lane===0?2:1};
+  });
+}
+export function projectGalaxyFlythrough(knot, time, approach){
+  // Deliberately decorative depth units. Dolly changes distance, camera track shifts the near layers most.
+  const depth=Math.max(.18,knot.z+.42-approach*.55);
+  const shift=Math.sin(time*.16+knot.phase)*.076;
+  const x=(knot.x+shift-approach*.10)/depth;
+  const y=(knot.y+.08*Math.sin(time*.12)+.04*Math.sin(knot.phase+time*.23))/depth;
+  return {x,y,scale:knot.width/depth,opacity:smooth((approach-.13)/.53)*(.45+.55*(1-knot.z))
+    *smooth((1.48-Math.max(Math.abs(x),Math.abs(y)))/.65)
+    *smooth((Math.hypot(x,y)-.30)/.49)};
+}
 const armAngle=(r,a,t)=>a+t*.027+Math.sin(t*.12/(.37+r))*(.04+.07*r);
 export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const doc=canvas.ownerDocument, win=doc.defaultView, context=canvas.getContext('2d',{alpha:false});
@@ -57,6 +76,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const all=galaxyParticles(seed);
   const groups=colors.map((_,i)=>all.filter(p=>p.color===i));
   const clouds=galaxyClouds(seed), dust=galaxyClouds(seed+23,390);
+  const nearby=galaxyFlythrough(seed).sort((a,b)=>b.z-a.z);
   // Cache tiny soft gradients; the animated frame just moves and scales them.
   const glowSprite=(color, dark=false)=>{
     const sprite=doc.createElement('canvas'); sprite.width=sprite.height=64;
@@ -113,11 +133,15 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     else {context.fillStyle='#040612';context.fillRect(0,0,w,h);}
     const mobile=w<550;
     const radius=Math.min(w*(mobile?.56:.49),h*.84);
-    const camera=galaxyCamera(cinematic?clock-cinemaSince:clock,cinematic);
+    const movieTime=clock-cinemaSince;
+    const resting=galaxyCamera(clock);
+    const fixed=galaxyCamera(movieTime,cinematic);
+    const intro=cinematic?smooth(movieTime/1.8):0;
+    const camera=Object.fromEntries(Object.keys(resting).map(k=>[k,resting[k]+(fixed[k]-resting[k])*intro]));
     const lean=(mobile?-.58:-.37)+camera.tilt;
     const thin=.53+Math.sin(clock*.053)*.055-camera.approach*.22;
     context.save();
-    context.translate(w*((cinematic?.52:mobile?.55:.58)+camera.x),h*((mobile?.43:.46)+camera.y));
+    context.translate(w*((mobile?.55:.58)+(.52-(mobile?.55:.58))*intro+camera.x),h*((mobile?.43:.46)+camera.y));
     context.rotate(lean);
     context.scale(camera.zoom,camera.zoom);
     haze(0,0,radius*1.14,radius*thin*1.14,[[0,'#dad0ff22'],[.23,'#9d8ae12b'],[.59,'#514b9d2d'],[.83,'#2f478829'],[1,'#25233b00']]);
@@ -168,6 +192,24 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
       context.fillStyle='#02040e';context.beginPath();context.arc(0,0,core*.79,0,TAU);context.fill();
     }
     context.restore();
+    if(cinematic&&camera.approach>.13){
+      // Near-side dust occludes the far structure; cooler ionized rims pass at a different depth.
+      const step=mobile?2:1;
+      for(let i=0;i<nearby.length;i+=step){
+        const knot=nearby[i], f=projectGalaxyFlythrough(knot,movieTime,camera.approach);
+        if(f.opacity<=.003)continue;
+        const s=f.scale*Math.min(w,h), x=w*(.5+f.x*.48), y=h*(.48+f.y*.48);
+        context.save();
+        context.translate(x,y);
+        context.rotate(-.39+.23*Math.sin(knot.phase+movieTime*.11));
+        context.globalAlpha=f.opacity*.36;
+        context.drawImage(shadow,-s*1.90,-s*.44,s*3.8,s*.88);
+        context.globalCompositeOperation='screen';
+        context.globalAlpha=f.opacity*.32;
+        context.drawImage(sprites[knot.tone],-s*1.54,-s*.44,s*3.1,s*.51);
+        context.restore();
+      }
+    }
     const wrap=(t,m)=>((t%m)+m)%m;
     for(const [u,v,s,d,p] of foreground){
       const x=wrap(u*w+clock*(.95+d*.62)-camera.x*w*d*.8-camera.approach*d*w*.045,w),

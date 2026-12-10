@@ -1,3 +1,4 @@
+import {mountIdleScene,idleSceneDelay} from './idle-scene.js?v=80';
 const make = (tag, className, id) => {
   const element = document.createElement(tag);
   element.className = className;
@@ -7,7 +8,7 @@ const make = (tag, className, id) => {
 
 // Reparent the sealed shell's existing controls. Their IDs, event listeners,
 // deep links and stored preferences stay the same; no tools are duplicated.
-export function installMissionShell({ header, terminal, atlas, nav, shortcuts, chartPanel, motionControl, onTheater, toggleMotion, motionIsPaused }) {
+export function installMissionShell({ header, terminal, atlas, nav, shortcuts, chartPanel, motionControl, onTheater, sceneBusy, idleDelay=idleSceneDelay }) {
   if (!header || !terminal || !atlas || !nav || !chartPanel) return { localize() {}, openAtlas() {} };
   const security = header.querySelector('.header-actions');
   const brand = header.querySelector('.brand');
@@ -20,33 +21,40 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   const aboutBody = make('div','mission-about-body');
   const note = make('p','mission-scene-note');
   const skip = make('a','mission-skip');
-  const theaterOpen=make('button','mission-scene-open');
   const theater=make('dialog','mission-theater');
   const theaterClose=make('button','mission-scene-close');
-  const theaterNote=make('p','mission-scene-note');
-  const theaterPause=make('button','mission-scene-pause');
-  let translate=(en)=>en;
-  const updatePause=()=>{
-    const paused=Boolean(motionIsPaused?.());
-    theaterPause.textContent=paused?translate('Resume flight','Uçuşu sürdür'):translate('Pause flight','Uçuşu duraklat');
-    theaterPause.setAttribute('aria-pressed',String(paused));
-    theaterPause.hidden=!toggleMotion||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  };
-  theaterOpen.type=theaterClose.type=theaterPause.type='button';
-  theater.append(theaterClose,theaterPause,theaterNote);
-  theaterPause.addEventListener('click',()=>{toggleMotion?.();updatePause();});
+  theaterClose.type='button';
+  theater.append(theaterClose);
   document.body.append(theater);
-  theaterOpen.addEventListener('click',()=>{
-    theater.showModal();
-    document.documentElement.classList.add('mission-theater-open');
-    updatePause();
-    onTheater?.(true);
+  let returnFocus=null;
+  const idle=mountIdleScene(document,{delay:idleDelay,blocked:()=>Boolean(
+    document.fullscreenElement || chartPanel.classList.contains('chart-focus') ||
+    document.querySelector('dialog[open]') || sceneBusy?.()),
+    open:()=>{
+      returnFocus=document.activeElement;
+      try { theater.showModal(); } catch { return false; }
+      document.documentElement.classList.add('mission-theater-open');
+      onTheater?.(true);
+      return true;
+    },
   });
-  theaterClose.addEventListener('click',()=>theater.close());
+  theater.addEventListener('click',()=>theater.close());
+  theater.addEventListener('keydown',event=>{
+    event.stopPropagation();
+    if(event.key==='Tab'||event.key==='Escape'||event.ctrlKey||event.metaKey||event.altKey)return;
+    if(event.key==='Shift'||event.key==='Control'||event.key==='Meta'||event.key==='Alt')return;
+    event.preventDefault();
+    theater.close();
+  });
   theater.addEventListener('close',()=>{
     document.documentElement.classList.remove('mission-theater-open');
     onTheater?.(false);
-    theaterOpen.focus({preventScroll:true});
+    idle.close();
+    const rect=chartPanel.getBoundingClientRect();
+    if(rect.bottom<72||rect.top>window.innerHeight-80)
+      chartPanel.scrollIntoView({block:'start',behavior:'instant'});
+    if(returnFocus instanceof HTMLElement&&returnFocus.isConnected) returnFocus.focus({preventScroll:true});
+    returnFocus=null;
   });
   skip.href='#terminal';
   const parent=terminal.parentElement;
@@ -60,7 +68,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   }
   about.append(aboutSummary,aboutBody);
   if (brand) aboutBody.append(brand);
-  aboutBody.append(note,theaterOpen,atlas);
+  aboutBody.append(note,atlas);
   if (motionControl && !atlas.contains(motionControl)) aboutBody.append(motionControl);
   terminal.after(about);
   document.documentElement.classList.add('mission-shell');
@@ -75,18 +83,14 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   });
   if (parent) parent.classList.add('mission-main');
   const localize = phrase => {
-    translate=phrase;updatePause();
     title.textContent=phrase('Market chart','Piyasa grafiği');
     wsSummary.textContent=phrase('Chart workspace','Grafik çalışma alanı');
     aboutSummary.textContent=phrase('Milky Way · About and scene controls','Samanyolu · Hakkında ve sahne ayarları');
     note.textContent=phrase(
-      'Procedural scene inspired by the Milky Way. Orbital motion is accelerated, and sizes and distances are not to scale.',
-      'Samanyolu’ndan esinlenen, anlık çizilen sahne. Yörünge hareketleri hızlandırılmıştır; boyutlar ve uzaklıklar ölçekli değildir.');
-    theaterOpen.textContent=phrase('Watch the galaxy','Samanyolu’nu izle');
-    theaterClose.textContent=phrase('Back to workspace','Çalışma alanına dön');
-    theater.setAttribute('aria-label',phrase('Animated galaxy','Hareketli Samanyolu'));
-    theaterNote.textContent=phrase('The camera approaches the centre, then pulls back. This artistic scene is not to scale.',
-      'Kamera merkeze yaklaşır, sonra geri çekilir. Bu canlandırma gerçek ölçekte değildir.');
+      'The scene opens after 90 seconds of inactivity. The motion is accelerated; sizes and distances are not to scale.',
+      'Siteyi 90 saniye kullanmazsan sahne otomatik açılır. Hareket hızlandırılmıştır; boyutlar ve uzaklıklar ölçekli değildir.');
+    theaterClose.textContent=phrase('Click anywhere to return to the chart','Grafiğe dönmek için herhangi bir yere tıkla');
+    theater.setAttribute('aria-label',phrase('Idle scene · The Milky Way','Bekleme sahnesi · Samanyolu'));
     skip.textContent=phrase('Skip to chart','Grafiğe geç');
   };
   return { localize,openAtlas };

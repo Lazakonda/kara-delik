@@ -1,5 +1,5 @@
-import { mountGalaxyScene } from './galaxy-scene.js?v=79';
-import { installMissionShell } from './mission-shell.js?v=78';
+import { mountGalaxyScene } from './galaxy-scene.js?v=80';
+import { installMissionShell } from './mission-shell.js?v=80';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
@@ -13,7 +13,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=79';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=80';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -5380,7 +5380,8 @@ localizeWorkshopLab = mountWorkshopLab(byId('benchmark-periods'), phrase);
 const missionShell = installMissionShell({header:document.querySelector('.site-header'),terminal:byId('terminal'),
   atlas:byId('atlas'),nav:document.querySelector('.top-nav'),shortcuts:document.querySelector('.workspace-shortcuts'),
   chartPanel,motionControl:byId('scene-motion'),onTheater:active=>galaxy?.setCinematic(active),
-  toggleMotion:()=>byId('scene-motion').click(),motionIsPaused:()=>motionPaused});
+  sceneBusy:()=>Boolean(uploadState==='reading' || scanPending || axisState==='reading' || replayTimer!==null ||
+    chartDrag || viewportDrag || state==='loading' || document.documentElement.hasAttribute('data-adam-starting'))});
 localizeWorkspaceNav = simplifyWorkspaceNav(document.querySelector('.top-nav'), drawer, phrase);
 const updateSpiderIndicators = mountSpiderIndicatorView(byId('market-brief'),phrase,{
   readTime:timeLabel,readPrice:priceText,onProfile:decision=>{spiderDecision=decision;renderMarketBrief(analysis);},

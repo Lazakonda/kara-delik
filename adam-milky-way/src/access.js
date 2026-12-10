@@ -1,4 +1,4 @@
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=79';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=80';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -14,7 +14,7 @@ let code = '';
 let pending = false;
 let loginGalaxy;
 const loginCanvas = document.getElementById('access-galaxy');
-if (loginCanvas) import('./galaxy-scene.js?v=79').then(({ mountGalaxyScene }) => {
+if (loginCanvas) import('./galaxy-scene.js?v=80').then(({ mountGalaxyScene }) => {
   if (loginCanvas.isConnected) loginGalaxy = mountGalaxyScene(loginCanvas);
 }).catch(() => {});
 
