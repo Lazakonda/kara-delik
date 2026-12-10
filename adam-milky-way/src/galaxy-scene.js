@@ -33,10 +33,20 @@ export function galaxyClouds(seed=70211,count=440) {
     return {r,phase,color,size:.028+Math.pow(random(),1.6)*.086,depth:random(),alpha:.18+random()*.38};
   });
 }
+const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+export function galaxyCamera(seconds, cinematic=false) {
+  const time=Math.max(0,Number.isFinite(seconds)?seconds:0);
+  if(!cinematic) return {zoom:1+Math.sin(time*.09)*.026,tilt:Math.sin(time*.10)*.045,
+    x:Math.sin(time*.19)*.037,y:Math.sin(time*.13)*.024,approach:0};
+  const t=time%27;
+  const approach=smooth((t-1.1)/9)*smooth((26-t)/12);
+  const glide=Math.sin(t*Math.PI/13.5);
+  return {zoom:1+approach*2.25,tilt:approach*.45+glide*.09,x:glide*.13,y:approach*.08,approach};
+}
 const armAngle=(r,a,t)=>a+t*.027+Math.sin(t*.12/(.37+r))*(.04+.07*r);
 export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const doc=canvas.ownerDocument, win=doc.defaultView, context=canvas.getContext('2d',{alpha:false});
-  if(!context)return {pause(){},resume(){},render(){},destroy(){}};
+  if(!context)return {pause(){},resume(){},render(){},setCinematic(){},destroy(){}};
   const rate=Number.isFinite(speed)?Math.max(0,Math.min(4,speed)):1;
   const random=galaxyRandom(seed+201), media=win.matchMedia?.('(prefers-reduced-motion: reduce)');
   const foreground=Array.from({length:112},()=>[random(),random(),.45+random(),random(),random()]);
@@ -57,7 +67,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   };
   const sprites=gases.map(color=>glowSprite(color)), shadow=glowSprite('#050716',true);
   const starGlow=glowSprite('#badcff');
-  let w=0,h=0,scale=1,af=0,clock=0,previous=0,lastPaint=null,enabled=true,onscreen=true,dead=false;
+  let w=0,h=0,scale=1,af=0,clock=0,previous=0,lastPaint=null,cinematic=false,cinemaSince=0,enabled=true,onscreen=true,dead=false;
   function backgroundImage(){
     if(!backgroundCtx)return;
     background.width=canvas.width;background.height=canvas.height;
@@ -97,11 +107,13 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     else {context.fillStyle='#040612';context.fillRect(0,0,w,h);}
     const mobile=w<550;
     const radius=Math.min(w*(mobile?.56:.49),h*.84);
-    const lean=(mobile?-.58:-.37)+Math.sin(clock*.085)*.036;
-    const thin=.53+Math.sin(clock*.053)*.055;
+    const camera=galaxyCamera(cinematic?clock-cinemaSince:clock,cinematic);
+    const lean=(mobile?-.58:-.37)+camera.tilt;
+    const thin=.53+Math.sin(clock*.053)*.055-camera.approach*.22;
     context.save();
-    context.translate(w*.52,h*(mobile?.45:.47));
+    context.translate(w*(.52+camera.x),h*((mobile?.45:.47)+camera.y));
     context.rotate(lean);
+    context.scale(camera.zoom,camera.zoom);
     haze(0,0,radius*1.14,radius*thin*1.14,[[0,'#dad0ff36'],[.23,'#9d8ae13e'],[.59,'#514b9d40'],[.83,'#2f478833'],[1,'#25233b00']]);
     haze(0,0,radius*.48,radius*.26,[[0,'#ffdbacaa'],[.20,'#ffc9938b'],[.48,'#d7756b50'],[.75,'#8c5d9936'],[1,'#49334900']]);
 
@@ -134,30 +146,46 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
         const p=group[i], a=galaxyAngle(p.r,p.phase,clock), far=Math.sin(a);
         const x=Math.cos(a)*p.r*radius,y=(far*p.r*thin+p.z)*radius;
         context.globalAlpha=p.alpha*(.78+.22*far)*(1-p.r*.43);
-        const size=p.size*(radius>400?1.24:.90);
+        const size=p.size*(radius>400?1.24:.90)/(camera.zoom**.65);
         context.fillRect(x,y,size,size);
       }
     }
     context.globalAlpha=1;
 
-    // Illustrative, enlarged black-hole lens. The rear arc sits behind the
-    // silhouette; the foreground disk and moving knots sweep across its rim.
-    const core=Math.max(6.7,Math.min(20,radius*.027));
-    haze(0,0,core*6,core*3.7,[[0,'#ffdbafbb'],[.24,'#ffc79391'],[.53,'#c66e823b'],[.80,'#65447d20'],[1,'#5f487e00']]);
+    // An illustrative lens: two asymmetrical photon arcs flank a dark
+    // silhouette and a separate, moving accretion disk passes in front.
+    const core=Math.max(7.4,Math.min(19,radius*.027))*(1+camera.approach*1.36);
+    haze(0,0,core*6,core*3.7,[[0,'#ffe4bfbb'],[.17,'#ffc89392'],[.45,'#ed805652'],[.73,'#80589a23'],[1,'#5f487e00']]);
     context.lineCap='round';
-    context.beginPath();context.ellipse(0,.08*core,1.27*core,1.04*core,0,Math.PI*.98,Math.PI*2.08);
-    context.lineWidth=core*.18;context.strokeStyle='#ffcf98bd';context.stroke();
-    context.fillStyle='#050713';context.beginPath();context.arc(0,0,core*.70,0,TAU);context.fill();
-    context.lineWidth=core*.085;context.strokeStyle='#ffdfaea8';context.stroke();
-    for(let i=0;i<3;i++) {
-      const phase=clock*(.55+i*.2)+i*2.09;
-      context.beginPath();context.ellipse(0,.10*core,core*(1.39+i*.22),core*(.28+i*.04),0,phase,phase+1.64);
-      context.strokeStyle=['#fff3d8','#ffc58dcf','#ec8260ac'][i];context.lineWidth=core*(.115-i*.023);context.stroke();
+    const orbit=clock*.43;
+    function ring(rx,ry,y,a,b,color,stroke) {
+      context.beginPath();context.ellipse(0,y,core*rx,core*ry,0,a,b);
+      context.strokeStyle=color;context.lineWidth=core*stroke;context.stroke();
+    }
+    ring(1.14,1.13,.074*core,Math.PI*.98,Math.PI*2.06,'#ec7f4e55',.34);
+    ring(1.13,1.12,.067*core,Math.PI*1.06,Math.PI*1.97,'#ffbc78cc',.14);
+    ring(1.06,1.03,.075*core,Math.PI*1.22,Math.PI*1.94,'#ffefc8',.061);
+    ring(1.06,.98,-.08*core,.12,Math.PI*.85,'#eea57490',.105);
+    context.fillStyle='#02040e';context.beginPath();context.arc(0,0,core*.79,0,TAU);context.fill();
+    context.lineWidth=core*.04;context.strokeStyle='#ffc18694';context.stroke();
+
+    // Brighter approaching side and softer receding side, animated knots in
+    // each ring. Detail increases only during the full-screen flythrough.
+    const bands=cinematic&&!mobile?17:10;
+    for(let i=0;i<bands;i++) {
+      const f=i/(bands-1), wobble=Math.sin(orbit+i*.63);
+      const rx=1.06+f*1.35,ry=.26+f*.34-camera.approach*.10;
+      ring(rx,ry,.14*core,0,Math.PI,'#f0997032',.095-f*.030);
+      ring(rx,ry,.14*core,.10+wobble*.09,1.38+wobble*.14,
+        f<.34?'#ffe1acac':f<.70?'#ffc381a3':'#e6865b6d',.080-f*.024);
+      const start=orbit*(1.25-f*.32)+i*2.399;
+      ring(rx,ry,.14*core,start,start+.38-f*.16,f<.51?'#fff0d0c9':'#f9b57c95',.045);
     }
     context.restore();
     const wrap=(t,m)=>((t%m)+m)%m;
     for(const [u,v,s,d,p] of foreground){
-      const x=wrap(u*w+clock*(.95+d*.62),w),y=wrap(v*h+clock*(.12-p*.26),h);
+      const x=wrap(u*w+clock*(.95+d*.62)-camera.x*w*d*.8-camera.approach*d*w*.045,w),
+        y=wrap(v*h+clock*(.12-p*.26)-camera.y*h*d*.62,h);
       context.globalAlpha=(.18+d*.56)*(1-.14*Math.sin(clock*.6+p*TAU));
       context.fillStyle=p<.25?'#dfbc9a':'#e3e9ff';context.fillRect(x,y,s,s);
       if(d>.96){
@@ -194,6 +222,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   media?.addEventListener?.('change',preference);
   paint();sync();
   return {pause(){enabled=false;stop();},resume(){enabled=true;sync();},render(){if(!dead)paint();},
+    setCinematic(mode){if(dead||cinematic===Boolean(mode))return;cinematic=Boolean(mode);cinemaSince=clock;paint();sync();},
     destroy(){dead=true;stop();observer?.disconnect();intersection?.disconnect();
       win.removeEventListener('resize',preference);doc.removeEventListener('visibilitychange',sync);media?.removeEventListener?.('change',preference);}};
 }

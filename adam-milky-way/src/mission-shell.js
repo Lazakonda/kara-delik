@@ -7,7 +7,7 @@ const make = (tag, className, id) => {
 
 // Reparent the sealed shell's existing controls. Their IDs, event listeners,
 // deep links and stored preferences stay the same; no tools are duplicated.
-export function installMissionShell({ header, terminal, atlas, nav, shortcuts, chartPanel, motionControl }) {
+export function installMissionShell({ header, terminal, atlas, nav, shortcuts, chartPanel, motionControl, onTheater, toggleMotion, motionIsPaused }) {
   if (!header || !terminal || !atlas || !nav || !chartPanel) return { localize() {}, openAtlas() {} };
   const security = header.querySelector('.header-actions');
   const brand = header.querySelector('.brand');
@@ -24,16 +24,28 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   const theater=make('dialog','mission-theater');
   const theaterClose=make('button','mission-scene-close');
   const theaterNote=make('p','mission-scene-note');
-  theaterOpen.type=theaterClose.type='button';
-  theater.append(theaterClose,theaterNote);
+  const theaterPause=make('button','mission-scene-pause');
+  let translate=(en)=>en;
+  const updatePause=()=>{
+    const paused=Boolean(motionIsPaused?.());
+    theaterPause.textContent=paused?translate('Resume flight','Uçuşu sürdür'):translate('Pause flight','Uçuşu duraklat');
+    theaterPause.setAttribute('aria-pressed',String(paused));
+    theaterPause.hidden=!toggleMotion||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  };
+  theaterOpen.type=theaterClose.type=theaterPause.type='button';
+  theater.append(theaterClose,theaterPause,theaterNote);
+  theaterPause.addEventListener('click',()=>{toggleMotion?.();updatePause();});
   document.body.append(theater);
   theaterOpen.addEventListener('click',()=>{
     theater.showModal();
     document.documentElement.classList.add('mission-theater-open');
+    updatePause();
+    onTheater?.(true);
   });
   theaterClose.addEventListener('click',()=>theater.close());
   theater.addEventListener('close',()=>{
     document.documentElement.classList.remove('mission-theater-open');
+    onTheater?.(false);
     theaterOpen.focus({preventScroll:true});
   });
   skip.href='#terminal';
@@ -63,6 +75,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   });
   if (parent) parent.classList.add('mission-main');
   const localize = phrase => {
+    translate=phrase;updatePause();
     title.textContent=phrase('Market chart','Piyasa grafiği');
     wsSummary.textContent=phrase('Chart workspace','Grafik çalışma alanı');
     aboutSummary.textContent=phrase('Milky Way · About and scene controls','Samanyolu · Hakkında ve sahne ayarları');
@@ -72,7 +85,8 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     theaterOpen.textContent=phrase('Watch the galaxy','Samanyolu’nu izle');
     theaterClose.textContent=phrase('Back to workspace','Çalışma alanına dön');
     theater.setAttribute('aria-label',phrase('Animated galaxy','Hareketli Samanyolu'));
-    theaterNote.textContent=note.textContent;
+    theaterNote.textContent=phrase('The camera approaches the centre, then pulls back. This artistic scene is not to scale.',
+      'Kamera merkeze yaklaşır, sonra geri çekilir. Bu canlandırma gerçek ölçekte değildir.');
     skip.textContent=phrase('Skip to chart','Grafiğe geç');
   };
   return { localize,openAtlas };

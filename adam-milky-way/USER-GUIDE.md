@@ -151,3 +151,6 @@ Atölye’de geçmiş testi çalıştır, ardından **Örnekleri mum mum incele*
 - Arka plan fotoğraf değil: yıldızlar, toz şeritleri ve dönüş hareketi yerel olarak çizilir. **Samanyolu’nu izle** grafiksiz görünümü açar. Hareket, Samanyolu’ndan esinlenir; zaman, boyut ve uzaklıklar gerçek ölçekte değildir. Azaltılmış hareket ayarında sahne sabitlenir.
 - Örümcek gösterge kontrolü kapanmış mumlarda SMA profilleri, ICT süpürme ve yapı, RSI ve ATR sunar. Uyuşmayan veya yetersiz göstergelerde senaryo, tetik, geçersizlik ve hedef görünür kalır; gösterge teyidi ayrı açıklanır. Ekran görüntüsündeki tahmini piksellerden indikatör üretilmez; eşleşen piyasa grafiği ayrı açılır.
 - Parola ve eski kayıtlar değişmedi. Sitenin mevcut parola koruması ödeme, ayrı kullanıcı hesapları veya ticari veri lisansı anlamına gelmez.
+
+## Sürüm 78: Samanyolu uçuşu
+Grafiğin arkasında hafif derinlik hareketi var. **Samanyolu’nu izle** açıldığında kamera dışarıdan başlar, kara deliğe yaklaşır ve yeniden uzaklaşır. **Uçuşu duraklat** seçeneği görüntüyü sabitler. Sistemin azaltılmış hareket tercihi açıksa sahne sabit gösterilir. Yakın geçiş sanatsal bir canlandırmadır, fiziksel simülasyon değildir.

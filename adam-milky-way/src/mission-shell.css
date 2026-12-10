@@ -83,4 +83,6 @@
   width:fit-content; max-width:min(55ch,94%); margin:0; padding:8px 12px;
   background:#0a1222eb; border:1px solid #a8bbdc45; border-radius:8px;
 }
-.mission-scene-close,.mission-scene-open { min-height:44px; }
+.mission-scene-close,.mission-scene-open,.mission-scene-pause { min-height:44px; }
+.mission-scene-pause { margin-inline-start:8px; }
+@media(max-width:380px) { .mission-scene-pause { margin-inline-start:4px; padding-inline:.5rem; } }
