@@ -1,0 +1,75 @@
+// Test the production viewport helpers on real Canvas under Chromium.
+// The bars are a deterministic fixture, not the protected terminal or a feed.
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const pw=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const server=createServer(async(req,res)=>{
+ if(req.url==='/viewport.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-viewport.js'));return;}
+ res.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+ body{margin:0;background:#09111c;color:#fff;font:14px system-ui}canvas{display:block;width:100vw;height:300px;touch-action:pan-y}
+ </style><canvas aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
+ import * as chartTools from '/viewport.js';
+ const line=document.querySelector('canvas'),ctx=line.getContext('2d'),out=document.querySelector('output');
+ const bars=Array.from({length:90},(_,i)=>[1000+(i+(i>=77?3:0))*300,100,115,90,100+(i%7)]);
+ let windowSize=32,offset=0,frame,breaks=[],drag=null;
+ function draw(){
+  line.width=line.clientWidth;line.height=300;
+  const end=bars.length-offset,first=Math.max(0,end-windowSize),data=bars.slice(first,end);
+  const left=16,right=line.width-59,top=14,bottom=272;
+  const position=i=>left+(i+.5)*(right-left)/data.length;
+  const y=v=>136-(v-100)*4;
+  frame={left,right,top,bottom,first,closedCount:data.length,count:data.length};
+  breaks=chartTools.chartDiscontinuities(data,5);
+  chartTools.drawSegmentedClose(ctx,data,position,y,bottom,breaks);
+  out.value=JSON.stringify({frame,breaks,offset});
+ }
+ line.addEventListener('wheel',e=>{
+  if(!e.ctrlKey)return;e.preventDefault();
+  const r=line.getBoundingClientRect(),a=chartTools.candleZoomAnchor(frame,e.clientX-r.left,e.clientY-r.top);
+  if(!a)return;
+  windowSize=18;offset=chartTools.anchoredChartOffset(a,bars.length,windowSize);draw();
+ },{passive:false});
+ line.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];});
+ line.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const intent=chartTools.panIntent(e.clientX-drag[0],e.clientY-drag[1],true);
+  if(intent!=='wait')line.dataset.intent=intent;
+ });
+ line.addEventListener('pointerup',()=>drag=null);
+ draw();
+ </script>`);
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const browser=await (pw.chromium??pw.default?.chromium).launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+ for(const width of [390,1440]){
+  const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500});
+  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.waitForFunction(()=>document.querySelector('output').value.length>0);
+  const state=()=>page.locator('output').evaluate(el=>JSON.parse(el.value));
+  const s=await state();
+  assert.equal(s.breaks.length,1);
+  const px=await page.locator('canvas').evaluate((canvas,f)=>{
+   const left=f.left+((19-.5)/f.count)*(f.right-f.left),right=left+(f.right-f.left)/f.count,
+     row=canvas.getContext('2d').getImageData(Math.round((left+right)/2),125,1,1).data;
+   return row[3];
+  },s.frame);
+  assert.equal(px,0,'time gap has neither a false interpolated line nor a filled segment');
+  const x=s.frame.left+(s.frame.right-s.frame.left)*.44;
+  const candle=s.frame.first+Math.floor((x-s.frame.left)/(s.frame.right-s.frame.left)*s.frame.count);
+  await page.locator('canvas').dispatchEvent('wheel',{ctrlKey:true,clientX:x,clientY:110,deltaY:-50});
+  const z=await state();
+  const after=z.frame.first+Math.floor((x-z.frame.left)/(z.frame.right-z.frame.left)*z.frame.count);
+  assert.equal(after,candle);
+  const canvas=page.locator('canvas');
+  await canvas.dispatchEvent('pointerdown',{clientX:80,clientY:80,pointerType:'touch'});
+  await canvas.dispatchEvent('pointermove',{clientX:84,clientY:125,pointerType:'touch'});
+  assert.equal(await canvas.getAttribute('data-intent'),'scroll');
+  await canvas.dispatchEvent('pointermove',{clientX:130,clientY:84,pointerType:'touch'});
+  assert.equal(await canvas.getAttribute('data-intent'),'pan');
+  assert.deepEqual(errors,[]);
+  await page.close();console.log(width+'px: real canvas gap, anchored zoom, touch intent.');
+ }
+}finally{await browser.close();server.close();}
