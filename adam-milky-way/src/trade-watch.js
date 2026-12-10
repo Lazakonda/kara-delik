@@ -7,17 +7,29 @@ export const tradeWatchMax=12;
 export const tradeWatchHistoryMax=12;
 const maxRows=tradeWatchMax+tradeWatchHistoryMax;
 const lane=p=>JSON.stringify([p.symbol,p.interval,p.source]);
-const resolved=new Set(['cancelled','expired','unresolved','stop','target']);
+const resolved=new Set(['cancelled','expired','unresolved','stop','target','ended-unknown']);
 const maxStamp=253402300799;
 const stamp=n=>Number.isSafeInteger(n)&&n>0&&n<=maxStamp;
+const windowEnd=plan=>plan.closedAt+plan.horizon*Number(plan.interval)*60;
+function endedUnknown(plan,checkedAt,read){
+  const end=windowEnd(plan);
+  if(!stamp(checkedAt)||!stamp(end)||checkedAt<end||resolved.has(read?.status))return null;
+  const observed=Number.isInteger(read?.observed)&&read.observed>=0&&read.observed<=plan.horizon?read.observed:0;
+  // Elapsed time ends tracking; it cannot verify any market outcome.
+  return {status:'ended-unknown',checkedAt,outcomeTime:end,triggerTime:null,triggerPrice:null,observed};
+}
 const fingerprint=p=>JSON.stringify([p.ruleVersion,p.symbol,p.interval,p.source,p.mode,p.closedAt,p.horizon,p.entry,p.stop,p.target,p.direction]);
 function normalized(plan) {
   if(typeof plan?.symbol!=='string'||!plan.symbol.trim()||plan.symbol.length>64||
     !stamp(plan.closedAt))return null;
   const candidate=freezeTradePlan(plan.symbol,plan.interval,plan,plan.horizon);
-  return candidate&&candidate.ruleVersion===plan.ruleVersion?candidate:null;
+  return candidate&&candidate.ruleVersion===plan.ruleVersion&&stamp(windowEnd(candidate))?candidate:null;
 }
 function settledOutcome(raw,plan) {
+  if(raw?.status==='ended-unknown'){
+    if(raw.outcomeTime!==windowEnd(plan)||!Number.isInteger(raw.observed)||raw.observed<0||raw.observed>plan.horizon)return null;
+    return endedUnknown(plan,raw.checkedAt,{observed:raw.observed});
+  }
   if(!raw||!resolved.has(raw.status)||!stamp(raw.checkedAt)||!stamp(raw.outcomeTime)||
     raw.outcomeTime<plan.closedAt||raw.checkedAt<raw.outcomeTime||!Number.isInteger(raw.observed)||
     raw.observed<1||raw.observed>plan.horizon)return null;
@@ -100,9 +112,11 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
   function add(plan,savedAt=Math.floor(Date.now()/1000)) {
     plan=normalized(plan);
     if(!plan||!stamp(savedAt)||savedAt<plan.closedAt)return {kind:'invalid'};
-    const rows=read(),key=fingerprint(plan);
+    const rows=read().map(row=>row.lastOutcome?row:{...row,lastOutcome:endedUnknown(row.plan,savedAt)});
+    const key=fingerprint(plan);
     const exact=rows.find(row=>row.key===key);
     if(exact)return {kind:exact.lastOutcome?'finished':'exists',key};
+    if(endedUnknown(plan,savedAt))return {kind:'finished',key};
     const followed=rows.find(row=>!row.lastOutcome&&lane(row.plan)===lane(plan));
     if(followed)return {kind:'exists',key:followed.key};
     if(rows.filter(row=>!row.lastOutcome).length>=tradeWatchMax)return {kind:'full'};
@@ -135,13 +149,13 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
     if(added&&!write(next))return {added:0,session:added,kept,full};
     return {added,session:0,kept,full};
   }
-  function state(plan){
+  function state(plan,checkedAt=Math.floor(Date.now()/1000)){
     const clean=normalized(plan);
     if(!clean)return null;
     const rows=read();
     const query=fingerprint(clean), exact=rows.find(row=>row.key===query);
-    if(exact?.lastOutcome)return 'finished';
-    return rows.some(row=>!row.lastOutcome&&lane(row.plan)===lane(clean))?'watching':null;
+    if(exact?.lastOutcome||endedUnknown(clean,checkedAt))return 'finished';
+    return rows.some(row=>!row.lastOutcome&&!endedUnknown(row.plan,checkedAt)&&lane(row.plan)===lane(clean))?'watching':null;
   }
   return {read,add,remove,record,restore,state};
 }
@@ -171,21 +185,24 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
         const data=await load(p.symbol,p.interval,request);
         request.throwIfAborted();
         if(data?.source!==p.source||!Array.isArray(data.series))throw Error('source');
-        const checkedAt=Math.floor(now());
+        const receivedAt=now(),checkedAt=Math.floor(receivedAt);
         const cadence=Number(p.interval)*60;
         const closed=data.series.filter(row=>row[0]+cadence<=checkedAt);
         const latest=Number(closed.at(-1)?.[0])+cadence;
         const feedStale=!Number.isFinite(latest)||checkedAt-latest>Math.max(900,cadence*2.5);
-        const marketClosed=data.providerState?.kind==='closed';
         const feed=describeTradeFeedContext({bars:closed.slice(-24),symbol:p.symbol,interval:p.interval,
-          source:p.source,providerState:data.providerState,now:checkedAt});
-        for(const row of group)output.set(row.key,tradeWatchEntry(row.plan,{
-          ...followFrozenTrade(row.plan,closed,{now:checkedAt}),checkedAt,feedStale,marketClosed,
-          latestCloseAt:latest,lastClose:closed.at(-1)?.[4],fresh:!feedStale&&!marketClosed&&feed.kind==='ready',
-        },costBps));
+          source:p.source,providerState:data.providerState,now:receivedAt});
+        const marketClosed=feed.kind==='closed';
+        for(const row of group){
+          const read=followFrozenTrade(row.plan,closed.filter(candle=>candle[0]<windowEnd(row.plan)),{now:checkedAt});
+          const result={...read,checkedAt,feedStale,marketClosed,
+            latestCloseAt:latest,lastClose:closed.at(-1)?.[4],fresh:!feedStale&&feed.kind==='ready'};
+          output.set(row.key,endedUnknown(row.plan,checkedAt,read)??tradeWatchEntry(row.plan,result,costBps));
+        }
       } catch(error) {
         if(signal?.aborted)throw error;
-        for(const row of group)output.set(row.key,{status:'unavailable'});
+        const checkedAt=Math.floor(now());
+        for(const row of group)output.set(row.key,endedUnknown(row.plan,checkedAt)??{status:'unavailable'});
       }
     }));
   }
@@ -198,6 +215,7 @@ const labels={
   gap:['Missing candles · result unknown','Mum boşluğu · sonuç bilinmiyor'],
   ambiguous:['Sequence cannot be verified','Sıra doğrulanamadı'],unavailable:['Matching source not available','Eşleşen veri kaynağına ulaşılamadı'],
   expired:['Window ended without confirmation','Süre doldu · teyit yok'],unresolved:['Window ended without an exit','Süre doldu · hedef veya geçersizlik yok'],
+  'ended-unknown':['Window ended · outcome unknown','Süre doldu · sonuç bilinmiyor'],
   target:['Target observed after confirmation','Teyit sonrası hedef görüldü'],stop:['Invalidation observed after confirmation','Teyit sonrası geçersizlik görüldü'],
 };
 export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPrice,formatTime,currentCost=()=>0,onCount=()=>{},onChange=()=>{}}={}) {
@@ -303,8 +321,17 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   function cancel(){readJob?.abort();readJob=null;clearTimeout(timer);timer=null;}
   function suspend(){
     cancel();current=new Map();
-    if(doc.defaultView?.navigator.onLine===false){
-      for(const row of store.read())if(!row.lastOutcome)current.set(row.key,{status:'unavailable'});
+    if(shown&&doc.defaultView?.navigator.onLine===false){
+      const now=Date.now(),checkedAt=Math.floor(now/1000);
+      let next=Infinity;
+      for(const row of store.read()){
+        if(row.lastOutcome)continue;
+        const ended=endedUnknown(row.plan,checkedAt);
+        current.set(row.key,ended??{status:'unavailable'});
+        if(!ended)next=Math.min(next,windowEnd(row.plan)*1000);
+      }
+      persistWarning=!store.record(current)||persistWarning;
+      if(!doc.hidden&&Number.isFinite(next))timer=setTimeout(suspend,Math.min(60000,Math.max(250,next-now)));
     }
     if(shown)render();
   }
@@ -328,6 +355,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       let wait=60000;
       for(const {plan,key,lastOutcome} of store.read()){
         if(lastOutcome)continue;
+        wait=Math.min(wait,Math.max(250,windowEnd(plan)*1000-now));
         const r=tradeWatchEntry(plan,current.get(key),currentCost(),Math.floor(now/1000));
         if(!r?.entryReady)continue;
         const step=Number(plan.interval)*60;

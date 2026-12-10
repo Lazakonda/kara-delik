@@ -24,43 +24,48 @@ export function recentScanConfirmation(data,{symbol,interval,scanModes,horizon,n
       if(!plan)continue;
       const read=pinnedTradeView(plan,{symbol,interval,source,state:'ready'},bars,{now});
       const close=bars.at(-1)[4], confirmedAt=read?.triggerTime+step;
-      if(read?.status!=='active'||!read.fresh||now>=plan.closedAt+horizon*step||
-         now-confirmedAt>step+120||plan.direction*(close-plan.entry)<=0||
+      const expiresAt=Math.min(bars.at(-1)[0]+step*2,plan.closedAt+horizon*step,confirmedAt+step+120);
+      if(read?.status!=='active'||!read.fresh||!(now<expiresAt)||
+         plan.direction*(close-plan.entry)<=0||
          plan.direction*(plan.target-close)<Math.abs(close-plan.stop))continue;
       const zeroCost=confirmedChartDecision(plan,read,null,0);
       if(!zeroCost.execution)continue;
-      matches.push({plan,read,close,atr:candidate.atr,confirmedAt,referenceRatio:zeroCost.execution.ratio});
+      matches.push({plan,read,close,atr:candidate.atr,confirmedAt,expiresAt,referenceRatio:zeroCost.execution.ratio});
     }
     matches.sort((a,b)=>b.referenceRatio-a.referenceRatio||b.confirmedAt-a.confirmedAt);
-    if(matches.length)return {candidates,matches,expiresAt:Math.min(
-      bars.at(-1)[0]+step*2, ...matches.map(({plan,confirmedAt})=>Math.min(plan.closedAt+horizon*step,confirmedAt+step+120)))};
+    if(matches.length)return {candidates,matches};
   }
   return null;
 }
 
 export async function readScanConfirmation(data,options,study,signal){
   const setup=recentScanConfirmation(data,options);
-  if(!setup)return null;
-  const {plan}=setup.matches[0];
-  const readyNow=()=>!signal?.aborted&&Math.floor(options.clock?.()??options.now)<setup.expiresAt;
-  if(!readyNow())return null;
+  return setup?resolveScanConfirmation(setup,data.series,options,study,signal):null;
+}
+
+export async function resolveScanConfirmation(setup,series,options,study,signal){
+  const currentTime=()=>Math.floor(options.clock?.()??options.now);
+  const startedAt=currentTime();
+  const current=setup.matches.filter(({expiresAt})=>startedAt<expiresAt);
+  if(signal?.aborted||!current.length)return null;
+  const {plan}=current[0];
   let outcome;
   try{
-    outcome=typeof study==='function'?await study(plan,setup.candidates,data.series,signal):null;
+    outcome=typeof study==='function'?await study(plan,setup.candidates,series,signal):null;
     signal?.throwIfAborted();
   }catch(error){if(signal?.aborted)throw error;}
-  if(!readyNow())return null;
   const report=outcome?.report;
   const cost=Number.isFinite(options.costBps)?options.costBps:outcome?.cost;
-  const checkedAt=Math.floor(options.clock?.()??options.now);
-  const ranked=setup.matches.map(match=>{
+  const checkedAt=currentTime();
+  const ranked=current.filter(({expiresAt})=>checkedAt<expiresAt).map(match=>{
     const read={...match.read,checkedAt};
     const decision=confirmedChartDecision(match.plan,read,report,cost??0);
     return {match,read,decision};
   }).sort((a,b)=>Number(b.decision.reason==='supported')-Number(a.decision.reason==='supported')||
     (b.decision.execution?.ratio??-1)-(a.decision.execution?.ratio??-1));
+  if(!ranked.length)return null;
   const {match:chosen,read:currentRead,decision}=ranked[0];
-  return {...chosen,read:currentRead,expiresAt:setup.expiresAt,reason:decision.reason, execution:Number.isFinite(cost)?decision.execution:undefined,
+  return {...chosen,read:currentRead,reason:decision.reason, execution:Number.isFinite(cost)?decision.execution:undefined,
     levels:Number.isFinite(cost)?decision.levels:null,
     status:Number.isFinite(cost)&&decision.reason==='supported'?'eligible':'unproven',cost};
 }

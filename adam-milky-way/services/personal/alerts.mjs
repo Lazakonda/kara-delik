@@ -5,7 +5,7 @@ import { validBar } from '../../src/market.js';
 const terminal = new Set(['target','stop','cancelled','expired','unresolved']);
 const waiting = new Set(['waiting','retested']);
 const states = new Set(['active',...terminal,...waiting]);
-const unavailable = new Set(['offline','unavailable','stale','paused','error','disconnected']);
+const unavailable = new Set(['offline','unavailable','stale','paused','error','disconnected','closed']);
 const epoch = n => Number.isSafeInteger(n) && n>0 && n<=253402300799;
 const keyFor = key => createHash('sha256').update(key).digest('base64url');
 const privateText = {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { scenarioFor } from '../src/market.js';
 import { scanTradeDesk, classifyScanResults } from '../src/trade-desk.js';
-import { recentScanConfirmation, readScanConfirmation } from '../src/trade-scan-confirmation.js';
+import { recentScanConfirmation, readScanConfirmation, resolveScanConfirmation } from '../src/trade-scan-confirmation.js';
 import { selectScenarioEvidence } from '../src/scenario-selection.js';
 
 const step=300,t=1700000000;
@@ -52,3 +52,34 @@ const withCost=await readScanConfirmation(ready,options,async plan=>{
 });
 assert.equal(withCost.status,'unproven');
 assert.equal(withCost.reason,'risk');
+
+// Synthetic two-match setup exercises the resolver independently of which
+// modes the live generator currently emits together. Both matches start
+// valid; an older trigger expires while a newer one remains usable.
+const later=formed.matches[0];
+assert.equal(later.expiresAt,at+step*2,'next candle boundary caps this match');
+const earlier={
+  ...later,
+  plan:{...later.plan,mode:'breakout',closedAt:at-step},
+  read:{...later.read,triggerTime:at-step,observed:2},
+  confirmedAt:at,
+  expiresAt:at+step+120,
+};
+const combined={...formed,matches:[earlier,later]};
+let clock=options.now;
+const timed={...options,clock:()=>clock,costBps:0};
+const waited=await resolveScanConfirmation(combined,ready.series,timed,async(plan)=>{
+  assert.equal(plan,earlier.plan,'the older match is current at the start');
+  clock=earlier.expiresAt;
+  return null;
+});
+assert.equal(waited.plan,later.plan,'expiry during study must not hide the still-valid match');
+assert.equal(waited.expiresAt,later.expiresAt,'the returned candidate owns its deadline');
+assert(waited.levels);
+const startedLate=await resolveScanConfirmation(combined,ready.series,timed,async(plan)=>{
+  assert.equal(plan,later.plan,'an expired match must not kick off a study');
+  return null;
+});
+assert.equal(startedLate.plan,later.plan);
+clock=later.expiresAt;
+assert.equal(await resolveScanConfirmation(combined,ready.series,timed,()=>assert.fail('all expired')),null);
