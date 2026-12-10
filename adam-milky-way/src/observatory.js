@@ -1,7 +1,7 @@
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=94';
 import { mountMacroContext } from './macro-context.js?v=94';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=94';
-import { confirmedChartLevels } from './confirmed-chart-levels.js?v=9910';
+import { chartEntryStatus, chartEntryCopy, chartTriggerLabel } from './chart-entry-status.js?v=99106';
 import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99105';
 import { runPositionEvidence } from './position-evidence-runner.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
@@ -9,7 +9,7 @@ import { mountPersonalWorkspace } from './personal-workspace.js?v=95';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=9910';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99105';
+import { mountTradeDesk } from './trade-desk.js?v=99106';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=98';
 import { installMissionShell } from './mission-shell.js?v=95';
@@ -26,7 +26,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99105';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99106';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -801,14 +801,11 @@ function renderScenarioComparison() {
 function report(info) {
   const screenshot = view === 'image';
   renderImageScenarios();
-  renderScenarioComparison();
   const facts = byId('facts');
   const bias = byId('bias');
   const reason = byId('reason');
   facts.replaceChildren();
   const plan = byId('plan');
-  const levelReason=chartLevelStatus();
-  levelReason.hidden=screenshot;
   plan.hidden = screenshot || !info?.setup || Boolean(tracked);
   byId('track-setup').hidden = plan.hidden||replayEnd!==null||liveCandidateContext().kind!=='ready';
   byId('track-setup').textContent=phrase('Watch trigger and measure evidence','Tetiği izle ve kanıtı ölç');
@@ -835,7 +832,6 @@ function report(info) {
   }
   bias.textContent = info?.setup ? (info.direction > 0 ? phrase('Bullish scenario', 'Yükseliş senaryosu') : phrase('Bearish scenario', 'Düşüş senaryosu')) : phrase('Wait for a clear setup', 'Net bir kurulum bekle');
   reason.textContent = scenarioReason(info);
-  renderChartLevelStatus(levelReason);
   if (!bars.length) return;
   const data = revealed();
   fact(phrase('Source', 'Kaynak'), source === 'CSV' ? timeSource(chartBroker) + ' · ' + phrase('user selected', 'kullanıcı seçimi') : source + ' · OHLC');
@@ -1757,13 +1753,14 @@ function liveCandidateContext(){
     replay:replayEnd!==null,providerState:visibleBiquoteMarketStatus(liveState)},phrase);
   return scope;
 }
-function eligibleFrozenLevels(plan){
-  if(!plan||latestFrozenRead?.plan!==plan||view!=='bars'||chartOffset||replayEnd!==null||
-     state!=='ready'||source!==plan.source||currentSymbol()[0]!==plan.symbol||String(loadedInterval)!==plan.interval||
-     navigator.onLine===false||!autoFollow||feedWarning||liveCandidateContext().kind!=='ready')return null;
-  return confirmedChartLevels(plan,latestFrozenRead.read,
-    frozenReport?.plan===plan?frozenReport.report:null,historicalSettings().total);
+function frozenChartDecision(plan){
+  const matching=matchingTradePlan(plan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,replay:replayEnd!==null});
+  return chartEntryStatus({plan,matching,read:latestFrozenRead?.plan===plan?latestFrozenRead.read:null,
+    report:frozenReport?.plan===plan?frozenReport.report:null,cost:historicalSettings().total,
+    hasBars:Boolean(bars.length),view,isReplay:replayEnd!==null||source==='CSV',offset:chartOffset,
+    state,online:navigator.onLine!==false,follow:autoFollow,feedReady:!feedWarning&&liveCandidateContext().kind==='ready'});
 }
+function eligibleFrozenLevels(plan){return frozenChartDecision(plan).levels;}
 const frozenKey=plan=>plan?[plan.symbol,plan.source,plan.interval,plan.mode,plan.direction,plan.closedAt].join('|'):'';
 let autoPin=false, dismissedConfirmation='';
 function recentChartPlan(){
@@ -1790,23 +1787,21 @@ let chartLevelNote=null;
 function chartLevelStatus(){
   if(!chartLevelNote){
     chartLevelNote=document.createElement('small');chartLevelNote.className='chart-level-note';
-    byId('reason').after(chartLevelNote);
+    stage.after(chartLevelNote);
   }
   return chartLevelNote;
 }
 function renderChartLevelStatus(note){
-  const scope=view==='bars'&&bars.length?liveCandidateContext():null;
-  const approved=eligibleFrozenLevels(frozenTradePlan);
-  note.textContent=approved?
-    'Entry '+priceText(approved.entry)+' · TP '+priceText(approved.target)+' · SL '+priceText(approved.stop):
-    phrase('Entry / TP / SL: ','Entry / TP / SL: ')+(
-      view!=='bars'||!bars.length?phrase('waiting for market candles.','piyasa mumları bekleniyor.'):
-      replayEnd!==null||source==='CSV'?phrase('historical view, no current levels.','geçmiş görünümü; güncel seviye yok.'):
-      chartOffset?phrase('return to the latest candles.','son mumlara dön.'):
-      navigator.onLine===false||feedWarning||scope?.kind!=='ready'?phrase('current same-source candles are unavailable.','aynı kaynağın güncel mumları yok.'):
-      !autoFollow?phrase('enable automatic refresh to see current levels.','güncel seviyeler için otomatik yenilemeyi aç.'):
-      !frozenTradePlan?phrase('no confirmed scenario yet.','henüz teyitli senaryo yok.'):
-      phrase('see the pinned scenario for the waiting or rejection reason.','bekleme veya ret nedeni sabit senaryoda.'));
+  note.hidden=view!=='bars';
+  if(note.hidden)return;
+  const decision=frozenChartDecision(frozenTradePlan);
+  const approved=decision.levels;
+  note.dataset.entryState=decision.reason;
+  const text=approved?
+    'Entry '+priceText(approved.entry)+' · TP '+priceText(approved.target)+' · SL '+priceText(approved.stop)+
+      ' · '+phrase('closing reference, not an order','kapanış referansı, emir değil'):
+    'Entry / TP / SL: '+phrase(...(chartEntryCopy[decision.reason]??chartEntryCopy.invalid));
+  if(note.textContent!==text)note.textContent=text;
 }
 function inspectCurrentScenario(){
   if(view!=='bars'||chartOffset||replayEnd!==null||state!=='ready'||liveCandidateContext().kind!=='ready')return;
@@ -2008,12 +2003,13 @@ function draw() {
     const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key);
     const pin=matchingTradePlan(frozenTradePlan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,
       replay:replayEnd!==null})?frozenTradePlan:null;
-    const approved=pin&&!chartOffset?eligibleFrozenLevels(pin):false;
+    const pinDecision=pin&&!chartOffset?frozenChartDecision(pin):null;
+    const approved=pinDecision?.levels;
     const fixed=pin&&!chartOffset?(approved?[approved.entry,approved.stop,approved.target]:[pin.entry]):null;
     const savedConfirmed=tracked&&Number.isFinite(tracked.result.triggerTime)&&
       ['active','target','stop','unresolved'].includes(tracked.result.status);
     const marks = fixed ? (analysis?.marks||[]).filter(([kind])=>kind!=='levels').concat(
-      fixed.map((level,index)=>['levels',level,[approved?'Entry':phrase('Pinned trigger','Sabit tetik'),
+      fixed.map((level,index)=>['levels',level,[approved?'Entry':chartTriggerLabel(pinDecision?.reason,phrase),
         'SL','TP'][index]+(approved&&!approved.supported?phrase(' · technical',' · teknik'):'')+' · '+priceText(level),firstVisible,
         undefined,undefined,approved?['#7bd7fa','#ff9da7','#8fe2be'][index]:'#f2ca8e']))
       : tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
@@ -2431,7 +2427,7 @@ function refreshFrozenTradePanel() {
   }
   latestFrozenRead=reading?{plan:frozenTradePlan,read:reading}:null;
   updateTradeFollow(reading?frozenTradePlan:null,reading);
-  if(chartLevelNote && view==='bars')renderChartLevelStatus(chartLevelNote);
+  if(view==='bars'||chartLevelNote)renderChartLevelStatus(chartLevelStatus());
 }
 
 function render() {
@@ -2487,6 +2483,7 @@ function render() {
   syncRecentChartPlan();
   renderMarketBrief(analysis);
   refreshFrozenTradePanel();
+  renderScenarioComparison();
   renderStyleStudy(data);
   renderLab(view === 'bars' ? analysis : null);
   renderReview(view === 'bars' ? analysis : null, data);
