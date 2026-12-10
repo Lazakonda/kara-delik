@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {scanTradeDesk,scanFailureReason,scanRetriableMarkets} from '../src/trade-desk.js';
+const now=1800000010;
+const wave=[100,101,102,103,104,105,106,107,108,109,109,108];
+const candles=Array.from({length:24},(_,i)=>{const v=wave[i%12];return [now-10-(24-i)*300,v,v+.5,v-.5,v];});
+const feed={series:candles,source:'Kraken'};
+const attempted=new Map();
+const result=await scanTradeDesk('fast',['BTC/USD','XAU/USD','EUR/USD','COPPERUSDT'],async name=>{
+ const seen=attempted.get(name)??0;attempted.set(name,seen+1);
+ if(name==='BTC/USD'&&seen===0)throw new TypeError('Failed to fetch');
+ if(name==='XAU/USD')throw Error('HTTP 429');
+ if(name==='EUR/USD')return new Promise(()=>{}); // a broken transport never settles
+ if(name==='COPPERUSDT')throw Error('Market response identity mismatch');
+ return feed;
+},new AbortController().signal,{now:()=>now,timeout:25,pace:0});
+const by=new Map(result.map(r=>[r.symbol,r]));
+assert.equal(attempted.get('BTC/USD'),2);
+assert.notEqual(by.get('BTC/USD').kind,'unavailable');
+assert.equal(attempted.get('XAU/USD'),1);
+assert.equal(by.get('XAU/USD').issue,'limited');
+assert.equal(attempted.get('EUR/USD'),2);
+assert.equal(by.get('EUR/USD').issue,'timeout');
+assert.equal(by.get('COPPERUSDT').issue,'wrong-source');
+assert.deepEqual(scanRetriableMarkets(result),['EUR/USD','COPPERUSDT']);
+assert.deepEqual(scanRetriableMarkets(result,false),[]);
+assert.equal(scanFailureReason(Error('No closed candles')),'no-candles');
+assert.equal(scanFailureReason(new TypeError('AbortSignal.any is not a function')),'browser');
+const stopped=new AbortController();
+const task=scanTradeDesk('fast',['BTC/USD'],()=>new Promise(()=>{}),stopped.signal,{pace:0});
+stopped.abort();
+await assert.rejects(task,{name:'AbortError'});
+console.log('Scan recovery: temporary transport errors retry, hung requests end, rate limits stay respected, source mismatch and partial success are separate.');

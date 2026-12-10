@@ -101,40 +101,95 @@ const delayForBatch=(ms,signal)=>new Promise((resolve,reject)=>{
   signal?.addEventListener('abort',abort,{once:true});
 });
 
+export function scanFailureReason(error){
+  const message=String(error?.message??'');
+  if(error?.name==='TimeoutError')return 'timeout';
+  if(/^HTTP 429\b/.test(message))return 'limited';
+  if(/^HTTP (?:401|403)\b/.test(message))return 'forbidden';
+  if(/^HTTP 5\d\d\b/.test(message))return 'server';
+  if(message==='Market response identity mismatch')return 'wrong-source';
+  if(message==='No candles'||message==='No closed candles')return 'no-candles';
+  if(/AbortSignal\.(?:any|timeout) is not a function/.test(message))return 'browser';
+  if(error?.name==='TypeError')return 'network';
+  return 'unavailable';
+}
+
+export function scanRetriableMarkets(rows,online=true){
+  return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&row.kind!=='closed'&&row.kind!=='offline'&&
+    !['limited','forbidden','browser'].includes(row.issue)).map(row=>row.symbol)).slice(0,tradeScanPageSize):[];
+}
+
+function scanDeadline(parent,ms){
+  const controller=new AbortController();
+  const abort=()=>controller.abort(parent.reason);
+  if(parent?.aborted)abort();else parent?.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(()=>controller.abort(new DOMException('Market data timeout','TimeoutError')),ms);
+  return {signal:controller.signal,close(){clearTimeout(timer);parent?.removeEventListener('abort',abort);}};
+}
+
+function settledWithin(task,signal){
+  return new Promise((resolve,reject)=>{
+    const abort=()=>reject(signal.reason);
+    if(signal.aborted){abort();return;}
+    signal.addEventListener('abort',abort,{once:true});
+    Promise.resolve().then(task).then(value=>{
+      signal.removeEventListener('abort',abort);resolve(value);
+    },error=>{
+      signal.removeEventListener('abort',abort);reject(error);
+    });
+  });
+}
+async function loadScanCandles(load,symbol,interval,signal,timeout,retryTransient){
+  for(let n=0;;n++){
+    signal?.throwIfAborted();
+    const request=scanDeadline(signal,timeout);
+    try {
+      const value=await settledWithin(()=>load(symbol,interval,request.signal),request.signal);
+      request.signal.throwIfAborted();
+      return value;
+    } catch(error) {
+      signal?.throwIfAborted();
+      const actual=request.signal.aborted?request.signal.reason:error;
+      const kind=scanFailureReason(actual);
+      if(n>0||!retryTransient||!['timeout','network'].includes(kind))throw actual;
+    } finally {request.close();}
+    await delayForBatch(550,signal);
+  }
+}
+
 export async function scanTradeDesk(style,symbols,load,signal,
-  {now=()=>Date.now()/1000,timeout=9000,limit=4,pace=330,onProgress,study,followHorizon=12,costBps}={}) {
+  {now=()=>Date.now()/1000,timeout=12000,limit=4,pace=280,onProgress,study,followHorizon=12,costBps,retryTransient=true}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
   const scope=tradeScanUniverse(symbols).slice(0,Math.max(1,Math.min(tradeScanPageSize,Number(limit)||4)));
   let done=0;
   const interval=tradeProfiles[style].interval;
   const rows=[];
   onProgress?.(done,scope.length);
-  for(let i=0;i<scope.length;i+=4){
+  for(let i=0;i<scope.length;i+=2){
     signal?.throwIfAborted();
-    const group=await Promise.all(scope.slice(i,i+4).map(async symbol=>{
+    const group=await Promise.all(scope.slice(i,i+2).map(async symbol=>{
       try {
         signal?.throwIfAborted();
-        const deadline=AbortSignal.timeout(timeout);
-        const request=signal?AbortSignal.any([signal,deadline]):deadline;
-        const row=await load(symbol,interval,request);
-        request.throwIfAborted();
+        const row=await loadScanCandles(load,symbol,interval,signal,timeout,retryTransient);
+        signal?.throwIfAborted();
         const assessed=assessTradeCandidate({...row,symbol},style,now());
-        const evidenceDeadline=AbortSignal.timeout(6000);
         const confirmation=(assessed.kind==='scenario'||assessed.kind==='none')&&(study||Number.isFinite(costBps))?
           await readScanConfirmation(row,{symbol,interval,scanModes:tradeProfiles[style].modes,
-            horizon:followHorizon,now:now(),clock:now,costBps},study?(plan,candidates,series,activeSignal)=>
-              study(plan,candidates,series,activeSignal?AbortSignal.any([activeSignal,evidenceDeadline]):evidenceDeadline):null,signal):null;
+            horizon:followHorizon,now:now(),clock:now,costBps},study?async(plan,candidates,series,activeSignal)=>{
+              const limit=scanDeadline(activeSignal,6000);
+              try{return await settledWithin(()=>study(plan,candidates,series,limit.signal),limit.signal);}finally{limit.close();}
+            }:null,signal):null;
         signal?.throwIfAborted();
         return {symbol,interval,...assessed,...(confirmation?{kind:'scenario',confirmation}:{})};
       } catch(error) {
         if(signal?.aborted)throw error;
-        return {symbol,interval,kind:'unavailable'};
+        return {symbol,interval,kind:'unavailable',issue:scanFailureReason(error)};
       } finally {
         if(!signal?.aborted)onProgress?.(++done,scope.length);
       }
     }));
     rows.push(...group);
-    if(i+4<scope.length&&pace>0)await delayForBatch(pace,signal);
+    if(i+2<scope.length&&pace>0)await delayForBatch(pace,signal);
   }
   return rows.sort((a,b)=>Number(b.kind==='scenario')-Number(a.kind==='scenario'));
 }
@@ -221,6 +276,16 @@ const rejectionCopy={
   distance:['The trigger or retest is too far relative to recent candle movement.','Tetik veya geri çekilme seviyesi mum hareketine göre fazla uzakta.'],
   conditions:['The calculation did not produce a valid setup.','Hesaplama geçerli bir senaryo üretmedi.'],
 };
+const scanIssueCopy={
+  timeout:['The provider did not return the closed candles in time.','Veri kaynağı kapanmış mumları zamanında göndermedi.'],
+  network:['The browser could not reach the price source.','Tarayıcı fiyat kaynağına ulaşamadı.'],
+  limited:['The provider is temporarily limiting requests. Try later.','Veri kaynağı isteklere geçici sınır koydu. Bir süre sonra dene.'],
+  forbidden:['The provider did not permit this browser request.','Veri kaynağı bu tarayıcı isteğine izin vermedi.'],
+  server:['The provider reported a temporary service error.','Veri kaynağı geçici bir sunucu hatası bildirdi.'],
+  'wrong-source':['The returned instrument or timeframe did not match.','Gelen veri seçilen ürünle veya zaman dilimiyle uyuşmadı.'],
+  'no-candles':['The source returned no usable closed candles.','Kaynak kullanılabilir kapanmış mum göndermedi.'],
+  browser:['This browser lacks a feature needed by the price source. Update the browser and try again.','Bu tarayıcıda fiyat kaynağının ihtiyaç duyduğu bir özellik yok. Tarayıcıyı güncelle ve tekrar dene.'],
+};
 const messages={
   closed:['Provider reports the market closed','Sağlayıcı piyasayı kapalı bildiriyor'],
   stale:['Latest closed candle is too old','Son kapanmış mum eski'],
@@ -250,6 +315,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   state.setAttribute('aria-live','polite');
   const toolbar=element(doc,'div','trade-desk-expand');
   const expand=element(doc,'button');expand.type='button';
+  const retry=element(doc,'button','trade-retry-failed');retry.type='button';retry.hidden=true;
   const results=element(doc,'div','trade-desk-results');
   let confirmationTimer=null;
   const currentRows=()=>{
@@ -268,6 +334,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     disclosure.append(title,list);return {disclosure,title,list};
   };
   const noSetupGroup=makeGroup(),feedGroup=makeGroup();
+  feedGroup.disclosure.append(retry);
   toolbar.append(expand);
   const foot=element(doc,'p','trade-desk-note');
   const tabs=element(doc,'div','trade-desk-tabs'), scanButton=element(doc,'button');scanButton.type='button';
@@ -297,6 +364,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   let job=null, phase='select', style='', rows=[], progress=[0,0];
   let remaining=[];
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
+  retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,true);});
   function clearJob(){job?.abort();job=null;}
   function selectWatch(yes) {
     showingWatch=yes;scanHost.hidden=yes;
@@ -350,7 +418,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     filterLabel.textContent=phrase('Show results','Sonuçları göster');
     scanFilters.forEach(([key,en,tr],i)=>{filter.options[i].textContent=phrase(en,tr)+' ('+counts[key]+')';});
     if(filter.value==='none')noSetupGroup.disclosure.open=true;
-    if(filter.value==='data')feedGroup.disclosure.open=true;
+    if(filter.value==='data'||(filter.value==='all'&&counts.data===counts.all&&counts.all>0))feedGroup.disclosure.open=true;
     toolbar.hidden=!style||remaining.length===0;
     expand.disabled=phase==='loading';
     expand.textContent=phrase('Scan other markets','Diğer piyasaları tara')+' · '+Math.min(tradeScanPageSize,remaining.length);
@@ -359,13 +427,17 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     results.replaceChildren();noSetupGroup.list.replaceChildren();feedGroup.list.replaceChildren();
     noSetupGroup.disclosure.hidden=!noSetup.length;
     feedGroup.disclosure.hidden=!feedIssues.length;
+    const retryCount=scanRetriableMarkets(feedIssues,online()).length;
+    retry.hidden=!retryCount;
+    retry.disabled=phase==='loading';
+    retry.textContent=phrase('Retry unread markets only','Yalnızca okunamayanları yeniden tara')+' ('+retryCount+')';
     noSetupGroup.title.textContent=phrase('Data checked · no scenario','Veri incelendi · senaryo yok')+' ('+noSetup.length+')';
     feedGroup.title.textContent=phrase('Not assessed · data issues','Değerlendirilemedi · veri durumu')+' ('+feedIssues.length+')';
     noCases.hidden=phase!=='ready'||(filter.value==='all'?Boolean(candidates.length):Boolean(visible.length));
     noCases.textContent=filter.value!=='all'?
       phrase('No results match this filter.','Bu filtreye uyan sonuç yok.'):
       rows.length&&!noSetup.length?
-        phrase('No market could be assessed in this scan. Check the data-status section.', 'Bu taramada hiçbir piyasa değerlendirilemedi. Veri durumu bölümüne bak.'):
+        phrase('No usable market data in this scan. This does not mean no setup exists.', 'Bu taramada kullanılabilir piyasa verisi yok. Bu, senaryo yok demek değil.'):
         phrase('No qualifying scenario in the markets that could be assessed.','Değerlendirilebilen piyasalarda koşulları sağlayan senaryo yok.');
     for(const data of [...candidates,...noSetup,...feedIssues]) {
       const item=element(doc,'article','trade-desk-card');
@@ -392,7 +464,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         }
       } else {
         const text=element(doc,'p');
-        text.textContent=phrase(...(messages[data.kind]||messages.unavailable));
+        text.textContent=phrase(...(scanIssueCopy[data.issue]||messages[data.kind]||messages.unavailable));
         if(data.kind==='gap'&&Number.isFinite(data.feed?.contiguous))text.textContent+=' · '+
           data.feed.contiguous+'/24'+phrase(' consecutive candles. This is not a market closure confirmation.',
             ' ardışık mum. Bu, piyasanın kapalı olduğunu göstermez.');
@@ -542,6 +614,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const waiting=candidates.filter(row=>row.mode&&!row.confirmation).length;
     const summary=phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
       ' · '+progress[0]+'/'+progress[1]:
+      phase==='ready'&&!candidates.length&&!noSetup.length&&feedIssues.length?
+        phrase('Data could not be read in ','Verisi okunamayan piyasa: ')+feedIssues.length:
       phase==='ready'?[phrase(confirmed+' plans ready to review',confirmed+' teyitli plan incelenebilir'),
         phrase(unproven+' technical references without historical support',unproven+' teknik referans, geçmiş test desteği yok'),
         phrase(blocked+' confirmed triggers without a current entry',blocked+' teyitli tetik, güncel giriş yok'),
@@ -550,20 +624,22 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         phrase(feedIssues.length+' not assessed',feedIssues.length+' değerlendirilemedi')].join(' · '):'';
     if(state.textContent!==summary)state.textContent=summary;
   }
-  async function start(id,additional=false){
+  async function start(id,additional=false,onlyFailed=false){
+    const failures=onlyFailed?scanRetriableMarkets(currentRows(),online()):[];
+    if(onlyFailed&&!failures.length)return;
     clearJob();
     const controller=job=new AbortController();
     style=id;
-    if(!additional){
+    if(!additional&&!onlyFailed){
       rows=[];filter.value='all';noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;
       const focus=tradeScanUniverse(symbols()).slice(0,4);
       remaining=tradeScanUniverse(otherSymbols()).filter(name=>!focus.includes(name));
     }
-    const scope=additional?remaining.slice(0,tradeScanPageSize):tradeScanUniverse(symbols()).slice(0,4);
+    const scope=onlyFailed?failures:additional?remaining.slice(0,tradeScanPageSize):tradeScanUniverse(symbols()).slice(0,4);
     phase='loading';progress=[0,scope.length];refresh();
     let reply=[];
     try {
-      reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional?tradeScanPageSize:4,study,costBps:currentCost?.(),followHorizon:followHorizon(),onProgress:(done,total)=>{
+      reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional||onlyFailed?tradeScanPageSize:4,study,costBps:currentCost?.(),followHorizon:followHorizon(),onProgress:(done,total)=>{
         if(job!==controller)return;
         progress=[done,total];updateSummary();
       }});
@@ -573,7 +649,11 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     }
     if(job!==controller||!dial.open||controller.signal.aborted)return;
     if(additional)remaining=remaining.slice(scope.length);
-    rows=[...rows,...reply];phase='ready';job=null;
+    if(onlyFailed){
+      const updated=new Map(reply.map(result=>[result.symbol,result]));
+      rows=rows.map(result=>updated.get(result.symbol)??result);
+    }else rows=[...rows,...reply];
+    phase='ready';job=null;
     const visible=currentRows();
     if(!visible.some(result=>result.kind==='scenario')){
       noSetupGroup.disclosure.open=visible.some(result=>result.kind==='none');

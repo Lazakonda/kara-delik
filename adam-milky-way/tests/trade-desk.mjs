@@ -56,7 +56,7 @@ const expanded=await scanTradeDesk('fast',Array.from({length:30},(_,i)=>'symbol-
   return {series:name==='symbol-15'?fiveMinute:flatCopper,source:'biquote'};
 },undefined,{now:()=>NOW+10,limit:30,pace:0,onProgress:(done,total)=>updates.push([done,total])});
 assert.equal(expanded.length,24);
-assert.equal(maxConcurrent,4);
+assert.equal(maxConcurrent,2,"limit concurrent feed requests on mobile");
 assert.deepEqual(updates.at(-1),[24,24]);
 const groups=splitTradeCandidates(expanded);
 assert.deepEqual(groups.candidates.map(x=>x.symbol),['symbol-15']);
