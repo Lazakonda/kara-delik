@@ -246,10 +246,10 @@ export function scanOverview(rows,filter='all'){
   return {counts,visible:filter==='all'?rows:rows.filter(row=>scanResultStage(row)===filter)};
 }
 
-export function scanChartDestination(row,selected=row){
+export function scanChartDestination(row,selected=row,{preferConfirmation=true}={}){
   if(!row)return null;
   const proof=row.confirmation;
-  if(row===selected&&proof?.levels&&proof.plan?.symbol===row.symbol&&
+  if(preferConfirmation&&row===selected&&proof?.levels&&proof.plan?.symbol===row.symbol&&
      String(proof.plan.interval)===String(row.interval)&&proof.plan.source===row.source){
     return {mode:proof.plan.mode,plan:proof.plan};
   }
@@ -535,7 +535,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     go.addEventListener('click',()=>{
       const current=currentRows().find(row=>row.symbol===data.symbol&&row.interval===data.interval);
       const selected=plan===data?current:current?.alternatives?.find(candidate=>candidate.mode===plan.mode&&candidate.entry===plan.entry);
-      const destination=scanChartDestination(current,selected??(plan===data?current:null));
+      // The confirmation card has its own action. Open the model on this card.
+      const destination=scanChartDestination(current,selected??(plan===data?current:null),{preferConfirmation:false});
       dial.close();openChart(data.symbol,data.interval,destination?.mode,destination?.plan??null);
     });
     return go;

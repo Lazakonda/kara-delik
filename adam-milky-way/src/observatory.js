@@ -9,7 +9,7 @@ import { mountPersonalWorkspace } from './personal-workspace.js?v=95';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=9910';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99115';
+import { mountTradeDesk } from './trade-desk.js?v=99116';
 import { mountStructureContext } from './structure-context-view.js?v=99113';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99110';
@@ -27,7 +27,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99115';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99116';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -40,7 +40,7 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screen
 import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99115';
+import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99116';
 import { aggregateClosed } from './history.js?v=67';
 import { parseCsvFile } from './csv-import.js?v=67';
 import { educationFor, nyWindow } from './education.js?v=67';

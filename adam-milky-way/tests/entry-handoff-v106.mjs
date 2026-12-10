@@ -26,6 +26,9 @@ for(const interval of [5,60,240]){
     mode:'pullback',closedAt:anchor+step,entry:100+2*direction};
   const row={...newer,confirmation:{plan:frozen,levels:decision.levels,cost:0,expiresAt:anchor+step+121}};
   assert.deepEqual(scanChartDestination(row),{mode:'breakout',plan:frozen},'default chart preserves the confirmed plan');
+  assert.equal(scanChartDestination(row,row,{preferConfirmation:false}).plan.mode,'pullback',
+    'Opening the visible pending card must not silently switch to the confirmed breakout card');
+  assert.equal(scanChartDestination(row,row,{preferConfirmation:false}).plan.entry,newer.entry);
   const alternative={mode:direction>0?'range-up':'range-down',entry:newer.entry};
   assert.equal(scanChartDestination(row,alternative).plan.mode,alternative.mode);
   assert.equal(scanChartDestination(row,alternative).plan.closedAt,newer.closedAt);
