@@ -1,3 +1,5 @@
+import {allowsConditionalLevels,scenarioCandidateKey} from './scenario-selection.js?v=94';
+import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=94';
 import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion} from './market.js?v=86';
 
 export function freezeTradePlan(symbol,interval,plan,horizon=12) {
@@ -28,7 +30,9 @@ export function pinnedTradeView(plan,context,bars,{now=Date.now()/1000}={}) {
   const read=followFrozenTrade(plan,readyBars,{now});
   const span=Number(plan.interval)*60;
   const stale=now-readyBars.at(-1)[0]-span>Math.max(900,span*2.5);
-  return {...read,canStudy:true,viewingHistory:Boolean(context.panned),feedPaused:Boolean(context.feedPaused)||stale};
+  const paused=Boolean(context.feedPaused)||stale;
+  return {...read,canStudy:true,viewingHistory:Boolean(context.panned),feedPaused:paused,
+    checkedAt:Math.floor(now),fresh:!paused&&!context.panned};
 }
 export function followFrozenTrade(plan,bars,{now=Date.now()/1000}={}) {
   const cadence=Number(plan.interval)*60,anchorTime=plan.closedAt-cadence;
@@ -46,15 +50,17 @@ export function backtestFrozenTrade(plan,bars,costBps) {
   return reviewScenarios(earlier,plan.direction,plan.mode,costBps,step,{horizon:plan.horizon});
 }
 
-export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,study}) {
+export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,study,autoEvidence=false,currentCost,selectCandidate}) {
   const doc=anchor.ownerDocument, make=(tag,cls)=>{const n=doc.createElement(tag);if(cls)n.className=cls;return n;};
   const box=make('section','trade-follow');box.hidden=true;
   const heading=make('strong'), time=make('small'), status=make('p'), levels=make('p');
+  const branchInfo=make('p','trade-follow-rule'), windowCopy=make('p','trade-follow-window'), next=make('p','trade-follow-next'), indicators=make('small','trade-follow-context');
   const test=make('button'), remove=make('button'), tools=make('div','trade-follow-tools'), output=make('p','trade-follow-evidence');
+  const candidateList=make('ul','trade-follow-candidates');
   test.type=remove.type='button';tools.append(test,remove);
   status.setAttribute('role','status');output.setAttribute('aria-live','polite');
-  box.append(heading,time,status,levels,tools,output);anchor.after(box);
-  let current=null, research=null;
+  box.append(heading,time,status,levels,branchInfo,windowCopy,next,indicators,tools,candidateList,output);anchor.after(box);
+  let current=null, research=null, job=null, failed=false, attempted=false;
   const states={
     loading:['Loading original-source candles. Saved levels are shown below.','Asıl kaynağın mumları yükleniyor. Kayıtlı seviyeler aşağıda.'],
     unavailable:['Market candles unavailable. Saved levels are not a verified outcome.','Mum verisine ulaşılamadı. Seviyeler kayıtlı, sonuç doğrulanmadı.'],
@@ -75,16 +81,76 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
     const {plan,result}=current;
     const display=n=>formatPrice(n,plan.symbol,n);
     heading.textContent=phrase('Pinned scenario · ','Sabit senaryo · ')+plan.symbol;
-    time.textContent=formatTime(plan.closedAt)+' · '+plan.source+' · '+plan.horizon+phrase(' candles',' mum');
+    const branch=scenarioBranch(plan,result,phrase);
+    time.textContent=formatTime(plan.closedAt)+' · '+plan.source;
+    branchInfo.textContent=branch?branch.branch+' · '+branch.rule:'';
+    windowCopy.textContent=tradingWindowText(branch?.clock,phrase);
+    next.textContent=branch?.next??'';
+    const metrics=result.indicators;
+    indicators.textContent=metrics?[
+      metrics.agreement==='aligned'?phrase('SMA + ICT support this direction','SMA + ICT bu yönü destekliyor'):
+        metrics.agreement==='conflict'?phrase('SMA / ICT disagree','SMA / ICT çelişiyor'):
+          phrase('SMA / ICT confirmation is incomplete','SMA / ICT teyidi eksik'),
+      Number.isFinite(metrics.rsi)?'RSI '+new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:1}).format(metrics.rsi):'',
+      Number.isFinite(metrics.atr)?'ATR '+display(metrics.atr):'',
+      phrase('Context, not a trigger or probability','Bağlamdır, tetik veya olasılık değildir'),
+    ].filter(Boolean).join(' · '):'';
     const statusText=phrase(...(states[result.status]||['Cannot verify outcome','Sonuç doğrulanamıyor']))+
       (Number.isFinite(result.triggerPrice)?' · '+phrase('confirmation close ','teyit kapanışı ')+display(result.triggerPrice):'')+
       (result.feedPaused?' · '+phrase('Feed paused or stale','Veri akışı duraklatılmış veya eski'):'')+
       (result.viewingHistory?' · '+phrase('Status from last available close, not the candle in view','Durum baktığın mumdan değil, eldeki son kapanıştan'):'');
     if(status.textContent!==statusText)status.textContent=statusText;
-    levels.textContent=phrase('Trigger ','Tetik ')+display(plan.entry)+' · '+phrase('Invalidation ','Geçersizlik ')+display(plan.stop)+' · '+phrase('Target ','Hedef ')+display(plan.target);
-    test.textContent=phrase('Test this model','Bu modeli geçmişte test et');test.disabled=result.canStudy===false;
+    const report=research?.report;
+    const reveal=allowsConditionalLevels(report,plan,result,currentCost?.()??research?.cost);
+    const reason=result.status!=='active'?phrase('TP/SL locked until closing confirmation','TP/SL kapalı: kapanış teyidi yok'):
+      !result.fresh?phrase('TP/SL locked: fresh data from the original source are required','TP/SL kapalı: asıl kaynağın güncel mumu gerekiyor'):
+      !report?.selectedKey?phrase('TP/SL locked: no model leads with sufficient evidence','TP/SL kapalı: kanıtı yeterli tek bir model önde değil'):
+      report.selectedKey!==scenarioCandidateKey(plan)?phrase('TP/SL locked: a different model led the test','TP/SL kapalı: testte başka bir model önde'):
+      phrase('TP/SL locked: the independent test or cost condition was not met','TP/SL kapalı: ayrı test veya masraf koşulu karşılanmadı');
+    levels.textContent=phrase('Trigger region ','Tetik bölgesi ')+display(plan.entry)+
+      (reveal?' · SL '+display(plan.stop)+' · TP '+display(plan.target):' · '+reason);
+    const rows=report?.rows??[];
+    const key=JSON.stringify([report?.state,report?.selectedKey,scenarioCandidateKey(plan),rows.map(x=>[x.key,x.entry,x.later?.rate,x.later?.resolved]),phrase('en','tr'),result.canStudy]);
+    if(candidateList.dataset.summary!==key){
+      candidateList.dataset.summary=key;candidateList.replaceChildren();
+      candidateList.hidden=!rows.length||result.canStudy===false;
+      for(const item of result.canStudy===false?[]:rows){
+        const line=make('li');
+        const percentage=Number.isFinite(item.later?.rate)&&Number.isFinite(item.later?.denominator)&&item.later.denominator>=30?
+          new Intl.NumberFormat(phrase('en-US','tr-TR'),{style:'percent',maximumFractionDigits:1}).format(item.later.rate)+
+            phrase(' in historical clear exits (n=',' geçmişte net sonucu belli örneklerde (n=')+item.later.denominator+')':
+          phrase('No reliable rate · clear exits ','Güvenilir oran yok · net sonuç ')+(item.later?.resolved??0);
+        const names={breakout:phrase('Breakout','Trend kırılımı'),pullback:phrase('Retest','Geri çekilme'),
+          'range-up':phrase('Upper band','Bandın üstü'),'range-down':phrase('Lower band','Bandın altı')};
+        line.textContent=(item.direction>0?phrase('Upside','Yukarı'):phrase('Downside','Aşağı'))+' · '+(names[item.mode]??item.mode)+
+          ' · '+phrase('trigger area ','tetik bölgesi ')+display(item.entry)+' · '+percentage+
+          (report.selectedKey===item.key?' · '+phrase('lead on the earlier period','önceki dönemde önde'):'');
+        if(selectCandidate&&report.selectedKey===item.key&&item.key!==scenarioCandidateKey(plan)){
+          const button=make('button');button.type='button';
+          button.textContent=phrase('Watch this candidate','Bu adayı izle');
+          button.addEventListener('click',()=>selectCandidate(plan,item));
+          line.append(' ',button);
+        }
+        candidateList.append(line);
+      }
+    }
+    test.textContent=phrase('Test this model','Bu modeli geçmişte test et');test.disabled=result.canStudy===false||Boolean(job);
     remove.textContent=phrase('Unpin','Sabitlemeyi kaldır');
-    if(test.disabled||!research){output.textContent='';return;}
+    let text='';
+    if(result.canStudy===false){output.textContent='';return;}
+    if(job)text=phrase('Testing closed candles before this scenario…','Senaryodan önceki kapanmış mumlar test ediliyor…');
+    else if(failed)text=phrase('The local test failed. No rate is shown.','Yerel test tamamlanamadı. Oran gösterilmiyor.');
+    else if(research?.report&&currentCost&&currentCost()!==research.cost){
+      text=phrase('Cost assumptions changed. Run the test again.','Masraf varsayımı değişti. Geçmiş testi yeniden çalıştır.');
+    }else if(research?.report){
+      const chosen=rows.find(x=>x.key===report.selectedKey);
+      const witness=chosen||rows.find(row=>row.mode===plan.mode&&row.direction===plan.direction);
+      const lead=chosen?phrase('Lead chosen from the earlier period. Separate later check below. ',
+        'Öne çıkan model önceki dönemde seçildi. Ayrı test dönemi aşağıda. '):
+        phrase('No statistically supported lead. No trade suggestion. ','Kanıtı yeterli tek bir önde gelen model yok. İşlem önerisi verilmez. ');
+      text=lead+formatHistoricalEvidence(witness?{state:witness.later?.rate!=null?'ready':'limited',later:witness.later}:null,research.cost,phrase);
+    }else if(research?.evidence)text=formatHistoricalEvidence(research.evidence,research.cost,phrase);
+    if(text||!research){if(output.textContent!==text)output.textContent=text;return;}
     const {sample,cost}=research;
     const fmt=n=>new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:2}).format(n);
     output.textContent=phrase('Before the scenario: ','Senaryodan önce: ')+sample.candles+phrase(' candles · ',' mum · ')+
@@ -94,11 +160,28 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
         phrase('No resolved outcomes.','Sonuçlanan örnek yok.'))+
       (sample.resolved<30?' '+phrase('Small sample, not evidence of reliability.','Örnek az; güvenilirlik kanıtı değil.'):'');
   }
-  test.addEventListener('click',()=>{if(current&&current.result.canStudy!==false){research=study(current.plan);labels();}});
+  async function startStudy(){
+    if(!current||current.result.canStudy===false||job)return;
+    attempted=true;failed=false;
+    const plan=current.plan, request=job=new AbortController();labels();
+    try{
+      const measured=await study(plan,request.signal);
+      if(request!==job||request.signal.aborted||current?.plan!==plan)return;
+      research=measured;
+    }catch{
+      if(request!==job||request.signal.aborted)return;
+      research=null;failed=true;
+    }finally{
+      if(request===job){job=null;labels();}
+    }
+  }
+  test.addEventListener('click',()=>void startStudy());
   remove.addEventListener('click',clear);
   return (plan,result)=>{
-    if(plan&&current?.plan!==plan)research=null;
+    if(current?.plan!==plan){job?.abort();job=null;research=null;failed=false;attempted=false;}
+    else if(result?.canStudy===false&&job){job.abort();job=null;attempted=false;}
     current=plan?{plan,result}:null;
     box.hidden=!current;labels();
+    if(autoEvidence&&current&&result.canStudy===true&&!result.feedPaused&&!result.viewingHistory&&!attempted)void startStudy();
   };
 }

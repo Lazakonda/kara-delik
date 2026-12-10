@@ -1,8 +1,14 @@
-import { mountPersonalWorkspace } from './personal-workspace.js?v=93';
+import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=94';
+import { mountMacroContext } from './macro-context.js?v=94';
+import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=94';
+import { allowsConditionalLevels } from './scenario-selection.js?v=94';
+import { runPositionEvidence } from './position-evidence-runner.js?v=94';
+import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=94';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
-import { pinnedTradeView, backtestFrozenTrade, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=89';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=94';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=93';
+import { mountTradeDesk } from './trade-desk.js?v=94';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
 import { installMissionShell } from './mission-shell.js?v=86';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -14,11 +20,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=67';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=93';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=94';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=93';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=94';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -605,7 +611,7 @@ function analyze(data) {
     const base = recent[impulse - 1];
     marks.push(['ob', base[2], 'OB candidate', offset + impulse - 1, base[3]]);
   }
-  if (setup) marks.push(['levels', entry, 'ENTRY'], ['levels', stop, 'SL'], ['levels', target, 'TP']);
+  if (setup) marks.push(['levels', entry, phrase('Watch trigger','İzleme tetiği')]);
   const breaks = structureBreaks(data.slice(-120));
   const breakOffset = Math.max(0, data.length - 120);
   breaks.slice(-4).forEach(({ kind, price, index, end, side }) => {
@@ -749,8 +755,8 @@ function renderScenarioComparison() {
   const list = byId('scenario-list');
   list.replaceChildren(...models.sort((a, b) => Number(b.setup) - Number(a.setup)).map((model) => {
     const { mode } = model;
-    const review = reviewScenarios(data, model.direction, mode, costs.total, cadence, costs);
-    const basis = historicalComparisonBasis(review);
+    const review = replayEnd!==null||source==='CSV'?reviewScenarios(data,model.direction,mode,costs.total,cadence,costs):null;
+    const basis = review?historicalComparisonBasis(review):{rate:null,judged:0};
     const percent = basis.rate !== null ? new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
       style: 'percent', maximumFractionDigits: 1,
     }).format(basis.rate) : '';
@@ -765,11 +771,10 @@ function renderScenarioComparison() {
     article.append(button, status, copy);
     if (model.setup) {
       const levels = [
-        [phrase('Entry', 'Giriş'), model.entry], [phrase('Stop', 'Stop'), model.stop],
-        [phrase('Target', 'Hedef'), model.target],
+        [phrase('Watch trigger', 'İzleme tetiği'), model.entry],
       ].map(([label, value]) => label + ' ' + priceText(value));
       article.append(Object.assign(document.createElement('p'), {
-        className: 'scenario-prices', textContent: [...levels, format(model.ratio) + 'R'].join(' · '),
+        className: 'scenario-prices', textContent: levels.join(' · '),
       }));
     }
     const history = basis.judged ? [
@@ -778,7 +783,8 @@ function renderScenarioComparison() {
       basis.unsettled + phrase(' open or ambiguous', ' açık veya belirsiz'),
       percent ? percent + phrase(' of triggered cases touched target', ' tetiklenen örnekte hedef teması') :
         phrase('too few resolved cases or too many unclear for a percentage', 'yüzde için sonuçlanan örnek az veya belirsizlik yüksek'),
-    ] : [phrase('No triggered historical cases', 'Geçmişte tetiklenen örnek yok')];
+    ] : [review?phrase('No triggered historical cases', 'Geçmişte tetiklenen örnek yok'):
+      phrase('Use compare on the chart for the separate historical test.','Ayrı geçmiş testi için grafikte yönleri kıyasla.')];
     article.append(Object.assign(document.createElement('p'), {
       className: 'scenario-sample', textContent: history.join(' · '),
     }));
@@ -796,11 +802,11 @@ function report(info) {
   facts.replaceChildren();
   const plan = byId('plan');
   plan.hidden = screenshot || !info?.setup || Boolean(tracked);
-  byId('track-setup').hidden = plan.hidden;
+  byId('track-setup').hidden = plan.hidden||replayEnd!==null||liveCandidateContext().kind!=='ready';
+  byId('track-setup').textContent=phrase('Watch trigger and measure evidence','Tetiği izle ve kanıtı ölç');
   plan.replaceChildren();
   if (!plan.hidden) {
-    [[info.mode === 'pullback' ? phrase('Retest level', 'Geri çekilme seviyesi') : phrase('Breakout trigger', 'Kırılım tetiği'), priceText(info.entry)], [phrase('Invalidation', 'Geçersizlik'), priceText(info.stop)],
-      [phrase('Target', 'Hedef'), priceText(info.target)], [phrase('Reward / risk', 'Getiri / risk'), format(info.ratio) + ' : 1']].forEach(([label, value]) => {
+    [[info.mode === 'pullback' ? phrase('Retest level', 'Geri çekilme seviyesi') : phrase('Breakout trigger', 'Kırılım tetiği'), priceText(info.entry)]].forEach(([label, value]) => {
       const card = document.createElement('div');
       card.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value }));
       plan.append(card);
@@ -1347,11 +1353,22 @@ function renderMarketBrief(info) {
         'SMA ve ICT aynı yönde; kapanmış mum tetiği hâlâ aranır.') : hasSetup ?
       phrase('Indicator confirmation is not established; the scenario is still shown.', 'Gösterge teyidi yok; senaryo yine gösterilir.') : ''].filter(Boolean).join(' ');
   byId('market-brief-levels').hidden = !hasSetup;
+  const evidenceButton=byId('inspect-live-evidence');
+  if(evidenceButton){
+    const enabled=Boolean(!tracked&&chartOffset===0&&replayEnd===null&&liveCandidateContext().kind==='ready'&&currentChartCandidates().length);
+    evidenceButton.hidden=!enabled;
+    evidenceButton.textContent=phrase('Compare directions and trigger regions','Yönleri ve tetik bölgelerini kıyasla');
+  }
   if (!hasSetup) return;
   byId('market-brief-trigger-label').textContent = info.mode === 'pullback' ? phrase('Retest', 'Geri çekilme') : phrase('Trigger', 'Tetik');
   byId('market-brief-trigger').textContent = priceText(info.entry);
-  byId('market-brief-stop').textContent = priceText(info.stop);
-  byId('market-brief-target').textContent = priceText(info.target);
+  byId('market-brief-stop').textContent = '—';
+  byId('market-brief-target').textContent = '—';
+  for(const id of ['market-brief-stop','market-brief-target']){
+    const item=byId(id);
+    item.hidden=true;
+    if(item.parentElement!==byId('market-brief-levels'))item.parentElement.hidden=true;
+  }
 }
 
 function renderImageNextStep() {
@@ -1392,7 +1409,7 @@ function renderImageScenarios() {
     summary.textContent = imageSide === 'up' ?
       phrase('Upside scenario after a close above the band.', 'Bant üstü kapanışta yükseliş senaryosu.') :
       phrase('Downside scenario after a close below the band.', 'Bant altı kapanışta düşüş senaryosu.');
-    const scenario = imageScenarios[imageSide];
+    const scenario = imageScenarios[imageSide].slice(0,1);
     scenario.forEach((vertical, index) => {
       const price = scenarioImagePrice(vertical, plot);
       if (price === null) return;
@@ -1406,10 +1423,10 @@ function renderImageScenarios() {
         ' Yaklaşık fiyatları görmek için fiyat ölçeğini ayarla.');
     }
   }
-  const projected = imageScenarios?.[imageSide]?.[2];
-  const planetPrice = scenarioImagePrice(projected, plot);
-  byId('scan-orbit-target').textContent = planetPrice === null ? phrase('Scan complete', 'Tarama tamamlandı') :
-    phrase('Target 1', 'Hedef 1') + ' ≈ ' + format(planetPrice);
+  const regionPrice=scenarioImagePrice(imageScenarios?.[imageSide]?.[0],plot);
+  byId('scan-orbit-target').textContent = regionPrice===null?phrase('Scan complete','Tarama tamamlandı'):
+    phrase('Watch region','İzleme bölgesi')+' ≈ '+format(regionPrice);
+  ensureImageMarketHandoff();
   const controls = byId('image-scenario-controls');
   const evidence = byId('image-evidence-summary');
   const note = byId('image-scenario-note');
@@ -1443,7 +1460,7 @@ function renderImageScenarios() {
       'Mumun işaretli bandın dışında kapanmasını bekle. Seviyeleri görmek için yukarıdan yönü seç.');
     return;
   }
-  const scenario = imageScenarios[imageSide];
+  const scenario = imageScenarios[imageSide].slice(0,1);
   const condition = imageSide === 'up' ? phrase('If a candle closes above the band', 'Mum bandın üstünde kapanırsa') :
     phrase('If a candle closes below the band', 'Mum bandın altında kapanırsa');
   const calibrated = Boolean(effectivePriceScale());
@@ -1710,6 +1727,50 @@ async function readScreenshotAxis() {
 let analysis = null;
 let spiderDecision = null;
 let frozenTradePlan = null;
+let frozenReport=null, latestFrozenRead=null;
+function liveCandidateContext(){
+  const scope=describeTradeFeedContext({bars:bars.slice(-24),source,interval:loadedInterval,online:navigator.onLine,
+    replay:replayEnd!==null,providerState:visibleBiquoteMarketStatus(liveState)},phrase);
+  return scope;
+}
+function eligibleFrozenLevels(plan){
+  if(!plan||frozenReport?.plan!==plan||latestFrozenRead?.plan!==plan||view!=='bars'||chartOffset||replayEnd!==null||
+     state!=='ready'||source!==plan.source||currentSymbol()[0]!==plan.symbol||String(loadedInterval)!==plan.interval||
+     navigator.onLine===false||!autoFollow||feedWarning||liveCandidateContext().kind!=='ready')return false;
+  return allowsConditionalLevels(frozenReport.report,plan,latestFrozenRead.read,historicalSettings().total);
+}
+function currentChartCandidates(){
+  const data=bars.slice(-24);
+  return Object.keys(setupLabels).map(mode=>scenarioFor(data,mode)).filter(option=>option?.setup);
+}
+function inspectCurrentScenario(){
+  if(view!=='bars'||chartOffset||replayEnd!==null||state!=='ready'||liveCandidateContext().kind!=='ready')return;
+  const candidates=currentChartCandidates();
+  const info=candidates.find(item=>item.mode===setupMode())??candidates[0];
+  if(!info)return;
+  const step=Number(loadedInterval)*60,closedAt=bars.at(-1)[0]+step;
+  const plan=freezeTradePlan(currentSymbol()[0],loadedInterval,{...info,source,closedAt},historicalSettings().horizon);
+  if(!plan)return;
+  frozenTradePlan=plan;spotlight='';enabled.add('levels');resetTrace();render();
+  byId('market-brief')?.nextElementSibling?.scrollIntoView({block:'nearest',behavior:'instant'});
+}
+let imageHandoff=null;
+function ensureImageMarketHandoff(){
+  if(!imageHandoff){
+    imageHandoff=document.createElement('button');imageHandoff.type='button';
+    byId('image-quick-reading').after(imageHandoff);
+    imageHandoff.addEventListener('click',()=>{
+      const {symbol,interval}=imageMatchScope();
+      const item=instrumentsByName.get(symbol);
+      if(view!=='image'||!item||!['5','60','240'].includes(String(interval)))return;
+      byId('lens').value=interval;
+      selectInstrument(item);
+    });
+  }
+  const {symbol,interval}=imageMatchScope();
+  imageHandoff.hidden=!instrumentsByName.has(symbol)||!['5','60','240'].includes(String(interval));
+  imageHandoff.textContent=phrase('Compare with the current public chart','Aynı sembolün güncel piyasa grafiğini aç');
+}
 let tracePoints = [];
 let showSpiderRange = false;
 const ohlcFields = ['candle-open', 'candle-high', 'candle-low', 'candle-close'];
@@ -1838,7 +1899,7 @@ function draw() {
       screenshotClip = scanClipRect(plot, bounds, width, height);
       if (screenshotClip) {
         const [leftEdge, topEdge, rightEdge] = screenshotClip;
-        const scenario = imageScenarios?.[imageSide];
+        const scenario = imageScenarios?.[imageSide]?.slice(0,1);
         if (scenario) {
           const colors = ['#91d5ff', '#ff829f', '#81e0bc', '#81e0bc'];
           scenario.forEach((vertical, index) => {
@@ -1879,12 +1940,15 @@ function draw() {
     const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key);
     const pin=matchingTradePlan(frozenTradePlan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,
       replay:replayEnd!==null})?frozenTradePlan:null;
-    const fixed=pin&&!chartOffset?[pin.entry,pin.stop,pin.target]:null;
+    const approved=pin&&!chartOffset?eligibleFrozenLevels(pin):false;
+    const fixed=pin&&!chartOffset?(approved?[pin.entry,pin.stop,pin.target]:[pin.entry]):null;
+    const savedConfirmed=tracked&&Number.isFinite(tracked.result.triggerTime)&&
+      ['active','target','stop','unresolved'].includes(tracked.result.status);
     const marks = fixed ? (analysis?.marks||[]).filter(([kind])=>kind!=='levels').concat(
       fixed.map((level,index)=>['levels',level,[phrase('Pinned trigger','Sabit tetik'),
         phrase('Pinned invalidation','Sabit geçersizlik'),phrase('Pinned target','Sabit hedef')][index]+' · '+priceText(level),firstVisible]))
       : tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
-      tracked.entry.levels.map((level, index) => ['levels', level, [
+      tracked.entry.levels.slice(0,savedConfirmed?3:1).map((level, index) => ['levels', level, [
         phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
       ][index], tracked.position])) : (analysis?.marks || []);
     const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
@@ -1918,7 +1982,7 @@ function draw() {
         context.fillRect(position(index) - step / 2, 14, step + .25, bottom - 14);
       });
     }
-    const activeLevels = fixed || tracked?.entry.levels || (analysis?.setup ? [analysis.entry, analysis.stop, analysis.target] : null);
+    const activeLevels = approved?fixed:savedConfirmed?tracked.entry.levels:null;
     if (!chartOffset && activeLevels && (fixed||showLayer('levels'))) {
       const [entry, stop, target] = activeLevels;
       const entryY = priceY(entry);
@@ -2287,8 +2351,14 @@ function renderStyleStudy(data) {
 function refreshFrozenTradePanel() {
   const reading=pinnedTradeView(frozenTradePlan,{
     symbol:currentSymbol()[0],interval:loadedInterval,source,view,replay:replayEnd!==null,
-    state,panned:chartOffset!==0,feedPaused:navigator.onLine===false||!autoFollow||Boolean(feedWarning),
+    state,panned:chartOffset!==0,feedPaused:navigator.onLine===false||!autoFollow||Boolean(feedWarning)||
+      Boolean(frozenTradePlan&&liveCandidateContext().kind!=='ready'),
   },bars);
+  if(reading?.canStudy&&frozenTradePlan&&spiderDecision?.state==='ready'){
+    reading.indicators={agreement:scenarioIndicatorStatus(spiderDecision,frozenTradePlan.direction>0?'up':'down'),
+      rsi:spiderDecision.rsi?.value,atr:spiderDecision.atr?.value};
+  }
+  latestFrozenRead=reading?{plan:frozenTradePlan,read:reading}:null;
   updateTradeFollow(reading?frozenTradePlan:null,reading);
 }
 
@@ -2568,6 +2638,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
       log('Closed candles received from ' + result.source, result.source + ' kapanmış mumları alındı');
     }
     source = result.source;
+    void rememberPositionHistory(name,source,interval,bars);
     refreshFailures=0;
     refreshDue=Date.now()+60000;
     state = 'ready';
@@ -2748,7 +2819,10 @@ function renderChartAnswer() {
     parts.push(direction, phrase('Recent band ', 'Son fiyat bandı ') + priceText(stats.low) + '–' + priceText(stats.high) + '.');
   }
   if (chartQuestion.intent === 'levels' && stats.setup) {
-    parts.push([phrase('Entry', 'Giriş') + ' ' + priceText(stats.entry), 'SL ' + priceText(stats.stop), 'TP ' + priceText(stats.target)].join(' · ') + '.');
+    const plan=frozenTradePlan;
+    if(plan&&eligibleFrozenLevels(plan))parts.push([phrase('Confirmed plan', 'Teyitli plan'), 'SL '+priceText(plan.stop),'TP '+priceText(plan.target)].join(' · ')+'.');
+    else parts.push(phrase('Watch trigger ','İzleme tetiği ')+priceText(stats.entry)+'. '+
+      phrase('TP/SL require confirmation and sufficient test evidence.','TP/SL için kapanış teyidi ve yeterli geçmiş kanıtı gerekiyor.'));
   }
   parts.push(scenarioReason(stats));
   answer.textContent = parts.join(' ');
@@ -2898,6 +2972,7 @@ function refreshLabels() {
   missionShell.localize(phrase);
   tradeDesk.refresh();
   updatePersonalWorkspace();
+  macroContext?.render();
   updateWorkspaceShortcuts(phrase, lastWorkspace);
   localizeWorkshopLab();
   localizeWorkspaceNav();
@@ -4748,8 +4823,9 @@ function saveScenario(note) {
     horizon: historicalSettings().horizon,
     ruleVersion: scenarioRuleVersion,
     mode: analysis.mode,
-    side: analysis.setup ? analysis.direction : 0,
-    levels: analysis.marks.filter(([kind]) => kind === 'levels').map((mark) => mark[1]),
+    // A live draft note is not an executed position, even if chart levels exist.
+    side: 0,
+    levels: [],
     note: note.trim(),
   };
   try {
@@ -4775,16 +4851,7 @@ byId('journal-form').addEventListener('submit', (event) => {
   const note = byId('journal-note');
   if (saveScenario(note.value)) note.value = '';
 });
-byId('track-setup').addEventListener('click', () => {
-  if (!analysis?.setup) return;
-  const entry = saveScenario('');
-  if (!entry) return;
-  activeTrackId = entry.id;
-  spotlight = '';
-  enabled.add('levels');
-  resetTrace();
-  render();
-});
+byId('track-setup').addEventListener('click',inspectCurrentScenario);
 byId('tracked-clear').addEventListener('click', () => {
   activeTrackId = '';
   resetTrace();
@@ -4842,7 +4909,8 @@ function saveImageJournalReading() {
     phrase('Unknown symbol', 'Bilinmeyen sembol');
   const minutes = byId('image-match-interval').value || screenshotMarket?.minutes;
   const matched = imageMatch?.state === 'match';
-  const levels = (imageScenarios?.[imageSide] || []).slice(0, 3).map(scalePrice);
+  // Screenshot evidence does not prove a live confirmed entry.
+  const levels=[];
   const entry = validateJournalEntry({
     id: crypto.randomUUID(), symbol, interval: minutes ? minutes + 'm' : '', time: Math.floor(Date.now() / 1000),
     source: 'Screenshot', origin: 'image', side: 0, levels,
@@ -5471,11 +5539,38 @@ const updatePersonalWorkspace=mountPersonalWorkspace(byId('mission-workspace'),{
   },
   formatPrice:priceText,formatTime:timeLabel,workerUrl:new URL('../personal-notifications.js?v=92',import.meta.url),
 });
+const currentEvidenceButton=Object.assign(document.createElement('button'),{id:'inspect-live-evidence',type:'button',hidden:true});
+currentEvidenceButton.addEventListener('click',inspectCurrentScenario);
+byId('market-brief').append(currentEvidenceButton);
+let macroStorage=null;
+try{macroStorage=localStorage;}catch{}
+const macroContext=mountMacroContext(byId('mission-workspace'),{phrase,storage:macroStorage});
 const updateTradeFollow=mountTradeFollow(byId('market-brief'),phrase,{
-  formatPrice:priceText,formatTime:timeLabel,clear:()=>{frozenTradePlan=null;render();},
-  study:plan=>{
-    const cost=historicalSettings();
-    return {sample:backtestFrozenTrade(plan,bars,cost.total),cost:cost.total};
+  formatPrice:priceText,formatTime:timeLabel,autoEvidence:true,currentCost:()=>historicalSettings().total,
+  clear:()=>{frozenTradePlan=null;frozenReport=null;render();},
+  selectCandidate:(old,candidate)=>{
+    if(frozenTradePlan!==old||!candidate)return;
+    const selected=freezeTradePlan(old.symbol,old.interval,{...candidate,source:old.source,closedAt:old.closedAt},old.horizon);
+    if(!selected)return;
+    frozenTradePlan=selected;frozenReport=null;resetTrace();render();
+  },
+  study:async(plan,signal)=>{
+    const costs=historicalSettings(), span=Number(plan.interval)*60;
+    const visible=bars.filter(row=>row[0]+span<=plan.closedAt);
+    const history=(await positionHistoryFor(plan.symbol,plan.source,plan.interval,visible)).filter(row=>row[0]+span<=plan.closedAt);
+    if(signal.aborted||frozenTradePlan!==plan)throw Error('cancelled');
+    // Use the same market identity, price basis and frozen candle cutoff throughout.
+    const options={verified:true,symbol:plan.symbol,source:plan.source,interval:plan.interval,
+      horizon:plan.horizon,cutoff:plan.closedAt,costBps:costs.total};
+    const candidates=[plan];
+    for(const mode of Object.keys(setupLabels)){
+      if(mode===plan.mode)continue;
+      const choice=scenarioFor(visible.slice(-24),mode);
+      if(choice?.setup)candidates.push(choice);
+    }
+    const report=await runPositionEvidence(history,options,signal,candidates);
+    if(!signal.aborted&&frozenTradePlan===plan){frozenReport={plan,report,cost:costs.total};draw();}
+    return {report,cost:costs.total};
   },
 });
 const updateSpiderIndicators = mountSpiderIndicatorView(byId('market-brief'),phrase,{

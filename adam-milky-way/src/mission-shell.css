@@ -211,3 +211,8 @@
 .broker-price-pair dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
 .broker-price-history { padding-inline-start: 1.35rem; }
 .broker-price-history p { margin: .2rem 0 .5rem; }
+.trade-plan-context {display:block;color:#bed2e9;overflow-wrap:anywhere;margin:.25rem 0;}
+.trade-follow-candidates {padding-inline-start:1.3rem;color:#d2e5fb;font-size:.83rem;}
+.trade-follow-candidates li {margin:.3rem 0;overflow-wrap:anywhere;}
+.trade-follow-rule,.trade-follow-window,.trade-follow-next {color:#d0def1;font-size:.85rem;overflow-wrap:anywhere;}
+#inspect-live-evidence {margin:.35rem .6rem;min-height:44px;}

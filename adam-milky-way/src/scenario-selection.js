@@ -1,0 +1,79 @@
+import { readScenarioEvidence } from './scenario-evidence.js?v=94';
+
+const modes=new Set(['breakout','pullback','range-up','range-down']);
+const maxCandidates=6;
+const tieTolerance=.005; // Half a percentage point in the earlier Wilson lower bound.
+const finite=Number.isFinite;
+export function scenarioCandidateKey(plan){
+  if(!modes.has(plan?.mode)||![1,-1].includes(plan.direction)||
+    plan.mode==='range-up'&&plan.direction!==1||plan.mode==='range-down'&&plan.direction!==-1)return null;
+  return plan.mode+':'+plan.direction;
+}
+function readCandidate(plan){
+  const key=scenarioCandidateKey(plan);
+  if(!key||![plan.entry,plan.stop,plan.target].every(finite)||
+    plan.direction*(plan.entry-plan.stop)<=0||plan.direction*(plan.target-plan.entry)<=0)return null;
+  return {key,mode:plan.mode,direction:plan.direction,entry:plan.entry,stop:plan.stop,target:plan.target};
+}
+export function selectScenarioEvidence(series,candidates,options={}){
+  const costBps=Number(options.costBps??0);
+  const result={state:'invalid',selectedKey:null,rows:[],costBps,symbol:options.symbol,
+    source:options.source,broker:options.broker??'',interval:Number(options.interval),cutoff:options.cutoff??Date.now()/1000,
+    tieTolerance,rankBasis:'earlier-70%-wilson-lower-bound-positive-net'};
+  if(!Array.isArray(candidates)||candidates.length>maxCandidates||!finite(costBps)||costBps<0||costBps>3000)return result;
+  const seen=new Set();
+  const normalized=[];
+  for(const plan of candidates){
+    const candidate=readCandidate(plan);
+    if(!candidate||seen.has(candidate.key))return result;
+    seen.add(candidate.key);normalized.push(candidate);
+  }
+  if(!normalized.length)return {...result,state:'limited'};
+  const rows=[];
+  for(const plan of normalized){
+    const {state,earlier,later,limitations,ruleVersion}=readScenarioEvidence(series,{...options,cutoff:result.cutoff,costBps,
+      mode:plan.mode,direction:plan.direction});
+    if(['invalid','unverified'].includes(state))return {...result,state};
+    // Selection is determined on the earlier sample exclusively. The later
+    // test cannot repair a missing early sample, break ties or move rank.
+    const rankBound=earlier?.interval95?.[0]??null;
+    const eligible=finite(rankBound)&&finite(earlier?.meanNet)&&earlier.meanNet>0;
+    rows.push({...plan,earlier,later,limitations,ruleVersion,eligible,rankBound,
+      reason:eligible?null:rankBound===null?'insufficient-earlier-evidence':'earlier-net-not-positive'});
+  }
+  rows.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||(b.rankBound??-Infinity)-(a.rankBound??-Infinity)||a.key.localeCompare(b.key));
+  const eligible=rows.filter(row=>row.eligible);
+  const highest=eligible[0];
+  if(!highest)return {...result,state:'limited',rows};
+  const ties=eligible.filter(row=>highest.rankBound-row.rankBound<=tieTolerance);
+  if(ties.length>1)return {...result,state:'tied',rows,tiedKeys:ties.map(x=>x.key)};
+  return {...result,state:'selected',rows,selectedKey:highest.key};
+}
+
+/** Permit displaying conditional levels only. This does not assess execution
+ * or decide whether to enter; market freshness is established by the caller. */
+export function allowsConditionalLevels(report,plan,result,costBps=report?.costBps){
+  if(report?.state!=='selected'||!Array.isArray(report.rows)||!finite(costBps)||costBps!==report.costBps||
+    result?.status!=='active'||result.fresh!==true||result.feedStale===true||result.feedPaused===true||
+    result.marketClosed===true||result.offline===true)return false;
+  const candidate=readCandidate(plan);
+  const selected=report.rows.find(row=>row.key===report.selectedKey);
+  const later=selected?.later;
+  if(!candidate||!selected?.eligible||candidate.key!==selected.key||
+    ['entry','stop','target'].some(key=>candidate[key]!==selected[key])||
+    ['symbol','source','broker'].some(key=>plan[key]!=null&&plan[key]!==report[key])||
+    (plan.interval!=null&&Number(plan.interval)!==report.interval)||
+    (finite(plan.closedAt)&&plan.closedAt!==report.cutoff)||
+    (plan.ruleVersion!=null&&plan.ruleVersion!==selected.ruleVersion)||
+    !finite(later?.rate)||!finite(later?.meanNet)||later.meanNet<=0||!finite(later?.interval95?.[0]))return false;
+  const step=report.interval*60,price=result.triggerPrice;
+  if(!Number.isSafeInteger(result.triggerTime)||!finite(result.checkedAt)||!finite(step)||step<=0||
+    result.triggerTime+step>result.checkedAt||!finite(price)||
+    (finite(plan.closedAt)&&(result.triggerTime<plan.closedAt||(result.triggerTime-plan.closedAt)%step!==0))||
+    candidate.direction*(price-candidate.entry)<=0||candidate.direction*(candidate.target-price)<=0)return false;
+  const cost=Math.abs(price)*costBps/10000;
+  const risk=Math.abs(price-candidate.stop);
+  const reward=Math.abs(candidate.target-price);
+  const breakEven=(risk+cost)/(risk+reward);
+  return finite(breakEven)&&breakEven<1&&later.interval95[0]>breakEven;
+}

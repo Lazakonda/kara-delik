@@ -1,5 +1,6 @@
-import { freezeTradePlan } from './trade-follow.js?v=86';
-import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=93';
+import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=94';
+import { freezeTradePlan } from './trade-follow.js?v=94';
+import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=94';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=86';
 
@@ -289,40 +290,40 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const direction=element(doc,'p','trade-plan-title'),condition=element(doc,'p','trade-plan-rule');
     direction.textContent=(plan.direction>0?phrase('Upside scenario','Yükseliş senaryosu'):phrase('Downside scenario','Düşüş senaryosu'))+
       ' · '+phrase(...directions[plan.mode]);
+    const horizon=followHorizon();
+    const branch=scenarioBranch({...plan,interval:data.interval,horizon},{},phrase);
+    const scope=element(doc,'small','trade-plan-context');
+    scope.textContent=phrase('24 consecutive closed candles · ','24 ardışık kapanmış mum · ')+
+      phrase('Last close ','Son kapanış ')+formatPrice(plan.close,data.symbol,plan.close);
+    const windowNote=element(doc,'small','trade-plan-context');
+    windowNote.textContent=tradingWindowText(branch?.clock,phrase);
     const pullback=plan.mode==='pullback';
     const price=n=>formatPrice(n,data.symbol,n);
     const triggerRule=pullback?phrase('Wait for a retest around ','Önce şu bölgeye geri çekilme beklenir: ')+price(plan.entry)+
       phrase('. Then check whether a closed candle moves back in the scenario direction.','. Ardından kapanan mumun senaryo yönüne yeniden dönüp dönmediğine bak.'):
       (plan.direction>0?phrase('Watch for a closed candle above ','Şu seviyenin üstünde mum kapanışı beklenir: '):
         phrase('Watch for a closed candle below ','Şu seviyenin altında mum kapanışı beklenir: '))+price(plan.entry)+'.';
-    condition.textContent=triggerRule+' '+phrase('If price reaches the invalidation level first, reassess.',
-      'Fiyat önce geçersizlik seviyesine ulaşırsa senaryoyu yeniden değerlendir.');
+    condition.textContent=triggerRule+' '+phrase('This is a watch condition only. TP/SL require a confirmed close and historical evidence.',
+      'Bu yalnızca izleme koşulu. TP/SL için kapanış teyidi ve geçmiş test kanıtı gerekli.');
     const marks=element(doc,'dl'), number=(value,digits=2)=>
       Number.isFinite(value)?new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:digits}).format(value):'—';
     [
       [pullback?phrase('Retest area','Geri çekilme bölgesi'):phrase('Trigger level','Tetik seviyesi'),price(plan.entry)],
-      [phrase('Invalidation','Geçersizlik'),price(plan.stop)],
-      [phrase('Scenario target','Senaryo hedefi'),price(plan.target)],
       [phrase('Last close','Son kapanış'),price(plan.close)],
       [pullback?phrase('Distance to retest','Bölgeye mesafe'):phrase('Distance to trigger','Tetiğe mesafe'),plan.distancePct===null?number(plan.distanceAtr)+' ATR':plan.distancePct>0&&plan.distancePct<.01?'< '+number(.01)+' %':number(plan.distancePct)+' %'],
-      [phrase('Target / risk · before costs','Hedef / risk · masraf hariç'),number(plan.ratio)+' : 1'],
     ].forEach(([name,value])=>{
       const box=element(doc,'div'),term=element(doc,'dt'),def=element(doc,'dd');
       term.textContent=name;def.textContent=value;box.append(term,def);marks.append(box);
     });
-    const rail=element(doc,'div','trade-plan-rail'),positions=scenarioRail(plan);
-    rail.setAttribute('aria-hidden','true');
-    if(positions)for(const [kind,pos] of Object.entries(positions)){
-      const dot=element(doc,'i','trade-plan-'+kind);
-      dot.style.insetInlineStart=pos+'%';rail.append(dot);
-    }
     const quick=element(doc,'div','trade-quick'), short=element(doc,'p');
     short.textContent=(pullback?phrase('Retest ','Geri çekilme '):phrase('Trigger ','Tetik '))+price(plan.entry)+
-      ' · '+phrase('Invalidation ','Geçersizlik ')+price(plan.stop);
+      ' · '+phrase('Awaiting confirmation','Teyit bekleniyor');
     quick.append(short,chartLink(data,plan));
     const more=element(doc,'details','trade-plan-more'),summary=element(doc,'summary');
-    summary.textContent=phrase('Conditions, target and distances','Koşullar, hedef ve mesafeler');
-    more.append(summary,rail,marks,condition);
+    summary.textContent=phrase('Conditions and distances','Koşullar ve mesafeler');
+    const alternative=element(doc,'p','trade-plan-rule');
+    alternative.textContent=branch?.next??'';
+    more.append(summary,marks,condition,alternative);
     const save=element(doc,'button','trade-watch-save'),saveNote=element(doc,'small','trade-watch-feedback');
     save.type='button';saveNote.setAttribute('role','status');
     const stored=()=>freezeTradePlan(data.symbol,data.interval,{...plan,closedAt:data.closedAt,source:data.source},followHorizon());
@@ -343,7 +344,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       saveNote.textContent=messages[result]||'';
       renderSave();
     });
-    body.append(direction,quick,save,saveNote,more);
+    body.append(direction,quick,scope,windowNote,save,saveNote,more);
     return body;
   }
   function updateSummary(){

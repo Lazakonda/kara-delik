@@ -1,5 +1,5 @@
 import {makeJournalBackup,mergeJournalBackup,mergePaperBackup,parseJournalBackup} from './journal-backup.js?v=91';
-import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=93';
+import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=94';
 
 export function createPersonalClient(address,token,fetcher=globalThis.fetch){
   let base;

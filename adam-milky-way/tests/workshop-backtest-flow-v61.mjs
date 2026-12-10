@@ -142,7 +142,7 @@ const comparisonMap=new Map(['scenario-compare','scenario-ready','chart-drawer',
 comparisonMap.get('scenario-compare').open=true;
 comparisonMap.get('chart-drawer').open=true;
 let review=noisy;
-const comparisonContext=vm.createContext({revealed:()=>candles,byId:id=>comparisonMap.get(id), view:'bars', activeDrawer:'analysis-panel',
+const comparisonContext=vm.createContext({revealed:()=>candles,byId:id=>comparisonMap.get(id), view:'bars', replayEnd:null, source:'CSV', activeDrawer:'analysis-panel',
   setupMode:()=> 'pullback', setupLabels:{breakout:['',''],pullback:['',''],'range-up':['',''],'range-down':['','']},
   setupName:m=>m,loadedInterval:1,language:1,phrase:(_,tr)=>tr,historicalSettings:()=>controls,
   scenarioFor:(_,mode)=>({setup:mode==='breakout',mode,direction:1,entry:4,stop:3,target:6,ratio:2}),
@@ -160,3 +160,9 @@ vm.runInContext('renderScenarioComparison()',comparisonContext);
 assert.match(comparisonMap.get('scenario-list').children[0].children.at(-1).textContent,/%40.*tetiklenen/);
 console.log('Workshop/backtest interaction checks: rollback/retry, paper identity and staged outcomes, archive selection, percentage evidence.');
 
+
+comparisonContext.source='biquote';
+vm.runInContext('renderScenarioComparison()',comparisonContext);
+const liveArticles=comparisonMap.get('scenario-list').children;
+assert.match(liveArticles[0].children.at(-1).textContent,/grafikte yönleri kıyasla/);
+assert(!liveArticles[0].children.some(x=>/Stop |Hedef \d/.test(x.textContent)));
