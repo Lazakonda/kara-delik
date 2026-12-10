@@ -52,6 +52,29 @@ const messages = {
   estimated: ['Prices are estimated from the image. History hasn’t been checked yet.', 'Fiyatlar görselden okundu, yaklaşık. Henüz geçmiş veriyle karşılaştırılmadı.'],
 };
 
+export function scanEvidenceAtAGlance(s,phrase) {
+  const symbol=s.symbol ? s.symbol+(s.manualSymbol?phrase(' (selected)',' (elle seçildi)'):phrase(' (from image)',' (görselden)')) :
+    s.ambiguousIdentity?phrase('Symbol unclear','Sembol belirsiz'):phrase('Symbol unread','Sembol okunmadı');
+  const timeframe=Number(s.minutes)>0 ? s.minutes+phrase(' min',' dk')+
+    (s.manualTime?phrase(' (selected)',' (elle seçildi)'):phrase(' (from image)',' (görselden)')) :
+    Number(s.candidateMinutes)>0?s.candidateMinutes+phrase(' min (unconfirmed)',' dk (belirsiz)'):
+      phrase('Timeframe unread','Zaman dilimi okunmadı');
+  const scale=s.axis==='manual'?phrase('Manual scale','Elle ayarlanan ölçek'):
+    s.axis==='auto'?phrase('Approximate scale','Yaklaşık ölçek'):
+    s.axis==='reading'?phrase('Reading scale…','Ölçek okunuyor…'):
+    s.axisReason==='conflicting-scales'?phrase('Conflicting price labels','Fiyat etiketleri çelişkili'):
+      phrase('No price scale','Fiyat ölçeği yok');
+  const reviewed=['context-conflict','ambiguous','none','no-data','insufficient','monochrome','timeframe','missingSymbol','missingTimeframe','match'];
+  const pairKnown=Boolean(s.resolvedIdentity&&(s.axis==='auto'||s.axis==='manual'));
+  const history=s.match==='match'&&pairKnown ? (s.matchProvenance==='same-source'?
+    phrase('History candidate · date not verified','Geçmiş veri adayı · tarih doğrulanmadı'):
+    phrase('Pattern similar only · date not verified','Yalnızca desen benzer · tarih doğrulanmadı')):
+    s.match==='searching'?phrase('Checking history…','Geçmiş veri aranıyor…'):
+    reviewed.includes(s.match)?phrase('No confirmed date','Doğrulanmış tarih yok'):
+      phrase('History not checked','Geçmiş veri karşılaştırılmadı');
+  return [symbol,timeframe,scale,history].join(' · ');
+}
+
 export function createScanReview(anchor, upload, onAction) {
   if (!anchor?.parentNode || !upload) return () => {};
   upload.classList.add('scan-review-upload');
@@ -111,9 +134,9 @@ export function createScanReview(anchor, upload, onAction) {
     const working = ['loading', 'failed', 'rescanning'].includes(status);
     details.hidden = working;
     detailsLabel.textContent = phrase('Reading details', 'Okuma ayrıntıları');
-    identityLine.textContent = [s.symbol, s.minutes ? s.minutes + phrase(' min', ' dk') : '', s.axis === 'auto' ?
-      phrase('Estimated scale', 'Yaklaşık ölçek') : s.axis === 'manual' ? phrase('Manual scale', 'Elle ayarlanan ölçek') : ''].filter(Boolean).join(' · ');
-    identityLine.hidden = working || !identityLine.textContent;
+    const overview=scanEvidenceAtAGlance(s,phrase);
+    if(identityLine.textContent!==overview)identityLine.textContent=overview;
+    identityLine.hidden=working||!s.visible;
     title.textContent = phrase('Chart reading', 'Grafik okuması');
     const message = ['loading','failed'].includes(status) && s.uploadError ? s.uploadError : label(messages[status]);
     const replacement = s.replacementError ? phrase(

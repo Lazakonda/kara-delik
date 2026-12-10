@@ -188,3 +188,26 @@
 .personal-actions {display:flex;gap:.38rem;flex-wrap:wrap;}
 .personal-workspace :is(button,select) {min-height:44px;}
 .personal-chart {width:100%;height:auto;display:block;background:#0b1524;border:1px solid #668092;padding:4px;border-radius:7px;margin-block:.5rem;}
+.trade-watch-actions[hidden],.trade-watch-actions button[hidden] {display:none!important;}
+/* Broker price comparison: wrap evidence in place without a scrolling table. */
+.broker-price-compare,
+.broker-price-compare :is(p,dt,dd,label,summary,li) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.broker-price-compare :is(.broker-price-latest,.broker-price-evidence,.mission-idle-preference)[hidden] {
+  display: none;
+}
+.broker-price-latest { border-block-start: 1px solid currentColor; padding-block-start: .6rem; }
+.broker-price-latest :is(h4,p) { margin: .15rem 0 .4rem; }
+.broker-price-pair {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: .45rem .75rem;
+  margin-block: .45rem;
+}
+.broker-price-pair > div:last-child { grid-column: 1 / -1; }
+.broker-price-pair dt { font-size: .9em; }
+.broker-price-pair dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
+.broker-price-history { padding-inline-start: 1.35rem; }
+.broker-price-history p { margin: .2rem 0 .5rem; }

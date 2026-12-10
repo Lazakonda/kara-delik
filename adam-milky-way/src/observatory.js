@@ -1,24 +1,24 @@
-import { mountPersonalWorkspace } from './personal-workspace.js?v=92';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=93';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, backtestFrozenTrade, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=89';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=91';
+import { mountTradeDesk } from './trade-desk.js?v=93';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
 import { installMissionShell } from './mission-shell.js?v=86';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=72';
-import { mountBrokerPriceCompare } from './broker-price-compare.js?v=91';
+import { mountBrokerPriceCompare } from './broker-price-compare.js?v=93';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=67';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=91';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=93';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=92';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=93';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -40,7 +40,7 @@ import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=74';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=50';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=65';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview } from './scan-review.js?v=72';
+import { createScanReview } from './scan-review.js?v=93';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=65';
@@ -5257,6 +5257,7 @@ function renderScreenshotReview() {
   const manualSymbol = byId('image-match-symbol').value;
   const manualInterval = byId('image-match-interval').value;
   const { symbol, interval } = imageIdentityScope(screenshotMarket, manualSymbol, manualInterval);
+  const compatibleOcrPeriod=!manualSymbol||manualSymbol===screenshotMarket?.instrument?.name;
   const candles = imageCandles.filter(Boolean);
   const wicks = candles.filter(c => c.upper < c.bodyTop || c.lower > c.bodyBottom).length;
   const scale = effectivePriceScale();
@@ -5264,9 +5265,9 @@ function renderScreenshotReview() {
   const anchorsNeedPrices = priceAnchors.length === 2 &&
     !(byId('upper-price').valueAsNumber > byId('lower-price').valueAsNumber);
   updateScreenshotReview({
-    visible, replacementError: uploadMessage?.[language], symbol, scanPending, scanError, scanRecovery, manualSymbol: Boolean(manualSymbol), minutes: manualInterval || screenshotMarket?.minutes,
-    manualTime: Boolean(manualInterval), candidateMinutes:screenshotMarket?.candidateMinutes, resolvedIdentity: Boolean(symbol && interval), ambiguousIdentity: Boolean(screenshotMarket?.ambiguous),
-    unsupported: Boolean(screenshotMarket?.unsupported && !manualInterval),
+    visible, replacementError: uploadMessage?.[language], symbol, scanPending, scanError, scanRecovery, manualSymbol: Boolean(manualSymbol), minutes: manualInterval || interval || (compatibleOcrPeriod ? screenshotMarket?.minutes : null),
+    manualTime: Boolean(manualInterval), candidateMinutes:compatibleOcrPeriod?screenshotMarket?.candidateMinutes:null, resolvedIdentity: Boolean(symbol && interval), ambiguousIdentity: Boolean(screenshotMarket?.ambiguous),
+    unsupported: Boolean(compatibleOcrPeriod && screenshotMarket?.unsupported && !manualInterval),
     bodies: candles.length, wicks, structure: Boolean(imageStructure), traces: imageEvidence.length,
     overlay: evidenceVisible, inspection: inspectingImage, gapCount: imageGaps.length,
     geometric: summarizeVisibleChart(imageCandles,imageStructure,{priceAt:scalePrice,palette:byId('image-palette').value}),

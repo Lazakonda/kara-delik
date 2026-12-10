@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {compareBrokerBars} from '../src/broker-price-compare.js';
+import {compareBrokerBars,mountBrokerPriceCompare} from '../src/broker-price-compare.js';
 import {parseCandleCsv} from '../src/history.js';
 const feed=[
   [100,100,103,99,102.1],
@@ -44,3 +44,46 @@ const conflict=compareBrokerBars(own,[...feed,[700,100,103,99,102]],{symbol:'XAU
 assert.equal(conflict.coverage.excluded,1);
 assert.equal(conflict.coverage.matched,2);
 assert.deepEqual(compareBrokerBars(own,[...feed].reverse(),{symbol:'XAU/USD',interval:5}).rows.map(x=>x.closedAt),[400,700,1000]);
+
+class CompareNode {
+  constructor(tag){this.tag=tag;this.children=[];this.events={};this.hidden=false;this.textContent='';}
+  append(...nodes){this.children.push(...nodes);}
+  replaceChildren(...nodes){this.children=nodes;}
+  setAttribute(){}
+  addEventListener(name,cb){this.events[name]=cb;}
+  after(node){this.sibling=node;}
+}
+const oldDocument=globalThis.document;
+try{
+  globalThis.document={createElement:tag=>new CompareNode(tag)};
+  const anchor=new CompareNode('div');
+  const time=t=>new Date(t*1000).toISOString();
+  const mount=mountBrokerPriceCompare(anchor,{
+    phrase:(_,tr)=>tr,format:String,time,
+    load:async()=>({source:'biquote',publicSymbol:'XAUUSD',series:[[400,3,5,2,4.25]]}),
+  });
+  const [_,__,button,latest,status,confirm,details]=anchor.sibling.children;
+  assert.equal(anchor.sibling.hidden,true);
+  mount({symbol:'XAU/USD',interval:5,broker:'Örnek Broker',series:[[400,3,5,2,4.375]]});
+  await button.events.click();
+  assert.equal(latest.hidden,false);
+  assert.equal(latest.children[1].textContent,time(700));
+  const cells=latest.children[2].children.map(el=>el.children.map(child=>child.textContent));
+  assert.deepEqual(cells,[['Yerel CSV · Örnek Broker','4.375'],['biquote · XAUUSD','4.25'],['Fark · CSV − piyasa','Hesaplanmadı']]);
+  assert.match(status.textContent,/doğrula/);
+  assert.equal(details.hidden,false);
+  assert.match(details.children[0].textContent,/kapsamı/);
+  const box=confirm.children[0];
+  box.checked=true;box.events.change();
+  assert.equal(latest.children[2].children[2].children[1].textContent,'+0.125');
+  assert.equal(details.children[2].children.length,1);
+  assert.match(details.children[2].children[0].children[1].textContent,/Açılış: 3 · Tepe: 5 · Dip: 2 · Kapanış: 4.375/);
+  assert.match(details.children[2].children[0].children[3].textContent,/Kapanış: \+0.125/);
+  mount({symbol:'COPPERUSDT',interval:5,broker:'Örnek Broker',series:[[400,3,5,2,4.375]]});
+  await button.events.click();
+  assert.equal(confirm.hidden,true);
+  assert.match(status.textContent,/bileşik bakır/);
+  assert.equal(latest.children[2].children[2].children[1].textContent,'Hesaplanmadı');
+  mount(null);assert.equal(anchor.sibling.hidden,true);
+}finally{globalThis.document=oldDocument;}
+console.log('Mobile broker comparison: latest matched pair/source, withheld or signed difference, disclosure evidence, copper guard and scope reset.');

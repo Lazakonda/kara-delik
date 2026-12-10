@@ -82,3 +82,12 @@ assert.equal(bandPlan.direction,-bandPlan.alternatives[0].direction);
 const ranked=splitTradeCandidates([{kind:'scenario',distanceAtr:2,symbol:'A'},{kind:'scenario',distanceAtr:.3,symbol:'B'},{kind:'none',symbol:'C'}]);
 assert.deepEqual(ranked.candidates.map(r=>r.symbol),['B','A']);
 console.log('Scenario presentation: measured levels, short axis direction, hypothetical ratio, balanced alternate and proximity order passed.');
+
+const {classifyScanResults}=await import('../src/trade-desk.js');
+const quality={
+  candidates:[{symbol:'A',kind:'scenario',distanceAtr:1}],
+  noSetup:[{symbol:'B',kind:'none'}],
+  feedIssues:[{symbol:'C',kind:'closed'},{symbol:'D',kind:'gap'},{symbol:'E',kind:'unavailable'}],
+};
+assert.deepEqual(classifyScanResults([...quality.feedIssues,...quality.noSetup,...quality.candidates]),quality);
+assert.deepEqual(classifyScanResults([]),{candidates:[],noSetup:[],feedIssues:[]});

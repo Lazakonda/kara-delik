@@ -91,3 +91,15 @@ render({...ready,visible:true,match:'context-conflict'},tr);
 assert.match(card.children[3].textContent,/Tarih seçilmedi/);
 assert.equal(exportReading.hidden,true);
 console.log('Screenshot inspection, overlay toggle, verified-context status and text-only export controls passed.');
+
+const {scanEvidenceAtAGlance}=await import('../src/scan-review.js');
+const trOverview=(_,tr)=>tr;
+const evidence=(data)=>scanEvidenceAtAGlance(data,trOverview);
+assert.match(evidence({}),/Sembol okunmadı.*Zaman dilimi okunmadı.*Fiyat ölçeği yok.*Geçmiş veri karşılaştırılmadı/);
+assert.match(evidence({symbol:'XAU/USD',manualSymbol:true,candidateMinutes:60,axis:'missing',axisReason:'conflicting-scales',match:'match'}),
+  /elle seçildi.*60 dk \(belirsiz\).*Fiyat etiketleri çelişkili.*Doğrulanmış tarih yok/);
+assert.match(evidence({symbol:'XAU/USD',minutes:60,axis:'auto',resolvedIdentity:true,match:'match',matchProvenance:'same-source'}),
+  /XAU\/USD \(görselden\).*60 dk \(görselden\).*Yaklaşık ölçek.*Geçmiş veri adayı.*tarih doğrulanmadı/i);
+assert.match(evidence({symbol:'XAU/USD',manualSymbol:true,minutes:5,manualTime:true,axis:'manual',resolvedIdentity:true,match:'match',matchProvenance:'other-source'}),
+  /elle seçildi.*5 dk \(elle seçildi\).*Elle ayarlanan ölçek.*Yalnızca desen benzer.*tarih doğrulanmadı/i);
+assert.match(evidence({ambiguousIdentity:true,match:'context-conflict'}),/Sembol belirsiz.*Doğrulanmış tarih yok/);

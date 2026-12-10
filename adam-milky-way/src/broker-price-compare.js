@@ -47,6 +47,7 @@ export function compareBrokerBars(broker,publicBars,{symbol,interval,limit=24,no
     const valid=delta.every(Number.isFinite)&&unitsConfirmed&&!scaleUnverified;
     return {closedAt:own[0]+cadence,broker:own[4],public:ref[4],difference:valid?delta[3]:null,
       exact:valid?delta.every(value=>value===0):null,
+      brokerOhlc:own.slice(1,5),publicOhlc:ref.slice(1,5),
       differences:valid?Object.fromEntries(fields.map((key,i)=>[key,delta[i]])):null};
   });
   const measurable=rows.every(row=>row.exact!==null);
@@ -75,15 +76,18 @@ export function mountBrokerPriceCompare(anchor,{load,phrase,format,time}){
   button.type='button';
   const status=element('p');
   status.setAttribute('role','status');
-  const scroll=element('div','broker-price-table');
-  const table=element('table');
-  const headers=table.createTHead().insertRow();
-  for(let i=0;i<4;i++){const cell=element('th');cell.scope='col';headers.append(cell);}
-  const body=table.createTBody();
-  scroll.append(table);
-  scroll.tabIndex=0;
-  scroll.setAttribute('role','region');
-  panel.append(summary,note,button,confirm,status,evidence,scroll);
+  const latest=element('section','broker-price-latest'), latestTitle=element('h4'), matchedTime=element('p');
+  const values=element('dl','broker-price-pair');
+  const makeValue=()=>{
+    const slot=element('div'), label=element('dt'), value=element('dd');
+    slot.append(label,value);values.append(slot);return {label,value};
+  };
+  const local=makeValue(), market=makeValue(), delta=makeValue();
+  latest.append(latestTitle,matchedTime,values);
+  const details=element('details','broker-price-evidence');
+  const detailTitle=element('summary'), history=element('ol','broker-price-history');
+  details.append(detailTitle,evidence,history);
+  panel.append(summary,note,button,latest,status,confirm,details);
   anchor.after(panel);
   let scope=null,job=null,result=null,provider='',state='idle',lastData=null;
   function render(){
@@ -98,8 +102,23 @@ export function mountBrokerPriceCompare(anchor,{load,phrase,format,time}){
     button.textContent=state==='loading'?phrase('Comparing…','Kıyaslanıyor…'):phrase('Compare closed candles','Kapanmış mumları kıyasla');
     confirm.hidden=!result?.rows.length||copper(symbol);
     confirmText.textContent=phrase('Same instrument and price unit on both sources','İki kaynakta da ürün ve fiyat birimi aynı');
-    scroll.hidden=!result?.rows.length;
-    scroll.setAttribute('aria-label',phrase('Matched UTC candle prices','Eşleşen UTC mum fiyatları'));
+    const row=result?.rows?.at(-1);
+    latest.hidden=!row;
+    latestTitle.textContent=phrase('Last matched close','Son eşleşen kapanış');
+    const csvLabel=[phrase('Local CSV','Yerel CSV'),broker].filter(Boolean).join(' · ');
+    const marketLabel=provider||phrase('Public feed','Halka açık veri');
+    const signed=value=>(value>0?'+':'')+format(value);
+    local.label.textContent=csvLabel;
+    market.label.textContent=marketLabel;
+    delta.label.textContent=phrase('Difference · CSV − public','Fark · CSV − piyasa');
+    if(row){
+      matchedTime.textContent=time(row.closedAt);
+      local.value.textContent=format(row.broker);
+      market.value.textContent=format(row.public);
+      delta.value.textContent=row.difference===null?phrase('Not calculated','Hesaplanmadı'):signed(row.difference);
+    }
+    details.hidden=!result?.coverage;
+    detailTitle.textContent=phrase('Exact times, OHLC and coverage','Kesin saatler, OHLC ve veri kapsamı');
     const counts=result?.coverage;
     const range=(label,dates)=>label+': '+(dates?time(dates[0])+' → '+time(dates[1]):phrase('No closed candles','Kapalı mum yok'));
     evidence.textContent=counts?[
@@ -121,23 +140,32 @@ export function mountBrokerPriceCompare(anchor,{load,phrase,format,time}){
         phrase('This is an aggregate instrument, not the broker copper contract. No differences are calculated.','Bu, bileşik bakır ürünü; broker bakır sözleşmesi değil. Fark hesaplanmaz.'):
       result?.kind==='unverified-units'?phrase('Closing times align. Confirm the instrument and quote unit before comparing prices.','Kapanış saatleri eşleşti. Farkı hesaplamak için ürün ve fiyat biriminin aynı olduğunu doğrula.'):
       result?.kind==='unverified-scale'?phrase('Matched closing times, but copper units are not confirmed. Values are shown without a difference.','Kapanış saatleri eşleşti; bakırın birimleri teyitli değil. Fiyatlar fark hesaplanmadan gösteriliyor.'):
-      result?.kind==='ready'?provider+' · '+result.rows.length+phrase(' recent matches inspected; ', ' son eşleşme incelendi; ')+
-        result.closeEqual+phrase(' identical closes, ',' aynı kapanış, ')+result.exact+phrase(' identical OHLC. ', ' aynı OHLC. ')+
-        phrase('Same timestamp does not establish the same quote basis.','Aynı saat, aynı fiyat türü demek değil.'):'';
+      result?.kind==='ready'?phrase('Difference calculated after your confirmation. Same timestamp does not establish the same quote basis.','Fark, onayından sonra hesaplandı. Aynı saat, aynı fiyat türü demek değil.'):'';
     if(status.textContent!==reason)status.textContent=reason;
-    const labels=[phrase('Closed UTC','Kapanış UTC'),phrase('CSV close','CSV kapanışı'),provider||phrase('Public close','Piyasa kapanışı'),phrase('OHLC difference · CSV − public','Açılış / tepe / dip / kapanış farkı')];
-    [...headers.cells].forEach((cell,i)=>cell.textContent=labels[i]);
-    body.replaceChildren(...(result?.rows??[]).slice(-8).reverse().map(row=>{
-      const tr=element('tr');
-      const values=[time(row.closedAt),format(row.broker),format(row.public),row.differences===null?'—':
-        fields.map(name=>format(row.differences[name])).join(' / ')];
-      values.forEach(label=>{const td=element('td');td.textContent=label;tr.append(td);});
-      return tr;
+    if(result?.kind==='ready')evidence.textContent+=' · '+result.rows.length+
+      phrase(' recent matches inspected; ',' son eşleşme incelendi; ')+result.closeEqual+
+      phrase(' identical closes, ',' aynı kapanış, ')+result.exact+phrase(' identical OHLC.',' aynı OHLC.');
+    const titles={open:phrase('Open','Açılış'),high:phrase('High','Tepe'),low:phrase('Low','Dip'),close:phrase('Close','Kapanış')};
+    history.replaceChildren(...(result?.rows??[]).slice(-8).reverse().map(item=>{
+      const li=element('li'), when=element('strong');
+      when.textContent=time(item.closedAt);
+      li.append(when);
+      for(const [label,ohlc] of [[csvLabel,item.brokerOhlc],[marketLabel,item.publicOhlc]]){
+        const values=element('p');
+        values.textContent=label+' · '+fields.map((key,i)=>titles[key]+': '+format(ohlc[i])).join(' · ');
+        li.append(values);
+      }
+      if(item.differences){
+        const diff=element('p');
+        diff.textContent=fields.map(key=>titles[key]+': '+signed(item.differences[key])).join(' · ');
+        li.append(diff);
+      }
+      return li;
     }));
   }
   function reset(){
     job?.abort();
-    job=null; result=null; lastData=null; provider=''; checkbox.checked=false; state='idle';
+    job=null; result=null; lastData=null; details.open=false; provider=''; checkbox.checked=false; state='idle';
   }
   button.addEventListener('click',async()=>{
     if(!scope||state==='loading'||![5,60,240].includes(Number(scope.interval)))return;

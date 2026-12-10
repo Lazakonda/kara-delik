@@ -192,6 +192,9 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   const tab=el('button','trade-watch-tab'), heading=el('p','trade-desk-meta');
   const refreshButton=el('button'), status=el('p','trade-desk-status');
   const list=el('div','trade-desk-results'), notice=el('p','trade-desk-note');
+  const emptyActions=el('div','trade-watch-actions'),pendingLink=el('button'),reviewLink=el('button');
+  pendingLink.type=reviewLink.type='button';
+  emptyActions.append(pendingLink,reviewLink);
   const store=createTradeWatchStore();
   let readJob=null, timer=null,current=new Map(), shown=false, persistWarning=false, note='';
   tab.type=refreshButton.type='button';status.setAttribute('role','status');
@@ -199,8 +202,11 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   const filters=[['confirmed','Confirmed setups','Teyitli senaryolar'],['pending','Pending','Bekleyenler'],
     ['review','Unverified','Doğrulanamayanlar'],['finished','History','Bitenler · Geçmiş']];
   for(const [value] of filters){const option=el('option');option.value=value;filter.append(option);}
-  tools.append(filter,refreshButton);host.append(heading,tools,status,list,notice);
+  tools.append(filter,refreshButton);host.append(heading,tools,status,emptyActions,list,notice);
   filter.addEventListener('change',render);
+  const choose=value=>{filter.value=value;filter.focus({preventScroll:true});render();};
+  pendingLink.addEventListener('click',()=>choose('pending'));
+  reviewLink.addEventListener('click',()=>choose('review'));
   anchor.append(tab);host.hidden=true;
   function render(){
     const rows=store.read();
@@ -213,10 +219,15 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     const resultFor=row=>row.lastOutcome||current.get(row.key);
     const bucketFor=row=>tradeWatchBucket(resultFor(row));
     const visible=rows.filter(row=>bucketFor(row)===filter.value);
+    const counts={confirmed:0,pending:0,review:0,finished:0};
+    for(const row of rows)counts[bucketFor(row)]++;
     filters.forEach(([value,en,tr],i)=>{
-      const count=rows.filter(row=>bucketFor(row)===value).length;
-      filter.options[i].textContent=phrase(en,tr)+' ('+count+')';
+      filter.options[i].textContent=phrase(en,tr)+' ('+counts[value]+')';
     });
+    emptyActions.hidden=Boolean(readJob)||filter.value!=='confirmed'||Boolean(visible.length)||!(counts.pending+counts.review);
+    pendingLink.hidden=!counts.pending;reviewLink.hidden=!counts.review;
+    pendingLink.textContent=phrase('Pending','Bekleyenler')+' ('+counts.pending+')';
+    reviewLink.textContent=phrase('Unverified','Doğrulanamayanlar')+' ('+counts.review+')';
     filter.disabled=!rows.length;
     heading.textContent=phrase('Only fresh confirmations from the original source appear here by default. Confirmation is not a fill or an order.',
       'İlk ekranda yalnız asıl kaynağın güncel mumlarıyla teyitli senaryolar görünür. Teyit, gerçekleşen işlem veya emir değildir.');
@@ -227,7 +238,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     notice.textContent=persistWarning?phrase('Changes may be session-only. Export a workspace backup before reloading.',
       'Bazı değişiklikler yalnız bu oturumda. Yenilemeden önce çalışma alanı yedeği al.'):'';
     if(!readJob&&rows.length&&!visible.length)status.textContent=filter.value==='confirmed'?
-      phrase('No fresh confirmed setup. Check Pending or Unverified.','Güncel ve teyitli senaryo yok. Bekleyenler veya Doğrulanamayanlar’a bakabilirsin.'):
+      phrase('No fresh confirmed setup.','Güncel ve teyitli senaryo yok.'):
       phrase('No saved scenarios in this view.','Bu filtrede kayıt yok.');
     const focused=doc.activeElement, focusedId=focused?.dataset.watchAction;
     list.replaceChildren();

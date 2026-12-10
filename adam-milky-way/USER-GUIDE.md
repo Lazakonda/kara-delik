@@ -198,3 +198,8 @@ Görsel eşleşmesinde tarih olasıdır. Tek mum penceresi geçmiş senaryoya ya
 
 ## Sürüm 92: Özel bağlantılar
 **Grafik çalışma alanı → Özel bağlantılar** paneli kendi özel servis adresin olduğunda açılır. Ayrı, salt okunur MT5 mum görünümü, takip ve günlük eşitleme düğmeleri ve cihaz bildirim ayarı içerir. Hiçbir bağlantı varsayılan açık değildir. [Servis kurulumu](./services/personal/DEPLOYMENT.md) ve [Windows MT5 okuyucusu](./services/personal/MT5-BRIDGE.md) kişisel kurulum içindir. Canlı broker verisi ve site kapalıyken bildirim için bu servis gerçekten çalışıyor olmalıdır.
+
+## Sürüm 93: Mobil fiyat özeti ve daha açık sonuçlar
+Mobilde **Piyasa verisiyle kıyasla** en son ortak kapanışı ve iki kaynağın fiyatını yana kaydırmadan gösterir. Fark ancak uygun ürün ve birim teyidinden sonra çıkabilir; bakır otomatik çevrilmez. UTC kapsamı ve mum ayrıntıları ayrı açılır.
+
+Örümcek sembol ve zaman diliminin görselden mi geldiğini, elle mi seçildiğini, fiyat ölçeğinin yaklaşık olup olmadığını ve geçmiş tarihin teyit durumunu özetler. Örnek testler canlı doğruluk yüzdesi değildir. İşlem Masası yeterli veriyle sonuç çıkmayan piyasaları, veri kalitesi veya erişim sebebiyle değerlendirilemeyenlerden ayırır. Takiptekiler’de teyitli liste boşken dolu olan bekleyen/doğrulanamayan gruplara tek dokunuşla geçilebilir.
