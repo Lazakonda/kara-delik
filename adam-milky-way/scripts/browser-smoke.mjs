@@ -69,7 +69,10 @@ try {
  assert(box && box.height>=44,'The main action must have a large tap area');
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'The login must fit the viewport');
  await page.waitForFunction(()=>[...document.scripts].some(x=>(x.src||'').includes('access.js')));
- await page.waitForFunction(()=>{const canvas=document.querySelector('#access-galaxy');
+ await page.waitForFunction(()=>{
+   const gpu=document.querySelector('canvas[data-galaxy-renderer=webgl2]');
+   if(gpu)return gpu.width>=innerWidth&&gpu.height>0;
+   const canvas=document.querySelector('#access-galaxy');
    const ctx=canvas?.getContext('2d');if(!ctx)return false;
    const pixel=ctx.getImageData(canvas.width>>1,canvas.height>>1,1,1).data;
    return canvas.width>=innerWidth&&pixel[3]>0;
