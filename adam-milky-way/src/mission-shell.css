@@ -84,6 +84,7 @@
 .mission-theater .mission-scene-close {
   position:absolute; inset:auto 50% max(22px,env(safe-area-inset-bottom,0px)) auto;
   translate:50% 0; width:max-content; max-width:calc(100% - 28px); min-height:44px;
-  padding:.68rem 1rem; border-radius:16px; border-color:#a7baed61;
-  color:#f5f0fe; background:#080e20e0; font-weight:650; text-wrap:balance;
+  padding:.76rem 1.15rem; border-radius:999px; border-color:#cad9f445;
+  color:#f5f0fe; background:#080e20e8; font-weight:650; text-wrap:balance;
+  box-shadow:0 7px 30px #01030c72,inset 0 1px #dbe6ff17;
 }

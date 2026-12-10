@@ -160,3 +160,6 @@ Kara deliğin çevresi düz çizgiler yerine yumuşak, asimetrik ışık eğrile
 
 ## Sürüm 80: Otomatik Samanyolu
 Terminal açıkken ve görünür sekmede 90 saniye işlem yapılmazsa Samanyolu sahnesi açılır. Kaldığın grafiğe dönmek için ekrana tıkla, dokun veya bir tuşa bas. Sayfa yenilenmez; sembol, zaman dilimi, görsel ve kayıtlar değişmez. Açık bir araç penceresi, tarama veya oynayan tekrar varken bekleme sahnesi çalışmayı bölmez. Sistemin azaltılmış hareket tercihinde sahne sabittir.
+
+## Sürüm 81: Gezegen yakın geçişi
+Bekleme sahnesi, aydınlık kenarı ve dönen bulut kuşakları olan bir gaz devinin yakınından başlar. Gezegen görüş alanından kayarken galaksi ve kara delik görünür. Bu ek sahne normal grafik görünümünü değiştirmez. Hareket azaltma tercihinde ilk kare sabit kalır; dönüş için yine ekrana tıklanır.

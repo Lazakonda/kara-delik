@@ -1,3 +1,4 @@
+import {createPlanetFlyby} from './galaxy-planet.js?v=81';
 import {createGalaxyLens} from './galaxy-lens.js?v=79';
 import {makeGalaxyTexture} from './galaxy-texture.js?v=79';
 // Procedural time-compressed illustration, not a physical simulation.
@@ -93,6 +94,7 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
   const shadow=supportsTextures?makeGalaxyTexture(doc,{kind:'dust',color:'#06081a',seed:seed+421,size:90}):glowSprite('#050716',true);
   const starGlow=glowSprite('#badcff');
   const lens=createGalaxyLens(doc);
+  let planet=null;
   let w=0,h=0,scale=1,af=0,clock=0,previous=0,lastPaint=null,cinematic=false,cinemaSince=0,enabled=true,onscreen=true,dead=false;
   function backgroundImage(){
     if(!backgroundCtx)return;
@@ -226,6 +228,10 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
       }
     }
     context.globalAlpha=1;
+    if(cinematic){
+      planet??=createPlanetFlyby(doc,{size:mobile?176:284})||false;
+      if(planet)planet(context,w,h,movieTime);
+    }
     onFrame?.(clock);
   }
   const active=()=>enabled&&onscreen&&!dead&&!doc.hidden&&!media?.matches&&rate>0;
