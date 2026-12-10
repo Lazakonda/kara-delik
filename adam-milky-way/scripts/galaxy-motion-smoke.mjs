@@ -1,0 +1,67 @@
+// Checks a playing media element, independently moving entry stars, and
+// the idle/leave lifecycle. Run from adam-milky-way/.
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const p=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const browser=await (p.chromium??p.default?.chromium).launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://local').pathname;
+  const scene=path==='/scene';
+  if(path!=='/'&&!scene&&!/^\/(?:src|media)\/[a-z0-9.-]+\.(?:css|js|webp)$/.test(path)){res.writeHead(404).end();return;}
+  try{
+    const html=scene?`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#03060a}canvas{width:100vw;height:100vh;display:block}</style><canvas id="universe-stars"></canvas><script type="module">import {mountGalaxyScene} from '/src/galaxy-scene.js';window.terminalSky=mountGalaxyScene(document.querySelector('canvas'));</script>`:await readFile(path==='/'?'index.html':'.'+path);
+    res.writeHead(200,{'content-type':scene||path==='/'?'text/html':path.endsWith('.webp')?'image/webp':path.endsWith('.css')?'text/css':'text/javascript'}).end(html);
+  }catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+try{
+ const url='http://127.0.0.1:'+server.address().port;
+ const page=await browser.newPage({viewport:{width:1440,height:900}});
+ const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ let hits=0;const clip=process.env.ADAM_FLIGHT_FIXTURE;
+ // Optional fixture uses the identical ESO frames in an alternate WebM
+ // container for Chromium builds without the proprietary AVC decoder.
+ await page.route('https://cdn.eso.org/videos/**',async route=>{
+  hits++;
+  if(!clip){await route.continue();return;}
+  const range=route.request().headers()['range'];
+  const data=await readFile(clip),contentType=clip.endsWith(".webm")?"video/webm":"video/mp4";
+  const m=/^bytes=(\d+)-(\d*)$/.exec(range||'');
+  const headers={'access-control-allow-origin':'*','accept-ranges':'bytes'};
+  if(m){const lo=+m[1],hi=m[2]?Math.min(data.length-1,+m[2]):data.length-1;
+    await route.fulfill({status:206,headers:{...headers,'content-range':`bytes ${lo}-${hi}/${data.length}`},contentType,body:data.subarray(lo,hi+1)});}
+  else await route.fulfill({status:200,headers,contentType,body:data});
+ });
+ await page.goto(url);
+ const stars=page.locator('.photo-sky-depth');
+ await stars.waitFor();
+ const snapshot=()=>stars.evaluate(el=>el.toDataURL());
+ const start=await snapshot();
+ await page.waitForTimeout(500);
+ assert.notEqual(await snapshot(),start);
+ assert.equal(hits,0,'the entry does not fetch the movie');
+ await page.goto(url+'/scene');
+ await page.locator('.photo-sky:not([hidden])').waitFor();
+ assert.equal(hits,0,'chart background does not fetch the movie');
+ await page.evaluate(()=>window.terminalSky.setCinematic(true));
+ const visibleVideo=page.locator('.photo-sky--film video');
+ await visibleVideo.waitFor({timeout:35000});
+ const nextFrame=()=>visibleVideo.evaluate(el=>new Promise(resolve=>{
+  el.requestVideoFrameCallback((_,m)=>resolve([m.mediaTime,m.presentedFrames]));
+ }));
+ const first=await nextFrame();
+ const newer=await nextFrame();
+ assert(newer[0]>first[0]&&newer[1]>first[1],'decoded frames must change, not just CSS');
+ await page.getByText('3D · ESO/M. Kornmesser/L. Calçada').waitFor();
+ if(process.env.ADAM_GALAXY_CAPTURE)await page.screenshot({path:process.env.ADAM_GALAXY_CAPTURE+'/flight-live.png'});
+ await page.evaluate(()=>window.terminalSky.setCinematic(false));
+ await visibleVideo.waitFor({state:'hidden'});
+ assert.equal(await page.locator('.photo-sky-film').getAttribute('src'),null);
+ const lastHits=hits;
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.evaluate(()=>window.terminalSky.setCinematic(true));
+ assert.equal(hits,lastHits,'reduced-motion does not start the film');
+ assert.deepEqual(errors,[]);
+ console.log('Entry stars move; movie loads only on theater, two decoded frames differ, credit visible, close unloads, reduced-motion remains still.');
+}finally{await browser.close();server.close();}

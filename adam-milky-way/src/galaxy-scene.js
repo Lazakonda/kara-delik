@@ -1,4 +1,4 @@
-import {mountPhotoGalaxy} from './galaxy-photo.js?v=99121';
+import {mountPhotoGalaxy} from './galaxy-photo.js?v=99122';
 import {mountGpuGalaxy} from './galaxy-gpu.js?v=99120';
 import {easeFlight,flightPose,diskSlice,createFlightStars,projectFlightStar,renderScale,renderInterval} from './galaxy-flight.js?v=99119';
 import {makeGalaxyDisk} from './galaxy-disk.js?v=99118';
@@ -106,10 +106,10 @@ export function projectGalaxyParallax(point,camera,time) {
 }
 const armAngle=(r,a,t)=>a+t*.027+Math.sin(t*.12/(.37+r))*(.04+.07*r);
 export function mountGalaxyScene(canvas,options={}){
-  const {seed=70211,speed=1,onFrame,preferGpu=true,allowSoftware=false,preferPhoto=true}=options;
+  const {seed=70211,speed=1,onFrame,preferGpu=true,allowSoftware=false,preferPhoto=true,withFlight=true}=options;
   if(preferPhoto){
     let paused=false,cinematic=false,next;
-    const photo=mountPhotoGalaxy(canvas,{onFrame,onFallback(){
+    const photo=mountPhotoGalaxy(canvas,{onFrame,withFlight,onFallback(){
       next=mountGalaxyScene(canvas,{...options,preferPhoto:false});
       next.setCinematic(cinematic);
       if(paused)next.pause();

@@ -1,15 +1,16 @@
+import {mountFlightFilm,mountEntranceDepth,FLIGHT_CREDIT} from './galaxy-motion.js?v=99122';
 // The two sources are photographs, not a sky simulation or a copy of a video.
 // Camera motion only changes the transform of an already decoded image layer.
 export const photoShot=entry=>entry?{
   name:'M100',credit:'NASA, ESA',preview:'m100-preview.webp',detail:'https://cdn.esahubble.org/archives/images/large/potw1850a.jpg',
-  idle:['translate3d(-50%,-50%,0) scale(.94)','translate3d(-49%,-51%,0) scale(1.03)'],
+  idle:['translate3d(-50%,-50%,0) rotate(-1.1deg) scale(.89)','translate3d(-49%,-51%,0) rotate(.6deg) scale(1.12)'],
   approach:['translate3d(-50%,-50%,0) scale(.95)','translate3d(-49%,-50%,0) scale(1.10)'],
 }:{
   name:'Milky Way / Samanyolu',credit:'ESO/S. Brunier',preview:'milky-way-preview.webp',detail:'https://cdn.eso.org/images/publicationjpg/eso0932a.jpg',
   idle:['translate3d(-50%,-50%,0) scale(1.06)','translate3d(-49%,-50%,0) scale(1.10)'],
   approach:['translate3d(-50%,-50%,0) scale(1.03)','translate3d(-45%,-48%,0) scale(1.48)'],
 };
-export function mountPhotoGalaxy(canvas,{onFallback,onFrame}={}){
+export function mountPhotoGalaxy(canvas,{onFallback,onFrame,withFlight=true}={}){
   const doc=canvas.ownerDocument,win=doc.defaultView;
   if(!canvas.isConnected||!canvas.insertAdjacentElement||!doc.head||!win?.HTMLImageElement)return null;
   const entry=canvas.id==='access-galaxy';
@@ -23,18 +24,22 @@ export function mountPhotoGalaxy(canvas,{onFallback,onFrame}={}){
   const stylesheetId='adam-photographic-sky-style';
   if(!doc.getElementById(stylesheetId)){
     const link=doc.createElement('link');link.id=stylesheetId;link.rel='stylesheet';
-    link.href=new URL('./galaxy-photo.css?v=99121',import.meta.url).href;doc.head.append(link);
+    link.href=new URL('./galaxy-photo.css?v=99122',import.meta.url).href;doc.head.append(link);
   }
   credit.className='photo-sky-credit';credit.textContent=shot.name+'  ·  '+shot.credit;
   plate.append(image);shell.append(plate,credit);canvas.insertAdjacentElement('afterend',shell);
-  let dead=false,ready=false,motion=null,cinematic=false,paused=false,inView=true,loading=0,highStarted=false,stage=null;
+  let dead=false,ready=false,motion=null,cinematic=false,paused=false,inView=true,loading=0,highStarted=false,stage=null,filmShowing=false;
+  const depth=entry&&withFlight?mountEntranceDepth(shell):null;
+  const film=!entry&&withFlight?mountFlightFilm(shell,{onPlaying(show){
+    filmShowing=show;credit.textContent=show?FLIGHT_CREDIT:shot.name+'  ·  '+shot.credit;sync();
+  }}):null;
   function stop(){motion?.cancel();motion=null;}
   function sync(){
     if(dead||!ready)return;
     // Start on the small image; only prepare detail for a large output when
     // visible. Keep showing the small image if detail is slow or unavailable.
     const connection=win.navigator?.connection;
-    if(!highStarted&&inView&&!doc.hidden&&(entry||cinematic)&&
+    if(!highStarted&&inView&&!doc.hidden&&(entry||(cinematic&&!withFlight))&&
       !connection?.saveData&&!/^(slow-2g|2g)$/.test(connection?.effectiveType||'')&&
       win.innerWidth*(win.devicePixelRatio||1)>=2400){
       highStarted=true;stage=doc.createElement('img');
@@ -43,12 +48,16 @@ export function mountPhotoGalaxy(canvas,{onFallback,onFrame}={}){
       stage.decode().then(()=>{if(!dead&&stage?.naturalWidth){plate.replaceChildren(stage);shell.dataset.detail='yes';}}).catch(()=>{});
     }
     const run=!paused&&inView&&!doc.hidden&&!query?.matches;
+    depth?.setActive(run);
+    const demand=run&&cinematic&&!connection?.saveData&&!/^(slow-2g|2g)$/.test(connection?.effectiveType||'');
+    film?.setActive(demand);
+    if(filmShowing){stop();return;}
     if(!run){if(query?.matches)stop();else motion?.pause();return;}
     if(motion){if(motion.playState==='paused')motion.play();return;}
     if(!plate.animate)return;
     const transform=cinematic?shot.approach:shot.idle;
     motion=plate.animate(transform.map(x=>({transform:x})),{
-      easing:'cubic-bezier(.39,.05,.29,.97)',duration:cinematic?18000:22000,
+      easing:'cubic-bezier(.39,.05,.29,.97)',duration:cinematic?18000:entry&&withFlight?15000:22000,
       iterations:Infinity,direction:'alternate',fill:'both',
     });
   }
@@ -62,7 +71,7 @@ export function mountPhotoGalaxy(canvas,{onFallback,onFrame}={}){
   const observer=win.IntersectionObserver?new win.IntersectionObserver(observerCallback):null;
   function destroy(){
     if(dead)return;
-    dead=true;stop();stage=null;if(loading)win.clearTimeout(loading);observer?.disconnect();
+    dead=true;stop();depth?.destroy();film?.destroy();stage=null;if(loading)win.clearTimeout(loading);observer?.disconnect();
     image.removeEventListener('load',loaded);image.removeEventListener('error',failed);
     query?.removeEventListener?.('change',sync);doc.removeEventListener('visibilitychange',sync);
     delete canvas.dataset.photoReady;shell.remove();
