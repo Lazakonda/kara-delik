@@ -1517,3 +1517,7 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .trade-scan-filter label {color:#d0def1;font-size:.9rem}
 .trade-scan-filter select {min-height:44px;max-width:100%;min-width:0}
 .trade-scan-filter[hidden] {display:none!important}
+.scenario-preview {margin:.45rem 0;max-width:100%;min-width:0}
+.scenario-preview svg {display:block;width:100%;height:auto;max-height:125px;background:#0d1a29;border:1px solid #425875;border-radius:8px}
+.scenario-preview figcaption,.chart-level-note {display:block;color:#d6e6ff;font-size:.82rem;margin-top:.24rem;overflow-wrap:anywhere}
+.chart-level-note[hidden]{display:none!important}

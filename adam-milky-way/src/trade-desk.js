@@ -1,4 +1,5 @@
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=9910';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99105';
+import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=94';
 import { freezeTradePlan } from './trade-follow.js?v=9910';
 import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=99101';
@@ -70,7 +71,7 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000) {
     !validBar(bar)||bar[0]+step>now||i>0&&bar[0]<=bars[i-1][0]))return {kind:'insufficient',source};
   const feed=describeTradeFeedContext({bars,interval:profile.interval,source,symbol:result.symbol,
     providerState:result.providerState,now});
-  const common={source,closedAt,feed,nextCloseAt:nextScannedClose(closedAt,profile.interval,now)};
+  const common={source,closedAt,feed,candles:previewCandles(bars),nextCloseAt:nextScannedClose(closedAt,profile.interval,now)};
   if(feed.kind==='closed')return {kind:'closed',...common};
   if(feed.kind==='stale')return {kind:'stale',...common};
   // Do not build an apparent short-term structure around missing candles.
@@ -101,7 +102,7 @@ const delayForBatch=(ms,signal)=>new Promise((resolve,reject)=>{
 });
 
 export async function scanTradeDesk(style,symbols,load,signal,
-  {now=()=>Date.now()/1000,timeout=9000,limit=4,pace=330,onProgress,study,followHorizon=12}={}) {
+  {now=()=>Date.now()/1000,timeout=9000,limit=4,pace=330,onProgress,study,followHorizon=12,costBps}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
   const scope=tradeScanUniverse(symbols).slice(0,Math.max(1,Math.min(tradeScanPageSize,Number(limit)||4)));
   let done=0;
@@ -119,10 +120,10 @@ export async function scanTradeDesk(style,symbols,load,signal,
         request.throwIfAborted();
         const assessed=assessTradeCandidate({...row,symbol},style,now());
         const evidenceDeadline=AbortSignal.timeout(6000);
-        const confirmation=(assessed.kind==='scenario'||assessed.kind==='none')&&study?
+        const confirmation=(assessed.kind==='scenario'||assessed.kind==='none')&&(study||Number.isFinite(costBps))?
           await readScanConfirmation(row,{symbol,interval,scanModes:tradeProfiles[style].modes,
-            horizon:followHorizon,now:now(),clock:now},(plan,candidates,series,activeSignal)=>
-              study(plan,candidates,series,activeSignal?AbortSignal.any([activeSignal,evidenceDeadline]):evidenceDeadline),signal):null;
+            horizon:followHorizon,now:now(),clock:now,costBps},study?(plan,candidates,series,activeSignal)=>
+              study(plan,candidates,series,activeSignal?AbortSignal.any([activeSignal,evidenceDeadline]):evidenceDeadline):null,signal):null;
         signal?.throwIfAborted();
         return {symbol,interval,...assessed,...(confirmation?{kind:'scenario',confirmation}:{})};
       } catch(error) {
@@ -171,14 +172,14 @@ export function scanRowExpiry(row){
   return row.closedAt+step+120;
 }
 export function refreshScanResult({confirmation,...row},{now,online=true,cost}){
-  if(isAssessed(row)&&!online)return {symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,kind:'offline'};
-  if(now>=scanRowExpiry(row))return {symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,kind:'scan-expired'};
+  if(isAssessed(row)&&!online)return {symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles,kind:'offline'};
+  if(now>=scanRowExpiry(row))return {symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles,kind:'scan-expired'};
   if(confirmation&&now<confirmation.expiresAt){
     return {...row,confirmation:typeof cost==='number'&&cost!==confirmation.cost?
-      {...confirmation,status:'unproven',reason:'cost-changed',execution:undefined}:confirmation};
+      {...confirmation,status:'unproven',reason:'cost-changed',execution:undefined,levels:null}:confirmation};
   }
   if(confirmation&&row.kind==='scenario'&&!row.mode){
-    return {...row,confirmation:{...confirmation,status:'unproven',reason:'window',execution:undefined}};
+    return {...row,confirmation:{...confirmation,status:'unproven',reason:'window',execution:undefined,levels:null}};
   }
   return row;
 }
@@ -364,7 +365,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       meta.textContent=[intervalName,data.source,data.closedAt&&formatTime(data.closedAt)].filter(Boolean).join(' · ');
       if(data.symbol==='COPPERUSDT')title.textContent=phrase('Copper aggregate · COPPERUSDT','Bileşik bakır · COPPERUSDT');
     if(data.symbol==='XCU/USD')title.textContent=phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD');
-    item.append(title,meta);
+        item.append(title,meta);
+      const graphic=scenarioPreview(doc,data.candles,{phrase,levels:data.confirmation?.levels,
+        trigger:data.kind==='scenario'&&!data.confirmation&&data.mode?data.entry:null});
+      if(graphic)item.append(graphic);
       if(data.kind==='scenario') {
         if(data.confirmation)item.append(confirmationCard(data.confirmation));
         if(data.mode)item.append(planCard(data,data));
@@ -397,13 +401,14 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       (data.kind==='scenario'?results:data.kind==='none'?noSetupGroup.list:feedGroup.list).append(item);
     }
   }
-  function confirmationCard({plan,read,confirmedAt,status,reason,execution}){
+  function confirmationCard({plan,read,confirmedAt,status,reason,execution,levels}){
     const card=element(doc,'section','trade-plan trade-scan-confirmation');
     card.dataset.confirmation=status;
     const title=element(doc,'strong');
     title.textContent=status==='eligible'?
       phrase('Confirmed scenario · plan ready to review','Teyitli senaryo · işlem planı incelenebilir'):
-      phrase('Trigger confirmed · plan not approved','Tetik teyitli · işlem planı onaylı değil');
+      levels?phrase('Confirmed close · technical levels','Teyitli kapanış · teknik seviyeler'):
+        phrase('Trigger confirmed · levels unavailable','Tetik teyitli · seviyeler gösterilmiyor');
     const detail=element(doc,'p','trade-plan-rule');
     detail.textContent=(plan.direction>0?phrase('Upside','Yukarı'):phrase('Downside','Aşağı'))+
       ' · '+phrase('Trigger close ','Tetik kapanışı ')+formatPrice(read.triggerPrice,plan.symbol,read.triggerPrice)+
@@ -427,7 +432,14 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       ratio.textContent=phrase('Net reward / risk at the reference: ','Referansta masraf sonrası getiri / risk: ')+value+'R';
     }
     ratio.hidden=!execution;
-    card.append(title,detail,ratio,go);return card;
+    const levelText=element(doc,'p','trade-plan-rule');
+    if(levels) {
+      const p=n=>formatPrice(n,plan.symbol,n);
+      levelText.textContent='Entry '+p(levels.entry)+' · TP '+p(levels.target)+' · SL '+p(levels.stop)+
+        ' · '+phrase('Closing reference, not a fill','Kapanış referansı, gerçekleşen emir değil');
+    }
+    levelText.hidden=!levels;
+    card.append(title,detail,levelText,ratio,go);return card;
   }
   function chartLink(data,plan=data){
     const go=element(doc,'button');
@@ -538,7 +550,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     phase='loading';progress=[0,scope.length];refresh();
     let reply=[];
     try {
-      reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional?tradeScanPageSize:4,study,followHorizon:followHorizon(),onProgress:(done,total)=>{
+      reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional?tradeScanPageSize:4,study,costBps:currentCost?.(),followHorizon:followHorizon(),onProgress:(done,total)=>{
         if(job!==controller)return;
         progress=[done,total];updateSummary();
       }});
@@ -548,7 +560,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     }
     if(job!==controller||!dial.open||controller.signal.aborted)return;
     if(additional)remaining=remaining.slice(scope.length);
-    rows=[...rows,...reply];phase='ready';job=null;refresh();
+    rows=[...rows,...reply];phase='ready';job=null;
+    const visible=currentRows();
+    if(!visible.some(result=>result.kind==='scenario')){
+      noSetupGroup.disclosure.open=visible.some(result=>result.kind==='none');
+      feedGroup.disclosure.open=visible.some(result=>result.kind!=='none'&&result.kind!=='scenario');
+    }
+    refresh();
   }
   doc.defaultView?.addEventListener('offline',()=>{if(dial.open)refresh();});
   doc.defaultView?.addEventListener('online',()=>{if(dial.open)refresh();});

@@ -2,14 +2,15 @@ import { rememberPositionHistory,positionHistoryFor } from './position-history.j
 import { mountMacroContext } from './macro-context.js?v=94';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=94';
 import { confirmedChartLevels } from './confirmed-chart-levels.js?v=9910';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=9910';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99105';
 import { runPositionEvidence } from './position-evidence-runner.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import { mountPersonalWorkspace } from './personal-workspace.js?v=95';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=9910';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99103';
+import { mountTradeDesk } from './trade-desk.js?v=99105';
+import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=98';
 import { installMissionShell } from './mission-shell.js?v=95';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -25,7 +26,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99104';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99105';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -771,6 +772,9 @@ function renderScenarioComparison() {
       phrase('↓ Watch trigger', '↓ Tetiği izle')) : phrase('Wait', 'Bekle');
     const copy = Object.assign(document.createElement('p'), { textContent: scenarioReason(model) });
     article.append(button, status, copy);
+    const frozen=frozenTradePlan?.mode===mode?eligibleFrozenLevels(frozenTradePlan):null;
+    const graphic=scenarioPreview(document,data,{phrase,levels:frozen,trigger:model.setup?model.entry:null});
+    if(graphic)article.append(graphic);
     if (model.setup) {
       const levels = [
         [phrase('Watch trigger', 'İzleme tetiği'), model.entry],
@@ -803,6 +807,8 @@ function report(info) {
   const reason = byId('reason');
   facts.replaceChildren();
   const plan = byId('plan');
+  const levelReason=chartLevelStatus();
+  levelReason.hidden=screenshot;
   plan.hidden = screenshot || !info?.setup || Boolean(tracked);
   byId('track-setup').hidden = plan.hidden||replayEnd!==null||liveCandidateContext().kind!=='ready';
   byId('track-setup').textContent=phrase('Watch trigger and measure evidence','Tetiği izle ve kanıtı ölç');
@@ -829,6 +835,7 @@ function report(info) {
   }
   bias.textContent = info?.setup ? (info.direction > 0 ? phrase('Bullish scenario', 'Yükseliş senaryosu') : phrase('Bearish scenario', 'Düşüş senaryosu')) : phrase('Wait for a clear setup', 'Net bir kurulum bekle');
   reason.textContent = scenarioReason(info);
+  renderChartLevelStatus(levelReason);
   if (!bars.length) return;
   const data = revealed();
   fact(phrase('Source', 'Kaynak'), source === 'CSV' ? timeSource(chartBroker) + ' · ' + phrase('user selected', 'kullanıcı seçimi') : source + ' · OHLC');
@@ -1386,9 +1393,8 @@ function renderImageNextStep() {
     button.dataset.action === 'calibrate' ? phrase('Set price scale', 'Fiyat ölçeğini ayarla') :
       phrase('View scenarios', 'Senaryoları gör');
   button.disabled = searching && button.dataset.action !== 'crop';
-  button.setAttribute('aria-controls', button.dataset.action === 'review' ? 'chart-drawer' : 'stage');
-  if (button.dataset.action === 'review') button.setAttribute('aria-haspopup', 'dialog');
-  else button.removeAttribute('aria-haspopup');
+  button.setAttribute('aria-controls', 'stage');
+  button.removeAttribute('aria-haspopup');
 }
 
 function renderImageScenarios() {
@@ -1425,6 +1431,8 @@ function renderImageScenarios() {
         ' Yaklaşık fiyatları görmek için fiyat ölçeğini ayarla.');
     }
   }
+  if(imageScenarios&&axisState!=='reading')summary.textContent+=phrase(' Screenshot levels are only triggers. For Entry / TP / SL, open the current market chart.',
+    ' Görsel yalnız tetik seviyesini gösterir. Entry / TP / SL için güncel piyasa grafiğini aç.');
   const regionPrice=scenarioImagePrice(imageScenarios?.[imageSide]?.[0],plot);
   byId('scan-orbit-target').textContent = regionPrice===null?phrase('Scan complete','Tarama tamamlandı'):
     phrase('Watch region','İzleme bölgesi')+' ≈ '+format(regionPrice);
@@ -1777,6 +1785,28 @@ function syncRecentChartPlan(){
 function currentChartCandidates(){
   const data=bars.slice(-24);
   return Object.keys(setupLabels).map(mode=>scenarioFor(data,mode)).filter(option=>option?.setup);
+}
+let chartLevelNote=null;
+function chartLevelStatus(){
+  if(!chartLevelNote){
+    chartLevelNote=document.createElement('small');chartLevelNote.className='chart-level-note';
+    byId('reason').after(chartLevelNote);
+  }
+  return chartLevelNote;
+}
+function renderChartLevelStatus(note){
+  const scope=view==='bars'&&bars.length?liveCandidateContext():null;
+  const approved=eligibleFrozenLevels(frozenTradePlan);
+  note.textContent=approved?
+    'Entry '+priceText(approved.entry)+' · TP '+priceText(approved.target)+' · SL '+priceText(approved.stop):
+    phrase('Entry / TP / SL: ','Entry / TP / SL: ')+(
+      view!=='bars'||!bars.length?phrase('waiting for market candles.','piyasa mumları bekleniyor.'):
+      replayEnd!==null||source==='CSV'?phrase('historical view, no current levels.','geçmiş görünümü; güncel seviye yok.'):
+      chartOffset?phrase('return to the latest candles.','son mumlara dön.'):
+      navigator.onLine===false||feedWarning||scope?.kind!=='ready'?phrase('current same-source candles are unavailable.','aynı kaynağın güncel mumları yok.'):
+      !autoFollow?phrase('enable automatic refresh to see current levels.','güncel seviyeler için otomatik yenilemeyi aç.'):
+      !frozenTradePlan?phrase('no confirmed scenario yet.','henüz teyitli senaryo yok.'):
+      phrase('see the pinned scenario for the waiting or rejection reason.','bekleme veya ret nedeni sabit senaryoda.'));
 }
 function inspectCurrentScenario(){
   if(view!=='bars'||chartOffset||replayEnd!==null||state!=='ready'||liveCandidateContext().kind!=='ready')return;
@@ -2401,6 +2431,7 @@ function refreshFrozenTradePanel() {
   }
   latestFrozenRead=reading?{plan:frozenTradePlan,read:reading}:null;
   updateTradeFollow(reading?frozenTradePlan:null,reading);
+  if(chartLevelNote && view==='bars')renderChartLevelStatus(chartLevelNote);
 }
 
 function render() {
@@ -5327,7 +5358,7 @@ byId('market-brief-open').addEventListener('click', () => openChartDrawer('analy
 byId('image-next-step').addEventListener('click', (event) => {
   const action = event.currentTarget.dataset.action;
   if (action === 'review') {
-    openChartDrawer('analysis-panel');
+    showImageScenarioOnChart();
     return;
   }
   byId('scan-advanced').open = true;
@@ -5450,6 +5481,16 @@ function exportImageReading() {
   setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 
+function showImageScenarioOnChart(){
+  if(view!=='image'||uploadState==='reading'||scanPending)return;
+  if(!imageScenarios&&!imageMarks.length){openChartDrawer('analysis-panel');return;}
+  closeChartDrawer();
+  chooseScreenshotLayer('estimated');
+  requestAnimationFrame(()=>{
+    if(view==='image')stage.scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'});
+  });
+}
+
 function runScanReviewAction(action) {
   const scroll = (element) => element.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
   if (action === 'replace') { byId('quick-image').click(); return; }
@@ -5462,7 +5503,7 @@ function runScanReviewAction(action) {
     return;
   }
   if (action === 'export-reading') { exportImageReading(); return; }
-  if (action === 'review') { openChartDrawer('analysis-panel'); return; }
+  if (action === 'review') { showImageScenarioOnChart(); return; }
   if (action === 'archive') {
     const field = byId('history-file');
     const owner = field.closest('[data-drawer-panel]');

@@ -1,4 +1,4 @@
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99104';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99105';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');

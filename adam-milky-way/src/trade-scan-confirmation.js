@@ -50,7 +50,8 @@ export async function readScanConfirmation(data,options,study,signal){
     signal?.throwIfAborted();
   }catch(error){if(signal?.aborted)throw error;}
   if(!readyNow())return null;
-  const {report,cost}=outcome??{};
+  const report=outcome?.report;
+  const cost=Number.isFinite(options.costBps)?options.costBps:outcome?.cost;
   const checkedAt=Math.floor(options.clock?.()??options.now);
   const ranked=setup.matches.map(match=>{
     const read={...match.read,checkedAt};
@@ -60,5 +61,6 @@ export async function readScanConfirmation(data,options,study,signal){
     (b.decision.execution?.ratio??-1)-(a.decision.execution?.ratio??-1));
   const {match:chosen,read:currentRead,decision}=ranked[0];
   return {...chosen,read:currentRead,expiresAt:setup.expiresAt,reason:decision.reason, execution:Number.isFinite(cost)?decision.execution:undefined,
+    levels:Number.isFinite(cost)?decision.levels:null,
     status:Number.isFinite(cost)&&decision.reason==='supported'?'eligible':'unproven',cost};
 }

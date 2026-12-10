@@ -146,11 +146,12 @@ const comparisonContext=vm.createContext({revealed:()=>candles,byId:id=>comparis
   setupMode:()=> 'pullback', setupLabels:{breakout:['',''],pullback:['',''],'range-up':['',''],'range-down':['','']},
   setupName:m=>m,loadedInterval:1,language:1,phrase:(_,tr)=>tr,historicalSettings:()=>controls,
   scenarioFor:(_,mode)=>({setup:mode==='breakout',mode,direction:1,entry:4,stop:3,target:6,ratio:2}),
-  historicalComparisonBasis,reviewScenarios:()=>review,priceText:String,format:String, document:globalThis.document});
+  frozenTradePlan:null,scenarioPreview:()=>new Node('figure'),historicalComparisonBasis,reviewScenarios:()=>review,priceText:String,format:String, document:globalThis.document});
 const cmp=source.slice(source.indexOf('function scenarioReason(info)'),source.indexOf('function report(info)'));
 vm.runInContext(cmp+'\nrenderScenarioComparison();',comparisonContext);
 const articles=comparisonMap.get('scenario-list').children;
 assert.equal(articles.length,4);
+assert.equal(articles[0].children[3].tagName?.toLowerCase()??'figure','figure');
 assert.equal(articles.find(x=>x.children[0].dataset.mode==='pullback').children[0].attributes['aria-pressed'],'true');
 assert.equal(articles[0].children[0].dataset.mode,'breakout');
 assert.match(articles[0].children.at(-1).textContent,/23 açık veya belirsiz/);

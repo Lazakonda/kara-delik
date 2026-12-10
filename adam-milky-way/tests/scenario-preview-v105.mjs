@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import {scenarioPreview,previewCandles} from '../src/scenario-preview.js';
+import {scenarioFor} from '../src/market.js';
+import {scanTradeDesk,refreshScanResult} from '../src/trade-desk.js';
+
+class El{
+ constructor(tag){this.tag=tag;this.children=[];this.attrs={};}
+ append(...nodes){this.children.push(...nodes);}
+ setAttribute(k,v){this.attrs[k]=String(v);}
+}
+const doc={createElement:t=>new El(t),createElementNS:(_,t)=>new El(t)};
+const now=1700000000,step=300;
+const wave=[100,101,102,103,104,105,106,107,108,109,109,108];
+const base=Array.from({length:24},(_,i)=>{const p=wave[i%12];return [now+i*step,p,p+.5,p-.5,p];});
+assert.equal(previewCandles([{fake:true}]).length,0);
+assert.equal(scenarioPreview(doc,[],{trigger:100}),null);
+const model=scenarioFor(base,'range-up'),at=now+24*step,entry=model.entry+.03;
+const bar=[at,model.entry-.03,entry+.03,model.entry-.04,entry];
+const opts={now:()=>at+step+10,costBps:0};
+const row=(await scanTradeDesk('fast',['TEST/USD'],async()=>({series:[...base,bar],source:'Kraken'}),undefined,opts))[0];
+assert(row.confirmation?.levels);assert.equal(row.confirmation.status,'unproven','technical reference without independent sample');
+const chart=scenarioPreview(doc,row.candles,{levels:row.confirmation.levels});
+assert.deepEqual(chart.children[0].children.filter(n=>n.tag==='text').map(n=>n.textContent),['Entry','SL','TP']);
+const gone=refreshScanResult(row,{now:at+step+11,cost:200});
+assert.equal(gone.confirmation.levels,null);
+const offline=refreshScanResult(row,{now:at+step+11,online:false,cost:0});
+assert(offline.candles.length>0);assert.equal(offline.confirmation,undefined);
+const wick=(await scanTradeDesk('fast',['TEST/USD'],async()=>({series:[...base,[at,model.entry-.03,entry+.03,model.entry-.04,model.entry-.01]],source:'Kraken'}),undefined,opts))[0];
+assert.equal(wick.confirmation,undefined);assert(previewCandles(wick.candles).length>=2);
+const noMarket=(await scanTradeDesk('fast',['TEST/USD'],async()=>({source:'Kraken',series:base.map(([t])=>[t,100,100,100,100])}),undefined,{...opts,now:()=>at+1}))[0];
+assert.equal(noMarket.kind,'none');assert(scenarioPreview(doc,noMarket.candles));
+
+const js=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+const route=js.slice(js.indexOf('function showImageScenarioOnChart'),js.indexOf('function runScanReviewAction'));
+const calls=[];
+const ctx=vm.createContext({view:'image',uploadState:'',scanPending:false,imageScenarios:{up:[]},imageMarks:[],
+  closeChartDrawer:()=>calls.push('close'),chooseScreenshotLayer:mode=>calls.push(mode),requestAnimationFrame:fn=>fn(),
+  stage:{scrollIntoView:()=>calls.push('scroll')},reduced:{matches:true},openChartDrawer:()=>calls.push('explain')});
+vm.runInContext(route+'\nshowImageScenarioOnChart();',ctx);
+assert.deepEqual(calls,['close','estimated','scroll']);
+assert.match(js,/if \(action === 'review'\) \{ showImageScenarioOnChart\(\); return; \}/);
+console.log('Scenario previews: screenshot route, honest empty state, candle previews, technical Entry/TP/SL, offline, cost-change and wick safeguards.');
