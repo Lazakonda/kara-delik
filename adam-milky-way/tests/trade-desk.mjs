@@ -67,3 +67,18 @@ await assert.rejects(scanTradeDesk('fast',Array.from({length:10},(_,i)=>'C'+i),a
 },cancelRun.signal,{limit:24,pace:10}),{name:'AbortError'});
 assert.equal(started,4,'not another batch after cancel');
 console.log('Broader scan: bounded batches, dynamic progress, evidence-only candidate grouping, Copper no-setup and cancel passed.');
+
+const {scenarioEvidence,scenarioRail}=await import('../src/trade-desk.js');
+const short=scenarioEvidence({direction:-1,mode:'breakout',entry:92,stop:95,target:86,atr:2},94);
+assert.equal(short.ratio,2);assert.equal(short.distanceAtr,1);
+assert(Math.abs(short.distancePct-100*2/94)<1e-9);
+const projected=scenarioRail(short);assert(projected.target<projected.entry&&projected.entry<projected.close&&projected.close<projected.stop);
+assert.equal(scenarioRail({entry:2,stop:2,target:2,close:2}),null);
+const band=Array.from({length:27},(_,i)=>[NOW-(27-i)*300,100,i%5===0?102:100.5,i%5===0?98:99.5,100]);
+const bandPlan=assessTradeCandidate({series:band,source:'Kraken'},'fast',NOW+2);
+assert.equal(bandPlan.kind,'scenario');
+assert.equal(bandPlan.alternatives.length,1);
+assert.equal(bandPlan.direction,-bandPlan.alternatives[0].direction);
+const ranked=splitTradeCandidates([{kind:'scenario',distanceAtr:2,symbol:'A'},{kind:'scenario',distanceAtr:.3,symbol:'B'},{kind:'none',symbol:'C'}]);
+assert.deepEqual(ranked.candidates.map(r=>r.symbol),['B','A']);
+console.log('Scenario presentation: measured levels, short axis direction, hypothetical ratio, balanced alternate and proximity order passed.');

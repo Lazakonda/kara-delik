@@ -16,6 +16,22 @@ function validBar(row) {
   return t>0&&Number.isSafeInteger(t)&&h>=Math.max(o,c,l)&&l<=Math.min(o,c,h);
 }
 
+export function scenarioEvidence(plan={},close) {
+  const {direction,mode,entry,stop,target,atr}=plan;
+  const risk=Math.abs(entry-stop),reward=Math.abs(target-entry),distance=Math.abs(entry-close);
+  if(![entry,stop,target,atr,close,risk,reward,distance].every(Number.isFinite)||risk<=0||reward<=0||atr<=0)return null;
+  return {direction,mode,entry,stop,target,close,ratio:reward/risk,distance,
+    distancePct:close!==0?distance/Math.abs(close)*100:null,distanceAtr:distance/atr};
+}
+
+export function scenarioRail({entry,stop,target,close}) {
+  const values=[stop,entry,target,close];
+  if(!values.every(Number.isFinite))return null;
+  const low=Math.min(...values), span=Math.max(...values)-low;
+  if(!(span>0)||!Number.isFinite(span))return null;
+  const pos=value=>6+88*((value-low)/span);
+  return {stop:pos(stop),entry:pos(entry),target:pos(target),close:pos(close)};
+}
 export function assessTradeCandidate(result,style,now=Date.now()/1000) {
   const profile=Object.hasOwn(tradeProfiles,style)?tradeProfiles[style]:null;
   const source=sourceOf(result);
@@ -33,9 +49,10 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000) {
     [plan.entry,plan.stop,plan.target,plan.atr,plan.distance,plan.ratio].every(Number.isFinite)&&
     (plan.direction===1||plan.direction===-1)&&plan.atr>0&&
     (plan.target-plan.entry)*plan.direction>0&&(plan.entry-plan.stop)*plan.direction>0);
-  const plan=plans.sort((a,b)=>a.distance/a.atr-b.distance/b.atr)[0];
-  return plan?{kind:'scenario',...common,direction:plan.direction,mode:plan.mode,
-    entry:plan.entry,stop:plan.stop,target:plan.target,ratio:plan.ratio}:{kind:'none',...common};
+  const viable=plans.map(plan=>scenarioEvidence(plan,bars.at(-1)[4])).filter(Boolean)
+    .sort((a,b)=>a.distanceAtr-b.distanceAtr||b.ratio-a.ratio);
+  const [best,...alternatives]=viable;
+  return best?{kind:'scenario',...common,...best,alternatives}:{kind:'none',...common};
 }
 
 export const tradeScanPageSize=24;
@@ -83,7 +100,8 @@ export async function scanTradeDesk(style,symbols,load,signal,
 }
 
 export function splitTradeCandidates(rows){
-  return { candidates:rows.filter(r=>r.kind==='scenario'), other:rows.filter(r=>r.kind!=='scenario') };
+  return { candidates:rows.filter(r=>r.kind==='scenario')
+    .sort((a,b)=>(a.distanceAtr??Infinity)-(b.distanceAtr??Infinity)), other:rows.filter(r=>r.kind!=='scenario') };
 }
 
 function element(doc,tag,cls) {
@@ -171,33 +189,69 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
     for(const data of [...candidates,...other]) {
       const item=element(doc,'article','trade-desk-card');
       item.dataset.kind=data.kind;
-      const title=element(doc,'h3'),meta=element(doc,'p','trade-desk-meta'),text=element(doc,'p'),go=element(doc,'button');
+      const title=element(doc,'h3'),meta=element(doc,'p','trade-desk-meta');
       title.textContent=data.symbol;
-      meta.textContent=[data.interval+phrase(' min',' dk'),data.source,data.closedAt&&formatTime(data.closedAt)].filter(Boolean).join(' · ');
-      go.type='button';go.textContent=phrase('Open chart','Grafiği aç');
-      go.setAttribute('aria-label',phrase('Open chart for ','Grafiği aç: ')+data.symbol);
-      go.addEventListener('click',()=>{
-        dial.close();
-        openChart(data.symbol,data.interval,data.mode);
-      });
+      const intervalName=({5:phrase('5 min','5 dk'),60:phrase('1 hour','1 sa'),240:phrase('4 hours','4 sa')})[data.interval]||data.interval;
+      meta.textContent=[intervalName,data.source,data.closedAt&&formatTime(data.closedAt)].filter(Boolean).join(' · ');
+      item.append(title,meta);
       if(data.kind==='scenario') {
-        text.textContent=(data.direction>0?phrase('Upside scenario','Yükseliş senaryosu'):phrase('Downside scenario','Düşüş senaryosu'))+
-          ' · '+phrase(...directions[data.mode]);
-        const marks=element(doc,'dl');
-        [
-          [data.mode==='pullback'?phrase('Retest area','Geri çekilme bölgesi'):phrase('Trigger level','Tetik seviyesi'),data.entry],
-          [phrase('Invalidation','Geçersizlik'),data.stop],[phrase('Scenario target','Senaryo hedefi'),data.target],
-        ].forEach(([name,value])=>{
-          const box=element(doc,'div'),term=element(doc,'dt'),def=element(doc,'dd');
-          term.textContent=name;def.textContent=formatPrice(value,data.symbol,value);box.append(term,def);marks.append(box);
-        });
-        item.append(title,meta,text,marks,go);
+        item.append(planCard(data,data));
+        if(data.alternatives?.length){
+          const details=element(doc,'details','trade-alternatives'), summary=element(doc,'summary');
+          summary.textContent=phrase('Other scenarios for this market','Bu piyasanın diğer senaryoları')+' ('+data.alternatives.length+')';
+          details.append(summary);
+          for(const plan of data.alternatives)details.append(planCard(plan,data));
+          item.append(details);
+        }
       } else {
+        const text=element(doc,'p');
         text.textContent=phrase(...(messages[data.kind]||messages.unavailable));
-        item.append(title,meta,text,go);
+        item.append(text,chartLink(data));
       }
       (data.kind==='scenario'?results:outside).append(item);
     }
+  }
+  function chartLink(data,plan=data){
+    const go=element(doc,'button');
+    go.type='button';go.textContent=phrase('Open chart','Grafiği aç');
+    go.setAttribute('aria-label',phrase('Open chart for ','Grafiği aç: ')+data.symbol);
+    go.addEventListener('click',()=>{dial.close();openChart(data.symbol,data.interval,plan.mode);});
+    return go;
+  }
+  function planCard(plan,data){
+    const body=element(doc,'section','trade-plan');
+    const direction=element(doc,'p','trade-plan-title'),condition=element(doc,'p','trade-plan-rule');
+    direction.textContent=(plan.direction>0?phrase('Upside scenario','Yükseliş senaryosu'):phrase('Downside scenario','Düşüş senaryosu'))+
+      ' · '+phrase(...directions[plan.mode]);
+    const pullback=plan.mode==='pullback';
+    const price=n=>formatPrice(n,data.symbol,n);
+    const triggerRule=pullback?phrase('Wait for a retest around ','Önce şu bölgeye geri çekilme beklenir: ')+price(plan.entry)+
+      phrase('. Then check whether a closed candle moves back in the scenario direction.','. Ardından kapanan mumun senaryo yönüne yeniden dönüp dönmediğine bak.'):
+      (plan.direction>0?phrase('Watch for a closed candle above ','Şu seviyenin üstünde mum kapanışı beklenir: '):
+        phrase('Watch for a closed candle below ','Şu seviyenin altında mum kapanışı beklenir: '))+price(plan.entry)+'.';
+    condition.textContent=triggerRule+' '+phrase('If price reaches the invalidation level first, reassess.',
+      'Fiyat önce geçersizlik seviyesine ulaşırsa senaryoyu yeniden değerlendir.');
+    const marks=element(doc,'dl'), number=(value,digits=2)=>
+      Number.isFinite(value)?new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:digits}).format(value):'—';
+    [
+      [pullback?phrase('Retest area','Geri çekilme bölgesi'):phrase('Trigger level','Tetik seviyesi'),price(plan.entry)],
+      [phrase('Invalidation','Geçersizlik'),price(plan.stop)],
+      [phrase('Scenario target','Senaryo hedefi'),price(plan.target)],
+      [phrase('Last close','Son kapanış'),price(plan.close)],
+      [pullback?phrase('Distance to retest','Bölgeye mesafe'):phrase('Distance to trigger','Tetiğe mesafe'),plan.distancePct===null?number(plan.distanceAtr)+' ATR':plan.distancePct>0&&plan.distancePct<.01?'< '+number(.01)+' %':number(plan.distancePct)+' %'],
+      [phrase('Target / risk · before costs','Hedef / risk · masraf hariç'),number(plan.ratio)+' : 1'],
+    ].forEach(([name,value])=>{
+      const box=element(doc,'div'),term=element(doc,'dt'),def=element(doc,'dd');
+      term.textContent=name;def.textContent=value;box.append(term,def);marks.append(box);
+    });
+    const rail=element(doc,'div','trade-plan-rail'),positions=scenarioRail(plan);
+    rail.setAttribute('aria-hidden','true');
+    if(positions)for(const [kind,pos] of Object.entries(positions)){
+      const dot=element(doc,'i','trade-plan-'+kind);
+      dot.style.insetInlineStart=pos+'%';rail.append(dot);
+    }
+    body.append(direction,rail,marks,condition,chartLink(data,plan));
+    return body;
   }
   function updateSummary(){
     const count=rows.filter(r=>r.kind==='scenario').length;

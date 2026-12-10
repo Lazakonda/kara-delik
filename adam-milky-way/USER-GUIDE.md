@@ -169,3 +169,6 @@ Normal girişte kısa vadeli (5 dk), gün içi (1 sa) ve birkaç günlük (4 sa)
 
 ## Sürüm 84: Başka piyasaları tarama
 İşlem Masası’nda tarz seçtikten sonra **Diğer piyasaları tara** ile en fazla 24 yeni sembolü bir sonraki gruba ekleyebilirsin. Sonuçlar birikir; sıradaki grubu tekrar tarayabilirsin. Yalnızca senaryosu olanlar ana listede görünür. Bakır dahil koşulları sağlamayanlar veya veri alınamayanlar ayrı bir açılır bölümde nedenleriyle yer alır. Kısa vadeli tarama bant kırılımı, trend kırılımı ve geri çekilmeyi kontrol eder; koşul yoksa yapay bir aday üretmez.
+
+## Sürüm 85: Senaryonun koşulunu oku
+Aday kartları son kapanışı, tetiğe mesafeyi ve masraf hariç hedef/risk oranını gösterir. Kırılımda eşik üstü veya altı kapanış; geri çekilmede önce bölgeye dönüş, sonra yön teyidi aranır. Bir sembolde birden çok aday varsa **Bu piyasanın diğer senaryoları** altından her birinin seviyelerini ve grafiğini açabilirsin. Liste tetiğe göreli yakınlığa göre sıralanır; bu, kazanma olasılığı veya emir anlamına gelmez.
