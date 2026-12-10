@@ -1,5 +1,5 @@
 import { freezeTradePlan } from './trade-follow.js?v=86';
-import { mountTradeWatch } from './trade-watch.js?v=87';
+import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=88';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=86';
 
@@ -127,13 +127,19 @@ const messages={
   unavailable:['Public market data unavailable','Piyasa verisine ulaşılamadı'],
   none:['No qualifying scenario yet','Şu an koşulları sağlayan senaryo yok'],
 };
-export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],load,openChart,formatPrice,formatTime,followHorizon=()=>12}={}) {
+export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],load,openChart,formatPrice,formatTime,followHorizon=()=>12}={}) {
   const dial=element(doc,'dialog','trade-desk');dial.id='trade-desk';
   const top=element(doc,'header','trade-desk-header');
   const heading=element(doc,'h2');heading.id='trade-desk-title';dial.setAttribute('aria-labelledby',heading.id);
   const skip=element(doc,'button');skip.type='button';
   const openButton=element(doc,'button','trade-desk-launch');openButton.type='button';openButton.setAttribute('aria-haspopup','dialog');
   anchor?.after(openButton);
+  const quickWatch=element(doc,'button','trade-watch-launch');
+  const quickLabel=element(doc,'span'), quickCount=element(doc,'span','trade-watch-count');
+  quickWatch.type='button';quickWatch.setAttribute('aria-haspopup','dialog');quickWatch.setAttribute('aria-controls',dial.id);
+  quickWatch.append(quickLabel,quickCount);
+  (watchAnchor??anchor?.parentElement)?.append(quickWatch);
+  skip.autofocus=true;
   const intro=element(doc,'p','trade-desk-intro');
   const row=element(doc,'div','trade-desk-profiles');
   const state=element(doc,'p','trade-desk-status');state.setAttribute('role','status');
@@ -162,13 +168,20 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
   top.append(heading,skip);scanHost.append(intro,row,toolbar,state,noCases,results,rejected,foot);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,
-    openChart:plan=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan);},onChange:selectWatch});
+    openChart:plan=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan);},onChange:selectWatch,
+    onCount:count=>{
+      quickLabel.textContent=phrase('Watching','Takiptekiler');
+      quickCount.textContent=String(count);quickCount.setAttribute('aria-hidden','true');
+      quickWatch.setAttribute('aria-label',phrase('Watching','Takiptekiler')+' ('+count+')');
+    }});
   let job=null, phase='select', style='', rows=[], progress=[0,0];
   let remaining=[];
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   function clearJob(){job?.abort();job=null;}
   function selectWatch(yes) {
     showingWatch=yes;scanHost.hidden=yes;
+    heading.textContent=yes?phrase('Watching','Takiptekiler'):
+      phrase('What kind of trade are you looking for today?','Bugün hangi tarz işlem arıyorsun?');
     scanButton.setAttribute('aria-pressed',String(!yes));
     watch.show(yes);
     if(!yes&&dial.open)refresh();
@@ -176,11 +189,19 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
   }
   function open(){
     if(dial.open||doc.querySelector('dialog[open]'))return false;
-    dial.showModal();return true;
+    selectWatch(false);dial.showModal();return true;
   }
   skip.addEventListener('click',()=>dial.close());
   openButton.addEventListener('click',open);
+  quickWatch.addEventListener('click',()=>{
+    if(dial.open||doc.querySelector('dialog[open]'))return;
+    dial.showModal();selectWatch(true);
+  });
+  doc.defaultView?.addEventListener('storage',event=>{
+    if(event.key===null||event.key===tradeWatchKey)watch.render();
+  });
   dial.addEventListener('close',()=>{
+    if(dial.open)return;
     clearJob();selectWatch(false);phase='select';style='';rows=[];remaining=[];progress=[0,0];refresh();
   });
 
@@ -189,7 +210,8 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
     scanButton.textContent=phrase('New scan','Senaryo tara');
     scanButton.setAttribute('aria-pressed',String(!showingWatch));
     watch.render();
-    heading.textContent=phrase('What kind of trade are you looking for today?','Bugün hangi tarz işlem arıyorsun?');
+    heading.textContent=showingWatch?phrase('Watching','Takiptekiler'):
+      phrase('What kind of trade are you looking for today?','Bugün hangi tarz işlem arıyorsun?');
     skip.textContent=phrase('Skip to chart','Grafiğe geç');
     intro.textContent=phrase('Pick a style. Start with the active chart and favourite markets, then scan the rest in batches.',
       'Tarzını seç. Önce açık grafiği ve favorileri, sonra istersen diğer piyasaları tara.');
@@ -345,5 +367,5 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
     rows=[...rows,...reply];phase='ready';job=null;refresh();
   }
   refresh();
-  return {open,refresh};
+  return {open,refresh,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
 }

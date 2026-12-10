@@ -1,7 +1,7 @@
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { backtestFrozenTrade, followFrozenTrade, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=86';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=87';
+import { mountTradeDesk } from './trade-desk.js?v=88';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
 import { installMissionShell } from './mission-shell.js?v=86';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -13,11 +13,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=67';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=72';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=88';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=87';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=88';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -4934,10 +4934,9 @@ function installWorkspaceBackup(controls) {
         return null;
       });
       const {files,partial}=collectBackupArchives(stored,archives);
-      if(partial && !files.length)throw new Error('archive-unavailable');
       const backup = makeWorkspaceBackup(makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
         readPaperDecisions(localStorage), journalPaperOutcomes), files, undefined,
-        {favorites:watchlist,language:language?'tr':'en',chartDisplay:{height:chartHeight,wide:wideChart}});
+        {favorites:watchlist,language:language?'tr':'en',chartDisplay:{height:chartHeight,wide:wideChart}},tradeDesk.watchSnapshot());
       const blob = new Blob([JSON.stringify(backup)], { type:'application/json' });
       if (blob.size > maxWorkspaceBackupBytes) throw new Error('size');
       const download = document.createElement('a');
@@ -4948,8 +4947,8 @@ function installWorkspaceBackup(controls) {
       journalControls?.safety?.recordDownload(partial?'workspace-partial':'workspace');
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setJournalBackupStatus(partial ?
-        ['Partial backup: journal and session archives included. Browser archives could not be read.',
-          'Kısmi yedek: Günlük ve oturum arşivleri dahil. Tarayıcıda saklanan arşivler okunamadı.'] :
+        ['Partial backup: journal, watched scenarios and any session archives included. Browser archives could not be read.',
+          'Kısmi yedek: Günlük, takiptekiler ve varsa oturum arşivleri dahil. Tarayıcıdaki arşivler okunamadı.'] :
         ['Workspace backup prepared locally.', 'Çalışma alanı yedeği bu cihazda hazırlandı.']);
     } catch (error) {
       setJournalBackupStatus(['size','archives-size'].includes(error.message) ? ['The workspace exceeds the backup limit. Export individual archives instead.', 'Çalışma alanı toplu yedek sınırını aşıyor. Arşivleri ayrı ayrı dışa aktar.'] :
@@ -4965,7 +4964,7 @@ function installWorkspaceBackup(controls) {
     let archiveDone = false;
     try {
       if (file.size > maxWorkspaceBackupBytes) throw new Error('size');
-      const { journalBackup: incoming, archives: entries, preferences } = parseWorkspaceBackup(await file.text());
+      const { journalBackup: incoming, archives: entries, preferences, tradeWatch } = parseWorkspaceBackup(await file.text());
       prepareJournalRestore(incoming);
       const archive = await restoreArchiveEntries(entries);
       archiveDone = true;
@@ -4981,9 +4980,13 @@ function installWorkspaceBackup(controls) {
       const settings=restoreWorkspacePreferences(preferences);
       const enSettings=preferences?' Preferences: '+settings.applied+' applied, '+settings.kept+' kept, '+settings.failed+' failed.':'';
       const trSettings=preferences?' Ayarlar: '+settings.applied+' uygulandı, '+settings.kept+' korundu, '+settings.failed+' kaydedilemedi.':'';
+      const watch=tradeWatch?tradeDesk.restoreWatch(tradeWatch.filter(row=>instrumentsByName.has(row.plan.symbol))):null;
+      const missing=watch?tradeWatch.length-watch.added-watch.kept-watch.full-watch.session:0;
+      const enWatch=watch?' Watching: '+watch.added+' added, '+watch.kept+' kept, '+watch.full+' skipped (list full), '+missing+' unknown markets, '+watch.session+' session only.':'';
+      const trWatch=watch?' Takiptekiler: '+watch.added+' eklendi, '+watch.kept+' korundu, '+watch.full+' atlandı (liste dolu), '+missing+' bilinmeyen piyasa, '+watch.session+' yalnız bu oturumda.':'';
       setJournalBackupStatus([
-        archive.added + ' candles, ' + plan.merged.added + ' journal entries and ' + plan.paper.added + ' paper decisions added; ' + conflicts + ' conflicts kept as-is.' + enSettings,
-        archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.' + trSettings,
+        archive.added + ' candles, ' + plan.merged.added + ' journal entries and ' + plan.paper.added + ' paper decisions added; ' + conflicts + ' conflicts kept as-is.' + enSettings + enWatch,
+        archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.' + trSettings + trWatch,
       ]);
       renderJournal();
     } catch(error) {
@@ -5422,7 +5425,7 @@ const missionShell = installMissionShell({header:document.querySelector('.site-h
     chartDrag || viewportDrag || state==='loading' || document.documentElement.hasAttribute('data-adam-starting'))});
 localizeWorkspaceNav = simplifyWorkspaceNav(document.querySelector('.top-nav'), drawer, phrase);
 const tradeDesk = mountTradeDesk(document,{
-  anchor:document.querySelector('.mission-view-title')??byId('terminal').firstElementChild??byId('terminal'),phrase,
+  anchor:document.querySelector('.mission-view-title')??byId('terminal').firstElementChild??byId('terminal'),watchAnchor:chartPanel.querySelector('.terminal-header'),phrase,
   symbols:()=>[currentSymbol()[0],...watchlist,'XAU/USD','BTC/USD','EUR/USD','COPPERUSDT']
     .filter(name=>instrumentsByName.has(name)),
   otherSymbols:()=>[

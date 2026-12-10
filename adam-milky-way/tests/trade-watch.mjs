@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {freezeTradePlan} from '../src/trade-follow.js';
-import {createTradeWatchStore,readTradeWatch,readTradeWatchStatuses,tradeWatchKey,tradeWatchMax} from '../src/trade-watch.js';
+import {createTradeWatchStore,tradeWatchBucket,readTradeWatch,readTradeWatchStatuses,tradeWatchKey,tradeWatchMax} from '../src/trade-watch.js';
 const at=1740000000, make=(symbol='BTC/USD',entry=100)=>freezeTradePlan(symbol,'5',{
   source:'Kraken',closedAt:at,mode:'breakout',direction:1,entry,stop:entry-5,target:entry+12},12);
 const mem=new Map(),storage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v)};
@@ -39,3 +39,18 @@ assert.equal(readTradeWatch(JSON.stringify(raw)).length,tradeWatchMax-1);
 const ac=new AbortController();ac.abort();
 await assert.rejects(readTradeWatchStatuses(rows,async()=>data,ac.signal),{name:'AbortError'});
 console.log('Trade watch: reload, deduplication, cap, local fallback, shared requests, source and gap rules, closed outcomes and cancellation passed.');
+
+const destDisk=new Map(), destStore=createTradeWatchStore(()=>({
+  getItem:key=>destDisk.get(key)??null,setItem:(key,value)=>destDisk.set(key,value)
+}));
+assert.equal(destStore.add(make(),at+90).kind,'saved');
+assert.deepEqual(destStore.restore(rows),{added:1,kept:1,full:0,session:0});
+assert.equal(destStore.read()[0].savedAt,at+90,'Existing destination survives duplicate restore');
+assert.equal(destStore.read()[1].plan.entry,101,'Original levels survive restore');
+assert.deepEqual(store.restore(rows),{added:0,kept:1,full:1,session:0});
+assert.deepEqual(unavailable.restore(rows),{added:0,kept:1,full:0,session:1});
+assert.equal(tradeWatchBucket(null),'pending');
+assert.equal(tradeWatchBucket({status:'active'}),'confirmed');
+assert.equal(tradeWatchBucket({status:'active',feedStale:true}),'review');
+assert.equal(tradeWatchBucket({status:'gap'}),'review');
+assert.equal(tradeWatchBucket({status:'target'}),'finished');

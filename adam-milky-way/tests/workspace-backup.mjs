@@ -103,3 +103,13 @@ assert.equal(disk.get(first).length,2);
 assert.equal(disk.get(second).length,maxWorkspaceArchiveBars);
 assert.deepEqual(await restoreArchiveEntries([]),{archives:0,added:0,kept:0,conflicts:0});
 console.log('Workspace JSON, archive key/row validation, atomic restore, conflicts and cap tests passed.');
+
+const {freezeTradePlan}=await import('../src/trade-follow.js');
+const item={plan:freezeTradePlan('BTC/USD','5',{
+  source:'Kraken',closedAt:1740000000,mode:'breakout',direction:1,entry:100,stop:98,target:105},12),savedAt:1740000001};
+const withWatch=makeWorkspaceBackup(journal,archives,'2026-12-08T19:00:00.000Z',undefined,[item]);
+assert.deepEqual(parseWorkspaceBackup(JSON.stringify(withWatch)).tradeWatch[0].plan,item.plan);
+assert.equal(parsed.tradeWatch,undefined,'Older backups remain compatible');
+for(const items of [[item,item],[{...item,savedAt:0}],[{...item,lastOutcome:{status:'target'}}],{}]){
+  assert.throws(()=>parseWorkspaceBackup(JSON.stringify({...withWatch,tradeWatch:items})),/trade-watch-format/);
+}

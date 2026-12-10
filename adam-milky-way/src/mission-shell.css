@@ -159,3 +159,19 @@
 .trade-watch-save {font-size:.8rem;margin-block:.35rem;min-height:44px;}
 .trade-watch-feedback {display:block;color:#f5cc9e;font-size:.78rem;}
 .trade-watch-feedback:empty {display:none;}
+.trade-watch-launch {
+  display:inline-flex; align-items:center; justify-content:center; gap:.5rem;
+  width:max-content; max-width:100%; min-height:44px; margin-inline-start:auto;
+  padding:.42rem .7rem; color:#ddf9f2; border:1px solid #69a99d;
+  background:#142737ed; border-radius:10px; font-weight:650;
+}
+.trade-watch-count {
+  min-width:1.5rem; padding:.15rem .35rem; text-align:center;
+  border-radius:999px; background:#204641; color:#c9fff0; font-variant-numeric:tabular-nums;
+}
+.trade-watch-launch:focus-visible,.trade-desk :is(button,select):focus-visible {outline:2px solid #d1f9ff;outline-offset:2px;}
+.trade-watch-tools {display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+.trade-watch-tools select {min-height:44px;max-width:100%;color:#ecf5ff;background:#142337;}
+.trade-desk-watch [data-watch-state="confirmed"] {border-color:#70c9ad;}
+.trade-desk-watch [data-watch-state="review"] {border-color:#c7a174;}
+@media(max-width:560px) { .trade-watch-launch {margin-inline-start:0;} }

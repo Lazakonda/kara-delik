@@ -1,5 +1,7 @@
 import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=61';
 
+import { cleanTradeWatchItems } from './trade-watch.js?v=88';
+
 const format = 'ADAM-Milky-Way-Workspace';
 const legacyVersion = 1, preferencesVersion = 2;
 const maximumFavorites = 512;
@@ -115,13 +117,14 @@ export function planWorkspacePreferencesRestore(preferences, saved = {}, knownSy
   return { patch, skipped };
 }
 
-export function makeWorkspaceBackup(journalBackup, archives, exportedAt = new Date().toISOString(), preferences) {
+export function makeWorkspaceBackup(journalBackup, archives, exportedAt = new Date().toISOString(), preferences, tradeWatch) {
   const parsed = parseJournalPart(journalBackup);
   const journal = makeJournalBackup(parsed.entries, parsed.results, exportedAt, parsed.paper, parsed.paperResults);
   const settings = sanitizeWorkspacePreferences(preferences);
   return { format, version: settings ? preferencesVersion : legacyVersion, exportedAt, journal,
     archives: validateWorkspaceArchives(archives).map(({ key, series }) => ({ key, series })),
-    ...(settings ? { preferences: settings } : {}) };
+    ...(settings ? { preferences: settings } : {}),
+    ...(tradeWatch===undefined?{}:{tradeWatch:cleanTradeWatchItems(tradeWatch)}) };
 }
 
 export function parseWorkspaceBackup(text) {
@@ -135,5 +138,7 @@ export function parseWorkspaceBackup(text) {
   const journalBackup = parseJournalPart(backup.journal);
   const archives = validateWorkspaceArchives(backup.archives).map(({ key, series }) => ({ key, series }));
   const preferences = backup.version === preferencesVersion ? sanitizeWorkspacePreferences(backup.preferences) : null;
-  return { journalBackup, archives, ...(preferences ? { preferences } : {}) };
+  const tradeWatch=backup.tradeWatch===undefined?undefined:cleanTradeWatchItems(backup.tradeWatch);
+  return { journalBackup, archives, ...(preferences ? { preferences } : {}),
+    ...(tradeWatch===undefined?{}:{tradeWatch}) };
 }

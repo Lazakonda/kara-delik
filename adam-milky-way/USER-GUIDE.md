@@ -181,3 +181,6 @@ Aday kartları son kapanışı, tetiğe mesafeyi ve masraf hariç hedef/risk ora
 
 ## Sürüm 87: Senaryo takip listesi
 İşlem Masası’nda bir adaydan **Takibe al** ile seviyeleri kaydet; **Takip listesi** aynı anda en çok 12 senaryo tutar. Listeyi açınca aynı kaynağın kapanmış mumları kontrol edilir, **Durumları güncelle** ile tekrar bakılır. Sayfa kapalıyken kontrol yapılmaz ve emir/bildirim gönderilmez. Sonucu doğrulanan senaryoda son gözlem saati saklanır. Kayıtlar yalnız bu tarayıcıdadır; cihazlar arası paylaşılmaz.
+
+## Sürüm 88: Grafikten Takiptekiler
+Grafiğin üstündeki **Takiptekiler** düğmesi kayıt sayısını gösterir ve İşlem Masası’na girmeden listeyi açar. **Grafiği aç** kayıtlı sembolü, zaman dilimini ve sabit seviyeleri açar. Bekleyen, teyitli, sonuçlanan ve veri kontrolü gereken senaryolar ayrı ayrı filtrelenebilir. Günlük’teki **Çalışma alanı yedeği** artık takip kayıtlarını da içerir. Bir yedeği yüklemek mevcut kayıtları silmez; liste doluysa eklenemeyenler raporlanır.
