@@ -1,3 +1,4 @@
+import { mountPersonalWorkspace } from './personal-workspace.js?v=92';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, backtestFrozenTrade, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=89';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
@@ -17,7 +18,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=91';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=92';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -2896,6 +2897,7 @@ function renderSpiderDecision() {
 function refreshLabels() {
   missionShell.localize(phrase);
   tradeDesk.refresh();
+  updatePersonalWorkspace();
   updateWorkspaceShortcuts(phrase, lastWorkspace);
   localizeWorkshopLab();
   localizeWorkspaceNav();
@@ -5455,6 +5457,18 @@ const tradeDesk = mountTradeDesk(document,{
     byId('terminal').scrollIntoView({block:'start',behavior:'instant'});
   },
   formatPrice:priceText,formatTime:timeLabel,followHorizon:()=>historicalSettings().horizon,
+});
+const updatePersonalWorkspace=mountPersonalWorkspace(byId('mission-workspace'),{
+  phrase,watchSnapshot:tradeDesk.watchSnapshot,restoreWatch:tradeDesk.restoreWatch,
+  journalSnapshot:()=>{
+    ensureCurrentJournal();
+    return makeJournalBackup(journal,allJournalOutcomes(),undefined,readPaperDecisions(localStorage),journalPaperOutcomes);
+  },
+  restoreJournal:incoming=>{
+    const plan=prepareJournalRestore(incoming);applyJournalRestore(plan);renderJournal();
+    return plan.merged.added+plan.paper.added+plan.merged.restoredResults+plan.paper.restoredResults;
+  },
+  formatPrice:priceText,formatTime:timeLabel,workerUrl:new URL('../personal-notifications.js?v=92',import.meta.url),
 });
 const updateTradeFollow=mountTradeFollow(byId('market-brief'),phrase,{
   formatPrice:priceText,formatTime:timeLabel,clear:()=>{frozenTradePlan=null;render();},

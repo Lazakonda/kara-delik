@@ -179,3 +179,12 @@
 .broker-price-compare .mission-idle-preference {margin-block:.65rem;}
 .broker-price-compare .broker-price-table {max-inline-size:100%;overflow:auto;}
 .broker-price-table:focus-visible {outline:2px solid #d1f9ff;outline-offset:2px;}
+.personal-workspace {margin-block:8px 0;}
+.personal-workspace [hidden] {display:none!important;}
+.personal-body {padding:0 10px .65rem;min-width:0;overflow-wrap:anywhere;}
+.personal-body form,.personal-body label {display:grid;gap:.35rem;}
+.personal-body form {max-width:33rem;}
+.personal-body input {width:100%;min-height:44px;}
+.personal-actions {display:flex;gap:.38rem;flex-wrap:wrap;}
+.personal-workspace :is(button,select) {min-height:44px;}
+.personal-chart {width:100%;height:auto;display:block;background:#0b1524;border:1px solid #668092;padding:4px;border-radius:7px;margin-block:.5rem;}
