@@ -172,3 +172,9 @@ Normal girişte kısa vadeli (5 dk), gün içi (1 sa) ve birkaç günlük (4 sa)
 
 ## Sürüm 85: Senaryonun koşulunu oku
 Aday kartları son kapanışı, tetiğe mesafeyi ve masraf hariç hedef/risk oranını gösterir. Kırılımda eşik üstü veya altı kapanış; geri çekilmede önce bölgeye dönüş, sonra yön teyidi aranır. Bir sembolde birden çok aday varsa **Bu piyasanın diğer senaryoları** altından her birinin seviyelerini ve grafiğini açabilirsin. Liste tetiğe göreli yakınlığa göre sıralanır; bu, kazanma olasılığı veya emir anlamına gelmez.
+
+## Sürüm 86: Tek senaryo kuralı ve sabit seviyeler
+- Yeni kırılım senaryosu fitille değil, eşik ötesinde yönlü mum kapanışıyla doğrulanır. Geri çekilme modelinde bölgeye temas ve daha sonraki yönlü kapanış ayrıdır. Kapanışla aynı mumdaki belirsiz sonuç veya mum boşluğu kesin sonuç sayılmaz. Eski kural sürümüyle kaydedilen senaryolar sessizce yeni kurala çevrilmez.
+- İşlem Masası’nda adaydan **Grafiği aç** seçilirse seviyeler aynı sembol, zaman dilimi ve veri kaynağında geçici olarak sabitlenir. Durum yeni kapanmış mumlarla ilerler; sayfayı kapatınca sabitleme kalmaz. **Bu modeli geçmişte test et**, adaydan önceki yüklenmiş mumları ve Atölye masraf ayarını kullanır. Geçmiş testte model fiyatı teyit kapanışıdır, gerçek işlem gerçekleşmesi değildir.
+- Senaryo kartı özeti daha kısa; koşul, mesafe ve hedef ayrıntıları açılır bölümde. **Samanyolu · Hakkında ve sahne ayarları** altında, grafiği izlerken bekleme sahnesini kapatabilirsin.
+- Günlük son yedek indirmesinin başlatıldığı zamanı gösterir. Veriler tarayıcıda kalır; bu sürüm ayrı kullanıcı hesabı, bulut eşitleme, Exness bağlantısı veya veri lisansı sağlamaz.

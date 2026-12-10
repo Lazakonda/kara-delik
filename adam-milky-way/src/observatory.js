@@ -1,7 +1,9 @@
+import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
+import { backtestFrozenTrade, followFrozenTrade, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=86';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=85';
+import { mountTradeDesk } from './trade-desk.js?v=86';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
-import { installMissionShell } from './mission-shell.js?v=80';
+import { installMissionShell } from './mission-shell.js?v=86';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
@@ -15,7 +17,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=85';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=86';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -28,7 +30,7 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screen
 import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion } from './market.js?v=67';
+import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=86';
 import { aggregateClosed } from './history.js?v=67';
 import { parseCsvFile } from './csv-import.js?v=67';
 import { educationFor, nyWindow } from './education.js?v=67';
@@ -48,7 +50,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=50';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=68';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=86';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -1321,7 +1323,8 @@ function appendImageLevel(list, index, text) {
 
 function renderMarketBrief(info) {
   const panel = byId('market-brief');
-  panel.hidden = view !== 'bars' || state !== 'ready' || !bars.length;
+  panel.hidden = view !== 'bars' || state !== 'ready' || !bars.length ||
+    matchingTradePlan(frozenTradePlan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,replay:replayEnd!==null});
   if (panel.hidden) return;
   const hasSetup = chartOffset === 0 && Boolean(info?.setup) && !tracked;
   const direction = info?.direction > 0 ? 'up' : 'down';
@@ -1704,6 +1707,7 @@ async function readScreenshotAxis() {
 
 let analysis = null;
 let spiderDecision = null;
+let frozenTradePlan = null;
 let tracePoints = [];
 let showSpiderRange = false;
 const ohlcFields = ['candle-open', 'candle-high', 'candle-low', 'candle-close'];
@@ -1871,11 +1875,17 @@ function draw() {
     const visibleBars = openBar ? [...closedBars, openBar] : closedBars;
     const bottom = height - 28;
     const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key);
-    const marks = tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
+    const pin=matchingTradePlan(frozenTradePlan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,
+      replay:replayEnd!==null})?frozenTradePlan:null;
+    const fixed=pin&&!chartOffset?[pin.entry,pin.stop,pin.target]:null;
+    const marks = fixed ? (analysis?.marks||[]).filter(([kind])=>kind!=='levels').concat(
+      fixed.map((level,index)=>['levels',level,[phrase('Pinned trigger','Sabit tetik'),
+        phrase('Pinned invalidation','Sabit geçersizlik'),phrase('Pinned target','Sabit hedef')][index]+' · '+priceText(level),firstVisible]))
+      : tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
       tracked.entry.levels.map((level, index) => ['levels', level, [
         phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
       ][index], tracked.position])) : (analysis?.marks || []);
-    const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => showLayer(kind) && (end === undefined || end >= firstVisible));
+    const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
     const band = !chartOffset && showStyleRange ? styleRange ?? [] : [];
     const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
     const low = Math.min(tick?.price ?? Infinity,...band, ...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
@@ -1906,8 +1916,8 @@ function draw() {
         context.fillRect(position(index) - step / 2, 14, step + .25, bottom - 14);
       });
     }
-    const activeLevels = tracked?.entry.levels || (analysis?.setup ? [analysis.entry, analysis.stop, analysis.target] : null);
-    if (!chartOffset && activeLevels && showLayer('levels')) {
+    const activeLevels = fixed || tracked?.entry.levels || (analysis?.setup ? [analysis.entry, analysis.stop, analysis.target] : null);
+    if (!chartOffset && activeLevels && (fixed||showLayer('levels'))) {
       const [entry, stop, target] = activeLevels;
       const entryY = priceY(entry);
       const areaStart = right * .73;
@@ -2272,6 +2282,19 @@ function renderStyleStudy(data) {
   byId('style-study-details').textContent = details;
 }
 
+function refreshFrozenTradePanel() {
+  const plan=state==='ready'&&matchingTradePlan(frozenTradePlan,{
+    symbol:currentSymbol()[0],interval:loadedInterval,source,view,replay:replayEnd!==null,
+  })?frozenTradePlan:null;
+  const reading=plan?followFrozenTrade(plan,bars):null;
+  if(reading){
+    const span=Number(plan.interval)*60;
+    reading.feedPaused=navigator.onLine===false||!autoFollow||Boolean(feedWarning)||
+      Date.now()/1000-(bars.at(-1)?.[0]??0)-span>Math.max(900,span*2.5);
+  }
+  updateTradeFollow(plan,reading);
+}
+
 function render() {
   if(view==='bars')refreshMarketReference();
   const local=source==='CSV' && view==='bars' && state==='ready' && replayEnd===null && chartOffset===0 && bars.length;
@@ -2323,6 +2346,7 @@ function render() {
   report(analysis);
   renderSpiderDecision();
   renderMarketBrief(analysis);
+  refreshFrozenTradePanel();
   renderStyleStudy(data);
   renderLab(view === 'bars' ? analysis : null);
   renderReview(view === 'bars' ? analysis : null, data);
@@ -2654,6 +2678,7 @@ byId('auto-follow').addEventListener('click', () => {
 setInterval(() => {
   syncLiveMarketView();
   if (!document.hidden && view === 'bars') {
+    refreshFrozenTradePanel();
     renderQuoteReadiness();
     if((liveState.kind==='ready'&&!currentOpenCandle())||(liveState.quote&&!currentLiveQuote()))draw();
   }
@@ -3822,7 +3847,7 @@ function renderPaperReplay(data) {
     if(item.decision!=='accept')continue;
     const stored = savedPaperOutcome(item);
     const outcome = stored ?? paperOutcome(item, data, context, (plan, visible, horizon) =>
-      followScenario(plan, visible, horizon, { conservativeGaps: true }), byTime.get(item.time));
+      followScenario(plan, visible, horizon, { conservativeGaps: true,cadence:item.cadence,anchorTime:item.time }), byTime.get(item.time));
     if(!outcome)continue;
     if(!stored)updates.push([item,outcome]);
     if(!detail)detail=phrase('Scenario at ', 'Senaryo: ')+timeLabel(item.time)+' · '+phrase(...paperLabels[outcome.status])+
@@ -4345,10 +4370,12 @@ function trackStatus(entry, data, position) {
   const future = data.slice(position + 1, position + 1 + length);
   const gap = cadence > 0 ? future.findIndex((bar, index) => bar[0] - data[position + index][0] > cadence * 2) : -1;
   const observed = gap < 0 ? future : future.slice(0, gap);
-  const outcome = followScenario({ entry: entryLevel, stop, target, direction: entry.side, mode: entry.mode }, observed, length);
+  const ruleVersion=entry.ruleVersion||legacyScenarioRuleVersion;
+  const outcome = followScenario({ entry: entryLevel, stop, target, direction: entry.side, mode: entry.mode }, observed, length,
+    {ruleVersion,conservativeGaps:ruleVersion!==legacyScenarioRuleVersion,cadence,anchorTime:entry.time});
   if (gap >= 0 && ['waiting', 'active'].includes(outcome.status)) return { ...outcome, status: 'gap', observed: observed.length };
   const result = { ...outcome, observed: observed.length };
-  if (result.outcomeTime !== null) {
+  if (Number.isFinite(result.outcomeTime)) {
     const key = journalKey + '-result-' + entry.id;
     try {
       const serialized = JSON.stringify(result);
@@ -4360,7 +4387,7 @@ function trackStatus(entry, data, position) {
 
 function trackText(result, entry) {
   const time = result.outcomeTime ?? result.triggerTime;
-  return trackingNames[result.status][language] + ' · ' + result.observed + '/' + (entry?.horizon || reviewHorizon) +
+  return (trackingNames[result.status]?.[language]??phrase('Unknown rule or outcome','Bilinmeyen kural veya sonuç')) + ' · ' + result.observed + '/' + (entry?.horizon || reviewHorizon) +
     phrase(' closed candles', ' kapanmış mum') + (time ? ' · ' + timeLabel(time) : '');
 }
 
@@ -4374,7 +4401,7 @@ function renderTracking() {
   if (panel.hidden) return;
   const result = trackStatus(entry, data, position);
   tracked = { entry, position, result };
-  byId('tracked-state').textContent = trackingNames[result.status][language];
+  byId('tracked-state').textContent = trackingNames[result.status]?.[language]??phrase('Unknown rule or outcome','Bilinmeyen kural veya sonuç');
   byId('tracked-detail').textContent = entry.symbol + ' · ' + setupName(entry.mode) + ' · ' + trackText(result, entry);
 }
 
@@ -4475,6 +4502,7 @@ function renderJournalBackupLabels() {
     'Local JSON backup includes the journal, paper decisions, and saved outcomes. Original screenshots and broker archive files are not included.',
     'Yerel JSON yedeği günlük kayıtlarını, deneme kararlarını ve kaydedilen sonuçları içerir. Orijinal görseller ve aracı kurum arşiv dosyaları dahil değildir.');
   status.textContent = journalBackupStatus ? phrase(...journalBackupStatus) : '';
+  journalControls.safety?.refresh(phrase,{journalAvailable:journalReadStatus==='ready'});
   if (imageButton) imageButton.textContent = phrase('Save screenshot reading', 'Görsel okumasını kaydet');
 }
 
@@ -4781,6 +4809,7 @@ byId('journal-export').addEventListener('click', () => {
   download.href = url;
   download.download = 'adam-milky-way-journal.json';
   download.click();
+  journalControls?.safety?.recordDownload('journal');
   setJournalBackupStatus(['JSON backup prepared. Keep the downloaded file to restore it later.',
     'JSON yedeği hazırlandı. Geri yüklemek için indirilen dosyayı sakla.']);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -4916,6 +4945,7 @@ function installWorkspaceBackup(controls) {
       download.href = url;
       download.download = 'adam-milky-way-workspace.json';
       download.click();
+      journalControls?.safety?.recordDownload(partial?'workspace-partial':'workspace');
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setJournalBackupStatus(partial ?
         ['Partial backup: journal and session archives included. Browser archives could not be read.',
@@ -5054,7 +5084,7 @@ function installJournalControls() {
   paperSection.hidden = true;
   paperSection.append(paperHeading, paperTitle, paperNote, paperList);
   list.after(paperSection);
-  journalControls = { ...workspaceBackupControls, heading, filterHeading, noteHeading, paperHeading, symbolLabel, symbol, intervalLabel, interval, importButton, description, status,
+  journalControls = { ...workspaceBackupControls, safety:mountWorkspaceSafety(description), heading, filterHeading, noteHeading, paperHeading, symbolLabel, symbol, intervalLabel, interval, importButton, description, status,
     imageButton, paperSection, paperTitle, paperNote, paperList };
   document.addEventListener('adam:paper-replay-saved', () => { if (byId('journal').open) renderJournal(); });
   renderJournalBackupLabels();
@@ -5403,19 +5433,31 @@ const tradeDesk = mountTradeDesk(document,{
     ...marketSnapshots.forex,
     ...forexSymbols.map(([name])=>name),
   ].filter(name=>instrumentsByName.has(name)),
-  load:(name,interval,signal)=>{
+  load:async(name,interval,signal)=>{
     const item=instrumentsByName.get(name);
-    return fetchBars(markets[item.group].symbols[item.symbol],interval,signal);
+    const result=await fetchBars(markets[item.group].symbols[item.symbol],interval,signal);
+    const providerState=name===currentSymbol()[0]&&interval===loadedInterval&&source===result.source&&liveState.key===liveScopeKey()?
+      visibleBiquoteMarketStatus(liveState):null;
+    return {...result,providerState};
   },
-  openChart:(name,interval,mode)=>{
+  openChart:(name,interval,mode,frozen)=>{
     const item=instrumentsByName.get(name);
     if(!item)return;
+    if(frozen)frozenTradePlan=freezeTradePlan(name,interval,frozen,historicalSettings().horizon);
+    else frozenTradePlan=null;
     byId('lens').value=interval;
     if(mode&&[...byId('setup-model').options].some(option=>option.value===mode))byId('setup-model').value=mode;
     selectInstrument(item);
     byId('terminal').scrollIntoView({block:'start',behavior:'instant'});
   },
   formatPrice:priceText,formatTime:timeLabel,
+});
+const updateTradeFollow=mountTradeFollow(byId('market-brief'),phrase,{
+  formatPrice:priceText,formatTime:timeLabel,clear:()=>{frozenTradePlan=null;render();},
+  study:plan=>{
+    const cost=historicalSettings();
+    return {sample:backtestFrozenTrade(plan,bars,cost.total),cost:cost.total};
+  },
 });
 const updateSpiderIndicators = mountSpiderIndicatorView(byId('market-brief'),phrase,{
   readTime:timeLabel,readPrice:priceText,onProfile:decision=>{spiderDecision=decision;renderMarketBrief(analysis);},

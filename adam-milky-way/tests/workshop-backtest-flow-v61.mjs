@@ -78,7 +78,7 @@ assert.equal(storePaperDecision(storage,{...draft,time:1440,note:'overwrite by i
 assert.equal(storePaperDecision(storage,{...draft,id:'decision-2',broker:'my  broker'}),'duplicate');
 assert.equal(readPaperDecisions(storage)[0].note,'ok');
 assert.equal(storePaperDecision(storage,{...draft,id:'decision-zero',interval:'0'}),'invalid');
-const next=[1440,99,101,99,100];
+const next=[1440,99,101,99,100.5];
 const exit=[1500,100,104,100,103];
 const run=(plan,visible,horizon)=>followScenario(plan,visible,horizon,{conservativeGaps:true});
 assert.equal(paperOutcome(draft,[bar],context,run).status,'waiting');

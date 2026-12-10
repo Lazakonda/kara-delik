@@ -140,3 +140,16 @@
 .trade-plan dl div:nth-child(2) {box-shadow:inset 2px 0 #ffa1a399;}
 .trade-plan dl div:nth-child(3) {box-shadow:inset 2px 0 #9deac999;}
 .trade-plan dl div:nth-child(4) {box-shadow:inset 2px 0 #c7e3ff99;}
+.mission-idle-preference {display:flex;align-items:center;gap:.6rem;padding:.45rem .65rem;min-height:44px;color:#e5efff;width:fit-content;max-width:100%;border:1px solid #8cabcc46;background:#111e30;border-radius:8px;cursor:pointer;}
+.mission-idle-preference input {width:1.1rem;height:1.1rem;flex:none;margin:0;accent-color:#8de5cc;}
+.trade-quick {display:flex;flex-wrap:wrap;align-items:center;gap:.22rem .65rem;margin-block:.3rem;}
+.trade-quick > p {flex:1 1 14ch;margin:0;font-size:.82rem;font-variant-numeric:tabular-nums;}
+.trade-quick > button {margin-inline-start:auto;min-height:44px;}
+.trade-plan-more {min-width:0;border-top:1px solid #93b8d238;margin-top:.4rem;}
+.trade-plan-more > summary {min-height:44px;padding:.66rem .1rem;cursor:pointer;color:#cfe0f7;font-size:.8rem;}
+.trade-follow {margin:8px 10px;padding:10px 12px;background:#132338ed;border:1px solid #83bcbf65;border-radius:10px;}
+.trade-follow small {display:block;color:#bed2e9;}
+.trade-follow p {margin:.35rem 0;font-variant-numeric:tabular-nums;}
+.trade-follow-tools {display:flex;flex-wrap:wrap;gap:5px;}
+.trade-follow-tools button {min-height:44px;}
+.trade-follow-evidence {font-size:.82rem;color:#c2d3ec;}

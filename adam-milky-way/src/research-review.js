@@ -1,4 +1,4 @@
-import { followScenario, resolveReviewHorizon, scenarioFor, scenarioRuleVersion, validBar } from './market.js?v=67';
+import { followScenario, resolveReviewHorizon, scenarioFor, scenarioOutcomeR, scenarioRuleVersion, validBar } from './market.js?v=86';
 
 export const researchVersion = 'adam-research-1';
 export const maxResearchCandles = 30000;
@@ -66,8 +66,8 @@ export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode 
     const past = data.slice(end - lookbackCandles, end);
     const plan = scenarioFor(past, mode);
     if (!plan?.setup) continue;
-    const initialRisk = Math.abs(plan.entry - plan.stop);
-    if (!(initialRisk > 0) || !Number.isFinite(initialRisk)) continue;
+    const plannedRisk = Math.abs(plan.entry - plan.stop);
+    if (!(plannedRisk > 0) || !Number.isFinite(plannedRisk)) continue;
     const anchor = past.at(-1)[0];
     const start = anchor + step;
     const finish = start + (horizon - 1) * step;
@@ -75,23 +75,25 @@ export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode 
     const window = data.slice(end,end+horizon);
     const gapAt = incomplete ? window.findIndex((bar,index)=>bar[0]!==anchor+(index+1)*step) : -1;
     const forward = gapAt<0?window:window.slice(0,gapAt);
-    const timing = followScenario(plan,forward,horizon,{conservativeGaps:true});
+    const timing = followScenario(plan,forward,horizon,{conservativeGaps:true,cadence:step,anchorTime:anchor});
     const status = timing.status;
     // Already observed terminal outcomes are not invalidated by a later gap.
-    const unknown = incomplete && ['waiting','active'].includes(status);
-    const outcome = unknown ? 'gap' : ['expired', 'cancelled', 'waiting'].includes(status) ? 'untriggered' :
+    const unknown = status==='gap'||(incomplete && ['waiting','active','retested','unresolved'].includes(status));
+    const outcome = unknown ? 'gap' : ['expired', 'cancelled', 'waiting', 'invalid'].includes(status) ? 'untriggered' :
       ['unresolved', 'active'].includes(status) ? 'open' : status;
     // Use a reproducible always-long control over the predeclared calendar window.
     // It has no discretionary entries/stops; its own open price supplies its costs.
     // Per-case risk normalization is the same price unit as the reference setup.
+    const observedTrigger=Number.isFinite(timing.triggerPrice)?timing.triggerPrice:null;
+    const initialRisk=observedTrigger!==null?Math.abs(observedTrigger-plan.stop):plannedRisk;
     const baseline = incomplete ? null : {
       entry: forward[0][1], exit: forward.at(-1)[4], entryTime: start, exitTime: finish,
       grossR: (forward.at(-1)[4] - forward[0][1]) / initialRisk,
     };
     cases.push({ anchor, start, finish, regime: classifyRegime(past), direction: plan.direction,
       entry: plan.entry, stop: plan.stop, target: plan.target, initialRisk,
-      outcome, triggerTime: timing.triggerTime ?? null, outcomeTime: timing.outcomeTime ?? null,
-      grossR: outcome === 'target' ? plan.ratio : outcome === 'stop' ? -1 : null, baseline });
+      outcome, triggerPrice:observedTrigger, triggerTime: timing.triggerTime ?? null, outcomeTime: timing.outcomeTime ?? null,
+      grossR: scenarioOutcomeR(plan,outcome,observedTrigger), baseline });
     // Reserve the entire calendar horizon even when no trigger or a gap is observed.
     // The next slot does not depend on future prices or on the outcome's identity.
     nextEligible = finish;
@@ -106,7 +108,7 @@ export function summarizeResearchCases(cases, cost) {
   let n = 0;
   for (const row of cases) {
     counts[row.outcome]++;
-    const score = netResearchR(row.grossR, row.entry, row.initialRisk, cost);
+    const score = netResearchR(row.grossR, row.triggerPrice??row.entry, row.initialRisk, cost);
     const control = row.baseline ? netResearchR(row.baseline.grossR, row.baseline.entry, row.initialRisk, cost) : null;
     if (control !== null) { baselineCount++; baselineNet += control; }
     if (score !== null) {

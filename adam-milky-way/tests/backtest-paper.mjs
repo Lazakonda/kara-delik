@@ -20,7 +20,7 @@ assert.equal(classifyScenario(plan, [fill, target]), 'target');
 assert.equal(classifyScenario(plan, [fill, stop]), 'stop');
 assert.equal(classifyScenario(plan, [fill, [1500,101,105,97,103]]), 'ambiguous'); // no OHLC order information
 assert.equal(classifyScenario(plan, [fill, [1500,105,106,103,103.5]]), 'ambiguous'); // traversed exit level before available candle
-assert.equal(classifyScenario(plan, [[1440,101,103,99,101]]), 'ambiguous'); // crossed entry gap
+assert.equal(classifyScenario(plan, [[1440,101,103,99,101]]), 'untriggered'); // doji does not confirm a directional close
 assert.equal(classifyScenario(plan, []), 'untriggered');
 assert.equal(classifyScenario(plan, [fill]), 'open');
 
@@ -29,16 +29,18 @@ const warmup = Array.from({length:24}, (_, i)=>[60*(i+1), y[i%12],y[i%12]+.5,y[i
 const range = scenarioFor(warmup,'range-up');
 assert.equal(range.setup, true);
 const forward = (exit, length=12) => Array.from({length}, (_, i)=>{
-  const mid = i===0 ? range.entry : exit;
-  return [60*(25+i), i===0 ? range.entry-.01 : i===1 ? range.entry : mid,
-    Math.max(mid+.02, i<=1 ? range.entry : mid), Math.min(mid-.02, i<=1 ? range.entry-.01 : mid), mid];
+  const mid = i===0 ? range.entry+.01 : exit;
+  const open = i===0 ? range.entry-.01 : i===1 ? range.entry+.01 : mid;
+  return [60*(25+i), open, Math.max(mid+.02,open), Math.min(mid-.02,open), mid];
 });
 const rally = warmup.concat(forward(range.target));
 const decline = warmup.concat(forward(range.stop));
 const unknown = warmup.concat(forward(range.target+range.atr*.5).map((bar,i)=>i===1 ? [bar[0],bar[1],bar[2],range.stop - .001,bar[4]] : bar));
 const winner = reviewScenarios(rally,0,'range-up',0,60);
 assert.equal(winner.counts.target, 1);
-assert.equal(winner.meanNet, 1.8);
+const confirmedAt = rally[24][4];
+const confirmationRisk = Math.abs(confirmedAt - range.stop);
+assert(Math.abs(winner.meanNet - Math.abs(range.target-confirmedAt)/confirmationRisk) < 1e-10);
 assert.equal(winner.maxDrawdown, 0);
 const loser = reviewScenarios(decline,0,'range-up',0,60);
 assert.equal(loser.counts.stop, 1);
@@ -49,7 +51,7 @@ assert.equal(unsure.counts.ambiguous, 1);
 assert.equal(unsure.meanNet, null);
 assert.equal(unsure.maxDrawdown, null);
 const costs = reviewScenarios(rally,0,'range-up',10,60);
-assert(Math.abs(costs.meanNet - (winner.meanNet - range.entry*.001/Math.abs(range.entry-range.stop))) < 1e-10);
+assert(Math.abs(costs.meanNet - (winner.meanNet - confirmedAt*.001/confirmationRisk)) < 1e-10);
 assert.equal(reviewScenarios(rally,0,'range-up',0,60,{horizon:6}).horizon,6);
 const gap = rally.map((bar,i)=>i>=30 ? [bar[0]+60,...bar.slice(1)] : bar);
 assert.equal(reviewScenarios(gap,0,'range-up',0,60).total,0);

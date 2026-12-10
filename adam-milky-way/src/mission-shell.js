@@ -1,3 +1,4 @@
+import { mountIdlePreference } from './idle-preference.js?v=86';
 import {mountIdleScene,idleSceneDelay} from './idle-scene.js?v=80';
 const make = (tag, className, id) => {
   const element = document.createElement(tag);
@@ -20,6 +21,8 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   const aboutSummary = make('summary','mission-summary');
   const aboutBody = make('div','mission-about-body');
   const note = make('p','mission-scene-note');
+  let translations=(en)=>en;
+  const idlePreference=mountIdlePreference(aboutBody,(...args)=>translations(...args));
   const skip = make('a','mission-skip');
   const theater=make('dialog','mission-theater');
   const theaterClose=make('button','mission-scene-close');
@@ -29,7 +32,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   let returnFocus=null;
   const idle=mountIdleScene(document,{delay:idleDelay,blocked:()=>Boolean(
     document.fullscreenElement || chartPanel.classList.contains('chart-focus') ||
-    document.querySelector('dialog[open]') || sceneBusy?.()),
+    document.querySelector('dialog[open]') || idlePreference.blocked() || sceneBusy?.()),
     open:()=>{
       returnFocus=document.activeElement;
       try { theater.showModal(); } catch { return false; }
@@ -83,6 +86,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   });
   if (parent) parent.classList.add('mission-main');
   const localize = phrase => {
+    translations=phrase;idlePreference.render();
     title.textContent=phrase('Market chart','Piyasa grafiği');
     wsSummary.textContent=phrase('Chart workspace','Grafik çalışma alanı');
     aboutSummary.textContent=phrase('Milky Way · About and scene controls','Samanyolu · Hakkında ve sahne ayarları');

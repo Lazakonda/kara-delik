@@ -22,9 +22,9 @@ const range = scenarioFor(warmup, 'range-up');
 assert(range.setup);
 const settings = { mode:'range-up', cadence:60, horizon:12 };
 const forward = (exit, length=12)=>Array.from({length}, (_, i)=>{
-  const mid = i===0 ? range.entry : exit;
-  return [60*(25+i), i===0 ? range.entry-.01 : i===1 ? range.entry : mid,
-    Math.max(mid+.02, i<=1 ? range.entry : mid), Math.min(mid-.02, i<=1 ? range.entry-.01 : mid), mid];
+  const mid = i===0 ? range.entry+.01 : exit;
+  const open = i===0 ? range.entry-.01 : i===1 ? range.entry+.01 : mid;
+  return [60*(25+i), open, Math.max(mid+.02,open), Math.min(mid-.02,open), mid];
 });
 const targetData = warmup.concat(forward(range.target));
 const stopData = warmup.concat(forward(range.stop));
@@ -65,7 +65,7 @@ assert.equal(summarizeResearchCases([unknown], 5).maxLossStreak, null);
 assert.equal(summarizeResearchCases([unknown], 5).baseline.meanNet, null);
 const fee = 17;
 const priced = summarizeResearchCases([targetCase],fee);
-assert(Math.abs(priced.meanNet - (targetCase.grossR - (Math.abs(targetCase.entry)/targetCase.initialRisk)*fee/10000)) < 1e-10);
+assert(Math.abs(priced.meanNet - (targetCase.grossR - (Math.abs(targetCase.triggerPrice)/targetCase.initialRisk)*fee/10000)) < 1e-10);
 assert(Math.abs(priced.baseline.meanNet - (targetCase.baseline.grossR - (Math.abs(targetCase.baseline.entry)/targetCase.initialRisk)*fee/10000)) < 1e-10);
 
 const fixtures = [targetData,stopData,stopData,targetData,targetData,stopData,stopData];

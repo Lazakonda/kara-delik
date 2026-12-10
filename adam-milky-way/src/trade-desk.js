@@ -1,4 +1,5 @@
-import {scenarioFor} from './market.js?v=67';
+import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
+import {scenarioFor} from './market.js?v=86';
 
 export const tradeProfiles=Object.freeze({
   fast:Object.freeze({interval:'5',modes:Object.freeze(['range-up','range-down','breakout','pullback']),
@@ -41,7 +42,10 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000) {
   const closedAt=validBar(bars.at(-1))?bars.at(-1)[0]+step:null;
   if(closedAt===null||closedAt>now||bars.length<24||bars.some((bar,i)=>
     !validBar(bar)||bar[0]+step>now||i>0&&bar[0]<=bars[i-1][0]))return {kind:'insufficient',source};
-  const common={source,closedAt};
+  const feed=describeTradeFeedContext({bars,interval:profile.interval,source,symbol:result.symbol,
+    providerState:result.providerState,now});
+  const common={source,closedAt,feed};
+  if(feed.kind==='closed')return {kind:'closed',...common};
   if(now-closedAt>Math.max(900,step*2.5))return {kind:'stale',...common};
   // Do not build an apparent short-term structure around missing candles.
   if(bars.some((bar,i)=>i>0&&bar[0]-bars[i-1][0]!==step))return {kind:'gap',...common};
@@ -85,7 +89,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
         const request=signal?AbortSignal.any([signal,deadline]):deadline;
         const row=await load(symbol,interval,request);
         request.throwIfAborted();
-        return {symbol,interval,...assessTradeCandidate(row,style,now())};
+        return {symbol,interval,...assessTradeCandidate({...row,symbol},style,now())};
       } catch(error) {
         if(signal?.aborted)throw error;
         return {symbol,interval,kind:'unavailable'};
@@ -114,6 +118,7 @@ const directions={
   breakout:['Trend breakout','Trend kırılımı'],
 };
 const messages={
+  closed:['Provider reports the market closed','Sağlayıcı piyasayı kapalı bildiriyor'],
   stale:['Latest closed candle is too old','Son kapanmış mum eski'],
   gap:['Recent candle history has gaps','Son mum dizisinde boşluk var'],
   insufficient:['Not enough confirmed closed candles','Yeterli kapanmış mum yok'],
@@ -193,7 +198,9 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
       title.textContent=data.symbol;
       const intervalName=({5:phrase('5 min','5 dk'),60:phrase('1 hour','1 sa'),240:phrase('4 hours','4 sa')})[data.interval]||data.interval;
       meta.textContent=[intervalName,data.source,data.closedAt&&formatTime(data.closedAt)].filter(Boolean).join(' · ');
-      item.append(title,meta);
+      if(data.symbol==='COPPERUSDT')title.textContent=phrase('Copper aggregate · COPPERUSDT','Bileşik bakır · COPPERUSDT');
+    if(data.symbol==='XCU/USD')title.textContent=phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD');
+    item.append(title,meta);
       if(data.kind==='scenario') {
         item.append(planCard(data,data));
         if(data.alternatives?.length){
@@ -206,6 +213,9 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
       } else {
         const text=element(doc,'p');
         text.textContent=phrase(...(messages[data.kind]||messages.unavailable));
+        if(data.kind==='gap'&&Number.isFinite(data.feed?.contiguous))text.textContent+=' · '+
+          data.feed.contiguous+'/24'+phrase(' consecutive candles. This is not a market closure confirmation.',
+            ' ardışık mum. Bu, piyasanın kapalı olduğunu göstermez.');
         item.append(text,chartLink(data));
       }
       (data.kind==='scenario'?results:outside).append(item);
@@ -215,7 +225,10 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
     const go=element(doc,'button');
     go.type='button';go.textContent=phrase('Open chart','Grafiği aç');
     go.setAttribute('aria-label',phrase('Open chart for ','Grafiği aç: ')+data.symbol);
-    go.addEventListener('click',()=>{dial.close();openChart(data.symbol,data.interval,plan.mode);});
+    go.addEventListener('click',()=>{
+      dial.close();openChart(data.symbol,data.interval,plan.mode,
+        data.kind==='scenario'?{...plan,closedAt:data.closedAt,source:data.source}:null);
+    });
     return go;
   }
   function planCard(plan,data){
@@ -250,7 +263,14 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
       const dot=element(doc,'i','trade-plan-'+kind);
       dot.style.insetInlineStart=pos+'%';rail.append(dot);
     }
-    body.append(direction,rail,marks,condition,chartLink(data,plan));
+    const quick=element(doc,'div','trade-quick'), short=element(doc,'p');
+    short.textContent=(pullback?phrase('Retest ','Geri çekilme '):phrase('Trigger ','Tetik '))+price(plan.entry)+
+      ' · '+phrase('Invalidation ','Geçersizlik ')+price(plan.stop);
+    quick.append(short,chartLink(data,plan));
+    const more=element(doc,'details','trade-plan-more'),summary=element(doc,'summary');
+    summary.textContent=phrase('Conditions, target and distances','Koşullar, hedef ve mesafeler');
+    more.append(summary,rail,marks,condition);
+    body.append(direction,quick,more);
     return body;
   }
   function updateSummary(){

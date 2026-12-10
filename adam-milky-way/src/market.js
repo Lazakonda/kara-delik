@@ -137,7 +137,8 @@ export function compareRanges(primary, secondary) {
 }
 
 export const reviewHorizon = 12;
-export const scenarioRuleVersion = 'adam-rules-1';
+export const legacyScenarioRuleVersion = 'adam-rules-1';
+export const scenarioRuleVersion = 'adam-rules-2';
 export const reviewHorizons = Object.freeze([6, 12, 24, 48]);
 
 export function resolveReviewHorizon(value) {
@@ -221,7 +222,7 @@ export function scenarioFor(data, mode = 'breakout') {
   return { ...structure, direction, entry, stop, target, distance, setup, ratio };
 }
 
-export function followScenario(plan, forward, horizon = 12, { conservativeGaps = false } = {}) {
+function followLegacyScenario(plan, forward, horizon, { conservativeGaps }) {
   let triggerTime = null;
   const seen = forward.slice(0, horizon);
   for (const bar of seen) {
@@ -251,11 +252,93 @@ export function followScenario(plan, forward, horizon = 12, { conservativeGaps =
   };
 }
 
-export function classifyScenario(plan, forward) {
-  const { status } = followScenario(plan, forward, forward.length || 12, { conservativeGaps: true });
-  if (status === 'unresolved' || status === 'active') return 'open';
-  if (status === 'expired' || status === 'cancelled' || status === 'waiting') return 'untriggered';
+function authenticPlan(plan) {
+  return [1, -1].includes(plan?.direction) && [plan.entry, plan.stop, plan.target].every(Number.isFinite) &&
+    plan.direction * (plan.entry - plan.stop) > 0 && plan.direction * (plan.target - plan.entry) > 0;
+}
+
+/** Causal trigger evaluated only on supplied closed bars strictly after the setup anchor.
+ * No fill price can be inferred; triggerPrice is the observed confirmation close.
+ * cadence and anchorTime are Unix seconds when the caller can verify them. */
+export function closedScenarioTrigger(plan, forward, { cadence = 0, anchorTime = null } = {}) {
+  if (!authenticPlan(plan) || !Array.isArray(forward)) return { status: 'invalid', triggerTime: null };
+  let previous = Number.isFinite(anchorTime) ? anchorTime : null;
+  let retestTime = null;
+  const side = plan.direction;
+  for (const bar of forward) {
+    const time = bar?.[0];
+    if (!validBar(bar)) return { status: 'gap', triggerTime: null, retestTime, outcomeTime: null };
+    if (previous !== null && (time <= previous || (cadence > 0 && time - previous !== cadence))) {
+      return { status: 'gap', triggerTime: null, retestTime, outcomeTime: time };
+    }
+    previous = time;
+    const [, open, high, low, close] = bar;
+    const directionClose = side * (close - plan.entry) > 0 && side * (close - open) > 0;
+    const confirms = directionClose && (plan.mode !== 'pullback' || retestTime !== null);
+    const stop = side > 0 ? low <= plan.stop : high >= plan.stop;
+    // A stop before confirmation invalidates the setup. If the same bar
+    // also qualifies as confirmation, never infer a clean sequence.
+    if (stop) return { status: confirms ? 'ambiguous' : 'invalidated', triggerTime: null, retestTime, outcomeTime: time };
+    if (confirms) {
+      if (side * (close - plan.target) >= 0) return { status: 'ambiguous', triggerTime: null, retestTime, outcomeTime: time };
+      return { status: 'active', triggerTime: time, retestTime, triggerPrice: close };
+    }
+    if (plan.mode === 'pullback' && retestTime === null && low <= plan.entry && high >= plan.entry) retestTime = time;
+  }
+  return { status: retestTime === null ? 'waiting' : 'retested', retestTime, triggerTime: null };
+}
+
+export function followScenario(plan, forward, horizon = 12,
+  { conservativeGaps = true, cadence = 0, anchorTime = null, ruleVersion = scenarioRuleVersion } = {}) {
+  if (ruleVersion === legacyScenarioRuleVersion) return followLegacyScenario(plan, forward, horizon, { conservativeGaps });
+  if (ruleVersion !== scenarioRuleVersion || !Array.isArray(forward)) return { status: 'invalid', triggerTime: null };
+  const seen = forward.slice(0, horizon);
+  const trigger = closedScenarioTrigger(plan, seen, { cadence, anchorTime });
+  if (trigger.status === 'invalidated') return { ...trigger, status: 'cancelled' };
+  if (trigger.status === 'invalid' || trigger.status === 'gap' || trigger.status === 'ambiguous') return trigger;
+  const expired = seen.length >= horizon;
+  const { triggerTime } = trigger;
+  if (trigger.status !== 'active') return { ...trigger,
+    status: expired ? 'expired' : 'waiting', outcomeTime: expired ? seen.at(-1)?.[0] ?? null : null };
+  let previous = triggerTime;
+  // Risk evaluation begins at the NEXT candle. The trigger candle's
+  // earlier high/low cannot be treated as a post-confirmation fill/outcome.
+  for (const bar of seen.slice(seen.findIndex(bar => bar[0] === triggerTime) + 1)) {
+    const time = bar?.[0];
+    if (!validBar(bar) || time <= previous || (cadence > 0 && time - previous !== cadence)) {
+      return { ...trigger, status: 'gap', outcomeTime: time ?? null };
+    }
+    previous = time;
+    const [, open, high, low] = bar;
+    const stop = plan.direction > 0 ? low <= plan.stop : high >= plan.stop;
+    const target = plan.direction > 0 ? high >= plan.target : low <= plan.target;
+    const openBeyondExit = plan.direction > 0 ? open < plan.stop || open > plan.target : open > plan.stop || open < plan.target;
+    const status = (stop && target) || (conservativeGaps && openBeyondExit) ? 'ambiguous' : stop ? 'stop' : target ? 'target' : null;
+    if (status) return { ...trigger, status, outcomeTime: time };
+  }
+  return { ...trigger, status: expired ? 'unresolved' : 'active', outcomeTime: expired ? seen.at(-1)?.[0] ?? null : null };
+}
+
+/** Model outcomes on the observed confirmation close, not the planned trigger
+ * price. A real execution price, market slippage, or liquidity is not inferred. */
+export function scenarioOutcomeR(plan, status, triggerPrice, costBps = 0) {
+  if (!authenticPlan(plan) || !['stop', 'target'].includes(status) || !Number.isFinite(triggerPrice) ||
+    plan.direction * (triggerPrice - plan.entry) <= 0 || plan.direction * (plan.target - triggerPrice) <= 0) return null;
+  const initialRisk = Math.abs(triggerPrice - plan.stop);
+  const bps = Number.isFinite(costBps) ? Math.max(0, costBps) : 0;
+  const gross = status === 'target' ? Math.abs(plan.target - triggerPrice) / initialRisk : -1;
+  const net = gross - (Math.abs(triggerPrice) / initialRisk) * (bps / 10000);
+  return Number.isFinite(net) ? net : null;
+}
+
+function classifyScenarioStatus(status) {
+  if (status === 'unresolved' || status === 'active' || status === 'gap') return 'open';
+  if (status === 'expired' || status === 'cancelled' || status === 'waiting' || status === 'invalid') return 'untriggered';
   return status;
+}
+
+export function classifyScenario(plan, forward) {
+  return classifyScenarioStatus(followScenario(plan, forward, forward.length || 12).status);
 }
 
 export function scenarioHistory(data, direction, mode, cadence, horizon, onOutcome) {
@@ -272,8 +355,8 @@ export function scenarioHistory(data, direction, mode, cadence, horizon, onOutco
     if (step && gaps[end + horizon - 1] !== gaps[end - 24]) continue;
     const plan = scenarioFor(data.slice(end - 24, end), mode);
     if (!plan.setup || (direction && plan.direction !== direction)) continue;
-    const result = classifyScenario(plan, data.slice(end, end + horizon));
-    onOutcome(plan, result);
+    const timing = followScenario(plan, data.slice(end, end + horizon), horizon, { cadence: step, anchorTime: data[end - 1][0] });
+    onOutcome(plan, classifyScenarioStatus(timing.status), timing);
     end += horizon - 1;
   }
 }
@@ -287,13 +370,12 @@ export function reviewScenarios(data, direction, mode = 'breakout', costBps = 0,
   let netRiskUnits = 0;
   let peak = 0;
   let maxDrawdown = 0;
-  scenarioHistory(data, direction, mode, cadence, horizon, (plan, outcome) => {
+  scenarioHistory(data, direction, mode, cadence, horizon, (plan, outcome, timing) => {
     counts[outcome]++;
     total++;
     if (outcome === 'target' || outcome === 'stop') {
-      // All-in basis points are measured against absolute entry price.
-      const cost = Math.abs(plan.entry) * allIn / 10000;
-      netRiskUnits += (outcome === 'target' ? plan.ratio : -1) - cost / Math.abs(plan.entry - plan.stop);
+      // All-in costs and the R denominator use the confirmation close.
+      netRiskUnits += scenarioOutcomeR(plan, outcome, timing.triggerPrice, allIn);
       peak = Math.max(peak, netRiskUnits);
       maxDrawdown = Math.max(maxDrawdown, peak - netRiskUnits);
     }
