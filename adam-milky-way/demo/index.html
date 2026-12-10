@@ -1,0 +1,33 @@
+<!doctype html><html lang="tr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; worker-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ADAM Milky Way · v1.0 Beta</title><link rel="stylesheet" href="./studio.css"><script type="module" src="./studio.js"></script></head>
+<body>
+<header class="mast"><div class="brand"><span class="orb" aria-hidden="true"></span><strong>ADAM <span>MILKY WAY</span></strong></div><button id="language" type="button" aria-label="English">EN</button></header>
+<main>
+<section class="hero"><p class="eyebrow">V1.0 BETA <span data-tr="KULLANICI DENEMESİ" data-en="USER TEST"></span></p>
+<h1 data-tr="Bir grafik gönder. Örümcek’in ne gördüğüne bak." data-en="Drop a chart. See what the Spider sees."></h1>
+<p class="intro" data-tr="Görseldeki mum izlerini incele, örnek bir senaryoyu adım adım dene, sonucu kaydet." data-en="Inspect candle traces, replay a sample scenario, and save the result."></p></section>
+<section class="card" aria-labelledby="read-title">
+<h2><span aria-hidden="true">01</span> <b id="read-title" data-tr="Grafiği okut" data-en="Read a chart"></b></h2>
+<div class="actions"><label class="button primary" for="upload" data-tr="Grafik yükle" data-en="Upload chart"></label><input id="upload" type="file" accept="image/png,image/jpeg,image/webp">
+<button id="sample" type="button" data-tr="Örnek görseli dene" data-en="Try the sample image"></button></div>
+<p class="hint" data-tr="PNG, JPG veya WebP, en çok 12 MB. Görsel cihazından çıkmaz." data-en="PNG, JPG, or WebP, up to 12 MB. Your image stays on this device."></p>
+<div id="picture" class="picture" hidden><canvas id="view" role="img" aria-label="Grafik ve okunan mum izleri"></canvas></div>
+<p id="read-status" role="status" aria-live="polite"></p>
+<div id="reading" class="reading" hidden><dl id="facts"></dl><p id="direction"></p><p class="hint" data-tr="Sembol, zaman dilimi, tarih ve fiyat ölçeği doğrulanmaz. Bu okumadan giriş, TP veya SL üretilmez." data-en="Symbol, timeframe, date and price scale are not verified. This read never produces an entry, TP or SL."></p>
+<a href="#replay" class="jump" data-tr="Örnek mumlarla devam et ↓" data-en="Continue with sample candles ↓"></a></div>
+</section>
+<section id="replay" class="card" aria-labelledby="replay-title">
+<h2><span aria-hidden="true">02</span> <b id="replay-title" data-tr="Mumları tek tek aç" data-en="Reveal candles one at a time"></b></h2>
+<p class="hint" data-tr="Bu bölüm yüklediğin grafikten bağımsız, kurgusal bir senaryodur. Canlı fiyat veya getiri testi değildir." data-en="This fictional exercise is independent of your upload. It is not a live price or a returns test."></p>
+<div class="picture replay"><canvas id="sim" width="900" height="250" role="img" aria-label="Örnek mum grafiği"></canvas></div>
+<div class="actions"><button class="primary" id="next" type="button" data-tr="Sonraki mumu aç" data-en="Reveal next candle"></button><button id="reset" type="button" data-tr="Baştan dene" data-en="Reset exercise"></button></div>
+<p id="replay-status" role="status" aria-live="polite"></p>
+</section>
+<section class="card" aria-labelledby="log-title"><h2><span aria-hidden="true">03</span> <b id="log-title" data-tr="Denemeyi kaydet" data-en="Save this exercise"></b></h2>
+<p class="hint" data-tr="Görüntüyü ve fiyatları saklamıyoruz. Kayda yalnızca örnek denemenin sonucu, süresi ve seçtiğin geri bildirim girer." data-en="We do not save your image or prices. The record contains only the exercise result, elapsed time and selected feedback."></p>
+<label for="feedback" data-tr="Böyle bir araç için ödeme yapmayı düşünür müsün?" data-en="Would you consider paying for this type of tool?"></label>
+<select id="feedback"><option value="" data-tr="Yanıtlamak istemiyorum" data-en="Prefer not to answer"></option><option value="yes" data-tr="Evet, fiyatı görmek isterim" data-en="Yes, I'd like to see the price"></option><option value="maybe" data-tr="Belki" data-en="Maybe"></option><option value="no" data-tr="Hayır" data-en="No"></option></select>
+<div class="actions"><button class="primary" id="save" type="button" data-tr="Bu cihazda kaydet" data-en="Save on this device" disabled></button><button id="export" type="button" data-tr="Kayıtları indir" data-en="Download records" disabled></button><button id="clear" type="button" data-tr="Kayıtları sil" data-en="Clear saved records" disabled></button></div><p id="save-status" role="status" aria-live="polite"></p></section>
+<footer data-tr="ADAM Milky Way · Ücretsiz analiz demosu · Emir göndermez." data-en="ADAM Milky Way · Free analysis demo · Never places orders."></footer></main></body></html>
