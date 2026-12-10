@@ -6,7 +6,7 @@ assert(galaxyAngle(.1,0,10)>galaxyAngle(.8,0,10));
 assert.equal(galaxyCamera(0,true).zoom,1);
 assert(galaxyCamera(11,true).zoom>3);
 assert.equal(galaxyCamera(27,true).zoom,1);
-assert(galaxyCamera(11).zoom<1.05);
+assert(galaxyCamera(11).zoom<1.10);
 assert.deepEqual(galaxyClouds(9,5),galaxyClouds(9,5));
 assert.notDeepEqual(galaxyClouds(9,5),galaxyClouds(10,5));
 assert(galaxyClouds().every(p=>p.r>=0.075 && p.r<=1.005 && p.size>0 && p.color>=0 && p.color<=5));

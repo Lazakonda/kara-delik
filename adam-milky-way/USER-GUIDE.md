@@ -154,3 +154,6 @@ Atölye’de geçmiş testi çalıştır, ardından **Örnekleri mum mum incele*
 
 ## Sürüm 78: Samanyolu uçuşu
 Grafiğin arkasında hafif derinlik hareketi var. **Samanyolu’nu izle** açıldığında kamera dışarıdan başlar, kara deliğe yaklaşır ve yeniden uzaklaşır. **Uçuşu duraklat** seçeneği görüntüyü sabitler. Sistemin azaltılmış hareket tercihi açıksa sahne sabit gösterilir. Yakın geçiş sanatsal bir canlandırmadır, fiziksel simülasyon değildir.
+
+## Sürüm 79: Işık bükülmesi ve galaksi dokusu
+Kara deliğin çevresi düz çizgiler yerine yumuşak, asimetrik ışık eğrileriyle canlandırılır. Gaz ve toz şeritleri yerel olarak üretilen dokulardır. Grafik arka planının ortası daha açık, eksenlerin ve yüklenen görsellerin kontrastı korunur. Yakın plan bilimsel ölçekte bir benzetim değildir.

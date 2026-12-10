@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {createGalaxyLens,lensGeometry} from '../src/galaxy-lens.js';
+assert(lensGeometry(0,0).shadow>.99);
+assert.equal(lensGeometry(2,0).shadow,0);
+assert(lensGeometry(0,-.94).caustic>lensGeometry(0,.94).caustic);
+assert(lensGeometry(-1.1,.09).plane>lensGeometry(1.1,.09).plane);
+assert(lensGeometry(0,-.94).caustic>lensGeometry(0,-1.5).caustic);
+let writes=0,blits=0, pixels;
+const ctx={createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData:image=>{writes++;pixels=image.data;}};
+const lens=createGalaxyLens({createElement:()=>({getContext:()=>ctx})},{width:95,height:57});
+const target={drawImage:()=>{blits++;}};
+lens(target,0,0,20,0);const copy=pixels.slice();
+lens(target,0,0,20,.03);assert.equal(writes,1);
+lens(target,0,0,20,.17);assert.equal(writes,2);
+assert.equal(blits,3);assert.notDeepEqual(pixels,copy);
+assert(pixels[(95*28+47)*4+3]>245);
+assert.equal(pixels[3],0);
+console.log('Galaxy lens: dark centre, asymmetric bent arcs, thermal animation and bounded texture updates passed.');

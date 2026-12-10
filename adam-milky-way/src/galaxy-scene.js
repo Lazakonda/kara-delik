@@ -1,3 +1,5 @@
+import {createGalaxyLens} from './galaxy-lens.js?v=79';
+import {makeGalaxyTexture} from './galaxy-texture.js?v=79';
 // Procedural time-compressed illustration, not a physical simulation.
 const TAU=2*Math.PI;
 const colors=['#9fafff','#dce6ff','#84beff','#ffb78e','#ffebc8','#dea3d9'];
@@ -36,7 +38,7 @@ export function galaxyClouds(seed=70211,count=440) {
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 export function galaxyCamera(seconds, cinematic=false) {
   const time=Math.max(0,Number.isFinite(seconds)?seconds:0);
-  if(!cinematic) return {zoom:1+Math.sin(time*.09)*.026,tilt:Math.sin(time*.10)*.045,
+  if(!cinematic) return {zoom:1.065+Math.sin(time*.09)*.026,tilt:Math.sin(time*.10)*.045,
     x:Math.sin(time*.19)*.037,y:Math.sin(time*.13)*.024,approach:0};
   const t=time%27;
   const approach=smooth((t-1.1)/9)*smooth((26-t)/12);
@@ -65,8 +67,12 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
       g.addColorStop(at,color+alpha);
     ctx.fillStyle=g;ctx.fillRect(0,0,64,64);return sprite;
   };
-  const sprites=gases.map(color=>glowSprite(color)), shadow=glowSprite('#050716',true);
+  const field=doc.createElement('canvas').getContext('2d');
+  const supportsTextures=Boolean(field?.createImageData?.(1,1)?.data);
+  const sprites=gases.map((color,i)=>supportsTextures?makeGalaxyTexture(doc,{kind:'cloud',color,seed:seed+137*i,size:88}):glowSprite(color));
+  const shadow=supportsTextures?makeGalaxyTexture(doc,{kind:'dust',color:'#06081a',seed:seed+421,size:90}):glowSprite('#050716',true);
   const starGlow=glowSprite('#badcff');
+  const lens=createGalaxyLens(doc);
   let w=0,h=0,scale=1,af=0,clock=0,previous=0,lastPaint=null,cinematic=false,cinemaSince=0,enabled=true,onscreen=true,dead=false;
   function backgroundImage(){
     if(!backgroundCtx)return;
@@ -111,10 +117,10 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     const lean=(mobile?-.58:-.37)+camera.tilt;
     const thin=.53+Math.sin(clock*.053)*.055-camera.approach*.22;
     context.save();
-    context.translate(w*(.52+camera.x),h*((mobile?.45:.47)+camera.y));
+    context.translate(w*((cinematic?.52:mobile?.55:.58)+camera.x),h*((mobile?.43:.46)+camera.y));
     context.rotate(lean);
     context.scale(camera.zoom,camera.zoom);
-    haze(0,0,radius*1.14,radius*thin*1.14,[[0,'#dad0ff36'],[.23,'#9d8ae13e'],[.59,'#514b9d40'],[.83,'#2f478833'],[1,'#25233b00']]);
+    haze(0,0,radius*1.14,radius*thin*1.14,[[0,'#dad0ff22'],[.23,'#9d8ae12b'],[.59,'#514b9d2d'],[.83,'#2f478829'],[1,'#25233b00']]);
     haze(0,0,radius*.48,radius*.26,[[0,'#ffdbacaa'],[.20,'#ffc9938b'],[.48,'#d7756b50'],[.75,'#8c5d9936'],[1,'#49334900']]);
 
     const drawCloud=(p,sprite,a,opacity,widthScale)=>{
@@ -128,14 +134,14 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     context.globalCompositeOperation='screen';
     for(let i=0;i<clouds.length;i+=mobile?2:1){
       const p=clouds[i], a=armAngle(p.r,p.phase,clock);
-      drawCloud(p,sprites[p.color],a,p.alpha*(1-p.r*.51),1.15);
+      drawCloud(p,sprites[p.color],a,p.alpha*(1-p.r*.38)*(cinematic?1.14:1.02),1.19);
     }
     context.globalCompositeOperation='source-over';
     // Dust passes in front of the clouds on the near side only, with soft edges.
     for(let i=0;i<dust.length;i+=mobile?2:1) {
       const p=dust[i], a=armAngle(p.r,p.phase+.24,clock), far=Math.sin(a);
       if(p.r>.96||far<-.04)continue;
-      drawCloud(p,shadow,a,p.alpha*(.40+.45*far),1.08);
+      drawCloud(p,shadow,a,p.alpha*(.49+.59*far),1.14);
     }
 
     const step=mobile?2:1;
@@ -152,34 +158,14 @@ export function mountGalaxyScene(canvas,{seed=70211,speed=1,onFrame}={}){
     }
     context.globalAlpha=1;
 
-    // An illustrative lens: two asymmetrical photon arcs flank a dark
-    // silhouette and a separate, moving accretion disk passes in front.
-    const core=Math.max(7.4,Math.min(19,radius*.027))*(1+camera.approach*1.36);
-    haze(0,0,core*6,core*3.7,[[0,'#ffe4bfbb'],[.17,'#ffc89392'],[.45,'#ed805652'],[.73,'#80589a23'],[1,'#5f487e00']]);
-    context.lineCap='round';
-    const orbit=clock*.43;
-    function ring(rx,ry,y,a,b,color,stroke) {
-      context.beginPath();context.ellipse(0,y,core*rx,core*ry,0,a,b);
-      context.strokeStyle=color;context.lineWidth=core*stroke;context.stroke();
-    }
-    ring(1.14,1.13,.074*core,Math.PI*.98,Math.PI*2.06,'#ec7f4e55',.34);
-    ring(1.13,1.12,.067*core,Math.PI*1.06,Math.PI*1.97,'#ffbc78cc',.14);
-    ring(1.06,1.03,.075*core,Math.PI*1.22,Math.PI*1.94,'#ffefc8',.061);
-    ring(1.06,.98,-.08*core,.12,Math.PI*.85,'#eea57490',.105);
-    context.fillStyle='#02040e';context.beginPath();context.arc(0,0,core*.79,0,TAU);context.fill();
-    context.lineWidth=core*.04;context.strokeStyle='#ffc18694';context.stroke();
-
-    // Brighter approaching side and softer receding side, animated knots in
-    // each ring. Detail increases only during the full-screen flythrough.
-    const bands=cinematic&&!mobile?17:10;
-    for(let i=0;i<bands;i++) {
-      const f=i/(bands-1), wobble=Math.sin(orbit+i*.63);
-      const rx=1.06+f*1.35,ry=.26+f*.34-camera.approach*.10;
-      ring(rx,ry,.14*core,0,Math.PI,'#f0997032',.095-f*.030);
-      ring(rx,ry,.14*core,.10+wobble*.09,1.38+wobble*.14,
-        f<.34?'#ffe1acac':f<.70?'#ffc381a3':'#e6865b6d',.080-f*.024);
-      const start=orbit*(1.25-f*.32)+i*2.399;
-      ring(rx,ry,.14*core,start,start+.38-f*.16,f<.51?'#fff0d0c9':'#f9b57c95',.045);
+    const core=Math.max(8.6,Math.min(23,radius*.029))*(1+camera.approach*1.34);
+    haze(0,0,core*5.2,core*3.1,[[0,'#ffc58978'],[.25,'#fb975b4a'],[.58,'#b85e7038'],[1,'#5f487e00']]);
+    if(lens){
+      context.globalAlpha=cinematic?1:.94;
+      lens(context,0,0,core,clock);
+      context.globalAlpha=1;
+    } else {
+      context.fillStyle='#02040e';context.beginPath();context.arc(0,0,core*.79,0,TAU);context.fill();
     }
     context.restore();
     const wrap=(t,m)=>((t%m)+m)%m;
