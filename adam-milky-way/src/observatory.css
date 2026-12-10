@@ -1513,3 +1513,7 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .trade-follow-math:not([hidden]),.trade-follow-exits:not([hidden]) {display:block;margin:.4rem 0;line-height:1.45;overflow-wrap:anywhere}
 .trade-follow .trade-follow-math:not([hidden]) {color:#baf1da;font-variant-numeric:tabular-nums}
 .trade-follow [hidden],.trade-plan [hidden] {display:none!important}
+.trade-desk .trade-scan-filter:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .7rem;margin:.5rem 0 .75rem}
+.trade-scan-filter label {color:#d0def1;font-size:.9rem}
+.trade-scan-filter select {min-height:44px;max-width:100%;min-width:0}
+.trade-scan-filter[hidden] {display:none!important}
