@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {chartEntryLine,chartEntryStatus} from '../src/chart-entry-status.js';
+const tr={phrase:(_,tr)=>tr,price:value=>value.toFixed(2)};
+const plan={entry:100,mode:'pullback',direction:1};
+const base={plan,matching:true,hasBars:true,view:'bars',online:true,follow:true,feedReady:true,state:'ready'};
+const line=(extra,p=plan)=>chartEntryLine(chartEntryStatus({...base,...extra,plan:p}),p,tr);
+assert.match(line({state:'error'}),/mumlarına ulaşılamadı/);
+assert.match(line({feedReady:false}),/güncel ve ardışık/);
+assert.match(line({plan:null},null),/doğrulanmış bir senaryo yok/);
+assert.match(line({read:{status:'waiting'}}),/100\.00 seviyesini geri test.*ayrı bir mum/);
+assert.match(line({read:{status:'retested'}}),/100\.00 üzerinde.*kapanışı/);
+assert.match(line({read:{status:'retested'}},{...plan,direction:-1}),/100\.00 altında.*kapanışı/);
+assert.match(line({read:{status:'expired'}}),/sona erdi/);
+assert.match(line({read:{status:'gap'}}),/mum eksik/);
+assert.match(chartEntryLine({reason:'risk'},plan,tr),/Masraf sonrası/);
+assert.match(chartEntryLine({reason:'reverted'},plan,tr),/geri kapandı/);
+assert.doesNotMatch(line({read:{status:'waiting'}}),/Entry|TP|SL/);
+assert.equal(chartEntryLine({reason:'technical',levels:{entry:102,stop:97,target:109}},plan,tr),
+  'Entry 102.00 · TP 109.00 · SL 97.00 · kapanış referansı, emir değil');
+console.log('Chart reason uses the current decision; blocked states never print entry, TP or SL.');

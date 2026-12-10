@@ -25,7 +25,7 @@ export const chartEntryCopy={
   offline:['No current levels while offline.','Çevrimdışıyken güncel seviye gösterilmez.'],
   paused:['Turn on automatic refresh to check current levels.','Güncel seviyeler için otomatik yenilemeyi aç.'],
   feed:['Fresh, consecutive candles from the original source are required.','Aynı kaynaktan güncel ve ardışık mumlar gerekiyor.'],
-  'no-scenario':['No confirmed setup on this chart.','Bu grafikte teyitli senaryo yok.'],
+  'no-scenario':['No selected setup has been confirmed on this chart.','Bu grafikte doğrulanmış bir senaryo yok.'],
   checking:['Checking the selected plan against current candles.','Seçili plan güncel mumlarla kontrol ediliyor.'],
   finished:['This setup ended. Its levels are not a new entry.','Bu senaryo sona erdi; seviyeleri yeni giriş sayılmaz.'],
   gap:['A candle is missing after the trigger. Outcome is unknown.','Tetikten sonraki dizide mum eksik; sonuç bilinmiyor.'],
@@ -39,6 +39,34 @@ export const chartEntryCopy={
   invalid:['The plan or its price levels could not be verified.','Plan veya seviyeleri doğrulanamadı.'],
   'not-confirmed':['The trigger is not confirmed.','Tetik teyit edilmedi.'],
 };
+// Use the chart's actual decision, never a second signal calculation.
+export function chartEntryLine(decision,plan,{phrase=en=>en,price=String}={}){
+  const levels=decision?.levels;
+  if(levels)return 'Entry '+price(levels.entry)+' · TP '+price(levels.target)+' · SL '+price(levels.stop)+
+    ' · '+phrase('closing reference, not an order','kapanış referansı, emir değil');
+  const reason=decision?.reason;
+  const direction=plan?.direction;
+  let copy=chartEntryCopy[reason]??chartEntryCopy.invalid;
+  if(['waiting','retested'].includes(reason)&&[1,-1].includes(direction)&&Number.isFinite(plan.entry)){
+    const level=price(plan.entry);
+    if(reason==='waiting'&&plan.mode==='pullback')copy=[
+      'First, price must retest '+level+'; then a later candle must confirm the direction.',
+      'Fiyat önce '+level+' seviyesini geri test etmeli, ardından ayrı bir mum yönü teyit etmeli.'
+    ];
+    else if(direction===1)copy=[
+      'Waiting for a bullish candle to close above '+level+'.',
+      level+' üzerinde bir yükseliş mumu kapanışı bekleniyor.'
+    ];
+    else copy=[
+      'Waiting for a bearish candle to close below '+level+'.',
+      level+' altında bir düşüş mumu kapanışı bekleniyor.'
+    ];
+  }
+  const label=['loading','checking'].includes(reason)?phrase('Entry check: ','Giriş kontrolü: '):
+    reason==='history'?phrase('Current entry: ','Güncel giriş: '):phrase('Why no entry? ','Neden giriş yok? ');
+  return label+phrase(...copy);
+}
+
 // Only describe the next *scheduled* candle slot, not a prediction.
 export function pendingEntryExplanation(plan,read,reason,{phrase=en=>en,price=String,time=String}={}){
   const span=Number(plan?.interval)*60;
