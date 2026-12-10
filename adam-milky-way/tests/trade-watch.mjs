@@ -73,3 +73,19 @@ assert.equal(tradeWatchBucket({status:'active',feedStale:true}),'review');
 assert.equal(tradeWatchBucket({status:'gap'}),'review');
 assert.equal(tradeWatchBucket({status:'target'}),'finished');
 console.log('Trade watch: rescan deduplication and migration, fresh confirms, closed-market gate, expiry lifecycle, separate history cap, and non-destructive restore passed.');
+
+const shared=disk(), tabA=createTradeWatchStore(()=>shared);
+let deny=false;
+const tabB=createTradeWatchStore(()=>({
+  getItem:shared.getItem,setItem:(key,value)=>{if(deny)throw Error('blocked temporarily');shared.setItem(key,value);}
+}));
+assert.equal(tabA.add(make('BTC/USD'),at+10).kind,'saved');
+deny=true;
+assert.equal(tabB.add(make('ETH/USD'),at+11).kind,'session');
+assert.equal(tabA.add(make('SOL/USD'),at+12).kind,'saved');
+deny=false;
+assert.equal(tabB.add(make('XRP/USD'),at+13).kind,'session');
+assert.deepEqual(tabA.read().map(r=>r.plan.symbol).sort(),['BTC/USD','SOL/USD']);
+const reloaded=createTradeWatchStore(()=>shared);
+assert.deepEqual(reloaded.restore(tabB.read()),{added:2,kept:1,full:0,session:0});
+assert.deepEqual(reloaded.read().map(r=>r.plan.symbol).sort(),['BTC/USD','ETH/USD','SOL/USD','XRP/USD']);

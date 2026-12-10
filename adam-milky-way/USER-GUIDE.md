@@ -190,3 +190,8 @@ Sabit senaryo, mumlar yüklenirken veya kaynak bağlantısı kesildiğinde kaybo
 
 ## Sürüm 90: Tek kayıt ve güncel teyit
 Aynı piyasa, zaman dilimi ve kaynak için birden fazla açık takip oluşmaz; yeniden taramak ilk planın seviyelerini değiştirmez. Grafikteki sayı devam eden kayıtların sayısıdır. Panel ilk açıldığında güncel kapanışla teyitli olanları gösterir. **Bekleyenler**, **Doğrulanamayanlar** ve **Bitenler · Geçmiş** filtrelerinden diğerlerine ulaşılır. Sonuçlanan planlar takip sayısından düşer; en yeni 12 sonuç geçmişte tutulur. Panel görünürken yaklaşık dakikada bir kontrol eder; kapalıyken takip veya emir göndermez.
+
+## Sürüm 91: Veri karşılaştırması ve kayıt güvenliği
+Yerel broker grafiğinde **Piyasa verisiyle kıyasla** paneli kaynak kodunu, her iki tarafın UTC tarih aralığını ve aynı kapanış saatine sahip mum sayısını gösterir. Kapanmamış, hatalı veya çakışan mumlar fark hesabına girmez. Ürün ve fiyat birimi aynı olarak işaretlenirse son eşleşmelerin açılış, tepe, dip ve kapanış farkları gösterilir. Bu işlem fiyatı teyidi değildir. OTC bakır ve bileşik bakır farklı tutulur; bakır birimi teyit edilmeden fiyat farkı veya otomatik dönüşüm yapılmaz. Kullanıcının CSV dosyası cihazdan çıkmaz.
+
+Görsel eşleşmesinde tarih olasıdır. Tek mum penceresi geçmiş senaryoya ya da deneme işlemine bağlanmaz; önceki mumların da tutarlı olduğu aynı kaynaklı adaylar arşivde incelenebilir. Tarayıcıda kayıt hatası yaşanırsa Takiptekiler başka sekmenin yeni kayıtlarını ezmez. Oturumdaki değişiklikleri korumak için önce **Çalışma alanı yedeği** indir.

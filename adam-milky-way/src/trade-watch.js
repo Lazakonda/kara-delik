@@ -72,12 +72,13 @@ export function tradeWatchBucket(result){
 }
 
 export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
-  let memory=[], writesBlocked=false;
+  let memory=[], writesBlocked=false, diskBaseline;
   function read() {
     if(writesBlocked)return memory;
     try {
       const storage=getStorage();if(!storage)return memory;
-      memory=readTradeWatch(storage.getItem(tradeWatchKey));return memory;
+      const raw=storage.getItem(tradeWatchKey);
+      diskBaseline=raw;memory=readTradeWatch(raw);return memory;
     } catch {return memory;}
   }
   function write(rows) {
@@ -86,8 +87,11 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
     try {
       const storage=getStorage();
       if(!storage)throw Error('storage');
-      storage.setItem(tradeWatchKey,JSON.stringify({version:1,items:rows}));
-      writesBlocked=false;
+      // Never overwrite another tab's changes with a previously failed in-memory write.
+      if(diskBaseline===undefined||storage.getItem(tradeWatchKey)!==diskBaseline)throw Error('storage-changed');
+      const text=JSON.stringify({version:1,items:rows});
+      storage.setItem(tradeWatchKey,text);
+      diskBaseline=text;writesBlocked=false;
       return true;
     } catch {writesBlocked=true;return false;}
   }
@@ -220,8 +224,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     refreshButton.disabled=!openCount||Boolean(readJob);
     status.textContent=readJob?phrase('Checking saved scenarios…','Kayıtlı senaryolar kontrol ediliyor…'):note||
       (!rows.length?phrase('No saved scenario. Use “Watch” on a candidate.','Kayıtlı senaryo yok. Aday kartından “Takibe al”ı seç.'):'');
-    notice.textContent=persistWarning?phrase('Browser storage failed. Changes may disappear on reload.',
-      'Tarayıcı kaydedemedi. Değişiklikler sayfa yenilendiğinde kaybolabilir.'):'';
+    notice.textContent=persistWarning?phrase('Changes may be session-only. Export a workspace backup before reloading.',
+      'Bazı değişiklikler yalnız bu oturumda. Yenilemeden önce çalışma alanı yedeği al.'):'';
     if(!readJob&&rows.length&&!visible.length)status.textContent=filter.value==='confirmed'?
       phrase('No fresh confirmed setup. Check Pending or Unverified.','Güncel ve teyitli senaryo yok. Bekleyenler veya Doğrulanamayanlar’a bakabilirsin.'):
       phrase('No saved scenarios in this view.','Bu filtrede kayıt yok.');

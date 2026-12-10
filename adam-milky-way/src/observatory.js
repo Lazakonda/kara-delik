@@ -1,23 +1,23 @@
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, backtestFrozenTrade, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=89';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=90';
+import { mountTradeDesk } from './trade-desk.js?v=91';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
 import { installMissionShell } from './mission-shell.js?v=86';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=72';
-import { mountBrokerPriceCompare } from './broker-price-compare.js?v=66';
+import { mountBrokerPriceCompare } from './broker-price-compare.js?v=91';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=67';
 import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=90';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=91';
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=90';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=91';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -45,7 +45,7 @@ import { localizeBrokerControls, mountBrokerControls } from './broker-controls.j
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=65';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
-  validateJournalOutcome } from './journal-backup.js?v=61';
+  validateJournalOutcome } from './journal-backup.js?v=91';
 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=50';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
@@ -1581,7 +1581,8 @@ function renderImageMatch() {
       imageMatch.count + phrase(' candles · ', ' mum · ') +
       (imageMatch.label === 'archive' ? phrase('archive', 'arşiv') : imageMatch.label) +
       (imageMatch.contextCheck==='consistent' ? ' · ' + imageMatch.contextCount + phrase(' earlier candles also consistent', ' önceki mum da tutarlı') :
-        phrase(' · only one window checked',' · yalnızca tek pencere denendi')) :
+        phrase(' · only one window checked',' · yalnızca tek pencere denendi')) +
+      phrase(' · screenshot date not verified',' · görsel tarihi doğrulanmadı') :
     (messages[imageMatch.state] ?? '');
   drawImageMatch();
 }
@@ -4575,7 +4576,7 @@ function renderJournal() {
           'Farklı kaynak benzerliği; aracı kurum grafiğine bağlanmadı.');
         item.append(warning);
       }
-      if (entry.image.candles?.length) {
+      if (entry.image.candles?.length && entry.image.contextCheck === 'consistent') {
         appendJournalImageLinks(item, entry, linkedScenarios, linkedPaper);
       }
     }
@@ -4687,7 +4688,7 @@ function appendJournalImageLinks(item, reading, scenarioIndex, paperIndex) {
   }
   const open = document.createElement('button');
   open.type = 'button';
-  open.textContent = phrase('Open matched broker candles', 'Eşleşen aracı kurum mumlarını aç');
+  open.textContent = phrase('Open candidate archive candles', 'Aday arşiv mumlarını aç');
   open.addEventListener('click', () => openJournalMatchedArchive(reading, open));
   box.append(open);
   item.append(box);
@@ -4852,7 +4853,8 @@ function saveImageJournalReading() {
       match: imageMatch?.state, source: matched ? imageMatch.label : '',
       provenance: matched ? imageMatch.provenance : '', broker: matched && imageMatch.provenance === 'same-source' ?
         byId('broker-image-name').value : '',
-      candles: matched && imageMatch.provenance === 'same-source' ? imageMatch.candles : [],
+      contextCheck: matched && imageMatch.contextCheck === 'consistent' ? 'consistent' : '',
+      candles: matched && imageMatch.provenance === 'same-source' && imageMatch.contextCheck === 'consistent' ? imageMatch.candles : [],
       start: matched ? imageMatch.start : null, end: matched ? imageMatch.end : null },
   });
   if (!entry) return;
@@ -5392,7 +5394,9 @@ updateBrokerPriceCompare=mountBrokerPriceCompare(byId('chart-context'),{
   load:({symbol,interval},signal)=>{
     const own=instrumentsByName.get(symbol);
     if(!own)return Promise.reject(new Error('unknown symbol'));
-    return fetchBars(markets[own.group].symbols[own.symbol],interval,AbortSignal.any([signal,AbortSignal.timeout(10000)]));
+    const instrument=markets[own.group].symbols[own.symbol];
+    return fetchBars(instrument,interval,AbortSignal.any([signal,AbortSignal.timeout(10000)]))
+      .then(data=>({...data,publicSymbol:data.source==='Kraken'?(instrument[1]||symbol):symbolCode(instrument)}));
   },
   phrase,format:value=>value.toLocaleString(language?'tr-TR':'en-US',{maximumFractionDigits:8}),time:timeLabel,
 });
