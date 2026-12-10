@@ -1,6 +1,6 @@
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=94';
-import { freezeTradePlan } from './trade-follow.js?v=94';
-import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=94';
+import { freezeTradePlan } from './trade-follow.js?v=95';
+import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=95';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=86';
 

@@ -1,5 +1,10 @@
 import {makeJournalBackup,mergeJournalBackup,mergePaperBackup,parseJournalBackup} from './journal-backup.js?v=91';
-import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=94';
+import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=95';
+
+export function notificationCapability(value){
+  return value?.enabled===true&&typeof value.publicKey==='string'&&/^B[A-Za-z0-9_-]{86}$/.test(value.publicKey)?
+    {publicKey:value.publicKey}:null;
+}
 
 export function createPersonalClient(address,token,fetcher=globalThis.fetch){
   let base;
@@ -127,7 +132,7 @@ export function mountPersonalWorkspace(anchor,{phrase,watchSnapshot,restoreWatch
   const scope=el('p'),setup=el('form'),base=el('input'),token=el('input'),main=el('div','personal-body');
   const baseLabel=el('label'), tokenLabel=el('label'),baseText=el('span'),tokenText=el('span');
   const connect=el('button'),disconnect=el('button'),status=el('p'), setupNote=el('p');
-  const watch=el('button'),journal=el('button'),refresh=el('button'),notifications=el('button'),off=el('button');
+  const watch=el('button'),journal=el('button'),refresh=el('button'),notifications=el('button'),off=el('button'),notificationNote=el('small');
   const symbol=el('select'), interval=el('select'),price=el('p'),chart=el('canvas','personal-chart'),row=el('div','personal-actions');
   chart.width=640;chart.height=205;chart.hidden=true;chart.setAttribute('role','img');
   status.setAttribute('role','status');price.setAttribute('aria-live','off');
@@ -140,9 +145,29 @@ export function mountPersonalWorkspace(anchor,{phrase,watchSnapshot,restoreWatch
   for(const [value,label] of [['5','M5'],['60','H1'],['240','H4']]){const o=el('option');o.value=value;o.textContent=label;interval.append(o);}
   setup.append(baseLabel,tokenLabel,connect,setupNote);
   row.append(symbol,interval,refresh,watch,journal,notifications,off);
-  main.append(row,price,chart,disconnect);
+  main.append(row,notificationNote,price,chart,disconnect);
   body.append(scope,setup,main,status);panel.append(title,body);anchor.append(panel);
-  let client=null,context=null,busy=0,feedRequest=null,timer=null,connected=false;
+  let client=null,context=null,busy=0,feedRequest=null,timer=null,connected=false,pushReady=null,pushCheck=false,pushAction=false;
+  const pushSupported=()=>Boolean(win?.navigator.serviceWorker&&win.PushManager&&win.Notification);
+  function labelPush(){
+    notifications.disabled=pushCheck||pushAction||!pushReady||!pushSupported();
+    off.disabled=pushAction||!pushSupported();
+    notificationNote.hidden=Boolean(pushReady)&&pushSupported();
+    notificationNote.textContent=!pushSupported()?phrase('This browser does not support these notifications.','Bu tarayıcı bildirimleri desteklemiyor.'):
+      pushCheck?phrase('Checking whether the private server can send notifications…','Özel sunucuda bildirim desteği kontrol ediliyor…'):
+      phrase('Notifications are unavailable on this server. No browser permission is requested.',
+        'Bu sunucuda bildirim kullanılamıyor. Tarayıcı izni istenmez.');
+  }
+  async function checkPush(){
+    if(!connected||!client||pushCheck||!pushSupported())return;
+    const id=busy;
+    pushCheck=true;labelPush();
+    try{
+      const config=notificationCapability(await client.push(context.signal));
+      if(id===busy)pushReady=config;
+    }catch{if(id===busy)pushReady=null;}
+    finally{if(id===busy){pushCheck=false;labelPush();}}
+  }
   const say=(en,tr)=>{status.textContent=phrase(en,tr);};
   function label(){
     title.textContent=phrase('Private connections','Özel bağlantılar');
@@ -162,12 +187,12 @@ export function mountPersonalWorkspace(anchor,{phrase,watchSnapshot,restoreWatch
     symbol.setAttribute('aria-label',phrase('MT5 market','MT5 piyasası'));
     interval.setAttribute('aria-label',phrase('MT5 timeframe','MT5 zaman dilimi'));
     chart.setAttribute('aria-label',phrase('Closed MT5 candles','MT5 kapanmış mumları'));
-    main.hidden=!connected;setup.hidden=connected;
+    main.hidden=!connected;setup.hidden=connected;labelPush();
   }
   function reset(){
     context?.abort();context=null;feedRequest?.abort();feedRequest=null;
     clearTimeout(timer);timer=null;
-    client=null;connected=false;price.textContent='';chart.hidden=true;token.value='';status.textContent='';
+    client=null;connected=false;pushReady=null;pushCheck=false;pushAction=false;price.textContent='';chart.hidden=true;token.value='';status.textContent='';
     ++busy;connect.disabled=watch.disabled=journal.disabled=refresh.disabled=notifications.disabled=off.disabled=false;
     label();
   }
@@ -209,7 +234,7 @@ export function mountPersonalWorkspace(anchor,{phrase,watchSnapshot,restoreWatch
       if(id!==busy)return;
       connected=true;label();
       say('Connected. Nothing uploaded yet.','Bağlandı. Henüz kayıt gönderilmedi.');
-      void readFeed();
+      void readFeed();void checkPush();
     }catch(e){if(id===busy){context?.abort();client=null;error(e);}}
     finally{if(id===busy)connect.disabled=false;}
   });
@@ -244,25 +269,17 @@ export function mountPersonalWorkspace(anchor,{phrase,watchSnapshot,restoreWatch
     if(panel.open&&connected&&!doc.hidden){void readFeed();return;}
     clearTimeout(timer);timer=null;feedRequest?.abort();feedRequest=null;refresh.disabled=false;
   }
-  panel.addEventListener('toggle',updatePoll);
+  panel.addEventListener('toggle',()=>{updatePoll();if(panel.open&&!pushReady)void checkPush();});
   doc.addEventListener('visibilitychange',updatePoll);
   notifications.addEventListener('click',async()=>{
-    if(!connected||notifications.disabled)return;
-    if(!win?.navigator.serviceWorker||!win.PushManager||!win.Notification){
-      say('This device or browser does not support these alerts.','Bu cihaz veya tarayıcı bu bildirimleri desteklemiyor.');return;
-    }
-    const id=busy,sendClient=client;
-    notifications.disabled=off.disabled=true;
+    if(!connected||!pushReady||notifications.disabled||!pushSupported())return;
+    const id=busy,sendClient=client,cfg=pushReady;
+    pushAction=true;labelPush();
     try{
       // Request browser permission only from this user-initiated button.
       if(await win.Notification.requestPermission()!=='granted'||id!==busy){
         if(id===busy)say('Notification permission was not granted.','Bildirim izni verilmedi.');
         return;
-      }
-      const cfg=await sendClient.push(context.signal);
-      if(id!==busy)return;
-      if(!cfg?.enabled||!/^B[A-Za-z0-9_-]{86}$/.test(cfg.publicKey??'')){
-        say('The server has not enabled notifications.','Bu sunucuda bildirim henüz etkin değil.');return;
       }
       const registration=await win.navigator.serviceWorker.register(workerUrl);
       const worker=registration.active?registration:await win.navigator.serviceWorker.ready;
@@ -272,19 +289,19 @@ export function mountPersonalWorkspace(anchor,{phrase,watchSnapshot,restoreWatch
       try{if(id!==busy)throw Error('disconnected');await sendClient.addPush({...subscription.toJSON(),locale:phrase('en','tr')},context.signal);}
       catch(e){if(created)await subscription.unsubscribe().catch(()=>{});throw e;}
       if(id===busy)say('Notifications enabled on this device.','Bu cihazda bildirim açıldı.');
-    }catch(e){if(id===busy)error(e);}finally{if(id===busy)notifications.disabled=off.disabled=false;}
+    }catch(e){if(id===busy)error(e);}finally{if(id===busy){pushAction=false;labelPush();}}
   });
   off.addEventListener('click',async()=>{
     if(!connected||off.disabled||!win?.navigator.serviceWorker)return;
     const id=busy;
-    off.disabled=notifications.disabled=true;
+    pushAction=true;labelPush();
     try{
       const registration=await win.navigator.serviceWorker.getRegistration(new URL('.',workerUrl));
       const subscription=await registration?.pushManager.getSubscription();
       if(id!==busy)return;
       if(subscription){await client.removePush({endpoint:subscription.endpoint},context.signal);await subscription.unsubscribe();}
       if(id===busy)say('Notifications are off on this device.','Bu cihazda bildirim kapalı.');
-    }catch(e){if(id===busy)error(e);}finally{if(id===busy)off.disabled=notifications.disabled=false;}
+    }catch(e){if(id===busy)error(e);}finally{if(id===busy){pushAction=false;labelPush();}}
   });
   label();
   return label;

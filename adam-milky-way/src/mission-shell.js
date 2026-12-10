@@ -1,5 +1,5 @@
-import { mountIdlePreference } from './idle-preference.js?v=86';
-import {mountIdleScene,idleSceneDelay} from './idle-scene.js?v=80';
+import { mountIdlePreference } from './idle-preference.js?v=95';
+import {mountIdleScene,idleSceneDelay} from './idle-scene.js?v=95';
 const make = (tag, className, id) => {
   const element = document.createElement(tag);
   element.className = className;
@@ -22,7 +22,9 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   const aboutBody = make('div','mission-about-body');
   const note = make('p','mission-scene-note');
   let translations=(en)=>en;
-  const idlePreference=mountIdlePreference(aboutBody,(...args)=>translations(...args));
+  let idle;
+  const idlePreference=mountIdlePreference(aboutBody,(...args)=>translations(...args),
+    ()=>globalThis.localStorage,disabled=>idle?.setEnabled(!disabled));
   const skip = make('a','mission-skip');
   const theater=make('dialog','mission-theater');
   const theaterClose=make('button','mission-scene-close');
@@ -30,9 +32,9 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   theater.append(theaterClose);
   document.body.append(theater);
   let returnFocus=null;
-  const idle=mountIdleScene(document,{delay:idleDelay,blocked:()=>Boolean(
+  idle=mountIdleScene(document,{delay:idleDelay,enabled:!idlePreference.blocked(),blocked:()=>Boolean(
     document.fullscreenElement || chartPanel.classList.contains('chart-focus') ||
-    document.querySelector('dialog[open]') || idlePreference.blocked() || sceneBusy?.()),
+    document.querySelector('dialog[open]') || sceneBusy?.()),
     open:()=>{
       returnFocus=document.activeElement;
       try { theater.showModal(); } catch { return false; }

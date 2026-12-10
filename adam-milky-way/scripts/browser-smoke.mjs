@@ -7,7 +7,8 @@ import { randomBytes, pbkdf2Sync, createCipheriv } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 const pkg = process.env.ADAM_PLAYWRIGHT_MODULE || 'playwright';
-const { chromium } = await import(pkg);
+const testedBrowserModule=await import(pkg);
+const chromium=testedBrowserModule.chromium??testedBrowserModule.default?.chromium;
 const root = dirname(fileURLToPath(new URL('../index.html', import.meta.url)));
 const [index, launcher, release] = await Promise.all(['index.html','src/access.js','src/release.js'].map(x=>readFile(join(root,x),'utf8')));
 const version = release.match(/releaseVersion = '(\d+)'/)[1];
@@ -38,8 +39,11 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try {
  const executablePath=process.env.ADAM_CHROMIUM_PATH;
- browser=await chromium.launch(executablePath ? {executablePath} : {});
- const context=await browser.newContext({ viewport:{width:390,height:844}, isMobile:true, hasTouch:true, reducedMotion:'reduce' });
+ browser=await chromium.launch(executablePath ? {executablePath,args:['--no-sandbox']} : {});
+ const widths=[320,360,390,414,480,620,768,980,1280,1440];
+ const lap=Math.max(1,Number(process.env.ADAM_AUDIT_LAP)||1), width=widths[(lap-1)%widths.length];
+ const context=await browser.newContext({ viewport:{width,height:width<=480?760:900},
+   isMobile:width<=480,hasTouch:width<=480,reducedMotion:'reduce',locale:'en-US' });
  const page=await context.newPage();
  const errors=[]; page.on('pageerror',error=>errors.push(String(error)));
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
@@ -57,7 +61,7 @@ try {
  assert(seen.includes('/src/observatory.css?v='+version));
  assert(!seen.includes('/src/observatory.js?v=31'));
  assert.deepEqual(errors,[]);
- console.log('Mobile-profile Chromium smoke: Turkish switch, wrong password, fixture unlock and versioned terminal assets.');
+ console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets.');
 } finally {
  await browser?.close();
  await new Promise(resolve=>server.close(resolve));
