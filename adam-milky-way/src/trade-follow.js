@@ -1,18 +1,20 @@
-import { confirmedChartDecision } from './confirmed-chart-levels.js?v=9910';
-import {scenarioCandidateKey} from './scenario-selection.js?v=95';
+import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99125';
+import {scenarioCandidateKey} from './scenario-selection.js?v=99125';
 import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=94';
-import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion} from './market.js?v=86';
+import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion,priorScenarioRuleVersion} from './market.js?v=99125';
 
 export function freezeTradePlan(symbol,interval,plan,horizon=12) {
   const n=Number(interval);
-  if(![6,12,24,48].includes(horizon)||typeof symbol!=='string'||!symbol||!['5','60','240'].includes(String(n))||
+  if((plan?.ruleVersion!==undefined&&![priorScenarioRuleVersion,scenarioRuleVersion].includes(plan.ruleVersion))||
+    ![6,12,24,48].includes(horizon)||typeof symbol!=='string'||!symbol||!['5','60','240'].includes(String(n))||
     !['biquote','Kraken'].includes(plan?.source)||!Number.isSafeInteger(plan.closedAt)||plan.closedAt-n*60<=0||
     !['breakout','pullback','range-up','range-down'].includes(plan.mode)||
     ![plan.entry,plan.stop,plan.target].every(Number.isFinite)||![-1,1].includes(plan.direction)||
     plan.direction*(plan.entry-plan.stop)<=0||plan.direction*(plan.target-plan.entry)<=0)return null;
   return Object.freeze({symbol,interval:String(n),source:plan.source,closedAt:plan.closedAt,
     mode:plan.mode,entry:plan.entry,stop:plan.stop,target:plan.target,direction:plan.direction,
-    horizon,ruleVersion:scenarioRuleVersion});
+    horizon,ruleVersion:plan.ruleVersion??scenarioRuleVersion,
+    ...(['atr','swing'].includes(plan.stopBasis)&&['projection','swing'].includes(plan.targetBasis)?{stopBasis:plan.stopBasis,targetBasis:plan.targetBasis}:{})});
 }
 
 function inTradeChart(plan,{symbol,interval,view='bars',replay=false}) {
@@ -42,13 +44,13 @@ export function followFrozenTrade(plan,bars,{now=Date.now()/1000}={}) {
   // is never treated as a confirmed result.
   const horizon=plan.horizon, chunk=ahead.slice(0,horizon);
   const trigger=closedScenarioTrigger(plan,chunk,{cadence,anchorTime});
-  const result=followScenario(plan,chunk,horizon,{cadence,anchorTime,conservativeGaps:true});
+  const result=followScenario(plan,chunk,horizon,{cadence,anchorTime,ruleVersion:plan.ruleVersion,conservativeGaps:true});
   return {...result,status:result.status==='waiting'&&trigger.status==='retested'?'retested':result.status,observed:chunk.length};
 }
 export function backtestFrozenTrade(plan,bars,costBps) {
   const step=Number(plan.interval)*60;
   const earlier=bars.filter(bar=>bar[0]+step<=plan.closedAt);
-  return reviewScenarios(earlier,plan.direction,plan.mode,costBps,step,{horizon:plan.horizon});
+  return reviewScenarios(earlier,plan.direction,plan.mode,costBps,step,{horizon:plan.horizon,ruleVersion:plan.ruleVersion});
 }
 
 export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,study,autoEvidence=false,currentCost,selectCandidate}) {
@@ -133,6 +135,9 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
       explanation.textContent=phrase(
         'Entry = confirmation close, not a fill. SL invalidates the setup; TP is its modeled target, not a price forecast.',
         'Entry = teyit kapanışı, gerçekleşen emir değil. SL senaryoyu geçersiz kılan seviye; TP model hedefi, fiyat tahmini değil.');
+      if(plan.stopBasis&&plan.targetBasis)explanation.textContent+=' '+phrase('SL: ','SL: ')+
+        (plan.stopBasis==='swing'?phrase('swing + ATR buffer','tepe/dip + ATR payı'):phrase('ATR buffer','ATR payı'))+' · TP: '+
+        (plan.targetBasis==='swing'?phrase('before an observed level','gözlenen seviyeden önce'):phrase('projection, not an observed level','projeksiyon, gözlenen bir seviye değil'))+'.';
     }
     const rows=report?.rows??[];
     const key=JSON.stringify([report?.state,report?.selectedKey,scenarioCandidateKey(plan),rows.map(x=>[x.key,x.entry,x.later?.rate,x.later?.resolved]),phrase('en','tr'),result.canStudy]);

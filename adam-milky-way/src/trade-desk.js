@@ -1,10 +1,10 @@
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99117';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99125';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=94';
-import { freezeTradePlan } from './trade-follow.js?v=9910';
-import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=99117';
+import { freezeTradePlan } from './trade-follow.js?v=99125';
+import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=99125';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
-import {scenarioFor} from './market.js?v=86';
+import {scenarioFor} from './market.js?v=99125';
 
 export const tradeProfiles=Object.freeze({
   fast:Object.freeze({interval:'5',modes:Object.freeze(['range-up','range-down','breakout','pullback']),
@@ -26,7 +26,7 @@ export function scenarioEvidence(plan={},close) {
   const {direction,mode,entry,stop,target,atr}=plan;
   const risk=Math.abs(entry-stop),reward=Math.abs(target-entry),distance=Math.abs(entry-close);
   if(![entry,stop,target,atr,close,risk,reward,distance].every(Number.isFinite)||risk<=0||reward<=0||atr<=0)return null;
-  return {direction,mode,entry,stop,target,close,ratio:reward/risk,distance,
+  return {direction,mode,entry,stop,target,close,ruleVersion:plan.ruleVersion,stopBasis:plan.stopBasis,targetBasis:plan.targetBasis,ratio:reward/risk,distance,
     distancePct:close!==0?distance/Math.abs(close)*100:null,distanceAtr:distance/atr};
 }
 
@@ -43,6 +43,7 @@ export function scenarioRail({entry,stop,target,close}) {
 export function scanRejection(plan,mode){
   if(!plan||!Number.isFinite(plan.atr)||plan.atr<=0)return {mode,reason:'volatility'};
   if(plan.setup)return null;
+  if(plan.levelStatus==='trend-conflict'||plan.levelStatus==='wide-stop')return {mode,reason:plan.levelStatus};
   if(mode==='range-up'||mode==='range-down'){
     if(!plan.rangeReady)return {mode,reason:'range'};
   }else if(!plan.direction)return {mode,reason:'trend'};
@@ -76,7 +77,7 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000) {
   if(feed.kind==='stale')return {kind:'stale',...common};
   // Do not build an apparent short-term structure around missing candles.
   if(bars.some((bar,i)=>i>0&&bar[0]-bars[i-1][0]!==step))return {kind:'gap',...common};
-  const evaluated=profile.modes.map(mode=>({mode,plan:scenarioFor(bars,mode)}));
+  const evaluated=profile.modes.map(mode=>({mode,plan:scenarioFor(bars,mode,{cadence:step})}));
   const plans=evaluated.map(({plan})=>plan).filter(plan=>plan?.setup&&
     [plan.entry,plan.stop,plan.target,plan.atr,plan.distance,plan.ratio].every(Number.isFinite)&&
     (plan.direction===1||plan.direction===-1)&&plan.atr>0&&
@@ -272,6 +273,8 @@ const rejectionCopy={
   trend:['Recent highs and lows did not confirm the same direction.','Son tepeler ve dipler aynı yönü doğrulamadı.'],
   'trigger-side':['The last close is already past the model trigger. A new setup is needed.','Son kapanış model tetiğini geçmiş. Yeni kurulum gerekiyor.'],
   'retest-side':['The last close is on the wrong side for a retest setup.','Son kapanış geri çekilme senaryosu için gereken tarafta değil.'],
+  'trend-conflict':['The 20-candle average opposes the price structure.','20 mumluk ortalama fiyat yapısına ters.'],
+  'wide-stop':['Price structure requires an unusually wide stop.','Fiyat yapısı, oynaklığa göre fazla geniş bir stop gerektiriyor.'],
   room:['There was not enough room to the model target relative to risk.','Model hedefine kalan mesafe riske göre yetersiz.'],
   'at-level':['The latest close is on the trigger, not beyond it.','Son kapanış tam tetik seviyesinde; seviyeyi aşmadı.'],
   distance:['The trigger or retest is too far relative to recent candle movement.','Tetik veya geri çekilme seviyesi mum hareketine göre fazla uzakta.'],

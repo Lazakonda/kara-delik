@@ -1,4 +1,4 @@
-import { followScenario, resolveReviewHorizon, scenarioFor, scenarioOutcomeR, scenarioRuleVersion, validBar } from './market.js?v=86';
+import { followScenario, resolveReviewHorizon, scenarioFor, scenarioOutcomeR, scenarioRuleVersion, validBar } from './market.js?v=99125';
 
 export const researchVersion = 'adam-research-1';
 export const maxResearchCandles = 30000;
@@ -45,7 +45,7 @@ export function netResearchR(grossR, entry, initialRisk, cost) {
   return Number.isFinite(result) ? result : null;
 }
 
-export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode }) {
+export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode, ruleVersion=scenarioRuleVersion }) {
   const horizon = resolveReviewHorizon(rawHorizon);
   const step = Number(cadence);
   if (!Number.isSafeInteger(step) || step <= 0) throw new Error('cadence');
@@ -64,7 +64,7 @@ export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode 
       continue;
     }
     const past = data.slice(end - lookbackCandles, end);
-    const plan = scenarioFor(past, mode);
+    const plan = scenarioFor(past, mode,{cadence:step,ruleVersion});
     if (!plan?.setup) continue;
     const plannedRisk = Math.abs(plan.entry - plan.stop);
     if (!(plannedRisk > 0) || !Number.isFinite(plannedRisk)) continue;
@@ -75,7 +75,7 @@ export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode 
     const window = data.slice(end,end+horizon);
     const gapAt = incomplete ? window.findIndex((bar,index)=>bar[0]!==anchor+(index+1)*step) : -1;
     const forward = gapAt<0?window:window.slice(0,gapAt);
-    const timing = followScenario(plan,forward,horizon,{conservativeGaps:true,cadence:step,anchorTime:anchor});
+    const timing = followScenario(plan,forward,horizon,{conservativeGaps:true,cadence:step,anchorTime:anchor,ruleVersion});
     const status = timing.status;
     // Already observed terminal outcomes are not invalidated by a later gap.
     const unknown = status==='gap'||(incomplete && ['waiting','active','retested','unresolved'].includes(status));

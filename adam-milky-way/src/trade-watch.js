@@ -1,5 +1,5 @@
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=9910';
-import {confirmedChartDecision} from './confirmed-chart-levels.js?v=9910';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99125';
+import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99125';
 import {describeTradeFeedContext} from './trade-feed-context.js?v=86';
 
 export const tradeWatchKey='adam-scenario-watch-v1';

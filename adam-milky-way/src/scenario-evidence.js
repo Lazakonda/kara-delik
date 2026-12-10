@@ -1,5 +1,5 @@
-import { resolveReviewHorizon, scenarioRuleVersion, validBar, scenarioOutcomeR } from './market.js?v=86';
-import { collectResearchCases, lookbackCandles } from './research-review.js?v=86';
+import { resolveReviewHorizon, scenarioRuleVersion, priorScenarioRuleVersion, validBar, scenarioOutcomeR } from './market.js?v=99125';
+import { collectResearchCases, lookbackCandles } from './research-review.js?v=99125';
 
 export const maxEvidenceCandles=12000;
 export const minEvidenceResolved=30;
@@ -30,8 +30,8 @@ function durationSummary(values) {
   return {n:sorted.length,medianCandles:q(.5),p25Candles:q(.25),p75Candles:q(.75)};
 }
 function period(bars,settings) {
-  const {cadence,horizon,mode,direction,costBps}=settings;
-  const {cases,skippedLookbacks}=collectResearchCases(bars,{cadence,horizon,mode});
+  const {cadence,horizon,mode,direction,costBps,ruleVersion}=settings;
+  const {cases,skippedLookbacks}=collectResearchCases(bars,{cadence,horizon,mode,ruleVersion});
   const counts=Object.fromEntries(outcomes.map(k=>[k,0]));
   const triggerDurations=[],targetDurations=[];
   let confirmedAmbiguous=0,confirmedGap=0,net=0,resolvedNet=0;
@@ -69,18 +69,18 @@ function period(bars,settings) {
  * named source. Screenshot estimates must never be marked verified.
  * The cutoff is a CLOSE timestamp, not an opening timestamp. */
 export function readScenarioEvidence(series,{verified=false,symbol='',source='',broker='',interval,
-  horizon:rawHorizon=12,mode='breakout',direction,cutoff=Date.now()/1000,costBps:rawCostBps=0}={}) {
+  horizon:rawHorizon=12,mode='breakout',direction,cutoff=Date.now()/1000,costBps:rawCostBps=0,ruleVersion=scenarioRuleVersion}={}) {
   const timeframe=Number(interval),horizon=resolveReviewHorizon(rawHorizon);
   const costBps=Number(rawCostBps);
   const labels={symbol:safeLabel(symbol),source:safeLabel(source),broker:safeLabel(broker)};
-  const base={state:'unverified',ruleVersion:scenarioRuleVersion,...labels,interval:timeframe,horizon,mode,direction,
+  const base={state:'unverified',ruleVersion,...labels,interval:timeframe,horizon,mode,direction,
     cutoff,candles:0,earlier:null,later:null,limitations:[...methodology],sampleCap:maxEvidenceCandles,
     minResolved:minEvidenceResolved,minTiming:minEvidenceTiming,maxUncertainShare:uncertaintyLimit,costBps};
   if(verified!==true||!labels.symbol||!labels.source||/screenshot|görsel/i.test(labels.source)){
     return {...base,limitations:['verified-source-required',...methodology]};
   }
   const invalid=()=>({...base,state:'invalid',limitations:['invalid-evidence-input',...methodology]});
-  if(!Array.isArray(series)||!intervalScope.has(timeframe)||!modes.has(mode)||![1,-1].includes(direction)||
+  if(![priorScenarioRuleVersion,scenarioRuleVersion].includes(ruleVersion)||!Array.isArray(series)||!intervalScope.has(timeframe)||!modes.has(mode)||![1,-1].includes(direction)||
     (mode==='range-up'&&direction!==1)||(mode==='range-down'&&direction!==-1)||!safeEpoch(cutoff)||
     !Number.isFinite(costBps)||costBps<0||costBps>3000)return invalid();
   const cadence=timeframe*60;
@@ -97,7 +97,7 @@ export function readScenarioEvidence(series,{verified=false,symbol='',source='',
     if(!validBar(bar)||bar[0]+cadence>cutoff||(i&&bar[0]<=verifiedSeries[i-1][0]))return invalid();
   }
   const split=Math.floor(verifiedSeries.length*.7);
-  const settings={cadence,horizon,mode,direction,costBps};
+  const settings={cadence,horizon,mode,direction,costBps,ruleVersion};
   const earlier=period(verifiedSeries.slice(0,split),settings);
   const later=period(verifiedSeries.slice(split),settings);
   const state=later.candles<lookbackCandles+horizon?'short':later.rate===null?'limited':'ready';

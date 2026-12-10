@@ -2,15 +2,15 @@ import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,a
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=94';
 import { mountMacroContext } from './macro-context.js?v=94';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=94';
-import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99111';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99117';
-import { runPositionEvidence } from './position-evidence-runner.js?v=95';
+import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99125';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99125';
+import { runPositionEvidence } from './position-evidence-runner.js?v=99125';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99117';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99125';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=9910';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99125';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99117';
+import { mountTradeDesk } from './trade-desk.js?v=99125';
 import { mountStructureContext } from './structure-context-view.js?v=99113';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99124';
@@ -28,7 +28,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99124';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99125';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -41,7 +41,7 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screen
 import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99117';
+import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99125';
 import { aggregateClosed } from './history.js?v=67';
 import { parseCsvFile } from './csv-import.js?v=67';
 import { educationFor, nyWindow } from './education.js?v=67';
@@ -61,7 +61,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99104';
+import { buildResearchReport, fingerprintCandles, maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99125';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -591,7 +591,7 @@ byId('scene-motion').addEventListener('click', () => {
 });
 
 function analyze(data) {
-  const scenario = scenarioFor(data, setupMode());
+  const scenario = scenarioFor(data, setupMode(),{cadence:Number(loadedInterval)*60});
   if (!scenario) return null;
   const { recent, high, low, atr, direction, entry, stop, target, setup } = scenario;
   const offset = data.length - recent.length;
@@ -624,7 +624,7 @@ function analyze(data) {
   });
   const lastBreak = breaks.at(-1);
   const higherInterval = higherIntervals[loadedInterval];
-  const higher = source !== 'CSV' && higherInterval ? scenarioFor(aggregateClosed(data, Number(loadedInterval), higherInterval)) : null;
+  const higher = source !== 'CSV' && higherInterval ? scenarioFor(aggregateClosed(data, Number(loadedInterval), higherInterval),'breakout',{cadence:higherInterval*60}) : null;
   const comparison = comparisonBars.length ? compareRanges(data, comparisonBars) : null;
   if (comparison?.high) marks.push(['smt', comparison.highBar[2], 'SMT ↑', data.indexOf(comparison.highBar)]);
   if (comparison?.low) marks.push(['smt', comparison.lowBar[3], 'SMT ↓', data.indexOf(comparison.lowBar)]);
@@ -731,7 +731,11 @@ function renderLab(info) {
 }
 
 function scenarioReason(info) {
-  if (!info) return phrase('At least 12 closed candles are needed to evaluate structure.', 'Yapıyı değerlendirmek için en az 12 kapanmış mum gerekiyor.');
+  if (!info || info.levelStatus==='short') return phrase('The model needs 24 closed candles.', 'Senaryo için 24 kapanmış mum gerekiyor.');
+  if(info.levelStatus==='gap')return phrase('A gap interrupts the last 24 candles.', 'Son 24 mumda veri boşluğu var.');
+  if(info.levelStatus==='trend-conflict')return phrase('The 20-candle average opposes the price structure.', '20 mumluk ortalama fiyat yapısına ters.');
+  if(info.levelStatus==='wide-stop')return phrase('The structural stop is too far for current volatility.', 'Yapısal stop, mevcut oynaklığa göre fazla uzak.');
+  if(info.levelStatus==='volatility')return phrase('Not enough measurable volatility.', 'Ölçülebilir oynaklık yetersiz.');
   if (info.rangeReady === false) return phrase('This model needs a sideways band with room to move across 24 closed candles.',
     'Bu model, 24 kapanmış mumda yeterli genişlikte yatay bir bant arıyor.');
   if (info.rangeReady && info.setup) return info.direction > 0 ?
@@ -751,7 +755,7 @@ function renderScenarioComparison() {
   panel.hidden = view !== 'bars' || data.length < 12;
   if (panel.hidden) return;
   const selected = setupMode();
-  const models = Object.keys(setupLabels).map((mode) => scenarioFor(data, mode));
+  const models = Object.keys(setupLabels).map((mode) => scenarioFor(data, mode,{cadence:Number(loadedInterval)*60})).filter(Boolean);
   const ready = models.filter((model) => model.setup).length;
   byId('scenario-ready').textContent = ready ? ready + phrase(' to watch', ' izlenebilir') : phrase('Waiting', 'Beklemede');
   if (!panel.open || !byId('chart-drawer').open || activeDrawer !== 'analysis-panel') return;
@@ -854,7 +858,7 @@ function report(info) {
     fact(phrase('Scenario basis', 'Senaryonun dayanağı'), info.rangeReady !== undefined ?
       phrase('Sideways band across up to 24 closed candles; trigger beyond the band', 'En çok 24 kapanmış mumun yatay bandı; tetik bandın dışında') :
       info.mode === 'pullback' ? phrase('High/low shift plus a retest within the last 24 closed candles', 'En çok 24 kapanmış mumda tepe/dip değişimi ve banda geri çekilme') :
-      phrase('High/low shift and a directional trigger near the band edge', 'Tepe/dip değişimi ve bant kenarına yakın yönlü tetik'));
+      phrase('High/low shift, SMA20 check and a trigger beyond the band edge', 'Tepe/dip değişimi, SMA20 kontrolü ve bandın dışında tetik'));
     fact(phrase('Price range · low / midpoint / high', 'Fiyat bandı · alt / orta / üst'),
       [info.low, (info.high + info.low) / 2, info.high].map((price) => priceText(price)).join(' / '));
     fact(phrase('High shift', 'Tepe farkı'), format(info.highShift));
@@ -1784,7 +1788,7 @@ function syncRecentChartPlan(){
 }
 function currentChartCandidates(){
   const data=bars.slice(-24);
-  return Object.keys(setupLabels).map(mode=>scenarioFor(data,mode)).filter(option=>option?.setup);
+  return Object.keys(setupLabels).map(mode=>scenarioFor(data,mode,{cadence:Number(loadedInterval)*60})).filter(option=>option?.setup);
 }
 let chartLevelNote=null;
 function chartLevelStatus(){
@@ -5757,11 +5761,11 @@ const updateTradeFollow=mountTradeFollow(byId('market-brief'),phrase,{
     if(signal.aborted||frozenTradePlan!==plan)throw Error('cancelled');
     // Use the same market identity, price basis and frozen candle cutoff throughout.
     const options={verified:true,symbol:plan.symbol,source:plan.source,interval:plan.interval,
-      horizon:plan.horizon,cutoff:plan.closedAt,costBps:costs.total};
+      horizon:plan.horizon,cutoff:plan.closedAt,costBps:costs.total,ruleVersion:plan.ruleVersion};
     const candidates=[plan];
     for(const mode of Object.keys(setupLabels)){
       if(mode===plan.mode)continue;
-      const choice=scenarioFor(visible.slice(-24),mode);
+      const choice=scenarioFor(visible.slice(-24),mode,{cadence:span,ruleVersion:plan.ruleVersion});
       if(choice?.setup)candidates.push(choice);
     }
     const report=await runPositionEvidence(history,options,signal,candidates);

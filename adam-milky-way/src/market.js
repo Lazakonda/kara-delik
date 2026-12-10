@@ -1,3 +1,4 @@
+import { scenarioTrend, structuralExits, wilderAtr } from './scenario-levels.js?v=99125';
 import { matchesMarketResponse, requestBiquoteJson } from './quote-integrity.js?v=65';
 
 const intervals = { '5': '5m', '60': '1h', '240': '4h' };
@@ -142,7 +143,8 @@ export function compareRanges(primary, secondary) {
 
 export const reviewHorizon = 12;
 export const legacyScenarioRuleVersion = 'adam-rules-1';
-export const scenarioRuleVersion = 'adam-rules-2';
+export const priorScenarioRuleVersion = 'adam-rules-2';
+export const scenarioRuleVersion = 'adam-rules-3';
 export const reviewHorizons = Object.freeze([6, 12, 24, 48]);
 
 export function resolveReviewHorizon(value) {
@@ -179,7 +181,7 @@ export function screenshotScenarios(points, marks) {
   };
 }
 
-export function scenarioFor(data, mode = 'breakout') {
+function legacySetup(data, mode) {
   const recent = data.slice(-24);
   if (recent.length < 12) return null;
   const highOf = (bars) => Math.max(...bars.map((bar) => bar[2]));
@@ -224,6 +226,37 @@ export function scenarioFor(data, mode = 'breakout') {
   const maxDistance = atr * (pullback ? 2.8 : 1.2);
   const setup = direction !== 0 && atr > 0 && distance >= 0 && distance < maxDistance && ratio >= 1.5;
   return { ...structure, direction, entry, stop, target, distance, setup, ratio };
+}
+
+export function scenarioFor(data, mode = 'breakout', {ruleVersion=scenarioRuleVersion, cadence=0} = {}) {
+  if(!Array.isArray(data)||!['breakout','pullback','range-up','range-down'].includes(mode))return null;
+  const recent=data.slice(-24);
+  if(recent.length<12||recent.some((b,i)=>!validBar(b)||i>0&&b[0]<=recent[i-1][0]))return null;
+  const base=legacySetup(recent,mode);
+  if(ruleVersion===priorScenarioRuleVersion)return base;
+  if(ruleVersion!==scenarioRuleVersion)return null;
+  const result={...base,ruleVersion,setup:false};
+  if(recent.length<24)return {...result,levelStatus:'short'};
+  if(cadence>0&&recent.some((b,i)=>i>0&&b[0]-recent[i-1][0]!==cadence))return {...result,levelStatus:'gap'};
+  const atr=wilderAtr(recent);
+  if(!(atr>0))return {...result,atr,levelStatus:'volatility'};
+  const {high,low,highShift,lowShift}=base, last=recent.at(-1)[4];
+  const trend=scenarioTrend(recent,atr),range=mode.startsWith('range-'),pullback=mode==='pullback';
+  const structure=highShift>atr*.25&&lowShift>atr*.25?1:highShift< -atr*.25&&lowShift< -atr*.25?-1:0;
+  const direction=range?base.direction:structure;
+  const rangeReady=range?structure===0&&high-low>=atr*2:undefined;
+  if(!direction||range&&!rangeReady)return {...result,atr,direction,rangeReady,trend,levelStatus:range?'range':'trend'};
+  const edge=direction>0?high:low;
+  const entry=pullback?(high+low)/2+direction*(high-low)*.08:edge+direction*atr*.1;
+  const exits=structuralExits(recent,{direction,mode,entry,atr});
+  const distance=direction*(entry-last)*(pullback?-1:1);
+  const maxDistance=atr*(range?3.5:pullback?2.8:1.2);
+  const levelStatus=trend===-direction&&!range?'trend-conflict':
+    distance<0?'trigger-side':exits.stopTooWide?'wide-stop':
+    ![entry,exits.stop,exits.target].every(Number.isFinite)||direction*(entry-exits.stop)<=0||
+       direction*(exits.target-entry)<=0||exits.ratio<1.5?'room':
+    distance>maxDistance||range&&distance===0?'distance':'ready';
+  return {...result,atr,direction,rangeReady,trend,entry,distance,...exits,levelStatus,setup:levelStatus==='ready'};
 }
 
 function followLegacyScenario(plan, forward, horizon, { conservativeGaps }) {
@@ -295,7 +328,7 @@ export function closedScenarioTrigger(plan, forward, { cadence = 0, anchorTime =
 export function followScenario(plan, forward, horizon = 12,
   { conservativeGaps = true, cadence = 0, anchorTime = null, ruleVersion = scenarioRuleVersion } = {}) {
   if (ruleVersion === legacyScenarioRuleVersion) return followLegacyScenario(plan, forward, horizon, { conservativeGaps });
-  if (ruleVersion !== scenarioRuleVersion || !Array.isArray(forward)) return { status: 'invalid', triggerTime: null };
+  if (![priorScenarioRuleVersion,scenarioRuleVersion].includes(ruleVersion) || !Array.isArray(forward)) return { status: 'invalid', triggerTime: null };
   const seen = forward.slice(0, horizon);
   const trigger = closedScenarioTrigger(plan, seen, { cadence, anchorTime });
   if (trigger.status === 'invalidated') return { ...trigger, status: 'cancelled' };
@@ -345,7 +378,7 @@ export function classifyScenario(plan, forward) {
   return classifyScenarioStatus(followScenario(plan, forward, forward.length || 12).status);
 }
 
-export function scenarioHistory(data, direction, mode, cadence, horizon, onOutcome) {
+export function scenarioHistory(data, direction, mode, cadence, horizon, onOutcome, ruleVersion=scenarioRuleVersion) {
   if (!Array.isArray(data) || !onOutcome) return;
   const step = Number.isFinite(cadence) && cadence > 0 ? cadence : 0;
   // Gates missing candles using the selected cadence; longer windows are not
@@ -357,9 +390,9 @@ export function scenarioHistory(data, direction, mode, cadence, horizon, onOutco
   }
   for (let end = 24; end + horizon <= data.length; end++) {
     if (step && gaps[end + horizon - 1] !== gaps[end - 24]) continue;
-    const plan = scenarioFor(data.slice(end - 24, end), mode);
-    if (!plan.setup || (direction && plan.direction !== direction)) continue;
-    const timing = followScenario(plan, data.slice(end, end + horizon), horizon, { cadence: step, anchorTime: data[end - 1][0] });
+    const plan = scenarioFor(data.slice(end - 24, end), mode, {ruleVersion,cadence:step});
+    if (!plan?.setup || (direction && plan.direction !== direction)) continue;
+    const timing = followScenario(plan, data.slice(end, end + horizon), horizon, { cadence: step, anchorTime: data[end - 1][0],ruleVersion });
     onOutcome(plan, classifyScenarioStatus(timing.status), timing);
     end += horizon - 1;
   }
@@ -383,7 +416,7 @@ export function reviewScenarios(data, direction, mode = 'breakout', costBps = 0,
       peak = Math.max(peak, netRiskUnits);
       maxDrawdown = Math.max(maxDrawdown, peak - netRiskUnits);
     }
-  });
+  }, options.ruleVersion??scenarioRuleVersion);
   const resolved = counts.target + counts.stop;
   const triggered = total - counts.untriggered;
   return { counts, total, resolved, triggered, horizon, candles: data.length,

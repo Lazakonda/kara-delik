@@ -1,6 +1,6 @@
-import { confirmedChartDecision } from './confirmed-chart-levels.js?v=9910';
-import { scenarioFor } from './market.js?v=86';
-import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=9910';
+import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99125';
+import { scenarioFor } from './market.js?v=99125';
+import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=99125';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 
 const modes=['breakout','pullback','range-up','range-down'];
@@ -16,7 +16,7 @@ export function recentScanConfirmation(data,{symbol,interval,scanModes,horizon,n
   for(let age=1;age<=3&&bars.length-age>=24;age++){
     const prior=bars.slice(-24-age,-age);
     if(describeTradeFeedContext({bars:prior,symbol,interval,source,now:prior.at(-1)[0]+step}).kind!=='ready')continue;
-    const candidates=modes.map(mode=>scenarioFor(prior,mode)).filter(candidate=>candidate?.setup);
+    const candidates=modes.map(mode=>scenarioFor(prior,mode,{cadence:step})).filter(candidate=>candidate?.setup);
     const matches=[];
     for(const candidate of candidates){
       if(!scanModes.includes(candidate.mode))continue;

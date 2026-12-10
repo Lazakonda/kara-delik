@@ -9,7 +9,7 @@ const followTarget=b(3,101,104,100,103);
 const invalidates=b(2,100,100.5,98,99);
 const sameBar=b(2,99,104,98,101);
 const gap={cadence:60,anchorTime:60};
-assert.equal(scenarioRuleVersion,'adam-rules-2');
+assert.equal(scenarioRuleVersion,'adam-rules-3');
 assert.equal(signal(plan,[wick],gap).status,'waiting');
 assert.equal(signal({...plan,mode:'range-up'},[wick],gap).status,'waiting');
 assert.equal(signal(plan,[b(2,99,103,99,100)],gap).status,'waiting');

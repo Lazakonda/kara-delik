@@ -1,4 +1,4 @@
-import { readScenarioEvidence } from './scenario-evidence.js?v=94';
+import { readScenarioEvidence } from './scenario-evidence.js?v=99125';
 
 const modes=new Set(['breakout','pullback','range-up','range-down']);
 const maxCandidates=6;
@@ -15,7 +15,8 @@ function readCandidate(plan){
   const key=scenarioCandidateKey(plan);
   if(!key||![plan.entry,plan.stop,plan.target].every(finite)||
     plan.direction*(plan.entry-plan.stop)<=0||plan.direction*(plan.target-plan.entry)<=0)return null;
-  return {key,mode:plan.mode,direction:plan.direction,entry:plan.entry,stop:plan.stop,target:plan.target};
+  return {key,mode:plan.mode,direction:plan.direction,entry:plan.entry,stop:plan.stop,target:plan.target,
+    ...(plan.stopBasis&&plan.targetBasis?{stopBasis:plan.stopBasis,targetBasis:plan.targetBasis}:{})};
 }
 export function selectScenarioEvidence(series,candidates,options={}){
   const costBps=Number(options.costBps??0);
@@ -27,7 +28,7 @@ export function selectScenarioEvidence(series,candidates,options={}){
   const normalized=[];
   for(const plan of candidates){
     const candidate=readCandidate(plan);
-    if(!candidate||seen.has(candidate.key))return result;
+    if(!candidate||(plan.ruleVersion&&options.ruleVersion&&plan.ruleVersion!==options.ruleVersion)||seen.has(candidate.key))return result;
     seen.add(candidate.key);normalized.push(candidate);
   }
   if(!normalized.length)return {...result,state:'limited'};
