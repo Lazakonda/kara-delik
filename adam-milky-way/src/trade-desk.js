@@ -1,3 +1,5 @@
+import { freezeTradePlan } from './trade-follow.js?v=86';
+import { mountTradeWatch } from './trade-watch.js?v=87';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=86';
 
@@ -125,7 +127,7 @@ const messages={
   unavailable:['Public market data unavailable','Piyasa verisine ulaşılamadı'],
   none:['No qualifying scenario yet','Şu an koşulları sağlayan senaryo yok'],
 };
-export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],load,openChart,formatPrice,formatTime}={}) {
+export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],load,openChart,formatPrice,formatTime,followHorizon=()=>12}={}) {
   const dial=element(doc,'dialog','trade-desk');dial.id='trade-desk';
   const top=element(doc,'header','trade-desk-header');
   const heading=element(doc,'h2');heading.id='trade-desk-title';dial.setAttribute('aria-labelledby',heading.id);
@@ -145,6 +147,11 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
   const outside=element(doc,'div','trade-desk-results');
   rejected.append(rejectionHeading,outside);toolbar.append(expand);
   const foot=element(doc,'p','trade-desk-note');
+  const tabs=element(doc,'div','trade-desk-tabs'), scanButton=element(doc,'button');scanButton.type='button';
+  const scanHost=element(doc,'section','trade-desk-scan'),watchHost=element(doc,'section','trade-desk-watch');
+  tabs.append(scanButton);
+  let showingWatch=false;
+  scanButton.addEventListener('click',()=>selectWatch(false));
   const controls=Object.entries(tradeProfiles).map(([id,profile])=>{
     const control=element(doc,'button');control.type='button';
     const title=element(doc,'strong'),detail=element(doc,'span');
@@ -152,11 +159,21 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
     control.addEventListener('click',()=>void start(id));
     return {id,profile,control,title,detail};
   });
-  top.append(heading,skip);dial.append(top,intro,row,toolbar,state,noCases,results,rejected,foot);doc.body.append(dial);
+  top.append(heading,skip);scanHost.append(intro,row,toolbar,state,noCases,results,rejected,foot);
+  dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
+  const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,
+    openChart:plan=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan);},onChange:selectWatch});
   let job=null, phase='select', style='', rows=[], progress=[0,0];
   let remaining=[];
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   function clearJob(){job?.abort();job=null;}
+  function selectWatch(yes) {
+    showingWatch=yes;scanHost.hidden=yes;
+    scanButton.setAttribute('aria-pressed',String(!yes));
+    watch.show(yes);
+    if(!yes&&dial.open)refresh();
+    if(dial.open)dial.scrollTop=0;
+  }
   function open(){
     if(dial.open||doc.querySelector('dialog[open]'))return false;
     dial.showModal();return true;
@@ -164,11 +181,14 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
   skip.addEventListener('click',()=>dial.close());
   openButton.addEventListener('click',open);
   dial.addEventListener('close',()=>{
-    clearJob();phase='select';style='';rows=[];remaining=[];progress=[0,0];refresh();
+    clearJob();selectWatch(false);phase='select';style='';rows=[];remaining=[];progress=[0,0];refresh();
   });
 
   function refresh(){
     openButton.textContent=phrase('Trade desk','İşlem masası');
+    scanButton.textContent=phrase('New scan','Senaryo tara');
+    scanButton.setAttribute('aria-pressed',String(!showingWatch));
+    watch.render();
     heading.textContent=phrase('What kind of trade are you looking for today?','Bugün hangi tarz işlem arıyorsun?');
     skip.textContent=phrase('Skip to chart','Grafiğe geç');
     intro.textContent=phrase('Pick a style. Start with the active chart and favourite markets, then scan the rest in batches.',
@@ -270,7 +290,25 @@ export function mountTradeDesk(doc,{anchor,phrase,symbols,otherSymbols=()=>[],lo
     const more=element(doc,'details','trade-plan-more'),summary=element(doc,'summary');
     summary.textContent=phrase('Conditions, target and distances','Koşullar, hedef ve mesafeler');
     more.append(summary,rail,marks,condition);
-    body.append(direction,quick,more);
+    const save=element(doc,'button','trade-watch-save'),saveNote=element(doc,'small','trade-watch-feedback');
+    save.type='button';saveNote.setAttribute('role','status');
+    const stored=()=>freezeTradePlan(data.symbol,data.interval,{...plan,closedAt:data.closedAt,source:data.source},followHorizon());
+    const renderSave=()=>{
+      const yes=watch.has(stored());
+      save.textContent=yes?phrase('Watching','Takipte'):phrase('Watch','Takibe al');save.disabled=yes;
+    };
+    renderSave();
+    save.addEventListener('click',()=>{
+      const result=watch.add(stored());
+      const messages={
+        full:phrase('The list is full. Remove an old scenario first.','Liste dolu. Önce bir senaryoyu çıkar.'),
+        session:phrase('Saved for this session only; browser storage is unavailable.','Tarayıcı depolayamadı; yalnız bu oturumda takipte.'),
+        invalid:phrase('Could not save this scenario.','Bu senaryo kaydedilemedi.'),
+      };
+      saveNote.textContent=messages[result]||'';
+      renderSave();
+    });
+    body.append(direction,quick,save,saveNote,more);
     return body;
   }
   function updateSummary(){

@@ -153,3 +153,9 @@
 .trade-follow-tools {display:flex;flex-wrap:wrap;gap:5px;}
 .trade-follow-tools button {min-height:44px;}
 .trade-follow-evidence {font-size:.82rem;color:#c2d3ec;}
+.trade-desk-tabs,.trade-watch-actions {display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+.trade-desk-tabs {margin:.6rem 0;}
+.trade-desk-watch .trade-desk-results {margin-block:.5rem .7rem;}
+.trade-watch-save {font-size:.8rem;margin-block:.35rem;min-height:44px;}
+.trade-watch-feedback {display:block;color:#f5cc9e;font-size:.78rem;}
+.trade-watch-feedback:empty {display:none;}

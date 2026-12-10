@@ -178,3 +178,6 @@ Aday kartları son kapanışı, tetiğe mesafeyi ve masraf hariç hedef/risk ora
 - İşlem Masası’nda adaydan **Grafiği aç** seçilirse seviyeler aynı sembol, zaman dilimi ve veri kaynağında geçici olarak sabitlenir. Durum yeni kapanmış mumlarla ilerler; sayfayı kapatınca sabitleme kalmaz. **Bu modeli geçmişte test et**, adaydan önceki yüklenmiş mumları ve Atölye masraf ayarını kullanır. Geçmiş testte model fiyatı teyit kapanışıdır, gerçek işlem gerçekleşmesi değildir.
 - Senaryo kartı özeti daha kısa; koşul, mesafe ve hedef ayrıntıları açılır bölümde. **Samanyolu · Hakkında ve sahne ayarları** altında, grafiği izlerken bekleme sahnesini kapatabilirsin.
 - Günlük son yedek indirmesinin başlatıldığı zamanı gösterir. Veriler tarayıcıda kalır; bu sürüm ayrı kullanıcı hesabı, bulut eşitleme, Exness bağlantısı veya veri lisansı sağlamaz.
+
+## Sürüm 87: Senaryo takip listesi
+İşlem Masası’nda bir adaydan **Takibe al** ile seviyeleri kaydet; **Takip listesi** aynı anda en çok 12 senaryo tutar. Listeyi açınca aynı kaynağın kapanmış mumları kontrol edilir, **Durumları güncelle** ile tekrar bakılır. Sayfa kapalıyken kontrol yapılmaz ve emir/bildirim gönderilmez. Sonucu doğrulanan senaryoda son gözlem saati saklanır. Kayıtlar yalnız bu tarayıcıdadır; cihazlar arası paylaşılmaz.

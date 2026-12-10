@@ -1,7 +1,7 @@
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { backtestFrozenTrade, followFrozenTrade, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=86';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=86';
+import { mountTradeDesk } from './trade-desk.js?v=87';
 import { mountGalaxyScene } from './galaxy-scene.js?v=81';
 import { installMissionShell } from './mission-shell.js?v=86';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -17,7 +17,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=64';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=86';
+import { finishTerminalBoot, releaseVersion, terminalLanguage } from './release.js?v=87';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -5443,14 +5443,14 @@ const tradeDesk = mountTradeDesk(document,{
   openChart:(name,interval,mode,frozen)=>{
     const item=instrumentsByName.get(name);
     if(!item)return;
-    if(frozen)frozenTradePlan=freezeTradePlan(name,interval,frozen,historicalSettings().horizon);
+    if(frozen)frozenTradePlan=freezeTradePlan(name,interval,frozen,frozen.horizon??historicalSettings().horizon);
     else frozenTradePlan=null;
     byId('lens').value=interval;
     if(mode&&[...byId('setup-model').options].some(option=>option.value===mode))byId('setup-model').value=mode;
     selectInstrument(item);
     byId('terminal').scrollIntoView({block:'start',behavior:'instant'});
   },
-  formatPrice:priceText,formatTime:timeLabel,
+  formatPrice:priceText,formatTime:timeLabel,followHorizon:()=>historicalSettings().horizon,
 });
 const updateTradeFollow=mountTradeFollow(byId('market-brief'),phrase,{
   formatPrice:priceText,formatTime:timeLabel,clear:()=>{frozenTradePlan=null;render();},
