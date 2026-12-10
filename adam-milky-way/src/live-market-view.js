@@ -6,13 +6,16 @@ export function visibleLiveQuoteAge(state,now=Date.now()) {
 
 export function visibleLiveQuote(state,now=Date.now()) {
   const quote=state?.quote;
-  if(!quote||!Number.isFinite(quote.price)||!Number.isFinite(quote.timestamp)||quote.timestamp>now+1500||now-quote.timestamp>30000)return null;
+  if(!quote||!Number.isFinite(quote.price)||quote.price<=0||!Number.isFinite(quote.timestamp)||quote.timestamp<=0||quote.timestamp>now+1500||now-quote.timestamp>30000)return null;
   return quote;
 }
 
 export function visibleOpenCandle(state, closed, minutes, now=Date.now()/1000) {
   const bar=state?.bar;
-  if(!bar || state.kind!=='ready'||state.receivedAt>now||now-state.receivedAt>30||!closed)return null;
+  if(!Array.isArray(bar)||bar.length!==5||!bar.every(Number.isFinite)||
+    bar[2]<Math.max(bar[1],bar[4])||bar[3]>Math.min(bar[1],bar[4])||
+    state.kind!=='ready'||!Number.isFinite(state.receivedAt)||state.receivedAt<=0||
+    state.receivedAt>now||now-state.receivedAt>30||!closed)return null;
   const span=Number(minutes)*60;
   if(!(span>0)||bar[0]<closed[0]+span||bar[0]>now||bar[0]+span<=now)return null;
   return bar;

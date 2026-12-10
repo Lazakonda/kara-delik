@@ -1,3 +1,4 @@
+import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY} from './chart-viewport.js?v=99124';
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=94';
 import { mountMacroContext } from './macro-context.js?v=94';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=94';
@@ -12,12 +13,12 @@ import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry
 import { mountTradeDesk } from './trade-desk.js?v=99117';
 import { mountStructureContext } from './structure-context-view.js?v=99113';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
-import { mountGalaxyScene } from './galaxy-scene.js?v=99123';
+import { mountGalaxyScene } from './galaxy-scene.js?v=99124';
 import { installMissionShell } from './mission-shell.js?v=95';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
-import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=72';
+import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99124';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=93';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
@@ -27,7 +28,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99123';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99124';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -276,7 +277,7 @@ let manualLines = [];
 let view = 'bars';
 let state = 'loading';
 let feedWarning = false;
-let hovered = null;
+let hovered = null, chartFrame=null, pendingHoverDraw=0, keyboardCandle=null;
 let animation = 0;
 let progress = 1;
 let events = [];
@@ -1864,7 +1865,8 @@ function priceTickStep(span, count) {
 function draw() {
   const { context, width, height } = surface(chart);
   tracePoints = [];
-  let screenshotClip = null;
+  let screenshotClip = null, marketClip=null;
+  chartFrame=null;
   context.font = '11px ui-monospace, monospace';
   if (view !== 'bars' || !bars.length) showOHLC(null);
   if (view === 'image' && capture.naturalWidth) {
@@ -2022,10 +2024,14 @@ function draw() {
     const axisWidth = Math.max(63, Math.ceil(Math.max(context.measureText(priceText(low)).width,
       context.measureText(priceText(high)).width)) + 14);
     const right = Math.max(96, width - axisWidth);
+    marketClip=[10,14,right,bottom];
     const priceY = (value) => 14 + ((high + span * .05 - value) / (span * 1.1)) * (bottom - 14);
     const step = (right - 16) / visibleBars.length;
     chartStep = step;
     const position = (index) => 16 + (index + .5) * step;
+    chartFrame={first:firstVisible,closedCount:closedBars.length,count:visibleBars.length,
+      left:16,right,top:14,bottom};
+    const breaks=chartDiscontinuities(visibleBars,loadedInterval);
     const tickCount = Math.max(4, Math.min(7, Math.floor(height / 75)));
     const labelCount = Math.min(tickCount, visibleBars.length);
     const timeTicks = Array.from({ length: labelCount }, (_, index) =>
@@ -2139,24 +2145,15 @@ function draw() {
         if (portion > 0) tracePoints.push([from, anchorY, from + available * step * portion, colors.gann, label, boundary]);
       });
     }
-    if (chartType === 'line') {
+    // Mark the compressed time interval without inserting a fictitious candle.
+    if(breaks.length){
+      context.save();context.setLineDash([2,4]);context.strokeStyle='#b0a8d675';
       context.beginPath();
-      visibleBars.forEach((bar, index) => {
-        if (index === 0) context.moveTo(position(index), priceY(bar[4]));
-        else context.lineTo(position(index), priceY(bar[4]));
-      });
-      context.lineWidth = 1.8;
-      context.strokeStyle = '#a8c5ff';
-      context.stroke();
-      context.lineWidth = 1;
-      context.lineTo(position(visibleBars.length - 1), bottom);
-      context.lineTo(position(0), bottom);
-      context.closePath();
-      const fill = context.createLinearGradient(0, 14, 0, bottom);
-      fill.addColorStop(0, '#7da7ee53');
-      fill.addColorStop(1, '#7da7ee03');
-      context.fillStyle = fill;
-      context.fill();
+      for(const index of breaks){const x=position(index)-step*.5;context.moveTo(x,14);context.lineTo(x,bottom);}
+      context.stroke();context.restore();
+    }
+    if (chartType === 'line') {
+      drawSegmentedClose(context,visibleBars,position,priceY,bottom,breaks);
     } else visibleBars.forEach(([, open, highValue, lowValue, close], index) => {
       const horizontal = position(index);
       const top = priceY(Math.max(open, close));
@@ -2192,8 +2189,12 @@ function draw() {
       context.fillText(label, Math.max(10, Math.min(position(index) - labelWidth / 2, right - labelWidth)), height - 9);
     });
     let displayedCandle = last;
-    if (hovered && hovered.x >= 10 && hovered.x <= right && hovered.y >= 14 && hovered.y <= bottom) {
-      const index = Math.min(visibleBars.length - 1, Math.max(0, Math.floor((hovered.x - 16) / step)));
+    const keyboardIndex=document.activeElement===chart&&keyboardCandle!==null?
+      closedBars.findIndex(bar=>bar[0]===keyboardCandle):-1;
+    const cursor=hovered??(keyboardIndex>=0?{x:position(keyboardIndex),y:priceY(closedBars[keyboardIndex][4])}:null);
+    const activeIndex=cursor?candleIndexAt(chartFrame,cursor.x):-1;
+    if (activeIndex>=0 && cursor.y >= 14 && cursor.y <= bottom) {
+      const index = activeIndex;
       const bar = visibleBars[index];
       displayedCandle = bar;
       context.strokeStyle = '#cdd9ff9e';
@@ -2201,15 +2202,18 @@ function draw() {
       context.beginPath();
       context.moveTo(position(index), 14);
       context.lineTo(position(index), bottom);
-      context.moveTo(10, hovered.y);
-      context.lineTo(right, hovered.y);
+      context.moveTo(10, cursor.y);
+      context.lineTo(right, cursor.y);
       context.stroke();
       context.setLineDash([]);
-      const price = high + span * .05 - (hovered.y - 14) * span * 1.1 / (bottom - 14);
-      context.fillStyle = '#334863';
-      context.fillRect(right + 2, hovered.y - 9, width - right - 2, 18);
-      context.fillStyle = '#fff';
-      context.fillText(priceText(price), right + 6, hovered.y + 4);
+      const price = high + span * .05 - (cursor.y - 14) * span * 1.1 / (bottom - 14);
+      const marker=distinctTagY(cursor.y,lastY,{top:10,bottom:bottom-10});
+      if(marker!==null){
+        context.fillStyle='#334863';
+        context.fillRect(right+2,marker-9,width-right-2,18);
+        context.fillStyle='#fff';
+        context.fillText(priceText(price),right+6,marker+4);
+      }
       const hoverTime = axisTime[language].format(bar[0] * 1000);
       const tagWidth = context.measureText(hoverTime).width + 12;
       const tagLeft = Math.max(1, Math.min(position(index) - tagWidth / 2, right - tagWidth));
@@ -2223,8 +2227,9 @@ function draw() {
   }
   const cursor = progress * tracePoints.length;
   const labelRows = [];
-  const [labelLeft, labelTop, labelRight, labelBottom] = screenshotClip || [0, 0, width, height];
-  if (screenshotClip) {
+  const plotClip=screenshotClip||marketClip;
+  const [labelLeft, labelTop, labelRight, labelBottom] = plotClip || [0, 0, width, height];
+  if (plotClip) {
     context.save();
     context.beginPath();
     context.rect(labelLeft, labelTop, labelRight - labelLeft, labelBottom - labelTop);
@@ -2300,7 +2305,7 @@ function draw() {
       } else moveSpider(end, endY, Math.atan2(toY - vertical, to - from) * 180 / Math.PI);
     }
   });
-  if (screenshotClip) context.restore();
+  if (plotClip) context.restore();
   byId('trace').disabled = view === 'image' ? !capture.naturalWidth : bars.length === 0;
   byId('undo').disabled = !manualLines.length;
 }
@@ -2444,6 +2449,13 @@ function render() {
   byId('setup-model').closest('label').hidden = view === 'image';
   byId('chart-tools').hidden = view !== 'bars';
   chart.classList.toggle('market-chart', view === 'bars');
+  if(view==='bars'){
+    chart.tabIndex=0;
+    chart.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight Home End');
+  }else{
+    chart.removeAttribute('aria-keyshortcuts');
+    keyboardCandle=null;
+  }
   byId('chart-navigation').hidden = view !== 'bars' || !bars.length;
   updateNavigation();
   byId('replay').hidden = view !== 'bars' || bars.length < 13;
@@ -2677,7 +2689,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
   historyMessage = null;
   replayEnd = null;
   chartOffset = 0;
-  hovered = null;
+  hovered = null;keyboardCandle=null;
   if (!isLiveInterval(interval)) {
     state = 'archive-only';
     comparisonState = 'error';
@@ -3540,7 +3552,11 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
       liveState.kind==='unavailable'||liveState.kind==='ready' ? phrase('Live update pending · showing closed candles','Canlı veri bekleniyor · kapanmış mumlar gösteriliyor') :
       phrase('Checking open candle…','Açık mum kontrol ediliyor…'));
   const midpoint=tick?phrase('Bid/ask midpoint','Alış/satış orta fiyatı'):'';
-  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,basis,midpoint,liveNote,previousTick].filter(Boolean).join(' · ');
+  const shown=bars.slice(Math.max(0,end-chartWindow()),Math.max(0,end));
+  if(open)shown.push(open);
+  const gaps=chartDiscontinuities(shown,minutes).length;
+  const timeNote=gaps?phrase(gaps+' time gap(s); dotted markers',gaps+' zaman boşluğu · noktalı işaret'):''; 
+  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,basis,midpoint,liveNote,previousTick,timeNote].filter(Boolean).join(' · ');
   if(details.textContent!==text)details.textContent=text;
   strip.classList.toggle('older-feed',Boolean(display.stale)||(feedWarning&&!['closed','closed-empty'].includes(display.kind)));
   return strip.hidden;
@@ -3569,13 +3585,19 @@ function updateNavigation() {
   updateProvenance(importUI, badge, importUI.details.open ? readAlignedContext(badge.closedAt) : null, phrase, timeLabel, priceText);
 }
 
-function moveChart(offset) {
+function moveChart(offset,{force=false}={}) {
   const next = Math.min(maximumOffset(), Math.max(0, offset));
-  if (next === chartOffset) return;
+  if (next === chartOffset&&!force) return;
   chartOffset = next;
+  keyboardCandle=null;
+  byId('scan-keyboard-help').textContent='';
   renderSpiderDecision();
   renderMarketBrief(analysis);
   refreshFrozenTradePanel();
+  renderStructureContext(revealed(),{
+    intervalMinutes:loadedInterval,source,verified:view==='bars'&&replayEnd===null&&!chartOffset&&
+      state==='ready'&&autoFollow&&!feedWarning&&liveCandidateContext().kind==='ready',
+  });
   hovered = null;
   resetTrace();
   byId('quote').textContent = restingQuote();
@@ -3593,8 +3615,7 @@ chart.addEventListener('pointerdown', (event) => {
     return;
   }
   if (view !== 'bars' || !bars.length || !event.isPrimary || event.button !== 0) return;
-  chartDrag = { x: event.clientX, offset: chartOffset, id: event.pointerId };
-  chart.setPointerCapture(event.pointerId);
+  chartDrag={x:event.clientX,y:event.clientY,offset:chartOffset,id:event.pointerId,touch:event.pointerType==='touch',moved:false};
 });
 
 function endChartDrag(event) {
@@ -3607,7 +3628,16 @@ function endChartDrag(event) {
   chartDrag = null;
   chart.classList.remove('dragging');
 }
-chart.addEventListener('pointerup', endChartDrag);
+chart.addEventListener('pointerup',event=>{
+  const gesture=chartDrag?.id===event.pointerId?chartDrag:null;
+  endChartDrag(event);
+  if(gesture?.touch&&!gesture.moved&&view==='bars'&&bars.length&&
+      Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)<8){
+    const rect=chart.getBoundingClientRect();
+    const x=event.clientX-rect.left,y=event.clientY-rect.top;
+    if(candleIndexAt(chartFrame,x)>=0&&y>=chartFrame.top&&y<=chartFrame.bottom){hovered={x,y};scheduleChartHover();}
+  }
+});
 chart.addEventListener('pointercancel', endChartDrag);
 chart.addEventListener('lostpointercapture', endChartDrag);
 chart.addEventListener('wheel', (event) => {
@@ -3621,10 +3651,24 @@ chart.addEventListener('wheel', (event) => {
   const zoom = byId('zoom');
   const next = Math.min(zoom.options.length - 1, Math.max(0, zoom.selectedIndex + Math.sign(event.deltaY)));
   if (zoom.selectedIndex !== next) {
-    zoom.selectedIndex = next;
+    const rect=chart.getBoundingClientRect();
+    const focus=candleZoomAnchor(chartFrame,event.clientX-rect.left,event.clientY-rect.top);
+    const opened=Boolean(currentOpenCandle());
+    zoom.selectedIndex=next;
+    if(focus)chartOffset=anchoredChartOffset(focus,replayEnd??bars.length,chartWindow(),{mayShowOpen:opened})??chartOffset;
     changeZoom();
   }
 }, { passive: false });
+
+function scheduleChartHover(){
+  if(pendingHoverDraw)return;
+  pendingHoverDraw=requestAnimationFrame(()=>{
+    pendingHoverDraw=0;
+    if(view!=='bars')return;
+    byId('quote').textContent=restingQuote();
+    draw();
+  });
+}
 
 chart.addEventListener('pointermove', (event) => {
   if (view === 'image' && viewportDrag?.id === event.pointerId) {
@@ -3647,19 +3691,27 @@ chart.addEventListener('pointermove', (event) => {
     return;
   }
   if (view !== 'bars' || !bars.length) return;
-  if (chartDrag?.id === event.pointerId) {
-    const delta = event.clientX - chartDrag.x;
-    if (Math.abs(delta) > 4 || chart.classList.contains('dragging')) {
-      chart.classList.add('dragging');
-      moveChart(chartDrag.offset + Math.round(delta / chartStep));
+  if(!event.isPrimary)return;
+  if (chartDrag?.id===event.pointerId) {
+    const dx=event.clientX-chartDrag.x,dy=event.clientY-chartDrag.y;
+    const intent=chartDrag.moved?'pan':panIntent(dx,dy,chartDrag.touch);
+    if(intent==='scroll'){endChartDrag(event);return;}
+    if(intent==='pan'){
+      if(!chartDrag.moved){
+        chartDrag.moved=true;
+        try{chart.setPointerCapture(event.pointerId);}catch{}
+        chart.classList.add('dragging');
+      }
+      if(chartStep>0)moveChart(chartDrag.offset+Math.round(dx/chartStep));
       return;
     }
+    if(chartDrag.touch)return;
   }
-  hovered = { x: event.offsetX, y: event.offsetY };
-  byId('quote').textContent = restingQuote();
-  draw();
+  hovered={x:event.offsetX,y:event.offsetY};
+  scheduleChartHover();
 });
-chart.addEventListener('pointerleave', () => {
+chart.addEventListener('pointerleave', (event) => {
+  if(event.pointerType==='touch'&&view==='bars')return;
   hovered = null;
   if (view === 'bars') byId('quote').textContent = restingQuote();
   draw();
@@ -3705,6 +3757,18 @@ chart.addEventListener('click', (event) => {
   useChartImagePoint(imagePoint(event));
 });
 chart.addEventListener('keydown', (event) => {
+  if(view==='bars'&&chartFrame?.closedCount&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){
+    event.preventDefault();
+    const first=chartFrame.first,last=first+chartFrame.closedCount-1;
+    const current=keyboardCandle===null?-1:bars.findIndex(bar=>bar[0]===keyboardCandle);
+    const active=current<first||current>last?last:current;
+    const choice=event.key==='Home'?first:event.key==='End'?last:
+      Math.max(first,Math.min(last,active+(event.key==='ArrowLeft'?-1:1)));
+    keyboardCandle=bars[choice][0];hovered=null;draw();
+    byId('scan-keyboard-help').textContent=phrase('Candle · ','Mum · ')+timeLabel(keyboardCandle)+
+      phrase(' · close ',' · kapanış ')+priceText(bars[choice][4]);
+    return;
+  }
   if (view !== 'image' || !capture.naturalWidth || uploadState === 'reading' || scanPending) return;
   const selecting = byId('focus').getAttribute('aria-pressed') === 'true';
   const calibrating = byId('calibrate').getAttribute('aria-pressed') === 'true';
@@ -3735,6 +3799,11 @@ chart.addEventListener('keydown', (event) => {
   draw();
 });
 chart.addEventListener('blur', () => {
+  if(keyboardCandle!==null){
+    keyboardCandle=null;
+    byId('scan-keyboard-help').textContent='';
+    if(view==='bars'){byId('quote').textContent=restingQuote();draw();}
+  }
   if (keyboardImagePoint) {
     keyboardImagePoint = null;
     draw();
@@ -3859,10 +3928,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopReplay();
 });
 function changeZoom() {
-  chartOffset = Math.min(chartOffset, maximumOffset());
-  hovered = null;
-  resetTrace();
-  render();
+  if(view==='bars'&&bars.length)moveChart(chartOffset,{force:true});
 }
 byId('zoom').addEventListener('change', changeZoom);
 byId('scenario-compare').addEventListener('toggle', renderScenarioComparison);

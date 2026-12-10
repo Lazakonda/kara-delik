@@ -43,4 +43,6 @@ assert.equal(view({feedPaused:true},[wick],end+300).feedPaused,true);
 assert.equal(view({},[wick,confirm,target],end+900).canStudy,true);
 const {readFileSync}=await import('node:fs');
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
-assert.match(app,/function moveChart\(offset\) \{[\s\S]{0,340}refreshFrozenTradePanel\(\)/);
+const viewportUpdate=app.slice(app.indexOf('function moveChart('),app.indexOf("chart.addEventListener('pointerdown'"));
+assert.match(viewportUpdate,/refreshFrozenTradePanel\(\)/);
+assert.match(viewportUpdate,/updateNavigation\(\)/);
