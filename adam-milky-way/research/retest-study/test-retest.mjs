@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {replayRetest} from './retest-rule.mjs';
+const t=1700002800, step=300, p={direction:1,entry:101,stop:98,target:106};
+const a=[t,100.8,102,100.5,101.8],b=[t+step,101.05,102,100.98,101.6];
+const hit=replayRetest(p,[a,b],t,step,1);
+assert.deepEqual(hit,{confirmationTime:b[0],reference:101.6});
+assert.equal(replayRetest(p,[a],t,step,1),null);
+assert.equal(replayRetest(p,[a,[t+step,102,103,101.5,102.8]],t,step,1),null,'no retest');
+assert.equal(replayRetest(p,[a,[t+step,101,106.1,100.9,102.1]],t,step,1),null,'do not enter after target');
+assert.equal(replayRetest(p,[a,[t+step,101,103,97.9,102.1]],t,step,1),null,'do not enter after invalidation');
+assert.equal(replayRetest(p,[a,[t+2*step,...b.slice(1)]],t,step,1),null,'gap');
+assert.equal(replayRetest(p,[a,b,[t+2*step,101,102,100.98,101.5]],t,step,1),null,'do not reissue on following candle');
+const mirror=([t,o,h,l,c])=>[t,202-o,202-l,202-h,202-c];
+assert.equal(replayRetest({...p,direction:-1,stop:104,target:96},[a,b].map(mirror),t,step,1).reference,202-101.6);
+console.log('Retest policy gates: close, second distinct candle, no gaps, no stale confirmations, long/short symmetry.');
