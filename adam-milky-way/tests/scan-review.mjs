@@ -107,3 +107,12 @@ assert.match(evidence({symbol:'XAU/USD',minutes:60,axis:'auto',resolvedIdentity:
 assert.match(evidence({symbol:'XAU/USD',manualSymbol:true,minutes:5,manualTime:true,axis:'manual',resolvedIdentity:true,match:'match',matchProvenance:'other-source'}),
   /elle seçildi.*5 dk \(elle seçildi\).*Elle ayarlanan ölçek.*Yalnızca desen benzer.*tarih doğrulanmadı/i);
 assert.match(evidence({ambiguousIdentity:true,match:'context-conflict'}),/Sembol belirsiz.*Doğrulanmış tarih yok/);
+render({...ready,visible:true,match:'insufficient',matchLimit:'outside-scale',cropped:true,bodies:30,wicks:20},tr);
+assert.match(card.children[3].textContent,/art arda 16 tam mum yok/);
+assert.equal(primary.textContent,'İki fiyatı işaretle');
+assert.match(facts.children[2].children[1].textContent,/seçili alan/);
+render({...ready,visible:true,match:'match',olderAnchor:true,matchProvenance:'same-source'},tr);
+assert.match(card.children[3].textContent,/daha önceki bir bölümü kullanıyor/);
+assert.match(evidence({symbol:'XAU/USD',timeframeReading:'conflict'}),/Zaman dilimleri çelişkili/);
+assert.match(evidence({symbol:'XAU/USD',axisReason:'insufficient'}),/Yeterli tutarlı fiyat etiketi yok/);
+assert.match(evidence({symbol:'XAU/USD',match:'ambiguous'}),/Birden fazla tarih adayı/);

@@ -1,13 +1,13 @@
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99147';
-import {supportsNativeAdaptive} from './adaptive-regime-live.js?v=99137';
-import {adaptiveObservation} from './adaptive-observer.js?v=99147';
-import {pinnedTradeView} from './trade-follow.js?v=99147';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99147';
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99126';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99148';
+import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
+import {adaptiveObservation} from './adaptive-observer.js?v=99148';
+import {pinnedTradeView} from './trade-follow.js?v=99148';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99148';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99148';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
-import { freezeTradePlan } from './trade-follow.js?v=99147';
-import { mountTradeWatch, tradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99147';
+import { freezeTradePlan } from './trade-follow.js?v=99148';
+import { mountTradeWatch, tradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99148';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 
@@ -178,12 +178,13 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
   const {interval,modes}=tradeProfiles[style];
   let context={symbol,source:row.source,interval,state:'ready',view:'bars'};
   let result=readAdaptiveScan(row.series,context,{...options,modes});
-  if(result.kind==='no-context'&&supportsNativeAdaptive(context)){
+  const nativeInterval=nativeAdaptiveInterval(context);
+  if(result.kind==='no-context'&&nativeInterval){
     const deadline=scanDeadline(signal,4500);
     try{
-      const hourly=await settledWithin(()=>load(symbol,'60',deadline.signal),deadline.signal);
+      const hourly=await settledWithin(()=>load(symbol,nativeInterval,deadline.signal),deadline.signal);
       if(hourly?.source===row.source){
-        context={...context,nativeAdaptive:{symbol,source:hourly.source,interval:'60',series:hourly.series}};
+        context={...context,nativeAdaptive:{symbol,source:hourly.source,interval:nativeInterval,series:hourly.series}};
         result=readAdaptiveScan(row.series,context,{...options,modes});
       }
     }catch{signal?.throwIfAborted();}finally{deadline.close();}
@@ -300,6 +301,21 @@ export function scanOverview(rows,filter='all'){
   counts.all=rows.length;
   for(const row of rows)counts[scanResultStage(row)]++;
   return {counts,visible:filter==='all'?rows:rows.filter(row=>scanResultStage(row)===filter)};
+}
+
+export function scanSummary(rows,phrase){
+  const {counts}=scanOverview(rows);
+  if(!counts.all)return '';
+  const assessed=counts.all-counts.data;
+  return [
+    phrase('Assessed: ','Değerlendirilen: ')+assessed+'/'+counts.all,
+    counts.confirmed?phrase('Confirmed: ','Teyitli: ')+counts.confirmed:null,
+    counts.technical?phrase('Technical only: ','Yalnız teknik: ')+counts.technical:null,
+    counts.waiting?phrase('Waiting for a close: ','Kapanış bekliyor: ')+counts.waiting:null,
+    counts.blocked?phrase('No current entry: ','Güncel giriş yok: ')+counts.blocked:null,
+    counts.none?phrase('No setup: ','Kurulum yok: ')+counts.none:null,
+    counts.data?phrase('Data issues: ','Veri sorunu: ')+counts.data:null,
+  ].filter(Boolean).join(' · ');
 }
 
 export function scanChartDestination(row,selected=row,{preferConfirmation=true}={}){
@@ -755,23 +771,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return body;
   }
   function updateSummary(){
-    const {candidates,noSetup,feedIssues}=classifyScanResults(currentRows());
-    const confirmed=candidates.filter(row=>row.confirmation?.status==='eligible').length;
-    const unproven=candidates.filter(row=>row.adaptiveRead?.levels||row.confirmation?.status==='unproven'&&row.confirmation.execution).length;
-    const blocked=candidates.filter(row=>row.confirmation?.status==='unproven'&&!row.confirmation.execution).length;
-    const waiting=candidates.filter(row=>row.mode&&!row.confirmation).length;
+    const rows=currentRows();
     const summary=(!online()&&phase!=='loading')?phrase('Offline. Completed results are kept; unread markets can be retried online.','Çevrimdışı. Tamamlanan sonuçlar korunur; bağlantı gelince okunamayan piyasaları yeniden tarayabilirsin.'):phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
       ' · '+progress[0]+'/'+progress[1]:
-      phase==='ready'&&!candidates.length&&!noSetup.length&&feedIssues.length?
-        phrase('Data could not be read in ','Verisi okunamayan piyasa: ')+feedIssues.length:
-      phase==='ready'?[
-        phrase('Markets checked: ','Okunan piyasa: ')+(candidates.length+noSetup.length)+'/'+(candidates.length+noSetup.length+feedIssues.length),
-        confirmed?phrase('Confirmed ','Teyitli ')+confirmed:null,
-        unproven?phrase('Technical references ','Teknik referans ')+unproven:null,
-        blocked?phrase('No current entry ','Güncel giriş yok ')+blocked:null,
-        waiting?phrase('Waiting ','Bekleyen ')+waiting:null,
-        feedIssues.length?phrase('Data issues ','Veri sorunu ')+feedIssues.length:null,
-      ].filter(Boolean).join(' · '):'';
+      phase==='ready'?scanSummary(rows,phrase):'';
     const label=cancelledScan&&online()?phrase('Scan stopped. ','Tarama durduruldu. ')+summary:summary;
     if(state.textContent!==label)state.textContent=label;
   }

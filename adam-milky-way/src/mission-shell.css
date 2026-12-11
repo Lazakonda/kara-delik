@@ -30,10 +30,11 @@
 .mission-shell .atlas .intro h1 { font-size:clamp(2.05rem,6vw,4rem); font-weight:400; }
 .mission-shell #chart-panel { background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; border-color:#91aac35b; border-radius:16px; }
 .mission-shell #chart-panel #stage:not(.capture-mode) {
-  background:linear-gradient(90deg,#07111d59 0%,#09112136 16%,#09112114 40%,#0911210a 68%,#07111d49 100%), linear-gradient(0deg,#07111d45,transparent 28%,transparent 88%,#07111d30);
+  /* Keep data strokes above the moving photo, even over its brightest core. */
+  background:linear-gradient(108deg,#070e1bc7 0%,#0a1321b8 46%,#0a1321bd 76%,#070e1bcb 100%);
 }
 .mission-shell #chart-panel #stage.capture-mode { background:#0b1323f2; }
-.mission-shell #chart-panel > .terminal-header, .mission-shell .chart-meta { background:#111d2cbf; }
+.mission-shell #chart-panel > .terminal-header, .mission-shell .chart-meta { background:#111d2cf2; }
 .mission-shell #chart-panel .chart-command, .mission-shell #chart-panel .chart-actions { background-color:#101b29c9; }
 .mission-shell :is(.scan-review-card,.market-brief,#chart-drawer) { border-color:#84a5c446; background-color:#101b29f2; }
 .mission-shell #chart-panel:fullscreen, .mission-shell #chart-panel.chart-focus { background:#0b1324; }
@@ -60,7 +61,7 @@
 .spider-indicator-metrics dd { margin:.25rem 0 0; font-variant-numeric:tabular-nums; }
 .spider-indicator-note { color:#b9c8de; font-size:.83rem; line-height:1.45; }
 @media(max-width:560px) {
- .mission-shell #chart-panel #stage:not(.capture-mode) { background:linear-gradient(180deg,#07111d4a 0%,#09112112 26%,#09112112 69%,#07111d63 100%); }
+ .mission-shell #chart-panel #stage:not(.capture-mode) { background:linear-gradient(180deg,#0a1321c4,#0a1321bd 45%,#07111dcf); }
  .mission-shell .site-header .top { min-height:51px; }
  .mission-dock { align-items:flex-start; gap:4px; }
  .mission-shell .mission-dock .top-nav { gap:2px; }
@@ -70,6 +71,7 @@
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
  .mission-shell #chart-panel #stage:not(.capture-mode) { background:#0d1728; }
+ .mission-shell #chart-panel > .terminal-header, .mission-shell .chart-meta { background:#111d2c; }
 }
 
 .mission-theater {

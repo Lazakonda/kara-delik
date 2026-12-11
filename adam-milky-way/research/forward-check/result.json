@@ -1,0 +1,953 @@
+{
+  "source": "Binance Spot USDT public archive",
+  "scenarioRuleVersion": "adam-rules-3",
+  "cadence": 300,
+  "horizon": 12,
+  "costs": [
+    0,
+    10,
+    20
+  ],
+  "results": [
+    {
+      "symbol": "BTCUSDT",
+      "period": [
+        "comparison",
+        "2026-11-21T00:00:00Z",
+        "2026-12-01T00:00:00Z"
+      ],
+      "digest": "f4169f9da40453195529403fbee8a07fe6887ed5c8adfa1bfd8dac0f09c3e43a",
+      "candles": 2880,
+      "modes": {
+        "breakout": {
+          "counts": {
+            "target": 1,
+            "stop": 7,
+            "untriggered": 34,
+            "open": 13,
+            "ambiguous": 3,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 1,
+            "stop": 7,
+            "invalidatedBeforeConfirmation": 32,
+            "timeoutWithoutConfirmation": 2,
+            "timeoutAfterConfirmation": 13,
+            "ambiguousBeforeConfirmation": 3,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 58,
+          "resolved": 8,
+          "triggered": 21,
+          "unresolvable": 16,
+          "meanNet": -1.010397858752432,
+          "maxDrawdown": 8.083182870019456,
+          "maxLossStreak": 1,
+          "baseline": {
+            "windows": 58,
+            "meanNet": -0.6021190782134953
+          },
+          "paired": {
+            "windows": 8,
+            "meanBaseline": -0.4079640703714475,
+            "meanRule": -1.010397858752432
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": -0.7187267259777863,
+            "10": -1.010397858752432,
+            "20": -1.302068991527078
+          }
+        },
+        "pullback": {
+          "counts": {
+            "target": 5,
+            "stop": 4,
+            "untriggered": 54,
+            "open": 5,
+            "ambiguous": 3,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 5,
+            "stop": 4,
+            "invalidatedBeforeConfirmation": 18,
+            "timeoutWithoutConfirmation": 36,
+            "timeoutAfterConfirmation": 5,
+            "ambiguousBeforeConfirmation": 3,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 71,
+          "resolved": 9,
+          "triggered": 14,
+          "unresolvable": 8,
+          "meanNet": -0.34221590828303516,
+          "maxDrawdown": 4.228854795557996,
+          "maxLossStreak": 1,
+          "baseline": {
+            "windows": 71,
+            "meanNet": -1.2715908401422304
+          },
+          "paired": {
+            "windows": 9,
+            "meanBaseline": 0.0441856246071592,
+            "meanRule": -0.34221590828303516
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": -0.013117235536340914,
+            "10": -0.34221590828303516,
+            "20": -0.6713145810297294
+          }
+        },
+        "range-up": {
+          "counts": {
+            "target": 2,
+            "stop": 2,
+            "untriggered": 124,
+            "open": 1,
+            "ambiguous": 3,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 2,
+            "stop": 2,
+            "invalidatedBeforeConfirmation": 124,
+            "timeoutWithoutConfirmation": 0,
+            "timeoutAfterConfirmation": 1,
+            "ambiguousBeforeConfirmation": 3,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 132,
+          "resolved": 4,
+          "triggered": 5,
+          "unresolvable": 4,
+          "meanNet": -0.36430784714113185,
+          "maxDrawdown": 1.4752840557143798,
+          "maxLossStreak": 1,
+          "baseline": {
+            "windows": 132,
+            "meanNet": -0.407818221222938
+          },
+          "paired": {
+            "windows": 4,
+            "meanBaseline": 1.4634380060059688,
+            "meanRule": -0.36430784714113185
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": -0.040200542179766874,
+            "10": -0.36430784714113185,
+            "20": -0.6884151521024967
+          }
+        },
+        "range-down": {
+          "counts": {
+            "target": 5,
+            "stop": 1,
+            "untriggered": 126,
+            "open": 0,
+            "ambiguous": 1,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 5,
+            "stop": 1,
+            "invalidatedBeforeConfirmation": 126,
+            "timeoutWithoutConfirmation": 0,
+            "timeoutAfterConfirmation": 0,
+            "ambiguousBeforeConfirmation": 1,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 133,
+          "resolved": 6,
+          "triggered": 6,
+          "unresolvable": 1,
+          "meanNet": 0.19196449057296708,
+          "maxDrawdown": 1.388425852084345,
+          "maxLossStreak": 2,
+          "baseline": {
+            "windows": 133,
+            "meanNet": -0.5867099200565649
+          },
+          "paired": {
+            "windows": 6,
+            "meanBaseline": -2.1897343933033997,
+            "meanRule": 0.19196449057296708
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": 0.6833662414135655,
+            "10": 0.19196449057296708,
+            "20": -0.2994372602676314
+          }
+        }
+      }
+    },
+    {
+      "symbol": "BTCUSDT",
+      "period": [
+        "forward",
+        "2026-12-01T00:00:00Z",
+        "2026-12-11T00:00:00Z"
+      ],
+      "digest": "13fe19e75abddc60eb84bcf8b0fa84e292ce2c45d2c9616afc12d45f26ccd454",
+      "candles": 2880,
+      "modes": {
+        "breakout": {
+          "counts": {
+            "target": 8,
+            "stop": 12,
+            "untriggered": 31,
+            "open": 13,
+            "ambiguous": 0,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 8,
+            "stop": 12,
+            "invalidatedBeforeConfirmation": 29,
+            "timeoutWithoutConfirmation": 2,
+            "timeoutAfterConfirmation": 13,
+            "ambiguousBeforeConfirmation": 0,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 64,
+          "resolved": 20,
+          "triggered": 33,
+          "unresolvable": 13,
+          "meanNet": -0.2977120137548811,
+          "maxDrawdown": 7.606940017935001,
+          "maxLossStreak": 2,
+          "baseline": {
+            "windows": 64,
+            "meanNet": -0.4509668997163505
+          },
+          "paired": {
+            "windows": 20,
+            "meanBaseline": -1.248067037315256,
+            "meanRule": -0.2977120137548811
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": -0.1395264738851388,
+            "10": -0.2977120137548811,
+            "20": -0.45589755362462314
+          }
+        },
+        "pullback": {
+          "counts": {
+            "target": 14,
+            "stop": 2,
+            "untriggered": 55,
+            "open": 6,
+            "ambiguous": 2,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 14,
+            "stop": 2,
+            "invalidatedBeforeConfirmation": 19,
+            "timeoutWithoutConfirmation": 36,
+            "timeoutAfterConfirmation": 6,
+            "ambiguousBeforeConfirmation": 2,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 79,
+          "resolved": 16,
+          "triggered": 22,
+          "unresolvable": 8,
+          "meanNet": 0.33524269795474065,
+          "maxDrawdown": 1.5813421152619298,
+          "maxLossStreak": 2,
+          "baseline": {
+            "windows": 79,
+            "meanNet": -0.6155513577830989
+          },
+          "paired": {
+            "windows": 16,
+            "meanBaseline": -0.3477073109389857,
+            "meanRule": 0.33524269795474065
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": 0.544156107166534,
+            "10": 0.33524269795474065,
+            "20": 0.12632928874294733
+          }
+        },
+        "range-up": {
+          "counts": {
+            "target": 2,
+            "stop": 1,
+            "untriggered": 117,
+            "open": 2,
+            "ambiguous": 2,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 2,
+            "stop": 1,
+            "invalidatedBeforeConfirmation": 117,
+            "timeoutWithoutConfirmation": 0,
+            "timeoutAfterConfirmation": 2,
+            "ambiguousBeforeConfirmation": 2,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 124,
+          "resolved": 3,
+          "triggered": 5,
+          "unresolvable": 4,
+          "meanNet": 0.0058265728957349605,
+          "maxDrawdown": 1.0529616185200954,
+          "maxLossStreak": 1,
+          "baseline": {
+            "windows": 124,
+            "meanNet": -0.4353099589178307
+          },
+          "paired": {
+            "windows": 3,
+            "meanBaseline": -0.7449045156399713,
+            "meanRule": 0.0058265728957349605
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": 0.26613780820737215,
+            "10": 0.0058265728957349605,
+            "20": -0.2544846624159024
+          }
+        },
+        "range-down": {
+          "counts": {
+            "target": 5,
+            "stop": 2,
+            "untriggered": 122,
+            "open": 0,
+            "ambiguous": 1,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 5,
+            "stop": 2,
+            "invalidatedBeforeConfirmation": 122,
+            "timeoutWithoutConfirmation": 0,
+            "timeoutAfterConfirmation": 0,
+            "ambiguousBeforeConfirmation": 1,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 130,
+          "resolved": 7,
+          "triggered": 7,
+          "unresolvable": 1,
+          "meanNet": 0.16148792452538333,
+          "maxDrawdown": 2.4192647333141877,
+          "maxLossStreak": 2,
+          "baseline": {
+            "windows": 130,
+            "meanNet": -0.6488756001197703
+          },
+          "paired": {
+            "windows": 7,
+            "meanBaseline": -1.9829272619858034,
+            "meanRule": 0.16148792452538333
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": 0.47082283721677715,
+            "10": 0.16148792452538333,
+            "20": -0.1478469881660104
+          }
+        }
+      }
+    },
+    {
+      "symbol": "ETHUSDT",
+      "period": [
+        "comparison",
+        "2026-11-21T00:00:00Z",
+        "2026-12-01T00:00:00Z"
+      ],
+      "digest": "69e34397d789f7103611bf51c6e4810788b55e7cdb810b728f1c72c107e7c773",
+      "candles": 2880,
+      "modes": {
+        "breakout": {
+          "counts": {
+            "target": 4,
+            "stop": 4,
+            "untriggered": 25,
+            "open": 15,
+            "ambiguous": 2,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 4,
+            "stop": 4,
+            "invalidatedBeforeConfirmation": 23,
+            "timeoutWithoutConfirmation": 2,
+            "timeoutAfterConfirmation": 15,
+            "ambiguousBeforeConfirmation": 2,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 50,
+          "resolved": 8,
+          "triggered": 23,
+          "unresolvable": 17,
+          "meanNet": -0.09036335376888116,
+          "maxDrawdown": 3.8148481760138155,
+          "maxLossStreak": 3,
+          "baseline": {
+            "windows": 50,
+            "meanNet": -0.14373039523981299
+          },
+          "paired": {
+            "windows": 8,
+            "meanBaseline": 0.2536438259214593,
+            "meanRule": -0.09036335376888116
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": 0.13251282170430914,
+            "10": -0.09036335376888116,
+            "20": -0.3132395292420715
+          }
+        },
+        "pullback": {
+          "counts": {
+            "target": 6,
+            "stop": 2,
+            "untriggered": 38,
+            "open": 7,
+            "ambiguous": 3,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 6,
+            "stop": 2,
+            "invalidatedBeforeConfirmation": 12,
+            "timeoutWithoutConfirmation": 26,
+            "timeoutAfterConfirmation": 7,
+            "ambiguousBeforeConfirmation": 3,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 56,
+          "resolved": 8,
+          "triggered": 15,
+          "unresolvable": 10,
+          "meanNet": 0.17919438654293407,
+          "maxDrawdown": 1.1615714733011222,
+          "maxLossStreak": 1,
+          "baseline": {
+            "windows": 56,
+            "meanNet": 0.007629936097970532
+          },
+          "paired": {
+            "windows": 8,
+            "meanBaseline": -0.4033514967677263,
+            "meanRule": 0.17919438654293407
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": 0.422708836762993,
+            "10": 0.17919438654293407,
+            "20": -0.06432006367712474
+          }
+        },
+        "range-up": {
+          "counts": {
+            "target": 2,
+            "stop": 4,
+            "untriggered": 130,
+            "open": 0,
+            "ambiguous": 3,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 2,
+            "stop": 4,
+            "invalidatedBeforeConfirmation": 130,
+            "timeoutWithoutConfirmation": 0,
+            "timeoutAfterConfirmation": 0,
+            "ambiguousBeforeConfirmation": 3,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 139,
+          "resolved": 6,
+          "triggered": 6,
+          "unresolvable": 3,
+          "meanNet": -0.7050937431746099,
+          "maxDrawdown": 4.946576322982221,
+          "maxLossStreak": 2,
+          "baseline": {
+            "windows": 139,
+            "meanNet": -0.647261886247295
+          },
+          "paired": {
+            "windows": 6,
+            "meanBaseline": 0.5066865118772358,
+            "meanRule": -0.7050937431746099
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": -0.3270035300962661,
+            "10": -0.7050937431746099,
+            "20": -1.083183956252954
+          }
+        },
+        "range-down": {
+          "counts": {
+            "target": 5,
+            "stop": 0,
+            "untriggered": 127,
+            "open": 0,
+            "ambiguous": 1,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 5,
+            "stop": 0,
+            "invalidatedBeforeConfirmation": 127,
+            "timeoutWithoutConfirmation": 0,
+            "timeoutAfterConfirmation": 0,
+            "ambiguousBeforeConfirmation": 1,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 133,
+          "resolved": 5,
+          "triggered": 5,
+          "unresolvable": 1,
+          "meanNet": 0.46777169213071906,
+          "maxDrawdown": 0.19228591718640836,
+          "maxLossStreak": 1,
+          "baseline": {
+            "windows": 133,
+            "meanNet": -0.6864873775908733
+          },
+          "paired": {
+            "windows": 5,
+            "meanBaseline": -1.6585662451202765,
+            "meanRule": 0.46777169213071906
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": 0.798453352861655,
+            "10": 0.46777169213071906,
+            "20": 0.13709003139978324
+          }
+        }
+      }
+    },
+    {
+      "symbol": "ETHUSDT",
+      "period": [
+        "forward",
+        "2026-12-01T00:00:00Z",
+        "2026-12-11T00:00:00Z"
+      ],
+      "digest": "220781ac21dee7b61de161819f4f9fd3c07b8f1f5a2a2d7ca3ab50773c21bdaa",
+      "candles": 2880,
+      "modes": {
+        "breakout": {
+          "counts": {
+            "target": 9,
+            "stop": 10,
+            "untriggered": 30,
+            "open": 6,
+            "ambiguous": 1,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 9,
+            "stop": 10,
+            "invalidatedBeforeConfirmation": 28,
+            "timeoutWithoutConfirmation": 2,
+            "timeoutAfterConfirmation": 6,
+            "ambiguousBeforeConfirmation": 1,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 56,
+          "resolved": 19,
+          "triggered": 25,
+          "unresolvable": 7,
+          "meanNet": -0.08564029163039448,
+          "maxDrawdown": 2.8187363961461624,
+          "maxLossStreak": 2,
+          "baseline": {
+            "windows": 56,
+            "meanNet": -0.25115994889351223
+          },
+          "paired": {
+            "windows": 19,
+            "meanBaseline": -0.6103412461754845,
+            "meanRule": -0.08564029163039448
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": 0.05000402038481649,
+            "10": -0.08564029163039448,
+            "20": -0.22128460364560545
+          }
+        },
+        "pullback": {
+          "counts": {
+            "target": 6,
+            "stop": 7,
+            "untriggered": 49,
+            "open": 4,
+            "ambiguous": 1,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 6,
+            "stop": 7,
+            "invalidatedBeforeConfirmation": 14,
+            "timeoutWithoutConfirmation": 35,
+            "timeoutAfterConfirmation": 4,
+            "ambiguousBeforeConfirmation": 1,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 67,
+          "resolved": 13,
+          "triggered": 17,
+          "unresolvable": 5,
+          "meanNet": -0.3484783337285948,
+          "maxDrawdown": 5.6643432644654705,
+          "maxLossStreak": 3,
+          "baseline": {
+            "windows": 67,
+            "meanNet": -0.07995721267567793
+          },
+          "paired": {
+            "windows": 13,
+            "meanBaseline": -0.2984613250839182,
+            "meanRule": -0.3484783337285948
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": -0.11199358098167485,
+            "10": -0.3484783337285948,
+            "20": -0.5849630864755146
+          }
+        },
+        "range-up": {
+          "counts": {
+            "target": 2,
+            "stop": 0,
+            "untriggered": 117,
+            "open": 1,
+            "ambiguous": 1,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 2,
+            "stop": 0,
+            "invalidatedBeforeConfirmation": 117,
+            "timeoutWithoutConfirmation": 0,
+            "timeoutAfterConfirmation": 1,
+            "ambiguousBeforeConfirmation": 1,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 121,
+          "resolved": 2,
+          "triggered": 3,
+          "unresolvable": 2,
+          "meanNet": 0.5095483695573982,
+          "maxDrawdown": 0.13491961712432854,
+          "maxLossStreak": 1,
+          "baseline": {
+            "windows": 121,
+            "meanNet": -0.17289200037623575
+          },
+          "paired": {
+            "windows": 2,
+            "meanBaseline": 2.490466045355637,
+            "meanRule": 0.5095483695573982
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": 0.8777841764772034,
+            "10": 0.5095483695573982,
+            "20": 0.14131256263759304
+          }
+        },
+        "range-down": {
+          "counts": {
+            "target": 1,
+            "stop": 4,
+            "untriggered": 124,
+            "open": 0,
+            "ambiguous": 2,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 1,
+            "stop": 4,
+            "invalidatedBeforeConfirmation": 124,
+            "timeoutWithoutConfirmation": 0,
+            "timeoutAfterConfirmation": 0,
+            "ambiguousBeforeConfirmation": 2,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 131,
+          "resolved": 5,
+          "triggered": 5,
+          "unresolvable": 2,
+          "meanNet": -0.7516614970664117,
+          "maxDrawdown": 3.7583074853320584,
+          "maxLossStreak": 2,
+          "baseline": {
+            "windows": 131,
+            "meanNet": -0.4240937881578641
+          },
+          "paired": {
+            "windows": 5,
+            "meanBaseline": 0.6807483691689896,
+            "meanRule": -0.7516614970664117
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": -0.52189347539852,
+            "10": -0.7516614970664117,
+            "20": -0.9814295187343032
+          }
+        }
+      }
+    },
+    {
+      "symbol": "SOLUSDT",
+      "period": [
+        "forward",
+        "2026-12-01T00:00:00Z",
+        "2026-12-11T00:00:00Z"
+      ],
+      "digest": "1d3f2df9e9184bf74079bf9aa32acaddbc65d9ef4bc15ea578f491c1e92bc5de",
+      "candles": 2880,
+      "modes": {
+        "breakout": {
+          "counts": {
+            "target": 10,
+            "stop": 6,
+            "untriggered": 38,
+            "open": 13,
+            "ambiguous": 1,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 10,
+            "stop": 6,
+            "invalidatedBeforeConfirmation": 35,
+            "timeoutWithoutConfirmation": 3,
+            "timeoutAfterConfirmation": 13,
+            "ambiguousBeforeConfirmation": 1,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 68,
+          "resolved": 16,
+          "triggered": 29,
+          "unresolvable": 14,
+          "meanNet": 0.2014074961797862,
+          "maxDrawdown": 2.2930277755612245,
+          "maxLossStreak": 2,
+          "baseline": {
+            "windows": 68,
+            "meanNet": -0.10965075325542327
+          },
+          "paired": {
+            "windows": 16,
+            "meanBaseline": -0.21245659789238153,
+            "meanRule": 0.2014074961797862
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": 0.33694464623001497,
+            "10": 0.2014074961797862,
+            "20": 0.06587034612955736
+          }
+        },
+        "pullback": {
+          "counts": {
+            "target": 6,
+            "stop": 6,
+            "untriggered": 44,
+            "open": 5,
+            "ambiguous": 6,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 6,
+            "stop": 6,
+            "invalidatedBeforeConfirmation": 10,
+            "timeoutWithoutConfirmation": 34,
+            "timeoutAfterConfirmation": 5,
+            "ambiguousBeforeConfirmation": 6,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 67,
+          "resolved": 12,
+          "triggered": 17,
+          "unresolvable": 11,
+          "meanNet": -0.2341279015023832,
+          "maxDrawdown": 6.865696263155001,
+          "maxLossStreak": 4,
+          "baseline": {
+            "windows": 67,
+            "meanNet": -0.8253580427914651
+          },
+          "paired": {
+            "windows": 12,
+            "meanBaseline": -0.7907286543661307,
+            "meanRule": -0.2341279015023832
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": -0.04614397938279896,
+            "10": -0.2341279015023832,
+            "20": -0.4221118236219675
+          }
+        },
+        "range-up": {
+          "counts": {
+            "target": 1,
+            "stop": 1,
+            "untriggered": 117,
+            "open": 2,
+            "ambiguous": 1,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 1,
+            "stop": 1,
+            "invalidatedBeforeConfirmation": 117,
+            "timeoutWithoutConfirmation": 0,
+            "timeoutAfterConfirmation": 2,
+            "ambiguousBeforeConfirmation": 1,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 122,
+          "resolved": 2,
+          "triggered": 4,
+          "unresolvable": 3,
+          "meanNet": -0.3710600835063289,
+          "maxDrawdown": 1.0543755725290644,
+          "maxLossStreak": 1,
+          "baseline": {
+            "windows": 122,
+            "meanNet": -0.4859455866428838
+          },
+          "paired": {
+            "windows": 2,
+            "meanBaseline": -0.12099754435505972,
+            "meanRule": -0.3710600835063289
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": -0.20710291069871584,
+            "10": -0.3710600835063289,
+            "20": -0.5350172563139419
+          }
+        },
+        "range-down": {
+          "counts": {
+            "target": 3,
+            "stop": 3,
+            "untriggered": 120,
+            "open": 4,
+            "ambiguous": 3,
+            "gap": 0
+          },
+          "disposition": {
+            "target": 3,
+            "stop": 3,
+            "invalidatedBeforeConfirmation": 120,
+            "timeoutWithoutConfirmation": 0,
+            "timeoutAfterConfirmation": 4,
+            "ambiguousBeforeConfirmation": 3,
+            "ambiguousAfterConfirmation": 0,
+            "gapBeforeConfirmation": 0,
+            "gapAfterConfirmation": 0,
+            "other": 0
+          },
+          "total": 133,
+          "resolved": 6,
+          "triggered": 10,
+          "unresolvable": 7,
+          "meanNet": -0.2888978900897717,
+          "maxDrawdown": 2.9408074341005443,
+          "maxLossStreak": 2,
+          "baseline": {
+            "windows": 133,
+            "meanNet": -0.5630422262739252
+          },
+          "paired": {
+            "windows": 6,
+            "meanBaseline": -1.1872112692058607,
+            "meanRule": -0.2888978900897717
+          },
+          "skippedLookbacks": 0,
+          "netByBps": {
+            "0": -0.005567165760403762,
+            "10": -0.2888978900897717,
+            "20": -0.5722286144191396
+          }
+        }
+      }
+    }
+  ]
+}

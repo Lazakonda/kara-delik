@@ -1,6 +1,6 @@
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 import { resolveReviewHorizon, scenarioRuleVersion, priorScenarioRuleVersion, validBar, scenarioOutcomeR } from './market.js?v=99125';
-import { collectResearchCases, lookbackCandles } from './research-review.js?v=99125';
+import { collectResearchCases, lookbackCandles } from './research-review.js?v=99148';
 
 export const maxEvidenceCandles=12000;
 export const minEvidenceResolved=30;

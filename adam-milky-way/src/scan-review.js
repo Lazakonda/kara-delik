@@ -17,11 +17,29 @@ export function scanNextStep(state) {
   if (monochrome) return ['mono', 'review'];
   if (!resolvedIdentity || ['missingSymbol', 'missingTimeframe', 'timeframe'].includes(match)) return [state.ambiguousIdentity ? 'conflicting-identity' : 'no-identity', 'identity'];
   if (match === 'no-data') return String(state.minutes) === '1' ? ['no-data-m1', 'archive'] : ['no-data', 'identity'];
-  if (match === 'insufficient') return ['no-sequence', 'crop'];
+  if (match === 'insufficient') return ['no-sequence', state.matchLimit === 'outside-scale' ? 'calibrate' : 'crop'];
   if (match === 'ambiguous') return ['several', 'review'];
   if (match === 'context-conflict') return ['context-conflict', 'review'];
   if (match === 'none') return ['no-match', 'review'];
   return ['estimated', 'match'];
+}
+
+export function scanMatchLimitCopy(reason,phrase) {
+  const pair = {
+    'no-scale':['No usable price scale. Mark two visible prices or upload the uncropped chart.',
+      'Kullanılabilir fiyat ölçeği yok. İki görünür fiyatı işaretle veya kırpılmamış grafiği yükle.'],
+    'too-few-bodies':['At least 17 readable bodies must be visible, including the rightmost one excluded from matching.',
+      'Eşleştirme dışında bırakılan en sağdaki dahil en az 17 okunabilir mum gövdesi görünmeli.'],
+    'outside-scale':['There are not 16 consecutive candles completely inside the readable price scale. Keep more axis labels visible or mark two farther-apart prices.',
+      'Okunabilen fiyat ölçeğinin içinde art arda 16 tam mum yok. Daha fazla fiyat etiketi göster veya birbirinden uzak iki fiyatı işaretle.'],
+    'direction-unreadable':['Some candle colors or bodies could not be read. Try a clearer image or adjust the candle palette.',
+      'Bazı mumların rengi veya gövdesi okunamadı. Daha net bir görsel dene veya mum renk ayarını değiştir.'],
+    'weak-structure':['The visible candle structure is too irregular for a reliable historical comparison.',
+      'Görünen mum yapısı güvenilir bir geçmiş karşılaştırması için yeterince düzenli değil.'],
+    discontinuous:['No continuous sequence of 16 bodies was found. Check for covered or cropped candles and select a clear area.',
+      'Art arda 16 mum gövdesi bulunamadı. Mumların üstünü kapatan öğeleri veya kırpılan alanı kontrol et; net bir alan seç.'],
+  }[reason];
+  return pair?phrase(...pair):'';
 }
 
 const messages = {
@@ -54,15 +72,20 @@ const messages = {
 
 export function scanEvidenceAtAGlance(s,phrase) {
   const symbol=s.symbol ? s.symbol+(s.manualSymbol?phrase(' (selected)',' (elle seçildi)'):phrase(' (from image)',' (görselden)')) :
-    s.ambiguousIdentity?phrase('Symbol unclear','Sembol belirsiz'):phrase('Symbol unread','Sembol okunmadı');
+    (s.symbolReading==='conflict'||!s.symbolReading&&s.ambiguousIdentity)?phrase('Symbol unclear','Sembol belirsiz'):phrase('Symbol unread','Sembol okunmadı');
   const timeframe=Number(s.minutes)>0 ? s.minutes+phrase(' min',' dk')+
     (s.manualTime?phrase(' (selected)',' (elle seçildi)'):phrase(' (from image)',' (görselden)')) :
+    s.timeframeReading==='conflict'?phrase('Timeframes disagree','Zaman dilimleri çelişkili'):
+    s.timeframeReading==='symbol-changed'?phrase('Choose timeframe again for this symbol','Bu sembol için zaman dilimini yeniden seç'):
     Number(s.candidateMinutes)>0?s.candidateMinutes+phrase(' min (unconfirmed)',' dk (belirsiz)'):
       phrase('Timeframe unread','Zaman dilimi okunmadı');
   const scale=s.axis==='manual'?phrase('Manual scale','Elle ayarlanan ölçek'):
     s.axis==='auto'?phrase('Approximate scale','Yaklaşık ölçek'):
     s.axis==='reading'?phrase('Reading scale…','Ölçek okunuyor…'):
     s.axisReason==='conflicting-scales'?phrase('Conflicting price labels','Fiyat etiketleri çelişkili'):
+    s.axisReason==='insufficient'?phrase('Too few consistent price labels','Yeterli tutarlı fiyat etiketi yok'):
+    s.axisReason==='timeout'?phrase('Price reading timed out','Fiyat okuma zaman aşımına uğradı'):
+    s.axisReason==='assets'?phrase('Automatic scale reading unavailable','Otomatik ölçek okuma başlatılamadı'):
       phrase('No price scale','Fiyat ölçeği yok');
   const reviewed=['context-conflict','ambiguous','none','no-data','insufficient','monochrome','timeframe','missingSymbol','missingTimeframe','match'];
   const pairKnown=Boolean(s.resolvedIdentity&&(s.axis==='auto'||s.axis==='manual'));
@@ -70,6 +93,7 @@ export function scanEvidenceAtAGlance(s,phrase) {
     phrase('History candidate · date not verified','Geçmiş veri adayı · tarih doğrulanmadı'):
     phrase('Pattern similar only · date not verified','Yalnızca desen benzer · tarih doğrulanmadı')):
     s.match==='searching'?phrase('Checking history…','Geçmiş veri aranıyor…'):
+    s.match==='ambiguous'?phrase('Several date candidates · none verified','Birden fazla tarih adayı · hiçbiri doğrulanmadı'):
     reviewed.includes(s.match)?phrase('No confirmed date','Doğrulanmış tarih yok'):
       phrase('History not checked','Geçmiş veri karşılaştırılmadı');
   return [symbol,timeframe,scale,history].join(' · ');
@@ -143,7 +167,8 @@ export function createScanReview(anchor, upload, onAction) {
     if(identityLine.textContent!==overview)identityLine.textContent=overview;
     identityLine.hidden=working||!s.visible||!overview;
     title.textContent = phrase('Chart reading', 'Grafik okuması');
-    const message = ['loading','failed'].includes(status) && s.uploadError ? s.uploadError : label(messages[status]);
+    const message = ['loading','failed'].includes(status) && s.uploadError ? s.uploadError :
+      (status==='no-sequence'?scanMatchLimitCopy(s.matchLimit,phrase):'') || label(messages[status]);
     const replacement = s.replacementError ? phrase(
       'Previous image kept. ', 'Önceki görsel korundu. ') + s.replacementError + ' ' : '';
     const geometry=s.geometric;
@@ -168,20 +193,30 @@ export function createScanReview(anchor, upload, onAction) {
       'Yeni alan veya renkler yeterli mum ayrıntısı vermedi. Önceki okuma korundu. Daha geniş bir alan veya başka bir renk modu dene. ') : s.scanRecovery === 'error' ? phrase(
       'The new scan did not finish. The previous reading was kept. You can try again. ',
       'Yeni tarama tamamlanamadı. Önceki okuma korundu. Tekrar deneyebilirsin. ') : '';
-    const noteText = replacement + recovery + message + contextLabel;
+    const olderAnchor=s.match==='match'&&s.olderAnchor?phrase(
+      ' The right-hand candles were not all readable; this comparison uses an earlier visible segment.',
+      ' Sağdaki mumların tamamı okunamadı; karşılaştırma görseldeki daha önceki bir bölümü kullanıyor.'):'';
+    const noteText = replacement + recovery + message + contextLabel + olderAnchor;
     if (note.textContent !== noteText) note.textContent = noteText;
     const matchText = s.match === 'match' ? (s.matchProvenance === 'same-source' ? phrase('Likely match', 'Olası eşleşme') : phrase('Similar only', 'Yalnızca benzer')) + (s.source ? ' · ' + s.source : '') :
       s.match === 'searching' ? phrase('Comparing…', 'Karşılaştırılıyor…') :
       ['none', 'ambiguous', 'no-data', 'context-conflict', 'insufficient', 'timeframe', 'missingTimeframe', 'missingSymbol', 'monochrome'].includes(s.match) ? phrase('Not confirmed', 'Doğrulanamadı') :
       phrase('Not compared', 'Karşılaştırılmadı');
     const facts = [
-      [phrase('Symbol', 'Sembol'), (s.symbol || unknown) + (s.manualSymbol ? phrase(' · selected', ' · elle seçildi') : s.symbol ? phrase(' · from image', ' · görselden') : '')],
+      [phrase('Symbol', 'Sembol'), (s.symbol || (s.symbolReading==='conflict'?phrase('Conflicting symbols','Semboller çelişkili'):unknown)) + (s.manualSymbol ? phrase(' · selected', ' · elle seçildi') : s.symbol ? phrase(' · from image', ' · görselden') : '')],
       [phrase('Timeframe', 'Zaman dilimi'), s.minutes ? s.minutes + phrase(' min', ' dk') + (s.manualTime ? phrase(' · selected', ' · elle seçildi') : '') :
+        s.timeframeReading==='conflict'?phrase('Conflicting timeframes','Zaman dilimleri çelişkili'):
+        s.timeframeReading==='symbol-changed'?phrase('Not read for the selected symbol','Seçilen sembol için okunmadı'):
         s.candidateMinutes ? s.candidateMinutes + phrase(' min · not linked to symbol', ' dk · sembolle eşleşmedi') : unknown],
-      [phrase('Candle traces', 'Mum izleri'), s.bodies ? s.bodies + phrase(' bodies · ', ' gövde · ') + s.wicks + phrase(' wicks', ' fitil') : unknown],
+      [phrase('Candle traces', 'Mum izleri'), s.bodies ? s.bodies + phrase(' bodies · ', ' gövde · ') + s.wicks + phrase(' wicks', ' fitil') +
+        (s.cropped?phrase(' · selected area',' · seçili alan'):'') : unknown],
       [phrase('Price scale', 'Fiyat ölçeği'), s.axis === 'manual' ? phrase('Two manual price marks', 'Elle işaretlenen iki fiyat') :
         s.axis === 'auto' ? s.ticks + phrase(' labels · approximate', ' etiket · yaklaşık') :
-        s.axis === 'reading' ? phrase('Reading…', 'Okunuyor…') : unknown],
+        s.axis === 'reading' ? phrase('Reading…', 'Okunuyor…') :
+        s.axisReason==='conflicting-scales'?phrase('Conflicting axes','Eksenler çelişkili'):
+        s.axisReason==='insufficient'?phrase('Too few consistent labels','Yeterli tutarlı etiket yok'):
+        s.axisReason==='timeout'?phrase('Reading timed out','Okuma zaman aşımına uğradı'):
+        s.axisReason==='assets'?phrase('Automatic reader unavailable','Otomatik okuyucu başlatılamadı'):unknown],
       [phrase('History match', 'Geçmiş veri eşleşmesi'), matchText],
     ];
     rows.forEach(([key, value], i) => {

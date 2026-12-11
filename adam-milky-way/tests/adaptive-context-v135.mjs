@@ -51,7 +51,7 @@ const env=vm.createContext({chartLevelMode:'adaptive',adaptiveSearchKind:null,fr
   document:{createElement:makeNode},stage:{after:(...items)=>placed.push(...items)},phrase,priceText:String,
   Date:{now:()=>(hour+1802)*1000},currentSymbol:()=>['EUR/USD'],
   setupMode:()=>options.mode,setupLabels:{breakout:'Breakout'},historicalSettings:()=>({total:0,horizon:12}),
-  supportsNativeAdaptive:()=>false,liveState:null,visibleBiquoteMarketStatus:()=>null,describeTradeFeedContext:()=>({kind:'ready'}),inspectAdaptiveLiveSearch,chartLevelDisplay,adaptiveDisplayMessage,
+  supportsNativeAdaptive:()=>false,nativeAdaptiveInterval:()=>null,liveState:null,visibleBiquoteMarketStatus:()=>null,describeTradeFeedContext:()=>({kind:'ready'}),inspectAdaptiveLiveSearch,chartLevelDisplay,adaptiveDisplayMessage,
   matchingTradePlan:()=>false,chartEntryStatus,latestFrozenRead:null,frozenReport:null,
   chartEntryLine:d=>d.reason,recentScanConfirmation:()=>null,selectRecentChartPlan:()=>null,
   saveChartLevelMode:()=>{},renderScenarioComparison:()=>{},draw:()=>{}});

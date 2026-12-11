@@ -19,6 +19,8 @@ export function chartLevelDisplay(mode,baseline,observation,plan,searchKind,cove
 export function adaptiveDisplayMessage(result,{phrase,price}){
   const lead=result.contextSource==='native-hourly'?
     phrase('Adaptive · verified hourly context · experimental: ','Uyarlamalı · doğrulanmış saatlik veri · deneme: '):
+    result.contextSource==='native-four-hour'?
+    phrase('Adaptive · verified 4-hour context · experimental: ','Uyarlamalı · doğrulanmış 4 saatlik veri · deneme: '):
     phrase('Adaptive · experimental: ','Uyarlamalı · deneme: ');
   if(result.levels){
     const {entry,stop,target}=result.levels;
@@ -33,6 +35,13 @@ export function adaptiveDisplayMessage(result,{phrase,price}){
     'tetik fiyatında bile hedef, masraf sonrası riski karşılamıyor.');
   if(result.reason==='no-context'){
     const coverage=result.coverage;
+    if(coverage?.interval==='240'){
+      if(coverage.issue==='gaps')return lead+phrase(
+        '4-hour history is incomplete ('+coverage.hours+'/'+coverage.required+' closed candles).',
+        '4 saatlik geçmiş eksik ('+coverage.hours+'/'+coverage.required+' kapanmış mum).');
+      if(coverage.issue==='conflict')return lead+phrase('Hourly and 4-hour data do not agree.','Saatlik ve 4 saatlik veri uyuşmuyor.');
+      if(coverage.issue==='overlap')return lead+phrase('Too few matching 4-hour candles.','Eşleşen 4 saatlik mum sayısı yetersiz.');
+    }
     if(coverage?.issue==='gaps')return lead+phrase(
       'hourly history is incomplete ('+coverage.hours+'/'+coverage.required+' closed hours).',
       'saatlik geçmiş eksik ('+coverage.hours+'/'+coverage.required+' kapanmış saat).');

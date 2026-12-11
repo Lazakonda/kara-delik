@@ -103,6 +103,14 @@ Replay is local simulation. Do not interpret paper results as fills from a broke
 
 The Journal supports versioned JSON backup/restore, including supported legacy backups. Existing entries are not overwritten by conflicting imported entries. Screenshot journal entries store derived metadata and approximate levels, not the uploaded image. Paper decisions are displayed separately and are included in the current versioned Journal JSON backup.
 
+Open **Back up or move records** in the Journal, or use **Backup / transfer** from Archive or Watching.
+
+- **Journal only**: saved notes, screenshot readings, paper decisions and saved outcomes.
+- **Full workspace**: also includes candle archives, watched scenarios, favorites, language and chart layout.
+
+To move records to another device, download the JSON, check that the file actually arrived, transfer it privately and select the matching restore button on the other device. This is not cloud sync. The file is not encrypted and does not include original screenshots or credentials. Restore keeps existing records on conflicts. If the app reports a partial backup, not every saved archive was readable.
+
+
 From the repository root run \`node adam-milky-way/tests/release-check.mjs\`. The release check validates local module links and runs the deterministic package tests. Before a public update, also open the password-protected terminal on a phone and test one real broker CSV, one image whose symbol/timeframe is known, and one journal export/restore. Use a new browser tab or hard reload if the old interface remains cached.
 
 

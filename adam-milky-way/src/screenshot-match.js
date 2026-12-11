@@ -8,23 +8,32 @@ function median(values) {
 // whether a visually similar 16-candle window has the right preceding context.
 export function readImageEvidence(candles, priceAt) {
   const bodies = candles.filter(Boolean);
-  if (bodies.length < windowLength + 1) return { anchor:[], context:[] };
+  const notes = { visibleBodies:bodies.length, unpriced:0, directionUnknown:0, breaks:0, longestRun:0, olderAnchor:false };
+  const result = (anchor=[],context=[],reason=null)=>({anchor,context,reason,...notes});
+  if (bodies.length < windowLength + 1) return result([],[],'too-few-bodies');
   const centers = bodies.map(candle => (candle.left + candle.right) / 2);
   const step = median(centers.slice(1).map((x, i) => x - centers[i]));
-  if (!(step > 0)) return { anchor:[], context:[] };
-  let run = [], latest = [];
+  if (!(step > 0)) return result([],[],'discontinuous');
+  let run = [], latest = [], endIndex=-1;
   for (let i = 0; i < bodies.length - 1; i++) {
     const { bodyTop, bodyBottom, upper, lower, up } = bodies[i];
     const body = [priceAt(up ? bodyBottom : bodyTop), priceAt(upper),
       priceAt(lower), priceAt(up ? bodyTop : bodyBottom)];
     const gap = centers[i] - centers[i - 1];
-    if (gap < step * .55 || gap > step * 1.45) run = [];
-    if (typeof up!=='boolean' || !body.every(Number.isFinite)) { run=[]; continue; }
+    if (i && (gap < step * .55 || gap > step * 1.45)) { notes.breaks++; run = []; }
+    const priced=body.every(Number.isFinite);
+    const directional=typeof up==='boolean';
+    if(!priced)notes.unpriced++;
+    if(!directional)notes.directionUnknown++;
+    if (!directional || !priced) { run=[]; continue; }
     run.push(body);
+    notes.longestRun=Math.max(notes.longestRun,run.length);
     if (run.length > windowLength*2) run.shift();
-    if (run.length >= windowLength) latest = run.slice();
+    if (run.length >= windowLength) { latest = run.slice(); endIndex=i; }
   }
-  return { anchor:latest.slice(-windowLength), context:latest.length>=windowLength+8 ? latest.slice(0,-windowLength) : [] };
+  notes.olderAnchor=endIndex>=0&&endIndex<bodies.length-2;
+  const reason=latest.length?null:notes.unpriced?'outside-scale':notes.directionUnknown?'direction-unreadable':'discontinuous';
+  return result(latest.slice(-windowLength),latest.length>=windowLength+8?latest.slice(0,-windowLength):[],reason);
 }
 
 export function readImageSequence(candles, priceAt) {

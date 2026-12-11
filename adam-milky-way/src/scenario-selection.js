@@ -1,4 +1,4 @@
-import { readScenarioEvidence } from './scenario-evidence.js?v=99126';
+import { readScenarioEvidence } from './scenario-evidence.js?v=99148';
 
 const modes=new Set(['breakout','pullback','range-up','range-down']);
 const maxCandidates=6;

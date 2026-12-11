@@ -34,11 +34,27 @@ export function formatAdamReport(r, locale='tr-TR') {
   const period=(label,p)=>label+': '+fmt(p.resolved)+' / '+fmt(p.total)+ choose(' resolved. Net mean: ',' sonuçlandı. Net ortalama: ')+
     (p.meanNet===null?notDone:fmt(p.meanNet)+' R')+choose('. Max drawdown: ','. En büyük düşüş: ')+
     (p.maxDrawdown===null?notDone:fmt(p.maxDrawdown)+' R')+'.';
+  const outcomeLine=p=>{
+    const d=p.disposition;
+    if(!d||![d.target,d.stop,d.invalidatedBeforeConfirmation,d.timeoutWithoutConfirmation,d.timeoutAfterConfirmation,
+      d.ambiguousBeforeConfirmation,d.ambiguousAfterConfirmation,d.gapBeforeConfirmation,d.gapAfterConfirmation,d.other].every(count)
+      ||[d.target,d.stop,d.invalidatedBeforeConfirmation,d.timeoutWithoutConfirmation,d.timeoutAfterConfirmation,
+        d.ambiguousBeforeConfirmation,d.ambiguousAfterConfirmation,d.gapBeforeConfirmation,d.gapAfterConfirmation,d.other]
+        .reduce((a,b)=>a+b,0)!==p.total) return '';
+    return [
+      choose('Targets ','Hedef ')+fmt(d.target),choose('Stops ','Stop ')+fmt(d.stop),
+      choose('Invalidated before confirmation ','Teyitten önce geçersiz ')+fmt(d.invalidatedBeforeConfirmation),
+      choose('Timeouts (before/after confirmation) ','Süre dolumu (teyit öncesi/sonrası) ')+fmt(d.timeoutWithoutConfirmation)+' / '+fmt(d.timeoutAfterConfirmation),
+      choose('Ambiguous (before/after) ','Belirsiz (önce/sonra) ')+fmt(d.ambiguousBeforeConfirmation)+' / '+fmt(d.ambiguousAfterConfirmation),
+      choose('Gaps (before/after) ','Eksik mum (önce/sonra) ')+fmt(d.gapBeforeConfirmation)+' / '+fmt(d.gapAfterConfirmation),
+      ...(d.other?[choose('Other ','Diğer ')+fmt(d.other)]:[]),
+    ].join(' · ');
+  };
   return [
     source.symbol.trim().replace(/\s+/g,' ').slice(0,80)+' · '+fmt(source.intervalMinutes)+choose(' min · ',' dk · ')+fmt(input.candles)+choose(' candles',' mum')+sample,
     choose('Total assumed cost: ','Rapordaki toplam maliyet varsayımı: ')+fmt(settings.cost.total)+choose(' basis points.',' baz puan.'),
-    period(choose('Earlier period','Önceki dönem'),early),
-    period(choose('Later independent period','Sonraki bağımsız dönem'),later),
+    period(choose('Earlier period','Önceki dönem'),early),outcomeLine(early),
+    period(choose('Later independent period','Sonraki bağımsız dönem'),later),outcomeLine(later),
     later.resolved<20?choose('Fewer than 20 resolved cases in the later period; consistency cannot be assessed reliably.',
       'Sonraki dönemde 20’den az sonuç var; tutarlılık değerlendirmesi sınırlı.'):'',
     choose('R is initial risk. This summary describes a historical test, not a forecast.',

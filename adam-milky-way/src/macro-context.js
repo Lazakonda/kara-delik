@@ -4,6 +4,54 @@ export const macroSources = Object.freeze({
   fed: Object.freeze({ url:'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm', en:'Federal Reserve · FOMC dates', tr:'Federal Reserve · FOMC tarihleri' }),
   bea: Object.freeze({ url:'https://www.bea.gov/news/schedule/', en:'BEA · GDP, income and PCE', tr:'BEA · GSYH, gelir ve PCE' }),
 });
+// Primary-source bookmarks, not a scraped or linked live feed.
+const links = (url,en,tr) => Object.freeze({url,en,tr});
+const symbolSources = Object.freeze({
+  ...macroSources,
+  ecb:links('https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html','ECB · monetary policy meetings','ECB · para politikası toplantıları'),
+  eurostat:links('https://ec.europa.eu/eurostat/news/euro-indicators/release-calendar','Eurostat · Euro area data releases','Eurostat · Avro Bölgesi veri takvimi'),
+  boe:links('https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates','Bank of England · policy meetings','Bank of England · faiz toplantıları'),
+  boj:links('https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm','Bank of Japan · policy meetings','Bank of Japan · faiz toplantıları'),
+  boc:links('https://www.bankofcanada.ca/core-functions/monetary-policy/key-interest-rate/','Bank of Canada · policy rate','Bank of Canada · politika faizi'),
+  rba:links('https://www.rba.gov.au/monetary-policy/int-rate-decisions/','RBA · policy decisions','RBA · faiz kararları'),
+  rbnz:links('https://www.rbnz.govt.nz/en/monetary-policy/about-monetary-policy/the-official-cash-rate','RBNZ · policy rate','RBNZ · politika faizi'),
+  snb:links('https://www.snb.ch/en/the-snb/mandates-goals/monetary-policy/decisions','SNB · policy decisions','SNB · faiz kararları'),
+  tcmb:links('https://www.tcmb.gov.tr/wps/wcm/connect/tr/tcmb%20tr/main%20menu/duyurular/takvim','TCMB · calendar','TCMB · takvim'),
+  sek:links('https://www.riksbank.se/en-gb/press-and-published/calendar/','Riksbank · calendar','Riksbank · takvim'),
+  sec:links('https://www.sec.gov/featured-topics/crypto-task-force','US SEC · crypto regulation (not coin news)','ABD SEC · kripto düzenlemeleri (coin haberi değil)'),
+  oil:links('https://www.eia.gov/petroleum/supply/weekly/schedule.php','US EIA · weekly petroleum inventory schedule','ABD EIA · haftalık petrol stok takvimi'),
+  gold:links('https://www.usgs.gov/centers/national-minerals-information-center/gold-statistics-and-information','USGS · gold supply statistics','USGS · altın arz istatistikleri'),
+  copper:links('https://www.usgs.gov/centers/national-minerals-information-center/copper-statistics-and-information','USGS · copper supply statistics (not chart pricing)','USGS · bakır arz istatistikleri (grafik fiyatı değil)'),
+  silver:links('https://www.usgs.gov/centers/national-minerals-information-center/silver-statistics-and-information','USGS · silver supply statistics','USGS · gümüş arz istatistikleri'),
+  pgm:links('https://www.usgs.gov/centers/national-minerals-information-center/platinum-group-metals-statistics-and-information','USGS · platinum-group supply statistics','USGS · platin grubu arz istatistikleri'),
+  steo:links('https://www.eia.gov/outlooks/steo/','US EIA · energy outlook (WTI and Brent)','ABD EIA · enerji görünümü (WTI ve Brent)'),
+  aapl:links('https://www.sec.gov/edgar/browse/?CIK=320193','SEC EDGAR · Apple filings','SEC EDGAR · Apple bildirimleri'),
+  nvda:links('https://www.sec.gov/edgar/browse/?CIK=1045810','SEC EDGAR · NVIDIA filings','SEC EDGAR · NVIDIA bildirimleri'),
+  msft:links('https://www.sec.gov/edgar/browse/?CIK=789019','SEC EDGAR · Microsoft filings','SEC EDGAR · Microsoft bildirimleri'),
+});
+const byCurrency = new Map([
+  ['USD',['fed','bls','bea']], ['EUR',['ecb','eurostat']], ['GBP',['boe']], ['JPY',['boj']],
+  ['CAD',['boc']], ['AUD',['rba']], ['NZD',['rbnz']], ['CHF',['snb']], ['TRY',['tcmb']], ['SEK',['sek']],
+]);
+const bySymbol = new Map([
+  ['WTI',['oil','steo','fed']], ['Brent',['steo','oil','fed']], ['COPPERUSDT',['copper','fed']],
+  ['AAPL',['aapl','fed']], ['NVDA',['nvda','fed']], ['MSFT',['msft','fed']],
+  ['S&P 500 CFD',['fed','bls','bea']], ['NASDAQ 100 CFD',['fed','bls','bea']],
+]);
+const assetGroups = new Map([
+  ['BTC',['sec']], ['ETH',['sec']], ['SOL',['sec']], ['XAU',['gold']], ['XCU',['copper']],
+  ['XAG',['silver']], ['XPT',['pgm']], ['XPD',['pgm']],
+]);
+export function macroSourcesForSymbol(symbol){
+  if(typeof symbol!=='string')return {ids:[],missing:[]};
+  if(bySymbol.has(symbol))return {ids:[...bySymbol.get(symbol)],missing:[]};
+  const pair=/^([A-Z]{3})\/([A-Z]{3})$/.exec(symbol);
+  if(!pair)return {ids:[],missing:[]};
+  const base=pair[1],quote=pair[2];
+  const ids=[...(assetGroups.get(base)??byCurrency.get(base)??[]),...(byCurrency.get(quote)??[])];
+  const missing=[...(assetGroups.has(base)||byCurrency.has(base)?[]:[base]),...(byCurrency.has(quote)?[]:[quote])];
+  return {ids:[...new Set(ids)],missing};
+}
 export const macroContextKey='adam-macro-window-v1';
 const defaultPhrase=en=>en;
 const windows=[15,30,60,120];
@@ -23,7 +71,7 @@ export function parseMacroTime(value){
   return Number.isFinite(t)?t:null;
 }
 export function normalizeMacroEvent(value){
-  if(!value||typeof value.title!=='string'||typeof value.when!=='string'||!Object.hasOwn(macroSources,value.source)||!windows.includes(value.window))return null;
+  if(!value||typeof value.title!=='string'||typeof value.when!=='string'||!Object.hasOwn(symbolSources,value.source)||!windows.includes(value.window))return null;
   const title=value.title.trim(), when=value.when.trim(), at=parseMacroTime(when);
   if(!title||title.length>80||/[\x00-\x1f\x7f]/.test(title)||at===null)return null;
   return {title,when,at,source:value.source,window:value.window};
@@ -39,9 +87,9 @@ export function mountMacroContext(anchor,{phrase=defaultPhrase,storage,now=Date.
   const el=(tag,text)=>{const node=doc.createElement(tag);if(text)node.textContent=text;return node;};
   const panel=el('details'), heading=el('summary'), intro=el('p'), links=el('ul');
   panel.className='focus-disclosure macro-event-context';
-  const linkItems=Object.values(macroSources).map(source=>{
+  const linkItems=Object.entries(symbolSources).map(([id,source])=>{
     const li=el('li'), a=el('a');a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';
-    li.append(a);links.append(li);return [source,a];
+    li.append(a);links.append(li);return [id,source,a,li];
   });
   const form=el('form'), title=el('input'), when=el('input'), source=el('select'), width=el('select');
   title.maxLength=80;title.required=true;when.required=true;when.maxLength=25;
@@ -51,7 +99,7 @@ export function mountMacroContext(anchor,{phrase=defaultPhrase,storage,now=Date.
   const named=[title,when,source,width].map(input=>{
     const line=el('p'), label=el('label'), text=el('span');label.append(text,el('br'),input);line.append(label);form.append(line);return text;
   });
-  const opts=Object.entries(macroSources).map(([id,value])=>{
+  const opts=Object.entries(symbolSources).map(([id,value])=>{
     const option=el('option');option.value=id;source.append(option);return [value,option];
   });
   const durations=windows.map(number=>{const option=el('option');option.value=number;width.append(option);return [number,option];});
@@ -61,7 +109,7 @@ export function mountMacroContext(anchor,{phrase=defaultPhrase,storage,now=Date.
   form.append(save,clear);
   panel.append(heading,intro,links,form,feedback,status);
   anchor.append(panel);
-  let event=null,lastAction='';
+  let event=null,lastAction='',activeSymbol='';
   try{ const value=storage?.getItem(macroContextKey); if(value&&value.length<1024)event=normalizeMacroEvent(JSON.parse(value)); }catch{}
   function input(entry){
     title.value=entry?.title??'';when.value=entry?.when??'';source.value=entry?.source??'bls';width.value=entry?.window??30;
@@ -74,10 +122,15 @@ export function mountMacroContext(anchor,{phrase=defaultPhrase,storage,now=Date.
     }catch{return false;}
   }
   function render(){
-    heading.textContent=phrase('Economic releases · manual watch','Ekonomik açıklamalar · elle takip');
-    intro.textContent=phrase('Check the official calendars. Set a watch window yourself; no live feed, alerts or market signal.',
-      'Resmî takvimleri kontrol et. Takip aralığını kendin gir; canlı akış, bildirim veya işlem sinyali yok.');
-    for(const [item,a] of [...linkItems,...opts])a.textContent=phrase(item.en,item.tr);
+    heading.textContent=phrase('News and economic calendar','Haberler ve ekonomik takvim')+(activeSymbol?' · '+activeSymbol:'');
+    const {ids,missing}=macroSourcesForSymbol(activeSymbol);
+    intro.textContent=phrase('No live news feed. Open a source for publication times and values. Links do not change entry, stop or target.',
+      'Canlı haber akışı yok. Yayın saatini ve açıklanan veriyi kaynak sayfasından kontrol et. Bu bağlantılar giriş, stop veya hedefi değiştirmez.');
+    if(!ids.length)intro.textContent+=' '+phrase('No verified source is configured for this chart.','Bu grafik için doğrulanmış kaynak tanımlı değil.');
+    else if(missing.length)intro.textContent+=' '+missing.join(', ')+' · '+phrase('No source configured for this side of the pair.','Bu taraf için kaynak tanımlı değil.');
+    links.hidden=!ids.length;
+    for(const [id,item,a,row] of linkItems){row.hidden=!ids.includes(id);a.textContent=phrase(item.en,item.tr);}
+    for(const [item,option] of opts)option.textContent=phrase(item.en,item.tr);
     [
       phrase('Event name (as shown by the agency)','Olay adı (kurumun yayımladığı biçimde)'),
       phrase('Release time with explicit offset or Z','Açıklama saati ve saat farkı (veya Z)'),
@@ -98,8 +151,8 @@ export function mountMacroContext(anchor,{phrase=defaultPhrase,storage,now=Date.
     const label=reading.kind==='upcoming'?phrase('Watch window ahead','Takip aralığı henüz başlamadı'):
       reading.kind==='past'?phrase('Watch window passed','Takip aralığı geçti'):
       phrase('In the manually set window','Elle belirlenen takip aralığında');
-    const agency=macroSources[event.source];
-    const text=[event.title,phrase(agency.en,agency.tr),phrase('Manual · verify schedule','Elle girildi · takvimi doğrula'),label,
+    const agency=symbolSources[event.source];
+    const text=[event.title,phrase(agency.en,agency.tr),phrase('Manual note · independent of the selected chart · verify schedule','Elle girildi · seçili grafikten bağımsız · takvimi doğrula'),label,
       fmt(event.at),fmt(reading.start)+' – '+fmt(reading.end)].join(' · ');
     if(status.textContent!==text)status.textContent=text;
   }
@@ -113,5 +166,5 @@ export function mountMacroContext(anchor,{phrase=defaultPhrase,storage,now=Date.
   const refresh=doc.defaultView?.setInterval(()=>{if(panel.open&&!doc.hidden)render();},30000);
   panel.addEventListener('toggle',()=>{if(panel.open)render();});
   input(event);render();
-  return {render,destroy(){if(refresh!=null)doc.defaultView?.clearInterval(refresh);panel.remove();}};
+  return {render,setSymbol(symbol){const next=typeof symbol==='string'?symbol:'';if(next===activeSymbol)return;activeSymbol=next;render();},destroy(){if(refresh!=null)doc.defaultView?.clearInterval(refresh);panel.remove();}};
 }

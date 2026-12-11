@@ -1,5 +1,5 @@
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
-import { allowsConditionalLevels, scenarioCandidateKey } from './scenario-selection.js?v=99126';
+import { allowsConditionalLevels, scenarioCandidateKey } from './scenario-selection.js?v=99148';
 
 const finite=Number.isFinite;
 const stamp=Number.isSafeInteger;

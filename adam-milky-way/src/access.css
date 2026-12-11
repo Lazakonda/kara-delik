@@ -68,3 +68,17 @@ button:disabled{opacity:.58;cursor:default}
  .access-photo-caption{position:static;margin:-30px max(22px,env(safe-area-inset-right,0px)) 16px;justify-content:flex-start}
 }
 @media(max-height:500px){.access-main{padding-block:25px 50px}}
+
+/* Labels stay clear of the photo; keep the form in reach in a short viewport. */
+.access-release,.access-photo-caption {
+  background:#101722; color:#d8e1f0; padding:.35rem .55rem; border-radius:6px;
+}
+.access-photo-caption a { color:#d8e1f0; }
+.access-photo-caption:focus-within { outline:1px solid #abc9e7; }
+#access-form :focus-visible { outline-color:#bddafd; }
+@media(max-width:670px) and (max-height:720px) {
+  .access-main { padding-block:clamp(18px,9svh,44px) max(53px,env(safe-area-inset-bottom,0px)); }
+}
+@media(forced-colors:active) {
+  .access-release,.access-photo-caption { background:Canvas; color:CanvasText; }
+}

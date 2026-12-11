@@ -15,6 +15,7 @@ await assert.rejects(scanTradeDesk('fast',['BTC/USD','ETH/USD','SOL/USD'],async 
 assert.deepEqual(read,['BTC/USD','ETH/USD'],'no fresh request after connection is lost');
 const launcher=readFileSync(new URL('../src/access.js',import.meta.url),'utf8');
 assert.match(launcher,/pending = true;\s*loginGalaxy\?\.pause\(\)/);
-assert.match(launcher,/catch \(error\) \{\s*loginGalaxy\?\.resume\(\)/);
+assert.match(launcher,/finally \{\s*pending = false;[\s\S]*?syncLoginMotion\(\)/);
+assert.match(launcher,/pending \|\| form\.contains\(document\.activeElement\)/);
 assert.match(launcher,/iterations: 600000/);
 console.log('Site adaptation: partial completed scan batch survives an abort; password processing still uses original protection.');

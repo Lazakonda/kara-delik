@@ -22,3 +22,13 @@ assert.equal(conflict.history.candidate,null);
 assert.equal(conflict.history.state,'context-conflict');
 assert.equal(makeImageEvidenceReport({...input,symbol:'ETH/USD'}).history.candidate,null);
 console.log('Portable evidence is source-scoped, strips the image/account, and never invents prices or verified dates.');
+const limited=makeImageEvidenceReport({...input,axis:'missing',axisReason:'timeout',
+  symbolReading:'conflict',timeframeReading:'unbound',cropped:true,match:{state:'insufficient',reason:'outside-scale'}});
+assert.equal(limited.symbolReading,'conflict');
+assert.equal(limited.timeframeReading,'unbound');
+assert.equal(limited.scale.reason,'timeout');
+assert.equal(limited.candles.cropped,true);
+assert.equal(limited.history.limitation,'outside-scale');
+assert.equal(limited.history.dateConfirmed,false);
+assert.equal(limited.history.earlierVisibleSegment,false);
+assert.equal(makeImageEvidenceReport({...input,axis:'auto',match:{...input.match,olderAnchor:true}}).history.earlierVisibleSegment,true);

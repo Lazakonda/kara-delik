@@ -1,8 +1,8 @@
-import {adaptiveObservation} from './adaptive-observer.js?v=99147';
-import {supportsNativeAdaptive} from './adaptive-regime-live.js?v=99137';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99147';
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99147';
-import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99126';
+import {adaptiveObservation} from './adaptive-observer.js?v=99148';
+import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99148';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99148';
+import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99148';
 import {describeTradeFeedContext} from './trade-feed-context.js?v=86';
 
 export const tradeWatchKey='adam-scenario-watch-v2';
@@ -234,12 +234,13 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
               feedPaused:feedStale||feed.kind!=='ready'};
             const baseline={canStudy:true,fresh:!context.feedPaused,viewingHistory:false,status:'unavailable'};
             let observation=adaptiveObservation(row.plan,context,closed,{now:checkedAt,cost:costBps,baseline});
-            if(observation?.kind==='no-context'&&supportsNativeAdaptive(context)){
+            const nativeInterval=nativeAdaptiveInterval(context);
+            if(observation?.kind==='no-context'&&nativeInterval){
               try{
-                const h=await load(p.symbol,'60',request);
+                const h=await load(p.symbol,nativeInterval,request);
                 request.throwIfAborted();
                 if(h?.source===p.source&&Array.isArray(h.series)){
-                  context={...context,nativeAdaptive:{symbol:p.symbol,interval:'60',source:p.source,series:h.series}};
+                  context={...context,nativeAdaptive:{symbol:p.symbol,interval:nativeInterval,source:p.source,series:h.series}};
                   observation=adaptiveObservation(row.plan,context,closed,{now:checkedAt,cost:costBps,baseline});
                 }
               }catch(error){if(signal?.aborted)throw error;}

@@ -95,7 +95,7 @@ export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode,
     };
     cases.push({ anchor, start, finish, regime: classifyRegime(past), direction: plan.direction,
       entry: plan.entry, stop: plan.stop, target: plan.target, initialRisk,
-      outcome, triggerPrice:observedTrigger, triggerTime: timing.triggerTime ?? null, outcomeTime: timing.outcomeTime ?? null,
+      outcome, simulatorStatus: unknown ? 'gap' : status, observedCandles:forward.length, triggerPrice:observedTrigger, triggerTime: timing.triggerTime ?? null, outcomeTime: timing.outcomeTime ?? null,
       grossR: scenarioOutcomeR(plan,outcome,observedTrigger), baseline });
     // Reserve the entire calendar horizon even when no trigger or a gap is observed.
     // The next slot does not depend on future prices or on the outcome's identity.
@@ -110,8 +110,20 @@ export function summarizeResearchCases(cases, cost) {
   const counts = Object.fromEntries(outcomeNames.map(key => [key, 0]));
   let net = 0, peak = 0, maxDrawdown = 0, lossStreak = 0, maxLossStreak = 0;
   let baselineNet = 0, baselineCount = 0, pairedBase = 0, pairedRule = 0, pairedCount = 0;
-  let n = 0;
+  const disposition = { target:0, stop:0, invalidatedBeforeConfirmation:0, timeoutWithoutConfirmation:0,
+    timeoutAfterConfirmation:0, ambiguousBeforeConfirmation:0, ambiguousAfterConfirmation:0,
+    gapBeforeConfirmation:0, gapAfterConfirmation:0, other:0 };
+  let n = 0, triggered = 0;
   for (const row of cases) {
+    const confirmed = Number.isFinite(row.triggerTime) && row.triggerTime > 0;
+    if (confirmed) triggered++;
+    const phase = confirmed ? 'AfterConfirmation' : 'BeforeConfirmation';
+    if (row.outcome === 'target' || row.outcome === 'stop') disposition[row.outcome]++;
+    else if (row.outcome === 'gap' || row.outcome === 'ambiguous') disposition[row.outcome+phase]++;
+    else if (row.simulatorStatus === 'cancelled') disposition.invalidatedBeforeConfirmation++;
+    else if (row.simulatorStatus === 'expired') disposition.timeoutWithoutConfirmation++;
+    else if (row.simulatorStatus === 'unresolved') disposition.timeoutAfterConfirmation++;
+    else disposition.other++;
     counts[row.outcome]++;
     const score = scoredCase(row, cost);
     const control = row.baseline ? netResearchR(row.baseline.grossR, row.baseline.entry, row.initialRisk, cost) : null;
@@ -126,7 +138,7 @@ export function summarizeResearchCases(cases, cost) {
       if (control !== null) { pairedCount++; pairedBase += control; pairedRule += score; }
     } else if (row.outcome !== 'untriggered') lossStreak = 0; // unknown outcome breaks the observable streak
   }
-  return { counts, total: cases.length, resolved: n, triggered: cases.length - counts.untriggered - counts.gap,
+  return { counts, disposition, total: cases.length, resolved: n, triggered,
     unresolvable: counts.gap + counts.ambiguous + counts.open,
     meanNet: n ? net / n : null, maxDrawdown: n ? maxDrawdown : null, maxLossStreak: n ? maxLossStreak : null,
     baseline: { windows: baselineCount, meanNet: baselineCount ? baselineNet / baselineCount : null },
@@ -177,6 +189,7 @@ export function buildResearchReport(sample, { symbol, source, broker, interval, 
     settings: { ...settings, lookback: lookbackCandles, splitEarlierPercent: 70, outcomeWindows: 'nonoverlapping-calendar',
       baseline: 'always-long-next-open-to-scheduled-last-close, same eligible windows and round-trip bps; distinct entry/exit timing',
       riskUnit: 'per-window initial strategy stop distance; not account return',
+      confirmationCountBasis: 'observed closed confirmation; may be followed by unresolved, ambiguous or missing outcome',
       regimeDefinition: { trend: 'closed trailing 24 closes; absolute net change / total absolute changes: trending at 0.35 or higher',
         volatility: 'last 8 true ranges / mean of trailing 23; low <= 0.75, high >= 1.25, normal otherwise' },
       stressProfiles },

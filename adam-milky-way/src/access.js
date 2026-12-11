@@ -1,4 +1,4 @@
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99147';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99148';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -13,14 +13,22 @@ let turkish = terminalLanguage(savedLanguage, navigator.language) === 'tr';
 let code = '';
 let pending = false;
 let loginGalaxy;
+function syncLoginMotion() {
+  if (!loginGalaxy) return;
+  if (pending || form.contains(document.activeElement)) loginGalaxy?.pause();
+  else loginGalaxy?.resume();
+}
 const loginCanvas = document.getElementById('access-galaxy');
 if (loginCanvas) import('./galaxy-scene.js?v=99143').then(({ mountGalaxyScene }) => {
   if (loginCanvas.isConnected) {
     loginGalaxy = mountGalaxyScene(loginCanvas);
-    if(pending)loginGalaxy?.pause();
+    syncLoginMotion();
   }
 }).catch(() => {});
-
+if (loginCanvas) {
+  form.addEventListener('focusin', syncLoginMotion);
+  form.addEventListener('focusout', () => queueMicrotask(syncLoginMotion));
+}
 
 const phrase = (en, tr) => turkish ? tr : en;
 const bytes = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
@@ -76,7 +84,7 @@ function readPayload() {
       const [salt, iv, ciphertext] = [payload.salt, payload.iv, payload.ciphertext].map(bytes);
       if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 32) throw new Error('Invalid terminal payload');
       return { salt, iv, ciphertext };
-    }).catch((error) => {
+   }).catch((error) => {
       payloadPromise = null;
       throw error;
     });
@@ -114,7 +122,6 @@ form.addEventListener('submit', async (event) => {
     document.write(prepareTerminalBoot(html, { turkish }));
     document.close();
   } catch (error) {
-    loginGalaxy?.resume();
     code = error.name === 'OperationError' ? 'invalid' : 'unavailable';
     if (code === 'invalid') {
       passwordInput.value = '';
@@ -127,6 +134,7 @@ form.addEventListener('submit', async (event) => {
     passwordInput.readOnly = false;
     unlock.disabled = false;
     form.removeAttribute('aria-busy');
+    syncLoginMotion();
   }
 });
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readImageIdentity, imageIdentityScope } from '../src/image-identity.js';
+import { readImageIdentity, imageIdentityScope, imageIdentityEvidence } from '../src/image-identity.js';
 import { scanNextStep } from '../src/scan-review.js';
 const instruments=[{code:'XAUUSD',name:'XAU/USD'},{code:'BTCUSD',name:'BTC/USD'},{code:'EURUSD',name:'EUR/USD'}];
 const parse=text=>readImageIdentity(text,instruments);
@@ -43,3 +43,9 @@ assert.equal(parse('XAUUOOm M1\nGold vs US Dollar').minutes,null); // too many t
 assert.equal(parse('XAUUSDOm H1\nGold vs US Dollar\nBTCUSD').minutes,null); // two symbols still require confirmation
 
 console.log('MT5 header fixtures: attached H1, broker suffix, menu noise, conflicts and manual override; no active chart fallback.');
+assert.deepEqual(imageIdentityEvidence(conflict,'',''),{symbolReading:'image',timeframeReading:'conflict'});
+assert.deepEqual(imageIdentityEvidence(parse('BTCUSD\nXAUUSD H1'),'',''),{symbolReading:'conflict',timeframeReading:'unbound'});
+assert.deepEqual(imageIdentityEvidence(toolbarOnly,'',''),{symbolReading:'image',timeframeReading:'unbound'});
+assert.deepEqual(imageIdentityEvidence(bound,'BTC/USD',''),{symbolReading:'manual',timeframeReading:'symbol-changed'});
+assert.deepEqual(imageIdentityEvidence(bound,'BTC/USD','240'),{symbolReading:'manual',timeframeReading:'manual'});
+assert.equal(parse('XAUUSD M15').timeframeReading,'unsupported');

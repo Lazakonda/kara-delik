@@ -1,24 +1,25 @@
-import {supportsNativeAdaptive,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99137';
-import {runResearchReport} from './research-report-runner.js?v=99133';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99147';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99147';
-import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99147';
+import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99148';
+import {runResearchReport} from './research-report-runner.js?v=99148';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99148';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99148';
+import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99148';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
 import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY} from './chart-viewport.js?v=99124';
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=94';
-import { mountMacroContext } from './macro-context.js?v=94';
+import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99126';
-import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99126';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99126';
-import { runPositionEvidence } from './position-evidence-runner.js?v=99126';
+import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99148';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99148';
+import { runPositionEvidence } from './position-evidence-runner.js?v=99148';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import { mountPersonalWorkspace } from './personal-workspace.js?v=99146';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99147';
+import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99148';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99147';
+import { mountTradeDesk } from './trade-desk.js?v=99148';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99143';
@@ -30,13 +31,13 @@ import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpe
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=93';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
-import { mountWorkshopLab } from './workshop-lab.js?v=67';
-import { formatAdamReport } from '../lab/report-summary.js?v=4';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99146';
-import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
+import { mountWorkshopLab } from './workshop-lab.js?v=99148';
+import { formatAdamReport } from '../lab/report-summary.js?v=99148';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99148';
+import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99147';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99148';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -46,8 +47,8 @@ import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v
 import { keepPreviousReading, readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=67';
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=72';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotAccept, screenshotDecodeFailure } from './screenshot-input.js?v=72';
-import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=59';
-import { makeImageEvidenceReport } from './image-evidence-report.js?v=59';
+import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=99148';
+import { makeImageEvidenceReport } from './image-evidence-report.js?v=99148';
 import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99125';
 import { aggregateClosed } from './history.js?v=67';
@@ -56,9 +57,9 @@ import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99104';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=96';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=65';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=99148';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview } from './scan-review.js?v=99144';
+import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99148';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=65';
@@ -69,7 +70,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99130';
+import { maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99148';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -791,7 +792,7 @@ function renderScenarioComparison() {
     list.before(scenarioOrderNote);
   }
   scenarioOrderNote.textContent=scenarioOrderingCopy(regime,ranked,phrase)+
-    (contextResult?.contextSource==='native-hourly'?phrase(' Verified hourly data from the chart source.',' Grafiğin kaynağından doğrulanmış saatlik veri.'):'');
+    (contextResult?.contextSource==='native-hourly'?phrase(' Verified hourly data from the chart source.',' Grafiğin kaynağından doğrulanmış saatlik veri.'):contextResult?.contextSource==='native-four-hour'?phrase(' Verified 4-hour data from the chart source.',' Grafiğin kaynağından doğrulanmış 4 saatlik veri.'):'');
   const focusMode=list.contains(document.activeElement)?document.activeElement.dataset.mode:null;
   list.replaceChildren(...ranked.map(({model,fit}) => {
     const { mode } = model;
@@ -1677,7 +1678,7 @@ function renderImageMatch() {
       (imageMatch.contextCheck==='consistent' ? ' · ' + imageMatch.contextCount + phrase(' earlier candles also consistent', ' önceki mum da tutarlı') :
         phrase(' · only one window checked',' · yalnızca tek pencere denendi')) +
       phrase(' · screenshot date not verified',' · görsel tarihi doğrulanmadı') :
-    (messages[imageMatch.state] ?? '');
+    (imageMatch.state==='insufficient'?scanMatchLimitCopy(imageMatch.reason,phrase):'') || (messages[imageMatch.state] ?? '');
   if (imageMatch.state!=='match' && imageMatch.coverage?.length) {
     const range=imageMatch.coverage.map(({label,start,end})=>label+' '+dateOnly(start)+' → '+dateOnly(end)).join(' · ');
     status.textContent+=' '+phrase('Data ranges checked (UTC): ', 'Bakılan veri aralıkları (UTC): ')+range+'.';
@@ -1701,15 +1702,16 @@ async function compareImageWithHistory() {
     renderImageMatch();
     return;
   }
-  const evidence=imageStructure && effectivePriceScale() ? readImageEvidence(imageCandles,scalePrice) : {anchor:[],context:[]};
+  const scale=effectivePriceScale();
+  const evidence=scale ? readImageEvidence(imageCandles,scalePrice) : {anchor:[],context:[],reason:'no-scale'};
   const data=evidence.anchor;
   if (byId('image-palette').value === 'mono') {
     imageMatch = { state: 'monochrome' };
     renderImageMatch();
     return;
   }
-  if (!data.length) {
-    imageMatch = { state: 'insufficient' };
+  if (!data.length || !imageStructure) {
+    imageMatch = { state: 'insufficient', reason:evidence.reason??'weak-structure' };
     renderImageMatch();
     return;
   }
@@ -1742,12 +1744,17 @@ async function compareImageWithHistory() {
     Number.isFinite(candles[0]?.[0])&&Number.isFinite(candles.at(-1)?.[0])).map(({label,candles})=>({
       label,start:candles[0][0],end:candles.at(-1)[0],
     }));
-  imageMatch={...candidate,market,interval,coverage,observed:candidate.state==='match'?data:[]};
+  imageMatch={...candidate,market,interval,coverage,olderAnchor:evidence.olderAnchor,observed:candidate.state==='match'?data:[]};
   byId('image-match-position').value = String(data.length - 1);
   renderImageMatch();
 }
 
+function renderMacroSymbol() {
+  macroContext?.setSymbol(view==='image' ? (byId('image-match-symbol').value || screenshotMarket?.instrument?.name || '') : currentSymbol()[0]);
+}
+
 function renderAxisStatus() {
+  renderMacroSymbol();
   byId('read-axis').disabled = axisState === 'reading';
   byId('image-axis-side').disabled = axisState === 'reading';
   renderImageMatch();
@@ -1809,6 +1816,7 @@ async function readScreenshotAxis() {
   } catch (error) {
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
     axisState = retained ? 'retained' : timeout.aborted ? 'timeout' : error?.code==='ocr-assets-unavailable' ? 'assets' : 'error';
+    if(!retained)axisReason=axisState;
   } finally {
     if (imageAxisRequest === job) imageAxisRequest = null;
   }
@@ -1851,21 +1859,22 @@ let adaptiveHourly=null;
 function adaptiveContextInput(context,now){
   if(!supportsNativeAdaptive(context)||context.replay||context.panned||context.feedPaused||context.view!=='bars'||
     context.state!=='ready'||currentChartLevelMode()!=='adaptive')return context;
-  const key=[request,context.symbol,Math.floor(now/3600)].join('|');
+  const key=[request,context.symbol,context.interval,Math.floor(now/3600)].join('|');
   return adaptiveHourly?.key===key&&adaptiveHourly.data&&now-adaptiveHourly.fetchedAt<300?
     {...context,nativeAdaptive:adaptiveHourly.data}:context;
 }
 function requestAdaptiveHourly(context,now){
-  if(!supportsNativeAdaptive(context)||document.hidden||navigator.onLine===false)return;
+  const nativeInterval=nativeAdaptiveInterval(context);
+  if(!nativeInterval||document.hidden||navigator.onLine===false)return;
   const [symbol]=currentSymbol();
   const selected=request;
-  const key=[selected,symbol,Math.floor(now/3600)].join('|');
+  const key=[selected,symbol,context.interval,Math.floor(now/3600)].join('|');
   if(adaptiveHourly?.key===key&&(adaptiveHourly.pending||now-adaptiveHourly.fetchedAt<300))return;
   const slot=adaptiveHourly={key,pending:true,fetchedAt:now};
   const signal=AbortSignal.any([marketRequest.signal,AbortSignal.timeout(9000)]);
-  void fetchBars(currentSymbol(),'60',signal).then(data=>{
+  void fetchBars(currentSymbol(),nativeInterval,signal).then(data=>{
     if(adaptiveHourly!==slot||request!==selected||signal.aborted||data.source!==context.source)return;
-    slot.data={symbol,source:data.source,interval:'60',series:data.series};
+    slot.data={symbol,source:data.source,interval:nativeInterval,series:data.series};
     if(currentChartLevelMode()==='adaptive'&&view==='bars'&&state==='ready'&&!chartOffset&&replayEnd===null)render();
   }).catch(()=>{}).finally(()=>{
     slot.pending=false;
@@ -2585,6 +2594,7 @@ function refreshFrozenTradePanel() {
 }
 
 function render() {
+  renderMacroSymbol();
   if(view==='bars')refreshMarketReference();
   const local=source==='CSV' && view==='bars' && state==='ready' && replayEnd===null && chartOffset===0 && bars.length;
   updateBrokerPriceCompare(local?{symbol:currentSymbol()[0],interval:loadedInterval,broker:chartBroker,series:bars}:null);
@@ -3997,6 +4007,7 @@ byId('clear-focus').addEventListener('click', () => {
 });
 byId('match-image').addEventListener('click', compareImageWithHistory);
 for (const id of ['image-match-symbol', 'image-match-interval']) byId(id).addEventListener('change', clearImageMatch);
+byId('image-match-symbol').addEventListener('change', renderMacroSymbol);
 byId('broker-image-name').addEventListener('input', clearImageMatch);
 byId('image-match-position').addEventListener('input', drawImageMatch);
 byId('image-match-review').addEventListener('toggle', drawImageMatch);
@@ -4883,22 +4894,14 @@ function setJournalBackupStatus(message) {
 
 function renderJournalBackupLabels() {
   if (!journalControls) return;
-  const { heading, symbolLabel, intervalLabel, importButton, description, status, imageButton,
-    workspaceExport, workspaceImport, workspaceNote } = journalControls;
-  heading.textContent = phrase('Backup and restore', 'Yedekleme ve geri yükleme');
+  const { symbolLabel, intervalLabel, status, imageButton } = journalControls;
+  labelLocalBackup(journalControls.backupUI, phrase);
+  journalControls.shortcuts.forEach(refresh => refresh(phrase));
   journalControls.filterHeading.textContent = phrase('Filters', 'Filtreler');
   journalControls.noteHeading.textContent = phrase('Add a scenario note', 'Senaryoya not ekle');
   journalControls.paperHeading.textContent = phrase('Paper decisions', 'Deneme kararları');
   symbolLabel.textContent = phrase('Symbol', 'Sembol');
   intervalLabel.textContent = phrase('Timeframe', 'Zaman dilimi');
-  importButton.textContent = phrase('Restore journal JSON', 'Günlük JSON yedeğini geri yükle');
-  workspaceExport.textContent = phrase('Back up workspace + archives', 'Çalışma alanını ve arşivleri yedekle');
-  workspaceImport.textContent = phrase('Restore workspace + archives', 'Çalışma alanını ve arşivleri geri yükle');
-  workspaceNote.textContent = phrase('The workspace backup also includes archives stored in this browser. Keep the JSON private; it is not encrypted. Restoring keeps existing records on conflicts.',
-    'Çalışma alanı yedeği bu tarayıcıda saklanan arşivleri de içerir. JSON dosyası şifreli değildir; özel tut. Geri yüklemede çakışan mevcut kayıtlar korunur.');
-  description.textContent = phrase(
-    'Local JSON backup includes the journal, paper decisions, and saved outcomes. Original screenshots and broker archive files are not included.',
-    'Yerel JSON yedeği günlük kayıtlarını, deneme kararlarını ve kaydedilen sonuçları içerir. Orijinal görseller ve aracı kurum arşiv dosyaları dahil değildir.');
   status.textContent = journalBackupStatus ? phrase(...journalBackupStatus) : '';
   journalControls.safety?.refresh(phrase,{journalAvailable:journalReadStatus==='ready'});
   if (imageButton) imageButton.textContent = phrase('Save screenshot reading', 'Görsel okumasını kaydet');
@@ -5321,7 +5324,6 @@ function installWorkspaceBackup(controls) {
   const workspaceExport = Object.assign(document.createElement('button'), { type:'button' });
   const workspaceImport = Object.assign(document.createElement('button'), { type:'button' });
   const picker = Object.assign(document.createElement('input'), { type:'file', accept:'.json,application/json', hidden:true });
-  const workspaceNote = document.createElement('p');
   workspaceExport.addEventListener('click', async () => {
     workspaceExport.disabled = true;
     try {
@@ -5369,9 +5371,12 @@ function installWorkspaceBackup(controls) {
       if (file.size > maxWorkspaceBackupBytes) throw new Error('size');
       const { journalBackup: incoming, archives: entries, preferences, tradeWatch } = parseWorkspaceBackup(await file.text());
       prepareJournalRestore(incoming);
+      if (entries.some(({ key }) => archives.get(key)?.memoryOnly && archives.get(key)?.series?.length))
+        throw new Error('workspace-session-archive');
       const archive = await restoreArchiveEntries(entries);
       archiveDone = true;
-      for (const { key } of entries) archives.delete(key);
+      // Keep any archive created in this session while IndexedDB was writing.
+      for (const { key } of entries) if (!archives.get(key)?.memoryOnly) archives.delete(key);
       contextSeries.clear();
       clearImageMatch();
       clearHistory();
@@ -5393,15 +5398,17 @@ function installWorkspaceBackup(controls) {
       ]);
       renderJournal();
     } catch(error) {
-      setJournalBackupStatus(error.message==='journal-changed' ?
-        (archiveDone ? ['Archives were restored. The journal changed in another tab. Reload before restoring the journal.',
+      setJournalBackupStatus(error.message==='workspace-session-archive' ?
+        ['Nothing was restored. This backup overlaps a session-only archive. Download a workspace backup to keep that session data, then restore the files separately.',
+          'Hiçbir kayıt geri yüklenmedi. Bu yedek yalnızca oturumda duran bir arşivle örtüşüyor. Oturum verisini saklamak için çalışma alanı yedeğini indir, ardından dosyaları ayrı ayrı geri yükle.'] :
+        error.message==='journal-changed' ? (archiveDone ? ['Archives were restored. The journal changed in another tab. Reload before restoring the journal.',
           'Arşivler geri yüklendi. Günlük başka sekmede değişti; günlüğü yüklemeden önce sayfayı yenile.'] : journalChangedMessage) : archiveDone ?
         ['Archives were restored, but the journal could not be saved. Retry after checking browser storage; existing records are kept.', 'Arşivler geri yüklendi ama günlük kaydedilemedi. Tarayıcı depolamasını kontrol edip tekrar dene; mevcut kayıtlar korunur.'] :
         ['The workspace backup could not be restored. Existing records were kept.', 'Çalışma alanı yedeği geri yüklenemedi. Mevcut kayıtlar korundu.']);
     } finally { workspaceImport.disabled = false; }
   });
   controls.append(workspaceExport, workspaceImport, picker);
-  return { workspaceExport, workspaceImport, workspaceNote };
+  return { workspaceExport, workspaceImport };
 }
 
 function installJournalControls() {
@@ -5461,20 +5468,28 @@ function installJournalControls() {
     } finally { importButton.disabled = false; }
   });
   controls.append(importButton, picker);
-  const workspaceBackupControls = installWorkspaceBackup(controls);
-  const description = document.createElement('p');
+  const workspaceControls = document.createElement('div');
+  workspaceControls.className = 'journal-backup-controls';
+  const workspaceBackupControls = installWorkspaceBackup(workspaceControls);
+  const journalTitle = document.createElement('h3');
+  const workspaceTitle = document.createElement('h3');
+  const journalNote = document.createElement('p');
+  const workspaceNote = document.createElement('p');
+  const transferNote = document.createElement('p');
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
-  root.append(heading, controls, description, workspaceBackupControls.workspaceNote, status);
-  controls.prepend(byId('journal-export'));
+  const journalExport = byId('journal-export');
+  controls.prepend(journalExport);
+  root.append(heading, transferNote, journalTitle, journalNote, controls, workspaceTitle, workspaceNote, workspaceControls, status);
+  const backupUI = { heading, journalTitle, workspaceTitle, journalNote, workspaceNote, transferNote,
+    journalExport, journalImport:importButton, ...workspaceBackupControls };
   const notePanel = document.createElement('details');
   notePanel.className = 'focus-disclosure';
   const noteHeading = document.createElement('summary');
   const noteForm = byId('journal-form');
   noteForm.before(notePanel);
   notePanel.append(noteHeading, noteForm, byId('journal-status'));
-  list.before(filterPanel);
-  list.after(root);
+  list.before(root, filterPanel);
   const imageButton = document.createElement('button');
   imageButton.type = 'button';
   imageButton.className = 'journal-save-image';
@@ -5490,7 +5505,7 @@ function installJournalControls() {
   paperSection.hidden = true;
   paperSection.append(paperHeading, paperTitle, paperNote, paperList);
   list.after(paperSection);
-  journalControls = { ...workspaceBackupControls, safety:mountWorkspaceSafety(description), heading, filterHeading, noteHeading, paperHeading, symbolLabel, symbol, intervalLabel, interval, importButton, description, status,
+  journalControls = { backupUI, shortcuts:[], safety:mountWorkspaceSafety(status), filterHeading, noteHeading, paperHeading, symbolLabel, symbol, intervalLabel, interval, status,
     imageButton, paperSection, paperTitle, paperNote, paperList };
   document.addEventListener('adam:paper-replay-saved', () => { if (byId('journal').open) renderJournal(); });
   renderJournalBackupLabels();
@@ -5667,11 +5682,11 @@ function renderScreenshotReview() {
   const anchorsNeedPrices = priceAnchors.length === 2 &&
     !(byId('upper-price').valueAsNumber > byId('lower-price').valueAsNumber);
   updateScreenshotReview({
-    visible, replacementError: uploadMessage?.[language], symbol, scanPending, scanError, scanRecovery, manualSymbol: Boolean(manualSymbol), minutes: manualInterval || interval || (compatibleOcrPeriod ? screenshotMarket?.minutes : null),
+    visible, ...imageIdentityEvidence(screenshotMarket,manualSymbol,manualInterval), replacementError: uploadMessage?.[language], symbol, scanPending, scanError, scanRecovery, manualSymbol: Boolean(manualSymbol), minutes: manualInterval || interval || (compatibleOcrPeriod ? screenshotMarket?.minutes : null),
     manualTime: Boolean(manualInterval), candidateMinutes:compatibleOcrPeriod?screenshotMarket?.candidateMinutes:null, resolvedIdentity: Boolean(symbol && interval), ambiguousIdentity: Boolean(screenshotMarket?.ambiguous),
     unsupported: Boolean(compatibleOcrPeriod && screenshotMarket?.unsupported && !manualInterval),
     bodies: candles.length, wicks, structure: Boolean(imageStructure), traces: imageEvidence.length,
-    overlay: evidenceVisible, inspection: inspectingImage, gapCount: imageGaps.length,
+    cropped:Boolean(focusArea),matchLimit:imageMatch?.reason,olderAnchor:imageMatch?.olderAnchor,overlay: evidenceVisible, inspection: inspectingImage, gapCount: imageGaps.length,
     geometric: summarizeVisibleChart(imageCandles,imageStructure,{priceAt:scalePrice,palette:byId('image-palette').value}),
     prettyPrice: format,
     observedLines:observedImageLines.length, imageLinesVisible, detectedLayer:imageDisplayMode==='detected',
@@ -5694,7 +5709,8 @@ function exportImageReading() {
   const palette=byId('image-palette').value;
   const geometric=summarizeVisibleChart(imageCandles,imageStructure,{priceAt:scalePrice,palette});
   const report=makeImageEvidenceReport({
-    symbol,interval,palette,geometric,
+    symbol,interval,palette,geometric,cropped:Boolean(focusArea),
+    ...imageIdentityEvidence(screenshotMarket,byId('image-match-symbol').value,byId('image-match-interval').value),
     symbolManual:Boolean(byId('image-match-symbol').value),
     intervalManual:Boolean(byId('image-match-interval').value),
     axis:scale?(scale===automaticAxis?'auto':'manual'):axisState==='reading'?'reading':'missing',
@@ -5825,6 +5841,19 @@ updateBrokerPriceCompare=mountBrokerPriceCompare(byId('chart-context'),{
 installJournalControls();
 byId('language').addEventListener('click', renderJournalBackupLabels);
 
+function openDeviceBackup() {
+  const journalPanel = byId('journal');
+  const owner = journalPanel.closest('[data-drawer-panel]');
+  if (!owner) return;
+  openChartDrawer(owner.dataset.drawerPanel);
+  journalPanel.open = true;
+  const heading = journalControls.backupUI.heading;
+  heading.parentElement.open = true;
+  heading.focus();
+}
+journalControls.shortcuts.push(mountLocalBackupShortcut(archiveHeader, { open: openDeviceBackup, phrase }));
+
+
 updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
   restore: restoreWorkspace,
   favorites: () => {
@@ -5896,6 +5925,10 @@ const tradeDesk = mountTradeDesk(document,{
     return {report,cost};
   },
 });
+const watchDialog = byId('trade-desk');
+journalControls.shortcuts.push(mountLocalBackupShortcut(watchDialog?.querySelector('.trade-desk-watch'), {
+  phrase, open: () => { watchDialog.close(); openDeviceBackup(); },
+}));
 const updatePersonalWorkspace=mountPersonalWorkspace(byId('mission-workspace'),{
   phrase,watchSnapshot:tradeDesk.watchSnapshot,restoreWatch:tradeDesk.restoreWatch,
   journalSnapshot:()=>{

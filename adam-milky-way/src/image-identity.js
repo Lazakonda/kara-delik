@@ -77,6 +77,9 @@ export function readImageIdentity(heading, instruments) {
   if (!symbols.size && !unbound.size) return null;
   return { instrument, minutes, interval:supported.has(minutes) ? String(minutes) : '', candidateMinutes,
     unsupported:minutes !== null && !supported.has(minutes),
+    symbolReading:symbols.size>1?'conflict':instrument?'image':'missing',
+    timeframeReading:associated.size>1||(!associated.size&&unbound.size>1)?'conflict':
+      minutes!==null?supported.has(minutes)?'image':'unsupported':candidateMinutes!==null?'unbound':'missing',
     ambiguous: symbols.size > 1 || associated.size > 1 || (!associated.size && unbound.size > 1) };
 }
 
@@ -86,4 +89,12 @@ export function imageIdentityScope(detected, symbol, interval) {
   const compatible = recognizedSymbol && (!symbol || symbol === recognizedSymbol);
   return { symbol: symbol || recognizedSymbol,
     interval: interval || (compatible ? detected?.interval || '' : '') };
+}
+
+export function imageIdentityEvidence(detected, symbol, interval) {
+  const compatible = !symbol || symbol === detected?.instrument?.name;
+  return {
+    symbolReading: symbol ? 'manual' : detected?.symbolReading || 'missing',
+    timeframeReading: interval ? 'manual' : !compatible ? 'symbol-changed' : detected?.timeframeReading || 'missing',
+  };
 }

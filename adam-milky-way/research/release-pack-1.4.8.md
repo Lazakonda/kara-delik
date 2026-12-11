@@ -1,0 +1,9 @@
+# Milky Way 1.4.8 · combined adaptation release
+
+- **Charts and scanning:** H1 views can verify H4 context on matching biquote data. The lower chart still must have enough recent consecutive closed bars. No cross-market substitution. Scan counts use the same stages as result filters and separate a missing feed from an assessed market with no setup.
+- **Spider and screenshot review:** identity is separated from estimated prices and historical matching. Partial visible segments are labeled; a single candle-pattern match cannot become a verified date. Seven supplied Android images were processed offline with the native OCR adapter and current candle/axis logic. Original images were not published.
+- **Workshop:** confirmed setups are counted by actual observed trigger time; unresolved, ambiguous and missing-data cases are separated before and after confirmation. The [December forward check](./forward-check/README.md) did not establish a trading edge.
+- **Market news context:** the collapsed panel follows the selected instrument or detected/manual image symbol and presents relevant official source links. It does not fetch headlines, infer sentiment or alter technical levels.
+- **Local records:** Journal, Archive and Watching share the backup entry point. Restore preserves existing conflicting data and refuses overlapping session-only archives before writing.
+- **Login, motion and chart:** motion pauses during interaction with the login form; chart text and candles sit over a translucent scrim. Reduced-motion and forced-color preferences remain supported. Chromium mobile emulation is not a physical Android measurement.
+- **Boundaries:** no payments, hosted accounts, broker bridge, new service or orders are enabled. Public data is not assumed to match Exness. No gaps are filled with estimates.
