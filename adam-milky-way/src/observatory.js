@@ -1,3 +1,4 @@
+import {mountAdaptiveObserver} from './adaptive-observer.js?v=99131';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
@@ -31,7 +32,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99130';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99131';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -2442,17 +2443,20 @@ function renderStyleStudy(data) {
 }
 
 function refreshFrozenTradePanel() {
-  const reading=pinnedTradeView(frozenTradePlan,{
+  const context={
     symbol:currentSymbol()[0],interval:loadedInterval,source,view,replay:replayEnd!==null,
     state,panned:chartOffset!==0,feedPaused:navigator.onLine===false||!autoFollow||Boolean(feedWarning)||
       Boolean(frozenTradePlan&&liveCandidateContext().kind!=='ready'),
-  },bars);
+  };
+  const now=Date.now()/1000;
+  const reading=pinnedTradeView(frozenTradePlan,context,bars,{now});
   if(reading?.canStudy&&frozenTradePlan&&spiderDecision?.state==='ready'){
     reading.indicators={agreement:scenarioIndicatorStatus(spiderDecision,frozenTradePlan.direction>0?'up':'down'),
       rsi:spiderDecision.rsi?.value,atr:spiderDecision.atr?.value};
   }
   latestFrozenRead=reading?{plan:frozenTradePlan,read:reading}:null;
   updateTradeFollow(reading?frozenTradePlan:null,reading);
+  updateAdaptiveObserver(frozenTradePlan,context,bars,{now,baseline:reading,cost:historicalSettings().total});
   if(view==='bars'||chartLevelNote)renderChartLevelStatus(chartLevelStatus());
 }
 
@@ -5764,6 +5768,7 @@ let macroStorage=null;
 try{macroStorage=localStorage;}catch{}
 const macroContext=mountMacroContext(byId('mission-workspace'),{phrase,storage:macroStorage});
 const renderStructureContext=mountStructureContext(chartLevelStatus(),{phrase,price:priceText,time:timeLabel});
+const updateAdaptiveObserver=mountAdaptiveObserver(byId('market-brief'),{phrase,price:priceText});
 const updateTradeFollow=mountTradeFollow(byId('market-brief'),phrase,{
   formatPrice:priceText,formatTime:timeLabel,autoEvidence:true,currentCost:()=>historicalSettings().total,
   clear:()=>{dismissedConfirmation=frozenKey(frozenTradePlan);autoPin=false;frozenTradePlan=null;frozenReport=null;render();},

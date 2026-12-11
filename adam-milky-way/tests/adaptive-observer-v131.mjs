@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {adaptiveObservation,mountAdaptiveObserver} from '../src/adaptive-observer.js';
+import {scenarioFor} from '../src/market.js';
+import {scenarioRegime} from '../src/scenario-regime.js';
+import {adaptResearchLevels} from '../src/adaptive-research-levels.js';
+import {freezeTradePlan,pinnedTradeView} from '../src/trade-follow.js';
+
+const t=1700002800,step=300,anchor=t+288*step;
+const bars=Array.from({length:288},(_,i)=>{const p=100+i*.03;return [t+i*step,p-.02,p+.42,p-.58,p];});
+const build=scenarioFor(bars,'breakout',{cadence:step});
+const model=adaptResearchLevels(build,scenarioRegime(bars,5,anchor));
+assert(model?.entry>build.entry);
+const primary=freezeTradePlan('TEST/USD','5',{...build,source:'Kraken',closedAt:anchor});
+const ctx={symbol:'TEST/USD',interval:'5',source:'Kraken',view:'bars',state:'ready'};
+function make(stamp,close,open=close-.01){return [stamp,open,Math.max(open,close)+.03,Math.min(open,close)-.03,close];}
+const between=(model.entry+build.entry)/2;
+const oldOnly=[...bars,make(anchor,between)],now1=anchor+step+3;
+const opts=(data,now,cost=0,context=ctx)=>({now,cost,baseline:pinnedTradeView(primary,context,data,{now})});
+const wait=adaptiveObservation(primary,ctx,oldOnly,opts(oldOnly,now1));
+assert.equal(wait.baseline,'active');
+assert.equal(wait.trial,'waiting');
+assert.equal(wait.levels,null);
+const forming=[...oldOnly,make(anchor+step,model.entry+.02)];
+assert.deepEqual(adaptiveObservation(primary,ctx,forming,opts(forming,now1)),wait,'open candle cannot confirm the experiment');
+const now2=anchor+2*step+3;
+const got=adaptiveObservation(primary,ctx,forming,opts(forming,now2));
+assert.equal(got.trial,'active');
+assert.deepEqual(got.levels,{entry:model.entry+.02,stop:model.stop,target:model.target,supported:false});
+const tooCostly=adaptiveObservation(primary,ctx,forming,opts(forming,now2,3000));
+assert.equal(tooCostly.reason,'risk');assert.equal(tooCostly.levels,null);
+assert.equal(adaptiveObservation(primary,{...ctx,panned:true},forming,opts(forming,now2)).kind,'paused');
+assert.equal(adaptiveObservation(primary,{...ctx,source:'biquote'},forming,opts(forming,now2)).kind,'paused');
+assert.equal(adaptiveObservation({...primary,entry:primary.entry+.1},ctx,forming,opts(forming,now2)).kind,'unavailable');
+const gap=[...bars,make(anchor+step,model.entry+.02)];
+assert.equal(adaptiveObservation(primary,ctx,gap,opts(gap,now2)).trial,'gap');
+assert.equal(adaptiveObservation(primary,ctx,forming,opts(forming,now2+2000)).kind,'paused');
+class El{constructor(){this.children=[];this.events={};this.open=false;}after(n){this.next=n;}append(...n){this.children.push(...n);}addEventListener(k,h){this.events[k]=h;}}
+const root=new El();root.ownerDocument={createElement:()=>new El()};
+const update=mountAdaptiveObserver(root,{phrase:(_en,tr)=>tr,price:String});
+update(primary,ctx,forming,opts(forming,now1));
+assert.equal(root.next.children[2].textContent,'');
+root.next.open=true;root.next.events.toggle();
+assert.match(root.next.children[2].textContent,/Mevcut kural: kapanış teyidi görüldü.*Deneme: kapanış bekleniyor/);
+assert.doesNotMatch(root.next.children[2].textContent,/TP /);
+update(primary,ctx,forming,opts(forming,now2));
+assert.match(root.next.children[2].textContent,/Deneme teyit kapanışı.*TP .*SL /);
+assert(primary.entry===build.entry,'original never changes');
+console.log('Adaptive shadow: fixed anchor, different closed trigger, no open-candle levels; paused, gaps and costs suppressed.');

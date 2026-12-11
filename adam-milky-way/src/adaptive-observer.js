@@ -1,0 +1,78 @@
+import {closedWindow} from './closed-window.js?v=99113';
+import {scenarioFor,scenarioRuleVersion} from './market.js?v=99125';
+import {scenarioRegime} from './scenario-regime.js?v=99127';
+import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
+import {pinnedTradeView} from './trade-follow.js?v=99126';
+import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99126';
+
+export function adaptiveObservation(plan,context,bars,{now,cost,baseline}={}){
+  if(!plan||!baseline?.canStudy)return null;
+  const state=(kind)=>({kind,baseline:baseline.status});
+  if(!baseline.fresh||baseline.viewingHistory||context.panned||context.feedPaused)return state('paused');
+  if(context.state!=='ready'||context.source!==plan.source||context.symbol!==plan.symbol||
+    String(context.interval)!==String(plan.interval)||context.view!=='bars'||context.replay)return state('paused');
+  if(plan.ruleVersion!==scenarioRuleVersion||!Number.isFinite(now)||now<plan.closedAt)return state('unavailable');
+  const step=Number(plan.interval)*60;
+  const prior=closedWindow(bars,step,plan.closedAt,24);
+  if(prior.length!==24||prior.at(-1)[0]+step!==plan.closedAt)return state('unavailable');
+  const base=scenarioFor(prior,plan.mode,{cadence:step});
+  // A revised price feed may no longer agree with the fixed original.
+  // Never silently replace the anchor, symbol or original levels.
+  if(!base?.setup||['entry','stop','target','direction'].some(k=>base[k]!==plan[k]))return state('unavailable');
+  const regime=scenarioRegime(bars,plan.interval,plan.closedAt);
+  if(!regime)return state('no-context');
+  const adjusted=adaptResearchLevels(base,regime);
+  if(!adjusted)return state('skipped');
+  const candidate={...plan,entry:adjusted.entry,stop:adjusted.stop,target:adjusted.target};
+  const simulated=pinnedTradeView(candidate,context,bars,{now});
+  if(!simulated)return state('unavailable');
+  // No evidence promotion: this branch is never saved, tracked, drawn as
+  // chart levels, sent as a notification, or passed to an execution path.
+  const decision=confirmedChartDecision(candidate,simulated,null,cost);
+  return {...state('observed'),trial:simulated.status,reason:decision.reason,levels:decision.levels};
+}
+
+const messages={
+  waiting:['waiting for a closed candle','kapanış bekleniyor'],retested:['retest seen; second close needed','geri test görüldü; ayrı kapanış bekleniyor'],
+  active:['closing confirmation seen','kapanış teyidi görüldü'],target:['model target touched','model hedefine değdi'],
+  stop:['model stop touched','model stopuna değdi'],cancelled:['invalidated before confirmation','teyitten önce geçersiz'],
+  expired:['expired without confirmation','teyitsiz sona erdi'],unresolved:['no outcome before expiry','süre içinde sonuç yok'],
+  gap:['unknown due to a gap','veri boşluğu nedeniyle belirsiz'],ambiguous:['intrabar order unknown','mum içi sıralama belirsiz'],
+};
+const unavailable={
+  paused:['Paused; use the fresh chart on the original source.','Duraklatıldı; aynı kaynağın güncel grafiği gerekiyor.'],
+  unavailable:['The original setup cannot be reconstructed from these candles.','Özgün kurulum bu mumlardan yeniden doğrulanamadı.'],
+  'no-context':['Not enough consecutive higher-timeframe candles at the original anchor.','Kurulum anında ardışık üst zaman dilimi mumları yetersiz.'],
+  skipped:['The experimental rule skipped this setup: mode or level distance did not fit.','Deneme kuralı bu kurulumu atladı: piyasa modu veya seviyelere uzaklık uygun değildi.'],
+};
+
+export function mountAdaptiveObserver(anchor,{phrase,price}){
+  const doc=anchor.ownerDocument,details=doc.createElement('details'),title=doc.createElement('summary');
+  const note=doc.createElement('p'),line=doc.createElement('p');
+  details.className='panel trade-follow-adaptive';details.hidden=true;
+  details.append(title,note,line);anchor.after(details);
+  let input=null;
+  const update=()=>{
+    title.textContent=phrase('Adaptive shadow test','Uyarlamalı gölge testi');
+    note.textContent=phrase('Same setup time and closed candles. Experimental, no orders and no change to chart levels.',
+      'Aynı kurulum anı ve kapanmış mumlar. Bu bir deneme; emir göndermez, ana grafik seviyelerini değiştirmez.');
+    details.hidden=!input?.options?.baseline?.canStudy||!input?.plan;
+    if(details.hidden||!details.open){line.textContent='';return;}
+    const obs=adaptiveObservation(input.plan,input.context,input.bars,input.options);
+    if(!obs){line.textContent='';return;}
+    const label=s=>phrase(...(messages[s]??['unavailable','değerlendirilemedi']));
+    const main=phrase('Existing rule: ','Mevcut kural: ')+label(obs.baseline)+'. ';
+    const trial=obs.kind==='observed'?phrase('Experiment: ','Deneme: ')+label(obs.trial)+'. ':phrase(...unavailable[obs.kind]);
+    let suffix='';
+    if(obs.levels){
+      suffix=phrase('Simulated confirmation close: ','Deneme teyit kapanışı: ')+price(obs.levels.entry)+
+        ' · TP '+price(obs.levels.target)+' · SL '+price(obs.levels.stop)+'.';
+    }else if(obs.trial==='active'){
+      suffix=obs.reason==='risk'?phrase('Levels hidden: not enough room after costs.','Seviyeler gizli: masraf sonrası yeterli alan yok.'):
+        phrase('No current valid experimental levels.','Güncel geçerli deneme seviyesi yok.');
+    }
+    line.textContent=main+trial+(suffix?' '+suffix:'');
+  };
+  details.addEventListener('toggle',update);
+  return (plan,context,bars,options)=>{input={plan,context,bars,options};update();};
+}
