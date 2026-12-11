@@ -1,4 +1,4 @@
-import {mountPhotoGalaxy} from './galaxy-photo.js?v=99123';
+import {mountPhotoGalaxy} from './galaxy-photo.js?v=99143';
 import {mountGpuGalaxy} from './galaxy-gpu.js?v=99120';
 import {easeFlight,flightPose,diskSlice,createFlightStars,projectFlightStar,renderScale,renderInterval} from './galaxy-flight.js?v=99119';
 import {makeGalaxyDisk} from './galaxy-disk.js?v=99118';

@@ -22,3 +22,5 @@
 .photo-sky--film .photo-sky-film{opacity:1}
 .photo-sky--film .photo-sky-credit{z-index:1}
 @media(prefers-reduced-motion:reduce){.photo-sky-depth{display:none}.photo-sky-film{transition:none}}
+
+.photo-sky-depth[hidden]{display:none!important}

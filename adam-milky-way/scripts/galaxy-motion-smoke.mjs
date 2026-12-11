@@ -20,7 +20,7 @@ try{
  const deep=process.env.ADAM_DEEP_FIXTURE;
  const page=await browser.newPage(deep?{viewport:{width:1920,height:1080},deviceScaleFactor:2}:{viewport:{width:1440,height:900}});
  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
- let hits=0,deepHits=0;const clip=process.env.ADAM_FLIGHT_FIXTURE;
+ let hits=0,deepHits=0,failFlight=false;const clip=process.env.ADAM_FLIGHT_FIXTURE;
  // Optional media contain original frames for slow or offline test runs.
  const serve=fixture=>async route=>{
   if(!fixture){await route.continue();return;}
@@ -32,7 +32,7 @@ try{
     await route.fulfill({status:206,headers:{...headers,'content-range':`bytes ${lo}-${hi}/${data.length}`},contentType,body:data.subarray(lo,hi+1)});}
   else await route.fulfill({status:200,headers,contentType,body:data});
  };
- await page.route('https://cdn.eso.org/videos/**',async route=>{hits++;return serve(clip)(route);});
+ await page.route('https://cdn.eso.org/videos/**',async route=>{hits++;return failFlight?route.abort():serve(clip)(route);});
  if(deep){
   await page.route('https://svs.gsfc.nasa.gov/vis/**',async route=>{deepHits++;return serve(deep)(route);});
   await page.route('https://cdn.esahubble.org/**',route=>route.abort());
@@ -81,6 +81,19 @@ try{
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.evaluate(()=>window.terminalSky.setCinematic(true));
  assert.equal(hits,lastHits,'reduced-motion does not start the film');
+ // The alternative must keep rendering real moving depth even if both
+ // video variants are unavailable. It is not a still-image-only fallback.
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ failFlight=true;
+ await page.evaluate(()=>window.terminalSky.setCinematic(true));
+ await page.waitForFunction(()=>!document.querySelector('.photo-sky-film').hasAttribute('src')&&
+   !document.querySelector('.photo-sky-depth').hidden);
+ assert.equal(hits-lastHits,2,'desktop tries one compact fallback');
+ const fallbackFrame=await snapshot();
+ await page.waitForTimeout(450);
+ assert.notEqual(await snapshot(),fallbackFrame);
+ await page.evaluate(()=>window.terminalSky.setCinematic(false));
+ await stars.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);
  console.log('Entry stars and camera respond independently; decoded theater frames move; close unloads; reduced-motion remains still.'+(deep?' Native 3840×2160 NASA chapter decoded after ESO.':''));
 }finally{await browser.close();server.close();}

@@ -40,7 +40,7 @@ assert.equal(h.state().axisState,'reading','a canceled image cannot render timeo
 h.readRequests[2].resolve({axis:{count:7},heading:'XAUUSDm H1'});
 await newest;
 h.readRequests[0].resolve({axis:{count:99},heading:'obsolete'});
-assert.deepEqual(h.state().automaticAxis,{count:7});
+assert.deepEqual(h.state().automaticAxis,{count:7,preference:'auto'});
 assert.equal(h.state().screenshotMarket,'XAUUSDm H1');
 assert.equal(h.state().axisState,'ready');
 console.log('Axis timeout: failed OCR settles, retry succeeds, stale OCR cannot paint the new screenshot.');

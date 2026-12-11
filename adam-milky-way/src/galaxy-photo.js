@@ -1,4 +1,4 @@
-import {mountFlightFilm,mountEntranceDepth,FLIGHT_CREDIT} from './galaxy-motion.js?v=99123';
+import {mountFlightFilm,mountEntranceDepth,FLIGHT_CREDIT} from './galaxy-motion.js?v=99143';
 // The two sources are photographs, not a sky simulation or a copy of a video.
 // Camera motion only changes the transform of an already decoded image layer.
 export const photoShot=entry=>entry?{
@@ -24,12 +24,12 @@ export function mountPhotoGalaxy(canvas,{onFallback,onFrame,withFlight=true}={})
   const stylesheetId='adam-photographic-sky-style';
   if(!doc.getElementById(stylesheetId)){
     const link=doc.createElement('link');link.id=stylesheetId;link.rel='stylesheet';
-    link.href=new URL('./galaxy-photo.css?v=99123',import.meta.url).href;doc.head.append(link);
+    link.href=new URL('./galaxy-photo.css?v=99143',import.meta.url).href;doc.head.append(link);
   }
   credit.className='photo-sky-credit';credit.textContent=shot.name+'  ·  '+shot.credit;
   plate.append(image);shell.append(plate,credit);canvas.insertAdjacentElement('afterend',shell);
   let dead=false,ready=false,motion=null,cinematic=false,paused=false,inView=true,loading=0,highStarted=false,stage=null,filmShowing=false;
-  const depth=entry&&withFlight?mountEntranceDepth(shell,plate):null;
+  const depth=withFlight?mountEntranceDepth(shell,entry?plate:null):null;
   const film=!entry&&withFlight?mountFlightFilm(shell,{onPlaying(show,chapter){
     filmShowing=show;
     const tr=doc.documentElement.lang==='tr';
@@ -52,7 +52,7 @@ export function mountPhotoGalaxy(canvas,{onFallback,onFrame,withFlight=true}={})
       stage.decode().then(()=>{if(!dead&&stage?.naturalWidth){plate.replaceChildren(stage);shell.dataset.detail='yes';}}).catch(()=>{});
     }
     const run=!paused&&inView&&!doc.hidden&&!query?.matches;
-    depth?.setActive(run);
+    depth?.setActive(run&&(entry||cinematic&&!filmShowing));
     const demand=run&&cinematic&&!connection?.saveData&&!/^(slow-2g|2g)$/.test(connection?.effectiveType||'');
     film?.setActive(demand);
     if(filmShowing){stop();return;}
