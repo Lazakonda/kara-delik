@@ -1,3 +1,5 @@
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99140';
+import {chartEntryLine} from './chart-entry-status.js?v=99126';
 import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99126';
 import {scenarioCandidateKey} from './scenario-selection.js?v=99126';
 import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=99126';
@@ -82,14 +84,15 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
   };
   function labels(){
     if(!current)return;
-    const {plan,result}=current;
+    const {plan,result,display:chartDisplay}=current;
     const display=n=>formatPrice(n,plan.symbol,n);
-    heading.textContent=phrase('Pinned scenario · ','Sabit senaryo · ')+plan.symbol;
+    heading.textContent=(chartDisplay?phrase('Adaptive scenario · ','Uyarlamalı senaryo · '):phrase('Pinned scenario · ','Sabit senaryo · '))+plan.symbol;
     const branch=scenarioBranch(plan,result,phrase);
     time.textContent=formatTime(plan.closedAt)+' · '+plan.source;
     branchInfo.textContent=branch?branch.branch+' · '+branch.rule:'';
     windowCopy.textContent=tradingWindowText(branch?.clock,phrase);
     next.textContent=branch?.next??'';
+    branchInfo.hidden=windowCopy.hidden=next.hidden=Boolean(chartDisplay);
     const metrics=result.indicators;
     indicators.textContent=metrics?[
       metrics.agreement==='aligned'?phrase('SMA + ICT support this direction','SMA + ICT bu yönü destekliyor'):
@@ -103,6 +106,7 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
       (Number.isFinite(result.triggerPrice)?' · '+phrase('confirmation close ','teyit kapanışı ')+display(result.triggerPrice):'')+
       (result.feedPaused?' · '+phrase('Feed paused or stale','Veri akışı duraklatılmış veya eski'):'')+
       (result.viewingHistory?' · '+phrase('Status from last available close, not the candle in view','Durum baktığın mumdan değil, eldeki son kapanıştan'):'');
+    status.hidden=Boolean(chartDisplay);
     if(status.textContent!==statusText)status.textContent=statusText;
     const report=research?.report;
     const {levels:approved,execution,reason:blocked}=confirmedChartDecision(plan,result,report,currentCost?.()??research?.cost??0);
@@ -120,7 +124,12 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
         (approved.supported?phrase('Closed-candle reference with historical evidence','Kapanış referansı · geçmiş test desteği var'):
           phrase('Technical references only; historical edge not established','Teknik referans · geçmişte avantaj doğrulanmadı')):
       phrase('Trigger region ','Tetik bölgesi ')+display(plan.entry)+' · '+reason;
-    math.hidden=explanation.hidden=!execution;
+    if(chartDisplay){
+      levels.dataset.kind=chartDisplay.levels?'technical':'waiting';
+      levels.textContent=chartDisplay.kind==='adaptive'?
+        adaptiveDisplayMessage(chartDisplay,{phrase,price:display}):chartEntryLine(chartDisplay,plan,{phrase,price:display});
+    }
+    math.hidden=explanation.hidden=Boolean(chartDisplay)||!execution;
     if(execution){
       const fmt=new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:2,minimumFractionDigits:2});
       // Preserve the safe side of the boundary after display rounding.
@@ -140,7 +149,7 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
         (plan.targetBasis==='swing'?phrase('before an observed level','gözlenen seviyeden önce'):phrase('projection, not an observed level','projeksiyon, gözlenen bir seviye değil'))+'.';
     }
     const rows=report?.rows??[];
-    const key=JSON.stringify([report?.state,report?.selectedKey,scenarioCandidateKey(plan),rows.map(x=>[x.key,x.entry,x.later?.rate,x.later?.resolved]),phrase('en','tr'),result.canStudy]);
+    const key=JSON.stringify([report?.state,report?.selectedKey,scenarioCandidateKey(plan),rows.map(x=>[x.key,x.entry,x.later?.rate,x.later?.resolved]),phrase('en','tr'),result.canStudy,Boolean(chartDisplay)]);
     if(candidateList.dataset.summary!==key){
       candidateList.dataset.summary=key;candidateList.replaceChildren();
       candidateList.hidden=!rows.length||result.canStudy===false;
@@ -155,7 +164,7 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
         line.textContent=(item.direction>0?phrase('Upside','Yukarı'):phrase('Downside','Aşağı'))+' · '+(names[item.mode]??item.mode)+
           ' · '+phrase('trigger area ','tetik bölgesi ')+display(item.entry)+' · '+percentage+
           (report.selectedKey===item.key?' · '+phrase('lead on the earlier period','önceki dönemde önde'):'');
-        if(selectCandidate&&report.selectedKey===item.key&&item.key!==scenarioCandidateKey(plan)){
+        if(!chartDisplay&&selectCandidate&&report.selectedKey===item.key&&item.key!==scenarioCandidateKey(plan)){
           const button=make('button');button.type='button';
           button.textContent=phrase('Watch this candidate','Bu adayı izle');
           button.addEventListener('click',()=>selectCandidate(plan,item));
@@ -164,7 +173,7 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
         candidateList.append(line);
       }
     }
-    test.textContent=phrase('Test this model','Bu modeli geçmişte test et');test.disabled=result.canStudy===false||Boolean(job);
+    test.textContent=chartDisplay?phrase('Test the standard reference','Standart referansı geçmişte test et'):phrase('Test this model','Bu modeli geçmişte test et');test.disabled=result.canStudy===false||Boolean(job);
     remove.textContent=phrase('Unpin','Sabitlemeyi kaldır');
     let text='';
     if(result.canStudy===false){output.textContent='';return;}
@@ -180,6 +189,7 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
         phrase('No statistically supported lead. No trade suggestion. ','Kanıtı yeterli tek bir önde gelen model yok. İşlem önerisi verilmez. ');
       text=lead+formatHistoricalEvidence(witness?{state:witness.later?.rate!=null?'ready':'limited',later:witness.later}:null,research.cost,phrase);
     }else if(research?.evidence)text=formatHistoricalEvidence(research.evidence,research.cost,phrase);
+    if(text&&chartDisplay)text=phrase('Standard reference only. ','Yalnız standart referans. ')+text;
     if(text||!research){if(output.textContent!==text)output.textContent=text;return;}
     const {sample,cost}=research;
     const fmt=n=>new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:2}).format(n);
@@ -207,10 +217,10 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
   }
   test.addEventListener('click',()=>void startStudy());
   remove.addEventListener('click',clear);
-  return (plan,result)=>{
+  return (plan,result,display=null)=>{
     if(current?.plan!==plan){job?.abort();job=null;research=null;failed=false;attempted=false;}
     else if(result?.canStudy===false&&job){job.abort();job=null;attempted=false;}
-    current=plan?{plan,result}:null;
+    current=plan?{plan,result,display}:null;
     box.hidden=!current;labels();
     if(autoEvidence&&current&&result.canStudy===true&&!result.feedPaused&&!result.viewingHistory&&!attempted)void startStudy();
   };

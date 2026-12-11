@@ -6,7 +6,7 @@ const fixture=`<!doctype html><html lang="tr"><meta name="viewport" content="wid
 <link rel="stylesheet" href="/src/observatory.css"><link rel="stylesheet" href="/src/mission-shell.css">
 <header><div class="top"><div class="header-actions"></div></div></header>
 <main><section id="terminal"><nav><a href="#atlas">Atlas</a></nav><section class="quiet-scan" id="chart-panel">
-<button id="upload" type="button">Yükle</button><div id="stage" style="height:340px" tabindex="0">Fixture chart</div></section></section>
+<label>Grafik notu<input id="note"></label><button id="upload" type="button">Yükle</button><div id="stage" style="height:340px" tabindex="0">Fixture chart</div></section></section>
 <section id="atlas"></section></main>
 <script type="module">
 import {installMissionShell} from '/src/mission-shell.js';
@@ -43,9 +43,13 @@ try{
   assert.equal(await page.locator('.scan-review-identity').textContent(),'XAU/USD · 60 dk · Yaklaşık fiyatlar');
   await jump.click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'stage');
+  await page.locator('#note').focus();
   await page.evaluate(()=>window.allowTheater=true);
   const sky=page.locator('.mission-theater[open] canvas');
-  await sky.waitFor({timeout:10000});
+  await page.waitForTimeout(3200);
+  assert.equal(await sky.count(),0,'idle animation must not interrupt a focused editable field');
+  await jump.click();
+  await sky.waitFor({timeout:12000});
   const read=()=>sky.evaluate(x=>x.toDataURL());
   const first=await read();
   await page.waitForTimeout(500);
@@ -56,6 +60,6 @@ try{
   assert.deepEqual(errors,[]);
   assert.deepEqual(remote,[]);
   await page.close();
-  console.log(width+'px: direct image jump, 44px action, live canvas without remote assets, close returns focus.');
+  console.log(width+'px: direct image jump, 44px action, no interruption while editing, live canvas without remote assets, close returns focus.');
  }
 }finally{await browser.close();server.close();}

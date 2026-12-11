@@ -23,13 +23,27 @@ const sourceAssets=new Map(await Promise.all((await readdir(join(root,'src'))).f
 const scenarioFixture=`
 import { finishTerminalBoot } from './release.js?v=${version}';
 import { mountTradeDesk } from './trade-desk.js';
+import {mountTradeFollow,pinnedTradeView} from './trade-follow.js';
+import { adaptiveObservation } from './adaptive-observer.js';
+import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js';
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false;
+let interrupt=false, connected=true, adaptive=false, confirmed=false;
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
 const adaptiveSeries=Array.from({length:312},(_,i)=>{const p=100+i*.03;return [edge+(i-312)*300,p-.02,p+.42,p-.58,p];});
+const start=1700002800;
+const confirmedSeries=Array.from({length:282},(_,i)=>{const p=100+i*.03;return [start+i*300,p-.02,p+.42,p-.58,p];});
+let seed=463175608,p=confirmedSeries.at(-1)[4];
+const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/2**32;
+for(let i=282;i<314;i++){
+  const open=p;p+=(random()-.4)*.85;
+  confirmedSeries.push([start+i*300,open,Math.max(open,p)+.03+random()*.24,Math.min(open,p)-.03-random()*.24,p]);
+}
+const phrase=(_en,tr)=>tr, price=n=>Number(n).toFixed(2);
+const updateFollow=mountTradeFollow(chart,phrase,{formatPrice:price,formatTime:String,clear:()=>{},study:()=>null});
 window.scanFixture=(event)=>{
+  if(event==='adaptive-confirmed'){interrupt=false;adaptive=confirmed=true;return;}
   if(event==='adaptive'){interrupt=false;adaptive=true;return;}
   if(event==='arm'){interrupt=true;return;}
   connected=event==='online';
@@ -37,15 +51,27 @@ window.scanFixture=(event)=>{
 };
 mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],currentCost:()=>0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],currentCost:()=>confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   load:async (symbol,interval,signal)=>{
-    if(adaptive&&symbol==='BTC/USD'&&interval==='5')return {source:'Kraken',series:adaptiveSeries};
+    if(adaptive&&symbol==='BTC/USD'&&interval==='5')return {source:'Kraken',series:confirmed?confirmedSeries:adaptiveSeries};
     if(interrupt&&symbol==='ETH/USD')return new Promise((_,reject)=>{
       signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
     });
     if(symbol!=='BTC/USD'||interval!=='60')throw Error('unexpected fixture scope');return {source:'Kraken',series};},
   formatPrice:n=>Number(n).toFixed(2),formatTime:n=>String(n),
-  openChart:(symbol,interval,mode,plan)=>{chart.dataset.scope=JSON.stringify([symbol,String(interval),mode,plan?.source,plan?.closedAt,plan?.entry]);chart.textContent='Fixture chart: '+symbol;}
+  openChart:(symbol,interval,mode,plan,origin)=>{
+    chart.dataset.scope=JSON.stringify([symbol,String(interval),mode,plan?.source,plan?.closedAt,plan?.entry,origin]);
+    chart.textContent='Fixture chart: '+symbol;
+    if(origin==='adaptive'&&confirmed){
+      const context={symbol,interval,source:'Kraken',view:'bars',state:'ready'};
+      const now=Date.now()/1000,baseline=pinnedTradeView(plan,context,confirmedSeries,{now});
+      const observation=adaptiveObservation(plan,context,confirmedSeries,{now,cost:4,baseline});
+      const d=chartLevelDisplay(origin,{reason:'waiting'},observation,plan);
+      const note=document.createElement('p');note.id='fixture-adaptive-chart';note.textContent=adaptiveDisplayMessage(d,{phrase,price});
+      chart.append(note);
+      updateFollow(plan,baseline,d);
+    }
+  }
 });
 document.body.dataset.fixture='ready';finishTerminalBoot();`;
 const server=http.createServer((request,response)=>{
@@ -76,6 +102,7 @@ try {
  const context=await browser.newContext({ viewport:{width,height:width<=480?760:900},
    isMobile:width<=480,hasTouch:width<=480,reducedMotion:'reduce',locale:'en-US' });
  const page=await context.newPage();
+ await page.clock.setFixedTime(new Date((1700002800+314*300+1)*1000));
  page.on('request',request=>{ if(!request.url().startsWith('http://127.0.0.1:')) errors.push('Unexpected external request'); });
  const errors=[]; page.on('pageerror',error=>errors.push(String(error)));
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
@@ -114,6 +141,7 @@ try {
  const selected=JSON.parse(await chart.getAttribute('data-scope'));
  assert.deepEqual(selected.slice(0,2),['BTC/USD','60']);
  assert(['breakout','pullback'].includes(selected[2])&&selected[3]==='Kraken');
+ assert.equal(selected[6],'standard');
  assert(Number.isFinite(selected[4])&&Number.isFinite(selected[5]),'Scan selection must pass fixed anchor and trigger');
  await page.getByRole('button',{name:'Takiptekiler (1)',exact:true}).click();
  await page.getByRole('combobox',{name:'Takiptekileri filtrele'}).selectOption('pending');
@@ -158,8 +186,21 @@ try {
  const adaptiveScope=JSON.parse(await chart.getAttribute('data-scope'));
  assert.deepEqual(adaptiveScope.slice(0,4),['BTC/USD','5','breakout','Kraken']);
  assert(adaptiveScope[4]>0&&adaptiveScope[5]>0);
+ assert.equal(adaptiveScope[6],'adaptive');
+ await page.evaluate(()=>window.scanFixture('adaptive-confirmed'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await adaptiveCard.getByText(/teyit kapanışı.+TP .+SL /).waitFor({timeout:6000});
+ const shown=await adaptiveCard.locator('.trade-plan-rule').textContent();
+ assert.match(shown,/teyit kapanışı.+TP .+SL /);
+ await adaptiveCard.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
+ assert.equal(await page.locator('#fixture-adaptive-chart').textContent(),shown);
+ const pinned=page.locator('.trade-follow');
+ assert.equal(await pinned.locator('[data-kind=technical]').textContent(),shown);
+ assert(await pinned.getByRole('button',{name:'Standart referansı geçmişte test et'}).isVisible());
+ assert(!((await pinned.innerText()).includes('Tetik bölgesi')));
  assert.deepEqual(errors,[]);
- console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, same chart handoff, interrupted pair retention and focus preservation.');
+ console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {
  await browser?.close();
  await new Promise(resolve=>server.close(resolve));

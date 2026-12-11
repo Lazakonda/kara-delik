@@ -290,6 +290,11 @@ export function refreshScanResult({confirmation,...row},{now,online=true,cost}){
   }
   return row;
 }
+export function sameWatchCandidate(scan,drawn,plan){
+  return Boolean(scan?.kind==='scenario'&&drawn&&plan&&scan.symbol===drawn.symbol&&
+    scan.interval===drawn.interval&&scan.source===drawn.source&&scan.closedAt===drawn.closedAt&&
+    [scan,...(scan.alternatives??[])].some(option=>['mode','direction','entry','stop','target'].every(key=>option[key]===plan[key])));
+}
 export function scanOverview(rows,filter='all'){
   const counts=Object.fromEntries(scanFilters.map(([key])=>[key,0]));
   counts.all=rows.length;
@@ -416,7 +421,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   top.append(heading,skip);scanHost.append(profilePicker,toolbar,state,filterBar,noCases,results,noSetupGroup.disclosure,feedGroup.disclosure,foot);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
-    openChart:plan=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan);},onChange:selectWatch,
+    openChart:plan=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan,'standard');},onChange:selectWatch,
     onCount:count=>{
       quickLabel.textContent=phrase('Watching','Takiptekiler');
       quickCount.textContent=String(count);quickCount.setAttribute('aria-hidden','true');
@@ -591,7 +596,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     go.addEventListener('click',()=>{
       const current=currentRows().find(row=>row.symbol===data.symbol&&row.interval===data.interval);
       if(current?.adaptivePlan!==data.adaptivePlan){refresh();return;}
-      dial.close();openChart(data.symbol,data.interval,data.adaptivePlan.mode,data.adaptivePlan);
+      dial.close();openChart(data.symbol,data.interval,data.adaptivePlan.mode,data.adaptivePlan,'adaptive');
     });
     card.append(reading,go);
     return card;
@@ -620,7 +625,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     go.textContent=reason==='window'?phrase('Review past scenario','Geçmiş senaryoyu incele'):phrase('Review confirmed scenario','Teyitli senaryoyu incele');
     go.addEventListener('click',()=>{
       if(!currentRows().some(row=>row.confirmation?.plan===plan)){refresh();return;}
-      dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan);
+      dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan,'standard');
     });
     const ratio=element(doc,'small','trade-plan-context');
     if(execution){
@@ -647,7 +652,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const selected=plan===data?current:current?.alternatives?.find(candidate=>candidate.mode===plan.mode&&candidate.entry===plan.entry);
       // The confirmation card has its own action. Open the model on this card.
       const destination=scanChartDestination(current,selected??(plan===data?current:null),{preferConfirmation:false});
-      dial.close();openChart(data.symbol,data.interval,destination?.mode,destination?.plan??null);
+      dial.close();openChart(data.symbol,data.interval,destination?.mode,destination?.plan??null,'standard');
     });
     return go;
   }
@@ -711,6 +716,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     };
     renderSave();
     save.addEventListener('click',()=>{
+      const live=currentRows().find(row=>row.symbol===data.symbol&&row.interval===data.interval);
+      if(!sameWatchCandidate(live,data,plan)){refresh();return;}
       const result=watch.add(stored());
       const messages={
         full:phrase('The list is full. Remove an old scenario first.','Liste dolu. Önce bir senaryoyu çıkar.'),

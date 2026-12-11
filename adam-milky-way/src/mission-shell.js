@@ -46,7 +46,9 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   }
   idle=mountIdleScene(document,{delay:idleDelay,enabled:!idlePreference.blocked(),blocked:()=>Boolean(
     document.fullscreenElement || chartPanel.classList.contains('chart-focus') ||
-    document.querySelector('dialog[open]') || sceneBusy?.()),
+    document.querySelector('dialog[open]') ||
+    document.activeElement?.closest?.('input:not([type="button"]):not([type="checkbox"]):not([type="radio"]),textarea,select,[contenteditable]:not([contenteditable="false"])') ||
+    sceneBusy?.()),
     open:()=>{
       returnFocus=document.activeElement;
       try { theater.showModal(); } catch { return false; }

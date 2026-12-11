@@ -145,7 +145,7 @@ comparisonMap.get('scenario-compare').open=true;
 comparisonMap.get('chart-drawer').open=true;
 let review=noisy;
 const comparisonContext=vm.createContext({revealed:()=>candles,byId:id=>comparisonMap.get(id), view:'bars', replayEnd:null, source:'CSV', activeDrawer:'analysis-panel',state:'ready',autoFollow:true,feedWarning:false,
-  chartOffset:0,navigator:{onLine:true},chartLevelMode:'standard',
+  chartOffset:0,navigator:{onLine:true},chartLevelMode:'standard', currentChartLevelMode:()=>comparisonContext.chartLevelMode,
   liveCandidateContext:()=>({kind:'ready'}),scenarioRegime:()=>null,rankContextualScenarios,scenarioOrderingCopy,
   setupMode:()=> 'pullback', setupLabels:{breakout:['',''],pullback:['',''],'range-up':['',''],'range-down':['','']},
   setupName:m=>m,loadedInterval:1,language:1,phrase:(_,tr)=>tr,historicalSettings:()=>controls,

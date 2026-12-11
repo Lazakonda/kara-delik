@@ -16,13 +16,13 @@ import { runPositionEvidence } from './position-evidence-runner.js?v=99126';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import { mountPersonalWorkspace } from './personal-workspace.js?v=99133';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99126';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99145';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99143';
+import { mountTradeDesk } from './trade-desk.js?v=99145';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99143';
-import { installMissionShell } from './mission-shell.js?v=99144';
+import { installMissionShell } from './mission-shell.js?v=99145';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
@@ -36,7 +36,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99144';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99145';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -777,13 +777,13 @@ function renderScenarioComparison() {
     !feedWarning&&liveCandidateContext().kind==='ready';
   const cutoff=data.at(-1)[0]+cadence;
   let contextResult=null;
-  if(live&&chartLevelMode==='adaptive'){
+  if(live&&currentChartLevelMode()==='adaptive'){
     const now=Date.now()/1000;
     const context=adaptiveContextInput({symbol:currentSymbol()[0],interval:loadedInterval,source,view,state},now);
     contextResult=inspectLiveAdaptiveRegime(data,context,cutoff);
     if(contextResult.kind==='no-context'&&!context.nativeAdaptive)requestAdaptiveHourly(context,now);
   }
-  const regime=contextResult?.regime??(live&&chartLevelMode==='standard'?scenarioRegime(data,loadedInterval,cutoff):null);
+  const regime=contextResult?.regime??(live&&currentChartLevelMode()==='standard'?scenarioRegime(data,loadedInterval,cutoff):null);
   const ranked=rankContextualScenarios(models,regime);
   if(!scenarioOrderNote){
     scenarioOrderNote=document.createElement('p');
@@ -1825,7 +1825,11 @@ let levelStorage=null;
 try{levelStorage=localStorage;}catch{}
 let chartLevelMode=readChartLevelMode(levelStorage),adaptiveSearchKind=null,adaptiveCoverage=null;
 function displayedChartLevels(plan){
-  return chartLevelDisplay(chartLevelMode,frozenChartDecision(plan),latestAdaptiveRead?.plan===plan?latestAdaptiveRead.obs:null,plan,adaptiveSearchKind,adaptiveCoverage);
+  return chartLevelDisplay(currentChartLevelMode(),frozenChartDecision(plan),latestAdaptiveRead?.plan===plan?latestAdaptiveRead.obs:null,plan,adaptiveSearchKind,adaptiveCoverage);
+}
+let chartLevelOrigin=null;
+function currentChartLevelMode(){
+  return chartLevelOrigin && chartLevelOrigin.plan===frozenTradePlan?chartLevelOrigin.mode:chartLevelMode;
 }
 function liveCandidateContext(){
   const scope=describeTradeFeedContext({bars:bars.slice(-24),source,interval:loadedInterval,online:navigator.onLine,
@@ -1846,7 +1850,7 @@ const chartModeScope=()=>[currentSymbol()[0],loadedInterval].join('|');
 let adaptiveHourly=null;
 function adaptiveContextInput(context,now){
   if(!supportsNativeAdaptive(context)||context.replay||context.panned||context.feedPaused||context.view!=='bars'||
-    context.state!=='ready'||chartLevelMode!=='adaptive')return context;
+    context.state!=='ready'||currentChartLevelMode()!=='adaptive')return context;
   const key=[request,context.symbol,Math.floor(now/3600)].join('|');
   return adaptiveHourly?.key===key&&adaptiveHourly.data&&now-adaptiveHourly.fetchedAt<300?
     {...context,nativeAdaptive:adaptiveHourly.data}:context;
@@ -1862,7 +1866,7 @@ function requestAdaptiveHourly(context,now){
   void fetchBars(currentSymbol(),'60',signal).then(data=>{
     if(adaptiveHourly!==slot||request!==selected||signal.aborted||data.source!==context.source)return;
     slot.data={symbol,source:data.source,interval:'60',series:data.series};
-    if(chartLevelMode==='adaptive'&&view==='bars'&&state==='ready'&&!chartOffset&&replayEnd===null)render();
+    if(currentChartLevelMode()==='adaptive'&&view==='bars'&&state==='ready'&&!chartOffset&&replayEnd===null)render();
   }).catch(()=>{}).finally(()=>{
     slot.pending=false;
     slot.fetchedAt=Date.now()/1000;
@@ -1872,7 +1876,7 @@ function recentChartPlan(){
   adaptiveSearchKind=null;adaptiveCoverage=null;
   if(view!=='bars'||chartOffset||replayEnd!==null||state!=='ready'||tracked||!autoFollow||feedWarning||
      navigator.onLine===false||liveCandidateContext().kind!=='ready')return null;
-  if(chartLevelMode==='adaptive'){
+  if(currentChartLevelMode()==='adaptive'){
     const now=Date.now()/1000,settings=historicalSettings(),symbol=currentSymbol()[0];
     const explicit=explicitChartModeScope===chartModeScope();
     const context=adaptiveContextInput({symbol,interval:loadedInterval,source,view,state},now);
@@ -1916,7 +1920,8 @@ function chartLevelStatus(){
     chartLevelToggle=document.createElement('button');
     chartLevelToggle.type='button';chartLevelToggle.hidden=true;
     chartLevelToggle.addEventListener('click',()=>{
-      chartLevelMode=chartLevelMode==='adaptive'?'standard':'adaptive';
+      chartLevelMode=currentChartLevelMode()==='adaptive'?'standard':'adaptive';
+      chartLevelOrigin=null;
       saveChartLevelMode(levelStorage,chartLevelMode);
       syncRecentChartPlan();refreshFrozenTradePanel();renderScenarioComparison();draw();
     });
@@ -1927,7 +1932,7 @@ function chartLevelStatus(){
 function renderChartLevelStatus(note){
   note.hidden=view!=='bars';
   chartLevelToggle.hidden=note.hidden||replayEnd!==null||source==='CSV';
-  chartLevelToggle.textContent=chartLevelMode==='adaptive'?
+  chartLevelToggle.textContent=currentChartLevelMode()==='adaptive'?
     phrase('Show standard levels','Standart seviyeleri göster'):phrase('Show adaptive levels','Uyarlamalı seviyeleri göster');
   if(note.hidden)return;
   const decision=displayedChartLevels(frozenTradePlan);
@@ -2152,7 +2157,7 @@ function draw() {
       tracked.entry.levels.slice(0,savedConfirmed?3:1).map((level, index) => ['levels', level, [
         phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
       ][index], tracked.position])) : (analysis?.marks || []).filter(([kind])=>kind!=='levels'||
-        chartLevelMode==='standard'||replayEnd!==null||source==='CSV');
+        currentChartLevelMode()==='standard'||replayEnd!==null||source==='CSV');
     const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
     const band = !chartOffset && showStyleRange ? styleRange ?? [] : [];
     const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
@@ -2568,13 +2573,14 @@ function refreshFrozenTradePanel() {
       rsi:spiderDecision.rsi?.value,atr:spiderDecision.atr?.value};
   }
   latestFrozenRead=reading?{plan:frozenTradePlan,read:reading}:null;
-  updateTradeFollow(reading?frozenTradePlan:null,reading);
   const adaptiveOptions={now,baseline:reading,cost:historicalSettings().total};
   const trialContext=adaptiveContextInput(context,now);
-  latestAdaptiveRead=chartLevelMode==='adaptive'&&frozenTradePlan?
+  latestAdaptiveRead=currentChartLevelMode()==='adaptive'&&frozenTradePlan?
     {plan:frozenTradePlan,obs:adaptiveObservation(frozenTradePlan,trialContext,bars,adaptiveOptions)}:null;
   if(latestAdaptiveRead?.obs?.kind==='no-context'&&!trialContext.nativeAdaptive)requestAdaptiveHourly(trialContext,now);
-  updateAdaptiveObserver(frozenTradePlan,context,bars,adaptiveOptions);
+  const display=reading&&currentChartLevelMode()==='adaptive'?displayedChartLevels(frozenTradePlan):null;
+  updateTradeFollow(reading?frozenTradePlan:null,reading,display);
+  updateAdaptiveObserver(frozenTradePlan,trialContext,bars,adaptiveOptions);
   if(view==='bars'||chartLevelNote)renderChartLevelStatus(chartLevelStatus());
 }
 
@@ -2819,6 +2825,9 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
   }
   const interval = byId('lens').value;
   if (remember) rememberWorkspace(name, interval, isLiveInterval(interval) ? '' : archiveBroker());
+  if(frozenTradePlan&&(frozenTradePlan.symbol!==name||String(frozenTradePlan.interval)!==String(interval))){
+    frozenTradePlan=null;frozenReport=null;chartLevelOrigin=null;autoPin=false;dismissedConfirmation='';
+  }
   loadedInterval = interval;
   chartBroker = '';
   const key = archiveKey();
@@ -5726,7 +5735,13 @@ function runScanReviewAction(action) {
   }
   if (action === 'export-reading') { exportImageReading(); return; }
   if (action === 'review') { showImageScenarioOnChart(); return; }
-  if (action === 'jump') { if (view === 'image') scroll(stage); return; }
+  if (action === 'jump') {
+    if (view === 'image') {
+      if(chart.tabIndex<0)chart.tabIndex=0;
+      chart.focus({preventScroll:true});scroll(stage);
+    }
+    return;
+  }
   if (action === 'archive') {
     const field = byId('history-file');
     const owner = field.closest('[data-drawer-panel]');
@@ -5851,16 +5866,23 @@ const tradeDesk = mountTradeDesk(document,{
       visibleBiquoteMarketStatus(liveState):null;
     return {...result,providerState};
   },
-  openChart:(name,interval,mode,frozen)=>{
+  openChart:(name,interval,mode,frozen,origin)=>{
     const item=instrumentsByName.get(name);
     if(!item)return;
     autoPin=false;dismissedConfirmation='';
     if(frozen){activeTrackId='';frozenTradePlan=freezeTradePlan(name,interval,frozen,frozen.horizon??historicalSettings().horizon);}
     else frozenTradePlan=null;
+    frozenReport=null;
+    chartLevelOrigin=frozenTradePlan&&['standard','adaptive'].includes(origin)?{plan:frozenTradePlan,mode:origin}:null;
     byId('lens').value=interval;
     if(mode&&[...byId('setup-model').options].some(option=>option.value===mode))byId('setup-model').value=mode;
     selectInstrument(item);
-    byId('terminal').scrollIntoView({block:'start',behavior:'instant'});
+    const openedRequest=request;
+    requestAnimationFrame(()=>{
+      if(openedRequest!==request||view!=='bars'||document.querySelector('dialog[open]'))return;
+      chart.focus({preventScroll:true});
+      byId('terminal').scrollIntoView({block:'start',behavior:'instant'});
+    });
   },
   formatPrice:priceText,formatTime:timeLabel,followHorizon:()=>historicalSettings().horizon,
   currentCost:()=>historicalSettings().total,levelMode:()=>chartLevelMode,online:()=>navigator.onLine!==false,
@@ -5901,6 +5923,7 @@ const updateTradeFollow=mountTradeFollow(byId('market-brief'),phrase,{
     if(frozenTradePlan!==old||!candidate)return;
     const selected=freezeTradePlan(old.symbol,old.interval,{...candidate,source:old.source,closedAt:old.closedAt},old.horizon);
     if(!selected)return;
+    if(chartLevelOrigin?.plan===old)chartLevelOrigin={...chartLevelOrigin,plan:selected};
     frozenTradePlan=selected;autoPin=false;frozenReport=null;resetTrace();render();
   },
   study:async(plan,signal)=>{
