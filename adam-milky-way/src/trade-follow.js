@@ -1,6 +1,6 @@
-import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99125';
-import {scenarioCandidateKey} from './scenario-selection.js?v=99125';
-import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=94';
+import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99126';
+import {scenarioCandidateKey} from './scenario-selection.js?v=99126';
+import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=99126';
 import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion,priorScenarioRuleVersion} from './market.js?v=99125';
 
 export function freezeTradePlan(symbol,interval,plan,horizon=12) {

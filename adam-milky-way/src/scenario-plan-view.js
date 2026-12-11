@@ -64,6 +64,8 @@ export function formatHistoricalEvidence(result,cost,phrase=(en)=>en){
   rows.push(phrase('Cases ','Örnek ')+n(later.cases)+phrase(' · confirmed ',' · tetiklenen ')+n(later.triggered)+
     phrase(' · target ',' · hedef ')+n(counts.target)+phrase(' · invalidation ',' · geçersizlik ')+n(counts.stop)+
     phrase(' · unclear or still open ',' · belirsiz veya açık ')+n((counts.open??0)+(counts.ambiguous??0)+(counts.gap??0))+'.');
+  if(later.excludedCostRisk>0)rows.push(phrase('Excluded: ','Elendi: ')+n(later.excludedCostRisk)+
+    phrase(' confirmations with less net room to target than risk.',' teyitte masraf sonrası hedefe kalan mesafe riskten kısa.'));
   const low=Array.isArray(later.interval95)?later.interval95[0]:later.interval95?.low;
   const high=Array.isArray(later.interval95)?later.interval95[1]:later.interval95?.high;
   if(result.state==='ready'&&Number.isFinite(later.rate)&&later.rate>=0&&later.rate<=1&&

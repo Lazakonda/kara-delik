@@ -1,3 +1,4 @@
+import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 import { resolveReviewHorizon, scenarioRuleVersion, priorScenarioRuleVersion, validBar, scenarioOutcomeR } from './market.js?v=99125';
 import { collectResearchCases, lookbackCandles } from './research-review.js?v=99125';
 
@@ -30,13 +31,19 @@ function durationSummary(values) {
   return {n:sorted.length,medianCandles:q(.5),p25Candles:q(.25),p75Candles:q(.75)};
 }
 function period(bars,settings) {
-  const {cadence,horizon,mode,direction,costBps,ruleVersion}=settings;
+  const {cadence,horizon,mode,direction,costBps,ruleVersion,matchChartGate}=settings;
   const {cases,skippedLookbacks}=collectResearchCases(bars,{cadence,horizon,mode,ruleVersion});
   const counts=Object.fromEntries(outcomes.map(k=>[k,0]));
   const triggerDurations=[],targetDurations=[];
-  let confirmedAmbiguous=0,confirmedGap=0,net=0,resolvedNet=0;
+  let excludedCostRisk=0,confirmedAmbiguous=0,confirmedGap=0,net=0,resolvedNet=0;
   for(const row of cases){
     if(row.direction!==direction)continue;
+    // Use only the information that existed at the trigger. Do not turn
+    // a later win into an eligible historical setup (or selectively drop a loss).
+    if(matchChartGate&&Number.isFinite(row.triggerPrice)&&!scenarioExecutionMath(row,row.triggerPrice,costBps)?.passes){
+      excludedCostRisk++;
+      continue;
+    }
     counts[row.outcome]++;
     const score=scenarioOutcomeR(row,row.outcome,row.triggerPrice,costBps);
     if(score!==null){resolvedNet++;net+=score;}
@@ -59,7 +66,7 @@ function period(bars,settings) {
     lastClose:bars.length?bars.at(-1)[0]+cadence:null,
     ceiling:Math.max(0,Math.floor((bars.length-lookbackCandles)/horizon)),
     counts,cases:resolved+uncertain+counts.untriggered,triggered:triggerDurations.length,resolved,denominator:resolved,
-    confirmedAmbiguous,confirmedGap,uncertain,uncertainShare,skippedLookbacks,
+    excludedCostRisk,confirmedAmbiguous,confirmedGap,uncertain,uncertainShare,skippedLookbacks,
     rate:reportable?counts.target/resolved:null,interval95:reportable?evidenceWilson95(counts.target,resolved):null,
     resolvedNet,meanNet:reportable&&resolvedNet>=minEvidenceResolved&&Number.isFinite(net)?net/resolvedNet:null,
     timeToTrigger:durationSummary(triggerDurations),timeToTarget:durationSummary(targetDurations)};
@@ -69,12 +76,12 @@ function period(bars,settings) {
  * named source. Screenshot estimates must never be marked verified.
  * The cutoff is a CLOSE timestamp, not an opening timestamp. */
 export function readScenarioEvidence(series,{verified=false,symbol='',source='',broker='',interval,
-  horizon:rawHorizon=12,mode='breakout',direction,cutoff=Date.now()/1000,costBps:rawCostBps=0,ruleVersion=scenarioRuleVersion}={}) {
+  horizon:rawHorizon=12,mode='breakout',direction,cutoff=Date.now()/1000,costBps:rawCostBps=0,ruleVersion=scenarioRuleVersion,matchChartGate=false}={}) {
   const timeframe=Number(interval),horizon=resolveReviewHorizon(rawHorizon);
   const costBps=Number(rawCostBps);
   const labels={symbol:safeLabel(symbol),source:safeLabel(source),broker:safeLabel(broker)};
   const base={state:'unverified',ruleVersion,...labels,interval:timeframe,horizon,mode,direction,
-    cutoff,candles:0,earlier:null,later:null,limitations:[...methodology],sampleCap:maxEvidenceCandles,
+    cutoff,candles:0,earlier:null,later:null,limitations:[...methodology,...(matchChartGate?['matched-chart-cost-risk-gate']:[])],sampleCap:maxEvidenceCandles,
     minResolved:minEvidenceResolved,minTiming:minEvidenceTiming,maxUncertainShare:uncertaintyLimit,costBps};
   if(verified!==true||!labels.symbol||!labels.source||/screenshot|görsel/i.test(labels.source)){
     return {...base,limitations:['verified-source-required',...methodology]};
@@ -97,7 +104,7 @@ export function readScenarioEvidence(series,{verified=false,symbol='',source='',
     if(!validBar(bar)||bar[0]+cadence>cutoff||(i&&bar[0]<=verifiedSeries[i-1][0]))return invalid();
   }
   const split=Math.floor(verifiedSeries.length*.7);
-  const settings={cadence,horizon,mode,direction,costBps,ruleVersion};
+  const settings={cadence,horizon,mode,direction,costBps,ruleVersion,matchChartGate};
   const earlier=period(verifiedSeries.slice(0,split),settings);
   const later=period(verifiedSeries.slice(split),settings);
   const state=later.candles<lookbackCandles+horizon?'short':later.rate===null?'limited':'ready';
@@ -105,6 +112,6 @@ export function readScenarioEvidence(series,{verified=false,symbol='',source='',
     ...(low>verifiedSeries.length?['recent-window-cap']:[]),
     ...(later.resolved<minEvidenceResolved?['too-few-resolved']:[]),
     ...(later.uncertainShare!==null&&later.uncertainShare>=uncertaintyLimit?['too-many-uncertain']:[]),
-    ...methodology,
+    ...base.limitations,
   ]};
 }

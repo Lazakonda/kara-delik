@@ -1,8 +1,8 @@
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99125';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99126';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
-import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=94';
-import { freezeTradePlan } from './trade-follow.js?v=99125';
-import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=99125';
+import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
+import { freezeTradePlan } from './trade-follow.js?v=99126';
+import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=99126';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 

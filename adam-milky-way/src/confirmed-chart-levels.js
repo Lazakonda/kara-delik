@@ -1,4 +1,5 @@
-import { allowsConditionalLevels, scenarioCandidateKey } from './scenario-selection.js?v=99125';
+import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
+import { allowsConditionalLevels, scenarioCandidateKey } from './scenario-selection.js?v=99126';
 
 const finite=Number.isFinite;
 const stamp=Number.isSafeInteger;
@@ -6,17 +7,11 @@ const publicSources=new Set(['Kraken','biquote']);
 
 /** Technical reference points after a clean confirming close. These do not
  * certify execution prices, historical edge, or future results. */
-function remainingRisk(plan,price,costBps){
-  const cost=Math.abs(price)*costBps/10000;
-  return {cost,reward:plan.direction*(plan.target-price)-cost,risk:plan.direction*(price-plan.stop)+cost};
-}
-
 function entryLimit(plan,reference,costBps){
   let safe=reference,unsafe=plan.target;
   for(let i=0;i<54;i++){
     const mid=safe+(unsafe-safe)/2;
-    const {reward,risk}=remainingRisk(plan,mid,costBps);
-    if(reward>=risk)safe=mid;else unsafe=mid;
+    if(scenarioExecutionMath(plan,mid,costBps)?.passes)safe=mid;else unsafe=mid;
   }
   return safe;
 }
@@ -46,8 +41,9 @@ export function confirmedChartDecision(plan,reading,report,costBps=0){
   // Avoid chasing after a move: use the worse of confirmation/current close
   // on the same reference feed, and include the configured round-trip cost.
   const reference=direction*(lastClose-entry)>0?lastClose:entry;
-  const {cost,reward,risk}=remainingRisk(plan,reference,costBps);
-  if(![cost,reward,risk].every(finite)||risk<=0||reward<risk)return no('risk');
+  const math=scenarioExecutionMath(plan,reference,costBps);
+  if(!math?.passes)return no('risk');
+  const {reward,risk}=math;
   const supported=allowsConditionalLevels(report,plan,reading,costBps);
   return {reason:supported?'supported':'technical',levels:{entry,stop,target,supported},
     execution:{reference,trigger:plan.entry,limit:entryLimit(plan,reference,costBps),

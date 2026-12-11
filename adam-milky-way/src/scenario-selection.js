@@ -1,4 +1,4 @@
-import { readScenarioEvidence } from './scenario-evidence.js?v=99125';
+import { readScenarioEvidence } from './scenario-evidence.js?v=99126';
 
 const modes=new Set(['breakout','pullback','range-up','range-down']);
 const maxCandidates=6;
@@ -35,7 +35,7 @@ export function selectScenarioEvidence(series,candidates,options={}){
   const rows=[];
   for(const plan of normalized){
     const {state,earlier,later,limitations,ruleVersion,horizon}=readScenarioEvidence(series,{...options,cutoff:result.cutoff,costBps,
-      mode:plan.mode,direction:plan.direction});
+      mode:plan.mode,direction:plan.direction,matchChartGate:true});
     if(['invalid','unverified'].includes(state))return {...result,state};
     // Selection is determined on the earlier sample exclusively. The later
     // test cannot repair a missing early sample, break ties or move rank.
