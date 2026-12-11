@@ -29,7 +29,7 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false;
+let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -53,6 +53,7 @@ const updateFollow=mountTradeFollow(chart,phrase,{formatPrice:price,formatTime:S
 window.scanFixture=(event)=>{
   if(event==='wide'||event==='rate'){wide=true;rateStop=event==='rate';window.wideReads=[];adaptive=confirmed=true;retested=interrupt=false;return;}
   if(event==='clear-rate'){rateStop=false;return;}
+  if(event==='diagnostics'){diagnostics=true;wide=false;adaptive=false;return;}
   if(event==='adaptive-retested'){interrupt=false;confirmed=false;adaptive=retested=true;return;}
   if(event==='adaptive-confirmed'){interrupt=retested=false;adaptive=confirmed=true;return;}
   if(event==='adaptive'){interrupt=false;adaptive=true;return;}
@@ -62,8 +63,14 @@ window.scanFixture=(event)=>{
 };
 mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>wide?wideNames:[],currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>s==='BTC/USD'?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   load:async (symbol,interval,signal)=>{
+    if(diagnostics&&interval==='5'){
+      if(symbol==='XAU/USD')throw Error('HTTP 503');
+      if(symbol==='AAPL')return {source:'biquote',series:[]};
+      if(symbol==='EUR/USD')return {source:'biquote',series:confirmedSeries.map(row=>[row[0]-3600,...row.slice(1)])};
+      return {source:'Kraken',series:confirmedSeries};
+    }
     if(wide&&interval==='5'){window.wideReads.push(symbol);if(rateStop&&symbol==='TEST-02')throw Error('HTTP 429');return {source:'Kraken',series:confirmedSeries};}
     if(adaptive&&symbol==='BTC/USD'&&interval==='5')return {source:'Kraken',series:retested?retestSeries:confirmed?confirmedSeries:adaptiveSeries};
     if(interrupt&&symbol==='ETH/USD')return new Promise((_,reject)=>{
@@ -340,6 +347,26 @@ try {
  await page.getByRole('button',{name:'Taranmayanlara devam et · 24',exact:true}).click();
  await page.getByText(/Kapsam: 27\/27 kontrol edildi · 27 değerlendirildi/).waitFor();
  assert.equal(await page.evaluate(()=>window.wideReads.length),28);
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.evaluate(()=>window.scanFixture('diagnostics'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await page.getByText(/Kapsam: 4\/4 kontrol edildi · 1 değerlendirildi · 3 değerlendirilemedi/).waitFor();
+ await page.getByText(/Güncel olmayan mum: 1.*Eksik veya kesintili mum dizisi: 1.*Kaynak hatası veya erişim reddi: 1/).waitFor();
+ await page.getByRole('button',{name:'Veri sorunlarını gör (3)',exact:true}).click();
+ const reasonFilter=page.getByRole('combobox',{name:'Veri nedeni',exact:true});
+ await reasonFilter.selectOption('stale');
+ const diagnosticCards=page.locator('.trade-desk-card');
+ assert.equal(await diagnosticCards.count(),1);
+ await diagnosticCards.getByRole('heading',{name:'EUR/USD',exact:true}).waitFor();
+ assert.match(await diagnosticCards.textContent(),/biquote.*Son mum kapanışı:.*Son kapanmış mum eski/);
+ assert.doesNotMatch(await diagnosticCards.textContent(),/piyasayı kapalı/i);
+ await reasonFilter.selectOption('provider');
+ await diagnosticCards.getByRole('heading',{name:'XAU/USD',exact:true}).waitFor();
+ assert.match(await diagnosticCards.textContent(),/biquote.*sunucu hatası/);
+ await reasonFilter.selectOption('candles');
+ await diagnosticCards.getByRole('heading',{name:'AAPL',exact:true}).waitFor();
+ assert.match(await diagnosticCards.textContent(),/Yeterli kapanmış mum yok/);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');

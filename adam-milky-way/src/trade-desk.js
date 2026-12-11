@@ -321,6 +321,39 @@ export function scanRowExpiry(row){
   if((!isAssessed(row)&&row.kind!=='adaptive-context')||![300,3600,14400].includes(step)||!Number.isSafeInteger(row.closedAt)||row.closedAt<=0)return Infinity;
   return row.closedAt+step+120;
 }
+const dataReasonLabels={
+  stale:['Stale candles','Güncel olmayan mum'],
+  closed:['Market closed (provider confirmed)','Piyasa kapalı (kaynak teyitli)'],
+  context:['Higher timeframe unavailable','Üst zaman dilimi eksik'],
+  candles:['Missing or interrupted candle history','Eksik veya kesintili mum dizisi'],
+  connection:['Connection or timeout','Bağlantı veya zaman aşımı'],
+  provider:['Provider error or rejection','Kaynak hatası veya erişim reddi'],
+  integrity:['Instrument or price did not match','Sembol veya fiyat uyuşmazlığı'],
+  pending:['Scan not completed','Tarama tamamlanmadı'],
+  refresh:['Scan needs refreshing','Tarama yenilenmeli'],
+  unknown:['Other data issues','Diğer veri sorunları'],
+};
+export function scanDataReason(row){
+  if(scanResultStage(row)!=='data')return null;
+  if(deferredScanIssues.has(row.issue))return 'pending';
+  if(row.kind==='stale'||row.issue==='older')return 'stale';
+  if(row.kind==='closed')return 'closed';
+  if(row.kind==='adaptive-context')return 'context';
+  if(['insufficient','gap'].includes(row.kind)||row.issue==='no-candles')return 'candles';
+  if(row.kind==='offline'||['timeout','network','browser'].includes(row.issue))return 'connection';
+  if(['server','forbidden'].includes(row.issue))return 'provider';
+  if(['wrong-source','conflicting-candles'].includes(row.issue))return 'integrity';
+  if(['scan-expired','scan-settings-changed','scan-cost-changed'].includes(row.kind))return 'refresh';
+  return 'unknown';
+}
+export function scanDataBreakdown(rows) {
+  const counts=new Map();
+  for(const row of rows){
+    const reason=scanDataReason(row);
+    if(reason)counts.set(reason,(counts.get(reason)??0)+1);
+  }
+  return [...counts].sort(([a,x],[b,y])=>y-x||Object.keys(dataReasonLabels).indexOf(a)-Object.keys(dataReasonLabels).indexOf(b));
+}
 const adaptiveEntryExpiry=row=>row.adaptiveRead?.levels&&Number.isFinite(row.adaptiveRead.expiry)?row.adaptiveRead.expiry:Infinity;
 export function refreshScanResult({confirmation,...row},{now,online=true,cost,horizon,levelMode}){
   const identity={symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles};
@@ -431,7 +464,7 @@ const messages={
   unavailable:['Public market data unavailable','Piyasa verisine ulaşılamadı'],
   none:['No qualifying scenario yet','Şu an koşulları sağlayan senaryo yok'],
 };
-export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true}={}) {
+export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true}={}) {
   const dial=element(doc,'dialog','trade-desk');dial.id='trade-desk';
   const top=element(doc,'header','trade-desk-header');
   const heading=element(doc,'h2');heading.id='trade-desk-title';dial.setAttribute('aria-labelledby',heading.id);
@@ -464,7 +497,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const rankHelp=element(doc,'details','trade-desk-rejected'),rankLabel=element(doc,'summary'),rankCopy=element(doc,'p','trade-desk-meta');
   rankHelp.append(rankLabel,rankCopy);
   const dataShortcut=element(doc,'button','trade-scan-waiting');dataShortcut.type='button';
-  dataShortcut.addEventListener('click',()=>{filter.value='data';displayLimits.fill(scanDisplayBatch);filter.focus({preventScroll:true});refresh();});
+  dataShortcut.addEventListener('click',()=>{filter.value='data';dataReason.value='all';displayLimits.fill(scanDisplayBatch);filter.focus({preventScroll:true});refresh();});
   const displayLimits=[scanDisplayBatch,scanDisplayBatch,scanDisplayBatch];
   const makeMore=index=>{
     const button=element(doc,'button');button.type='button';button.hidden=true;
@@ -495,6 +528,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     disclosure.append(title,list);return {disclosure,title,list};
   };
   const noSetupGroup=makeGroup(),feedGroup=makeGroup();
+  const dataReasonBar=element(doc,'div','trade-scan-filter'),dataReasonLabel=element(doc,'label'),dataReason=element(doc,'select');
+  dataReason.id='trade-scan-data-reason';dataReasonLabel.htmlFor=dataReason.id;
+  dataReasonBar.append(dataReasonLabel,dataReason);
+  dataReason.addEventListener('change',()=>{displayLimits[2]=scanDisplayBatch;refresh();});
+  const reasonSummary=element(doc,'p','trade-desk-meta');
+  feedGroup.disclosure.insertBefore(dataReasonBar,feedGroup.list);
   noSetupGroup.disclosure.append(more[1]);
   feedGroup.disclosure.append(more[2],retry);
   toolbar.append(expand);
@@ -515,7 +554,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     control.addEventListener('click',()=>void start(id));
     return {id,profile,control,title,detail};
   });
-  top.append(heading,skip);scanHost.append(profilePicker,toolbar,state,filterBar,coverage,rankHelp,noCases,waitingShortcut,dataShortcut,results,more[0],noSetupGroup.disclosure,feedGroup.disclosure,foot);
+  top.append(heading,skip);scanHost.append(profilePicker,toolbar,state,filterBar,coverage,reasonSummary,rankHelp,noCases,waitingShortcut,dataShortcut,results,more[0],noSetupGroup.disclosure,feedGroup.disclosure,foot);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
     openChart:(plan,mode)=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
@@ -589,7 +628,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     coverage.textContent=phrase('Coverage: ','Kapsam: ')+scopeCoverage.checked+'/'+scopeCoverage.total+
       phrase(' checked',' kontrol edildi')+' · '+scopeCoverage.assessed+phrase(' assessed',' değerlendirildi')+
       (scopeCoverage.pending?' · '+scopeCoverage.pending+phrase(' still unchecked',' henüz tamamlanmadı'):'')+
-      (scopeCoverage.unavailable?' · '+scopeCoverage.unavailable+phrase(' lacked usable data',' veri yetersiz'):'');
+      (scopeCoverage.unavailable?' · '+scopeCoverage.unavailable+phrase(' could not be assessed',' değerlendirilemedi'):'');
     rankHelp.hidden=filter.value!=='top'||!shortlist.length;
     rankLabel.textContent=phrase('How is the list ranked?','Liste neye göre sıralanıyor?');
     rankCopy.textContent=phrase(
@@ -597,8 +636,26 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       'Önce geçmiş test koşullarını karşılayan güncel teyitli senaryolar, sonra teknik referanslar gelir. Her grupta masraf sonrası getiri/risk oranı yüksek olan öne çıkar. Bu bir başarı olasılığı değildir.');
     dataShortcut.hidden=filter.value!=='top'||!counts.data||phase!=='ready';
     dataShortcut.textContent=phrase('See data issues','Veri sorunlarını gör')+' ('+counts.data+')';
-    const {candidates,noSetup,feedIssues}=filter.value==='top'?
+    const {candidates,noSetup,feedIssues:allIssues}=filter.value==='top'?
       {candidates:shortlist,noSetup:[],feedIssues:[]}:classifyScanResults(visible);
+    const breakdown=scanDataBreakdown(assessed);
+    reasonSummary.hidden=!counts.data||!['top','all','data'].includes(filter.value);
+    reasonSummary.textContent=breakdown.map(([reason,count])=>phrase(...dataReasonLabels[reason])+': '+count).join(' · ');
+    const currentReason=dataReason.value;
+    const wantedReason=breakdown.some(([reason])=>reason===currentReason)?currentReason:'all';
+    const labels=[['all',phrase('All data reasons','Tüm veri nedenleri'),counts.data],
+      ...breakdown.map(([reason,count])=>[reason,phrase(...dataReasonLabels[reason]),count])];
+    const optionsKey=JSON.stringify(labels);
+    if(dataReason.dataset.options!==optionsKey) {
+      dataReason.replaceChildren(...labels.map(([key,label,count])=>{
+        const option=element(doc,'option');option.value=key;option.textContent=label+' ('+count+')';return option;
+      }));
+      dataReason.dataset.options=optionsKey;
+    }
+    dataReason.value=wantedReason;
+    dataReasonBar.hidden=breakdown.length<2||filter.value!=='data';
+    dataReasonLabel.textContent=phrase('Data reason','Veri nedeni');
+    const feedIssues=filter.value==='data'&&wantedReason!=='all'?allIssues.filter(row=>scanDataReason(row)===wantedReason):allIssues;
     filterBar.hidden=counts.all===0;
     waitingShortcut.hidden=filter.value!=='top'||!counts.waiting||shortlist.length>0||phase!=='ready';
     waitingShortcut.textContent=phrase('Show waiting markets','Tetik bekleyenleri gör')+' ('+counts.waiting+')';
@@ -620,8 +677,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     for(const list of lists)list.replaceChildren();
     noSetupGroup.disclosure.hidden=!noSetup.length;
     feedGroup.disclosure.hidden=!feedIssues.length;
-    const retryCount=scanRetriableMarkets(feedIssues,online()).length;
-    retry.hidden=!retryCount;
+    const retryCount=scanRetriableMarkets(assessed,online()).length;
+    retry.hidden=!retryCount||!allIssues.length;
     retry.disabled=phase==='loading';
     retry.textContent=phrase('Retry unread markets only','Yalnızca okunamayanları yeniden tara')+' ('+retryCount+')';
     noSetupGroup.title.textContent=phrase('No setup or filtered out','Senaryo yok veya masraf filtresine takıldı')+' ('+noSetup.length+')';
@@ -656,7 +713,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const ratio=data.adaptiveRead?.remainingRatio??data.confirmation?.execution?.ratio;
       const rank=shortcutRank&&Number.isFinite(ratio)?'#'+shortcutRank+' · '+phrase('Net reward/risk ','Masraf sonrası getiri/risk ')+
         new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:2}).format(ratio)+'R':'';
-      meta.textContent=[rank,intervalName,data.source,data.closedAt&&formatTime(data.closedAt)].filter(Boolean).join(' · ');
+      const diagnostic=data.kind!=='scenario'&&data.kind!=='none';
+      const timestamp=data.closedAt&&formatTime(data.closedAt);
+      meta.textContent=[rank,intervalName,data.source||(diagnostic?sourceFor?.(data.symbol):''),timestamp&&(diagnostic?
+        phrase('Last candle close: ','Son mum kapanışı: ')+timestamp:timestamp)].filter(Boolean).join(' · ');
       if(data.symbol==='COPPERUSDT')title.textContent=phrase('Copper aggregate · COPPERUSDT','Bileşik bakır · COPPERUSDT');
     if(data.symbol==='XCU/USD')title.textContent=phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD');
         item.append(title,meta);
@@ -908,7 +968,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(!additional&&!onlyFailed){
       profilePicker.open=false;
       profileLabel.focus({preventScroll:true});
-      rows=[];filter.value='top';displayLimits.fill(scanDisplayBatch);rankHelp.open=false;noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
+      rows=[];filter.value='top';dataReason.value='all';displayLimits.fill(scanDisplayBatch);rankHelp.open=false;noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
 
     }
     const scope=onlyFailed?failures:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]);
