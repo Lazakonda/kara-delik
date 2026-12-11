@@ -1,8 +1,8 @@
 import {supportsNativeAdaptive,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99137';
 import {runResearchReport} from './research-report-runner.js?v=99133';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99139';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99140';
 import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99139';
-import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99137';
+import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99140';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
@@ -36,7 +36,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99139';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99140';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';

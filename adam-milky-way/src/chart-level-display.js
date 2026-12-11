@@ -7,8 +7,8 @@ export function saveChartLevelMode(storage,mode){
 }
 const block=new Set(['history','loading','no-data','offline','paused','feed','no-scenario','source-mismatch','checking']);
 export function chartLevelDisplay(mode,baseline,observation,plan,searchKind,coverage){
-  if(mode==='adaptive'&&!plan&&baseline?.reason==='no-scenario'&&searchKind==='no-context')
-    return {kind:'adaptive',reason:'no-context',levels:null,trigger:null,coverage};
+  if(mode==='adaptive'&&!plan&&baseline?.reason==='no-scenario'&&['no-context','cost-impossible'].includes(searchKind))
+    return {kind:'adaptive',reason:searchKind,levels:null,trigger:null,coverage};
   if(mode==='standard'||!plan||block.has(baseline?.reason))
     return {...baseline,kind:'standard',trigger:mode==='standard'?plan?.entry:null};
   const tracking=observation?.kind==='observed'&&['waiting','retested'].includes(observation.trial);
@@ -28,6 +28,9 @@ export function adaptiveDisplayMessage(result,{phrase,price}){
   }
   if(result.decisionReason==='risk')return lead+phrase('insufficient room after costs.','masraf sonrası hedefe yeterli alan yok.');
   if(result.reason==='skipped')return lead+phrase('no matching setup in this market mode.','bu piyasa modunda uygun kurulum yok.');
+  if(result.reason==='cost-impossible')return lead+phrase(
+    'even at the trigger, the target does not cover the risk after costs.',
+    'tetik fiyatında bile hedef, masraf sonrası riski karşılamıyor.');
   if(result.reason==='no-context'){
     const coverage=result.coverage;
     if(coverage?.issue==='gaps')return lead+phrase(

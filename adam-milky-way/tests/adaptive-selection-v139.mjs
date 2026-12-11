@@ -58,6 +58,7 @@ console.log('Adaptive selection: fresher confirmation first, then net reward-to-
 // classification is covered with closed OHLC by scenario-regime-v127.
 const {readFileSync}=await import('node:fs');
 const {default:vm}=await import('node:vm');
+const {scenarioExecutionMath}=await import('../src/scenario-execution-math.js');
 const {closedWindow}=await import('../src/closed-window.js');
 const {contextualScenario}=await import('../src/scenario-regime.js');
 const {freezeTradePlan,matchingTradePlan}=await import('../src/trade-follow.js');
@@ -71,7 +72,7 @@ const context=vm.createContext({scope,options,series,closedWindow,contextualScen
   inspectLiveAdaptiveRegime:(_,__,anchor)=>anchor===latestAt?
     {kind:lastMode?'ready':'no-context',regime:lastMode}:{kind:'ready',regime:oldRegime},
   scenarioFor:()=>({setup:true,mode:'breakout',direction:1,entry:110,stop:109,target:114}),
-  adaptResearchLevels:()=>true,pinnedTradeView:()=>({}),
+  adaptResearchLevels:model=>model,pinnedTradeView:()=>({}),scenarioExecutionMath,
   adaptiveObservation:plan=>{evaluated++;
     return plan.closedAt===latestAt?{trial:'waiting'}:{trial:'active',levels:{},confirmationTime:latestAt-step,remainingRatio:1.5};
   }});

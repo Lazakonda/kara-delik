@@ -4,6 +4,7 @@ import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99137';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
 import {pinnedTradeView,freezeTradePlan,matchingTradePlan} from './trade-follow.js?v=99126';
 import {adaptiveObservation} from './adaptive-observer.js?v=99139';
+import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 import {contextualScenario} from './scenario-regime.js?v=99127';
 
 // Scope: selection of a new chart reference, not management of a pinned plan.
@@ -32,7 +33,7 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
     const outcome=result(latest.kind==='no-context'?'no-context':'no-match');
     return latest.coverage?{...outcome,coverage:latest.coverage}:outcome;
   }
-  let pending=null;
+  let pending=null,blockedByCost=false;
   const confirmed=[];
   const sorted=explicit?[mode]:[mode,...modes.filter(x=>x!==mode)];
   const priority=sorted.indexOf(incumbent?.mode);
@@ -51,15 +52,24 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
       const model=scenarioFor(window,name,{cadence:step});
       // Freeze levels using only the anchor context; check the latest
       // direction separately, without retroactively moving those levels.
-      if(contextualScenario(model,latest.regime)!=='matches'||!adaptResearchLevels(model,regime))continue;
+      if(contextualScenario(model,latest.regime)!=='matches')continue;
+      const adjusted=adaptResearchLevels(model,regime);
+      if(!adjusted)continue;
       const plan=freezeTradePlan(context.symbol,context.interval,{...model,source:context.source,closedAt},horizon);
       if(!plan||omit(plan))continue;
       const baseline=pinnedTradeView(plan,context,bars,{now});
       const trial=adaptiveObservation(plan,context,bars,{now,cost,baseline});
       if(trial?.levels&&trial.trial==='active')confirmed.push({plan,trial,priority});
-      if(age===0&&!pending&&trial?.trial==='waiting')pending=plan;
+      if(age===0&&!pending&&trial?.trial==='waiting'){
+        // Equality is not enough: a confirming close must actually cross
+        // the trigger. Net reward minus risk then strictly declines for
+        // every supported round-trip cost, in either direction.
+        const ceiling=scenarioExecutionMath(adjusted,adjusted.entry,cost);
+        if(ceiling&&ceiling.reward>ceiling.risk)pending=plan;
+        else if(ceiling)blockedByCost=true;
+      }
     }
   }
   const selected=rankFreshAdaptiveCandidates(confirmed)[0]?.plan??pending;
-  return selected?result('found',selected):result('no-match');
+  return selected?result('found',selected):result(blockedByCost?'cost-impossible':'no-match');
 }
