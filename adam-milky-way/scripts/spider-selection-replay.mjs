@@ -14,17 +14,21 @@ export function assess(plan,levels,next,now,costBps,trigger=plan.entry,cadence=s
   const risk=dir*(open-levels.stop)+fee,reward=dir*(levels.target-open)-fee;
   if(!Number.isFinite(trigger)||dir*(open-trigger)<=0||dir*(open-levels.stop)<=0||reward<risk||risk<=0)return result('entry-rejected');
   const end=plan.closedAt+plan.horizon*cadence;
+  let lastClose=open;
   for(let i=0;now+i*cadence<end;i++){
     const b=next[i];
     if(b?.[0]!==now+i*cadence)return result('gap');
-    const [,o,h,l]=b;
+    const [,o,h,l,c]=b;
+    lastClose=c;
     const tp=dir===1?h>=levels.target:l<=levels.target;
     const sl=dir===1?l<=levels.stop:h>=levels.stop;
     if(tp&&sl||dir*(o-levels.stop)<0||dir*(levels.target-o)<0)return result('ambiguous');
     if(tp)return result('target',reward/risk);
     if(sl)return result('stop',-1);
   }
-  return result('timeout');
+  // For this research comparison only, mark unresolved replay at the final
+  // scheduled close, net of the same assumed round-trip cost. No real fill.
+  return result('timeout',(dir*(lastClose-open)-fee)/risk);
 }
 
 function parse(file){
@@ -44,7 +48,7 @@ async function load(dir){
 }
 
 const stat=()=>({windows:0,pending:0,costImpossible:0,managedExcluded:0,eligible:0,entryRejected:0,targets:0,stops:0,
-  gaps:0,ambiguous:0,timeout:0,netResolvedR:0,lock:0});
+  gaps:0,ambiguous:0,timeout:0,netResolvedR:0,netMarkedR:0,marked:0,lateFresh:0,lock:0});
 const statsKey={target:'targets',stop:'stops',gap:'gaps',ambiguous:'ambiguous',timeout:'timeout','entry-rejected':'entryRejected'};
 
 function run(series,scope,versions,cost){
@@ -63,6 +67,7 @@ function run(series,scope,versions,cost){
       if(['waiting','retested'].includes(obs?.trial))s.pending++;
       if(obs?.trial==='managed'&&obs.levels)s.managedExcluded++;
       if(obs?.trial!=='active'||!obs.levels)return null;
+      if(now-plan.closedAt>=4*cadence&&obs.confirmationTime===now-cadence)s.lateFresh++;
       return {plan,levels:obs.levels,trigger:obs.trigger};
     });
     if(computed[0]&&computed[1]){
@@ -79,7 +84,10 @@ function run(series,scope,versions,cost){
       // next open. Never allow overlapping scoring windows within a policy.
       const seen=assess(pick.plan,pick.levels,series.slice(i,i+mature),now,cost,pick.trigger,cadence);
       s[statsKey[seen.kind]]++;
-      if(seen.r!==null)s.netResolvedR+=seen.r;
+      if(seen.r!==null){
+        s.netMarkedR+=seen.r;s.marked++;
+        if(seen.kind!=='timeout')s.netResolvedR+=seen.r;
+      }
       if(seen.kind!=='entry-rejected')s.lock=pick.plan.closedAt+pick.plan.horizon*cadence;
     }
   }

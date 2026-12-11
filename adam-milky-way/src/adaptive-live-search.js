@@ -16,6 +16,7 @@ export function rankFreshAdaptiveCandidates(candidates){
 }
 
 const modes=['breakout','pullback','range-up','range-down'];
+const horizons=new Set([6,12,24,48]);
 export function findAdaptiveLiveSetup(bars,context,options){
   return inspectAdaptiveLiveSearch(bars,context,options).plan;
 }
@@ -24,8 +25,8 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
   const result=(kind,plan=null)=>({kind,plan});
   const step=Number(context.interval)*60;
   if(context.state!=='ready'||context.feedPaused||context.panned||context.replay||
-    !['Kraken','biquote'].includes(context.source)||![300,3600,14400].includes(step)||!Number.isFinite(now))return result('unavailable');
-  const recent=closedWindow(bars,step,now,27);
+    !horizons.has(horizon)||!['Kraken','biquote'].includes(context.source)||![300,3600,14400].includes(step)||!Number.isFinite(now))return result('unavailable');
+  const recent=closedWindow(bars,step,now,24+horizon-1);
   if(recent.length<24||now-recent.at(-1)[0]-step>step+120)return result('unavailable');
   const latestAt=recent.at(-1)[0]+step;
   const latest=inspectLiveAdaptiveRegime(bars,context,latestAt);
@@ -38,13 +39,13 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
   const ordered=[mode,...modes.filter(x=>x!==mode)].filter(x=>modes.includes(x)&&allowedModes.includes(x));
   const sorted=explicit?ordered.filter(x=>x===mode):ordered;
   const priority=sorted.indexOf(incumbent?.mode);
-  if(priority>=0&&matchingTradePlan(incumbent,context)&&incumbent.closedAt<latestAt-3*step&&
+  if(priority>=0&&matchingTradePlan(incumbent,context)&&incumbent.horizon===horizon&&incumbent.closedAt<latestAt-3*step&&
      !omit(incumbent)&&contextualScenario(incumbent,latest.regime)==='matches'){
     const baseline=pinnedTradeView(incumbent,context,bars,{now});
     const trial=adaptiveObservation(incumbent,context,bars,{now,cost,baseline});
     if(trial?.levels&&trial.trial==='active')confirmed.push({plan:incumbent,trial,priority});
   }
-  for(let age=0;age<=Math.min(3,recent.length-24);age++){
+  for(let age=0;age<=Math.min(horizon-1,recent.length-24);age++){
     const end=recent.length-age,window=recent.slice(end-24,end),closedAt=window.at(-1)[0]+step;
     const {regime}=closedAt===latestAt?latest:inspectLiveAdaptiveRegime(bars,context,closedAt);
     if(!regime)continue;
@@ -60,7 +61,10 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
       if(!plan||omit(plan))continue;
       const baseline=pinnedTradeView(plan,context,bars,{now});
       const trial=adaptiveObservation(plan,context,bars,{now,cost,baseline});
-      if(trial?.levels&&trial.trial==='active')confirmed.push({plan,trial,priority});
+      // The old four-anchor shortcut missed setups whose first confirmed
+      // close arrived later. Older anchors may contribute only a fresh
+      // confirmation (or a previously accepted incumbent), not a stale entry.
+      if(trial?.levels&&trial.trial==='active'&&(age<=3||trial.confirmationTime===latestAt-step))confirmed.push({plan,trial,priority});
       if(age===0&&!pending&&trial?.trial==='waiting'){
         // Equality is not enough: a confirming close must actually cross
         // the trigger. Net reward minus risk then strictly declines for
