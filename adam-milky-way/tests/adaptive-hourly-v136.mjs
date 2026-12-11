@@ -29,7 +29,7 @@ assert.equal(derived.contextSource,undefined,'complete M5 takes precedence');
 assert.equal(check(roll,swap({symbol:'XAU/USD'})).kind,'no-context');
 assert.equal(check(roll,swap({source:'Kraken'})).kind,'no-context');
 assert.equal(check(roll,swap({interval:'240'})).kind,'no-context');
-for (const symbol of ['XCU/USD','COPPERUSDT','XAU/USD']) {
+for (const symbol of ['COPPERUSDT','XAUUSDT']) {
   assert.equal(check(roll,{...withNative,symbol}).kind,'no-context');
 }
 assert.equal(check(roll,swap({series:native.filter((_,i)=>i!==12)})).kind,'no-context');

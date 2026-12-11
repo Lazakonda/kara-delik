@@ -1,9 +1,9 @@
 import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor} from './market.js?v=99125';
-import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99136';
+import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99137';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
 import {pinnedTradeView,freezeTradePlan} from './trade-follow.js?v=99126';
-import {adaptiveObservation} from './adaptive-observer.js?v=99136';
+import {adaptiveObservation} from './adaptive-observer.js?v=99137';
 
 const modes=['breakout','pullback','range-up','range-down'];
 export function findAdaptiveLiveSetup(bars,context,options){
@@ -17,12 +17,12 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
     !['Kraken','biquote'].includes(context.source)||![300,3600,14400].includes(step)||!Number.isFinite(now))return result('unavailable');
   const recent=closedWindow(bars,step,now,27);
   if(recent.length<24||now-recent.at(-1)[0]-step>step+120)return result('unavailable');
-  let pending=null, allMissingContext=true;
+  let pending=null, latestMissing=false, latestCoverage=null;
   const sorted=explicit?[mode]:[mode,...modes.filter(x=>x!==mode)];
   for(let age=Math.min(3,recent.length-24);age>=0;age--){
     const end=recent.length-age,window=recent.slice(end-24,end),closedAt=window.at(-1)[0]+step;
-    const {kind,regime}=inspectLiveAdaptiveRegime(bars,context,closedAt);
-    if(kind!=='no-context')allMissingContext=false;
+    const {kind,regime,coverage}=inspectLiveAdaptiveRegime(bars,context,closedAt);
+    if(!age&&kind==='no-context'){latestMissing=true;latestCoverage=coverage;}
     if(!regime)continue;
     for(const name of sorted){
       if(!modes.includes(name))continue;
@@ -36,5 +36,7 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
       if(age===0&&!pending&&trial?.trial==='waiting')pending=plan;
     }
   }
-  return pending?result('found',pending):result(allMissingContext?'no-context':'no-match');
+  if(pending)return result('found',pending);
+  const outcome=result(latestMissing?'no-context':'no-match');
+  return latestCoverage?{...outcome,coverage:latestCoverage}:outcome;
 }

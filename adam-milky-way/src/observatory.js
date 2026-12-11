@@ -1,8 +1,8 @@
-import {supportsNativeAdaptive} from './adaptive-regime-live.js?v=99136';
+import {supportsNativeAdaptive} from './adaptive-regime-live.js?v=99137';
 import {runResearchReport} from './research-report-runner.js?v=99133';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99136';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99136';
-import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99136';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99137';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99137';
+import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99137';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
@@ -36,7 +36,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99136';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99137';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -1779,9 +1779,9 @@ let frozenTradePlan = null;
 let frozenReport=null, latestFrozenRead=null, latestAdaptiveRead=null;
 let levelStorage=null;
 try{levelStorage=localStorage;}catch{}
-let chartLevelMode=readChartLevelMode(levelStorage),adaptiveSearchKind=null;
+let chartLevelMode=readChartLevelMode(levelStorage),adaptiveSearchKind=null,adaptiveCoverage=null;
 function displayedChartLevels(plan){
-  return chartLevelDisplay(chartLevelMode,frozenChartDecision(plan),latestAdaptiveRead?.plan===plan?latestAdaptiveRead.obs:null,plan,adaptiveSearchKind);
+  return chartLevelDisplay(chartLevelMode,frozenChartDecision(plan),latestAdaptiveRead?.plan===plan?latestAdaptiveRead.obs:null,plan,adaptiveSearchKind,adaptiveCoverage);
 }
 function liveCandidateContext(){
   const scope=describeTradeFeedContext({bars:bars.slice(-24),source,interval:loadedInterval,online:navigator.onLine,
@@ -1825,7 +1825,7 @@ function requestAdaptiveHourly(context,now){
   });
 }
 function recentChartPlan(){
-  adaptiveSearchKind=null;
+  adaptiveSearchKind=null;adaptiveCoverage=null;
   if(view!=='bars'||chartOffset||replayEnd!==null||state!=='ready'||tracked||!autoFollow||feedWarning||
      navigator.onLine===false||liveCandidateContext().kind!=='ready')return null;
   if(chartLevelMode==='adaptive'){
@@ -1839,7 +1839,7 @@ function recentChartPlan(){
     }
     const result=inspectAdaptiveLiveSearch(bars,context,{now,cost:settings.total,horizon:settings.horizon,mode:setupMode(),explicit,
       omit:plan=>frozenKey(plan)===dismissedConfirmation});
-    adaptiveSearchKind=result.kind;
+    adaptiveSearchKind=result.kind;adaptiveCoverage=result.coverage??null;
     if(result.kind==='no-context'&&!context.nativeAdaptive)requestAdaptiveHourly(context,now);
     return result.plan;
   }
