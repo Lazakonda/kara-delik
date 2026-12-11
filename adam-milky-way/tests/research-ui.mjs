@@ -33,6 +33,7 @@ const bars = Array.from({ length: 720 }, (_, i) => {
 });
 const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
 const env = {
+  AbortController,
   runResearchReport:async(...args)=>research.buildResearchReport(...args),
   ...research, formatAdamReport, formatWorkshopEvidence, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
   state:'ready', language:1, archives:ref, archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
@@ -110,3 +111,18 @@ env.language = 0;
 run('renderBenchmark(revealed())');
 assert.match(map.get('benchmark-periods').textContent,/Later holdout/);
 console.log('Research DOM: preflight, on-demand run, frozen export, stale input badge, replay archive cutoff, TR/EN passed.');
+
+const oldRun=env.runResearchReport;
+env.runResearchReport=(_candles,_settings,signal)=>new Promise((_,reject)=>{
+  signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+});
+const pending=run('runResearchFromChart()');
+const cancel=map.get('benchmark-periods').previous.children[1].children[1];
+assert.equal(cancel.hidden,false);
+cancel.listeners.click();
+await pending;
+assert.match(map.get('benchmark-status').textContent,/Test cancelled/);
+assert.equal(cancel.hidden,true);
+run('exportResearchReport()');
+assert.equal(JSON.parse(await blob.text()).input.replayCutoff,bars[103][0]);
+env.runResearchReport=oldRun;

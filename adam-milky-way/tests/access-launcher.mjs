@@ -44,6 +44,10 @@ await import(moduleUrl(source('access.js').replace(/'\.\/release\.js\?v=\d+'/,"'
 const submit = elements.get('access-form').listeners.get('submit');
 elements.get('access-language').listeners.get('click')();
 input.value = 'incorrect';
+assert.equal(fetched,0);
+input.listeners.get('input')();
+assert.equal(fetched,1,'typing warms only the encrypted payload');
+assert.equal(written,undefined);
 await submit({preventDefault(){}});
 assert.equal(written,undefined);
 assert.equal(input.attrs.get('aria-invalid'),'true');

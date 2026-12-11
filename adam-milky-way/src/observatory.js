@@ -18,7 +18,7 @@ import { mountPersonalWorkspace } from './personal-workspace.js?v=99133';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99126';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99134';
+import { mountTradeDesk } from './trade-desk.js?v=99141';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99124';
@@ -36,7 +36,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99140';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99141';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -1041,6 +1041,8 @@ function renderReview(info, data) {
 let researchControls = null;
 let researchSaved = null;
 let researchBusy = false;
+let researchJob = null;
+let researchCancelled = false;
 let researchError = false;
 
 function researchElement(tag, text = '') {
@@ -1082,15 +1084,21 @@ function mountResearchControls(target) {
   preview.setAttribute('role', 'status');
   const load = researchElement('button');
   const save = researchElement('button');
-  load.type = save.type = 'button';
+  const cancel = researchElement('button');
+  load.type = save.type = cancel.type = 'button';
+  cancel.hidden = true;
   const actions = document.createElement('div');
   actions.className = 'paper-replay-actions';
-  actions.append(load, save);
+  actions.append(load, cancel, save);
   block.append(preview, actions);
   target.before(block);
   load.addEventListener('click', runResearchFromChart);
   save.addEventListener('click', exportResearchReport);
-  researchControls = { preview, load, save };
+  cancel.addEventListener('click', () => {
+    if (!researchJob || researchJob.signal.aborted) return;
+    researchJob.abort();
+  });
+  researchControls = { preview, load, save, cancel };
   return researchControls;
 }
 
@@ -1099,20 +1107,26 @@ async function runResearchFromChart() {
   const job = prepareResearch(revealed());
   if (!job.valid) return;
   researchBusy = true;
-  researchError = false;
+  const jobController = researchJob = new AbortController();
+  researchError = researchCancelled = false;
   renderBenchmark(revealed());
   try {
     // Copy the selected candles/settings once. Price refreshes and control edits
     // cannot change the running report or a previously calculated result.
     const candles = Object.freeze(job.dataset.slice(job.size.start, job.size.end).map(bar => Object.freeze(bar.slice())));
     const createdAt = new Date().toISOString();
-    const report = await runResearchReport(candles, { ...job.settings, createdAt });
+    const report = await runResearchReport(candles, { ...job.settings, createdAt }, jobController.signal);
+    jobController.signal.throwIfAborted();
     researchSaved = { key: job.key, dataset: job.dataset, report, candles };
   } catch {
-    researchError = true;
+    researchCancelled = jobController.signal.aborted;
+    researchError = !researchCancelled;
   } finally {
+    const restoreFocus = document.activeElement === researchControls?.cancel;
+    researchJob = null;
     researchBusy = false;
     renderBenchmark(revealed());
+    if(restoreFocus&&!researchControls.load.disabled)researchControls.load.focus({preventScroll:true});
   }
 }
 
@@ -1276,6 +1290,8 @@ function renderBenchmark(data) {
   fields.save.textContent = phrase('Export frozen report (JSON)', 'Sabit raporu indir (JSON)');
   fields.load.disabled = researchBusy || !input.valid;
   fields.save.disabled = !researchSaved;
+  fields.cancel.hidden = !researchBusy;
+  fields.cancel.textContent = phrase('Cancel test', 'Testi durdur');
   fields.preview.textContent = input.archiveMissing ? phrase(
     'The selected archive is unavailable. Load the matching symbol, timeframe and broker archive, or uncheck archive to use chart candles.',
     'Seçili arşiv kullanılamıyor. Aynı sembol, zaman dilimi ve aracı kurum arşivini yükle ya da grafik mumlarını kullanmak için arşiv seçimini kaldır.') :
@@ -1289,7 +1305,8 @@ function renderBenchmark(data) {
     (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
   const report = researchSaved?.report;
   const stale = report && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset);
-  status.textContent = [researchError ? phrase('Could not calculate this sample.', 'Bu örneklem hesaplanamadı.') : '',
+  status.textContent = [researchCancelled ? phrase('Test cancelled. Any previous report is unchanged.', 'Test durduruldu. Önceki rapor varsa değişmedi.') : '',
+    researchError ? phrase('Could not calculate this sample.', 'Bu örneklem hesaplanamadı.') : '',
     stale ? phrase('Inputs have changed; the result below is the previous frozen report.', 'Girdiler değişti; aşağıdaki sonuç önceki sabit rapora ait.') : '',
     !report ? phrase('Settings are frozen when you run the test. No files are uploaded.', 'Testi başlatınca ayarlar sabitlenir. Dosyalar yüklenmez.') :
       [report.source.symbol, report.source.broker || report.source.provider, setupName(report.settings.mode), report.ruleVersion,
@@ -5930,8 +5947,24 @@ window.addEventListener('storage',event=>{
     setJournalBackupStatus(journalChangedMessage);
   }
 });
-window.addEventListener('online',updateNavigation);
-window.addEventListener('offline',updateNavigation);
+function updateConnectionDisplay() {
+  updateNavigation();
+  if (view !== 'bars') return;
+  // The candle, scenario card and drawn levels share the same feed state.
+  // Repaint on disconnect instead of waiting for the 15s polling interval.
+  refreshFrozenTradePanel();
+  renderChartAnswer();
+  renderScenarioComparison();
+  draw();
+}
+window.addEventListener('offline',updateConnectionDisplay);
+window.addEventListener('online',()=>{
+  updateConnectionDisplay();
+  if(canRetryMarket()||feedWarning){
+    refreshDue=0;
+    void followCandles();
+  }
+});
 const startupHash=location.hash;
 const entry=terminalEntryRoute(startupHash,drawerSections.map(section=>section.dataset.drawerPanel));
 if(entry.drawer) {

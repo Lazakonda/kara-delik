@@ -1,4 +1,4 @@
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99140';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99141';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -58,6 +58,9 @@ reveal.addEventListener('click', () => {
 passwordInput.addEventListener('input', () => {
   passwordInput.removeAttribute('aria-invalid');
   if (!pending) {
+    // Warm only the encrypted document while the user types. A failed warmup
+    // is not a password error and the next submit can retry.
+    if(passwordInput.value&&globalThis.crypto?.subtle&&navigator.onLine!==false)void readPayload().catch(()=>{});
     code = '';
     updateLabels();
   }

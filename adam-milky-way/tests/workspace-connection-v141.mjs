@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+
+const js=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+const start=js.indexOf('function updateConnectionDisplay()');
+const end=js.indexOf('const startupHash=',start);
+assert(start>=0&&end>start);
+const events=new Map(), calls=[];
+const env={view:'bars',refreshDue:999,feedWarning:false,retry:false,
+  window:{addEventListener:(key,fn)=>events.set(key,fn)},
+  updateNavigation:()=>calls.push('navigation'),
+  refreshFrozenTradePanel:()=>calls.push('levels'),
+  renderChartAnswer:()=>calls.push('answer'),
+  renderScenarioComparison:()=>calls.push('comparison'),
+  draw:()=>calls.push('paint'),canRetryMarket:()=>env.retry,
+  followCandles:()=>{assert.equal(env.refreshDue,0);calls.push('refresh');},
+};
+vm.runInContext(js.slice(start,end),vm.createContext(env));
+events.get('offline')();
+assert.deepEqual(calls.splice(0),['navigation','levels','answer','comparison','paint']);
+assert.equal(env.refreshDue,999);
+events.get('online')();
+assert.deepEqual(calls.splice(0),['navigation','levels','answer','comparison','paint']);
+assert.equal(env.refreshDue,999,'healthy feeds retain their existing poll schedule');
+env.feedWarning=true;
+events.get('online')();
+assert.deepEqual(calls.splice(0),['navigation','levels','answer','comparison','paint','refresh']);
+env.feedWarning=false;env.retry=true;env.refreshDue=999;
+events.get('online')();
+assert.equal(calls.pop(),'refresh','failed initial loads can recover on reconnect');
+calls.length=0;env.view='image';env.retry=false;
+events.get('offline')();
+assert.deepEqual(calls,['navigation'],'local image view is not recomputed on disconnect');
+console.log('Connection changes update chart and scenario in the same turn; only unhealthy live feeds retry immediately.');

@@ -137,6 +137,12 @@ try {
  assert.equal(await detail.getAttribute('open'),'','Refresh must keep the details open');
  assert(await action.evaluate(el=>el===document.activeElement),'Refresh must preserve keyboard focus');
  await page.getByRole('button',{name:'Yalnızca okunamayanları yeniden tara (1)',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Yeniden tara',exact:true}).click();
+ await page.getByText('Kapanmış mumlar taranıyor · 1/2',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Taramayı durdur',exact:true}).click();
+ await page.getByText(/Tarama durduruldu/).waitFor();
+ await retained.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Yalnızca okunamayanları yeniden tara (1)',exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, same chart handoff, interrupted pair retention and focus preservation.');
 } finally {

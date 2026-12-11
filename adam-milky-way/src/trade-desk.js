@@ -287,6 +287,7 @@ const rejectionCopy={
 const scanIssueCopy={
   timeout:['The provider did not return the closed candles in time.','Veri kaynağı kapanmış mumları zamanında göndermedi.'],
   network:['The browser could not reach the price source.','Tarayıcı fiyat kaynağına ulaşamadı.'],
+  cancelled:['This market was not read before the scan stopped.','Tarama durdurulmadan önce bu piyasa okunmadı.'],
   limited:['The provider is temporarily limiting requests. Try later.','Veri kaynağı isteklere geçici sınır koydu. Bir süre sonra dene.'],
   forbidden:['The provider did not permit this browser request.','Veri kaynağı bu tarayıcı isteğine izin vermedi.'],
   server:['The provider reported a temporary service error.','Veri kaynağı geçici bir sunucu hatası bildirdi.'],
@@ -353,7 +354,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   tabs.append(scanButton);
   let showingWatch=false;
   scanButton.addEventListener('click',()=>{
-    if(!showingWatch&&style&&phase==='ready')void start(style);
+    if(!showingWatch&&phase==='loading'){interruptScan('cancelled');refresh();}
+    else if(!showingWatch&&style&&phase==='ready')void start(style);
     else selectWatch(false);
   });
   const controls=Object.entries(tradeProfiles).map(([id,profile])=>{
@@ -373,7 +375,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       quickWatch.setAttribute('aria-label',phrase('Watching','Takiptekiler')+' ('+count+')');
     }});
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
-  let remaining=[];
+  let remaining=[], cancelledScan=false;
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,true);});
   function clearJob(){job?.abort();job=null;pendingScan=null;}
@@ -401,7 +403,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   });
   dial.addEventListener('close',()=>{
     if(dial.open)return;
-    clearJob();selectWatch(false);phase='select';style='';rows=[];remaining=[];progress=[0,0];profilePicker.open=true;refresh();
+    clearJob();selectWatch(false);phase='select';cancelledScan=false;style='';rows=[];remaining=[];progress=[0,0];profilePicker.open=true;refresh();
   });
 
   function refresh(){
@@ -409,7 +411,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const next=Math.min(...rows.flatMap(r=>[scanRowExpiry(r),r.confirmation?.expiresAt??Infinity]).filter(t=>t>Date.now()/1000));
     if(Number.isFinite(next)&&dial.open)confirmationTimer=setTimeout(refresh,Math.max(25,next*1000-Date.now()+25));
     openButton.textContent=phrase('Trade desk','İşlem masası');
-    scanButton.textContent=!showingWatch&&phase==='ready'?phrase('Scan again','Yeniden tara'):phrase('New scan','Senaryo tara');
+    scanButton.textContent=showingWatch?phrase('New scan','Senaryo tara'):
+      phase==='loading'?phrase('Stop scan','Taramayı durdur'):
+      phase==='ready'?phrase('Scan again','Yeniden tara'):phrase('New scan','Senaryo tara');
     scanButton.setAttribute('aria-pressed',String(!showingWatch));
     watch.render();
     heading.textContent=showingWatch?phrase('Watching','Takiptekiler'):
@@ -665,7 +669,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         waiting?phrase('Waiting ','Bekleyen ')+waiting:null,
         feedIssues.length?phrase('Data issues ','Veri sorunu ')+feedIssues.length:null,
       ].filter(Boolean).join(' · '):'';
-    if(state.textContent!==summary)state.textContent=summary;
+    const label=cancelledScan&&online()?phrase('Scan stopped. ','Tarama durduruldu. ')+summary:summary;
+    if(state.textContent!==label)state.textContent=label;
   }
   async function start(id,additional=false,onlyFailed=false){
     if(!online()){refresh();return;}
@@ -683,7 +688,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     }
     const scope=onlyFailed?failures:additional?remaining.slice(0,tradeScanPageSize):tradeScanUniverse(symbols()).slice(0,4);
     pendingScan={scope,additional,completed:new Map()};
-    phase='loading';progress=[0,scope.length];refresh();
+    phase='loading';cancelledScan=false;progress=[0,scope.length];refresh();
     let reply=[];
     try {
       reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional||onlyFailed?tradeScanPageSize:4,study,costBps:currentCost?.(),followHorizon:followHorizon(),onRow:row=>{
@@ -710,22 +715,23 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     }
     refresh();
   }
+  function interruptScan(issue){
+    if(!pendingScan||!style)return;
+    const {scope,completed,additional}=pendingScan;
+    clearJob();
+    if(additional)remaining=remaining.slice(scope.length);
+    const merged=new Map(rows.map(row=>[row.symbol,row]));
+    for(const symbol of scope){
+      const result=completed.get(symbol);
+      if(result)merged.set(symbol,result);
+      else if(!merged.has(symbol))merged.set(symbol,{symbol,interval:tradeProfiles[style].interval,kind:'unavailable',issue});
+    }
+    rows=[...merged.values()];phase='ready';cancelledScan=issue==='cancelled';
+    feedGroup.disclosure.open=true;
+  }
   doc.defaultView?.addEventListener('offline',()=>{
     if(!dial.open)return;
-    if(pendingScan&&style){
-      const {scope,completed,additional}=pendingScan;
-      clearJob();
-      if(additional)remaining=remaining.slice(scope.length);
-      const merged=new Map(rows.map(row=>[row.symbol,row]));
-      for(const symbol of scope){
-        const result=completed.get(symbol);
-        if(result)merged.set(symbol,result);
-        else if(!merged.has(symbol))merged.set(symbol,{symbol,interval:tradeProfiles[style].interval,kind:'unavailable',issue:'network'});
-      }
-      rows=[...merged.values()];phase='ready';
-      feedGroup.disclosure.open=true;
-    }
-    refresh();
+    interruptScan('network');refresh();
   });
   doc.defaultView?.addEventListener('online',()=>{if(dial.open)refresh();});
   doc.addEventListener('visibilitychange',()=>{if(!doc.hidden&&dial.open)refresh();});
