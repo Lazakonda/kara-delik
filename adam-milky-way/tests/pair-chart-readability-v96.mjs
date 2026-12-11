@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { alignedCandles, createPairCharts, translatePairRange } from '../src/pair-chart.js';
+import { alignedCandles, createPairCharts, translatePairRange, pairCoverage, pairedPriceKey } from '../src/pair-chart.js';
 const primary = Array.from({length:8},(_,i)=>[300*(i+1),100+i,102+i,98+i,101+i]);
 const peer = primary.map(([t,o,h,l,c])=>[t,2*o,2*h,2*l,2*c]);
 const data=alignedCandles(primary,peer,6);
@@ -67,3 +67,8 @@ controller.setData([[{time:50000,close:10}],[{time:50000,close:20}]],[f1,f2]);
 assert.equal(mocks[0].fits,2);
 assert.equal(mocks[1].fits,2);
 console.log('Pair-chart readability: transparency, mobile touch gestures, exact aligned dual-price cursor, historical zoom preservation and reset verified.');
+
+assert.deepEqual(pairCoverage(alignedCandles(primary,peer.filter((_,i)=>i!==3))[0],300),{matched:7,gaps:1});
+assert.deepEqual(pairCoverage(data[0],300),{matched:6,gaps:0});
+const revised=structuredClone(data);revised[1][2].high+=1;
+assert.notEqual(pairedPriceKey(revised,['BTC/USD','ETH/USD']),pairedPriceKey(data,['BTC/USD','ETH/USD']));

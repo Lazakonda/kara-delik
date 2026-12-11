@@ -1,17 +1,18 @@
-import {adaptiveObservation} from './adaptive-observer.js?v=99148';
+import {adaptiveObservation} from './adaptive-observer.js?v=99149';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99148';
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99148';
-import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99148';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99149';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99149';
+import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99149';
 import {describeTradeFeedContext} from './trade-feed-context.js?v=86';
 
-export const tradeWatchKey='adam-scenario-watch-v2';
+export const tradeWatchKey='adam-scenario-watch-v3';
+export const priorTradeWatchKey='adam-scenario-watch-v2';
 export const legacyTradeWatchKey='adam-scenario-watch-v1';
 export const tradeWatchMax=12;
 export const tradeWatchHistoryMax=12;
 const maxRows=tradeWatchMax+tradeWatchHistoryMax;
 const lane=p=>JSON.stringify([p.symbol,p.interval,p.source]);
-const resolved=new Set(['cancelled','expired','unresolved','stop','target','ended-unknown']);
+const resolved=new Set(['cancelled','expired','unresolved','stop','target','ended-unknown','model-target','model-stop']);
 const maxStamp=253402300799;
 const stamp=n=>Number.isSafeInteger(n)&&n>0&&n<=maxStamp;
 const windowEnd=plan=>plan.closedAt+plan.horizon*Number(plan.interval)*60;
@@ -26,7 +27,18 @@ const isAdaptive=row=>row?.displayMode==='adaptive';
 const validDisplayMode=mode=>mode===undefined||mode==='standard'||mode==='adaptive';
 const fingerprint=(p,mode)=>JSON.stringify([p.ruleVersion,p.symbol,p.interval,p.source,p.mode,p.closedAt,p.horizon,p.entry,p.stop,p.target,p.direction,
   ...(mode==='adaptive'?['adaptive']:[])]);
-const savedOutcome=(raw,plan,displayMode)=>displayMode==='adaptive'&&raw?.status!=='ended-unknown'?null:settledOutcome(raw,plan);
+const modelStatuses=new Set(['model-target','model-stop']);
+const savedOutcome=(raw,plan,displayMode)=>{
+  const status=raw?.status;
+  if(displayMode==='adaptive'&&modelStatuses.has(status)){
+    const step=Number(plan.interval)*60,{checkedAt,outcomeTime,triggerTime}=raw;
+    if(![checkedAt,outcomeTime,triggerTime].every(stamp)||triggerTime<plan.closedAt||triggerTime>=outcomeTime||
+      (triggerTime-plan.closedAt)%step||(outcomeTime-plan.closedAt)%step||outcomeTime+step>Math.min(checkedAt,windowEnd(plan)))return null;
+    return {status,checkedAt,outcomeTime,triggerTime,triggerPrice:null,observed:(outcomeTime-plan.closedAt)/step+1};
+  }
+  if(modelStatuses.has(status)||(displayMode==='adaptive'&&status!=='ended-unknown'))return null;
+  return settledOutcome(raw,plan);
+};
 function normalized(plan) {
   if(typeof plan?.symbol!=='string'||!plan.symbol.trim()||plan.symbol.length>64||
     !stamp(plan.closedAt))return null;
@@ -50,7 +62,7 @@ function settledOutcome(raw,plan) {
 export function readTradeWatch(raw) {
   let root;
   try {if(typeof raw!=='string'||raw.length>64000)return [];root=JSON.parse(raw);}catch{return [];}
-  if(![1,2].includes(root?.version)||!Array.isArray(root.items))return [];
+  if(![1,2,3].includes(root?.version)||!Array.isArray(root.items))return [];
   return compactTradeWatch(validatedRows(root.items));
 }
 function validatedRows(items) {
@@ -96,16 +108,17 @@ export function tradeWatchBucket(result){
 }
 
 export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
-  let memory=[], writesBlocked=false, diskBaseline, legacyBaseline;
+  let memory=[], writesBlocked=false, diskBaseline, priorBaseline, legacyBaseline;
   function read() {
     if(writesBlocked)return memory;
     try {
       const storage=getStorage();if(!storage)return memory;
       const raw=storage.getItem(tradeWatchKey);
       diskBaseline=raw;
-      // Read old bookmarks until the first write. Old tabs cannot overwrite the v2 list.
-      legacyBaseline=raw===null?storage.getItem(legacyTradeWatchKey):undefined;
-      memory=readTradeWatch(raw??legacyBaseline);return memory;
+      // Read old bookmarks until the first write, then isolate older tabs.
+      priorBaseline=raw===null?storage.getItem(priorTradeWatchKey):undefined;
+      legacyBaseline=raw===null&&priorBaseline==null?storage.getItem(legacyTradeWatchKey):undefined;
+      memory=readTradeWatch(raw??priorBaseline??legacyBaseline);return memory;
     } catch {return memory;}
   }
   function write(rows) {
@@ -116,8 +129,9 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
       if(!storage)throw Error('storage');
       // Never overwrite another tab's changes with a previously failed in-memory write.
       if(diskBaseline===undefined||storage.getItem(tradeWatchKey)!==diskBaseline||
-        diskBaseline===null&&storage.getItem(legacyTradeWatchKey)!==legacyBaseline)throw Error('storage-changed');
-      const text=JSON.stringify({version:2,items:rows});
+        (diskBaseline===null&&(storage.getItem(priorTradeWatchKey)!==priorBaseline||
+          (priorBaseline==null&&storage.getItem(legacyTradeWatchKey)!==legacyBaseline))))throw Error('storage-changed');
+      const text=JSON.stringify({version:3,items:rows});
       storage.setItem(tradeWatchKey,text);
       diskBaseline=text;writesBlocked=false;
       return true;
@@ -245,7 +259,10 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
                 }
               }catch(error){if(signal?.aborted)throw error;}
             }
-            output.set(row.key,adaptiveWatchResult(observation,{checkedAt,latestCloseAt:latest,costBps}));continue;
+            const touch=observation?.modelTouch;
+            const observed=touch?savedOutcome({status:'model-'+touch.kind,checkedAt,outcomeTime:touch.time,
+              triggerTime:touch.confirmationTime},row.plan,'adaptive'):null;
+            output.set(row.key,observed??adaptiveWatchResult(observation,{checkedAt,latestCloseAt:latest,costBps}));continue;
           }
           const read=followFrozenTrade(row.plan,closed.filter(candle=>candle[0]<windowEnd(row.plan)),{now:checkedAt});
           const result={...read,checkedAt,feedStale,marketClosed,
@@ -269,6 +286,8 @@ const labels={
   ambiguous:['Sequence cannot be verified','Sıra doğrulanamadı'],unavailable:['Matching source not available','Eşleşen veri kaynağına ulaşılamadı'],
   expired:['Window ended without confirmation','Süre doldu · teyit yok'],unresolved:['Window ended without an exit','Süre doldu · hedef veya geçersizlik yok'],
   'ended-unknown':['Window ended · outcome unknown','Süre doldu · sonuç bilinmiyor'],
+  'model-target':['Model target touched · not a fill','Model hedefe değdi · gerçekleşen emir değil'],
+  'model-stop':['Model stop touched · not a fill','Model stopa değdi · gerçekleşen emir değil'],
   target:['Target observed after confirmation','Teyit sonrası hedef görüldü'],stop:['Invalidation observed after confirmation','Teyit sonrası geçersizlik görüldü'],
 };
 export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPrice,formatTime,currentCost=()=>0,onCount=()=>{},onChange=()=>{}}={}) {
@@ -336,6 +355,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       meta.textContent=[minutes,plan.source,isAdaptive(row)?phrase('Adaptive','Uyarlamalı'):phrase('Standard','Standart'),formatTime(plan.closedAt)].join(' · ');
       s.textContent=result?phrase(...(labels[result.status]||['No verified status','Doğrulanmış durum yok'])):
         phrase('Not checked yet','Henüz kontrol edilmedi');
+      if(modelStatuses.has(result?.status))s.textContent+=' · '+formatTime(result.outcomeTime);
       if(Number.isFinite(result?.triggerPrice))s.textContent+=' · '+phrase('Confirmation ','Teyit kapanışı ')+price(result.triggerPrice);
       if(!isAdaptive(row)&&result?.status==='active'&&!result.entryReady){
         const reason={

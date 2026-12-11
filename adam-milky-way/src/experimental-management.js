@@ -20,7 +20,7 @@ export function manageExperimentalPlan(plan,reading,bars,{now,cost}){
     const open=d*bar[1],high=d*(d===1?bar[2]:bar[3]),low=d*(d===1?bar[3]:bar[2]),close=d*bar[4];
     const hitSL=low<=stop,hitTP=high>=target;
     if((hitSL&&hitTP)||open<stop||open>target)return {status:'ambiguous',levels:null};
-    if(hitSL||hitTP)return {status:hitSL?'stop':'target',levels:null};
+    if(hitSL||hitTP)return {status:hitSL?'stop':'target',levels:null,outcomeTime:at};
     const progress=close-e;
     peak=Math.max(peak,progress);
     // Stop can only become more protective. It cannot be moved to the

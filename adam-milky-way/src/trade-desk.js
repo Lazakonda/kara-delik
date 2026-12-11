@@ -1,13 +1,13 @@
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99148';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99149';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
-import {adaptiveObservation} from './adaptive-observer.js?v=99148';
-import {pinnedTradeView} from './trade-follow.js?v=99148';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99148';
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99148';
+import {adaptiveObservation} from './adaptive-observer.js?v=99149';
+import {pinnedTradeView} from './trade-follow.js?v=99149';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99149';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99149';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
-import { freezeTradePlan } from './trade-follow.js?v=99148';
-import { mountTradeWatch, tradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99148';
+import { freezeTradePlan } from './trade-follow.js?v=99149';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99149';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 
@@ -114,6 +114,7 @@ export function scanFailureReason(error){
   if(/^HTTP 429\b/.test(message))return 'limited';
   if(/^HTTP (?:401|403)\b/.test(message))return 'forbidden';
   if(/^HTTP 5\d\d\b/.test(message))return 'server';
+  if(message==='Older feed')return 'older';
   if(message==='Conflicting closed candles')return 'conflicting-candles';
   if(message==='Market response identity mismatch')return 'wrong-source';
   if(message==='No candles'||message==='No closed candles')return 'no-candles';
@@ -200,6 +201,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
 export async function scanTradeDesk(style,symbols,load,signal,
   {now=()=>Date.now()/1000,timeout=12000,limit=4,pace=280,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true,levelMode='standard'}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
+  const scanSettings={horizon:followHorizon,levelMode};
   const scope=tradeScanUniverse(symbols).slice(0,Math.max(1,Math.min(tradeScanPageSize,Number(limit)||4)));
   let done=0;
   const interval=tradeProfiles[style].interval;
@@ -233,6 +235,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
         result={symbol,interval,kind:'unavailable',issue:scanFailureReason(error)};
       }
       // A slow peer must not prevent an already assessed market from being retained.
+      result={...result,scanSettings};
       onRow?.(result);
       if(!signal?.aborted)onProgress?.(++done,scope.length);
       return result;
@@ -261,10 +264,11 @@ export function classifyScanResults(rows) {
 const scanFilters=[
   ['all','All results','Tüm sonuçlar'],['confirmed','Confirmed, backed by history','Teyitli ve geçmiş test destekli'],
   ['technical','Technical reference only','Yalnız teknik referans'],['waiting','Waiting for a trigger','Tetik bekliyor'],
-  ['blocked','No current entry','Güncel giriş yok'],['none','No scenario','Senaryo yok'],['data','Data issues','Veri sorunu'],
+  ['blocked','No current entry','Güncel giriş yok'],['cost','Cost filter','Masraf filtresi'],['none','No scenario','Senaryo yok'],['data','Data issues','Veri sorunu'],
 ];
 export function scanResultStage(row){
-  if(row.kind!=='scenario')return row.kind==='none'?'none':'data';
+  if(row.kind!=='scenario')return row.kind==='none'?(row.adaptiveReason==='cost-impossible'?'cost':'none'):'data';
+  if(row.adaptiveRead?.reason==='window'&&!row.adaptiveRead.levels)return 'blocked';
   if(row.adaptiveRead?.levels)return 'technical';
   if(row.confirmation?.status==='eligible')return 'confirmed';
   if(row.confirmation?.execution)return 'technical';
@@ -277,11 +281,17 @@ export function scanRowExpiry(row){
   if((!isAssessed(row)&&row.kind!=='adaptive-context')||![300,3600,14400].includes(step)||!Number.isSafeInteger(row.closedAt)||row.closedAt<=0)return Infinity;
   return row.closedAt+step+120;
 }
-export function refreshScanResult({confirmation,...row},{now,online=true,cost}){
+const adaptiveEntryExpiry=row=>row.adaptiveRead?.levels&&Number.isFinite(row.adaptiveRead.expiry)?row.adaptiveRead.expiry:Infinity;
+export function refreshScanResult({confirmation,...row},{now,online=true,cost,horizon,levelMode}){
+  const identity={symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles};
+  if((isAssessed(row)||row.kind==='adaptive-context')&&row.scanSettings&&
+     ((horizon!==undefined&&horizon!==row.scanSettings.horizon)||(levelMode!==undefined&&levelMode!==row.scanSettings.levelMode)))
+    return {...identity,kind:'scan-settings-changed'};
   if((isAssessed(row)||row.kind==='adaptive-context')&&!online)return {symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles,kind:'offline'};
   if(now>=scanRowExpiry(row))return {symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles,kind:'scan-expired'};
   if(Number.isFinite(row.adaptiveCost)&&Number.isFinite(cost)&&cost!==row.adaptiveCost)
     return {symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles,kind:'scan-cost-changed'};
+  if(now>=adaptiveEntryExpiry(row))return {...row,adaptiveRead:{...row.adaptiveRead,levels:null,reason:'window',remainingRatio:undefined}};
   if(confirmation&&now<confirmation.expiresAt){
     return {...row,confirmation:typeof cost==='number'&&cost!==confirmation.cost?
       {...confirmation,status:'unproven',reason:'cost-changed',execution:undefined,levels:null}:confirmation};
@@ -314,6 +324,7 @@ export function scanSummary(rows,phrase){
     counts.waiting?phrase('Waiting for a close: ','Kapanış bekliyor: ')+counts.waiting:null,
     counts.blocked?phrase('No current entry: ','Güncel giriş yok: ')+counts.blocked:null,
     counts.none?phrase('No setup: ','Kurulum yok: ')+counts.none:null,
+    counts.cost?phrase('Filtered by costs: ','Masraf nedeniyle elendi: ')+counts.cost:null,
     counts.data?phrase('Data issues: ','Veri sorunu: ')+counts.data:null,
   ].filter(Boolean).join(' · ');
 }
@@ -358,17 +369,20 @@ const scanIssueCopy={
   limited:['The provider is temporarily limiting requests. Try later.','Veri kaynağı isteklere geçici sınır koydu. Bir süre sonra dene.'],
   forbidden:['The provider did not permit this browser request.','Veri kaynağı bu tarayıcı isteğine izin vermedi.'],
   server:['The provider reported a temporary service error.','Veri kaynağı geçici bir sunucu hatası bildirdi.'],
+  older:['The provider returned older candles; the last accepted chart is kept.','Sağlayıcı daha eski mumlar gönderdi; son kabul edilen grafik korundu.'],
   'wrong-source':['The returned instrument or timeframe did not match.','Gelen veri seçilen ürünle veya zaman dilimiyle uyuşmadı.'],
   'conflicting-candles':['The source returned different prices for the same closed candle.','Kaynak aynı kapanmış mum için çelişen fiyatlar gönderdi.'],
   'no-candles':['The source returned no usable closed candles.','Kaynak kullanılabilir kapanmış mum göndermedi.'],
   browser:['This browser lacks a feature needed by the price source. Update the browser and try again.','Bu tarayıcıda fiyat kaynağının ihtiyaç duyduğu bir özellik yok. Tarayıcıyı güncelle ve tekrar dene.'],
 };
+export const scanIssueMessage=(kind,phrase)=>Object.hasOwn(scanIssueCopy,kind)?phrase(...scanIssueCopy[kind]):'';
 const messages={
   closed:['Provider reports the market closed','Sağlayıcı piyasayı kapalı bildiriyor'],
   stale:['Latest closed candle is too old','Son kapanmış mum eski'],
   'scan-expired':['A new candle window has passed. Scan again for an updated result.','Yeni mum penceresi geçti. Güncel sonuç için yeniden tara.'],
   'adaptive-context':['Higher-timeframe data is insufficient for adaptive analysis.','Uyarlamalı analiz için üst zaman dilimi verisi yetersiz.'],
   'scan-cost-changed':['Costs changed. Scan again for current levels.','Masraf ayarı değişti. Güncel seviyeler için yeniden tara.'],
+  'scan-settings-changed':['Analysis settings changed. Scan again.','Analiz ayarı değişti. Yeniden tara.'],
   offline:['Offline. The last scan cannot verify a current setup.','Çevrimdışı. Son tarama güncel bir senaryoyu doğrulayamıyor.'],
   gap:['Recent candle history has gaps','Son mum dizisinde boşluk var'],
   insufficient:['Not enough confirmed closed candles','Yeterli kapanmış mum yok'],
@@ -400,7 +414,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const results=element(doc,'div','trade-desk-results');
   let confirmationTimer=null;
   const currentRows=()=>{
-    const context={online:online(),now:Date.now()/1000,cost:currentCost?.()};
+    const context={online:online(),now:Date.now()/1000,cost:currentCost?.(),horizon:followHorizon(),levelMode:levelMode()};
     return rows.map(row=>refreshScanResult(row,context));
   };
   const noCases=element(doc,'p','trade-desk-meta');
@@ -468,7 +482,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     dial.showModal();selectWatch(true);
   });
   doc.defaultView?.addEventListener('storage',event=>{
-    if(event.key===null||event.key===tradeWatchKey||event.key===legacyTradeWatchKey)watch.render();
+    if(event.key===null||event.key===tradeWatchKey||event.key===priorTradeWatchKey||event.key===legacyTradeWatchKey)watch.render();
   });
   dial.addEventListener('close',()=>{
     if(dial.open)return;
@@ -477,7 +491,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
 
   function refresh(){
     clearTimeout(confirmationTimer);
-    const next=Math.min(...rows.flatMap(r=>[scanRowExpiry(r),r.confirmation?.expiresAt??Infinity]).filter(t=>t>Date.now()/1000));
+    const next=Math.min(...rows.flatMap(r=>[scanRowExpiry(r),adaptiveEntryExpiry(r),r.confirmation?.expiresAt??Infinity]).filter(t=>t>Date.now()/1000));
     if(Number.isFinite(next)&&dial.open)confirmationTimer=setTimeout(refresh,Math.max(25,next*1000-Date.now()+25));
     openButton.textContent=phrase('Trade desk','İşlem masası');
     scanButton.textContent=showingWatch?phrase('New scan','Senaryo tara'):
@@ -504,7 +518,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     filterBar.hidden=counts.all===0;
     filterLabel.textContent=phrase('Show results','Sonuçları göster');
     scanFilters.forEach(([key,en,tr],i)=>{filter.options[i].textContent=phrase(en,tr)+' ('+counts[key]+')';});
-    if(filter.value==='none')noSetupGroup.disclosure.open=true;
+    if(filter.value==='none'||filter.value==='cost')noSetupGroup.disclosure.open=true;
     if(filter.value==='data'||(filter.value==='all'&&counts.data===counts.all&&counts.all>0))feedGroup.disclosure.open=true;
     toolbar.hidden=!style||remaining.length===0;
     expand.disabled=phase==='loading';
@@ -523,7 +537,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     retry.hidden=!retryCount;
     retry.disabled=phase==='loading';
     retry.textContent=phrase('Retry unread markets only','Yalnızca okunamayanları yeniden tara')+' ('+retryCount+')';
-    noSetupGroup.title.textContent=phrase('Data checked · no scenario','Veri incelendi · senaryo yok')+' ('+noSetup.length+')';
+    noSetupGroup.title.textContent=phrase('No setup or filtered out','Senaryo yok veya masraf filtresine takıldı')+' ('+noSetup.length+')';
     feedGroup.title.textContent=phrase('Not assessed · data issues','Değerlendirilemedi · veri durumu')+' ('+feedIssues.length+')';
     noCases.hidden=phase!=='ready'||(filter.value==='all'?Boolean(candidates.length):Boolean(visible.length));
     noCases.textContent=filter.value!=='all'?
@@ -621,12 +635,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const status=watch.state(data.adaptivePlan,undefined,'adaptive');
       save.textContent=status==='finished'?phrase('Finished','Sonuçlandı'):
         status==='watching'?phrase('Watching','Takipte'):phrase('Watch adaptive scenario','Uyarlamalı senaryoyu takibe al');
-      save.disabled=status==='finished'||status==='watching';
+      save.disabled=data.adaptiveRead.reason==='window'||status==='finished'||status==='watching';
     };
     renderSave();
     save.addEventListener('click',()=>{
       const current=currentRows().find(row=>row.symbol===data.symbol&&row.interval===data.interval);
-      if(current?.adaptivePlan!==data.adaptivePlan){refresh();return;}
+      if(current?.adaptivePlan!==data.adaptivePlan||current.adaptiveRead?.reason==='window'){refresh();return;}
       const outcome=watch.add(data.adaptivePlan,'adaptive');
       const replies={
         'other-mode':phrase('This market already has a standard watch. Keep it or remove it in Watching.',
@@ -774,7 +788,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const rows=currentRows();
     const summary=(!online()&&phase!=='loading')?phrase('Offline. Completed results are kept; unread markets can be retried online.','Çevrimdışı. Tamamlanan sonuçlar korunur; bağlantı gelince okunamayan piyasaları yeniden tarayabilirsin.'):phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
       ' · '+progress[0]+'/'+progress[1]:
-      phase==='ready'?scanSummary(rows,phrase):'';
+      phase==='ready'?scanSummary(currentRows(),phrase):'';
     const label=cancelledScan&&online()?phrase('Scan stopped. ','Tarama durduruldu. ')+summary:summary;
     if(state.textContent!==label)state.textContent=label;
   }

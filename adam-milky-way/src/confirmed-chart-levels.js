@@ -16,6 +16,14 @@ function entryLimit(plan,reference,costBps){
   return safe;
 }
 
+export function confirmedEntryExpiresAt(plan,reading){
+  const step=Number(plan?.interval)*60;
+  const times=[plan?.closedAt,plan?.horizon,reading?.observed,reading?.triggerTime];
+  if(![300,3600,14400].includes(step)||!times.every(stamp))return null;
+  return Math.min(plan.closedAt+plan.horizon*step,reading.triggerTime+step*2+120,
+    plan.closedAt+(reading.observed+1)*step+120);
+}
+
 export function confirmedChartDecision(plan,reading,report,costBps=0){
   const no=reason=>({reason,levels:null});
   if(reading?.status!=='active')return no('not-confirmed');
@@ -34,7 +42,7 @@ export function confirmedChartDecision(plan,reading,report,costBps=0){
     triggerTime<closedAt||(triggerTime-closedAt)%step!==0||triggerTime>=closedAt+observed*step||
     checkedAt<closedAt+observed*step||checkedAt>=closedAt+horizon*step)return no('window');
   // Do not show an old snipe forever just because it hasn't hit an exit.
-  if(checkedAt>=triggerTime+step*2+120||checkedAt>=closedAt+(observed+1)*step+120)return no('window');
+  if(checkedAt>=confirmedEntryExpiresAt(plan,reading))return no('window');
   if(direction*(plan.entry-stop)<=0||direction*(entry-plan.entry)<=0||direction*(target-entry)<=0)return no('invalid');
   if(direction*(lastClose-plan.entry)<=0)return no('reverted');
   if(direction*(target-lastClose)<=0)return no('finished');

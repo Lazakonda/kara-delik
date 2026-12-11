@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {normalizeReviewSettings,readReviewSettings,reviewSettingsKey} from '../src/review-settings.js';
+import {planWorkspacePreferencesRestore} from '../src/workspace-backup.js';
+const settings={costs:['0','','.5','12.5'],horizon:24};
+assert.deepEqual(normalizeReviewSettings(settings),settings);
+assert.equal(normalizeReviewSettings({...settings,horizon:99}),null);
+assert.equal(normalizeReviewSettings({...settings,costs:['-1','','','']}),null);
+assert.equal(normalizeReviewSettings({...settings,costs:['1001','','','']}),null);
+assert.equal(normalizeReviewSettings({...settings,costs:['1e90','','','']}),null);
+assert.deepEqual(readReviewSettings({getItem:key=>key===reviewSettingsKey?JSON.stringify(settings):null}),settings);
+assert.equal(readReviewSettings({getItem:()=>'{'}),null);
+assert.deepEqual(planWorkspacePreferencesRestore({reviewSettings:settings}),{patch:{reviewSettings:settings},skipped:[]});
+assert.deepEqual(planWorkspacePreferencesRestore({reviewSettings:settings},{hasReviewSettings:true}),{patch:{},skipped:['reviewSettings']});

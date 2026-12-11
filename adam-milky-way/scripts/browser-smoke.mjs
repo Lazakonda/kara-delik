@@ -227,6 +227,19 @@ try {
  await sameWatch.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
  assert.equal(await chart.getAttribute('data-scope'),adaptiveAnchor);
  assert.equal(await pinned.locator('[data-kind=technical]').textContent(),shown);
+ const backupPreview=await page.evaluate(async()=>{
+   const {previewArchiveRestore,restoreArchiveEntries,loadArchive}=await import('./src/archive-store.js');
+   const key='BTC/USD|5', series=[[1800000000,10,13,9,12]], revised=[[1800000000,10,12,9,11]];
+   const preview=await previewArchiveRestore([{key,series}]);
+   const untouched=await loadArchive(key);
+   await restoreArchiveEntries([{key,series}]);
+   const conflict=await previewArchiveRestore([{key,series:revised}]);
+   return {preview,untouched,conflict,saved:await loadArchive(key)};
+ });
+ assert.equal(backupPreview.preview.added,1);
+ assert.equal(backupPreview.untouched,undefined);
+ assert.equal(backupPreview.conflict.conflicts,1);
+ assert.equal(backupPreview.saved[0][4],12);
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {

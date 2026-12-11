@@ -1,11 +1,11 @@
 # ADAM — Milky Way kullanım kılavuzu
 
-## Hızlı başlangıç · v1.0.4
+## Hızlı başlangıç · v1.4.9
 
-- **İşlem Masası:** Önce zaman dilimini seç. Teyitli, bekleyen ve veri sorunu olan adaylar ayrı filtrelenir. Eski tarama güncel giriş değildir.
+- **İşlem Masası:** Önce zaman dilimini seç. Teyitli, bekleyen ve veri sorunu olan adaylar ayrı filtrelenir. Süresi dolan Entry/TP/SL hem Tarama’dan hem Grafik’ten kalkar. Zaman penceresi veya analiz modu değişince yeniden tara. Masraftan elenen sonuçlar ayrı görünür.
 - **Örümcek:** Çift eksen uyuşmazsa doğru tarafı seç veya iki fiyat çizgisini elle işaretle. Eşleştirme aranılan veri aralığını gösterir; görselin tarihini doğrulamaz.
 - **Grafik ve Atölye:** Entry teyit kapanışıdır, gerçekleşmiş emir değildir. Geçmiş benzerlik yalnız eldeki veriyi tarar; bulunan geçmiş oran geleceği göstermez.
-- **Günlük ve Arşiv:** Kayıtlar tarayıcıya aittir. Cihaz değiştirirken yedek al ve dosyayı sakla. Başka sekmede günlük değişmişse yedeklemeden önce sayfayı yenile. Çelişki varsa uygulama eksik bir dosyayı tam yedek diye indirmez.
+- **Günlük ve Arşiv:** Kayıtlar tarayıcıya aittir. Cihaz değiştirirken yedek al ve dosyayı sakla. Başka sekmede günlük değişmişse yedeklemeden önce sayfayı yenile. Çalışma alanını yüklemeden önce yeni ve çakışan kayıtların özetini görürsün. Tarayıcıya kaydedilen Atölye masraf ayarları da yedeğe girer; otomatik piyasa önbelleği girmez.
 
 ## Başlamak için
 1. **Grafik:** Girişten sonra Grafik açılır. İlk dil tarayıcıdan gelir; seçimini değiştirdiğinde site hatırlar.

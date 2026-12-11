@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {findAdaptiveLiveSetup,inspectAdaptiveLiveSearch,rankFreshAdaptiveCandidates} from '../src/adaptive-live-search.js';
 import {adaptiveObservation} from '../src/adaptive-observer.js';
+import {refreshScanResult,scanResultStage} from '../src/trade-desk.js';
 import {pinnedTradeView} from '../src/trade-follow.js';
 
 const row=(confirmationTime,remainingRatio,closedAt=300,priority=0,trial='active',levels={})=>
@@ -92,3 +93,19 @@ const withIncumbent=()=>vm.runInContext(
 assert.equal(withIncumbent().plan.closedAt,incumbent.closedAt);
 lastMode={kind:'trend',dir:-1};
 assert.equal(withIncumbent().plan,null);
+
+const later=options.now+step;
+const expanded=series.slice(0,314), last=expanded.at(-1)[4];
+expanded.push([options.now-1,last,last+.0001,last-.0001,last]);
+const observe=now=>adaptiveObservation(winner,scope,expanded,{now,cost:options.cost,
+  baseline:pinnedTradeView(winner,scope,expanded,{now})});
+const activeRead=observe(later);
+assert(activeRead.levels&&!activeRead.levels.management);
+assert.equal(activeRead.expiry,1700097420);
+const scan={...scope,closedAt:later-1,kind:'scenario',adaptiveRead:activeRead,adaptivePlan:winner};
+assert.equal(scanResultStage(refreshScanResult(scan,{now:activeRead.expiry-1})),'technical');
+const expired=refreshScanResult(scan,{now:activeRead.expiry});
+assert.equal(observe(activeRead.expiry).levels,null);
+assert.equal(expired.adaptiveRead.levels,null);
+assert.equal(scanResultStage(expired),'blocked');
+assert(activeRead.levels,'refresh leaves original result immutable');

@@ -28,6 +28,7 @@ export function adaptiveDisplayMessage(result,{phrase,price}){
       phrase('confirmation close ','teyit kapanışı '))+price(entry)+' · TP '+price(target)+' · SL '+price(stop)+
       ' · '+phrase('not an order','emir değil');
   }
+  if(result.decisionReason==='window'&&result.trial==='active')return lead+phrase('confirmation expired; no current entry levels.','teyit süresi doldu; güncel giriş seviyesi yok.');
   if(result.decisionReason==='risk')return lead+phrase('insufficient room after costs.','masraf sonrası hedefe yeterli alan yok.');
   if(result.reason==='skipped')return lead+phrase('no matching setup in this market mode.','bu piyasa modunda uygun kurulum yok.');
   if(result.reason==='cost-impossible')return lead+phrase(

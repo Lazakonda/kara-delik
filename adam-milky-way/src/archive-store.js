@@ -1,4 +1,4 @@
-import { maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=99148';
+import { maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=99149';
 
 let archiveDatabase;
 
@@ -145,13 +145,15 @@ function combineArchiveRestore(existing, backup) {
 }
 
 /** Non-destructive, all-or-nothing within IndexedDB, even if an individual archive exceeds its cap. */
-export async function restoreArchiveEntries(entries) {
+export function previewArchiveRestore(entries) {return applyArchiveRestore(entries,false);}
+export function restoreArchiveEntries(entries) {return applyArchiveRestore(entries,true);}
+async function applyArchiveRestore(entries,write) {
   validateWorkspaceArchives(entries);
   const totals = { archives: entries.length, added: 0, kept: 0, conflicts: 0 };
   if (!entries.length) return totals;
   const database = await openArchiveDatabase();
   return new Promise((resolve, reject) => {
-    const transaction = database.transaction('archives', 'readwrite');
+    const transaction = database.transaction('archives', write?'readwrite':'readonly');
     const store = transaction.objectStore('archives');
     let failure;
     for (const { key, series } of entries) {
@@ -165,7 +167,7 @@ export async function restoreArchiveEntries(entries) {
           totals.added += merged.added;
           totals.kept += merged.kept;
           totals.conflicts += merged.conflicts;
-          if (merged.added) store.put(merged.series, key);
+          if (write&&merged.added) store.put(merged.series, key);
         } catch (error) {
           failure = error;
           transaction.abort();

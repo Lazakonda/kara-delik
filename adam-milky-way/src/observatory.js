@@ -1,25 +1,26 @@
+import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99149';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99148';
 import {runResearchReport} from './research-report-runner.js?v=99148';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99148';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99148';
-import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99148';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99149';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99149';
+import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99149';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
 import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY} from './chart-viewport.js?v=99124';
-import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=94';
+import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=99149';
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99126';
-import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99148';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99148';
+import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99149';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99149';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99148';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import { mountPersonalWorkspace } from './personal-workspace.js?v=99146';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99148';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99149';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99148';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99149';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99143';
@@ -33,11 +34,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99148';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99149';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99148';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99149';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -56,8 +57,8 @@ import { parseCsvFile } from './csv-import.js?v=67';
 import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99104';
-import { alignedCandles, createPairCharts } from './pair-chart.js?v=96';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=99148';
+import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99149';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99148';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -286,6 +287,7 @@ let manualLines = [];
 let view = 'bars';
 let state = 'loading';
 let feedWarning = false;
+let feedIssue = null;
 let hovered = null, chartFrame=null, pendingHoverDraw=0, keyboardCandle=null;
 let animation = 0;
 let progress = 1;
@@ -936,6 +938,20 @@ const reviewParts = [
   ['review-slippage', 'Slippage', 'Kayma'],
 ];
 
+function currentReviewPreferences(){
+  return normalizeReviewSettings({costs:reviewCostFields.map(id=>byId(id)?.value??''),
+    horizon:resolveReviewHorizon(byId('review-horizon')?.value)});
+}
+function applyReviewPreferences(value){
+  if(!value)return;
+  reviewCostFields.forEach((id,i)=>{byId(id).value=value.costs[i];});
+  byId('review-horizon').value=String(value.horizon);
+}
+function saveReviewPreferences(){
+  const value=currentReviewPreferences();
+  try{if(value)localStorage.setItem(reviewSettingsKey,JSON.stringify(value));}catch{}
+}
+
 function historicalSettings() {
   const legacy = byId('review-cost')?.value;
   const costs = reviewCosts(legacy, ...reviewParts.map(([id]) => byId(id)?.value));
@@ -944,6 +960,7 @@ function historicalSettings() {
 
 function reviewInputs(onChange) {
   const legacy = byId('review-cost');
+  if(legacy.type==='number'&&legacy.value==='0'){legacy.value='';legacy.placeholder='0';}
   const bridge = document.createElement('fieldset');
   const heading = document.createElement('legend');
   bridge.id = 'review-assumptions';
@@ -983,6 +1000,8 @@ function reviewInputs(onChange) {
 
 function reviewCostSummary(cost) {
   const value = amount => format(amount) + ' bp';
+  if(reviewCostFields.every(id=>!byId(id)?.value))return phrase(
+    'Costs not entered · simulation assumes 0 bp','Masraf girilmedi · simülasyonda 0 bp varsayılıyor');
   return cost.split ?
     [value(cost.total) + phrase(' round trip', ' toplam gidiş-dönüş'), 'spread ' + value(cost.spread),
       phrase('fees ', 'komisyon ') + value(cost.fee), phrase('slippage ', 'kayma ') + value(cost.slippage)].join(' · ') :
@@ -2603,7 +2622,9 @@ function render() {
     phrase('Return to public chart','Piyasa grafiğine dön') : phrase('Refresh','Yenile');
   const messages = {
     loading: phrase('Loading candles…', 'Mumlar yükleniyor…'),
-    error: phrase('Market feed unavailable. Retry, open the external chart, or import OHLC CSV.', 'Piyasa verisine ulaşılamadı. Tekrar dene, harici grafiği aç veya OHLC CSV aktar.'),
+    error: (navigator.onLine===false?phrase('No internet connection.','İnternet bağlantısı yok.'):
+      scanIssueMessage(feedIssue,phrase)||phrase('Market feed unavailable.','Piyasa verisine ulaşılamadı.'))+
+      ' '+phrase('You can retry or open the external chart.','Tekrar deneyebilir veya harici grafiği açabilirsin.'),
   };
   capture.hidden = view !== 'image';
   byId('chart-types').hidden = view !== 'bars';
@@ -2628,7 +2649,9 @@ function render() {
     const slider = byId('replay-position');
     slider.max = bars.length;
     slider.value = position;
-    byId('replay-time').textContent = (replayEnd === null ? phrase('Latest', 'Son mum') : position + '/' + bars.length) + ' · ' + timeLabel(bars[position - 1][0]);
+    const replayLabel=replayEnd===null?phrase('Latest','Son mum'):position>=bars.length?
+      phrase('Replay finished · Return to latest to resume','Tekrar bitti · Devam etmek için Son mum’a dön'):position+'/'+bars.length;
+    byId('replay-time').textContent = replayLabel + ' · ' + timeLabel(bars[position - 1][0]);
     byId('step-back').disabled = position <= 12;
     byId('step-forward').disabled = position >= bars.length;
     byId('latest').disabled = replayEnd === null;
@@ -2732,10 +2755,10 @@ function renderPairView() {
     });
     return;
   }
-  status.textContent = data[0].length + phrase(' matching candles · UTC · linked time axis', ' eşleşen mum · UTC · eş zaman ekseni');
-  const last = data[0].at(-1);
-  const peerLast = data[1].at(-1);
-  const key = [name, peer, loadedInterval, data[0][0].time, last.time, last.close, peerLast.close, language].join('|');
+  const {matched,gaps}=pairCoverage(data[0],Number(loadedInterval)*60);
+  status.textContent = matched + phrase(' matching candles · UTC · linked time axis', ' eşleşen mum · UTC · eş zaman ekseni')+
+    (gaps?' · '+gaps+phrase(' gap(s) between shared candles; sessions may differ',' eşleşme boşluğu; işlem saatleri farklı olabilir'):'');
+  const key = pairedPriceKey(data,[name,peer,loadedInterval,language]);
   if (key === pairDataKey) return;
   pairDataKey = key;
   byId('pair-cursor').textContent = '';
@@ -2818,6 +2841,7 @@ function refreshMarketReference() {
 }
 
 async function loadMarket({ keepCurrent = false, remember = true, retry = false } = {}) {
+  feedIssue=null;
   const retained = keepCurrent && state === 'ready' && source !== 'CSV' && bars.length ? bars : null;
   stopReplay();
   feedWarning = false;
@@ -2876,22 +2900,25 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
     if (bars.length) render();
   });
   try {
+    const requestStartedAt=Date.now();
     const result = await fetchBars(symbol, interval, signal);
     if (selected !== request) return;
     const revision = retained ? compareFeedRevision(retained,result.series) : 'new';
-    if (retained && (source!==result.source || revision==='older')) throw new Error('Older or different feed');
+    if(retained&&source!==result.source)throw Error('Market response identity mismatch');
+    if(retained&&revision==='older')throw Error('Older feed');
     if (revision!=='unchanged') {
       bars = retained ? mergeFeedCandles(retained,result.series) : result.series;
       marketFetchedAt=Date.now()/1000;
       log('Closed candles received from ' + result.source, result.source + ' kapanmış mumları alındı');
     }
     source = result.source;
-    void rememberPositionHistory(name,source,interval,bars);
+    void rememberPositionHistory(name,source,interval,result.series,{requestStartedAt});
     refreshFailures=0;
     refreshDue=Date.now()+60000;
     state = 'ready';
-  } catch {
+  } catch(error) {
     if (selected !== request) return;
+    feedIssue=scanFailureReason(signal.aborted?signal.reason:error);
     feedWarning = Boolean(retained);
     state = retained ? 'ready' : 'error';
     refreshDue=Date.now()+retryDelay(++refreshFailures);
@@ -2943,22 +2970,25 @@ async function followCandles() {
   const interval = loadedInterval;
   const signal = AbortSignal.any([marketRequest.signal, AbortSignal.timeout(10000)]);
   try {
+    const requestStartedAt=Date.now();
     const result = await fetchBars(currentSymbol(), interval, signal);
     if (selected !== request || !canFollow() || !autoFollow) return;
     const revision=compareFeedRevision(bars,result.series);
     if(result.source!==source || revision==='older') {
       refreshDue=Date.now()+60000;
       feedWarning=true;
+      feedIssue=result.source!==source?'wrong-source':'older';
       updateNavigation();
       return;
     }
     feedWarning=false;
+    feedIssue=null;
     refreshFailures = 0;
     refreshDue = Date.now() + 60000;
     if(revision==='unchanged') {updateNavigation();return;}
     bars = mergeFeedCandles(bars,result.series);
     // Capture accepted revisions in the active source and instrument scope.
-    void rememberPositionHistory(currentSymbol()[0],result.source,interval,result.series);
+    void rememberPositionHistory(currentSymbol()[0],result.source,interval,result.series,{requestStartedAt});
     marketFetchedAt=Date.now()/1000;
     hovered = null;
     resetTrace();
@@ -2970,8 +3000,9 @@ async function followCandles() {
       comparisonBars = series;
       render();
     }).catch(() => {});
-  } catch {
+  } catch(error) {
     if (selected !== request || !canFollow()) return;
+    feedIssue=scanFailureReason(signal.aborted?signal.reason:error);
     refreshFailures++;
     refreshDue = Date.now() + Math.min(600000, 60000 * 2 ** Math.min(4, refreshFailures));
     if (refreshFailures === 1) {
@@ -3726,7 +3757,7 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   if(open)shown.push(open);
   const gaps=chartDiscontinuities(shown,minutes).length;
   const timeNote=gaps?phrase(gaps+' time gap(s); dotted markers',gaps+' zaman boşluğu · noktalı işaret'):''; 
-  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,basis,midpoint,liveNote,previousTick,timeNote].filter(Boolean).join(' · ');
+  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,feedWarning&&navigator.onLine!==false&&replayEnd===null&&source!=='CSV'?scanIssueMessage(feedIssue,phrase):'',basis,midpoint,liveNote,previousTick,timeNote].filter(Boolean).join(' · ');
   if(details.textContent!==text)details.textContent=text;
   strip.classList.toggle('older-feed',Boolean(display.stale)||(feedWarning&&!['closed','closed-empty'].includes(display.kind)));
   return strip.hidden;
@@ -4057,7 +4088,7 @@ function stopReplay() {
 
 function startReplay() {
   if (view !== 'bars' || bars.length < 13) return;
-  const start = replayEnd ?? practiceStart(bars.length);
+  const start = replayEnd!==null&&replayEnd<bars.length?replayEnd:practiceStart(bars.length);
   if (start === null) return;
   replayTimer = setInterval(() => {
     const next = replayEnd + 1;
@@ -4067,13 +4098,13 @@ function startReplay() {
   moveReplay(start, true);
 }
 
-function moveReplay(position, autoplay = false) {
+function moveReplay(position, autoplay = false, returnToLatest = false) {
   if (!autoplay) stopReplay();
   if (replayEnd !== null && position >= bars.length) {
     paperCursorHigh.set(bars, bars.length);
     paperReplayComplete = bars;
   }
-  replayEnd = position >= bars.length ? null : Math.max(12, position);
+  replayEnd = returnToLatest || (replayEnd===null&&position>=bars.length) ? null : Math.min(bars.length,Math.max(12,position));
   chartOffset = 0;
   hovered = null;
   resetTrace();
@@ -4082,7 +4113,7 @@ function moveReplay(position, autoplay = false) {
 byId('replay-position').addEventListener('input', (event) => moveReplay(Number(event.target.value)));
 byId('step-back').addEventListener('click', () => moveReplay((replayEnd ?? bars.length) - 1));
 byId('step-forward').addEventListener('click', () => moveReplay((replayEnd ?? bars.length) + 1));
-byId('latest').addEventListener('click', () => moveReplay(bars.length));
+byId('latest').addEventListener('click', () => moveReplay(bars.length,false,true));
 byId('replay-play').addEventListener('click', () => {
   if (replayTimer === null) startReplay();
   else stopReplay();
@@ -4204,7 +4235,7 @@ function renderPaperReplay(data) {
     const text = phrase(en,tr);
     if (label.textContent !== text) label.textContent = text;
   }
-  const completed = replayEnd === null && paperReplayComplete === bars;
+  const completed = paperReplayComplete===bars&&(replayEnd===null||replayEnd===bars.length);
   const playable = view === 'bars' && (replayEnd !== null || completed) && data.length >= 12;
   panel.hidden = !playable;
   if (!playable) return;
@@ -4305,6 +4336,7 @@ function replaceLegacyBenchmarkLabel() {
 }
 
 function updateReviewOptions() {
+  saveReviewPreferences();
   const data = revealed();
   renderReview(view === 'bars' ? analysis : null, data);
   renderBenchmark(data);
@@ -4314,6 +4346,7 @@ function updateReviewOptions() {
   draw();
 }
 reviewInputs(updateReviewOptions);
+try{applyReviewPreferences(readReviewSettings(localStorage));}catch{}
 mountPaperReplay();
 replaceLegacyBenchmarkLabel();
 byId('review-cost').addEventListener('input', updateReviewOptions);
@@ -5294,7 +5327,7 @@ function restoreWorkspacePreferences(preferences) {
   const summary={applied:0,kept:0,failed:0};
   if(!preferences)return summary;
   try{
-    const keys={favorites:watchKey,language:'adam-language',chartDisplay:chartDisplayKey};
+    const keys={favorites:watchKey,language:'adam-language',chartDisplay:chartDisplayKey,reviewSettings:reviewSettingsKey};
     const raw=Object.fromEntries(Object.entries(keys).map(([name,key])=>[name,localStorage.getItem(key)]));
     let favorites=null;
     try {
@@ -5302,7 +5335,7 @@ function restoreWorkspacePreferences(preferences) {
       if(Array.isArray(list)&&list.every(knownWorkspaceSymbol))favorites=list;
     } catch {}
     const {patch,skipped}=planWorkspacePreferencesRestore(preferences,{
-      favorites,hasFavorites:raw.favorites!==null,hasLanguage:raw.language!==null,hasChartDisplay:raw.chartDisplay!==null,
+      favorites,hasFavorites:raw.favorites!==null,hasLanguage:raw.language!==null,hasChartDisplay:raw.chartDisplay!==null,hasReviewSettings:raw.reviewSettings!==null,
     },knownWorkspaceSymbol);
     summary.kept=skipped.length;
     for(const [name,value] of Object.entries(patch)){
@@ -5313,6 +5346,7 @@ function restoreWorkspacePreferences(preferences) {
         if(name==='favorites')watchlist=value;
         if(name==='language')language=value==='tr'?1:0;
         if(name==='chartDisplay'){chartHeight=value.height;wideChart=value.wide;}
+        if(name==='reviewSettings')applyReviewPreferences(value);
       } catch {summary.failed++;}
     }
     if(summary.applied){refreshLabels();renderChartDisplay();}
@@ -5335,7 +5369,7 @@ function installWorkspaceBackup(controls) {
       ensureCurrentJournal();
       const backup = makeWorkspaceBackup(makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
         readPaperDecisions(localStorage), journalPaperOutcomes), files, undefined,
-        {favorites:watchlist,language:language?'tr':'en',chartDisplay:{height:chartHeight,wide:wideChart}},tradeDesk.watchSnapshot());
+        {favorites:watchlist,language:language?'tr':'en',chartDisplay:{height:chartHeight,wide:wideChart},reviewSettings:readReviewSettings(localStorage)},tradeDesk.watchSnapshot());
       const blob = new Blob([JSON.stringify(backup)], { type:'application/json' });
       if (blob.size > maxWorkspaceBackupBytes) throw new Error('size');
       const download = document.createElement('a');
@@ -5370,9 +5404,18 @@ function installWorkspaceBackup(controls) {
     try {
       if (file.size > maxWorkspaceBackupBytes) throw new Error('size');
       const { journalBackup: incoming, archives: entries, preferences, tradeWatch } = parseWorkspaceBackup(await file.text());
+      const sessionOverlap=()=>entries.some(({key})=>archives.get(key)?.memoryOnly&&archives.get(key)?.series?.length);
+      if(sessionOverlap())throw new Error('workspace-session-archive');
+      const archivePreview=await previewArchiveRestore(entries);
+      const preview=prepareJournalRestore(incoming);
+      const predictedConflicts=preview.merged.conflicts+preview.paper.conflicts+archivePreview.conflicts;
+      if(!window.confirm(phrase(
+        'Restore preview: '+archivePreview.added+' new candles, '+preview.merged.added+' journal entries, '+
+          preview.paper.added+' practice decisions. '+predictedConflicts+' conflicting records will be kept as-is. Continue?',
+        'Yükleme önizlemesi: '+archivePreview.added+' yeni mum, '+preview.merged.added+' günlük kaydı, '+
+          preview.paper.added+' deneme kararı. Çakışan '+predictedConflicts+' mevcut kayıt korunacak. Devam edilsin mi?')))return;
+      if(sessionOverlap())throw new Error('workspace-session-archive');
       prepareJournalRestore(incoming);
-      if (entries.some(({ key }) => archives.get(key)?.memoryOnly && archives.get(key)?.series?.length))
-        throw new Error('workspace-session-archive');
       const archive = await restoreArchiveEntries(entries);
       archiveDone = true;
       // Keep any archive created in this session while IndexedDB was writing.
@@ -5402,7 +5445,7 @@ function installWorkspaceBackup(controls) {
         ['Nothing was restored. This backup overlaps a session-only archive. Download a workspace backup to keep that session data, then restore the files separately.',
           'Hiçbir kayıt geri yüklenmedi. Bu yedek yalnızca oturumda duran bir arşivle örtüşüyor. Oturum verisini saklamak için çalışma alanı yedeğini indir, ardından dosyaları ayrı ayrı geri yükle.'] :
         error.message==='journal-changed' ? (archiveDone ? ['Archives were restored. The journal changed in another tab. Reload before restoring the journal.',
-          'Arşivler geri yüklendi. Günlük başka sekmede değişti; günlüğü yüklemeden önce sayfayı yenile.'] : journalChangedMessage) : archiveDone ?
+          'Arşivler geri yüklendi. Günlük başka sekmede değişti. Sayfayı yenileyip aynı yedeği yeniden açabilirsin; yüklenen mumlar tekrar eklenmez.'] : journalChangedMessage) : archiveDone ?
         ['Archives were restored, but the journal could not be saved. Retry after checking browser storage; existing records are kept.', 'Arşivler geri yüklendi ama günlük kaydedilemedi. Tarayıcı depolamasını kontrol edip tekrar dene; mevcut kayıtlar korunur.'] :
         ['The workspace backup could not be restored. Existing records were kept.', 'Çalışma alanı yedeği geri yüklenemedi. Mevcut kayıtlar korundu.']);
     } finally { workspaceImport.disabled = false; }

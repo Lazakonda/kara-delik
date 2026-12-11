@@ -19,6 +19,9 @@ assert.equal(new Set(practiceChecks.map(([id])=>id)).size,4);
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 assert.match(app,/view === 'bars' && replayEnd === null \? practiceStart\(bars.length\)/);
 assert.match(app,/if \(checklist.dataset.practiceKey !== checklistKey\)/);
-assert.match(app,/const start = replayEnd \?\? practiceStart\(bars.length\)/);
+assert.match(app,/const start = replayEnd!==null&&replayEnd<bars.length\?replayEnd:practiceStart\(bars.length\)/);
 assert.match(app,/periodStability\(report.periods.laterSegments\)/);
 console.log('Practice start, visible candle guard, checklist reset, honest period comparison and low-sample warnings.');
+
+assert.match(app,/replayEnd = returnToLatest .*Math.min\(bars.length,Math.max\(12,position\)\)/);
+assert.match(app,/moveReplay\(bars.length,false,true\)/);

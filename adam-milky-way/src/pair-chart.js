@@ -8,6 +8,20 @@ export function alignedCandles(primary, peer, limit = 120) {
   return [shared.map(point), shared.map((bar) => point(available.get(bar[0])))];
 }
 
+export function pairCoverage(candles, step){
+  let gaps=0;
+  if(Number.isSafeInteger(step)&&step>0){
+    for(let i=1;i<candles.length;i++)if(candles[i].time-candles[i-1].time!==step)gaps++;
+  }
+  return {matched:candles.length,gaps};
+}
+
+export function pairedPriceKey(data, scope){
+  // Both panes are short and bounded. Include OHLC for every matched bar,
+  // including provider revisions that leave both final candles unchanged.
+  return JSON.stringify([scope,data]);
+}
+
 export function translatePairRange(previous, next, range) {
   if (!previous.length || !next.length || !Number.isFinite(range?.from) ||
     !Number.isFinite(range?.to) || range.from >= range.to) return null;

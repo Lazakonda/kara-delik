@@ -6,7 +6,7 @@ const source=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8
 const implementation=source.slice(source.indexOf('function restoreWorkspacePreferences('),source.indexOf('function installWorkspaceBackup('));
 const items=new Map();
 const env={
-  watchKey:'favorites',chartDisplayKey:'display',knownWorkspaceSymbol:name=>['XAU/USD','BTC/USD'].includes(name),
+  watchKey:'favorites',chartDisplayKey:'display',reviewSettingsKey:'review',applyReviewPreferences(){},knownWorkspaceSymbol:name=>['XAU/USD','BTC/USD'].includes(name),
   planWorkspacePreferencesRestore,watchlist:[],language:0,chartHeight:null,wideChart:false,
   refreshLabels(){},renderChartDisplay(){},
   localStorage:{getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value)}

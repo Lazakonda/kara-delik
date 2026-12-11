@@ -1,6 +1,7 @@
+import { normalizeReviewSettings } from './review-settings.js?v=99149';
 import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=91';
 
-import { cleanTradeWatchItems } from './trade-watch.js?v=99148';
+import { cleanTradeWatchItems } from './trade-watch.js?v=99149';
 
 const format = 'ADAM-Milky-Way-Workspace';
 const legacyVersion = 1, preferencesVersion = 2;
@@ -114,6 +115,8 @@ export function sanitizeWorkspacePreferences(input) {
       !/[\u0000-\u001f\u007f]/.test(value)))];
     if (!input.favorites.length || favorites.length) normalized.favorites = favorites;
   }
+  const review=normalizeReviewSettings(input.reviewSettings);
+  if(review)normalized.reviewSettings=review;
   if (['tr','en'].includes(input.language)) normalized.language = input.language;
   const display = input.chartDisplay;
   if (display && typeof display === 'object' && !Array.isArray(display) && typeof display.wide === 'boolean' &&
@@ -146,6 +149,10 @@ export function planWorkspacePreferencesRestore(preferences, saved = {}, knownSy
   if (input.chartDisplay) {
     if (saved.hasChartDisplay) skipped.push('chartDisplay');
     else patch.chartDisplay = input.chartDisplay;
+  }
+  if(input.reviewSettings){
+    if(saved.hasReviewSettings)skipped.push('reviewSettings');
+    else patch.reviewSettings=input.reviewSettings;
   }
   return { patch, skipped };
 }
