@@ -160,7 +160,7 @@ async function loadScanCandles(load,symbol,interval,signal,timeout,retryTransien
 }
 
 export async function scanTradeDesk(style,symbols,load,signal,
-  {now=()=>Date.now()/1000,timeout=12000,limit=4,pace=280,onProgress,onBatch,study,followHorizon=12,costBps,retryTransient=true}={}) {
+  {now=()=>Date.now()/1000,timeout=12000,limit=4,pace=280,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
   const scope=tradeScanUniverse(symbols).slice(0,Math.max(1,Math.min(tradeScanPageSize,Number(limit)||4)));
   let done=0;
@@ -170,6 +170,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
   for(let i=0;i<scope.length;i+=2){
     signal?.throwIfAborted();
     const group=await Promise.all(scope.slice(i,i+2).map(async symbol=>{
+      let result;
       try {
         signal?.throwIfAborted();
         const row=await loadScanCandles(load,symbol,interval,signal,timeout,retryTransient);
@@ -182,13 +183,15 @@ export async function scanTradeDesk(style,symbols,load,signal,
               try{return await settledWithin(()=>study(plan,candidates,series,limit.signal),limit.signal);}finally{limit.close();}
             }:null,signal):null;
         signal?.throwIfAborted();
-        return {symbol,interval,...assessed,...(confirmation?{kind:'scenario',confirmation}:{})};
+        result={symbol,interval,...assessed,...(confirmation?{kind:'scenario',confirmation}:{})};
       } catch(error) {
         if(signal?.aborted)throw error;
-        return {symbol,interval,kind:'unavailable',issue:scanFailureReason(error)};
-      } finally {
-        if(!signal?.aborted)onProgress?.(++done,scope.length);
+        result={symbol,interval,kind:'unavailable',issue:scanFailureReason(error)};
       }
+      // A slow peer must not prevent an already assessed market from being retained.
+      onRow?.(result);
+      if(!signal?.aborted)onProgress?.(++done,scope.length);
+      return result;
     }));
     rows.push(...group);
     onBatch?.(group);
@@ -432,7 +435,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     expand.textContent=phrase('Scan other markets','Diğer piyasaları tara')+' · '+Math.min(tradeScanPageSize,remaining.length);
     updateSummary();
     results.setAttribute('aria-busy',String(phase==='loading'));
-    results.replaceChildren();noSetupGroup.list.replaceChildren();feedGroup.list.replaceChildren();
+    const lists=[results,noSetupGroup.list,feedGroup.list];
+    const focused=doc.activeElement;
+    const hadResultFocus=Boolean(dial.open&&!showingWatch&&lists.some(list=>list.contains(focused)));
+    const focusKey=hadResultFocus?focused?.dataset.scanControl:null;
+    const opened=new Set(lists.flatMap(list=>Array.from(list.querySelectorAll('details[open][data-scan-detail]'),el=>el.dataset.scanDetail)));
+    for(const list of lists)list.replaceChildren();
     noSetupGroup.disclosure.hidden=!noSetup.length;
     feedGroup.disclosure.hidden=!feedIssues.length;
     const retryCount=scanRetriableMarkets(feedIssues,online()).length;
@@ -466,6 +474,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         if(data.alternatives?.length){
           const details=element(doc,'details','trade-alternatives'), summary=element(doc,'summary');
           summary.textContent=phrase('Other scenarios for this market','Bu piyasanın diğer senaryoları')+' ('+data.alternatives.length+')';
+          scanDetail(details,summary,data,'alternatives');
           details.append(summary);
           for(const plan of data.alternatives)details.append(planCard(plan,data));
           item.append(details);
@@ -485,12 +494,31 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
             li.textContent=phrase(...directions[mode])+': '+phrase(...rejectionCopy[reason]);
             reasons.append(li);
           }
+          scanDetail(explanation,label,data,'no-setup');
           explanation.append(label,reasons);item.append(explanation);
         }
         item.append(chartLink(data));
       }
       (data.kind==='scenario'?results:data.kind==='none'?noSetupGroup.list:feedGroup.list).append(item);
     }
+    const visibleControl=el=>!el.disabled&&!el.closest('[hidden]')&&el.getClientRects().length>0;
+    for(const list of lists){
+      for(const detail of list.querySelectorAll('details[data-scan-detail]')){
+        if(opened.has(detail.dataset.scanDetail))detail.open=true;
+      }
+    }
+    if(hadResultFocus){
+      const replacement=lists.flatMap(list=>Array.from(list.querySelectorAll('[data-scan-control]')))
+        .find(el=>el.dataset.scanControl===focusKey&&visibleControl(el));
+      (replacement??(filterBar.hidden?profileLabel:filter)).focus({preventScroll:true});
+    }
+  }
+  function markScanControl(el,data,action,mode='',entry=null){
+    el.dataset.scanControl=JSON.stringify([data.symbol,data.interval,action,mode,entry]);
+  }
+  function scanDetail(el,summary,data,action,mode='',entry=null){
+    markScanControl(summary,data,action,mode,entry);
+    el.dataset.scanDetail=summary.dataset.scanControl;
   }
   function confirmationCard({plan,read,confirmedAt,status,reason,execution,levels}){
     const card=element(doc,'section','trade-plan trade-scan-confirmation');
@@ -512,6 +540,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
           'Geçmiş test desteği doğrulanmadı. Teknik seviyeler grafikte yeniden kontrol edilir.'));
     const go=element(doc,'button');
     go.type='button';
+    markScanControl(go,plan,'confirmation',plan.mode,plan.entry);
     go.textContent=reason==='window'?phrase('Review past scenario','Geçmiş senaryoyu incele'):phrase('Review confirmed scenario','Teyitli senaryoyu incele');
     go.addEventListener('click',()=>{
       if(!currentRows().some(row=>row.confirmation?.plan===plan)){refresh();return;}
@@ -534,6 +563,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function chartLink(data,plan=data){
     const go=element(doc,'button');
+    markScanControl(go,data,'chart',plan.mode,plan.entry);
     go.type='button';go.textContent=phrase('Open chart','Grafiği aç');
     go.setAttribute('aria-label',phrase('Open chart for ','Grafiği aç: ')+data.symbol);
     go.addEventListener('click',()=>{
@@ -581,6 +611,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         plan.direction>0?phrase('Wait for a close above','Üstünde kapanış bekleniyor'):phrase('Wait for a close below','Altında kapanış bekleniyor'));
     quick.append(short,chartLink(data,plan));
     const more=element(doc,'details','trade-plan-more'),summary=element(doc,'summary');
+    scanDetail(more,summary,data,'conditions',plan.mode,plan.entry);
     summary.textContent=phrase('Conditions and distances','Koşullar ve mesafeler');
     const alternative=element(doc,'p','trade-plan-rule');
     alternative.textContent=branch?.next??'';
@@ -593,6 +624,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     }
     more.append(alternative);
     const save=element(doc,'button','trade-watch-save'),saveNote=element(doc,'small','trade-watch-feedback');
+    markScanControl(save,data,'watch',plan.mode,plan.entry);
     save.type='button';saveNote.setAttribute('role','status');
     const stored=()=>freezeTradePlan(data.symbol,data.interval,{...plan,closedAt:data.closedAt,source:data.source},followHorizon());
     const renderSave=()=>{
@@ -654,8 +686,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     phase='loading';progress=[0,scope.length];refresh();
     let reply=[];
     try {
-      reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional||onlyFailed?tradeScanPageSize:4,study,costBps:currentCost?.(),followHorizon:followHorizon(),onBatch:group=>{
-        if(job===controller&&pendingScan)for(const row of group)pendingScan.completed.set(row.symbol,row);
+      reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional||onlyFailed?tradeScanPageSize:4,study,costBps:currentCost?.(),followHorizon:followHorizon(),onRow:row=>{
+        if(job===controller&&pendingScan)pendingScan.completed.set(row.symbol,row);
       },onProgress:(done,total)=>{
         if(job!==controller)return;
         progress=[done,total];updateSummary();

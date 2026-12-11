@@ -26,10 +26,20 @@ import { mountTradeDesk } from './trade-desk.js';
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
+let interrupt=false, connected=true;
+window.scanFixture=(event)=>{
+  if(event==='arm'){interrupt=true;return;}
+  connected=event==='online';
+  window.dispatchEvent(new Event(event));
+};
 mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>['BTC/USD'],currentCost:()=>0,
-  load:async (symbol,interval)=>{if(symbol!=='BTC/USD'||interval!=='60')throw Error('unexpected fixture scope');return {source:'Kraken',series};},
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],currentCost:()=>0,online:()=>connected,
+  load:async (symbol,interval,signal)=>{
+    if(interrupt&&symbol==='ETH/USD')return new Promise((_,reject)=>{
+      signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    });
+    if(symbol!=='BTC/USD'||interval!=='60')throw Error('unexpected fixture scope');return {source:'Kraken',series};},
   formatPrice:n=>Number(n).toFixed(2),formatTime:n=>String(n),
   openChart:(symbol,interval,mode,plan)=>{chart.dataset.scope=JSON.stringify([symbol,String(interval),mode,plan?.source,plan?.closedAt,plan?.entry]);chart.textContent='Fixture chart: '+symbol;}
 });
@@ -108,8 +118,27 @@ try {
  await chart.evaluate(el=>el.removeAttribute('data-scope'));
  await watch.click();
  assert.deepEqual(JSON.parse(await chart.getAttribute('data-scope')),selected,'Opening watch must restore the same scenario');
+ await page.evaluate(()=>window.scanFixture('arm'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Gün içi/}).click();
+ await page.getByText('Kapanmış mumlar taranıyor · 1/2',{exact:true}).waitFor();
+ await page.evaluate(()=>window.scanFixture('offline'));
+ const offlineCard=page.locator('.trade-desk-card[data-kind="offline"]').filter({hasText:'BTC/USD'});
+ await offlineCard.getByRole('heading',{name:'BTC/USD',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'ETH/USD',exact:true}).waitFor();
+ await page.evaluate(()=>window.scanFixture('online'));
+ const retained=page.locator('.trade-desk-card[data-kind="scenario"] > .trade-plan:not(.trade-scan-confirmation)').first();
+ await retained.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).waitFor();
+ const detail=retained.locator('details');
+ await detail.locator('summary').click();
+ const action=retained.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true});
+ await action.focus();
+ await page.evaluate(()=>window.scanFixture('online'));
+ assert.equal(await detail.getAttribute('open'),'','Refresh must keep the details open');
+ assert(await action.evaluate(el=>el===document.activeElement),'Refresh must preserve keyboard focus');
+ await page.getByRole('button',{name:'Yalnızca okunamayanları yeniden tara (1)',exact:true}).waitFor();
  assert.deepEqual(errors,[]);
- console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, same chart handoff.');
+ console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, same chart handoff, interrupted pair retention and focus preservation.');
 } finally {
  await browser?.close();
  await new Promise(resolve=>server.close(resolve));
