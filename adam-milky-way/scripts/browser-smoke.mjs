@@ -29,7 +29,7 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false;
+let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -51,7 +51,8 @@ const retestSeries=Array.from({length:309},(_,i)=>{
 const phrase=(_en,tr)=>tr, price=n=>Number(n).toFixed(2);
 const updateFollow=mountTradeFollow(chart,phrase,{formatPrice:price,formatTime:String,clear:()=>{},study:()=>null});
 window.scanFixture=(event)=>{
-  if(event==='wide'){wide=true;adaptive=confirmed=true;retested=interrupt=false;return;}
+  if(event==='wide'||event==='rate'){wide=true;rateStop=event==='rate';window.wideReads=[];adaptive=confirmed=true;retested=interrupt=false;return;}
+  if(event==='clear-rate'){rateStop=false;return;}
   if(event==='adaptive-retested'){interrupt=false;confirmed=false;adaptive=retested=true;return;}
   if(event==='adaptive-confirmed'){interrupt=retested=false;adaptive=confirmed=true;return;}
   if(event==='adaptive'){interrupt=false;adaptive=true;return;}
@@ -63,7 +64,7 @@ mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
   symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>wide?wideNames:[],currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   load:async (symbol,interval,signal)=>{
-    if(wide&&interval==='5'){window.wideReads.push(symbol);return {source:'Kraken',series:confirmedSeries};}
+    if(wide&&interval==='5'){window.wideReads.push(symbol);if(rateStop&&symbol==='TEST-02')throw Error('HTTP 429');return {source:'Kraken',series:confirmedSeries};}
     if(adaptive&&symbol==='BTC/USD'&&interval==='5')return {source:'Kraken',series:retested?retestSeries:confirmed?confirmedSeries:adaptiveSeries};
     if(interrupt&&symbol==='ETH/USD')return new Promise((_,reject)=>{
       signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
@@ -186,14 +187,14 @@ try {
  await page.evaluate(()=>window.scanFixture('online'));
  assert.equal(await detail.getAttribute('open'),'','Refresh must keep the details open');
  assert(await action.evaluate(el=>el===document.activeElement),'Refresh must preserve keyboard focus');
- await page.getByRole('button',{name:'Yalnızca okunamayanları yeniden tara (1)',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Taranmayanlara devam et · 1',exact:true}).waitFor();
  await page.getByRole('button',{name:'Yeniden tara',exact:true}).click();
  await page.getByText('Kapanmış mumlar taranıyor · 1/2',{exact:true}).waitFor();
  await resultsFilter.selectOption('all');
  await page.getByRole('button',{name:'Taramayı durdur',exact:true}).click();
  await page.getByText(/Tarama durduruldu/).waitFor();
  await retained.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).waitFor();
- await page.getByRole('button',{name:'Yalnızca okunamayanları yeniden tara (1)',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Taranmayanlara devam et · 1',exact:true}).waitFor();
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.evaluate(()=>window.scanFixture('adaptive'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
@@ -319,7 +320,26 @@ try {
  assert.equal(await page.locator('#trade-desk article[data-kind="scenario"]').count(),10);
  assert.equal(await page.getByRole('button',{name:/Diğer piyasaları tara/}).count(),0);
  await resultsFilter.selectOption('all');
+ assert.equal(await page.locator('#trade-desk article[data-kind="scenario"]').count(),20);
+ await page.getByRole('button',{name:'Daha fazla göster (7/7)',exact:true}).click();
  assert.equal(await page.locator('#trade-desk article[data-kind="scenario"]').count(),27);
+ assert.equal(await page.evaluate(()=>document.activeElement.tagName),'H3');
+ await resultsFilter.selectOption('top');
+ await page.getByText('Liste neye göre sıralanıyor?',{exact:true}).click();
+ await page.getByText(/Bu bir başarı olasılığı değildir/).waitFor();
+ await page.getByText(/Kapsam: 27\/27 kontrol edildi · 27 değerlendirildi/).waitFor();
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.evaluate(()=>window.scanFixture('rate'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await page.getByText(/Kapsam: 3\/27 kontrol edildi · 3 değerlendirildi · 24 henüz tamamlanmadı/).waitFor();
+ await page.getByRole('button',{name:'Veri sorunlarını gör (24)',exact:true}).click();
+ assert.equal(await resultsFilter.inputValue(),'data');
+ await page.getByText(/Veri kaynağı isteklere geçici sınır koydu/).waitFor();
+ await page.evaluate(()=>window.scanFixture('clear-rate'));
+ await page.getByRole('button',{name:'Taranmayanlara devam et · 24',exact:true}).click();
+ await page.getByText(/Kapsam: 27\/27 kontrol edildi · 27 değerlendirildi/).waitFor();
+ assert.equal(await page.evaluate(()=>window.wideReads.length),28);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');

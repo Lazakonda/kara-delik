@@ -125,7 +125,7 @@ export function scanFailureReason(error){
 
 export function scanRetriableMarkets(rows,online=true){
   return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&!['closed','offline','scan-settings-changed','scan-cost-changed'].includes(row.kind)&&
-    !['limited','limit-deferred','forbidden','browser'].includes(row.issue)).map(row=>row.symbol)).slice(0,tradeScanPageSize):[];
+    !['limited','limit-deferred','cancelled','connection-deferred','forbidden','browser'].includes(row.issue)).map(row=>row.symbol)):[];
 }
 
 function scanDeadline(parent,ms){
@@ -286,6 +286,13 @@ export function scanResultStage(row){
 }
 
 export const scanShortlistLimit=10;
+export const scanDisplayBatch=20;
+export function scanCoverage(rows,total=rows.length) {
+  const unique=new Map(rows.map(row=>[row.symbol,row]));
+  const completed=[...unique.values()].filter(row=>!deferredScanIssues.has(row.issue));
+  const assessed=completed.filter(row=>scanResultStage(row)!=='data').length;
+  return {total,checked:completed.length,assessed,unavailable:completed.length-assessed,pending:Math.max(0,total-completed.length)};
+}
 export function scanShortlist(rows){
   const present=new Map();
   for(const row of rows){
@@ -304,8 +311,9 @@ export function scanShortlist(rows){
     (b.row.closedAt??0)-(a.row.closedAt??0)||a.row.symbol.localeCompare(b.row.symbol))
     .slice(0,scanShortlistLimit).map(item=>item.row);
 }
+const deferredScanIssues=new Set(['limited','limit-deferred','cancelled','connection-deferred']);
 export function deferredScanSymbols(rows){
-  return tradeScanUniverse(rows.filter(row=>['limited','limit-deferred','cancelled','connection-deferred'].includes(row.issue)).map(row=>row.symbol));
+  return tradeScanUniverse(rows.filter(row=>deferredScanIssues.has(row.issue)).map(row=>row.symbol));
 }
 const isAssessed=row=>row.kind==='scenario'||row.kind==='none';
 export function scanRowExpiry(row){
@@ -452,22 +460,43 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return rows.map(row=>refreshScanResult(row,context));
   };
   const noCases=element(doc,'p','trade-desk-meta');
+  const coverage=element(doc,'p','trade-desk-meta');
+  const rankHelp=element(doc,'details','trade-desk-rejected'),rankLabel=element(doc,'summary'),rankCopy=element(doc,'p','trade-desk-meta');
+  rankHelp.append(rankLabel,rankCopy);
+  const dataShortcut=element(doc,'button','trade-scan-waiting');dataShortcut.type='button';
+  dataShortcut.addEventListener('click',()=>{filter.value='data';displayLimits.fill(scanDisplayBatch);filter.focus({preventScroll:true});refresh();});
+  const displayLimits=[scanDisplayBatch,scanDisplayBatch,scanDisplayBatch];
+  const makeMore=index=>{
+    const button=element(doc,'button');button.type='button';button.hidden=true;
+    button.addEventListener('click',()=>{
+      const from=displayLimits[index];
+      displayLimits[index]+=scanDisplayBatch;
+      refresh();
+      const first=[results,noSetupGroup.list,feedGroup.list][index].children[from];
+      const title=first?.querySelector('h3');
+      if(title){title.tabIndex=-1;title.focus();}
+      else if(button.hidden)filter.focus({preventScroll:true});
+    });
+    return button;
+  };
+  const more=Array.from({length:3},(_,index)=>makeMore(index));
   const waitingShortcut=element(doc,'button','trade-scan-waiting');waitingShortcut.type='button';
-  waitingShortcut.addEventListener('click',()=>{filter.value='waiting';filter.focus({preventScroll:true});refresh();});
+  waitingShortcut.addEventListener('click',()=>{filter.value='waiting';displayLimits.fill(scanDisplayBatch);filter.focus({preventScroll:true});refresh();});
   const filterBar=element(doc,'div','trade-scan-filter'),filterLabel=element(doc,'label'),filter=element(doc,'select');
   filter.id='trade-scan-filter';filterLabel.htmlFor=filter.id;
   const topOption=element(doc,'option');topOption.value='top';filter.append(topOption);
   for(const [key] of scanFilters){const option=element(doc,'option');option.value=key;filter.append(option);}
   filter.value='top';
   filterBar.append(filterLabel,filter);
-  filter.addEventListener('change',refresh);
+  filter.addEventListener('change',()=>{displayLimits.fill(scanDisplayBatch);refresh();});
   const makeGroup=()=>{
     const disclosure=element(doc,'details','trade-desk-rejected'),title=element(doc,'summary');
     const list=element(doc,'div','trade-desk-results');
     disclosure.append(title,list);return {disclosure,title,list};
   };
   const noSetupGroup=makeGroup(),feedGroup=makeGroup();
-  feedGroup.disclosure.append(retry);
+  noSetupGroup.disclosure.append(more[1]);
+  feedGroup.disclosure.append(more[2],retry);
   toolbar.append(expand);
   const foot=element(doc,'p','trade-desk-note');
   const tabs=element(doc,'div','trade-desk-tabs'), scanButton=element(doc,'button');scanButton.type='button';
@@ -486,7 +515,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     control.addEventListener('click',()=>void start(id));
     return {id,profile,control,title,detail};
   });
-  top.append(heading,skip);scanHost.append(profilePicker,toolbar,state,filterBar,noCases,waitingShortcut,results,noSetupGroup.disclosure,feedGroup.disclosure,foot);
+  top.append(heading,skip);scanHost.append(profilePicker,toolbar,state,filterBar,coverage,rankHelp,noCases,waitingShortcut,dataShortcut,results,more[0],noSetupGroup.disclosure,feedGroup.disclosure,foot);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
     openChart:(plan,mode)=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
@@ -496,7 +525,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       quickWatch.setAttribute('aria-label',phrase('Watching','Takiptekiler')+' ('+count+')');
     }});
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
-  let remaining=[], cancelledScan=false,progressPaint=null;
+  let remaining=[], cancelledScan=false,progressPaint=null,universeSize=0;
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,true);});
   function clearJob(){clearTimeout(progressPaint);progressPaint=null;job?.abort();job=null;pendingScan=null;}
@@ -524,7 +553,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   });
   dial.addEventListener('close',()=>{
     if(dial.open)return;
-    clearJob();selectWatch(false);phase='select';cancelledScan=false;style='';rows=[];remaining=[];progress=[0,0];profilePicker.open=true;refresh();
+    clearJob();selectWatch(false);phase='select';cancelledScan=false;style='';rows=[];remaining=[];progress=[0,0];universeSize=0;displayLimits.fill(scanDisplayBatch);rankHelp.open=false;profilePicker.open=true;refresh();
   });
 
   function refresh(){
@@ -555,6 +584,19 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const assessed=currentRows();
     const shortlist=scanShortlist(assessed);
     const {counts,visible}=scanOverview(assessed,filter.value);
+    const scopeCoverage=scanCoverage(assessed,universeSize);
+    coverage.hidden=phase==='select'||!scopeCoverage.total;
+    coverage.textContent=phrase('Coverage: ','Kapsam: ')+scopeCoverage.checked+'/'+scopeCoverage.total+
+      phrase(' checked',' kontrol edildi')+' · '+scopeCoverage.assessed+phrase(' assessed',' değerlendirildi')+
+      (scopeCoverage.pending?' · '+scopeCoverage.pending+phrase(' still unchecked',' henüz tamamlanmadı'):'')+
+      (scopeCoverage.unavailable?' · '+scopeCoverage.unavailable+phrase(' lacked usable data',' veri yetersiz'):'');
+    rankHelp.hidden=filter.value!=='top'||!shortlist.length;
+    rankLabel.textContent=phrase('How is the list ranked?','Liste neye göre sıralanıyor?');
+    rankCopy.textContent=phrase(
+      'Current confirmed setups with qualifying historical tests come first, then technical references. Within each group, higher reward/risk after costs ranks first. This is not a probability of success.',
+      'Önce geçmiş test koşullarını karşılayan güncel teyitli senaryolar, sonra teknik referanslar gelir. Her grupta masraf sonrası getiri/risk oranı yüksek olan öne çıkar. Bu bir başarı olasılığı değildir.');
+    dataShortcut.hidden=filter.value!=='top'||!counts.data||phase!=='ready';
+    dataShortcut.textContent=phrase('See data issues','Veri sorunlarını gör')+' ('+counts.data+')';
     const {candidates,noSetup,feedIssues}=filter.value==='top'?
       {candidates:shortlist,noSetup:[],feedIssues:[]}:classifyScanResults(visible);
     filterBar.hidden=counts.all===0;
@@ -585,7 +627,11 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     noSetupGroup.title.textContent=phrase('No setup or filtered out','Senaryo yok veya masraf filtresine takıldı')+' ('+noSetup.length+')';
     feedGroup.title.textContent=phrase('Not assessed · data issues','Değerlendirilemedi · veri durumu')+' ('+feedIssues.length+')';
     noCases.hidden=phase!=='ready'||(['all','top'].includes(filter.value)?Boolean(candidates.length):Boolean(visible.length));
-    noCases.textContent=filter.value==='top'?
+    noCases.textContent=filter.value==='top'&&scopeCoverage.pending?
+      phrase('No eligible setup in the completed results yet. Some markets have not been checked.','Tamamlanan sonuçlarda henüz uygun senaryo yok. Bazı piyasalar kontrol edilmedi.'):
+      filter.value==='top'&&!scopeCoverage.assessed?
+      phrase('No market could be assessed. Check data issues before drawing conclusions.','Hiçbir piyasa değerlendirilemedi. Sonuç çıkarmadan önce veri sorunlarına bak.'):
+      filter.value==='top'?
       phrase('No currently confirmed setup. Waiting markets and feed issues are in the results filter.',
         'Şu an teyitli kurulum yok. Bekleyenleri ve veri sorunlarını sonuç filtresinden görebilirsin.'):
       filter.value!=='all'?
@@ -593,11 +639,18 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       rows.length&&!noSetup.length?
         phrase('No usable market data in this scan. This does not mean no setup exists.', 'Bu taramada kullanılabilir piyasa verisi yok. Bu, senaryo yok demek değil.'):
         phrase('No qualifying scenario in the markets that could be assessed.','Değerlendirilebilen piyasalarda koşulları sağlayan senaryo yok.');
-    for(const data of [...candidates,...noSetup,...feedIssues]) {
+    const groups=[candidates,noSetup,feedIssues];
+    for(const [index,group] of groups.entries()){
+      const left=Math.max(0,group.length-displayLimits[index]);
+      more[index].hidden=!left;
+      more[index].textContent=phrase('Show more','Daha fazla göster')+' ('+Math.min(scanDisplayBatch,left)+'/'+left+')';
+    }
+    for(const data of groups.flatMap((group,index)=>group.slice(0,displayLimits[index]))) {
       const item=element(doc,'article','trade-desk-card');
       item.dataset.kind=data.kind;
       const title=element(doc,'h3'),meta=element(doc,'p','trade-desk-meta');
-      title.textContent=data.symbol;
+      markScanControl(title,data,'result-heading');
+      title.tabIndex=-1;title.textContent=data.symbol;
       const intervalName=({5:phrase('5 min','5 dk'),60:phrase('1 hour','1 sa'),240:phrase('4 hours','4 sa')})[data.interval]||data.interval;
       const shortcutRank=filter.value==='top'?shortlist.indexOf(data)+1:0;
       const ratio=data.adaptiveRead?.remainingRatio??data.confirmation?.execution?.ratio;
@@ -855,10 +908,11 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(!additional&&!onlyFailed){
       profilePicker.open=false;
       profileLabel.focus({preventScroll:true});
-      rows=[];filter.value='top';noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
+      rows=[];filter.value='top';displayLimits.fill(scanDisplayBatch);rankHelp.open=false;noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
 
     }
     const scope=onlyFailed?failures:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]);
+    if(!additional&&!onlyFailed)universeSize=scope.length;
     const previous=additional||onlyFailed?new Map(rows.map(row=>[row.symbol,row])):new Map();
     const merge=result=>{previous.set(result.symbol,result);rows=[...previous.values()];};
     pendingScan={scope,completed:new Map()};
