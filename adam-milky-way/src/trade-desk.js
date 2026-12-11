@@ -308,6 +308,29 @@ export function scanCoverage(rows,total=rows.length) {
   const assessed=completed.filter(row=>scanResultStage(row)!=='data').length;
   return {total,checked:completed.length,assessed,unavailable:completed.length-assessed,pending:Math.max(0,total-completed.length)};
 }
+export function scanCoverageCopy({total,assessed,pending},phrase){
+  const missing=Math.max(0,total-assessed);
+  const headline=missing?phrase(
+    assessed+' of '+total+' symbols could be assessed',
+    total+' sembolden yalnızca '+assessed+' tanesi değerlendirildi'
+  ):'';
+  if(!assessed) {
+    const empty=phrase('There is no scenario result yet. No symbol could be assessed.',
+      'Henüz senaryo sonucu yok. Hiçbir sembol değerlendirilemedi.');
+    return {headline,emptyTop:empty,emptyAll:empty};
+  }
+  const scope=missing?phrase(
+    ' No conclusion for the other '+missing+' symbols.'+(pending?' The scan is incomplete.':''),
+    ' Kalan '+missing+' sembol için sonuç yok.'+(pending?' Tarama tamamlanmadı.':'')
+  ):'';
+  return {
+    headline,
+    emptyTop:phrase('No current setup qualified for the Top 10 among the '+assessed+' assessed symbols.',
+      'Değerlendirilen '+assessed+' sembolde ilk 10’a girecek güncel senaryo bulunmadı.')+scope,
+    emptyAll:phrase('No qualifying scenario among the '+assessed+' assessed symbols.',
+      'Değerlendirilen '+assessed+' sembolde koşulları sağlayan senaryo bulunmadı.')+scope,
+  };
+}
 export function scanShortlist(rows){
   const present=new Map();
   for(const row of rows){
@@ -517,6 +540,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   };
   const noCases=element(doc,'p','trade-desk-meta');
   const coverage=element(doc,'p','trade-desk-meta');
+  const coverageLead=element(doc,'h3','trade-desk-status trade-coverage-lead');
   const rankHelp=element(doc,'details','trade-desk-rejected'),rankLabel=element(doc,'summary'),rankCopy=element(doc,'p','trade-desk-meta');
   rankHelp.append(rankLabel,rankCopy);
   const dataShortcut=element(doc,'button','trade-scan-waiting');dataShortcut.type='button';
@@ -577,7 +601,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     control.addEventListener('click',()=>void start(id));
     return {id,profile,control,title,detail};
   });
-  top.append(heading,skip);scanHost.append(profilePicker,toolbar,state,filterBar,coverage,reasonSummary,rankHelp,noCases,waitingShortcut,dataShortcut,results,more[0],noSetupGroup.disclosure,feedGroup.disclosure,foot);
+  top.append(heading,skip);scanHost.append(coverageLead,profilePicker,state,coverage,reasonSummary,toolbar,filterBar,noCases,waitingShortcut,dataShortcut,rankHelp,results,more[0],noSetupGroup.disclosure,feedGroup.disclosure,foot);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
     openChart:(plan,mode)=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
@@ -647,6 +671,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const shortlist=scanShortlist(assessed);
     const {counts,visible}=scanOverview(assessed,filter.value);
     const scopeCoverage=scanCoverage(assessed,universeSize);
+    const coverageCopy=scanCoverageCopy(scopeCoverage,phrase);
+    coverageLead.hidden=phase!=='ready'||!coverageCopy.headline;
+    coverageLead.textContent=coverageCopy.headline;
     coverage.hidden=phase==='select'||!scopeCoverage.total;
     coverage.textContent=phrase('Coverage: ','Kapsam: ')+scopeCoverage.checked+'/'+scopeCoverage.total+
       phrase(' checked',' kontrol edildi')+' · '+scopeCoverage.assessed+phrase(' assessed',' değerlendirildi')+
@@ -707,18 +734,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     noSetupGroup.title.textContent=phrase('No setup or filtered out','Senaryo yok veya masraf filtresine takıldı')+' ('+noSetup.length+')';
     feedGroup.title.textContent=phrase('Not assessed · data issues','Değerlendirilemedi · veri durumu')+' ('+feedIssues.length+')';
     noCases.hidden=phase!=='ready'||(['all','top'].includes(filter.value)?Boolean(candidates.length):Boolean(visible.length));
-    noCases.textContent=filter.value==='top'&&scopeCoverage.pending?
-      phrase('No eligible setup in the completed results yet. Some markets have not been checked.','Tamamlanan sonuçlarda henüz uygun senaryo yok. Bazı piyasalar kontrol edilmedi.'):
-      filter.value==='top'&&!scopeCoverage.assessed?
-      phrase('No market could be assessed. Check data issues before drawing conclusions.','Hiçbir piyasa değerlendirilemedi. Sonuç çıkarmadan önce veri sorunlarına bak.'):
-      filter.value==='top'?
-      phrase('No currently confirmed setup. Waiting markets and feed issues are in the results filter.',
-        'Şu an teyitli kurulum yok. Bekleyenleri ve veri sorunlarını sonuç filtresinden görebilirsin.'):
-      filter.value!=='all'?
-      phrase('No results match this filter.','Bu filtreye uyan sonuç yok.'):
-      rows.length&&!noSetup.length?
-        phrase('No usable market data in this scan. This does not mean no setup exists.', 'Bu taramada kullanılabilir piyasa verisi yok. Bu, senaryo yok demek değil.'):
-        phrase('No qualifying scenario in the markets that could be assessed.','Değerlendirilebilen piyasalarda koşulları sağlayan senaryo yok.');
+    noCases.textContent=filter.value==='top'?coverageCopy.emptyTop:
+      filter.value==='all'?coverageCopy.emptyAll:
+      phrase('No results match this filter.','Bu filtreye uyan sonuç yok.');
     const groups=[candidates,noSetup,feedIssues];
     for(const [index,group] of groups.entries()){
       const left=Math.max(0,group.length-displayLimits[index]);

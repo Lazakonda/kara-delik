@@ -75,7 +75,7 @@ mountTradeDesk(document,{
       if(symbol==='XAU/USD')throw Error('HTTP 503');
       if(symbol==='AAPL')return {source:'biquote',series:[]};
       if(symbol==='EUR/USD')return {source:'biquote',series:confirmedSeries.map(row=>[row[0]-3600,...row.slice(1)])};
-      return {source:'Kraken',series:confirmedSeries};
+      return {source:'Kraken',series:confirmedSeries.map(row=>[row[0],100,100,100,100])};
     }
     if(wide&&interval==='5'){window.wideReads.push(symbol);if(rateStop&&symbol==='TEST-02')throw Error('HTTP 429');return {source:'Kraken',series:confirmedSeries};}
     if(adaptive&&symbol==='BTC/USD'&&interval==='5')return {source:'Kraken',series:retested?retestSeries:confirmed?confirmedSeries:adaptiveSeries};
@@ -359,6 +359,13 @@ try {
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await page.getByText(/Kapsam: 4\/4 kontrol edildi · 1 değerlendirildi · 3 değerlendirilemedi/).waitFor();
  await page.getByText(/Güncel olmayan mum: 1.*Eksik veya kesintili mum dizisi: 1.*Kaynak hatası veya erişim reddi: 1/).waitFor();
+ const coverageLead=page.getByRole('heading',{name:'4 sembolden yalnızca 1 tanesi değerlendirildi',exact:true});
+ await coverageLead.waitFor();
+ assert(await coverageLead.evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('#trade-scan-filter'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+ await page.getByText(/Değerlendirilen 1 sembolde ilk 10’a girecek güncel senaryo bulunmadı\. Kalan 3 sembol için sonuç yok\./).waitFor();
+ await resultsFilter.selectOption('all');
+ await page.getByText(/Değerlendirilen 1 sembolde koşulları sağlayan senaryo bulunmadı\. Kalan 3 sembol için sonuç yok\./).waitFor();
+ await resultsFilter.selectOption('top');
  await page.getByRole('button',{name:'Veri sorunlarını gör (3)',exact:true}).click();
  const reasonFilter=page.getByRole('combobox',{name:'Veri nedeni',exact:true});
  await reasonFilter.selectOption('stale');

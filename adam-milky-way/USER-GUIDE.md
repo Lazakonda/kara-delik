@@ -1,6 +1,6 @@
 # ADAM — Milky Way kullanım kılavuzu
 
-## Hızlı başlangıç · v1.4.15
+## Hızlı başlangıç · v1.4.16
 
 - **İşlem Masası:** Scalp (5 dk), Day Trade (1 sa) veya Swing (4 sa) seç. Sistem açık grafik ve favorilerden başlayıp grafik kataloğunun tamamını sırayla tarar. Varsayılan **En iyi 10**, yalnız geçerli kapanış teyidi ve masraf sonrası uygun oranı olan güncel referansları sıralar. Bekleyenleri, senaryosuzları ve veri sorunlarını sonuç filtresinden gör. Teyitli, bekleyen ve veri sorunu olan adaylar ayrı filtrelenir. Süresi dolan Entry/TP/SL hem Tarama’dan hem Grafik’ten kalkar. Zaman penceresi veya analiz modu değişince yeniden tara. Masraftan elenen sonuçlar ayrı görünür.
 - **Örümcek:** Çift eksen uyuşmazsa doğru tarafı seç veya iki fiyat çizgisini elle işaretle. Eşleştirme aranılan veri aralığını gösterir; görselin tarihini doğrulamaz.
