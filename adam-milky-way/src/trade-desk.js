@@ -1,13 +1,13 @@
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99149';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99151';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
-import {adaptiveObservation} from './adaptive-observer.js?v=99149';
-import {pinnedTradeView} from './trade-follow.js?v=99149';
+import {adaptiveObservation} from './adaptive-observer.js?v=99151';
+import {pinnedTradeView} from './trade-follow.js?v=99151';
 import {adaptiveDisplayMessage} from './chart-level-display.js?v=99149';
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99149';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99151';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
-import { freezeTradePlan } from './trade-follow.js?v=99149';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99150';
+import { freezeTradePlan } from './trade-follow.js?v=99151';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99151';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 
@@ -125,7 +125,7 @@ export function scanFailureReason(error){
 
 export function scanRetriableMarkets(rows,online=true){
   return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&!['closed','offline','scan-settings-changed','scan-cost-changed'].includes(row.kind)&&
-    !['limited','forbidden','browser'].includes(row.issue)).map(row=>row.symbol)).slice(0,tradeScanPageSize):[];
+    !['limited','limit-deferred','forbidden','browser'].includes(row.issue)).map(row=>row.symbol)).slice(0,tradeScanPageSize):[];
 }
 
 function scanDeadline(parent,ms){
@@ -242,6 +242,15 @@ export async function scanTradeDesk(style,symbols,load,signal,
     }));
     rows.push(...group);
     onBatch?.(group);
+    if(group.some(row=>row.issue==='limited')&&i+2<scope.length){
+      // Do not send the rest of the queue into a rate-limited provider.
+      // Keep successful peers and explicitly mark the unchecked markets.
+      const deferred=scope.slice(i+2).map(symbol=>({symbol,interval,kind:'unavailable',issue:'limit-deferred',scanSettings}));
+      for(const result of deferred)onRow?.(result);
+      rows.push(...deferred);
+      onBatch?.(deferred);
+      break;
+    }
     if(i+2<scope.length&&pace>0)await delayForBatch(pace,signal);
   }
   return rows.sort((a,b)=>Number(b.kind==='scenario')-Number(a.kind==='scenario'));
@@ -366,6 +375,7 @@ const scanIssueCopy={
   timeout:['The provider did not return the closed candles in time.','Veri kaynağı kapanmış mumları zamanında göndermedi.'],
   network:['The browser could not reach the price source.','Tarayıcı fiyat kaynağına ulaşamadı.'],
   cancelled:['This market was not read before the scan stopped.','Tarama durdurulmadan önce bu piyasa okunmadı.'],
+  'limit-deferred':['Not checked: the scan paused after the provider imposed a request limit.','Kontrol edilmedi: sağlayıcı istek sınırı koyunca tarama durdu.'],
   limited:['The provider is temporarily limiting requests. Try later.','Veri kaynağı isteklere geçici sınır koydu. Bir süre sonra dene.'],
   forbidden:['The provider did not permit this browser request.','Veri kaynağı bu tarayıcı isteğine izin vermedi.'],
   server:['The provider reported a temporary service error.','Veri kaynağı geçici bir sunucu hatası bildirdi.'],

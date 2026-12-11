@@ -5,7 +5,7 @@ const wave=[100,101,102,103,104,105,106,107,108,109,109,108];
 const candles=Array.from({length:24},(_,i)=>{const v=wave[i%12];return [now-10-(24-i)*300,v,v+.5,v-.5,v];});
 const feed={series:candles,source:'Kraken'};
 const attempted=new Map();
-const result=await scanTradeDesk('fast',['BTC/USD','XAU/USD','EUR/USD','COPPERUSDT'],async name=>{
+const result=await scanTradeDesk('fast',['BTC/USD','EUR/USD','XAU/USD','COPPERUSDT'],async name=>{
  const seen=attempted.get(name)??0;attempted.set(name,seen+1);
  if(name==='BTC/USD'&&seen===0)throw new TypeError('Failed to fetch');
  if(name==='XAU/USD')throw Error('HTTP 429');

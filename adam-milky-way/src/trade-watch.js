@@ -1,8 +1,8 @@
-import {adaptiveObservation} from './adaptive-observer.js?v=99149';
+import {adaptiveObservation} from './adaptive-observer.js?v=99151';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
 import {adaptiveDisplayMessage} from './chart-level-display.js?v=99149';
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99149';
-import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99149';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99151';
+import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99151';
 import {describeTradeFeedContext} from './trade-feed-context.js?v=86';
 
 export const tradeWatchKey='adam-scenario-watch-v3';

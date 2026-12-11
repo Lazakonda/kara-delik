@@ -1,12 +1,13 @@
+import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
 import {chooseRestoreScope} from './restore-scope.js?v=99150';
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
 import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
-import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99150';
+import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99151';
 import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99149';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99148';
-import {runResearchReport} from './research-report-runner.js?v=99148';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99149';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99149';
+import {runResearchReport} from './research-report-runner.js?v=99151';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99151';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99151';
 import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99149';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
@@ -15,16 +16,16 @@ import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,a
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=99149';
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99126';
-import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99149';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99149';
-import { runPositionEvidence } from './position-evidence-runner.js?v=99148';
+import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99151';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99151';
+import { runPositionEvidence } from './position-evidence-runner.js?v=99151';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import { mountPersonalWorkspace } from './personal-workspace.js?v=99146';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99149';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99151';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99150';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99151';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99150';
@@ -38,11 +39,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99150';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99151';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99150';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99151';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -52,7 +53,7 @@ import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v
 import { keepPreviousReading, readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=67';
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=72';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotAccept, screenshotDecodeFailure } from './screenshot-input.js?v=72';
-import { checkCandidateContext, matchImageSources, readImageEvidence } from './screenshot-match.js?v=99148';
+import { readImageEvidence } from './screenshot-match.js?v=99148';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=99148';
 import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99125';
@@ -62,9 +63,9 @@ import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99104';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99150';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99151';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99148';
+import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99151';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=65';
@@ -75,7 +76,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99148';
+import { maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99151';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -962,8 +963,9 @@ function saveReviewPreferences(){
 
 function historicalSettings() {
   const legacy = byId('review-cost')?.value;
-  const costs = reviewCosts(legacy, ...reviewParts.map(([id]) => byId(id)?.value));
-  return { ...costs, horizon: resolveReviewHorizon(byId('review-horizon')?.value) };
+  const parts=reviewParts.map(([id])=>byId(id)?.value);
+  const costs=reviewCosts(legacy,...parts);
+  return { ...costs, specified:[legacy,...parts].some(v=>typeof v==='string'&&v.trim()!==''), horizon: resolveReviewHorizon(byId('review-horizon')?.value) };
 }
 
 function reviewInputs(onChange) {
@@ -1008,7 +1010,7 @@ function reviewInputs(onChange) {
 
 function reviewCostSummary(cost) {
   const value = amount => format(amount) + ' bp';
-  if(reviewCostFields.every(id=>!byId(id)?.value))return phrase(
+  if(cost.specified===false)return phrase(
     'Costs not entered · simulation assumes 0 bp','Masraf girilmedi · simülasyonda 0 bp varsayılıyor');
   return cost.split ?
     [value(cost.total) + phrase(' round trip', ' toplam gidiş-dönüş'), 'spread ' + value(cost.spread),
@@ -1731,6 +1733,7 @@ function renderImageMatch() {
     return;
   }
   const messages = {
+    'match-error':phrase('History search could not finish. Try again.','Geçmiş araması tamamlanamadı. Tekrar dene.'),
     searching: phrase('Comparing candles…', 'Mumlar karşılaştırılıyor…'),
     missingSymbol: phrase('Choose the screenshot symbol before matching.', 'Geçmişle karşılaştırmadan önce görselin sembolünü seç.'),
     missingTimeframe: phrase('Choose the screenshot timeframe in Symbol and timeframe before matching.', 'Eşleştirmeden önce Sembol ve zaman dilimi bölümünde görselin aralığını seç.'),
@@ -1741,6 +1744,9 @@ function renderImageMatch() {
       'Eşleştirme için en az 17 ardışık görünür mum ve okunabilir eksen gerekiyor. Son görünen mum hesaba katılmaz.'),
     'no-data': phrase('No candle series available for this market and timeframe.',
       'Bu sembol ve zaman dilimi için kullanılabilir mum verisi yok.'),
+    'match-error': imageMatch.timedOut?
+      phrase('History search took too long. Your image is kept; try again.', 'Geçmiş araması çok uzun sürdü. Görsel korundu; tekrar dene.'):
+      phrase('History search could not finish. Your image is kept; try again.', 'Geçmiş araması tamamlanamadı. Görsel korundu; tekrar dene.'),
     none: phrase('No reliable match in the available candles.', 'Kullanılabilir veride güvenilir eşleşme bulunamadı.'),
     ambiguous: phrase('Several dates fit. The screenshot date remains uncertain.',
       'Birden fazla tarih uyuyor. Görselin tarihi belirsiz.'),
@@ -1757,7 +1763,7 @@ function renderImageMatch() {
         phrase(' · only one window checked',' · yalnızca tek pencere denendi')) +
       phrase(' · screenshot date not verified',' · görsel tarihi doğrulanmadı') :
     (imageMatch.state==='insufficient'?scanMatchLimitCopy(imageMatch.reason,phrase):'') || (messages[imageMatch.state] ?? '');
-  if (imageMatch.state!=='match' && imageMatch.coverage?.length) {
+  if (!['match','match-error'].includes(imageMatch.state) && imageMatch.coverage?.length) {
     const range=imageMatch.coverage.map(({label,start,end})=>label+' '+dateOnly(start)+' → '+dateOnly(end)).join(' · ');
     status.textContent+=' '+phrase('Data ranges checked (UTC): ', 'Bakılan veri aralıkları (UTC): ')+range+'.';
   }
@@ -1808,7 +1814,6 @@ async function compareImageWithHistory() {
     archives.get(key)?.series ?? loadArchive(key).catch(() => null), fresh,
   ]);
   if (view !== 'image' || imageMatch !== job || controller.signal.aborted) return;
-  if (imageMatchRequest===controller) imageMatchRequest=null;
   const feeds = [];
   if (history?.length) feeds.push({ label: broker || 'archive', candles: history, sameSource: Boolean(broker) });
   if (broker && market === currentSymbol()[0] && interval === loadedInterval && source === 'CSV' &&
@@ -1817,7 +1822,15 @@ async function compareImageWithHistory() {
   }
   if (feed?.series.length) feeds.push({ label: feed.source, candles: feed.series, sameSource: false });
   const seconds=Number(interval)*60;
-  const candidate=checkCandidateContext(matchImageSources(data,feeds,seconds),evidence,feeds,seconds);
+  let candidate;
+  try{candidate=await runScreenshotMatch(data,evidence,feeds,seconds,controller.signal);}
+  catch(error){
+    if(view!=='image'||imageMatch!==job||controller.signal.aborted)return;
+    candidate={state:'match-error',timedOut:error.message==='match-timeout'};
+  }finally{
+    if(imageMatchRequest===controller)imageMatchRequest=null;
+  }
+  if(view!=='image'||imageMatch!==job||controller.signal.aborted)return;
   const coverage=feeds.filter(({candles})=>candles.length>=16&&
     Number.isFinite(candles[0]?.[0])&&Number.isFinite(candles.at(-1)?.[0])).map(({label,candles})=>({
       label,start:candles[0][0],end:candles.at(-1)[0],
@@ -2989,10 +3002,10 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
     if (revision!=='unchanged') {
       bars = retained ? mergeFeedCandles(retained,result.series) : result.series;
       marketRevision++;
-      marketFetchedAt=Date.now()/1000;
       log('Closed candles received from ' + result.source, result.source + ' kapanmış mumları alındı');
     }
     source = result.source;
+    marketFetchedAt=Date.now()/1000;
     void rememberPositionHistory(name,source,interval,result.series,{requestStartedAt});
     refreshFailures=0;
     refreshDue=Date.now()+60000;
@@ -3066,12 +3079,12 @@ async function followCandles() {
     feedIssue=null;
     refreshFailures = 0;
     refreshDue = Date.now() + 60000;
+    marketFetchedAt=Date.now()/1000;
     if(revision==='unchanged') {updateNavigation();return;}
     bars = mergeFeedCandles(bars,result.series);
     marketRevision++;
     // Capture accepted revisions in the active source and instrument scope.
     void rememberPositionHistory(currentSymbol()[0],result.source,interval,result.series,{requestStartedAt});
-    marketFetchedAt=Date.now()/1000;
     hovered = null;
     resetTrace();
     if (revision==='revised') log('Provider corrected closed candles','Sağlayıcı kapanmış mumları düzeltti');

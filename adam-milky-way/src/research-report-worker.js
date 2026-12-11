@@ -1,4 +1,4 @@
-import { buildResearchReport, fingerprintCandles } from './research-review.js?v=99148';
+import { buildResearchReport, fingerprintCandles } from './research-review.js?v=99151';
 
 globalThis.onmessage=async({data})=>{
   try{

@@ -11,6 +11,7 @@ export function scanNextStep(state) {
   if (axis === 'reading') return ['scaling', null];
   if (!bodies || !structure) return ['candles', 'crop'];
   if (axis === 'missing') return [state.axisReason === 'conflicting-scales' ? 'conflicting-scale' : 'no-scale', 'calibrate'];
+  if (match === 'match-error') return ['match-error', 'match'];
   if (match === 'searching') return ['matching', null];
   if (match === 'match') return [state.matchProvenance === 'other-source' ? 'similar' : 'matched', 'match-review'];
   if (unsupported) return ['unsupported', 'review'];
@@ -53,6 +54,7 @@ const messages = {
   scaling: ['The marks are from the image. The price scale is still being read.', 'İşaretler görselden çıkarıldı. Fiyat ölçeği hâlâ okunuyor.'],
   'conflicting-scale': ['The price labels disagree. Mark two visible prices to set the scale.', 'Fiyat etiketleri birbiriyle uyuşmuyor. Ölçeği ayarlamak için görünen iki fiyatı işaretle.'],
   'no-scale': ['Candles are visible. Mark two prices so the scale can be read.', 'Mumlar görünüyor. Fiyatı okumak için iki fiyat işaretle.'],
+  'match-error': ['History search could not finish. Your image is unchanged; try the comparison again.', 'Geçmiş arama tamamlanamadı. Görsel değişmedi; karşılaştırmayı yeniden dene.'],
   matching: ['Checking the chart against history…', 'Geçmiş grafikler kontrol ediliyor…'],
   matched: ['A likely historical match was found. The screenshot prices remain approximate.', 'Geçmiş veride olası bir eşleşme bulundu. Ekran görüntüsünden okunan fiyatlar hâlâ yaklaşık.'],
   similar: ['The price pattern is similar, but the source is not confirmed. Do not treat the date as verified.', 'Fiyat örüntüsü benzer ama kaynak doğrulanmadı. Tarihi doğrulanmış kabul etme.'],

@@ -1,6 +1,6 @@
 # ADAM — Milky Way kullanım kılavuzu
 
-## Hızlı başlangıç · v1.4.10
+## Hızlı başlangıç · v1.4.11
 
 - **İşlem Masası:** Önce zaman dilimini seç. Teyitli, bekleyen ve veri sorunu olan adaylar ayrı filtrelenir. Süresi dolan Entry/TP/SL hem Tarama’dan hem Grafik’ten kalkar. Zaman penceresi veya analiz modu değişince yeniden tara. Masraftan elenen sonuçlar ayrı görünür.
 - **Örümcek:** Çift eksen uyuşmazsa doğru tarafı seç veya iki fiyat çizgisini elle işaretle. Eşleştirme aranılan veri aralığını gösterir; görselin tarihini doğrulamaz.

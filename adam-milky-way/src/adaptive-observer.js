@@ -3,8 +3,8 @@ import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor,scenarioRuleVersion} from './market.js?v=99125';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99148';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
-import {pinnedTradeView} from './trade-follow.js?v=99149';
-import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99149';
+import {pinnedTradeView} from './trade-follow.js?v=99151';
+import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99151';
 
 export function adaptiveObservation(plan,context,bars,{now,cost,baseline}={}){
   if(!plan||!baseline?.canStudy)return null;

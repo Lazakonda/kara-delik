@@ -110,7 +110,11 @@ try {
    isMobile:width<=480,hasTouch:width<=480,reducedMotion:'reduce',locale:'en-US' });
  const page=await context.newPage();
  await page.clock.setFixedTime(new Date((1700002800+314*300+1)*1000));
- page.on('request',request=>{ if(!request.url().startsWith('http://127.0.0.1:')) errors.push('Unexpected external request'); });
+ const fixtureOrigin='http://127.0.0.1:'+server.address().port;
+ page.on('request',request=>{
+   const url=request.url();
+   if(!url.startsWith(fixtureOrigin+'/')&&!url.startsWith('blob:'+fixtureOrigin+'/'))errors.push('Unexpected external request: '+url);
+ });
  const errors=[]; page.on('pageerror',error=>errors.push(String(error)));
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
  await page.getByLabel(index.match(/aria-label="(Release [^"]+)"/)[1]).waitFor();
@@ -265,6 +269,37 @@ try {
    return original.input.sha256?.length===64&&JSON.stringify(original)===JSON.stringify(rerun);
  });
  assert.equal(localResearch,true);
+ const imageFlow=await page.evaluate(async()=>{
+   const {readChartAutomatically}=await import('./src/auto-chart-reading.js');
+   const {readImageEvidence}=await import('./src/screenshot-match.js');
+   const {runScreenshotMatch}=await import('./src/screenshot-match-runner.js');
+   const {checkScreenshotFile,checkScreenshotDimensions}=await import('./src/screenshot-input.js');
+   const canvas=document.createElement('canvas');canvas.width=720;canvas.height=480;
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#101722';ctx.fillRect(0,0,720,480);
+   for(let i=0;i<34;i++){
+     const x=30+i*18, y=260-i*3+(i%5)*4,up=i%3!==1;
+     ctx.fillStyle=up?'#31cf88':'#ed5262';ctx.fillRect(x-1,y-10,2,47);
+     ctx.fillRect(x-4,y,8,23);
+   }
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+   const file=new File([blob],'synthetic-chart.png',{type:'image/png'});
+   if(checkScreenshotFile(file))throw Error('file validation');
+   const url=URL.createObjectURL(file),image=new Image();
+   try{
+     image.src=url;await image.decode();
+     if(checkScreenshotDimensions(image.naturalWidth,image.naturalHeight))throw Error('image dimensions');
+     const {result,palette}=await readChartAutomatically(image);
+     const evidence=readImageEvidence(result.candles,y=>500-400*y);
+     const candles=[...evidence.context,...evidence.anchor].map((row,i)=>[1800000000+300*i,...row]);
+     const match=await runScreenshotMatch(evidence.anchor,evidence,[{label:'Fixture',sameSource:true,candles}],300);
+     return {bodies:result.candles.filter(Boolean).length,palette,match:match.state,source:match.provenance,context:match.contextCheck};
+   }finally{URL.revokeObjectURL(url);}
+ });
+ assert(imageFlow.bodies>=24,'phone screenshot flow keeps readable candle bodies');
+ assert.equal(imageFlow.palette,'standard');
+ assert.equal(imageFlow.match,'match');
+ assert.equal(imageFlow.source,'same-source');
+ assert.equal(imageFlow.context,'consistent');
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {

@@ -1,4 +1,4 @@
-import {fingerprintCandles,maxResearchCandles,researchVersion} from './research-review.js?v=99148';
+import {fingerprintCandles,maxResearchCandles,researchVersion} from './research-review.js?v=99151';
 import {scenarioRuleVersion,validBar} from './market.js?v=99125';
 
 export const maxPortableBytes=6_000_000;
@@ -16,7 +16,7 @@ function validatePacket(packet){
     !Number.isInteger(interval)||interval<1||interval>1440||!modes.has(mode)||![6,12,24,48].includes(horizon)||
     !Number.isInteger(cap)||cap<packet.candles.length||cap>maxResearchCandles||
     (cutoff!==null&&(!Number.isSafeInteger(cutoff)||cutoff<packet.candles.at(-1)?.[0]))||
-    typeof cost?.split!=='boolean'||!finiteBps(cost.total,cost.split?3000:1000)||
+    (cost?.specified!==undefined&&typeof cost.specified!=='boolean')||(cost?.specified===false&&cost.total!==0)||typeof cost?.split!=='boolean'||!finiteBps(cost.total,cost.split?3000:1000)||
     ![cost.spread,cost.fee,cost.slippage].every(x=>finiteBps(x,1000))||
     (cost.split?Math.abs(cost.total-cost.spread-cost.fee-cost.slippage)>1e-8:cost.spread+cost.fee+cost.slippage!==0))
     throw Error('research-settings');
@@ -27,7 +27,8 @@ function validatePacket(packet){
     previous=row[0];
   }
   return {settings:{symbol,source,broker,interval,mode,horizon,cost:{total:cost.total,split:cost.split,
-    spread:cost.spread,fee:cost.fee,slippage:cost.slippage},cap,cutoff},candles:packet.candles,sha256:packet.sha256};
+    spread:cost.spread,fee:cost.fee,slippage:cost.slippage,
+    ...(typeof cost.specified==='boolean'?{specified:cost.specified}:{})},cap,cutoff},candles:packet.candles,sha256:packet.sha256};
 }
 export function makePortableResearch(report,candles){
   if(!isLocal(report?.source?.provider)||!report.input?.sha256)return null;

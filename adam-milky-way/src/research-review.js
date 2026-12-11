@@ -176,7 +176,8 @@ const freeze = item => {
 export function buildResearchReport(sample, { symbol, source, broker, interval, mode, horizon, cost, fingerprint, cap, cutoff, createdAt }) {
   if (!Array.isArray(sample) || sample.length > maxResearchCandles || !sample.every(validBar)) throw new Error('candles');
   const settings = { mode, horizon: resolveReviewHorizon(horizon), cadence: Number(interval) * 60,
-    cost: { total: bps(cost.total), split: Boolean(cost.split), spread: bps(cost.spread), fee: bps(cost.fee), slippage: bps(cost.slippage) } };
+    cost: { total: bps(cost.total), split: Boolean(cost.split), spread: bps(cost.spread), fee: bps(cost.fee), slippage: bps(cost.slippage),
+      ...(cost.specified===true||cost.specified===false&&bps(cost.total)===0?{specified:cost.specified}:{}) } };
   const size = researchSampleCeiling(sample.length, settings.horizon);
   const later = sample.slice(size.earlier.candles);
   const earlier = sample.slice(0, size.earlier.candles);
