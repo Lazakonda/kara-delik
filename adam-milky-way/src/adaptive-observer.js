@@ -32,7 +32,8 @@ export function adaptiveObservation(plan,context,bars,{now,cost,baseline}={}){
   const decision=confirmedChartDecision(candidate,simulated,null,cost);
   const managed=manageExperimentalPlan(candidate,simulated,bars,{now,cost});
   return {...state('observed'),contextSource,trial:managed?.status??simulated.status,reason:decision.reason,
-    levels:managed?managed.levels:decision.levels,trigger:candidate.entry};
+    levels:managed?managed.levels:decision.levels,trigger:candidate.entry,
+    ...(managed?{}:{confirmationTime:simulated.triggerTime,remainingRatio:decision.execution?.ratio})};
 }
 
 const messages={

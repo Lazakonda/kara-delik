@@ -1,7 +1,7 @@
 import {supportsNativeAdaptive,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99137';
 import {runResearchReport} from './research-report-runner.js?v=99133';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99137';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99137';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99139';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99139';
 import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99137';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
@@ -36,7 +36,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99138';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99139';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -1858,9 +1858,9 @@ function recentChartPlan(){
     if(autoPin&&frozenTradePlan&&(!explicit||frozenTradePlan.mode===setupMode())&&frozenKey(frozenTradePlan)!==dismissedConfirmation){
       const baseline=pinnedTradeView(frozenTradePlan,context,bars,{now});
       const trial=adaptiveObservation(frozenTradePlan,context,bars,{now,cost:settings.total,baseline});
-      if(trial?.levels)return frozenTradePlan;
+      if(trial?.levels&&trial.trial==='managed')return frozenTradePlan;
     }
-    const result=inspectAdaptiveLiveSearch(bars,context,{now,cost:settings.total,horizon:settings.horizon,mode:setupMode(),explicit,
+    const result=inspectAdaptiveLiveSearch(bars,context,{now,cost:settings.total,horizon:settings.horizon,mode:setupMode(),explicit,incumbent:autoPin?frozenTradePlan:null,
       omit:plan=>frozenKey(plan)===dismissedConfirmation});
     adaptiveSearchKind=result.kind;adaptiveCoverage=result.coverage??null;
     if(result.kind==='no-context'&&!context.nativeAdaptive)requestAdaptiveHourly(context,now);
