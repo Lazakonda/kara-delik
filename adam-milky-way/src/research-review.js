@@ -1,4 +1,4 @@
-import {reviewAdaptation} from './adaptation-review.js?v=99129';
+import {reviewAdaptation} from './adaptation-review.js?v=99130';
 import { followScenario, resolveReviewHorizon, scenarioFor, scenarioOutcomeR, scenarioRuleVersion, validBar } from './market.js?v=99125';
 
 export const researchVersion = 'adam-research-1';
@@ -46,7 +46,7 @@ export function netResearchR(grossR, entry, initialRisk, cost) {
   return Number.isFinite(result) ? result : null;
 }
 
-export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode, ruleVersion=scenarioRuleVersion, acceptPlan }) {
+export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode, ruleVersion=scenarioRuleVersion, acceptPlan, transformPlan }) {
   const horizon = resolveReviewHorizon(rawHorizon);
   const step = Number(cadence);
   if (!Number.isSafeInteger(step) || step <= 0) throw new Error('cadence');
@@ -65,8 +65,10 @@ export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode,
       continue;
     }
     const past = data.slice(end - lookbackCandles, end);
-    const plan = scenarioFor(past, mode,{cadence:step,ruleVersion});
-    if (!plan?.setup || (acceptPlan && !acceptPlan(plan,end-1))) continue;
+    const model = scenarioFor(past, mode,{cadence:step,ruleVersion});
+    if (!model?.setup || (acceptPlan && !acceptPlan(model,end-1))) continue;
+    const plan=transformPlan?transformPlan(model,end-1):model;
+    if(!plan?.setup)continue;
     const plannedRisk = Math.abs(plan.entry - plan.stop);
     if (!(plannedRisk > 0) || !Number.isFinite(plannedRisk)) continue;
     const anchor = past.at(-1)[0];

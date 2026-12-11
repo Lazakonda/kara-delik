@@ -39,3 +39,18 @@ BTC/USDT ve ETH/USDT için 2025 ve önceden ayrı tutulan Ocak–Haziran 2026 d�
 | ETH/USDT | Ocak–Haziran 2026 | 75 / −0,404 R | 60 / −0,371 R | 20 / −0,245 R |
 
 Hücreler **net sonucu belli örnek sayısı / örnek başına ortalama R** şeklindedir; işlem getirisi değildir. 2026'nın ilk yarısında rejime uyumlu BTC'de ek 11, ETH'de ek 19 örnek belirsiz kaldı. BTC'deki pozitif ortalama yalnızca 12 net sonuca dayanıyor ve ETH'de tekrarlanmadı. Bu yüzden filtreleri TP/SL veya teyit motoruna katmadım. Yayımlanan **Grafik yapısı → Piyasa modu**, aynı kaynağın kapanmış mumlarına göre trend, yatay piyasa veya geçiş bağlamını değiştirir; canlı bir giriş önermez ve seviyeleri değiştirmez.
+
+## v1.3.0: uyarlamalı tetik, TP ve SL deneyi
+
+Daha önce bu karşılaştırmada kullanılmayan **Temmuz–Kasım 2026** arşivinde BTC/USDT ve ETH/USDT için 88.128 tam 5 dk Binance Spot mumu kontrol edildi. Önceki deneydeki gibi 12 mumluk pencere, %0,10 varsayımsal gidiş-dönüş masrafı ve aynı fiyat serisinden üretilen 24 kapanmış H1 mumu kullanıldı. Dört senaryo türü ve iki piyasa ayrı ayrı sınandı.
+
+- **Sabit:** mevcut tetik ve seviyeler, aynı gözlemlenebilir piyasa bağlamı.
+- **Uyarlamalı filtre:** yalnız modla uyumlu adaylar, seviyeler aynı.
+- **Uyarlamalı tetik / TP / SL:** bu adaylarda tetik ATR'ye göre değişir ve SL'ye oynaklık payı eklenir. Hedef gözlenen engeli geçmez. Yalnız trend projeksiyonu en çok 0,5 ATR uzayabilir. Yatay hedef 1,65 R ile sınırlıdır; hedef alanı 1,5 R altına iner veya stop 2,4 ATR'yi aşarsa kurulum elenir. Tetik ve seviyeler kurulum anında sabitlenir, sonraki mumla yeniden sınanır.
+
+| Piyasa | Sabit: net sonuç / belirsiz | Yalnız uyarlamalı filtre | Uyarlamalı tetik / TP / SL |
+|---|---:|---:|---:|
+| BTC/USDT | 31 / 177 | 7 / 67 | 5 / 52 |
+| ETH/USDT | 47 / 207 | 4 / 67 | 4 / 51 |
+
+Tablo, her piyasa içinde dört türün sayılarını toplar; türler arasında zaman pencereleri örtüşebilir. Her türün kendi sonucu ayrı değerlendirilir. Veri, uyarlamalı seviyelerin daha iyi olduğuna hükmetmek için yetersiz: toplam 9 net sonuç, 103 belirsiz örnek; hiçbir piyasa/tür çifti kıyas eşiğini karşılamadı. Yeni hesap tarihsel denemede görülebilir, canlı giriş ve TP/SL kurallarına geçirilmedi.

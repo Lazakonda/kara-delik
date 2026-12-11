@@ -15,24 +15,25 @@ const short={direction:-1,mode:'breakout',entry:100,stop:101,target:98,initialRi
 const late={...long,triggerPrice:101.8,initialRisk:2.8};
 const unknown={...long,grossR:null,outcome:'open'};
 const rows=[...Array.from({length:35},()=>long),...Array.from({length:35},()=>short),late,unknown];
-const fixture=(_,{acceptPlan})=>({cases:rows.filter((p,i)=>acceptPlan(p,300+i))});
+const fixture=(_,{acceptPlan,transformPlan})=>({cases:acceptPlan?rows.filter((p,i)=>acceptPlan(p,300+i)):
+  rows.filter((p,i)=>transformPlan({...p,setup:true,distance:.4,atr:1,targetBasis:'projection'},300+i))});
 const res=reviewAdaptation(up,settings,fixture);
 assert.equal(res.kind,'comparison');
 assert.deepEqual([res.fixed.setups,res.fixed.costRejected,res.fixed.resolved,res.fixed.unresolved],[72,1,70,1]);
 assert.deepEqual([res.adapted.setups,res.adapted.costRejected,res.adapted.resolved,res.adapted.unresolved],[37,1,35,1]);
 assert(res.adapted.meanNet>res.fixed.meanNet);
-const shallow=reviewAdaptation(up,settings,(_,{acceptPlan})=>({cases:acceptPlan(long,300)?[long]:[]}));
+const shallow=reviewAdaptation(up,settings,(_,{acceptPlan})=>({cases:acceptPlan?.(long,300)?[long]:[]}));
 assert.equal(shallow.kind,'limited');assert.equal(shallow.adapted.meanNet,null);
 assert.equal(reviewAdaptation(up,settings,()=>({cases:[]})).kind,'no-setups');
 const broken=up.map((b,i)=>i===150?[b[0]+60,...b.slice(1)]:b);
-const gap=reviewAdaptation(broken,settings,(_,{acceptPlan})=>({cases:acceptPlan(long,300)?[long]:[]}));
+const gap=reviewAdaptation(broken,settings,(_,{acceptPlan})=>({cases:acceptPlan?.(long,300)?[long]:[]}));
 assert.equal(gap.kind,'no-context');
 
 class El{constructor(tag,text){this.tag=tag;this.text=text;this.children=[];}append(...a){this.children.push(...a);}}
 const panel=new El('main');
 renderAdaptationReview(panel,res,{phrase:(_en,tr)=>tr,format:String,element:(tag,text)=>new El(tag,text)});
 assert.equal(panel.children[0].children[0].text,'Piyasa uyarlaması testi');
-assert.match(panel.children[0].children[4].text,/Uyarlamalı: 37 kurulum/);
+assert.match(panel.children[0].children[4].text,/Uyarlamalı filtre: 37 kurulum/);
 assert.match(panel.children[0].children[1].text,/Canlı giriş değişmez/);
 const opts={symbol:'FIXTURE',source:'CSV',interval:minutes,mode:'breakout',horizon,cost};
 const history=Array.from({length:2400},(_,i)=>{const p=100+i*.02+Math.sin(i/25);return [t+i*step,p,p+.1,p-.1,p];});
