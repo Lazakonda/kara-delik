@@ -14,10 +14,12 @@ export function chartLevelDisplay(mode,baseline,observation,plan,searchKind){
   const tracking=observation?.kind==='observed'&&['waiting','retested'].includes(observation.trial);
   return {kind:'adaptive',reason:observation?.kind??'checking',levels:observation?.levels??null,
     trigger:tracking&&Number.isFinite(observation.trigger)?observation.trigger:null,
-    trial:observation?.trial,decisionReason:observation?.reason};
+    contextSource:observation?.contextSource,trial:observation?.trial,decisionReason:observation?.reason};
 }
 export function adaptiveDisplayMessage(result,{phrase,price}){
-  const lead=phrase('Adaptive · experimental: ','Uyarlamalı · deneme: ');
+  const lead=result.contextSource==='native-hourly'?
+    phrase('Adaptive · verified hourly context · experimental: ','Uyarlamalı · doğrulanmış saatlik veri · deneme: '):
+    phrase('Adaptive · experimental: ','Uyarlamalı · deneme: ');
   if(result.levels){
     const {entry,stop,target}=result.levels;
     return lead+(result.levels.management?phrase('exit management · original close ','çıkış yönetimi · ilk teyit kapanışı '):

@@ -1,9 +1,9 @@
 import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor} from './market.js?v=99125';
-import {inspectScenarioRegime} from './scenario-regime.js?v=99135';
+import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99136';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
 import {pinnedTradeView,freezeTradePlan} from './trade-follow.js?v=99126';
-import {adaptiveObservation} from './adaptive-observer.js?v=99133';
+import {adaptiveObservation} from './adaptive-observer.js?v=99136';
 
 const modes=['breakout','pullback','range-up','range-down'];
 export function findAdaptiveLiveSetup(bars,context,options){
@@ -21,7 +21,7 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
   const sorted=explicit?[mode]:[mode,...modes.filter(x=>x!==mode)];
   for(let age=Math.min(3,recent.length-24);age>=0;age--){
     const end=recent.length-age,window=recent.slice(end-24,end),closedAt=window.at(-1)[0]+step;
-    const {kind,regime}=inspectScenarioRegime(bars,context.interval,closedAt);
+    const {kind,regime}=inspectLiveAdaptiveRegime(bars,context,closedAt);
     if(kind!=='no-context')allMissingContext=false;
     if(!regime)continue;
     for(const name of sorted){

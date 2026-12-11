@@ -1,7 +1,7 @@
 import {manageExperimentalPlan} from './experimental-management.js?v=99133';
 import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor,scenarioRuleVersion} from './market.js?v=99125';
-import {scenarioRegime} from './scenario-regime.js?v=99127';
+import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99136';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
 import {pinnedTradeView} from './trade-follow.js?v=99126';
 import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99126';
@@ -20,7 +20,7 @@ export function adaptiveObservation(plan,context,bars,{now,cost,baseline}={}){
   // A revised price feed may no longer agree with the fixed original.
   // Never silently replace the anchor, symbol or original levels.
   if(!base?.setup||['entry','stop','target','direction'].some(k=>base[k]!==plan[k]))return state('unavailable');
-  const regime=scenarioRegime(bars,plan.interval,plan.closedAt);
+  const {regime,contextSource}=inspectLiveAdaptiveRegime(bars,context,plan.closedAt);
   if(!regime)return state('no-context');
   const adjusted=adaptResearchLevels(base,regime);
   if(!adjusted)return state('skipped');
@@ -31,7 +31,7 @@ export function adaptiveObservation(plan,context,bars,{now,cost,baseline}={}){
   // saved plan, alert pipeline or historical fixed-outcome model.
   const decision=confirmedChartDecision(candidate,simulated,null,cost);
   const managed=manageExperimentalPlan(candidate,simulated,bars,{now,cost});
-  return {...state('observed'),trial:managed?.status??simulated.status,reason:decision.reason,
+  return {...state('observed'),contextSource,trial:managed?.status??simulated.status,reason:decision.reason,
     levels:managed?managed.levels:decision.levels,trigger:candidate.entry};
 }
 
