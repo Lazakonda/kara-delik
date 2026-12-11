@@ -33,6 +33,7 @@ const bars = Array.from({ length: 720 }, (_, i) => {
 });
 const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
 const env = {
+  runResearchReport:async(...args)=>research.buildResearchReport(...args),
   ...research, formatAdamReport, formatWorkshopEvidence, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
   state:'ready', language:1, archives:ref, archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
   setupMode:()=> 'range-up', setupName:x=>x, historicalSettings:()=>costs, archiveBroker:()=> 'Archive broker',

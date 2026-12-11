@@ -1,3 +1,4 @@
+import {manageExperimentalPlan} from './experimental-management.js?v=99133';
 import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor,scenarioRuleVersion} from './market.js?v=99125';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
@@ -26,14 +27,17 @@ export function adaptiveObservation(plan,context,bars,{now,cost,baseline}={}){
   const candidate={...plan,entry:adjusted.entry,stop:adjusted.stop,target:adjusted.target};
   const simulated=pinnedTradeView(candidate,context,bars,{now});
   if(!simulated)return state('unavailable');
-  // No evidence promotion: this branch is never saved, tracked, drawn as
-  // chart levels, sent as a notification, or passed to an execution path.
+  // These prices are read only by the experimental display, not by the
+  // saved plan, alert pipeline or historical fixed-outcome model.
   const decision=confirmedChartDecision(candidate,simulated,null,cost);
-  return {...state('observed'),trial:simulated.status,reason:decision.reason,levels:decision.levels,trigger:candidate.entry};
+  const managed=manageExperimentalPlan(candidate,simulated,bars,{now,cost});
+  return {...state('observed'),trial:managed?.status??simulated.status,reason:decision.reason,
+    levels:managed?managed.levels:decision.levels,trigger:candidate.entry};
 }
 
 const messages={
   waiting:['waiting for a closed candle','kapanış bekleniyor'],retested:['retest seen; second close needed','geri test görüldü; ayrı kapanış bekleniyor'],
+  managed:['experimental exit management','deneme çıkış yönetimi'],
   active:['closing confirmation seen','kapanış teyidi görüldü'],target:['model target touched','model hedefine değdi'],
   stop:['model stop touched','model stopuna değdi'],cancelled:['invalidated before confirmation','teyitten önce geçersiz'],
   expired:['expired without confirmation','teyitsiz sona erdi'],unresolved:['no outcome before expiry','süre içinde sonuç yok'],

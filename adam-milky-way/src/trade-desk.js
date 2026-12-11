@@ -2,7 +2,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99126';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
 import { freezeTradePlan } from './trade-follow.js?v=99126';
-import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=99126';
+import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=99133';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 
@@ -160,7 +160,7 @@ async function loadScanCandles(load,symbol,interval,signal,timeout,retryTransien
 }
 
 export async function scanTradeDesk(style,symbols,load,signal,
-  {now=()=>Date.now()/1000,timeout=12000,limit=4,pace=280,onProgress,study,followHorizon=12,costBps,retryTransient=true}={}) {
+  {now=()=>Date.now()/1000,timeout=12000,limit=4,pace=280,onProgress,onBatch,study,followHorizon=12,costBps,retryTransient=true}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
   const scope=tradeScanUniverse(symbols).slice(0,Math.max(1,Math.min(tradeScanPageSize,Number(limit)||4)));
   let done=0;
@@ -191,6 +191,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
       }
     }));
     rows.push(...group);
+    onBatch?.(group);
     if(i+2<scope.length&&pace>0)await delayForBatch(pace,signal);
   }
   return rows.sort((a,b)=>Number(b.kind==='scenario')-Number(a.kind==='scenario'));
@@ -368,11 +369,11 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       quickCount.textContent=String(count);quickCount.setAttribute('aria-hidden','true');
       quickWatch.setAttribute('aria-label',phrase('Watching','Takiptekiler')+' ('+count+')');
     }});
-  let job=null, phase='select', style='', rows=[], progress=[0,0];
+  let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
   let remaining=[];
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,true);});
-  function clearJob(){job?.abort();job=null;}
+  function clearJob(){job?.abort();job=null;pendingScan=null;}
   function selectWatch(yes) {
     showingWatch=yes;scanHost.hidden=yes;
     heading.textContent=yes?phrase('Watching','Takiptekiler'):
@@ -620,7 +621,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const unproven=candidates.filter(row=>row.confirmation?.status==='unproven'&&row.confirmation.execution).length;
     const blocked=candidates.filter(row=>row.confirmation?.status==='unproven'&&!row.confirmation.execution).length;
     const waiting=candidates.filter(row=>row.mode&&!row.confirmation).length;
-    const summary=phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
+    const summary=(!online()&&phase!=='loading')?phrase('Offline. Completed results are kept; unread markets can be retried online.','Çevrimdışı. Tamamlanan sonuçlar korunur; bağlantı gelince okunamayan piyasaları yeniden tarayabilirsin.'):phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
       ' · '+progress[0]+'/'+progress[1]:
       phase==='ready'&&!candidates.length&&!noSetup.length&&feedIssues.length?
         phrase('Data could not be read in ','Verisi okunamayan piyasa: ')+feedIssues.length:
@@ -635,6 +636,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(state.textContent!==summary)state.textContent=summary;
   }
   async function start(id,additional=false,onlyFailed=false){
+    if(!online()){refresh();return;}
     const failures=onlyFailed?scanRetriableMarkets(currentRows(),online()):[];
     if(onlyFailed&&!failures.length)return;
     clearJob();
@@ -648,10 +650,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       remaining=tradeScanUniverse(otherSymbols()).filter(name=>!focus.includes(name));
     }
     const scope=onlyFailed?failures:additional?remaining.slice(0,tradeScanPageSize):tradeScanUniverse(symbols()).slice(0,4);
+    pendingScan={scope,additional,completed:new Map()};
     phase='loading';progress=[0,scope.length];refresh();
     let reply=[];
     try {
-      reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional||onlyFailed?tradeScanPageSize:4,study,costBps:currentCost?.(),followHorizon:followHorizon(),onProgress:(done,total)=>{
+      reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional||onlyFailed?tradeScanPageSize:4,study,costBps:currentCost?.(),followHorizon:followHorizon(),onBatch:group=>{
+        if(job===controller&&pendingScan)for(const row of group)pendingScan.completed.set(row.symbol,row);
+      },onProgress:(done,total)=>{
         if(job!==controller)return;
         progress=[done,total];updateSummary();
       }});
@@ -665,7 +670,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const updated=new Map(reply.map(result=>[result.symbol,result]));
       rows=rows.map(result=>updated.get(result.symbol)??result);
     }else rows=[...rows,...reply];
-    phase='ready';job=null;
+    phase='ready';job=null;pendingScan=null;
     const visible=currentRows();
     if(!visible.some(result=>result.kind==='scenario')){
       noSetupGroup.disclosure.open=visible.some(result=>result.kind==='none');
@@ -673,7 +678,23 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     }
     refresh();
   }
-  doc.defaultView?.addEventListener('offline',()=>{if(dial.open)refresh();});
+  doc.defaultView?.addEventListener('offline',()=>{
+    if(!dial.open)return;
+    if(pendingScan&&style){
+      const {scope,completed,additional}=pendingScan;
+      clearJob();
+      if(additional)remaining=remaining.slice(scope.length);
+      const merged=new Map(rows.map(row=>[row.symbol,row]));
+      for(const symbol of scope){
+        const result=completed.get(symbol);
+        if(result)merged.set(symbol,result);
+        else if(!merged.has(symbol))merged.set(symbol,{symbol,interval:tradeProfiles[style].interval,kind:'unavailable',issue:'network'});
+      }
+      rows=[...merged.values()];phase='ready';
+      feedGroup.disclosure.open=true;
+    }
+    refresh();
+  });
   doc.defaultView?.addEventListener('online',()=>{if(dial.open)refresh();});
   doc.addEventListener('visibilitychange',()=>{if(!doc.hidden&&dial.open)refresh();});
   refresh();

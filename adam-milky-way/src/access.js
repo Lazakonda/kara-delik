@@ -1,4 +1,4 @@
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99132';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99133';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -15,7 +15,10 @@ let pending = false;
 let loginGalaxy;
 const loginCanvas = document.getElementById('access-galaxy');
 if (loginCanvas) import('./galaxy-scene.js?v=99124').then(({ mountGalaxyScene }) => {
-  if (loginCanvas.isConnected) loginGalaxy = mountGalaxyScene(loginCanvas);
+  if (loginCanvas.isConnected) {
+    loginGalaxy = mountGalaxyScene(loginCanvas);
+    if(pending)loginGalaxy?.pause();
+  }
 }).catch(() => {});
 
 
@@ -93,6 +96,7 @@ form.addEventListener('submit', async (event) => {
   if (pending || !passwordInput.value || !globalThis.crypto?.subtle) return;
   const submittedPassword = passwordInput.value;
   pending = true;
+  loginGalaxy?.pause();
   passwordInput.readOnly = true;
   unlock.disabled = true;
   form.setAttribute('aria-busy', 'true');
@@ -107,6 +111,7 @@ form.addEventListener('submit', async (event) => {
     document.write(prepareTerminalBoot(html, { turkish }));
     document.close();
   } catch (error) {
+    loginGalaxy?.resume();
     code = error.name === 'OperationError' ? 'invalid' : 'unavailable';
     if (code === 'invalid') {
       passwordInput.value = '';

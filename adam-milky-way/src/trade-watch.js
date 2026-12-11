@@ -373,7 +373,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   function show(enabled){
     if(shown===enabled)return;
     shown=enabled;host.hidden=!shown;
-    if(shown)filter.value='confirmed';
+    if(shown&&!filters.some(([value])=>value===filter.value))filter.value='confirmed';
     if(!shown)suspend();
     render();
     if(shown)void check();

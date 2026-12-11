@@ -18,7 +18,8 @@ export function adaptiveDisplayMessage(result,{phrase,price}){
   const lead=phrase('Adaptive · experimental: ','Uyarlamalı · deneme: ');
   if(result.levels){
     const {entry,stop,target}=result.levels;
-    return lead+phrase('confirmation close ','teyit kapanışı ')+price(entry)+' · TP '+price(target)+' · SL '+price(stop)+
+    return lead+(result.levels.management?phrase('exit management · original close ','çıkış yönetimi · ilk teyit kapanışı '):
+      phrase('confirmation close ','teyit kapanışı '))+price(entry)+' · TP '+price(target)+' · SL '+price(stop)+
       ' · '+phrase('not an order','emir değil');
   }
   if(result.decisionReason==='risk')return lead+phrase('insufficient room after costs.','masraf sonrası hedefe yeterli alan yok.');
