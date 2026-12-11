@@ -1,0 +1,29 @@
+const storageKey='adam-chart-level-display';
+export function readChartLevelMode(storage){
+  try{return storage?.getItem(storageKey)==='standard'?'standard':'adaptive';}catch{return 'adaptive';}
+}
+export function saveChartLevelMode(storage,mode){
+  try{storage?.setItem(storageKey,mode==='standard'?'standard':'adaptive');}catch{}
+}
+const block=new Set(['history','loading','no-data','offline','paused','feed','no-scenario','source-mismatch','checking']);
+export function chartLevelDisplay(mode,baseline,observation,plan){
+  if(mode==='standard'||!plan||block.has(baseline?.reason))
+    return {...baseline,kind:'standard',trigger:mode==='standard'?plan?.entry:null};
+  const tracking=observation?.kind==='observed'&&['waiting','retested'].includes(observation.trial);
+  return {kind:'adaptive',reason:observation?.kind??'checking',levels:observation?.levels??null,
+    trigger:tracking&&Number.isFinite(observation.trigger)?observation.trigger:null,
+    trial:observation?.trial,decisionReason:observation?.reason};
+}
+export function adaptiveDisplayMessage(result,{phrase,price}){
+  const lead=phrase('Adaptive · experimental: ','Uyarlamalı · deneme: ');
+  if(result.levels){
+    const {entry,stop,target}=result.levels;
+    return lead+phrase('confirmation close ','teyit kapanışı ')+price(entry)+' · TP '+price(target)+' · SL '+price(stop)+
+      ' · '+phrase('not an order','emir değil');
+  }
+  if(result.decisionReason==='risk')return lead+phrase('insufficient room after costs.','masraf sonrası hedefe yeterli alan yok.');
+  if(result.reason==='skipped')return lead+phrase('no matching setup in this market mode.','bu piyasa modunda uygun kurulum yok.');
+  if(result.reason==='no-context')return lead+phrase('not enough consecutive higher-timeframe candles.','ardışık üst zaman dilimi mumu yetersiz.');
+  if(result.trial==='waiting'||result.trial==='retested')return lead+phrase('waiting for a confirming close.','teyit için mum kapanışı bekleniyor.');
+  return lead+phrase('no current confirmed experimental levels.','güncel teyitli deneme seviyesi yok.');
+}

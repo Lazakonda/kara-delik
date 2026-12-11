@@ -1,4 +1,5 @@
-import {mountAdaptiveObserver} from './adaptive-observer.js?v=99131';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99132';
+import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99132';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
@@ -32,7 +33,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99131';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99132';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -1773,7 +1774,13 @@ async function readScreenshotAxis() {
 let analysis = null;
 let spiderDecision = null;
 let frozenTradePlan = null;
-let frozenReport=null, latestFrozenRead=null;
+let frozenReport=null, latestFrozenRead=null, latestAdaptiveRead=null;
+let levelStorage=null;
+try{levelStorage=localStorage;}catch{}
+let chartLevelMode=readChartLevelMode(levelStorage);
+function displayedChartLevels(plan){
+  return chartLevelDisplay(chartLevelMode,frozenChartDecision(plan),latestAdaptiveRead?.plan===plan?latestAdaptiveRead.obs:null,plan);
+}
 function liveCandidateContext(){
   const scope=describeTradeFeedContext({bars:bars.slice(-24),source,interval:loadedInterval,online:navigator.onLine,
     replay:replayEnd!==null,providerState:visibleBiquoteMarketStatus(liveState)},phrase);
@@ -1810,20 +1817,31 @@ function currentChartCandidates(){
   const data=bars.slice(-24);
   return Object.keys(setupLabels).map(mode=>scenarioFor(data,mode,{cadence:Number(loadedInterval)*60})).filter(option=>option?.setup);
 }
-let chartLevelNote=null;
+let chartLevelNote=null,chartLevelToggle=null;
 function chartLevelStatus(){
   if(!chartLevelNote){
     chartLevelNote=document.createElement('small');chartLevelNote.className='chart-level-note';
-    stage.after(chartLevelNote);
+    chartLevelToggle=document.createElement('button');
+    chartLevelToggle.type='button';chartLevelToggle.hidden=true;
+    chartLevelToggle.addEventListener('click',()=>{
+      chartLevelMode=chartLevelMode==='adaptive'?'standard':'adaptive';
+      saveChartLevelMode(levelStorage,chartLevelMode);
+      refreshFrozenTradePanel();draw();
+    });
+    stage.after(chartLevelNote,chartLevelToggle);
   }
   return chartLevelNote;
 }
 function renderChartLevelStatus(note){
   note.hidden=view!=='bars';
+  chartLevelToggle.hidden=note.hidden||replayEnd!==null||source==='CSV';
+  chartLevelToggle.textContent=chartLevelMode==='adaptive'?
+    phrase('Show standard levels','Standart seviyeleri göster'):phrase('Show adaptive levels','Uyarlamalı seviyeleri göster');
   if(note.hidden)return;
-  const decision=frozenChartDecision(frozenTradePlan);
+  const decision=displayedChartLevels(frozenTradePlan);
   note.dataset.entryState=decision.reason;
-  const text=chartEntryLine(decision,frozenTradePlan,{phrase,price:priceText});
+  const text=decision.kind==='adaptive'?adaptiveDisplayMessage(decision,{phrase,price:priceText}):
+    chartEntryLine(decision,frozenTradePlan,{phrase,price:priceText});
   if(note.textContent!==text)note.textContent=text;
 }
 function inspectCurrentScenario(){
@@ -2027,19 +2045,22 @@ function draw() {
     const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key);
     const pin=matchingTradePlan(frozenTradePlan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,
       replay:replayEnd!==null})?frozenTradePlan:null;
-    const pinDecision=pin&&!chartOffset?frozenChartDecision(pin):null;
+    const pinDecision=pin&&!chartOffset?displayedChartLevels(pin):null;
     const approved=pinDecision?.levels;
-    const fixed=pin&&!chartOffset?(approved?[approved.entry,approved.stop,approved.target]:[pin.entry]):null;
+    const fixed=pin&&!chartOffset?(approved?[approved.entry,approved.stop,approved.target]:
+      Number.isFinite(pinDecision?.trigger)?[pinDecision.trigger]:[]):null;
+    const experimental=pinDecision?.kind==='adaptive';
     const savedConfirmed=tracked&&Number.isFinite(tracked.result.triggerTime)&&
       ['active','target','stop','unresolved'].includes(tracked.result.status);
     const marks = fixed ? (analysis?.marks||[]).filter(([kind])=>kind!=='levels').concat(
-      fixed.map((level,index)=>['levels',level,[approved?'Entry':chartTriggerLabel(pinDecision?.reason,phrase,pin),
-        'SL','TP'][index]+(approved&&!approved.supported?phrase(' · technical',' · teknik'):'')+' · '+priceText(level),firstVisible,
+      fixed.map((level,index)=>['levels',level,[approved?'Entry':experimental?phrase('Trial trigger','Deneme tetiği'):chartTriggerLabel(pinDecision?.reason,phrase,pin),
+        'SL','TP'][index]+(experimental&&approved?phrase(' · trial',' · deneme'):approved&&!approved.supported?phrase(' · technical',' · teknik'):'')+' · '+priceText(level),firstVisible,
         undefined,undefined,approved?['#7bd7fa','#ff9da7','#8fe2be'][index]:'#f2ca8e']))
       : tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
       tracked.entry.levels.slice(0,savedConfirmed?3:1).map((level, index) => ['levels', level, [
         phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
-      ][index], tracked.position])) : (analysis?.marks || []);
+      ][index], tracked.position])) : (analysis?.marks || []).filter(([kind])=>kind!=='levels'||
+        chartLevelMode==='standard'||replayEnd!==null||source==='CSV');
     const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
     const band = !chartOffset && showStyleRange ? styleRange ?? [] : [];
     const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
@@ -2456,7 +2477,10 @@ function refreshFrozenTradePanel() {
   }
   latestFrozenRead=reading?{plan:frozenTradePlan,read:reading}:null;
   updateTradeFollow(reading?frozenTradePlan:null,reading);
-  updateAdaptiveObserver(frozenTradePlan,context,bars,{now,baseline:reading,cost:historicalSettings().total});
+  const adaptiveOptions={now,baseline:reading,cost:historicalSettings().total};
+  latestAdaptiveRead=chartLevelMode==='adaptive'&&frozenTradePlan?
+    {plan:frozenTradePlan,obs:adaptiveObservation(frozenTradePlan,context,bars,adaptiveOptions)}:null;
+  updateAdaptiveObserver(frozenTradePlan,context,bars,adaptiveOptions);
   if(view==='bars'||chartLevelNote)renderChartLevelStatus(chartLevelStatus());
 }
 
@@ -2861,9 +2885,13 @@ setInterval(() => {
   syncLiveMarketView();
   if (!document.hidden && view === 'bars') {
     const hadLevels=Boolean(byId('market-brief')?.nextElementSibling?.querySelector('[data-kind="technical"],[data-kind="supported"]'));
+    const previous=displayedChartLevels(frozenTradePlan);
     refreshFrozenTradePanel();
+    const current=displayedChartLevels(frozenTradePlan);
     const hasLevels=Boolean(eligibleFrozenLevels(frozenTradePlan));
     if(hadLevels!==hasLevels){renderChartAnswer();draw();}
+    else if(previous.reason!==current.reason||previous.trial!==current.trial||
+      previous.trigger!==current.trigger||(['entry','stop','target'].some(k=>previous.levels?.[k]!==current.levels?.[k])))draw();
     renderQuoteReadiness();
     if((liveState.kind==='ready'&&!currentOpenCandle())||(liveState.quote&&!currentLiveQuote()))draw();
   }

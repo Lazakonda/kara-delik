@@ -29,7 +29,7 @@ export function adaptiveObservation(plan,context,bars,{now,cost,baseline}={}){
   // No evidence promotion: this branch is never saved, tracked, drawn as
   // chart levels, sent as a notification, or passed to an execution path.
   const decision=confirmedChartDecision(candidate,simulated,null,cost);
-  return {...state('observed'),trial:simulated.status,reason:decision.reason,levels:decision.levels};
+  return {...state('observed'),trial:simulated.status,reason:decision.reason,levels:decision.levels,trigger:candidate.entry};
 }
 
 const messages={
