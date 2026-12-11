@@ -24,3 +24,5 @@
 @media(prefers-reduced-motion:reduce){.photo-sky-depth{display:none}.photo-sky-film{transition:none}}
 
 .photo-sky-depth[hidden]{display:none!important}
+.photo-sky--galactic .photo-sky-plate{transition:top .7s cubic-bezier(.24,.75,.27,1),opacity .7s ease-out}
+@media(prefers-reduced-motion:reduce){.photo-sky--galactic .photo-sky-plate{transition:none}}

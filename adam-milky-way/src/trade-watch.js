@@ -210,7 +210,8 @@ export function currentWatchResult(row,result,cost,now){
   if(result.costBps!==cost)return {...result,status:'unavailable',observation:{kind:'cost-changed'},levels:null};
   const step=Number(row.plan.interval)*60;
   if(!Number.isFinite(result.latestCloseAt)||!Number.isFinite(now)||now-result.latestCloseAt>step+120||
-    result.observation.confirmationTime&&now>=result.observation.confirmationTime+step*2+120)
+    (Number.isFinite(result.observation?.expiry)?now>=result.observation.expiry:
+      result.observation?.confirmationTime&&now>=result.observation.confirmationTime+step*2+120))
     return {...result,status:'unavailable',observation:{kind:'paused'},levels:null,feedStale:true};
   return result;
 }

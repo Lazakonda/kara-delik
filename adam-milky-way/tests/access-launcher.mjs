@@ -5,6 +5,7 @@ import { randomBytes, createCipheriv, pbkdf2Sync } from 'node:crypto';
 const source = file => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
 const moduleUrl = s => 'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const release = moduleUrl(source('release.js'));
+const motion = moduleUrl(source('motion-preference.js'));
 const index = readFileSync(new URL('../index.html', import.meta.url),'utf8');
 const version = index.match(/src\/access\.js\?v=(\d+)/)[1];
 const clear = '<!doctype html><html><head><link href="src/observatory.css?v=31" rel="stylesheet"><script type="module" src="./src/observatory.js?v=31"></script></head><body><h1>Fixture</h1></body></html>';
@@ -40,7 +41,7 @@ globalThis.document = {
   close(){this.closed=true;},
 };
 globalThis.location = {hash:''};
-await import(moduleUrl(source('access.js').replace(/'\.\/release\.js\?v=\d+'/,"'"+release+"'").replaceAll('import.meta.url',"'https://fixture.example/src/access.js'")));
+await import(moduleUrl(source('access.js').replace(/'\.\/motion-preference\.js\?v=\d+'/, "'"+motion+"'").replace(/'\.\/release\.js\?v=\d+'/,"'"+release+"'").replaceAll('import.meta.url',"'https://fixture.example/src/access.js'")));
 const submit = elements.get('access-form').listeners.get('submit');
 elements.get('access-language').listeners.get('click')();
 input.value = 'incorrect';

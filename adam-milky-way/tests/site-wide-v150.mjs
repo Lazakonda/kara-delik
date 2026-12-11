@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {pairFetchPolicy} from '../src/pair-refresh.js';
+import {readMotionPreference,saveMotionPreference,sceneMotionKey} from '../src/motion-preference.js';
+import {readPortableResearch,makePortableResearch} from '../src/research-portable.js';
+import {buildResearchReport,fingerprintCandles,maxResearchCandles} from '../src/research-review.js';
+import {scanRetriableMarkets} from '../src/trade-desk.js';
+const rows=[[300,9,11,8,10]];
+assert.equal(pairFetchPolicy(null,'btc|5',1,1000).due,true);
+const ready={lane:'btc|5',revision:1,series:rows,state:'ready',startedAt:1000};
+assert.deepEqual(pairFetchPolicy(ready,'btc|5',1,1000),{due:false,series:rows});
+assert.deepEqual(pairFetchPolicy(ready,'btc|5',2,1000),{due:true,series:rows});
+assert.deepEqual(pairFetchPolicy(ready,'eur|5',2,1000),{due:true,series:[]});
+assert.deepEqual(pairFetchPolicy({...ready,state:'error'},'btc|5',1,15999),{due:false,series:rows});
+assert.deepEqual(pairFetchPolicy({...ready,state:'error'},'btc|5',1,16000),{due:true,series:rows});
+assert.deepEqual(scanRetriableMarkets([
+  {symbol:'BTC/USD',kind:'scan-settings-changed'}, {symbol:'ETH/USD',kind:'unavailable',issue:'network'},
+]),['ETH/USD']);
+const prefs=new Map(),storage={getItem:key=>prefs.get(key),setItem:(key,value)=>prefs.set(key,value),removeItem:key=>prefs.delete(key)};
+assert.equal(readMotionPreference(storage),false);saveMotionPreference(storage,true);
+assert.equal(prefs.get(sceneMotionKey),'1');assert.equal(readMotionPreference(storage),true);
+saveMotionPreference(storage,false);assert.equal(readMotionPreference(storage),false);
+assert.equal(readMotionPreference({getItem(){throw Error('storage');}}),false);
+const sample=Array.from({length:720},(_,i)=>{const p=100+i%12;return [300*(i+1),p,p+.5,p-.5,p];});
+const fingerprint=await fingerprintCandles(sample);
+const settings={symbol:'BTC/USD',source:'CSV',broker:'Local',interval:5,mode:'breakout',horizon:12,
+  cost:{total:4,spread:2,fee:1,slippage:1,split:true},cap:maxResearchCandles,cutoff:null};
+const report=buildResearchReport(sample,{...settings,fingerprint,createdAt:'2026-12-11T00:00:00.000Z'});
+const packet=makePortableResearch(report,sample);
+assert(packet);assert.equal(packet.report,undefined);
+const parsed=await readPortableResearch(JSON.stringify(packet));
+assert.deepEqual(parsed.candles,sample);
+assert.deepEqual(parsed.settings,settings);
+const recomputed=buildResearchReport(parsed.candles,{...parsed.settings,fingerprint:parsed.sha256,createdAt:report.createdAt});
+assert.deepEqual(recomputed,report);
+const tampered=structuredClone(packet);tampered.candles[12][4]+=.3;
+await assert.rejects(readPortableResearch(JSON.stringify(tampered)),/research-fingerprint/);
+await assert.rejects(readPortableResearch(JSON.stringify({...packet,settings:{...settings,symbol:'<\u0000bad'}})),/research-settings/);
+await assert.rejects(readPortableResearch(JSON.stringify({...packet,settings:{...settings,cost:{...settings.cost,total:0}}})),/research-settings/);
+assert.equal(makePortableResearch({...report,source:{...report.source,provider:'Kraken'}},sample),null);
+const obs=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+assert.match(obs,/runScanReviewAction\(action\);/);
+assert.match(obs,/const entries=scope.has\('archives'\)\?fileEntries:\[\]/);
+console.log('Site package: pair revision retention, persistent motion preference, scoped restore and exact local test rerun.');

@@ -7,7 +7,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99149';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
 import { freezeTradePlan } from './trade-follow.js?v=99149';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99149';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99150';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 
@@ -124,7 +124,7 @@ export function scanFailureReason(error){
 }
 
 export function scanRetriableMarkets(rows,online=true){
-  return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&row.kind!=='closed'&&row.kind!=='offline'&&
+  return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&!['closed','offline','scan-settings-changed','scan-cost-changed'].includes(row.kind)&&
     !['limited','forbidden','browser'].includes(row.issue)).map(row=>row.symbol)).slice(0,tradeScanPageSize):[];
 }
 
@@ -785,10 +785,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return body;
   }
   function updateSummary(){
-    const rows=currentRows();
+    const assessed=currentRows();
     const summary=(!online()&&phase!=='loading')?phrase('Offline. Completed results are kept; unread markets can be retried online.','Çevrimdışı. Tamamlanan sonuçlar korunur; bağlantı gelince okunamayan piyasaları yeniden tarayabilirsin.'):phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
       ' · '+progress[0]+'/'+progress[1]:
-      phase==='ready'?scanSummary(currentRows(),phrase):'';
+      phase==='ready'?scanSummary(assessed,phrase):'';
     const label=cancelledScan&&online()?phrase('Scan stopped. ','Tarama durduruldu. ')+summary:summary;
     if(state.textContent!==label)state.textContent=label;
   }

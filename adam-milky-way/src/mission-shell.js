@@ -1,4 +1,4 @@
-import {mountGalaxyScene} from './galaxy-scene.js?v=99143';
+import {mountGalaxyScene} from './galaxy-scene.js?v=99150';
 import { mountIdlePreference } from './idle-preference.js?v=95';
 import {mountIdleScene,idleSceneDelay} from './idle-scene.js?v=95';
 const make = (tag, className, id) => {

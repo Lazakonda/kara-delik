@@ -1,3 +1,4 @@
+import {makePortableResearch,readPortableResearch,maxPortableBytes} from '../src/research-portable.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -107,7 +108,7 @@ const env={...research, byId:id=>map.get(id), archives, archiveKey:()=> 'broker/
   state:'ready', view:'bars', replayEnd:null, bars:candles, revealed:()=>candles, source:'CSV',chartBroker:'chart-broker',
   loadedInterval:'1',currentSymbol:()=>['XAU/USD'],setupMode:()=> 'range-up', setupName:x=>x,historicalSettings:()=>controls,
   document:globalThis.document, renderReviewControls(){},language:1,phrase:(_,tr)=>tr,reviewCostSummary:x=>x.total+' bp',
-  runResearchReport:async(...args)=>{reports++;return research.buildResearchReport(...args);}, Date, AbortController,
+  makePortableResearch,readPortableResearch,maxPortableBytes,runResearchReport:async(...args)=>{reports++;return research.buildResearchReport(...args);}, Date, AbortController,
 };
 const isolated=vm.createContext(env);
 vm.runInContext(ui.replace(/function renderResearchReport\(target, report\) \{[\s\S]*?(?=\nfunction renderBenchmark)/,

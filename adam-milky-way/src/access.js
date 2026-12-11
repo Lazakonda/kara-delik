@@ -1,4 +1,5 @@
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99149';
+import {readMotionPreference} from './motion-preference.js?v=99150';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99150';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -12,14 +13,15 @@ try { savedLanguage = localStorage.getItem('adam-language'); } catch {}
 let turkish = terminalLanguage(savedLanguage, navigator.language) === 'tr';
 let code = '';
 let pending = false;
-let loginGalaxy;
+let loginGalaxy, motionOff=false;
+try{motionOff=readMotionPreference(localStorage);}catch{}
 function syncLoginMotion() {
   if (!loginGalaxy) return;
-  if (pending || form.contains(document.activeElement)) loginGalaxy?.pause();
+  if (motionOff || pending || form.contains(document.activeElement)) loginGalaxy?.pause();
   else loginGalaxy?.resume();
 }
 const loginCanvas = document.getElementById('access-galaxy');
-if (loginCanvas) import('./galaxy-scene.js?v=99143').then(({ mountGalaxyScene }) => {
+if (loginCanvas) import('./galaxy-scene.js?v=99150').then(({ mountGalaxyScene }) => {
   if (loginCanvas.isConnected) {
     loginGalaxy = mountGalaxyScene(loginCanvas);
     syncLoginMotion();

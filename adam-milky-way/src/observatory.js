@@ -1,3 +1,7 @@
+import {chooseRestoreScope} from './restore-scope.js?v=99150';
+import {pairFetchPolicy} from './pair-refresh.js?v=99150';
+import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
+import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99150';
 import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99149';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99148';
 import {runResearchReport} from './research-report-runner.js?v=99148';
@@ -20,11 +24,11 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99149';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99149';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99150';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
-import { mountGalaxyScene } from './galaxy-scene.js?v=99143';
-import { installMissionShell } from './mission-shell.js?v=99145';
+import { mountGalaxyScene } from './galaxy-scene.js?v=99150';
+import { installMissionShell } from './mission-shell.js?v=99150';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
@@ -34,11 +38,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99149';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99150';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99149';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99150';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -58,7 +62,7 @@ import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99104';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99149';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99150';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99148';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -218,12 +222,14 @@ let symbolIndex = 0;
 let bars = [];
 let comparisonBars = [];
 let comparisonState = '';
+let comparisonScope='',comparisonSource='',comparisonRequest=0;
 let pairCharts = null;
 let pairLoading = false;
 let pairError = false;
 let pairDataKey = '';
 let pairChoice = '';
 let customPair = null;
+let marketRevision=0;
 let loadedInterval = '';
 let replayEnd = null;
 let chartOffset = 0;
@@ -582,6 +588,7 @@ function surface(canvas) {
 
 const galaxy = universeSky ? mountGalaxyScene(universeSky) : null;
 let motionPaused = false;
+try{motionPaused=readMotionPreference(localStorage);}catch{}
 const motionAllowed = () => !motionPaused && !reduced.matches;
 function renderSceneMotion() {
   const button = byId('scene-motion');
@@ -597,6 +604,7 @@ reduced.addEventListener('change', () => {
 });
 byId('scene-motion').addEventListener('click', () => {
   motionPaused = !motionPaused;
+  try{saveMotionPreference(localStorage,motionPaused);}catch{}
   renderSceneMotion();
   if (motionPaused && view === 'image') trace();
 });
@@ -1064,6 +1072,7 @@ let researchBusy = false;
 let researchJob = null;
 let researchCancelled = false;
 let researchError = false;
+let portableResearchError = false;
 
 function researchElement(tag, text = '') {
   return Object.assign(document.createElement(tag), { textContent: text });
@@ -1110,7 +1119,14 @@ function mountResearchControls(target) {
   const actions = document.createElement('div');
   actions.className = 'paper-replay-actions';
   actions.append(load, cancel, save);
-  block.append(preview, actions);
+  const portability=researchElement('details'), portableTitle=researchElement('summary'), portableNote=researchElement('p');
+  const portableExport=researchElement('button'),portableImport=researchElement('button');
+  portableExport.type=portableImport.type='button';
+  const portableFile=researchElement('input');
+  portableFile.type='file';portableFile.accept='.json,application/json';portableFile.hidden=true;
+  const portableStatus=researchElement('p');portableStatus.setAttribute('role','status');
+  portability.append(portableTitle,portableNote,portableExport,portableImport,portableFile,portableStatus);
+  block.append(preview, actions,portability);
   target.before(block);
   load.addEventListener('click', runResearchFromChart);
   save.addEventListener('click', exportResearchReport);
@@ -1118,7 +1134,16 @@ function mountResearchControls(target) {
     if (!researchJob || researchJob.signal.aborted) return;
     researchJob.abort();
   });
-  researchControls = { preview, load, save, cancel };
+  portableExport.addEventListener('click',()=>{
+    const packet=researchSaved?.portable;
+    if(packet)downloadResearchJSON(packet,'adam-yerel-test-paketi.json');
+  });
+  portableImport.addEventListener('click',()=>portableFile.click());
+  portableFile.addEventListener('change',()=>{
+    const file=portableFile.files?.[0];portableFile.value='';
+    if(file)void rerunPortableResearch(file);
+  });
+  researchControls = { preview, load, save, cancel,portableTitle,portableNote,portableExport,portableImport,portableStatus };
   return researchControls;
 }
 
@@ -1128,16 +1153,16 @@ async function runResearchFromChart() {
   if (!job.valid) return;
   researchBusy = true;
   const jobController = researchJob = new AbortController();
-  researchError = researchCancelled = false;
+  portableResearchError = researchError = researchCancelled = false;
   renderBenchmark(revealed());
   try {
     // Copy the selected candles/settings once. Price refreshes and control edits
     // cannot change the running report or a previously calculated result.
-    const candles = Object.freeze(job.dataset.slice(job.size.start, job.size.end).map(bar => Object.freeze(bar.slice())));
+    const candles = Object.freeze(job.dataset.slice(job.size.start, job.size.end).map(bar => Object.freeze(bar.slice(0,5))));
     const createdAt = new Date().toISOString();
     const report = await runResearchReport(candles, { ...job.settings, createdAt }, jobController.signal);
     jobController.signal.throwIfAborted();
-    researchSaved = { key: job.key, dataset: job.dataset, report, candles };
+    researchSaved = { key: job.key, dataset: job.dataset, report, candles,portable:makePortableResearch(report,candles) };
   } catch {
     researchCancelled = jobController.signal.aborted;
     researchError = !researchCancelled;
@@ -1150,16 +1175,38 @@ async function runResearchFromChart() {
   }
 }
 
+async function rerunPortableResearch(file){
+  if(researchBusy)return;
+  researchBusy=true;portableResearchError=researchCancelled=researchError=false;
+  const controller=researchJob=new AbortController();
+  renderBenchmark(revealed());
+  try{
+    if(file.size>maxPortableBytes)throw Error('research-packet');
+    const {settings,candles,sha256}=await readPortableResearch(await file.text());
+    controller.signal.throwIfAborted();
+    const report=await runResearchReport(candles,{...settings,fingerprint:sha256,createdAt:new Date().toISOString()},controller.signal);
+    controller.signal.throwIfAborted();
+    researchSaved={report,candles,imported:true,portable:makePortableResearch(report,candles)};
+  }catch{
+    researchCancelled=controller.signal.aborted;
+    portableResearchError=!researchCancelled;
+  }finally{
+    const restoreFocus=document.activeElement===researchControls?.cancel;
+    researchJob=null;researchBusy=false;renderBenchmark(revealed());
+    if(restoreFocus)researchControls.portableImport.focus({preventScroll:true});
+  }
+}
+
+function downloadResearchJSON(data,name,spacing){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,spacing)],{type:'application/json'}));
+  const link=document.createElement('a');Object.assign(link,{href:url,download:name});link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
 function exportResearchReport() {
-  const report = researchSaved?.report;
-  if (!report) return;
-  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  const instrument = report.source.symbol.replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 40);
-  Object.assign(link, { href: url, download: 'adam-test-' + instrument + '-' + report.createdAt.replace(/[:.]/g, '-') + '.json' });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  const report=researchSaved?.report;
+  if(!report)return;
+  const instrument=report.source.symbol.replace(/[^a-zA-Z0-9-]/g,'-').slice(0,40);
+  downloadResearchJSON(report,'adam-test-'+instrument+'-'+report.createdAt.replace(/[:.]/g,'-')+'.json',2);
 }
 
 function renderResearchReport(target, report) {
@@ -1310,6 +1357,17 @@ function renderBenchmark(data) {
   fields.save.textContent = phrase('Export frozen report (JSON)', 'Sabit raporu indir (JSON)');
   fields.load.disabled = researchBusy || !input.valid;
   fields.save.disabled = !researchSaved;
+  fields.portableTitle.textContent=phrase('Repeat this test on another device','Bu testi başka cihazda tekrarla');
+  fields.portableNote.textContent=phrase(
+    'Local CSV only. The package contains the selected candles and settings; nothing is uploaded. Imported packages are recalculated, not treated as live data.',
+    'Yalnızca yerel CSV için. Paket seçili mumları ve ayarları içerir; hiçbir şey yüklenmez. Açılan paket yeniden hesaplanır, canlı veri sayılmaz.');
+  fields.portableExport.textContent=phrase('Download local test package','Yerel test paketini indir');
+  fields.portableExport.disabled=researchBusy||!researchSaved?.portable;
+  fields.portableImport.textContent=phrase('Repeat from test package','Test paketinden tekrarla');
+  fields.portableImport.disabled=researchBusy;
+  fields.portableStatus.textContent=portableResearchError?phrase(
+    'The file did not match the supported test format or candle fingerprint. The previous report is unchanged.',
+    'Dosya desteklenen test biçimine veya mum doğrulamasına uymadı. Önceki rapor değişmedi.'):'';
   fields.cancel.hidden = !researchBusy;
   fields.cancel.textContent = phrase('Cancel test', 'Testi durdur');
   fields.preview.textContent = input.archiveMissing ? phrase(
@@ -1324,9 +1382,10 @@ function renderBenchmark(data) {
       wanted + phrase(' candles are needed even to fit 20 later windows. Actual resolved cases may be fewer.', ' mum, sonraki döneme 20 pencere sığdırmak için bile gerekir. Çözülebilen örnek daha az olabilir.') : '') +
     (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
   const report = researchSaved?.report;
-  const stale = report && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset);
+  const stale = report && !researchSaved.imported && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset);
   status.textContent = [researchCancelled ? phrase('Test cancelled. Any previous report is unchanged.', 'Test durduruldu. Önceki rapor varsa değişmedi.') : '',
     researchError ? phrase('Could not calculate this sample.', 'Bu örneklem hesaplanamadı.') : '',
+    researchSaved?.imported ? phrase('Recalculated from a local file, not the open chart.', 'Yerel dosyadan yeniden hesaplandı; açık grafiğe ait değil.') : '',
     stale ? phrase('Inputs have changed; the result below is the previous frozen report.', 'Girdiler değişti; aşağıdaki sonuç önceki sabit rapora ait.') : '',
     !report ? phrase('Settings are frozen when you run the test. No files are uploaded.', 'Testi başlatınca ayarlar sabitlenir. Dosyalar yüklenmez.') :
       [report.source.symbol, report.source.broker || report.source.provider, setupName(report.settings.mode), report.ruleVersion,
@@ -2717,11 +2776,11 @@ function renderPairView() {
   const [name] = currentSymbol();
   const [peer] = selected ? [selected.name] : peerSymbol();
   const companion = selected ? getCustomPair(selected) : { state: comparisonState, series: comparisonBars };
-  if (companion.state === 'loading') {
+  if (companion.state === 'loading'&&!companion.series.length) {
     unavailable(phrase('Loading matching candles…', 'Eşleşen mumlar yükleniyor…'));
     return;
   }
-  if (companion.state === 'error') {
+  if (companion.state === 'error'&&!companion.series.length) {
     unavailable(phrase('Comparison feed unavailable. Choose another symbol or reopen the panel.',
       'Karşılaştırma verisine ulaşılamadı. Başka bir sembol seç veya paneli yeniden aç.'));
     return;
@@ -2757,7 +2816,9 @@ function renderPairView() {
   }
   const {matched,gaps}=pairCoverage(data[0],Number(loadedInterval)*60);
   status.textContent = matched + phrase(' matching candles · UTC · linked time axis', ' eşleşen mum · UTC · eş zaman ekseni')+
-    (gaps?' · '+gaps+phrase(' gap(s) between shared candles; sessions may differ',' eşleşme boşluğu; işlem saatleri farklı olabilir'):'');
+    (gaps?' · '+gaps+phrase(' gap(s) between shared candles; sessions may differ',' eşleşme boşluğu; işlem saatleri farklı olabilir'):'')+
+    (companion.state==='loading'?phrase(' · Updating, showing previous comparison',' · Güncelleniyor; önceki karşılaştırma gösteriliyor'):
+      companion.state==='error'?phrase(' · Update failed; previous comparison',' · Güncellenemedi; önceki karşılaştırma'):'');
   const key = pairedPriceKey(data,[name,peer,loadedInterval,language]);
   if (key === pairDataKey) return;
   pairDataKey = key;
@@ -2776,21 +2837,23 @@ function renderPairView() {
 }
 
 function getCustomPair(instrument) {
-  const key = [instrument.name, loadedInterval, request, bars.at(-1)?.[0]].join('|');
-  if (customPair?.key === key) return customPair;
-  const previous = customPair;
-  const entry = { key, state: 'loading', series: [] };
-  customPair = entry;
-  const interval = loadedInterval;
-  const symbol = markets[instrument.group].symbols[instrument.symbol];
-  if (previous?.state === 'loading') previous.controller.abort();
-  entry.controller = new AbortController();
-  fetchBars(symbol, interval, AbortSignal.any([entry.controller.signal, AbortSignal.timeout(10000)]))
-    .then(({ series }) => {
-      entry.state = 'ready';
-      entry.series = series;
-    }).catch(() => { entry.state = 'error'; }).finally(() => {
-      if (customPair === entry) renderPairView();
+  const lane=JSON.stringify([instrument.name,loadedInterval,request]);
+  const previous=customPair, now=Date.now();
+  const {due,series}=pairFetchPolicy(previous,lane,marketRevision,now);
+  if(!due)return previous;
+  previous?.controller?.abort();
+  const controller=new AbortController(), interval=loadedInterval;
+  const entry=customPair={lane,revision:marketRevision,startedAt:now,state:'loading',series,controller,source:series.length?previous.source:null};
+  const symbol=markets[instrument.group].symbols[instrument.symbol];
+  fetchBars(symbol,interval,AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]))
+    .then(data=>{
+      if(customPair!==entry||controller.signal.aborted)return;
+      if(entry.series.length&&(entry.source!==data.source||compareFeedRevision(entry.series,data.series)==='older'))throw Error('comparison-feed');
+      entry.state='ready';entry.source=data.source;entry.series=data.series;
+    }).catch(()=>{
+      if(customPair===entry&&!controller.signal.aborted)entry.state='error';
+    }).finally(()=>{
+      if(customPair===entry&&!controller.signal.aborted)renderPairView();
     });
   return entry;
 }
@@ -2798,12 +2861,17 @@ function getCustomPair(instrument) {
 byId('pair-compare').addEventListener('toggle', () => {
   if (!byId('pair-compare').open) {
     pairError = false;
-    if (customPair?.state === 'error') customPair = null;
+    if(customPair?.state==='loading'){
+      customPair.controller.abort();
+      if(customPair.series.length){customPair.state='error';customPair.startedAt=0;}
+      else customPair=null;
+    }else if(customPair?.state==='error')customPair.startedAt=0;
   }
   else renderPairView();
 });
 byId('pair-choice').addEventListener('change', (event) => {
   pairChoice = event.target.value === currentSymbol()[0] ? '' : event.target.value;
+  if(!pairChoice&&customPair?.state==='loading'){customPair.controller.abort();customPair=null;}
   event.target.value = pairChoice;
   renderPairView();
 });
@@ -2840,6 +2908,26 @@ function refreshMarketReference() {
     phrase('External reference · provider or contract can differ','Harici referans · sağlayıcı veya sözleşme farklı olabilir');
 }
 
+async function updateDefaultComparison(interval,selected,signal){
+  const peer=peerSymbol();
+  const lane=JSON.stringify([currentSymbol()[0],peer[0],interval]);
+  const call=++comparisonRequest;
+  if(comparisonScope!==lane){comparisonScope=lane;comparisonBars=[];comparisonSource='';}
+  comparisonState='loading';
+  const current=()=>call===comparisonRequest&&request===selected&&view==='bars';
+  try{
+    const {series,source:origin}=await fetchBars(peer,interval,signal);
+    if(!current())return;
+    if(comparisonBars.length&&(origin!==comparisonSource||compareFeedRevision(comparisonBars,series)==='older'))
+      throw Error('comparison-feed');
+    comparisonBars=series;comparisonSource=origin;comparisonState='ready';
+  }catch{
+    if(!current())return;
+    comparisonState='error';
+  }
+  if(current()&&bars.length)render();
+}
+
 async function loadMarket({ keepCurrent = false, remember = true, retry = false } = {}) {
   feedIssue=null;
   const retained = keepCurrent && state === 'ready' && source !== 'CSV' && bars.length ? bars : null;
@@ -2866,8 +2954,9 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
   chartBroker = '';
   const key = archiveKey();
   restoreArchive(key);
-  comparisonBars = [];
+  if(!retained){comparisonBars=[];comparisonSource='';comparisonScope='';}
   comparisonState = 'loading';
+  customPair?.controller?.abort();customPair=null;
   view = 'bars';
   releaseScreenshot();
   bars = retained ?? [];
@@ -2889,16 +2978,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
   state = 'loading';
   render();
   const signal = AbortSignal.any([marketRequest.signal, AbortSignal.timeout(12000)]);
-  fetchBars(peerSymbol(), interval, signal).then(({ series }) => {
-    if (selected !== request) return;
-    comparisonBars = series;
-    comparisonState = 'ready';
-    if (bars.length) render();
-  }).catch(() => {
-    if (selected !== request) return;
-    comparisonState = 'error';
-    if (bars.length) render();
-  });
+  void updateDefaultComparison(interval,selected,signal);
   try {
     const requestStartedAt=Date.now();
     const result = await fetchBars(symbol, interval, signal);
@@ -2908,6 +2988,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
     if(retained&&revision==='older')throw Error('Older feed');
     if (revision!=='unchanged') {
       bars = retained ? mergeFeedCandles(retained,result.series) : result.series;
+      marketRevision++;
       marketFetchedAt=Date.now()/1000;
       log('Closed candles received from ' + result.source, result.source + ' kapanmış mumları alındı');
     }
@@ -2987,6 +3068,7 @@ async function followCandles() {
     refreshDue = Date.now() + 60000;
     if(revision==='unchanged') {updateNavigation();return;}
     bars = mergeFeedCandles(bars,result.series);
+    marketRevision++;
     // Capture accepted revisions in the active source and instrument scope.
     void rememberPositionHistory(currentSymbol()[0],result.source,interval,result.series,{requestStartedAt});
     marketFetchedAt=Date.now()/1000;
@@ -2995,11 +3077,7 @@ async function followCandles() {
     if (revision==='revised') log('Provider corrected closed candles','Sağlayıcı kapanmış mumları düzeltti');
     else log('New closed candles received', 'Yeni kapanmış mumlar alındı');
     render();
-    fetchBars(peerSymbol(), interval, signal).then(({ series }) => {
-      if (selected !== request || !canFollow()) return;
-      comparisonBars = series;
-      render();
-    }).catch(() => {});
+    void updateDefaultComparison(interval,selected,signal);
   } catch(error) {
     if (selected !== request || !canFollow()) return;
     feedIssue=scanFailureReason(signal.aborted?signal.reason:error);
@@ -4337,6 +4415,7 @@ function replaceLegacyBenchmarkLabel() {
 
 function updateReviewOptions() {
   saveReviewPreferences();
+  if(byId('trade-desk')?.open)tradeDesk.refresh();
   const data = revealed();
   renderReview(view === 'bars' ? analysis : null, data);
   renderBenchmark(data);
@@ -5403,31 +5482,39 @@ function installWorkspaceBackup(controls) {
     let archiveDone = false;
     try {
       if (file.size > maxWorkspaceBackupBytes) throw new Error('size');
-      const { journalBackup: incoming, archives: entries, preferences, tradeWatch } = parseWorkspaceBackup(await file.text());
-      const sessionOverlap=()=>entries.some(({key})=>archives.get(key)?.memoryOnly&&archives.get(key)?.series?.length);
-      if(sessionOverlap())throw new Error('workspace-session-archive');
-      const archivePreview=await previewArchiveRestore(entries);
-      const preview=prepareJournalRestore(incoming);
-      const predictedConflicts=preview.merged.conflicts+preview.paper.conflicts+archivePreview.conflicts;
-      if(!window.confirm(phrase(
-        'Restore preview: '+archivePreview.added+' new candles, '+preview.merged.added+' journal entries, '+
-          preview.paper.added+' practice decisions. '+predictedConflicts+' conflicting records will be kept as-is. Continue?',
-        'Yükleme önizlemesi: '+archivePreview.added+' yeni mum, '+preview.merged.added+' günlük kaydı, '+
-          preview.paper.added+' deneme kararı. Çakışan '+predictedConflicts+' mevcut kayıt korunacak. Devam edilsin mi?')))return;
-      if(sessionOverlap())throw new Error('workspace-session-archive');
-      prepareJournalRestore(incoming);
-      const archive = await restoreArchiveEntries(entries);
-      archiveDone = true;
-      // Keep any archive created in this session while IndexedDB was writing.
-      for (const { key } of entries) if (!archives.get(key)?.memoryOnly) archives.delete(key);
-      contextSeries.clear();
-      clearImageMatch();
-      clearHistory();
-      restoreArchive(archiveKey());
-      // Recompute against current notes after the async archive transaction.
-      const plan = prepareJournalRestore(incoming);
-      applyJournalRestore(plan);
-      const conflicts = plan.merged.conflicts + plan.paper.conflicts + archive.conflicts;
+      const {journalBackup:incoming,archives:fileEntries,preferences:filePreferences,tradeWatch:fileWatch}=parseWorkspaceBackup(await file.text());
+      const sessionOverlap=()=>fileEntries.some(({key})=>archives.get(key)?.memoryOnly&&archives.get(key)?.series?.length);
+      const archiveCheck=sessionOverlap()?null:await previewArchiveRestore(fileEntries).catch(()=>null);
+      let journalCheck;
+      try{journalCheck=prepareJournalRestore(incoming);}catch{journalCheck=null;}
+      const groups=[];
+      if(fileEntries.length)groups.push({key:'archives',disabled:!archiveCheck,label:archiveCheck?
+        phrase('Archives','Arşivler')+': '+archiveCheck.added+phrase(' new candles · ',' yeni mum · ')+archiveCheck.conflicts+phrase(' conflicts kept',' çakışma korunacak'):
+        phrase('Archives unavailable: browser storage or a session archive conflict.','Arşivler yüklenemiyor: tarayıcı deposu veya oturum arşivi çakışması.')});
+      groups.push({key:'journal',disabled:!journalCheck,label:journalCheck?
+        phrase('Journal','Günlük')+': '+journalCheck.merged.added+phrase(' records · ',' kayıt · ')+journalCheck.paper.added+
+        phrase(' practice decisions · ',' deneme kararı · ')+(journalCheck.merged.conflicts+journalCheck.paper.conflicts)+phrase(' conflicts kept',' çakışma korunacak'):
+        phrase('Journal unavailable: reload after changes in another tab.','Günlük hazır değil: başka sekmedeki değişiklikler için sayfayı yenile.')});
+      if(fileWatch?.length)groups.push({key:'watch',label:phrase('Watched scenarios: ','Takiptekiler: ')+fileWatch.length});
+      if(filePreferences)groups.push({key:'preferences',label:phrase('Preferences (existing settings kept)','Ayarlar (mevcut tercihler korunur)')});
+      const scope=await chooseRestoreScope(document,groups,phrase);
+      if(!scope)return;
+      const entries=scope.has('archives')?fileEntries:[];
+      if(entries.length&&sessionOverlap())throw new Error('workspace-session-archive');
+      if(scope.has('journal'))prepareJournalRestore(incoming);
+      const archive=await restoreArchiveEntries(entries);
+      archiveDone=entries.length>0;
+      if(archiveDone){
+        for(const {key} of entries)if(!archives.get(key)?.memoryOnly)archives.delete(key);
+        contextSeries.clear();
+        clearImageMatch();clearHistory();restoreArchive(archiveKey());
+      }
+      const plan=scope.has('journal')?prepareJournalRestore(incoming):
+        {merged:{added:0,conflicts:0},paper:{added:0,conflicts:0}};
+      if(scope.has('journal'))applyJournalRestore(plan);
+      const conflicts=plan.merged.conflicts+plan.paper.conflicts+archive.conflicts;
+      const preferences=scope.has('preferences')?filePreferences:null;
+      const tradeWatch=scope.has('watch')?fileWatch:null;
       const settings=restoreWorkspacePreferences(preferences);
       const enSettings=preferences?' Preferences: '+settings.applied+' applied, '+settings.kept+' kept, '+settings.failed+' failed.':'';
       const trSettings=preferences?' Ayarlar: '+settings.applied+' uygulandı, '+settings.kept+' korundu, '+settings.failed+' kaydedilemedi.':'';
@@ -5650,10 +5737,7 @@ byId('image-next-step').addEventListener('click', (event) => {
     showImageScenarioOnChart();
     return;
   }
-  byId('scan-advanced').open = true;
-  if (action === 'crop') byId('focus').click();
-  else byId('calibrate').click();
-  stage.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
+  runScanReviewAction(action);
 });
 byId('drawer-close').addEventListener('click', closeChartDrawer);
 byId('drawer-nav').addEventListener('click', (event) => {

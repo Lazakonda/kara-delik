@@ -24,11 +24,13 @@ export function mountPhotoGalaxy(canvas,{onFallback,onFrame,withFlight=true}={})
   const stylesheetId='adam-photographic-sky-style';
   if(!doc.getElementById(stylesheetId)){
     const link=doc.createElement('link');link.id=stylesheetId;link.rel='stylesheet';
-    link.href=new URL('./galaxy-photo.css?v=99143',import.meta.url).href;doc.head.append(link);
+    link.href=new URL('./galaxy-photo.css?v=99150',import.meta.url).href;doc.head.append(link);
   }
   credit.className='photo-sky-credit';credit.textContent=shot.name+'  ·  '+shot.credit;
   plate.append(image);shell.append(plate,credit);canvas.insertAdjacentElement('afterend',shell);
   let dead=false,ready=false,motion=null,cinematic=false,paused=false,inView=true,loading=0,highStarted=false,stage=null,filmShowing=false;
+  let transitionFrom=null;
+  const connection=win.navigator?.connection;
   const depth=withFlight?mountEntranceDepth(shell,entry?plate:null):null;
   const film=!entry&&withFlight?mountFlightFilm(shell,{onPlaying(show,chapter){
     filmShowing=show;
@@ -42,7 +44,6 @@ export function mountPhotoGalaxy(canvas,{onFallback,onFrame,withFlight=true}={})
     if(dead||!ready)return;
     // Start on the small image; only prepare detail for a large output when
     // visible. Keep showing the small image if detail is slow or unavailable.
-    const connection=win.navigator?.connection;
     if(!highStarted&&inView&&!doc.hidden&&(entry||(cinematic&&!withFlight))&&
       !connection?.saveData&&!/^(slow-2g|2g)$/.test(connection?.effectiveType||'')&&
       win.innerWidth*(win.devicePixelRatio||1)>=2400){
@@ -55,11 +56,18 @@ export function mountPhotoGalaxy(canvas,{onFallback,onFrame,withFlight=true}={})
     depth?.setActive(run&&(entry||cinematic&&!filmShowing));
     const demand=run&&cinematic&&!connection?.saveData&&!/^(slow-2g|2g)$/.test(connection?.effectiveType||'');
     film?.setActive(demand);
-    if(filmShowing){stop();return;}
-    if(!run){if(query?.matches)stop();else motion?.pause();return;}
+    if(filmShowing){transitionFrom=null;stop();return;}
+    if(!run){if(query?.matches){transitionFrom=null;stop();}else motion?.pause();return;}
     if(motion){if(motion.playState==='paused')motion.play();return;}
     if(!plate.animate)return;
     const transform=cinematic?shot.approach:shot.idle;
+    if(transitionFrom){
+      const previous=transitionFrom;transitionFrom=null;
+      const tween=motion=plate.animate([{transform:previous},{transform:transform[0]}],
+        {duration:700,easing:'cubic-bezier(.24,.75,.27,1)',fill:'both'});
+      tween.onfinish=()=>{if(motion===tween){stop();sync();}};
+      return;
+    }
     motion=plate.animate(transform.map(x=>({transform:x})),{
       easing:'cubic-bezier(.39,.05,.29,.97)',duration:cinematic?18000:entry&&withFlight?15000:22000,
       iterations:Infinity,direction:'alternate',fill:'both',
@@ -77,15 +85,17 @@ export function mountPhotoGalaxy(canvas,{onFallback,onFrame,withFlight=true}={})
     if(dead)return;
     dead=true;stop();depth?.destroy();film?.destroy();stage=null;if(loading)win.clearTimeout(loading);observer?.disconnect();
     image.removeEventListener('load',loaded);image.removeEventListener('error',failed);
-    query?.removeEventListener?.('change',sync);doc.removeEventListener('visibilitychange',sync);
+    query?.removeEventListener?.('change',sync);connection?.removeEventListener?.('change',sync);doc.removeEventListener('visibilitychange',sync);
     delete canvas.dataset.photoReady;shell.remove();
   }
   image.addEventListener('load',loaded);image.addEventListener('error',failed);
-  observer?.observe(canvas);query?.addEventListener?.('change',sync);doc.addEventListener('visibilitychange',sync);
+  observer?.observe(canvas);query?.addEventListener?.('change',sync);connection?.addEventListener?.('change',sync);doc.addEventListener('visibilitychange',sync);
   loading=win.setTimeout(failed,12000);
   image.src=new URL('../media/'+shot.preview+'?v=99121',import.meta.url).href;
   if(image.complete&&image.naturalWidth)loaded();
   return {pause(){paused=true;sync();},resume(){paused=false;sync();},render(){if(image.complete&&image.naturalWidth)loaded();},
-    setCinematic(mode){if(cinemaEqual(mode))return;cinematic=Boolean(mode);shell.classList.toggle('photo-sky--cinematic',cinematic);stop();sync();},destroy};
+    setCinematic(mode){if(cinemaEqual(mode))return;
+      if(ready&&!query?.matches&&!paused&&!filmShowing&&win.getComputedStyle)transitionFrom=win.getComputedStyle(plate).transform;
+      cinematic=Boolean(mode);shell.classList.toggle('photo-sky--cinematic',cinematic);stop();sync();},destroy};
   function cinemaEqual(value){return dead||cinematic===Boolean(value);}
 }

@@ -240,6 +240,31 @@ try {
  assert.equal(backupPreview.untouched,undefined);
  assert.equal(backupPreview.conflict.conflicts,1);
  assert.equal(backupPreview.saved[0][4],12);
+ await page.evaluate(async()=>{
+   const {chooseRestoreScope}=await import('./src/restore-scope.js');
+   window.restoreFixture=chooseRestoreScope(document,[
+     {key:'archives',label:'Arşivler',disabled:true},
+     {key:'journal',label:'Günlük'},
+     {key:'preferences',label:'Ayarlar'},
+   ],(_,tr)=>tr).then(scope=>scope?[...scope]:null);
+ });
+ const scopeDialog=page.getByRole('dialog',{name:'Geri yüklenecek bölümleri seç'});
+ assert(await scopeDialog.getByRole('checkbox',{name:'Arşivler'}).isDisabled());
+ await scopeDialog.getByRole('checkbox',{name:'Ayarlar'}).uncheck();
+ await scopeDialog.getByRole('button',{name:'Seçilenleri yükle'}).click();
+ assert.deepEqual(await page.evaluate(()=>window.restoreFixture),['journal']);
+ const localResearch=await page.evaluate(async()=>{
+   const {runResearchReport}=await import('./src/research-report-runner.js');
+   const {makePortableResearch,readPortableResearch}=await import('./src/research-portable.js');
+   const candles=Array.from({length:200},(_,i)=>{const x=100+i%12;return [300*(i+1),x,x+.5,x-.5,x];});
+   const settings={symbol:'BTC/USD',source:'CSV',broker:'Local',interval:5,mode:'breakout',horizon:6,
+     cost:{total:2,spread:0,fee:0,slippage:0,split:false},cap:30000,cutoff:null,createdAt:'2026-12-11T00:00:00.000Z'};
+   const original=await runResearchReport(candles,settings);
+   const restored=await readPortableResearch(JSON.stringify(makePortableResearch(original,candles)));
+   const rerun=await runResearchReport(restored.candles,{...restored.settings,createdAt:settings.createdAt});
+   return original.input.sha256?.length===64&&JSON.stringify(original)===JSON.stringify(rerun);
+ });
+ assert.equal(localResearch,true);
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {
