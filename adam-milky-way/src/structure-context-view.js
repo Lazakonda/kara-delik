@@ -1,3 +1,4 @@
+import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {closedWindow} from './closed-window.js?v=99113';
 import {readSlopedChannel} from './sloped-channel.js?v=99113';
 import {readSpiderStructure} from './spider-structure.js?v=99110';
@@ -82,6 +83,7 @@ export function mountStructureContext(anchor,{phrase=en=>en,price=String,time=St
     const words=view&&copy[view.state];
     const distance=band?bandBreakDistance(bars,intervalMinutes,now):null;
     const higher=band?readHigherStructure(bars,intervalMinutes,now):null;
+    const regime=verified?scenarioRegime(bars,intervalMinutes,now):null;
     const sloped=band?readSlopedChannel(bars,intervalMinutes,now):null;
     panel.hidden=!band&&!words;
     if(panel.hidden)return;
@@ -103,6 +105,21 @@ export function mountStructureContext(anchor,{phrase=en=>en,price=String,time=St
       (sloped.state==='returned'?phrase('closed back inside after a break','kırılım sonrası tekrar içinde kapandı'):
         sloped.state==='opposite'?phrase('closed beyond the opposite edge','karşı sınırın ötesinde kapandı'):
         sloped.side==='up'?phrase('closed above it','üstünde kapandı'):phrase('closed below it','altında kapandı'))+'.':'');
+    const frame={3600:'1 '+phrase('hr','sa'),14400:'4 '+phrase('hr','sa'),86400:'1 '+phrase('day','gün')}[regime?.width];
+    if(regime)title.textContent+=' · '+(regime.kind==='trend'?(regime.dir===1?phrase('Uptrend','Yükseliş trendi'):phrase('Downtrend','Düşüş trendi')):
+      regime.kind==='range'?phrase('Sideways','Yatay piyasa'):phrase('Transition','Geçiş'));
+    const copyRegime=regime?.kind==='trend'?(regime.dir===1?phrase(
+      'Uptrend: compare breakouts and pullbacks in the direction of the trend.',
+      'Yükseliş trendi: trend yönündeki kırılım ve geri çekilme senaryolarını karşılaştır.'):phrase(
+      'Downtrend: compare breakouts and pullbacks in the direction of the trend.',
+      'Düşüş trendi: trend yönündeki kırılım ve geri çekilme senaryolarını karşılaştır.')):
+      regime?.kind==='range'?phrase('Sideways: focus the review on where the range fails on either side.',
+        'Yatay piyasa: incelemeyi bandın iki yönde nerede bozulduğuna odakla.'):
+      regime?.kind==='transition'?phrase('Transition: no single scenario family fits the higher timeframe.',
+        'Geçiş: üst zaman diliminde belirgin bir senaryo türü yok.'):
+      phrase('Insufficient contiguous higher-timeframe candles.','Ardışık kapanmış üst zaman dilimi mumu yetersiz.');
+    if(band)channel.textContent+=' '+phrase('Market mode','Piyasa modu')+(frame?' ('+frame+')':'')+': '+copyRegime+
+      ' '+phrase('Context only; TP/SL and confirmation rules do not change.','Yalnızca bağlam; TP/SL ve teyit kuralları değişmez.');
     scope.textContent=[source,phrase('Closed candles only. Context, not a trade signal or win rate.',
       'Yalnız kapanmış mumlar. Bu bir işlem sinyali veya kazanma oranı değil.')].filter(Boolean).join(' · ');
   };
