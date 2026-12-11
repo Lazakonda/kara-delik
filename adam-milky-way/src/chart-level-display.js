@@ -6,7 +6,9 @@ export function saveChartLevelMode(storage,mode){
   try{storage?.setItem(storageKey,mode==='standard'?'standard':'adaptive');}catch{}
 }
 const block=new Set(['history','loading','no-data','offline','paused','feed','no-scenario','source-mismatch','checking']);
-export function chartLevelDisplay(mode,baseline,observation,plan){
+export function chartLevelDisplay(mode,baseline,observation,plan,searchKind){
+  if(mode==='adaptive'&&!plan&&baseline?.reason==='no-scenario'&&searchKind==='no-context')
+    return {kind:'adaptive',reason:'no-context',levels:null,trigger:null};
   if(mode==='standard'||!plan||block.has(baseline?.reason))
     return {...baseline,kind:'standard',trigger:mode==='standard'?plan?.entry:null};
   const tracking=observation?.kind==='observed'&&['waiting','retested'].includes(observation.trial);
@@ -24,7 +26,7 @@ export function adaptiveDisplayMessage(result,{phrase,price}){
   }
   if(result.decisionReason==='risk')return lead+phrase('insufficient room after costs.','masraf sonrası hedefe yeterli alan yok.');
   if(result.reason==='skipped')return lead+phrase('no matching setup in this market mode.','bu piyasa modunda uygun kurulum yok.');
-  if(result.reason==='no-context')return lead+phrase('not enough consecutive higher-timeframe candles.','ardışık üst zaman dilimi mumu yetersiz.');
+  if(result.reason==='no-context')return lead+phrase('not enough consecutive closed candles on the higher timeframe.','üst zaman dilimi verisi eksik; yeterli ardışık kapanmış mum yok.');
   if(result.trial==='waiting'||result.trial==='retested')return lead+phrase('waiting for a confirming close.','teyit için mum kapanışı bekleniyor.');
   return lead+phrase('no current confirmed experimental levels.','güncel teyitli deneme seviyesi yok.');
 }

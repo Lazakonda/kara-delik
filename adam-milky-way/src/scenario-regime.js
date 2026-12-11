@@ -7,12 +7,12 @@ const valid=b=>Array.isArray(b)&&b.length>=5&&b.slice(0,5).every(Number.isFinite
 
 // Derive the higher interval from the same lower-interval stream, not a
 // different broker. Exactly 24 completed UTC buckets, with no inferred bars.
-export function scenarioRegime(bars,minutes,cutoff){
+export function inspectScenarioRegime(bars,minutes,cutoff){
   const width=supported[String(minutes)], step=Number(minutes)*60;
-  if(!width||!Number.isFinite(cutoff)||!Array.isArray(bars))return null;
+  if(!width||!Number.isFinite(cutoff)||!Array.isArray(bars))return {kind:'unavailable',regime:null};
   const end=Math.floor(cutoff/width)*width,n=24*width/step;
   const recent=closedWindow(bars,step,end,n);
-  if(recent.length!==n||!recent.every((b,i)=>valid(b)&&b[0]===end-24*width+i*step))return null;
+  if(recent.length!==n||!recent.every((b,i)=>valid(b)&&b[0]===end-24*width+i*step))return {kind:'no-context',regime:null};
   const higher=[];
   for(let i=0;i<n;){
     const open=recent[i];let high=open[2],low=open[3],c=open[4];
@@ -21,7 +21,12 @@ export function scenarioRegime(bars,minutes,cutoff){
     }
     higher.push([open[0],open[1],high,low,c]);
   }
-  return regimeFromClosedHigher(higher,width);
+  const regime=regimeFromClosedHigher(higher,width);
+  return {kind:regime?'ready':'unavailable',regime};
+}
+
+export function scenarioRegime(bars,minutes,cutoff){
+  return inspectScenarioRegime(bars,minutes,cutoff).regime;
 }
 
 export function regimeFromClosedHigher(bars,width){
