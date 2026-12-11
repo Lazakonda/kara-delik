@@ -1,8 +1,12 @@
+import {adaptiveObservation} from './adaptive-observer.js?v=99139';
+import {supportsNativeAdaptive} from './adaptive-regime-live.js?v=99137';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99140';
 import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99126';
 import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99126';
 import {describeTradeFeedContext} from './trade-feed-context.js?v=86';
 
-export const tradeWatchKey='adam-scenario-watch-v1';
+export const tradeWatchKey='adam-scenario-watch-v2';
+export const legacyTradeWatchKey='adam-scenario-watch-v1';
 export const tradeWatchMax=12;
 export const tradeWatchHistoryMax=12;
 const maxRows=tradeWatchMax+tradeWatchHistoryMax;
@@ -18,7 +22,11 @@ function endedUnknown(plan,checkedAt,read){
   // Elapsed time ends tracking; it cannot verify any market outcome.
   return {status:'ended-unknown',checkedAt,outcomeTime:end,triggerTime:null,triggerPrice:null,observed};
 }
-const fingerprint=p=>JSON.stringify([p.ruleVersion,p.symbol,p.interval,p.source,p.mode,p.closedAt,p.horizon,p.entry,p.stop,p.target,p.direction]);
+const isAdaptive=row=>row?.displayMode==='adaptive';
+const validDisplayMode=mode=>mode===undefined||mode==='standard'||mode==='adaptive';
+const fingerprint=(p,mode)=>JSON.stringify([p.ruleVersion,p.symbol,p.interval,p.source,p.mode,p.closedAt,p.horizon,p.entry,p.stop,p.target,p.direction,
+  ...(mode==='adaptive'?['adaptive']:[])]);
+const savedOutcome=(raw,plan,displayMode)=>displayMode==='adaptive'&&raw?.status!=='ended-unknown'?null:settledOutcome(raw,plan);
 function normalized(plan) {
   if(typeof plan?.symbol!=='string'||!plan.symbol.trim()||plan.symbol.length>64||
     !stamp(plan.closedAt))return null;
@@ -42,17 +50,18 @@ function settledOutcome(raw,plan) {
 export function readTradeWatch(raw) {
   let root;
   try {if(typeof raw!=='string'||raw.length>64000)return [];root=JSON.parse(raw);}catch{return [];}
-  if(root?.version!==1||!Array.isArray(root.items))return [];
+  if(![1,2].includes(root?.version)||!Array.isArray(root.items))return [];
   return compactTradeWatch(validatedRows(root.items));
 }
 function validatedRows(items) {
   const seen=new Set(),rows=[];
   for(const item of items.slice(0,maxRows)){
-    const plan=normalized(item?.plan);
-    if(!plan||!stamp(item?.savedAt)||item.savedAt<plan.closedAt)continue;
-    const key=fingerprint(plan);
+    const plan=normalized(item?.plan),displayMode=item?.displayMode;
+    if(!plan||!validDisplayMode(displayMode)||!stamp(item?.savedAt)||item.savedAt<plan.closedAt)continue;
+    const key=fingerprint(plan,displayMode);
     if(seen.has(key))continue;
-    seen.add(key);rows.push({key,plan,savedAt:item.savedAt,lastOutcome:settledOutcome(item.lastOutcome,plan)});
+    seen.add(key);rows.push({key,plan,savedAt:item.savedAt,lastOutcome:savedOutcome(item.lastOutcome,plan,displayMode),
+      ...(displayMode==='adaptive'?{displayMode}:{})});
   }
   return rows;
 }
@@ -80,19 +89,23 @@ export function cleanTradeWatchItems(items){
 export function tradeWatchBucket(result){
   if(resolved.has(result?.status))return 'finished';
   if(result?.feedStale||result?.marketClosed)return 'review';
+  if(result?.adaptive&&result.levels&&!result.levels.management)return 'confirmed';
   if(result?.status==='active')return result.entryReady===true?'confirmed':'review';
   if(result?.status==='waiting'||result?.status==='retested'||!result)return 'pending';
   return 'review';
 }
 
 export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
-  let memory=[], writesBlocked=false, diskBaseline;
+  let memory=[], writesBlocked=false, diskBaseline, legacyBaseline;
   function read() {
     if(writesBlocked)return memory;
     try {
       const storage=getStorage();if(!storage)return memory;
       const raw=storage.getItem(tradeWatchKey);
-      diskBaseline=raw;memory=readTradeWatch(raw);return memory;
+      diskBaseline=raw;
+      // Read old bookmarks until the first write. Old tabs cannot overwrite the v2 list.
+      legacyBaseline=raw===null?storage.getItem(legacyTradeWatchKey):undefined;
+      memory=readTradeWatch(raw??legacyBaseline);return memory;
     } catch {return memory;}
   }
   function write(rows) {
@@ -102,25 +115,26 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
       const storage=getStorage();
       if(!storage)throw Error('storage');
       // Never overwrite another tab's changes with a previously failed in-memory write.
-      if(diskBaseline===undefined||storage.getItem(tradeWatchKey)!==diskBaseline)throw Error('storage-changed');
-      const text=JSON.stringify({version:1,items:rows});
+      if(diskBaseline===undefined||storage.getItem(tradeWatchKey)!==diskBaseline||
+        diskBaseline===null&&storage.getItem(legacyTradeWatchKey)!==legacyBaseline)throw Error('storage-changed');
+      const text=JSON.stringify({version:2,items:rows});
       storage.setItem(tradeWatchKey,text);
       diskBaseline=text;writesBlocked=false;
       return true;
     } catch {writesBlocked=true;return false;}
   }
-  function add(plan,savedAt=Math.floor(Date.now()/1000)) {
+  function add(plan,savedAt=Math.floor(Date.now()/1000),displayMode) {
     plan=normalized(plan);
-    if(!plan||!stamp(savedAt)||savedAt<plan.closedAt)return {kind:'invalid'};
+    if(!plan||!validDisplayMode(displayMode)||!stamp(savedAt)||savedAt<plan.closedAt)return {kind:'invalid'};
     const rows=read().map(row=>row.lastOutcome?row:{...row,lastOutcome:endedUnknown(row.plan,savedAt)});
-    const key=fingerprint(plan);
+    const key=fingerprint(plan,displayMode);
     const exact=rows.find(row=>row.key===key);
     if(exact)return {kind:exact.lastOutcome?'finished':'exists',key};
     if(endedUnknown(plan,savedAt))return {kind:'finished',key};
     const followed=rows.find(row=>!row.lastOutcome&&lane(row.plan)===lane(plan));
-    if(followed)return {kind:'exists',key:followed.key};
+    if(followed)return {kind:isAdaptive(followed)===(displayMode==='adaptive')?'exists':'other-mode',key:followed.key};
     if(rows.filter(row=>!row.lastOutcome).length>=tradeWatchMax)return {kind:'full'};
-    const persisted=write([{key,plan,savedAt,lastOutcome:null},...rows]);
+    const persisted=write([{key,plan,savedAt,lastOutcome:null,...(displayMode==='adaptive'?{displayMode}:{})},...rows]);
     return {kind:persisted?'saved':'session',key};
   }
   function remove(key) {return write(read().filter(row=>row.key!==key));}
@@ -128,7 +142,7 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
     const rows=read();
     let changed=false;
     const next=rows.map(row=>{
-      const outcome=settledOutcome(settled.get(row.key),row.plan);
+      const outcome=savedOutcome(settled.get(row.key),row.plan,row.displayMode);
       if(!outcome||row.lastOutcome)return row;
       changed=true;return {...row,lastOutcome:outcome};
     });
@@ -149,13 +163,14 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
     if(added&&!write(next))return {added:0,session:added,kept,full};
     return {added,session:0,kept,full};
   }
-  function state(plan,checkedAt=Math.floor(Date.now()/1000)){
+  function state(plan,checkedAt=Math.floor(Date.now()/1000),displayMode){
     const clean=normalized(plan);
-    if(!clean)return null;
+    if(!clean||!validDisplayMode(displayMode))return null;
     const rows=read();
-    const query=fingerprint(clean), exact=rows.find(row=>row.key===query);
+    const query=fingerprint(clean,displayMode), exact=rows.find(row=>row.key===query);
     if(exact?.lastOutcome||endedUnknown(clean,checkedAt))return 'finished';
-    return rows.some(row=>!row.lastOutcome&&!endedUnknown(row.plan,checkedAt)&&lane(row.plan)===lane(clean))?'watching':null;
+    const active=rows.find(row=>!row.lastOutcome&&!endedUnknown(row.plan,checkedAt)&&lane(row.plan)===lane(clean));
+    return active?(isAdaptive(active)===(displayMode==='adaptive')?'watching':'other-mode'):null;
   }
   return {read,add,remove,record,restore,state};
 }
@@ -167,6 +182,24 @@ export function tradeWatchEntry(plan,result,costBps=0,checkedAt=result?.checkedA
   return {...result,entryReady:Boolean(decision.levels),entryReason:decision.reason,entryRatio:decision.execution?.ratio};
 }
 
+// Adaptive watches are read from the original anchor, never a standard outcome or a stored adjusted number.
+function adaptiveWatchResult(observation,{checkedAt,latestCloseAt,costBps}){
+  const o=observation??{kind:'unavailable'};
+  const status=o.kind!=='observed'?'unavailable':
+    ['waiting','retested','active'].includes(o.trial)?o.trial:o.trial==='managed'?'active':'review';
+  return {status,adaptive:true,observation:o,levels:o.levels??null,checkedAt,latestCloseAt,costBps};
+}
+export function currentWatchResult(row,result,cost,now){
+  if(row.lastOutcome)return row.lastOutcome;
+  if(!isAdaptive(row))return tradeWatchEntry(row.plan,result,cost,now);
+  if(!result?.adaptive)return result;
+  if(result.costBps!==cost)return {...result,status:'unavailable',observation:{kind:'cost-changed'},levels:null};
+  const step=Number(row.plan.interval)*60;
+  if(!Number.isFinite(result.latestCloseAt)||!Number.isFinite(now)||now-result.latestCloseAt>step+120||
+    result.observation.confirmationTime&&now>=result.observation.confirmationTime+step*2+120)
+    return {...result,status:'unavailable',observation:{kind:'paused'},levels:null,feedStale:true};
+  return result;
+}
 export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000,costBps=0}={}) {
   const groups=new Map();
   for(const row of rows.filter(row=>!row.lastOutcome).slice(0,tradeWatchMax)){
@@ -194,6 +227,25 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
           source:p.source,providerState:data.providerState,now:receivedAt});
         const marketClosed=feed.kind==='closed';
         for(const row of group){
+          if(isAdaptive(row)){
+            const ended=endedUnknown(row.plan,checkedAt);
+            if(ended){output.set(row.key,ended);continue;}
+            let context={symbol:p.symbol,interval:p.interval,source:p.source,view:'bars',state:'ready',
+              feedPaused:feedStale||feed.kind!=='ready'};
+            const baseline={canStudy:true,fresh:!context.feedPaused,viewingHistory:false,status:'unavailable'};
+            let observation=adaptiveObservation(row.plan,context,closed,{now:checkedAt,cost:costBps,baseline});
+            if(observation?.kind==='no-context'&&supportsNativeAdaptive(context)){
+              try{
+                const h=await load(p.symbol,'60',request);
+                request.throwIfAborted();
+                if(h?.source===p.source&&Array.isArray(h.series)){
+                  context={...context,nativeAdaptive:{symbol:p.symbol,interval:'60',source:p.source,series:h.series}};
+                  observation=adaptiveObservation(row.plan,context,closed,{now:checkedAt,cost:costBps,baseline});
+                }
+              }catch(error){if(signal?.aborted)throw error;}
+            }
+            output.set(row.key,adaptiveWatchResult(observation,{checkedAt,latestCloseAt:latest,costBps}));continue;
+          }
           const read=followFrozenTrade(row.plan,closed.filter(candle=>candle[0]<windowEnd(row.plan)),{now:checkedAt});
           const result={...read,checkedAt,feedStale,marketClosed,
             latestCloseAt:latest,lastClose:closed.at(-1)?.[4],fresh:!feedStale&&feed.kind==='ready'};
@@ -248,7 +300,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     if(!shown)return;
     filter.setAttribute('aria-label',phrase('Filter saved scenarios','Takiptekileri filtrele'));
     const now=Math.floor(Date.now()/1000),cost=currentCost();
-    const resultFor=row=>row.lastOutcome||tradeWatchEntry(row.plan,current.get(row.key),cost,now);
+    const resultFor=row=>currentWatchResult(row,current.get(row.key),cost,now);
     const bucketFor=row=>tradeWatchBucket(resultFor(row));
     const visible=rows.filter(row=>bucketFor(row)===filter.value);
     const counts={confirmed:0,pending:0,review:0,finished:0};
@@ -280,11 +332,11 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       const price=n=>formatPrice(n,plan.symbol,n);
       title.textContent=plan.symbol+' · '+(plan.direction>0?phrase('Upside','Yükseliş'):phrase('Downside','Düşüş'));
       const minutes=({5:phrase('5 min','5 dk'),60:phrase('1 hour','1 sa'),240:phrase('4 hours','4 sa')})[plan.interval];
-      meta.textContent=[minutes,plan.source,formatTime(plan.closedAt)].join(' · ');
+      meta.textContent=[minutes,plan.source,isAdaptive(row)?phrase('Adaptive','Uyarlamalı'):phrase('Standard','Standart'),formatTime(plan.closedAt)].join(' · ');
       s.textContent=result?phrase(...(labels[result.status]||['No verified status','Doğrulanmış durum yok'])):
         phrase('Not checked yet','Henüz kontrol edilmedi');
       if(Number.isFinite(result?.triggerPrice))s.textContent+=' · '+phrase('Confirmation ','Teyit kapanışı ')+price(result.triggerPrice);
-      if(result?.status==='active'&&!result.entryReady){
+      if(!isAdaptive(row)&&result?.status==='active'&&!result.entryReady){
         const reason={
           window:['Entry window ended','Giriş süresi doldu'],
           reverted:['Price closed back inside the trigger','Fiyat tetiğin içine geri kapandı'],
@@ -300,8 +352,19 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       if(result?.marketClosed&&!row.lastOutcome)s.textContent+=' · '+phrase('Market closed','Piyasa kapalı');
       if(result?.feedStale&&!row.lastOutcome)s.textContent+=' · '+phrase('Source data are old','Kaynak verisi eski');
       if(result?.checkedAt)s.textContent+=' · '+phrase('Last checked ','Son kontrol ') + formatTime(result.checkedAt);
-      levels.textContent=phrase('Saved standard trigger ','Kaydedilen standart tetik ')+price(plan.entry)+' · '+
+      levels.textContent=isAdaptive(row)?(result?.adaptive?(
+        result.observation.kind==='cost-changed'?phrase('Costs changed. Check again.','Masraf ayarı değişti. Yeniden kontrol et.'):
+          adaptiveDisplayMessage({...result.observation,reason:result.observation.kind,decisionReason:result.observation.reason,levels:result.levels},{phrase,price})
+      ):phrase('Adaptive watch · open the chart to verify the original setup.','Uyarlamalı takip · asıl kurulumu doğrulamak için grafiği aç.')):
+        phrase('Saved standard trigger ','Kaydedilen standart tetik ')+price(plan.entry)+' · '+
         phrase('Open the chart to see current levels','Güncel seviyeler için grafiği aç');
+      if(isAdaptive(row)&&result?.adaptive){
+        const trial=result.observation.trial;
+        if(trial==='managed'&&result.levels)s.textContent=phrase('Model exit management, not a new entry','Model çıkış yönetimi, yeni giriş değil');
+        else if(trial==='target'||trial==='stop')s.textContent=trial==='target'?
+          phrase('Model target observed in this check','Bu kontrolde model hedefi görüldü'):
+          phrase('Model stop observed in this check','Bu kontrolde model stopu görüldü');
+      }
       const graph=el('button'),remove=el('button');
       card.dataset.watchState=tradeWatchBucket(result);
       graph.type=remove.type='button';graph.textContent=phrase('Open chart','Grafiği aç');
@@ -309,7 +372,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       graph.setAttribute('aria-label',phrase('Open chart for ','Grafiği aç: ')+plan.symbol);
       remove.textContent=phrase('Remove','Listeden çıkar');
       remove.setAttribute('aria-label',phrase('Remove from watch list: ','Takipten çıkar: ')+plan.symbol);
-      graph.addEventListener('click',()=>openChart(plan));remove.addEventListener('click',()=>{
+      graph.addEventListener('click',()=>openChart(plan,row.displayMode??'standard'));remove.addEventListener('click',()=>{
         persistWarning=!store.remove(row.key);current.delete(row.key);note='';render();
       });
       buttons.append(graph,remove);card.append(title,meta,s,levels,buttons);list.append(card);
@@ -354,10 +417,19 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     if(shown&&store.read().some(row=>!row.lastOutcome)){
       const now=Date.now();
       let wait=60000;
-      for(const {plan,key,lastOutcome} of store.read()){
+      for(const row of store.read()){
+        const {plan,key,lastOutcome}=row;
         if(lastOutcome)continue;
         wait=Math.min(wait,Math.max(250,windowEnd(plan)*1000-now));
-        const r=tradeWatchEntry(plan,current.get(key),currentCost(),Math.floor(now/1000));
+        const r=currentWatchResult(row,current.get(key),currentCost(),Math.floor(now/1000));
+        if(isAdaptive(row)){
+          const seen=r?.observation;
+          if(r?.levels&&seen?.confirmationTime){
+            const step=Number(plan.interval)*60;
+            wait=Math.min(wait,Math.max(250,(seen.confirmationTime+step*2+120)*1000-now));
+          }
+          continue;
+        }
         if(!r?.entryReady)continue;
         const step=Number(plan.interval)*60;
         const end=Math.min(r.triggerTime+step*2+120,plan.closedAt+(r.observed+1)*step+120,plan.closedAt+plan.horizon*step);
@@ -379,8 +451,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     render();
     if(shown)void check();
   }
-  function add(plan){
-    const r=store.add(plan);
+  function add(plan,mode){
+    const r=store.add(plan,undefined,mode);
     if(r.kind==='session')persistWarning=true;
     render();return r.kind;
   }

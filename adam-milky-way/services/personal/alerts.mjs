@@ -68,7 +68,7 @@ export function createAlertEngine({load,send,persist,now=()=>Date.now()/1000,max
     running=true;
     try {
       let rows;
-      try {rows=cleanTradeWatchItems(items).filter(r=>!r.lastOutcome).slice(0,tradeWatchMax);}catch {
+      try {rows=cleanTradeWatchItems(items).filter(r=>!r.lastOutcome&&r.displayMode!=='adaptive').slice(0,tradeWatchMax);}catch {
         return {...result,skipped:'invalid-watch'};
       }
       signal?.throwIfAborted();

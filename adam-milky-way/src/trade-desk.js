@@ -7,7 +7,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99126';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
 import { freezeTradePlan } from './trade-follow.js?v=99126';
-import { mountTradeWatch, tradeWatchKey } from './trade-watch.js?v=99143';
+import { mountTradeWatch, tradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99146';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 
@@ -421,7 +421,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   top.append(heading,skip);scanHost.append(profilePicker,toolbar,state,filterBar,noCases,results,noSetupGroup.disclosure,feedGroup.disclosure,foot);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
-    openChart:plan=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan,'standard');},onChange:selectWatch,
+    openChart:(plan,mode)=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
     onCount:count=>{
       quickLabel.textContent=phrase('Watching','Takiptekiler');
       quickCount.textContent=String(count);quickCount.setAttribute('aria-hidden','true');
@@ -452,7 +452,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     dial.showModal();selectWatch(true);
   });
   doc.defaultView?.addEventListener('storage',event=>{
-    if(event.key===null||event.key===tradeWatchKey)watch.render();
+    if(event.key===null||event.key===tradeWatchKey||event.key===legacyTradeWatchKey)watch.render();
   });
   dial.addEventListener('close',()=>{
     if(dial.open)return;
@@ -598,7 +598,30 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(current?.adaptivePlan!==data.adaptivePlan){refresh();return;}
       dial.close();openChart(data.symbol,data.interval,data.adaptivePlan.mode,data.adaptivePlan,'adaptive');
     });
-    card.append(reading,go);
+    const save=element(doc,'button','trade-watch-save'),saveNote=element(doc,'small','trade-watch-feedback');
+    save.type='button';saveNote.setAttribute('role','status');
+    markScanControl(save,data,'watch-adaptive',data.adaptivePlan.mode,data.adaptivePlan.entry);
+    const renderSave=()=>{
+      const status=watch.state(data.adaptivePlan,undefined,'adaptive');
+      save.textContent=status==='finished'?phrase('Finished','Sonuçlandı'):
+        status==='watching'?phrase('Watching','Takipte'):phrase('Watch adaptive scenario','Uyarlamalı senaryoyu takibe al');
+      save.disabled=status==='finished'||status==='watching';
+    };
+    renderSave();
+    save.addEventListener('click',()=>{
+      const current=currentRows().find(row=>row.symbol===data.symbol&&row.interval===data.interval);
+      if(current?.adaptivePlan!==data.adaptivePlan){refresh();return;}
+      const outcome=watch.add(data.adaptivePlan,'adaptive');
+      const replies={
+        'other-mode':phrase('This market already has a standard watch. Keep it or remove it in Watching.',
+          'Bu piyasada zaten standart takip var. Takiptekiler’den kaldırmadan değişmez.'),
+        full:phrase('Watching is full.','Takip listesi dolu.'),
+        session:phrase('Saved for this session only.','Yalnız bu oturum için kaydedildi.'),
+        invalid:phrase('This scenario could not be saved.','Bu senaryo kaydedilemedi.'),
+      };
+      saveNote.textContent=replies[outcome]??'';renderSave();
+    });
+    card.append(reading,go,save,saveNote);
     return card;
   }
   function confirmationCard({plan,read,confirmedAt,status,reason,execution,levels}){
@@ -712,7 +735,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const state=watch.state(stored());
       save.textContent=state==='finished'?phrase('Finished','Sonuçlandı'):
         state==='watching'?phrase('Watching','Takipte'):phrase('Watch','Takibe al');
-      save.disabled=Boolean(state);
+      save.disabled=state==='watching'||state==='finished';
     };
     renderSave();
     save.addEventListener('click',()=>{
@@ -720,6 +743,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(!sameWatchCandidate(live,data,plan)){refresh();return;}
       const result=watch.add(stored());
       const messages={
+        'other-mode':phrase('This market already has an adaptive watch.','Bu piyasada zaten uyarlamalı takip var.'),
         full:phrase('The list is full. Remove an old scenario first.','Liste dolu. Önce bir senaryoyu çıkar.'),
         session:phrase('Saved for this session only; browser storage is unavailable.','Tarayıcı depolayamadı; yalnız bu oturumda takipte.'),
         invalid:phrase('Could not save this scenario.','Bu senaryo kaydedilemedi.'),

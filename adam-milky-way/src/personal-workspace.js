@@ -1,5 +1,5 @@
 import {makeJournalBackup,mergeJournalBackup,mergePaperBackup,parseJournalBackup} from './journal-backup.js?v=91';
-import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=99133';
+import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=99146';
 
 export function notificationCapability(value){
   return value?.enabled===true&&typeof value.publicKey==='string'&&/^B[A-Za-z0-9_-]{86}$/.test(value.publicKey)?
@@ -243,11 +243,12 @@ export function mountPersonalWorkspace(anchor,{phrase,watchSnapshot,restoreWatch
     if(!connected||watch.disabled)return;
     const id=busy;watch.disabled=true;
     try{
-      const result=await syncPersonalWatches(client,watchSnapshot(),context.signal);
+      const snapshot=watchSnapshot(), standard=snapshot.filter(row=>row.displayMode!=='adaptive');
+      const result=await syncPersonalWatches(client,standard,context.signal);
       if(id!==busy)return;
       const local=restoreWatch(result.incoming);
-      say('Sync: '+result.uploaded+' uploaded, '+local.added+' added here, '+(result.skipped+local.full)+' skipped, '+local.session+' session only.',
-        'Eşitleme: '+result.uploaded+' gönderildi, '+local.added+' bu cihaza eklendi, '+(result.skipped+local.full)+' atlandı, '+local.session+' yalnız bu oturumda.');
+      say('Sync: '+result.uploaded+' uploaded, '+local.added+' added here, '+(result.skipped+local.full)+' skipped, '+local.session+' session only.'+(snapshot.length>standard.length?' Adaptive watches stay on this device.':''),
+        'Eşitleme: '+result.uploaded+' gönderildi, '+local.added+' bu cihaza eklendi, '+(result.skipped+local.full)+' atlandı, '+local.session+' yalnız bu oturumda.'+(snapshot.length>standard.length?' Uyarlamalı takipler bu cihazda kalır.':''));
     }catch(e){if(id===busy)error(e);}finally{if(id===busy)watch.disabled=false;}
   });
   journal.addEventListener('click',async()=>{

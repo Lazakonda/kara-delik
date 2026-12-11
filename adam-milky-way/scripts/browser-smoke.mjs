@@ -193,12 +193,22 @@ try {
  await adaptiveCard.getByText(/teyit kapanışı.+TP .+SL /).waitFor({timeout:6000});
  const shown=await adaptiveCard.locator('.trade-plan-rule').textContent();
  assert.match(shown,/teyit kapanışı.+TP .+SL /);
+ await adaptiveCard.getByRole('button',{name:'Uyarlamalı senaryoyu takibe al',exact:true}).click();
+ assert(await adaptiveCard.getByRole('button',{name:'Takipte',exact:true}).isDisabled());
  await adaptiveCard.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
  assert.equal(await page.locator('#fixture-adaptive-chart').textContent(),shown);
  const pinned=page.locator('.trade-follow');
  assert.equal(await pinned.locator('[data-kind=technical]').textContent(),shown);
  assert(await pinned.getByRole('button',{name:'Standart referansı geçmişte test et'}).isVisible());
  assert(!((await pinned.innerText()).includes('Tetik bölgesi')));
+ const adaptiveAnchor=await chart.getAttribute('data-scope');
+ await page.getByRole('button',{name:'Takiptekiler (2)',exact:true}).click();
+ await page.getByRole('combobox',{name:'Takiptekileri filtrele'}).selectOption('confirmed');
+ const sameWatch=page.locator('.trade-desk-card').filter({hasText:'Uyarlamalı'});
+ await sameWatch.getByText(shown,{exact:true}).waitFor({timeout:6000});
+ await sameWatch.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
+ assert.equal(await chart.getAttribute('data-scope'),adaptiveAnchor);
+ assert.equal(await pinned.locator('[data-kind=technical]').textContent(),shown);
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {
