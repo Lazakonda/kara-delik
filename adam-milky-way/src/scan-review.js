@@ -102,21 +102,23 @@ export function createScanReview(anchor, upload, onAction) {
   const moreActions = node('div', 'scan-review-actions scan-review-more-actions');
   const scenarios = node('button', 'scan-review-secondary');
   const button = node('button', 'scan-review-primary');
+  const jump = node('button', 'scan-review-secondary scan-review-jump');
   const identity = node('button', 'scan-review-secondary');
   const inspection = node('button', 'scan-review-secondary');
   const lines = node('button', 'scan-review-secondary');
   const exportButton = node('button', 'scan-review-secondary');
   const legend = node('p', 'scan-review-note');
   legend.id = 'scan-inspection-legend';
-  for (const item of [button, identity, inspection, scenarios, lines, exportButton]) item.type = 'button';
+  for (const item of [button, jump, identity, inspection, scenarios, lines, exportButton]) item.type = 'button';
   button.addEventListener('click', () => onAction(button.dataset.action, button));
+  jump.addEventListener('click', () => onAction('jump', jump));
   identity.addEventListener('click', () => onAction('identity', identity));
   inspection.addEventListener('click', () => onAction('inspection', inspection));
   scenarios.addEventListener('click', () => onAction('review', scenarios));
   lines.addEventListener('click', () => onAction('levels',lines));
   exportButton.addEventListener('click', () => onAction('export-reading',exportButton));
   inspection.setAttribute('aria-controls', 'scan-inspection-legend');
-  actions.append(button);
+  actions.append(button,jump);
   moreActions.append(identity, inspection, scenarios, lines, exportButton);
   details.append(detailsLabel, list, legend, moreActions);
   card.append(title, identityLine, reading, note, actions, details);
@@ -134,9 +136,12 @@ export function createScanReview(anchor, upload, onAction) {
     const working = ['loading', 'failed', 'rescanning'].includes(status);
     details.hidden = working;
     detailsLabel.textContent = phrase('Reading details', 'Okuma ayrıntıları');
-    const overview=scanEvidenceAtAGlance(s,phrase);
+    // One short line above the image; evidence details retain provenance.
+    const overview=[s.symbol,s.minutes?String(s.minutes)+phrase(' min',' dk'):'',
+      s.axis==='auto'?phrase('Approximate prices','Yaklaşık fiyatlar'):
+      s.axis==='manual'?phrase('Manual scale','Elle ayarlanan ölçek'):''].filter(Boolean).join(' · ');
     if(identityLine.textContent!==overview)identityLine.textContent=overview;
-    identityLine.hidden=working||!s.visible;
+    identityLine.hidden=working||!s.visible||!overview;
     title.textContent = phrase('Chart reading', 'Grafik okuması');
     const message = ['loading','failed'].includes(status) && s.uploadError ? s.uploadError : label(messages[status]);
     const replacement = s.replacementError ? phrase(
@@ -206,6 +211,8 @@ export function createScanReview(anchor, upload, onAction) {
       button.dataset.action = action;
       button.textContent = label(labels[action]);
     }
+    jump.hidden=working||!s.visible||!s.bodies||['review','crop','calibrate','match-review'].includes(action);
+    jump.textContent=phrase('See image on chart','Görseli grafikte aç');
     identity.hidden = working || action === 'identity';
     identity.textContent = phrase('Edit symbol / timeframe', 'Sembolü / zaman dilimini düzelt');
     scenarios.hidden = working || !s.structure || action === 'review';

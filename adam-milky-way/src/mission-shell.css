@@ -216,3 +216,6 @@
 .trade-follow-candidates li {margin:.3rem 0;overflow-wrap:anywhere;}
 .trade-follow-rule,.trade-follow-window,.trade-follow-next {color:#d0def1;font-size:.85rem;overflow-wrap:anywhere;}
 #inspect-live-evidence {margin:.35rem .6rem;min-height:44px;}
+
+.mission-theater-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
+@media (forced-colors:active) { .mission-theater-canvas { display:none; } }

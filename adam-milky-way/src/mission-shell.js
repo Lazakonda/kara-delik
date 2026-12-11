@@ -1,3 +1,4 @@
+import {mountGalaxyScene} from './galaxy-scene.js?v=99143';
 import { mountIdlePreference } from './idle-preference.js?v=95';
 import {mountIdleScene,idleSceneDelay} from './idle-scene.js?v=95';
 const make = (tag, className, id) => {
@@ -31,7 +32,18 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   theaterClose.type='button';
   theater.append(theaterClose);
   document.body.append(theater);
-  let returnFocus=null;
+  let returnFocus=null,flight=null,flightCanvas=null;
+  function closeFlight(){
+    flight?.destroy();flight=null;flightCanvas?.remove();flightCanvas=null;
+  }
+  function openFlight(){
+    flightCanvas=make('canvas','mission-theater-canvas');
+    flightCanvas.setAttribute('aria-hidden','true');
+    theater.prepend(flightCanvas);
+    flight=mountGalaxyScene(flightCanvas,{preferPhoto:false});
+    flight.setCinematic(true);
+    if(document.documentElement.classList.contains('motion-paused'))flight.pause();
+  }
   idle=mountIdleScene(document,{delay:idleDelay,enabled:!idlePreference.blocked(),blocked:()=>Boolean(
     document.fullscreenElement || chartPanel.classList.contains('chart-focus') ||
     document.querySelector('dialog[open]') || sceneBusy?.()),
@@ -40,6 +52,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
       try { theater.showModal(); } catch { return false; }
       document.documentElement.classList.add('mission-theater-open');
       onTheater?.(true);
+      openFlight();
       return true;
     },
   });
@@ -53,6 +66,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   });
   theater.addEventListener('close',()=>{
     document.documentElement.classList.remove('mission-theater-open');
+    closeFlight();
     onTheater?.(false);
     idle.close();
     const rect=chartPanel.getBoundingClientRect();
@@ -93,8 +107,8 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     wsSummary.textContent=phrase('Chart workspace','Grafik çalışma alanı');
     aboutSummary.textContent=phrase('Milky Way · About and scene controls','Samanyolu · Hakkında ve sahne ayarları');
     note.textContent=phrase(
-      'The scene opens after 90 seconds of inactivity. The motion is accelerated; sizes and distances are not to scale.',
-      'Siteyi 90 saniye kullanmazsan sahne otomatik açılır. Hareket hızlandırılmıştır; boyutlar ve uzaklıklar ölçekli değildir.');
+      'The scene opens after 90 seconds of inactivity. The scene is a live illustration; sizes and distances are not to scale.',
+      'Siteyi 90 saniye kullanmazsan sahne otomatik açılır. Sahne tarayıcıda çizilen bir canlandırmadır; boyutlar ve uzaklıklar ölçekli değildir.');
     theaterClose.textContent=phrase('Click anywhere to return to the chart','Grafiğe dönmek için herhangi bir yere tıkla');
     theater.setAttribute('aria-label',phrase('Idle scene · The Milky Way','Bekleme sahnesi · Samanyolu'));
     skip.textContent=phrase('Skip to chart','Grafiğe geç');

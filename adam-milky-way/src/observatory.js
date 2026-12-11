@@ -22,7 +22,7 @@ import { mountTradeDesk } from './trade-desk.js?v=99143';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99143';
-import { installMissionShell } from './mission-shell.js?v=95';
+import { installMissionShell } from './mission-shell.js?v=99144';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
@@ -36,7 +36,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99143';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99144';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -58,7 +58,7 @@ import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99104';
 import { alignedCandles, createPairCharts } from './pair-chart.js?v=96';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, restoreArchiveEntries } from './archive-store.js?v=65';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview } from './scan-review.js?v=93';
+import { createScanReview } from './scan-review.js?v=99144';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=65';
@@ -5726,6 +5726,7 @@ function runScanReviewAction(action) {
   }
   if (action === 'export-reading') { exportImageReading(); return; }
   if (action === 'review') { showImageScenarioOnChart(); return; }
+  if (action === 'jump') { if (view === 'image') scroll(stage); return; }
   if (action === 'archive') {
     const field = byId('history-file');
     const owner = field.closest('[data-drawer-panel]');
@@ -5827,7 +5828,7 @@ updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
 localizeWorkshopLab = mountWorkshopLab(byId('benchmark-periods'), phrase);
 const missionShell = installMissionShell({header:document.querySelector('.site-header'),terminal:byId('terminal'),
   atlas:byId('atlas'),nav:document.querySelector('.top-nav'),shortcuts:document.querySelector('.workspace-shortcuts'),
-  chartPanel,motionControl:byId('scene-motion'),onTheater:active=>galaxy?.setCinematic(active),
+  chartPanel,motionControl:byId('scene-motion'),onTheater:active=>{if(active)galaxy?.pause();else if(motionAllowed())galaxy?.resume();},
   sceneBusy:()=>Boolean(uploadState==='reading' || scanPending || axisState==='reading' || replayTimer!==null ||
     chartDrag || viewportDrag || state==='loading' || document.documentElement.hasAttribute('data-adam-starting'))});
 localizeWorkspaceNav = simplifyWorkspaceNav(document.querySelector('.top-nav'), drawer, phrase);

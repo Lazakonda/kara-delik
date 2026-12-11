@@ -1539,3 +1539,11 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
     transition: color 160ms ease-out,background-color 160ms ease-out,border-color 160ms ease-out;
   }
 }
+
+/* Keep the recommended next step and the direct image jump in one mobile row. */
+@media (max-width:750px){
+  .scan-review-actions:has(> .scan-review-jump:not([hidden])){
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));
+  }
+}
