@@ -300,7 +300,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       if(result?.marketClosed&&!row.lastOutcome)s.textContent+=' · '+phrase('Market closed','Piyasa kapalı');
       if(result?.feedStale&&!row.lastOutcome)s.textContent+=' · '+phrase('Source data are old','Kaynak verisi eski');
       if(result?.checkedAt)s.textContent+=' · '+phrase('Last checked ','Son kontrol ') + formatTime(result.checkedAt);
-      levels.textContent=phrase('Trigger ','Tetik ')+price(plan.entry)+' · '+phrase('Open the chart to check evidence','Kanıtı görmek için grafiği aç');
+      levels.textContent=phrase('Saved standard trigger ','Kaydedilen standart tetik ')+price(plan.entry)+' · '+
+        phrase('Open the chart to see current levels','Güncel seviyeler için grafiği aç');
       const graph=el('button'),remove=el('button');
       card.dataset.watchState=tradeWatchBucket(result);
       graph.type=remove.type='button';graph.textContent=phrase('Open chart','Grafiği aç');

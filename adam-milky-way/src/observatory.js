@@ -18,10 +18,10 @@ import { mountPersonalWorkspace } from './personal-workspace.js?v=99133';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99126';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk } from './trade-desk.js?v=99142';
+import { mountTradeDesk } from './trade-desk.js?v=99143';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
-import { mountGalaxyScene } from './galaxy-scene.js?v=99124';
+import { mountGalaxyScene } from './galaxy-scene.js?v=99143';
 import { installMissionShell } from './mission-shell.js?v=95';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
@@ -36,7 +36,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99142';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99143';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -1755,6 +1755,8 @@ function renderAxisStatus() {
     reading: phrase('Reading price ticks…', 'Fiyat etiketleri okunuyor…'),
     ready: automaticAxis?.count + phrase(' consistent ticks · estimated prices between them',
       ' tutarlı fiyat etiketi · yaklaşık fiyat') + (automaticAxis?.side === 'left' ? phrase(' · left scale', ' · sol eksen') : phrase(' · right scale', ' · sağ eksen')),
+    retained: phrase('Refresh failed. Keeping the scale previously read from this image.',
+      'Yeniden okuma başarısız; bu görselden daha önce okunan ölçek korunuyor.'),
     unclear: phrase('Price scale unclear. Keep it visible in the original image or mark two ticks manually.', 'Fiyat ölçeği belirsiz. Orijinal görselde eksen görünsün veya iki fiyat çizgisini elle işaretle.'),
     timeout: phrase('Price scale reading timed out. Retry or mark two price ticks manually.',
       'Fiyat ölçeğini okuma zaman aşımına uğradı. Tekrar dene veya iki fiyat çizgisini elle işaretle.'),
@@ -1787,8 +1789,9 @@ async function readScreenshotAxis() {
   const axisPreference = byId('image-axis-side').value;
   const job = new AbortController();
   imageAxisRequest = job;
-  clearImageMatch();
-  automaticAxis = null;
+  // Preserve earlier estimates only for the same image and same axis choice.
+  const retained=automaticAxis?.preference===axisPreference?automaticAxis:null;
+  if(!retained){clearImageMatch();automaticAxis=null;}
   axisReason = null;
   axisState = 'reading';
   renderAxisStatus();
@@ -1798,13 +1801,14 @@ async function readScreenshotAxis() {
     const signal = AbortSignal.any([job.signal, timeout]);
     const { axis, heading, axisReason: reason } = await detectImageAxis(capture, axisPreference, undefined, signal);
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
-    automaticAxis = axis;
+    clearImageMatch();
+    automaticAxis = axis?{...axis,preference:axisPreference}:null;
     axisReason = reason;
     screenshotMarket = readImageIdentity(heading, instruments);
     axisState = axis ? 'ready' : 'unclear';
   } catch (error) {
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
-    axisState = timeout.aborted ? 'timeout' : error?.code==='ocr-assets-unavailable' ? 'assets' : 'error';
+    axisState = retained ? 'retained' : timeout.aborted ? 'timeout' : error?.code==='ocr-assets-unavailable' ? 'assets' : 'error';
   } finally {
     if (imageAxisRequest === job) imageAxisRequest = null;
   }
@@ -1887,11 +1891,16 @@ function recentChartPlan(){
     scanModes:Object.keys(setupLabels),horizon:historicalSettings().horizon,now:Date.now()/1000});
   return selectRecentChartPlan(found?.matches,setupMode(),explicitChartModeScope===chartModeScope());
 }
+// A provider may correct OHLC without changing the candle timestamp.
+function sameAutomaticPlan(next,previous){
+  return Boolean(next&&previous&&frozenKey(next)===frozenKey(previous)&&
+    ['entry','stop','target','atr','horizon','ruleVersion'].every(key=>next[key]===previous[key]));
+}
 function syncRecentChartPlan(){
   if(frozenTradePlan&&!autoPin)return;
   const recent=recentChartPlan();
   if(recent&&frozenKey(recent)!==dismissedConfirmation){
-    if(frozenKey(recent)!==frozenKey(frozenTradePlan)){frozenTradePlan=recent;frozenReport=null;autoPin=true;}
+    if(!sameAutomaticPlan(recent,frozenTradePlan)){frozenTradePlan=recent;frozenReport=null;autoPin=true;}
   }else if(autoPin&&view==='bars'&&state==='ready'&&!chartOffset&&replayEnd===null){
     frozenTradePlan=null;frozenReport=null;autoPin=false;
   }

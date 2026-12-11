@@ -9,7 +9,7 @@ const START=28.5, END=49;
 export function flightMedia({width,pixelRatio=1,saveData=false,effectiveType=''}){
   const fast=!saveData&&!/^(slow-2g|2g|3g)$/.test(effectiveType);
   const milky={phase:'milky',start:START,end:END,credit:FLIGHT_CREDIT,
-    url:width>=900&&!saveData?SOURCE.full:SOURCE.compact,cors:true};
+    url:width>=900&&fast?SOURCE.full:SOURCE.compact,fallback:width>=900&&fast?SOURCE.compact:null,cors:true};
   const pixels=width*pixelRatio;
   const deep=fast&&width>=1150&&pixels>=1800?
     {phase:'deep',start:1.5,end:37.5,credit:DEEP_CREDIT,
@@ -42,10 +42,8 @@ export function mountFlightFilm(shell,{onPlaying}={}){
     // site. We only play it normally, never reading pixels or processing it.
     if(next.cors)film.crossOrigin='anonymous';else film.removeAttribute('crossorigin');
     film.src=next.url;film.load();
-    if(next.phase==='deep'){
-      const epoch=request;
-      timer=win.setTimeout?.(()=>{if(active&&!visible&&epoch===request)failed();},8500)||0;
-    }
+    const epoch=request;
+    timer=win.setTimeout?.(()=>{if(active&&!visible&&epoch===request)failed();},8500)||0;
   }
   function nextShot(){
     if(chapter.phase==='milky'&&media.deep&&!deepFailed){open(media.deep);return;}
@@ -69,7 +67,11 @@ export function mountFlightFilm(shell,{onPlaying}={}){
   function playing(){if(active&&started&&chapter&&film.currentTime>=chapter.start-.12){clearDeadline();show(true);}}
   function failed(){
     if(!active)return;
-    if(chapter?.phase==='deep'&&chapter.fallback){open({...chapter,url:chapter.fallback,fallback:null});return;}
+    if(chapter?.fallback){
+      const fallback={...chapter,url:chapter.fallback,fallback:null};
+      if(chapter.phase==='milky')media.milky=fallback;
+      open(fallback);return;
+    }
     if(chapter?.phase==='deep'&&!deepFailed){deepFailed=true;open(media.milky);return;}
     stop();
   }
@@ -109,7 +111,7 @@ export function projectEntranceStar(star,time,offsetX=0,offsetY=0){
 export function mountEntranceDepth(shell,plate){
   const doc=shell.ownerDocument,win=doc.defaultView,layer=doc.createElement('canvas');
   const ctx=layer.getContext('2d');if(!ctx)return null;
-  layer.className='photo-sky-depth';layer.setAttribute('aria-hidden','true');shell.append(layer);
+  layer.className='photo-sky-depth';layer.hidden=true;layer.setAttribute('aria-hidden','true');shell.append(layer);
   const points=entranceStars();
   let id=0,prior=null,painted=-Infinity,time=0,run=false,w=0,h=0,dirty=true;
   let ox=0,oy=0,targetX=0,targetY=0;
@@ -165,6 +167,7 @@ export function mountEntranceDepth(shell,plate){
   const resize=win.ResizeObserver?new win.ResizeObserver(()=>{dirty=true;if(!run)project();}):null;
   resize?.observe(shell);
   function setActive(next){
+    layer.hidden=!next;
     if(run===Boolean(next))return;
     run=Boolean(next);prior=null;painted=-Infinity;
     if(run&&!id)id=win.requestAnimationFrame(tick);
