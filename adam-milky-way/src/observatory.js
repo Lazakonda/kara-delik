@@ -1,3 +1,5 @@
+import {scenarioRegime} from './scenario-regime.js?v=99127';
+import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
 import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY} from './chart-viewport.js?v=99124';
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=94';
 import { mountMacroContext } from './macro-context.js?v=94';
@@ -28,7 +30,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99127';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99128';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -749,6 +751,7 @@ function scenarioReason(info) {
   return phrase('The last close is too far from this model’s entry.', 'Son kapanış bu modelin giriş seviyesine fazla uzak.');
 }
 
+let scenarioOrderNote=null;
 function renderScenarioComparison() {
   const panel = byId('scenario-compare');
   const data = revealed();
@@ -762,7 +765,19 @@ function renderScenarioComparison() {
   const cadence = Number(loadedInterval) * 60;
   const costs = historicalSettings();
   const list = byId('scenario-list');
-  list.replaceChildren(...models.sort((a, b) => Number(b.setup) - Number(a.setup)).map((model) => {
+  // The comparison uses the latest closed series, not the viewport scroll
+  // position. Never rank replay/CSV/paused or stale data as live context.
+  const regime=replayEnd===null&&state==='ready'&&autoFollow&&!feedWarning&&liveCandidateContext().kind==='ready'?
+    scenarioRegime(data,loadedInterval,data.at(-1)[0]+cadence):null;
+  const ranked=rankContextualScenarios(models,regime);
+  if(!scenarioOrderNote){
+    scenarioOrderNote=document.createElement('p');
+    scenarioOrderNote.className='scenario-sample';
+    list.before(scenarioOrderNote);
+  }
+  scenarioOrderNote.textContent=scenarioOrderingCopy(regime,ranked,phrase);
+  const focusMode=list.contains(document.activeElement)?document.activeElement.dataset.mode:null;
+  list.replaceChildren(...ranked.map(({model,fit}) => {
     const { mode } = model;
     const review = replayEnd!==null||source==='CSV'?reviewScenarios(data,model.direction,mode,costs.total,cadence,costs):null;
     const basis = review?historicalComparisonBasis(review):{rate:null,judged:0};
@@ -777,6 +792,7 @@ function renderScenarioComparison() {
     status.textContent = model.setup ? (model.direction > 0 ? phrase('↑ Watch trigger', '↑ Tetiği izle') :
       phrase('↓ Watch trigger', '↓ Tetiği izle')) : phrase('Wait', 'Bekle');
     const copy = Object.assign(document.createElement('p'), { textContent: scenarioReason(model) });
+    if(fit==='matches'&&model.setup)status.textContent+=' · '+phrase('Fits market mode','Piyasa moduna uyuyor');
     article.append(button, status, copy);
     const frozen=frozenTradePlan?.mode===mode?eligibleFrozenLevels(frozenTradePlan):null;
     const graphic=scenarioPreview(document,data,{phrase,levels:frozen,trigger:model.setup?model.entry:null});
@@ -802,6 +818,7 @@ function renderScenarioComparison() {
     }));
     return article;
   }));
+  if(focusMode)Array.from(list.querySelectorAll('button[data-mode]')).find(b=>b.dataset.mode===focusMode)?.focus({preventScroll:true});
 }
 
 function report(info) {
