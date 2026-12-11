@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {scanTradeDesk,readAdaptiveScan,refreshScanResult,scanResultStage,tradeProfiles} from '../src/trade-desk.js';
+import {inspectAdaptiveLiveSearch} from '../src/adaptive-live-search.js';
+import {adaptiveObservation} from '../src/adaptive-observer.js';
+import {pinnedTradeView} from '../src/trade-follow.js';
+const start=1700002800,step=300;
+const series=Array.from({length:282},(_,i)=>{
+  const p=100+i*.03;return [start+i*step,p-.02,p+.42,p-.58,p];
+});
+let seed=463175608;
+const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/2**32;
+let p=series.at(-1)[4];
+for(let i=282;i<320;i++){
+  const open=p;p+=(random()-.4)*.85;
+  series.push([start+i*step,open,Math.max(open,p)+.03+random()*.24,Math.min(open,p)-.03-random()*.24,p]);
+}
+const scope={symbol:'BTC/USD',interval:'5',source:'Kraken',view:'bars',state:'ready'};
+const options={now:start+314*step+1,cost:4,horizon:12,mode:'breakout'};
+
+const bars=series.slice(0,314);
+const scan=async (load,changes={})=>(await scanTradeDesk('fast',[scope.symbol],load,undefined,{
+  ...options,now:()=>options.now,levelMode:'adaptive',costBps:4,study:()=>{throw Error('standard evidence must not run');},...changes
+}))[0];
+const row=await scan(async()=>({series:bars,source:scope.source}));
+assert.equal(row.kind,'scenario');
+assert.equal(scanResultStage(row),'technical');
+assert.equal(row.confirmation,undefined,'adaptive technical levels cannot inherit standard evidence');
+const chart=inspectAdaptiveLiveSearch(bars,scope,{...options,allowedModes:tradeProfiles.fast.modes});
+assert.deepEqual(row.adaptivePlan,chart.plan);
+const chartObservation=adaptiveObservation(row.adaptivePlan,scope,bars,{...options,baseline:pinnedTradeView(row.adaptivePlan,scope,bars,options)});
+assert.deepEqual(row.adaptiveRead.levels,chartObservation.levels);
+assert.notEqual(row.adaptiveRead.levels.entry,row.adaptivePlan.entry,'chart receives the original, not adjusted plan');
+assert.equal(refreshScanResult(row,{now:options.now,online:false}).adaptivePlan,undefined);
+assert.equal(refreshScanResult(row,{now:options.now,cost:5}).kind,'scan-cost-changed');
+assert.equal(refreshScanResult(row,{now:row.closedAt+420,cost:4}).kind,'scan-expired');
+const gap=await scan(async()=>({series:bars.filter((_,i)=>i!==100),source:scope.source}));
+assert.equal(gap.kind,'adaptive-context');
+assert.equal(gap.adaptiveRead,undefined);
+const waiting=readAdaptiveScan(series.slice(0,288),scope,{now:start+288*step+2,horizon:12,cost:0,modes:['breakout']});
+assert.equal(waiting.observation.trial,'waiting');
+assert.equal(waiting.observation.levels,null);
+const blocked=readAdaptiveScan(series.slice(0,288),scope,{now:start+288*step+2,horizon:12,cost:3000,modes:['breakout']});
+assert.equal(blocked.kind,'cost-impossible');
+const calls=[];
+const full=Array.from({length:294},(_,i)=>{const p=100+i*.03;return [start+(i-288)*step,p-.02,p+.42,p-.58,p];});
+const hourly=Array.from({length:24},(_,i)=>{
+  const b=full.slice(i*12,(i+1)*12);
+  return [b[0][0],b[0][1],Math.max(...b.map(r=>r[2])),Math.min(...b.map(r=>r[3])),b.at(-1)[4]];
+});
+const euro=async (source)=> (await scanTradeDesk('fast',['EUR/USD'],async (symbol,interval)=>{
+  calls.push([symbol,interval]);
+  return interval==='60'?{series:hourly,source}:{series:full.slice(-288),source:'biquote'};
+},undefined,{now:()=>start+1802,costBps:0,levelMode:'adaptive'}))[0];
+assert.equal((await euro('biquote')).adaptiveRead.contextSource,'native-hourly');
+assert.deepEqual(calls.splice(0),[['EUR/USD','5'],['EUR/USD','60']]);
+assert.equal((await euro('Kraken')).kind,'adaptive-context');
+console.log('Adaptive scan/chart parity: original anchor, same adjusted levels, missing context, source verification, stale/cost/offline guards and no false evidence.');

@@ -20,7 +20,7 @@ export function findAdaptiveLiveSetup(bars,context,options){
   return inspectAdaptiveLiveSearch(bars,context,options).plan;
 }
 
-export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,explicit,incumbent=null,omit=()=>false}){
+export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,explicit,incumbent=null,omit=()=>false,allowedModes=modes}){
   const result=(kind,plan=null)=>({kind,plan});
   const step=Number(context.interval)*60;
   if(context.state!=='ready'||context.feedPaused||context.panned||context.replay||
@@ -35,7 +35,8 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
   }
   let pending=null,blockedByCost=false;
   const confirmed=[];
-  const sorted=explicit?[mode]:[mode,...modes.filter(x=>x!==mode)];
+  const ordered=[mode,...modes.filter(x=>x!==mode)].filter(x=>modes.includes(x)&&allowedModes.includes(x));
+  const sorted=explicit?ordered.filter(x=>x===mode):ordered;
   const priority=sorted.indexOf(incumbent?.mode);
   if(priority>=0&&matchingTradePlan(incumbent,context)&&incumbent.closedAt<latestAt-3*step&&
      !omit(incumbent)&&contextualScenario(incumbent,latest.regime)==='matches'){

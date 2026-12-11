@@ -26,16 +26,20 @@ import { mountTradeDesk } from './trade-desk.js';
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true;
+let interrupt=false, connected=true, adaptive=false;
+const edge=Math.floor((Date.now()/1000-1)/300)*300;
+const adaptiveSeries=Array.from({length:312},(_,i)=>{const p=100+i*.03;return [edge+(i-312)*300,p-.02,p+.42,p-.58,p];});
 window.scanFixture=(event)=>{
+  if(event==='adaptive'){interrupt=false;adaptive=true;return;}
   if(event==='arm'){interrupt=true;return;}
   connected=event==='online';
   window.dispatchEvent(new Event(event));
 };
 mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],currentCost:()=>0,online:()=>connected,
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],currentCost:()=>0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   load:async (symbol,interval,signal)=>{
+    if(adaptive&&symbol==='BTC/USD'&&interval==='5')return {source:'Kraken',series:adaptiveSeries};
     if(interrupt&&symbol==='ETH/USD')return new Promise((_,reject)=>{
       signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
     });
@@ -143,6 +147,17 @@ try {
  await page.getByText(/Tarama durduruldu/).waitFor();
  await retained.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).waitFor();
  await page.getByRole('button',{name:'Yalnızca okunamayanları yeniden tara (1)',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.evaluate(()=>window.scanFixture('adaptive'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ const adaptiveCard=page.locator('.trade-adaptive-result');
+ await adaptiveCard.getByText(/teyit için mum kapanışı bekleniyor/).waitFor();
+ assert(!((await adaptiveCard.textContent()).includes('TP')));
+ await adaptiveCard.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
+ const adaptiveScope=JSON.parse(await chart.getAttribute('data-scope'));
+ assert.deepEqual(adaptiveScope.slice(0,4),['BTC/USD','5','breakout','Kraken']);
+ assert(adaptiveScope[4]>0&&adaptiveScope[5]>0);
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, same chart handoff, interrupted pair retention and focus preservation.');
 } finally {
