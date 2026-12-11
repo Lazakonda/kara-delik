@@ -1,3 +1,4 @@
+import {reviewAdaptation} from './adaptation-review.js?v=99129';
 import { followScenario, resolveReviewHorizon, scenarioFor, scenarioOutcomeR, scenarioRuleVersion, validBar } from './market.js?v=99125';
 
 export const researchVersion = 'adam-research-1';
@@ -45,7 +46,7 @@ export function netResearchR(grossR, entry, initialRisk, cost) {
   return Number.isFinite(result) ? result : null;
 }
 
-export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode, ruleVersion=scenarioRuleVersion }) {
+export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode, ruleVersion=scenarioRuleVersion, acceptPlan }) {
   const horizon = resolveReviewHorizon(rawHorizon);
   const step = Number(cadence);
   if (!Number.isSafeInteger(step) || step <= 0) throw new Error('cadence');
@@ -65,7 +66,7 @@ export function collectResearchCases(data, { horizon: rawHorizon, cadence, mode,
     }
     const past = data.slice(end - lookbackCandles, end);
     const plan = scenarioFor(past, mode,{cadence:step,ruleVersion});
-    if (!plan?.setup) continue;
+    if (!plan?.setup || (acceptPlan && !acceptPlan(plan,end-1))) continue;
     const plannedRisk = Math.abs(plan.entry - plan.stop);
     if (!(plannedRisk > 0) || !Number.isFinite(plannedRisk)) continue;
     const anchor = past.at(-1)[0];
@@ -177,6 +178,7 @@ export function buildResearchReport(sample, { symbol, source, broker, interval, 
       regimeDefinition: { trend: 'closed trailing 24 closes; absolute net change / total absolute changes: trending at 0.35 or higher',
         volatility: 'last 8 true ranges / mean of trailing 23; low <= 0.75, high >= 1.25, normal otherwise' },
       stressProfiles },
+    adaptation: reviewAdaptation(later,settings,collectResearchCases),
     periods: { earlier: estimatePeriod(earlier, settings, size.earlier.maxCases),
       later: estimatePeriod(later, settings, size.later.maxCases),
       laterSegments: cuts.slice(1).map((end, i) => estimatePeriod(later.slice(cuts[i], end), settings, size.laterSegments[i].maxCases, false)) },
