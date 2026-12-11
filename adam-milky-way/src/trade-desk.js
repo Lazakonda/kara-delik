@@ -1,13 +1,13 @@
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99142';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99147';
 import {supportsNativeAdaptive} from './adaptive-regime-live.js?v=99137';
-import {adaptiveObservation} from './adaptive-observer.js?v=99139';
-import {pinnedTradeView} from './trade-follow.js?v=99126';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99140';
+import {adaptiveObservation} from './adaptive-observer.js?v=99147';
+import {pinnedTradeView} from './trade-follow.js?v=99147';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99147';
 import { readScanConfirmation } from './trade-scan-confirmation.js?v=99126';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
-import { freezeTradePlan } from './trade-follow.js?v=99126';
-import { mountTradeWatch, tradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99146';
+import { freezeTradePlan } from './trade-follow.js?v=99147';
+import { mountTradeWatch, tradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99147';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 

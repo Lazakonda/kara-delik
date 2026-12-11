@@ -29,7 +29,7 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false, confirmed=false;
+let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false;
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
 const adaptiveSeries=Array.from({length:312},(_,i)=>{const p=100+i*.03;return [edge+(i-312)*300,p-.02,p+.42,p-.58,p];});
 const start=1700002800;
@@ -40,10 +40,17 @@ for(let i=282;i<314;i++){
   const open=p;p+=(random()-.4)*.85;
   confirmedSeries.push([start+i*300,open,Math.max(open,p)+.03+random()*.24,Math.min(open,p)-.03-random()*.24,p]);
 }
+let rseed=108,rc=100;
+const retestRandom=()=>((rseed=Math.imul(rseed,1664525)+1013904223|0)>>>0)/2**32;
+const retestSeries=Array.from({length:309},(_,i)=>{
+  const open=rc;rc+=.035+(retestRandom()-.5)*.19;
+  return [start+i*300,open,Math.max(open,rc)+retestRandom()*.16,Math.min(open,rc)-retestRandom()*.16,rc];
+});
 const phrase=(_en,tr)=>tr, price=n=>Number(n).toFixed(2);
 const updateFollow=mountTradeFollow(chart,phrase,{formatPrice:price,formatTime:String,clear:()=>{},study:()=>null});
 window.scanFixture=(event)=>{
-  if(event==='adaptive-confirmed'){interrupt=false;adaptive=confirmed=true;return;}
+  if(event==='adaptive-retested'){interrupt=false;confirmed=false;adaptive=retested=true;return;}
+  if(event==='adaptive-confirmed'){interrupt=retested=false;adaptive=confirmed=true;return;}
   if(event==='adaptive'){interrupt=false;adaptive=true;return;}
   if(event==='arm'){interrupt=true;return;}
   connected=event==='online';
@@ -51,9 +58,9 @@ window.scanFixture=(event)=>{
 };
 mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],currentCost:()=>confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   load:async (symbol,interval,signal)=>{
-    if(adaptive&&symbol==='BTC/USD'&&interval==='5')return {source:'Kraken',series:confirmed?confirmedSeries:adaptiveSeries};
+    if(adaptive&&symbol==='BTC/USD'&&interval==='5')return {source:'Kraken',series:retested?retestSeries:confirmed?confirmedSeries:adaptiveSeries};
     if(interrupt&&symbol==='ETH/USD')return new Promise((_,reject)=>{
       signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
     });
@@ -62,10 +69,10 @@ mountTradeDesk(document,{
   openChart:(symbol,interval,mode,plan,origin)=>{
     chart.dataset.scope=JSON.stringify([symbol,String(interval),mode,plan?.source,plan?.closedAt,plan?.entry,origin]);
     chart.textContent='Fixture chart: '+symbol;
-    if(origin==='adaptive'&&confirmed){
+    if(origin==='adaptive'&&(confirmed||retested)){
       const context={symbol,interval,source:'Kraken',view:'bars',state:'ready'};
-      const now=Date.now()/1000,baseline=pinnedTradeView(plan,context,confirmedSeries,{now});
-      const observation=adaptiveObservation(plan,context,confirmedSeries,{now,cost:4,baseline});
+      const now=Date.now()/1000, fixture=retested?retestSeries:confirmedSeries, baseline=pinnedTradeView(plan,context,fixture,{now});
+      const observation=adaptiveObservation(plan,context,fixture,{now,cost:retested?2:4,baseline});
       const d=chartLevelDisplay(origin,{reason:'waiting'},observation,plan);
       const note=document.createElement('p');note.id='fixture-adaptive-chart';note.textContent=adaptiveDisplayMessage(d,{phrase,price});
       chart.append(note);
@@ -187,6 +194,17 @@ try {
  assert.deepEqual(adaptiveScope.slice(0,4),['BTC/USD','5','breakout','Kraken']);
  assert(adaptiveScope[4]>0&&adaptiveScope[5]>0);
  assert.equal(adaptiveScope[6],'adaptive');
+ await page.clock.setFixedTime(new Date((1700002800+309*300+1)*1000));
+ await page.evaluate(()=>window.scanFixture('adaptive-retested'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ const retestCopy=await adaptiveCard.getByText(/geri test görüldü; ayrı bir teyit kapanışı/).textContent();
+ assert.match(retestCopy,/Tetik:/);
+ assert.doesNotMatch(retestCopy,/(Entry|TP|SL)/);
+ await adaptiveCard.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
+ assert.match(await page.locator('#fixture-adaptive-chart').textContent(),/ayrı bir teyit kapanışı/);
+ assert.equal(JSON.parse(await chart.getAttribute('data-scope'))[4],1700002800+308*300);
+ await page.clock.setFixedTime(new Date((1700002800+314*300+1)*1000));
  await page.evaluate(()=>window.scanFixture('adaptive-confirmed'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
@@ -210,7 +228,7 @@ try {
  assert.equal(await chart.getAttribute('data-scope'),adaptiveAnchor);
  assert.equal(await pinned.locator('[data-kind=technical]').textContent(),shown);
  assert.deepEqual(errors,[]);
- console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
+ console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {
  await browser?.close();
  await new Promise(resolve=>server.close(resolve));

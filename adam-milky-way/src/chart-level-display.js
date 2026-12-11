@@ -44,6 +44,7 @@ export function adaptiveDisplayMessage(result,{phrase,price}){
       'saatlik veriyi doğrulamak için yeterli eşleşen mum yok.');
     return lead+phrase('not enough consecutive closed candles on the higher timeframe.','üst zaman dilimi verisi eksik; yeterli ardışık kapanmış mum yok.');
   }
-  if(result.trial==='waiting'||result.trial==='retested')return lead+phrase('waiting for a confirming close.','teyit için mum kapanışı bekleniyor.');
+  if(result.trial==='retested')return lead+phrase('retest observed; waiting for a separate confirming close.','geri test görüldü; ayrı bir teyit kapanışı bekleniyor.');
+  if(result.trial==='waiting')return lead+phrase('waiting for a confirming close.','teyit için mum kapanışı bekleniyor.');
   return lead+phrase('no current confirmed experimental levels.','güncel teyitli deneme seviyesi yok.');
 }

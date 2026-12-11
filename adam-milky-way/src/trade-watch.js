@@ -1,7 +1,7 @@
-import {adaptiveObservation} from './adaptive-observer.js?v=99139';
+import {adaptiveObservation} from './adaptive-observer.js?v=99147';
 import {supportsNativeAdaptive} from './adaptive-regime-live.js?v=99137';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99140';
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99126';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99147';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99147';
 import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99126';
 import {describeTradeFeedContext} from './trade-feed-context.js?v=86';
 

@@ -1,4 +1,4 @@
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99140';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99147';
 import {chartEntryLine} from './chart-entry-status.js?v=99126';
 import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99126';
 import {scenarioCandidateKey} from './scenario-selection.js?v=99126';

@@ -2,8 +2,8 @@ import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor} from './market.js?v=99125';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99137';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
-import {pinnedTradeView,freezeTradePlan,matchingTradePlan} from './trade-follow.js?v=99126';
-import {adaptiveObservation} from './adaptive-observer.js?v=99139';
+import {pinnedTradeView,freezeTradePlan,matchingTradePlan} from './trade-follow.js?v=99147';
+import {adaptiveObservation} from './adaptive-observer.js?v=99147';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 import {contextualScenario} from './scenario-regime.js?v=99127';
 
@@ -33,7 +33,7 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
     const outcome=result(latest.kind==='no-context'?'no-context':'no-match');
     return latest.coverage?{...outcome,coverage:latest.coverage}:outcome;
   }
-  let pending=null,blockedByCost=false;
+  let pending=null,retested=null,blockedByCost=false;
   const confirmed=[];
   const ordered=[mode,...modes.filter(x=>x!==mode)].filter(x=>modes.includes(x)&&allowedModes.includes(x));
   const sorted=explicit?ordered.filter(x=>x===mode):ordered;
@@ -61,16 +61,21 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
       const baseline=pinnedTradeView(plan,context,bars,{now});
       const trial=adaptiveObservation(plan,context,bars,{now,cost,baseline});
       if(trial?.levels&&trial.trial==='active')confirmed.push({plan,trial,priority});
-      if(age===0&&!pending&&trial?.trial==='waiting'){
+      if((age===0&&!pending&&trial?.trial==='waiting')||(age>0&&!retested&&trial?.trial==='retested')){
         // Equality is not enough: a confirming close must actually cross
         // the trigger. Net reward minus risk then strictly declines for
         // every supported round-trip cost, in either direction.
         const ceiling=scenarioExecutionMath(adjusted,adjusted.entry,cost);
-        if(ceiling&&ceiling.reward>ceiling.risk)pending=plan;
+        if(ceiling&&ceiling.reward>ceiling.risk){
+          // Do not replace an actual observed retest with a new untested
+          // anchor on the next candle. Confirmation still wins over both.
+          if(trial.trial==='retested')retested=plan;
+          else pending=plan;
+        }
         else if(ceiling)blockedByCost=true;
       }
     }
   }
-  const selected=rankFreshAdaptiveCandidates(confirmed)[0]?.plan??pending;
+  const selected=rankFreshAdaptiveCandidates(confirmed)[0]?.plan??retested??pending;
   return selected?result('found',selected):result(blockedByCost?'cost-impossible':'no-match');
 }
