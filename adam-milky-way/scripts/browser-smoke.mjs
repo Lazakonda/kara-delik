@@ -29,7 +29,7 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false;
+let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -54,6 +54,7 @@ window.scanFixture=(event)=>{
   if(event==='wide'||event==='rate'){wide=true;rateStop=event==='rate';window.wideReads=[];adaptive=confirmed=true;retested=interrupt=false;return;}
   if(event==='clear-rate'){rateStop=false;return;}
   if(event==='diagnostics'){diagnostics=true;wide=false;adaptive=false;return;}
+  if(event==='isolation'){diagnostics=wide=adaptive=false;isolation=rateStop=true;window.wideReads=[];return;}
   if(event==='adaptive-retested'){interrupt=false;confirmed=false;adaptive=retested=true;return;}
   if(event==='adaptive-confirmed'){interrupt=retested=false;adaptive=confirmed=true;return;}
   if(event==='adaptive'){interrupt=false;adaptive=true;return;}
@@ -63,8 +64,13 @@ window.scanFixture=(event)=>{
 };
 mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>s==='BTC/USD'?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   load:async (symbol,interval,signal)=>{
+    if(isolation&&interval==='5'){
+      window.wideReads.push(symbol);
+      if(rateStop&&symbol==='XAU/USD')throw Error('HTTP 429');
+      return {source:['BTC/USD','ETH/USD','SOL/USD'].includes(symbol)?'Kraken':'biquote',series:confirmedSeries};
+    }
     if(diagnostics&&interval==='5'){
       if(symbol==='XAU/USD')throw Error('HTTP 503');
       if(symbol==='AAPL')return {source:'biquote',series:[]};
@@ -367,6 +373,17 @@ try {
  await reasonFilter.selectOption('candles');
  await diagnosticCards.getByRole('heading',{name:'AAPL',exact:true}).waitFor();
  assert.match(await diagnosticCards.textContent(),/Yeterli kapanmış mum yok/);
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.evaluate(()=>window.scanFixture('isolation'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await page.getByText(/İstek sınırı: biquote/).waitFor();
+ await page.getByText(/Kapsam: 3\/5 kontrol edildi · 3 değerlendirildi · 2 henüz tamamlanmadı/).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','XAU/USD','ETH/USD','SOL/USD']);
+ await page.evaluate(()=>window.scanFixture('clear-rate'));
+ await page.getByRole('button',{name:'Taranmayanlara devam et · 2',exact:true}).click();
+ await page.getByText(/Kapsam: 5\/5 kontrol edildi · 5 değerlendirildi/).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.wideReads.slice(4)),['XAU/USD','EUR/USD']);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');

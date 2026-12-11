@@ -188,7 +188,10 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
         context={...context,nativeAdaptive:{symbol,source:hourly.source,interval:nativeInterval,series:hourly.series}};
         result=readAdaptiveScan(row.series,context,{...options,modes});
       }
-    }catch{signal?.throwIfAborted();}finally{deadline.close();}
+    }catch(error){
+      signal?.throwIfAborted();
+      if(scanFailureReason(error)==='limited')throw error;
+    }finally{deadline.close();}
   }
   const common={symbol,interval,source:row.source,closedAt:assessed.closedAt,candles:assessed.candles,adaptiveCost:options.cost};
   if(result.kind==='found'&&result.observation)
@@ -199,7 +202,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
 }
 
 export async function scanTradeDesk(style,symbols,load,signal,
-  {now=()=>Date.now()/1000,timeout=12000,limit=4,allMarkets=false,pace=280,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true,levelMode='standard'}={}) {
+  {now=()=>Date.now()/1000,timeout=12000,limit=4,allMarkets=false,pace=280,sourceFor,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true,levelMode='standard'}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
   const scanSettings={horizon:followHorizon,levelMode};
   const universe=tradeScanUniverse(symbols);
@@ -207,10 +210,25 @@ export async function scanTradeDesk(style,symbols,load,signal,
   let done=0;
   const interval=tradeProfiles[style].interval;
   const rows=[];
+  const expectedSource=new Map(scope.map(symbol=>[symbol,sourceOf({source:sourceFor?.(symbol)})]));
+  const limitedSources=new Set();
+  let stopUnknown=false,started=false;
+  const isDeferred=symbol=>stopUnknown||
+    (limitedSources.size>0&&(!expectedSource.get(symbol)||limitedSources.has(expectedSource.get(symbol))));
   onProgress?.(done,scope.length);
   for(let i=0;i<scope.length;i+=2){
     signal?.throwIfAborted();
-    const group=await Promise.all(scope.slice(i,i+2).map(async symbol=>{
+    const pair=scope.slice(i,i+2);
+    if(pair.some(symbol=>!isDeferred(symbol))){
+      if(started&&pace>0)await delayForBatch(pace,signal);
+      started=true;
+    }
+    const group=await Promise.all(pair.map(async symbol=>{
+      if(isDeferred(symbol)){
+        const deferred={symbol,interval,kind:'unavailable',issue:'limit-deferred',source:expectedSource.get(symbol)||undefined,scanSettings};
+        onRow?.(deferred);
+        return deferred;
+      }
       let result;
       try {
         signal?.throwIfAborted();
@@ -233,7 +251,13 @@ export async function scanTradeDesk(style,symbols,load,signal,
         signal?.throwIfAborted();
       } catch(error) {
         if(signal?.aborted)throw error;
-        result={symbol,interval,kind:'unavailable',issue:scanFailureReason(error)};
+        const issue=scanFailureReason(error);
+        const source=expectedSource.get(symbol);
+        result={symbol,interval,kind:'unavailable',issue,...(source?{source}:{})};
+        if(issue==='limited'){
+          if(source)limitedSources.add(source);
+          else stopUnknown=true;
+        }
       }
       // A slow peer must not prevent an already assessed market from being retained.
       result={...result,scanSettings};
@@ -243,16 +267,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
     }));
     rows.push(...group);
     onBatch?.(group);
-    if(group.some(row=>row.issue==='limited')&&i+2<scope.length){
-      // Do not send the rest of the queue into a rate-limited provider.
-      // Keep successful peers and explicitly mark the unchecked markets.
-      const deferred=scope.slice(i+2).map(symbol=>({symbol,interval,kind:'unavailable',issue:'limit-deferred',scanSettings}));
-      for(const result of deferred)onRow?.(result);
-      rows.push(...deferred);
-      onBatch?.(deferred);
-      break;
-    }
-    if(i+2<scope.length&&pace>0)await delayForBatch(pace,signal);
+
   }
   return rows.sort((a,b)=>Number(b.kind==='scenario')-Number(a.kind==='scenario'));
 }
@@ -402,6 +417,14 @@ export function scanSummary(rows,phrase){
   ].filter(Boolean).join(' · ');
 }
 
+export function scanLimitSummary(rows,phrase){
+  const limiting=rows.filter(row=>row.issue==='limited');
+  if(!limiting.length)return '';
+  const sources=[...new Set(limiting.map(sourceOf).filter(Boolean))];
+  return sources.length&&limiting.every(sourceOf)?
+    phrase('Request limit: ','İstek sınırı: ')+sources.join(', '):
+    phrase('The provider limited requests','Veri kaynağı istekleri sınırladı');
+}
 export function scanChartDestination(row,selected=row,{preferConfirmation=true}={}){
   if(!row)return null;
   const proof=row.confirmation;
@@ -440,7 +463,7 @@ const scanIssueCopy={
   network:['The browser could not reach the price source.','Tarayıcı fiyat kaynağına ulaşamadı.'],
   cancelled:['This market was not read before the scan stopped.','Tarama durdurulmadan önce bu piyasa okunmadı.'],
   'connection-deferred':['Not checked: the connection went offline.','Kontrol edilmedi: bağlantı kesildi.'],
-  'limit-deferred':['Not checked: the scan paused after the provider imposed a request limit.','Kontrol edilmedi: sağlayıcı istek sınırı koyunca tarama durdu.'],
+  'limit-deferred':['Not checked because of a provider request limit. Other sources can continue.','Kaynağın istek sınırı nedeniyle kontrol edilmedi. Diğer kaynaklar devam edebilir.'],
   limited:['The provider is temporarily limiting requests. Try later.','Veri kaynağı isteklere geçici sınır koydu. Bir süre sonra dene.'],
   forbidden:['The provider did not permit this browser request.','Veri kaynağı bu tarayıcı isteğine izin vermedi.'],
   server:['The provider reported a temporary service error.','Veri kaynağı geçici bir sunucu hatası bildirdi.'],
@@ -953,7 +976,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const assessed=currentRows();
     const summary=(!online()&&phase!=='loading')?phrase('Offline. Completed results are kept; unread markets can be retried online.','Çevrimdışı. Tamamlanan sonuçlar korunur; bağlantı gelince okunamayan piyasaları yeniden tarayabilirsin.'):phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
       ' · '+progress[0]+'/'+progress[1]:
-      phase==='ready'?[scanSummary(assessed,phrase),remaining.length?
+      phase==='ready'?[scanSummary(assessed,phrase),scanLimitSummary(rows,phrase),remaining.length?
         phrase('Unchecked: ','Henüz tamamlanmayan: ')+remaining.length:''].filter(Boolean).join(' · '):'';
     const label=cancelledScan&&online()?phrase('Scan stopped. ','Tarama durduruldu. ')+summary:summary;
     if(state.textContent!==label)state.textContent=label;
@@ -979,7 +1002,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     phase='loading';cancelledScan=false;progress=[0,scope.length];refresh();
     let reply=[];
     try {
-      reply=await scanTradeDesk(id,scope,load,controller.signal,{allMarkets:true,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),onRow:row=>{
+      reply=await scanTradeDesk(id,scope,load,controller.signal,{allMarkets:true,sourceFor,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),onRow:row=>{
         if(job!==controller||!pendingScan)return;
         pendingScan.completed.set(row.symbol,row);merge(row);
         if(progressPaint===null)progressPaint=setTimeout(()=>{
