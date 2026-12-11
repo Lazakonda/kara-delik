@@ -5,6 +5,7 @@ import { mountWorkshopLab } from '../src/workshop-lab.js';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayKey, readPaperDecisions, storePaperDecision } from '../src/paper-replay.js';
 import { followScenario } from '../src/market.js';
 import * as research from '../src/research-review.js';
+import {rankContextualScenarios,scenarioOrderingCopy} from '../src/scenario-ordering.js';
 import { historicalComparisonBasis } from '../src/workshop-evidence.js';
 
 class Node {
@@ -15,6 +16,7 @@ class Node {
   before(n) {this.prev=n;}
   addEventListener(type,fn) {this.listeners[type]=fn;}
   replaceChildren(...nodes) {this.children=nodes;}
+  contains(node) {return this.children.includes(node);}
 }
 globalThis.document={createElement:tag=>new Node(tag)};
 const anchor=new Node('main');
@@ -142,7 +144,8 @@ const comparisonMap=new Map(['scenario-compare','scenario-ready','chart-drawer',
 comparisonMap.get('scenario-compare').open=true;
 comparisonMap.get('chart-drawer').open=true;
 let review=noisy;
-const comparisonContext=vm.createContext({revealed:()=>candles,byId:id=>comparisonMap.get(id), view:'bars', replayEnd:null, source:'CSV', activeDrawer:'analysis-panel',
+const comparisonContext=vm.createContext({revealed:()=>candles,byId:id=>comparisonMap.get(id), view:'bars', replayEnd:null, source:'CSV', activeDrawer:'analysis-panel',state:'ready',autoFollow:true,feedWarning:false,
+  liveCandidateContext:()=>({kind:'ready'}),scenarioRegime:()=>null,rankContextualScenarios,scenarioOrderingCopy,
   setupMode:()=> 'pullback', setupLabels:{breakout:['',''],pullback:['',''],'range-up':['',''],'range-down':['','']},
   setupName:m=>m,loadedInterval:1,language:1,phrase:(_,tr)=>tr,historicalSettings:()=>controls,
   scenarioFor:(_,mode)=>({setup:mode==='breakout',mode,direction:1,entry:4,stop:3,target:6,ratio:2}),
