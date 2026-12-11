@@ -29,7 +29,9 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false;
+let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false;
+const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
+window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
 const adaptiveSeries=Array.from({length:312},(_,i)=>{const p=100+i*.03;return [edge+(i-312)*300,p-.02,p+.42,p-.58,p];});
 const start=1700002800;
@@ -49,6 +51,7 @@ const retestSeries=Array.from({length:309},(_,i)=>{
 const phrase=(_en,tr)=>tr, price=n=>Number(n).toFixed(2);
 const updateFollow=mountTradeFollow(chart,phrase,{formatPrice:price,formatTime:String,clear:()=>{},study:()=>null});
 window.scanFixture=(event)=>{
+  if(event==='wide'){wide=true;adaptive=confirmed=true;retested=interrupt=false;return;}
   if(event==='adaptive-retested'){interrupt=false;confirmed=false;adaptive=retested=true;return;}
   if(event==='adaptive-confirmed'){interrupt=retested=false;adaptive=confirmed=true;return;}
   if(event==='adaptive'){interrupt=false;adaptive=true;return;}
@@ -58,8 +61,9 @@ window.scanFixture=(event)=>{
 };
 mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>wide?wideNames:[],currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   load:async (symbol,interval,signal)=>{
+    if(wide&&interval==='5'){window.wideReads.push(symbol);return {source:'Kraken',series:confirmedSeries};}
     if(adaptive&&symbol==='BTC/USD'&&interval==='5')return {source:'Kraken',series:retested?retestSeries:confirmed?confirmedSeries:adaptiveSeries};
     if(interrupt&&symbol==='ETH/USD')return new Promise((_,reject)=>{
       signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
@@ -144,6 +148,8 @@ try {
  assert(!seen.includes('/src/observatory.js?v=31'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  await page.getByRole('button',{name:/^Gün içi/}).click();
+ const resultsFilter=page.getByRole('combobox',{name:'Sonuçları göster'});
+ await resultsFilter.selectOption('all');
  const card=page.locator('.trade-desk-card[data-kind="scenario"] > .trade-plan:not(.trade-scan-confirmation)').first();
  await card.getByRole('button',{name:'Takibe al',exact:true}).click();
  await card.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
@@ -165,6 +171,7 @@ try {
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  await page.getByRole('button',{name:/^Gün içi/}).click();
  await page.getByText('Kapanmış mumlar taranıyor · 1/2',{exact:true}).waitFor();
+ await resultsFilter.selectOption('all');
  await page.evaluate(()=>window.scanFixture('offline'));
  const offlineCard=page.locator('.trade-desk-card[data-kind="offline"]').filter({hasText:'BTC/USD'});
  await offlineCard.getByRole('heading',{name:'BTC/USD',exact:true}).waitFor();
@@ -182,6 +189,7 @@ try {
  await page.getByRole('button',{name:'Yalnızca okunamayanları yeniden tara (1)',exact:true}).waitFor();
  await page.getByRole('button',{name:'Yeniden tara',exact:true}).click();
  await page.getByText('Kapanmış mumlar taranıyor · 1/2',{exact:true}).waitFor();
+ await resultsFilter.selectOption('all');
  await page.getByRole('button',{name:'Taramayı durdur',exact:true}).click();
  await page.getByText(/Tarama durduruldu/).waitFor();
  await retained.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).waitFor();
@@ -190,6 +198,7 @@ try {
  await page.evaluate(()=>window.scanFixture('adaptive'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await resultsFilter.selectOption('waiting');
  const adaptiveCard=page.locator('.trade-adaptive-result');
  await adaptiveCard.getByText(/teyit için mum kapanışı bekleniyor/).waitFor();
  assert(!((await adaptiveCard.textContent()).includes('TP')));
@@ -202,6 +211,7 @@ try {
  await page.evaluate(()=>window.scanFixture('adaptive-retested'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await resultsFilter.selectOption('waiting');
  const retestCopy=await adaptiveCard.getByText(/geri test görüldü; ayrı bir teyit kapanışı/).textContent();
  assert.match(retestCopy,/Tetik:/);
  assert.doesNotMatch(retestCopy,/(Entry|TP|SL)/);
@@ -300,6 +310,17 @@ try {
  assert.equal(imageFlow.match,'match');
  assert.equal(imageFlow.source,'same-source');
  assert.equal(imageFlow.context,'consistent');
+ await page.evaluate(()=>window.scanFixture('wide'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await page.waitForFunction(()=>window.wideReads.length===27);
+ await page.getByText(/Değerlendirilen: 27\/27/).waitFor();
+ assert.equal(await resultsFilter.inputValue(),'top');
+ assert.equal(await page.locator('#trade-desk article[data-kind="scenario"]').count(),10);
+ assert.equal(await page.getByRole('button',{name:/Diğer piyasaları tara/}).count(),0);
+ await resultsFilter.selectOption('all');
+ assert.equal(await page.locator('#trade-desk article[data-kind="scenario"]').count(),27);
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {

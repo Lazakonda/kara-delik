@@ -13,11 +13,11 @@ import {scenarioFor} from './market.js?v=99125';
 
 export const tradeProfiles=Object.freeze({
   fast:Object.freeze({interval:'5',modes:Object.freeze(['range-up','range-down','breakout','pullback']),
-    labels:['Quick scan','Kısa vadeli'], detail:['5 min · breakout and pullback','5 dk · kırılım ve geri çekilme']}),
+    labels:['Quick scan · Scalp','Kısa vadeli · Scalp'], detail:['5 min · breakout and pullback','5 dk · kırılım ve geri çekilme']}),
   intraday:Object.freeze({interval:'60',modes:Object.freeze(['breakout','pullback']),
-    labels:['Intraday','Gün içi'],detail:['1 hour · breakout and pullback','1 sa · kırılım ve geri çekilme']}),
+    labels:['Intraday · Day Trade','Gün içi · Day Trade'],detail:['1 hour · breakout and pullback','1 sa · kırılım ve geri çekilme']}),
   swing:Object.freeze({interval:'240',modes:Object.freeze(['pullback','breakout']),
-    labels:['Swing','Birkaç günlük'],detail:['4 hours · pullback and trend','4 sa · geri çekilme ve trend']}),
+    labels:['Swing','Birkaç günlük · Swing'],detail:['4 hours · pullback and trend','4 sa · geri çekilme ve trend']}),
 });
 const publicSource=new Set(['Kraken','biquote']);
 const sourceOf=r=>publicSource.has(r?.source)?r.source:'';
@@ -199,10 +199,11 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
 }
 
 export async function scanTradeDesk(style,symbols,load,signal,
-  {now=()=>Date.now()/1000,timeout=12000,limit=4,pace=280,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true,levelMode='standard'}={}) {
+  {now=()=>Date.now()/1000,timeout=12000,limit=4,allMarkets=false,pace=280,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true,levelMode='standard'}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
   const scanSettings={horizon:followHorizon,levelMode};
-  const scope=tradeScanUniverse(symbols).slice(0,Math.max(1,Math.min(tradeScanPageSize,Number(limit)||4)));
+  const universe=tradeScanUniverse(symbols);
+  const scope=allMarkets?universe:universe.slice(0,Math.max(1,Math.min(tradeScanPageSize,Number(limit)||4)));
   let done=0;
   const interval=tradeProfiles[style].interval;
   const rows=[];
@@ -284,6 +285,28 @@ export function scanResultStage(row){
   return row.confirmation?'blocked':'waiting';
 }
 
+export const scanShortlistLimit=10;
+export function scanShortlist(rows){
+  const present=new Map();
+  for(const row of rows){
+    if(row?.kind!=='scenario'||!row.symbol)continue;
+    const adaptive=row.adaptiveRead;
+    const proof=row.confirmation;
+    const levels=adaptive?(adaptive.trial==='active'&&adaptive.levels&&!adaptive.levels.management?adaptive.levels:null):proof?.levels;
+    const ratio=adaptive?.remainingRatio??proof?.execution?.ratio;
+    if(!levels||![levels.entry,levels.stop,levels.target,ratio].every(Number.isFinite)||ratio<=0||
+      (levels.entry-levels.stop)*(levels.target-levels.entry)<=0)continue;
+    const ranked={row,ratio,tier:adaptive||proof.status!=='eligible'?1:0};
+    const old=present.get(row.symbol);
+    if(!old||ranked.tier<old.tier||ranked.tier===old.tier&&ranked.ratio>old.ratio)present.set(row.symbol,ranked);
+  }
+  return [...present.values()].sort((a,b)=>a.tier-b.tier||b.ratio-a.ratio||
+    (b.row.closedAt??0)-(a.row.closedAt??0)||a.row.symbol.localeCompare(b.row.symbol))
+    .slice(0,scanShortlistLimit).map(item=>item.row);
+}
+export function deferredScanSymbols(rows){
+  return tradeScanUniverse(rows.filter(row=>['limited','limit-deferred','cancelled','connection-deferred'].includes(row.issue)).map(row=>row.symbol));
+}
 const isAssessed=row=>row.kind==='scenario'||row.kind==='none';
 export function scanRowExpiry(row){
   const step=Number(row.interval)*60;
@@ -375,6 +398,7 @@ const scanIssueCopy={
   timeout:['The provider did not return the closed candles in time.','Veri kaynağı kapanmış mumları zamanında göndermedi.'],
   network:['The browser could not reach the price source.','Tarayıcı fiyat kaynağına ulaşamadı.'],
   cancelled:['This market was not read before the scan stopped.','Tarama durdurulmadan önce bu piyasa okunmadı.'],
+  'connection-deferred':['Not checked: the connection went offline.','Kontrol edilmedi: bağlantı kesildi.'],
   'limit-deferred':['Not checked: the scan paused after the provider imposed a request limit.','Kontrol edilmedi: sağlayıcı istek sınırı koyunca tarama durdu.'],
   limited:['The provider is temporarily limiting requests. Try later.','Veri kaynağı isteklere geçici sınır koydu. Bir süre sonra dene.'],
   forbidden:['The provider did not permit this browser request.','Veri kaynağı bu tarayıcı isteğine izin vermedi.'],
@@ -428,9 +452,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return rows.map(row=>refreshScanResult(row,context));
   };
   const noCases=element(doc,'p','trade-desk-meta');
+  const waitingShortcut=element(doc,'button','trade-scan-waiting');waitingShortcut.type='button';
+  waitingShortcut.addEventListener('click',()=>{filter.value='waiting';filter.focus({preventScroll:true});refresh();});
   const filterBar=element(doc,'div','trade-scan-filter'),filterLabel=element(doc,'label'),filter=element(doc,'select');
   filter.id='trade-scan-filter';filterLabel.htmlFor=filter.id;
+  const topOption=element(doc,'option');topOption.value='top';filter.append(topOption);
   for(const [key] of scanFilters){const option=element(doc,'option');option.value=key;filter.append(option);}
+  filter.value='top';
   filterBar.append(filterLabel,filter);
   filter.addEventListener('change',refresh);
   const makeGroup=()=>{
@@ -458,7 +486,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     control.addEventListener('click',()=>void start(id));
     return {id,profile,control,title,detail};
   });
-  top.append(heading,skip);scanHost.append(profilePicker,toolbar,state,filterBar,noCases,results,noSetupGroup.disclosure,feedGroup.disclosure,foot);
+  top.append(heading,skip);scanHost.append(profilePicker,toolbar,state,filterBar,noCases,waitingShortcut,results,noSetupGroup.disclosure,feedGroup.disclosure,foot);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
     openChart:(plan,mode)=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
@@ -468,10 +496,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       quickWatch.setAttribute('aria-label',phrase('Watching','Takiptekiler')+' ('+count+')');
     }});
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
-  let remaining=[], cancelledScan=false;
+  let remaining=[], cancelledScan=false,progressPaint=null;
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,true);});
-  function clearJob(){job?.abort();job=null;pendingScan=null;}
+  function clearJob(){clearTimeout(progressPaint);progressPaint=null;job?.abort();job=null;pendingScan=null;}
   function selectWatch(yes) {
     showingWatch=yes;scanHost.hidden=yes;
     heading.textContent=yes?phrase('Watching','Takiptekiler'):
@@ -514,25 +542,32 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     skip.textContent=phrase('Skip to chart','Grafiğe geç');
     profileLabel.textContent=style?phrase('Timeframe: ','Zaman dilimi: ')+
       phrase(...tradeProfiles[style].labels)+' · '+phrase('change','değiştir'):phrase('Choose a timeframe','Zaman dilimini seç');
-    intro.textContent=levelMode()==='adaptive'?
-      phrase('Uses the adaptive chart rules. Starts with the open chart and your favourites.',
-        'Uyarlamalı grafik kuralları kullanılır. Önce açık grafik ve favoriler taranır.'):
-      phrase('Starts with the open chart and your favourites.','Önce açık grafik ve favoriler taranır.');
+    intro.textContent=phrase('All catalog markets are checked at the chosen timeframe, starting with the open chart and favourites.',
+      'Seçilen zaman diliminde tüm grafik kataloğu taranır. Önce açık grafik ve favoriler kontrol edilir.');
     for(const {id,profile,control,title,detail} of controls){
       control.setAttribute('aria-pressed',String(id===style));title.textContent=phrase(...profile.labels);
       detail.textContent=phrase(...profile.detail);
     }
-    foot.textContent=phrase('Closed candles only. No orders are sent.','Yalnız kapanmış mumlar; emir gönderilmez.');
-    const {counts,visible}=scanOverview(currentRows(),filter.value);
-    const {candidates,noSetup,feedIssues}=classifyScanResults(visible);
+    foot.textContent=phase==='loading'?phrase(
+      'The ranking is provisional while scanning. Closing the scanner stops remaining requests.',
+      'Tarama bitene kadar sıralama geçici. Ekranı kapatırsan kalan tarama durur.'):
+      phrase('Closed candles only. No orders are sent.','Yalnız kapanmış mumlar; emir gönderilmez.');
+    const assessed=currentRows();
+    const shortlist=scanShortlist(assessed);
+    const {counts,visible}=scanOverview(assessed,filter.value);
+    const {candidates,noSetup,feedIssues}=filter.value==='top'?
+      {candidates:shortlist,noSetup:[],feedIssues:[]}:classifyScanResults(visible);
     filterBar.hidden=counts.all===0;
+    waitingShortcut.hidden=filter.value!=='top'||!counts.waiting||shortlist.length>0||phase!=='ready';
+    waitingShortcut.textContent=phrase('Show waiting markets','Tetik bekleyenleri gör')+' ('+counts.waiting+')';
     filterLabel.textContent=phrase('Show results','Sonuçları göster');
-    scanFilters.forEach(([key,en,tr],i)=>{filter.options[i].textContent=phrase(en,tr)+' ('+counts[key]+')';});
+    topOption.textContent=phrase('Top 10 · current setups','En iyi 10 · güncel senaryolar')+' ('+shortlist.length+')';
+    scanFilters.forEach(([key,en,tr],i)=>{filter.options[i+1].textContent=phrase(en,tr)+' ('+counts[key]+')';});
     if(filter.value==='none'||filter.value==='cost')noSetupGroup.disclosure.open=true;
     if(filter.value==='data'||(filter.value==='all'&&counts.data===counts.all&&counts.all>0))feedGroup.disclosure.open=true;
     toolbar.hidden=!style||remaining.length===0;
-    expand.disabled=phase==='loading';
-    expand.textContent=phrase('Scan other markets','Diğer piyasaları tara')+' · '+Math.min(tradeScanPageSize,remaining.length);
+    expand.disabled=phase==='loading'||!online();
+    expand.textContent=phrase('Continue unchecked markets','Taranmayanlara devam et')+' · '+remaining.length;
     updateSummary();
     results.setAttribute('aria-busy',String(phase==='loading'));
     const lists=[results,noSetupGroup.list,feedGroup.list];
@@ -549,8 +584,11 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     retry.textContent=phrase('Retry unread markets only','Yalnızca okunamayanları yeniden tara')+' ('+retryCount+')';
     noSetupGroup.title.textContent=phrase('No setup or filtered out','Senaryo yok veya masraf filtresine takıldı')+' ('+noSetup.length+')';
     feedGroup.title.textContent=phrase('Not assessed · data issues','Değerlendirilemedi · veri durumu')+' ('+feedIssues.length+')';
-    noCases.hidden=phase!=='ready'||(filter.value==='all'?Boolean(candidates.length):Boolean(visible.length));
-    noCases.textContent=filter.value!=='all'?
+    noCases.hidden=phase!=='ready'||(['all','top'].includes(filter.value)?Boolean(candidates.length):Boolean(visible.length));
+    noCases.textContent=filter.value==='top'?
+      phrase('No currently confirmed setup. Waiting markets and feed issues are in the results filter.',
+        'Şu an teyitli kurulum yok. Bekleyenleri ve veri sorunlarını sonuç filtresinden görebilirsin.'):
+      filter.value!=='all'?
       phrase('No results match this filter.','Bu filtreye uyan sonuç yok.'):
       rows.length&&!noSetup.length?
         phrase('No usable market data in this scan. This does not mean no setup exists.', 'Bu taramada kullanılabilir piyasa verisi yok. Bu, senaryo yok demek değil.'):
@@ -561,7 +599,11 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const title=element(doc,'h3'),meta=element(doc,'p','trade-desk-meta');
       title.textContent=data.symbol;
       const intervalName=({5:phrase('5 min','5 dk'),60:phrase('1 hour','1 sa'),240:phrase('4 hours','4 sa')})[data.interval]||data.interval;
-      meta.textContent=[intervalName,data.source,data.closedAt&&formatTime(data.closedAt)].filter(Boolean).join(' · ');
+      const shortcutRank=filter.value==='top'?shortlist.indexOf(data)+1:0;
+      const ratio=data.adaptiveRead?.remainingRatio??data.confirmation?.execution?.ratio;
+      const rank=shortcutRank&&Number.isFinite(ratio)?'#'+shortcutRank+' · '+phrase('Net reward/risk ','Masraf sonrası getiri/risk ')+
+        new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:2}).format(ratio)+'R':'';
+      meta.textContent=[rank,intervalName,data.source,data.closedAt&&formatTime(data.closedAt)].filter(Boolean).join(' · ');
       if(data.symbol==='COPPERUSDT')title.textContent=phrase('Copper aggregate · COPPERUSDT','Bileşik bakır · COPPERUSDT');
     if(data.symbol==='XCU/USD')title.textContent=phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD');
         item.append(title,meta);
@@ -798,7 +840,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const assessed=currentRows();
     const summary=(!online()&&phase!=='loading')?phrase('Offline. Completed results are kept; unread markets can be retried online.','Çevrimdışı. Tamamlanan sonuçlar korunur; bağlantı gelince okunamayan piyasaları yeniden tarayabilirsin.'):phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
       ' · '+progress[0]+'/'+progress[1]:
-      phase==='ready'?scanSummary(assessed,phrase):'';
+      phase==='ready'?[scanSummary(assessed,phrase),remaining.length?
+        phrase('Unchecked: ','Henüz tamamlanmayan: ')+remaining.length:''].filter(Boolean).join(' · '):'';
     const label=cancelledScan&&online()?phrase('Scan stopped. ','Tarama durduruldu. ')+summary:summary;
     if(state.textContent!==label)state.textContent=label;
   }
@@ -812,31 +855,34 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(!additional&&!onlyFailed){
       profilePicker.open=false;
       profileLabel.focus({preventScroll:true});
-      rows=[];filter.value='all';noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;
-      const focus=tradeScanUniverse(symbols()).slice(0,4);
-      remaining=tradeScanUniverse(otherSymbols()).filter(name=>!focus.includes(name));
+      rows=[];filter.value='top';noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
+
     }
-    const scope=onlyFailed?failures:additional?remaining.slice(0,tradeScanPageSize):tradeScanUniverse(symbols()).slice(0,4);
-    pendingScan={scope,additional,completed:new Map()};
+    const scope=onlyFailed?failures:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]);
+    const previous=additional||onlyFailed?new Map(rows.map(row=>[row.symbol,row])):new Map();
+    const merge=result=>{previous.set(result.symbol,result);rows=[...previous.values()];};
+    pendingScan={scope,completed:new Map()};
     phase='loading';cancelledScan=false;progress=[0,scope.length];refresh();
     let reply=[];
     try {
-      reply=await scanTradeDesk(id,scope,load,controller.signal,{limit:additional||onlyFailed?tradeScanPageSize:4,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),onRow:row=>{
-        if(job===controller&&pendingScan)pendingScan.completed.set(row.symbol,row);
+      reply=await scanTradeDesk(id,scope,load,controller.signal,{allMarkets:true,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),onRow:row=>{
+        if(job!==controller||!pendingScan)return;
+        pendingScan.completed.set(row.symbol,row);merge(row);
+        if(progressPaint===null)progressPaint=setTimeout(()=>{
+          progressPaint=null;
+          if(job===controller&&dial.open)refresh();
+        },110);
       },onProgress:(done,total)=>{
         if(job!==controller)return;
         progress=[done,total];updateSummary();
       }});
     } catch {
       if(job!==controller||!dial.open||controller.signal.aborted)return;
-      reply=scope.map(symbol=>({symbol,interval:tradeProfiles[id].interval,kind:'unavailable'}));
+      reply=scope.map(symbol=>pendingScan?.completed.get(symbol)??{symbol,interval:tradeProfiles[id].interval,kind:'unavailable'});
     }
     if(job!==controller||!dial.open||controller.signal.aborted)return;
-    if(additional)remaining=remaining.slice(scope.length);
-    if(onlyFailed){
-      const updated=new Map(reply.map(result=>[result.symbol,result]));
-      rows=rows.map(result=>updated.get(result.symbol)??result);
-    }else rows=[...rows,...reply];
+    clearTimeout(progressPaint);progressPaint=null;
+    reply.forEach(merge);remaining=deferredScanSymbols(rows);
     phase='ready';job=null;pendingScan=null;
     const visible=currentRows();
     if(!visible.some(result=>result.kind==='scenario')){
@@ -847,21 +893,20 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function interruptScan(issue){
     if(!pendingScan||!style)return;
-    const {scope,completed,additional}=pendingScan;
+    const {scope,completed}=pendingScan;
     clearJob();
-    if(additional)remaining=remaining.slice(scope.length);
     const merged=new Map(rows.map(row=>[row.symbol,row]));
     for(const symbol of scope){
       const result=completed.get(symbol);
       if(result)merged.set(symbol,result);
       else if(!merged.has(symbol))merged.set(symbol,{symbol,interval:tradeProfiles[style].interval,kind:'unavailable',issue});
     }
-    rows=[...merged.values()];phase='ready';cancelledScan=issue==='cancelled';
+    rows=[...merged.values()];remaining=deferredScanSymbols(rows);phase='ready';cancelledScan=issue==='cancelled';
     feedGroup.disclosure.open=true;
   }
   doc.defaultView?.addEventListener('offline',()=>{
     if(!dial.open)return;
-    interruptScan('network');refresh();
+    interruptScan('connection-deferred');refresh();
   });
   doc.defaultView?.addEventListener('online',()=>{if(dial.open)refresh();});
   doc.addEventListener('visibilitychange',()=>{if(!doc.hidden&&dial.open)refresh();});
