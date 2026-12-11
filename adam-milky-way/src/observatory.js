@@ -1,4 +1,4 @@
-import {supportsNativeAdaptive} from './adaptive-regime-live.js?v=99137';
+import {supportsNativeAdaptive,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99137';
 import {runResearchReport} from './research-report-runner.js?v=99133';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99137';
 import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99137';
@@ -36,7 +36,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityScope, readImageIdentity } from './image-identity.js?v=95';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99137';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99138';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -773,15 +773,25 @@ function renderScenarioComparison() {
   const list = byId('scenario-list');
   // The comparison uses the latest closed series, not the viewport scroll
   // position. Never rank replay/CSV/paused or stale data as live context.
-  const regime=replayEnd===null&&state==='ready'&&autoFollow&&!feedWarning&&liveCandidateContext().kind==='ready'?
-    scenarioRegime(data,loadedInterval,data.at(-1)[0]+cadence):null;
+  const live=replayEnd===null&&source!=='CSV'&&!chartOffset&&state==='ready'&&autoFollow&&navigator.onLine!==false&&
+    !feedWarning&&liveCandidateContext().kind==='ready';
+  const cutoff=data.at(-1)[0]+cadence;
+  let contextResult=null;
+  if(live&&chartLevelMode==='adaptive'){
+    const now=Date.now()/1000;
+    const context=adaptiveContextInput({symbol:currentSymbol()[0],interval:loadedInterval,source,view,state},now);
+    contextResult=inspectLiveAdaptiveRegime(data,context,cutoff);
+    if(contextResult.kind==='no-context'&&!context.nativeAdaptive)requestAdaptiveHourly(context,now);
+  }
+  const regime=contextResult?.regime??(live&&chartLevelMode==='standard'?scenarioRegime(data,loadedInterval,cutoff):null);
   const ranked=rankContextualScenarios(models,regime);
   if(!scenarioOrderNote){
     scenarioOrderNote=document.createElement('p');
     scenarioOrderNote.className='scenario-sample';
     list.before(scenarioOrderNote);
   }
-  scenarioOrderNote.textContent=scenarioOrderingCopy(regime,ranked,phrase);
+  scenarioOrderNote.textContent=scenarioOrderingCopy(regime,ranked,phrase)+
+    (contextResult?.contextSource==='native-hourly'?phrase(' Verified hourly data from the chart source.',' Grafiğin kaynağından doğrulanmış saatlik veri.'):'');
   const focusMode=list.contains(document.activeElement)?document.activeElement.dataset.mode:null;
   list.replaceChildren(...ranked.map(({model,fit}) => {
     const { mode } = model;
@@ -800,15 +810,28 @@ function renderScenarioComparison() {
     const copy = Object.assign(document.createElement('p'), { textContent: scenarioReason(model) });
     if(fit==='matches'&&model.setup)status.textContent+=' · '+phrase('Fits market mode','Piyasa moduna uyuyor');
     article.append(button, status, copy);
-    const frozen=frozenTradePlan?.mode===mode?eligibleFrozenLevels(frozenTradePlan):null;
-    const graphic=scenarioPreview(document,data,{phrase,levels:frozen,trigger:model.setup?model.entry:null});
+    const pin=live&&frozenTradePlan?.mode===mode&&
+      matchingTradePlan(frozenTradePlan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,replay:false})?frozenTradePlan:null;
+    const decision=pin?displayedChartLevels(pin):null;
+    if(pin){
+      status.textContent=decision.levels?
+        (decision.kind==='adaptive'?phrase('Adaptive chart reference','Uyarlamalı grafik referansı'):phrase('Standard chart reference','Standart grafik referansı')):
+        phrase('Selected chart scenario','Grafikte seçili senaryo');
+      copy.textContent='';
+      copy.hidden=true;
+    }
+    const trigger=pin?decision.trigger:(model.setup?model.entry:null);
+    const levels=decision?.levels??null;
+    const graphic=scenarioPreview(document,data,{phrase,levels,trigger});
     if(graphic)article.append(graphic);
-    if (model.setup) {
-      const levels = [
-        [phrase('Watch trigger', 'İzleme tetiği'), model.entry],
-      ].map(([label, value]) => label + ' ' + priceText(value));
+    const detail=pin?
+      (decision.kind==='adaptive'?adaptiveDisplayMessage(decision,{phrase,price:priceText}):chartEntryLine(decision,pin,{phrase,price:priceText})):
+      null;
+    if(detail||Number.isFinite(trigger)){
+      const label=decision?.kind==='adaptive'?phrase('Trial trigger','Deneme tetiği'):phrase('Watch trigger','İzleme tetiği');
       article.append(Object.assign(document.createElement('p'), {
-        className: 'scenario-prices', textContent: levels.join(' · '),
+        className: 'scenario-prices',
+        textContent:[detail,Number.isFinite(trigger)&&!levels?label+' '+priceText(trigger):null].filter(Boolean).join(' · '),
       }));
     }
     const history = basis.judged ? [
@@ -1869,7 +1892,7 @@ function chartLevelStatus(){
     chartLevelToggle.addEventListener('click',()=>{
       chartLevelMode=chartLevelMode==='adaptive'?'standard':'adaptive';
       saveChartLevelMode(levelStorage,chartLevelMode);
-      syncRecentChartPlan();refreshFrozenTradePanel();draw();
+      syncRecentChartPlan();refreshFrozenTradePanel();renderScenarioComparison();draw();
     });
     stage.after(chartLevelNote,chartLevelToggle);
   }
@@ -2923,6 +2946,7 @@ byId('auto-follow').addEventListener('click', () => {
   syncLiveMarketView();
   renderQuoteReadiness();
   refreshFrozenTradePanel();
+  renderScenarioComparison();
   draw();
   if (autoFollow) followCandles();
 });
@@ -2934,9 +2958,10 @@ setInterval(() => {
     refreshFrozenTradePanel();
     const current=displayedChartLevels(frozenTradePlan);
     const hasLevels=Boolean(eligibleFrozenLevels(frozenTradePlan));
-    if(hadLevels!==hasLevels){renderChartAnswer();draw();}
-    else if(previous.reason!==current.reason||previous.trial!==current.trial||
-      previous.trigger!==current.trigger||(['entry','stop','target'].some(k=>previous.levels?.[k]!==current.levels?.[k])))draw();
+    const changed=previous.reason!==current.reason||previous.trial!==current.trial||
+      previous.trigger!==current.trigger||['entry','stop','target'].some(k=>previous.levels?.[k]!==current.levels?.[k]);
+    if(hadLevels!==hasLevels){renderChartAnswer();renderScenarioComparison();draw();}
+    else if(changed){renderScenarioComparison();draw();}
     renderQuoteReadiness();
     if((liveState.kind==='ready'&&!currentOpenCandle())||(liveState.quote&&!currentLiveQuote()))draw();
   }

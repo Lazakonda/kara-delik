@@ -145,6 +145,7 @@ comparisonMap.get('scenario-compare').open=true;
 comparisonMap.get('chart-drawer').open=true;
 let review=noisy;
 const comparisonContext=vm.createContext({revealed:()=>candles,byId:id=>comparisonMap.get(id), view:'bars', replayEnd:null, source:'CSV', activeDrawer:'analysis-panel',state:'ready',autoFollow:true,feedWarning:false,
+  chartOffset:0,navigator:{onLine:true},chartLevelMode:'standard',
   liveCandidateContext:()=>({kind:'ready'}),scenarioRegime:()=>null,rankContextualScenarios,scenarioOrderingCopy,
   setupMode:()=> 'pullback', setupLabels:{breakout:['',''],pullback:['',''],'range-up':['',''],'range-down':['','']},
   setupName:m=>m,loadedInterval:1,language:1,phrase:(_,tr)=>tr,historicalSettings:()=>controls,
@@ -170,3 +171,66 @@ vm.runInContext('renderScenarioComparison()',comparisonContext);
 const liveArticles=comparisonMap.get('scenario-list').children;
 assert.match(liveArticles[0].children.at(-1).textContent,/grafikte yönleri kıyasla/);
 assert(!liveArticles[0].children.some(x=>/Stop |Hedef \d/.test(x.textContent)));
+
+const end=1700002800, step=300;
+const full=Array.from({length:294},(_,i)=>{
+  const p=100+i*.03;
+  return [end+(i-288)*step,p-.02,p+.42,p-.58,p];
+});
+const roll=full.slice(-288);
+const hourly=Array.from({length:24},(_,i)=>{
+  const b=full.slice(i*12,i*12+12);
+  return [b[0][0],b[0][1],Math.max(...b.map(x=>x[2])),Math.min(...b.map(x=>x[3])),b.at(-1)[4]];
+});
+const {inspectLiveAdaptiveRegime}=await import('../src/adaptive-regime-live.js');
+const {scenarioRegime}=await import('../src/scenario-regime.js');
+const {adaptiveDisplayMessage,chartLevelDisplay}=await import('../src/chart-level-display.js');
+const {chartEntryLine}=await import('../src/chart-entry-status.js');
+const pin={mode:'breakout',entry:110};
+const baseline={reason:'reference',levels:{entry:105,stop:104,target:107}};
+let captures=[],requests=0,native={symbol:'EUR/USD',source:'biquote',interval:'60',series:hourly};
+let observation={kind:'observed',trial:'managed',contextSource:'native-hourly',levels:{entry:108,stop:107,target:111}};
+Object.assign(comparisonContext,{revealed:()=>roll,loadedInterval:'5',chartLevelMode:'adaptive',scenarioRegime,inspectLiveAdaptiveRegime,
+  currentSymbol:()=>['EUR/USD'],adaptiveContextInput:scope=>({...scope,nativeAdaptive:native}),
+  requestAdaptiveHourly:()=>requests++,matchingTradePlan:()=>true,frozenTradePlan:pin,
+  displayedChartLevels:plan=>chartLevelDisplay(comparisonContext.chartLevelMode,baseline,observation,plan),
+  adaptiveDisplayMessage,chartEntryLine,
+  scenarioPreview:(_doc,_series,options)=>{captures.push(options);return new Node('figure');}});
+const renderCards=()=>{captures=[];vm.runInContext('renderScenarioComparison()',comparisonContext);return comparisonMap.get('scenario-list').children[0];};
+const order=()=>comparisonMap.get('scenario-list').prev.textContent;
+let card=renderCards();
+assert.match(order(),/doğrulanmış saatlik veri/);
+assert.equal(captures[0].levels.entry,108,'the adaptive card uses the same actual levels as the live chart');
+assert(card.children.some(x=>/108 · TP 111 · SL 107/.test(x.textContent)));
+assert(!card.children.some(x=>/Tetiği izle/.test(x.textContent)));
+assert.equal(requests,0);
+observation={kind:'no-context'};
+card=renderCards();
+assert.equal(captures[0].levels,null,'missing context cannot paint standard confirmed lines');
+assert.equal(captures[0].trigger,null,'missing context cannot paint a fixed trigger for the pinned card');
+assert(card.children.some(x=>/üst zaman dilimi verisi eksik/.test(x.textContent)));
+observation={kind:'observed',trial:'waiting',trigger:109};
+card=renderCards();
+assert.equal(captures[0].trigger,109);
+assert(card.children.some(x=>/Deneme tetiği 109/.test(x.textContent)));
+comparisonContext.chartLevelMode='standard';
+renderCards();
+assert.doesNotMatch(order(),/doğrulanmış saatlik veri/);
+assert.equal(captures[0].levels.entry,105);
+comparisonContext.chartLevelMode='adaptive';
+native=undefined;
+renderCards();
+assert.match(order(),/Standart sıra/);
+assert.equal(requests,1);
+native={symbol:'XAU/USD',source:'biquote',interval:'60',series:hourly};
+renderCards();
+assert.doesNotMatch(order(),/doğrulanmış saatlik veri/);
+for(const state of [{chartOffset:3},{replayEnd:10},{autoFollow:false},{feedWarning:true},{source:'CSV'}]){
+  Object.assign(comparisonContext,state);
+  renderCards();
+  assert.doesNotMatch(order(),/doğrulanmış saatlik veri/);
+  assert.equal(captures[0].levels,null);
+  assert.equal(requests,1);
+  Object.assign(comparisonContext,{chartOffset:0,replayEnd:null,autoFollow:true,feedWarning:false,source:'biquote'});
+}
+console.log('Scenario panel: verified live context, same chart levels, explicit fallback boundaries and historical isolation.');
