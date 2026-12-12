@@ -7,7 +7,7 @@ import {adaptiveObservation} from './adaptive-observer.js?v=99172';
 import {pinnedTradeView} from './trade-follow.js?v=99172';
 import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99163';
 import { readScanConfirmation } from './trade-scan-confirmation.js?v=99172';
-import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
+import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
 import { freezeTradePlan } from './trade-follow.js?v=99172';
 import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99174';
@@ -1102,8 +1102,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(data.symbol==='XCU/USD')title.textContent=phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD');
         item.append(title,meta);
       const adaptiveDisplay=data.adaptiveRead?adaptiveReferenceDisplay(data.adaptiveRead):null;
-      const graphic=scenarioPreview(doc,data.candles,{phrase,levels:adaptiveDisplay?adaptiveDisplay.levels:data.confirmation?.levels,
-        trigger:adaptiveDisplay?adaptiveDisplay.trigger:data.kind==='scenario'&&!data.confirmation&&data.mode?data.entry:null});
+      const levels=adaptiveDisplay?adaptiveDisplay.levels:data.confirmation?.levels;
+      const trigger=adaptiveDisplay?(levels?data.adaptiveRead.trigger:adaptiveDisplay.trigger):
+        levels?data.confirmation?.plan?.entry:data.kind==='scenario'&&!data.confirmation&&data.mode?data.entry:null;
+      const graphic=scenarioPreview(doc,data.candles,{phrase,levels,trigger});
       if(graphic)item.append(graphic);
       if(data.kind==='scenario') {
         if(data.adaptiveRead)item.append(adaptiveCard(data));
@@ -1207,7 +1209,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       };
       saveNote.textContent=replies[outcome]??'';renderSave();
     });
-    card.append(reading,go,save,saveNote);
+    card.append(reading);
+    if(display.levels&&Number.isFinite(data.adaptiveRead.trigger)){
+      const trigger=element(doc,'small','trade-plan-context');
+      trigger.textContent=phrase('Trigger threshold: ','Tetik seviyesi: ')+price(data.adaptiveRead.trigger);
+      card.append(trigger);
+    }
+    card.append(go,save,saveNote);
     return card;
   }
   function confirmationCard({plan,read,confirmedAt,status,reason,execution,levels}){
@@ -1220,6 +1228,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         phrase('Trigger confirmed · levels unavailable','Tetik teyitli · seviyeler gösterilmiyor');
     const detail=element(doc,'p','trade-plan-rule');
     detail.textContent=(plan.direction>0?phrase('Upside','Yukarı'):phrase('Downside','Aşağı'))+
+      ' · '+phrase('Trigger threshold: ','Tetik seviyesi: ')+formatPrice(plan.entry,plan.symbol,plan.entry)+
       ' · '+phrase('Trigger close ','Tetik kapanışı ')+formatPrice(read.triggerPrice,plan.symbol,read.triggerPrice)+
       ' · '+formatTime(confirmedAt)+'. '+(status==='eligible'?
         phrase('Open the chart to recheck the plan on current data.','Güncel veriyle planı yeniden kontrol etmek için grafiği aç.'):

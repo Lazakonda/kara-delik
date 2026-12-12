@@ -12,8 +12,9 @@ export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=nu
   if(!data.length)return null;
   const planned=levels&&[levels.entry,levels.stop,levels.target].every(finite);
   const guides=planned?[
-    [levels.entry,'#7bd7fa','Entry'],[levels.stop,'#ff9da7','SL'],[levels.target,'#8fe2be','TP'],
-  ]:finite(trigger)?[[trigger,'#f2ca8e',phrase('Trigger','Tetik')]]:[];
+    [levels.entry,'#7bd7fa',phrase('Entry','Giriş')],[levels.stop,'#ff9da7','SL'],[levels.target,'#8fe2be','TP'],
+  ]:[];
+  if(finite(trigger)&&!guides.some(guide=>guide[0]===trigger))guides.push([trigger,'#ffd58e',phrase('Trigger','Tetik')]);
   const high=Math.max(...data.map(x=>x[2]),...guides.map(x=>x[0]));
   const low=Math.min(...data.map(x=>x[3]),...guides.map(x=>x[0]));
   const span=high-low||Math.max(Math.abs(high)*.001,.000001);
@@ -33,10 +34,18 @@ export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=nu
     graphic.append(el('line',{x1:x,y1:y(hi),x2:x,y2:y(lo),stroke:color,'stroke-width':1}));
     graphic.append(el('rect',{x:x-step*.28,y:Math.min(y(open),y(close)),width:Math.max(1,step*.56),height:Math.max(1,Math.abs(y(open)-y(close))),fill:color}));
   }
-  for(const [v,color,label] of guides){
+  // Price lines remain on their actual value. Nearby text uses separate rows.
+  const minLabel=13,maxLabel=94,minGap=12;
+  const tags=guides.map(([value],index)=>({index,at:y(value)+4})).sort((a,b)=>a.at-b.at);
+  let floor=minLabel;
+  tags.forEach((tag,i)=>{
+    tag.labelY=Math.max(floor,Math.min(maxLabel-(tags.length-i-1)*minGap,tag.at));
+    floor=tag.labelY+minGap;
+  });
+  for(const [index,[v,color,label]] of guides.entries()){
     const h=y(v);
     graphic.append(el('line',{x1:left,x2:right,y1:h,y2:h,stroke:color,'stroke-dasharray':'4 3','stroke-width':1}));
-    const name=el('text',{x:right+5,y:h+4,fill:color,'font-size':11});
+    const name=el('text',{x:right+5,y:tags.find(tag=>tag.index===index).labelY,fill:color,'font-size':11});
     name.textContent=label;graphic.append(name);
   }
   shell.append(graphic,desc);return shell;

@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,mkdir} from 'node:fs/promises';
+import {resolve,sep} from 'node:path';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const root=resolve(new URL('..',import.meta.url).pathname);
+const fixture=`<!doctype html><html lang="tr" class="mission-shell"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/src/observatory.css"><title>Senaryo tetiği · ADAM</title>
+<body><main id="terminal" class="terminal"><h1>BTC/USD · 5 dk</h1>
+<section id="chart-panel" class="panel"><p class="label" style="margin:.65rem">ÖRNEK SENARYO · SENTETİK VERİ</p><div id="strip"></div><div id="preview"></div></section>
+<nav><button id="wait">Bekle</button><button id="wick">Fitil</button><button id="closed">Teyitli kapanış</button><button id="expired">Süresi doldu</button></nav></main>
+<script type="module">
+import {scenarioTriggerDisplay,mountScenarioTriggerStrip} from './src/scenario-trigger-display.js';
+import {scenarioPreview} from './src/scenario-preview.js';
+import {chartLevelDisplay} from './src/chart-level-display.js';
+import {chartEntryStatus} from './src/chart-entry-status.js';
+import {freezeTradePlan,pinnedTradeView} from './src/trade-follow.js';
+import {confirmedEntryExpiresAt} from './src/confirmed-chart-levels.js';
+const phrase=(_en,tr)=>tr,fmt=x=>x.toFixed(2);
+const time=1800000000,step=300;
+const prior=Array.from({length:24},(_,i)=>[time-(24-i)*step,99,100,98,99.5]);
+const wick=[time,99.4,101.1,98.6,99.8], close=[time+step,99.5,101.3,99.1,101];
+const plan=freezeTradePlan('BTC/USD','5',{source:'Kraken',mode:'breakout',direction:1,
+ closedAt:time,entry:100,stop:96,target:112},12);
+const context={symbol:'BTC/USD',interval:'5',source:'Kraken',view:'bars',state:'ready'};
+const update=mountScenarioTriggerStrip(document.querySelector('#strip'));
+const render=(stage)=>{
+ const at=stage==='expired'?time+3600:stage==='closed'?time+601:time+150;
+ const bars=['closed','expired'].includes(stage)?[...prior,wick,close]:prior;
+ const read=pinnedTradeView(plan,context,bars,{now:at});
+ const decision=chartLevelDisplay('standard',chartEntryStatus({plan,read,matching:true,
+  hasBars:true,view:'bars',state:'ready',online:true,follow:true,feedReady:true,cost:4}),null,plan);
+ const model=scenarioTriggerDisplay({plan,decision,now:at,openCandle:stage==='wick'?wick:null,
+  validUntil:confirmedEntryExpiresAt(plan,read)});
+ update(model,phrase,fmt);
+ const chart=scenarioPreview(document,bars,{phrase,trigger:model?.trigger,levels:model?.levels});
+ document.querySelector('#preview').replaceChildren(...(chart?[chart]:[]));
+};
+for(const id of ['wait','wick','closed','expired'])document.querySelector('#'+id).onclick=()=>render(id);
+render('wait');document.body.dataset.ready='yes';
+</script></body></html>`;
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://test').pathname;
+ if(path==='/'){res.writeHead(200,{'Content-Type':'text/html'}).end(fixture);return;}
+ if(!path.startsWith('/src/')){res.writeHead(404).end();return;}
+ const file=resolve(root,path.slice(1));
+ if(!file.startsWith(resolve(root,'src')+sep)){res.writeHead(404).end();return;}
+ try{res.writeHead(200,{'Content-Type':file.endsWith('.css')?'text/css':'text/javascript'}).end(await readFile(file));}
+ catch{res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+const origin='http://127.0.0.1:'+server.address().port;
+const captures=process.env.ADAM_TRIGGER_CAPTURES;
+if(captures)await mkdir(captures,{recursive:true});
+try{
+ for(const width of [320,390,1440]){
+  const page=await browser.newPage({viewport:{width,height:760},isMobile:width<500,hasTouch:width<500});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin);await page.locator('body[data-ready=yes]').waitFor();
+  const strip=page.locator('.chart-trigger-strip');
+  assert(await strip.locator('[data-level=trigger] dd').isVisible());
+  assert.equal(await strip.locator('[data-level=trigger] dd').textContent(),'100.00');
+  assert(!await strip.locator('[data-level=entry]').isVisible());
+  await page.getByRole('button',{name:'Fitil',exact:true}).click();
+  await strip.getByText(/Açık mum tetiğe değdi/).waitFor();
+  assert.equal(await strip.locator('dl > div:visible').count(),1);
+  await page.getByRole('button',{name:'Teyitli kapanış',exact:true}).click();
+  assert.equal(await strip.locator('[data-level=trigger] dd').textContent(),'100.00');
+  assert.equal(await strip.locator('[data-level=entry] dd').textContent(),'101.00');
+  assert.equal(await strip.locator('[data-level=target] dd').textContent(),'112.00');
+  assert.equal(await strip.locator('[data-level=stop] dd').textContent(),'96.00');
+  assert.deepEqual(await page.locator('.scenario-preview svg text').allTextContents(),['Giriş','SL','TP','Tetik']);
+  const rows=(await page.locator('.scenario-preview svg text').evaluateAll(nodes=>nodes.map(x=>Number(x.getAttribute('y'))))).sort((a,b)=>a-b);
+  assert(rows.every((y,i)=>!i||y-rows[i-1]>=12));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no viewport overflow');
+  if(captures)await page.locator('#chart-panel').screenshot({path:resolve(captures,'seviyeler-'+width+'.png')});
+  await page.getByRole('button',{name:'Süresi doldu',exact:true}).click();
+  assert(!await strip.isVisible());
+  assert.equal(await page.locator('.scenario-preview svg text').count(),0);
+  assert.deepEqual(errors,[]);
+  console.log(width+' px: real wick/close decisions, separate trigger and entry, exactly four guide labels, callout price and expiry.');
+  await page.close();
+ }
+}finally{await browser.close();await new Promise(r=>server.close(r));}

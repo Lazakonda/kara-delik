@@ -1,3 +1,4 @@
+import {mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99181';
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
@@ -19,7 +20,7 @@ import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,a
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=99149';
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99126';
-import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99172';
+import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart-entry-status.js?v=99172';
 import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99172';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99172';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
@@ -28,9 +29,9 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99172';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99180';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99180';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99181';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
-import { scenarioPreview } from './scenario-preview.js?v=99105';
+import { scenarioPreview } from './scenario-preview.js?v=99181';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99174';
 import { installMissionShell } from './mission-shell.js?v=99180';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -49,7 +50,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99180';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99181';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -848,8 +849,9 @@ function renderScenarioComparison() {
       copy.textContent='';
       copy.hidden=true;
     }
-    const trigger=pin?decision.trigger:(model.setup?model.entry:null);
     const levels=decision?.levels??null;
+    const trigger=pin?(levels&&decision.kind==='adaptive'&&latestAdaptiveRead?.plan===pin?
+      latestAdaptiveRead.obs?.trigger:decision.trigger):(model.setup?model.entry:null);
     const graphic=scenarioPreview(document,data,{phrase,levels,trigger});
     if(graphic)article.append(graphic);
     const detail=pin?
@@ -1983,8 +1985,19 @@ let frozenReport=null, latestFrozenRead=null, latestAdaptiveRead=null;
 let levelStorage=null;
 try{levelStorage=localStorage;}catch{}
 let chartLevelMode=readChartLevelMode(levelStorage),adaptiveSearchKind=null,adaptiveCoverage=null;
+function displayedChartExpiry(plan,decision){
+  if(!decision?.levels||!plan)return null;
+  if(decision.levels.management)return plan.closedAt+Number(plan.interval)*60*plan.horizon;
+  return decision.kind==='adaptive'?latestAdaptiveRead?.obs?.expiry:confirmedEntryExpiresAt(plan,latestFrozenRead?.read);
+}
 function displayedChartLevels(plan){
-  return chartLevelDisplay(currentChartLevelMode(),frozenChartDecision(plan),latestAdaptiveRead?.plan===plan?latestAdaptiveRead.obs:null,plan,adaptiveSearchKind,adaptiveCoverage);
+  const decision=chartLevelDisplay(currentChartLevelMode(),frozenChartDecision(plan),latestAdaptiveRead?.plan===plan?latestAdaptiveRead.obs:null,plan,adaptiveSearchKind,adaptiveCoverage);
+  if(decision.levels){
+    const expiry=displayedChartExpiry(plan,decision);
+    if(!Number.isFinite(expiry)||Date.now()/1000>=expiry)return {...decision,reason:decision.kind==='adaptive'?decision.reason:'window',
+      decisionReason:'window',trigger:null,levels:null};
+  }
+  return decision;
 }
 let chartLevelOrigin=null;
 function currentChartLevelMode(){
@@ -2111,9 +2124,7 @@ function renderChartLevelStatus(note){
   if(note.hidden){chartDiagnosisDecision=null;renderChartDecisionSummary();return;}
   const decision=displayedChartLevels(frozenTradePlan);
   const plan=frozenTradePlan;
-  const validUntil=!decision.levels||!plan?null:decision.levels.management?
-    plan.closedAt+Number(plan.interval)*60*plan.horizon:decision.kind==='adaptive'?
-    latestAdaptiveRead?.obs?.expiry:confirmedEntryExpiresAt(plan,latestFrozenRead?.read);
+  const validUntil=displayedChartExpiry(plan,decision);
   chartDiagnosisDecision={key:chartDiagnosisKey(),plan,decision,validUntil};
   renderChartDecisionSummary();
   note.dataset.entryState=decision.reason;
@@ -2190,13 +2201,14 @@ function priceTickStep(span, count) {
   return unit * magnitude;
 }
 
+let updateScenarioTriggerStrip=null;
 function draw() {
   const { context, width, height } = surface(chart);
   tracePoints = [];
   let screenshotClip = null, marketClip=null;
   chartFrame=null;
   context.font = '11px ui-monospace, monospace';
-  if (view !== 'bars' || !bars.length) showOHLC(null);
+  if (view !== 'bars' || !bars.length){showOHLC(null);updateScenarioTriggerStrip?.(null);}
   if (view === 'image' && capture.naturalWidth) {
     const bounds = imageBounds(width, height);
     const [left, top, imageWidth, imageHeight] = bounds;
@@ -2332,16 +2344,19 @@ function draw() {
     const pin=matchingTradePlan(frozenTradePlan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,
       replay:replayEnd!==null})?frozenTradePlan:null;
     const pinDecision=pin&&!chartOffset?displayedChartLevels(pin):null;
-    const approved=pinDecision?.levels;
-    const fixed=pin&&!chartOffset?(approved?[approved.entry,approved.stop,approved.target]:
-      Number.isFinite(pinDecision?.trigger)?[pinDecision.trigger]:[]):null;
-    const experimental=pinDecision?.kind==='adaptive';
+    const model=pinDecision?scenarioTriggerDisplay({plan:pin,decision:pinDecision,openCandle:openBar,
+      adaptiveTrigger:latestAdaptiveRead?.plan===pin?latestAdaptiveRead.obs?.trigger:null,
+      validUntil:displayedChartExpiry(pin,pinDecision),now:Date.now()/1000}):null;
+    if(!updateScenarioTriggerStrip)updateScenarioTriggerStrip=mountScenarioTriggerStrip(byId('chart-context'));
+    updateScenarioTriggerStrip(model,phrase,n=>priceText(n,pin?.symbol,n));
+    const approved=model?.levels;
+    const fixed=pin&&!chartOffset?(approved?[approved.entry,approved.stop,approved.target]:[]):null;
     const savedConfirmed=tracked&&Number.isFinite(tracked.result.triggerTime)&&
       ['active','target','stop','unresolved'].includes(tracked.result.status);
     const marks = fixed ? (analysis?.marks||[]).filter(([kind])=>kind!=='levels').concat(
-      fixed.map((level,index)=>['levels',level,[approved?(approved.management?phrase('Initial close','İlk teyit'):'Entry'):experimental?phrase('Trial trigger','Deneme tetiği'):chartTriggerLabel(pinDecision?.reason,phrase,pin),
-        'SL','TP'][index]+(experimental&&approved?phrase(' · trial',' · deneme'):approved&&!approved.supported?phrase(' · technical',' · teknik'):'')+' · '+priceText(level),firstVisible,
-        undefined,undefined,approved?['#7bd7fa','#ff9da7','#8fe2be'][index]:'#f2ca8e']))
+      scenarioTriggerGuides(model).map(({kind,price,color})=>['levels',price,
+        scenarioTriggerLabel(kind,phrase,model)+' · '+priceText(price),firstVisible,undefined,undefined,color,
+        kind==='trigger'])) 
       : tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
       tracked.entry.levels.slice(0,savedConfirmed?3:1).map((level, index) => ['levels', level, [
         phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
@@ -2451,7 +2466,7 @@ function draw() {
       if (rangeLow < rangeHigh) tracePoints.push([from, priceY(rangeLow), right, colors.liquidity,
         chartLabel('Price range low') + ' · ' + priceText(rangeLow)]);
     }
-    visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end, lineColor]) => {
+    visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end, lineColor,isTrigger]) => {
       const from = position(Math.max(0, start - firstVisible));
       const vertical = priceY(value);
       const destination = end === undefined ? right : position(end - firstVisible);
@@ -2461,7 +2476,7 @@ function draw() {
       }
       // Give the selected plan first claim on labels without changing its draw order.
       tracePoints.push([from, vertical, destination, lineColor??colors[kind], chartLabel(label),
-        undefined, null, kind==='levels'&&Boolean(fixed)]);
+        undefined, null, kind==='levels'&&Boolean(fixed),isTrigger]);
     });
     const anchor = analysis?.lab?.anchor;
     if (!chartOffset && showLayer('gann') && anchor && anchor.index >= firstVisible && anchor.index < ending - 1) {
@@ -2585,10 +2600,10 @@ function draw() {
   // Reserve selected scenario labels independently of indicator count and animation.
   tracePoints.forEach((point,index)=>{if(point[7])reserveLabel(point,index);});
   tracePoints.forEach((point,index)=>{if(!point[7]&&cursor-index>=1)reserveLabel(point,index);});
-  tracePoints.forEach(([from, vertical, to, color, label, toY = vertical, wickX = null], index) => {
-    const fraction = Math.max(0, Math.min(1, cursor - index));
+  tracePoints.forEach(([from, vertical, to, color, label, toY = vertical, wickX = null, , isTrigger], index) => {
+    const fraction = isTrigger ? 1 : Math.max(0, Math.min(1, cursor - index));
     if (!fraction) return;
-    const previous = tracePoints[index - 1];
+    const previous = isTrigger ? null : tracePoints[index - 1];
     const readingLines = view==='image' && imageDisplayMode==='detected';
     const drawing = previous ? Math.max(0, (fraction - .19) / .81) : fraction;
     const end = from + (to - from) * drawing;
@@ -2607,12 +2622,14 @@ function draw() {
     }
     context.strokeStyle = color;
     context.fillStyle = color;
-    context.setLineDash([5, 4]);
+    context.save();
+    context.setLineDash(isTrigger?[8,4]:[5,4]);
+    if(isTrigger)context.lineWidth=1.7;
     context.beginPath();
     context.moveTo(from, vertical);
     context.lineTo(end, endY);
     context.stroke();
-    context.setLineDash([]);
+    context.restore();
     if (fraction === 1) {
       if(readingLines&&Number.isFinite(wickX)){
         context.save();
@@ -2636,7 +2653,7 @@ function draw() {
   });
   // Paint labels last so a later indicator stroke cannot cross their text.
   for (const {index,to,endY,color,labelY} of labels) {
-    if(cursor-index<1)continue;
+    if(cursor-index<1&&!tracePoints[index][8])continue;
     if (Math.abs(labelY + 5 - endY) > 8) {
       const elbow=Math.max(labelLeft,Math.min(labelRight-1,to));
       context.strokeStyle = color + '87';
@@ -2648,7 +2665,7 @@ function draw() {
     }
   }
   for (const {index,color,label,labelWidth,labelX,labelY} of labels) {
-    if(cursor-index<1)continue;
+    if(cursor-index<1&&!tracePoints[index][8])continue;
     context.fillStyle = '#101828ed';
     context.fillRect(labelX - 3, labelY - 10, labelWidth + 6, 13);
     context.fillStyle = color;

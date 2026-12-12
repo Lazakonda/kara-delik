@@ -192,7 +192,8 @@ const {chartEntryLine}=await import('../src/chart-entry-status.js');
 const pin={mode:'breakout',entry:110};
 const baseline={reason:'reference',levels:{entry:105,stop:104,target:107}};
 let captures=[],requests=0,native={symbol:'EUR/USD',source:'biquote',interval:'60',series:hourly};
-let observation={kind:'observed',trial:'managed',contextSource:'native-hourly',levels:{entry:108,stop:107,target:111}};
+let observation={kind:'observed',trial:'managed',contextSource:'native-hourly',trigger:107.5,levels:{entry:108,stop:107,target:111}};
+Object.defineProperty(comparisonContext,'latestAdaptiveRead',{get:()=>({plan:pin,obs:observation})});
 Object.assign(comparisonContext,{revealed:()=>roll,loadedInterval:'5',chartLevelMode:'adaptive',scenarioRegime,inspectLiveAdaptiveRegime,
   currentSymbol:()=>['EUR/USD'],adaptiveContextInput:scope=>({...scope,nativeAdaptive:native}),
   requestAdaptiveHourly:()=>requests++,matchingTradePlan:()=>true,frozenTradePlan:pin,
@@ -204,6 +205,7 @@ const order=()=>comparisonMap.get('scenario-list').prev.textContent;
 let card=renderCards();
 assert.match(order(),/doğrulanmış saatlik veri/);
 assert.equal(captures[0].levels.entry,108,'the adaptive card uses the same actual levels as the live chart');
+assert.equal(captures[0].trigger,107.5,'retains the actual adaptive model trigger alongside the confirmed levels');
 assert(card.children.some(x=>/108 · TP 111 · SL 107/.test(x.textContent)));
 assert(!card.children.some(x=>/Tetiği izle/.test(x.textContent)));
 assert.equal(requests,0);

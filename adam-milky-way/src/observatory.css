@@ -1782,3 +1782,28 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 :root.mission-shell .trade-desk-watch .trade-watch-tools {
  background:var(--mw-recess);padding:.42rem .55rem;border:1px solid var(--mw-stroke);border-radius:var(--mw-radius);
 }
+
+/* Trigger is a model condition, not an entry until the allowed closed-candle decision. */
+.chart-trigger-strip {
+ padding:.6rem .7rem;margin:.5rem 0 .25rem;background:var(--mw-recess,#0b1724);
+ border:1px solid var(--mw-stroke,#39566c);border-inline-start:3px solid var(--mw-amber,#f1c98e);
+ border-radius:10px;color:var(--mw-text,#ecf5fc);min-inline-size:0;
+}
+.chart-trigger-strip[data-stage="confirmed"] {border-inline-start-color:var(--mw-accent,#a2e8d9)}
+.chart-trigger-strip > strong {font-size:.86rem}
+.chart-trigger-strip .chart-trigger-status {margin:.2rem 0 .4rem;color:var(--mw-muted,#bdcfdd);font: .76rem/1.38 system-ui,sans-serif}
+.chart-trigger-strip dl {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem;margin:0}
+.chart-trigger-strip dl div {padding:.31rem .46rem;background:var(--mw-surface,#101e2d);border-radius:6px;min-inline-size:0}
+.chart-trigger-strip [data-level="trigger"] dt {color:#ffd58e}
+.chart-trigger-strip [data-level="entry"] dt {color:#7bd7fa}
+.chart-trigger-strip [data-level="target"] dt {color:#8fe2be}
+.chart-trigger-strip [data-level="stop"] dt {color:#ff9da7}
+.chart-trigger-strip dt {font-weight:700}
+.chart-trigger-strip dd {margin:.1rem 0 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.chart-trigger-strip:not([data-stage="confirmed"]):not([data-stage="managed"]) dl {grid-template-columns:minmax(0,max-content)}
+@media(max-width:390px){
+ .chart-trigger-strip dl {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(forced-colors:active){
+ .chart-trigger-strip [data-level] dt {color:CanvasText}
+}

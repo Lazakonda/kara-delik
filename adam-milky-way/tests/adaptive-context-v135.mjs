@@ -41,8 +41,8 @@ for (const [symbol,interval,span,end] of [['XAU/USD','5',300,hour+1800],
 
 // Verify the actual chart wiring for both modes, not just the message formatter.
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
-const chart=app.slice(app.indexOf('function displayedChartLevels('),app.indexOf('function inspectCurrentScenario('));
-assert(chart.startsWith('function displayedChartLevels('));
+const chart=app.slice(app.indexOf('function displayedChartExpiry('),app.indexOf('function inspectCurrentScenario('));
+assert(chart.startsWith('function displayedChartExpiry('));
 const phrase=(_en,tr)=>tr;
 const makeNode=()=>({dataset:{},textContent:'',addEventListener(name,callback){this[name]=callback;}});
 const placed=[];
