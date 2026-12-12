@@ -25,7 +25,7 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99161';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99164';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99166';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99150';
@@ -45,8 +45,8 @@ import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
 import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99161';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
-import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99159';
-import { describeMarketReadiness } from './market-readiness.js?v=72';
+import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
+import { describeMarketReadiness } from './market-readiness.js?v=99166';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=67';
@@ -3847,13 +3847,13 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   const previousTick=lastTick?phrase('Last stream quote: ','Akıştaki son kotasyon: ')+timeLabel(lastTick.timestamp/1000)+' ('+ago+')':'';
   const status=source==='biquote'&&liveViewActive()&&!tick?visibleBiquoteMarketStatus(liveState):null;
   const display=describeMarketReadiness({source,sourceLabel,marketState:status?.kind,
-    archived:source==='CSV',interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
+    archived:source==='CSV',sessionCheckedAt:status?.checkedAt/1000,interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
     state,view,replay:replayEnd!==null,panned:chartOffset!==0,online:navigator.onLine,refreshFailed:feedWarning,paused:!autoFollow},
     phrase,{timeLabel});
   const headline=byId('chart-feed');
   const bar=bars[end-1];
   const visibleClose = display.lastClosed !== null && Number.isFinite(bar?.[4]) ? priceText(bar[4]) : '';
-  const open=display.kind==='closed'?null:currentOpenCandle();
+  const open=['closed','closed-empty'].includes(display.kind)?null:currentOpenCandle();
   const mode=tick || open&&liveState.mode==='stream' ? 'stream' : open ? 'sample' : 'closed';
   const priceLine=tick ? phrase('Live price: ','Canlı fiyat: ')+priceText(tick.price) :
     open ? phrase('Open candle: ','Açık mum: ')+priceText(open[4]) : '';

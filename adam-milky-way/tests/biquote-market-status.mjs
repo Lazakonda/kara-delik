@@ -23,7 +23,7 @@ assert.equal(await fetcher({...quote,symbol:'XCUUSD'}),null);
 assert.equal(await fetcher({...quote,marketState:undefined}),null);
 assert.equal(await fetcher({...quote,marketState:'open'}),null);
 assert.equal((await fetcher({...quote,marketState:'open',stale:false,timestamp:new Date(now).toISOString()})).kind,'open');
-assert.equal(visibleBiquoteMarketStatus({marketStatus:closed},now+120001),null);
+assert.equal(visibleBiquoteMarketStatus({marketStatus:closed},now+120000),null);
 
 const read=(extras={})=>describeMarketReadiness({source:'biquote',sourceLabel:'biquote · COPPERUSDT',state:'ready',
   now:now/1000,lastOpen:Math.floor(closed.quoteAt/1000),interval:60,view:'bars',...extras},(_,tr)=>tr);
@@ -32,6 +32,12 @@ const display=read({marketState:'closed',refreshFailed:true});
 assert.equal(display.headline,'Piyasa kapalı · son kapanmış mum');
 assert.match(display.detail,/biquote · COPPERUSDT/);
 assert.equal(display.stale,false);
+const noBars=read({marketState:'closed',lastOpen:undefined,sessionCheckedAt:now/1000});
+assert.equal(noBars.kind,'closed-empty');
+assert.match(noBars.detail,/Seans kontrolü: .*biquote · COPPERUSDT/);
+assert.equal(noBars.lastClosed,null);
+assert.doesNotMatch(read({marketState:'closed',online:false,sessionCheckedAt:now/1000}).detail,/Seans kontrolü/);
+assert.doesNotMatch(read({marketState:'closed',sessionCheckedAt:now/1000+1}).detail,/Seans kontrolü/);
 assert.equal(read({marketState:'closed',online:false}).kind,'offline');
 assert.equal(read({marketState:'closed',replay:true}).kind,'replay');
 assert.equal(read({marketState:'closed',panned:true}).kind,'history');

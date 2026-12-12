@@ -5,7 +5,7 @@ const utc = time => new Date(time * 1000).toISOString().replace('T', ' ').replac
 
 export function describeMarketReadiness(input = {}, phrase = label, { timeLabel = utc } = {}) {
   const {
-    interval, lastOpen, fetchedAt, state, view, replay, panned, online, refreshFailed, paused, marketState,
+    interval, lastOpen, fetchedAt, state, view, replay, panned, online, refreshFailed, paused, marketState, sessionCheckedAt,
   } = input;
   const selectedSource = typeof input.source === 'string' ? input.source.trim() : '';
   const sourceLabel = typeof input.sourceLabel === 'string' ? input.sourceLabel.trim() : '';
@@ -60,8 +60,10 @@ export function describeMarketReadiness(input = {}, phrase = label, { timeLabel 
     latest: ['Latest available closed candles', 'Eldeki son kapanmış mumlar'],
   };
   const closureLabel = replay || panned ? phrase('Visible close: ', 'Görünen kapanış: ') : phrase('Last closed candle: ', 'Son mum kapanışı: ');
-  const displayedSource = hasData ? sourceLabel || (archived ? phrase('Local CSV', 'Yerel CSV') : selectedSource) : '';
+  const displayedSource = hasData || kind === 'closed-empty' ? sourceLabel || (archived ? phrase('Local CSV', 'Yerel CSV') : selectedSource) : '';
+  const checked = ['closed','closed-empty'].includes(kind) && seconds(sessionCheckedAt) !== null && sessionCheckedAt <= now ? sessionCheckedAt : null;
   const parts = [
+    checked !== null ? phrase('Session checked: ', 'Seans kontrolü: ') + timeLabel(checked) : '',
     displayedSource,
     hasData ? closureLabel + timeLabel(lastClosed) : '',
     received !== null && hasData ? phrase('Received: ', 'Verinin alındığı saat: ') + timeLabel(received) : '',

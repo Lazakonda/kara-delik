@@ -16,9 +16,11 @@ function readBiquoteMarketStatus(payload,code,at){
   return {kind:entry.marketState, checkedAt:at, quoteAt:quote.timestamp};
 }
 
+export const marketStatusMaxAgeMs=120000;
+
 export function visibleBiquoteMarketStatus(state,now=Date.now()){
   const market=state?.marketStatus;
-  if(!market||!Number.isFinite(market.checkedAt)||market.checkedAt>now||now-market.checkedAt>120000)return null;
+  if(!market||!Number.isFinite(market.checkedAt)||market.checkedAt>now||now-market.checkedAt>=marketStatusMaxAgeMs)return null;
   return market;
 }
 

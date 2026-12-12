@@ -1,3 +1,4 @@
+import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99166';
 import {chartEntryLine} from './chart-entry-status.js?v=99151';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99161';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
@@ -125,12 +126,12 @@ export function scanFailureReason(error){
 }
 
 export function scanRetriableMarkets(rows,online=true){
-  return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&!['closed','offline','scan-expired','scan-settings-changed','scan-cost-changed'].includes(row.kind)&&
+  return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&!['closed','session-expired','offline','scan-expired','scan-settings-changed','scan-cost-changed'].includes(row.kind)&&
     !['limited','limit-deferred','cancelled','connection-deferred','forbidden','browser'].includes(row.issue)).map(row=>row.symbol)):[];
 }
 
 export function expiredScanMarkets(rows,online=true){
-  return online?tradeScanUniverse(rows.filter(row=>row.kind==='scan-expired').map(row=>row.symbol)):[];
+  return online?tradeScanUniverse(rows.filter(row=>['scan-expired','session-expired'].includes(row.kind)).map(row=>row.symbol)):[];
 }
 
 function scanDeadline(parent,ms){
@@ -241,9 +242,8 @@ export async function scanTradeDesk(style,symbols,load,signal,
         const providerState=readSession&&expectedSource.get(symbol)==='biquote'?await readSession(symbol):null;
         const statusTime=providerState?now()*1000:0;
         signal?.throwIfAborted();
-        if(providerState?.kind==='closed'&&Number.isFinite(providerState.checkedAt)&&
-          providerState.checkedAt<=statusTime&&statusTime-providerState.checkedAt<=120000){
-          result={symbol,interval,kind:'closed',source:'biquote',quoteAt:providerState.quoteAt};
+        if(providerState?.kind==='closed'&&visibleBiquoteMarketStatus({marketStatus:providerState},statusTime)){
+          result={symbol,interval,kind:'closed',source:'biquote',quoteAt:providerState.quoteAt,sessionCheckedAt:providerState.checkedAt};
         }else{
           const row=await loadScanCandles(load,symbol,interval,signal,timeout,retryTransient);
           signal?.throwIfAborted();
@@ -406,6 +406,8 @@ export function scanRowExpiry(row){
   if((!isAssessed(row)&&row.kind!=='adaptive-context')||![300,3600,14400].includes(step)||!Number.isSafeInteger(row.closedAt)||row.closedAt<=0)return Infinity;
   return row.closedAt+step+120;
 }
+const scanSessionExpiry=row=>row.kind==='closed'&&Number.isFinite(row.sessionCheckedAt)?
+  (row.sessionCheckedAt+marketStatusMaxAgeMs)/1000:Infinity;
 const dataReasonLabels={
   stale:['Stale candles','Güncel olmayan mum'],
   closed:['Market closed (provider confirmed)','Piyasa kapalı (kaynak teyitli)'],
@@ -428,7 +430,7 @@ export function scanDataReason(row){
   if(row.kind==='offline'||['timeout','network','browser'].includes(row.issue))return 'connection';
   if(['server','forbidden'].includes(row.issue))return 'provider';
   if(['wrong-source','conflicting-candles'].includes(row.issue))return 'integrity';
-  if(['scan-expired','scan-settings-changed','scan-cost-changed'].includes(row.kind))return 'refresh';
+  if(['scan-expired','session-expired','scan-settings-changed','scan-cost-changed'].includes(row.kind))return 'refresh';
   return 'unknown';
 }
 export function scanDataBreakdown(rows) {
@@ -441,6 +443,9 @@ export function scanDataBreakdown(rows) {
 }
 const adaptiveEntryExpiry=row=>row.adaptiveRead?.levels&&Number.isFinite(row.adaptiveRead.expiry)?row.adaptiveRead.expiry:Infinity;
 export function refreshScanResult({confirmation,...row},{now,online=true,cost,horizon,levelMode}){
+  if(row.kind==='closed'&&(!online||!Number.isFinite(row.sessionCheckedAt)||
+     now*1000<row.sessionCheckedAt||now>=scanSessionExpiry(row)))
+    return {...row,kind:'session-expired'};
   const identity={symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles};
   if((isAssessed(row)||row.kind==='adaptive-context')&&row.scanSettings&&
      ((horizon!==undefined&&horizon!==row.scanSettings.horizon)||(levelMode!==undefined&&levelMode!==row.scanSettings.levelMode)))
@@ -545,7 +550,8 @@ const scanIssueCopy={
 };
 export const scanIssueMessage=(kind,phrase)=>Object.hasOwn(scanIssueCopy,kind)?phrase(...scanIssueCopy[kind]):'';
 const messages={
-  closed:['Provider reports the market closed','Sağlayıcı piyasayı kapalı bildiriyor'],
+  closed:['Provider reported the market closed at the last check.','Sağlayıcı son kontrolde piyasayı kapalı bildirdi.'],
+  'session-expired':['Previous check reported closed. Refresh to verify the current session.','Son kontrolde piyasa kapalıydı. Güncel durumu doğrulamak için yenile.'],
   stale:['Latest closed candle is too old','Son kapanmış mum eski'],
   'scan-expired':['A new candle window has passed. Scan again for an updated result.','Yeni mum penceresi geçti. Güncel sonuç için yeniden tara.'],
   'adaptive-context':['Higher-timeframe data is insufficient for adaptive analysis.','Uyarlamalı analiz için üst zaman dilimi verisi yetersiz.'],
@@ -702,7 +708,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
 
   function refresh(){
     clearTimeout(confirmationTimer);
-    const next=Math.min(...rows.flatMap(r=>[scanRowExpiry(r),adaptiveEntryExpiry(r),r.confirmation?.expiresAt??Infinity]).filter(t=>t>Date.now()/1000));
+    const next=Math.min(...rows.flatMap(r=>[scanRowExpiry(r),scanSessionExpiry(r),adaptiveEntryExpiry(r),r.confirmation?.expiresAt??Infinity]).filter(t=>t>Date.now()/1000));
     if(Number.isFinite(next)&&dial.open)confirmationTimer=setTimeout(refresh,Math.max(25,next*1000-Date.now()+25));
     openButton.textContent=phrase('Trade desk','İşlem masası');
     scanButton.textContent=showingWatch?phrase('New scan','Senaryo tara'):
@@ -819,9 +825,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:2}).format(ratio)+'R':'';
       const diagnostic=data.kind!=='scenario'&&data.kind!=='none';
       const timestamp=data.closedAt&&formatTime(data.closedAt);
-      const quoteTime=data.kind==='closed'&&Number.isFinite(data.quoteAt)&&formatTime(data.quoteAt/1000);
+      const quoteTime=Number.isFinite(data.quoteAt)&&formatTime(data.quoteAt/1000);
+      const sessionTime=Number.isFinite(data.sessionCheckedAt)&&formatTime(data.sessionCheckedAt/1000);
       meta.textContent=[rank,intervalName,data.source||(diagnostic?sourceFor?.(data.symbol):''),timestamp&&(diagnostic?
-        phrase('Last candle close: ','Son mum kapanışı: ')+timestamp:timestamp),quoteTime&&phrase('Last quote: ','Son kotasyon: ')+quoteTime].filter(Boolean).join(' · ');
+        phrase('Last candle close: ','Son mum kapanışı: ')+timestamp:timestamp),sessionTime&&phrase('Session checked: ','Seans kontrolü: ')+sessionTime,quoteTime&&phrase('Last quote: ','Son kotasyon: ')+quoteTime].filter(Boolean).join(' · ');
       if(data.symbol==='COPPERUSDT')title.textContent=phrase('Copper aggregate · COPPERUSDT','Bileşik bakır · COPPERUSDT');
     if(data.symbol==='XCU/USD')title.textContent=phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD');
         item.append(title,meta);
@@ -843,7 +850,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         }
       } else {
         const text=element(doc,'p');
-        text.textContent=phrase(...(scanIssueCopy[data.issue]||messages[data.kind]||messages.unavailable));
+        text.textContent=data.kind==='session-expired'&&!online()?
+          phrase('Offline. The last check reported closed; the current session is unverified.','Çevrimdışı. Son kontrolde piyasa kapalıydı; güncel seans doğrulanamadı.'):
+          phrase(...(scanIssueCopy[data.issue]||messages[data.kind]||messages.unavailable));
         if(data.kind==='gap'&&Number.isFinite(data.feed?.contiguous))text.textContent+=' · '+
           data.feed.contiguous+'/24'+phrase(' consecutive candles. This is not a market closure confirmation.',
             ' ardışık mum. Bu, piyasanın kapalı olduğunu göstermez.');

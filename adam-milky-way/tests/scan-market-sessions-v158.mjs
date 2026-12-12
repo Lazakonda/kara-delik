@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createBiquoteScanStatus} from '../src/biquote-market-status.js';
-import {scanTradeDeskFresh,scanCoverage,scanDataBreakdown,scanRetriableMarkets} from '../src/trade-desk.js';
+import {scanTradeDeskFresh,scanCoverage,scanDataBreakdown,scanRetriableMarkets,refreshScanResult,expiredScanMarkets,scanRowExpiry} from '../src/trade-desk.js';
 const stamp=Date.UTC(2026,11,12,0,40), now=()=>stamp;
 const rows=Array.from({length:40},(_,i)=>[stamp/1000-(40-i)*300,100,101,99,100]);
 const instruments=new Map([['XAU/USD',['XAU/USD']],['BTC/USD',['BTC/USD','XBTUSD']],
@@ -26,6 +26,19 @@ assert.deepEqual(scanDataBreakdown(result),[['closed',2]]);
 assert.equal(result.find(x=>x.symbol==='XAU/USD').quoteAt,stamp-3600000);
 assert.equal(result.find(x=>x.symbol==='XAU/USD').closedAt,undefined);
 assert.deepEqual(scanRetriableMarkets(result),[]);
+const closedRow=result.find(x=>x.symbol==='XAU/USD');
+assert.equal(closedRow.sessionCheckedAt,stamp);
+assert.equal(scanRowExpiry(closedRow),Infinity,'do not queue automatic candle refresh for a closure');
+assert.equal(refreshScanResult(closedRow,{now:stamp/1000+119}).kind,'closed');
+const expired=refreshScanResult(closedRow,{now:stamp/1000+120});
+assert.equal(expired.kind,'session-expired');
+assert.equal(expired.quoteAt,stamp-3600000);
+assert.equal(expired.sessionCheckedAt,stamp);
+assert.equal(refreshScanResult(closedRow,{now:stamp/1000+1,online:false}).kind,'session-expired');
+assert.deepEqual(scanDataBreakdown([expired]),[['refresh',1]]);
+assert.deepEqual(scanRetriableMarkets([expired]),[]);
+assert.deepEqual(expiredScanMarkets([expired]),['XAU/USD']);
+assert.deepEqual(expiredScanMarkets([expired],false),[]);
 let clock=stamp;
 const check=createBiquoteScanStatus(['XAU/USD'],market,undefined,{request,now:()=>clock});
 assert.equal((await check('XAU/USD')).kind,'closed');

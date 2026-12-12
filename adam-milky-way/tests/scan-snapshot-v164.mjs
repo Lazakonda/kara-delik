@@ -5,7 +5,7 @@ const samples=[
   {symbol:'BTC/USD',kind:'scenario',source:'Kraken',closedAt:at-300,interval:'5',scanSettings:settings,
     adaptiveRead:{trial:'active',levels:{entry:100,stop:97,target:110},remainingRatio:3}},
   {symbol:'ETH/USD',kind:'none',source:'Kraken',closedAt:at,interval:'5',scanSettings:settings},
-  {symbol:'XAU/USD',kind:'closed',source:'biquote'},
+  {symbol:'XAU/USD',kind:'closed',source:'biquote',sessionCheckedAt:(at+1)*1000},
   {symbol:'EUR/USD',kind:'unavailable',source:'biquote',issue:'timeout'},
   {symbol:'SOL/USD',kind:'unavailable',source:'Kraken',issue:'limit-deferred'},
 ];
@@ -19,6 +19,6 @@ assert.deepEqual(expiredScanMarkets(older),['BTC/USD']);
 assert.deepEqual(scanRetriableMarkets(older),['EUR/USD']);
 assert.deepEqual(expiredScanMarkets(older,false),[]);
 assert.deepEqual(expiredScanMarkets(refresh(at+120,{levelMode:'standard'})),[]);
-assert.deepEqual(expiredScanMarkets(refresh(at+120,{online:false})),[]);
+assert.deepEqual(expiredScanMarkets(refresh(at+120,{online:false}),false),[]);
 assert.deepEqual(expiredScanMarkets([...older,...older]),['BTC/USD']);
 console.log('Scan snapshot: outdated, fresh, closed, deferred, and failed rows stay separate.');

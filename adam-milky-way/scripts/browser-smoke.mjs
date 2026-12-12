@@ -485,6 +485,15 @@ try {
  assert.match(await diagnosticCards.textContent(),/XAU\/USD.*Son kotasyon:/);
  assert.doesNotMatch(await diagnosticCards.textContent(),/Son mum kapanışı:/);
  assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','EUR/USD']);
+ assert.match(await diagnosticCards.textContent(),/Seans kontrolü:/);
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.clock.setFixedTime(new Date(1800000550*1000));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByText(/Son kontrolde piyasa kapalıydı. Güncel durumu doğrulamak için yenile/).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','EUR/USD']);
+ await page.getByRole('button',{name:'Eskiyen sonuçları yenile (1)',exact:true}).click();
+ await page.getByText('Sağlayıcı son kontrolde piyasayı kapalı bildirdi.',{exact:true}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','EUR/USD']);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.evaluate(()=>window.scanFixture('scenario-test'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
