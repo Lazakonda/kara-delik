@@ -53,9 +53,11 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/adam-e2e" playwright@1.62.1 --ignore-scripts --no-audit --no-fund
           "$RUNNER_TEMP/adam-e2e/node_modules/.bin/playwright" install --with-deps --only-shell chromium
-      - name: Exercise protected-entry fixture, scan and watch at both sizes
+      - name: Exercise protected-entry fixture, scan, watch, image handoff and scene checks
         run: |
           export ADAM_PLAYWRIGHT_MODULE="$RUNNER_TEMP/adam-e2e/node_modules/playwright/index.mjs"
+          ADAM_AUDIT_LAP=1 node scripts/browser-smoke.mjs
           ADAM_AUDIT_LAP=3 node scripts/browser-smoke.mjs
           ADAM_AUDIT_LAP=10 node scripts/browser-smoke.mjs
           node scripts/chart-viewport-smoke.mjs
+          node scripts/adaptive-experience-smoke.mjs

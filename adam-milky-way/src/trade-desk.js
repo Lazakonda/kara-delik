@@ -9,7 +9,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99169';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
 import { freezeTradePlan } from './trade-follow.js?v=99161';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99169';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99170';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
 import {scenarioFor} from './market.js?v=99125';
 

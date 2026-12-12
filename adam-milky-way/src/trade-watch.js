@@ -227,6 +227,14 @@ export function currentWatchResult(row,result,cost,now){
     return {...result,status:'unavailable',observation:{kind:'paused'},levels:null,feedStale:!result.marketClosed};
   return result;
 }
+// Pending refreshes may show only a still-actionable prior observation.
+export function canRetainWatchReading(row,result,cost,now){
+  if(!result||row.lastOutcome||result.marketClosed||result.feedStale||
+    !Number.isFinite(result.latestCloseAt)||result.latestCloseAt>now||
+    now>=watchRefreshAt(row.plan,result))return false;
+  const checked=currentWatchResult(row,result,cost,now);
+  return tradeWatchBucket(checked)==='confirmed'&&Boolean(checked.levels);
+}
 export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000,costBps=0}={}) {
   const groups=new Map();
   for(const row of rows.filter(row=>!row.lastOutcome).slice(0,tradeWatchMax)){
@@ -350,7 +358,11 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     if(!shown)return;
     filter.setAttribute('aria-label',phrase('Filter saved scenarios','Takiptekileri filtrele'));
     const now=Math.floor(Date.now()/1000),cost=currentCost();
-    const resultFor=row=>currentWatchResult(row,current.get(row.key),cost,now);
+    const resultFor=row=>{
+      const reading=current.get(row.key);
+      if(readJob&&reading&&!canRetainWatchReading(row,reading,cost,now))return row.lastOutcome??null;
+      return currentWatchResult(row,reading,cost,now);
+    };
     const bucketFor=row=>tradeWatchBucket(resultFor(row));
     const visible=rows.filter(row=>bucketFor(row)===filter.value);
     const counts={confirmed:0,pending:0,review:0,finished:0};
@@ -433,7 +445,23 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       (replacement||(!filter.disabled?filter:tab)).focus({preventScroll:true});
     }
   }
-  function cancel(){readJob?.abort();readJob=null;clearTimeout(timer);timer=null;}
+  let retainedTimer=null;
+  function cancel(){readJob?.abort();readJob=null;clearTimeout(timer);timer=null;clearTimeout(retainedTimer);retainedTimer=null;}
+  function duringCheck(request){
+    clearTimeout(retainedTimer);retainedTimer=null;
+    if(request!==readJob||request.signal.aborted)return;
+    if(!shown||doc.hidden||doc.defaultView?.navigator.onLine===false){suspend();return;}
+    const nowMs=Date.now(),now=Math.floor(nowMs/1000),cost=currentCost();
+    let next=Infinity;
+    for(const row of store.read()){
+      const reading=current.get(row.key);
+      if(!reading)continue;
+      if(!canRetainWatchReading(row,reading,cost,now)){current.delete(row.key);continue;}
+      next=Math.min(next,watchRefreshAt(row.plan,reading)*1000);
+    }
+    if(Number.isFinite(next))retainedTimer=setTimeout(()=>duringCheck(request),Math.max(1,next-nowMs));
+    render();
+  }
   function suspend(){
     cancel();current=new Map();
     if(shown&&doc.defaultView?.navigator.onLine===false){
@@ -454,16 +482,17 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     cancel();const rows=store.read();
     if(!shown||doc.hidden||doc.defaultView?.navigator.onLine===false){suspend();return;}
     if(rows.every(row=>row.lastOutcome)){render();return;}
-    const request=readJob=new AbortController();current=new Map();note='';render();
+    const request=readJob=new AbortController();note='';duringCheck(request);
     try {
       const output=await readTradeWatchStatuses(rows,load,request.signal,{costBps:currentCost()});
       if(request!==readJob||request.signal.aborted)return;
       current=output;persistWarning=!store.record(output)||persistWarning;
       note=phrase('Status check finished. No orders are placed.','Durum kontrolü tamamlandı. Emir gönderilmez.');
     } catch {if(request!==readJob||request.signal.aborted)return;
+      current=new Map();
       note=phrase('Status check interrupted.','Durum kontrolü kesildi.');
     }
-    if(request===readJob)readJob=null;
+    if(request===readJob){readJob=null;clearTimeout(retainedTimer);retainedTimer=null;}
     render();
     if(shown&&store.read().some(row=>!row.lastOutcome)){
       const now=Date.now();
