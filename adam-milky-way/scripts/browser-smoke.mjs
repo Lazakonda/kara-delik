@@ -69,9 +69,11 @@ mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
   symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>sessionTest?['XAU/USD','EUR/USD']:expiryTest?['XAU/USD']:isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   sessionLookup:(scope,signal)=>sessionTest?createBiquoteScanStatus(scope,
-    symbol=>[symbol,symbol==='BTC/USD'?'XBTUSD':''],signal,{request:async()=>({
-      XAUUSD:{symbol:'XAUUSD',marketState:'closed',bid:100,ask:102,mid:101,lastQuoteAt:new Date(Date.now()-3600000).toISOString()}
-    })}):null,
+    symbol=>[symbol,symbol==='BTC/USD'?'XBTUSD':''],signal,{request:async path=>{
+      const symbols=new URLSearchParams(path.split('?')[1]).getAll('symbols');
+      if(symbols.length>1)throw new DOMException('Fixture timed out','TimeoutError');
+      return {XAUUSD:{symbol:'XAUUSD',marketState:'closed',bid:100,ask:102,mid:101,lastQuoteAt:new Date(Date.now()-3600000).toISOString()}};
+    }}):null,
   load:async (symbol,interval,signal)=>{
     if(sessionTest){
       window.wideReads.push(symbol);
