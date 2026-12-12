@@ -29,7 +29,7 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false;
+let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -55,6 +55,7 @@ window.scanFixture=(event)=>{
   if(event==='clear-rate'){rateStop=false;return;}
   if(event==='diagnostics'){diagnostics=true;wide=false;adaptive=false;return;}
   if(event==='isolation'){diagnostics=wide=adaptive=false;isolation=rateStop=true;window.wideReads=[];return;}
+  if(event==='expiry-test'){diagnostics=wide=adaptive=isolation=rateStop=false;expiryTest=true;window.wideReads=[];return;}
   if(event==='adaptive-retested'){interrupt=false;confirmed=false;adaptive=retested=true;return;}
   if(event==='adaptive-confirmed'){interrupt=retested=false;adaptive=confirmed=true;return;}
   if(event==='adaptive'){interrupt=false;adaptive=true;return;}
@@ -64,8 +65,14 @@ window.scanFixture=(event)=>{
 };
 mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>expiryTest?['XAU/USD']:isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   load:async (symbol,interval,signal)=>{
+    if(expiryTest&&interval==='5'){
+      window.wideReads.push(symbol);
+      if(symbol==='XAU/USD')await new Promise(resolve=>{window.expiryRelease=resolve;});
+      const last=Math.floor(Date.now()/300000)*300;
+      return {source:symbol==='BTC/USD'?'Kraken':'biquote',series:Array.from({length:36},(_,i)=>[last-(36-i)*300,100,100,100,100])};
+    }
     if(isolation&&interval==='5'){
       window.wideReads.push(symbol);
       if(rateStop&&symbol==='XAU/USD')throw Error('HTTP 429');
@@ -391,6 +398,17 @@ try {
  await page.getByRole('button',{name:'Taranmayanlara devam et · 2',exact:true}).click();
  await page.getByText(/Kapsam: 5\/5 kontrol edildi · 5 değerlendirildi/).waitFor();
  assert.deepEqual(await page.evaluate(()=>window.wideReads.slice(4)),['XAU/USD','EUR/USD']);
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.clock.setFixedTime(new Date(1800000000*1000));
+ await page.evaluate(()=>window.scanFixture('expiry-test'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await page.getByText('Kapanmış mumlar taranıyor · 1/2',{exact:true}).waitFor();
+ await page.clock.setFixedTime(new Date(1800000430*1000));
+ await page.evaluate(()=>window.expiryRelease());
+ await page.getByText(/Yeni mumla güncellenen: 1/).waitFor();
+ await page.getByText(/Kapsam: 2\/2 kontrol edildi · 2 değerlendirildi/).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','XAU/USD','BTC/USD']);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');

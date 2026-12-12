@@ -272,6 +272,39 @@ export async function scanTradeDesk(style,symbols,load,signal,
   return rows.sort((a,b)=>Number(b.kind==='scenario')-Number(a.kind==='scenario'));
 }
 
+export const scanRefreshLimit=8;
+export async function scanTradeDeskFresh(style,symbols,load,signal,options={}){
+  const {now=()=>Date.now()/1000,sourceFor,onRefreshProgress,onRefreshRow,refreshBudget=12000}=options;
+  const first=await scanTradeDesk(style,symbols,load,signal,{...options,now});
+  signal?.throwIfAborted();
+  const evaluatedAt=now();
+  const rows=new Map(first.map(row=>[row.symbol,row]));
+  const blocked=first.filter(row=>row.issue==='limited');
+  if(blocked.some(row=>!sourceOf(row)))return first;
+  const limited=new Set(blocked.map(sourceOf));
+  const expired=tradeScanUniverse(symbols).filter(symbol=>{
+    const row=rows.get(symbol),expected=sourceOf({source:sourceFor?.(symbol)})||sourceOf(row);
+    return row&&expected&&!limited.has(expected)&&scanRowExpiry(row)<=evaluatedAt;
+  }).slice(0,scanRefreshLimit);
+  if(!expired.length)return first;
+  const deadline=scanDeadline(signal,refreshBudget);
+  try{
+    // One bounded pass only: retain the original snapshot if no newer usable response arrives.
+    await scanTradeDesk(style,expired,load,deadline.signal,{...options,now,allMarkets:true,retryTransient:false,
+      onBatch:undefined,onProgress:onRefreshProgress,onRow:row=>{
+        const prior=rows.get(row.symbol);
+        const newer=row.source===prior.source&&row.closedAt>prior.closedAt;
+        if(!newer&&!['limited','limit-deferred'].includes(row.issue))return;
+        rows.set(row.symbol,row);options.onRow?.(row);
+        if(newer)onRefreshRow?.(row);
+      }});
+  }catch(error){
+    signal?.throwIfAborted();
+    if(!deadline.signal.aborted)throw error;
+  }finally{deadline.close();}
+  return [...rows.values()].sort((a,b)=>Number(b.kind==='scenario')-Number(a.kind==='scenario'));
+}
+
 const rankConfirmation=c=>c?.status==='eligible'?0:c?.execution?1:c?3:2;
 
 export function splitTradeCandidates(rows){
@@ -611,7 +644,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       quickWatch.setAttribute('aria-label',phrase('Watching','Takiptekiler')+' ('+count+')');
     }});
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
-  let remaining=[], cancelledScan=false,progressPaint=null,universeSize=0;
+  let remaining=[], cancelledScan=false,progressPaint=null,universeSize=0,finishProgress=null,finishUpdated=0;
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,true);});
   function clearJob(){clearTimeout(progressPaint);progressPaint=null;job?.abort();job=null;pendingScan=null;}
@@ -639,7 +672,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   });
   dial.addEventListener('close',()=>{
     if(dial.open)return;
-    clearJob();selectWatch(false);phase='select';cancelledScan=false;style='';rows=[];remaining=[];progress=[0,0];universeSize=0;displayLimits.fill(scanDisplayBatch);rankHelp.open=false;profilePicker.open=true;refresh();
+    clearJob();selectWatch(false);phase='select';cancelledScan=false;style='';rows=[];remaining=[];progress=[0,0];universeSize=0;finishProgress=null;finishUpdated=0;displayLimits.fill(scanDisplayBatch);rankHelp.open=false;profilePicker.open=true;refresh();
   });
 
   function refresh(){
@@ -992,9 +1025,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function updateSummary(){
     const assessed=currentRows();
-    const summary=(!online()&&phase!=='loading')?phrase('Offline. Completed results are kept; unread markets can be retried online.','Çevrimdışı. Tamamlanan sonuçlar korunur; bağlantı gelince okunamayan piyasaları yeniden tarayabilirsin.'):phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
+    const summary=phase==='loading'&&finishProgress?
+      phrase('Refreshing results that aged during the scan','Tarama sırasında eskiyen sonuçlar yenileniyor')+' · '+finishProgress.join('/'):
+      (!online()&&phase!=='loading')?phrase('Offline. Completed results are kept; unread markets can be retried online.','Çevrimdışı. Tamamlanan sonuçlar korunur; bağlantı gelince okunamayan piyasaları yeniden tarayabilirsin.'):phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
       ' · '+progress[0]+'/'+progress[1]:
-      phase==='ready'?[scanSummary(assessed,phrase),scanLimitSummary(rows,phrase),remaining.length?
+      phase==='ready'?[scanSummary(assessed,phrase),scanLimitSummary(rows,phrase),finishUpdated?
+        phrase('Updated with new candles: ','Yeni mumla güncellenen: ')+finishUpdated:'',remaining.length?
         phrase('Unchecked: ','Henüz tamamlanmayan: ')+remaining.length:''].filter(Boolean).join(' · '):'';
     const label=cancelledScan&&online()?phrase('Scan stopped. ','Tarama durduruldu. ')+summary:summary;
     if(state.textContent!==label)state.textContent=label;
@@ -1017,10 +1053,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const previous=additional||onlyFailed?new Map(rows.map(row=>[row.symbol,row])):new Map();
     const merge=result=>{previous.set(result.symbol,result);rows=[...previous.values()];};
     pendingScan={scope,completed:new Map()};
-    phase='loading';cancelledScan=false;progress=[0,scope.length];refresh();
+    phase='loading';cancelledScan=false;progress=[0,scope.length];finishProgress=null;finishUpdated=0;refresh();
     let reply=[];
     try {
-      reply=await scanTradeDesk(id,scope,load,controller.signal,{allMarkets:true,sourceFor,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),onRow:row=>{
+      reply=await scanTradeDeskFresh(id,scope,load,controller.signal,{allMarkets:true,sourceFor,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),
+        onRefreshProgress:(done,total)=>{if(job===controller){finishProgress=[done,total];updateSummary();}},
+        onRefreshRow:()=>{if(job===controller)finishUpdated++;},
+        onRow:row=>{
         if(job!==controller||!pendingScan)return;
         pendingScan.completed.set(row.symbol,row);merge(row);
         if(progressPaint===null)progressPaint=setTimeout(()=>{
