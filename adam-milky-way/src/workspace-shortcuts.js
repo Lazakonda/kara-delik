@@ -42,7 +42,7 @@ export function mountWorkspaceShortcuts(anchor, { upload, restore, favorites, jo
   moreLabel.className = 'scan-disclosure-label';
   const moreActions = Object.assign(document.createElement('div'), { className: 'workspace-more-actions' });
   const favoriteButton = button(favorites, moreActions);
-  const journalButton = button(journal, moreActions);
+  const journalButton = typeof journal === 'function' ? button(journal, moreActions) : null;
   const guide = Object.assign(document.createElement('details'), { className: 'workspace-guide' });
   const summary = document.createElement('summary');
   const explanation = document.createElement('p');
@@ -62,7 +62,7 @@ export function mountWorkspaceShortcuts(anchor, { upload, restore, favorites, jo
     resumeButton.disabled = !last;
     moreLabel.textContent = phrase('Workspace tools', 'Çalışma araçları');
     favoriteButton.textContent = phrase('Favorites', 'Favoriler');
-    journalButton.textContent = phrase('Saved research', 'Kayıtlı çalışmalar');
+    if (journalButton) journalButton.textContent = phrase('Saved research', 'Kayıtlı çalışmalar');
     version.textContent = phrase('Release ', 'Sürüm ') + release;
     summary.textContent = phrase('Reading guide', 'Okuma kılavuzu');
     explanation.textContent = phrase(

@@ -2,16 +2,16 @@ import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99180';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99166';
 import {chartEntryLine} from './chart-entry-status.js?v=99184';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99184';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99185';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
-import {adaptiveObservation} from './adaptive-observer.js?v=99184';
-import {pinnedTradeView} from './trade-follow.js?v=99184';
-import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99183';
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99184';
+import {adaptiveObservation} from './adaptive-observer.js?v=99185';
+import {pinnedTradeView} from './trade-follow.js?v=99185';
+import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99185';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99185';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99184';
-import { freezeTradePlan } from './trade-follow.js?v=99184';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99184';
+import { freezeTradePlan } from './trade-follow.js?v=99185';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99185';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
 import {scenarioFor} from './market.js?v=99184';
 
@@ -668,6 +668,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       filter.value=filter.value===kind?'top':kind;
       if(kind==='data')dataReason.value='all';
       displayLimits.fill(scanDisplayBatch);refresh();
+      if(dial.open)filter.focus({preventScroll:true});
     });
     cell.append(value,label);overviewBand.append(cell);return {cell,kind,value,label};
   });
@@ -706,8 +707,6 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const coverageLead=element(doc,'h3','trade-desk-status trade-coverage-lead');
   const rankHelp=element(doc,'details','trade-desk-rejected'),rankLabel=element(doc,'summary'),rankCopy=element(doc,'p','trade-desk-meta');
   rankHelp.append(rankLabel,rankCopy);
-  const dataShortcut=element(doc,'button','trade-scan-waiting');dataShortcut.type='button';
-  dataShortcut.addEventListener('click',()=>{filter.value='data';dataReason.value='all';displayLimits.fill(scanDisplayBatch);filter.focus({preventScroll:true});refresh();});
   const displayLimits=[scanDisplayBatch,scanDisplayBatch,scanDisplayBatch];
   const makeMore=index=>{
     const button=element(doc,'button');button.type='button';button.hidden=true;
@@ -723,8 +722,6 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return button;
   };
   const more=Array.from({length:3},(_,index)=>makeMore(index));
-  const waitingShortcut=element(doc,'button','trade-scan-waiting');waitingShortcut.type='button';
-  waitingShortcut.addEventListener('click',()=>{filter.value='waiting';displayLimits.fill(scanDisplayBatch);filter.focus({preventScroll:true});refresh();});
   const filterBar=element(doc,'div','trade-scan-filter'),filterLabel=element(doc,'label'),filter=element(doc,'select');
   filter.id='trade-scan-filter';filterLabel.htmlFor=filter.id;
   const topOption=element(doc,'option');topOption.value='top';filter.append(topOption);
@@ -780,7 +777,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   });
   top.append(heading,skip);
   scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,filterBar,results,more[0],noCases,
-    waitingShortcut,dataShortcut,toolbar,rankHelp,noSetupGroup.disclosure,feedGroup.disclosure,coverage,
+    toolbar,rankHelp,noSetupGroup.disclosure,feedGroup.disclosure,coverage,
     reasonSummary,foot,auditDetails);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
@@ -1014,8 +1011,6 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     rankCopy.textContent=phrase(
       'Current confirmed setups with qualifying historical tests come first, then technical references. Within each group, higher reward/risk after costs ranks first. This is not a probability of success.',
       'Önce geçmiş test koşullarını karşılayan güncel teyitli senaryolar, sonra teknik referanslar gelir. Her grupta masraf sonrası getiri/risk oranı yüksek olan öne çıkar. Bu bir başarı olasılığı değildir.');
-    dataShortcut.hidden=filter.value!=='top'||!counts.data||phase!=='ready';
-    dataShortcut.textContent=phrase('See unassessed markets','Değerlendirilemeyenleri gör')+' ('+counts.data+')';
     const {candidates,noSetup,feedIssues:allIssues}=filter.value==='top'?
       {candidates:shortlist,noSetup:[],feedIssues:[]}:classifyScanResults(visible);
     const breakdown=scanDataBreakdown(assessed);
@@ -1043,8 +1038,6 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     dataReasonLabel.textContent=phrase('Data reason','Veri nedeni');
     const feedIssues=filter.value==='data'&&wantedReason!=='all'?allIssues.filter(row=>scanDataReason(row)===wantedReason):allIssues;
     filterBar.hidden=counts.all===0;
-    waitingShortcut.hidden=filter.value!=='top'||!counts.waiting||shortlist.length>0||phase!=='ready';
-    waitingShortcut.textContent=phrase('Show waiting markets','Tetik bekleyenleri gör')+' ('+counts.waiting+')';
     filterLabel.textContent=phrase('Show results','Sonuçları göster');
     topOption.textContent=phrase('Top 10 · current setups','En iyi 10 · güncel senaryolar')+' ('+shortlist.length+')';
     scanFilters.forEach(([key,en,tr],i)=>{filter.options[i+1].textContent=phrase(en,tr)+' ('+counts[key]+')';});

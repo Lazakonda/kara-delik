@@ -1,7 +1,7 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99184';
+import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99185';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99182';
-import {mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99184';
+import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99185';
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
@@ -13,9 +13,9 @@ import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettin
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from './workshop-comparison.js?v=99176';
 import {runResearchReport} from './research-report-runner.js?v=99184';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99184';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99184';
-import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage,chartAnalysisMarks} from './chart-level-display.js?v=99183';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99185';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99185';
+import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage,chartAnalysisMarks} from './chart-level-display.js?v=99185';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99184';
@@ -24,15 +24,15 @@ import { rememberPositionHistory,positionHistoryFor } from './position-history.j
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99184';
 import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart-entry-status.js?v=99184';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99184';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99185';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99184';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99184';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99185';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99184';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99185';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99180';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99184';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99185';
 import { mountStructureContext } from './structure-context-view.js?v=99184';
 import { scenarioPreview } from './scenario-preview.js?v=99181';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99174';
@@ -49,16 +49,16 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=99168';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99184';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99185';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99184';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99185';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
-import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
+import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=99185';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=67';
 import { keepPreviousReading, readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=67';
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=72';
@@ -74,7 +74,7 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99184';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99185';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99151';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -93,7 +93,7 @@ const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
 
 import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
-  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=50';
+  scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=99185';
 
 const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
@@ -2227,6 +2227,7 @@ function priceTickStep(span, count) {
 }
 
 let updateScenarioTriggerStrip=null,currentScenarioWeave=null;
+const updateScenarioTriggerMarker=mountScenarioTriggerMarker(chart,button=>updateScenarioTriggerStrip?.toggleFrom(button));
 const scenarioSpider=createScenarioSpider({
   schedule:callback=>requestAnimationFrame(callback),cancel:id=>cancelAnimationFrame(id),
   canAnimate:()=>{
@@ -2250,7 +2251,7 @@ function draw() {
   chartFrame=null;
   context.font = '11px ui-monospace, monospace';
   if (view !== 'bars' || !bars.length){
-    showOHLC(null);updateScenarioTriggerStrip?.(null);currentScenarioWeave=null;scenarioSpider.stop();
+    showOHLC(null);updateScenarioTriggerStrip?.(null);updateScenarioTriggerMarker(null);currentScenarioWeave=null;scenarioSpider.stop();
   }
   if (view === 'image' && capture.naturalWidth) {
     const bounds = imageBounds(width, height);
@@ -2389,9 +2390,9 @@ function draw() {
     const pinDecision=pin&&!chartOffset?displayedChartLevels(pin):null;
     const model=pinDecision?scenarioTriggerDisplay({plan:pin,decision:pinDecision,openCandle:openBar,
       adaptiveTrigger:latestAdaptiveRead?.plan===pin?latestAdaptiveRead.obs?.trigger:null,
-      validUntil:displayedChartExpiry(pin,pinDecision),now:Date.now()/1000,automatic:autoPin}):null;
+      validUntil:displayedChartExpiry(pin,pinDecision),now:Date.now()/1000,automatic:autoPin,cost:historicalSettings().total}):null;
     if(!updateScenarioTriggerStrip)updateScenarioTriggerStrip=mountScenarioTriggerStrip(byId('chart-context'));
-    updateScenarioTriggerStrip(model,phrase,n=>priceText(n,pin?.symbol,n));
+    updateScenarioTriggerStrip(model,phrase,n=>priceText(n,pin?.symbol,n),pin?frozenKey(pin):null);
     const approved=model?.levels;
     const guides=scenarioTriggerGuides(model);
     currentScenarioWeave=guides.length?{
@@ -2420,6 +2421,8 @@ function draw() {
     const right = Math.max(96, width - axisWidth);
     marketClip=[10,14,right,bottom];
     const priceY = (value) => 14 + ((high + span * .05 - value) / (span * 1.1)) * (bottom - 14);
+    updateScenarioTriggerMarker(model&&Number.isFinite(model.trigger)?{model,...updateScenarioTriggerStrip.markerState(),
+      top:Math.max(23,Math.min(bottom-23,priceY(model.trigger)))}:null,phrase,n=>priceText(n,pin?.symbol,n));
     const step = (right - 16) / visibleBars.length;
     chartStep = step;
     const position = (index) => 16 + (index + .5) * step;
@@ -5978,7 +5981,8 @@ byId('style-range-toggle').addEventListener('click', () => {
   render();
   closeChartDrawer();
 });
-byId('market-brief-open').addEventListener('click', () => openChartDrawer('analysis-panel'));
+// The header is the single visible analysis launcher; keep the sealed node for compatibility.
+byId('market-brief-open').setAttribute('data-redundant-launcher','');
 byId('image-next-step').addEventListener('click', (event) => {
   const action = event.currentTarget.dataset.action;
   if (action === 'review') {
@@ -6202,7 +6206,6 @@ chart.after(keyboardHelp);
 updateScreenshotReview = createScanReview(stage, byId('quick-image'), runScanReviewAction);
 updateScanViewport = createScanViewport(stage, (action) => {
   if (scanModes.includes(action)) { chooseScreenshotLayer(action); return; }
-  if (action === 'market') { returnToMarket(); return; }
   if (action === 'axis') { readScreenshotAxis(); return; }
   if (action === 'clear') { byId('clear-focus').click(); return; }
   if (action === 'crop' || action === 'calibrate') { runScanReviewAction(action); return; }
@@ -6246,7 +6249,6 @@ updateWorkspaceShortcuts = mountWorkspaceShortcuts(byId('terminal'), {
     list.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
     (list.querySelector('button') ?? byId('pin-symbol'))?.focus({ preventScroll: true });
   },
-  journal: () => openChartDrawer(drawerSections.find(section => section.contains(byId('journal')))?.dataset.drawerPanel || 'journal-panel'),
   release: releaseLabel,
 });
 

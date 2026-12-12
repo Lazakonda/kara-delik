@@ -27,6 +27,7 @@ export function adaptiveReferenceDisplay(observation){
   const tracking=observation?.kind==='observed'&&['waiting','retested'].includes(observation.trial)&&observation.reason!=='window'&&observation.pendingCostFit!==false;
   return {kind:'adaptive',reason:observation?.kind??'checking',levels:observation?.levels??null,
     trigger:tracking&&Number.isFinite(observation.trigger)?observation.trigger:null,
+    ...(tracking&&observation.pendingBracket?{pendingBracket:observation.pendingBracket}:{}),
     coverage:observation?.coverage,contextSource:observation?.contextSource,trial:observation?.trial,
     decisionReason:observation?.pendingCostFit===false?'cost-impossible':observation?.reason};
 }

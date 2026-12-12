@@ -1807,3 +1807,36 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 @media(forced-colors:active){
  .chart-trigger-strip [data-level] dt {color:CanvasText}
 }
+
+.chart-stage .chart-trigger-marker {
+  position:absolute;z-index:4;left:12px;transform:translateY(-50%);
+  min-height:44px;max-inline-size:calc(100% - 28px);padding:.4rem .6rem;
+  background:#211b12;color:#ffe1a8;border:1px solid #b18b55;border-radius:8px;
+  font:700 .78rem/1.15 system-ui,sans-serif;box-shadow:0 2px 7px #0007;
+}
+.chart-trigger-disclose {min-height:44px;color:#ffe1a8;padding:.35rem .55rem;font:inherit}
+.chart-trigger-possibilities {
+  margin-top:.5rem;padding:.65rem;border:1px solid var(--mw-stroke,#476579);border-radius:8px;
+  background:var(--mw-surface,#101e2d);scroll-margin-block:1rem;
+}
+.chart-trigger-possibilities[data-kind="draft"] {border-style:dashed;border-color:#b18b55}
+.chart-trigger-possibilities > p {margin:.35rem 0 0;color:var(--mw-muted,#bdcfdd);font-size:.8rem;line-height:1.42}
+.chart-trigger-bracket {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem;margin:.4rem 0}
+.chart-trigger-bracket > div {min-width:0;padding:.35rem;background:var(--mw-recess,#0b1724);border-radius:5px}
+.chart-trigger-bracket small,.chart-trigger-bracket b {display:block;overflow-wrap:anywhere}
+.chart-trigger-bracket b {font-variant-numeric:tabular-nums}
+.chart-trigger-possibilities[hidden],.chart-trigger-bracket[hidden],.chart-trigger-marker[hidden],.chart-trigger-disclose[hidden] {display:none!important}
+
+/* Each surface has one analysis launcher. Keep inactive history controls
+   behind the live edge on phones; they return when there is history to exit. */
+#market-brief-open[data-redundant-launcher] {display:none!important}
+@media(max-width:560px) {
+  #chart-navigation :is(#chart-newer,#chart-edge):disabled {display:none!important}
+  #chart-navigation:not([hidden]):has(#chart-edge:disabled) {
+    display:grid;grid-template-columns:max-content minmax(0,1fr);
+  }
+  #chart-navigation:not([hidden]):has(#chart-edge:disabled) #chart-period {grid-column:1/-1}
+  #chart-navigation:not([hidden]):has(#chart-edge:disabled) label {
+    margin-inline-start:0;justify-self:end;min-width:0;
+  }
+}

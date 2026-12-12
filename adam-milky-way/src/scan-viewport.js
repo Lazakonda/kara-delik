@@ -117,7 +117,6 @@ export function createScanViewport(anchor, onAction) {
     ['clear', 'recover', ['Clear crop', 'Alanı sıfırla']],
     ['calibrate', 'recover', ['Set price scale', 'Fiyat ölçeğini ayarla']],
     ['axis', 'recover', ['Read scale again', 'Ölçeği tekrar oku']],
-    ['market', 'recover', ['Return to chart', 'Canlı grafiğe dön']],
   ];
   const buttons = {};
   for (const [action, row] of specs) {

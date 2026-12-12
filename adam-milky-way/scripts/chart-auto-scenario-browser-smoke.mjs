@@ -7,7 +7,7 @@ const root=resolve(new URL('..',import.meta.url).pathname);
 const measured=JSON.parse(await readFile(resolve(root,'tests/fixtures/scenario-structures.json'),'utf8'))['double-bottom'].bars;
 const fixture=`<!doctype html><html lang="tr" class="mission-shell"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/src/observatory.css"><title>Otomatik senaryo · ADAM</title>
-<main id="terminal"><section id="chart-panel" class="panel"><p class="label">ÖRNEK / SENTETİK MUM</p><div id="strip"></div><div id="plot"></div></section>
+<main id="terminal"><section id="chart-panel" class="panel"><p class="label">ÖRNEK / SENTETİK MUM</p><div class="chart-stage"><canvas id="canvas"></canvas></div><div id="strip"></div><div id="plot"></div></section>
 <button id="wick">Fitil</button><button id="thin">Zayıf kapanış</button><button id="close">Teyitli mum</button><button id="offline">Çevrimdışı</button><button id="online">Çevrimiçi</button>
 <button id="other">Kaynağı değiştir</button></main>
 <script type="module">
@@ -16,7 +16,7 @@ import {pinnedTradeView} from '/src/trade-follow.js';
 import {chartEntryStatus} from '/src/chart-entry-status.js';
 import {chartLevelDisplay} from '/src/chart-level-display.js';
 import {confirmedEntryExpiresAt} from '/src/confirmed-chart-levels.js';
-import {mountScenarioTriggerStrip,scenarioTriggerDisplay} from '/src/scenario-trigger-display.js';
+import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay} from '/src/scenario-trigger-display.js';
 import {scenarioPreview} from '/src/scenario-preview.js';
 const t=1800000000,step=Number(new URL(location.href).searchParams.get('interval')||'5')*60;
 const shaped=new URL(location.href).searchParams.has('formation');
@@ -25,14 +25,16 @@ const base=Array.from({length:24},(_,i)=>{const q=wave[i%12];return [t-(24-i)*st
 const context={symbol:'TEST/USD',source:'Kraken',interval,view:'bars',state:'ready'};
 const options={mode:shaped?'breakout':'range-up',now:t+1,horizon:12,cost:0};
 const phrase=(_en,tr)=>tr, update=mountScenarioTriggerStrip(document.getElementById('strip'));
+const marker=mountScenarioTriggerMarker(document.getElementById('canvas'),button=>update.toggleFrom(button));
 let bars=base,plan=null,offline=false;
 const draw=()=>{
- if(offline||!plan||plan.source!==context.source){update(null);document.getElementById('plot').replaceChildren();return;}
+ if(offline||!plan||plan.source!==context.source){update(null);marker(null);document.getElementById('plot').replaceChildren();return;}
  const read=pinnedTradeView(plan,context,bars,{now:options.now});
  const decision=chartLevelDisplay('standard',chartEntryStatus({plan,read,matching:true,hasBars:true,
    view:'bars',state:'ready',online:true,follow:true,feedReady:true,cost:0}),null,plan);
  const allow=scenarioTriggerDisplay({plan,decision,now:options.now,validUntil:confirmedEntryExpiresAt(plan,read),automatic:true});
- update(allow,phrase,x=>x.toFixed(2));
+ update(allow,phrase,x=>x.toFixed(2),'fixture-plan');
+ marker(allow?{top:130,model:allow,...update.markerState()}:null,phrase,x=>x.toFixed(2));
  const graph=scenarioPreview(document,bars,{phrase,trigger:allow?.trigger,levels:allow?.levels});
  document.getElementById('plot').replaceChildren(...(graph?[graph]:[]));
 };
@@ -77,6 +79,13 @@ try{
   const trigger=panel.locator('[data-level=trigger] dd'),before=await trigger.textContent();
   assert.equal(before,(await page.evaluate(()=>window.anchor)).toFixed(2));
   assert(!await panel.locator('[data-level=entry]').isVisible());
+  const tap=page.getByRole('button',{name:/Tetik: şu seviyedeki/}), info=panel.locator('.chart-trigger-possibilities');
+  if(width<500)await tap.tap();else await tap.click();
+  assert(await info.getByText('Teyit gelirse · taslak, aktif değil').isVisible());
+  assert(await info.getByText('Giriş koşulu',{exact:true}).isVisible());
+  assert(await info.getByText('TP',{exact:true}).isVisible() && await info.getByText('SL',{exact:true}).isVisible());
+  assert.equal(await page.locator('#plot svg text').count(),1,'draft labels never appear on the chart');
+  assert.equal(await tap.getAttribute('aria-expanded'),'true');
   await page.getByRole('button',{name:'Fitil',exact:true}).click();
   assert.equal(await trigger.textContent(),before);
   assert.equal(await panel.locator('dl > div:visible').count(),1);
@@ -88,10 +97,12 @@ try{
   await page.getByRole('button',{name:'Teyitli mum',exact:true}).click();
   assert.equal(await trigger.textContent(),before);
   assert.equal(await panel.locator('dl > div:visible').count(),4);
+  assert(await info.getByText('Teyit görüldü',{exact:true}).isVisible());
   assert.notEqual(await panel.locator('[data-level=entry] dd').textContent(),before);
-  await page.getByRole('button',{name:'Çevrimdışı',exact:true}).click();assert(!await panel.isVisible());
+  await page.getByRole('button',{name:'Çevrimdışı',exact:true}).click();assert(!await panel.isVisible()&&!await tap.isVisible());
   await page.getByRole('button',{name:'Çevrimiçi',exact:true}).click();assert.equal(await trigger.textContent(),before);
   await page.getByRole('button',{name:'Kaynağı değiştir',exact:true}).click();assert(!await panel.isVisible());
+  assert(!await info.isVisible());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(problems,[]);
   console.log(width+' px · '+interval+'m: auto without click, fixed trigger through wick and confirmation, hidden offline/wrong source.');

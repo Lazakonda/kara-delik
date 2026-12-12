@@ -1,8 +1,9 @@
+import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 // A presentation of the accepted chart decision, not a second signal engine.
 const pending=new Set(['waiting','retested']);
 const positive=n=>Number.isFinite(n)&&n>0;
-export function scenarioTriggerDisplay({plan,decision,adaptiveTrigger,openCandle,validUntil,now,automatic=false}={}){
+export function scenarioTriggerDisplay({plan,decision,adaptiveTrigger,openCandle,validUntil,now,automatic=false,cost=0}={}){
   const step=Number(plan?.interval)*60;
   if(![300,3600,14400].includes(step)||![1,-1].includes(plan.direction)||
     !Number.isFinite(now)||!Number.isSafeInteger(plan.closedAt)||!Number.isSafeInteger(plan.horizon)||
@@ -25,7 +26,37 @@ export function scenarioTriggerDisplay({plan,decision,adaptiveTrigger,openCandle
   const touched=Number.isSafeInteger(stamp)&&stamp>=plan.closedAt&&stamp<=now&&now<stamp+step&&
     [open,high,low,close].every(positive)&&high>=Math.max(open,close)&&low<=Math.min(open,close)&&
     low<=trigger&&trigger<=high;
-  return {stage:touched?'touched':reason,mode,direction,source,...(plan.pattern?{pattern:plan.pattern}:{}),trigger,levels:null,automatic,experimental:decision.kind==='adaptive'};
+  const reference=decision.kind==='adaptive'?decision.pendingBracket:plan;
+  const bracket=pendingScenarioBracket(reference,plan,trigger,cost);
+  return {stage:touched?'touched':reason,mode,direction,source,...(plan.pattern?{pattern:plan.pattern}:{}),trigger,levels:null,bracket,automatic,experimental:decision.kind==='adaptive'};
+}
+// A conditional outline, explicitly separate from drawable live levels.
+export function pendingScenarioBracket(reference,plan,trigger,cost){
+  const {direction}=plan;
+  if(reference?.entry!==trigger||![trigger,reference?.stop,reference?.target].every(positive))return null;
+  const outline={entry:trigger,stop:reference.stop,target:reference.target,direction};
+  const clearance=Number.isFinite(plan.minClearance)&&plan.minClearance>0?plan.minClearance:0;
+  const floor=trigger+direction*clearance;
+  const math=scenarioExecutionMath(outline,floor,cost);
+  if(!math||!(math.reward>math.risk))return null;
+  return {floor,stop:outline.stop,target:outline.target,clearance};
+}
+
+export function mountScenarioTriggerMarker(canvas,toggle){
+  const doc=canvas.ownerDocument,button=doc.createElement('button');
+  button.type='button';button.className='chart-trigger-marker';button.hidden=true;
+  canvas.after(button);
+  button.addEventListener('click',()=>toggle?.(button));
+  return (marker,phrase=en=>en,price=String)=>{
+    const {model,top,id,expanded}=marker??{};
+    if(!Number.isFinite(top)||!positive(model?.trigger)||!id){button.hidden=true;return;}
+    button.style.top=top+'px';
+    button.setAttribute('aria-controls',id);
+    button.setAttribute('aria-expanded',String(expanded));
+    button.textContent=phrase('Trigger','Tetik')+' '+price(model.trigger)+' ▾';
+    button.setAttribute('aria-label',phrase('Trigger: show scenarios at ','Tetik: şu seviyedeki ihtimalleri gör: ')+price(model.trigger));
+    button.hidden=false;
+  };
 }
 const colors={trigger:'#ffd58e',entry:'#7bd7fa',stop:'#ff9da7',target:'#8fe2be'};
 export function scenarioTriggerGuides(model){
@@ -56,10 +87,37 @@ export function mountScenarioTriggerStrip(anchor){
   }));
   box.className='chart-trigger-strip';state.className='chart-trigger-status';
   state.setAttribute('role','status');
-  box.hidden=true;box.append(title,state,guides);anchor.append(box);
-  let lastKey=null;
-  return (model,phrase=(en)=>en,price=String)=>{
-    if(!model){box.hidden=true;lastKey=null;return;}
+  const toggle=doc.createElement('button'),detail=doc.createElement('div'),head=doc.createElement('strong');
+  const explain=doc.createElement('p'), otherwise=doc.createElement('p'),facts=doc.createElement('div');
+  toggle.type='button';toggle.className='chart-trigger-disclose';
+  detail.id='chart-trigger-possibilities';detail.className='chart-trigger-possibilities';detail.tabIndex=-1;
+  detail.setAttribute('role','region');detail.setAttribute('aria-labelledby',detail.id+'-title');
+  head.id=detail.id+'-title';facts.className='chart-trigger-bracket';
+  const rows=['entry','target','stop'].map(kind=>{
+    const tile=doc.createElement('div'),label=doc.createElement('small'),value=doc.createElement('b');
+    tile.dataset.preview=kind;tile.append(label,value);facts.append(tile);return {label,value};
+  });
+  detail.append(head,facts,explain,otherwise);
+  toggle.setAttribute('aria-controls',detail.id);
+  box.hidden=detail.hidden=true;box.append(title,state,guides,detail);anchor.append(box);
+  let lastKey=null,activeKey=null,opened=false,hasDetails=false,marker=null;
+  function expand(next,focus=false){
+    opened=next&&hasDetails;detail.hidden=!opened;toggle.setAttribute('aria-expanded',String(opened));
+    (marker??doc.querySelector('.chart-trigger-marker'))?.setAttribute('aria-expanded',String(opened));
+    if(opened&&focus){detail.focus({preventScroll:true});detail.scrollIntoView({block:'nearest'});}
+  }
+  toggle.addEventListener('click',()=>expand(!opened));
+  detail.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();expand(false);toggle.focus();}
+  });
+  function update(model,phrase=(en)=>en,price=String,identity=null){
+    if(!model){box.hidden=true;lastKey=activeKey=null;hasDetails=false;expand(false);return;}
+    const newKey=JSON.stringify([identity,model.source,model.experimental,model.mode,model.direction,model.trigger]);
+    hasDetails=positive(model.trigger);
+    if(newKey!==activeKey){expand(false);activeKey=newKey;}
+    if(!hasDetails)expand(false);
+    toggle.hidden=!hasDetails;
+    toggle.textContent=phrase('Trigger · see scenarios','Tetik · ihtimalleri gör');
     const labels=model.stage==='managed'?
       ['Managing existing levels; not a new entry.','Mevcut plan izleniyor; yeni giriş değil.']:
       model.stage==='confirmed'?['Confirmed by a closed candle. Entry uses the confirming close, not the trigger.',
@@ -82,12 +140,41 @@ export function mountScenarioTriggerStrip(anchor){
       phrase('upside','yukarı yön'):phrase('downside','aşağı yön'))+
       (model.experimental?' · '+phrase('experimental','deneme'):'')+
       (model.pattern?' · '+measuredScenarioCopy(model.pattern,phrase):'');
-    const key=JSON.stringify([model.stage,heading,content,names,amounts]);
+    const b=model.bracket;
+    const key=JSON.stringify([model.stage,heading,content,names,amounts,b,identity]);
     if(key===lastKey)return;
     lastKey=key;box.hidden=false;box.dataset.stage=model.stage;
     title.textContent=heading;state.textContent=content;
+    const approved=model.levels,conditional=!approved;
+    head.textContent=conditional?phrase('If confirmed · draft, not active','Teyit gelirse · taslak, aktif değil'):
+      phrase('Confirmation observed','Teyit görüldü');
+    detail.dataset.kind=conditional?'draft':'confirmed';
+    const values=approved?[price(approved.entry),price(approved.target),price(approved.stop)]:b?[
+      (b.clearance?(model.direction===1?'≥ ':'≤ '):(model.direction===1?'> ':'< '))+price(b.floor),price(b.target),price(b.stop)
+    ]:[];
+    facts.hidden=!values.length;
+    [conditional?phrase('Entry condition','Giriş koşulu'):phrase('Entry','Giriş'),'TP', 'SL'].forEach((name,i)=>{
+      rows[i].label.textContent=name;rows[i].value.textContent=values[i]??'';
+    });
+    explain.textContent=conditional?(b?
+      phrase('Entry is not known yet. The actual confirming close and costs determine whether these levels can become active.',
+        'Giriş fiyatı henüz belli değil. Seviyelerin açılıp açılmayacağını gerçek teyit kapanışı ve masraf belirler.'):
+      phrase('There is not enough verified room to show a draft after costs.',
+        'Masraf sonrası doğrulanabilir alan yetersiz; taslak seviyeler gösterilmiyor.')):
+      phrase('Entry uses the observed close, not the trigger price.','Giriş, tetik fiyatı değil görülen teyit kapanışıdır.');
+    otherwise.textContent=conditional?(model.mode==='pullback'&&model.stage==='waiting'?
+      phrase('If it does not retest and confirm on a separate close, no entry.','Seviyeye dönüş ve ayrı bir teyit kapanışı gelmezse giriş yok.'):
+      phrase('If confirmation fails or the setup expires, there is no entry.','Teyit gelmezse veya senaryo geçersiz olursa giriş yok.')):'';
+    otherwise.hidden=!conditional;
     for(const [i,{group,label,value}] of Object.values(items).entries()){
-      group.hidden=amounts[i]===null;label.textContent=names[i];value.textContent=amounts[i]??'';
+      group.hidden=amounts[i]===null;
+      if(i===0&&hasDetails){
+        if(toggle.parentElement!==label)label.replaceChildren(toggle);
+      }else label.textContent=names[i];
+      value.textContent=amounts[i]??'';
     }
-  };
+  }
+  update.toggleFrom=button=>{marker=button;expand(!opened,true);};
+  update.markerState=()=>({id:detail.id,expanded:opened});
+  return update;
 }

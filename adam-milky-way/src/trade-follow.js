@@ -1,5 +1,5 @@
 import {measuredPatterns,measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99183';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99185';
 import {chartEntryLine} from './chart-entry-status.js?v=99184';
 import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99184';
 import {scenarioCandidateKey} from './scenario-selection.js?v=99184';
