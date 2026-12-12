@@ -6,6 +6,7 @@ import { mountWorkshopLab } from '../src/workshop-lab.js';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayKey, readPaperDecisions, storePaperDecision } from '../src/paper-replay.js';
 import { followScenario } from '../src/market.js';
 import * as research from '../src/research-review.js';
+import {minimumStabilityCases} from '../src/research-practice.js';
 import {rankContextualScenarios,scenarioOrderingCopy} from '../src/scenario-ordering.js';
 import { historicalComparisonBasis } from '../src/workshop-evidence.js';
 
@@ -104,7 +105,7 @@ const candles=Array.from({length:720},(_,i)=>{
 });
 const controls={horizon:12,total:2},archives=new Map();
 let reports=0;
-const env={...research, byId:id=>map.get(id), archives, archiveKey:()=> 'broker/1', archiveBroker:()=> 'broker',
+const env={...research, minimumStabilityCases, byId:id=>map.get(id), archives, archiveKey:()=> 'broker/1', archiveBroker:()=> 'broker',
   state:'ready', view:'bars', replayEnd:null, bars:candles, revealed:()=>candles, source:'CSV',chartBroker:'chart-broker',
   loadedInterval:'1',currentSymbol:()=>['XAU/USD'],setupMode:()=> 'range-up', setupName:x=>x,historicalSettings:()=>controls,
   document:globalThis.document, renderReviewControls(){},language:1,phrase:(_,tr)=>tr,reviewCostSummary:x=>x.total+' bp',

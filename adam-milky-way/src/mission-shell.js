@@ -1,4 +1,5 @@
-import {mountGalaxyScene} from './galaxy-scene.js?v=99150';
+import {mountGalaxyScene} from './galaxy-scene.js?v=99172';
+import {idleFlightBudget} from './galaxy-flight.js?v=99172';
 import { mountIdlePreference } from './idle-preference.js?v=95';
 import {mountIdleScene,idleSceneDelay} from './idle-scene.js?v=95';
 const make = (tag, className, id) => {
@@ -34,16 +35,27 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   theater.append(theaterClose);
   document.body.append(theater);
   let returnFocus=null,returnScroll=null,flight=null,flightCanvas=null;
+  const forcedColors=window.matchMedia?.('(forced-colors: active)');
   function closeFlight(){
     flight?.destroy();flight=null;flightCanvas?.remove();flightCanvas=null;
   }
   function openFlight(){
+    // The canvas is hidden in forced colors, so never initialize its renderer there.
+    if(forcedColors?.matches)return;
+    const connection=window.navigator.connection;
+    const renderBudget=idleFlightBudget({width:window.innerWidth,
+      coarse:window.matchMedia?.('(pointer: coarse)').matches,saveData:connection?.saveData,
+      effectiveType:connection?.effectiveType});
     flightCanvas=make('canvas','mission-theater-canvas');
     flightCanvas.setAttribute('aria-hidden','true');
     theater.prepend(flightCanvas);
-    flight=mountGalaxyScene(flightCanvas,{preferPhoto:false});
+    flight=mountGalaxyScene(flightCanvas,{preferPhoto:false,renderBudget});
     flight.setCinematic(true);
     if(document.documentElement.classList.contains('motion-paused'))flight.pause();
+  }
+  function syncFlightPreference(){
+    if(!theater.open||forcedColors?.matches){closeFlight();return;}
+    if(!flight)openFlight();
   }
   idle=mountIdleScene(document,{delay:idleDelay,enabled:!idlePreference.blocked(),blocked:()=>Boolean(
     document.fullscreenElement || chartPanel.classList.contains('chart-focus') ||
@@ -56,7 +68,8 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
       try { theater.showModal(); } catch { returnFocus=returnScroll=null; return false; }
       document.documentElement.classList.add('mission-theater-open');
       onTheater?.(true);
-      openFlight();
+      forcedColors?.addEventListener?.('change',syncFlightPreference);
+      syncFlightPreference();
       return true;
     },
   });
@@ -70,6 +83,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   });
   theater.addEventListener('close',()=>{
     document.documentElement.classList.remove('mission-theater-open');
+    forcedColors?.removeEventListener?.('change',syncFlightPreference);
     closeFlight();
     onTheater?.(false);
     idle.close();

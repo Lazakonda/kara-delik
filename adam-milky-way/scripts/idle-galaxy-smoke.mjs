@@ -1,0 +1,80 @@
+// Local fixture exercises the real chart shell; no password or live prices.
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const pw=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const browser=await (pw.chromium??pw.default?.chromium).launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+const fixture=`<!doctype html><html lang="tr"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/src/mission-shell.css"><style>
+*{box-sizing:border-box}body{margin:0;background:#0c1220;color:white}main{min-height:1750px}#chart-panel{margin-top:430px}
+</style><body><header class="site-header"><div class="top"></div></header>
+<main><section id="terminal"><nav></nav><section id="chart-panel"><button id="chart-before">Grafik kontrolü</button></section></section>
+<section id="atlas"></section></main><script type="module">
+import {installMissionShell} from '/src/mission-shell.js';
+const get=s=>document.querySelector(s);
+const install=installMissionShell({header:get('header'),terminal:get('#terminal'),atlas:get('#atlas'),nav:get('nav'),chartPanel:get('#chart-panel'),idleDelay:1500});
+install.localize((_,tr)=>tr);
+window.ready=true;
+</script></body></html>`;
+const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://local').pathname;
+  if(path==='/'){res.writeHead(200,{'content-type':'text/html'}).end(fixture);return;}
+  if(!/^\/src\/[a-z-]+\.(?:css|js)$/.test(path)){res.writeHead(404).end();return;}
+  try{res.writeHead(200,{'content-type':path.endsWith('.js')?'text/javascript':'text/css'}).end(await readFile('.'+path));}
+  catch{res.end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+try {
+  const origin='http://127.0.0.1:'+server.address().port;
+  const examples=[
+    {label:'touch landscape',viewport:{width:844,height:390},deviceScaleFactor:3,hasTouch:true,maxDpr:1.5,maxPixels:1100000},
+    {label:'phone',viewport:{width:390,height:760},deviceScaleFactor:3,hasTouch:true,maxDpr:1.5,maxPixels:1100000},
+    {label:'data saver',viewport:{width:1440,height:900},deviceScaleFactor:2,saveData:true,maxDpr:1,maxPixels:720000},
+    {label:'reduced motion',viewport:{width:390,height:760},reducedMotion:'reduce',maxDpr:1.5,maxPixels:1100000},
+    {label:'forced colors',viewport:{width:390,height:760},forcedColors:'active'},
+  ];
+  for(const {label,saveData,maxDpr,maxPixels,...options} of examples){
+    const context=await browser.newContext(options);
+    if(saveData)await context.addInitScript(()=>Object.defineProperty(navigator,'connection',{value:{saveData:true}}));
+    const page=await context.newPage(),errors=[],remote=[];
+    page.on('pageerror',e=>errors.push(String(e)));
+    page.on('request',r=>{if(!r.url().startsWith(origin+'/'))remote.push(r.url());});
+    await page.goto(origin);await page.waitForFunction(()=>window.ready);
+    await page.locator('#chart-before').focus();
+    await page.evaluate(()=>window.scrollTo(0,340));
+    await page.waitForFunction(()=>window.scrollY===340);
+    const dlg=page.getByRole('dialog',{name:'Bekleme sahnesi · Samanyolu'});
+    await dlg.waitFor({timeout:7000});
+    const close=dlg.getByRole('button');
+    const box=await close.boundingBox();
+    assert(box.width>=44&&box.height>=44&&box.y>=0&&box.y+box.height<=options.viewport.height+1,label+' keeps the return reachable');
+    if(options.forcedColors){
+      assert.equal(await dlg.locator('canvas').count(),0,'forced colors must not create a hidden renderer');
+      assert(await dlg.evaluate(el=>getComputedStyle(el).backgroundColor!=='rgba(0, 0, 0, 0)'));
+      await page.emulateMedia({forcedColors:'none'});
+      await dlg.locator('canvas').first().waitFor();
+      await page.emulateMedia({forcedColors:'active'});
+      await dlg.locator('canvas').first().waitFor({state:'detached'});
+      await page.keyboard.press('Escape');
+    }else{
+      await page.waitForFunction(()=>[...document.querySelectorAll('.mission-theater canvas')]
+        .some(c=>c.width>300&&c.height>150));
+      const size=await dlg.locator('canvas').evaluateAll(els=>els.map(c=>[c.width,c.height]).sort((a,b)=>a[0]*a[1]-b[0]*b[1]).at(-1));
+      assert(size[0]<=options.viewport.width*maxDpr+1,label+' DPR cap');
+      assert(size[0]*size[1]<=maxPixels+2000,label+' render pixel ceiling');
+      const a=await dlg.screenshot();
+      await page.waitForTimeout(260);
+      const b=await dlg.screenshot();
+      if(options.reducedMotion)assert(a.equals(b),'reduced motion does not repaint new frames');
+      else assert(!a.equals(b),label+' continues animating');
+      await page.mouse.click(24,35);
+    }
+    await dlg.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>window.scrollY===340&&document.activeElement.id==='chart-before');
+    assert.equal(await page.locator('.mission-theater canvas').count(),0,label+' renderer is disposed on return');
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(remote,[],label+' idle scene has no third-party downloads');
+    await context.close();
+    console.log(label+': idle renderer budget, return focus and scroll passed');
+  }
+}finally{await browser.close();server.close();}

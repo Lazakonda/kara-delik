@@ -5,7 +5,9 @@ export function practiceStart(total, hidden = 24, minimum = 12) {
   return Math.max(minimum, total - hidden);
 }
 
-export function periodStability(segments, minimum = 20) {
+export const minimumStabilityCases = 20;
+
+export function periodStability(segments, minimum = minimumStabilityCases) {
   if (!Array.isArray(segments) || segments.length < 2) return { kind:'none', values:[], resolved:[] };
   const values = segments.map(item => Number.isFinite(item?.meanNet) ? item.meanNet : null);
   const resolved = segments.map(item => Number.isSafeInteger(item?.resolved) && item.resolved >= 0 ? item.resolved : 0);

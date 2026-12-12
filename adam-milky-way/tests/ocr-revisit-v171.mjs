@@ -28,6 +28,10 @@ const visit=async id=>{
   const {openPinnedOcr}=await import('../src/pinned-ocr.js?visit='+id);
   const worker=await openPinnedOcr();worker.terminate();
 };
+online=false;
+await assert.rejects(visit('cold'),{code:'ocr-assets-unavailable'},'a first visit with both mirrors blocked reports asset unavailability');
+assert.equal(storage.size,0,'failed downloads must not populate the asset cache');
+online=true;
 await visit(1);
 await new Promise(setImmediate);
 assert.equal(storage.size,2,'only the pinned model and core are stored');
@@ -41,4 +45,6 @@ new Uint8Array(existing)[0]=1;
 storage.set(key,new Response(existing));
 await assert.rejects(visit(3),{code:'ocr-assets-unavailable'},'a corrupt persistent asset never executes');
 assert(requests>before);
-console.log('OCR revisit: digest-checked persistent cache works across instances without a mirror, corruption is rejected.');
+storage.clear();
+await assert.rejects(visit('cleared'),{code:'ocr-assets-unavailable'},'cleared storage has the same limitation as a first visit');
+console.log('OCR checks: cold and cleared storage report missing assets, warm cache works across visits, and corruption is rejected.');

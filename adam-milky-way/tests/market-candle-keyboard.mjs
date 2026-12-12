@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {keyboardCandleChoice as pick} from '../src/chart-viewport.js';
+const frame={first:2,closedCount:8,count:9};
+for(const current of [null,-1,1,10])for(const key of ['ArrowLeft','ArrowRight'])assert.equal(pick(frame,current,key),9);
+assert.equal(pick(frame,9,'ArrowLeft'),8);
+assert.equal(pick(frame,8,'ArrowRight'),9);
+assert.equal(pick(frame,9,'ArrowRight'),9);
+assert.equal(pick(frame,2,'ArrowLeft'),2);
+assert.equal(pick(frame,9,'Home'),2);
+assert.equal(pick(frame,2,'End'),9);
+assert.equal(pick(frame,9,'Enter'),-1);
+assert.equal(pick({first:0,closedCount:0,count:1},0,'End'),-1);
+console.log('Market keyboard starts at the latest visible closed candle, respects visible bounds, and skips the open candle.');

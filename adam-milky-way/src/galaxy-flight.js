@@ -32,10 +32,16 @@ export function projectFlightStar(star,pose) {
   const a=easeFlight((depth-.23)/.42)*easeFlight((1.22-Math.max(Math.abs(x),Math.abs(y)))/.24);
   return {x,y,depth,alpha:a*star.intensity};
 }
-export function renderScale(width,height,dpr,quality=1) {
+// The idle scene uses real animation, but caps its work on touch and data-saving devices.
+export function idleFlightBudget({width,coarse=false,saveData=false,effectiveType=''}={}) {
+  if(saveData||/^(slow-2g|2g)$/.test(effectiveType))return {maxDpr:1,maxPixels:720000,maxFps:30,lowPower:true};
+  if(coarse||width<550)return {maxDpr:1.5,maxPixels:1100000,maxFps:60,lowPower:true};
+  return null;
+}
+export function renderScale(width,height,dpr,quality=1,budget=null) {
   const mobile=width<550;
-  const native=Math.min(mobile?2:2.25,Number.isFinite(dpr)&&dpr>0?dpr:1);
-  const limit=mobile?1500000:3840*2160;
+  const native=Math.min(budget?.maxDpr??(mobile?2:2.25),Number.isFinite(dpr)&&dpr>0?dpr:1);
+  const limit=Math.min(budget?.maxPixels??Infinity,mobile?1500000:3840*2160);
   return Math.min(native,Math.sqrt(limit/(width*height)),3840/width,2160/height)*quality;
 }
 export function renderInterval(cap) {

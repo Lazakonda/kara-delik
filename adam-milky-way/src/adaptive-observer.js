@@ -4,8 +4,8 @@ import {scenarioFor,scenarioRuleVersion} from './market.js?v=99125';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {contextualScenario} from './scenario-regime.js?v=99135';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
-import {pinnedTradeView} from './trade-follow.js?v=99161';
-import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99151';
+import {pinnedTradeView} from './trade-follow.js?v=99172';
+import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99172';
 
 export function adaptiveObservation(plan,context,bars,{now,cost,baseline,latestContext}={}){
   if(!plan||!baseline?.canStudy)return null;

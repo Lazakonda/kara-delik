@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as research from '../src/research-review.js';
-import { periodStability } from '../src/research-practice.js';
+import { minimumStabilityCases, periodStability } from '../src/research-practice.js';
 import { formatWorkshopEvidence } from '../src/workshop-evidence.js';
 import { formatAdamReport } from '../lab/report-summary.js';
 const text = readFileSync(new URL('../src/observatory.js', import.meta.url), 'utf8');
@@ -27,7 +27,7 @@ for (const id of ['validation','benchmark-periods','benchmark-status','benchmark
 map.get('validation').open = true;
 map.get('lens').value = '1';
 const ref = new Map();
-let fileName = '', blob;
+let fileName = '', blob, archiveDrawer, archiveFocus;
 const bars = Array.from({ length: 720 }, (_, i) => {
   const p = 100 + [0,1,2,3,4,5,6,7,8,9,9,8][i % 12];
   return [60 * (i + 1), p, p+.5,p-.5,p];
@@ -36,20 +36,29 @@ const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
 const env = {
   AbortController,
   makePortableResearch,readPortableResearch,maxPortableBytes,runResearchReport:async(...args)=>research.buildResearchReport(...args),
-  ...research, formatAdamReport, formatWorkshopEvidence, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
+  ...research, formatAdamReport, formatWorkshopEvidence, minimumStabilityCases, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
   state:'ready', language:1, archives:ref, archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
   setupMode:()=> 'range-up', setupName:x=>x, historicalSettings:()=>costs, archiveBroker:()=> 'Archive broker',
   revealed:()=> env.replayEnd === null ? bars : bars.slice(0,env.replayEnd), renderReviewControls(){},
   phrase:(english,turkish)=>env.language?turkish:english, dateOnly:n=>new Date(n*1000).toISOString().slice(0,10),
   format:Number, reviewCostSummary:x=>x.total+' bp',
+  openChartDrawer: panel=>{archiveDrawer=panel;}, archiveImport:{open:false}, archiveImportTitle:{focus:()=>{archiveFocus=true;}},
   document:{createElement:tag=>new Element(tag)}, Blob, URL:{createObjectURL:b=>{blob=b;return 'blob:report';},revokeObjectURL(){}}, setTimeout:()=>{},
 };
 const context = vm.createContext(env);
 const run = code => vm.runInContext(code, context);
 run(ui);
 run('renderBenchmark(revealed())');
-assert.match(map.get('benchmark-periods').previous.textContent,/üç alt bölüme en fazla 4 \/ 4 \/ 4.*20 sonuçlanmış örnek/);
+assert.match(map.get('benchmark-periods').previous.textContent,/üç bölümüne sığabilecek pencere: 4 \/ 4 \/ 4.*20 pencere.*2\.637 eşleşen kapanmış mum/);
 assert.match(map.get('benchmark-periods').previous.textContent,/40 \/ 16/);
+const archiveAction=map.get('benchmark-periods').previous.children[1].children[2];
+assert.equal(archiveAction.hidden,false);
+assert.equal(archiveAction.textContent,'Eşleşen CSV’yi arşive ekle');
+archiveAction.listeners.click();
+assert.equal(archiveDrawer,'history');
+assert.equal(env.archiveImport.open,true);
+assert.equal(archiveFocus,true);
+
 assert.match(map.get('benchmark-periods').previous.textContent,/CSV arşivi/);
 assert.equal(map.get('benchmark-periods').children.length,0);
 const preview = () => map.get('benchmark-periods').previous.textContent;
@@ -107,6 +116,7 @@ env.replayEnd = null;
 ref.set('archive', { series: Array.from({ length:30020 }, (_, i)=>[60 * (i+1), ...bars[i%720].slice(1)]) });
 run('renderBenchmark(revealed())');
 assert.match(preview(), /30000 kapanmış mum/);
+assert.equal(archiveAction.hidden,true);
 assert.match(preview(), /Yalnızca en son 30000 mum dahil edilir/);
 assert.doesNotMatch(preview(), /performansı doğrulamak için değil/);
 env.language = 0;

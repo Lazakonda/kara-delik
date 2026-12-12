@@ -2,34 +2,34 @@ import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
 import {chooseRestoreScope} from './restore-scope.js?v=99150';
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
 import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
-import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99151';
+import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99172';
 import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99149';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
-import {runResearchReport} from './research-report-runner.js?v=99151';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99167';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99167';
+import {runResearchReport} from './research-report-runner.js?v=99172';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99172';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99172';
 import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage,chartAnalysisMarks} from './chart-level-display.js?v=99163';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
-import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY} from './chart-viewport.js?v=99124';
+import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY,keyboardCandleChoice} from './chart-viewport.js?v=99172';
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=99149';
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99126';
-import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99151';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99169';
-import { runPositionEvidence } from './position-evidence-runner.js?v=99151';
+import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99172';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99172';
+import { runPositionEvidence } from './position-evidence-runner.js?v=99172';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99146';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99172';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99161';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99172';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99171';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99172';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
-import { mountGalaxyScene } from './galaxy-scene.js?v=99150';
-import { installMissionShell } from './mission-shell.js?v=99165';
+import { mountGalaxyScene } from './galaxy-scene.js?v=99172';
+import { installMissionShell } from './mission-shell.js?v=99172';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
@@ -39,11 +39,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=99168';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99170';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99172';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
-import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99161';
+import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99172';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99166';
@@ -63,7 +63,7 @@ import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99171';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99170';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99172';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99151';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -76,7 +76,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { maxResearchCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99151';
+import { maxResearchCandles, minResearchStabilityCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99172';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -94,6 +94,11 @@ const pendingImports = { chart: null, archive: null };
 let lastArchiveImport = null;
 const contextSeries = new Map();
 const chart = byId('chart');
+const candleKeyboardGuide = document.createElement('p'), candleKeyboardStatus = document.createElement('p');
+candleKeyboardGuide.id = 'candle-keyboard-guide';
+candleKeyboardGuide.className = candleKeyboardStatus.className = 'visually-hidden';
+candleKeyboardStatus.setAttribute('role','status');
+chart.after(candleKeyboardGuide,candleKeyboardStatus);
 const universeSky = byId('universe-stars');
 const stage = byId('stage');
 const chartPanel = byId('chart-panel');
@@ -1116,11 +1121,12 @@ function mountResearchControls(target) {
   const load = researchElement('button');
   const save = researchElement('button');
   const cancel = researchElement('button');
-  load.type = save.type = cancel.type = 'button';
+  const openArchive = researchElement('button');
+  load.type = save.type = cancel.type = openArchive.type = 'button';
   cancel.hidden = true;
   const actions = document.createElement('div');
   actions.className = 'paper-replay-actions';
-  actions.append(load, cancel, save);
+  actions.append(load, cancel, openArchive, save);
   const portability=researchElement('details'), portableTitle=researchElement('summary'), portableNote=researchElement('p');
   const portableExport=researchElement('button'),portableImport=researchElement('button');
   portableExport.type=portableImport.type='button';
@@ -1132,6 +1138,11 @@ function mountResearchControls(target) {
   target.before(block);
   load.addEventListener('click', runResearchFromChart);
   save.addEventListener('click', exportResearchReport);
+  openArchive.addEventListener('click', () => {
+    openChartDrawer('history');
+    archiveImport.open = true;
+    archiveImportTitle.focus();
+  });
   cancel.addEventListener('click', () => {
     if (!researchJob || researchJob.signal.aborted) return;
     researchJob.abort();
@@ -1145,7 +1156,7 @@ function mountResearchControls(target) {
     const file=portableFile.files?.[0];portableFile.value='';
     if(file)void rerunPortableResearch(file);
   });
-  researchControls = { preview, load, save, cancel,portableTitle,portableNote,portableExport,portableImport,portableStatus };
+  researchControls = { preview, load, save, cancel,openArchive,portableTitle,portableNote,portableExport,portableImport,portableStatus };
   return researchControls;
 }
 
@@ -1350,11 +1361,14 @@ function renderBenchmark(data) {
   const ceiling = input.ceiling;
   const wanted = Math.ceil((24 + 20 * ceiling.horizon) * 10 / 3);
   const segments = ceiling.laterSegments.map(segment=>segment.maxCases);
-  const stabilityCeiling = segments.some(count=>count<20) ? ' '+phrase(
-    'Later stability check: the three parts fit at most ',
-    'Sonraki dönem istikrarı: üç alt bölüme en fazla ') + segments.join(' / ') +
-    phrase(' complete cases; each requires 20 resolved cases. Add longer same-source history.', 
-      ' tam örnek sığar; her bölümde 20 sonuçlanmış örnek gerekir. Aynı kaynaktan daha uzun geçmiş ekle.') : '';
+  const shortStability = segments.some(count=>count<minimumStabilityCases);
+  const minimum = minResearchStabilityCandles(ceiling.horizon, minimumStabilityCases);
+  const stabilityCeiling = shortStability ? ' '+phrase(
+    'Maximum test windows in each later section: ', 'Sonraki dönemin üç bölümüne sığabilecek pencere: ') +
+    segments.join(' / ') + '. ' + phrase('At least ', 'Her bölüme ') + minimumStabilityCases +
+    phrase(' windows fit in each section with at least ', ' pencere sığması için en az ') +
+    new Intl.NumberFormat(language ? 'tr-TR' : 'en-GB').format(minimum) +
+    phrase(' matching closed candles. Actual resolved cases may be fewer.', ' eşleşen kapanmış mum gerekir. Sonuçlanan örnek daha az olabilir.') : '';
   const sourceLabel = input.settings.source === 'CSV archive' ? phrase('Local CSV archive', 'Yerel CSV arşivi') : input.settings.source;
   const isLocal = input.settings.source === 'CSV archive' || input.settings.source === 'CSV';
   const inputLimit = isLocal
@@ -1365,6 +1379,9 @@ function renderBenchmark(data) {
   fields.save.textContent = phrase('Export frozen report (JSON)', 'Sabit raporu indir (JSON)');
   fields.load.disabled = researchBusy || !input.valid;
   fields.save.disabled = !researchSaved;
+  fields.openArchive.textContent = phrase('Add matching CSV in Archive', 'Eşleşen CSV’yi arşive ekle');
+  fields.openArchive.hidden = !input.archiveMissing && input.size.candles > 0 && !shortStability;
+  fields.openArchive.disabled = researchBusy;
   fields.portableTitle.textContent=phrase('Repeat this test on another device','Bu testi başka cihazda tekrarla');
   fields.portableNote.textContent=phrase(
     'Local CSV only. The package contains the selected candles and settings; nothing is uploaded. Imported packages are recalculated, not treated as live data.',
@@ -2736,13 +2753,21 @@ function render() {
   byId('setup-model').closest('label').hidden = view === 'image';
   byId('chart-tools').hidden = view !== 'bars';
   chart.classList.toggle('market-chart', view === 'bars');
-  if(view==='bars'){
-    chart.tabIndex=0;
+  if (view==='bars') chart.tabIndex=0;
+  const described = new Set((chart.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+  described.delete(candleKeyboardGuide.id);
+  if(view==='bars'&&bars.length){
     chart.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight Home End');
+    candleKeyboardGuide.textContent=phrase('Use left and right arrows to read closed candles. Home and End select the first and last visible closed candles.',
+      'Kapanmış mumları okumak için sağ ve sol okları kullan. Home ve End görünen ilk ve son kapanmış mumu seçer.');
+    described.add(candleKeyboardGuide.id);
   }else{
     chart.removeAttribute('aria-keyshortcuts');
     keyboardCandle=null;
   }
+  if(described.size) chart.setAttribute('aria-describedby',[...described].join(' '));
+  else chart.removeAttribute('aria-describedby');
+  if(keyboardCandle===null) candleKeyboardStatus.textContent='';
   byId('chart-navigation').hidden = view !== 'bars' || !bars.length;
   updateNavigation();
   byId('replay').hidden = view !== 'bars' || bars.length < 13;
@@ -3915,7 +3940,7 @@ function moveChart(offset,{force=false}={}) {
   if (next === chartOffset&&!force) return;
   chartOffset = next;
   keyboardCandle=null;
-  byId('scan-keyboard-help').textContent='';
+  candleKeyboardStatus.textContent='';
   renderSpiderDecision();
   renderMarketBrief(analysis);
   refreshFrozenTradePanel();
@@ -4082,17 +4107,16 @@ chart.addEventListener('click', (event) => {
   useChartImagePoint(imagePoint(event));
 });
 chart.addEventListener('keydown', (event) => {
-  if(view==='bars'&&chartFrame?.closedCount&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){
-    event.preventDefault();
-    const first=chartFrame.first,last=first+chartFrame.closedCount-1;
+  if(view==='bars'&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){
     const current=keyboardCandle===null?-1:bars.findIndex(bar=>bar[0]===keyboardCandle);
-    const active=current<first||current>last?last:current;
-    const choice=event.key==='Home'?first:event.key==='End'?last:
-      Math.max(first,Math.min(last,active+(event.key==='ArrowLeft'?-1:1)));
-    keyboardCandle=bars[choice][0];hovered=null;draw();
-    byId('scan-keyboard-help').textContent=phrase('Candle · ','Mum · ')+timeLabel(keyboardCandle)+
-      phrase(' · close ',' · kapanış ')+priceText(bars[choice][4]);
-    return;
+    const bar=bars[keyboardCandleChoice(chartFrame,current,event.key)];
+    if(bar){
+      event.preventDefault();keyboardCandle=bar[0];hovered=null;draw();
+      candleKeyboardStatus.textContent=[phrase('Closed candle · ','Kapanmış mum · ')+timeLabel(bar[0]),
+        phrase('Open ','Açılış ')+priceText(bar[1]),phrase('High ','En yüksek ')+priceText(bar[2]),
+        phrase('Low ','En düşük ')+priceText(bar[3]),phrase('Close ','Kapanış ')+priceText(bar[4])].join(' · ');
+      return;
+    }
   }
   if (view !== 'image' || !capture.naturalWidth || uploadState === 'reading' || scanPending) return;
   const selecting = byId('focus').getAttribute('aria-pressed') === 'true';
@@ -4126,7 +4150,7 @@ chart.addEventListener('keydown', (event) => {
 chart.addEventListener('blur', () => {
   if(keyboardCandle!==null){
     keyboardCandle=null;
-    byId('scan-keyboard-help').textContent='';
+    candleKeyboardStatus.textContent='';
     if(view==='bars'){byId('quote').textContent=restingQuote();draw();}
   }
   if (keyboardImagePoint) {

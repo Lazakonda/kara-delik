@@ -1,5 +1,5 @@
 import {makeGalaxyDisk} from './galaxy-disk.js?v=99118';
-import {flightPose,renderScale,renderInterval} from './galaxy-flight.js?v=99119';
+import {flightPose,renderScale,renderInterval} from './galaxy-flight.js?v=99172';
 
 // An artistic projection, not a photograph or a relativistic simulation.
 // All animation (including the disk warp) is evaluated in one GPU draw.
@@ -109,19 +109,19 @@ export function makeGalaxyProgram(gl){
   return program;
 }
 
-export function mountGpuGalaxy(canvas,{seed=70211,speed=1,onFrame,onFallback,allowSoftware=false}={}){
+export function mountGpuGalaxy(canvas,{seed=70211,speed=1,onFrame,onFallback,allowSoftware=false,renderBudget=null}={}){
   const doc=canvas.ownerDocument,win=doc.defaultView;
   if(!canvas.isConnected||!canvas.insertAdjacentElement||!win.WebGL2RenderingContext)return null;
   const surface=doc.createElement('canvas');
   let gl;
-  try{gl=surface.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:!allowSoftware});}
+  try{gl=surface.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,powerPreference:renderBudget?.lowPower?'low-power':'high-performance',failIfMajorPerformanceCaveat:!allowSoftware});}
   catch{return null;}
   if(!gl)return null;
   const lose=gl.getExtension('WEBGL_lose_context');
   let program,tex;
   try{
     program=makeGalaxyProgram(gl);tex=gl.createTexture();
-    const atlas=makeGalaxyDisk(doc,seed,win.innerWidth<550?448:896);
+    const atlas=makeGalaxyDisk(doc,seed,(renderBudget?.lowPower||win.innerWidth<550)?448:896);
     if(!atlas)throw new Error('Missing galactic texture');
     gl.bindTexture(gl.TEXTURE_2D,tex);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
@@ -138,7 +138,7 @@ export function mountGpuGalaxy(canvas,{seed=70211,speed=1,onFrame,onFallback,all
   canvas.insertAdjacentElement('afterend',surface);
   const rate=Number.isFinite(speed)?Math.max(0,Math.min(4,speed)):1;
   const media=win.matchMedia?.('(prefers-reduced-motion: reduce)');
-  let clock=0,start=0,last=null,lastPaint=-Infinity,pending=0,paused=false,visible=true,dead=false,
+  let clock=0,start=0,last=null,nextPaint=null,pending=0,paused=false,visible=true,dead=false,
     theater=false,measure=true,w=0,h=0,quality=1,slow=0,fast=0;
   const active=()=>!dead&&!paused&&visible&&!doc.hidden&&!media?.matches&&rate>0;
   function paint(){
@@ -146,7 +146,7 @@ export function mountGpuGalaxy(canvas,{seed=70211,speed=1,onFrame,onFallback,all
     if(measure||!win.ResizeObserver){
       const box=canvas.getBoundingClientRect();w=Math.round(box.width);h=Math.round(box.height);measure=false;
       if(w<2||h<2)return;
-      const ppm=renderScale(w,h,win.devicePixelRatio,quality);
+      const ppm=renderScale(w,h,win.devicePixelRatio,quality,renderBudget);
       const x=Math.round(w*ppm),y=Math.round(h*ppm);
       if(surface.width!==x||surface.height!==y){surface.width=x;surface.height=y;}
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
@@ -174,7 +174,7 @@ export function mountGpuGalaxy(canvas,{seed=70211,speed=1,onFrame,onFallback,all
     gl.uniform4f(uniforms.planet,(w/h)*(.50+depart*depart*.42),-.28-depart*.20,portrait?.27:.34,planetAlpha);
     gl.drawArrays(gl.TRIANGLES,0,3);onFrame?.(clock);
   }
-  function stop(){if(pending)win.cancelAnimationFrame(pending);pending=0;last=null;lastPaint=-Infinity;slow=0;fast=0;}
+  function stop(){if(pending)win.cancelAnimationFrame(pending);pending=0;last=null;nextPaint=null;slow=0;fast=0;}
   function tick(at){
     pending=0;if(!active()){stop();return;}
     if(last!==null){
@@ -187,7 +187,12 @@ export function mountGpuGalaxy(canvas,{seed=70211,speed=1,onFrame,onFallback,all
       if(fast>=360&&quality<1){quality=Math.min(1,quality*1.10);measure=true;fast=0;}
     }
     last=at;
-    if(at-lastPaint>=renderInterval(250)-.17){paint();lastPaint=at;}
+    const interval=renderInterval(renderBudget?.maxFps??250);
+    nextPaint??=at;
+    if(at+.15>=nextPaint){
+      paint();
+      nextPaint+=interval*Math.max(1,1+Math.floor((at-nextPaint)/interval));
+    }
     if(active()&&!pending)pending=win.requestAnimationFrame(tick);
   }
   function sync(){if(active()){if(!pending)pending=win.requestAnimationFrame(tick);}else stop();}

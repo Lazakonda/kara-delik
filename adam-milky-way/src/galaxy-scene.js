@@ -1,6 +1,6 @@
 import {mountPhotoGalaxy} from './galaxy-photo.js?v=99150';
-import {mountGpuGalaxy} from './galaxy-gpu.js?v=99120';
-import {easeFlight,flightPose,diskSlice,createFlightStars,projectFlightStar,renderScale,renderInterval} from './galaxy-flight.js?v=99119';
+import {mountGpuGalaxy} from './galaxy-gpu.js?v=99172';
+import {easeFlight,flightPose,diskSlice,createFlightStars,projectFlightStar,renderScale,renderInterval} from './galaxy-flight.js?v=99172';
 import {makeGalaxyDisk} from './galaxy-disk.js?v=99118';
 import {createPlanetFlyby} from './galaxy-planet.js?v=98';
 import {createGalaxyLens} from './galaxy-lens.js?v=98';
@@ -106,7 +106,7 @@ export function projectGalaxyParallax(point,camera,time) {
 }
 const armAngle=(r,a,t)=>a+t*.027+Math.sin(t*.12/(.37+r))*(.04+.07*r);
 export function mountGalaxyScene(canvas,options={}){
-  const {seed=70211,speed=1,onFrame,preferGpu=true,allowSoftware=false,preferPhoto=true,withFlight=true}=options;
+  const {seed=70211,speed=1,onFrame,preferGpu=true,allowSoftware=false,preferPhoto=true,withFlight=true,renderBudget=null}=options;
   if(preferPhoto){
     let paused=false,cinematic=false,next;
     const photo=mountPhotoGalaxy(canvas,{onFrame,withFlight,onFallback(){
@@ -122,7 +122,7 @@ export function mountGalaxyScene(canvas,options={}){
   }
   if(preferGpu){
     let paused=false,cinematic=false,next;
-    const gpu=mountGpuGalaxy(canvas,{seed,speed,onFrame,allowSoftware,onFallback(){
+    const gpu=mountGpuGalaxy(canvas,{seed,speed,onFrame,allowSoftware,renderBudget,onFallback(){
       next=mountGalaxyScene(canvas,{...options,preferGpu:false});
       next.setCinematic(cinematic);
       if(paused)next.pause();
@@ -187,7 +187,7 @@ export function mountGalaxyScene(canvas,options={}){
   function resize(){
     const b=canvas.getBoundingClientRect(), width=Math.round(b.width), height=Math.round(b.height);
     if(width<2||height<2)return false;
-    const pixelRatio=renderScale(width,height,win.devicePixelRatio,quality);
+    const pixelRatio=renderScale(width,height,win.devicePixelRatio,quality,renderBudget);
     if(width!==w||height!==h||pixelRatio!==scale){
       w=width;h=height;scale=pixelRatio;
       canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
@@ -443,7 +443,7 @@ export function mountGalaxyScene(canvas,options={}){
     if(previous!==null)clock+=Math.max(0,Math.min(80,at-previous))*rate/1000;
     previous=at;
     // Retain an absolute deadline across refreshes, including modest jitter.
-    const interval=renderInterval(cap);
+    const interval=renderInterval(Math.min(cap,renderBudget?.maxFps??250));
     nextPaint??=at;
     if(at+0.15>=nextPaint){
       const start=perf?.now();

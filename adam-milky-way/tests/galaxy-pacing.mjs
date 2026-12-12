@@ -36,3 +36,12 @@ f.tick(0);f.tick(1000);
 assert.equal(f.painted.length,3,'long stall generates at most one catch-up frame');
 assert.equal(f.painted.at(-1),.08,'reject visible time jump after long stall');
 console.log('Galaxy pacing: 60–144 Hz refresh cadence, observer-only layout, bounded stall recovery.');
+
+const {idleFlightBudget,renderScale}=await import('../src/galaxy-flight.js');
+const touch=idleFlightBudget({width:844,coarse:true});
+const saver=idleFlightBudget({width:1440,saveData:true});
+assert.deepEqual(touch,{maxDpr:1.5,maxPixels:1100000,maxFps:60,lowPower:true});
+assert.equal(renderScale(390,844,3,1,touch),1.5);
+assert.deepEqual(idleFlightBudget({width:390,effectiveType:'2g'}),saver);
+assert(renderScale(1440,900,2,1,saver)<=Math.sqrt(720000/(1440*900)));
+assert.equal(idleFlightBudget({width:1440}),null,'desktop can still use the device resolution and adaptive refresh rate');

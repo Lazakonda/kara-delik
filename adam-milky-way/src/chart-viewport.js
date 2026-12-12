@@ -84,3 +84,16 @@ export function distinctTagY(cursor,lastY,{top,bottom,gap=19}){
   const candidates=[lastY-gap,lastY+gap].filter(v=>v>=top&&v<=bottom);
   return candidates.sort((a,b)=>Math.abs(a-cursor)-Math.abs(b-cursor))[0]??null;
 }
+
+
+// Keyboard reading never steps onto the still-open candle, even when it is drawn.
+export function keyboardCandleChoice(frame,current,key){
+  const first=frame?.first,count=frame?.closedCount;
+  if(!Number.isSafeInteger(first)||first<0||!Number.isSafeInteger(count)||count<1)return -1;
+  const last=first+count-1;
+  if(key==='Home')return first;
+  if(key==='End')return last;
+  if(key!=='ArrowLeft'&&key!=='ArrowRight')return -1;
+  if(!Number.isInteger(current)||current<first||current>last)return last;
+  return clamp(current+(key==='ArrowLeft'?-1:1),first,last);
+}

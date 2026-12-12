@@ -1,5 +1,5 @@
 import {readMotionPreference} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99171';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99172';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -21,7 +21,7 @@ function syncLoginMotion() {
   else loginGalaxy?.resume();
 }
 const loginCanvas = document.getElementById('access-galaxy');
-if (loginCanvas) import('./galaxy-scene.js?v=99150').then(({ mountGalaxyScene }) => {
+if (loginCanvas) import('./galaxy-scene.js?v=99172').then(({ mountGalaxyScene }) => {
   if (loginCanvas.isConnected) {
     loginGalaxy = mountGalaxyScene(loginCanvas);
     syncLoginMotion();
@@ -50,6 +50,7 @@ function updateLabels() {
   const messages = {
     loading: phrase('Opening the terminal…', 'Terminal açılıyor…'),
     invalid: phrase('Incorrect password.', 'Parola yanlış.'),
+    offline: phrase('You are offline. Reconnect and try again.', 'Çevrimdışısın. Bağlanıp tekrar dene.'),
     unavailable: phrase('The terminal could not load. Check your connection and try again.', 'Terminal yüklenemedi. Bağlantını kontrol edip tekrar dene.'),
     unsupported: phrase('Open this page over HTTPS in a browser with Web Crypto.', 'Bu sayfayı Web Crypto destekli bir tarayıcıda HTTPS üzerinden aç.'),
   };
@@ -79,17 +80,19 @@ passwordInput.addEventListener('input', () => {
 let payloadPromise;
 function readPayload() {
   if (!payloadPromise) {
-    payloadPromise = fetch(payloadUrl, { signal: AbortSignal.timeout(12000) }).then(async (response) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    payloadPromise = (async () => fetch(payloadUrl, { signal: controller.signal }))().then(async (response) => {
       if (!response.ok) throw new Error('Could not load terminal');
       const payload = await response.json();
       if (payload.format !== 1) throw new Error('Unsupported terminal format');
       const [salt, iv, ciphertext] = [payload.salt, payload.iv, payload.ciphertext].map(bytes);
       if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 32) throw new Error('Invalid terminal payload');
       return { salt, iv, ciphertext };
-   }).catch((error) => {
+    }).catch((error) => {
       payloadPromise = null;
       throw error;
-    });
+    }).finally(() => clearTimeout(timer));
   }
   return payloadPromise;
 }
@@ -111,11 +114,14 @@ form.addEventListener('submit', async (event) => {
   pending = true;
   loginGalaxy?.pause();
   passwordInput.readOnly = true;
+  passwordInput.type = 'password';
+  reveal.disabled = true;
   unlock.disabled = true;
   form.setAttribute('aria-busy', 'true');
   code = 'loading';
   updateLabels();
   try {
+    if (navigator.onLine === false && !payloadPromise) throw new Error('Offline');
     const payload = await readPayload();
     const html = await openTerminal(submittedPassword, payload);
     passwordInput.value = '';
@@ -124,18 +130,20 @@ form.addEventListener('submit', async (event) => {
     document.write(prepareTerminalBoot(html, { turkish }));
     document.close();
   } catch (error) {
-    code = error.name === 'OperationError' ? 'invalid' : 'unavailable';
+    code = error?.name === 'OperationError' ? 'invalid' : navigator.onLine === false ? 'offline' : 'unavailable';
     if (code === 'invalid') {
       passwordInput.value = '';
       passwordInput.setAttribute('aria-invalid', 'true');
-      passwordInput.focus();
     }
     updateLabels();
   } finally {
     pending = false;
     passwordInput.readOnly = false;
     unlock.disabled = false;
+    reveal.disabled = false;
     form.removeAttribute('aria-busy');
+    if (code === 'invalid') passwordInput.focus();
+    else if (code === 'offline' || code === 'unavailable') unlock.focus();
     syncLoginMotion();
   }
 });

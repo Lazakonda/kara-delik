@@ -13,7 +13,7 @@ export function runResearchReport(candles,settings,signal,{WorkerType=globalThis
   if(signal?.aborted)return Promise.reject(cancel());
   if(typeof WorkerType!=='function')return Promise.reject(Error('research-worker-unavailable'));
   let worker;
-  try{worker=new WorkerType(new URL('./research-report-worker.js?v=99151',import.meta.url),{type:'module'});}
+  try{worker=new WorkerType(new URL('./research-report-worker.js?v=99172',import.meta.url),{type:'module'});}
   catch{return Promise.reject(Error('research-worker-unavailable'));}
   return new Promise((resolve,reject)=>{
     let finished=false;

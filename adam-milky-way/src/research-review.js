@@ -23,6 +23,14 @@ export function researchSampleCeiling(length, window) {
     laterSegments: cuts.slice(1).map((end, index) => opportunities(end - cuts[index])) };
 }
 
+// In the last 30%, the shortest third must fit the entire warm-up and every outcome window.
+export function minResearchStabilityCandles(window, cases) {
+  if (!Number.isSafeInteger(cases) || cases < 1 || cases > maxResearchCandles) return null;
+  const horizon = resolveReviewHorizon(window);
+  const later = 3 * (lookbackCandles + cases * horizon);
+  return Math.floor((later - 1) * 10 / 3) + 1;
+}
+
 // All regime inputs come from closed candles before the simulated setup's first possible fill.
 export function classifyRegime(lookback) {
   if (lookback.length < lookbackCandles) return { trend: 'unknown', volatility: 'unknown' };

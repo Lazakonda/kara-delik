@@ -181,6 +181,7 @@ try {
  const context=await browser.newContext({ viewport:{width,height:width<=480?760:900},
    isMobile:width<=480,hasTouch:width<=480,reducedMotion:'reduce',locale:'en-US' });
  const page=await context.newPage();
+ await page.addInitScript(()=>{ if(!window.location.hash) window.legacyAbortTimeout=AbortSignal.timeout; });
  await page.clock.setFixedTime(new Date((1700002800+314*300+1)*1000));
  const fixtureOrigin='http://127.0.0.1:'+server.address().port;
  page.on('request',request=>{
@@ -203,9 +204,32 @@ try {
    return canvas.width>=innerWidth&&pixel[3]>0;
  });
  await page.getByRole('button',{name:'Türkçe'}).click();
- await page.getByLabel('Parola',{exact:true}).fill('incorrect fixture value');
+ const loginInput=page.getByLabel('Parola',{exact:true});
+ await page.evaluate(()=>Object.defineProperty(AbortSignal,'timeout',{configurable:true,value:undefined}));
+ const payloadRoute='**/terminal.v31.enc.json';
+ await page.route(payloadRoute,route=>route.abort('failed'));
+ await loginInput.fill('retry fixture value');
+ await page.getByRole('button',{name:'Parolayı göster'}).click();
+ assert.equal(await loginInput.getAttribute('type'),'text');
+ await page.getByRole('button',{name:'Terminali aç'}).click();
+ await page.getByText('Terminal yüklenemedi. Bağlantını kontrol edip tekrar dene.',{exact:true}).waitFor();
+ assert.equal(await loginInput.inputValue(),'retry fixture value');
+ assert.equal(await loginInput.getAttribute('type'),'password');
+ assert.equal(await page.locator('#access-submit').evaluate(el=>el===document.activeElement),true);
+ await page.unroute(payloadRoute);
+ await context.setOffline(true);
+ await page.getByRole('button',{name:'Terminali aç'}).click();
+ await page.getByText('Çevrimdışısın. Bağlanıp tekrar dene.',{exact:true}).waitFor();
+ assert.equal(await loginInput.inputValue(),'retry fixture value');
+ await context.setOffline(false);
+ await loginInput.fill('incorrect fixture value');
+
  await page.getByRole('button',{name:'Terminali aç'}).click();
  await page.getByText('Parola yanlış.',{exact:true}).waitFor();
+ assert.equal(await loginInput.getAttribute('aria-invalid'),'true');
+ assert.equal(await loginInput.inputValue(),'');
+ assert.equal(await loginInput.evaluate(el=>el===document.activeElement),true);
+ await page.evaluate(()=>Object.defineProperty(AbortSignal,'timeout',{configurable:true,value:window.legacyAbortTimeout}));
  assert(!seen.some(url=>url.includes('observatory.js')));
  await page.getByLabel('Parola',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Terminali aç'}).click();
@@ -503,6 +527,19 @@ try {
  await page.clock.setFixedTime(new Date(1800000550*1000));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  await page.getByText(/Son kontrolde piyasa kapalıydı. Güncel durumu doğrulamak için yenile/).waitFor();
+ await page.getByText('Son kontrolde: Piyasa kapalı (kaynak teyitli) · Şimdi: Tarama yenilenmeli',{exact:true}).waitFor();
+ const auditSummary=page.getByText('Tarama kaydı',{exact:true});
+ if(!await auditSummary.evaluate(el=>el.parentElement.open))await auditSummary.click();
+ const expiredDownload=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Tarama kaydını indir (JSON)',exact:true}).click();
+ const expiredReceipt=JSON.parse(await readFile(await (await expiredDownload).path(),'utf8'));
+ const originalMarket=receipt.items.find(r=>r.symbol==='XAU/USD');
+ const expiredMarket=expiredReceipt.items.find(r=>r.symbol==='XAU/USD');
+ assert.equal(expiredReceipt.schema,'adam-scan-audit-v2');
+ assert.equal(expiredMarket.state,'session-expired');
+ assert.deepEqual(expiredMarket.firstCheck,originalMarket.firstCheck);
+ assert.equal(expiredMarket.latestRecordedCheck.state,'closed');
+ assert.notEqual(expiredReceipt.exportedAt,expiredMarket.latestRecordedCheck.checkedAt);
  assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','EUR/USD']);
  await page.getByRole('button',{name:'Eskiyen sonuçları yenile (1)',exact:true}).click();
  await page.getByText('Sağlayıcı son kontrolde piyasayı kapalı bildirdi.',{exact:true}).waitFor();
