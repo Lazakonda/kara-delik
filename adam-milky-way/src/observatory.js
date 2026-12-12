@@ -25,7 +25,7 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99151';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99157';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99158';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99150';
@@ -43,9 +43,9 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99157';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99158';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
-import { loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=72';
+import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99158';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
@@ -6025,6 +6025,10 @@ const tradeDesk = mountTradeDesk(document,{
     const item=instrumentsByName.get(name);
     if(item)return markets[item.group].symbols[item.symbol][1]?'Kraken':'biquote';
   },
+  sessionLookup:(scope,signal)=>createBiquoteScanStatus(scope,name=>{
+    const item=instrumentsByName.get(name);
+    return item&&markets[item.group].symbols[item.symbol];
+  },signal),
   load:async(name,interval,signal)=>{
     const item=instrumentsByName.get(name);
     const result=await fetchBars(markets[item.group].symbols[item.symbol],interval,signal);

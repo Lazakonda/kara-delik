@@ -23,13 +23,14 @@ const sourceAssets=new Map(await Promise.all((await readdir(join(root,'src'))).f
 const scenarioFixture=`
 import { finishTerminalBoot } from './release.js?v=${version}';
 import { mountTradeDesk } from './trade-desk.js';
+import { createBiquoteScanStatus } from './biquote-market-status.js';
 import {mountTradeFollow,pinnedTradeView} from './trade-follow.js';
 import { adaptiveObservation } from './adaptive-observer.js';
 import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js';
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false;
+let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -55,6 +56,7 @@ window.scanFixture=(event)=>{
   if(event==='clear-rate'){rateStop=false;return;}
   if(event==='diagnostics'){diagnostics=true;wide=false;adaptive=false;return;}
   if(event==='isolation'){diagnostics=wide=adaptive=false;isolation=rateStop=true;window.wideReads=[];return;}
+  if(event==='session-test'){expiryTest=false;sessionTest=true;window.wideReads=[];return;}
   if(event==='expiry-test'){diagnostics=wide=adaptive=isolation=rateStop=false;expiryTest=true;window.wideReads=[];return;}
   if(event==='adaptive-retested'){interrupt=false;confirmed=false;adaptive=retested=true;return;}
   if(event==='adaptive-confirmed'){interrupt=retested=false;adaptive=confirmed=true;return;}
@@ -65,8 +67,17 @@ window.scanFixture=(event)=>{
 };
 mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>expiryTest?['XAU/USD']:isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>sessionTest?['XAU/USD','EUR/USD']:expiryTest?['XAU/USD']:isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
+  sessionLookup:(scope,signal)=>sessionTest?createBiquoteScanStatus(scope,
+    symbol=>[symbol,symbol==='BTC/USD'?'XBTUSD':''],signal,{request:async()=>({
+      XAUUSD:{symbol:'XAUUSD',marketState:'closed',bid:100,ask:102,mid:101,lastQuoteAt:new Date(Date.now()-3600000).toISOString()}
+    })}):null,
   load:async (symbol,interval,signal)=>{
+    if(sessionTest){
+      window.wideReads.push(symbol);
+      const latest=Math.floor(Date.now()/300000)*300-(symbol==='EUR/USD'?3600:0);
+      return {source:symbol==='BTC/USD'?'Kraken':'biquote',series:Array.from({length:36},(_,i)=>[latest-(36-i)*300,100,101,99,100])};
+    }
     if(expiryTest&&interval==='5'){
       window.wideReads.push(symbol);
       if(symbol==='XAU/USD')await new Promise(resolve=>{window.expiryRelease=resolve;});
@@ -409,6 +420,17 @@ try {
  await page.getByText(/Yeni mumla güncellenen: 1/).waitFor();
  await page.getByText(/Kapsam: 2\/2 kontrol edildi · 2 değerlendirildi/).waitFor();
  assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','XAU/USD','BTC/USD']);
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.evaluate(()=>window.scanFixture('session-test'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await page.getByText(/Kapsam: 3\/3 kontrol edildi · 1 değerlendirildi · 2 değerlendirilemedi/).waitFor();
+ await page.getByText(/Güncel olmayan mum: 1.*Piyasa kapalı \(kaynak teyitli\): 1/).waitFor();
+ await page.getByRole('button',{name:'Veri sorunlarını gör (2)',exact:true}).click();
+ await reasonFilter.selectOption('closed');
+ assert.match(await diagnosticCards.textContent(),/XAU\/USD.*Son kotasyon:/);
+ assert.doesNotMatch(await diagnosticCards.textContent(),/Son mum kapanışı:/);
+ assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','EUR/USD']);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');

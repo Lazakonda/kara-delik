@@ -1,6 +1,8 @@
 # ADAM — Milky Way kullanım kılavuzu
 
-## Hızlı başlangıç · v1.4.17
+## Hızlı başlangıç · v1.4.18
+
+Tarama, sağlayıcının kapalı olarak doğruladığı piyasaları eski veya eksik mumlardan ayrı gösterir. Bu satırlarda gösterilen zaman son kotasyona aittir, mum kapanışı değildir. Oturum durumu doğrulanamazsa normal mum kontrolü yapılır.
 
 - **İşlem Masası:** Scalp (5 dk), Day Trade (1 sa) veya Swing (4 sa) seç. Sistem açık grafik ve favorilerden başlayıp grafik kataloğunun tamamını sırayla tarar. Varsayılan **En iyi 10**, yalnız geçerli kapanış teyidi ve masraf sonrası uygun oranı olan güncel referansları sıralar. Bekleyenleri, senaryosuzları ve veri sorunlarını sonuç filtresinden gör. Teyitli, bekleyen ve veri sorunu olan adaylar ayrı filtrelenir. Süresi dolan Entry/TP/SL hem Tarama’dan hem Grafik’ten kalkar. Zaman penceresi veya analiz modu değişince yeniden tara. Masraftan elenen sonuçlar ayrı görünür.
 - **Örümcek:** Çift eksen uyuşmazsa doğru tarafı seç veya iki fiyat çizgisini elle işaretle. Eşleştirme aranılan veri aralığını gösterir; görselin tarihini doğrulamaz.

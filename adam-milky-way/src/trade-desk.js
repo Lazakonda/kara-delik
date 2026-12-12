@@ -202,7 +202,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
 }
 
 export async function scanTradeDesk(style,symbols,load,signal,
-  {now=()=>Date.now()/1000,timeout=12000,limit=4,allMarkets=false,pace=280,sourceFor,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true,levelMode='standard'}={}) {
+  {now=()=>Date.now()/1000,timeout=12000,limit=4,allMarkets=false,pace=280,sourceFor,sessionLookup,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true,levelMode='standard'}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
   const scanSettings={horizon:followHorizon,levelMode};
   const universe=tradeScanUniverse(symbols);
@@ -211,6 +211,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
   const interval=tradeProfiles[style].interval;
   const rows=[];
   const expectedSource=new Map(scope.map(symbol=>[symbol,sourceOf({source:sourceFor?.(symbol)})]));
+  const readSession=sessionLookup?.(scope,signal);
   const limitedSources=new Set();
   let stopUnknown=false,started=false;
   const isDeferred=symbol=>stopUnknown||
@@ -232,21 +233,29 @@ export async function scanTradeDesk(style,symbols,load,signal,
       let result;
       try {
         signal?.throwIfAborted();
-        const row=await loadScanCandles(load,symbol,interval,signal,timeout,retryTransient);
+        const providerState=readSession&&expectedSource.get(symbol)==='biquote'?await readSession(symbol):null;
+        const statusTime=providerState?now()*1000:0;
         signal?.throwIfAborted();
-        const checkedAt=now();
-        const assessed=assessTradeCandidate({...row,symbol},style,checkedAt,{evaluate:levelMode!=='adaptive'});
-        if(levelMode==='adaptive'&&(assessed.kind==='scenario'||assessed.kind==='none')){
-          result=await evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,{now:checkedAt,cost:costBps,horizon:followHorizon});
+        if(providerState?.kind==='closed'&&Number.isFinite(providerState.checkedAt)&&
+          providerState.checkedAt<=statusTime&&statusTime-providerState.checkedAt<=120000){
+          result={symbol,interval,kind:'closed',source:'biquote',quoteAt:providerState.quoteAt};
         }else{
-          const confirmation=(assessed.kind==='scenario'||assessed.kind==='none')&&(study||Number.isFinite(costBps))?
-            await readScanConfirmation(row,{symbol,interval,scanModes:tradeProfiles[style].modes,
-              horizon:followHorizon,now:now(),clock:now,costBps},study?async(plan,candidates,series,activeSignal)=>{
-                const limit=scanDeadline(activeSignal,6000);
-                try{return await settledWithin(()=>study(plan,candidates,series,limit.signal),limit.signal);}finally{limit.close();}
-              }:null,signal):null;
+          const row=await loadScanCandles(load,symbol,interval,signal,timeout,retryTransient);
           signal?.throwIfAborted();
-          result={symbol,interval,...assessed,...(confirmation?{kind:'scenario',confirmation}:{})};
+          const checkedAt=now();
+          const assessed=assessTradeCandidate({...row,symbol},style,checkedAt,{evaluate:levelMode!=='adaptive'});
+          if(levelMode==='adaptive'&&(assessed.kind==='scenario'||assessed.kind==='none')){
+            result=await evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,{now:checkedAt,cost:costBps,horizon:followHorizon});
+          }else{
+            const confirmation=(assessed.kind==='scenario'||assessed.kind==='none')&&(study||Number.isFinite(costBps))?
+              await readScanConfirmation(row,{symbol,interval,scanModes:tradeProfiles[style].modes,
+                horizon:followHorizon,now:now(),clock:now,costBps},study?async(plan,candidates,series,activeSignal)=>{
+                  const limit=scanDeadline(activeSignal,6000);
+                  try{return await settledWithin(()=>study(plan,candidates,series,limit.signal),limit.signal);}finally{limit.close();}
+                }:null,signal):null;
+            signal?.throwIfAborted();
+            result={symbol,interval,...assessed,...(confirmation?{kind:'scenario',confirmation}:{})};
+          }
         }
         signal?.throwIfAborted();
       } catch(error) {
@@ -543,7 +552,7 @@ const messages={
   unavailable:['Public market data unavailable','Piyasa verisine ulaşılamadı'],
   none:['No qualifying scenario yet','Şu an koşulları sağlayan senaryo yok'],
 };
-export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true}={}) {
+export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,sessionLookup,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true}={}) {
   const dial=element(doc,'dialog','trade-desk');dial.id='trade-desk';
   const top=element(doc,'header','trade-desk-header');
   const heading=element(doc,'h2');heading.id='trade-desk-title';dial.setAttribute('aria-labelledby',heading.id);
@@ -789,8 +798,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:2}).format(ratio)+'R':'';
       const diagnostic=data.kind!=='scenario'&&data.kind!=='none';
       const timestamp=data.closedAt&&formatTime(data.closedAt);
+      const quoteTime=data.kind==='closed'&&Number.isFinite(data.quoteAt)&&formatTime(data.quoteAt/1000);
       meta.textContent=[rank,intervalName,data.source||(diagnostic?sourceFor?.(data.symbol):''),timestamp&&(diagnostic?
-        phrase('Last candle close: ','Son mum kapanışı: ')+timestamp:timestamp)].filter(Boolean).join(' · ');
+        phrase('Last candle close: ','Son mum kapanışı: ')+timestamp:timestamp),quoteTime&&phrase('Last quote: ','Son kotasyon: ')+quoteTime].filter(Boolean).join(' · ');
       if(data.symbol==='COPPERUSDT')title.textContent=phrase('Copper aggregate · COPPERUSDT','Bileşik bakır · COPPERUSDT');
     if(data.symbol==='XCU/USD')title.textContent=phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD');
         item.append(title,meta);
@@ -1056,7 +1066,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     phase='loading';cancelledScan=false;progress=[0,scope.length];finishProgress=null;finishUpdated=0;refresh();
     let reply=[];
     try {
-      reply=await scanTradeDeskFresh(id,scope,load,controller.signal,{allMarkets:true,sourceFor,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),
+      reply=await scanTradeDeskFresh(id,scope,load,controller.signal,{allMarkets:true,sourceFor,sessionLookup,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),
         onRefreshProgress:(done,total)=>{if(job===controller){finishProgress=[done,total];updateSummary();}},
         onRefreshRow:()=>{if(job===controller)finishUpdated++;},
         onRow:row=>{
