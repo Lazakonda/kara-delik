@@ -1,6 +1,8 @@
 # ADAM — Milky Way kullanım kılavuzu
 
-## Hızlı başlangıç · v1.4.21
+## Hızlı başlangıç · v1.4.22
+
+Teyitli Giriş, SL ve TP etiketleri dar grafikte gösterge etiketlerinden önce yer alır. Grafik altındaki durum satırında aynı fiyatlar okunabilir.
 
 Tarama kartından grafiğe geçince, uyarlamalı giriş seviyeleri son kapanmış mumlarla yeniden doğrulanır. Üst zaman diliminin yönü değişmişse eski giriş ve hedef çizgileri gösterilmez. Bu kontrol daha önce kaydedilmiş model sonuçlarını değiştirmez.
 

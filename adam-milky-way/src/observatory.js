@@ -2380,7 +2380,9 @@ function draw() {
         context.fillStyle = colors[kind] + '21';
         context.fillRect(from, vertical, Math.max(4, destination - from), priceY(bottomValue) - vertical);
       }
-      tracePoints.push([from, vertical, destination, lineColor??colors[kind], chartLabel(label)]);
+      // Give the selected plan first claim on labels without changing its draw order.
+      tracePoints.push([from, vertical, destination, lineColor??colors[kind], chartLabel(label),
+        undefined, null, kind==='levels'&&Boolean(fixed)]);
     });
     const anchor = analysis?.lab?.anchor;
     if (!chartOffset && showLayer('gann') && anchor && anchor.index >= firstVisible && anchor.index < ending - 1) {
@@ -2477,7 +2479,6 @@ function draw() {
     showOHLC(displayedCandle);
   }
   const cursor = progress * tracePoints.length;
-  const labelRows = [];
   const plotClip=screenshotClip||marketClip;
   const [labelLeft, labelTop, labelRight, labelBottom] = plotClip || [0, 0, width, height];
   if (plotClip) {
@@ -2486,6 +2487,25 @@ function draw() {
     context.rect(labelLeft, labelTop, labelRight - labelLeft, labelBottom - labelTop);
     context.clip();
   }
+  const labelRows = [], labels = [];
+  const reserveLabel = ([,vertical,to,color,label,endY=vertical,,priority], index) => {
+    const labelWidth = context.measureText(label).width;
+    if (labelWidth + 8 > labelRight - labelLeft) return;
+    const labelX = Math.max(labelLeft + 4, Math.min(labelRight - labelWidth - 4, to - labelWidth - 7));
+    const baseline = Math.max(labelTop + 13, Math.min(labelBottom - 7, endY - 5));
+    const conflicts = (candidate) => labelRows.some((row) => Math.abs(row - candidate) < 15);
+    const candidates = [baseline, baseline - 16, baseline + 16, baseline - 32, baseline + 32];
+    // Selected levels may use any free row when they share the same price.
+    if (priority) for(let offset=48;offset<=labelBottom-labelTop+16;offset+=16)
+      candidates.push(baseline-offset,baseline+offset);
+    const labelY = candidates.find((candidate) => candidate >= labelTop + 13 && candidate <= labelBottom - 7 && !conflicts(candidate));
+    if (labelY === undefined) return;
+    labelRows.push(labelY);
+    labels.push({index,to,endY,color,label,labelWidth,labelX,labelY});
+  };
+  // Reserve selected scenario labels independently of indicator count and animation.
+  tracePoints.forEach((point,index)=>{if(point[7])reserveLabel(point,index);});
+  tracePoints.forEach((point,index)=>{if(!point[7]&&cursor-index>=1)reserveLabel(point,index);});
   tracePoints.forEach(([from, vertical, to, color, label, toY = vertical, wickX = null], index) => {
     const fraction = Math.max(0, Math.min(1, cursor - index));
     if (!fraction) return;
@@ -2526,27 +2546,6 @@ function draw() {
         context.stroke();
         context.restore();
       }
-      const labelWidth = context.measureText(label).width;
-      if (labelWidth + 8 > labelRight - labelLeft) return;
-      const labelX = Math.max(labelLeft + 4, Math.min(labelRight - labelWidth - 4, end - labelWidth - 7));
-      let labelY = Math.max(labelTop + 13, Math.min(labelBottom - 7, endY - 5));
-      const conflicts = (candidate) => labelRows.some((row) => Math.abs(row - candidate) < 15);
-      const candidates = [labelY, labelY - 16, labelY + 16, labelY - 32, labelY + 32];
-      labelY = candidates.find((candidate) => candidate >= labelTop + 13 && candidate <= labelBottom - 7 && !conflicts(candidate));
-      if (labelY === undefined) return;
-      labelRows.push(labelY);
-      if (Math.abs(labelY + 5 - endY) > 8) {
-        context.strokeStyle = color + '87';
-        context.beginPath();
-        context.moveTo(end, endY);
-        context.lineTo(end, labelY - 3);
-        context.lineTo(end - 5, labelY - 3);
-        context.stroke();
-      }
-      context.fillStyle = '#101828ed';
-      context.fillRect(labelX - 3, labelY - 10, labelWidth + 6, 13);
-      context.fillStyle = color;
-      context.fillText(label, labelX, labelY);
     }
     if (fraction < 1) {
       if (previous && fraction < .19) {
@@ -2556,6 +2555,26 @@ function draw() {
       } else moveSpider(end, endY, Math.atan2(toY - vertical, to - from) * 180 / Math.PI);
     }
   });
+  // Paint labels last so a later indicator stroke cannot cross their text.
+  for (const {index,to,endY,color,labelY} of labels) {
+    if(cursor-index<1)continue;
+    if (Math.abs(labelY + 5 - endY) > 8) {
+      const elbow=Math.max(labelLeft,Math.min(labelRight-1,to));
+      context.strokeStyle = color + '87';
+      context.beginPath();
+      context.moveTo(elbow, endY);
+      context.lineTo(elbow, labelY - 3);
+      context.lineTo(Math.max(labelLeft,elbow - 5), labelY - 3);
+      context.stroke();
+    }
+  }
+  for (const {index,color,label,labelWidth,labelX,labelY} of labels) {
+    if(cursor-index<1)continue;
+    context.fillStyle = '#101828ed';
+    context.fillRect(labelX - 3, labelY - 10, labelWidth + 6, 13);
+    context.fillStyle = color;
+    context.fillText(label, labelX, labelY);
+  }
   if (plotClip) context.restore();
   byId('trace').disabled = view === 'image' ? !capture.naturalWidth : bars.length === 0;
   byId('undo').disabled = !manualLines.length;
