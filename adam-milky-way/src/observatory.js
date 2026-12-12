@@ -26,7 +26,7 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99172';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99174';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99177';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99174';
@@ -36,7 +36,7 @@ import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99124';
 import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99172';
-import {mountChartDecision} from './chart-decision-summary.js?v=99175';
+import {appendJournalDecisionSnapshot,describeChartDecision,mountChartDecision} from './chart-decision-summary.js?v=99177';
 import { chartPriceOrigin, mountChartPriceOrigin } from './chart-price-origin.js?v=99173';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=99173';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
@@ -47,7 +47,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99176';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99177';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -76,7 +76,7 @@ import { localizeBrokerControls, mountBrokerControls } from './broker-controls.j
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=65';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
-  validateJournalOutcome } from './journal-backup.js?v=91';
+  validateJournalOutcome } from './journal-backup.js?v=99177';
 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
@@ -2071,15 +2071,17 @@ function currentChartCandidates(){
 let chartLevelNote=null,chartLevelToggle=null;
 let chartDiagnosisDecision=null, chartDiagnosisMarket=null, updateChartDecision=null;
 const chartDiagnosisKey=()=>[request,marketRevision,loadedInterval,currentChartLevelMode(),replayEnd,chartOffset].join('|');
-function renderChartDecisionSummary(){
-  const strip=byId('chart-context');
-  if(!updateChartDecision)updateChartDecision=mountChartDecision(strip);
+function chartDecisionInput(){
   const readiness=view!=='bars'?'hidden':chartDiagnosisMarket?.kind??'loading';
   const feedKind=view==='bars'?liveCandidateContext().kind:null;
   const current=chartDiagnosisDecision?.key===chartDiagnosisKey()&&chartDiagnosisDecision.plan===frozenTradePlan?
     chartDiagnosisDecision:null;
-  updateChartDecision({readiness,feedKind,decision:current?.decision,validUntil:current?.validUntil,now:Date.now()/1000,
-    planMode:frozenTradePlan?.mode,issue:feedIssue,freshnessWarning:feedWarning},phrase);
+  return {readiness,feedKind,decision:current?.decision,validUntil:current?.validUntil,now:Date.now()/1000,
+    planMode:frozenTradePlan?.mode,issue:feedIssue,freshnessWarning:feedWarning};
+}
+function renderChartDecisionSummary(){
+  if(!updateChartDecision)updateChartDecision=mountChartDecision(byId('chart-context'));
+  updateChartDecision(chartDecisionInput(),phrase);
 }
 function chartLevelStatus(){
   if(!chartLevelNote){
@@ -5196,6 +5198,7 @@ function renderJournal() {
     const detail = document.createElement('p');
     detail.textContent = [timeLabel(entry.time), entry.source].join(' · ');
     item.append(header, detail);
+    appendJournalDecisionSnapshot(item,entry.decisionContext,{phrase,timeLabel});
     if (Array.isArray(entry.levels) && entry.levels.length === 3 && entry.levels.every(Number.isFinite)) {
       const levels = document.createElement('p');
       levels.textContent = [phrase('Entry', 'Giriş'), 'SL', 'TP'].map((label, index) => label + (imageEntry ? ' ≈ ' : ' ') + priceText(entry.levels[index], entry.symbol)).join(' · ');
@@ -5381,6 +5384,9 @@ function saveScenario(note) {
   const previous = data.slice(-12);
   const intervals = previous.slice(1).map((bar, index) => bar[0] - previous[index][0]).sort((first, second) => first - second);
   const cadence = source === 'CSV' ? intervals[Math.floor(intervals.length / 2)] : Number(loadedInterval) * 60;
+  const decisionInput=chartDecisionInput();
+  const evidence=describeChartDecision(replayEnd!==null?{...decisionInput,readiness:'replay'}:decisionInput);
+  const decisionContext=evidence?{data:evidence.data,entry:evidence.entry,savedAt:Math.floor(decisionInput.now)}:null;
   const snapshot = {
     id: crypto.randomUUID(),
     symbol: currentSymbol()[0],
@@ -5396,6 +5402,7 @@ function saveScenario(note) {
     // A live draft note is not an executed position, even if chart levels exist.
     side: 0,
     levels: [],
+    ...(decisionContext?{decisionContext}:{}),
     note: note.trim(),
   };
   try {

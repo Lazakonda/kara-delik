@@ -399,6 +399,22 @@ try {
  await scopeDialog.getByRole('checkbox',{name:'Ayarlar'}).uncheck();
  await scopeDialog.getByRole('button',{name:'Seçilenleri yükle'}).click();
  assert.deepEqual(await page.evaluate(()=>window.restoreFixture),['journal']);
+ const journalContext=await page.evaluate(async()=>{
+   const {makeJournalBackup,parseJournalBackup}=await import('./src/journal-backup.js');
+   const {appendJournalDecisionSnapshot}=await import('./src/chart-decision-summary.js');
+   const note={id:'context-note',symbol:'XAU/USD',interval:'5m',time:1800000000,source:'biquote',levels:[],side:0,
+     decisionContext:{data:'closed',entry:'no',savedAt:1800000300}};
+   const imported=parseJournalBackup(JSON.stringify(makeJournalBackup([note],{}))).entries[0];
+   const item=document.createElement('li');
+   document.body.append(item);
+   appendJournalDecisionSnapshot(item,imported.decisionContext,{phrase:(_,tr)=>tr,timeLabel:at=>new Date(at*1000).toISOString()});
+   const row=item.querySelector('.journal-decision-context');
+   const text=row?.textContent;
+   item.remove();
+   return {text,levels:imported.levels};
+ });
+ assert.match(journalContext.text,/Not anında: Veri: Kaynak piyasayı kapalı bildiriyor · Giriş: Giriş seviyesi gösterilmiyor · .*T/);
+ assert.deepEqual(journalContext.levels,[]);
  const localResearch=await page.evaluate(async()=>{
    const {runResearchReport}=await import('./src/research-report-runner.js');
    const {makePortableResearch,readPortableResearch}=await import('./src/research-portable.js');

@@ -1,3 +1,5 @@
+import {decisionSnapshotText} from './chart-decision-summary.js?v=99177';
+
 const format = 'ADAM-Milky-Way-Journal';
 export const journalSchemaVersion = 3;
 export const maxPaperJournalEntries = 1000;
@@ -49,6 +51,10 @@ export function validateJournalEntry(input) {
   const cadence = Number.isInteger(input.cadence) && input.cadence > 0 && input.cadence <= 31536000 ? input.cadence : undefined;
   const horizon = Number.isInteger(input.horizon) && input.horizon >= 1 && input.horizon <= 240 ? input.horizon : undefined;
   const ruleVersion = text(input.ruleVersion, 48);
+  const d=input.decisionContext;
+  const decisionContext=!isImage&&side===0&&levels.length===0&&isObject(d)&&
+    Number.isSafeInteger(d.savedAt)&&validTime(d.savedAt)&&typeof d.data==='string'&&typeof d.entry==='string'&&
+    decisionSnapshotText(d)?{data:d.data,entry:d.entry,savedAt:d.savedAt}:null;
   return {
     id: input.id, symbol, interval, time: input.time, source: text(input.source, 80), mode, side, levels,
     note: text(input.note, 2000),
@@ -57,6 +63,7 @@ export function validateJournalEntry(input) {
     ...(ruleVersion ? { ruleVersion } : {}),
     ...(input.source === 'CSV' && text(input.broker, 80) ? { broker: text(input.broker, 80) } : {}),
     ...(anchor ? { anchor } : {}),
+    ...(decisionContext ? { decisionContext } : {}),
     ...(isImage ? { origin: 'image', image } : {}),
   };
 }

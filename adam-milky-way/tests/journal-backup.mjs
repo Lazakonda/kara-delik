@@ -1,11 +1,10 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-const source = readFileSync(new URL('../src/journal-backup.js', import.meta.url), 'utf8');
 const {
   journalInterval, makeJournalBackup, mergeJournalBackup, parseJournalBackup,
   validateJournalEntry, validateJournalOutcome, maxJournalEntries, validatePaperEntry, mergePaperBackup,
   indexLinkedJournalRecords, linkedJournalRecords, equivalentJournalScenario,
-} = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+} = await import('../src/journal-backup.js');
 const entry = validateJournalEntry({
   id: 'a', symbol: 'XAU/USD', interval: '60m', mode: 'breakout', source: 'CSV',
   time: 1704000000, levels: [123, 121, 127], anchor: [120, 124, 118, 122], note: 'one',

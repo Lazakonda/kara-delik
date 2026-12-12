@@ -82,6 +82,7 @@ dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
 #journal-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
 #journal-list li { padding: 11px; border: 1px solid var(--edge); border-radius: 8px; background: #110e18; overflow-wrap: anywhere; }
 #journal-list li p { margin: 4px 0; font-size: .85rem; }
+#journal-list .journal-decision-context { color: var(--muted); line-height: 1.45; }
 .input-panel { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .input-panel p { margin: .35rem 0 0; font-size: .85rem; }
 .file { position: relative; flex: none; color: var(--amber); }

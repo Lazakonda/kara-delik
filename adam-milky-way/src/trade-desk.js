@@ -289,21 +289,52 @@ export async function scanTradeDesk(style,symbols,load,signal,
   return rows.sort((a,b)=>Number(b.kind==='scenario')-Number(a.kind==='scenario'));
 }
 
+// A failed preflight can make one whole Biquote batch look stale. Retry one
+// status-only batch, not 24 candle downloads; only explicit closure can replace a row.
+const scanSessionRecheckLimit=24;
+async function reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow,onSessionRecheck,sessionBudget}){
+  if(!sessionLookup)return;
+  const stale=[...rows.values()].filter(row=>row.kind==='stale'&&row.source==='biquote')
+    .slice(0,scanSessionRecheckLimit);
+  if(!stale.length)return;
+  const deadline=scanDeadline(signal,sessionBudget);
+  onSessionRecheck?.(stale.length);
+  try{
+    let read;
+    try{read=sessionLookup(stale.map(row=>row.symbol),deadline.signal);}
+    catch(error){signal?.throwIfAborted();return;}
+    if(!read)return;
+    await Promise.all(stale.map(async prior=>{
+      let status;
+      try{status=await settledWithin(()=>read(prior.symbol),deadline.signal);}
+      catch(error){signal?.throwIfAborted();return;}
+      const at=now()*1000;
+      if(status?.kind!=='closed'||!Number.isFinite(status.quoteAt)||status.quoteAt<=0||status.quoteAt>at||
+        !visibleBiquoteMarketStatus({marketStatus:status},at))return;
+      const closed={symbol:prior.symbol,interval:prior.interval,source:prior.source,kind:'closed',
+        quoteAt:status.quoteAt,sessionCheckedAt:status.checkedAt,scanSettings:prior.scanSettings};
+      const row=mergeScanCheck(prior,{...closed,scanCheck:recordScanCheck(closed,at)});
+      rows.set(row.symbol,row);onRow?.(row);
+    }));
+  }finally{deadline.close();onSessionRecheck?.(0);}
+}
 export const scanRefreshLimit=8;
 export async function scanTradeDeskFresh(style,symbols,load,signal,options={}){
-  const {now=()=>Date.now()/1000,sourceFor,onRefreshProgress,onRefreshRow,refreshBudget=12000}=options;
+  const {now=()=>Date.now()/1000,sourceFor,sessionLookup,onSessionRecheck,onRefreshProgress,onRefreshRow,refreshBudget=12000,sessionBudget=11000}=options;
   const first=await scanTradeDesk(style,symbols,load,signal,{...options,now});
   signal?.throwIfAborted();
-  const evaluatedAt=now();
   const rows=new Map(first.map(row=>[row.symbol,row]));
   const blocked=first.filter(row=>row.issue==='limited');
   if(blocked.some(row=>!sourceOf(row)))return first;
   const limited=new Set(blocked.map(sourceOf));
+  if(!limited.has('biquote'))await reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow:options.onRow,onSessionRecheck,sessionBudget});
+  signal?.throwIfAborted();
+  const evaluatedAt=now();
   const expired=tradeScanUniverse(symbols).filter(symbol=>{
     const row=rows.get(symbol),expected=sourceOf({source:sourceFor?.(symbol)})||sourceOf(row);
     return row&&expected&&!limited.has(expected)&&scanRowExpiry(row)<=evaluatedAt;
   }).slice(0,scanRefreshLimit);
-  if(!expired.length)return first;
+  if(!expired.length)return [...rows.values()];
   const deadline=scanDeadline(signal,refreshBudget);
   try{
     // One bounded pass only: retain the original snapshot if no newer usable response arrives.
@@ -724,7 +755,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       quickWatch.setAttribute('aria-label',phrase('Watching','Takiptekiler')+' ('+count+')');
     }});
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
-  let remaining=[], cancelledScan=false,progressPaint=null,universeSize=0,finishProgress=null,finishUpdated=0;
+  let remaining=[], cancelledScan=false,progressPaint=null,universeSize=0,finishProgress=null,finishUpdated=0,sessionRechecking=0;
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'failed');});
   renew.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'expired');});
@@ -1143,7 +1174,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function updateSummary(){
     const assessed=currentRows();
-    const summary=phase==='loading'&&finishProgress?
+    const summary=phase==='loading'&&sessionRechecking?
+      phrase('Rechecking market sessions: ','Piyasa seansları yeniden kontrol ediliyor: ')+sessionRechecking:
+      phase==='loading'&&finishProgress?
       phrase('Refreshing results that aged during the scan','Tarama sırasında eskiyen sonuçlar yenileniyor')+' · '+finishProgress.join('/'):
       (!online()&&phase!=='loading')?phrase('Offline. Completed results are kept; unread markets can be retried online.','Çevrimdışı. Tamamlanan sonuçlar korunur; bağlantı gelince okunamayan piyasaları yeniden tarayabilirsin.'):phase==='loading'?phrase('Checking closed candles','Kapanmış mumlar taranıyor')+
       ' · '+progress[0]+'/'+progress[1]:
@@ -1172,10 +1205,11 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const previous=additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
     const merge=result=>{previous.set(result.symbol,mergeScanCheck(previous.get(result.symbol),result));rows=[...previous.values()];};
     pendingScan={scope,completed:new Map()};
-    phase='loading';cancelledScan=false;progress=[0,scope.length];finishProgress=null;finishUpdated=0;refresh();
+    phase='loading';cancelledScan=false;progress=[0,scope.length];finishProgress=null;finishUpdated=0;sessionRechecking=0;refresh();
     let reply=[];
     try {
       reply=await scanTradeDeskFresh(id,scope,load,controller.signal,{allMarkets:true,sourceFor,sessionLookup,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),
+        onSessionRecheck:count=>{if(job===controller){sessionRechecking=count;updateSummary();}},
         onRefreshProgress:(done,total)=>{if(job===controller){finishProgress=[done,total];updateSummary();}},
         onRefreshRow:()=>{if(job===controller)finishUpdated++;},
         onRow:row=>{

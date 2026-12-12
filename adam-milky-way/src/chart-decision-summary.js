@@ -90,8 +90,21 @@ export function describeChartDecision(input,phrase=en=>en){
   const entry=data==='ready'?labelEntry(input.decision,input.planMode,input.validUntil,input.now):
     ['archive','history'].includes(data)?'history-only':
     data==='loading'?'checking':'no';
-  return {data,entry,text:phrase('Data: ','Veri: ')+phrase(...dataLabels[data])+' · '+
-    phrase('Entry: ','Giriş: ')+phrase(...entryLabels[entry])};
+  return {data,entry,text:decisionSnapshotText({data,entry},phrase)};
+}
+export function decisionSnapshotText({data,entry},phrase=en=>en){
+  if(!Object.hasOwn(dataLabels,data)||!Object.hasOwn(entryLabels,entry))return '';
+  const expected=['archive','history'].includes(data)?'history-only':data==='loading'?'checking':'no';
+  if((data!=='ready'&&entry!==expected)||(data==='ready'&&entry==='history-only'))return '';
+  return phrase('Data: ','Veri: ')+phrase(...dataLabels[data])+' · '+phrase('Entry: ','Giriş: ')+phrase(...entryLabels[entry]);
+}
+export function appendJournalDecisionSnapshot(item,context,{phrase=en=>en,timeLabel=String}={}){
+  const text=context&&decisionSnapshotText(context,phrase);
+  if(!text||!Number.isSafeInteger(context.savedAt))return;
+  const snapshot=item.ownerDocument.createElement('p');
+  snapshot.className='journal-decision-context';
+  snapshot.textContent=phrase('At the note timestamp: ','Not anında: ')+text+' · '+timeLabel(context.savedAt);
+  item.append(snapshot);
 }
 export function mountChartDecision(anchor){
   const row=anchor.ownerDocument.createElement('p');

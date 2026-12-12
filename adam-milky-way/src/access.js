@@ -1,5 +1,5 @@
 import {readMotionPreference} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99176';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99177';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');

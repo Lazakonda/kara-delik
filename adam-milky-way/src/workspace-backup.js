@@ -1,5 +1,5 @@
 import { normalizeReviewSettings } from './review-settings.js?v=99149';
-import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=91';
+import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=99177';
 
 import { cleanTradeWatchItems } from './trade-watch.js?v=99174';
 
