@@ -59,9 +59,10 @@ const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PA
 const captures=process.env.ADAM_EXPERIENCE_CAPTURES;
 if(captures)await mkdir(captures,{recursive:true});
 try{
- for(const width of [320,390,768,1440]){
-  const page=await browser.newPage({viewport:{width,height:width<400?720:900},reducedMotion:'reduce',isMobile:width<500,hasTouch:width<500});
-  if(width===320)await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});
+ for(const [width,height] of [[320,720],[390,720],[768,900],[1440,900],[320,330],[390,360],[667,375],[844,390]]){
+  const short=height<=500;
+  const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce',isMobile:width<500,hasTouch:width<500});
+  if(width===320&&!short)await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});
   const errs=[];
   page.on('pageerror',e=>errs.push(e.message));
   await page.goto(origin+'/index.html');
@@ -70,7 +71,16 @@ try{
   assert.equal(await page.locator('.access-capabilities li').count(),3);
   assert(await page.locator('#access-submit').evaluate(el=>el.getBoundingClientRect().height>=44));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'entry fits viewport');
-  if(captures&&[390,1440].includes(width))await page.screenshot({path:resolve(captures,'giris-'+width+'.png')});
+  if(captures&&(short||[390,1440].includes(width)))await page.screenshot({path:resolve(captures,'giris-'+width+'x'+height+'.png')});
+  if(short){
+   const button=await page.locator('#access-submit').boundingBox();
+   assert(button.y+button.height<=height,'password and submit above fold at '+width+'x'+height);
+   await page.getByRole('button',{name:"Parolayı göster"}).click();
+   assert.equal(await page.locator('#access-password').getAttribute('type'),'text');
+   await page.getByRole('button',{name:"Parolayı gizle"}).click();
+   assert.equal(await page.locator('#access-password').getAttribute('type'),'password');
+   assert(await page.locator('.access-photo-caption').evaluate(el=>getComputedStyle(el).position==='static'),'credit never covers controls');
+  }
   await page.goto(origin+'/preview');
   await page.locator('body[data-ready=yes]').waitFor();
   assert(await page.locator('#chart-context').getByText(/Güncel kapanmış mumlar/).isVisible());
@@ -80,13 +90,19 @@ try{
    const dial=page.getByRole('dialog',{name,exact:true});
    await dial.getByRole('heading',{name:title,exact:true}).waitFor();
    assert(await dial.evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' fits viewport');
-   if(captures&&[390,1440].includes(width))await page.screenshot({path:resolve(captures,name+'-'+width+'.png')});
+   if(captures&&(short||[390,1440].includes(width)))await page.screenshot({path:resolve(captures,name+'-'+width+'x'+height+'.png')});
+   if(short){
+    const close=await dial.getByRole('button',{name:'Kapat'}).boundingBox();
+    const body=await dial.locator('.drawer-body').boundingBox();
+    assert(close.height>=44,'touch target remains >=44px');
+    assert(body.height>=height*.65,'majority of short viewport reserved for contents');
+   }
    await dial.getByRole('button',{name:'Kapat'}).click();
   }
   await page.getByRole('link',{name:'Samanyolu'}).click();
   assert(await page.locator('#atlas').getByText('Canlı canlandırma · ölçekli değil').isVisible());
   assert.deepEqual(errs,[]);
-  console.log(width+' px'+(width===320?' forced colors':'')+': real entry, chart status, four design surfaces, panel fit and accessible labels.');
+  console.log(width+'x'+height+' px'+(width===320&&!short?' forced colors':'')+': real entry, chart status, four design surfaces, panel fit and accessible labels.');
   await page.close();
  }
 }finally{await browser.close();await new Promise(r=>server.close(r));}

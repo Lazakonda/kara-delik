@@ -1884,3 +1884,20 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 @media(forced-colors:active){
   :root.mission-shell .trade-desk .trade-desk-tabs [aria-pressed="true"] {outline:2px solid Highlight;outline-offset:-3px}
 }
+
+/* Landscape and keyboard-short mode: keep both the section context and
+   actions reachable without spending the first screen on a decorative header. */
+@media (max-height:500px) {
+  :root.mission-shell #chart-drawer[open] { max-block-size:calc(100dvh - 12px); }
+  :root.mission-shell #chart-drawer .drawer-header {padding-block:4px}
+  :root.mission-shell #chart-drawer .drawer-header button {min-block-size:44px}
+  :root.mission-shell #chart-drawer .drawer-body {
+    padding-block:7px max(10px,env(safe-area-inset-bottom,0px));
+  }
+  .experience-panel-intro {
+    padding:.45rem .65rem; margin-block-end:.5rem;
+  }
+  .experience-panel-intro .experience-panel-title {
+    margin-block:.12rem; font-size:clamp(1.04rem,3.6vw,1.4rem);
+  }
+}

@@ -44,7 +44,11 @@ try{
       for(let i=0;i<30;i++)window.dispatchEvent(new Event('resize'));
       if(window.framesPainted!==expected)throw Error('The resize burst drew synchronously');
     },frames);
-    await page.waitForFunction(()=>document.querySelector('[data-galaxy-renderer=webgl2]').width===1230);
+    await page.waitForFunction(expected=>{
+      const canvas=document.querySelector('[data-galaxy-renderer=webgl2]');
+      return window.framesPainted===expected+1 && canvas.width>0 && canvas.height>0 &&
+        Math.abs(canvas.width/canvas.height - 1230/900)<.01;
+    },frames);
     await page.waitForTimeout(250);
     assert.equal(await page.evaluate(()=>window.framesPainted),frames+1,'a reduced-motion resize paints exactly one still');
     await gpu.evaluate(c=>c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());

@@ -113,3 +113,38 @@ button:disabled{opacity:.58;cursor:default}
 @media(forced-colors:active) {
  #access-submit,#access-submit:hover:not(:disabled){background:ButtonFace;color:ButtonText;border-color:ButtonText}
 }
+
+/* Compact entry, including a phone viewport resized by the on-screen keyboard.
+   Short screens prioritise the form; the image credit remains in document flow. */
+@media (max-height:500px) {
+  .access-header,.access-main{width:min(calc(100% - 32px),1560px)}
+  .access-header{min-height:54px}
+  .access-main{
+    min-height:0;align-items:start;padding-block:12px 16px;
+  }
+  .access-panel h1{font-size:clamp(2.4rem,10vw,3.45rem)}
+  .access-kicker{margin-block:0 .5rem}
+  .access-intro{margin-block:.55rem .65rem;font-size:.88rem;line-height:1.4}
+  .access-capabilities{margin-block-start:.6rem}
+  .access-photo-caption{
+    position:static;width:fit-content;max-width:calc(100% - 32px);
+    margin:0 16px max(10px,env(safe-area-inset-bottom,0px)) auto;
+    flex-wrap:wrap;
+  }
+}
+@media (min-width:540px) and (max-height:500px) {
+  .access-panel{
+    width:min(100%,52rem);display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.03fr);
+    align-items:start;column-gap:clamp(18px,5vw,68px);
+  }
+  .access-panel :is(.access-kicker,h1,.access-intro){grid-column:1}
+  .access-panel .access-kicker{grid-row:1}
+  .access-panel h1{grid-row:2}
+  .access-panel .access-intro{grid-row:3}
+  #access-form{grid-column:2;grid-row:1 / 4}
+  #access-status,.access-capabilities{grid-column:2}
+  .access-sky::after{
+    background:linear-gradient(100deg,#070a0ef5 20%,#070a0ed9 54%,#070a0e42 100%);
+  }
+}
