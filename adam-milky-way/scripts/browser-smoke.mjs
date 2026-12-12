@@ -30,7 +30,7 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let retentionTest=false,retentionSecond=false,standardWatch=false,interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false, chartRegimeChanged=false;
+let retentionTest=false,retentionSecond=false,standardWatch=false,slowWatch=false,interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false, chartRegimeChanged=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -57,6 +57,7 @@ window.scanFixture=(event)=>{
     connected=true;window.wideReads=[];return;
   }
   if(event==='retention-new-candle'){retentionSecond=true;return;}
+  if(event==='slow-watch'){slowWatch=true;return;}
   if(event==='standard-watch'){
     standardWatch=true;
     const plan=freezeTradePlan('ETH/USD','5',{source:'Kraken',closedAt:1740000000,
@@ -96,6 +97,7 @@ const desk=mountTradeDesk(document,{
       return {source:symbol==='BTC/USD'?'Kraken':'biquote',series};
     }
     if(standardWatch){
+      if(slowWatch)await new Promise(resolve=>{window.releaseWatch=resolve;});
       const t=1740000000;
       return {source:'Kraken',series:[...Array.from({length:24},(_,i)=>[t+(i-24)*300,98,100,97,99]),
         [t,98,100.5,97,99],[t+300,99,103,98,102],[t+600,102,103,101,102]]};
@@ -514,8 +516,17 @@ try {
  await watchFilter.selectOption('confirmed');
  const standardCard=page.locator('.trade-desk-card[data-watch-state="confirmed"]').filter({hasText:/Standart/});
  await standardCard.getByText(/Entry 102\.00 · TP 112\.00 · SL 95\.00/).waitFor({timeout:6000});
- await page.clock.setFixedTime(new Date((1740000000+1020)*1000));
+ await page.clock.setFixedTime(new Date((1740000000+1019)*1000));
+ await page.evaluate(()=>window.scanFixture('slow-watch'));
  await page.getByRole('button',{name:'Durumları güncelle',exact:true}).click();
+ await page.waitForFunction(()=>typeof window.releaseWatch==='function');
+ assert(await standardCard.getByText(/Entry 102\.00 · TP 112\.00 · SL 95\.00/).isVisible(),
+   'Fresh unexpired Watch levels remain visible while a new request waits');
+ await page.clock.setFixedTime(new Date((1740000000+1020)*1000));
+ await standardCard.waitFor({state:'hidden',timeout:3000});
+ assert(await page.getByText('Kayıtlı senaryolar kontrol ediliyor…',{exact:true}).isVisible(),
+   'Expiry was repainted before the in-flight request completed');
+ await page.evaluate(()=>window.releaseWatch());
  await watchFilter.selectOption('review');
  const reviewCard=page.locator('.trade-desk-card[data-watch-state="review"]').filter({hasText:/Giriş süresi doldu/});
  await reviewCard.waitFor({timeout:6000});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chartAnalysisMarks,chartLevelDisplay} from '../src/chart-level-display.js';
 import {chartEntryLine,chartEntryStatus} from '../src/chart-entry-status.js';
-import {currentWatchResult,readTradeWatchStatuses,standardWatchReference,tradeWatchBucket,watchRefreshAt} from '../src/trade-watch.js';
+import {canRetainWatchReading,currentWatchResult,readTradeWatchStatuses,standardWatchReference,tradeWatchBucket,watchRefreshAt} from '../src/trade-watch.js';
 import {freezeTradePlan} from '../src/trade-follow.js';
 
 const at=1740000000, plan=freezeTradePlan('BTC/USD','5',{
@@ -22,6 +22,13 @@ assert.deepEqual(result.levels,decision.levels);
 assert.deepEqual(result.levels,{entry:102,stop:95,target:112,supported:false});
 assert.equal(standardWatchReference(plan,result,options),chartEntryLine(decision,plan,options));
 assert.equal(watchRefreshAt(plan,result),at+1020);
+assert.equal(canRetainWatchReading(row,result,0,at+1019),true);
+assert.equal(canRetainWatchReading(row,result,0,at+1020),false);
+assert.equal(canRetainWatchReading(row,result,400,at+601),false);
+assert.equal(canRetainWatchReading(row,{...result,marketClosed:true},0,at+601),false);
+assert.equal(canRetainWatchReading(row,{...result,feedStale:true},0,at+601),false);
+assert.equal(canRetainWatchReading(row,{...result,latestCloseAt:at+602},0,at+601),false);
+assert.equal(canRetainWatchReading(row,pending,0,at+301),false);
 for(const denied of [await get(at+601,400),await get(at+1020),{...result,fresh:false}]){
   assert.notEqual(tradeWatchBucket(denied),'confirmed');
   assert.equal(standardWatchReference(plan,denied,options),'');

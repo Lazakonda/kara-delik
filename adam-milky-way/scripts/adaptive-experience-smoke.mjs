@@ -70,13 +70,17 @@ try{
   await page.waitForFunction(()=>document.activeElement.id==='stage');
   await page.evaluate(()=>window.scrollTo({top:700,behavior:'instant'}));
   const priorScroll=await page.evaluate(()=>window.scrollY);
-  await sky.waitFor({timeout:12000});
-  const read=()=>sky.evaluate(x=>x.toDataURL());
-  const first=await read();
+  const theater=page.locator('.mission-theater[open]');
+  await theater.waitFor({timeout:12000});
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('.mission-theater[open] canvas'))
+    .some(canvas=>canvas.getClientRects().length));
+  // WebGL may create a second visible canvas and its buffer need not persist.
+  // Compare the composited scene instead of assuming a single 2D canvas.
+  const first=await theater.screenshot();
   await page.waitForTimeout(500);
-  assert.notEqual(await read(),first,'the procedural scene renders different pixels without video');
+  assert(!(await theater.screenshot()).equals(first),'the procedural scene renders different pixels without video');
   await page.getByRole('button',{name:/Grafiğe dönmek/}).click();
-  await page.locator('.mission-theater canvas').waitFor({state:'detached'});
+  await page.waitForFunction(()=>!document.querySelector('.mission-theater canvas'));
   assert.equal(await page.evaluate(()=>window.scrollY),priorScroll);
   assert.equal(await page.evaluate(()=>document.activeElement.id),'stage');
   assert.deepEqual(errors,[]);
