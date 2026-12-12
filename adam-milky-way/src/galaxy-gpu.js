@@ -140,14 +140,19 @@ export function mountGpuGalaxy(canvas,{seed=70211,speed=1,onFrame,onFallback,all
   const media=win.matchMedia?.('(prefers-reduced-motion: reduce)');
   let clock=0,start=0,last=null,nextPaint=null,pending=0,paused=false,visible=true,dead=false,
     theater=false,measure=true,w=0,h=0,quality=1,slow=0,fast=0;
-  const active=()=>!dead&&!paused&&visible&&!doc.hidden&&!media?.matches&&rate>0;
-  function paint(){
+  const onScreen=()=>!dead&&visible&&!doc.hidden;
+  const active=()=>!paused&&onScreen()&&!media?.matches&&rate>0;
+  function paint(resizeOnly=false){
     if(dead||gl.isContextLost())return;
     if(measure||!win.ResizeObserver){
-      const box=canvas.getBoundingClientRect();w=Math.round(box.width);h=Math.round(box.height);measure=false;
-      if(w<2||h<2)return;
-      const ppm=renderScale(w,h,win.devicePixelRatio,quality,renderBudget);
-      const x=Math.round(w*ppm),y=Math.round(h*ppm);
+      const box=canvas.getBoundingClientRect();
+      const width=Math.round(box.width),height=Math.round(box.height);
+      if(width<2||height<2)return;
+      const ppm=renderScale(width,height,win.devicePixelRatio,quality,renderBudget);
+      const x=Math.round(width*ppm),y=Math.round(height*ppm);
+      const changed=width!==w||height!==h||surface.width!==x||surface.height!==y;
+      w=width;h=height;measure=false;
+      if(resizeOnly&&!changed)return;
       if(surface.width!==x||surface.height!==y){surface.width=x;surface.height=y;}
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
       gl.uniform2f(uniforms.screenSize,gl.drawingBufferWidth,gl.drawingBufferHeight);
@@ -176,7 +181,12 @@ export function mountGpuGalaxy(canvas,{seed=70211,speed=1,onFrame,onFallback,all
   }
   function stop(){if(pending)win.cancelAnimationFrame(pending);pending=0;last=null;nextPaint=null;slow=0;fast=0;}
   function tick(at){
-    pending=0;if(!active()){stop();return;}
+    pending=0;if(!onScreen()){stop();return;}
+    if(!active()){
+      last=null;nextPaint=null;slow=0;fast=0;
+      if(measure)paint(true);
+      return;
+    }
     if(last!==null){
       const delta=at-last;
       clock+=Math.max(0,Math.min(80,delta))*rate/1000;
@@ -195,9 +205,13 @@ export function mountGpuGalaxy(canvas,{seed=70211,speed=1,onFrame,onFallback,all
     }
     if(active()&&!pending)pending=win.requestAnimationFrame(tick);
   }
-  function sync(){if(active()){if(!pending)pending=win.requestAnimationFrame(tick);}else stop();}
-  function resize(){measure=true;paint();sync();}
-  function motionChanged(){paint();sync();}
+  function sync(){
+    if(!onScreen()||(!active()&&!measure)){stop();return;}
+    if(!pending)pending=win.requestAnimationFrame(tick);
+  }
+  // Resize notifications are dirty signals, never separate synchronous draws.
+  function resize(){measure=true;sync();}
+  function motionChanged(){if(onScreen())paint();sync();}
   const ro=win.ResizeObserver?new win.ResizeObserver(resize):null;
   const io=win.IntersectionObserver?new win.IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();}):null;
   function dispose(){

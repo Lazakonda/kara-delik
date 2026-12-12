@@ -1,5 +1,5 @@
 import {readMotionPreference} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99185';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99186';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -21,7 +21,7 @@ function syncLoginMotion() {
   else loginGalaxy?.resume();
 }
 const loginCanvas = document.getElementById('access-galaxy');
-if (loginCanvas) import('./galaxy-scene.js?v=99174').then(({ mountGalaxyScene }) => {
+if (loginCanvas) import('./galaxy-scene.js?v=99186').then(({ mountGalaxyScene }) => {
   if (loginCanvas.isConnected) {
     loginGalaxy = mountGalaxyScene(loginCanvas);
     syncLoginMotion();

@@ -1,7 +1,7 @@
 import { normalizeReviewSettings } from './review-settings.js?v=99149';
 import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=99177';
 
-import { cleanTradeWatchItems } from './trade-watch.js?v=99185';
+import { cleanTradeWatchItems } from './trade-watch.js?v=99186';
 
 const format = 'ADAM-Milky-Way-Workspace';
 const legacyVersion = 1, preferencesVersion = 2;
@@ -38,6 +38,14 @@ function validBar(bar, previous) {
     bar[2] >= Math.max(bar[1], bar[4]) && bar[3] <= Math.min(bar[1], bar[4]);
 }
 
+const archiveStep = key => Number(key.split('|')[1]) * 60;
+
+export function ensureCompatibleArchivePhases(key, first, second) {
+  if (!first.length || !second.length) return;
+  const step = archiveStep(key);
+  if (first[0][0] % step !== second[0][0] % step) throw new Error('archive-phase-conflict');
+}
+
 export function validateWorkspaceArchives(entries) {
   if (!Array.isArray(entries)) throw new Error('archives-format');
   if (entries.length > maxWorkspaceArchives) throw new Error('archives-size');
@@ -50,12 +58,18 @@ export function validateWorkspaceArchives(entries) {
     if (!Array.isArray(series) || !series.length) throw new Error('archive-rows');
     total += series.length;
     if (series.length > maxWorkspaceArchiveBars || total > maxWorkspaceTotalBars) throw new Error('archives-size');
-    let previous = 0;
+    const step = archiveStep(key);
+    let previous = 0, phase;
     for (const [row,bar] of series.entries()) {
       if (!validBar(bar, previous)) throw Object.assign(new Error('archive-row'), {
         archiveNumber:archiveIndex+1,rowNumber:row+1,reason:
           Array.isArray(bar)&&Number.isFinite(bar[0])&&!Number.isSafeInteger(bar[0])?'full-second':'invalid-candle',
       });
+      const phaseAtRow = bar[0] % step;
+      if (row > 0 && phaseAtRow !== phase) throw Object.assign(new Error('archive-row'), {
+        archiveNumber:archiveIndex+1,rowNumber:row+1,reason:'interval-grid',
+      });
+      phase = phaseAtRow;
       previous = bar[0];
     }
   }
@@ -101,6 +115,7 @@ export function collectBackupArchives(persistent, current) {
     const session = {key,series:archive.series};
     validateWorkspaceArchives([session]);
     const previous = files.get(key);
+    if (previous) ensureCompatibleArchivePhases(key,previous.series,session.series);
     const series = previous ? mergeBackupArchiveSeries(previous.series, session.series) : session.series;
     total += series.length - (previous?.series.length ?? 0);
     if ((!previous && files.size >= maxWorkspaceArchives) || total > maxWorkspaceTotalBars) throw new Error('archives-size');

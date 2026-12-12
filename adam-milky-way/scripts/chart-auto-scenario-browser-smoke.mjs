@@ -26,12 +26,13 @@ const context={symbol:'TEST/USD',source:'Kraken',interval,view:'bars',state:'rea
 const options={mode:shaped?'breakout':'range-up',now:t+1,horizon:12,cost:0};
 const phrase=(_en,tr)=>tr, update=mountScenarioTriggerStrip(document.getElementById('strip'));
 const marker=mountScenarioTriggerMarker(document.getElementById('canvas'),button=>update.toggleFrom(button));
-let bars=base,plan=null,offline=false;
+let bars=base,plan=null,offline=false,managed=false;
 const draw=()=>{
  if(offline||!plan||plan.source!==context.source){update(null);marker(null);document.getElementById('plot').replaceChildren();return;}
  const read=pinnedTradeView(plan,context,bars,{now:options.now});
  const decision=chartLevelDisplay('standard',chartEntryStatus({plan,read,matching:true,hasBars:true,
    view:'bars',state:'ready',online:true,follow:true,feedReady:true,cost:0}),null,plan);
+ if(managed&&decision.levels)decision.levels={...decision.levels,management:true};
  const allow=scenarioTriggerDisplay({plan,decision,now:options.now,validUntil:confirmedEntryExpiresAt(plan,read),automatic:true});
  update(allow,phrase,x=>x.toFixed(2),'fixture-plan');
  marker(allow?{top:130,model:allow,...update.markerState()}:null,phrase,x=>x.toFixed(2));
@@ -54,6 +55,7 @@ document.getElementById('close').onclick=()=>apply(shaped?[...base,wick,thin,clo
 document.getElementById('offline').onclick=()=>{offline=true;draw();};
 document.getElementById('online').onclick=()=>{offline=false;draw();};
 document.getElementById('other').onclick=()=>{context.source='biquote';draw();};
+window.showManaged=()=>{managed=true;draw();};
 draw();document.body.dataset.ready='yes';
 </script></html>`;
 const server=createServer(async(req,res)=>{
@@ -98,6 +100,12 @@ try{
   assert.equal(await trigger.textContent(),before);
   assert.equal(await panel.locator('dl > div:visible').count(),4);
   assert(await info.getByText('Teyit görüldü',{exact:true}).isVisible());
+  await page.evaluate(()=>window.showManaged());
+  assert(await info.getByText('Mevcut plan · çıkış yönetimi',{exact:true}).isVisible());
+  assert(await info.getByText('İlk teyit kapanışı',{exact:true}).isVisible());
+  assert(await info.getByText(/yeni giriş değildir/).isVisible());
+  await info.focus();await page.keyboard.press('Escape');
+  assert(await tap.evaluate(button=>button===document.activeElement));
   assert.notEqual(await panel.locator('[data-level=entry] dd').textContent(),before);
   await page.getByRole('button',{name:'Çevrimdışı',exact:true}).click();assert(!await panel.isVisible()&&!await tap.isVisible());
   await page.getByRole('button',{name:'Çevrimiçi',exact:true}).click();assert.equal(await trigger.textContent(),before);

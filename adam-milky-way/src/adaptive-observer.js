@@ -4,9 +4,9 @@ import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor,closedScenarioRules} from './market.js?v=99184';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {contextualScenario} from './scenario-regime.js?v=99135';
-import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
-import {pinnedTradeView} from './trade-follow.js?v=99185';
-import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99184';
+import {adaptResearchLevels} from './adaptive-research-levels.js?v=99186';
+import {pinnedTradeView} from './trade-follow.js?v=99186';
+import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99186';
 
 export function adaptiveObservation(plan,context,bars,{now,cost,baseline,latestContext}={}){
   if(!plan||!baseline?.canStudy)return null;

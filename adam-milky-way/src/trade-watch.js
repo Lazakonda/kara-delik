@@ -1,9 +1,9 @@
-import {adaptiveObservation} from './adaptive-observer.js?v=99185';
+import {adaptiveObservation} from './adaptive-observer.js?v=99186';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
 import {adaptiveDisplayMessage} from './chart-level-display.js?v=99185';
-import {chartEntryLine} from './chart-entry-status.js?v=99184';
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99185';
-import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99184';
+import {chartEntryLine} from './chart-entry-status.js?v=99186';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99186';
+import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99186';
 import {describeTradeFeedContext} from './trade-feed-context.js?v=99169';
 
 export const tradeWatchKey='adam-scenario-watch-v3';
@@ -260,7 +260,7 @@ function watchFailureReason(error){
 }
 function watchFeedIssueText(issue,phrase){return Object.hasOwn(watchIssueLabels,issue)?phrase(...watchIssueLabels[issue]):'';}
 
-export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000,costBps=0}={}) {
+export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000,costBps=0,onLane}={}) {
   const groups=new Map();
   for(const row of rows.filter(row=>!row.lastOutcome).slice(0,tradeWatchMax)){
     const p=row.plan,key=lane(p);
@@ -271,9 +271,9 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
   for(let i=0;i<scope.length;i+=3) {
     signal?.throwIfAborted();
     await Promise.all(scope.slice(i,i+3).map(async group=>{
-      const p=group[0].plan;
+      const p=group[0].plan,laneOutput=new Map();
       const unavailable=(issue,checkedAt=Math.floor(now()))=>{
-        for(const row of group)output.set(row.key,endedUnknown(row.plan,checkedAt)??{status:'unavailable',issue,checkedAt});
+        for(const row of group)laneOutput.set(row.key,endedUnknown(row.plan,checkedAt)??{status:'unavailable',issue,checkedAt});
       };
       try {
         const deadline=AbortSignal.timeout(9000);
@@ -295,7 +295,7 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
         for(const row of group){
           if(isAdaptive(row)){
             const ended=endedUnknown(row.plan,checkedAt);
-            if(ended){output.set(row.key,ended);continue;}
+            if(ended){laneOutput.set(row.key,ended);continue;}
             let context={symbol:p.symbol,interval:p.interval,source:p.source,view:'bars',state:'ready',
               feedPaused:feedStale||feed.kind!=='ready'};
             const baseline={canStudy:true,fresh:!context.feedPaused,viewingHistory:false,status:'unavailable'};
@@ -322,16 +322,21 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
             const touch=observation?.modelTouch;
             const observed=touch?savedOutcome({status:'model-'+touch.kind,checkedAt,outcomeTime:touch.time,
               triggerTime:touch.confirmationTime},row.plan,'adaptive'):null;
-            output.set(row.key,observed??adaptiveWatchResult(observation,{checkedAt,latestCloseAt:latest,costBps,marketClosed,feedStale:feedStale&&!marketClosed}));continue;
+            laneOutput.set(row.key,observed??adaptiveWatchResult(observation,{checkedAt,latestCloseAt:latest,costBps,marketClosed,feedStale:feedStale&&!marketClosed}));continue;
           }
           const read=followFrozenTrade(row.plan,closed.filter(candle=>candle[0]<windowEnd(row.plan)),{now:checkedAt});
           const result={...read,checkedAt,feedStale:feedStale&&!marketClosed,marketClosed,
             latestCloseAt:latest,lastClose:closed.at(-1)?.[4],fresh:!feedStale&&feed.kind==='ready'};
-          output.set(row.key,endedUnknown(row.plan,checkedAt,read)??tradeWatchEntry(row.plan,result,costBps));
+          laneOutput.set(row.key,endedUnknown(row.plan,checkedAt,read)??tradeWatchEntry(row.plan,result,costBps));
         }
       } catch(error) {
         if(signal?.aborted)throw error;
         unavailable(watchFailureReason(error));
+      } finally {
+        if(!signal?.aborted&&laneOutput.size){
+          for(const [key,result] of laneOutput)output.set(key,result);
+          onLane?.(laneOutput);
+        }
       }
     }));
   }
@@ -366,7 +371,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   pendingLink.type=reviewLink.type='button';
   emptyActions.append(pendingLink,reviewLink);
   const store=createTradeWatchStore();
-  let readJob=null, timer=null,current=new Map(), shown=false, persistWarning=false, note='';
+  let readJob=null, timer=null,current=new Map(), completed=new Set(), shown=false, persistWarning=false, note='';
   tab.type=refreshButton.type='button';status.setAttribute('role','status');
   const tools=el('div','trade-watch-tools'), filter=el('select');
   const filters=[['confirmed','Current entry references','Güncel giriş referansları'],['pending','Pending','Bekleyenler'],
@@ -389,7 +394,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     const now=Math.floor(Date.now()/1000),cost=currentCost();
     const resultFor=row=>{
       const reading=current.get(row.key);
-      if(readJob&&reading&&!canRetainWatchReading(row,reading,cost,now))return row.lastOutcome??null;
+      if(readJob&&reading&&!completed.has(row.key)&&!canRetainWatchReading(row,reading,cost,now))return row.lastOutcome??null;
       return currentWatchResult(row,reading,cost,now);
     };
     const bucketFor=row=>tradeWatchBucket(resultFor(row));
@@ -399,7 +404,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     filters.forEach(([value,en,tr],i)=>{
       filter.options[i].textContent=phrase(en,tr)+' ('+counts[value]+')';
     });
-    emptyActions.hidden=Boolean(readJob)||filter.value!=='confirmed'||Boolean(visible.length)||!(counts.pending+counts.review);
+    emptyActions.hidden=filter.value!=='confirmed'||Boolean(visible.length)||!(counts.pending+counts.review);
     pendingLink.hidden=!counts.pending;reviewLink.hidden=!counts.review;
     pendingLink.textContent=phrase('Pending','Bekleyenler')+' ('+counts.pending+')';
     reviewLink.textContent=phrase('Not currently eligible','Girişe uygun değil')+' ('+counts.review+')';
@@ -485,7 +490,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     for(const row of store.read()){
       const reading=current.get(row.key);
       if(!reading)continue;
-      if(!canRetainWatchReading(row,reading,cost,now)){current.delete(row.key);continue;}
+      if(!completed.has(row.key)&&!canRetainWatchReading(row,reading,cost,now)){current.delete(row.key);continue;}
+      if(!currentWatchResult(row,reading,cost,now)?.levels)continue;
       next=Math.min(next,watchRefreshAt(row.plan,reading)*1000);
     }
     if(Number.isFinite(next))retainedTimer=setTimeout(()=>duringCheck(request),Math.max(1,next-nowMs));
@@ -511,9 +517,13 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     cancel();const rows=store.read();
     if(!shown||doc.hidden||doc.defaultView?.navigator.onLine===false){suspend();return;}
     if(rows.every(row=>row.lastOutcome)){render();return;}
-    const request=readJob=new AbortController();note='';duringCheck(request);
+    const request=readJob=new AbortController();completed=new Set();note='';duringCheck(request);
     try {
-      const output=await readTradeWatchStatuses(rows,load,request.signal,{costBps:currentCost()});
+      const output=await readTradeWatchStatuses(rows,load,request.signal,{costBps:currentCost(),onLane:lane=>{
+        if(request!==readJob||request.signal.aborted)return;
+        for(const [key,result] of lane){completed.add(key);current.set(key,result);}
+        duringCheck(request);
+      }});
       if(request!==readJob||request.signal.aborted)return;
       current=output;persistWarning=!store.record(output)||persistWarning;
       note=phrase('Status check finished. No orders are placed.','Durum kontrolü tamamlandı. Emir gönderilmez.');

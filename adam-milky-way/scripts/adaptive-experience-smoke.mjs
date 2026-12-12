@@ -49,9 +49,14 @@ try{
   await page.keyboard.press('Escape');
   assert.equal(await links.isVisible(),false);
   await more.click();
-  await links.getByRole('link',{name:'Samanyolu'}).click();
+  await links.getByRole('link',{name:'Samanyolu'}).focus();
+  await page.keyboard.press('Enter');
   assert.equal(await page.locator('#mission-about').evaluate(el=>el.open),true);
   await page.waitForFunction(()=>document.activeElement.parentElement?.id==='mission-about');
+  await page.waitForFunction(()=>{
+    const r=document.activeElement.getBoundingClientRect(),header=document.querySelector('.site-header');
+    return r.top>=Math.max(0,header?.getBoundingClientRect().bottom??0)-1&&r.bottom<=innerHeight+1;
+  });
   await page.locator('.top-nav-more.has-current').waitFor();
   assert.equal(await links.getByRole('link',{name:'Samanyolu',includeHidden:true}).getAttribute('aria-current'),'location');
   const jump=page.getByRole('button',{name:'Görseli grafikte aç'});

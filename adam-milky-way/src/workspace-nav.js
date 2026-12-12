@@ -15,7 +15,10 @@ export function simplifyWorkspaceNav(nav, drawer, phrase) {
       requestAnimationFrame(()=>{
         if(location.hash!=='#atlas')return;
         const destination=document.querySelector('#mission-about > summary');
-        (destination ?? summary).focus({preventScroll:true});
+        if(destination){
+          destination.parentElement.scrollIntoView({block:'start',behavior:'instant'});
+          destination.focus({preventScroll:true});
+        }else summary.focus({preventScroll:true});
       });
     }
   });

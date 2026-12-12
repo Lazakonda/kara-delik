@@ -1,4 +1,4 @@
-import {contextualScenario} from './scenario-regime.js?v=99127';
+import {contextualScenario} from './scenario-regime.js?v=99135';
 
 /** For display only: readiness stays first; context breaks ties, never
  * promotes a blocked setup or changes the levels of a selected one. */

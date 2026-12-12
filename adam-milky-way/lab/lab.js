@@ -1,7 +1,7 @@
 import { maxReportBytes, summarizeAdamReport } from './report-summary.js?v=99148';
-import { detectImageAxis } from '../src/image-axis.js?v=49';
+import { detectImageAxis } from '../src/image-axis.js?v=99174';
 import { mountOcrComparison } from './ocr-compare.js?v=99148';
-import { parseArchive } from '../src/history.js?v=67';
+import { parseArchive } from '../src/history.js?v=99184';
 
 const models = {
   trocr: 'Xenova/trocr-small-printed',

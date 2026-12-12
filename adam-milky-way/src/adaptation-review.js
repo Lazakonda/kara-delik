@@ -1,5 +1,5 @@
-import {adaptResearchLevels,adaptiveLevelRule} from './adaptive-research-levels.js?v=99130';
-import {scenarioRegime,contextualScenario} from './scenario-regime.js?v=99127';
+import {adaptResearchLevels,adaptiveLevelRule} from './adaptive-research-levels.js?v=99186';
+import {scenarioRegime,contextualScenario} from './scenario-regime.js?v=99135';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 
 const frame={5:3600,60:14400,240:86400};

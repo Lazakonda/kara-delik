@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const fixture=`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+<header></header><main></main><script type=module>
+import {mountTradeWatch} from '/src/trade-watch.js';
+import {freezeTradePlan} from '/src/trade-follow.js';
+const at=1740000000;Date.now=()=>(at+601)*1000;
+const make=symbol=>freezeTradePlan(symbol,'5',{source:'Kraken',closedAt:at,mode:'breakout',direction:1,entry:100,stop:95,target:112},12);
+const bars=[...Array.from({length:24},(_,i)=>[at+(i-24)*300,98,100,97,99]),[at,98,100.5,97,99],[at+300,99,103,98,102]];
+const desk=mountTradeWatch(document,{phrase:en=>en,anchor:document.querySelector('header'),host:document.querySelector('main'),
+ load:async symbol=>symbol==='BTC/USD'?{source:'Kraken',series:bars}:symbol==='ETH/USD'?{source:'biquote',series:bars}:new Promise(r=>window.release=r),
+ formatPrice:String,formatTime:String});
+for(const symbol of ['BTC/USD','ETH/USD','SOL/USD'])desk.add(make(symbol));
+desk.show(true);
+</script>`;
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://localhost').pathname;
+ if(path==='/')return res.setHeader('content-type','text/html').end(fixture);
+ if(!/^\/src\/[a-z0-9.-]+\.js$/.test(path))return res.writeHead(404).end();
+ try{return res.setHeader('content-type','text/javascript').end(await readFile('.'+path));}catch{return res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let browser;
+try{
+ browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+ for(const width of [390,1440]){
+  const page=await browser.newPage({viewport:{width,height:800}});
+  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  const card=symbol=>page.locator('.trade-desk-results h3').getByText(symbol,{exact:false});
+  await card('BTC/USD').waitFor({timeout:3000});
+  await page.getByRole('combobox').selectOption('review');
+  await card('ETH/USD').waitFor({timeout:3000});
+  assert.equal(await card('SOL/USD').count(),0);
+  await page.evaluate(()=>window.release({source:'biquote',series:[]}));
+  await card('SOL/USD').waitFor({timeout:3000});
+  assert.deepEqual(errors,[]);
+  await page.close();
+ }
+ console.log('Watch at 390 and 1440 px: confirmed and wrong-source lanes render before unrelated delayed lane.');
+}finally{await browser?.close();server.close();}

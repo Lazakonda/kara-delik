@@ -39,11 +39,19 @@ try{
     await page.waitForTimeout(200);
     const frames=await page.evaluate(()=>window.framesPainted);
     await page.waitForTimeout(250);assert.equal(frames,await page.evaluate(()=>window.framesPainted));
+    await page.evaluate(expected=>{
+      document.querySelector('canvas:not([data-galaxy-renderer])').style.width='1230px';
+      for(let i=0;i<30;i++)window.dispatchEvent(new Event('resize'));
+      if(window.framesPainted!==expected)throw Error('The resize burst drew synchronously');
+    },frames);
+    await page.waitForFunction(()=>document.querySelector('[data-galaxy-renderer=webgl2]').width===1230);
+    await page.waitForTimeout(250);
+    assert.equal(await page.evaluate(()=>window.framesPainted),frames+1,'a reduced-motion resize paints exactly one still');
     await gpu.evaluate(c=>c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
     await gpu.waitFor({state:'detached'});
     await page.waitForFunction(()=>{const c=document.querySelector('canvas');return c?.getContext('2d')?.getImageData(11,11,1,1).data[3]===255});
   }
   assert.deepEqual(errors,[]);
-  await ctx.close();console.log(width+'×'+height+': WebGL2 draws, readable entry, no overflow'+(width===1440?', motion and context-loss fallback pass':''));
+  await ctx.close();console.log(width+'×'+height+': WebGL2 draws, readable entry, no overflow'+(width===1440?', motion, coalesced resize and context-loss fallback pass':''));
  }
 }finally{await browser.close();server.close();}

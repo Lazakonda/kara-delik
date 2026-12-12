@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { makeJournalBackup } from '../src/journal-backup.js';
 import { makeWorkspaceBackup, parseWorkspaceBackup, validWorkspaceArchiveKey, validateWorkspaceArchives,
   collectBackupArchives, maxWorkspaceArchiveBars } from '../src/workspace-backup.js';
-import { listArchiveEntries, restoreArchiveEntries } from '../src/archive-store.js';
+import { listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from '../src/archive-store.js';
 
 const first = 'XAU/USD|1|broker:exness%20demo';
 const second = 'BTC/USD|60';
@@ -19,6 +19,13 @@ const fractional={...backup,archives:[{key:first,series:[bar(60),bar(120.25)]}]}
 assert.throws(()=>parseWorkspaceBackup(JSON.stringify(fractional)),error=>
   error.message==='archive-row'&&error.reason==='full-second'&&error.archiveNumber===1&&error.rowNumber===2);
 assert.deepEqual(parseWorkspaceBackup(JSON.stringify(backup)).archives,archives);
+const shiftedH4=[{key:third,series:[bar(18000),bar(46800)]}];
+assert.deepEqual(parseWorkspaceBackup(JSON.stringify(makeWorkspaceBackup(journal,shiftedH4))).archives,shiftedH4,
+  'a consistent non-zero H4 phase roundtrips; whole-timeframe gaps are valid');
+const misaligned={...backup,archives:[archives[0],{key:third,series:[bar(18000),bar(43200)]}]};
+assert.throws(()=>parseWorkspaceBackup(JSON.stringify(misaligned)),error=>
+  error.message==='archive-row'&&error.reason==='interval-grid'&&error.archiveNumber===2&&error.rowNumber===2,
+  'backups cannot bypass the same candle-grid rule used by CSV import');
 
 assert.equal(parsed.journalBackup.entries[0].broker,'Exness Demo');
 assert.equal(parsed.journalBackup.paper.length,0);
@@ -45,6 +52,8 @@ assert.deepEqual(parseWorkspaceBackup(JSON.stringify(makeWorkspaceBackup(journal
 assert.deepEqual(archives[0].series,[bar(60),bar(120)]);
 assert.deepEqual(session.get(first).series,[bar(120),bar(180)]);
 assert.throws(()=>collectBackupArchives(archives,new Map([[first,{memoryOnly:true,series:[bar(120,80)]}]])), /archive-backup-conflict/);
+assert.throws(()=>collectBackupArchives([{key:third,series:[bar(14400)]}],new Map([[third,{memoryOnly:true,series:[bar(18000)]}]])),
+  /archive-phase-conflict/,'backup must not merge incompatible durable/session schedules');
 assert.deepEqual(collectBackupArchives(null,session),{partial:true,files:[
   {key:first,series:[bar(120),bar(180)]},{key:third,series:[bar(14400)]},
 ]});
@@ -114,6 +123,10 @@ const result=await restoreArchiveEntries(parsed.archives);
 assert.deepEqual(result,{archives:2,added:1,kept:1,conflicts:1});
 assert.deepEqual(disk.get(first),[bar(60,80),bar(120)]);
 assert.deepEqual(disk.get(second),[bar(3600)]);
+const priorPhase=clone([...disk]);
+await assert.rejects(previewArchiveRestore([{key:third,series:[bar(18000)]}]),/archive-phase-conflict/);
+await assert.rejects(restoreArchiveEntries([{key:first,series:[bar(180)]},{key:third,series:[bar(18000)]}]),/archive-phase-conflict/);
+assert.deepEqual([...disk],priorPhase,'different phase aborts the whole transaction, including earlier staged additions');
 failWriteKey=third;
 await assert.rejects(restoreArchiveEntries([{key:first,series:[bar(180)]},{key:third,series:[bar(28800)]}]),/simulated-quota/);
 assert.equal(disk.get(first).length,2); // the other write was rolled back as well

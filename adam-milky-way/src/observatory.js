@@ -1,59 +1,59 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99185';
+import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99186';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99182';
-import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99185';
+import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99186';
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
 import {chooseRestoreScope} from './restore-scope.js?v=99150';
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
 import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
-import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99184';
+import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99186';
 import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99149';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from './workshop-comparison.js?v=99176';
-import {runResearchReport} from './research-report-runner.js?v=99184';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99185';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99185';
+import {runResearchReport} from './research-report-runner.js?v=99186';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99186';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99186';
 import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage,chartAnalysisMarks} from './chart-level-display.js?v=99185';
-import {renderAdaptationReview} from './adaptation-review.js?v=99130';
-import {scenarioRegime} from './scenario-regime.js?v=99127';
-import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99184';
+import {renderAdaptationReview} from './adaptation-review.js?v=99186';
+import {scenarioRegime} from './scenario-regime.js?v=99135';
+import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99186';
 import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY,keyboardCandleChoice} from './chart-viewport.js?v=99172';
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=99184';
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99184';
-import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart-entry-status.js?v=99184';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99185';
-import { runPositionEvidence } from './position-evidence-runner.js?v=99184';
+import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart-entry-status.js?v=99186';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99186';
+import { runPositionEvidence } from './position-evidence-runner.js?v=99186';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99185';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99186';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99185';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99186';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99180';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99185';
-import { mountStructureContext } from './structure-context-view.js?v=99184';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99186';
+import { mountStructureContext } from './structure-context-view.js?v=99186';
 import { scenarioPreview } from './scenario-preview.js?v=99181';
-import { mountGalaxyScene } from './galaxy-scene.js?v=99174';
-import { installMissionShell } from './mission-shell.js?v=99180';
+import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
+import { installMissionShell } from './mission-shell.js?v=99186';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99184';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99124';
-import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99184';
+import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99186';
 import {appendJournalDecisionSnapshot,describeChartDecision,mountChartDecision} from './chart-decision-summary.js?v=99177';
 import { chartPriceOrigin, mountChartPriceOrigin } from './chart-price-origin.js?v=99173';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=99173';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
-import { simplifyWorkspaceNav } from './workspace-nav.js?v=99168';
-import { mountWorkshopLab } from './workshop-lab.js?v=99148';
+import { simplifyWorkspaceNav } from './workspace-nav.js?v=99186';
+import { mountWorkshopLab } from './workshop-lab.js?v=99186';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99185';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99186';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99185';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99186';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -74,7 +74,7 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99185';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99186';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99151';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -87,7 +87,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { maxResearchCandles, minResearchStabilityCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99184';
+import { maxResearchCandles, minResearchStabilityCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99186';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -5696,6 +5696,9 @@ function installWorkspaceBackup(controls) {
     } catch (error) {
       setJournalBackupStatus(error.message==='journal-changed'?journalExportChanged:
         error.message==='journal-unavailable'?journalExportUnavailable:
+        error.message==='archive-phase-conflict'?
+          ['The session and saved archive use different candle boundaries. Existing records were kept.',
+            'Oturum arşiviyle kayıtlı arşivin mum başlangıç saatleri farklı. Mevcut kayıtlar korundu.']:
         error.message==='archive-backup-conflict'?
           ['The session and saved archive disagree on a candle. No backup was created; existing records were kept.',
             'Oturum arşiviyle kayıtlı arşiv aynı mumda uyuşmuyor. Yedek oluşturulmadı; mevcut kayıtlar korundu.']:
@@ -5715,13 +5718,17 @@ function installWorkspaceBackup(controls) {
       if (file.size > maxWorkspaceBackupBytes) throw new Error('size');
       const {journalBackup:incoming,archives:fileEntries,preferences:filePreferences,tradeWatch:fileWatch}=parseWorkspaceBackup(await file.text());
       const sessionOverlap=()=>fileEntries.some(({key})=>archives.get(key)?.memoryOnly&&archives.get(key)?.series?.length);
-      const archiveCheck=sessionOverlap()?null:await previewArchiveRestore(fileEntries).catch(()=>null);
+      let phaseConflict=false;
+      const archiveCheck=sessionOverlap()?null:await previewArchiveRestore(fileEntries).catch(error=>{
+        phaseConflict=error.message==='archive-phase-conflict';return null;
+      });
       let journalCheck;
       try{journalCheck=prepareJournalRestore(incoming);}catch{journalCheck=null;}
       const groups=[];
       if(fileEntries.length)groups.push({key:'archives',disabled:!archiveCheck,label:archiveCheck?
         phrase('Archives','Arşivler')+': '+archiveCheck.added+phrase(' new candles · ',' yeni mum · ')+archiveCheck.conflicts+phrase(' conflicts kept',' çakışma korunacak'):
-        phrase('Archives unavailable: browser storage or a session archive conflict.','Arşivler yüklenemiyor: tarayıcı deposu veya oturum arşivi çakışması.')});
+        phaseConflict?phrase('Archives unavailable: existing candles use different start times.','Arşivler yüklenemiyor: mevcut mumların başlangıç saatleri farklı.'):
+          phrase('Archives unavailable: browser storage or a session archive conflict.','Arşivler yüklenemiyor: tarayıcı deposu veya oturum arşivi çakışması.')});
       groups.push({key:'journal',disabled:!journalCheck,label:journalCheck?
         phrase('Journal','Günlük')+': '+journalCheck.merged.added+phrase(' records · ',' kayıt · ')+journalCheck.paper.added+
         phrase(' practice decisions · ',' deneme kararı · ')+(journalCheck.merged.conflicts+journalCheck.paper.conflicts)+phrase(' conflicts kept',' çakışma korunacak'):
@@ -5762,6 +5769,12 @@ function installWorkspaceBackup(controls) {
       setJournalBackupStatus(error.message==='archive-row'&&error.reason==='full-second' ?
         ['Archive '+error.archiveNumber+', candle '+error.rowNumber+' has a fractional timestamp. Use whole Unix seconds. Nothing was restored.',
           'Arşiv '+error.archiveNumber+', mum '+error.rowNumber+' zamanı kesirli saniye içeriyor. Tam Unix saniyesi kullan. Hiçbir kayıt geri yüklenmedi.'] :
+        error.message==='archive-row'&&error.reason==='interval-grid'?
+        ['Archive '+error.archiveNumber+', candle '+error.rowNumber+' does not match the timeframe boundaries. Nothing was restored.',
+          'Arşiv '+error.archiveNumber+', mum '+error.rowNumber+' zaman diliminin başlangıç saatlerine uymuyor. Hiçbir kayıt geri yüklenmedi.']:
+        error.message==='archive-phase-conflict'?
+        ['Nothing was restored. The backup and existing archive use different candle boundaries.',
+          'Hiçbir kayıt geri yüklenmedi. Yedekle mevcut arşivin mum başlangıç saatleri farklı.']:
         error.message==='workspace-session-archive' ?
         ['Nothing was restored. This backup overlaps a session-only archive. Download a workspace backup to keep that session data, then restore the files separately.',
           'Hiçbir kayıt geri yüklenmedi. Bu yedek yalnızca oturumda duran bir arşivle örtüşüyor. Oturum verisini saklamak için çalışma alanı yedeğini indir, ardından dosyaları ayrı ayrı geri yükle.'] :

@@ -1,4 +1,4 @@
-import {fingerprintCandles,maxResearchCandles,researchVersion} from './research-review.js?v=99184';
+import {fingerprintCandles,maxResearchCandles,researchVersion} from './research-review.js?v=99186';
 import {scenarioRuleVersion,validBar} from './market.js?v=99184';
 
 export const maxPortableBytes=6_000_000;

@@ -1,4 +1,4 @@
-import {contextualScenario} from './scenario-regime.js?v=99127';
+import {contextualScenario} from './scenario-regime.js?v=99135';
 
 // Fixed research policy. It can only use the base plan and the mode observed
 // at the anchor. Do not route these price levels into live plans or orders.

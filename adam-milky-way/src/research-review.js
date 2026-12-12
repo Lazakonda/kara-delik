@@ -1,4 +1,4 @@
-import {reviewAdaptation} from './adaptation-review.js?v=99130';
+import {reviewAdaptation} from './adaptation-review.js?v=99186';
 import { followScenario, resolveReviewHorizon, scenarioFor, scenarioOutcomeR, scenarioRuleVersion, validBar } from './market.js?v=99184';
 
 export const researchVersion = 'adam-research-1';

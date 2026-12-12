@@ -1,7 +1,7 @@
 import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor} from './market.js?v=99184';
-import {freezeTradePlan,matchingTradePlan,pinnedTradeView} from './trade-follow.js?v=99185';
-import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99184';
+import {freezeTradePlan,matchingTradePlan,pinnedTradeView} from './trade-follow.js?v=99186';
+import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99186';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 
 const pending=new Set(['waiting','retested']);

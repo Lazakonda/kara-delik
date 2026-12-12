@@ -1,11 +1,11 @@
 import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor} from './market.js?v=99184';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
-import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
-import {pinnedTradeView,freezeTradePlan,matchingTradePlan} from './trade-follow.js?v=99185';
-import {adaptiveObservation} from './adaptive-observer.js?v=99185';
+import {adaptResearchLevels} from './adaptive-research-levels.js?v=99186';
+import {pinnedTradeView,freezeTradePlan,matchingTradePlan} from './trade-follow.js?v=99186';
+import {adaptiveObservation} from './adaptive-observer.js?v=99186';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
-import {contextualScenario} from './scenario-regime.js?v=99127';
+import {contextualScenario} from './scenario-regime.js?v=99135';
 
 // Scope: selection of a new chart reference, not management of a pinned plan.
 export function rankFreshAdaptiveCandidates(candidates){

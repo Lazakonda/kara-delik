@@ -169,3 +169,35 @@ assert.deepEqual(tabA.read().map(r=>r.plan.symbol).sort(),['BTC/USD','SOL/USD'])
 const reloaded=createTradeWatchStore(()=>shared);
 assert.deepEqual(reloaded.restore(tabB.read()),{added:2,kept:1,full:0,session:0});
 assert.deepEqual(reloaded.read().map(r=>r.plan.symbol).sort(),['BTC/USD','ETH/USD','SOL/USD','XRP/USD']);
+
+const fastRow={key:'fast-progress',plan:make('BTC/USD')};
+const delayedRow={key:'slow-progress',plan:make('ETH/USD')};
+let releaseSlow, reportFast;
+const slowFeed=new Promise(resolve=>{releaseSlow=resolve;});
+const firstLane=new Promise(resolve=>{reportFast=resolve;});
+const progress=[];
+const poll=readTradeWatchStatuses([fastRow,delayedRow],
+  async symbol=>symbol==='BTC/USD'?data:slowFeed,undefined,{
+    now:()=>at+601,onLane:lane=>{
+      progress.push([...lane.keys()]);
+      if(lane.has(fastRow.key))reportFast(lane);
+    }
+  });
+let timer;
+const early=await Promise.race([firstLane,new Promise((_,reject)=>{
+  timer=setTimeout(()=>reject(Error('Ready BTC watch must publish while independent ETH is still pending')),250);
+})]).finally(()=>clearTimeout(timer));
+assert.deepEqual(progress,[[fastRow.key]]);
+assert.equal(tradeWatchBucket(early.get(fastRow.key)),'confirmed');
+releaseSlow({...data,source:'biquote'});
+const all=await poll;
+assert.equal(all.get(delayedRow.key).issue,'wrong-source');
+assert.equal(all.get(delayedRow.key).levels,undefined);
+assert.deepEqual(progress,[[fastRow.key],[delayedRow.key]]);
+const abortPoll=new AbortController(),abortedProgress=[];
+const cancelledPoll=readTradeWatchStatuses([fastRow],async()=>{
+  abortPoll.abort();
+  return data;
+},abortPoll.signal,{now:()=>at+601,onLane:lane=>abortedProgress.push(lane)});
+await assert.rejects(cancelledPoll,{name:'AbortError'});
+assert.deepEqual(abortedProgress,[],'Cancelled provider replies cannot publish a lane');

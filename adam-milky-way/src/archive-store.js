@@ -1,4 +1,4 @@
-import { maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=99185';
+import { ensureCompatibleArchivePhases, maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=99186';
 
 let archiveDatabase;
 
@@ -163,6 +163,7 @@ async function applyArchiveRestore(entries,write) {
         try {
           const existing = request.result ?? [];
           if (existing.length) validateWorkspaceArchives([{ key, series: existing }]);
+          ensureCompatibleArchivePhases(key,existing,series);
           const merged = combineArchiveRestore(existing, series);
           totals.added += merged.added;
           totals.kept += merged.kept;

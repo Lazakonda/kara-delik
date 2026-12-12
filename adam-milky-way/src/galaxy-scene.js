@@ -1,5 +1,5 @@
 import {mountPhotoGalaxy} from './galaxy-photo.js?v=99150';
-import {mountGpuGalaxy} from './galaxy-gpu.js?v=99174';
+import {mountGpuGalaxy} from './galaxy-gpu.js?v=99186';
 import {easeFlight,flightPose,diskSlice,createFlightStars,projectFlightStar,renderScale,renderInterval} from './galaxy-flight.js?v=99172';
 import {makeGalaxyDisk} from './galaxy-disk.js?v=99174';
 import {createPlanetFlyby} from './galaxy-planet.js?v=98';
@@ -186,13 +186,12 @@ export function mountGalaxyScene(canvas,options={}){
   }
   function resize(){
     const b=canvas.getBoundingClientRect(), width=Math.round(b.width), height=Math.round(b.height);
-    if(width<2||height<2)return false;
+    if(width<2||height<2)return null;
     const pixelRatio=renderScale(width,height,win.devicePixelRatio,quality,renderBudget);
-    if(width!==w||height!==h||pixelRatio!==scale){
-      w=width;h=height;scale=pixelRatio;
-      canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
-      backgroundImage();
-    }
+    if(width===w&&height===h&&pixelRatio===scale)return false;
+    w=width;h=height;scale=pixelRatio;
+    canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+    backgroundImage();
     return true;
   }
   function haze(cx,cy,rx,ry,stops){
@@ -201,9 +200,13 @@ export function mountGalaxyScene(canvas,options={}){
     for(const [a,c] of stops)glow.addColorStop(a,c);
     context.fillStyle=glow;context.fillRect(-1,-1,2,2);context.restore();
   }
-  function paint(){
+  function paint(resizeOnly=false){
     // Observer-driven sizing avoids a synchronous layout read on every frame.
-    if(needsMeasure||!win.ResizeObserver){if(!resize())return;needsMeasure=false;}
+    if(needsMeasure||!win.ResizeObserver){
+      const changed=resize();if(changed===null)return;
+      needsMeasure=false;
+      if(resizeOnly&&!changed)return;
+    }
     context.setTransform(scale,0,0,scale,0,0);
     if(backgroundCtx)context.drawImage(background,0,0,w,h);
     else {context.fillStyle='#040612';context.fillRect(0,0,w,h);}
@@ -432,14 +435,20 @@ export function mountGalaxyScene(canvas,options={}){
     }
     onFrame?.(clock);
   }
-  const active=()=>enabled&&onscreen&&!dead&&!doc.hidden&&!media?.matches&&rate>0;
+  const visible=()=>onscreen&&!dead&&!doc.hidden;
+  const active=()=>enabled&&visible()&&!media?.matches&&rate>0;
   function stop(){
     if(af)win.cancelAnimationFrame(af);
     af=0;previous=null;nextPaint=null;
   }
   function frame(at){
     af=0;
-    if(!active()){stop();return;}
+    if(!visible()){stop();return;}
+    if(!active()){
+      previous=null;nextPaint=null;
+      if(needsMeasure)paint(true);
+      return;
+    }
     if(previous!==null)clock+=Math.max(0,Math.min(80,at-previous))*rate/1000;
     previous=at;
     // Retain an absolute deadline across refreshes, including modest jitter.
@@ -463,16 +472,21 @@ export function mountGalaxyScene(canvas,options={}){
     }
     if(active()&&!af)af=win.requestAnimationFrame(frame);
   }
-  function sync(){if(active()){if(!af)af=win.requestAnimationFrame(frame);}else stop();}
-  function preference(){paint();sync();}
-  function measure(){needsMeasure=true;preference();}
+  function sync(){
+    if(!visible()||(!active()&&!needsMeasure)){stop();return;}
+    if(!af)af=win.requestAnimationFrame(frame);
+  }
+  function preference(){if(visible())paint();sync();}
+  // ResizeObserver and viewport events may both fire in one browser frame.
+  // Active scenes keep their render cadence; static scenes paint only a changed size.
+  function measure(){needsMeasure=true;sync();}
   const observer=win.ResizeObserver?new win.ResizeObserver(measure):null;
   const intersection=win.IntersectionObserver?new win.IntersectionObserver(([entry])=>{onscreen=entry.isIntersecting;sync();}):null;
   observer?.observe(canvas);intersection?.observe(canvas);
   win.addEventListener('resize',measure);doc.addEventListener('visibilitychange',sync);
   media?.addEventListener?.('change',preference);
   paint();sync();
-  return {pause(){enabled=false;stop();},resume(){enabled=true;sync();},render(){if(!dead)paint();},
+  return {pause(){enabled=false;sync();},resume(){enabled=true;sync();},render(){if(!dead)paint();},
     setCinematic(mode){if(dead||cinematic===Boolean(mode))return;cinematic=Boolean(mode);cinemaSince=clock;paint();sync();},
     destroy(){dead=true;stop();observer?.disconnect();intersection?.disconnect();
       win.removeEventListener('resize',measure);doc.removeEventListener('visibilitychange',sync);media?.removeEventListener?.('change',preference);}};

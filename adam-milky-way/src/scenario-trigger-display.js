@@ -100,15 +100,18 @@ export function mountScenarioTriggerStrip(anchor){
   detail.append(head,facts,explain,otherwise);
   toggle.setAttribute('aria-controls',detail.id);
   box.hidden=detail.hidden=true;box.append(title,state,guides,detail);anchor.append(box);
-  let lastKey=null,activeKey=null,opened=false,hasDetails=false,marker=null;
-  function expand(next,focus=false){
-    opened=next&&hasDetails;detail.hidden=!opened;toggle.setAttribute('aria-expanded',String(opened));
+  let lastKey=null,activeKey=null,opened=false,hasDetails=false,marker=null,openedFrom=null;
+  function expand(next,focus=false,from=toggle){
+    opened=next&&hasDetails;openedFrom=opened?from:null;detail.hidden=!opened;toggle.setAttribute('aria-expanded',String(opened));
     (marker??doc.querySelector('.chart-trigger-marker'))?.setAttribute('aria-expanded',String(opened));
     if(opened&&focus){detail.focus({preventScroll:true});detail.scrollIntoView({block:'nearest'});}
   }
   toggle.addEventListener('click',()=>expand(!opened));
   detail.addEventListener('keydown',event=>{
-    if(event.key==='Escape'){event.preventDefault();expand(false);toggle.focus();}
+    if(event.key==='Escape'){
+      event.preventDefault();const from=openedFrom;expand(false);
+      (from?.isConnected&&!from.hidden?from:toggle).focus();
+    }
   });
   function update(model,phrase=(en)=>en,price=String,identity=null){
     if(!model){box.hidden=true;lastKey=activeKey=null;hasDetails=false;expand(false);return;}
@@ -145,15 +148,16 @@ export function mountScenarioTriggerStrip(anchor){
     if(key===lastKey)return;
     lastKey=key;box.hidden=false;box.dataset.stage=model.stage;
     title.textContent=heading;state.textContent=content;
-    const approved=model.levels,conditional=!approved;
+    const approved=model.levels,conditional=!approved,managed=model.stage==='managed';
     head.textContent=conditional?phrase('If confirmed · draft, not active','Teyit gelirse · taslak, aktif değil'):
-      phrase('Confirmation observed','Teyit görüldü');
-    detail.dataset.kind=conditional?'draft':'confirmed';
+      managed?phrase('Existing plan · exit management','Mevcut plan · çıkış yönetimi'):
+        phrase('Confirmation observed','Teyit görüldü');
+    detail.dataset.kind=conditional?'draft':managed?'managed':'confirmed';
     const values=approved?[price(approved.entry),price(approved.target),price(approved.stop)]:b?[
       (b.clearance?(model.direction===1?'≥ ':'≤ '):(model.direction===1?'> ':'< '))+price(b.floor),price(b.target),price(b.stop)
     ]:[];
     facts.hidden=!values.length;
-    [conditional?phrase('Entry condition','Giriş koşulu'):phrase('Entry','Giriş'),'TP', 'SL'].forEach((name,i)=>{
+    [conditional?phrase('Entry condition','Giriş koşulu'):managed?phrase('Initial confirming close','İlk teyit kapanışı'):phrase('Entry','Giriş'),'TP', 'SL'].forEach((name,i)=>{
       rows[i].label.textContent=name;rows[i].value.textContent=values[i]??'';
     });
     explain.textContent=conditional?(b?
@@ -161,7 +165,9 @@ export function mountScenarioTriggerStrip(anchor){
         'Giriş fiyatı henüz belli değil. Seviyelerin açılıp açılmayacağını gerçek teyit kapanışı ve masraf belirler.'):
       phrase('There is not enough verified room to show a draft after costs.',
         'Masraf sonrası doğrulanabilir alan yetersiz; taslak seviyeler gösterilmiyor.')):
-      phrase('Entry uses the observed close, not the trigger price.','Giriş, tetik fiyatı değil görülen teyit kapanışıdır.');
+      managed?phrase('TP and SL belong to the existing plan; this is not a new entry.',
+        'TP ve SL mevcut plana aittir; yeni giriş değildir.'):
+        phrase('Entry uses the observed close, not the trigger price.','Giriş, tetik fiyatı değil görülen teyit kapanışıdır.');
     otherwise.textContent=conditional?(model.mode==='pullback'&&model.stage==='waiting'?
       phrase('If it does not retest and confirm on a separate close, no entry.','Seviyeye dönüş ve ayrı bir teyit kapanışı gelmezse giriş yok.'):
       phrase('If confirmation fails or the setup expires, there is no entry.','Teyit gelmezse veya senaryo geçersiz olursa giriş yok.')):'';
@@ -174,7 +180,7 @@ export function mountScenarioTriggerStrip(anchor){
       value.textContent=amounts[i]??'';
     }
   }
-  update.toggleFrom=button=>{marker=button;expand(!opened,true);};
+  update.toggleFrom=button=>{marker=button;expand(!opened,true,button);};
   update.markerState=()=>({id:detail.id,expanded:opened});
   return update;
 }

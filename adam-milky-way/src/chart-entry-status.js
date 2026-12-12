@@ -1,4 +1,4 @@
-import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99184';
+import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99186';
 
 const completed=new Set(['target','stop','unresolved','cancelled','expired']);
 export function chartEntryStatus(input){

@@ -1,5 +1,5 @@
 import {mountExperienceAtlas} from './experience-design.js?v=99179';
-import {mountGalaxyScene} from './galaxy-scene.js?v=99174';
+import {mountGalaxyScene} from './galaxy-scene.js?v=99186';
 import {idleFlightBudget} from './galaxy-flight.js?v=99172';
 import { mountIdlePreference } from './idle-preference.js?v=95';
 import {mountIdleScene,idleSceneDelay} from './idle-scene.js?v=95';
@@ -118,7 +118,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
       const focus=()=>{
         if(!['#atlas','#mission-about'].includes(location.hash)||!about.open)return;
         aboutSummary.tabIndex=0;
-        aboutSummary.scrollIntoView({block:'start',behavior:'instant'});
+        about.scrollIntoView({block:'start',behavior:'instant'});
         aboutSummary.focus({preventScroll:true});
       };
       if(document.readyState==='complete')focus();
