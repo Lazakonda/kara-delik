@@ -1,3 +1,4 @@
+import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99182';
 import {mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99181';
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
@@ -50,7 +51,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99181';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99182';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -619,12 +620,14 @@ function renderSceneMotion() {
 reduced.addEventListener('change', () => {
   renderSceneMotion();
   if (reduced.matches && view === 'image') trace();
+  if(view==='bars')draw();
 });
 byId('scene-motion').addEventListener('click', () => {
   motionPaused = !motionPaused;
   try{saveMotionPreference(localStorage,motionPaused);}catch{}
   renderSceneMotion();
   if (motionPaused && view === 'image') trace();
+  if(view==='bars')draw();
 });
 
 function analyze(data) {
@@ -2201,14 +2204,32 @@ function priceTickStep(span, count) {
   return unit * magnitude;
 }
 
-let updateScenarioTriggerStrip=null;
+let updateScenarioTriggerStrip=null,currentScenarioWeave=null;
+const scenarioSpider=createScenarioSpider({
+  schedule:callback=>requestAnimationFrame(callback),cancel:id=>cancelAnimationFrame(id),
+  canAnimate:()=>{
+    if(view!=='bars'||chartOffset||replayEnd!==null||document.hidden||!motionAllowed()||
+      document.querySelector('dialog[open]'))return false;
+    const rect=chart.getBoundingClientRect();
+    return rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<window.innerHeight;
+  },
+  onStart:()=>{
+    cancelAnimationFrame(animation);progress=1;evidenceFraction=1;
+    previousSpiderPosition=null;spiderTravel=0;
+    spider.classList.add('active');spider.dataset.weave='scenario';
+  },
+  onStop:()=>{spider.classList.remove('active');delete spider.dataset.weave;},
+  onPaint:()=>draw(),
+});
 function draw() {
   const { context, width, height } = surface(chart);
   tracePoints = [];
   let screenshotClip = null, marketClip=null;
   chartFrame=null;
   context.font = '11px ui-monospace, monospace';
-  if (view !== 'bars' || !bars.length){showOHLC(null);updateScenarioTriggerStrip?.(null);}
+  if (view !== 'bars' || !bars.length){
+    showOHLC(null);updateScenarioTriggerStrip?.(null);currentScenarioWeave=null;scenarioSpider.stop();
+  }
   if (view === 'image' && capture.naturalWidth) {
     const bounds = imageBounds(width, height);
     const [left, top, imageWidth, imageHeight] = bounds;
@@ -2350,13 +2371,19 @@ function draw() {
     if(!updateScenarioTriggerStrip)updateScenarioTriggerStrip=mountScenarioTriggerStrip(byId('chart-context'));
     updateScenarioTriggerStrip(model,phrase,n=>priceText(n,pin?.symbol,n));
     const approved=model?.levels;
+    const guides=scenarioTriggerGuides(model);
+    currentScenarioWeave=guides.length?{
+      key:frozenKey(pin)+'|'+(model.experimental?'adaptive':'standard')+'|'+(approved?'confirmed':'pending'),
+      roles:guides.map(guide=>guide.kind),
+    }:null;
+    scenarioSpider.present(currentScenarioWeave);
     const fixed=pin&&!chartOffset?(approved?[approved.entry,approved.stop,approved.target]:[]):null;
     const savedConfirmed=tracked&&Number.isFinite(tracked.result.triggerTime)&&
       ['active','target','stop','unresolved'].includes(tracked.result.status);
     const marks = fixed ? (analysis?.marks||[]).filter(([kind])=>kind!=='levels').concat(
-      scenarioTriggerGuides(model).map(({kind,price,color})=>['levels',price,
+      guides.map(({kind,price,color})=>['levels',price,
         scenarioTriggerLabel(kind,phrase,model)+' · '+priceText(price),firstVisible,undefined,undefined,color,
-        kind==='trigger'])) 
+        kind==='trigger',kind])) 
       : tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
       tracked.entry.levels.slice(0,savedConfirmed?3:1).map((level, index) => ['levels', level, [
         phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
@@ -2466,7 +2493,7 @@ function draw() {
       if (rangeLow < rangeHigh) tracePoints.push([from, priceY(rangeLow), right, colors.liquidity,
         chartLabel('Price range low') + ' · ' + priceText(rangeLow)]);
     }
-    visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end, lineColor,isTrigger]) => {
+    visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end, lineColor,isTrigger,spiderRole]) => {
       const from = position(Math.max(0, start - firstVisible));
       const vertical = priceY(value);
       const destination = end === undefined ? right : position(end - firstVisible);
@@ -2476,7 +2503,7 @@ function draw() {
       }
       // Give the selected plan first claim on labels without changing its draw order.
       tracePoints.push([from, vertical, destination, lineColor??colors[kind], chartLabel(label),
-        undefined, null, kind==='levels'&&Boolean(fixed),isTrigger]);
+        undefined, null, kind==='levels'&&Boolean(fixed),isTrigger,spiderRole]);
     });
     const anchor = analysis?.lab?.anchor;
     if (!chartOffset && showLayer('gann') && anchor && anchor.index >= firstVisible && anchor.index < ending - 1) {
@@ -2572,6 +2599,7 @@ function draw() {
     }
     showOHLC(displayedCandle);
   }
+  const weave=scenarioSpider.frame();
   const cursor = progress * tracePoints.length;
   const plotClip=screenshotClip||marketClip;
   const [labelLeft, labelTop, labelRight, labelBottom] = plotClip || [0, 0, width, height];
@@ -2600,10 +2628,10 @@ function draw() {
   // Reserve selected scenario labels independently of indicator count and animation.
   tracePoints.forEach((point,index)=>{if(point[7])reserveLabel(point,index);});
   tracePoints.forEach((point,index)=>{if(!point[7]&&cursor-index>=1)reserveLabel(point,index);});
-  tracePoints.forEach(([from, vertical, to, color, label, toY = vertical, wickX = null, , isTrigger], index) => {
-    const fraction = isTrigger ? 1 : Math.max(0, Math.min(1, cursor - index));
+  tracePoints.forEach(([from, vertical, to, color, label, toY = vertical, wickX = null, , isTrigger,role], index) => {
+    const fraction = role?(weave?weave.amounts[role]??0:1):Math.max(0, Math.min(1, cursor - index));
     if (!fraction) return;
-    const previous = isTrigger ? null : tracePoints[index - 1];
+    const previous = role ? null : tracePoints[index - 1];
     const readingLines = view==='image' && imageDisplayMode==='detected';
     const drawing = previous ? Math.max(0, (fraction - .19) / .81) : fraction;
     const end = from + (to - from) * drawing;
@@ -2643,7 +2671,7 @@ function draw() {
         context.restore();
       }
     }
-    if (fraction < 1) {
+    if (fraction < 1&&!role) {
       if (previous && fraction < .19) {
         const travel = fraction / .19;
         const previousY = previous[5] ?? previous[1];
@@ -2651,9 +2679,15 @@ function draw() {
       } else moveSpider(end, endY, Math.atan2(toY - vertical, to - from) * 180 / Math.PI);
     }
   });
+  if(weave){
+    const head=scenarioSpiderLocation(weave,tracePoints.filter(point=>point[9])
+      .map(point=>({left:point[0],y:point[1],right:point[2],role:point[9]})));
+    if(head)moveSpider(head.x,head.y,head.heading);
+  }
   // Paint labels last so a later indicator stroke cannot cross their text.
   for (const {index,to,endY,color,labelY} of labels) {
-    if(cursor-index<1&&!tracePoints[index][8])continue;
+    const role=tracePoints[index][9];
+    if(role?(Boolean(weave)&&weave.amounts[role]<1):cursor-index<1)continue;
     if (Math.abs(labelY + 5 - endY) > 8) {
       const elbow=Math.max(labelLeft,Math.min(labelRight-1,to));
       context.strokeStyle = color + '87';
@@ -2665,7 +2699,8 @@ function draw() {
     }
   }
   for (const {index,color,label,labelWidth,labelX,labelY} of labels) {
-    if(cursor-index<1&&!tracePoints[index][8])continue;
+    const role=tracePoints[index][9];
+    if(role?(Boolean(weave)&&weave.amounts[role]<1):cursor-index<1)continue;
     context.fillStyle = '#101828ed';
     context.fillRect(labelX - 3, labelY - 10, labelWidth + 6, 13);
     context.fillStyle = color;
@@ -2673,10 +2708,19 @@ function draw() {
   }
   if (plotClip) context.restore();
   byId('trace').disabled = view === 'image' ? !capture.naturalWidth : bars.length === 0;
+  if(currentScenarioWeave)byId('trace').title=phrase('Redraw the scenario with Spider','Örümcek ile senaryoyu yeniden çiz');
+  else byId('trace').removeAttribute('title');
   byId('undo').disabled = !manualLines.length;
 }
 
-function trace() {
+function trace({scenarioReplay=false}={}) {
+  if(view==='bars'&&currentScenarioWeave){
+    if(scenarioReplay&&scenarioSpider.present(currentScenarioWeave,{replay:true}))return;
+    // Automatic market refresh does not restart the selected scenario or sweep unrelated layers.
+    draw();
+    return;
+  }
+  scenarioSpider.stop();
   cancelAnimationFrame(animation);
   const screenshot = view === 'image';
   const finish = () => {
@@ -3022,6 +3066,7 @@ byId('pair-choice').addEventListener('change', (event) => {
 });
 
 function resetTrace() {
+  currentScenarioWeave=null;scenarioSpider.stop();
   cancelAnimationFrame(animation);
   spiderTravel = 0;
   previousSpiderPosition = null;
@@ -4241,7 +4286,7 @@ byId('trace').addEventListener('click', () => {
     showSpiderRange = true;
     draw();
   }
-  trace();
+  trace({scenarioReplay:true});
 });
 byId('image-scenario-controls').addEventListener('click', (event) => {
   const side = event.target.closest('button')?.dataset.imageSide;
@@ -6298,6 +6343,9 @@ const updateSpiderIndicators = mountSpiderIndicatorView(byId('market-brief'),phr
   readTime:timeLabel,readPrice:priceText,onProfile:decision=>{spiderDecision=decision;renderMarketBrief(analysis);},
 });
 new ResizeObserver(draw).observe(chart);
+if(typeof IntersectionObserver==='function'){
+  new IntersectionObserver(()=>{if(view==='bars')draw();},{threshold:0.03}).observe(chart);
+}
 let livePaint=0;
 let biquoteAlternate=false;
 for(const id of ['chart-feed','feed-warning'])byId(id).setAttribute('aria-live','off');
@@ -6318,7 +6366,7 @@ liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketC
   const host=biquoteAlternate?'wss://api.biquote.io/hubs/tick':'wss://biquote.io/hubs/tick';
   return subscribeBiquoteQuotes(scope,onQuote,()=>{biquoteAlternate=!biquoteAlternate;onDisconnect();},{host});
 }});
-document.addEventListener('visibilitychange',()=>{syncLiveMarketView();if(!document.hidden&&view==='bars'){renderQuoteReadiness();draw();}});
+document.addEventListener('visibilitychange',()=>{syncLiveMarketView();if(document.hidden)scenarioSpider.stop();else if(view==='bars'){renderQuoteReadiness();draw();}});
 refreshLabels();
 loadMarket({ remember: false });
 const readCard = byId('scan-review-title')?.parentElement;
