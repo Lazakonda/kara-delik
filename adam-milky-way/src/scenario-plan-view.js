@@ -20,6 +20,7 @@ export function scenarioBranch(plan,reading={},phrase=(en)=>en){
       phrase('A falling candle must close below the trigger. A wick alone does not count.',
         'Düşen mum tetiğin altında kapanmalı. Fitilin değmesi yeterli değil.');
   const status=statusKinds.has(reading.status)?reading.status:null;
+  const strength=Number.isFinite(plan.minBody)&&Number.isFinite(plan.minClearance)?' '+phrase('A thin body or a close barely beyond the line does not qualify.','Zayıf gövde veya çizgiyi kıl payı geçen kapanış teyit sayılmaz.'):'';
   let next;
   if(reading.feedPaused||reading.viewingHistory||['gap','ambiguous'].includes(status)||
      ['source-mismatch','unavailable','loading'].includes(reading.status)){
@@ -38,7 +39,7 @@ export function scenarioBranch(plan,reading={},phrase=(en)=>en){
     next=phrase('No qualifying close: wait. Invalidation before confirmation or end of the window: discard the plan.',
       'Uygun kapanış yoksa bekle. Geçersizlik teyitten önce gelirse ya da süre dolarsa bu planı kullanma.');
   }
-  return {branch,rule,next,clock:describeScenarioWindow(plan,reading)};
+  return {branch,rule:rule+strength,next,clock:describeScenarioWindow(plan,reading)};
 }
 
 export function tradingWindowText(window,phrase=(en)=>en){

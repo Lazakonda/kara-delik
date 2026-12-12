@@ -1,12 +1,12 @@
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
-import {manageExperimentalPlan} from './experimental-management.js?v=99149';
+import {manageExperimentalPlan} from './experimental-management.js?v=99184';
 import {closedWindow} from './closed-window.js?v=99113';
-import {scenarioFor,scenarioRuleVersion} from './market.js?v=99125';
+import {scenarioFor,closedScenarioRules} from './market.js?v=99184';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {contextualScenario} from './scenario-regime.js?v=99135';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
-import {pinnedTradeView} from './trade-follow.js?v=99183';
-import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99172';
+import {pinnedTradeView} from './trade-follow.js?v=99184';
+import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99184';
 
 export function adaptiveObservation(plan,context,bars,{now,cost,baseline,latestContext}={}){
   if(!plan||!baseline?.canStudy)return null;
@@ -14,14 +14,14 @@ export function adaptiveObservation(plan,context,bars,{now,cost,baseline,latestC
   if(!baseline.fresh||baseline.viewingHistory||context.panned||context.feedPaused)return state('paused');
   if(context.state!=='ready'||context.source!==plan.source||context.symbol!==plan.symbol||
     String(context.interval)!==String(plan.interval)||context.view!=='bars'||context.replay)return state('paused');
-  if(plan.ruleVersion!==scenarioRuleVersion||!Number.isFinite(now)||now<plan.closedAt)return state('unavailable');
+  if(!closedScenarioRules.includes(plan.ruleVersion)||!Number.isFinite(now)||now<plan.closedAt)return state('unavailable');
   const step=Number(plan.interval)*60;
   const prior=closedWindow(bars,step,plan.closedAt,24);
   if(prior.length!==24||prior.at(-1)[0]+step!==plan.closedAt)return state('unavailable');
-  const base=scenarioFor(prior,plan.mode,{cadence:step});
+  const base=scenarioFor(prior,plan.mode,{cadence:step,ruleVersion:plan.ruleVersion});
   // A revised price feed may no longer agree with the fixed original.
   // Never silently replace the anchor, symbol or original levels.
-  if(!base?.setup||['entry','stop','target','direction'].some(k=>base[k]!==plan[k]))return state('unavailable');
+  if(!base?.setup||['entry','stop','target','direction','pattern','minBody','minClearance'].some(k=>base[k]!==plan[k]))return state('unavailable');
   const {regime,contextSource,coverage}=inspectLiveAdaptiveRegime(bars,context,plan.closedAt);
   if(!regime)return {...state('no-context'),coverage};
   const adjusted=adaptResearchLevels(base,regime);

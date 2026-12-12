@@ -1,5 +1,5 @@
 import {makeJournalBackup,mergeJournalBackup,mergePaperBackup,parseJournalBackup} from './journal-backup.js?v=99177';
-import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=99183';
+import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=99184';
 
 export function notificationCapability(value){
   return value?.enabled===true&&typeof value.publicKey==='string'&&/^B[A-Za-z0-9_-]{86}$/.test(value.publicKey)?

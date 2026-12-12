@@ -1,4 +1,4 @@
-import { findHistory } from './history.js?v=99104';
+import { findHistory } from './history.js?v=99184';
 
 self.addEventListener('message', ({ data }) => {
   try {

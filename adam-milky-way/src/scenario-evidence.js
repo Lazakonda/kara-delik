@@ -1,6 +1,7 @@
+import {measuredPatterns} from './scenario-structures.js?v=99184';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
-import { resolveReviewHorizon, scenarioRuleVersion, priorScenarioRuleVersion, validBar, scenarioOutcomeR } from './market.js?v=99125';
-import { collectResearchCases, lookbackCandles } from './research-review.js?v=99172';
+import { resolveReviewHorizon, scenarioRuleVersion, closedScenarioRules, validBar, scenarioOutcomeR } from './market.js?v=99184';
+import { collectResearchCases, lookbackCandles } from './research-review.js?v=99184';
 
 export const maxEvidenceCandles=12000;
 export const minEvidenceResolved=30;
@@ -31,8 +32,9 @@ function durationSummary(values) {
   return {n:sorted.length,medianCandles:q(.5),p25Candles:q(.25),p75Candles:q(.75)};
 }
 function period(bars,settings) {
-  const {cadence,horizon,mode,direction,costBps,ruleVersion,matchChartGate}=settings;
-  const {cases,skippedLookbacks}=collectResearchCases(bars,{cadence,horizon,mode,ruleVersion});
+  const {cadence,horizon,mode,direction,costBps,ruleVersion,matchChartGate,pattern}=settings;
+  const {cases,skippedLookbacks}=collectResearchCases(bars,{cadence,horizon,mode,ruleVersion,
+    ...(pattern!==null?{acceptPlan:plan=>(plan.pattern??'')===pattern}:{})});
   const counts=Object.fromEntries(outcomes.map(k=>[k,0]));
   const triggerDurations=[],targetDurations=[];
   let excludedCostRisk=0,confirmedAmbiguous=0,confirmedGap=0,net=0,resolvedNet=0;
@@ -76,18 +78,19 @@ function period(bars,settings) {
  * named source. Screenshot estimates must never be marked verified.
  * The cutoff is a CLOSE timestamp, not an opening timestamp. */
 export function readScenarioEvidence(series,{verified=false,symbol='',source='',broker='',interval,
-  horizon:rawHorizon=12,mode='breakout',direction,cutoff=Date.now()/1000,costBps:rawCostBps=0,ruleVersion=scenarioRuleVersion,matchChartGate=false}={}) {
+  horizon:rawHorizon=12,mode='breakout',direction,cutoff=Date.now()/1000,costBps:rawCostBps=0,ruleVersion=scenarioRuleVersion,matchChartGate=false,pattern=null}={}) {
   const timeframe=Number(interval),horizon=resolveReviewHorizon(rawHorizon);
   const costBps=Number(rawCostBps);
   const labels={symbol:safeLabel(symbol),source:safeLabel(source),broker:safeLabel(broker)};
-  const base={state:'unverified',ruleVersion,...labels,interval:timeframe,horizon,mode,direction,
-    cutoff,candles:0,earlier:null,later:null,limitations:[...methodology,...(matchChartGate?['matched-chart-cost-risk-gate']:[])],sampleCap:maxEvidenceCandles,
+  const base={state:'unverified',ruleVersion,pattern,...labels,interval:timeframe,horizon,mode,direction,
+    cutoff,candles:0,earlier:null,later:null,limitations:[...methodology,...(matchChartGate?['matched-chart-cost-risk-gate']:[]),...(pattern?['same-pattern-only']:[])],sampleCap:maxEvidenceCandles,
     minResolved:minEvidenceResolved,minTiming:minEvidenceTiming,maxUncertainShare:uncertaintyLimit,costBps};
   if(verified!==true||!labels.symbol||!labels.source||/screenshot|görsel/i.test(labels.source)){
     return {...base,limitations:['verified-source-required',...methodology]};
   }
   const invalid=()=>({...base,state:'invalid',limitations:['invalid-evidence-input',...methodology]});
-  if(![priorScenarioRuleVersion,scenarioRuleVersion].includes(ruleVersion)||!Array.isArray(series)||!intervalScope.has(timeframe)||!modes.has(mode)||![1,-1].includes(direction)||
+  if(pattern!==null&&pattern!==''&&(!Object.hasOwn(measuredPatterns,pattern)||ruleVersion!==scenarioRuleVersion))return invalid();
+  if(!closedScenarioRules.includes(ruleVersion)||!Array.isArray(series)||!intervalScope.has(timeframe)||!modes.has(mode)||![1,-1].includes(direction)||
     (mode==='range-up'&&direction!==1)||(mode==='range-down'&&direction!==-1)||!safeEpoch(cutoff)||
     !Number.isFinite(costBps)||costBps<0||costBps>3000)return invalid();
   const cadence=timeframe*60;
@@ -104,7 +107,7 @@ export function readScenarioEvidence(series,{verified=false,symbol='',source='',
     if(!validBar(bar)||bar[0]+cadence>cutoff||(i&&bar[0]<=verifiedSeries[i-1][0]))return invalid();
   }
   const split=Math.floor(verifiedSeries.length*.7);
-  const settings={cadence,horizon,mode,direction,costBps,ruleVersion,matchChartGate};
+  const settings={cadence,horizon,mode,direction,costBps,ruleVersion,matchChartGate,pattern};
   const earlier=period(verifiedSeries.slice(0,split),settings);
   const later=period(verifiedSeries.slice(split),settings);
   const state=later.candles<lookbackCandles+horizon?'short':later.rate===null?'limited':'ready';

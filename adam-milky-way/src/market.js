@@ -1,3 +1,4 @@
+import {measuredScenarios,measuredPatterns} from './scenario-structures.js?v=99184';
 import { scenarioTrend, structuralExits, wilderAtr } from './scenario-levels.js?v=99125';
 import { matchesMarketResponse, requestBiquoteJson } from './quote-integrity.js?v=65';
 
@@ -144,7 +145,9 @@ export function compareRanges(primary, secondary) {
 export const reviewHorizon = 12;
 export const legacyScenarioRuleVersion = 'adam-rules-1';
 export const priorScenarioRuleVersion = 'adam-rules-2';
-export const scenarioRuleVersion = 'adam-rules-3';
+export const structuralBaselineRuleVersion = 'adam-rules-3';
+export const scenarioRuleVersion = 'adam-rules-4';
+export const closedScenarioRules=Object.freeze([priorScenarioRuleVersion,structuralBaselineRuleVersion,scenarioRuleVersion]);
 export const reviewHorizons = Object.freeze([6, 12, 24, 48]);
 
 export function resolveReviewHorizon(value) {
@@ -234,7 +237,7 @@ export function scenarioFor(data, mode = 'breakout', {ruleVersion=scenarioRuleVe
   if(recent.length<12||recent.some((b,i)=>!validBar(b)||i>0&&b[0]<=recent[i-1][0]))return null;
   const base=legacySetup(recent,mode);
   if(ruleVersion===priorScenarioRuleVersion)return base;
-  if(ruleVersion!==scenarioRuleVersion)return null;
+  if(!closedScenarioRules.includes(ruleVersion))return null;
   const result={...base,ruleVersion,setup:false};
   if(recent.length<24)return {...result,levelStatus:'short'};
   if(cadence>0&&recent.some((b,i)=>i>0&&b[0]-recent[i-1][0]!==cadence))return {...result,levelStatus:'gap'};
@@ -244,8 +247,15 @@ export function scenarioFor(data, mode = 'breakout', {ruleVersion=scenarioRuleVe
   const trend=scenarioTrend(recent,atr),range=mode.startsWith('range-'),pullback=mode==='pullback';
   const structure=highShift>atr*.25&&lowShift>atr*.25?1:highShift< -atr*.25&&lowShift< -atr*.25?-1:0;
   const direction=range?base.direction:structure;
+  let measured;
+  if(ruleVersion===scenarioRuleVersion){
+    measured=measuredScenarios(recent,mode,atr);
+    const plan=measured.valid[0];
+    if(plan)return {...result,atr,trend,...plan,rangeReady:range?true:undefined,setup:true,levelStatus:'ready'};
+    if(measured.issue==='structural-tie')return {...result,atr,trend,direction:0,levelStatus:'structural-tie'};
+  }
   const rangeReady=range?structure===0&&high-low>=atr*2:undefined;
-  if(!direction||range&&!rangeReady)return {...result,atr,direction,rangeReady,trend,levelStatus:range?'range':'trend'};
+  if(!direction||range&&!rangeReady)return {...result,atr,direction,rangeReady,trend,levelStatus:measured?.issue??(range?'range':'trend')};
   const edge=direction>0?high:low;
   const entry=pullback?(high+low)/2+direction*(high-low)*.08:edge+direction*atr*.1;
   const exits=structuralExits(recent,{direction,mode,entry,atr});
@@ -302,6 +312,9 @@ export function closedScenarioTrigger(plan, forward, { cadence = 0, anchorTime =
   let previous = Number.isFinite(anchorTime) ? anchorTime : null;
   let retestTime = null;
   const side = plan.direction;
+  const qualityGate=Object.hasOwn(plan,'pattern');
+  if(qualityGate&&(plan.ruleVersion!==scenarioRuleVersion||!Object.hasOwn(measuredPatterns,plan.pattern)||
+    ![plan.minBody,plan.minClearance].every(n=>Number.isFinite(n)&&n>0)))return {status:'invalid',triggerTime:null};
   for (const bar of forward) {
     const time = bar?.[0];
     if (!validBar(bar)) return { status: 'gap', triggerTime: null, retestTime, outcomeTime: null };
@@ -311,13 +324,14 @@ export function closedScenarioTrigger(plan, forward, { cadence = 0, anchorTime =
     previous = time;
     const [, open, high, low, close] = bar;
     const directionClose = side * (close - plan.entry) > 0 && side * (close - open) > 0;
-    const confirms = directionClose && (plan.mode !== 'pullback' || retestTime !== null);
+    const clear = !qualityGate || (side*(close-open)>=plan.minBody && side*(close-plan.entry)>=plan.minClearance);
+    const confirms = directionClose && clear && (plan.mode !== 'pullback' || retestTime !== null);
     const stop = side > 0 ? low <= plan.stop : high >= plan.stop;
     // A stop before confirmation invalidates the setup. If the same bar
     // also qualifies as confirmation, never infer a clean sequence.
     if (stop) return { status: confirms ? 'ambiguous' : 'invalidated', triggerTime: null, retestTime, outcomeTime: time };
     if (confirms) {
-      if (side * (close - plan.target) >= 0) return { status: 'ambiguous', triggerTime: null, retestTime, outcomeTime: time };
+      if (side * (close - plan.target) >= 0 || qualityGate && side*((side>0?high:low)-plan.target)>=0) return { status: 'ambiguous', triggerTime: null, retestTime, outcomeTime: time };
       return { status: 'active', triggerTime: time, retestTime, triggerPrice: close };
     }
     if (plan.mode === 'pullback' && retestTime === null && low <= plan.entry && high >= plan.entry) retestTime = time;
@@ -328,7 +342,7 @@ export function closedScenarioTrigger(plan, forward, { cadence = 0, anchorTime =
 export function followScenario(plan, forward, horizon = 12,
   { conservativeGaps = true, cadence = 0, anchorTime = null, ruleVersion = scenarioRuleVersion } = {}) {
   if (ruleVersion === legacyScenarioRuleVersion) return followLegacyScenario(plan, forward, horizon, { conservativeGaps });
-  if (![priorScenarioRuleVersion,scenarioRuleVersion].includes(ruleVersion) || !Array.isArray(forward)) return { status: 'invalid', triggerTime: null };
+  if (!closedScenarioRules.includes(ruleVersion) || !Array.isArray(forward)) return { status: 'invalid', triggerTime: null };
   const seen = forward.slice(0, horizon);
   const trigger = closedScenarioTrigger(plan, seen, { cadence, anchorTime });
   if (trigger.status === 'invalidated') return { ...trigger, status: 'cancelled' };

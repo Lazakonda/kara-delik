@@ -1,21 +1,27 @@
+import {measuredPatterns,measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {adaptiveDisplayMessage} from './chart-level-display.js?v=99183';
-import {chartEntryLine} from './chart-entry-status.js?v=99172';
-import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99172';
-import {scenarioCandidateKey} from './scenario-selection.js?v=99172';
-import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=99126';
-import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion,priorScenarioRuleVersion} from './market.js?v=99125';
+import {chartEntryLine} from './chart-entry-status.js?v=99184';
+import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99184';
+import {scenarioCandidateKey} from './scenario-selection.js?v=99184';
+import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=99184';
+import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion,closedScenarioRules} from './market.js?v=99184';
 
 export function freezeTradePlan(symbol,interval,plan,horizon=12) {
   const n=Number(interval);
-  if((plan?.ruleVersion!==undefined&&![priorScenarioRuleVersion,scenarioRuleVersion].includes(plan.ruleVersion))||
+  if((plan?.ruleVersion!==undefined&&!closedScenarioRules.includes(plan.ruleVersion))||
     ![6,12,24,48].includes(horizon)||typeof symbol!=='string'||!symbol||!['5','60','240'].includes(String(n))||
     !['biquote','Kraken'].includes(plan?.source)||!Number.isSafeInteger(plan.closedAt)||plan.closedAt-n*60<=0||
     !['breakout','pullback','range-up','range-down'].includes(plan.mode)||
     ![plan.entry,plan.stop,plan.target].every(Number.isFinite)||![-1,1].includes(plan.direction)||
     plan.direction*(plan.entry-plan.stop)<=0||plan.direction*(plan.target-plan.entry)<=0)return null;
+  if(Object.hasOwn(plan,'pattern')&&(!Object.hasOwn(measuredPatterns,plan.pattern)||
+     (plan.ruleVersion??scenarioRuleVersion)!==scenarioRuleVersion||![plan.minBody,plan.minClearance].every(n=>Number.isFinite(n)&&n>0)))return null;
   return Object.freeze({symbol,interval:String(n),source:plan.source,closedAt:plan.closedAt,
     mode:plan.mode,entry:plan.entry,stop:plan.stop,target:plan.target,direction:plan.direction,
     horizon,ruleVersion:plan.ruleVersion??scenarioRuleVersion,
+    ...((plan.ruleVersion??scenarioRuleVersion)===scenarioRuleVersion&&Object.hasOwn(measuredPatterns,plan.pattern)&&
+      [plan.minBody,plan.minClearance].every(x=>Number.isFinite(x)&&x>0)?
+      {pattern:plan.pattern,minBody:plan.minBody,minClearance:plan.minClearance}:{}),
     ...(['atr','swing'].includes(plan.stopBasis)&&['projection','swing'].includes(plan.targetBasis)?{stopBasis:plan.stopBasis,targetBasis:plan.targetBasis}:{})});
 }
 
@@ -89,7 +95,7 @@ export function mountTradeFollow(anchor,phrase,{formatPrice,formatTime,clear,stu
     heading.textContent=(chartDisplay?phrase('Adaptive scenario · ','Uyarlamalı senaryo · '):phrase('Pinned scenario · ','Sabit senaryo · '))+plan.symbol;
     const branch=scenarioBranch(plan,result,phrase);
     time.textContent=formatTime(plan.closedAt)+' · '+plan.source;
-    branchInfo.textContent=branch?branch.branch+' · '+branch.rule:'';
+    branchInfo.textContent=branch?[measuredScenarioCopy(plan.pattern,phrase),branch.branch,branch.rule].filter(Boolean).join(' · '):'';
     windowCopy.textContent=tradingWindowText(branch?.clock,phrase);
     next.textContent=branch?.next??'';
     branchInfo.hidden=windowCopy.hidden=next.hidden=Boolean(chartDisplay);

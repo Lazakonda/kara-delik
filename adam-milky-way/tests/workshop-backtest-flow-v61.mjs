@@ -225,7 +225,7 @@ assert.equal(captures[0].levels.entry,105);
 comparisonContext.chartLevelMode='adaptive';
 native=undefined;
 renderCards();
-assert.match(order(),/Standart sıra/);
+assert.match(order(),/Doğrulanmış üst zaman dilimi/);
 assert.equal(requests,1);
 native={symbol:'XAU/USD',source:'biquote',interval:'60',series:hourly};
 renderCards();

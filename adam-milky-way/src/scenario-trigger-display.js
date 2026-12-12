@@ -1,3 +1,4 @@
+import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 // A presentation of the accepted chart decision, not a second signal engine.
 const pending=new Set(['waiting','retested']);
 const positive=n=>Number.isFinite(n)&&n>0;
@@ -13,7 +14,7 @@ export function scenarioTriggerDisplay({plan,decision,adaptiveTrigger,openCandle
       ![levels.entry,levels.target,levels.stop].every(positive)||
       direction*(levels.entry-levels.stop)<=0||direction*(levels.target-levels.entry)<=0)return null;
     const trigger=decision.kind==='adaptive'?adaptiveTrigger:decision.trigger;
-    return {stage:levels.management?'managed':'confirmed',mode,direction,source,automatic,experimental:decision.kind==='adaptive',
+    return {stage:levels.management?'managed':'confirmed',mode,direction,source,...(plan.pattern?{pattern:plan.pattern}:{}),automatic,experimental:decision.kind==='adaptive',
       trigger:positive(trigger)?trigger:null,levels:{entry:levels.entry,target:levels.target,stop:levels.stop}};
   }
   const reason=decision.kind==='adaptive'&&decision.reason==='observed'?decision.trial:decision.reason;
@@ -24,7 +25,7 @@ export function scenarioTriggerDisplay({plan,decision,adaptiveTrigger,openCandle
   const touched=Number.isSafeInteger(stamp)&&stamp>=plan.closedAt&&stamp<=now&&now<stamp+step&&
     [open,high,low,close].every(positive)&&high>=Math.max(open,close)&&low<=Math.min(open,close)&&
     low<=trigger&&trigger<=high;
-  return {stage:touched?'touched':reason,mode,direction,source,trigger,levels:null,automatic,experimental:decision.kind==='adaptive'};
+  return {stage:touched?'touched':reason,mode,direction,source,...(plan.pattern?{pattern:plan.pattern}:{}),trigger,levels:null,automatic,experimental:decision.kind==='adaptive'};
 }
 const colors={trigger:'#ffd58e',entry:'#7bd7fa',stop:'#ff9da7',target:'#8fe2be'};
 export function scenarioTriggerGuides(model){
@@ -79,7 +80,8 @@ export function mountScenarioTriggerStrip(anchor){
     });
     const heading=(model.automatic?phrase('Automatic scenario trigger','Otomatik senaryo tetiği'):phrase('Scenario trigger','Senaryo tetiği'))+' · '+(model.direction===1?
       phrase('upside','yukarı yön'):phrase('downside','aşağı yön'))+
-      (model.experimental?' · '+phrase('experimental','deneme'):'');
+      (model.experimental?' · '+phrase('experimental','deneme'):'')+
+      (model.pattern?' · '+measuredScenarioCopy(model.pattern,phrase):'');
     const key=JSON.stringify([model.stage,heading,content,names,amounts]);
     if(key===lastKey)return;
     lastKey=key;box.hidden=false;box.dataset.stage=model.stage;

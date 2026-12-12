@@ -593,8 +593,8 @@ try {
  await page.getByRole('button',{name:/^Gün içi/}).click();
  await page.getByText(/Kapsam: 1\/1 kontrol edildi · 1 değerlendirildi/).waitFor();
  await resultsFilter.selectOption('none');
- await page.getByText(/üst zaman dilimi yatay; bu seçim yalnız trend/).waitFor();
- const blockedCard=page.locator('.trade-desk-card').filter({hasText:/üst zaman dilimi yatay/});
+ await page.getByText(/şu an kuralları karşılayan kurulum yok/).waitFor();
+ const blockedCard=page.locator('.trade-desk-card').filter({hasText:/şu an kuralları karşılayan kurulum yok/});
  await blockedCard.waitFor();
  assert.doesNotMatch(await blockedCard.textContent(),/\bTP\b|\bSL\b/);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();

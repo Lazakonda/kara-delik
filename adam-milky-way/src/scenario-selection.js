@@ -1,4 +1,5 @@
-import { readScenarioEvidence } from './scenario-evidence.js?v=99172';
+import {measuredPatterns} from './scenario-structures.js?v=99184';
+import { readScenarioEvidence } from './scenario-evidence.js?v=99184';
 
 const modes=new Set(['breakout','pullback','range-up','range-down']);
 const maxCandidates=6;
@@ -15,7 +16,10 @@ function readCandidate(plan){
   const key=scenarioCandidateKey(plan);
   if(!key||![plan.entry,plan.stop,plan.target].every(finite)||
     plan.direction*(plan.entry-plan.stop)<=0||plan.direction*(plan.target-plan.entry)<=0)return null;
+  if(Object.hasOwn(plan,'pattern')&&(!Object.hasOwn(measuredPatterns,plan.pattern)||
+    ![plan.minBody,plan.minClearance].every(n=>finite(n)&&n>0)))return null;
   return {key,mode:plan.mode,direction:plan.direction,entry:plan.entry,stop:plan.stop,target:plan.target,
+    ...(Object.hasOwn(measuredPatterns,plan.pattern)?{pattern:plan.pattern,minBody:plan.minBody,minClearance:plan.minClearance}:{}),
     ...(plan.stopBasis&&plan.targetBasis?{stopBasis:plan.stopBasis,targetBasis:plan.targetBasis}:{})};
 }
 export function selectScenarioEvidence(series,candidates,options={}){
@@ -35,7 +39,7 @@ export function selectScenarioEvidence(series,candidates,options={}){
   const rows=[];
   for(const plan of normalized){
     const {state,earlier,later,limitations,ruleVersion,horizon}=readScenarioEvidence(series,{...options,cutoff:result.cutoff,costBps,
-      mode:plan.mode,direction:plan.direction,matchChartGate:true});
+      mode:plan.mode,direction:plan.direction,pattern:plan.pattern??'',matchChartGate:true});
     if(['invalid','unverified'].includes(state))return {...result,state};
     // Selection is determined on the earlier sample exclusively. The later
     // test cannot repair a missing early sample, break ties or move rank.
@@ -62,7 +66,8 @@ export function allowsConditionalLevels(report,plan,result,costBps=report?.costB
   const candidate=readCandidate(plan);
   const selected=report.rows.find(row=>row.key===report.selectedKey);
   const later=selected?.later;
-  if(!candidate||!selected?.eligible||candidate.key!==selected.key||
+  if(!candidate||!selected?.eligible||candidate.key!==selected.key||candidate.pattern!==selected.pattern||
+    candidate.minBody!==selected.minBody||candidate.minClearance!==selected.minClearance||
     ['entry','stop','target'].some(key=>candidate[key]!==selected[key])||
     typeof plan.symbol!=='string'||!plan.symbol||plan.symbol!==report.symbol||
     typeof plan.source!=='string'||!plan.source||plan.source!==report.source||

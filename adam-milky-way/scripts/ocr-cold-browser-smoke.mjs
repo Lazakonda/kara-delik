@@ -1,3 +1,4 @@
+import {releaseVersion,releaseLabel} from '../src/release.js';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
@@ -55,9 +56,9 @@ try {
      const page=await browser.newPage({viewport:{width,height:900}});
      const loading=[];
      page.on('request',r=>loading.push(r.url()));
-     await page.goto(origin+prefix+'index.html?v=99183',{waitUntil:'domcontentloaded'});
+     await page.goto(origin+prefix+'index.html?v='+releaseVersion,{waitUntil:'domcontentloaded'});
      await page.locator('#access-form').waitFor();
-     assert.match(await page.locator('.access-release').textContent(),/1\.4\.36/);
+     assert.equal((await page.locator('.access-release').textContent()).trim(),'v'+releaseLabel);
      const lang=page.getByRole('button',{name:'Türkçe',exact:true});
      if(await lang.count())await lang.click();
      await page.screenshot({path:join(captures,'surum-girisi-'+width+'.png')});

@@ -1,46 +1,47 @@
-import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99183';
+import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
+import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99184';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99182';
-import {mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99183';
+import {mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99184';
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
 import {chooseRestoreScope} from './restore-scope.js?v=99150';
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
 import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
-import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99172';
+import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99184';
 import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99149';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from './workshop-comparison.js?v=99176';
-import {runResearchReport} from './research-report-runner.js?v=99172';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99183';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99183';
+import {runResearchReport} from './research-report-runner.js?v=99184';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99184';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99184';
 import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage,chartAnalysisMarks} from './chart-level-display.js?v=99183';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
-import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
+import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99184';
 import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY,keyboardCandleChoice} from './chart-viewport.js?v=99172';
-import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=99149';
+import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=99184';
 import { mountMacroContext } from './macro-context.js?v=99148';
-import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99126';
-import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart-entry-status.js?v=99172';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99183';
-import { runPositionEvidence } from './position-evidence-runner.js?v=99172';
+import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99184';
+import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart-entry-status.js?v=99184';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99184';
+import { runPositionEvidence } from './position-evidence-runner.js?v=99184';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99183';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99184';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99183';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99184';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99180';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99183';
-import { mountStructureContext } from './structure-context-view.js?v=99127';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99184';
+import { mountStructureContext } from './structure-context-view.js?v=99184';
 import { scenarioPreview } from './scenario-preview.js?v=99181';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99174';
 import { installMissionShell } from './mission-shell.js?v=99180';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
-import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
+import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99184';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99124';
-import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99172';
+import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99184';
 import {appendJournalDecisionSnapshot,describeChartDecision,mountChartDecision} from './chart-decision-summary.js?v=99177';
 import { chartPriceOrigin, mountChartPriceOrigin } from './chart-price-origin.js?v=99173';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=99173';
@@ -48,11 +49,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=99168';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99183';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99184';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99183';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99184';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -65,15 +66,15 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screen
 import { readImageEvidence } from './screenshot-match.js?v=99148';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=99148';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99125';
-import { aggregateClosed } from './history.js?v=67';
-import { parseCsvFile } from './csv-import.js?v=67';
-import { educationFor, nyWindow } from './education.js?v=67';
+import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99184';
+import { aggregateClosed } from './history.js?v=99184';
+import { parseCsvFile } from './csv-import.js?v=99184';
+import { educationFor, nyWindow } from './education.js?v=99184';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99183';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99184';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99151';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -86,7 +87,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { maxResearchCandles, minResearchStabilityCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99172';
+import { maxResearchCandles, minResearchStabilityCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99184';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -773,6 +774,10 @@ function renderLab(info) {
 
 function scenarioReason(info) {
   if (!info || info.levelStatus==='short') return phrase('The model needs 24 closed candles.', 'Senaryo için 24 kapanmış mum gerekiyor.');
+  if(info.setup&&info.pattern)return measuredScenarioCopy(info.pattern,phrase)+' · '+(info.mode==='pullback'?
+    phrase('First wait for a retest, then for a strong close.','Önce seviyeye dönüş, sonra güçlü mum kapanışı gerekiyor.'):
+    phrase('Wait for a clear close through the trigger.','Tetiği belirgin biçimde aşan mum kapanışı gerekiyor.'));
+  if(info.levelStatus==='structural-tie')return phrase('Opposite structures both qualify. No direction chosen.','İki zıt yapı benzer güçte. Yön seçilmedi.');
   if(info.levelStatus==='gap')return phrase('A gap interrupts the last 24 candles.', 'Son 24 mumda veri boşluğu var.');
   if(info.levelStatus==='trend-conflict')return phrase('The 20-candle average opposes the price structure.', '20 mumluk ortalama fiyat yapısına ters.');
   if(info.levelStatus==='wide-stop')return phrase('The structural stop is too far for current volatility.', 'Yapısal stop, mevcut oynaklığa göre fazla uzak.');
@@ -2077,7 +2082,7 @@ function recentChartPlan(){
     // A missing adaptive source is not replaced by a standard idea.
     return result.plan;
   }
-  const options={mode,cost:settings.total,horizon:settings.horizon,now,omit};
+  const options={mode,explicit,cost:settings.total,horizon:settings.horizon,now,omit};
   if(incumbent&&frozenAutoMode==='standard'&&retainStandardChartPlan(incumbent,bars,scope,options))return incumbent;
   const found=recentScanConfirmation({series:bars,source},{symbol,interval:loadedInterval,
     scanModes:Object.keys(setupLabels),horizon:settings.horizon,now});
@@ -2087,7 +2092,7 @@ function recentChartPlan(){
 // A provider may correct OHLC without changing the candle timestamp.
 function sameAutomaticPlan(next,previous){
   return Boolean(next&&previous&&frozenKey(next)===frozenKey(previous)&&
-    ['entry','stop','target','atr','horizon','ruleVersion'].every(key=>next[key]===previous[key]));
+    ['entry','stop','target','atr','horizon','ruleVersion','pattern','minBody','minClearance'].every(key=>next[key]===previous[key]));
 }
 function syncRecentChartPlan(){
   if(frozenTradePlan&&!autoPin)return;
@@ -5046,7 +5051,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=99104', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=99184', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;

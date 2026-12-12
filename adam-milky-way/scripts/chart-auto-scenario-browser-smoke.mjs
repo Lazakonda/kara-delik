@@ -4,10 +4,11 @@ import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const root=resolve(new URL('..',import.meta.url).pathname);
+const measured=JSON.parse(await readFile(resolve(root,'tests/fixtures/scenario-structures.json'),'utf8'))['double-bottom'].bars;
 const fixture=`<!doctype html><html lang="tr" class="mission-shell"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/src/observatory.css"><title>Otomatik senaryo · ADAM</title>
 <main id="terminal"><section id="chart-panel" class="panel"><p class="label">ÖRNEK / SENTETİK MUM</p><div id="strip"></div><div id="plot"></div></section>
-<button id="wick">Fitil</button><button id="close">Teyitli mum</button><button id="offline">Çevrimdışı</button><button id="online">Çevrimiçi</button>
+<button id="wick">Fitil</button><button id="thin">Zayıf kapanış</button><button id="close">Teyitli mum</button><button id="offline">Çevrimdışı</button><button id="online">Çevrimiçi</button>
 <button id="other">Kaynağı değiştir</button></main>
 <script type="module">
 import {standardPendingChartPlan,retainStandardChartPlan} from '/src/chart-automatic-scenario.js';
@@ -18,10 +19,11 @@ import {confirmedEntryExpiresAt} from '/src/confirmed-chart-levels.js';
 import {mountScenarioTriggerStrip,scenarioTriggerDisplay} from '/src/scenario-trigger-display.js';
 import {scenarioPreview} from '/src/scenario-preview.js';
 const t=1800000000,step=Number(new URL(location.href).searchParams.get('interval')||'5')*60;
+const shaped=new URL(location.href).searchParams.has('formation');
 const interval=String(step/60), wave=[100,101,102,103,104,105,106,107,108,109,109,108];
-const base=Array.from({length:24},(_,i)=>{const q=wave[i%12];return [t-(24-i)*step,q,q+.5,q-.5,q];});
+const base=Array.from({length:24},(_,i)=>{const q=wave[i%12];return [t-(24-i)*step,...(shaped?${JSON.stringify(measured)}[i].slice(1):[q,q+.5,q-.5,q])];});
 const context={symbol:'TEST/USD',source:'Kraken',interval,view:'bars',state:'ready'};
-const options={mode:'range-up',now:t+1,horizon:12,cost:0};
+const options={mode:shaped?'breakout':'range-up',now:t+1,horizon:12,cost:0};
 const phrase=(_en,tr)=>tr, update=mountScenarioTriggerStrip(document.getElementById('strip'));
 let bars=base,plan=null,offline=false;
 const draw=()=>{
@@ -36,14 +38,17 @@ const draw=()=>{
 };
 plan=standardPendingChartPlan(base,context,options);
 window.anchor=plan.entry;
-const x=plan.entry, wick=[t,x-.05,x+.06,x-.06,x-.02],close=[t+step,x-.03,x+.08,x-.08,x+.03];
+const x=plan.entry, wick=[t,x-.05,x+.06,x-.06,x-.02],thin=[t+step,x+.01,x+.07,x-.005,x+.025];
+const close=shaped?[t+2*step,x-plan.minBody,x+plan.minClearance+.05,x-plan.minBody-.01,x+plan.minClearance+.025]:
+  [t+step,x-.03,x+.08,x-.08,x+.03];
 function apply(data,now){
  bars=data;options.now=now;
  if(!retainStandardChartPlan(plan,bars,context,options))plan=null;
  draw();
 }
 document.getElementById('wick').onclick=()=>apply([...base,wick],t+step+1);
-document.getElementById('close').onclick=()=>apply([...base,wick,close],t+2*step+1);
+document.getElementById('thin').onclick=()=>apply([...base,wick,thin],t+2*step+1);
+document.getElementById('close').onclick=()=>apply(shaped?[...base,wick,thin,close]:[...base,wick,close],t+(shaped?3:2)*step+1);
 document.getElementById('offline').onclick=()=>{offline=true;draw();};
 document.getElementById('online').onclick=()=>{offline=false;draw();};
 document.getElementById('other').onclick=()=>{context.source='biquote';draw();};
@@ -62,10 +67,10 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 const origin='http://127.0.0.1:'+server.address().port;
 try{
- for(const [width,interval] of [[320,'5'],[390,'60'],[1440,'240']]){
+ for(const [width,interval,formation] of [[320,'5',true],[390,'60',true],[1440,'240',true],[390,'5',false]]){
   const page=await browser.newPage({viewport:{width,height:700},isMobile:width<500,hasTouch:width<500});
   const problems=[];page.on('pageerror',e=>problems.push(e.message));
-  await page.goto(origin+'/?interval='+interval);
+  await page.goto(origin+'/?interval='+interval+(formation?'&formation=1':''));
   await page.locator('body[data-ready=yes]').waitFor();
   const panel=page.locator('.chart-trigger-strip');
   await panel.getByText(/Otomatik senaryo tetiği/).waitFor();
@@ -75,6 +80,11 @@ try{
   await page.getByRole('button',{name:'Fitil',exact:true}).click();
   assert.equal(await trigger.textContent(),before);
   assert.equal(await panel.locator('dl > div:visible').count(),1);
+  if(formation){
+   await panel.getByText(/Çift dip/).waitFor();
+   await page.getByRole('button',{name:'Zayıf kapanış',exact:true}).click();
+   assert.equal(await panel.locator('dl > div:visible').count(),1);
+  }
   await page.getByRole('button',{name:'Teyitli mum',exact:true}).click();
   assert.equal(await trigger.textContent(),before);
   assert.equal(await panel.locator('dl > div:visible').count(),4);

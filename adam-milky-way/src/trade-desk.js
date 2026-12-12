@@ -1,25 +1,26 @@
+import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99180';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99166';
-import {chartEntryLine} from './chart-entry-status.js?v=99172';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99183';
+import {chartEntryLine} from './chart-entry-status.js?v=99184';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99184';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
-import {adaptiveObservation} from './adaptive-observer.js?v=99183';
-import {pinnedTradeView} from './trade-follow.js?v=99183';
+import {adaptiveObservation} from './adaptive-observer.js?v=99184';
+import {pinnedTradeView} from './trade-follow.js?v=99184';
 import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99183';
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99183';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99184';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
-import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
-import { freezeTradePlan } from './trade-follow.js?v=99183';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99183';
+import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99184';
+import { freezeTradePlan } from './trade-follow.js?v=99184';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99184';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
-import {scenarioFor} from './market.js?v=99125';
+import {scenarioFor} from './market.js?v=99184';
 
 export const tradeProfiles=Object.freeze({
   fast:Object.freeze({interval:'5',modes:Object.freeze(['range-up','range-down','breakout','pullback']),
     labels:['Quick scan · Scalp','Kısa vadeli · Scalp'], detail:['5 min · breakout and pullback','5 dk · kırılım ve geri çekilme']}),
-  intraday:Object.freeze({interval:'60',modes:Object.freeze(['breakout','pullback']),
+  intraday:Object.freeze({interval:'60',modes:Object.freeze(['breakout','pullback','range-up','range-down']),
     labels:['Intraday · Day Trade','Gün içi · Day Trade'],detail:['1 hour · breakout and pullback','1 sa · kırılım ve geri çekilme']}),
-  swing:Object.freeze({interval:'240',modes:Object.freeze(['pullback','breakout']),
+  swing:Object.freeze({interval:'240',modes:Object.freeze(['pullback','breakout','range-up','range-down']),
     labels:['Swing','Birkaç günlük · Swing'],detail:['4 hours · pullback and trend','4 sa · geri çekilme ve trend']}),
 });
 const publicSource=new Set(['Kraken','biquote']);
@@ -34,7 +35,7 @@ export function scenarioEvidence(plan={},close) {
   const {direction,mode,entry,stop,target,atr}=plan;
   const risk=Math.abs(entry-stop),reward=Math.abs(target-entry),distance=Math.abs(entry-close);
   if(![entry,stop,target,atr,close,risk,reward,distance].every(Number.isFinite)||risk<=0||reward<=0||atr<=0)return null;
-  return {direction,mode,entry,stop,target,close,ruleVersion:plan.ruleVersion,stopBasis:plan.stopBasis,targetBasis:plan.targetBasis,ratio:reward/risk,distance,
+  return {direction,mode,entry,stop,target,close,ruleVersion:plan.ruleVersion,...(plan.pattern?{pattern:plan.pattern,quality:plan.quality,minBody:plan.minBody,minClearance:plan.minClearance}:{}),stopBasis:plan.stopBasis,targetBasis:plan.targetBasis,ratio:reward/risk,distance,
     distancePct:close!==0?distance/Math.abs(close)*100:null,distanceAtr:distance/atr};
 }
 
@@ -51,6 +52,7 @@ export function scenarioRail({entry,stop,target,close}) {
 export function scanRejection(plan,mode){
   if(!plan||!Number.isFinite(plan.atr)||plan.atr<=0)return {mode,reason:'volatility'};
   if(plan.setup)return null;
+  if(Object.hasOwn(rejectionCopy,plan.levelStatus))return {mode,reason:plan.levelStatus==='trigger-side'&&mode==='pullback'?'retest-side':plan.levelStatus};
   if(plan.levelStatus==='trend-conflict'||plan.levelStatus==='wide-stop')return {mode,reason:plan.levelStatus};
   if(mode==='range-up'||mode==='range-down'){
     if(!plan.rangeReady)return {mode,reason:'range'};
@@ -92,7 +94,7 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000,{evaluate=
     (plan.direction===1||plan.direction===-1)&&plan.atr>0&&
     (plan.target-plan.entry)*plan.direction>0&&(plan.entry-plan.stop)*plan.direction>0);
   const viable=plans.map(plan=>scenarioEvidence(plan,bars.at(-1)[4])).filter(Boolean)
-    .sort((a,b)=>a.distanceAtr-b.distanceAtr||b.ratio-a.ratio);
+    .sort((a,b)=>Number(Boolean(b.pattern))-Number(Boolean(a.pattern))||(b.quality??0)-(a.quality??0)||a.distanceAtr-b.distanceAtr||b.ratio-a.ratio);
   const [best,...alternatives]=viable;
   return best?{kind:'scenario',...common,...best,alternatives}:{kind:'none',...common,
     rejections:evaluated.map(({plan,mode})=>scanRejection(plan,mode)??{mode,reason:'conditions'})};
@@ -601,6 +603,7 @@ const directions={
   breakout:['Trend breakout','Trend kırılımı'],
 };
 const rejectionCopy={
+  'structural-tie':['Opposite structures have similarly close triggers; no direction is preferred.','Zıt iki yapının tetiği benzer uzaklıkta; model yön seçmedi.'],
   volatility:['Candle movement could not support a valid level calculation.','Mum hareketi geçerli seviye hesabı için yeterli değil.'],
   range:['The last 24 closes did not form a suitable range.','Son 24 mum uygun bir fiyat bandı oluşturmadı.'],
   trend:['Recent highs and lows did not confirm the same direction.','Son tepeler ve dipler aynı yönü doğrulamadı.'],
@@ -1104,7 +1107,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const adaptiveDisplay=data.adaptiveRead?adaptiveReferenceDisplay(data.adaptiveRead):null;
       const levels=adaptiveDisplay?adaptiveDisplay.levels:data.confirmation?.levels;
       const trigger=adaptiveDisplay?(levels?data.adaptiveRead.trigger:adaptiveDisplay.trigger):
-        levels?data.confirmation?.plan?.entry:data.kind==='scenario'&&!data.confirmation&&data.mode?data.entry:null;
+        data.confirmation?.plan?.entry??(data.kind==='scenario'&&data.mode?data.entry:null);
       const graphic=scenarioPreview(doc,data.candles,{phrase,levels,trigger});
       if(graphic)item.append(graphic);
       if(data.kind==='scenario') {
@@ -1175,7 +1178,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const reading=element(doc,'p','trade-plan-rule');
     const price=n=>formatPrice(n,data.symbol,n);
     const display=adaptiveReferenceDisplay(data.adaptiveRead);
-    reading.textContent=adaptiveDisplayMessage(display,{phrase,price});
+    reading.textContent=[measuredScenarioCopy(data.adaptivePlan.pattern,phrase),adaptiveDisplayMessage(display,{phrase,price})].filter(Boolean).join(' · ');
     if(!display.levels&&Number.isFinite(display.trigger))
       reading.textContent+=' '+phrase('Trigger: ','Tetik: ')+price(display.trigger)+'.';
     const go=element(doc,'button');go.type='button';go.textContent=phrase('Open chart','Grafiği aç');
@@ -1277,7 +1280,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const body=element(doc,'section','trade-plan');
     const direction=element(doc,'p','trade-plan-title'),condition=element(doc,'p','trade-plan-rule');
     direction.textContent=(plan.direction>0?phrase('Upside scenario','Yükseliş senaryosu'):phrase('Downside scenario','Düşüş senaryosu'))+
-      ' · '+phrase(...directions[plan.mode]);
+      ' · '+(measuredScenarioCopy(plan.pattern,phrase)||phrase(...directions[plan.mode]));
     const horizon=followHorizon();
     const branch=scenarioBranch({...plan,interval:data.interval,horizon},{},phrase);
     const scope=element(doc,'small','trade-plan-context');
@@ -1291,7 +1294,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       phrase('. Then check whether a closed candle moves back in the scenario direction.','. Ardından kapanan mumun senaryo yönüne yeniden dönüp dönmediğine bak.'):
       (plan.direction>0?phrase('Watch for a closed candle above ','Şu seviyenin üstünde mum kapanışı beklenir: '):
         phrase('Watch for a closed candle below ','Şu seviyenin altında mum kapanışı beklenir: '))+price(plan.entry)+'.';
-    condition.textContent=triggerRule+' '+phrase('This is a watch condition only. Entry, TP and SL require a confirmed close.',
+    condition.textContent=(plan.pattern?branch?.rule:triggerRule)+' '+phrase('This is a watch condition only. Entry, TP and SL require a confirmed close.',
       'Bu yalnızca izleme koşulu. Entry, TP ve SL için kapanış teyidi gerekli.');
     const marks=element(doc,'dl'), number=(value,digits=2)=>
       Number.isFinite(value)?new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumFractionDigits:digits}).format(value):'—';

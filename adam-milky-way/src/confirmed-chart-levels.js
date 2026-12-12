@@ -1,5 +1,6 @@
+import {closedScenarioRules} from './market.js?v=99184';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
-import { allowsConditionalLevels, scenarioCandidateKey } from './scenario-selection.js?v=99172';
+import { allowsConditionalLevels, scenarioCandidateKey } from './scenario-selection.js?v=99184';
 
 const finite=Number.isFinite;
 const stamp=Number.isSafeInteger;
@@ -33,7 +34,7 @@ export function confirmedChartDecision(plan,reading,report,costBps=0){
 
   if(!publicSources.has(plan.source)||
     ![1,-1].includes(plan.direction)||!['5','60','240'].includes(String(plan.interval))||
-    ![6,12,24,48].includes(plan.horizon)||!['adam-rules-2','adam-rules-3'].includes(plan.ruleVersion)||
+    ![6,12,24,48].includes(plan.horizon)||!closedScenarioRules.includes(plan.ruleVersion)||
     ![plan.entry,plan.stop,plan.target,reading.triggerPrice,reading.lastClose,costBps].every(finite)||
     costBps<0||costBps>3000)return no('invalid');
   const {triggerPrice:entry,lastClose,triggerTime,checkedAt,observed}=reading;

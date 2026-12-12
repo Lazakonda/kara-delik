@@ -1,9 +1,9 @@
-import {adaptiveObservation} from './adaptive-observer.js?v=99183';
+import {adaptiveObservation} from './adaptive-observer.js?v=99184';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
 import {adaptiveDisplayMessage} from './chart-level-display.js?v=99183';
-import {chartEntryLine} from './chart-entry-status.js?v=99172';
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99183';
-import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99172';
+import {chartEntryLine} from './chart-entry-status.js?v=99184';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99184';
+import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99184';
 import {describeTradeFeedContext} from './trade-feed-context.js?v=99169';
 
 export const tradeWatchKey='adam-scenario-watch-v3';
@@ -27,7 +27,7 @@ function endedUnknown(plan,checkedAt,read){
 const isAdaptive=row=>row?.displayMode==='adaptive';
 const validDisplayMode=mode=>mode===undefined||mode==='standard'||mode==='adaptive';
 const fingerprint=(p,mode)=>JSON.stringify([p.ruleVersion,p.symbol,p.interval,p.source,p.mode,p.closedAt,p.horizon,p.entry,p.stop,p.target,p.direction,
-  ...(mode==='adaptive'?['adaptive']:[])]);
+  ...(p.pattern?[p.pattern,p.minBody,p.minClearance]:[]),...(mode==='adaptive'?['adaptive']:[])]);
 const modelStatuses=new Set(['model-target','model-stop']);
 const savedOutcome=(raw,plan,displayMode)=>{
   const status=raw?.status;

@@ -1,6 +1,6 @@
-import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99172';
-import { scenarioFor } from './market.js?v=99125';
-import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=99183';
+import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99184';
+import { scenarioFor } from './market.js?v=99184';
+import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=99184';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
 
 const modes=['breakout','pullback','range-up','range-down'];
@@ -13,6 +13,7 @@ export function recentScanConfirmation(data,{symbol,interval,scanModes,horizon,n
   // Only reconstruct recent, contiguous setups. Build all of the models
   // using exactly the data that had closed when that setup was formed.
   const bars=series.slice(-27);
+  const evidenceByAnchor=new Map(), all=[];
   for(let age=1;age<=3&&bars.length-age>=24;age++){
     const prior=bars.slice(-24-age,-age);
     if(describeTradeFeedContext({bars:prior,symbol,interval,source,now:prior.at(-1)[0]+step}).kind!=='ready')continue;
@@ -32,10 +33,12 @@ export function recentScanConfirmation(data,{symbol,interval,scanModes,horizon,n
       if(!zeroCost.execution)continue;
       matches.push({plan,read,close,atr:candidate.atr,confirmedAt,expiresAt,referenceRatio:zeroCost.execution.ratio});
     }
-    matches.sort((a,b)=>b.referenceRatio-a.referenceRatio||b.confirmedAt-a.confirmedAt);
-    if(matches.length)return {candidates,matches};
+    if(matches.length)evidenceByAnchor.set(prior.at(-1)[0]+step,candidates);
+    all.push(...matches);
   }
-  return null;
+  all.sort((a,b)=>b.confirmedAt-a.confirmedAt||Number(Boolean(b.plan.pattern))-Number(Boolean(a.plan.pattern))||
+    b.referenceRatio-a.referenceRatio||b.plan.closedAt-a.plan.closedAt);
+  return all.length?{candidates:evidenceByAnchor.get(all[0].plan.closedAt),matches:all,evidenceByAnchor}:null;
 }
 
 export async function readScanConfirmation(data,options,study,signal){
@@ -51,7 +54,7 @@ export async function resolveScanConfirmation(setup,series,options,study,signal)
   const {plan}=current[0];
   let outcome;
   try{
-    outcome=typeof study==='function'?await study(plan,setup.candidates,series,signal):null;
+    outcome=typeof study==='function'?await study(plan,setup.evidenceByAnchor?.get(plan.closedAt)??setup.candidates,series,signal):null;
     signal?.throwIfAborted();
   }catch(error){if(signal?.aborted)throw error;}
   const report=outcome?.report;
@@ -62,6 +65,9 @@ export async function resolveScanConfirmation(setup,series,options,study,signal)
     const decision=confirmedChartDecision(match.plan,read,report,cost??0);
     return {match,read,decision};
   }).sort((a,b)=>Number(b.decision.reason==='supported')-Number(a.decision.reason==='supported')||
+    Number(Boolean(b.decision.levels))-Number(Boolean(a.decision.levels))||
+    b.match.confirmedAt-a.match.confirmedAt||
+    Number(Boolean(b.match.plan.pattern))-Number(Boolean(a.match.plan.pattern))||
     (b.decision.execution?.ratio??-1)-(a.decision.execution?.ratio??-1));
   if(!ranked.length)return null;
   const {match:chosen,read:currentRead,decision}=ranked[0];

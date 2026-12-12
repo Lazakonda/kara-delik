@@ -16,7 +16,7 @@ const range=inspectAdaptiveLiveSearch(bars,scope,opts);
 assert.deepEqual(range,{kind:'no-match',plan:null,diagnosis:'range-style'});
 const row=(await scanTradeDesk('intraday',[scope.symbol],async()=>({source:'Kraken',series:bars}),undefined,
   {now:()=>now,levelMode:'adaptive',costBps:0}))[0];
-assert.equal(row.adaptiveReason,range.diagnosis);
+assert.equal(row.adaptiveReason,'no-match','1h scan now checks both range sides but rejects a narrow band');
 assert.equal(scanResultStage(row),'none');
 assert.deepEqual(scanShortlist([row]),[]);
 const gap=bars.filter((_,i)=>i!==91);
