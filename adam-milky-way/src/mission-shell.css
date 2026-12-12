@@ -228,3 +228,36 @@
 .restore-scope-choice{display:flex;align-items:center;gap:.65rem;min-block-size:44px;padding:.3rem .45rem}
 .restore-scope-choice input{flex:0 0 auto;inline-size:1.1rem;block-size:1.1rem}
 .restore-scope-choice span{overflow-wrap:anywhere}
+
+/* The chart shell moved navigation out of the old sticky header. */
+.mission-dock { position:relative; }
+.mission-dock .top-nav-more > summary { cursor:pointer; list-style:none; }
+.mission-dock .top-nav-more > summary::-webkit-details-marker { display:none; }
+.mission-dock .top-nav-more > summary::after { content:"▾"; margin-inline-start:.5em; }
+.mission-dock .top-nav-more[open] > summary::after { content:"▴"; }
+.mission-dock .top-nav-more-links {
+  position:absolute; z-index:12; inset-block-start:calc(100% + 5px); inset-inline-end:0;
+  display:grid; gap:3px; inline-size:min(11rem,calc(100vw - 28px));
+  max-block-size:min(50dvh,320px); overflow:auto; overscroll-behavior:contain;
+  padding:5px; border:1px solid #45566b; border-radius:8px; background:#121c29;
+  box-shadow:0 8px 24px #0006;
+}
+.mission-dock .top-nav-more:not([open]) .top-nav-more-links { display:none; }
+.mission-dock .top-nav-more-links a { padding-inline:9px; border-radius:5px; color:#e8eef8; overflow-wrap:anywhere; }
+.mission-dock .top-nav-more-links a:hover { background:#233247; }
+.mission-dock :is(a,summary):focus-visible { outline:2px solid #f1c88e; outline-offset:-2px; }
+
+#chart-drawer .drawer-nav[hidden] { display:none; }
+#chart-drawer .drawer-body { scroll-padding-block:12px; }
+@media (max-width:560px) {
+  .mission-shell .mission-dock .top-nav { inline-size:100%; }
+  .mission-dock .top-nav-more { margin-inline-start:auto; }
+  .mission-shell #chart-panel .chart-actions-main label { flex:1 0 100%; max-inline-size:none; }
+  .mission-shell #chart-panel .chart-actions-main > button { flex:1 1 auto; }
+}
+@media (max-height:550px) {
+  #chart-drawer .drawer-nav:not([hidden]) { flex-wrap:nowrap; overflow-x:auto; }
+  #chart-drawer .drawer-nav button { flex:0 0 auto; }
+  #chart-drawer .drawer-header { flex-wrap:nowrap; }
+  .trade-desk { max-block-size:calc(100dvh - 12px); }
+}

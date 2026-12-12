@@ -30,9 +30,10 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   const theater=make('dialog','mission-theater');
   const theaterClose=make('button','mission-scene-close');
   theaterClose.type='button';
+  theaterClose.autofocus=true;
   theater.append(theaterClose);
   document.body.append(theater);
-  let returnFocus=null,flight=null,flightCanvas=null;
+  let returnFocus=null,returnScroll=null,flight=null,flightCanvas=null;
   function closeFlight(){
     flight?.destroy();flight=null;flightCanvas?.remove();flightCanvas=null;
   }
@@ -51,7 +52,8 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     sceneBusy?.()),
     open:()=>{
       returnFocus=document.activeElement;
-      try { theater.showModal(); } catch { return false; }
+      returnScroll={left:window.scrollX,top:window.scrollY,behavior:'instant'};
+      try { theater.showModal(); } catch { returnFocus=returnScroll=null; return false; }
       document.documentElement.classList.add('mission-theater-open');
       onTheater?.(true);
       openFlight();
@@ -71,9 +73,9 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     closeFlight();
     onTheater?.(false);
     idle.close();
-    const rect=chartPanel.getBoundingClientRect();
-    if(rect.bottom<72||rect.top>window.innerHeight-80)
-      chartPanel.scrollIntoView({block:'start',behavior:'instant'});
+    // Preserve the user's exact spot, including a scrolled chart on a short phone.
+    if(returnScroll) window.scrollTo(returnScroll);
+    returnScroll=null;
     if(returnFocus instanceof HTMLElement&&returnFocus.isConnected) returnFocus.focus({preventScroll:true});
     returnFocus=null;
   });

@@ -10,9 +10,17 @@ export function simplifyWorkspaceNav(nav, drawer, phrase) {
   for(const link of links)link.addEventListener('click',()=>{
     restoreFocus=['#history','#journal'].includes(link.hash);
     menu.open=false;
+    if (link.hash === '#atlas') {
+      // Let the native fragment navigation finish before placing keyboard focus.
+      requestAnimationFrame(()=>{
+        if(location.hash!=='#atlas')return;
+        const destination=document.querySelector('#mission-about > summary');
+        (destination ?? summary).focus({preventScroll:true});
+      });
+    }
   });
   drawer?.addEventListener('close',()=>{
-    if(restoreFocus){restoreFocus=false;summary.focus({preventScroll:true});}
+    if(!drawer.open&&restoreFocus){restoreFocus=false;summary.focus({preventScroll:true});}
   });
   document.addEventListener('click',event=>{
     if(menu.open&&!menu.contains(event.target))menu.open=false;

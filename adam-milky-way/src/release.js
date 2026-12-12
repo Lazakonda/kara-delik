@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '99164';
-export const releaseLabel = '1.4.24';
+export const releaseVersion = '99165';
+export const releaseLabel = '1.4.25';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
@@ -21,13 +21,16 @@ const startStyle = `<style id="adam-entry-style">
 html[data-adam-starting],html[data-adam-starting] body{background:#080b15!important;color-scheme:dark}
 html[data-adam-starting] body>:not(#adam-entry-wait){visibility:hidden!important;opacity:0!important;pointer-events:none!important}
 #adam-entry-wait{display:none}
-html[data-adam-starting] #adam-entry-wait{position:fixed!important;inset:0!important;z-index:2147483647;display:grid;place-content:center;text-align:center;gap:14px;background:#080b15;color:#e7e4f2;font:400 15px/1.4 system-ui,sans-serif;padding:24px}
+html[data-adam-starting] #adam-entry-wait{overflow:auto;position:fixed!important;inset:0!important;z-index:2147483647;display:grid;place-content:center;text-align:center;gap:14px;background:#080b15;color:#e7e4f2;font:400 15px/1.4 system-ui,sans-serif;padding:24px}
 #adam-entry-retry[hidden]{display:none!important}
 #adam-entry-retry{justify-self:center;min-height:44px;padding:8px 18px;color:#f7eadb;background:#222637;border:1px solid #7a7087;border-radius:9px;font:inherit}
 </style>`;
 
 export function prepareTerminalBoot(html, { turkish = false, version = releaseVersion, timeout = 10000 } = {}) {
-  const shell = bustTerminalAssets(html, version);
+  const shell = bustTerminalAssets(html, version).replace(
+    /(<meta\b[^>]*\bname=["']viewport["'][^>]*\bcontent=["'])([^"']*)(["'])/i,
+    (tag, open, content, close) => /interactive-widget\s*=/i.test(content) ? tag :
+      open + content + ', interactive-widget=resizes-content' + close);
   if (/\sdata-adam-starting(?:\s|>)/i.test(shell)) return shell;
   if (!/<html\b[^>]*>/i.test(shell) || !/<head\b[^>]*>/i.test(shell) || !/<body\b[^>]*>/i.test(shell)) return shell;
   const missionCss = Number(version) >= 75 ? '<link rel="stylesheet" href="src/mission-shell.css?v=' + version + '">' : '';

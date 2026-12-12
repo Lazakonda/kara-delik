@@ -29,14 +29,14 @@ import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-des
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99150';
-import { installMissionShell } from './mission-shell.js?v=99150';
+import { installMissionShell } from './mission-shell.js?v=99165';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99124';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=93';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
-import { simplifyWorkspaceNav } from './workspace-nav.js?v=50';
+import { simplifyWorkspaceNav } from './workspace-nav.js?v=99165';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
 import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99151';
@@ -5785,6 +5785,8 @@ byId('drawer-nav').addEventListener('click', (event) => {
   if (target) openChartDrawer(target);
 });
 drawer.addEventListener('close', () => {
+  // Native close is queued. Do not collapse a panel already reopened in this turn.
+  if (drawer.open) return;
   for (const section of drawerSections) {
     const detail = section.firstElementChild;
     if (detail instanceof HTMLDetailsElement) detail.open = false;
