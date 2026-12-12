@@ -23,6 +23,10 @@ assert.equal(offline.kind,'offline');assert(!('entry' in offline));
 assert.equal(refreshScanResult(rows[5],{now:at+1000}).kind,'gap');
 console.log('Scanner filters retain full counts; stale and offline rows lose execution levels; expired evidence cannot promote an entry.');
 
+const tr=(_en,t)=>t;
+assert.equal(scanSummary([{kind:'closed'},{kind:'closed'},{kind:'unavailable',issue:'limit-deferred'},{kind:'stale'},{kind:'none'}],tr),
+  'Değerlendirilen: 1/5 · Kurulum yok: 1 · Piyasa kapalı: 2 · Veri sorunu: 1 · Tarama bekliyor: 1');
+assert.equal(scanSummary([{kind:'closed'}],tr),'Değerlendirilen: 0/1 · Piyasa kapalı: 1');
 assert.match(scanSummary(rows,(en,tr)=>tr),/Kurulum yok: 1.*Masraf nedeniyle elendi: 1/);
 const configured={...rows[0],scanSettings:{horizon:12,levelMode:'adaptive'}};
 assert.equal(refreshScanResult(configured,{now:at+100,horizon:24,levelMode:'adaptive'}).kind,'scan-settings-changed');
