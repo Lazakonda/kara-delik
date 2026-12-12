@@ -1,5 +1,5 @@
 import {readMotionPreference} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99173';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99174';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -21,7 +21,7 @@ function syncLoginMotion() {
   else loginGalaxy?.resume();
 }
 const loginCanvas = document.getElementById('access-galaxy');
-if (loginCanvas) import('./galaxy-scene.js?v=99172').then(({ mountGalaxyScene }) => {
+if (loginCanvas) import('./galaxy-scene.js?v=99174').then(({ mountGalaxyScene }) => {
   if (loginCanvas.isConnected) {
     loginGalaxy = mountGalaxyScene(loginCanvas);
     syncLoginMotion();
@@ -62,10 +62,22 @@ languageButton.addEventListener('click', () => {
   try { localStorage.setItem('adam-language', phrase('en', 'tr')); } catch {}
   updateLabels();
 });
+function maskPassword(){
+  if(passwordInput.type!=='text')return;
+  passwordInput.type='password';updateLabels();
+}
 reveal.addEventListener('click', () => {
+  const start=passwordInput.selectionStart,end=passwordInput.selectionEnd;
   passwordInput.type = passwordInput.type === 'password' ? 'text' : 'password';
   updateLabels();
+  passwordInput.focus({preventScroll:true});
+  if(Number.isInteger(start)&&Number.isInteger(end))passwordInput.setSelectionRange(start,end);
 });
+form.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&passwordInput.type==='text'){event.preventDefault();maskPassword();}
+});
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden)maskPassword();});
+globalThis.addEventListener?.('pagehide',maskPassword);
 passwordInput.addEventListener('input', () => {
   passwordInput.removeAttribute('aria-invalid');
   if (!pending) {
@@ -124,10 +136,11 @@ form.addEventListener('submit', async (event) => {
     if (navigator.onLine === false && !payloadPromise) throw new Error('Offline');
     const payload = await readPayload();
     const html = await openTerminal(submittedPassword, payload);
+    const boot=prepareTerminalBoot(html,{turkish});
     passwordInput.value = '';
     loginGalaxy?.destroy();
     document.open();
-    document.write(prepareTerminalBoot(html, { turkish }));
+    document.write(boot);
     document.close();
   } catch (error) {
     code = error?.name === 'OperationError' ? 'invalid' : navigator.onLine === false ? 'offline' : 'unavailable';

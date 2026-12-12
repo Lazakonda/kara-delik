@@ -1,4 +1,4 @@
-import {mountGalaxyScene} from './galaxy-scene.js?v=99172';
+import {mountGalaxyScene} from './galaxy-scene.js?v=99174';
 import {idleFlightBudget} from './galaxy-flight.js?v=99172';
 import { mountIdlePreference } from './idle-preference.js?v=95';
 import {mountIdleScene,idleSceneDelay} from './idle-scene.js?v=95';

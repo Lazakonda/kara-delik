@@ -73,6 +73,16 @@ assert.equal(store.add(changed,at+1001).kind,'saved','An actually new plan is al
 assert.equal(store.read().length,2,'Archive and new watch can coexist');
 const foreign=await readTradeWatchStatuses(rows,async()=>({...data,source:'biquote'}),undefined,{now:()=>at+900});
 assert.equal(foreign.get(a.key).status,'unavailable');
+assert.equal(foreign.get(a.key).issue,'wrong-source');
+assert.equal(foreign.get(a.key).checkedAt,at+900);
+for(const [error,issue] of [[new DOMException('fixture','TimeoutError'),'timeout'],[Error('HTTP 429'),'limited'],
+ [Error('No closed candles'),'no-candles'],[Error('Conflicting closed candles'),'conflicting-candles']]){
+ const failed=await readTradeWatchStatuses(rows,async()=>{throw error;},undefined,{now:()=>at+900});
+ const result=failed.get(a.key);
+ assert.equal(result.issue,issue);assert.equal(result.checkedAt,at+900);assert.equal(result.entryReady,undefined);
+ assert.equal(tradeWatchBucket(result),'review');
+}
+
 const gaps=await readTradeWatchStatuses(rows,async()=>({...data,series:data.series.filter(x=>x[0]!==at)}),undefined,{now:()=>at+900});
 assert.equal(gaps.get(a.key).status,'gap');
 const old=await readTradeWatchStatuses(rows,async()=>({...data,series:data.series.slice(0,1)}),undefined,{now:()=>at+1000});

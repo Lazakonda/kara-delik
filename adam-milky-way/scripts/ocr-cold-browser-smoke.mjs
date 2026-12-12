@@ -11,14 +11,17 @@ const fixture=`<!doctype html><html lang="tr"><meta name="viewport" content="wid
 <h1>Örümcek OCR örnek grafiği</h1><canvas id="labels" width="360" height="385"></canvas><output aria-live="polite">Hazır</output>
 <button type="button">Fiyat etiketlerini oku</button><script type="module">
 import {openPinnedOcr,pinnedPSM} from '/adam-milky-way/src/pinned-ocr.js';
+import {ocrCancellation} from '/adam-milky-way/src/ocr-cancellation.js';
+Object.defineProperty(AbortSignal,'any',{configurable:true,value:undefined});
+Object.defineProperty(AbortSignal,'timeout',{configurable:true,value:undefined});
 const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d'), output=document.querySelector('output');
 ctx.fillStyle='#fff';ctx.fillRect(0,0,360,385);ctx.fillStyle='#111';ctx.font='32px monospace';
 const expected=['3725.50','3724.25','3723.00','3721.75','3720.50','3719.25'];
 expected.forEach((n,i)=>ctx.fillText(n,130,53+i*55));
-document.querySelector('button').onclick=async()=>{let worker;
+document.querySelector('button').onclick=async()=>{let worker;const deadline=ocrCancellation(undefined,40000);
  try{
    output.textContent='Okunuyor';
-   worker=await openPinnedOcr(AbortSignal.timeout(40000));
+   worker=await openPinnedOcr(deadline.signal);
    await worker.setParameters({tessedit_pageseg_mode:pinnedPSM.SINGLE_LINE,tessedit_char_whitelist:'0123456789.'});
    const observed=[];
    for(let i=0;i<expected.length;i++){
@@ -28,7 +31,7 @@ document.querySelector('button').onclick=async()=>{let worker;
    output.textContent=observed.join(' · ');
    document.body.dataset.done='yes';
  }catch(e){output.textContent=String(e);document.body.dataset.done='error';}
- finally{worker?.terminate();}
+ finally{deadline.dispose();worker?.terminate();}
 };
 document.body.dataset.fixture='ready';
 </script></html>`;
@@ -52,9 +55,9 @@ try {
      const page=await browser.newPage({viewport:{width,height:900}});
      const loading=[];
      page.on('request',r=>loading.push(r.url()));
-     await page.goto(origin+prefix+'index.html?v=99173',{waitUntil:'domcontentloaded'});
+     await page.goto(origin+prefix+'index.html?v=99174',{waitUntil:'domcontentloaded'});
      await page.locator('#access-form').waitFor();
-     assert.match(await page.locator('.access-release').textContent(),/1\.4\.33/);
+     assert.match(await page.locator('.access-release').textContent(),/1\.4\.34/);
      const lang=page.getByRole('button',{name:'Türkçe',exact:true});
      if(await lang.count())await lang.click();
      await page.screenshot({path:join(captures,'surum-girisi-'+width+'.png')});

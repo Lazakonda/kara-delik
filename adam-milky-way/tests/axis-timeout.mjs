@@ -10,10 +10,11 @@ const harness=new Function('withRecognitionAbort',`
   const capture={naturalWidth:950}, byId=()=>({value:'auto'}),imageAxisTimeoutMs=45000;
   const clearImageMatch=()=>{},renderImageScenarios=()=>{},draw=()=>{},readImageIdentity=(heading)=>heading;
   const renderAxisStatus=()=>painted.push(axisState);
-  const AbortSignal={any:globalThis.AbortSignal.any.bind(globalThis.AbortSignal),timeout(ms){
+  const ocrCancellation=(parent,ms)=>{
     if(ms!==45000)throw Error('Unexpected timeout');
-    const controller=new AbortController();timeouts.push(controller);return controller.signal;
-  }};
+    const controller=new AbortController();timeouts.push(controller);
+    return {signal:AbortSignal.any([parent,controller.signal]),get timedOut(){return controller.signal.aborted;},dispose(){}};
+  };
   const detectImageAxis=(_image,_preference,_region,signal)=>withRecognitionAbort(signal,
     ()=>new Promise(resolve=>readRequests.push({resolve,signal})));
   ${axis}

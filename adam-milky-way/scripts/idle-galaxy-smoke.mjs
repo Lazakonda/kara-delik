@@ -36,6 +36,14 @@ try {
   for(const {label,saveData,maxDpr,maxPixels,...options} of examples){
     const context=await browser.newContext(options);
     if(saveData)await context.addInitScript(()=>Object.defineProperty(navigator,'connection',{value:{saveData:true}}));
+    if(label==='phone')await context.addInitScript(()=>{
+      window.atlasUploads=0;
+      const put=CanvasRenderingContext2D.prototype.putImageData;
+      CanvasRenderingContext2D.prototype.putImageData=function(image,...rest){
+        if(image.width===image.height&&[416,448].includes(image.width))window.atlasUploads++;
+        return put.call(this,image,...rest);
+      };
+    });
     const page=await context.newPage(),errors=[],remote=[];
     page.on('pageerror',e=>errors.push(String(e)));
     page.on('request',r=>{if(!r.url().startsWith(origin+'/'))remote.push(r.url());});
@@ -72,6 +80,16 @@ try {
     await dlg.waitFor({state:'hidden'});
     await page.waitForFunction(()=>window.scrollY===340&&document.activeElement.id==='chart-before');
     assert.equal(await page.locator('.mission-theater canvas').count(),0,label+' renderer is disposed on return');
+    if(label==='phone'){
+      const first=await page.evaluate(()=>window.atlasUploads);
+      assert.equal(first,1,'first idle opening creates one mobile disk atlas');
+      await dlg.waitFor({timeout:7000});
+      await page.waitForFunction(()=>[...document.querySelectorAll('.mission-theater canvas')].some(c=>c.width>300&&c.height>150));
+      assert.equal(await page.evaluate(()=>window.atlasUploads),first,'reopening the renderer reuses the prepared disk atlas');
+      await page.keyboard.press('Escape');
+      await dlg.waitFor({state:'hidden'});
+      await page.waitForFunction(()=>window.scrollY===340&&document.activeElement.id==='chart-before');
+    }
     assert.deepEqual(errors,[]);
     assert.deepEqual(remote,[],label+' idle scene has no third-party downloads');
     await context.close();

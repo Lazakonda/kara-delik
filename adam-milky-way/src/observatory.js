@@ -20,16 +20,16 @@ import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartP
 import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99172';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99172';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99172';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99174';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99172';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99172';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99174';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
-import { mountGalaxyScene } from './galaxy-scene.js?v=99172';
-import { installMissionShell } from './mission-shell.js?v=99172';
+import { mountGalaxyScene } from './galaxy-scene.js?v=99174';
+import { installMissionShell } from './mission-shell.js?v=99174';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
@@ -40,11 +40,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=99168';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99172';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99174';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99173';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99174';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -62,9 +62,10 @@ import { aggregateClosed } from './history.js?v=67';
 import { parseCsvFile } from './csv-import.js?v=67';
 import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
-import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99173';
+import {ocrCancellation} from './ocr-cancellation.js?v=99174';
+import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99172';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99174';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99151';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -1088,11 +1089,13 @@ function researchElement(tag, text = '') {
 }
 
 function prepareResearch(data) {
-  const archive = archives.get(archiveKey());
+  const archiveId=archiveKey();
+  const archive = archives.get(archiveId);
   const control = byId('benchmark-archive');
   const archiveReady = Boolean(archive?.series?.length);
   const useArchive = control.checked;
   const archiveMissing = useArchive && !archiveReady;
+  const archiveState=archiveMissing?archiveLookups.get(archiveId):null;
   // Do not silently substitute current candles for an explicitly selected archive.
   // Keep the checked control enabled so the user can switch back on purpose.
   control.disabled = !archiveReady && !useArchive;
@@ -1109,7 +1112,7 @@ function prepareResearch(data) {
   const mode = setupMode();
   const ceiling = researchSampleCeiling(size.candles, costs.horizon);
   const key = JSON.stringify([symbol, provider, broker, interval, mode, cutoff, costs, size.start, size.end, size.dates]);
-  return { size, dataset, key, ceiling, archiveMissing,
+  return { size, dataset, key, ceiling, archiveMissing, archiveState,
     valid: viewable && !archiveMissing && Number(interval) > 0 && ceiling.earlier.maxCases + ceiling.later.maxCases > 0,
     settings: { symbol, source: provider, broker, interval, mode, horizon: costs.horizon, cost: costs, cap: maxResearchCandles, cutoff } };
 }
@@ -1383,7 +1386,7 @@ function renderBenchmark(data) {
   fields.save.disabled = !researchSaved;
   fields.openArchive.textContent = phrase('Add matching CSV in Archive', 'Eşleşen CSV’yi arşive ekle');
   fields.openArchive.hidden = !input.archiveMissing && input.size.candles > 0 && !shortStability;
-  fields.openArchive.disabled = researchBusy;
+  fields.openArchive.disabled = researchBusy||input.archiveState==='loading';
   fields.portableTitle.textContent=phrase('Repeat this test on another device','Bu testi başka cihazda tekrarla');
   fields.portableNote.textContent=phrase(
     'Local CSV only. The package contains the selected candles and settings; nothing is uploaded. Imported packages are recalculated, not treated as live data.',
@@ -1397,7 +1400,12 @@ function renderBenchmark(data) {
     'Dosya desteklenen test biçimine veya mum doğrulamasına uymadı. Önceki rapor değişmedi.'):'';
   fields.cancel.hidden = !researchBusy;
   fields.cancel.textContent = phrase('Cancel test', 'Testi durdur');
-  fields.preview.textContent = input.archiveMissing ? phrase(
+  fields.preview.textContent = input.archiveState==='loading'?phrase(
+    'Looking for the selected local archive…','Seçilen yerel arşiv aranıyor…'):
+    input.archiveState==='unavailable'?phrase(
+      'The browser could not read the selected archive. No chart data was substituted.',
+      'Tarayıcı seçili arşivi okuyamadı. Yerine grafik verisi kullanılmadı.'):
+    input.archiveMissing ? phrase(
     'The selected archive is unavailable. Load the matching symbol, timeframe and broker archive, or uncheck archive to use chart candles.',
     'Seçili arşiv kullanılamıyor. Aynı sembol, zaman dilimi ve aracı kurum arşivini yükle ya da grafik mumlarını kullanmak için arşiv seçimini kaldır.') :
     !input.size.candles ? phrase('Load closed candles or select a local CSV archive.', 'Kapanmış mumları yükle veya yerel CSV arşivini seç.') :
@@ -1919,9 +1927,9 @@ async function readScreenshotAxis() {
   axisState = 'reading';
   renderAxisStatus();
   renderImageScenarios();
-  const timeout = AbortSignal.timeout(imageAxisTimeoutMs);
+  const deadline = ocrCancellation(job.signal,imageAxisTimeoutMs);
   try {
-    const signal = AbortSignal.any([job.signal, timeout]);
+    const signal = deadline.signal;
     const { axis, heading, axisReason: reason } = await detectImageAxis(capture, axisPreference, undefined, signal);
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
     clearImageMatch();
@@ -1931,9 +1939,10 @@ async function readScreenshotAxis() {
     axisState = axis ? 'ready' : 'unclear';
   } catch (error) {
     if (selected !== imageUrl || view !== 'image' || imageAxisRequest !== job) return;
-    axisState = retained ? 'retained' : timeout.aborted ? 'timeout' : error?.code==='ocr-assets-unavailable' ? 'assets' : 'error';
+    axisState = retained ? 'retained' : deadline.timedOut ? 'timeout' : error?.code==='ocr-assets-unavailable' ? 'assets' : 'error';
     if(!retained)axisReason=axisState;
   } finally {
+    deadline.dispose();
     if (imageAxisRequest === job) imageAxisRequest = null;
   }
   renderAxisStatus();
@@ -4564,6 +4573,8 @@ function renderHistory() {
   const quality = archive?.quality;
   const rows = archive?.series.length || 0;
   byId('open-broker-archive').disabled = !archive?.series.length;
+  archiveWorkshop.hidden=view!=='bars'||!archive?.series.length;
+  archiveWorkshop.textContent=phrase('Use this archive in Workshop','Bu arşivi Atölye’de kullan');
   const check = quality ? ' · ' + quality.count + phrase(' closed · ', ' kapalı · ') + quality.gaps +
     phrase(' gaps incl. market closures', ' boşluk (seans kapanışları dahil)') +
     (quality.duplicate === undefined ? '' : ' · ' + quality.duplicate +
@@ -4641,16 +4652,12 @@ async function restoreArchive(key) {
     const interval = Number(key.split('|')[1]);
     const gaps = series.slice(1).reduce((n, bar, index) => n + Number(bar[0] - series[index][0] !== interval * 60), 0);
     archives.set(key, { series, quality: { count: series.length, gaps } });
-    if (archiveKey() === key) {
-      renderHistory();
-      renderBenchmark(revealed());
-    }
   } catch {
     archiveLookups.set(key,'unavailable');
     // The current-session archive and history search remain available.
   } finally {
     archiveReads.delete(key);
-    if(archiveKey()===key) renderHistory();
+    if(archiveKey()===key){renderHistory();renderBenchmark(revealed());}
   }
 }
 
@@ -4665,6 +4672,15 @@ byId('broker-archive-name').addEventListener('change', () => {
 byId('open-broker-archive').addEventListener('click', () => {
   const archive = archives.get(archiveKey());
   if (archive?.series.length) showBrokerChart(archive.series, archiveBroker(), byId('lens').value);
+});
+const archiveWorkshop=Object.assign(document.createElement('button'),{type:'button',hidden:true});
+byId('open-broker-archive').after(archiveWorkshop);
+archiveWorkshop.addEventListener('click',()=>{
+  if(view!=='bars'||!archives.get(archiveKey())?.series?.length)return;
+  byId('benchmark-archive').checked=true;
+  openChartDrawer('validation');
+  const target=researchControls?.load.disabled?researchControls?.preview:researchControls?.load;
+  if(target){if(target===researchControls.preview)target.tabIndex=-1;target.focus();}
 });
 let archiveFilesToPreview = [];
 const archiveFile = byId('history-file');
@@ -5083,6 +5099,7 @@ function renderJournalBackupLabels() {
   labelLocalBackup(journalControls.backupUI, phrase);
   journalControls.shortcuts.forEach(refresh => refresh(phrase));
   journalControls.filterHeading.textContent = phrase('Filters', 'Filtreler');
+  journalControls.clearFilters.textContent=phrase('Clear filters','Filtreleri temizle');
   journalControls.noteHeading.textContent = phrase('Add a scenario note', 'Senaryoya not ekle');
   journalControls.paperHeading.textContent = phrase('Paper decisions', 'Deneme kararları');
   symbolLabel.textContent = phrase('Symbol', 'Sembol');
@@ -5122,6 +5139,7 @@ function renderJournal() {
   const preferredInterval = controls?.interval.value;
   const entries = journal.filter(entry => (!preferredSymbol || entry.symbol === preferredSymbol) &&
     (!preferredInterval || journalInterval(entry) === preferredInterval));
+  if(controls?.clearFilters)controls.clearFilters.hidden=!(preferredSymbol||preferredInterval);
   const visiblePaperCount=paper.filter(entry=>(!preferredSymbol||entry.symbol===preferredSymbol)&&
     (!preferredInterval||journalInterval({...entry,interval:entry.interval+'m'})===preferredInterval)).length;
   byId('journal-count').textContent=describeLocalWorkspaceStatus('journal',{status:journalReadStatus,journalCount:journal.length,
@@ -5644,6 +5662,15 @@ function installJournalControls() {
   };
   const [symbolLabel, symbol] = createFilter(true);
   const [intervalLabel, interval] = createFilter();
+  const clearFilters=Object.assign(document.createElement('button'),{type:'button',hidden:true});
+  byId('journal-count').after(clearFilters);
+  clearFilters.addEventListener('click',()=>{
+    byId('journal-symbol-only').checked=false;
+    symbol.value=interval.value='';
+    renderJournal();
+    filterPanel.open=true;
+    symbol.focus();
+  });
   const importButton = document.createElement('button');
   importButton.type = 'button';
   const picker = document.createElement('input');
@@ -5711,7 +5738,7 @@ function installJournalControls() {
   paperSection.hidden = true;
   paperSection.append(paperHeading, paperTitle, paperNote, paperList);
   list.after(paperSection);
-  journalControls = { backupUI, shortcuts:[], safety:mountWorkspaceSafety(status), filterHeading, noteHeading, paperHeading, symbolLabel, symbol, intervalLabel, interval, status,
+  journalControls = { backupUI, shortcuts:[], safety:mountWorkspaceSafety(status), filterHeading, clearFilters, noteHeading, paperHeading, symbolLabel, symbol, intervalLabel, interval, status,
     imageButton, paperSection, paperTitle, paperNote, paperList };
   document.addEventListener('adam:paper-replay-saved', () => { if (byId('journal').open) renderJournal(); });
   renderJournalBackupLabels();

@@ -4,7 +4,13 @@
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
 const g=x=>Math.exp(-x*x);
-const angleDistance=x=>Math.atan2(Math.sin(x),Math.cos(x));
+const TAU=2*Math.PI;
+const angleDistance=x=>x-TAU*Math.floor((x+Math.PI)/TAU);
+const armPitch=[-.15,.19,.13,-.20];
+const armPhase=[0,.13,-.10,-.10];
+// Only the most recent atlas is shared; recreated WebGL and 2D scenes
+// can reuse an immutable source without retaining old resolutions or seeds.
+const recentAtlas=new WeakMap();
 
 function makeNoise(seed){
   const n=256, mask=n-1;
@@ -38,19 +44,25 @@ export function buildGalaxyDisk(size,seed=70211){
     const ix=x*c+y*s, iy=-x*s+y*c;
     const bar=g(Math.hypot(ix/.28,iy/.071));
     const bulge=g(Math.hypot(ix/.19,iy/.14));
-    const angle=phi-1.95*Math.log(r+.085)+.48*warp+.07*Math.sin(r*29);
+    const sweep=Math.log(r+.085);
+    const angle=phi-1.95*sweep+.48*warp+.044*Math.sin(r*29);
     const start=smooth(.085,.24,r), armWidth=.14+.053/(r+.22);
+    const grain=noise(x*45-6,y*45+12), clumps=noise(x*17+8,y*17+3);
+    const forkBlend=smooth(.31,.65,r);
     let arms=0, lanes=0;
     for(let k=0;k<4;k++){
-      const d=angleDistance(angle-k*Math.PI*.5-(k%2?.12:0));
-      const strength=k%2?.29+.19*Math.sin(4.2*r+k):.89+.11*Math.cos(r*8+k);
-      arms+=strength*g(d/armWidth);
-      lanes+=strength*(g((d-.12-.095*warp)/(.036+.035*r))
-        +.36*g((d+.11+.16*warp)/(.024+.032*r)));
+      const d=angleDistance(angle-k*Math.PI*.5-armPhase[k]+armPitch[k]*sweep*start
+        + r*.125*Math.sin(r*(12+k*2)+k*2));
+      const strength=k%2?.25+.16*Math.sin(4.2*r+k):.88+.10*Math.cos(r*8+k);
+      // Nearby arm segments drift with the dust, then split into fainter outer knots.
+      const branch=(k%2?.11:.33)*forkBlend*g((d+.155+.29*r+.34*warp)/(.095+.08*r));
+      arms+=strength*(g(d/armWidth)+branch*(.62+.7*clumps));
+      const brokenLane=.34+.66*smooth(.23,.66,clumps*.65+grain*.35);
+      lanes+=strength*brokenLane*(g((d-.115-.19*warp)/(.037+.05*r))
+        +.40*g((d+.093+.22*warp+.028*Math.sin(r*40+k))/(.025+.034*r)));
     }
-    const grain=noise(x*45-6,y*45+12), clumps=noise(x*17+8,y*17+3);
     const grit=noise(x*118+30,y*118-7);
-    const dust=start*lanes*(.24+1.77*clumps)*(.25+.75*grain)
+    const dust=start*lanes*(.30+1.82*clumps)*(.23+.77*grain)
       +.22*g((iy-.027+.04*warp)/.031)*g(ix/.27);
     const transmission=Math.exp(-dust*2.15);
     const diffuse=.19*Math.exp(-r*3.5)*(.73+clumps*.57);
@@ -73,6 +85,8 @@ export function buildGalaxyDisk(size,seed=70211){
 }
 
 export function makeGalaxyDisk(doc,seed,detail){
+  const recent=recentAtlas.get(doc);
+  if(recent?.seed===seed&&recent.detail===detail)return recent.canvas;
   const canvas=doc.createElement('canvas');
   const ctx=canvas.getContext('2d');
   if(!ctx?.createImageData||!ctx.putImageData)return null;
@@ -80,5 +94,6 @@ export function makeGalaxyDisk(doc,seed,detail){
   const image=ctx.createImageData(detail,detail);
   image.data.set(buildGalaxyDisk(detail,seed));
   ctx.putImageData(image,0,0);
+  recentAtlas.set(doc,{seed,detail,canvas});
   return canvas;
 }

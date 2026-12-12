@@ -30,7 +30,7 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let retentionTest=false,retentionSecond=false,standardWatch=false,slowWatch=false,interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false, chartRegimeChanged=false;
+let retentionTest=false,retentionSecond=false,standardWatch=false,slowWatch=false,watchTimeout=false,interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false, chartRegimeChanged=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -58,6 +58,7 @@ window.scanFixture=(event)=>{
   }
   if(event==='retention-new-candle'){retentionSecond=true;return;}
   if(event==='slow-watch'){slowWatch=true;return;}
+  if(event==='watch-timeout'){slowWatch=false;watchTimeout=true;return;}
   if(event==='standard-watch'){
     standardWatch=true;
     const plan=freezeTradePlan('ETH/USD','5',{source:'Kraken',closedAt:1740000000,
@@ -97,6 +98,7 @@ const desk=mountTradeDesk(document,{
       return {source:symbol==='BTC/USD'?'Kraken':'biquote',series};
     }
     if(standardWatch){
+      if(watchTimeout)throw new DOMException('Fixture','TimeoutError');
       if(slowWatch)await new Promise(resolve=>{window.releaseWatch=resolve;});
       const t=1740000000;
       return {source:'Kraken',series:[...Array.from({length:24},(_,i)=>[t+(i-24)*300,98,100,97,99]),
@@ -181,6 +183,25 @@ try {
  const context=await browser.newContext({ viewport:{width,height:width<=480?760:900},
    isMobile:width<=480,hasTouch:width<=480,reducedMotion:'reduce',locale:'en-US' });
  const page=await context.newPage();
+ if(process.env.ADAM_CHECK_BOOT_RECOVERY==='1'){
+   const bootPage=await context.newPage();
+   const blocked=/\/src\/observatory\.js\?v=/;
+   await bootPage.route(blocked,route=>route.abort('failed'));
+   await bootPage.goto('http://127.0.0.1:'+server.address().port+'/');
+   await bootPage.getByRole('button',{name:'Türkçe'}).click();
+   await bootPage.getByLabel('Parola',{exact:true}).fill(password);
+   await bootPage.getByRole('button',{name:'Terminali aç'}).click();
+   const retry=bootPage.getByRole('button',{name:'Giriş ekranına dön'});
+   await retry.waitFor({timeout:3500});
+   assert.equal(await retry.evaluate(el=>el===document.activeElement),true);
+   await retry.click();
+   await bootPage.getByLabel('Parola',{exact:true}).waitFor();
+   await bootPage.close();
+   // Main fixture below also verifies explicit language switching.
+   await page.goto('http://127.0.0.1:'+server.address().port+'/');
+   await page.evaluate(()=>localStorage.removeItem('adam-language'));
+ }
+
  await page.addInitScript(()=>{ if(!window.location.hash) window.legacyAbortTimeout=AbortSignal.timeout; });
  await page.clock.setFixedTime(new Date((1700002800+314*300+1)*1000));
  const fixtureOrigin='http://127.0.0.1:'+server.address().port;
@@ -211,6 +232,11 @@ try {
  await loginInput.fill('retry fixture value');
  await page.getByRole('button',{name:'Parolayı göster'}).click();
  assert.equal(await loginInput.getAttribute('type'),'text');
+ assert.equal(await loginInput.evaluate(el=>el===document.activeElement),true);
+ await loginInput.press('Escape');
+ assert.equal(await loginInput.getAttribute('type'),'password');
+ assert.equal(await loginInput.inputValue(),'retry fixture value');
+ await page.getByRole('button',{name:'Parolayı göster'}).click();
  await page.getByRole('button',{name:'Terminali aç'}).click();
  await page.getByText('Terminal yüklenemedi. Bağlantını kontrol edip tekrar dene.',{exact:true}).waitFor();
  assert.equal(await loginInput.inputValue(),'retry fixture value');
@@ -578,6 +604,12 @@ try {
  const reviewCard=page.locator('.trade-desk-card[data-watch-state="review"]').filter({hasText:/Giriş süresi doldu/});
  await reviewCard.waitFor({timeout:6000});
  assert.doesNotMatch(await reviewCard.textContent(),/Entry |TP |SL /);
+ await page.evaluate(()=>window.scanFixture('watch-timeout'));
+ await page.getByRole('button',{name:'Durumları güncelle',exact:true}).click();
+ const timeoutCard=page.locator('.trade-desk-card[data-watch-state="review"]').filter({hasText:/Fiyat kaynağı zaman aşımına uğradı/});
+ await timeoutCard.waitFor({timeout:6000});
+ assert.match(await timeoutCard.textContent(),/Son deneme/);
+ assert.doesNotMatch(await timeoutCard.textContent(),/Entry |TP |SL /);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.clock.setFixedTime(new Date(1800000001000));
  await page.evaluate(()=>window.scanFixture('retention-test'));

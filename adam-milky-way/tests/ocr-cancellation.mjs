@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {ocrCancellation} from '../src/ocr-cancellation.js';
+const parent=new AbortController();
+const manual=ocrCancellation(parent.signal,25);
+const stop=new DOMException('Manual','AbortError');
+parent.abort(stop);
+assert.equal(manual.timedOut,false);assert.equal(manual.signal.reason,stop);
+const pending=ocrCancellation(undefined,4);
+await new Promise(resolve=>pending.signal.addEventListener('abort',resolve,{once:true}));
+assert.equal(pending.timedOut,true);assert.equal(pending.signal.reason.name,'TimeoutError');
+const cleaned=ocrCancellation(undefined,4);
+cleaned.dispose();
+await new Promise(resolve=>setTimeout(resolve,12));
+assert.equal(cleaned.signal.aborted,false);
+assert.equal(ocrCancellation(parent.signal).signal.reason,stop);
+console.log('OCR scoped cancellation works without using AbortSignal static APIs, preserves user abort, expires and cleans up.');

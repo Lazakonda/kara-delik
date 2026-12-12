@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ocrCancellation} from '../src/ocr-cancellation.js';
 import {readFileSync} from 'node:fs';
 const src=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 const from=src.indexOf('function sameAutomaticPlan(');
@@ -24,7 +25,7 @@ assert.equal(state.frozenTradePlan.entry,106,'manual plan must stay frozen');
 const axis=src.slice(src.indexOf('async function readScreenshotAxis()'),src.indexOf('let analysis = null;'));
 const receipt={upper:220,lower:180,side:'right',preference:'auto'};
 const ui={view:'image',capture:{naturalWidth:380},uploadState:'',axisState:'ready',automaticAxis:receipt,imageUrl:'one',
- screenshotMarket:'old',imageMatch:'match',axisReason:null,imageAxisRequest:null,AbortSignal,AbortController,imageAxisTimeoutMs:1000,
+ screenshotMarket:'old',imageMatch:'match',axisReason:null,imageAxisRequest:null,ocrCancellation,AbortSignal,AbortController,imageAxisTimeoutMs:1000,
  preference:'auto',instruments:[],renderAxisStatus(){},renderImageScenarios(){},draw(){},
  byId:()=>({value:ui.preference}),clearImageMatch(){ui.imageMatch=null;},
  detectImageAxis:async()=>{throw Error('offline')},readImageIdentity:(heading)=>heading};

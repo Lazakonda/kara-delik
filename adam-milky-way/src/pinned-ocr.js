@@ -1,3 +1,4 @@
+import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 // Only public OCR model/engine bytes are fetched. Screenshot pixels stay in the
 // dedicated local worker. Versions and digests are from the official npm packs.
 const core=Object.freeze({
@@ -84,9 +85,9 @@ async function loadAsset(asset,signal) {
   signal?.throwIfAborted();
   if(saved){cachedAssets.set(asset,saved);return saved;}
   for(const path of asset.paths){
+    const budget=ocrCancellation(signal,9000);
+    const request=budget.signal;
     try{
-      const budget=AbortSignal.timeout(9000);
-      const request=signal?AbortSignal.any([signal,budget]):budget;
       const response=await fetch(path,{signal:request,credentials:'omit',referrerPolicy:'no-referrer'});
       const bytes=await assetBytes(response,asset,request);
       cachedAssets.set(asset,bytes);
@@ -94,6 +95,7 @@ async function loadAsset(asset,signal) {
       signal?.throwIfAborted();
       return bytes;
     }catch{signal?.throwIfAborted();}
+    finally{budget.dispose();}
   }
   throw assetError();
 }
@@ -103,8 +105,8 @@ export const pinnedPSM=Object.freeze({SINGLE_COLUMN:'4',SINGLE_LINE:'7',SPARSE_T
 // Small, version-coupled interface to Tesseract 6.0.1's browser worker.
 // Owning Worker here makes startup cancellable, even before any job completes.
 export async function openPinnedOcr(signal) {
-  const assetAbort=new AbortController();
-  const assetsSignal=signal?AbortSignal.any([signal,assetAbort.signal]):assetAbort.signal;
+  const assetAbort=ocrCancellation(signal);
+  const assetsSignal=assetAbort.signal;
   let binary, trained;
   try{[binary,trained]=await Promise.all([loadAsset(core,assetsSignal),loadAsset(language,assetsSignal)]);}
   finally{assetAbort.abort();}

@@ -1,4 +1,4 @@
-import {openPinnedOcr,pinnedPSM as PSM} from './pinned-ocr.js?v=99173';
+import {openPinnedOcr,pinnedPSM as PSM} from './pinned-ocr.js?v=99174';
 
 // Preserve separator meaning. OCR of a whole row can contain multiple values;
 // joining every whitespace-separated token would fabricate a different price.

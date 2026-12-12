@@ -37,7 +37,7 @@ const env = {
   AbortController,
   makePortableResearch,readPortableResearch,maxPortableBytes,runResearchReport:async(...args)=>research.buildResearchReport(...args),
   ...research, formatAdamReport, formatWorkshopEvidence, minimumStabilityCases, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
-  state:'ready', language:1, archives:ref, archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
+  state:'ready', language:1, archives:ref, archiveLookups:new Map(), archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
   setupMode:()=> 'range-up', setupName:x=>x, historicalSettings:()=>costs, archiveBroker:()=> 'Archive broker',
   revealed:()=> env.replayEnd === null ? bars : bars.slice(0,env.replayEnd), renderReviewControls(){},
   phrase:(english,turkish)=>env.language?turkish:english, dateOnly:n=>new Date(n*1000).toISOString().slice(0,10),
@@ -61,6 +61,17 @@ assert.equal(archiveFocus,true);
 
 assert.match(map.get('benchmark-periods').previous.textContent,/CSV arşivi/);
 assert.equal(map.get('benchmark-periods').children.length,0);
+map.get('benchmark-archive').checked=true;
+env.archiveLookups.set('archive','loading');
+run('renderBenchmark(revealed())');
+assert.match(map.get('benchmark-periods').previous.textContent,/arşiv aranıyor/);
+assert.equal(map.get('benchmark-periods').previous.children[1].children[0].disabled,true);
+env.archiveLookups.set('archive','unavailable');
+run('renderBenchmark(revealed())');
+assert.match(map.get('benchmark-periods').previous.textContent,/Yerine grafik verisi kullanılmadı/);
+map.get('benchmark-archive').checked=false;
+env.archiveLookups.clear();
+run('renderBenchmark(revealed())');
 const preview = () => map.get('benchmark-periods').previous.textContent;
 assert.match(preview(), /30\.000/);
 assert.doesNotMatch(preview(), /en fazla 720 kapanmış mum/);

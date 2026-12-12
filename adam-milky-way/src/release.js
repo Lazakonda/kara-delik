@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '99173';
-export const releaseLabel = '1.4.33';
+export const releaseVersion = '99174';
+export const releaseLabel = '1.4.34';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
@@ -36,18 +36,24 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   const missionCss = Number(version) >= 75 ? '<link rel="stylesheet" href="src/mission-shell.css?v=' + version + '">' : '';
   const message = turkish ? 'Grafik açılıyor…' : 'Opening the chart…';
   const failed = turkish ? 'Grafik yüklenemedi. Tekrar deneyebilirsin.' : 'The chart could not load. You can try again.';
-  const retry = turkish ? 'Tekrar dene' : 'Try again';
+  const retry = turkish ? 'Giriş ekranına dön' : 'Return to sign-in';
   const delay = Number.isFinite(timeout) ? Math.max(500, Math.min(20000, Math.round(timeout))) : 10000;
   // Every interpolated value is one of the fixed phrases above or a bounded number.
   const gate = `<div id="adam-entry-wait" lang="${turkish ? 'tr' : 'en'}"><span id="adam-entry-status" role="status">${message}</span><button id="adam-entry-retry" type="button" hidden>${retry}</button></div><script>
   (() => {
     const retry = document.getElementById('adam-entry-retry');
     retry.addEventListener('click', () => location.reload());
-    setTimeout(() => {
-      if (!document.documentElement.hasAttribute('data-adam-starting')) return;
+    const showRetry=()=>{
+      if(!document.documentElement.hasAttribute('data-adam-starting')||!retry.hidden)return;
       document.getElementById('adam-entry-status').textContent = ${JSON.stringify(failed)};
-      retry.hidden = false;
-    }, ${delay});
+      retry.hidden=false;
+      retry.focus();
+    };
+    document.addEventListener('error',event=>{
+      const asset=event.target;
+      if(asset?.tagName==='SCRIPT'&&asset.src&&new URL(asset.src,location.href).pathname.endsWith('/src/observatory.js'))showRetry();
+    },true);
+    setTimeout(() => { showRetry(); }, ${delay});
   })();
   </script>`;
   return shell

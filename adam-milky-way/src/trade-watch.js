@@ -235,6 +235,31 @@ export function canRetainWatchReading(row,result,cost,now){
   const checked=currentWatchResult(row,result,cost,now);
   return tradeWatchBucket(checked)==='confirmed'&&Boolean(checked.levels);
 }
+const watchIssueLabels={
+  offline:['Offline; no new data checked','Çevrimdışı; yeni veri kontrol edilmedi'],
+  timeout:['Price source timed out','Fiyat kaynağı zaman aşımına uğradı'],
+  limited:['Price source limited requests','Fiyat kaynağı istekleri sınırladı'],
+  forbidden:['Price source denied access','Fiyat kaynağı erişimi reddetti'],
+  server:['Price source returned an error','Fiyat kaynağı hata döndürdü'],
+  network:['Could not reach the price source','Fiyat kaynağına bağlanılamadı'],
+  'wrong-source':['Returned source did not match the saved one','Dönen kaynak kayıtlı kaynakla eşleşmedi'],
+  'no-candles':['Source returned no usable candles','Kaynak kullanılabilir mum döndürmedi'],
+  'conflicting-candles':['Source returned conflicting candle prices','Kaynak çelişkili mum fiyatları döndürdü'],
+};
+function watchFailureReason(error){
+  const message=String(error?.message??'');
+  if(error?.name==='TimeoutError')return 'timeout';
+  if(/^HTTP 429\b/.test(message))return 'limited';
+  if(/^HTTP (?:401|403)\b/.test(message))return 'forbidden';
+  if(/^HTTP 5\d\d\b/.test(message))return 'server';
+  if(message==='Market response identity mismatch')return 'wrong-source';
+  if(message==='No candles'||message==='No closed candles')return 'no-candles';
+  if(message==='Conflicting closed candles')return 'conflicting-candles';
+  if(/failed to fetch|network error|load failed|offline/i.test(message))return 'network';
+  return null;
+}
+function watchFeedIssueText(issue,phrase){return Object.hasOwn(watchIssueLabels,issue)?phrase(...watchIssueLabels[issue]):'';}
+
 export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000,costBps=0}={}) {
   const groups=new Map();
   for(const row of rows.filter(row=>!row.lastOutcome).slice(0,tradeWatchMax)){
@@ -247,12 +272,17 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
     signal?.throwIfAborted();
     await Promise.all(scope.slice(i,i+3).map(async group=>{
       const p=group[0].plan;
+      const unavailable=(issue,checkedAt=Math.floor(now()))=>{
+        for(const row of group)output.set(row.key,endedUnknown(row.plan,checkedAt)??{status:'unavailable',issue,checkedAt});
+      };
       try {
         const deadline=AbortSignal.timeout(9000);
         const request=signal?AbortSignal.any([signal,deadline]):deadline;
         const data=await load(p.symbol,p.interval,request);
         request.throwIfAborted();
-        if(data?.source!==p.source||!Array.isArray(data.series))throw Error('source');
+        if(!data){unavailable('no-candles');return;}
+        if(data.source!==p.source){unavailable('wrong-source');return;}
+        if(!Array.isArray(data.series)){unavailable('no-candles');return;}
         const receivedAt=now(),checkedAt=Math.floor(receivedAt);
         const cadence=Number(p.interval)*60;
         const closed=data.series.filter(row=>row[0]+cadence<=checkedAt);
@@ -295,14 +325,13 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
             output.set(row.key,observed??adaptiveWatchResult(observation,{checkedAt,latestCloseAt:latest,costBps,marketClosed,feedStale:feedStale&&!marketClosed}));continue;
           }
           const read=followFrozenTrade(row.plan,closed.filter(candle=>candle[0]<windowEnd(row.plan)),{now:checkedAt});
-          const result={...read,checkedAt,feedStale,marketClosed,
+          const result={...read,checkedAt,feedStale:feedStale&&!marketClosed,marketClosed,
             latestCloseAt:latest,lastClose:closed.at(-1)?.[4],fresh:!feedStale&&feed.kind==='ready'};
           output.set(row.key,endedUnknown(row.plan,checkedAt,read)??tradeWatchEntry(row.plan,result,costBps));
         }
       } catch(error) {
         if(signal?.aborted)throw error;
-        const checkedAt=Math.floor(now());
-        for(const row of group)output.set(row.key,endedUnknown(row.plan,checkedAt)??{status:'unavailable'});
+        unavailable(watchFailureReason(error));
       }
     }));
   }
@@ -395,7 +424,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       title.textContent=plan.symbol+' · '+(plan.direction>0?phrase('Upside','Yükseliş'):phrase('Downside','Düşüş'));
       const minutes=({5:phrase('5 min','5 dk'),60:phrase('1 hour','1 sa'),240:phrase('4 hours','4 sa')})[plan.interval];
       meta.textContent=[minutes,plan.source,isAdaptive(row)?phrase('Adaptive','Uyarlamalı'):phrase('Standard','Standart'),formatTime(plan.closedAt)].join(' · ');
-      s.textContent=result?phrase(...(labels[result.status]||['No verified status','Doğrulanmış durum yok'])):
+      s.textContent=result?(watchFeedIssueText(result.issue,phrase)||phrase(...(labels[result.status]||['No verified status','Doğrulanmış durum yok']))):
         phrase('Not checked yet','Henüz kontrol edilmedi');
       if(modelStatuses.has(result?.status))s.textContent+=' · '+formatTime(result.outcomeTime);
       if(Number.isFinite(result?.triggerPrice))s.textContent+=' · '+phrase('Confirmation ','Teyit kapanışı ')+price(result.triggerPrice);
@@ -414,7 +443,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       }
       if(result?.marketClosed&&!row.lastOutcome)s.textContent+=' · '+phrase('Market closed','Piyasa kapalı');
       if(result?.feedStale&&!row.lastOutcome)s.textContent+=' · '+phrase('Source data are old','Kaynak verisi eski');
-      if(result?.checkedAt)s.textContent+=' · '+phrase('Last checked ','Son kontrol ') + formatTime(result.checkedAt);
+      if(result?.checkedAt)s.textContent+=' · '+(result.issue?phrase('Last attempt ','Son deneme '):phrase('Last checked ','Son kontrol ')) + formatTime(result.checkedAt);
       levels.textContent=isAdaptive(row)?(result?.adaptive?(
         result.observation.kind==='cost-changed'?phrase('Costs changed. Check again.','Masraf ayarı değişti. Yeniden kontrol et.'):
           adaptiveDisplayMessage({...result.observation,reason:result.observation.kind,decisionReason:result.observation.reason,levels:result.levels},{phrase,price})
@@ -470,7 +499,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       for(const row of store.read()){
         if(row.lastOutcome)continue;
         const ended=endedUnknown(row.plan,checkedAt);
-        current.set(row.key,ended??{status:'unavailable'});
+        current.set(row.key,ended??{status:'unavailable',issue:'offline'});
         if(!ended)next=Math.min(next,windowEnd(row.plan)*1000);
       }
       persistWarning=!store.record(current)||persistWarning;

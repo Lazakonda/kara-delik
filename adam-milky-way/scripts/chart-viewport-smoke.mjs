@@ -7,10 +7,11 @@ const pw=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const server=createServer(async(req,res)=>{
  if(req.url==='/price-origin.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-price-origin.js'));return;}
  if(req.url==='/observatory.css'){res.writeHead(200,{'content-type':'text/css'}).end(await readFile('src/observatory.css'));return;}
+ if(req.url==='/chart.css'){res.writeHead(200,{'content-type':'text/css'}).end(await readFile('src/observatory.css'));return;}
  if(req.url==='/viewport.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-viewport.js'));return;}
  res.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><link rel="stylesheet" href="/observatory.css"><style>
- body{margin:0;background:#09111c;color:#fff;font:14px system-ui}canvas{display:block;width:100vw;height:300px;touch-action:pan-y}
- </style><div class="chart-context"></div><canvas aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
+ body{margin:0;background:#09111c;color:#fff;font:14px system-ui}#chart.market-chart{display:block;width:100vw;height:300px}
+ </style><div class="chart-context"></div><canvas id="chart" class="market-chart" aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
  import * as chartTools from '/viewport.js';
  import {chartPriceOrigin,mountChartPriceOrigin} from '/price-origin.js';
  const tr=(_,t)=>t, paint=mountChartPriceOrigin(document.querySelector('.chart-context'));
@@ -50,7 +51,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await (pw.chromium??pw.default?.chromium).launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
  for(const width of [390,1440]){
-  const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500});
+  const page=await browser.newPage({viewport:{width,height:760},isMobile:width<500,hasTouch:width<500});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>document.querySelector('output').value.length>0);
@@ -87,7 +88,23 @@ try{
   assert.equal(await canvas.getAttribute('data-intent'),'scroll');
   await canvas.dispatchEvent('pointermove',{clientX:130,clientY:84,pointerType:'touch'});
   assert.equal(await canvas.getAttribute('data-intent'),'pan');
+  if(width<500){
+   const action=await canvas.evaluate(el=>getComputedStyle(el).touchAction.split(' '));
+   assert(action.includes('pan-y'),'market chart preserves native page scrolling');
+   // Real browser touch input, not a synthetic DOM pointer event. Scale the page
+   // with both fingers starting on the market chart, not outside it.
+   const cdp=await page.context().newCDPSession(page);
+   const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,
+      touchPoints:x===null?[]:[{id:1,x:195-x,y:135},{id:2,x:195+x,y:135}]});
+   const initial=await page.evaluate(()=>visualViewport.scale);
+   try{
+    await touch('touchStart',45);
+    for(const x of [63,81,98,113,129,145])await touch('touchMove',x);
+   }finally{await touch('touchEnd',null);}
+   await page.waitForFunction(initial=>visualViewport.scale>initial*1.1,initial,{timeout:5000});
+   assert(action.includes('pinch-zoom'),'market chart allows native browser magnification');
+  }
   assert.deepEqual(errors,[]);
-  await page.close();console.log(width+'px: real canvas gap, anchored zoom, touch intent.');
+  await page.close();console.log(width+'px: real canvas gap, anchored zoom, touch intent'+(width<500?', native chart-started page pinch zoom.':'.'));
  }
 }finally{await browser.close();server.close();}

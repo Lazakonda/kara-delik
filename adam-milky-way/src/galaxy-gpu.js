@@ -1,4 +1,4 @@
-import {makeGalaxyDisk} from './galaxy-disk.js?v=99118';
+import {makeGalaxyDisk} from './galaxy-disk.js?v=99174';
 import {flightPose,renderScale,renderInterval} from './galaxy-flight.js?v=99172';
 
 // An artistic projection, not a photograph or a relativistic simulation.
