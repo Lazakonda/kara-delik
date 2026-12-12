@@ -57,7 +57,7 @@ const env=vm.createContext({chartLevelMode:'adaptive',adaptiveSearchKind:null,fr
   supportsNativeAdaptive:()=>false,nativeAdaptiveInterval:()=>null,liveState:null,visibleBiquoteMarketStatus:()=>null,describeTradeFeedContext:()=>({kind:env.navigator.onLine?'ready':'offline'}),inspectAdaptiveLiveSearch,chartLevelDisplay,adaptiveDisplayMessage,
   matchingTradePlan:()=>false,chartEntryStatus,latestFrozenRead:null,frozenReport:null,
   chartEntryLine:d=>d.reason,recentScanConfirmation:()=>null,selectRecentChartPlan:()=>null,
-  saveChartLevelMode:()=>{},renderScenarioComparison:()=>{},draw:()=>{}});
+  saveChartLevelMode:()=>{},renderScenarioComparison:()=>{},draw:()=>{},standardPendingChartPlan:()=>null});
 vm.runInContext(chart+'\nfunction refreshFrozenTradePanel(){renderChartLevelStatus(chartLevelStatus());}\nchartDiagnosisMarket={kind:"latest"};syncRecentChartPlan();refreshFrozenTradePanel();',env);
 const [note,toggle]=placed;
 assert.equal(toggle.hidden,false);

@@ -1,5 +1,6 @@
+import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99183';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99182';
-import {mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99181';
+import {mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99183';
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
@@ -11,9 +12,9 @@ import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettin
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from './workshop-comparison.js?v=99176';
 import {runResearchReport} from './research-report-runner.js?v=99172';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99172';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99172';
-import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage,chartAnalysisMarks} from './chart-level-display.js?v=99163';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99183';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99183';
+import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage,chartAnalysisMarks} from './chart-level-display.js?v=99183';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
@@ -22,15 +23,15 @@ import { rememberPositionHistory,positionHistoryFor } from './position-history.j
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99126';
 import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart-entry-status.js?v=99172';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99172';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99183';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99172';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99174';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99183';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99172';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99183';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99180';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99181';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99183';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99181';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99174';
@@ -47,11 +48,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=99168';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99174';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99183';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99182';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99183';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -72,7 +73,7 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99174';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99183';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99151';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -2020,7 +2021,7 @@ function frozenChartDecision(plan){
 }
 function eligibleFrozenLevels(plan){return frozenChartDecision(plan).levels;}
 const frozenKey=plan=>plan?[plan.symbol,plan.source,plan.interval,plan.mode,plan.direction,plan.closedAt].join('|'):'';
-let autoPin=false, dismissedConfirmation='',explicitChartModeScope='';
+let autoPin=false, frozenAutoMode='', dismissedConfirmation='',explicitChartModeScope='';
 const chartModeScope=()=>[currentSymbol()[0],loadedInterval].join('|');
 let adaptiveHourly=null;
 function adaptiveContextInput(context,now){
@@ -2048,28 +2049,40 @@ function requestAdaptiveHourly(context,now){
     slot.fetchedAt=Date.now()/1000;
   });
 }
+function automaticChartReady(){
+  return view==='bars'&&!chartOffset&&replayEnd===null&&state==='ready'&&!tracked&&autoFollow&&!feedWarning&&
+    navigator.onLine!==false&&liveCandidateContext().kind==='ready';
+}
 function recentChartPlan(){
   adaptiveSearchKind=null;adaptiveCoverage=null;
-  if(view!=='bars'||chartOffset||replayEnd!==null||state!=='ready'||tracked||!autoFollow||feedWarning||
-     navigator.onLine===false||liveCandidateContext().kind!=='ready')return null;
-  if(currentChartLevelMode()==='adaptive'){
-    const now=Date.now()/1000,settings=historicalSettings(),symbol=currentSymbol()[0];
-    const explicit=explicitChartModeScope===chartModeScope();
-    const context=adaptiveContextInput({symbol,interval:loadedInterval,source,view,state},now);
-    if(autoPin&&frozenTradePlan&&(!explicit||frozenTradePlan.mode===setupMode())&&frozenKey(frozenTradePlan)!==dismissedConfirmation){
-      const baseline=pinnedTradeView(frozenTradePlan,context,bars,{now});
-      const trial=adaptiveObservation(frozenTradePlan,context,bars,{now,cost:settings.total,baseline});
-      if(trial?.levels&&trial.trial==='managed')return frozenTradePlan;
+  if(!automaticChartReady())return null;
+  const now=Date.now()/1000,settings=historicalSettings(),symbol=currentSymbol()[0];
+  const explicit=explicitChartModeScope===chartModeScope(),mode=setupMode();
+  const activeMode=currentChartLevelMode();
+  const scope={symbol,interval:loadedInterval,source,view,state};
+  const omit=plan=>frozenKey(plan)===dismissedConfirmation;
+  const incumbent=autoPin&&frozenTradePlan&&(!explicit||frozenTradePlan.mode===mode)&&
+    frozenTradePlan.horizon===settings.horizon&&!omit(frozenTradePlan)?frozenTradePlan:null;
+  if(activeMode==='adaptive'){
+    const context=adaptiveContextInput(scope,now);
+    if(incumbent&&frozenAutoMode==='adaptive'){
+      const baseline=pinnedTradeView(incumbent,context,bars,{now});
+      const trial=adaptiveObservation(incumbent,context,bars,{now,cost:settings.total,baseline});
+      if(retainAdaptiveChartPlan(trial))return incumbent;
     }
-    const result=inspectAdaptiveLiveSearch(bars,context,{now,cost:settings.total,horizon:settings.horizon,mode:setupMode(),explicit,incumbent:autoPin?frozenTradePlan:null,
-      omit:plan=>frozenKey(plan)===dismissedConfirmation});
+    const result=inspectAdaptiveLiveSearch(bars,context,{now,cost:settings.total,horizon:settings.horizon,mode,explicit,
+      incumbent:frozenAutoMode==='adaptive'?incumbent:null,omit});
     adaptiveSearchKind=result.diagnosis??result.kind;adaptiveCoverage=result.coverage??null;
     if(result.kind==='no-context'&&!context.nativeAdaptive)requestAdaptiveHourly(context,now);
+    // A missing adaptive source is not replaced by a standard idea.
     return result.plan;
   }
-  const found=recentScanConfirmation({series:bars,source},{symbol:currentSymbol()[0],interval:loadedInterval,
-    scanModes:Object.keys(setupLabels),horizon:historicalSettings().horizon,now:Date.now()/1000});
-  return selectRecentChartPlan(found?.matches,setupMode(),explicitChartModeScope===chartModeScope());
+  const options={mode,cost:settings.total,horizon:settings.horizon,now,omit};
+  if(incumbent&&frozenAutoMode==='standard'&&retainStandardChartPlan(incumbent,bars,scope,options))return incumbent;
+  const found=recentScanConfirmation({series:bars,source},{symbol,interval:loadedInterval,
+    scanModes:Object.keys(setupLabels),horizon:settings.horizon,now});
+  const confirmed=selectRecentChartPlan(found?.matches?.filter(({plan})=>!omit(plan)),mode,explicit);
+  return confirmed??standardPendingChartPlan(bars,scope,options);
 }
 // A provider may correct OHLC without changing the candle timestamp.
 function sameAutomaticPlan(next,previous){
@@ -2078,11 +2091,15 @@ function sameAutomaticPlan(next,previous){
 }
 function syncRecentChartPlan(){
   if(frozenTradePlan&&!autoPin)return;
-  const recent=recentChartPlan();
+  // Keep the anchor through a transient pause. The chart's feed gate hides its lines.
+  if(!automaticChartReady())return;
+  const mode=currentChartLevelMode(),recent=recentChartPlan();
   if(recent&&frozenKey(recent)!==dismissedConfirmation){
-    if(!sameAutomaticPlan(recent,frozenTradePlan)){frozenTradePlan=recent;frozenReport=null;autoPin=true;}
-  }else if(autoPin&&view==='bars'&&state==='ready'&&!chartOffset&&replayEnd===null){
-    frozenTradePlan=null;frozenReport=null;autoPin=false;
+    if(!sameAutomaticPlan(recent,frozenTradePlan)||frozenAutoMode!==mode){
+      frozenTradePlan=recent;frozenReport=null;autoPin=true;frozenAutoMode=mode;
+    }
+  }else if(autoPin){
+    frozenTradePlan=null;frozenReport=null;autoPin=false;frozenAutoMode='';
   }
 }
 function currentChartCandidates(){
@@ -2367,7 +2384,7 @@ function draw() {
     const pinDecision=pin&&!chartOffset?displayedChartLevels(pin):null;
     const model=pinDecision?scenarioTriggerDisplay({plan:pin,decision:pinDecision,openCandle:openBar,
       adaptiveTrigger:latestAdaptiveRead?.plan===pin?latestAdaptiveRead.obs?.trigger:null,
-      validUntil:displayedChartExpiry(pin,pinDecision),now:Date.now()/1000}):null;
+      validUntil:displayedChartExpiry(pin,pinDecision),now:Date.now()/1000,automatic:autoPin}):null;
     if(!updateScenarioTriggerStrip)updateScenarioTriggerStrip=mountScenarioTriggerStrip(byId('chart-context'));
     updateScenarioTriggerStrip(model,phrase,n=>priceText(n,pin?.symbol,n));
     const approved=model?.levels;

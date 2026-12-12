@@ -7,7 +7,7 @@ const from=src.indexOf('function sameAutomaticPlan(');
 const to=src.indexOf('function currentChartCandidates(',from);
 const candle={symbol:'BTC/USD',source:'Kraken',interval:'5',mode:'breakout',direction:1,closedAt:1700000000,atr:5,entry:105,stop:100,target:120,horizon:12,ruleVersion:2};
 const state={frozenKey:p=>p?[p.symbol,p.source,p.interval,p.mode,p.direction,p.closedAt].join('|'):'',
- frozenTradePlan:candle,recent:{...candle},frozenReport:{verified:true},autoPin:true,view:'bars',state:'ready',chartOffset:0,replayEnd:null,dismissedConfirmation:'',
+ frozenTradePlan:candle,recent:{...candle},frozenReport:{verified:true},autoPin:true,frozenAutoMode:'standard',currentChartLevelMode:()=> 'standard',automaticChartReady:()=>true,view:'bars',state:'ready',chartOffset:0,replayEnd:null,dismissedConfirmation:'',
  recentChartPlan:()=>state.recent};
 vm.createContext(state);
 vm.runInContext(src.slice(from,to),state);

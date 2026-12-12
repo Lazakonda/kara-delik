@@ -24,10 +24,11 @@ export function chartAnalysisMarks(marks,historical=false){
 
 // The same decision drives the chart and both representations in a scan card.
 export function adaptiveReferenceDisplay(observation){
-  const tracking=observation?.kind==='observed'&&['waiting','retested'].includes(observation.trial)&&observation.reason!=='window';
+  const tracking=observation?.kind==='observed'&&['waiting','retested'].includes(observation.trial)&&observation.reason!=='window'&&observation.pendingCostFit!==false;
   return {kind:'adaptive',reason:observation?.kind??'checking',levels:observation?.levels??null,
     trigger:tracking&&Number.isFinite(observation.trigger)?observation.trigger:null,
-    coverage:observation?.coverage,contextSource:observation?.contextSource,trial:observation?.trial,decisionReason:observation?.reason};
+    coverage:observation?.coverage,contextSource:observation?.contextSource,trial:observation?.trial,
+    decisionReason:observation?.pendingCostFit===false?'cost-impossible':observation?.reason};
 }
 export function adaptiveDisplayMessage(result,{phrase,price}){
   const lead=result.contextSource==='native-hourly'?
@@ -44,7 +45,7 @@ export function adaptiveDisplayMessage(result,{phrase,price}){
   if(result.decisionReason==='window'&&result.trial==='active')return lead+phrase('confirmation expired; no current entry levels.','teyit süresi doldu; güncel giriş seviyesi yok.');
   if(result.decisionReason==='risk')return lead+phrase('insufficient room after costs.','masraf sonrası hedefe yeterli alan yok.');
   if(result.reason==='skipped')return lead+phrase('no matching setup in this market mode.','bu piyasa modunda uygun kurulum yok.');
-  if(result.reason==='cost-impossible')return lead+phrase(
+  if(result.reason==='cost-impossible'||result.decisionReason==='cost-impossible')return lead+phrase(
     'even at the trigger, the target does not cover the risk after costs.',
     'tetik fiyatında bile hedef, masraf sonrası riski karşılamıyor.');
   const diagnosis={

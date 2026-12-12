@@ -1,10 +1,11 @@
+import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 import {manageExperimentalPlan} from './experimental-management.js?v=99149';
 import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor,scenarioRuleVersion} from './market.js?v=99125';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {contextualScenario} from './scenario-regime.js?v=99135';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
-import {pinnedTradeView} from './trade-follow.js?v=99172';
+import {pinnedTradeView} from './trade-follow.js?v=99183';
 import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99172';
 
 export function adaptiveObservation(plan,context,bars,{now,cost,baseline,latestContext}={}){
@@ -40,7 +41,9 @@ export function adaptiveObservation(plan,context,bars,{now,cost,baseline,latestC
     const fit=contextualScenario(candidate,checked.regime);
     if(fit!=='matches')return state(fit==='transition'?'transition':'regime-mismatch');
   }
+  const ceiling=['waiting','retested'].includes(simulated?.status)?scenarioExecutionMath(candidate,candidate.entry,cost):null;
   return {...state('observed'),contextSource,trial:managed?.status??simulated.status,reason:decision.reason,
+    ...(ceiling?{pendingCostFit:ceiling.reward>ceiling.risk}:{}),
     levels:managed?managed.levels:decision.levels,trigger:candidate.entry,
     ...(managed&&['target','stop'].includes(managed.status)?{modelTouch:{kind:managed.status,time:managed.outcomeTime,
       confirmationTime:simulated.triggerTime}}:{}),
