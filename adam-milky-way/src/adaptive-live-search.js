@@ -2,8 +2,8 @@ import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor} from './market.js?v=99125';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99148';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
-import {pinnedTradeView,freezeTradePlan,matchingTradePlan} from './trade-follow.js?v=99151';
-import {adaptiveObservation} from './adaptive-observer.js?v=99151';
+import {pinnedTradeView,freezeTradePlan,matchingTradePlan} from './trade-follow.js?v=99161';
+import {adaptiveObservation} from './adaptive-observer.js?v=99161';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 import {contextualScenario} from './scenario-regime.js?v=99127';
 
@@ -54,7 +54,7 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
   if(priority>=0&&matchingTradePlan(incumbent,context)&&incumbent.closedAt<latestAt-3*step&&
      !omit(incumbent)&&contextualScenario(incumbent,latest.regime)==='matches'){
     const baseline=pinnedTradeView(incumbent,context,bars,{now});
-    const trial=adaptiveObservation(incumbent,context,bars,{now,cost,baseline});
+    const trial=adaptiveObservation(incumbent,context,bars,{now,cost,baseline,latestContext:latest});
     if(trial?.levels&&trial.trial==='active')confirmed.push({plan:incumbent,trial,priority});
   }
   for(let age=0;age<=Math.min(3,recent.length-24);age++){
@@ -75,7 +75,7 @@ export function inspectAdaptiveLiveSearch(bars,context,{now,cost,horizon,mode,ex
       const plan=freezeTradePlan(context.symbol,context.interval,{...model,source:context.source,closedAt},horizon);
       if(!plan||omit(plan))continue;
       const baseline=pinnedTradeView(plan,context,bars,{now});
-      const trial=adaptiveObservation(plan,context,bars,{now,cost,baseline});
+      const trial=adaptiveObservation(plan,context,bars,{now,cost,baseline,latestContext:latest});
       if(trial?.levels&&trial.trial==='active')confirmed.push({plan,trial,priority});
       if(trial?.trial==='active'&&['risk','reverted'].includes(trial.reason))confirmationRisk=true;
       if((age===0&&trial?.trial==='waiting')||(age>0&&!retested&&trial?.trial==='retested')){

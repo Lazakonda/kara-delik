@@ -30,7 +30,7 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false;
+let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false, chartRegimeChanged=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -60,6 +60,7 @@ window.scanFixture=(event)=>{
   if(event==='session-test'){expiryTest=false;sessionTest=true;window.wideReads=[];return;}
   if(event==='expiry-test'){diagnostics=wide=adaptive=isolation=rateStop=false;expiryTest=true;window.wideReads=[];return;}
   if(event==='adaptive-retested'){interrupt=false;confirmed=false;adaptive=retested=true;return;}
+  if(event==='chart-regime-changed'){chartRegimeChanged=true;return;}
   if(event==='adaptive-confirmed'){interrupt=retested=false;adaptive=confirmed=true;return;}
   if(event==='adaptive'){interrupt=false;adaptive=true;return;}
   if(event==='arm'){interrupt=true;return;}
@@ -118,7 +119,7 @@ mountTradeDesk(document,{
     if(origin==='adaptive'&&(confirmed||retested)){
       const context={symbol,interval,source:'Kraken',view:'bars',state:'ready'};
       const now=Date.now()/1000, fixture=retested?retestSeries:confirmedSeries, baseline=pinnedTradeView(plan,context,fixture,{now});
-      const observation=adaptiveObservation(plan,context,fixture,{now,cost:retested?2:4,baseline});
+      const observation=adaptiveObservation(plan,context,fixture,{now,cost:retested?2:4,baseline,latestContext:chartRegimeChanged?{regime:{kind:'trend',dir:-plan.direction}}:undefined});
       const d=chartLevelDisplay(origin,{reason:'waiting'},observation,plan);
       const note=document.createElement('p');note.id='fixture-adaptive-chart';note.textContent=adaptiveDisplayMessage(d,{phrase,price});
       chart.append(note);
@@ -283,6 +284,14 @@ try {
  await sameWatch.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
  assert.equal(await chart.getAttribute('data-scope'),adaptiveAnchor);
  assert.equal(await pinned.locator('[data-kind=technical]').textContent(),shown);
+ await page.evaluate(()=>window.scanFixture('chart-regime-changed'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await adaptiveCard.getByText(shown,{exact:true}).waitFor();
+ await adaptiveCard.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
+ const afterChange=await page.locator('#fixture-adaptive-chart').textContent();
+ assert.match(afterChange,/üst zaman diliminin güncel yönüne/);
+ assert.doesNotMatch(afterChange,/\bTP\b|\bSL\b/);
  const backupPreview=await page.evaluate(async()=>{
    const {previewArchiveRestore,restoreArchiveEntries,loadArchive}=await import('./src/archive-store.js');
    const key='BTC/USD|5', series=[[1800000000,10,13,9,12]], revised=[[1800000000,10,12,9,11]];

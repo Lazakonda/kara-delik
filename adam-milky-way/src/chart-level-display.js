@@ -12,7 +12,12 @@ export function chartLevelDisplay(mode,baseline,observation,plan,searchKind,cove
     return {kind:'adaptive',reason:searchKind,levels:null,trigger:null,coverage};
   if(mode==='standard'||!plan||block.has(baseline?.reason))
     return {...baseline,kind:'standard',trigger:mode==='standard'?plan?.entry:null};
-  const tracking=observation?.kind==='observed'&&['waiting','retested'].includes(observation.trial);
+  return adaptiveReferenceDisplay(observation);
+}
+
+// The same decision drives the chart and both representations in a scan card.
+export function adaptiveReferenceDisplay(observation){
+  const tracking=observation?.kind==='observed'&&['waiting','retested'].includes(observation.trial)&&observation.reason!=='window';
   return {kind:'adaptive',reason:observation?.kind??'checking',levels:observation?.levels??null,
     trigger:tracking&&Number.isFinite(observation.trigger)?observation.trigger:null,
     coverage:observation?.coverage,contextSource:observation?.contextSource,trial:observation?.trial,decisionReason:observation?.reason};

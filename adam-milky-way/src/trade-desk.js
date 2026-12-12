@@ -1,13 +1,13 @@
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99160';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99161';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
-import {adaptiveObservation} from './adaptive-observer.js?v=99151';
-import {pinnedTradeView} from './trade-follow.js?v=99151';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99160';
+import {adaptiveObservation} from './adaptive-observer.js?v=99161';
+import {pinnedTradeView} from './trade-follow.js?v=99161';
+import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99161';
 import { readScanConfirmation } from './trade-scan-confirmation.js?v=99151';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
-import { freezeTradePlan } from './trade-follow.js?v=99151';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99151';
+import { freezeTradePlan } from './trade-follow.js?v=99161';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99161';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 
@@ -804,8 +804,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(data.symbol==='COPPERUSDT')title.textContent=phrase('Copper aggregate · COPPERUSDT','Bileşik bakır · COPPERUSDT');
     if(data.symbol==='XCU/USD')title.textContent=phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD');
         item.append(title,meta);
-      const graphic=scenarioPreview(doc,data.candles,{phrase,levels:data.adaptiveRead?.levels??data.confirmation?.levels,
-        trigger:data.adaptiveRead&&!data.adaptiveRead.levels?(data.adaptiveRead.trigger??null):data.kind==='scenario'&&!data.confirmation&&data.mode?data.entry:null});
+      const adaptiveDisplay=data.adaptiveRead?adaptiveReferenceDisplay(data.adaptiveRead):null;
+      const graphic=scenarioPreview(doc,data.candles,{phrase,levels:adaptiveDisplay?adaptiveDisplay.levels:data.confirmation?.levels,
+        trigger:adaptiveDisplay?adaptiveDisplay.trigger:data.kind==='scenario'&&!data.confirmation&&data.mode?data.entry:null});
       if(graphic)item.append(graphic);
       if(data.kind==='scenario') {
         if(data.adaptiveRead)item.append(adaptiveCard(data));
@@ -866,9 +867,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const card=element(doc,'section','trade-plan trade-adaptive-result');
     const reading=element(doc,'p','trade-plan-rule');
     const price=n=>formatPrice(n,data.symbol,n);
-    reading.textContent=adaptiveDisplayMessage({...data.adaptiveRead,decisionReason:data.adaptiveRead.reason},{phrase,price});
-    if(!data.adaptiveRead.levels&&Number.isFinite(data.adaptiveRead.trigger))
-      reading.textContent+=' '+phrase('Trigger: ','Tetik: ')+price(data.adaptiveRead.trigger)+'.';
+    const display=adaptiveReferenceDisplay(data.adaptiveRead);
+    reading.textContent=adaptiveDisplayMessage(display,{phrase,price});
+    if(!display.levels&&Number.isFinite(display.trigger))
+      reading.textContent+=' '+phrase('Trigger: ','Tetik: ')+price(display.trigger)+'.';
     const go=element(doc,'button');go.type='button';go.textContent=phrase('Open chart','Grafiği aç');
     go.setAttribute('aria-label',phrase('Open chart for ','Grafiği aç: ')+data.symbol);
     markScanControl(go,data,'adaptive',data.adaptivePlan.mode,data.adaptivePlan.entry);

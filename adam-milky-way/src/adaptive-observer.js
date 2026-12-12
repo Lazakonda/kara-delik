@@ -2,11 +2,12 @@ import {manageExperimentalPlan} from './experimental-management.js?v=99149';
 import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor,scenarioRuleVersion} from './market.js?v=99125';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99148';
+import {contextualScenario} from './scenario-regime.js?v=99135';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99130';
-import {pinnedTradeView} from './trade-follow.js?v=99151';
+import {pinnedTradeView} from './trade-follow.js?v=99161';
 import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99151';
 
-export function adaptiveObservation(plan,context,bars,{now,cost,baseline}={}){
+export function adaptiveObservation(plan,context,bars,{now,cost,baseline,latestContext}={}){
   if(!plan||!baseline?.canStudy)return null;
   const state=(kind)=>({kind,baseline:baseline.status});
   if(!baseline.fresh||baseline.viewingHistory||context.panned||context.feedPaused)return state('paused');
@@ -31,6 +32,14 @@ export function adaptiveObservation(plan,context,bars,{now,cost,baseline}={}){
   // saved plan, alert pipeline or historical fixed-outcome model.
   const decision=confirmedChartDecision(candidate,simulated,null,cost);
   const managed=manageExperimentalPlan(candidate,simulated,bars,{now,cost});
+  if(!managed&&['waiting','retested','active'].includes(simulated.status)){
+    const latest=closedWindow(bars,step,now,24), end=latest.at(-1)?.[0]+step;
+    if(latest.length!==24||latest.some((bar,i)=>i>0&&bar[0]-latest[i-1][0]!==step))return state('candle-gap');
+    const checked=end===plan.closedAt?{regime}:latestContext??inspectLiveAdaptiveRegime(bars,context,end);
+    if(!checked.regime)return {...state('no-context'),coverage:checked.coverage};
+    const fit=contextualScenario(candidate,checked.regime);
+    if(fit!=='matches')return state(fit==='transition'?'transition':'regime-mismatch');
+  }
   return {...state('observed'),contextSource,trial:managed?.status??simulated.status,reason:decision.reason,
     levels:managed?managed.levels:decision.levels,trigger:candidate.entry,
     ...(managed&&['target','stop'].includes(managed.status)?{modelTouch:{kind:managed.status,time:managed.outcomeTime,
@@ -50,6 +59,9 @@ const unavailable={
   paused:['Paused; use the fresh chart on the original source.','Duraklatıldı; aynı kaynağın güncel grafiği gerekiyor.'],
   unavailable:['The original setup cannot be reconstructed from these candles.','Özgün kurulum bu mumlardan yeniden doğrulanamadı.'],
   'no-context':['Not enough consecutive higher-timeframe candles at the original anchor.','Kurulum anında ardışık üst zaman dilimi mumları yetersiz.'],
+  'candle-gap':['Recent candles are interrupted.','Son mum dizisi kesintili.'],
+  transition:['The latest higher-timeframe direction is unclear.','Üst zaman diliminin son yönü belirsiz.'],
+  'regime-mismatch':['The latest higher timeframe no longer supports this setup.','Üst zaman dilimi artık bu senaryoyu desteklemiyor.'],
   skipped:['The experimental rule skipped this setup: mode or level distance did not fit.','Deneme kuralı bu kurulumu atladı: piyasa modu veya seviyelere uzaklık uygun değildi.'],
 };
 

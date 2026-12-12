@@ -1,6 +1,8 @@
 # ADAM — Milky Way kullanım kılavuzu
 
-## Hızlı başlangıç · v1.4.20
+## Hızlı başlangıç · v1.4.21
+
+Tarama kartından grafiğe geçince, uyarlamalı giriş seviyeleri son kapanmış mumlarla yeniden doğrulanır. Üst zaman diliminin yönü değişmişse eski giriş ve hedef çizgileri gösterilmez. Bu kontrol daha önce kaydedilmiş model sonuçlarını değiştirmez.
 
 Uyarlamalı senaryoda teyitli kapanış önce gelir; ardından geri test, en son izleme tetiği değerlendirilir. Birden çok izleme tetiğinde Örümcek önce fiyata normal mum hareketine göre en yakın olanı inceler. Bu sıralama başarı olasılığı değildir. Grafik ve Tarama; yatay piyasa, belirsiz yön, eksik mum ve masraf sonrası dar hedefi ayrı gerekçelerle gösterir.
 
