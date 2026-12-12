@@ -1,3 +1,4 @@
+import {ocrCancellation} from '../src/ocr-cancellation.js?v=99174';
 import { readImageIdentity } from '../src/image-identity.js?v=99148';
 
 const symbols = [{code:'XAUUSD',name:'XAU/USD'},{code:'BTCUSD',name:'BTC/USD'},{code:'EURUSD',name:'EUR/USD'}];
@@ -66,16 +67,16 @@ function labelSelect(parent,title,opts){
   label.append(select);parent.append(label);return select;
 }
 
-function withDeadline(run,milliseconds) {
+function withDeadline(run,milliseconds,errorMessage='TrOCR zaman sınırını aştı. İlk model indirmesi veya cihaz yavaş olabilir.') {
   let deadline;
   return Promise.race([
     Promise.resolve().then(run),new Promise((_,reject)=>{
-      deadline=setTimeout(()=>reject(new Error('90 saniyede sonuç gelmedi. İlk model indirmesi veya cihaz yavaş olabilir.')),milliseconds);
+      deadline=setTimeout(()=>reject(new Error(errorMessage)),milliseconds);
     }),
   ]).finally(()=>clearTimeout(deadline));
 }
 
-export function mountOcrComparison(parent,{readSpider,readTrOCR}) {
+export function mountOcrComparison(parent,{readSpider,readTrOCR,deadlineMs=90000}) {
   if(!parent)return;
   const title=element('h2','Örümcek ve TrOCR karşılaştırması');
   const lead=element('p','Aynı ekran görüntüsünde sembolü, zaman dilimini ve süreyi karşılaştır. Örümcek tüm grafiği, TrOCR yalnız üstteki yazı satırını okur. Fiyat ölçeği TrOCR ile ölçülmez.');
@@ -104,7 +105,16 @@ export function mountOcrComparison(parent,{readSpider,readTrOCR}) {
     }
     outputs.append(card);
   }
-  let settled=Promise.resolve();
+  // Remote inference itself is not cancellable. Keep at most one instance
+  // in flight, but never let it lock the independent local reader.
+  let remote=null;
+  function startRemote(crop){
+    const running=Promise.resolve().then(()=>readTrOCR(crop));
+    remote=running;
+    const release=()=>{if(remote===running)remote=null;};
+    running.then(release,release);
+    return running;
+  }
   button.addEventListener('click',async()=>{
     button.disabled=true;outputs.replaceChildren();
     const selected=file.files[0];
@@ -114,22 +124,26 @@ export function mountOcrComparison(parent,{readSpider,readTrOCR}) {
       chart=await chartForFile(selected);
       status.textContent='Örümcek okuyor… İlk model indirmesi süreye dahil.';
       const spider=await timedReading(async()=>{
-        const signal=AbortSignal.timeout(90000);
-        return readSpider(chart.image,signal);
+        const local=ocrCancellation(undefined,deadlineMs);
+        try{return await withDeadline(()=>readSpider(chart.image,local.signal),deadlineMs,'Örümcek zaman sınırını aştı.');}
+        finally{local.abort();local.dispose();}
       });
       show('Örümcek',spider,expected);
+      if(remote){
+        status.textContent='Örümcek yeniden okudu. Önceki TrOCR işlemi sürüyor; ikinci bir model başlatılmadı.';
+        return;
+      }
       status.textContent='TrOCR başlığı okuyor…';
       const crop=headerCrop(chart.image,selected?Number(position.value):0);
       const second=await timedReading(async()=>{
-        const running=Promise.resolve().then(()=>readTrOCR(crop));
-        settled=running.catch(()=>{});
-        return {heading:await withDeadline(()=>running,90000)};
+        const running=startRemote(crop);
+        return {heading:await withDeadline(()=>running,deadlineMs)};
       });
       show('TrOCR',second,expected);
       status.textContent=second.error
-        ? 'TrOCR sonucu yok. Düğme açılmazsa sayfayı yenileyebilirsin; Örümcek sonucu korunuyor.'
+        ? 'TrOCR sonucu yok. Örümcek sonucu korunuyor; sayfayı yenilemeden yeniden okuyabilirsin.'
         : 'İlk çalıştırma model indirmesini içerebilir. İndirme sonrası ölçüm için aynı görselle tekrar dene.';
     } catch(error){status.textContent=error?.message||'Görsel okunamadı.';}
-    finally{chart?.dispose();settled.then(()=>{button.disabled=false;});}
+    finally{chart?.dispose();button.disabled=false;}
   });
 }

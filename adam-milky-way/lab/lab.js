@@ -1,6 +1,8 @@
+import {openPinnedOcr,pinnedPSM} from '../src/pinned-ocr.js?v=99174';
+import {ocrCancellation} from '../src/ocr-cancellation.js?v=99174';
 import { maxReportBytes, summarizeAdamReport } from './report-summary.js?v=99148';
 import { detectImageAxis } from '../src/image-axis.js?v=99174';
-import { mountOcrComparison } from './ocr-compare.js?v=99148';
+import { mountOcrComparison } from './ocr-compare.js?v=99187';
 import { parseArchive } from '../src/history.js?v=99184';
 
 const models = {
@@ -153,16 +155,24 @@ async function trocr(file) {
 }
 
 async function tesseract(file) {
-  const worker = await cached('tesseract', async () => {
-    const { default: { createWorker } } = await import(cdn + 'tesseract.js@5.1.1/dist/tesseract.esm.min.js');
-    const engine = await createWorker('eng');
-    await engine.setParameters({ tessedit_pageseg_mode: '7' });
-    return engine;
-  });
-  const image = await imageSource(file);
-  const canvas = asCanvas(image);
-  image.close?.();
-  return (await worker.recognize(canvas)).data.text.trim();
+  const deadline=ocrCancellation(undefined,40000);
+  let worker,image,canvas;
+  try {
+    image=await imageSource(file);
+    if(image.width*image.height>24_000_000)throw new Error('Görsel boyutu çok büyük.');
+    canvas=asCanvas(image);
+    worker=await openPinnedOcr(deadline.signal);
+    await worker.setParameters({tessedit_pageseg_mode:pinnedPSM.SINGLE_LINE});
+    return (await worker.recognize(canvas)).data.text.trim();
+  } catch(error) {
+    if(deadline.timedOut)throw new Error('Tesseract okuması zaman aşımına uğradı.');
+    throw error;
+  } finally {
+    image?.close?.();
+    if(canvas)canvas.width=canvas.height=0;
+    deadline.dispose();
+    worker?.terminate();
+  }
 }
 
 async function journalSearch(query, text) {
@@ -327,7 +337,7 @@ export function mountExperiments(root, { embedded = false } = {}) {
     ['Tick spreadini hesapla', tickSummary],
   ]);
   add('ocr', 'Ekran görüntüsü okuma', 'Kırpılmış tek satırı üç motorda dene. Bu deneme ana Örümcek’i değiştirmez.', [image], [
-    ['Tesseract', () => tesseract(image.input.files[0])],
+    ['Tesseract', () => tesseract(image.input.files[0]), 'Görsel cihazda okunuyor…'],
     ['TrOCR', () => trocr(image.input.files[0])],
     ['PaddleOCR', () => paddle(image.input.files[0])],
   ]);
