@@ -414,7 +414,7 @@ try {
  if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await page.getByText(/Kapsam: 3\/27 kontrol edildi · 3 değerlendirildi · 24 henüz tamamlanmadı/).waitFor();
- await page.getByRole('button',{name:'Veri sorunlarını gör (24)',exact:true}).click();
+ await page.getByRole('button',{name:'Değerlendirilemeyenleri gör (24)',exact:true}).click();
  assert.equal(await resultsFilter.inputValue(),'data');
  await page.getByText(/Veri kaynağı isteklere geçici sınır koydu/).waitFor();
  await page.evaluate(()=>window.scanFixture('clear-rate'));
@@ -435,7 +435,7 @@ try {
  await resultsFilter.selectOption('all');
  await page.getByText(/Değerlendirilen 1 sembolde koşulları sağlayan senaryo bulunmadı\. Kalan 3 sembol için sonuç yok\./).waitFor();
  await resultsFilter.selectOption('top');
- await page.getByRole('button',{name:'Veri sorunlarını gör (3)',exact:true}).click();
+ await page.getByRole('button',{name:'Değerlendirilemeyenleri gör (3)',exact:true}).click();
  const reasonFilter=page.getByRole('combobox',{name:'Veri nedeni',exact:true});
  await reasonFilter.selectOption('stale');
  const diagnosticCards=page.locator('.trade-desk-scan .trade-desk-card');
@@ -479,8 +479,9 @@ try {
  if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await page.getByText(/Kapsam: 3\/3 kontrol edildi · 1 değerlendirildi · 2 değerlendirilemedi/).waitFor();
- await page.getByText(/Güncel olmayan mum: 1.*Piyasa kapalı \(kaynak teyitli\): 1/).waitFor();
- await page.getByRole('button',{name:'Veri sorunlarını gör (2)',exact:true}).click();
+ await page.getByText(/Güncel olmayan mum: 1.*Piyasa kapalı \(kaynak teyitli\): 1.*bu bir veri hatası değildir/).waitFor();
+ await page.getByText(/Piyasa kapalı: 1 · Veri sorunu: 1/).waitFor();
+ await page.getByRole('button',{name:'Değerlendirilemeyenleri gör (2)',exact:true}).click();
  await reasonFilter.selectOption('closed');
  assert.match(await diagnosticCards.textContent(),/XAU\/USD.*Son kotasyon:/);
  assert.doesNotMatch(await diagnosticCards.textContent(),/Son mum kapanışı:/);

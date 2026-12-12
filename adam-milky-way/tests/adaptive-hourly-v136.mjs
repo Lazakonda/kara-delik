@@ -32,6 +32,14 @@ assert.equal(check(roll,swap({interval:'240'})).kind,'no-context');
 for (const symbol of ['COPPERUSDT','XAUUSDT']) {
   assert.equal(check(roll,{...withNative,symbol}).kind,'no-context');
 }
+const copper={...withNative,symbol:'COPPERUSDT',nativeAdaptive:{...receipt,symbol:'COPPERUSDT'}};
+assert.equal(nativeAdaptiveInterval(copper),'60');
+assert.equal(nativeAdaptiveInterval({...copper,interval:'60'}),null);
+assert.equal(check(roll,copper).contextSource,'native-hourly');
+assert.equal(check(roll,{...copper,nativeAdaptive:{...copper.nativeAdaptive,symbol:'XCU/USD'}}).kind,'no-context');
+const copperConflict=native.map(row=>[...row]);copperConflict[3][2]+=1;
+assert.equal(check(roll,{...copper,nativeAdaptive:{...copper.nativeAdaptive,series:copperConflict}}).kind,'no-context');
+assert.equal(check(roll,{...copper,nativeAdaptive:{...copper.nativeAdaptive,series:native.slice(1)}}).kind,'no-context');
 assert.equal(check(roll,swap({series:native.filter((_,i)=>i!==12)})).kind,'no-context');
 const changed=native.map(row=>[...row]);changed[3][2]+=1;
 assert.equal(check(roll,swap({series:changed})).kind,'no-context','reject contradictory highs in overlapping hours');

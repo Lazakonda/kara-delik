@@ -1,15 +1,15 @@
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99166';
 import {chartEntryLine} from './chart-entry-status.js?v=99151';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99161';
-import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
-import {adaptiveObservation} from './adaptive-observer.js?v=99161';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99167';
+import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
+import {adaptiveObservation} from './adaptive-observer.js?v=99167';
 import {pinnedTradeView} from './trade-follow.js?v=99161';
 import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99163';
 import { readScanConfirmation } from './trade-scan-confirmation.js?v=99151';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
 import { freezeTradePlan } from './trade-follow.js?v=99161';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99163';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99167';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 
@@ -336,7 +336,7 @@ export function classifyScanResults(rows) {
 const scanFilters=[
   ['all','All results','Tüm sonuçlar'],['confirmed','Confirmed, backed by history','Teyitli ve geçmiş test destekli'],
   ['technical','Technical reference only','Yalnız teknik referans'],['waiting','Waiting for a trigger','Tetik bekliyor'],
-  ['blocked','No current entry','Güncel giriş yok'],['cost','Cost filter','Masraf filtresi'],['none','No scenario','Senaryo yok'],['data','Data issues','Veri sorunu'],
+  ['blocked','No current entry','Güncel giriş yok'],['cost','Cost filter','Masraf filtresi'],['none','No scenario','Senaryo yok'],['data','Not assessed','Değerlendirilemeyenler'],
 ];
 export function scanResultStage(row){
   if(row.kind!=='scenario')return row.kind==='none'?(['cost-impossible','confirmation-risk'].includes(row.adaptiveReason)?'cost':'none'):'data';
@@ -480,6 +480,9 @@ export function scanSummary(rows,phrase){
   const {counts}=scanOverview(rows);
   if(!counts.all)return '';
   const assessed=counts.all-counts.data;
+  const closed=rows.filter(row=>row.kind==='closed').length;
+  const pending=rows.filter(row=>scanResultStage(row)==='data'&&deferredScanIssues.has(row.issue)).length;
+  const unavailable=counts.data-closed-pending;
   return [
     phrase('Assessed: ','Değerlendirilen: ')+assessed+'/'+counts.all,
     counts.confirmed?phrase('Confirmed: ','Teyitli: ')+counts.confirmed:null,
@@ -488,7 +491,9 @@ export function scanSummary(rows,phrase){
     counts.blocked?phrase('No current entry: ','Güncel giriş yok: ')+counts.blocked:null,
     counts.none?phrase('No setup: ','Kurulum yok: ')+counts.none:null,
     counts.cost?phrase('Filtered by costs: ','Masraf nedeniyle elendi: ')+counts.cost:null,
-    counts.data?phrase('Data issues: ','Veri sorunu: ')+counts.data:null,
+    closed?phrase('Market closed: ','Piyasa kapalı: ')+closed:null,
+    unavailable?phrase('Data issues: ','Veri sorunu: ')+unavailable:null,
+    pending?phrase('Awaiting scan: ','Tarama bekliyor: ')+pending:null,
   ].filter(Boolean).join(' · ');
 }
 
@@ -749,12 +754,17 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       'Current confirmed setups with qualifying historical tests come first, then technical references. Within each group, higher reward/risk after costs ranks first. This is not a probability of success.',
       'Önce geçmiş test koşullarını karşılayan güncel teyitli senaryolar, sonra teknik referanslar gelir. Her grupta masraf sonrası getiri/risk oranı yüksek olan öne çıkar. Bu bir başarı olasılığı değildir.');
     dataShortcut.hidden=filter.value!=='top'||!counts.data||phase!=='ready';
-    dataShortcut.textContent=phrase('See data issues','Veri sorunlarını gör')+' ('+counts.data+')';
+    dataShortcut.textContent=phrase('See unassessed markets','Değerlendirilemeyenleri gör')+' ('+counts.data+')';
     const {candidates,noSetup,feedIssues:allIssues}=filter.value==='top'?
       {candidates:shortlist,noSetup:[],feedIssues:[]}:classifyScanResults(visible);
     const breakdown=scanDataBreakdown(assessed);
     reasonSummary.hidden=!counts.data||!['top','all','data'].includes(filter.value);
-    reasonSummary.textContent=breakdown.map(([reason,count])=>phrase(...dataReasonLabels[reason])+': '+count).join(' · ');
+    reasonSummary.textContent=[
+      ...breakdown.map(([reason,count])=>phrase(...dataReasonLabels[reason])+': '+count),
+      breakdown.some(([reason])=>reason==='closed')?phrase(
+        'Markets reported closed by the provider are skipped; this is not a data error.',
+        'Sağlayıcının kapalı bildirdiği piyasalar atlanır; bu bir veri hatası değildir.'):null,
+    ].filter(Boolean).join(' · ');
     const currentReason=dataReason.value;
     const wantedReason=breakdown.some(([reason])=>reason===currentReason)?currentReason:'all';
     const labels=[['all',phrase('All data reasons','Tüm veri nedenleri'),counts.data],
@@ -801,7 +811,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     retry.disabled=phase==='loading';
     retry.textContent=phrase('Retry unread markets only','Yalnızca okunamayanları yeniden tara')+' ('+retryCount+')';
     noSetupGroup.title.textContent=phrase('No setup or filtered out','Senaryo yok veya masraf filtresine takıldı')+' ('+noSetup.length+')';
-    feedGroup.title.textContent=phrase('Not assessed · data issues','Değerlendirilemedi · veri durumu')+' ('+feedIssues.length+')';
+    feedGroup.title.textContent=phrase('Not assessed · reasons','Değerlendirilemedi · nedenler')+' ('+feedIssues.length+')';
     noCases.hidden=phase!=='ready'||(['all','top'].includes(filter.value)?Boolean(candidates.length):Boolean(visible.length));
     noCases.textContent=filter.value==='top'?coverageCopy.emptyTop:
       filter.value==='all'?coverageCopy.emptyAll:

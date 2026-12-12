@@ -7,7 +7,12 @@ const recipes={
   '5':{step:300,width:3600,interval:'60',kind:'native-hourly'},
   '60':{step:3600,width:14400,interval:'240',kind:'native-four-hour'},
 };
-const nativeRecipe=(scope)=>scope?.source==='biquote'&&symbols.has(scope.symbol)&&Object.hasOwn(recipes,String(scope.interval))?recipes[String(scope.interval)]:null;
+const nativeRecipe=(scope)=> {
+  const interval=String(scope?.interval);
+  // The aggregate copper series is distinct from OTC and has verified M5/H1 overlap.
+  const approved=symbols.has(scope?.symbol)||(scope?.symbol==='COPPERUSDT'&&interval==='5');
+  return scope?.source==='biquote'&&approved&&Object.hasOwn(recipes,interval)?recipes[interval]:null;
+};
 export const nativeAdaptiveInterval=(scope)=>nativeRecipe(scope)?.interval??null;
 export const supportsNativeAdaptive=(scope)=>Boolean(nativeAdaptiveInterval(scope));
 const barOk=row=>Array.isArray(row)&&row.length===5&&row.every(Number.isFinite)&&
