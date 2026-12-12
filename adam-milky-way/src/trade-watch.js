@@ -253,6 +253,7 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
         const feed=describeTradeFeedContext({bars:closed.slice(-24),symbol:p.symbol,interval:p.interval,
           source:p.source,providerState:data.providerState,now:receivedAt});
         const marketClosed=feed.kind==='closed';
+        let higherRequest;
         for(const row of group){
           if(isAdaptive(row)){
             const ended=endedUnknown(row.plan,checkedAt);
@@ -264,8 +265,16 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
             const nativeInterval=nativeAdaptiveInterval(context);
             if(observation?.kind==='no-context'&&nativeInterval){
               try{
-                const h=await load(p.symbol,nativeInterval,request);
-                request.throwIfAborted();
+                // The second timeframe gets its own bounded request. It does not
+                // inherit the time already spent reading the main candles.
+                higherRequest??=(async()=>{
+                  const budget=AbortSignal.timeout(9000);
+                  const parent=signal?AbortSignal.any([signal,budget]):budget;
+                  const h=await load(p.symbol,nativeInterval,parent);
+                  parent.throwIfAborted();
+                  return h;
+                })();
+                const h=await higherRequest;
                 if(h?.source===p.source&&Array.isArray(h.series)){
                   context={...context,nativeAdaptive:{symbol:p.symbol,interval:nativeInterval,source:p.source,series:h.series}};
                   observation=adaptiveObservation(row.plan,context,closed,{now:checkedAt,cost:costBps,baseline});
