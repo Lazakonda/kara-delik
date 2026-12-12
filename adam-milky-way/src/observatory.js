@@ -34,6 +34,8 @@ import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indi
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99124';
+import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99172';
+import {mountChartDecision} from './chart-decision-summary.js?v=99175';
 import { chartPriceOrigin, mountChartPriceOrigin } from './chart-price-origin.js?v=99173';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=99173';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
@@ -44,7 +46,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99174';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99175';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -2048,6 +2050,18 @@ function currentChartCandidates(){
   return Object.keys(setupLabels).map(mode=>scenarioFor(data,mode,{cadence:Number(loadedInterval)*60})).filter(option=>option?.setup);
 }
 let chartLevelNote=null,chartLevelToggle=null;
+let chartDiagnosisDecision=null, chartDiagnosisMarket=null, updateChartDecision=null;
+const chartDiagnosisKey=()=>[request,marketRevision,loadedInterval,currentChartLevelMode(),replayEnd,chartOffset].join('|');
+function renderChartDecisionSummary(){
+  const strip=byId('chart-context');
+  if(!updateChartDecision)updateChartDecision=mountChartDecision(strip);
+  const readiness=view!=='bars'?'hidden':chartDiagnosisMarket?.kind??'loading';
+  const feedKind=view==='bars'?liveCandidateContext().kind:null;
+  const current=chartDiagnosisDecision?.key===chartDiagnosisKey()&&chartDiagnosisDecision.plan===frozenTradePlan?
+    chartDiagnosisDecision:null;
+  updateChartDecision({readiness,feedKind,decision:current?.decision,validUntil:current?.validUntil,now:Date.now()/1000,
+    planMode:frozenTradePlan?.mode,issue:feedIssue,freshnessWarning:feedWarning},phrase);
+}
 function chartLevelStatus(){
   if(!chartLevelNote){
     chartLevelNote=document.createElement('small');chartLevelNote.className='chart-level-note';
@@ -2068,8 +2082,14 @@ function renderChartLevelStatus(note){
   chartLevelToggle.hidden=note.hidden||replayEnd!==null||source==='CSV';
   chartLevelToggle.textContent=currentChartLevelMode()==='adaptive'?
     phrase('Show standard levels','Standart seviyeleri göster'):phrase('Show adaptive levels','Uyarlamalı seviyeleri göster');
-  if(note.hidden)return;
+  if(note.hidden){chartDiagnosisDecision=null;renderChartDecisionSummary();return;}
   const decision=displayedChartLevels(frozenTradePlan);
+  const plan=frozenTradePlan;
+  const validUntil=!decision.levels||!plan?null:decision.levels.management?
+    plan.closedAt+Number(plan.interval)*60*plan.horizon:decision.kind==='adaptive'?
+    latestAdaptiveRead?.obs?.expiry:confirmedEntryExpiresAt(plan,latestFrozenRead?.read);
+  chartDiagnosisDecision={key:chartDiagnosisKey(),plan,decision,validUntil};
+  renderChartDecisionSummary();
   note.dataset.entryState=decision.reason;
   const text=decision.kind==='adaptive'?adaptiveDisplayMessage(decision,{phrase,price:priceText}):
     chartEntryLine(decision,frozenTradePlan,{phrase,price:priceText});
@@ -3921,6 +3941,8 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,feedWarning&&navigator.onLine!==false&&replayEnd===null&&source!=='CSV'?scanIssueMessage(feedIssue,phrase):'',basis,liveNote,previousTick,timeNote].filter(Boolean).join(' · ');
   if(details.textContent!==text)details.textContent=text;
   strip.classList.toggle('older-feed',Boolean(display.stale)||(feedWarning&&!['closed','closed-empty'].includes(display.kind)));
+  chartDiagnosisMarket=display;
+  renderChartDecisionSummary();
   return strip.hidden;
 }
 

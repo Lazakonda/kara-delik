@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {inspectAdaptiveLiveSearch} from '../src/adaptive-live-search.js';
 import {chartLevelDisplay,adaptiveDisplayMessage} from '../src/chart-level-display.js';
 import {chartEntryStatus} from '../src/chart-entry-status.js';
+import {describeChartDecision} from '../src/chart-decision-summary.js';
 const hour=1700002800,step=300;
 assert.equal(hour%3600,0);
 const data=(minute,cap=720)=>{
@@ -45,27 +46,33 @@ assert(chart.startsWith('function displayedChartLevels('));
 const phrase=(_en,tr)=>tr;
 const makeNode=()=>({dataset:{},textContent:'',addEventListener(name,callback){this[name]=callback;}});
 const placed=[];
+let summary;
 const env=vm.createContext({chartLevelMode:'adaptive',adaptiveSearchKind:null,frozenTradePlan:null,latestAdaptiveRead:null,
   view:'bars',chartOffset:0,replayEnd:null,state:'ready',tracked:false,autoFollow:true,feedWarning:false,
+  request:1,marketRevision:1,feedIssue:null,byId:()=>({}),mountChartDecision:()=>data=>{summary=describeChartDecision(data,phrase);},
   navigator:{onLine:true},source:'biquote',loadedInterval:'5',bars:data(30,288),levelStorage:{},
   document:{createElement:makeNode},stage:{after:(...items)=>placed.push(...items)},phrase,priceText:String,
   Date:{now:()=>(hour+1802)*1000},currentSymbol:()=>['EUR/USD'],
   setupMode:()=>options.mode,setupLabels:{breakout:'Breakout'},historicalSettings:()=>({total:0,horizon:12}),
-  supportsNativeAdaptive:()=>false,nativeAdaptiveInterval:()=>null,liveState:null,visibleBiquoteMarketStatus:()=>null,describeTradeFeedContext:()=>({kind:'ready'}),inspectAdaptiveLiveSearch,chartLevelDisplay,adaptiveDisplayMessage,
+  supportsNativeAdaptive:()=>false,nativeAdaptiveInterval:()=>null,liveState:null,visibleBiquoteMarketStatus:()=>null,describeTradeFeedContext:()=>({kind:env.navigator.onLine?'ready':'offline'}),inspectAdaptiveLiveSearch,chartLevelDisplay,adaptiveDisplayMessage,
   matchingTradePlan:()=>false,chartEntryStatus,latestFrozenRead:null,frozenReport:null,
   chartEntryLine:d=>d.reason,recentScanConfirmation:()=>null,selectRecentChartPlan:()=>null,
   saveChartLevelMode:()=>{},renderScenarioComparison:()=>{},draw:()=>{}});
-vm.runInContext(chart+'\nfunction refreshFrozenTradePanel(){renderChartLevelStatus(chartLevelStatus());}\nsyncRecentChartPlan();refreshFrozenTradePanel();',env);
+vm.runInContext(chart+'\nfunction refreshFrozenTradePanel(){renderChartLevelStatus(chartLevelStatus());}\nchartDiagnosisMarket={kind:"latest"};syncRecentChartPlan();refreshFrozenTradePanel();',env);
 const [note,toggle]=placed;
 assert.equal(toggle.hidden,false);
 assert.match(note.textContent,/üst zaman dilimi verisi eksik/);
 assert.equal(note.dataset.entryState,'no-context');
+assert.equal(summary.entry,'no-context');
 assert.equal(vm.runInContext('displayedChartLevels(null).levels',env),null);
 toggle.click();
 assert.equal(note.textContent,'no-scenario');
+assert.equal(summary.entry,'no-scenario');
 assert.equal(toggle.textContent,'Uyarlamalı seviyeleri göster');
 toggle.click();
 assert.equal(note.dataset.entryState,'no-context');
 vm.runInContext('navigator.onLine=false; syncRecentChartPlan();refreshFrozenTradePanel()',env);
 assert.equal(note.dataset.entryState,'offline');
+assert.equal(summary.data,'offline');
+assert.equal(summary.entry,'no');
 console.log('Adaptive chart: missing higher context is distinct from no setup, flat data, and stale/offline; standard toggle preserved.');

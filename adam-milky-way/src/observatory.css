@@ -1552,3 +1552,8 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-price-origin { order: -1; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; margin: 0; min-inline-size: 0; }
 .chart-price-origin[hidden] { display: none; }
 .chart-price-origin span { overflow-wrap: anywhere; }
+
+.chart-decision-summary { order: -1; flex: 1 0 100%; min-inline-size: 0; margin: 2px 0 0; padding: 4px 8px; border-inline-start: 2px solid #7195b3; color: #dceafa; background: #132137; border-radius: 4px; overflow-wrap: anywhere; }
+.chart-decision-summary[hidden] { display: none; }
+.chart-decision-summary[data-data=offline], .chart-decision-summary[data-data=timeout], .chart-decision-summary[data-data=gap] { border-inline-start-color: var(--amber); }
+@media (forced-colors: active) { .chart-decision-summary { border-inline-start-color: CanvasText; color: CanvasText; background: Canvas; } }

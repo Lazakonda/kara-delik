@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const pw=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const server=createServer(async(req,res)=>{
+ if(req.url==='/decision-summary.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-decision-summary.js'));return;}
  if(req.url==='/price-origin.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-price-origin.js'));return;}
  if(req.url==='/observatory.css'){res.writeHead(200,{'content-type':'text/css'}).end(await readFile('src/observatory.css'));return;}
  if(req.url==='/chart.css'){res.writeHead(200,{'content-type':'text/css'}).end(await readFile('src/observatory.css'));return;}
@@ -14,9 +15,13 @@ const server=createServer(async(req,res)=>{
  </style><div class="chart-context"></div><canvas id="chart" class="market-chart" aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
  import * as chartTools from '/viewport.js';
  import {chartPriceOrigin,mountChartPriceOrigin} from '/price-origin.js';
+ import {mountChartDecision} from '/decision-summary.js';
  const tr=(_,t)=>t, paint=mountChartPriceOrigin(document.querySelector('.chart-context'));
  window.switchChartSource=source=>paint(chartPriceOrigin(source,tr),tr);
  window.switchChartSource({source:'biquote',marketCode:'XCUUSD',hasClosed:true,midpoint:true});
+ const summary=mountChartDecision(document.querySelector('.chart-context'));
+ window.setDecision=input=>summary(input,tr);
+ window.setDecision({readiness:'latest',feedKind:'ready',decision:{kind:'standard',reason:'waiting'}});
  const line=document.querySelector('canvas'),ctx=line.getContext('2d'),out=document.querySelector('output');
  const bars=Array.from({length:90},(_,i)=>[1000+(i+(i>=77?3:0))*300,100,115,90,100+(i%7)]);
  let windowSize=32,offset=0,frame,breaks=[],drag=null;
@@ -56,6 +61,17 @@ try{
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>document.querySelector('output').value.length>0);
   const origin=page.locator('.chart-price-origin');
+  const diagnosis=page.locator('.chart-decision-summary');
+  assert.equal(await diagnosis.textContent(),'Veri: Güncel kapanmış mumlar · Giriş: Teyit için mum kapanışı bekleniyor');
+  assert.equal(await diagnosis.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  await page.evaluate(()=>window.setDecision({readiness:'stale',feedKind:'stale',issue:'timeout',freshnessWarning:true,decision:{kind:'standard',reason:'technical',levels:{entry:1,stop:0,target:2}}}));
+  assert.match(await diagnosis.textContent(),/Veri: Kaynak zaman aşımına uğradı.*Giriş seviyesi gösterilmiyor/);
+  assert.doesNotMatch(await diagnosis.textContent(),/TP|SL|Teknik referans/);
+  await page.evaluate(()=>window.setDecision({readiness:'closed',feedKind:'closed',issue:'timeout'}));
+  assert.match(await diagnosis.textContent(),/Kaynak piyasayı kapalı bildiriyor/);
+  await page.evaluate(()=>window.setDecision({readiness:'latest',feedKind:'ready',now:100,validUntil:100,decision:{kind:'standard',reason:'supported',levels:{entry:1,stop:0,target:2}}}));
+  assert.match(await diagnosis.textContent(),/Giriş süresi doldu/);
+  await page.evaluate(()=>window.setDecision({readiness:'hidden'}));assert.equal(await diagnosis.isVisible(),false);
   assert.match(await origin.textContent(),/Kaynak: Biquote · XCUUSD.*fiyat türü teyitsiz.*alış\/satış orta fiyatı/);
   assert.equal(await origin.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   await page.evaluate(()=>window.switchChartSource({source:'biquote',marketCode:'COPPERUSDT',hasClosed:true}));
