@@ -111,8 +111,19 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   if (motionControl && !atlas.contains(motionControl)) aboutBody.append(motionControl);
   terminal.after(about);
   document.documentElement.classList.add('mission-shell');
-  const openAtlas = () => {
-    if (location.hash === '#atlas' || location.hash === '#mission-about') about.open = true;
+  const openAtlas = (options) => {
+    if(!['#atlas','#mission-about'].includes(location.hash))return;
+    about.open=true;
+    if(options?.focus===true){
+      const focus=()=>{
+        if(!['#atlas','#mission-about'].includes(location.hash)||!about.open)return;
+        aboutSummary.tabIndex=0;
+        aboutSummary.scrollIntoView({block:'start',behavior:'instant'});
+        aboutSummary.focus({preventScroll:true});
+      };
+      if(document.readyState==='complete')focus();
+      else window.addEventListener('load',()=>requestAnimationFrame(focus),{once:true});
+    }
   };
   openAtlas();
   window.addEventListener('hashchange',openAtlas);

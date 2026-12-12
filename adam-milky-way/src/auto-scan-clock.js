@@ -15,3 +15,23 @@ export function planAutoScan(rows,attempts,now,limit=autoScanBatch){
   }).sort((a,b)=>a[1]-b[1]);
   return {scope:due.filter(item=>item[1]<=now).slice(0,limit).map(item=>item[0]),next:due[0]?.[1]??Infinity};
 }
+
+// Closed markets only use the lightweight provider status route. This keeps
+// a reopened market discoverable without downloading candles for the closed catalog.
+export const autoSessionIntervalMs=900000;
+export const autoSessionGroupPaceMs=60000;
+export function planAutoSessions(rows,attempts,now,globalDue=0,limit=24){
+  const due=rows.filter(row=>row.kind==='closed'&&row.source==='biquote'&&
+      Number.isFinite(row.sessionCheckedAt)&&row.sessionCheckedAt>0)
+    .map(row=>[row.symbol,Math.max(row.sessionCheckedAt,attempts.get(row.symbol)??0)+autoSessionIntervalMs])
+    .sort((a,b)=>a[1]-b[1]);
+  const next=Math.max(globalDue,due[0]?.[1]??Infinity);
+  return {scope:next<=now?due.filter(([,t])=>t<=now).slice(0,limit).map(([symbol])=>symbol):[],next};
+}
+export function autoReopenCandleDue(interval,checkedAt){
+  const step=({'5':300000,'60':3600000,'240':14400000})[interval];
+  return step&&Number.isFinite(checkedAt)?(Math.floor(checkedAt/step)+1)*step+12000:Infinity;
+}
+export function autoProfileForChart(interval){
+  return ({'60':'intraday','240':'swing'})[String(interval)]??'fast';
+}

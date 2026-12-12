@@ -1,3 +1,4 @@
+import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
 import {chooseRestoreScope} from './restore-scope.js?v=99150';
@@ -26,12 +27,12 @@ import { mountPersonalWorkspace } from './personal-workspace.js?v=99174';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99172';
-import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99178';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99178';
+import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99180';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99180';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99174';
-import { installMissionShell } from './mission-shell.js?v=99179';
+import { installMissionShell } from './mission-shell.js?v=99180';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
@@ -48,7 +49,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99179';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99180';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -184,17 +185,20 @@ function restoreWorkspace() {
   const { symbol, interval, broker } = lastWorkspace;
   const instrument = instrumentsByName.get(symbol);
   if (!instrument) return;
-  byId('lens').value = interval;
-  const brokerField = byId('broker-archive-name');
-  if (brokerField) brokerField.value = broker;
+  const applyControls = () => {
+    byId('lens').value = interval;
+    const brokerField = byId('broker-archive-name');
+    if (brokerField) brokerField.value = broker;
+  };
   if (broker) {
-    groupIndex = instrument.group;
-    symbolIndex = instrument.symbol;
-    const key = archiveKey();
+    const key = brokerArchiveKey(symbol, interval, broker);
     const selected = renewMarketRequest();
     updateWorkspaceShortcuts.setStatus?.(phrase('Opening the saved local archive…', 'Kayıtlı yerel arşiv açılıyor…'));
     const show = series => {
       if (request !== selected) return;
+      applyControls();
+      groupIndex = instrument.group;
+      symbolIndex = instrument.symbol;
       if (series?.length) {
         byId('symbol-title').textContent = symbol;
         showBrokerChart(series, broker, interval);
@@ -210,7 +214,7 @@ function restoreWorkspace() {
     const stored = archives.get(key)?.series;
     if (stored) show(stored);
     else loadArchive(key).then(show, () => show(null));
-  } else selectInstrument(instrument);
+  } else { applyControls(); selectInstrument(instrument); }
   byId('terminal').scrollIntoView({ block: 'start', behavior: reduced.matches ? 'instant' : 'smooth' });
 }
 let marketFilter = 'major';
@@ -6170,7 +6174,7 @@ const missionShell = installMissionShell({header:document.querySelector('.site-h
     chartDrag || viewportDrag || state==='loading' || document.documentElement.hasAttribute('data-adam-starting'))});
 localizeWorkspaceNav = simplifyWorkspaceNav(document.querySelector('.top-nav'), drawer, phrase);
 const tradeDesk = mountTradeDesk(document,{
-  automatic:true,
+  automatic:true,autoInitialStyle:()=>autoProfileForChart(byId('lens').value),
   anchor:document.querySelector('.mission-view-title')??byId('terminal').firstElementChild??byId('terminal'),watchAnchor:chartPanel.querySelector('.terminal-header'),phrase,
   symbols:()=>[currentSymbol()[0],...watchlist,'XAU/USD','BTC/USD','EUR/USD','COPPERUSDT']
     .filter(name=>instrumentsByName.has(name)),
@@ -6332,6 +6336,16 @@ if(entry.drawer) {
   openLinkedPanel(startupHash);
   finishTerminalBoot();
   afterTerminalVisible(document,()=>tradeDesk.beginAutoScan());
+} else if(entry.atlas) {
+  finishTerminalBoot();
+  afterTerminalVisible(document,()=>{
+    requestAnimationFrame(()=>{
+      if(!['#atlas','#mission-about'].includes(location.hash))return;
+      missionShell.openAtlas({focus:true});
+      localizeWorkspaceNav.route?.('#atlas');
+    });
+    tradeDesk.beginAutoScan();
+  });
 } else {
   // Canonicalize old anchors, and reset the scroll position after the legacy
   // document has mounted so its load handler cannot hide the chooser.

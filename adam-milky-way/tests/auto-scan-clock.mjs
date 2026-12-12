@@ -11,3 +11,20 @@ assert.deepEqual(planAutoScan([row('A','none','5',t+300)],new Map(),when+100),{s
 assert.equal(planAutoScan(Array.from({length:20},(_,i)=>row('X'+i)),new Map(),when).scope.length,autoScanBatch);
 assert.deepEqual(planAutoScan(rows.slice(2),new Map(),when),{scope:[],next:Infinity});
 console.log('Auto scan deadlines, per-candle suppression, closed and stale isolation, bounded batch and slower timeframes passed.');
+
+const {autoProfileForChart,autoReopenCandleDue,planAutoSessions}=await import('../src/auto-scan-clock.js');
+assert.equal(autoProfileForChart(5),'fast');
+assert.equal(autoProfileForChart('60'),'intraday');
+assert.equal(autoProfileForChart('240'),'swing');
+assert.equal(autoProfileForChart('unexpected'),'fast');
+const base=t*1000;
+const closures=Array.from({length:40},(_,i)=>({symbol:'FX'+i,source:'biquote',kind:'closed',sessionCheckedAt:base+i*500}));
+const first=base+900000;
+assert.deepEqual(planAutoSessions(closures,new Map(),first-1),{scope:[],next:first});
+assert.deepEqual(planAutoSessions(closures,new Map(),first),{scope:['FX0'],next:first});
+assert.equal(planAutoSessions(closures,new Map(),first+20000).scope.length,24);
+assert.equal(planAutoSessions(closures,new Map(),first+20000,first+60000).scope.length,0);
+assert.deepEqual(planAutoSessions(closures,new Map([['FX0',first]]),first+1000).scope,['FX1','FX2']);
+assert.equal(autoReopenCandleDue('5',base+900001),base+1212000);
+assert.equal(autoReopenCandleDue('60',base+900001),base+3612000);
+console.log('Background closed sessions: per-market cooldown, provider-only bounded reload, delayed next confirmed candle and exact timeframe mapping.');

@@ -11,9 +11,11 @@ const fixture=`<!doctype html><html lang="tr"><meta name="viewport" content="wid
 <main><section id="terminal"><nav></nav><section id="chart-panel"><button id="chart-before">Grafik kontrolü</button></section></section>
 <section id="atlas"></section></main><script type="module">
 import {installMissionShell} from '/src/mission-shell.js';
+import {terminalEntryRoute} from '/src/entry-route.js';
 const get=s=>document.querySelector(s);
 const install=installMissionShell({header:get('header'),terminal:get('#terminal'),atlas:get('#atlas'),nav:get('nav'),chartPanel:get('#chart-panel'),idleDelay:1500});
 install.localize((_,tr)=>tr);
+if(terminalEntryRoute(location.hash).atlas)install.openAtlas({focus:true});
 window.ready=true;
 </script></body></html>`;
 const server=createServer(async(req,res)=>{
@@ -26,6 +28,16 @@ const server=createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 try {
   const origin='http://127.0.0.1:'+server.address().port;
+  for(const hash of ['#atlas','#mission-about']){
+    const direct=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce'});
+    await direct.goto(origin+'/'+hash);await direct.waitForFunction(()=>window.ready);
+    assert.equal(await direct.evaluate(()=>location.hash),hash);
+    assert(await direct.locator('#mission-about').evaluate(el=>el.open));
+    await direct.waitForFunction(()=>document.activeElement===document.querySelector('#mission-about > summary'));
+    assert.equal(await direct.locator('dialog[open]').count(),0);
+    await direct.close();
+  }
+  console.log('Samanyolu direct links preserve the URL, open the scene and focus the summary without a modal.');
   const examples=[
     {label:'touch landscape',viewport:{width:844,height:390},deviceScaleFactor:3,hasTouch:true,maxDpr:1.5,maxPixels:1100000},
     {label:'phone',viewport:{width:390,height:760},deviceScaleFactor:3,hasTouch:true,maxDpr:1.5,maxPixels:1100000},

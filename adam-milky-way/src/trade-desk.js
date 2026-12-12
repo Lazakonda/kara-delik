@@ -1,4 +1,4 @@
-import {autoScanPaceMs,autoScanPauseKey,planAutoScan} from './auto-scan-clock.js?v=99178';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99180';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99166';
 import {chartEntryLine} from './chart-entry-status.js?v=99172';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99172';
@@ -450,6 +450,7 @@ const scanSessionExpiry=row=>row.kind==='closed'&&Number.isFinite(row.sessionChe
 const dataReasonLabels={
   stale:['Stale candles','Güncel olmayan mum'],
   closed:['Market closed (provider confirmed)','Piyasa kapalı (kaynak teyitli)'],
+  'session-open':['Market reopened; waiting for a closed candle','Piyasa açıldı; mum kapanışı bekleniyor'],
   context:['Higher timeframe unavailable','Üst zaman dilimi eksik'],
   candles:['Missing or interrupted candle history','Eksik veya kesintili mum dizisi'],
   connection:['Connection or timeout','Bağlantı veya zaman aşımı'],
@@ -464,6 +465,7 @@ export function scanDataReason(row){
   if(deferredScanIssues.has(row.issue))return 'pending';
   if(row.kind==='stale'||row.issue==='older')return 'stale';
   if(row.kind==='closed')return 'closed';
+  if(row.kind==='reopened-awaiting')return 'session-open';
   if(row.kind==='adaptive-context')return 'context';
   if(['insufficient','gap'].includes(row.kind)||row.issue==='no-candles')return 'candles';
   if(row.kind==='offline'||['timeout','network','browser'].includes(row.issue))return 'connection';
@@ -639,9 +641,10 @@ const messages={
   gap:['Recent candle history has gaps','Son mum dizisinde boşluk var'],
   insufficient:['Not enough confirmed closed candles','Yeterli kapanmış mum yok'],
   unavailable:['Public market data unavailable','Piyasa verisine ulaşılamadı'],
+  'reopened-awaiting':['Market reopened; no fresh closed candle verified yet','Piyasa açıldı; yeni mum kapanışı henüz doğrulanmadı'],
   none:['No qualifying scenario yet','Şu an koşulları sağlayan senaryo yok'],
 };
-export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,sessionLookup,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true,automatic=false,autoClock=()=>Date.now(),autoStartupDelay=1800}={}) {
+export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,sessionLookup,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true,automatic=false,autoClock=()=>Date.now(),autoStartupDelay=1800,autoInitialStyle=()=> 'fast'}={}) {
   const dial=element(doc,'dialog','trade-desk');dial.id='trade-desk';
   const top=element(doc,'header','trade-desk-header');
   const heading=element(doc,'h2');heading.id='trade-desk-title';dial.setAttribute('aria-labelledby',heading.id);
@@ -786,7 +789,40 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     }});
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
   let autoArmed=false,autoPaused=false,autoSeeded=false,backgroundJob=false,autoTimer=null,autoNext=Infinity;
-  const autoAttempts=new Map(),autoAnchors=new Map();
+  const autoAttempts=new Map(),autoAnchors=new Map(),sessionAttempts=new Map(),reopenPending=new Map();
+  let autoSessionJob=null,autoSessionDue=0;
+  function stopAutoSessions(){
+    autoSessionJob?.abort();autoSessionJob=null;
+  }
+  async function probeAutoSessions(scope,now){
+    const controller=new AbortController();autoSessionJob=controller;
+    const budget=scanDeadline(controller.signal,11000);
+    for(const name of scope)sessionAttempts.set(name,now);
+    autoSessionDue=now+autoSessionGroupPaceMs;
+    try{
+      const read=sessionLookup(scope,budget.signal);
+      if(!read)return;
+      const marks=await Promise.all(scope.map(async name=>{
+        try{return [name,await settledWithin(()=>read(name),budget.signal)];}
+        catch{return [name,null];}
+      }));
+      if(autoSessionJob!==controller||controller.signal.aborted||doc.hidden||!online())return;
+      const stamp=autoClock();
+      const verified=new Map(marks.filter(([,m])=>['closed','open'].includes(m?.kind)&&
+        Number.isFinite(m.quoteAt)&&m.quoteAt>0&&m.quoteAt<=stamp&&
+        (m.kind!=='open'||stamp-m.quoteAt<180000)&&visibleBiquoteMarketStatus({marketStatus:m},stamp)));
+      rows=rows.map(prior=>{
+        const mark=verified.get(prior.symbol);
+        if(!mark||prior.kind!=='closed'||prior.source!=='biquote')return prior;
+        const next={symbol:prior.symbol,interval:prior.interval,source:'biquote',scanSettings:prior.scanSettings,
+          kind:mark.kind==='closed'?'closed':'reopened-awaiting',quoteAt:mark.quoteAt,sessionCheckedAt:mark.checkedAt};
+        if(mark.kind==='open')reopenPending.set(prior.symbol,autoReopenCandleDue(prior.interval,stamp));
+        return mergeScanCheck(prior,{...next,scanCheck:recordScanCheck(next,stamp)});
+      });
+    }catch{/* Without a verified reply, preserve the existing timestamp and diagnosis. */}
+    finally{budget.close();if(autoSessionJob===controller)autoSessionJob=null;}
+    if(dial.open)refresh();
+  }
   if(automatic)try{autoPaused=doc.defaultView?.localStorage.getItem(autoScanPauseKey)==='true';}catch{}
   function paintAuto(){
     if(!automatic)return;
@@ -797,6 +833,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const display=mode==='paused'?phrase('paused','duraklatıldı'):
       mode==='offline'?phrase('offline','bağlantı bekleniyor'):
       mode==='loading'?progress.join('/'):
+      autoSessionJob?phrase('checking market sessions','seans durumları kontrol ediliyor'):
+      autoSeeded&&!autoAnchors.size&&!reopenPending.size&&Number.isFinite(autoNext)?
+        phrase('waiting for market reopening','piyasanın açılması bekleniyor'):
       Number.isFinite(autoNext)?phrase('waiting for next close','mum kapanışı bekleniyor'):
       autoSeeded?phrase('no open chart to refresh','güncellenecek açık piyasa yok'):phrase('starting','başlıyor');
     const label=title+' · '+display;
@@ -813,8 +852,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   async function pumpAuto(){
     autoTimer=null;
     if(!autoArmed||autoPaused||doc.hidden||!online()){paintAuto();return;}
-    if(job||showingWatch){queueAuto(autoScanPaceMs);return;}
-    const id=style||'fast';
+    if(job||autoSessionJob||showingWatch){queueAuto(autoScanPaceMs);return;}
+    const preferred=autoInitialStyle();
+    const id=style||(Object.hasOwn(tradeProfiles,preferred)?preferred:'fast');
     const now=autoClock();
     if(!autoSeeded){
       const all=tradeScanUniverse([...symbols(),...otherSymbols()]);
@@ -824,13 +864,24 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(scope.length)await start(id,false,'',scope);
       else autoSeeded=true;
     }else{
-      const plan=planAutoScan([...autoAnchors.values()],autoAttempts,now);
-      autoNext=plan.next;
-      if(!plan.scope.length){paintAuto();queueAuto(plan.next-now);return;}
-      for(const name of plan.scope)autoAttempts.set(name,now);
-      await start(id,false,'',plan.scope);
+      const candles=planAutoScan([...autoAnchors.values()],autoAttempts,now);
+      const sessions=sessionLookup?planAutoSessions(rows,sessionAttempts,now,autoSessionDue):{scope:[],next:Infinity};
+      const reopened=[...reopenPending].sort((a,b)=>a[1]-b[1]);
+      autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity);
+      if(sessions.scope.length){
+        const probe=probeAutoSessions(sessions.scope,now);paintAuto();await probe;
+      }else{
+        const newMarkets=reopened.filter(([,t])=>t<=now).map(([symbol])=>symbol);
+        const scope=tradeScanUniverse([...newMarkets,...candles.scope]).slice(0,autoScanBatch);
+        if(!scope.length){paintAuto();queueAuto(autoNext-now);return;}
+        for(const name of scope)autoAttempts.set(name,now);
+        await start(id,false,'',scope);
+      }
     }
-    autoNext=planAutoScan([...autoAnchors.values()],autoAttempts,autoClock()).next;
+    const after=autoClock();
+    autoNext=Math.min(planAutoScan([...autoAnchors.values()],autoAttempts,after).next,
+      sessionLookup?planAutoSessions(rows,sessionAttempts,after,autoSessionDue).next:Infinity,
+      ...reopenPending.values());
     paintAuto();
     queueAuto(autoScanPaceMs);
   }
@@ -841,7 +892,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   autoPause.addEventListener('click',()=>{
     autoPaused=!autoPaused;
     try{doc.defaultView?.localStorage.setItem(autoScanPauseKey,String(autoPaused));}catch{}
-    if(autoPaused&&backgroundJob)interruptScan('cancelled');
+    if(autoPaused){stopAutoSessions();if(backgroundJob)interruptScan('cancelled');}
     paintAuto();queueAuto(250);
     if(dial.open)refresh();
   });
@@ -1307,6 +1358,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   async function start(id,additional=false,retryMode='',autoScope=null){
     if(!online()){refresh();return;}
+    stopAutoSessions();
     const retryScope=retryMode==='expired'?expiredScanMarkets(currentRows()):
       retryMode==='failed'?scanRetriableMarkets(currentRows()):[];
     if(retryMode&&!retryScope.length)return;
@@ -1315,7 +1367,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const autoRun=Array.isArray(autoScope);
     backgroundJob=autoRun;
     if(autoRun&&!autoSeeded)profilePicker.open=false;
-    if(style!==id){autoAttempts.clear();autoAnchors.clear();}
+    if(style!==id||(!autoRun&&!additional&&!retryMode)){
+      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();autoSessionDue=0;
+    }
     style=id;
     if(!autoRun&&!additional&&!retryMode){
       profilePicker.open=false;
@@ -1328,7 +1382,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const previous=autoRun||additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
     const merge=result=>{
       if(automatic){
-        if(['scenario','none','adaptive-context'].includes(result.kind))autoAnchors.set(result.symbol,result);
+        if(['scenario','none','adaptive-context'].includes(result.kind)){
+          autoAnchors.set(result.symbol,result);reopenPending.delete(result.symbol);
+        }else if(reopenPending.has(result.symbol)){
+          if(result.kind==='closed'||result.issue==='limited'||result.issue==='limit-deferred')reopenPending.delete(result.symbol);
+          else reopenPending.set(result.symbol,autoReopenCandleDue(result.interval,autoClock()));
+        }
         if(result.kind==='closed'||result.issue==='limited'||result.issue==='limit-deferred')autoAnchors.delete(result.symbol);
       }
       previous.set(result.symbol,mergeScanCheck(previous.get(result.symbol),result));rows=[...previous.values()];
@@ -1383,16 +1442,17 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     feedGroup.disclosure.open=true;
   }
   doc.defaultView?.addEventListener('offline',()=>{
+    stopAutoSessions();
     if(!dial.open&&!backgroundJob){paintAuto();return;}
     interruptScan('connection-deferred');refresh();
   });
   doc.defaultView?.addEventListener('online',()=>{if(dial.open)refresh();paintAuto();queueAuto(750);});
   doc.addEventListener('visibilitychange',()=>{
-    if(doc.hidden&&backgroundJob)interruptScan('cancelled');
+    if(doc.hidden){stopAutoSessions();if(backgroundJob)interruptScan('cancelled');}
     if(!doc.hidden&&dial.open)refresh();
     paintAuto();queueAuto(750);
   });
-  doc.defaultView?.addEventListener('pagehide',()=>{if(backgroundJob)interruptScan('cancelled');clearTimeout(autoTimer);autoTimer=null;});
+  doc.defaultView?.addEventListener('pagehide',()=>{stopAutoSessions();if(backgroundJob)interruptScan('cancelled');clearTimeout(autoTimer);autoTimer=null;});
   doc.defaultView?.addEventListener('pageshow',()=>{if(autoTimer===null&&!job)queueAuto(2500);});
   refresh();
   return {open,refresh,beginAutoScan,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};

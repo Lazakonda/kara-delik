@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import {afterTerminalVisible,terminalEntryRoute,tradeDeskHash} from '../src/entry-route.js';
 const drawers=['lab','history','journal'];
-for(const h of ['', '#terminal','#atlas','#mission-about','#old-section']) {
+for(const h of ['', '#terminal','#old-section']) {
   assert.deepEqual(terminalEntryRoute(h,drawers),{desk:false,chart:true,drawer:null});
+}
+for(const h of ['#atlas','#mission-about']){
+  assert.deepEqual(terminalEntryRoute(h,drawers),{desk:false,chart:false,drawer:null,atlas:true});
 }
 assert.deepEqual(terminalEntryRoute(tradeDeskHash,drawers),{desk:true,chart:true,drawer:null});
 assert.deepEqual(terminalEntryRoute('#history',drawers),{desk:false,chart:false,drawer:'history'});

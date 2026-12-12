@@ -12,6 +12,8 @@ const fixture=`<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="
 import {mountTradeDesk} from './src/trade-desk.js';
 const base=1800000000*1000;
 const requests=[];let complete;
+const onlyClosed=location.search==='?seans';
+window.sessionReads=0;
 let displayed=0;
 window.requests=requests;
 window.unlock=()=>complete();
@@ -21,16 +23,22 @@ window.backgroundHidden=false;
 Object.defineProperty(document,'hidden',{get:()=>window.backgroundHidden,configurable:true});
 document.querySelector('#chart-action').onclick=()=>{displayed++;};
 const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(_en,tr)=>tr,automatic:true,autoStartupDelay:25,
-  symbols:()=>['BTC/USD','ETH/USD','XAU/USD'],sourceFor:s=>s==='XAU/USD'?'biquote':'Kraken',
-  sessionLookup:(_scope,signal)=>async name=>name==='XAU/USD'?{kind:'closed',checkedAt:Date.now(),quoteAt:Date.now()-3600000}:null,
+  symbols:()=>onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],sourceFor:s=>s==='XAU/USD'?'biquote':'Kraken',
+  sessionLookup:(_scope,signal)=>async name=>{
+    if(name!=='XAU/USD')return null;
+    window.sessionReads++;
+    const stamp=Date.now();
+    return onlyClosed&&stamp-base>=1000000?{kind:'open',checkedAt:stamp,quoteAt:stamp}:
+      {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
+  },
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
     if(symbol==='BTC/USD'&&requests.length===1)await new Promise((resolve,reject)=>{
       complete=resolve;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
     });
     const baseClosed= symbol==='ETH/USD' ? base/1000+90 : base/1000;
-    const t=Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
-    return {source:'Kraken',series:Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100])};
+    const t=onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
+    return {source:onlyClosed?'biquote':'Kraken',series:Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100])};
   },openChart:()=>{},formatTime:x=>String(x),formatPrice:n=>String(n)});
 desk.beginAutoScan();
 document.body.dataset.ready='yes';
@@ -102,4 +110,28 @@ try{
     console.log(width+' px: automatic boot without dialog, live chart interaction, continued scan after results close, unchanged results skipped, next close only, pause persisted, overview width.');
     await page.close();
   }
+  const session=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const baseline=new Date(1800000000*1000+100000);
+  await session.clock.install({time:baseline});
+  await session.clock.pauseAt(baseline);
+  await session.goto(url+'/?seans');
+  await session.locator('body[data-ready=yes]').waitFor();
+  await session.clock.runFor(2800);
+  await session.locator('.trade-auto-strip[data-state=ready]').waitFor();
+  assert.equal(await session.evaluate(()=>window.sessionReads),1);
+  assert.deepEqual(await session.evaluate(()=>window.requests),[],'closed market downloads no candles');
+  await session.clock.fastForward(903000);
+  await session.clock.runFor(250);
+  assert.equal(await session.evaluate(()=>window.sessionReads),2);
+  assert.deepEqual(await session.evaluate(()=>window.requests),[],'open quote alone must not trigger a scan before the next candle');
+  await session.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  await session.locator('button[data-result-filter=data]').click();
+  await session.locator('[data-kind=reopened-awaiting]').getByText(/Piyasa açıldı; yeni mum kapanışı/).waitFor();
+  await session.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+  await session.clock.fastForward(244000);
+  await session.clock.runFor(800);
+  assert.deepEqual(await session.evaluate(()=>window.requests),['XAU/USD']);
+  assert(!await session.locator('dialog[open]').count());
+  console.log('390 px: closed provider session rechecked without OHLC, verified reopen waits, first newly closed candle scanned once.');
+  await session.close();
 }finally{await browser.close();await new Promise(r=>server.close(r));}
