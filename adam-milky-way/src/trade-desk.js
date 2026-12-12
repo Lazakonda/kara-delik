@@ -125,8 +125,12 @@ export function scanFailureReason(error){
 }
 
 export function scanRetriableMarkets(rows,online=true){
-  return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&!['closed','offline','scan-settings-changed','scan-cost-changed'].includes(row.kind)&&
+  return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&!['closed','offline','scan-expired','scan-settings-changed','scan-cost-changed'].includes(row.kind)&&
     !['limited','limit-deferred','cancelled','connection-deferred','forbidden','browser'].includes(row.issue)).map(row=>row.symbol)):[];
+}
+
+export function expiredScanMarkets(rows,online=true){
+  return online?tradeScanUniverse(rows.filter(row=>row.kind==='scan-expired').map(row=>row.symbol)):[];
 }
 
 function scanDeadline(parent,ms){
@@ -574,6 +578,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   state.setAttribute('aria-live','polite');
   const toolbar=element(doc,'div','trade-desk-expand');
   const expand=element(doc,'button');expand.type='button';
+  const renew=element(doc,'button');renew.type='button';renew.hidden=true;
   const retry=element(doc,'button','trade-retry-failed');retry.type='button';retry.hidden=true;
   const results=element(doc,'div','trade-desk-results');
   let confirmationTimer=null;
@@ -626,7 +631,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   feedGroup.disclosure.insertBefore(dataReasonBar,feedGroup.list);
   noSetupGroup.disclosure.append(more[1]);
   feedGroup.disclosure.append(more[2],retry);
-  toolbar.append(expand);
+  toolbar.append(expand,renew);
   const foot=element(doc,'p','trade-desk-note');
   const tabs=element(doc,'div','trade-desk-tabs'), scanButton=element(doc,'button');scanButton.type='button';
   const scanHost=element(doc,'section','trade-desk-scan'),watchHost=element(doc,'section','trade-desk-watch');
@@ -647,7 +652,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   top.append(heading,skip);scanHost.append(coverageLead,profilePicker,state,coverage,reasonSummary,toolbar,filterBar,noCases,waitingShortcut,dataShortcut,rankHelp,results,more[0],noSetupGroup.disclosure,feedGroup.disclosure,foot);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
-    openChart:(plan,mode)=>{dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
+    openChart:(plan,mode)=>{closeDesk();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
     onCount:count=>{
       quickLabel.textContent=phrase('Watching','Takiptekiler');
       quickCount.textContent=String(count);quickCount.setAttribute('aria-hidden','true');
@@ -656,7 +661,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
   let remaining=[], cancelledScan=false,progressPaint=null,universeSize=0,finishProgress=null,finishUpdated=0;
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
-  retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,true);});
+  retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'failed');});
+  renew.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'expired');});
   function clearJob(){clearTimeout(progressPaint);progressPaint=null;job?.abort();job=null;pendingScan=null;}
   function selectWatch(yes) {
     showingWatch=yes;scanHost.hidden=yes;
@@ -669,9 +675,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function open(){
     if(dial.open||doc.querySelector('dialog[open]'))return false;
-    selectWatch(false);dial.showModal();return true;
+    dial.showModal();selectWatch(false);return true;
   }
-  skip.addEventListener('click',()=>dial.close());
+  skip.addEventListener('click',closeDesk);
+  dial.addEventListener('cancel',event=>{event.preventDefault();closeDesk();});
   openButton.addEventListener('click',open);
   quickWatch.addEventListener('click',()=>{
     if(dial.open||doc.querySelector('dialog[open]'))return;
@@ -680,10 +687,18 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   doc.defaultView?.addEventListener('storage',event=>{
     if(event.key===null||event.key===tradeWatchKey||event.key===priorTradeWatchKey||event.key===legacyTradeWatchKey)watch.render();
   });
-  dial.addEventListener('close',()=>{
-    if(dial.open)return;
-    clearJob();selectWatch(false);phase='select';cancelledScan=false;style='';rows=[];remaining=[];progress=[0,0];universeSize=0;finishProgress=null;finishUpdated=0;displayLimits.fill(scanDisplayBatch);rankHelp.open=false;profilePicker.open=true;refresh();
-  });
+  function suspendDesk(){
+    if(phase==='loading')interruptScan('cancelled');
+    else clearJob();
+    selectWatch(false);
+    // Preserve completed results and filters in this tab; never keep scanning in the background.
+    refresh();
+  }
+  function closeDesk(){
+    if(!dial.open)return;
+    dial.close();suspendDesk();
+  }
+  dial.addEventListener('close',()=>{if(!dial.open)suspendDesk();});
 
   function refresh(){
     clearTimeout(confirmationTimer);
@@ -757,7 +772,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     scanFilters.forEach(([key,en,tr],i)=>{filter.options[i+1].textContent=phrase(en,tr)+' ('+counts[key]+')';});
     if(filter.value==='none'||filter.value==='cost')noSetupGroup.disclosure.open=true;
     if(filter.value==='data'||(filter.value==='all'&&counts.data===counts.all&&counts.all>0))feedGroup.disclosure.open=true;
-    toolbar.hidden=!style||remaining.length===0;
+    const renewCount=expiredScanMarkets(assessed,online()).length;
+    renew.hidden=!renewCount;
+    renew.disabled=phase==='loading';
+    renew.textContent=phrase('Refresh expired results','Eskiyen sonuçları yenile')+' ('+renewCount+')';
+    expand.hidden=!remaining.length;
+    toolbar.hidden=!style||(!remaining.length&&!renewCount);
     expand.disabled=phase==='loading'||!online();
     expand.textContent=phrase('Continue unchecked markets','Taranmayanlara devam et')+' · '+remaining.length;
     updateSummary();
@@ -878,7 +898,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     go.addEventListener('click',()=>{
       const current=currentRows().find(row=>row.symbol===data.symbol&&row.interval===data.interval);
       if(current?.adaptivePlan!==data.adaptivePlan){refresh();return;}
-      dial.close();openChart(data.symbol,data.interval,data.adaptivePlan.mode,data.adaptivePlan,'adaptive');
+      closeDesk();openChart(data.symbol,data.interval,data.adaptivePlan.mode,data.adaptivePlan,'adaptive');
     });
     const save=element(doc,'button','trade-watch-save'),saveNote=element(doc,'small','trade-watch-feedback');
     save.type='button';saveNote.setAttribute('role','status');
@@ -930,7 +950,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     go.textContent=reason==='window'?phrase('Review past scenario','Geçmiş senaryoyu incele'):phrase('Review confirmed scenario','Teyitli senaryoyu incele');
     go.addEventListener('click',()=>{
       if(!currentRows().some(row=>row.confirmation?.plan===plan)){refresh();return;}
-      dial.close();openChart(plan.symbol,plan.interval,plan.mode,plan,'standard');
+      closeDesk();openChart(plan.symbol,plan.interval,plan.mode,plan,'standard');
     });
     const ratio=element(doc,'small','trade-plan-context');
     if(execution){
@@ -956,7 +976,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const selected=plan===data?current:current?.alternatives?.find(candidate=>candidate.mode===plan.mode&&candidate.entry===plan.entry);
       // The confirmation card has its own action. Open the model on this card.
       const destination=scanChartDestination(current,selected??(plan===data?current:null),{preferConfirmation:false});
-      dial.close();openChart(data.symbol,data.interval,destination?.mode,destination?.plan??null,'standard');
+      closeDesk();openChart(data.symbol,data.interval,destination?.mode,destination?.plan??null,'standard');
     });
     return go;
   }
@@ -1047,22 +1067,23 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const label=cancelledScan&&online()?phrase('Scan stopped. ','Tarama durduruldu. ')+summary:summary;
     if(state.textContent!==label)state.textContent=label;
   }
-  async function start(id,additional=false,onlyFailed=false){
+  async function start(id,additional=false,retryMode=''){
     if(!online()){refresh();return;}
-    const failures=onlyFailed?scanRetriableMarkets(currentRows(),online()):[];
-    if(onlyFailed&&!failures.length)return;
+    const retryScope=retryMode==='expired'?expiredScanMarkets(currentRows()):
+      retryMode==='failed'?scanRetriableMarkets(currentRows()):[];
+    if(retryMode&&!retryScope.length)return;
     clearJob();
     const controller=job=new AbortController();
     style=id;
-    if(!additional&&!onlyFailed){
+    if(!additional&&!retryMode){
       profilePicker.open=false;
       profileLabel.focus({preventScroll:true});
       rows=[];filter.value='top';dataReason.value='all';displayLimits.fill(scanDisplayBatch);rankHelp.open=false;noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
 
     }
-    const scope=onlyFailed?failures:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]);
-    if(!additional&&!onlyFailed)universeSize=scope.length;
-    const previous=additional||onlyFailed?new Map(rows.map(row=>[row.symbol,row])):new Map();
+    const scope=retryMode?retryScope:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]);
+    if(!additional&&!retryMode)universeSize=scope.length;
+    const previous=additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
     const merge=result=>{previous.set(result.symbol,result);rows=[...previous.values()];};
     pendingScan={scope,completed:new Map()};
     phase='loading';cancelledScan=false;progress=[0,scope.length];finishProgress=null;finishUpdated=0;refresh();

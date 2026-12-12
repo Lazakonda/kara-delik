@@ -1,6 +1,8 @@
 # ADAM — Milky Way kullanım kılavuzu
 
-## Hızlı başlangıç · v1.4.23
+## Hızlı başlangıç · v1.4.24
+
+Grafiğe geçince bu sekmedeki son tarama silinmez. İşlem Masası’nı tekrar açtığında güncel sonuçlara dönebilir, **Eskiyen sonuçları yenile** ile bütün kataloğu baştan taramadan yalnız süresi dolanları kontrol edebilirsin.
 
 Standart modda da güncel teyit yoksa eski seviyeler canlı grafiğe çizilmez. Takiptekiler, güncel teyitli standart senaryolarda Giriş, TP ve SL değerlerini doğrudan kartta gösterir.
 

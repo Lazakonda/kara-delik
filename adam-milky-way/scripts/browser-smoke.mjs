@@ -30,7 +30,7 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let standardWatch=false,interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false, chartRegimeChanged=false;
+let retentionTest=false,retentionSecond=false,standardWatch=false,interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false, chartRegimeChanged=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -52,6 +52,11 @@ const retestSeries=Array.from({length:309},(_,i)=>{
 const phrase=(_en,tr)=>tr, price=n=>Number(n).toFixed(2);
 const updateFollow=mountTradeFollow(chart,phrase,{formatPrice:price,formatTime:String,clear:()=>{},study:()=>null});
 window.scanFixture=(event)=>{
+  if(event==='retention-test'){
+    retentionTest=true;standardWatch=interrupt=adaptive=confirmed=retested=wide=diagnostics=isolation=expiryTest=sessionTest=diagnosisTest=false;
+    connected=true;window.wideReads=[];return;
+  }
+  if(event==='retention-new-candle'){retentionSecond=true;return;}
   if(event==='standard-watch'){
     standardWatch=true;
     const plan=freezeTradePlan('ETH/USD','5',{source:'Kraken',closedAt:1740000000,
@@ -76,7 +81,7 @@ window.scanFixture=(event)=>{
 };
 const desk=mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>sessionTest?['XAU/USD','EUR/USD']:expiryTest?['XAU/USD']:isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>retentionTest?['XAU/USD']:sessionTest?['XAU/USD','EUR/USD']:expiryTest?['XAU/USD']:isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   sessionLookup:(scope,signal)=>sessionTest?createBiquoteScanStatus(scope,
     symbol=>[symbol,symbol==='BTC/USD'?'XBTUSD':''],signal,{request:async path=>{
       const symbols=new URLSearchParams(path.split('?')[1]).getAll('symbols');
@@ -84,6 +89,12 @@ const desk=mountTradeDesk(document,{
       return {XAUUSD:{symbol:'XAUUSD',marketState:'closed',bid:100,ask:102,mid:101,lastQuoteAt:new Date(Date.now()-3600000).toISOString()}};
     }}):null,
   load:async (symbol,interval,signal)=>{
+    if(retentionTest){
+      window.wideReads.push(symbol);
+      const t=1800000000-(symbol==='BTC/USD'&&!retentionSecond?300:0);
+      const series=Array.from({length:32},(_,i)=>[t-(32-i)*300,100,100,100,100]);
+      return {source:symbol==='BTC/USD'?'Kraken':'biquote',series};
+    }
     if(standardWatch){
       const t=1740000000;
       return {source:'Kraken',series:[...Array.from({length:24},(_,i)=>[t+(i-24)*300,98,100,97,99]),
@@ -202,6 +213,7 @@ try {
  assert(seen.includes('/src/observatory.css?v='+version));
  assert(!seen.includes('/src/observatory.js?v=31'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Gün içi/}).click();
  const resultsFilter=page.getByRole('combobox',{name:'Sonuçları göster'});
  await resultsFilter.selectOption('all');
@@ -224,6 +236,7 @@ try {
  assert.deepEqual(JSON.parse(await chart.getAttribute('data-scope')),selected,'Opening watch must restore the same scenario');
  await page.evaluate(()=>window.scanFixture('arm'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Gün içi/}).click();
  await page.getByText('Kapanmış mumlar taranıyor · 1/2',{exact:true}).waitFor();
  await resultsFilter.selectOption('all');
@@ -252,6 +265,7 @@ try {
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.evaluate(()=>window.scanFixture('adaptive'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await resultsFilter.selectOption('waiting');
  const adaptiveCard=page.locator('.trade-adaptive-result');
@@ -265,6 +279,7 @@ try {
  await page.clock.setFixedTime(new Date((1700002800+309*300+1)*1000));
  await page.evaluate(()=>window.scanFixture('adaptive-retested'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await resultsFilter.selectOption('waiting');
  const retestCopy=await adaptiveCard.getByText(/geri test görüldü; ayrı bir teyit kapanışı/).textContent();
@@ -276,6 +291,7 @@ try {
  await page.clock.setFixedTime(new Date((1700002800+314*300+1)*1000));
  await page.evaluate(()=>window.scanFixture('adaptive-confirmed'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await adaptiveCard.getByText(/teyit kapanışı.+TP .+SL /).waitFor({timeout:6000});
  const shown=await adaptiveCard.locator('.trade-plan-rule').textContent();
@@ -291,13 +307,14 @@ try {
  const adaptiveAnchor=await chart.getAttribute('data-scope');
  await page.getByRole('button',{name:'Takiptekiler (2)',exact:true}).click();
  await page.getByRole('combobox',{name:'Takiptekileri filtrele'}).selectOption('confirmed');
- const sameWatch=page.locator('.trade-desk-card').filter({hasText:'Uyarlamalı'});
+ const sameWatch=page.locator('.trade-desk-watch .trade-desk-card').filter({hasText:'Uyarlamalı'});
  await sameWatch.getByText(shown,{exact:true}).waitFor({timeout:6000});
  await sameWatch.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
  assert.equal(await chart.getAttribute('data-scope'),adaptiveAnchor);
  assert.equal(await pinned.locator('[data-kind=technical]').textContent(),shown);
  await page.evaluate(()=>window.scanFixture('chart-regime-changed'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await adaptiveCard.getByText(shown,{exact:true}).waitFor();
  await adaptiveCard.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
@@ -375,6 +392,7 @@ try {
  assert.equal(imageFlow.context,'consistent');
  await page.evaluate(()=>window.scanFixture('wide'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await page.waitForFunction(()=>window.wideReads.length===27);
  await page.getByText(/Değerlendirilen: 27\/27/).waitFor();
@@ -393,6 +411,7 @@ try {
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.evaluate(()=>window.scanFixture('rate'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await page.getByText(/Kapsam: 3\/27 kontrol edildi · 3 değerlendirildi · 24 henüz tamamlanmadı/).waitFor();
  await page.getByRole('button',{name:'Veri sorunlarını gör (24)',exact:true}).click();
@@ -405,6 +424,7 @@ try {
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.evaluate(()=>window.scanFixture('diagnostics'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await page.getByText(/Kapsam: 4\/4 kontrol edildi · 1 değerlendirildi · 3 değerlendirilemedi/).waitFor();
  await page.getByText(/Güncel olmayan mum: 1.*Eksik veya kesintili mum dizisi: 1.*Kaynak hatası veya erişim reddi: 1/).waitFor();
@@ -432,6 +452,7 @@ try {
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.evaluate(()=>window.scanFixture('isolation'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await page.getByText(/İstek sınırı: biquote/).waitFor();
  await page.getByText(/Kapsam: 3\/5 kontrol edildi · 3 değerlendirildi · 2 henüz tamamlanmadı/).waitFor();
@@ -444,6 +465,7 @@ try {
  await page.clock.setFixedTime(new Date(1800000000*1000));
  await page.evaluate(()=>window.scanFixture('expiry-test'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await page.getByText('Kapanmış mumlar taranıyor · 1/2',{exact:true}).waitFor();
  await page.clock.setFixedTime(new Date(1800000430*1000));
@@ -454,6 +476,7 @@ try {
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.evaluate(()=>window.scanFixture('session-test'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await page.getByText(/Kapsam: 3\/3 kontrol edildi · 1 değerlendirildi · 2 değerlendirilemedi/).waitFor();
  await page.getByText(/Güncel olmayan mum: 1.*Piyasa kapalı \(kaynak teyitli\): 1/).waitFor();
@@ -465,6 +488,7 @@ try {
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.evaluate(()=>window.scanFixture('scenario-test'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Gün içi/}).click();
  await page.getByText(/Kapsam: 1\/1 kontrol edildi · 1 değerlendirildi/).waitFor();
  await resultsFilter.selectOption('none');
@@ -486,6 +510,29 @@ try {
  const reviewCard=page.locator('.trade-desk-card[data-watch-state="review"]').filter({hasText:/Giriş süresi doldu/});
  await reviewCard.waitFor({timeout:6000});
  assert.doesNotMatch(await reviewCard.textContent(),/Entry |TP |SL /);
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.clock.setFixedTime(new Date(1800000001000));
+ await page.evaluate(()=>window.scanFixture('retention-test'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
+ await page.getByRole('button',{name:/^Kısa vadeli/}).click();
+ await page.getByText(/Kapsam: 2\/2 kontrol edildi · 2 değerlendirildi/).waitFor();
+ await resultsFilter.selectOption('all');
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.clock.setFixedTime(new Date(1800000130000));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ assert.equal(await resultsFilter.inputValue(),'all','the same filter is restored');
+ await page.getByText(/Kapsam: 2\/2 kontrol edildi · 1 değerlendirildi/).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','XAU/USD'],'opening the dialog makes no market requests');
+ await resultsFilter.selectOption('data');
+ const expired=page.locator('.trade-desk-card[data-kind="scan-expired"]');
+ await expired.getByRole('heading',{name:'BTC/USD',exact:true}).waitFor();
+ assert.doesNotMatch(await expired.textContent(),/Entry |TP |SL /);
+ await page.evaluate(()=>window.scanFixture('retention-new-candle'));
+ await page.getByRole('button',{name:'Eskiyen sonuçları yenile (1)',exact:true}).click();
+ await page.getByText(/Kapsam: 2\/2 kontrol edildi · 2 değerlendirildi/).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','XAU/USD','BTC/USD'],'only the expired market is re-read');
+ assert.equal(await expired.count(),0);
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {
