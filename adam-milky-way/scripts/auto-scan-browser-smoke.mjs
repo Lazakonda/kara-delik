@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,mkdir} from 'node:fs/promises';
+import {resolve,sep} from 'node:path';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const root=resolve(new URL('..',import.meta.url).pathname);
+const fixture=`<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/src/mission-shell.css"><link rel="stylesheet" href="/src/observatory.css"><title>ADAM • Senaryo Tara</title>
+<style>body{background:#0a1220;color:#edf6ff;font-family:system-ui;margin:14px}#chart-view{box-sizing:border-box;width:100%;max-width:700px;border:1px solid #405470;border-radius:14px;padding:16px;background:#102234}#chart-view h2{margin:0}#chart-action{min-height:44px}</style>
+<main><h1>ADAM Piyasa Gözlemevi</h1><section id="chart-view"><h2>BTC/USD · 5 dk</h2><p>Grafik görünür</p><button type="button" id="chart-action">Grafiği incele</button></section></main>
+<script type="module">
+import {mountTradeDesk} from './src/trade-desk.js';
+const base=1800000000*1000;
+const requests=[];let complete;
+let displayed=0;
+window.requests=requests;
+window.unlock=()=>complete();
+window.clockOrigin=base;
+window.inspected=()=>displayed;
+window.backgroundHidden=false;
+Object.defineProperty(document,'hidden',{get:()=>window.backgroundHidden,configurable:true});
+document.querySelector('#chart-action').onclick=()=>{displayed++;};
+const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(_en,tr)=>tr,automatic:true,autoStartupDelay:25,
+  symbols:()=>['BTC/USD','ETH/USD','XAU/USD'],sourceFor:s=>s==='XAU/USD'?'biquote':'Kraken',
+  sessionLookup:(_scope,signal)=>async name=>name==='XAU/USD'?{kind:'closed',checkedAt:Date.now(),quoteAt:Date.now()-3600000}:null,
+  load:async (symbol,interval,signal)=>{
+    requests.push(symbol);
+    if(symbol==='BTC/USD'&&requests.length===1)await new Promise((resolve,reject)=>{
+      complete=resolve;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    });
+    const baseClosed= symbol==='ETH/USD' ? base/1000+90 : base/1000;
+    const t=Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
+    return {source:'Kraken',series:Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100])};
+  },openChart:()=>{},formatTime:x=>String(x),formatPrice:n=>String(n)});
+desk.beginAutoScan();
+document.body.dataset.ready='yes';
+</script></html>`;
+const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://test').pathname;
+  if(path==='/'){res.writeHead(200,{'Content-Type':'text/html'}).end(fixture);return;}
+  if(!path.startsWith('/src/')){res.writeHead(404).end();return;}
+  const file=resolve(root,path.slice(1));
+  if(!file.startsWith(resolve(root,'src')+sep)){res.writeHead(404).end();return;}
+  try{res.writeHead(200,{'Content-Type':file.endsWith('.css')?'text/css':'text/javascript'}).end(await readFile(file));}
+  catch{res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+const url='http://127.0.0.1:'+server.address().port;
+const captures=process.env.ADAM_AUTO_CAPTURES;
+if(captures)await mkdir(captures,{recursive:true});
+try{
+  for(const width of [390,1440]){
+    const page=await browser.newPage({viewport:{width,height:800},isMobile:width===390,hasTouch:width===390,reducedMotion:'reduce'});
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    const baseline=new Date(1800000000*1000+100000);
+    await page.clock.install({time:baseline});
+    await page.clock.pauseAt(baseline);
+    await page.goto(url);
+    await page.locator('body[data-ready=yes]').waitFor();
+    await page.clock.runFor(2650);
+    await page.waitForFunction(()=>window.requests.length===2);
+    assert.equal(await page.locator('dialog[open]').count(),0,'automatic start must not open modal');
+    await page.locator('#chart-action').click();
+    assert.equal(await page.evaluate(()=>window.inspected()),1,'the chart remains interactive during scan');
+    await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+    await page.getByRole('heading',{name:'Senaryo tara',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+    assert.equal(await page.locator('dialog[open]').count(),0);
+    await page.evaluate(()=>window.unlock());
+    await page.clock.runFor(700);
+    await page.locator('.trade-auto-strip[data-state=ready]').waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.requests),['BTC/USD','ETH/USD']);
+    const fits=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1);
+    assert(fits,'the compact chart bar must fit');
+    if(captures)await page.screenshot({path:resolve(captures,'grafik-'+width+'.png')});
+    await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+    assert.deepEqual(await page.locator('.trade-desk-stat strong').allTextContents(),['0','0','1']);
+    assert.equal(await page.locator('.trade-desk-overview').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    if(captures)await page.screenshot({path:resolve(captures,'senaryo-tara-'+width+'.png')});
+    const dataButton=page.locator('.trade-desk-stat[data-result-filter=data]');
+    await dataButton.click();
+    assert.equal(await dataButton.getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#trade-scan-filter').inputValue(),'data');
+    await dataButton.click();
+    assert.equal(await page.locator('#trade-scan-filter').inputValue(),'top');
+    await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+    await page.clock.fastForward(201000); // chart has not reached the next checks
+    assert.deepEqual(await page.evaluate(()=>window.requests),['BTC/USD','ETH/USD']);
+    await page.clock.fastForward(21000); // only BTC is due, ETH has a later candle phase
+    await page.waitForFunction(()=>window.requests.length===3);
+    assert.deepEqual(await page.evaluate(()=>window.requests),['BTC/USD','ETH/USD','BTC/USD']);
+    await page.getByRole('button',{name:'Otomatik taramayı duraklat',exact:true}).click();
+    await page.clock.fastForward(600000);
+    assert.equal(await page.evaluate(()=>window.requests.length),3);
+    await page.reload();
+    await page.locator('body[data-ready=yes]').waitFor();
+    assert.equal(await page.locator('.trade-auto-strip').getAttribute('data-state'),'paused','pause survives reload');
+    await page.clock.fastForward(60000);
+    assert.equal(await page.evaluate(()=>window.requests.length),0);
+    assert.deepEqual(errors,[]);
+    console.log(width+' px: automatic boot without dialog, live chart interaction, continued scan after results close, unchanged results skipped, next close only, pause persisted, overview width.');
+    await page.close();
+  }
+}finally{await browser.close();await new Promise(r=>server.close(r));}

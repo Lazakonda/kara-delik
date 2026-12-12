@@ -22,8 +22,8 @@ test('S09 invalid HTML remains unchanged instead of creating a partial shell',()
 test('S10 translated loading shell is inserted once',()=>{
  const page=prepareTerminalBoot(shell,{turkish:true});assert.match(page,/Grafik açılıyor/);assert.equal(prepareTerminalBoot(page,{turkish:true}),page);
 });
-test('S11 chart deep link preserves its ordinary desk chooser',()=>assert.deepEqual(terminalEntryRoute('#terminal',['journal']),
- {desk:true,chart:true,drawer:null}));
+test('S11 ordinary chart deep link never opens a blocking chooser',()=>assert.deepEqual(terminalEntryRoute('#terminal',['journal']),
+ {desk:false,chart:true,drawer:null}));
 test('S12 approved drawer links do not open unrelated trade desk',()=>assert.deepEqual(terminalEntryRoute('#journal',['journal']),
  {desk:false,chart:false,drawer:'journal'}));
 test('S13 unknown drawer anchors do not jump to an arbitrary panel',()=>assert.equal(terminalEntryRoute('#random',['journal']).drawer,null));

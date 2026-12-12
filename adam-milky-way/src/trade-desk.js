@@ -1,3 +1,4 @@
+import {autoScanPaceMs,autoScanPauseKey,planAutoScan} from './auto-scan-clock.js?v=99178';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99166';
 import {chartEntryLine} from './chart-entry-status.js?v=99172';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99172';
@@ -640,13 +641,31 @@ const messages={
   unavailable:['Public market data unavailable','Piyasa verisine ulaşılamadı'],
   none:['No qualifying scenario yet','Şu an koşulları sağlayan senaryo yok'],
 };
-export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,sessionLookup,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true}={}) {
+export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,sessionLookup,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true,automatic=false,autoClock=()=>Date.now(),autoStartupDelay=1800}={}) {
   const dial=element(doc,'dialog','trade-desk');dial.id='trade-desk';
   const top=element(doc,'header','trade-desk-header');
   const heading=element(doc,'h2');heading.id='trade-desk-title';dial.setAttribute('aria-labelledby',heading.id);
   const skip=element(doc,'button');skip.type='button';
   const openButton=element(doc,'button','trade-desk-launch');openButton.type='button';openButton.setAttribute('aria-haspopup','dialog');
   anchor?.after(openButton);
+  const autoPanel=element(doc,'div','trade-auto-strip');
+  const autoStatus=element(doc,'span','trade-auto-status');
+  const autoPause=element(doc,'button','trade-auto-pause');
+  autoPause.type='button';
+  autoPanel.append(autoStatus,autoPause);autoPanel.hidden=true;
+  openButton.after(autoPanel);
+  const overviewBand=element(doc,'div','trade-desk-overview');
+  const overviewCells=['confirmed','waiting','data'].map(kind=>{
+    const cell=element(doc,'button','trade-desk-stat'), value=element(doc,'strong'), label=element(doc,'span');
+    cell.type='button';cell.dataset.resultFilter=kind;
+    cell.addEventListener('click',()=>{
+      filter.value=filter.value===kind?'top':kind;
+      if(kind==='data')dataReason.value='all';
+      displayLimits.fill(scanDisplayBatch);refresh();
+    });
+    cell.append(value,label);overviewBand.append(cell);return {cell,kind,value,label};
+  });
+  overviewBand.hidden=true;
   const quickWatch=element(doc,'button','trade-watch-launch');
   const quickLabel=element(doc,'span'), quickCount=element(doc,'span','trade-watch-count');
   quickWatch.type='button';quickWatch.setAttribute('aria-haspopup','dialog');quickWatch.setAttribute('aria-controls',dial.id);
@@ -659,6 +678,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   profilePicker.open=true;profilePicker.append(profileLabel,intro,row);
   const state=element(doc,'p','trade-desk-status');state.setAttribute('role','status');
   state.setAttribute('aria-live','polite');
+  const scanHero=element(doc,'section','trade-desk-hero');
+  const heroEyebrow=element(doc,'small','trade-desk-eyebrow');
+  const heroTitle=element(doc,'h3','trade-desk-hero-title');
+  const heroHelp=element(doc,'p','trade-desk-hero-help');
+  const progressBar=element(doc,'progress','trade-desk-progress');
+  progressBar.hidden=true;
+  scanHero.append(heroEyebrow,heroTitle,heroHelp,progressBar);
   const toolbar=element(doc,'div','trade-desk-expand');
   const expand=element(doc,'button');expand.type='button';
   const renew=element(doc,'button');renew.type='button';renew.hidden=true;
@@ -734,6 +760,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   tabs.append(scanButton);
   let showingWatch=false;
   scanButton.addEventListener('click',()=>{
+    if(automatic){selectWatch(false);return;}
     if(!showingWatch&&phase==='loading'){interruptScan('cancelled');refresh();}
     else if(!showingWatch&&style&&phase==='ready')void start(style);
     else selectWatch(false);
@@ -745,7 +772,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     control.addEventListener('click',()=>void start(id));
     return {id,profile,control,title,detail};
   });
-  top.append(heading,skip);scanHost.append(coverageLead,profilePicker,state,coverage,reasonSummary,toolbar,filterBar,noCases,waitingShortcut,dataShortcut,rankHelp,results,more[0],noSetupGroup.disclosure,feedGroup.disclosure,foot,auditDetails);
+  top.append(heading,skip);
+  scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,filterBar,results,more[0],noCases,
+    waitingShortcut,dataShortcut,toolbar,rankHelp,noSetupGroup.disclosure,feedGroup.disclosure,coverage,
+    reasonSummary,foot,auditDetails);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
     openChart:(plan,mode)=>{closeDesk();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
@@ -755,11 +785,71 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       quickWatch.setAttribute('aria-label',phrase('Watching','Takiptekiler')+' ('+count+')');
     }});
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
+  let autoArmed=false,autoPaused=false,autoSeeded=false,backgroundJob=false,autoTimer=null,autoNext=Infinity;
+  const autoAttempts=new Map(),autoAnchors=new Map();
+  if(automatic)try{autoPaused=doc.defaultView?.localStorage.getItem(autoScanPauseKey)==='true';}catch{}
+  function paintAuto(){
+    if(!automatic)return;
+    autoPanel.hidden=!autoArmed;
+    const mode=autoPaused?'paused':!online()?'offline':phase==='loading'?'loading':'ready';
+    autoPanel.dataset.state=mode;
+    const title=phrase('Auto scan','Otomatik tarama');
+    const display=mode==='paused'?phrase('paused','duraklatıldı'):
+      mode==='offline'?phrase('offline','bağlantı bekleniyor'):
+      mode==='loading'?progress.join('/'):
+      Number.isFinite(autoNext)?phrase('waiting for next close','mum kapanışı bekleniyor'):
+      autoSeeded?phrase('no open chart to refresh','güncellenecek açık piyasa yok'):phrase('starting','başlıyor');
+    const label=title+' · '+display;
+    if(autoStatus.textContent!==label)autoStatus.textContent=label;
+    autoPause.textContent=autoPaused?phrase('Resume','Sürdür'):phrase('Pause','Duraklat');
+    autoPause.setAttribute('aria-label',autoPaused?phrase('Resume auto scan','Otomatik taramayı sürdür'):
+      phrase('Pause auto scan','Otomatik taramayı duraklat'));
+  }
+  function queueAuto(delay){
+    clearTimeout(autoTimer);autoTimer=null;
+    if(!autoArmed||autoPaused||doc.hidden||!online()||!Number.isFinite(delay))return;
+    autoTimer=setTimeout(()=>void pumpAuto(),Math.max(25,Math.min(delay,2147483000)));
+  }
+  async function pumpAuto(){
+    autoTimer=null;
+    if(!autoArmed||autoPaused||doc.hidden||!online()){paintAuto();return;}
+    if(job||showingWatch){queueAuto(autoScanPaceMs);return;}
+    const id=style||'fast';
+    const now=autoClock();
+    if(!autoSeeded){
+      const all=tradeScanUniverse([...symbols(),...otherSymbols()]);
+      const checked=new Set(rows.filter(row=>!deferredScanIssues.has(row.issue)).map(row=>row.symbol));
+      const scope=all.filter(name=>!checked.has(name));
+      universeSize=all.length;
+      if(scope.length)await start(id,false,'',scope);
+      else autoSeeded=true;
+    }else{
+      const plan=planAutoScan([...autoAnchors.values()],autoAttempts,now);
+      autoNext=plan.next;
+      if(!plan.scope.length){paintAuto();queueAuto(plan.next-now);return;}
+      for(const name of plan.scope)autoAttempts.set(name,now);
+      await start(id,false,'',plan.scope);
+    }
+    autoNext=planAutoScan([...autoAnchors.values()],autoAttempts,autoClock()).next;
+    paintAuto();
+    queueAuto(autoScanPaceMs);
+  }
+  function beginAutoScan(){
+    if(!automatic||autoArmed)return;
+    autoArmed=true;paintAuto();queueAuto(autoStartupDelay);
+  }
+  autoPause.addEventListener('click',()=>{
+    autoPaused=!autoPaused;
+    try{doc.defaultView?.localStorage.setItem(autoScanPauseKey,String(autoPaused));}catch{}
+    if(autoPaused&&backgroundJob)interruptScan('cancelled');
+    paintAuto();queueAuto(250);
+    if(dial.open)refresh();
+  });
   let remaining=[], cancelledScan=false,progressPaint=null,universeSize=0,finishProgress=null,finishUpdated=0,sessionRechecking=0;
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'failed');});
   renew.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'expired');});
-  function clearJob(){clearTimeout(progressPaint);progressPaint=null;job?.abort();job=null;pendingScan=null;}
+  function clearJob(){clearTimeout(progressPaint);progressPaint=null;job?.abort();job=null;pendingScan=null;backgroundJob=false;}
   function selectWatch(yes) {
     showingWatch=yes;scanHost.hidden=yes;
     heading.textContent=yes?phrase('Watching','Takiptekiler'):
@@ -784,10 +874,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(event.key===null||event.key===tradeWatchKey||event.key===priorTradeWatchKey||event.key===legacyTradeWatchKey)watch.render();
   });
   function suspendDesk(){
-    if(phase==='loading')interruptScan('cancelled');
-    else clearJob();
+    if(phase==='loading'&&!backgroundJob)interruptScan('cancelled');
+    else if(!backgroundJob)clearJob();
     selectWatch(false);
-    // Preserve completed results and filters in this tab; never keep scanning in the background.
+    // An automatic scan is independent of this results dialog.
     refresh();
   }
   function closeDesk(){
@@ -801,7 +891,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const next=Math.min(...rows.flatMap(r=>[scanRowExpiry(r),scanSessionExpiry(r),adaptiveEntryExpiry(r),r.confirmation?.expiresAt??Infinity]).filter(t=>t>Date.now()/1000));
     if(Number.isFinite(next)&&dial.open)confirmationTimer=setTimeout(refresh,Math.max(25,next*1000-Date.now()+25));
     openButton.textContent=phrase('Trade desk','İşlem masası');
-    scanButton.textContent=showingWatch?phrase('New scan','Senaryo tara'):
+    scanButton.textContent=automatic?phrase('Results','Sonuçlar'):showingWatch?phrase('New scan','Senaryo tara'):
       phase==='loading'?phrase('Stop scan','Taramayı durdur'):
       phase==='ready'?phrase('Scan again','Yeniden tara'):phrase('New scan','Senaryo tara');
     scanButton.setAttribute('aria-pressed',String(!showingWatch));
@@ -819,8 +909,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       detail.textContent=phrase(...profile.detail);
     }
     foot.textContent=phase==='loading'?phrase(
-      'The ranking is provisional while scanning. Closing the scanner stops remaining requests.',
-      'Tarama bitene kadar sıralama geçici. Ekranı kapatırsan kalan tarama durur.'):
+      backgroundJob?'The ranking is provisional. You can return to the chart while scanning continues.':'The ranking is provisional while scanning. Close to stop this manual scan.',
+      backgroundJob?'Sıralama geçici. Grafiğe dönsen de tarama devam eder.':'Sıralama geçici. Elle başlattığın taramayı kapatarak durdurabilirsin.'):
       phrase('Closed candles only. No orders are sent.','Yalnız kapanmış mumlar; emir gönderilmez.');
     auditDetails.hidden=phase!=='ready'||!rows.length;
     auditTitle.textContent=phrase('Scan record','Tarama kaydı');
@@ -831,9 +921,34 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const assessed=currentRows();
     const shortlist=scanShortlist(assessed);
     const {counts,visible}=scanOverview(assessed,filter.value);
+    overviewBand.hidden=phase==='select';
+    heroEyebrow.textContent=phrase('ADAM / MARKET SCAN','ADAM / PİYASA TARAMASI')+
+      (style?'  ·  '+tradeProfiles[style].interval+phrase(' MIN',' DK'):'');
+    heroTitle.textContent=phase==='loading'?phrase('Reading closed candles','Kapanışlar okunuyor'):
+      phase==='select'?phrase('Choose your timeframe','Zaman dilimini seç'):
+      shortlist.length?phrase('Current shortlist','Güncel kısa liste'):phrase('No current setup','Şu an güncel kurulum yok');
+    heroHelp.textContent=phase==='loading'&&backgroundJob?
+      phrase('Return to the chart any time. Results update here.','Grafiğe dönebilirsin. Sonuçlar burada güncellenir.'):
+      phrase('Confirmed results, waiting triggers and unavailable markets stay separate.',
+        'Teyitli sonuçlar, bekleyen tetikler ve değerlendirilemeyen piyasalar ayrı gösterilir.');
+    progressBar.hidden=phase!=='loading'||progress[1]<1;
+    progressBar.max=Math.max(1,progress[1]);
+    progressBar.value=progress[0];
+    progressBar.setAttribute('aria-label',phrase('Scan progress','Tarama ilerlemesi'));
+    const metrics=[[counts.confirmed,phrase('Confirmed setups','Teyitli senaryolar')],
+      [counts.waiting,phrase('Awaiting trigger','Tetik bekliyor')],
+      [counts.data,phrase('Market & data status','Piyasa ve veri durumu')]];
+    overviewCells.forEach(({cell,kind,value,label},i)=>{
+      cell.setAttribute('aria-pressed',String(filter.value===kind));
+      const next=String(metrics[i][0]);
+      if(value.textContent!==next)value.textContent=next;
+      if(label.textContent!==metrics[i][1])label.textContent=metrics[i][1];
+    });
     const scopeCoverage=scanCoverage(assessed,universeSize);
     const coverageCopy=scanCoverageCopy(scopeCoverage,phrase);
-    coverageLead.hidden=phase!=='ready'||!coverageCopy.headline;
+    const confirmedClosures=assessed.filter(result=>result.kind==='closed').length;
+    coverageLead.hidden=phase!=='ready'||!coverageCopy.headline||
+      (automatic&&scopeCoverage.unavailable<=confirmedClosures&&!scopeCoverage.pending);
     coverageLead.textContent=coverageCopy.headline;
     coverage.hidden=phase==='select'||!scopeCoverage.total;
     coverage.textContent=phrase('Coverage: ','Kapsam: ')+scopeCoverage.checked+'/'+scopeCoverage.total+
@@ -850,7 +965,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const {candidates,noSetup,feedIssues:allIssues}=filter.value==='top'?
       {candidates:shortlist,noSetup:[],feedIssues:[]}:classifyScanResults(visible);
     const breakdown=scanDataBreakdown(assessed);
-    reasonSummary.hidden=!counts.data||!['top','all','data'].includes(filter.value);
+    reasonSummary.hidden=!counts.data||!['top','all','data'].includes(filter.value)||
+      (automatic&&filter.value==='top'&&breakdown.every(([reason])=>reason==='closed'));
     reasonSummary.textContent=[
       ...breakdown.map(([reason,count])=>phrase(...dataReasonLabels[reason])+': '+count),
       breakdown.some(([reason])=>reason==='closed')?phrase(
@@ -1184,31 +1300,44 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         phrase('Updated with new candles: ','Yeni mumla güncellenen: ')+finishUpdated:'',remaining.length?
         phrase('Unchecked: ','Henüz tamamlanmayan: ')+remaining.length:''].filter(Boolean).join(' · '):'';
     const label=cancelledScan&&online()?phrase('Scan stopped. ','Tarama durduruldu. ')+summary:summary;
+    state.hidden=Boolean(automatic&&phase==='ready'&&online()&&!cancelledScan&&!sessionRechecking);
     if(state.textContent!==label)state.textContent=label;
+    progressBar.value=progress[0];
+    paintAuto();
   }
-  async function start(id,additional=false,retryMode=''){
+  async function start(id,additional=false,retryMode='',autoScope=null){
     if(!online()){refresh();return;}
     const retryScope=retryMode==='expired'?expiredScanMarkets(currentRows()):
       retryMode==='failed'?scanRetriableMarkets(currentRows()):[];
     if(retryMode&&!retryScope.length)return;
     clearJob();
     const controller=job=new AbortController();
+    const autoRun=Array.isArray(autoScope);
+    backgroundJob=autoRun;
+    if(autoRun&&!autoSeeded)profilePicker.open=false;
+    if(style!==id){autoAttempts.clear();autoAnchors.clear();}
     style=id;
-    if(!additional&&!retryMode){
+    if(!autoRun&&!additional&&!retryMode){
       profilePicker.open=false;
       profileLabel.focus({preventScroll:true});
       rows=[];filter.value='top';dataReason.value='all';displayLimits.fill(scanDisplayBatch);rankHelp.open=false;noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
 
     }
-    const scope=retryMode?retryScope:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]);
-    if(!additional&&!retryMode)universeSize=scope.length;
-    const previous=additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
-    const merge=result=>{previous.set(result.symbol,mergeScanCheck(previous.get(result.symbol),result));rows=[...previous.values()];};
+    const scope=autoScope??(retryMode?retryScope:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]));
+    if(!autoRun&&!additional&&!retryMode)universeSize=scope.length;
+    const previous=autoRun||additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
+    const merge=result=>{
+      if(automatic){
+        if(['scenario','none','adaptive-context'].includes(result.kind))autoAnchors.set(result.symbol,result);
+        if(result.kind==='closed'||result.issue==='limited'||result.issue==='limit-deferred')autoAnchors.delete(result.symbol);
+      }
+      previous.set(result.symbol,mergeScanCheck(previous.get(result.symbol),result));rows=[...previous.values()];
+    };
     pendingScan={scope,completed:new Map()};
     phase='loading';cancelledScan=false;progress=[0,scope.length];finishProgress=null;finishUpdated=0;sessionRechecking=0;refresh();
     let reply=[];
     try {
-      reply=await scanTradeDeskFresh(id,scope,load,controller.signal,{allMarkets:true,sourceFor,sessionLookup,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),
+      reply=await scanTradeDeskFresh(id,scope,load,controller.signal,{allMarkets:true,sourceFor,sessionLookup,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),...(autoRun&&autoSeeded?{retryTransient:false}:{}),
         onSessionRecheck:count=>{if(job===controller){sessionRechecking=count;updateSummary();}},
         onRefreshProgress:(done,total)=>{if(job===controller){finishProgress=[done,total];updateSummary();}},
         onRefreshRow:()=>{if(job===controller)finishUpdated++;},
@@ -1224,19 +1353,21 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         progress=[done,total];updateSummary();
       }});
     } catch {
-      if(job!==controller||!dial.open||controller.signal.aborted)return;
+      if(job!==controller||(!dial.open&&!autoRun)||controller.signal.aborted)return;
       reply=scope.map(symbol=>pendingScan?.completed.get(symbol)??{symbol,interval:tradeProfiles[id].interval,kind:'unavailable'});
     }
-    if(job!==controller||!dial.open||controller.signal.aborted)return;
+    if(job!==controller||(!dial.open&&!autoRun)||controller.signal.aborted)return;
     clearTimeout(progressPaint);progressPaint=null;
     reply.forEach(merge);remaining=deferredScanSymbols(rows);
-    phase='ready';job=null;pendingScan=null;
+    phase='ready';job=null;pendingScan=null;backgroundJob=false;
+    if(automatic&&!additional&&!retryMode)autoSeeded=true;
     const visible=currentRows();
     if(!visible.some(result=>result.kind==='scenario')){
       noSetupGroup.disclosure.open=visible.some(result=>result.kind==='none');
       feedGroup.disclosure.open=visible.some(result=>result.kind!=='none'&&result.kind!=='scenario');
     }
     refresh();
+    if(automatic&&!autoRun)queueAuto(autoScanPaceMs);
   }
   function interruptScan(issue){
     if(!pendingScan||!style)return;
@@ -1252,11 +1383,17 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     feedGroup.disclosure.open=true;
   }
   doc.defaultView?.addEventListener('offline',()=>{
-    if(!dial.open)return;
+    if(!dial.open&&!backgroundJob){paintAuto();return;}
     interruptScan('connection-deferred');refresh();
   });
-  doc.defaultView?.addEventListener('online',()=>{if(dial.open)refresh();});
-  doc.addEventListener('visibilitychange',()=>{if(!doc.hidden&&dial.open)refresh();});
+  doc.defaultView?.addEventListener('online',()=>{if(dial.open)refresh();paintAuto();queueAuto(750);});
+  doc.addEventListener('visibilitychange',()=>{
+    if(doc.hidden&&backgroundJob)interruptScan('cancelled');
+    if(!doc.hidden&&dial.open)refresh();
+    paintAuto();queueAuto(750);
+  });
+  doc.defaultView?.addEventListener('pagehide',()=>{if(backgroundJob)interruptScan('cancelled');clearTimeout(autoTimer);autoTimer=null;});
+  doc.defaultView?.addEventListener('pageshow',()=>{if(autoTimer===null&&!job)queueAuto(2500);});
   refresh();
-  return {open,refresh,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
+  return {open,refresh,beginAutoScan,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
 }

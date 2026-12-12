@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {autoScanBatch,planAutoScan} from '../src/auto-scan-clock.js';
+const t=1800000000;
+const row=(symbol,kind='none',interval='5',closedAt=t)=>({symbol,kind,interval,closedAt});
+const rows=[row('A'),row('B','scenario','60'),row('C','closed'),row('D','stale'),row('E','unavailable')];
+const when=t*1000+312000;
+assert.deepEqual(planAutoScan(rows,new Map(),when-1),{scope:[],next:when});
+assert.deepEqual(planAutoScan(rows,new Map(),when),{scope:['A'],next:when});
+assert.deepEqual(planAutoScan(rows,new Map([['A',when]]),when+20000),{scope:[],next:when+300000});
+assert.deepEqual(planAutoScan([row('A','none','5',t+300)],new Map(),when+100),{scope:[],next:when+300000});
+assert.equal(planAutoScan(Array.from({length:20},(_,i)=>row('X'+i)),new Map(),when).scope.length,autoScanBatch);
+assert.deepEqual(planAutoScan(rows.slice(2),new Map(),when),{scope:[],next:Infinity});
+console.log('Auto scan deadlines, per-candle suppression, closed and stale isolation, bounded batch and slower timeframes passed.');
