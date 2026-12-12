@@ -1,3 +1,4 @@
+import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from '../src/workshop-comparison.js';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from '../src/research-portable.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -36,7 +37,7 @@ const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
 const env = {
   AbortController,
   makePortableResearch,readPortableResearch,maxPortableBytes,runResearchReport:async(...args)=>research.buildResearchReport(...args),
-  ...research, formatAdamReport, formatWorkshopEvidence, minimumStabilityCases, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
+  ...research,compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair, formatAdamReport, formatWorkshopEvidence, minimumStabilityCases, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
   state:'ready', language:1, archives:ref, archiveLookups:new Map(), archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
   setupMode:()=> 'range-up', setupName:x=>x, historicalSettings:()=>costs, archiveBroker:()=> 'Archive broker',
   revealed:()=> env.replayEnd === null ? bars : bars.slice(0,env.replayEnd), renderReviewControls(){},
@@ -149,3 +150,43 @@ assert.equal(cancel.hidden,true);
 run('exportResearchReport()');
 assert.equal(JSON.parse(await blob.text()).input.replayCutoff,bars[103][0]);
 env.runResearchReport=oldRun;
+
+const pairCalls=[];
+env.runResearchReport=async(candles,settings)=>{
+  pairCalls.push({candles,settings});
+  return research.buildResearchReport(candles,{...settings,fingerprint:await research.fingerprintCandles(candles)});
+};
+env.language=1;
+env.bars=bars;
+env.replayEnd=null;
+map.get('benchmark-archive').checked=false;
+run('renderBenchmark(revealed())');
+const pairUI=run('researchControls.pair');
+pairUI.select.value='range-down';
+pairUI.select.listeners.change();
+assert.equal(run('researchControls.load.textContent'),'Senaryoları karşılaştır');
+await run('runResearchFromChart()');
+assert.equal(pairCalls.length,2);
+assert.equal(pairCalls[0].candles,pairCalls[1].candles);
+assert(Object.isFrozen(pairCalls[0].candles));assert(Object.isFrozen(pairCalls[0].candles[0]));
+assert.equal(pairCalls[0].settings.createdAt,pairCalls[1].settings.createdAt);
+assert.deepEqual(pairCalls[0].settings.cost,pairCalls[1].settings.cost);
+assert.notEqual(pairCalls[0].settings.mode,pairCalls[1].settings.mode);
+assert.match(map.get('benchmark-periods').children[0].textContent,/İki senaryo, aynı mumlar/);
+assert.equal(pairUI.save.hidden,false);
+pairUI.save.listeners.click();
+assert.equal(fileName,'adam-iki-senaryo-karsilastirma.json');
+const paired=JSON.parse(await blob.text());
+assert.equal(paired.first.mode,'range-up');assert.equal(paired.second.mode,'range-down');
+const prior=run('researchSaved.comparison');
+env.runResearchReport=async(candles,settings)=>{
+  if(settings.mode==='pullback')throw Error('second failed');
+  return research.buildResearchReport(candles,{...settings,fingerprint:await research.fingerprintCandles(candles)});
+};
+pairUI.select.value='pullback';
+pairUI.select.listeners.change();
+assert.match(map.get('benchmark-status').textContent,/Girdiler değişti/);
+await run('runResearchFromChart()');
+assert.equal(run('researchSaved.comparison'),prior);
+assert.match(map.get('benchmark-status').textContent,/hesaplanamadı/);
+console.log('Pair UI runs two rules on the same frozen input, exports the pair, and preserves the old result if the second fails.');

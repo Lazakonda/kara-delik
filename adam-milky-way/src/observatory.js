@@ -5,6 +5,7 @@ import {readMotionPreference,saveMotionPreference} from './motion-preference.js?
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99172';
 import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99149';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
+import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from './workshop-comparison.js?v=99176';
 import {runResearchReport} from './research-report-runner.js?v=99172';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99172';
 import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99172';
@@ -46,7 +47,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99175';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99176';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1134,6 +1135,11 @@ function mountResearchControls(target) {
   const actions = document.createElement('div');
   actions.className = 'paper-replay-actions';
   actions.append(load, cancel, openArchive, save);
+  const pair=mountWorkshopPairControls(actions,()=>renderBenchmark(revealed()),document);
+  pair.save.addEventListener('click',()=>{
+    const comparison=researchSaved?.comparison;
+    if(comparison)downloadResearchJSON(comparison,'adam-iki-senaryo-karsilastirma.json',2);
+  });
   const portability=researchElement('details'), portableTitle=researchElement('summary'), portableNote=researchElement('p');
   const portableExport=researchElement('button'),portableImport=researchElement('button');
   portableExport.type=portableImport.type='button';
@@ -1163,7 +1169,7 @@ function mountResearchControls(target) {
     const file=portableFile.files?.[0];portableFile.value='';
     if(file)void rerunPortableResearch(file);
   });
-  researchControls = { preview, load, save, cancel,openArchive,portableTitle,portableNote,portableExport,portableImport,portableStatus };
+  researchControls = { preview, load, save, cancel,openArchive,pair,portableTitle,portableNote,portableExport,portableImport,portableStatus };
   return researchControls;
 }
 
@@ -1171,6 +1177,7 @@ async function runResearchFromChart() {
   if (researchBusy) return;
   const job = prepareResearch(revealed());
   if (!job.valid) return;
+  const secondMode=optionalWorkshopMode(researchControls?.pair.select.value,job.settings.mode);
   researchBusy = true;
   const jobController = researchJob = new AbortController();
   portableResearchError = researchError = researchCancelled = false;
@@ -1180,9 +1187,17 @@ async function runResearchFromChart() {
     // cannot change the running report or a previously calculated result.
     const candles = Object.freeze(job.dataset.slice(job.size.start, job.size.end).map(bar => Object.freeze(bar.slice(0,5))));
     const createdAt = new Date().toISOString();
-    const report = await runResearchReport(candles, { ...job.settings, createdAt }, jobController.signal);
+    const settings={ ...job.settings, createdAt };
+    const report=await runResearchReport(candles,settings,jobController.signal);
     jobController.signal.throwIfAborted();
-    researchSaved = { key: job.key, dataset: job.dataset, report, candles,portable:makePortableResearch(report,candles) };
+    let comparison=null;
+    if(secondMode){
+      const second=await runResearchReport(candles,{...settings,mode:secondMode},jobController.signal);
+      jobController.signal.throwIfAborted();
+      comparison=compareWorkshopReports(report,second);
+      if(!comparison)throw Error('comparison-input');
+    }
+    researchSaved = { key: job.key, dataset: job.dataset, report, candles,comparison,secondMode,portable:makePortableResearch(report,candles) };
   } catch {
     researchCancelled = jobController.signal.aborted;
     researchError = !researchCancelled;
@@ -1382,7 +1397,10 @@ function renderBenchmark(data) {
     ? phrase('Local CSV · newest up to 30,000 eligible candles.', 'Yerel CSV · en yeni uygun 30.000 muma kadar.')
     : phrase('Public feed · up to 720 closed candles; the provider may return fewer.',
       'Herkese açık kaynak · en fazla 720 kapanmış mum; sağlayıcı daha az verebilir.');
-  fields.load.textContent = researchBusy ? phrase('Running…', 'Hesaplanıyor…') : phrase('Run historical test', 'Geçmiş testi çalıştır');
+  fields.pair.update({primary:input.settings.mode,busy:researchBusy,canExport:!!researchSaved?.comparison,phrase,setupName});
+  const second=optionalWorkshopMode(fields.pair.select.value,input.settings.mode);
+  fields.load.textContent = researchBusy ? phrase('Running…', 'Hesaplanıyor…') : second?
+    phrase('Compare scenarios','Senaryoları karşılaştır') : phrase('Run historical test', 'Geçmiş testi çalıştır');
   fields.save.textContent = phrase('Export frozen report (JSON)', 'Sabit raporu indir (JSON)');
   fields.load.disabled = researchBusy || !input.valid;
   fields.save.disabled = !researchSaved;
@@ -1419,7 +1437,7 @@ function renderBenchmark(data) {
       wanted + phrase(' candles are needed even to fit 20 later windows. Actual resolved cases may be fewer.', ' mum, sonraki döneme 20 pencere sığdırmak için bile gerekir. Çözülebilen örnek daha az olabilir.') : '') +
     stabilityCeiling + (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
   const report = researchSaved?.report;
-  const stale = report && !researchSaved.imported && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset);
+  const stale = report && !researchSaved.imported && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset || (researchSaved.secondMode??'')!==second);
   status.textContent = [researchCancelled ? phrase('Test cancelled. Any previous report is unchanged.', 'Test durduruldu. Önceki rapor varsa değişmedi.') : '',
     researchError ? phrase('Could not calculate this sample.', 'Bu örneklem hesaplanamadı.') : '',
     researchSaved?.imported ? phrase('Recalculated from a local file, not the open chart.', 'Yerel dosyadan yeniden hesaplandı; açık grafiğe ait değil.') : '',
@@ -1433,6 +1451,7 @@ function renderBenchmark(data) {
   target.dataset.researchRendered = renderedLanguage;
   target.replaceChildren();
   if (report) renderResearchReport(target, report);
+  if(researchSaved?.comparison)renderWorkshopPair(target,researchSaved.comparison,{phrase,setupName,element:researchElement,time:timeLabel,format});
 }
 
 function imageBounds(width, height) {

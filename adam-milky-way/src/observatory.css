@@ -1557,3 +1557,9 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-decision-summary[hidden] { display: none; }
 .chart-decision-summary[data-data=offline], .chart-decision-summary[data-data=timeout], .chart-decision-summary[data-data=gap] { border-inline-start-color: var(--amber); }
 @media (forced-colors: active) { .chart-decision-summary { border-inline-start-color: CanvasText; color: CanvasText; background: Canvas; } }
+
+.workshop-pair-picker { flex: 1 1 190px; display: grid; gap: 4px; min-inline-size: 0; }
+.workshop-pair-picker select { width: 100%; min-height: 44px; }
+.workshop-pair-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.workshop-pair-grid > article { min-inline-size: 0; overflow-wrap: anywhere; }
+@media (max-width: 535px) { .workshop-pair-grid { grid-template-columns: 1fr; } }

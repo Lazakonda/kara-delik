@@ -55,9 +55,9 @@ try {
      const page=await browser.newPage({viewport:{width,height:900}});
      const loading=[];
      page.on('request',r=>loading.push(r.url()));
-     await page.goto(origin+prefix+'index.html?v=99175',{waitUntil:'domcontentloaded'});
+     await page.goto(origin+prefix+'index.html?v=99176',{waitUntil:'domcontentloaded'});
      await page.locator('#access-form').waitFor();
-     assert.match(await page.locator('.access-release').textContent(),/1\.4\.35/);
+     assert.match(await page.locator('.access-release').textContent(),/1\.4\.36/);
      const lang=page.getByRole('button',{name:'Türkçe',exact:true});
      if(await lang.count())await lang.click();
      await page.screenshot({path:join(captures,'surum-girisi-'+width+'.png')});
