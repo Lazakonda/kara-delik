@@ -14,10 +14,13 @@ const cache={
   async keys(){return [...storage.keys()].map(x=>new Request(x));},
 };
 globalThis.caches={open:async()=>cache,keys:async()=>[],delete:async()=>true};
-let online=true, requests=0;
+let mirrorOnline=false, localOnline=true, requests=0;
+const seen=[];
 globalThis.fetch=async url=>{
   requests++;
-  if(!online)throw new TypeError('offline fixture');
+  const local=String(url).startsWith('file:');
+  seen.push(local);
+  if(local?!localOnline:!mirrorOnline)throw new TypeError('offline fixture');
   return new Response(new Uint8Array(String(url).endsWith('.js')?3954181:2952873));
 };
 globalThis.Worker=class {
@@ -28,15 +31,16 @@ const visit=async id=>{
   const {openPinnedOcr}=await import('../src/pinned-ocr.js?visit='+id);
   const worker=await openPinnedOcr();worker.terminate();
 };
-online=false;
-await assert.rejects(visit('cold'),{code:'ocr-assets-unavailable'},'a first visit with both mirrors blocked reports asset unavailability');
+localOnline=false;
+await assert.rejects(visit('cold'),{code:'ocr-assets-unavailable'},'all unavailable sources produce a distinct asset error');
 assert.equal(storage.size,0,'failed downloads must not populate the asset cache');
-online=true;
+localOnline=true;
 await visit(1);
 await new Promise(setImmediate);
 assert.equal(storage.size,2,'only the pinned model and core are stored');
+assert.deepEqual(seen.slice(-2),[true,true],'cold cache succeeds with only same-origin requests');
 const before=requests;
-online=false;
+localOnline=false;
 await visit(2);
 assert.equal(requests,before,'a new application instance uses the persistent assets offline');
 const key=[...storage.keys()].find(k=>k.includes(core))??[...storage.keys()][0];
@@ -47,4 +51,4 @@ await assert.rejects(visit(3),{code:'ocr-assets-unavailable'},'a corrupt persist
 assert(requests>before);
 storage.clear();
 await assert.rejects(visit('cleared'),{code:'ocr-assets-unavailable'},'cleared storage has the same limitation as a first visit');
-console.log('OCR checks: cold and cleared storage report missing assets, warm cache works across visits, and corruption is rejected.');
+console.log('OCR checks: same-origin cold start, warm cache, no-source error and corrupt cache rejection.');

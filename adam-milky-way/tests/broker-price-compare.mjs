@@ -69,13 +69,14 @@ try{
   assert.equal(latest.hidden,false);
   assert.equal(latest.children[1].textContent,time(700));
   const cells=latest.children[2].children.map(el=>el.children.map(child=>child.textContent));
-  assert.deepEqual(cells,[['Yerel CSV · Örnek Broker','4.375'],['biquote · XAUUSD','4.25'],['Fark · CSV − piyasa','Hesaplanmadı']]);
+  assert.deepEqual(cells,[['Yerel CSV · Örnek Broker','4.375'],['biquote · XAUUSD','4.25'],['Ham fark · CSV − piyasa','Hesaplanmadı']]);
   assert.match(status.textContent,/doğrula/);
   assert.equal(details.hidden,false);
   assert.match(details.children[0].textContent,/kapsamı/);
   const box=confirm.children[0];
   box.checked=true;box.events.change();
   assert.equal(latest.children[2].children[2].children[1].textContent,'+0.125');
+  assert.match(status.textContent,/fiyat türü.*teyit edilmez/);
   assert.equal(details.children[2].children.length,1);
   assert.match(details.children[2].children[0].children[1].textContent,/Açılış: 3 · Tepe: 5 · Dip: 2 · Kapanış: 4.375/);
   assert.match(details.children[2].children[0].children[3].textContent,/Kapanış: \+0.125/);

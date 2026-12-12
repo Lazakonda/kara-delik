@@ -1547,3 +1547,7 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
     grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));
   }
 }
+
+.chart-price-origin { order: -1; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; margin: 0; min-inline-size: 0; }
+.chart-price-origin[hidden] { display: none; }
+.chart-price-origin span { overflow-wrap: anywhere; }

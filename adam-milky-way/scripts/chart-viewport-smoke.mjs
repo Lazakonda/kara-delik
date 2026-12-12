@@ -5,11 +5,17 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const pw=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const server=createServer(async(req,res)=>{
+ if(req.url==='/price-origin.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-price-origin.js'));return;}
+ if(req.url==='/observatory.css'){res.writeHead(200,{'content-type':'text/css'}).end(await readFile('src/observatory.css'));return;}
  if(req.url==='/viewport.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-viewport.js'));return;}
- res.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+ res.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><link rel="stylesheet" href="/observatory.css"><style>
  body{margin:0;background:#09111c;color:#fff;font:14px system-ui}canvas{display:block;width:100vw;height:300px;touch-action:pan-y}
- </style><canvas aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
+ </style><div class="chart-context"></div><canvas aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
  import * as chartTools from '/viewport.js';
+ import {chartPriceOrigin,mountChartPriceOrigin} from '/price-origin.js';
+ const tr=(_,t)=>t, paint=mountChartPriceOrigin(document.querySelector('.chart-context'));
+ window.switchChartSource=source=>paint(chartPriceOrigin(source,tr),tr);
+ window.switchChartSource({source:'biquote',marketCode:'XCUUSD',hasClosed:true,midpoint:true});
  const line=document.querySelector('canvas'),ctx=line.getContext('2d'),out=document.querySelector('output');
  const bars=Array.from({length:90},(_,i)=>[1000+(i+(i>=77?3:0))*300,100,115,90,100+(i%7)]);
  let windowSize=32,offset=0,frame,breaks=[],drag=null;
@@ -48,6 +54,18 @@ try{
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>document.querySelector('output').value.length>0);
+  const origin=page.locator('.chart-price-origin');
+  assert.match(await origin.textContent(),/Kaynak: Biquote · XCUUSD.*fiyat türü teyitsiz.*alış\/satış orta fiyatı/);
+  assert.equal(await origin.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  await page.evaluate(()=>window.switchChartSource({source:'biquote',marketCode:'COPPERUSDT',hasClosed:true}));
+  assert.match(await origin.textContent(),/COPPERUSDT/);
+  assert.doesNotMatch(await origin.textContent(),/XCUUSD|orta fiyatı/);
+  await page.evaluate(()=>window.switchChartSource({source:'Kraken',hasClosed:true}));
+  assert.match(await origin.textContent(),/Kraken spot.*gerçekleşen işlemler/);
+  await page.evaluate(()=>window.switchChartSource({source:'CSV',broker:'Örnek MT5',hasClosed:true}));
+  assert.match(await origin.textContent(),/Yerel CSV.*Örnek MT5.*teyitsiz/);
+  await page.evaluate(()=>window.switchChartSource({source:'CSV',hasClosed:false}));
+  assert.equal(await origin.isVisible(),false);
   const state=()=>page.locator('output').evaluate(el=>JSON.parse(el.value));
   const s=await state();
   assert.equal(s.breaks.length,1);

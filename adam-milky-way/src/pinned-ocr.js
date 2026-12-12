@@ -3,6 +3,7 @@
 const core=Object.freeze({
   id:'core', bytes:3954181, sha:'775a35df6f2ae100e02609443e6bd5cafcd07983dd6175454ca4a432a7730687',
   paths:[
+    new URL('./vendor/tesseract-assets/tesseract-core-lstm.wasm.js',import.meta.url).href,
     'https://unpkg.com/tesseract.js-core@6.0.0/tesseract-core-lstm.wasm.js',
     'https://raw.githubusercontent.com/naptha/tesseract.js-core/da1b50e0c4f3d289bb82e00306beac13fc580ed5/tesseract-core-lstm.wasm.js',
   ],
@@ -10,6 +11,7 @@ const core=Object.freeze({
 const language=Object.freeze({
   id:'language', bytes:2952873, sha:'45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91',
   paths:[
+    new URL('./vendor/tesseract-assets/eng.traineddata.gz',import.meta.url).href,
     'https://unpkg.com/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz',
     'https://raw.githubusercontent.com/naptha/tessdata/806cd9adc8c6e8abc11c782db1818c990576bebc/4.0.0_best_int/eng.traineddata.gz',
   ],

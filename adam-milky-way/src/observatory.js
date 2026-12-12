@@ -34,7 +34,8 @@ import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indi
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99124';
-import { mountBrokerPriceCompare } from './broker-price-compare.js?v=93';
+import { chartPriceOrigin, mountChartPriceOrigin } from './chart-price-origin.js?v=99173';
+import { mountBrokerPriceCompare } from './broker-price-compare.js?v=99173';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=99168';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
@@ -43,10 +44,10 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99172';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99173';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
-import { describeMarketReadiness } from './market-readiness.js?v=99166';
+import { describeMarketReadiness } from './market-readiness.js?v=99173';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=50';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=67';
@@ -61,7 +62,7 @@ import { aggregateClosed } from './history.js?v=67';
 import { parseCsvFile } from './csv-import.js?v=67';
 import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
-import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99171';
+import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99173';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99172';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
@@ -256,6 +257,7 @@ let imageMatchRequest = null;
 let spiderTravel = 0;
 let previousSpiderPosition = null;
 let source = '';
+let updateChartPriceOrigin;
 let marketFetchedAt = null;
 let updateBrokerPriceCompare = () => {};
 let chartBroker = '';
@@ -3866,8 +3868,6 @@ function visibleCandleEnd() { return bars.length ? (replayEnd??bars.length)-char
 function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterval),last=bars[end-1]?.[0]) {
   const strip=byId('chart-context');
   strip.hidden=view!=='bars';
-  const sourceLabel=source==='CSV'?timeSource(chartBroker):source==='biquote'?'biquote · '+symbolCode(currentSymbol()):
-    source==='Kraken'?'Kraken · spot':source;
   const tick=currentLiveQuote();
   const lastTick=source==='biquote'&&liveViewScope()&&!document.hidden&&liveState.key===liveScopeKey()&&!tick?
     visibleLiveQuoteAge(liveState):null;
@@ -3877,7 +3877,7 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
     ageMinutes ? phrase(ageMinutes+' min ago',ageMinutes+' dk. önce') : phrase('<1 min ago','<1 dk. önce');
   const previousTick=lastTick?phrase('Last stream quote: ','Akıştaki son kotasyon: ')+timeLabel(lastTick.timestamp/1000)+' ('+ago+')':'';
   const status=source==='biquote'&&liveViewActive()&&!tick?visibleBiquoteMarketStatus(liveState):null;
-  const display=describeMarketReadiness({source,sourceLabel,marketState:status?.kind,
+  const display=describeMarketReadiness({source,showSource:!Number.isFinite(last),marketState:status?.kind,
     archived:source==='CSV',sessionCheckedAt:status?.checkedAt/1000,interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
     state,view,replay:replayEnd!==null,panned:chartOffset!==0,online:navigator.onLine,refreshFailed:feedWarning,paused:!autoFollow},
     phrase,{timeLabel});
@@ -3885,6 +3885,10 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   const bar=bars[end-1];
   const visibleClose = display.lastClosed !== null && Number.isFinite(bar?.[4]) ? priceText(bar[4]) : '';
   const open=['closed','closed-empty'].includes(display.kind)?null:currentOpenCandle();
+  updateChartPriceOrigin??=mountChartPriceOrigin(strip);
+  updateChartPriceOrigin(chartPriceOrigin({
+    source,hasClosed:display.lastClosed!==null,marketCode:symbolCode(currentSymbol()),broker:chartBroker,midpoint:Boolean(tick),
+  },phrase),phrase);
   const mode=tick || open&&liveState.mode==='stream' ? 'stream' : open ? 'sample' : 'closed';
   const priceLine=tick ? phrase('Live price: ','Canlı fiyat: ')+priceText(tick.price) :
     open ? phrase('Open candle: ','Açık mum: ')+priceText(open[4]) : '';
@@ -3901,12 +3905,11 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
       liveState.kind==='waiting' ? phrase('No current open candle','Bu aralıkta açık mum yok') :
       liveState.kind==='unavailable'||liveState.kind==='ready' ? phrase('Live update pending · showing closed candles','Canlı veri bekleniyor · kapanmış mumlar gösteriliyor') :
       phrase('Checking open candle…','Açık mum kontrol ediliyor…'));
-  const midpoint=tick?phrase('Bid/ask midpoint','Alış/satış orta fiyatı'):'';
   const shown=bars.slice(Math.max(0,end-chartWindow()),Math.max(0,end));
   if(open)shown.push(open);
   const gaps=chartDiscontinuities(shown,minutes).length;
   const timeNote=gaps?phrase(gaps+' time gap(s); dotted markers',gaps+' zaman boşluğu · noktalı işaret'):''; 
-  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,feedWarning&&navigator.onLine!==false&&replayEnd===null&&source!=='CSV'?scanIssueMessage(feedIssue,phrase):'',basis,midpoint,liveNote,previousTick,timeNote].filter(Boolean).join(' · ');
+  const details=byId('feed-warning'), text=[priceLine?closeLabel:'',closedStatus,display.detail,feedWarning&&navigator.onLine!==false&&replayEnd===null&&source!=='CSV'?scanIssueMessage(feedIssue,phrase):'',basis,liveNote,previousTick,timeNote].filter(Boolean).join(' · ');
   if(details.textContent!==text)details.textContent=text;
   strip.classList.toggle('older-feed',Boolean(display.stale)||(feedWarning&&!['closed','closed-empty'].includes(display.kind)));
   return strip.hidden;

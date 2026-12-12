@@ -10,6 +10,7 @@ Object.defineProperty(globalThis,'crypto',{configurable:true,value:{subtle:{dige
 }}}});
 globalThis.fetch=async (url,options)=>{
   calls.push([new URL(url).hostname,options.credentials,options.referrerPolicy]);
+  if(url.startsWith('file:'))return new Response(null,{status:404}); // local bundle missing; try pinned mirrors
   const bytes=new Uint8Array(url.endsWith('.js')?3954181:2952873);
   if(url.startsWith('https://unpkg.com'))bytes[0]=1; // correct length, corrupt digest
   return new Response(bytes);
@@ -43,5 +44,5 @@ await new Promise(setImmediate);
 controller.abort();
 await assert.rejects(aborted,{name:'AbortError'});
 assert.equal(workers[1].stopped,true);
-assert.equal(calls.length,4,'same tab reuses proven assets without network');
+assert.equal(calls.length,6,'same tab reuses proven assets without network');
 console.log('OCR: corrupt primary falls back; exact asset verification, local pixels, same-tab cache, startup cancellation.');

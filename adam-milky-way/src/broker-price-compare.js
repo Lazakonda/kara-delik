@@ -110,7 +110,7 @@ export function mountBrokerPriceCompare(anchor,{load,phrase,format,time}){
     const signed=value=>(value>0?'+':'')+format(value);
     local.label.textContent=csvLabel;
     market.label.textContent=marketLabel;
-    delta.label.textContent=phrase('Difference · CSV − public','Fark · CSV − piyasa');
+    delta.label.textContent=phrase('Raw difference · CSV − public','Ham fark · CSV − piyasa');
     if(row){
       matchedTime.textContent=time(row.closedAt);
       local.value.textContent=format(row.broker);
@@ -140,7 +140,7 @@ export function mountBrokerPriceCompare(anchor,{load,phrase,format,time}){
         phrase('This is an aggregate instrument, not the broker copper contract. No differences are calculated.','Bu, bileşik bakır ürünü; broker bakır sözleşmesi değil. Fark hesaplanmaz.'):
       result?.kind==='unverified-units'?phrase('Closing times align. Confirm the instrument and quote unit before comparing prices.','Kapanış saatleri eşleşti. Farkı hesaplamak için ürün ve fiyat biriminin aynı olduğunu doğrula.'):
       result?.kind==='unverified-scale'?phrase('Matched closing times, but copper units are not confirmed. Values are shown without a difference.','Kapanış saatleri eşleşti; bakırın birimleri teyitli değil. Fiyatlar fark hesaplanmadan gösteriliyor.'):
-      result?.kind==='ready'?phrase('Difference calculated after your confirmation. Same timestamp does not establish the same quote basis.','Fark, onayından sonra hesaplandı. Aynı saat, aynı fiyat türü demek değil.'):'';
+      result?.kind==='ready'?phrase('Raw difference only. Matching times and units do not prove matching price types or that the feeds are identical.','Yalnızca ham fiyat farkı. Saat ve birim eşleşse bile fiyat türü veya veri kaynaklarının denkliği teyit edilmez.'):'';
     if(status.textContent!==reason)status.textContent=reason;
     if(result?.kind==='ready')evidence.textContent+=' · '+result.rows.length+
       phrase(' recent matches inspected; ',' son eşleşme incelendi; ')+result.closeEqual+
