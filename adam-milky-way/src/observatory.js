@@ -1,3 +1,4 @@
+import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
 import {chooseRestoreScope} from './restore-scope.js?v=99150';
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
@@ -30,7 +31,7 @@ import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-des
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99174';
-import { installMissionShell } from './mission-shell.js?v=99174';
+import { installMissionShell } from './mission-shell.js?v=99179';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
@@ -47,7 +48,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99178';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99179';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5841,9 +5842,11 @@ const drawerButtons = [...byId('drawer-nav').querySelectorAll('button')];
 let activeDrawer = 'analysis-panel';
 const primaryDrawerIds = new Set(['lab', 'history', 'journal']);
 const drawerNav = byId('drawer-nav');
+const presentDrawer=mountExperiencePanel(byId('drawer-body'));
 function updateDrawerHeading() {
   const title = drawerButtons.find(button => button.dataset.drawerTarget === activeDrawer);
   byId('chart-drawer-title').textContent = title?.textContent.trim() || phrase('Chart tools', 'Grafik araçları');
+  presentDrawer(activeDrawer,phrase);
 }
 
 function activateDrawerPanel(id) {

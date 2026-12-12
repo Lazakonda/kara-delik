@@ -1,3 +1,5 @@
+@import url('./experience-tokens.css?v=99179');
+
 :root {
   color-scheme:dark;
   font:15px system-ui,sans-serif;
@@ -81,4 +83,33 @@ button:disabled{opacity:.58;cursor:default}
 }
 @media(forced-colors:active) {
   .access-release,.access-photo-caption { background:Canvas; color:CanvasText; }
+}
+
+/* Entrance: one clear action, readable on short screens, scene remains visible. */
+:root {--base:var(--mw-canvas);--ink:var(--mw-text);--sub:var(--mw-muted)}
+.access-header {gap:.65rem}
+.access-brand i {background:var(--mw-accent);box-shadow:0 0 0 4px #a2e8d91a}
+.access-release {border:1px solid var(--mw-stroke);color:var(--mw-muted);background:var(--mw-recess)}
+.access-panel h1 {font:500 clamp(3.7rem,8.3vw,8.25rem)/.89 var(--mw-display);letter-spacing:-.071em}
+.access-panel h1 em {font-style:italic;font-weight:400;color:var(--mw-accent)}
+.access-kicker {color:var(--mw-accent);border-color:var(--mw-accent);font-family:var(--mw-mono);margin-block-end:1.05rem}
+.access-intro {margin-block:1.25rem 1.2rem;color:var(--mw-muted);max-width:35ch}
+#access-form {width:min(100%,23rem);gap:.5rem}
+.access-field {background:var(--mw-recess);border-color:var(--mw-stroke);border-radius:var(--mw-radius)}
+.access-field:focus-within {border-color:var(--mw-accent)}
+#access-reveal,#access-language {background:var(--mw-surface);border-color:var(--mw-stroke)}
+#access-reveal {border-radius:0 calc(var(--mw-radius) - 1px) calc(var(--mw-radius) - 1px) 0}
+#access-submit {background:var(--mw-accent);color:var(--mw-accent-dark);border-color:var(--mw-accent);border-radius:var(--mw-radius)}
+#access-submit:hover:not(:disabled) {background:#d0fff3}
+#access-status {color:var(--mw-danger)}
+.access-capabilities {display:flex;gap:.36rem .8rem;list-style:none;flex-wrap:wrap;margin:1rem 0 0;padding:0;color:var(--mw-muted);font-size:.76rem}
+.access-capabilities li {display:flex;align-items:center;gap:.35rem}
+.access-capabilities li::before {content:"";width:.27rem;aspect-ratio:1;border-radius:50%;background:var(--mw-accent)}
+@media(max-width:670px) {
+ .access-panel h1{font-size:clamp(3.25rem,14vw,5.9rem)}
+ .access-intro {margin-block:.9rem 1rem}
+ .access-capabilities {margin-top:.8rem;gap:.35rem .65rem}
+}
+@media(forced-colors:active) {
+ #access-submit,#access-submit:hover:not(:disabled){background:ButtonFace;color:ButtonText;border-color:ButtonText}
 }

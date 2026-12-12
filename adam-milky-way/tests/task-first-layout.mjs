@@ -8,8 +8,9 @@ class Details { open=false; }
 const buttons=order.map(key=>({dataset:{drawerTarget:key},textContent:key,setAttribute(n,v){this[n]=v;}}));
 const sections=order.map(key=>({dataset:{drawerPanel:key},firstElementChild:new Details()}));
 const dom={'drawer-nav':{},'drawer-body':{},'chart-drawer-title':{}};
-const opened=[];
-const env={drawerSections:sections,drawerButtons:buttons,byId:id=>dom[id],phrase:(en,tr)=>tr,openChartDrawer:id=>opened.push(id),HTMLDetailsElement:Details};
+const opened=[],presented=[];
+const env={drawerSections:sections,drawerButtons:buttons,byId:id=>dom[id],phrase:(en,tr)=>tr,openChartDrawer:id=>opened.push(id),HTMLDetailsElement:Details,
+ mountExperiencePanel:body=>{assert.equal(body,dom['drawer-body']);return key=>presented.push(key);}};
 vm.createContext(env);
 vm.runInContext(js.slice(js.indexOf("let activeDrawer = 'analysis-panel'"),js.indexOf('function openChartDrawer('))+
   js.slice(js.indexOf('function openLinkedPanel('),js.indexOf("addEventListener('hashchange'")),env);
@@ -27,6 +28,7 @@ for(const id of ['history','journal']){
  show(id);assert.equal(dom['drawer-nav'].hidden,true);
  assert.deepEqual(sections.filter(x=>x.firstElementChild.open).map(x=>x.dataset.drawerPanel),[id]);
  assert.equal(dom['chart-drawer-title'].textContent,id);
+ assert.equal(presented.at(-1),id);
 }
 assert(css.includes('#drawer-nav[hidden]'));
 assert.match(js,/archiveFilesToPreview = files;\s*archiveSource.open = true;/);

@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {mountExperiencePanel,mountExperienceAtlas} from '../src/experience-design.js';
+const node=tag=>({tag,children:[],dataset:{},append(...items){this.children.push(...items);},
+  prepend(...items){this.children.unshift(...items);}});
+const doc={createElement:node};
+const body={...node('div'),ownerDocument:doc};
+const existing=node('article');
+body.append(existing);
+const localize=mountExperiencePanel(body);
+for(const [key,title] of [
+ ['analysis-panel','Piyasayı oku'],['validation','Aynı mumlarda kuralları karşılaştır'],
+ ['pair-compare','İki piyasayı karşılaştır'],['imports','Veri dosyasını içe aktarmadan önce kontrol et'],
+ ['chart-settings','Grafiğini düzenle'],['lab','Testin dayanağını incele'],['history','Mum geçmişini bir arada tut'],['journal','Kararı bağlamıyla gör']
+]){
+ localize(key,(_,tr)=>tr);
+ assert.equal(body.children[0].children[1].textContent,title);
+ assert.equal(body.children[0].hidden,false);
+ assert.equal(body.children[0].dataset.panel,key);
+ assert.equal(body.children[1],existing);
+}
+localize('unknown');
+assert.equal(body.children[0].hidden,true);
+const sky={...node('section'),ownerDocument:doc};
+const canvas=node('canvas');sky.append(canvas);
+mountExperienceAtlas(sky)((_,tr)=>tr);
+assert.equal(sky.children[0],canvas);
+assert.match(sky.children[1].children[1].textContent,/ölçekli değil/);
+for(const file of ['access.css','observatory.css']){
+ const css=readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
+ assert.match(css,/^@import url\('\.\/experience-tokens\.css\?v=\d+'\);/);
+}
+const tokens=readFileSync(new URL('../src/experience-tokens.css',import.meta.url),'utf8');
+const col=key=>tokens.match(new RegExp('--mw-'+key+':#([a-f0-9]{6})'))[1];
+const lumi=key=>col(key).match(/../g).map(x=>parseInt(x,16)/255)
+ .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);
+for(const [a,b] of [['text','surface'],['muted','surface'],['accent','accent-dark'],['amber','surface'],['danger','recess']]){
+ const l=[lumi(a),lumi(b)].sort((a,b)=>b-a);
+ assert((l[0]+.05)/(l[1]+.05)>=4.5,a+' vs '+b);
+}
+console.log('Shared visual tokens: colour contrast, chart/workshop/archive/journal labels and scene caption without moving functional controls.');

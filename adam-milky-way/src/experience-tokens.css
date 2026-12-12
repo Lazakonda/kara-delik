@@ -1,0 +1,27 @@
+/* Milky Way design primitives shared by locked and unlocked views. */
+:root {
+  --mw-canvas:#070f19;
+  --mw-surface:#101e2d;
+  --mw-recess:#0b1724;
+  --mw-raised:#172a3b;
+  --mw-stroke:#39566c;
+  --mw-text:#ecf5fc;
+  --mw-muted:#bdcfdd;
+  --mw-accent:#a2e8d9;
+  --mw-accent-dark:#0c2930;
+  --mw-amber:#f1c98e;
+  --mw-danger:#ffc0c8;
+  --mw-radius:14px;
+  --mw-card-radius:20px;
+  --mw-shadow:0 16px 45px #03080e6e;
+  --mw-mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+  --mw-display:Georgia,'Times New Roman',serif;
+}
+@media(forced-colors:active){
+  :root {
+    --mw-canvas:Canvas;--mw-surface:Canvas;--mw-recess:Canvas;--mw-raised:Canvas;
+    --mw-stroke:ButtonText;--mw-text:CanvasText;--mw-muted:CanvasText;
+    --mw-accent:LinkText;--mw-accent-dark:Canvas;--mw-amber:CanvasText;--mw-danger:Mark;
+    --mw-shadow:none;
+  }
+}

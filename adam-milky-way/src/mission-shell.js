@@ -1,3 +1,4 @@
+import {mountExperienceAtlas} from './experience-design.js?v=99179';
 import {mountGalaxyScene} from './galaxy-scene.js?v=99174';
 import {idleFlightBudget} from './galaxy-flight.js?v=99172';
 import { mountIdlePreference } from './idle-preference.js?v=95';
@@ -13,6 +14,7 @@ const make = (tag, className, id) => {
 // deep links and stored preferences stay the same; no tools are duplicated.
 export function installMissionShell({ header, terminal, atlas, nav, shortcuts, chartPanel, motionControl, onTheater, sceneBusy, idleDelay=idleSceneDelay }) {
   if (!header || !terminal || !atlas || !nav || !chartPanel) return { localize() {}, openAtlas() {} };
+  const presentAtlas=mountExperienceAtlas(atlas);
   const security = header.querySelector('.header-actions');
   const brand = header.querySelector('.brand');
   const dock = make('div','mission-dock');
@@ -120,7 +122,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   });
   if (parent) parent.classList.add('mission-main');
   const localize = phrase => {
-    translations=phrase;idlePreference.render();
+    translations=phrase;idlePreference.render();presentAtlas(phrase);
     title.textContent=phrase('Market chart','Piyasa grafiği');
     wsSummary.textContent=phrase('Chart workspace','Grafik çalışma alanı');
     aboutSummary.textContent=phrase('Milky Way · About and scene controls','Samanyolu · Hakkında ve sahne ayarları');
