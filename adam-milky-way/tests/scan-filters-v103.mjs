@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {refreshScanResult,scanOverview,scanSummary,scanResultStage,scanRowExpiry} from '../src/trade-desk.js';
+import {refreshScanResult,scanOverview,scanSummary,scanAuditSnapshot,scanResultStage,scanRowExpiry} from '../src/trade-desk.js';
 const at=1800010000;
 const clean={symbol:'BTC/USD',interval:'5',source:'Kraken',closedAt:at,kind:'scenario',mode:'breakout',entry:100,stop:98,target:108};
 const proof={status:'eligible',cost:5,expiresAt:at+250,execution:{ratio:2}};
@@ -32,3 +32,16 @@ const configured={...rows[0],scanSettings:{horizon:12,levelMode:'adaptive'}};
 assert.equal(refreshScanResult(configured,{now:at+100,horizon:24,levelMode:'adaptive'}).kind,'scan-settings-changed');
 assert.equal(refreshScanResult(configured,{now:at+100,horizon:12,levelMode:'standard'}).kind,'scan-settings-changed');
 assert.equal(refreshScanResult(configured,{now:at+100,horizon:12,levelMode:'adaptive',cost:5}).confirmation,proof);
+
+const receipt=scanAuditSnapshot([
+  {symbol:'BTC/USD',source:'Kraken',kind:'scenario',closedAt:1800000000,entry:100,stop:99,candles:[[1]]},
+  {symbol:'XAU/USD',source:'biquote',kind:'closed',sessionCheckedAt:1800000060000},
+  {symbol:'EUR/USD',kind:'unavailable',issue:'timeout'},
+],{style:'fast',total:4,now:1800000060000});
+assert.deepEqual(receipt.coverage,{total:4,checked:3,assessed:1,unavailable:2,pending:1});
+assert.equal(receipt.items[0].lastCandleClose,'2027-01-15T08:00:00.000Z');
+assert.equal(receipt.items[1].sessionCheckedAt,receipt.exportedAt);
+assert.equal(receipt.items[2].issue,'timeout');
+assert.equal(receipt.intervalMinutes,5);
+assert.deepEqual(receipt.reasons,{closed:1,connection:1});
+assert.doesNotMatch(JSON.stringify(receipt),/"entry"|"stop"|"candles"/);

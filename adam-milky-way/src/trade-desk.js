@@ -482,6 +482,20 @@ export function scanOverview(rows,filter='all'){
   return {counts,visible:filter==='all'?rows:rows.filter(row=>scanResultStage(row)===filter)};
 }
 
+// Portable diagnostics, not a trading signal or a raw price export.
+export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}={}){
+  const iso=ms=>Number.isFinite(ms)&&ms>0&&ms<=8640000000000000?new Date(ms).toISOString():null;
+  const items=rows.map(row=>({
+    symbol:row.symbol,source:sourceOf(row)||null,
+    status:scanResultStage(row),reason:scanDataReason(row),state:row.kind,
+    issue:row.issue??row.contextIssue??null,
+    lastCandleClose:iso(row.closedAt*1000),lastQuote:iso(row.quoteAt),
+    sessionCheckedAt:iso(row.sessionCheckedAt),
+  }));
+  return {schema:'adam-scan-audit-v1',exportedAt:iso(now),profile:style,
+    intervalMinutes:Number(tradeProfiles[style]?.interval)||null,
+    coverage:scanCoverage(rows,total),reasons:Object.fromEntries(scanDataBreakdown(rows)),items};
+}
 export function scanSummary(rows,phrase){
   const {counts}=scanOverview(rows);
   if(!counts.all)return '';
@@ -649,6 +663,19 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   noSetupGroup.disclosure.append(more[1]);
   feedGroup.disclosure.append(more[2],retry);
   toolbar.append(expand,renew);
+  const auditDetails=element(doc,'details','trade-desk-rejected'), auditTitle=element(doc,'summary');
+  const auditHint=element(doc,'p','trade-desk-note'), auditSave=element(doc,'button');
+  auditSave.type='button';
+  auditDetails.hidden=true;
+  auditDetails.append(auditTitle,auditHint,auditSave);
+  auditSave.addEventListener('click',()=>{
+    if(phase!=='ready'||!rows.length)return;
+    const snapshot=scanAuditSnapshot(currentRows(),{style,total:universeSize});
+    const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'});
+    const href=URL.createObjectURL(blob), link=element(doc,'a');
+    link.href=href;link.download='adam-tarama-kaydi.json';link.click();
+    setTimeout(()=>URL.revokeObjectURL(href),1000);
+  });
   const foot=element(doc,'p','trade-desk-note');
   const tabs=element(doc,'div','trade-desk-tabs'), scanButton=element(doc,'button');scanButton.type='button';
   const scanHost=element(doc,'section','trade-desk-scan'),watchHost=element(doc,'section','trade-desk-watch');
@@ -666,7 +693,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     control.addEventListener('click',()=>void start(id));
     return {id,profile,control,title,detail};
   });
-  top.append(heading,skip);scanHost.append(coverageLead,profilePicker,state,coverage,reasonSummary,toolbar,filterBar,noCases,waitingShortcut,dataShortcut,rankHelp,results,more[0],noSetupGroup.disclosure,feedGroup.disclosure,foot);
+  top.append(heading,skip);scanHost.append(coverageLead,profilePicker,state,coverage,reasonSummary,toolbar,filterBar,noCases,waitingShortcut,dataShortcut,rankHelp,results,more[0],noSetupGroup.disclosure,feedGroup.disclosure,foot,auditDetails);
   dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
     openChart:(plan,mode)=>{closeDesk();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
@@ -742,6 +769,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       'The ranking is provisional while scanning. Closing the scanner stops remaining requests.',
       'Tarama bitene kadar sıralama geçici. Ekranı kapatırsan kalan tarama durur.'):
       phrase('Closed candles only. No orders are sent.','Yalnız kapanmış mumlar; emir gönderilmez.');
+    auditDetails.hidden=phase!=='ready'||!rows.length;
+    auditTitle.textContent=phrase('Scan record','Tarama kaydı');
+    auditHint.textContent=phrase(
+      'Download market checks, UTC times and data reasons. No screenshot, account data or scenario levels are included.',
+      'Piyasa kontrollerini, UTC saatlerini ve veri nedenlerini indir. Görsel, hesap bilgisi ve senaryo seviyeleri eklenmez.');
+    auditSave.textContent=phrase('Download scan record (JSON)','Tarama kaydını indir (JSON)');
     const assessed=currentRows();
     const shortlist=scanShortlist(assessed);
     const {counts,visible}=scanOverview(assessed,filter.value);

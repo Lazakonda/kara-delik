@@ -1,14 +1,14 @@
 // Only public OCR model/engine bytes are fetched. Screenshot pixels stay in the
 // dedicated local worker. Versions and digests are from the official npm packs.
 const core=Object.freeze({
-  bytes:3954181, sha:'775a35df6f2ae100e02609443e6bd5cafcd07983dd6175454ca4a432a7730687',
+  id:'core', bytes:3954181, sha:'775a35df6f2ae100e02609443e6bd5cafcd07983dd6175454ca4a432a7730687',
   paths:[
     'https://unpkg.com/tesseract.js-core@6.0.0/tesseract-core-lstm.wasm.js',
     'https://raw.githubusercontent.com/naptha/tesseract.js-core/da1b50e0c4f3d289bb82e00306beac13fc580ed5/tesseract-core-lstm.wasm.js',
   ],
 });
 const language=Object.freeze({
-  bytes:2952873, sha:'45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91',
+  id:'language', bytes:2952873, sha:'45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91',
   paths:[
     'https://unpkg.com/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz',
     'https://raw.githubusercontent.com/naptha/tessdata/806cd9adc8c6e8abc11c782db1818c990576bebc/4.0.0_best_int/eng.traineddata.gz',
@@ -38,19 +38,58 @@ async function exactSizeBody(response,length) {
   }
 }
 
+const persistentCache='adam-milky-way-ocr-assets';
+const cacheUrl=asset=>{
+  const url=new URL(globalThis.location.href);
+  url.pathname=url.pathname.replace(/[^/]*$/,'.ocr-cache/'+asset.id);
+  url.search='';url.hash='';
+  return url.href;
+};
+async function assetBytes(response,asset,signal){
+  const bytes=await exactSizeBody(response,asset.bytes);
+  const hash=await globalThis.crypto.subtle.digest('SHA-256',bytes);
+  signal?.throwIfAborted();
+  if(Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')!==asset.sha)throw assetError();
+  return bytes;
+}
+// Storage failure or a slow cache must not block the normal mirror path.
+function diskOrNull(run,limit=1400){
+  let timer;
+  return Promise.race([Promise.resolve().then(run).catch(()=>null),
+    new Promise(resolve=>{timer=setTimeout(()=>resolve(null),limit);})]).finally(()=>clearTimeout(timer));
+}
+async function readDisk(asset,signal){
+  if(!globalThis.caches||!globalThis.location)return null;
+  return diskOrNull(async()=>{
+    const store=await globalThis.caches.open(persistentCache),key=cacheUrl(asset);
+    const item=await store.match(key);
+    if(!item)return null;
+    try{return await assetBytes(item,asset,signal);}
+    catch{if(!signal?.aborted)await store.delete(key).catch(()=>{});return null;}
+  });
+}
+async function writeDisk(asset,bytes){
+  if(!globalThis.caches||!globalThis.location)return;
+  await diskOrNull(async()=>{
+    const store=await globalThis.caches.open(persistentCache);
+    await store.put(cacheUrl(asset),new Response(bytes,{headers:{'Content-Type':'application/octet-stream'}}));
+  });
+}
 async function loadAsset(asset,signal) {
   signal?.throwIfAborted();
   if(cachedAssets.has(asset))return cachedAssets.get(asset);
+  const saved=await readDisk(asset,signal);
+  signal?.throwIfAborted();
+  if(saved){cachedAssets.set(asset,saved);return saved;}
   for(const path of asset.paths){
     try{
       const budget=AbortSignal.timeout(9000);
       const request=signal?AbortSignal.any([signal,budget]):budget;
       const response=await fetch(path,{signal:request,credentials:'omit',referrerPolicy:'no-referrer'});
-      const bytes=await exactSizeBody(response,asset.bytes);
-      const hash=await globalThis.crypto.subtle.digest('SHA-256',bytes);
-      request.throwIfAborted();
-      if(Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')!==asset.sha)continue;
+      const bytes=await assetBytes(response,asset,request);
       cachedAssets.set(asset,bytes);
+      await writeDisk(asset,bytes);
+      signal?.throwIfAborted();
       return bytes;
     }catch{signal?.throwIfAborted();}
   }

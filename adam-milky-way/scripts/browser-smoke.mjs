@@ -489,6 +489,16 @@ try {
  assert.doesNotMatch(await diagnosticCards.textContent(),/Son mum kapanışı:/);
  assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','EUR/USD']);
  assert.match(await diagnosticCards.textContent(),/Seans kontrolü:/);
+ await page.getByText('Tarama kaydı',{exact:true}).click();
+ const snapshotDownload=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Tarama kaydını indir (JSON)',exact:true}).click();
+ const saved=await snapshotDownload;
+ assert.equal(saved.suggestedFilename(),'adam-tarama-kaydi.json');
+ const receipt=JSON.parse(await readFile(await saved.path(),'utf8'));
+ assert.deepEqual(receipt.coverage,{total:3,checked:3,assessed:1,unavailable:2,pending:0});
+ assert.equal(receipt.items.find(r=>r.symbol==='XAU/USD').state,'closed');
+ assert.equal(receipt.items.find(r=>r.symbol==='EUR/USD').reason,'stale');
+ assert.doesNotMatch(JSON.stringify(receipt),/"entry"|"stop"|"candles"/);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.clock.setFixedTime(new Date(1800000550*1000));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
