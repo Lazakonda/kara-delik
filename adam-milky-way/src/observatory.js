@@ -1,5 +1,6 @@
+import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99186';
+import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99188';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99182';
 import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99186';
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
@@ -8,54 +9,54 @@ import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
 import {chooseRestoreScope} from './restore-scope.js?v=99150';
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
 import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
-import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99186';
+import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99188';
 import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99149';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from './workshop-comparison.js?v=99176';
-import {runResearchReport} from './research-report-runner.js?v=99186';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99186';
-import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99186';
+import {runResearchReport} from './research-report-runner.js?v=99188';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99188';
+import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99188';
 import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage,chartAnalysisMarks} from './chart-level-display.js?v=99185';
 import {renderAdaptationReview} from './adaptation-review.js?v=99186';
 import {scenarioRegime} from './scenario-regime.js?v=99135';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99186';
 import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY,keyboardCandleChoice} from './chart-viewport.js?v=99172';
-import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=99184';
+import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=99188';
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99184';
-import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart-entry-status.js?v=99186';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99186';
-import { runPositionEvidence } from './position-evidence-runner.js?v=99186';
-import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99186';
+import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart-entry-status.js?v=99188';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99188';
+import { runPositionEvidence } from './position-evidence-runner.js?v=99188';
+import { describeTradeFeedContext } from './trade-feed-context.js?v=99188';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99188';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
-import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99186';
+import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99188';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99180';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99186';
-import { mountStructureContext } from './structure-context-view.js?v=99186';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99188';
+import { mountStructureContext } from './structure-context-view.js?v=99188';
 import { scenarioPreview } from './scenario-preview.js?v=99181';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
 import { installMissionShell } from './mission-shell.js?v=99186';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
-import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99184';
-import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99124';
-import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99186';
+import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99188';
+import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99188';
+import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99188';
 import {appendJournalDecisionSnapshot,describeChartDecision,mountChartDecision} from './chart-decision-summary.js?v=99177';
 import { chartPriceOrigin, mountChartPriceOrigin } from './chart-price-origin.js?v=99173';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=99173';
-import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
+import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=99188';
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=99186';
-import { mountWorkshopLab } from './workshop-lab.js?v=99187';
+import { mountWorkshopLab } from './workshop-lab.js?v=99188';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99186';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99188';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99187';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99188';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
-import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99166';
+import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=99185';
@@ -66,15 +67,15 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screen
 import { readImageEvidence } from './screenshot-match.js?v=99148';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=99148';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99184';
-import { aggregateClosed } from './history.js?v=99184';
-import { parseCsvFile } from './csv-import.js?v=99184';
-import { educationFor, nyWindow } from './education.js?v=99184';
+import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99188';
+import { aggregateClosed } from './history.js?v=99188';
+import { parseCsvFile } from './csv-import.js?v=99188';
+import { educationFor, nyWindow } from './education.js?v=99188';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99186';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99188';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99151';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -87,7 +88,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
 
-import { maxResearchCandles, minResearchStabilityCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99186';
+import { maxResearchCandles, minResearchStabilityCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99188';
 
 const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
@@ -1879,7 +1880,7 @@ async function compareImageWithHistory() {
   const instrument = instrumentsByName.get(market);
   const selected = market === currentSymbol()[0] && interval === loadedInterval && state === 'ready' && source !== 'CSV';
   const fresh = !isLiveInterval(interval) ? null : selected ? Promise.resolve({ source, series: bars }) : instrument ?
-    fetchBars(markets[instrument.group].symbols[instrument.symbol], interval, AbortSignal.any([controller.signal,marketRequest.signal, AbortSignal.timeout(8000)])).catch(() => null) : null;
+    withinRequestBudget([controller.signal,marketRequest.signal],8000,active=>fetchBars(markets[instrument.group].symbols[instrument.symbol],interval,active)).catch(() => null) : null;
   const [history, feed] = await Promise.all([
     archives.get(key)?.series ?? loadArchive(key).catch(() => null), fresh,
   ]);
@@ -2044,8 +2045,9 @@ function requestAdaptiveHourly(context,now){
   const key=[selected,symbol,context.interval,Math.floor(now/3600)].join('|');
   if(adaptiveHourly?.key===key&&(adaptiveHourly.pending||now-adaptiveHourly.fetchedAt<300))return;
   const slot=adaptiveHourly={key,pending:true,fetchedAt:now};
-  const signal=AbortSignal.any([marketRequest.signal,AbortSignal.timeout(9000)]);
-  void fetchBars(currentSymbol(),nativeInterval,signal).then(data=>{
+  const {signal}=marketRequest;
+  const instrument=currentSymbol();
+  void withinRequestBudget([signal],9000,active=>fetchBars(instrument,nativeInterval,active)).then(data=>{
     if(adaptiveHourly!==slot||request!==selected||signal.aborted||data.source!==context.source)return;
     slot.data={symbol,source:data.source,interval:nativeInterval,series:data.series};
     if(currentChartLevelMode()==='adaptive'&&view==='bars'&&state==='ready'&&!chartOffset&&replayEnd===null)render();
@@ -3059,7 +3061,7 @@ function getCustomPair(instrument) {
   const controller=new AbortController(), interval=loadedInterval;
   const entry=customPair={lane,revision:marketRevision,startedAt:now,state:'loading',series,controller,source:series.length?previous.source:null};
   const symbol=markets[instrument.group].symbols[instrument.symbol];
-  fetchBars(symbol,interval,AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]))
+  withinRequestBudget([controller.signal],10000,active=>fetchBars(symbol,interval,active))
     .then(data=>{
       if(customPair!==entry||controller.signal.aborted)return;
       if(entry.series.length&&(entry.source!==data.source||compareFeedRevision(entry.series,data.series)==='older'))throw Error('comparison-feed');
@@ -3131,7 +3133,7 @@ async function updateDefaultComparison(interval,selected,signal){
   comparisonState='loading';
   const current=()=>call===comparisonRequest&&request===selected&&view==='bars';
   try{
-    const {series,source:origin}=await fetchBars(peer,interval,signal);
+    const {series,source:origin}=await withinRequestBudget([signal],10000,active=>fetchBars(peer,interval,active));
     if(!current())return;
     if(comparisonBars.length&&(origin!==comparisonSource||compareFeedRevision(comparisonBars,series)==='older'))
       throw Error('comparison-feed');
@@ -3192,11 +3194,11 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
   }
   state = 'loading';
   render();
-  const signal = AbortSignal.any([marketRequest.signal, AbortSignal.timeout(12000)]);
+  const {signal} = marketRequest;
   void updateDefaultComparison(interval,selected,signal);
   try {
     const requestStartedAt=Date.now();
-    const result = await fetchBars(symbol, interval, signal);
+    const result = await withinRequestBudget([signal],12000,active=>fetchBars(symbol,interval,active));
     if (selected !== request) return;
     const revision = retained ? compareFeedRevision(retained,result.series) : 'new';
     if(retained&&source!==result.source)throw Error('Market response identity mismatch');
@@ -3264,10 +3266,11 @@ async function followCandles() {
   refreshBusy = true;
   const selected = request;
   const interval = loadedInterval;
-  const signal = AbortSignal.any([marketRequest.signal, AbortSignal.timeout(10000)]);
+  const {signal} = marketRequest;
   try {
     const requestStartedAt=Date.now();
-    const result = await fetchBars(currentSymbol(), interval, signal);
+    const instrument=currentSymbol();
+    const result=await withinRequestBudget([signal],10000,active=>fetchBars(instrument,interval,active));
     if (selected !== request || !canFollow() || !autoFollow) return;
     const revision=compareFeedRevision(bars,result.series);
     if(result.source!==source || revision==='older') {
@@ -3512,7 +3515,7 @@ async function loadSnapshot() {
   snapshot = null;
   renderSnapshot();
   try {
-    const result = await requestBiquoteJson('/api/latest?' + parameters, AbortSignal.timeout(9000));
+    const result = await withinRequestBudget([],9000,active=>requestBiquoteJson('/api/latest?'+parameters,active));
     if (selected === snapshotRequest) snapshot = result;
   } catch {
     if (selected === snapshotRequest) snapshot = { error: true };
@@ -5026,8 +5029,9 @@ function readAlignedContext(cutoff) {
       contextSeries.set(key,cached);
       if (contextSeries.size > 30) contextSeries.delete(contextSeries.keys().next().value);
       const entry = cached;
+      const instrument=currentSymbol();
       const result = liveSource
-        ? fetchBars(currentSymbol(), String(interval), AbortSignal.timeout(9000)).then(data => data.source === liveSource ? data.series : null)
+        ? withinRequestBudget([],9000,active=>fetchBars(instrument,String(interval),active)).then(data => data.source === liveSource ? data.series : null)
         : loadArchive(archive);
       result.then(series => { entry.series = Array.isArray(series) ? series : null; }).catch(() => {})
         .finally(() => {
@@ -5054,7 +5058,7 @@ byId('history-form').addEventListener('submit', (event) => {
   const key = historyReference();
   let worker;
   try {
-    worker = new Worker(new URL('./history-worker.js?v=99184', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./history-worker.js?v=99188', import.meta.url), { type: 'module' });
     historySearch = worker;
     historyMessage = null;
     historyResult = null;
@@ -6230,7 +6234,7 @@ updateBrokerPriceCompare=mountBrokerPriceCompare(byId('chart-context'),{
     const own=instrumentsByName.get(symbol);
     if(!own)return Promise.reject(new Error('unknown symbol'));
     const instrument=markets[own.group].symbols[own.symbol];
-    return fetchBars(instrument,interval,AbortSignal.any([signal,AbortSignal.timeout(10000)]))
+    return withinRequestBudget([signal],10000,active=>fetchBars(instrument,interval,active))
       .then(data=>({...data,publicSymbol:data.source==='Kraken'?(instrument[1]||symbol):symbolCode(instrument)}));
   },
   phrase,format:value=>value.toLocaleString(language?'tr-TR':'en-US',{maximumFractionDigits:8}),time:timeLabel,

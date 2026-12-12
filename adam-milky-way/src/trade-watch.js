@@ -1,10 +1,11 @@
-import {adaptiveObservation} from './adaptive-observer.js?v=99186';
+import {withinRequestBudget} from './request-budget.js?v=99188';
+import {adaptiveObservation} from './adaptive-observer.js?v=99188';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
 import {adaptiveDisplayMessage} from './chart-level-display.js?v=99185';
-import {chartEntryLine} from './chart-entry-status.js?v=99186';
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99186';
-import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99186';
-import {describeTradeFeedContext} from './trade-feed-context.js?v=99169';
+import {chartEntryLine} from './chart-entry-status.js?v=99188';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99188';
+import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99188';
+import {describeTradeFeedContext} from './trade-feed-context.js?v=99188';
 
 export const tradeWatchKey='adam-scenario-watch-v3';
 export const priorTradeWatchKey='adam-scenario-watch-v2';
@@ -276,10 +277,7 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
         for(const row of group)laneOutput.set(row.key,endedUnknown(row.plan,checkedAt)??{status:'unavailable',issue,checkedAt});
       };
       try {
-        const deadline=AbortSignal.timeout(9000);
-        const request=signal?AbortSignal.any([signal,deadline]):deadline;
-        const data=await load(p.symbol,p.interval,request);
-        request.throwIfAborted();
+        const data=await withinRequestBudget([signal],9000,request=>load(p.symbol,p.interval,request));
         if(!data){unavailable('no-candles');return;}
         if(data.source!==p.source){unavailable('wrong-source');return;}
         if(!Array.isArray(data.series)){unavailable('no-candles');return;}
@@ -305,13 +303,7 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
               try{
                 // The second timeframe gets its own bounded request. It does not
                 // inherit the time already spent reading the main candles.
-                higherRequest??=(async()=>{
-                  const budget=AbortSignal.timeout(9000);
-                  const parent=signal?AbortSignal.any([signal,budget]):budget;
-                  const h=await load(p.symbol,nativeInterval,parent);
-                  parent.throwIfAborted();
-                  return h;
-                })();
+                higherRequest??=withinRequestBudget([signal],9000,active=>load(p.symbol,nativeInterval,active));
                 const h=await higherRequest;
                 if(h?.source===p.source&&Array.isArray(h.series)){
                   context={...context,nativeAdaptive:{symbol:p.symbol,interval:nativeInterval,source:p.source,series:h.series}};

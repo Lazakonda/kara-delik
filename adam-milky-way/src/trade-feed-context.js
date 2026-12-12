@@ -1,4 +1,4 @@
-import {visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99166';
+import {visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99188';
 
 const pair = ([en,tr], phrase) => phrase(en,tr);
 const english = en => en;

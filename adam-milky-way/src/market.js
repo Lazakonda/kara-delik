@@ -1,6 +1,6 @@
 import {measuredScenarios,measuredPatterns} from './scenario-structures.js?v=99184';
 import { scenarioTrend, structuralExits, wilderAtr } from './scenario-levels.js?v=99125';
-import { matchesMarketResponse, requestBiquoteJson } from './quote-integrity.js?v=65';
+import { matchesMarketResponse, requestBiquoteJson } from './quote-integrity.js?v=99188';
 
 const intervals = { '5': '5m', '60': '1h', '240': '4h' };
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;

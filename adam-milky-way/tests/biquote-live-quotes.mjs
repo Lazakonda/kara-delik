@@ -47,7 +47,7 @@ live.set(scope);
 sendQuote({price:5.66,timestamp:clock});
 assert.equal(last.quote.price,5.66);assert.equal(last.bar,undefined);
 const serverBar=[t/1000,5.61,5.64,5.59,5.60];
-pending(serverBar);await Promise.resolve();
+pending(serverBar);await new Promise(setImmediate);
 assert.equal(last.bar,serverBar);assert.equal(last.bar[4],5.60);assert.equal(last.quote.price,5.66);
 down();
 assert.equal(last.quote,undefined);assert.equal(last.bar,serverBar);

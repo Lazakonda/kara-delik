@@ -1,3 +1,4 @@
+import {withinRequestBudget} from "../src/request-budget.js";
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -59,7 +60,7 @@ const logic=code.slice(code.indexOf('let adaptiveHourly=null;'),code.indexOf('fu
 let complete, calls=0, redraws=0, market=new AbortController();
 const env={scope, selected:['EUR/USD'], chartLevelMode:'adaptive', currentChartLevelMode:()=>env.chartLevelMode, request:1, document:{hidden:false},
   navigator:{onLine:true},view:'bars',state:'ready',chartOffset:0,replayEnd:null, marketRequest:market,
-  Date:{now:()=>(cutoff+2)*1000},AbortSignal,supportsNativeAdaptive,nativeAdaptiveInterval,currentSymbol:()=>env.selected,
+  Date:{now:()=>(cutoff+2)*1000},withinRequestBudget,supportsNativeAdaptive,nativeAdaptiveInterval,currentSymbol:()=>env.selected,
   fetchBars:(_symbol,interval)=>{assert.equal(interval,'60');calls++;return new Promise(resolve=>{complete=resolve;});},
   render:()=>{redraws++;},at:cutoff+2};
 vm.createContext(env);

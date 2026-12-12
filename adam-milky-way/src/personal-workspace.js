@@ -1,5 +1,6 @@
+import {withinRequestBudget} from './request-budget.js?v=99188';
 import {makeJournalBackup,mergeJournalBackup,mergePaperBackup,parseJournalBackup} from './journal-backup.js?v=99177';
-import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=99186';
+import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=99188';
 
 export function notificationCapability(value){
   return value?.enabled===true&&typeof value.publicKey==='string'&&/^B[A-Za-z0-9_-]{86}$/.test(value.publicKey)?
@@ -12,11 +13,11 @@ export function createPersonalClient(address,token,fetcher=globalThis.fetch){
   if(base.protocol!=='https:'||base.username||base.password||base.pathname!=='/'||base.search||base.hash||
       typeof token!=='string'||!/^[A-Za-z0-9._~-]{32,192}$/.test(token))throw Error('setup');
   async function request(path,{method='GET',payload,signal}={}){
-    const timeout=AbortSignal.timeout(10000);
+    return withinRequestBudget([signal],10000,async active=>{
     const response=await fetcher(new URL('/api/v1/'+path,base),{
       method,headers:{Authorization:'Bearer '+token,...(payload!==undefined?{'Content-Type':'application/json'}:{})},
       body:payload===undefined?undefined:JSON.stringify(payload),
-      signal:signal?AbortSignal.any([signal,timeout]):timeout,redirect:'error',credentials:'omit',
+      signal:active,redirect:'error',credentials:'omit',
       cache:'no-store',referrerPolicy:'no-referrer',
     });
     if(!response.ok)throw Error(['401','403','404','409'].includes(String(response.status))?String(response.status):'service');
@@ -24,6 +25,7 @@ export function createPersonalClient(address,token,fetcher=globalThis.fetch){
     const body=await response.text();
     if(body.length>1_500_000)throw Error('service');
     return JSON.parse(body);
+    });
   }
   return {
     watch:signal=>request('watch',{signal}),

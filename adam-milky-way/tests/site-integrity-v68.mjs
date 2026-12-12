@@ -35,12 +35,12 @@ const live=createLiveMarketView(()=>new Promise(resolve=>{rest=resolve;}),x=>eve
 });
 live.set(scope);clock+=1;
 pushed([t/1000,49000,49100,48950,49099]);
-rest([t/1000,49000,49100,48950,49055]);await Promise.resolve();
+rest([t/1000,49000,49100,48950,49055]);await new Promise(setImmediate);
 assert.equal(events.at(-1).bar[4],49099);
 assert.equal(events.at(-1).mode,'stream');
 down();assert.equal(events.at(-1).kind,'loading');
 const [scheduled]=[...timers.entries()].filter(([,v])=>v.ms===0);timers.delete(scheduled[0]);scheduled[1].fn();
-rest([t/1000,49000,49100,48950,49080]);await Promise.resolve();
+rest([t/1000,49000,49100,48950,49080]);await new Promise(setImmediate);
 assert.equal(events.at(-1).mode,'poll');
 assert.equal(events.at(-1).bar[4],49080);
 live.set(null);assert.equal(timers.size,0);

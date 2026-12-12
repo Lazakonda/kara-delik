@@ -1,4 +1,5 @@
-import { readSnapshotQuote, requestBiquoteJson } from './quote-integrity.js?v=65';
+import {withinRequestBudget} from './request-budget.js?v=99188';
+import { readSnapshotQuote, requestBiquoteJson } from './quote-integrity.js?v=99188';
 
 export async function loadBiquoteMarketStatus({symbol}, signal, request=requestBiquoteJson, now=Date.now) {
   const code=symbol?.[3]||symbol?.[0]?.replace('/','');
@@ -45,10 +46,7 @@ export function createBiquoteScanStatus(scope, instrumentFor, signal,
   const query=async(members,parent,budget)=>{
     const params=new URLSearchParams();
     for(const code of members)params.append('symbols',code);
-    const timeout=AbortSignal.timeout(budget);
-    const active=parent?AbortSignal.any([parent,timeout]):timeout;
-    const payload=await request('/api/latest?'+params,active);
-    active.throwIfAborted();
+    const payload=await withinRequestBudget(parent,budget,active=>request('/api/latest?'+params,active));
     const at=now();
     return new Map(members.map(code=>[code,readBiquoteMarketStatus(payload,code,at)]));
   };
@@ -56,7 +54,7 @@ export function createBiquoteScanStatus(scope, instrumentFor, signal,
     try{
       // requestBiquoteJson gives its primary host 3.8s. Leave its alternate
       // host a useful window instead of cancelling it after about 0.2s.
-      return await query(members,signal,6200);
+      return await query(members,[signal],6200);
     }catch(error){
       signal?.throwIfAborted();
       if(error?.message==='HTTP 429')throw error;
@@ -64,7 +62,7 @@ export function createBiquoteScanStatus(scope, instrumentFor, signal,
         /^HTTP 5\d\d$/.test(error?.message??'');
       if(!transient||members.length<2||!splitAvailable)return null;
       splitAvailable=false;
-      const stop=new AbortController(),parent=signal?AbortSignal.any([signal,stop.signal]):stop.signal;
+      const stop=new AbortController(),parent=[signal,stop.signal];
       const middle=Math.ceil(members.length/2);
       const recover=async part=>{
         try{return await query(part,parent,4500);}

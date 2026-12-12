@@ -1,3 +1,4 @@
+import {withinRequestBudget} from './request-budget.js?v=99188';
 const currencies = /^[A-Z]{3}$/;
 const metals = new Set(['XAU','XAG','XPT','XPD']);
 const crypto = new Set(['BTC','ETH','SOL']);
@@ -72,22 +73,22 @@ export async function requestBiquoteJson(path, signal, request=globalThis.fetch)
   if(!/^\/api\/(?:latest\?|[A-Z0-9]+\/ohlc\?)/.test(path)) throw new Error('Unsupported public price route');
   for(const [index,host] of biquoteHosts.entries()){
     signal?.throwIfAborted();
-    const budget=AbortSignal.timeout(index===0?3800:5000);
-    const attempt=signal?AbortSignal.any([signal,budget]):budget;
-    let response;
+    let phase='transport';
     try {
-      response=await request(host+path,{signal:attempt});
+      return await withinRequestBudget([signal], index===0?3800:5000, async active=>{
+        const response=await request(host+path,{signal:active});
+        phase='response';
+        if(!response.ok){
+          if(response.status>=500)phase='server';
+          throw new Error('HTTP '+response.status);
+        }
+        return response.json();
+      });
     } catch(error) {
       signal?.throwIfAborted();
-      if(index===0)continue;
+      if(index===0&&(phase!=='response'||error?.name==='TimeoutError'))continue;
       throw error;
     }
-    if(!response.ok){
-      if(index===0 && response.status>=500)continue;
-      throw new Error('HTTP '+response.status);
-    }
-    try { return await response.json(); }
-    catch(error){signal?.throwIfAborted();if(index===0&&budget.aborted)continue;throw error;}
   }
   throw new Error('Provider unavailable');
 }

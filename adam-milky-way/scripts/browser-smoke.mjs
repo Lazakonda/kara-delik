@@ -182,6 +182,7 @@ try {
  const lap=Math.max(1,Number(process.env.ADAM_AUDIT_LAP)||1), width=widths[(lap-1)%widths.length];
  const context=await browser.newContext({ viewport:{width,height:width<=480?760:900},
    isMobile:width<=480,hasTouch:width<=480,reducedMotion:'reduce',locale:'en-US' });
+ if(process.env.ADAM_LEGACY_ABORT==="1")await context.addInitScript(()=>{delete AbortSignal.any;delete AbortSignal.timeout;});
  const page=await context.newPage();
  if(process.env.ADAM_CHECK_BOOT_RECOVERY==='1'){
    const bootPage=await context.newPage();

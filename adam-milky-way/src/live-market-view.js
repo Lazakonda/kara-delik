@@ -1,3 +1,4 @@
+import {withinRequestBudget} from './request-budget.js?v=99188';
 export function visibleLiveQuoteAge(state,now=Date.now()) {
   const timestamp=state?.lastQuoteAt;
   if(!Number.isFinite(timestamp)||timestamp<=0||timestamp>now+1500)return null;
@@ -82,7 +83,7 @@ export function createLiveMarketView(load,onChange,{
     const captured=target,started=now(),controller=statusJob=new AbortController();
     statusDue=started+60000;
     try{
-      const result=await loadStatus(captured,AbortSignal.any([controller.signal,AbortSignal.timeout(timeout)]));
+      const result=await withinRequestBudget([controller.signal], timeout, active=>loadStatus(captured,active));
       if(controller!==statusJob||target!==captured)return;
       // A recent tick received while this request was in flight wins.
       marketStatus=quote&&now()-quote.timestamp<30000?null:result;
@@ -102,7 +103,7 @@ export function createLiveMarketView(load,onChange,{
     const captured=target,started=now();
     const controller=job=new AbortController();
     try{
-      const bar=await load(captured,AbortSignal.any([controller.signal,AbortSignal.timeout(timeout)]));
+      const bar=await withinRequestBudget([controller.signal], timeout, active=>load(captured,active));
       if(job!==controller||target!==captured)return;
       failures=0;
       if(streamFresh()&&streamAt>=started)return;

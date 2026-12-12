@@ -1,5 +1,5 @@
 import {measuredPatterns} from './scenario-structures.js?v=99184';
-import { readScenarioEvidence } from './scenario-evidence.js?v=99186';
+import { readScenarioEvidence } from './scenario-evidence.js?v=99188';
 
 const modes=new Set(['breakout','pullback','range-up','range-down']);
 const maxCandidates=6;

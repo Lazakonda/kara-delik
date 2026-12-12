@@ -36,13 +36,13 @@ const view=createLiveMarketView((scope,signal)=>new Promise((resolve,reject)=>jo
 view.set({key:'one'});view.set({key:'two'});
 assert(jobs[0].signal.aborted);
 jobs[0].resolve([t,9,9,9,9]);jobs[1].resolve(s.bar);
-await Promise.resolve();
+await new Promise(setImmediate);
 assert.equal(events.at(-1).bar,s.bar);
 assert.equal(timers.size,1);
 assert.equal([...timers.values()][0].ms,12000);
 const scheduled=[...timers.entries()][0];timers.delete(scheduled[0]);scheduled[1].fn();
 jobs[2].reject(new Error('offline'));
-await Promise.resolve();
+await new Promise(setImmediate);
 assert.equal(events.at(-1).kind,'unavailable');
 assert.equal([...timers.values()][0].ms,60000);
 view.set(null);

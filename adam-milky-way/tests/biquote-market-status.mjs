@@ -51,10 +51,10 @@ const view=createLiveMarketView(async()=>null,()=>{},{
   connect:(_scope,_onBar,_onDown,onQuote)=>{streams.push(onQuote);return ()=>{};},
 });
 view.set(copper);
-await Promise.resolve();
+await new Promise(setImmediate);
 assert.equal(jobs.length,1);
 jobs[0].resolve(closed);
-await Promise.resolve();
+await new Promise(setImmediate);
 assert.equal(view.state().marketStatus.kind,'closed');
 streams[0]({price:5.62,timestamp:now});
 assert.equal(view.state().marketStatus,undefined);
@@ -63,13 +63,13 @@ view.set(kraken);
 assert.equal(jobs.length,2);
 assert.equal(jobs[1].signal.aborted,true);
 jobs[1].resolve(closed);
-await Promise.resolve();
+await new Promise(setImmediate);
 assert.equal(view.state().marketStatus,undefined);
 assert.equal(view.state().quote,undefined);
 view.set(copper);
 streams[3]({price:5.63,timestamp:now});
 jobs[2].resolve(closed);
-await Promise.resolve();
+await new Promise(setImmediate);
 assert.equal(view.state().marketStatus,undefined);
 assert.equal(view.state().quote.price,5.63);
 view.set(null);
