@@ -1,13 +1,14 @@
+import {chartEntryLine} from './chart-entry-status.js?v=99151';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99161';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
 import {adaptiveObservation} from './adaptive-observer.js?v=99161';
 import {pinnedTradeView} from './trade-follow.js?v=99161';
-import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99161';
+import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99163';
 import { readScanConfirmation } from './trade-scan-confirmation.js?v=99151';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
 import { freezeTradePlan } from './trade-follow.js?v=99161';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99161';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99163';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 
@@ -940,8 +941,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const levelText=element(doc,'p','trade-plan-rule');
     if(levels) {
       const p=n=>formatPrice(n,plan.symbol,n);
-      levelText.textContent='Entry '+p(levels.entry)+' · TP '+p(levels.target)+' · SL '+p(levels.stop)+
-        ' · '+phrase('Closing reference, not a fill','Kapanış referansı, gerçekleşen emir değil');
+      levelText.textContent=chartEntryLine({levels},plan,{phrase,price:p});
     }
     levelText.hidden=!levels;
     card.append(title,detail,levelText,ratio,go);return card;

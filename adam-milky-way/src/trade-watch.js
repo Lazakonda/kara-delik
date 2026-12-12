@@ -1,8 +1,9 @@
 import {adaptiveObservation} from './adaptive-observer.js?v=99161';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99161';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99163';
+import {chartEntryLine} from './chart-entry-status.js?v=99151';
 import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99161';
-import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99151';
+import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99151';
 import {describeTradeFeedContext} from './trade-feed-context.js?v=86';
 
 export const tradeWatchKey='adam-scenario-watch-v3';
@@ -100,7 +101,7 @@ export function cleanTradeWatchItems(items){
 
 export function tradeWatchBucket(result){
   if(resolved.has(result?.status))return 'finished';
-  if(result?.feedStale||result?.marketClosed)return 'review';
+  if(result?.feedStale||result?.marketClosed||result?.fresh===false)return 'review';
   if(result?.adaptive&&result.levels&&!result.levels.management)return 'confirmed';
   if(result?.status==='active')return result.entryReady===true?'confirmed':'review';
   if(result?.status==='waiting'||result?.status==='retested'||!result)return 'pending';
@@ -193,15 +194,25 @@ export function tradeWatchEntry(plan,result,costBps=0,checkedAt=result?.checkedA
   const fresh=result.fresh===true&&Number.isFinite(checkedAt)&&
     Number.isFinite(result.latestCloseAt)&&checkedAt-result.latestCloseAt<=Number(plan.interval)*60+120;
   const decision=confirmedChartDecision(plan,{...result,fresh,checkedAt},null,costBps);
-  return {...result,entryReady:Boolean(decision.levels),entryReason:decision.reason,entryRatio:decision.execution?.ratio};
+  return {...result,entryReady:Boolean(decision.levels),entryReason:decision.reason,entryRatio:decision.execution?.ratio,levels:decision.levels};
 }
 
 // Adaptive watches are read from the original anchor, never a standard outcome or a stored adjusted number.
-function adaptiveWatchResult(observation,{checkedAt,latestCloseAt,costBps}){
+function adaptiveWatchResult(observation,{checkedAt,latestCloseAt,costBps,marketClosed,feedStale}){
   const o=observation??{kind:'unavailable'};
   const status=o.kind!=='observed'?'unavailable':
     ['waiting','retested','active'].includes(o.trial)?o.trial:o.trial==='managed'?'active':'review';
-  return {status,adaptive:true,observation:o,levels:o.levels??null,checkedAt,latestCloseAt,costBps};
+  return {status,adaptive:true,observation:o,levels:o.levels??null,checkedAt,latestCloseAt,costBps,marketClosed,feedStale};
+}
+function adaptiveEntryDeadline(plan,observation){
+  if(Number.isFinite(observation?.expiry))return observation.expiry;
+  return Number.isFinite(observation?.confirmationTime)?observation.confirmationTime+Number(plan.interval)*120+120:null;
+}
+export function watchRefreshAt(plan,result){
+  const step=Number(plan.interval)*60;
+  const expiry=result?.adaptive?adaptiveEntryDeadline(plan,result.observation):confirmedEntryExpiresAt(plan,result);
+  const freshUntil=Number.isFinite(result?.latestCloseAt)?result.latestCloseAt+step+121:Infinity;
+  return Math.min(Number.isFinite(expiry)?expiry:Infinity,freshUntil);
 }
 export function currentWatchResult(row,result,cost,now){
   if(row.lastOutcome)return row.lastOutcome;
@@ -209,10 +220,11 @@ export function currentWatchResult(row,result,cost,now){
   if(!result?.adaptive)return result;
   if(result.costBps!==cost)return {...result,status:'unavailable',observation:{kind:'cost-changed'},levels:null};
   const step=Number(row.plan.interval)*60;
-  if(!Number.isFinite(result.latestCloseAt)||!Number.isFinite(now)||now-result.latestCloseAt>step+120||
-    (Number.isFinite(result.observation?.expiry)?now>=result.observation.expiry:
-      result.observation?.confirmationTime&&now>=result.observation.confirmationTime+step*2+120))
-    return {...result,status:'unavailable',observation:{kind:'paused'},levels:null,feedStale:true};
+  const expiry=adaptiveEntryDeadline(row.plan,result.observation);
+  if(Number.isFinite(expiry)&&now>=expiry)
+    return {...result,status:'review',observation:{...result.observation,kind:'observed',trial:'active',reason:'window'},levels:null};
+  if(!Number.isFinite(result.latestCloseAt)||!Number.isFinite(now)||now-result.latestCloseAt>step+120)
+    return {...result,status:'unavailable',observation:{kind:'paused'},levels:null,feedStale:!result.marketClosed};
   return result;
 }
 export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000,costBps=0}={}) {
@@ -263,7 +275,7 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
             const touch=observation?.modelTouch;
             const observed=touch?savedOutcome({status:'model-'+touch.kind,checkedAt,outcomeTime:touch.time,
               triggerTime:touch.confirmationTime},row.plan,'adaptive'):null;
-            output.set(row.key,observed??adaptiveWatchResult(observation,{checkedAt,latestCloseAt:latest,costBps}));continue;
+            output.set(row.key,observed??adaptiveWatchResult(observation,{checkedAt,latestCloseAt:latest,costBps,marketClosed,feedStale:feedStale&&!marketClosed}));continue;
           }
           const read=followFrozenTrade(row.plan,closed.filter(candle=>candle[0]<windowEnd(row.plan)),{now:checkedAt});
           const result={...read,checkedAt,feedStale,marketClosed,
@@ -278,6 +290,14 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
     }));
   }
   return output;
+}
+
+export function standardWatchReference(plan,result,{phrase,price}){
+  if(result?.entryReady&&result.levels&&tradeWatchBucket(result)==='confirmed')
+    return chartEntryLine(result,plan,{phrase,price});
+  if(result?.fresh===true&&['waiting','retested'].includes(result.status))
+    return chartEntryLine({reason:result.status},plan,{phrase,price});
+  return '';
 }
 
 const labels={
@@ -378,8 +398,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
         result.observation.kind==='cost-changed'?phrase('Costs changed. Check again.','Masraf ayarı değişti. Yeniden kontrol et.'):
           adaptiveDisplayMessage({...result.observation,reason:result.observation.kind,decisionReason:result.observation.reason,levels:result.levels},{phrase,price})
       ):phrase('Adaptive watch · open the chart to verify the original setup.','Uyarlamalı takip · asıl kurulumu doğrulamak için grafiği aç.')):
-        phrase('Saved standard trigger ','Kaydedilen standart tetik ')+price(plan.entry)+' · '+
-        phrase('Open the chart to see current levels','Güncel seviyeler için grafiği aç');
+        standardWatchReference(plan,result,{phrase,price});
+      levels.hidden=!levels.textContent;
       if(isAdaptive(row)&&result?.adaptive){
         const trial=result.observation.trial;
         if(trial==='managed'&&result.levels)s.textContent=phrase('Model exit management, not a new entry','Model çıkış yönetimi, yeni giriş değil');
@@ -444,18 +464,9 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
         if(lastOutcome)continue;
         wait=Math.min(wait,Math.max(250,windowEnd(plan)*1000-now));
         const r=currentWatchResult(row,current.get(key),currentCost(),Math.floor(now/1000));
-        if(isAdaptive(row)){
-          const seen=r?.observation;
-          if(r?.levels&&seen?.confirmationTime){
-            const step=Number(plan.interval)*60;
-            wait=Math.min(wait,Math.max(250,(seen.confirmationTime+step*2+120)*1000-now));
-          }
-          continue;
-        }
-        if(!r?.entryReady)continue;
-        const step=Number(plan.interval)*60;
-        const end=Math.min(r.triggerTime+step*2+120,plan.closedAt+(r.observed+1)*step+120,plan.closedAt+plan.horizon*step);
-        wait=Math.min(wait,Math.max(250,end*1000-now));
+        if(!r?.levels)continue;
+        const deadline=watchRefreshAt(plan,r);
+        if(Number.isFinite(deadline))wait=Math.min(wait,Math.max(250,deadline*1000-now));
       }
       timer=setTimeout(()=>void check(),wait);
     }

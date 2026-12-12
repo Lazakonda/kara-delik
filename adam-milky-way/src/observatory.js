@@ -8,7 +8,7 @@ import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime}
 import {runResearchReport} from './research-report-runner.js?v=99151';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99161';
 import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99161';
-import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99161';
+import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage,chartAnalysisMarks} from './chart-level-display.js?v=99163';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
@@ -25,7 +25,7 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99161';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99161';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99163';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99150';
@@ -2265,8 +2265,7 @@ function draw() {
       : tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
       tracked.entry.levels.slice(0,savedConfirmed?3:1).map((level, index) => ['levels', level, [
         phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
-      ][index], tracked.position])) : (analysis?.marks || []).filter(([kind])=>kind!=='levels'||
-        currentChartLevelMode()==='standard'||replayEnd!==null||source==='CSV');
+      ][index], tracked.position])) : chartAnalysisMarks(analysis?.marks||[],replayEnd!==null||source==='CSV');
     const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
     const band = !chartOffset && showStyleRange ? styleRange ?? [] : [];
     const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));

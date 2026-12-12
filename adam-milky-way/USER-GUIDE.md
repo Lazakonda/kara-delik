@@ -1,6 +1,8 @@
 # ADAM — Milky Way kullanım kılavuzu
 
-## Hızlı başlangıç · v1.4.22
+## Hızlı başlangıç · v1.4.23
+
+Standart modda da güncel teyit yoksa eski seviyeler canlı grafiğe çizilmez. Takiptekiler, güncel teyitli standart senaryolarda Giriş, TP ve SL değerlerini doğrudan kartta gösterir.
 
 Teyitli Giriş, SL ve TP etiketleri dar grafikte gösterge etiketlerinden önce yer alır. Grafik altındaki durum satırında aynı fiyatlar okunabilir.
 

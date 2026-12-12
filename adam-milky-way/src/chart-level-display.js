@@ -10,9 +10,16 @@ const searchReasons=new Set(['no-context','cost-impossible','no-match','transiti
 export function chartLevelDisplay(mode,baseline,observation,plan,searchKind,coverage){
   if(mode==='adaptive'&&!plan&&baseline?.reason==='no-scenario'&&searchReasons.has(searchKind))
     return {kind:'adaptive',reason:searchKind,levels:null,trigger:null,coverage};
-  if(mode==='standard'||!plan||block.has(baseline?.reason))
-    return {...baseline,kind:'standard',trigger:mode==='standard'?plan?.entry:null};
+  if(mode==='standard'||!plan||block.has(baseline?.reason)){
+    const verified=baseline?.levels||['waiting','retested'].includes(baseline?.reason);
+    return {...baseline,kind:'standard',trigger:mode==='standard'&&verified&&Number.isFinite(plan?.entry)?plan.entry:null};
+  }
   return adaptiveReferenceDisplay(observation);
+}
+
+// Raw analysis levels are useful for replay and imported research, never live references.
+export function chartAnalysisMarks(marks,historical=false){
+  return historical?marks:marks.filter(([kind])=>kind!=='levels');
 }
 
 // The same decision drives the chart and both representations in a scan card.

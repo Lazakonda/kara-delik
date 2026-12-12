@@ -24,13 +24,13 @@ const scenarioFixture=`
 import { finishTerminalBoot } from './release.js?v=${version}';
 import { mountTradeDesk } from './trade-desk.js';
 import { createBiquoteScanStatus } from './biquote-market-status.js';
-import {mountTradeFollow,pinnedTradeView} from './trade-follow.js';
+import {mountTradeFollow,pinnedTradeView,freezeTradePlan} from './trade-follow.js';
 import { adaptiveObservation } from './adaptive-observer.js';
 import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js';
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false, chartRegimeChanged=false;
+let standardWatch=false,interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false, chartRegimeChanged=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -52,6 +52,13 @@ const retestSeries=Array.from({length:309},(_,i)=>{
 const phrase=(_en,tr)=>tr, price=n=>Number(n).toFixed(2);
 const updateFollow=mountTradeFollow(chart,phrase,{formatPrice:price,formatTime:String,clear:()=>{},study:()=>null});
 window.scanFixture=(event)=>{
+  if(event==='standard-watch'){
+    standardWatch=true;
+    const plan=freezeTradePlan('ETH/USD','5',{source:'Kraken',closedAt:1740000000,
+      mode:'breakout',direction:1,entry:100,stop:95,target:112},12);
+    desk.restoreWatch([{plan,savedAt:1740000010,lastOutcome:null}]);
+    return;
+  }
   if(event==='wide'||event==='rate'){wide=true;rateStop=event==='rate';window.wideReads=[];adaptive=confirmed=true;retested=interrupt=false;return;}
   if(event==='clear-rate'){rateStop=false;return;}
   if(event==='diagnostics'){diagnostics=true;wide=false;adaptive=false;return;}
@@ -67,7 +74,7 @@ window.scanFixture=(event)=>{
   connected=event==='online';
   window.dispatchEvent(new Event(event));
 };
-mountTradeDesk(document,{
+const desk=mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
   symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>sessionTest?['XAU/USD','EUR/USD']:expiryTest?['XAU/USD']:isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   sessionLookup:(scope,signal)=>sessionTest?createBiquoteScanStatus(scope,
@@ -77,6 +84,11 @@ mountTradeDesk(document,{
       return {XAUUSD:{symbol:'XAUUSD',marketState:'closed',bid:100,ask:102,mid:101,lastQuoteAt:new Date(Date.now()-3600000).toISOString()}};
     }}):null,
   load:async (symbol,interval,signal)=>{
+    if(standardWatch){
+      const t=1740000000;
+      return {source:'Kraken',series:[...Array.from({length:24},(_,i)=>[t+(i-24)*300,98,100,97,99]),
+        [t,98,100.5,97,99],[t+300,99,103,98,102],[t+600,102,103,101,102]]};
+    }
     if(diagnosisTest&&interval==='60'){
       const end=Math.floor(Date.now()/3600000)*3600;
       return {source:'Kraken',series:Array.from({length:108},(_,i)=>{
@@ -461,6 +473,19 @@ try {
  await blockedCard.waitFor();
  assert.doesNotMatch(await blockedCard.textContent(),/\bTP\b|\bSL\b/);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.clock.setFixedTime(new Date((1740000000+601)*1000));
+ await page.evaluate(()=>window.scanFixture('standard-watch'));
+ await page.getByRole('button',{name:/^Takiptekiler \(/}).click();
+ const watchFilter=page.getByRole('combobox',{name:'Takiptekileri filtrele'});
+ await watchFilter.selectOption('confirmed');
+ const standardCard=page.locator('.trade-desk-card[data-watch-state="confirmed"]').filter({hasText:/Standart/});
+ await standardCard.getByText(/Entry 102\.00 · TP 112\.00 · SL 95\.00/).waitFor({timeout:6000});
+ await page.clock.setFixedTime(new Date((1740000000+1020)*1000));
+ await page.getByRole('button',{name:'Durumları güncelle',exact:true}).click();
+ await watchFilter.selectOption('review');
+ const reviewCard=page.locator('.trade-desk-card[data-watch-state="review"]').filter({hasText:/Giriş süresi doldu/});
+ await reviewCard.waitFor({timeout:6000});
+ assert.doesNotMatch(await reviewCard.textContent(),/Entry |TP |SL /);
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {
