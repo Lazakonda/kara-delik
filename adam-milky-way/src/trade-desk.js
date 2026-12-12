@@ -1,8 +1,8 @@
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99151';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99160';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99148';
 import {adaptiveObservation} from './adaptive-observer.js?v=99151';
 import {pinnedTradeView} from './trade-follow.js?v=99151';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99149';
+import {adaptiveDisplayMessage} from './chart-level-display.js?v=99160';
 import { readScanConfirmation } from './trade-scan-confirmation.js?v=99151';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
@@ -196,7 +196,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
   const common={symbol,interval,source:row.source,closedAt:assessed.closedAt,candles:assessed.candles,adaptiveCost:options.cost};
   if(result.kind==='found'&&result.observation)
     return {...common,kind:'scenario',adaptivePlan:result.plan,adaptiveRead:result.observation};
-  if(result.kind==='no-match')return {...common,kind:'none',adaptiveReason:'no-match'};
+  if(result.kind==='no-match')return {...common,kind:'none',adaptiveReason:result.diagnosis??'no-match'};
   if(result.kind==='cost-impossible')return {...common,kind:'none',adaptiveReason:'cost-impossible'};
   return {...common,kind:result.kind==='no-context'?'adaptive-context':'insufficient',adaptiveCoverage:result.coverage};
 }
@@ -334,7 +334,7 @@ const scanFilters=[
   ['blocked','No current entry','Güncel giriş yok'],['cost','Cost filter','Masraf filtresi'],['none','No scenario','Senaryo yok'],['data','Data issues','Veri sorunu'],
 ];
 export function scanResultStage(row){
-  if(row.kind!=='scenario')return row.kind==='none'?(row.adaptiveReason==='cost-impossible'?'cost':'none'):'data';
+  if(row.kind!=='scenario')return row.kind==='none'?(['cost-impossible','confirmation-risk'].includes(row.adaptiveReason)?'cost':'none'):'data';
   if(row.adaptiveRead?.reason==='window'&&!row.adaptiveRead.levels)return 'blocked';
   if(row.adaptiveRead?.levels)return 'technical';
   if(row.confirmation?.status==='eligible')return 'confirmed';

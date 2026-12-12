@@ -30,7 +30,7 @@ import {chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js
 const span=3600, at=Math.floor(Date.now()/1000)-5;
 const series=Array.from({length:27},(_,i)=>{const c=100+.25*i;return [at-(27-i)*span,c-.12,c+.9,c-.35,c];});
 const chart=document.getElementById('fixture-chart');
-let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false;
+let interrupt=false, connected=true, adaptive=false, confirmed=false, retested=false, wide=false, rateStop=false, diagnostics=false, isolation=false, expiryTest=false, sessionTest=false, diagnosisTest=false;
 const wideNames=Array.from({length:26},(_,i)=>'TEST-'+String(i+1).padStart(2,'0'));
 window.wideReads=[];
 const edge=Math.floor((Date.now()/1000-1)/300)*300;
@@ -56,6 +56,7 @@ window.scanFixture=(event)=>{
   if(event==='clear-rate'){rateStop=false;return;}
   if(event==='diagnostics'){diagnostics=true;wide=false;adaptive=false;return;}
   if(event==='isolation'){diagnostics=wide=adaptive=false;isolation=rateStop=true;window.wideReads=[];return;}
+  if(event==='scenario-test'){sessionTest=false;diagnosisTest=adaptive=true;return;}
   if(event==='session-test'){expiryTest=false;sessionTest=true;window.wideReads=[];return;}
   if(event==='expiry-test'){diagnostics=wide=adaptive=isolation=rateStop=false;expiryTest=true;window.wideReads=[];return;}
   if(event==='adaptive-retested'){interrupt=false;confirmed=false;adaptive=retested=true;return;}
@@ -75,6 +76,13 @@ mountTradeDesk(document,{
       return {XAUUSD:{symbol:'XAUUSD',marketState:'closed',bid:100,ask:102,mid:101,lastQuoteAt:new Date(Date.now()-3600000).toISOString()}};
     }}):null,
   load:async (symbol,interval,signal)=>{
+    if(diagnosisTest&&interval==='60'){
+      const end=Math.floor(Date.now()/3600000)*3600;
+      return {source:'Kraken',series:Array.from({length:108},(_,i)=>{
+        const t=end-(108-i)*3600,p=100+(Math.floor(t/14400)%2)*.4;
+        return [t,p,p+.9,p-.8,p];
+      })};
+    }
     if(sessionTest){
       window.wideReads.push(symbol);
       const latest=Math.floor(Date.now()/300000)*300-(symbol==='EUR/USD'?3600:0);
@@ -433,6 +441,16 @@ try {
  assert.match(await diagnosticCards.textContent(),/XAU\/USD.*Son kotasyon:/);
  assert.doesNotMatch(await diagnosticCards.textContent(),/Son mum kapanışı:/);
  assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','EUR/USD']);
+ await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+ await page.evaluate(()=>window.scanFixture('scenario-test'));
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ await page.getByRole('button',{name:/^Gün içi/}).click();
+ await page.getByText(/Kapsam: 1\/1 kontrol edildi · 1 değerlendirildi/).waitFor();
+ await resultsFilter.selectOption('none');
+ await page.getByText(/üst zaman dilimi yatay; bu seçim yalnız trend/).waitFor();
+ const blockedCard=page.locator('.trade-desk-card').filter({hasText:/üst zaman dilimi yatay/});
+ await blockedCard.waitFor();
+ assert.doesNotMatch(await blockedCard.textContent(),/\bTP\b|\bSL\b/);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  assert.deepEqual(errors,[]);
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');

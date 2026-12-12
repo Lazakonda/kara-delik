@@ -6,8 +6,9 @@ export function saveChartLevelMode(storage,mode){
   try{storage?.setItem(storageKey,mode==='standard'?'standard':'adaptive');}catch{}
 }
 const block=new Set(['history','loading','no-data','offline','paused','feed','no-scenario','source-mismatch','checking']);
+const searchReasons=new Set(['no-context','cost-impossible','no-match','transition','range-style','regime-mismatch','confirmation-risk','candle-gap']);
 export function chartLevelDisplay(mode,baseline,observation,plan,searchKind,coverage){
-  if(mode==='adaptive'&&!plan&&baseline?.reason==='no-scenario'&&['no-context','cost-impossible'].includes(searchKind))
+  if(mode==='adaptive'&&!plan&&baseline?.reason==='no-scenario'&&searchReasons.has(searchKind))
     return {kind:'adaptive',reason:searchKind,levels:null,trigger:null,coverage};
   if(mode==='standard'||!plan||block.has(baseline?.reason))
     return {...baseline,kind:'standard',trigger:mode==='standard'?plan?.entry:null};
@@ -34,6 +35,15 @@ export function adaptiveDisplayMessage(result,{phrase,price}){
   if(result.reason==='cost-impossible')return lead+phrase(
     'even at the trigger, the target does not cover the risk after costs.',
     'tetik fiyatında bile hedef, masraf sonrası riski karşılamıyor.');
+  const diagnosis={
+    'no-match':['no current setup meets the rules.','şu an kuralları karşılayan kurulum yok.'],
+    transition:['the higher timeframe is between trend and range; no direction is assumed.','üst zaman diliminde trend ve yatay seyir ayrışmıyor; yön varsayılmadı.'],
+    'range-style':['the higher timeframe is in a range; this selection checks trend setups only.','üst zaman dilimi yatay; bu seçim yalnız trend senaryolarını kontrol ediyor.'],
+    'regime-mismatch':['the candidate does not fit the latest higher-timeframe direction or range.','bulunan aday, üst zaman diliminin güncel yönüne veya yatay yapısına uymuyor.'],
+    'confirmation-risk':['a close confirmed, but the remaining move no longer covers risk or crossed back through the trigger.','kapanış teyit etti, ancak kalan hedef mesafesi riski karşılamıyor veya fiyat tetiğin tersine döndü.'],
+    'candle-gap':['recent closed candles have a gap; no levels were calculated.','son kapanmış mumlar kesintili; seviye hesaplanmadı.'],
+  };
+  if(Object.hasOwn(diagnosis,result.reason))return lead+phrase(...diagnosis[result.reason]);
   if(result.reason==='no-context'){
     const coverage=result.coverage;
     if(coverage?.interval==='240'){

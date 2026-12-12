@@ -1,6 +1,8 @@
 # ADAM — Milky Way kullanım kılavuzu
 
-## Hızlı başlangıç · v1.4.19
+## Hızlı başlangıç · v1.4.20
+
+Uyarlamalı senaryoda teyitli kapanış önce gelir; ardından geri test, en son izleme tetiği değerlendirilir. Birden çok izleme tetiğinde Örümcek önce fiyata normal mum hareketine göre en yakın olanı inceler. Bu sıralama başarı olasılığı değildir. Grafik ve Tarama; yatay piyasa, belirsiz yön, eksik mum ve masraf sonrası dar hedefi ayrı gerekçelerle gösterir.
 
 Tarama, sağlayıcının kapalı olarak doğruladığı piyasaları eski veya eksik mumlardan ayrı gösterir. Bu satırlarda gösterilen zaman son kotasyona aittir, mum kapanışı değildir. Toplu sorguda geçici hata olursa tarama bir grubu iki küçük sorguyla tekrar kontrol eder. Yine doğrulanamayan sembollerde normal mum kontrolü yapılır.
 

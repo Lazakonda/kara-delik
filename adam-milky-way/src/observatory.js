@@ -6,9 +6,9 @@ import {makePortableResearch,readPortableResearch,maxPortableBytes} from './rese
 import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99149';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99148';
 import {runResearchReport} from './research-report-runner.js?v=99151';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99151';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99160';
 import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99151';
-import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99149';
+import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayMessage} from './chart-level-display.js?v=99160';
 import {renderAdaptationReview} from './adaptation-review.js?v=99130';
 import {scenarioRegime} from './scenario-regime.js?v=99127';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99128';
@@ -25,7 +25,7 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99151';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99158';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99160';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99150';
@@ -43,7 +43,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99159';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99160';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99159';
 import { describeMarketReadiness } from './market-readiness.js?v=72';
@@ -1987,7 +1987,7 @@ function recentChartPlan(){
     }
     const result=inspectAdaptiveLiveSearch(bars,context,{now,cost:settings.total,horizon:settings.horizon,mode:setupMode(),explicit,incumbent:autoPin?frozenTradePlan:null,
       omit:plan=>frozenKey(plan)===dismissedConfirmation});
-    adaptiveSearchKind=result.kind;adaptiveCoverage=result.coverage??null;
+    adaptiveSearchKind=result.diagnosis??result.kind;adaptiveCoverage=result.coverage??null;
     if(result.kind==='no-context'&&!context.nativeAdaptive)requestAdaptiveHourly(context,now);
     return result.plan;
   }
@@ -2046,6 +2046,15 @@ function inspectCurrentScenario(){
   const already=recentChartPlan();
   if(already){frozenTradePlan=already;autoPin=false;spotlight='';enabled.add('levels');resetTrace();render();
     byId('market-brief')?.nextElementSibling?.scrollIntoView({block:'nearest',behavior:'instant'});return;}
+  if(currentChartLevelMode()==='adaptive'){
+    // Never pin a standard model when the adaptive decision refused it.
+    // Existing manual or tracked plans are not changed by this action.
+    if(autoPin){frozenTradePlan=null;frozenReport=null;autoPin=false;render();}
+    const note=chartLevelStatus();
+    renderChartLevelStatus(note);
+    note.scrollIntoView({block:'nearest',behavior:'instant'});
+    return;
+  }
   const candidates=currentChartCandidates();
   const info=candidates.find(item=>item.mode===setupMode())??candidates[0];
   if(!info)return;
