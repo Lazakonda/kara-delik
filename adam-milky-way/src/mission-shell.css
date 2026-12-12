@@ -261,3 +261,23 @@
   #chart-drawer .drawer-header { flex-wrap:nowrap; }
   .trade-desk { max-block-size:calc(100dvh - 12px); }
 }
+
+/* One visual marker follows the current part of the workspace. */
+.mission-dock .top-nav,
+.mission-dock .trade-desk-launch { margin-block: 2px; }
+.mission-dock .top-nav :is(a[aria-current="location"], .has-current > summary) {
+  background:#1e2d40; color:#f4f8ff; border-radius:8px;
+  box-shadow:inset 0 -2px #94d9cf; text-decoration:none;
+}
+.mission-dock .top-nav > a { padding-inline:clamp(8px, 1.2vw, 16px); }
+#chart-drawer-title:focus { outline: none; }
+#chart-drawer .drawer-header { position:relative; flex:0 0 auto; }
+#chart-drawer .drawer-body :is(input,select,textarea,button):focus-visible { scroll-margin-block:10px; }
+@media (max-width:560px) {
+ .mission-dock .top-nav { gap:4px; }
+ .mission-dock .top-nav > a { padding-inline:10px; }
+ .mission-dock .trade-desk-launch { min-height:44px; margin-inline-start:auto; }
+}
+@media (forced-colors:active) {
+ .mission-dock .top-nav :is(a[aria-current="location"], .has-current > summary) { outline:1px solid Highlight; }
+}

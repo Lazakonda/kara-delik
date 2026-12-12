@@ -30,6 +30,14 @@ export function simplifyWorkspaceNav(nav, drawer, phrase) {
       menu.open=false;summary.focus({preventScroll:true});
     }
   });
+  const primary=['#terminal','#lab'].map(hash=>nav.querySelector('a[href="'+hash+'"]')).filter(Boolean);
   const refresh=()=>{summary.textContent=phrase('More','Diğer');};
-  refresh();return refresh;
+  refresh.route=hash=>{
+    for(const link of [...primary,...links]){
+      if(link.hash===hash)link.setAttribute('aria-current','location');
+      else link.removeAttribute('aria-current');
+    }
+    menu.classList.toggle('has-current',links.some(link=>link.hash===hash));
+  };
+  refresh();refresh.route('#terminal');return refresh;
 }

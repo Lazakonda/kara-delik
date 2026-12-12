@@ -9,7 +9,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99151';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
 import { freezeTradePlan } from './trade-follow.js?v=99161';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99167';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99168';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
 import {scenarioFor} from './market.js?v=99125';
 
@@ -186,17 +186,20 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
   let context={symbol,source:row.source,interval,state:'ready',view:'bars'};
   let result=readAdaptiveScan(row.series,context,{...options,modes});
   const nativeInterval=nativeAdaptiveInterval(context);
+  let contextIssue;
   if(result.kind==='no-context'&&nativeInterval){
-    const deadline=scanDeadline(signal,4500);
+    // One request, with room for both same-provider hosts (3.8s + 5s).
+    const deadline=scanDeadline(signal,9000);
     try{
       const hourly=await settledWithin(()=>load(symbol,nativeInterval,deadline.signal),deadline.signal);
       if(hourly?.source===row.source){
         context={...context,nativeAdaptive:{symbol,source:hourly.source,interval:nativeInterval,series:hourly.series}};
         result=readAdaptiveScan(row.series,context,{...options,modes});
-      }
+      }else contextIssue='wrong-source';
     }catch(error){
       signal?.throwIfAborted();
-      if(scanFailureReason(error)==='limited')throw error;
+      contextIssue=scanFailureReason(error);
+      if(contextIssue==='limited')throw error;
     }finally{deadline.close();}
   }
   const common={symbol,interval,source:row.source,closedAt:assessed.closedAt,candles:assessed.candles,adaptiveCost:options.cost};
@@ -204,7 +207,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
     return {...common,kind:'scenario',adaptivePlan:result.plan,adaptiveRead:result.observation};
   if(result.kind==='no-match')return {...common,kind:'none',adaptiveReason:result.diagnosis??'no-match'};
   if(result.kind==='cost-impossible')return {...common,kind:'none',adaptiveReason:'cost-impossible'};
-  return {...common,kind:result.kind==='no-context'?'adaptive-context':'insufficient',adaptiveCoverage:result.coverage};
+  return {...common,kind:result.kind==='no-context'?'adaptive-context':'insufficient',adaptiveCoverage:result.coverage,...(contextIssue?{contextIssue}:{})};
 }
 
 export async function scanTradeDesk(style,symbols,load,signal,
@@ -868,6 +871,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
             ' ardışık mum. Bu, piyasanın kapalı olduğunu göstermez.');
         if(data.adaptiveReason||data.kind==='adaptive-context')text.textContent=adaptiveDisplayMessage(
           {reason:data.adaptiveReason??'no-context',coverage:data.adaptiveCoverage},{phrase,price:n=>formatPrice(n,data.symbol,n)});
+        if(data.contextIssue)text.textContent+=' · '+scanIssueMessage(data.contextIssue,phrase);
         item.append(text);
         if(data.kind==='none'&&data.rejections?.length){
           const explanation=element(doc,'details','trade-plan-more'),label=element(doc,'summary'),reasons=element(doc,'ul');

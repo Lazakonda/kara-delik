@@ -25,7 +25,7 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99161';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99167';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99168';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99150';
@@ -36,7 +36,7 @@ import { subscribeKrakenCandles } from './kraken-live-candles.js?v=68';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99124';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=93';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=65';
-import { simplifyWorkspaceNav } from './workspace-nav.js?v=99165';
+import { simplifyWorkspaceNav } from './workspace-nav.js?v=99168';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
 import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99151';
@@ -5756,7 +5756,13 @@ function activateDrawerPanel(id) {
 
 function openChartDrawer(id = activeDrawer) {
   activateDrawerPanel(id);
-  if (!drawer.open) drawer.showModal();
+  if (!drawer.open) {
+    drawer.showModal();
+    const heading = byId('chart-drawer-title');
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+  }
+  localizeWorkspaceNav.route?.(id === 'lab' || id === 'validation' ? '#lab' : primaryDrawerIds.has(id) ? '#' + id : '#terminal');
   render();
 }
 
@@ -5787,6 +5793,7 @@ byId('drawer-nav').addEventListener('click', (event) => {
 drawer.addEventListener('close', () => {
   // Native close is queued. Do not collapse a panel already reopened in this turn.
   if (drawer.open) return;
+  localizeWorkspaceNav.route?.(['#atlas','#mission-about'].includes(location.hash)?'#atlas':'#terminal');
   for (const section of drawerSections) {
     const detail = section.firstElementChild;
     if (detail instanceof HTMLDetailsElement) detail.open = false;
@@ -5804,10 +5811,13 @@ function openLinkedPanel(hash) {
 addEventListener('hashchange', () => {
   if(location.hash===tradeDeskHash){
     closeChartDrawer();
-    requestAnimationFrame(()=>afterTerminalVisible(document,()=>tradeDesk.open()));
+    requestAnimationFrame(()=>afterTerminalVisible(document,()=>{if(location.hash===tradeDeskHash)tradeDesk.open();}));
     return;
   }
-  if (!openLinkedPanel(location.hash)) closeChartDrawer();
+  if (!openLinkedPanel(location.hash)) {
+    closeChartDrawer();
+    localizeWorkspaceNav.route?.(['#atlas','#mission-about'].includes(location.hash)?'#atlas':'#terminal');
+  }
 });
 document.addEventListener('click', (event) => {
   const link = event.target.closest('a[href^="#"]');
@@ -6214,7 +6224,7 @@ if(entry.drawer) {
     try { byId('terminal').scrollIntoView({block:'start',behavior:'instant'}); }
     finally {
       finishTerminalBoot();
-      afterTerminalVisible(document,()=>tradeDesk.open());
+      afterTerminalVisible(document,()=>{if(['#terminal',tradeDeskHash].includes(location.hash))tradeDesk.open();});
     }
   });
 }

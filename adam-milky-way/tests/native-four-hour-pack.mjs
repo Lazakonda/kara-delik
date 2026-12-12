@@ -63,3 +63,37 @@ const rows=await readTradeWatchStatuses([watched],loader,undefined,{now:()=>end+
 assert.equal(rows.get(watched.key).status,'waiting');
 assert.equal(rows.get(watched.key).observation.trigger,row.adaptiveRead.trigger);
 assert.equal(rows.get(watched.key).levels,null);
+
+const [slow]=await scanTradeDesk('intraday',[scope.symbol],async(symbol,interval,signal)=>{
+  if(interval==='240'){
+    // A same-provider fallback can legitimately arrive later than 4.5 seconds.
+    await new Promise(resolve=>setTimeout(resolve,4600));
+    signal.throwIfAborted();
+  }
+  return loader(symbol,interval);
+},undefined,{now:()=>end+1,levelMode:'adaptive',costBps:0});
+assert.equal(slow.adaptiveRead.contextSource,'native-four-hour');
+assert.equal(slow.adaptiveRead.levels,null);
+const [timedOut]=await scanTradeDesk('intraday',[scope.symbol],async(symbol,interval)=>{
+  if(interval==='240')throw new DOMException('fixture','TimeoutError');
+  return loader(symbol,interval);
+},undefined,{now:()=>end+1,levelMode:'adaptive',costBps:0});
+assert.equal(timedOut.kind,'adaptive-context');
+assert.equal(timedOut.contextIssue,'timeout');
+assert.equal(timedOut.adaptiveRead,undefined);
+
+const scopes=[];
+const followed=await readTradeWatchStatuses([watched],async (symbol,interval,signal)=>{
+  scopes.push([interval,signal]);
+  return loader(symbol,interval);
+},undefined,{now:()=>end+1,costBps:0});
+assert.deepEqual(scopes.map(([i])=>i),['60','240']);
+assert.notEqual(scopes[0][1],scopes[1][1],'higher timeframe must not inherit the main request deadline');
+assert.equal(followed.get(watched.key).status,'waiting');
+
+const ctrl=new AbortController();
+await assert.rejects(scanTradeDesk('intraday',[scope.symbol],async(symbol,interval)=>{
+  if(interval==='240')ctrl.abort();
+  return loader(symbol,interval);
+},ctrl.signal,{now:()=>end+1,levelMode:'adaptive',costBps:0}),{name:'AbortError'});
+console.log('Higher-timeframe recovery: delayed valid fallback, separate watch deadlines, timeout reason and cancellation verified.');

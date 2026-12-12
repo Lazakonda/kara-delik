@@ -17,7 +17,8 @@ const phrase=(_,tr)=>tr;
 const panel=el('chart-panel'), stage=el('stage'), upload=el('upload');
 const mount=installMissionShell({header:document.querySelector('header'),terminal:el('terminal'),atlas:el('atlas'),nav:document.querySelector('nav'),chartPanel:panel,idleDelay:3000,sceneBusy:()=>!window.allowTheater});
 mount.localize(phrase);
-simplifyWorkspaceNav(document.querySelector("nav"),null,phrase);
+const nav=simplifyWorkspaceNav(document.querySelector("nav"),null,phrase);
+addEventListener("hashchange",()=>nav.route(location.hash));
 createScanReview(stage,upload,action=>{if(action==='jump'){stage.focus({preventScroll:true});stage.scrollIntoView();}})(
 {visible:true,bodies:28,structure:true,axis:'auto',ticks:8,wicks:24,resolvedIdentity:true,symbol:'XAU/USD',minutes:60,match:null,geometric:{direction:'up',count:28}},phrase);
 document.body.dataset.ready='yes';
@@ -38,6 +39,7 @@ try{
   page.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:'))remote.push(r.url());});
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.locator('[data-ready]').waitFor();
+  assert.equal(await page.getByRole('link',{name:'Grafik',exact:true}).getAttribute('aria-current'),'location');
   const more=page.getByText('Diğer',{exact:true});
   await more.click();
   const links=page.locator('.top-nav-more-links');
@@ -50,6 +52,8 @@ try{
   await links.getByRole('link',{name:'Samanyolu'}).click();
   assert.equal(await page.locator('#mission-about').evaluate(el=>el.open),true);
   await page.waitForFunction(()=>document.activeElement.parentElement?.id==='mission-about');
+  await page.locator('.top-nav-more.has-current').waitFor();
+  assert.equal(await links.getByRole('link',{name:'Samanyolu',includeHidden:true}).getAttribute('aria-current'),'location');
   const jump=page.getByRole('button',{name:'Görseli grafikte aç'});
   await jump.waitFor();
   assert((await jump.boundingBox()).height>=44);
