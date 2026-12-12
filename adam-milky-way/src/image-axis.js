@@ -1,4 +1,4 @@
-const ocrModule = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
+import {openPinnedOcr,pinnedPSM as PSM} from './pinned-ocr.js?v=99169';
 
 // Preserve separator meaning. OCR of a whole row can contain multiple values;
 // joining every whitespace-separated token would fabricate a different price.
@@ -384,16 +384,7 @@ export function withRecognitionAbort(signal, run) {
 
 async function recognizeChart(image, preference, region, signal) {
   signal?.throwIfAborted();
-  let PSM, worker;
-  try {
-    const {default:ocr} = await import(ocrModule);
-    signal?.throwIfAborted();
-    PSM = ocr.PSM;
-    worker = await ocr.createWorker('eng',ocr.OEM.LSTM_ONLY);
-  } catch {
-    signal?.throwIfAborted();
-    throw Object.assign(new Error('OCR engine or its language assets could not start'),{code:'ocr-assets-unavailable'});
-  }
+  const worker=await openPinnedOcr(signal);
   let stopped = false;
   const terminate = async () => {
     if (stopped) return;

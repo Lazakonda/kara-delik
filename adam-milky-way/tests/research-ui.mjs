@@ -48,6 +48,7 @@ const context = vm.createContext(env);
 const run = code => vm.runInContext(code, context);
 run(ui);
 run('renderBenchmark(revealed())');
+assert.match(map.get('benchmark-periods').previous.textContent,/üç alt bölüme en fazla 4 \/ 4 \/ 4.*20 sonuçlanmış örnek/);
 assert.match(map.get('benchmark-periods').previous.textContent,/40 \/ 16/);
 assert.match(map.get('benchmark-periods').previous.textContent,/CSV arşivi/);
 assert.equal(map.get('benchmark-periods').children.length,0);

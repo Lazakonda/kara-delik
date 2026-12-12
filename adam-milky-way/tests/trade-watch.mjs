@@ -49,11 +49,11 @@ const providerRows=[{key:'provider',plan:make('XAU/USD',100,'5',{source:'biquote
 const providerCheck=async(providerState,now=at+601)=>readTradeWatchStatuses(providerRows,
  async()=>({...data,source:'biquote',providerState}),undefined,{now:()=>now});
 const providerEnd=(at+601)*1000;
-const verifiedClose=await providerCheck({kind:'closed',checkedAt:providerEnd-120000});
+const verifiedClose=await providerCheck({kind:'closed',checkedAt:providerEnd-119999});
 assert.equal(tradeWatchBucket(verifiedClose.get('provider')),'review','Known closed market is not presented as actionable');
 const closedWithinSecond=await providerCheck({kind:'closed',checkedAt:providerEnd+250},at+601.5);
 assert.equal(tradeWatchBucket(closedWithinSecond.get('provider')),'review','Millisecond timestamps are not rounded before checking closure');
-for(const checkedAt of [providerEnd+1,providerEnd-120001,undefined]){
+for(const checkedAt of [providerEnd+1,providerEnd-120000,providerEnd-120001,undefined]){
  const stale=await providerCheck({kind:'closed',checkedAt});
  assert.equal(stale.get('provider').marketClosed,false,'Unverified closure is not a market-close signal');
  assert.equal(tradeWatchBucket(stale.get('provider')),'confirmed','A stale closure cannot suppress a fresh valid confirmation');

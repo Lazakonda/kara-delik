@@ -1,7 +1,7 @@
 import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99151';
 import { scenarioFor } from './market.js?v=99125';
 import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=99151';
-import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
+import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
 
 const modes=['breakout','pullback','range-up','range-down'];
 

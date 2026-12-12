@@ -1,6 +1,12 @@
 # ADAM — Milky Way kullanım kılavuzu
 
-## Hızlı başlangıç · v1.4.24
+## Hızlı başlangıç · v1.4.29
+
+- Kapalı seans, zaman aşımı ve eski mum ayrı gösterilir. Sağlayıcı doğrulaması, aracı kurum fiyatının teyidi değildir.
+- COPPERUSDT ile XCU/USD OTC ayrı serilerdir. Üst zaman dilimi yalnız aynı sembol ve kaynağın uyuşan kapanmış mumlarından oluşturulur.
+- Atölye, istikrar için sonraki dönemin üç alt bölümündeki örnek tavanını ve gereken sayıyı daha test başlamadan gösterir.
+- Arşiv yedeğinde kesirli Unix saniyesi kabul edilmez; sorunlu arşiv ve mum sırası yükleme başlamadan bildirilir.
+
 
 Grafiğe geçince bu sekmedeki son tarama silinmez. İşlem Masası’nı tekrar açtığında güncel sonuçlara dönebilir, **Eskiyen sonuçları yenile** ile bütün kataloğu baştan taramadan yalnız süresi dolanları kontrol edebilirsin.
 

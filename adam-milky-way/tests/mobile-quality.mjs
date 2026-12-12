@@ -5,7 +5,7 @@ const source = name => readFileSync(new URL('../src/' + name + '.js', import.met
 const mod = name => import('data:text/javascript;base64,' + Buffer.from(source(name)).toString('base64'));
 const { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotDecodeFailure } = await mod('screenshot-input');
 const { detectCandles, runCandleWorker, scanScreenshot } = await mod('screenshot-candles');
-const { withRecognitionAbort } = await mod('image-axis');
+const { withRecognitionAbort } = await import('../src/image-axis.js');
 const { scanNextStep } = await mod('scan-review');
 
 assert.equal(checkScreenshotFile({ size: 0, type: 'image/png' }), 'empty');

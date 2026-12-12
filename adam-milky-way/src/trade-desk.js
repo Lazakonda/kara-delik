@@ -5,12 +5,12 @@ import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
 import {adaptiveObservation} from './adaptive-observer.js?v=99167';
 import {pinnedTradeView} from './trade-follow.js?v=99161';
 import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99163';
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99151';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99169';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99105';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99126';
 import { freezeTradePlan } from './trade-follow.js?v=99161';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99168';
-import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99169';
+import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
 import {scenarioFor} from './market.js?v=99125';
 
 export const tradeProfiles=Object.freeze({
@@ -311,7 +311,10 @@ export async function scanTradeDeskFresh(style,symbols,load,signal,options={}){
       onBatch:undefined,onProgress:onRefreshProgress,onRow:row=>{
         const prior=rows.get(row.symbol);
         const newer=row.source===prior.source&&row.closedAt>prior.closedAt;
-        if(!newer&&!['limited','limit-deferred'].includes(row.issue))return;
+        // A fresh closure is actionable as a status, never as a candle or entry.
+        const verifiedClosure=row.source===prior.source&&row.source==='biquote'&&row.kind==='closed'&&
+          visibleBiquoteMarketStatus({marketStatus:{kind:row.kind,checkedAt:row.sessionCheckedAt}},now()*1000);
+        if(!newer&&!verifiedClosure&&!['limited','limit-deferred'].includes(row.issue))return;
         rows.set(row.symbol,row);options.onRow?.(row);
         if(newer)onRefreshRow?.(row);
       }});

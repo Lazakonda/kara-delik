@@ -15,6 +15,11 @@ const archives = [{key:first,series:[bar(60),bar(120)]},{key:second,series:[bar(
 const backup = makeWorkspaceBackup(journal, archives, '2026-12-08T19:00:00.000Z');
 const parsed = parseWorkspaceBackup(JSON.stringify(backup));
 assert.deepEqual(parsed.archives, archives);
+const fractional={...backup,archives:[{key:first,series:[bar(60),bar(120.25)]}]};
+assert.throws(()=>parseWorkspaceBackup(JSON.stringify(fractional)),error=>
+  error.message==='archive-row'&&error.reason==='full-second'&&error.archiveNumber===1&&error.rowNumber===2);
+assert.deepEqual(parseWorkspaceBackup(JSON.stringify(backup)).archives,archives);
+
 assert.equal(parsed.journalBackup.entries[0].broker,'Exness Demo');
 assert.equal(parsed.journalBackup.paper.length,0);
 for (const key of [first,second,third,'EUR/USD|5|broker:%C3%B6zel']) assert(validWorkspaceArchiveKey(key));

@@ -1,7 +1,7 @@
 import { normalizeReviewSettings } from './review-settings.js?v=99149';
 import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=91';
 
-import { cleanTradeWatchItems } from './trade-watch.js?v=99151';
+import { cleanTradeWatchItems } from './trade-watch.js?v=99169';
 
 const format = 'ADAM-Milky-Way-Workspace';
 const legacyVersion = 1, preferencesVersion = 2;
@@ -32,7 +32,7 @@ export function validWorkspaceArchiveKey(key) {
 }
 
 function validBar(bar, previous) {
-  return Array.isArray(bar) && bar.length === 5 && Number.isFinite(bar[0]) &&
+  return Array.isArray(bar) && bar.length === 5 && Number.isSafeInteger(bar[0]) &&
     bar[0] > previous && bar[0] <= maxTime && Number.isFinite(bar[1]) &&
     Number.isFinite(bar[2]) && Number.isFinite(bar[3]) && Number.isFinite(bar[4]) &&
     bar[2] >= Math.max(bar[1], bar[4]) && bar[3] <= Math.min(bar[1], bar[4]);
@@ -43,7 +43,7 @@ export function validateWorkspaceArchives(entries) {
   if (entries.length > maxWorkspaceArchives) throw new Error('archives-size');
   const seen = new Set();
   let total = 0;
-  for (const entry of entries) {
+  for (const [archiveIndex,entry] of entries.entries()) {
     const { key, series } = entry ?? {};
     if (!validWorkspaceArchiveKey(key) || seen.has(key)) throw new Error('archive-key');
     seen.add(key);
@@ -51,8 +51,11 @@ export function validateWorkspaceArchives(entries) {
     total += series.length;
     if (series.length > maxWorkspaceArchiveBars || total > maxWorkspaceTotalBars) throw new Error('archives-size');
     let previous = 0;
-    for (const bar of series) {
-      if (!validBar(bar, previous)) throw new Error('archive-row');
+    for (const [row,bar] of series.entries()) {
+      if (!validBar(bar, previous)) throw Object.assign(new Error('archive-row'), {
+        archiveNumber:archiveIndex+1,rowNumber:row+1,reason:
+          Array.isArray(bar)&&Number.isFinite(bar[0])&&!Number.isSafeInteger(bar[0])?'full-second':'invalid-candle',
+      });
       previous = bar[0];
     }
   }

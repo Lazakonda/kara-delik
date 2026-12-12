@@ -17,15 +17,15 @@ import { rememberPositionHistory,positionHistoryFor } from './position-history.j
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99126';
 import { chartEntryStatus, chartEntryLine, chartTriggerLabel, selectRecentChartPlan } from './chart-entry-status.js?v=99151';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99151';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99169';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99151';
-import { describeTradeFeedContext } from './trade-feed-context.js?v=86';
+import { describeTradeFeedContext } from './trade-feed-context.js?v=99169';
 import { mountPersonalWorkspace } from './personal-workspace.js?v=99146';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99161';
 import { afterTerminalVisible, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=83';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99168';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99169';
 import { mountStructureContext } from './structure-context-view.js?v=99127';
 import { scenarioPreview } from './scenario-preview.js?v=99105';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99150';
@@ -39,7 +39,7 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=99168';
 import { mountWorkshopLab } from './workshop-lab.js?v=99148';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99151';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99169';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { periodStability, practiceChecks, practiceStart } from './research-practice.js?v=50';
@@ -61,9 +61,9 @@ import { aggregateClosed } from './history.js?v=67';
 import { parseCsvFile } from './csv-import.js?v=67';
 import { educationFor, nyWindow } from './education.js?v=67';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
-import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99104';
+import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99169';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99151';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99169';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99151';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -1349,6 +1349,12 @@ function renderBenchmark(data) {
   const input = prepareResearch(data);
   const ceiling = input.ceiling;
   const wanted = Math.ceil((24 + 20 * ceiling.horizon) * 10 / 3);
+  const segments = ceiling.laterSegments.map(segment=>segment.maxCases);
+  const stabilityCeiling = segments.some(count=>count<20) ? ' '+phrase(
+    'Later stability check: the three parts fit at most ',
+    'Sonraki dönem istikrarı: üç alt bölüme en fazla ') + segments.join(' / ') +
+    phrase(' complete cases; each requires 20 resolved cases. Add longer same-source history.', 
+      ' tam örnek sığar; her bölümde 20 sonuçlanmış örnek gerekir. Aynı kaynaktan daha uzun geçmiş ekle.') : '';
   const sourceLabel = input.settings.source === 'CSV archive' ? phrase('Local CSV archive', 'Yerel CSV arşivi') : input.settings.source;
   const isLocal = input.settings.source === 'CSV archive' || input.settings.source === 'CSV';
   const inputLimit = isLocal
@@ -1382,7 +1388,7 @@ function renderBenchmark(data) {
     (ceiling.later.maxCases < 20 ? ' ' + phrase('Short sample: use this test to explore, not validate performance. Try a longer same-source CSV archive; roughly ',
       'Kısa örneklem: bu testi performansı doğrulamak için değil, incelemek için kullan. Aynı kaynaktan daha uzun bir CSV arşivi dene; yaklaşık ') +
       wanted + phrase(' candles are needed even to fit 20 later windows. Actual resolved cases may be fewer.', ' mum, sonraki döneme 20 pencere sığdırmak için bile gerekir. Çözülebilen örnek daha az olabilir.') : '') +
-    (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
+    stabilityCeiling + (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
   const report = researchSaved?.report;
   const stale = report && !researchSaved.imported && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset);
   status.textContent = [researchCancelled ? phrase('Test cancelled. Any previous report is unchanged.', 'Test durduruldu. Önceki rapor varsa değişmedi.') : '',
@@ -5568,7 +5574,10 @@ function installWorkspaceBackup(controls) {
       ]);
       renderJournal();
     } catch(error) {
-      setJournalBackupStatus(error.message==='workspace-session-archive' ?
+      setJournalBackupStatus(error.message==='archive-row'&&error.reason==='full-second' ?
+        ['Archive '+error.archiveNumber+', candle '+error.rowNumber+' has a fractional timestamp. Use whole Unix seconds. Nothing was restored.',
+          'Arşiv '+error.archiveNumber+', mum '+error.rowNumber+' zamanı kesirli saniye içeriyor. Tam Unix saniyesi kullan. Hiçbir kayıt geri yüklenmedi.'] :
+        error.message==='workspace-session-archive' ?
         ['Nothing was restored. This backup overlaps a session-only archive. Download a workspace backup to keep that session data, then restore the files separately.',
           'Hiçbir kayıt geri yüklenmedi. Bu yedek yalnızca oturumda duran bir arşivle örtüşüyor. Oturum verisini saklamak için çalışma alanı yedeğini indir, ardından dosyaları ayrı ayrı geri yükle.'] :
         error.message==='journal-changed' ? (archiveDone ? ['Archives were restored. The journal changed in another tab. Reload before restoring the journal.',

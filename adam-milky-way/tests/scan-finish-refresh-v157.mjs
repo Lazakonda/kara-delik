@@ -44,3 +44,23 @@ const timed=await scanTradeDeskFresh('fast',['K-first','K-peer','K-last'],async 
 assert.equal(timed.length,3);
 assert.equal(refreshScanResult(timed.find(r=>r.symbol==='K-first'),{now}).kind,'scan-expired');
 console.log('Finish refresh: only results that aged mid-scan; no repeat of already stale or limited feeds; bounded cap/time; keeps older results expired on timeout.');
+
+now=base;
+let passes=0;
+const closedUpdates=[],newCandles=[];
+const closedRefresh=await scanTradeDeskFresh('fast',['B-first','K-peer','K-late'],async s=>{
+ if(s==='K-late')now=base+430;
+ return {source:sourceFor(s),series:candles(now===base?base:base+300)};
+},undefined,{allMarkets:true,sourceFor,pace:0,now:()=>now,
+ sessionLookup:()=>{const pass=++passes;return async ()=>pass===2?{kind:'closed',checkedAt:now*1000,quoteAt:(now-60)*1000}:null;},
+ onRow:row=>{if(row.kind==='closed')closedUpdates.push(row.symbol);},onRefreshRow:row=>newCandles.push(row.symbol)});
+const closedRow=closedRefresh.find(row=>row.symbol==='B-first');
+assert.equal(closedRow.kind,'closed');
+assert.equal(closedRow.sessionCheckedAt,(base+430)*1000);
+assert.equal(closedRow.quoteAt,(base+370)*1000);
+assert.equal(closedRow.closedAt,undefined);
+assert.equal(closedRow.confirmation,undefined);
+assert.equal(refreshScanResult(closedRow,{now}).kind,'closed');
+assert.deepEqual(closedUpdates,['B-first']);
+assert(!newCandles.includes('B-first'),'a closed status must not inflate the new candle count');
+console.log('Finish refresh retains a verified same-source closure without candle or entry evidence.');

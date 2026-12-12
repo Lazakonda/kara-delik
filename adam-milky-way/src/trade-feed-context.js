@@ -1,3 +1,5 @@
+import {visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99166';
+
 const pair = ([en,tr], phrase) => phrase(en,tr);
 const english = en => en;
 const finite = Number.isFinite;
@@ -45,14 +47,17 @@ export function describeTradeFeedContext(input={},phrase=english){
   const {bars,interval,source,providerState,minimum=24,now=Date.now()/1000,replay=false,online=true}=input;
   const geometry=tradeWindowQuality(bars,interval,now);
   const required=Number.isInteger(minimum)&&minimum>0?minimum:24;
-  const providerConfirmed=source==='biquote'&&providerState?.kind==='closed'&&finite(providerState.checkedAt)&&
-    providerState.checkedAt<=now*1000&&now*1000-providerState.checkedAt<=120000;
   const local=replay||source==='CSV';
+  const providerConfirmed=!local&&online!==false&&source==='biquote'&&finite(now)&&
+    visibleBiquoteMarketStatus({marketStatus:providerState},now*1000)?.kind==='closed';
   const recent=geometry.latestClose!==null&&now-geometry.latestClose<=Number(interval)*60+120;
   const knownSource=['Kraken','biquote','CSV'].includes(source);
   const ready=geometry.contiguous>=required;
   let kind, headline, detail;
-  if(!local&&providerConfirmed){
+  if(!local&&online===false){
+    kind='offline';headline=['Offline; saved candles only','Çevrimdışı; yalnız kayıtlı mumlar'];
+    detail=['Check your connection before using current market data.','Güncel piyasa verisini kullanmadan önce bağlantını kontrol et.'];
+  }else if(providerConfirmed){
     kind='closed';headline=['Provider reports market closed','Sağlayıcı piyasayı kapalı bildiriyor'];
     detail=['Only past closed candles are shown; check again after the provider resumes.','Yalnızca geçmiş kapanmış mumlar gösteriliyor; sağlayıcı devam ettiğinde tekrar kontrol et.'];
   }else if(!geometry.count){
@@ -66,8 +71,8 @@ export function describeTradeFeedContext(input={},phrase=english){
     kind='short';headline=['Not enough closed candles','Yeterli kapanmış mum yok'];
     detail=[geometry.contiguous+' / '+required+' required. Wait for more closes or import matching history.',
       geometry.contiguous+' / '+required+' gerekli. Yeni kapanışları bekle ya da eşleşen geçmişi yükle.'];
-  }else if(!local&&(!recent||online===false)){
-    kind=online===false?'offline':'stale';headline=online===false?['Offline; saved candles only','Çevrimdışı; yalnız kayıtlı mumlar']:['Closed candles are not up to date','Kapanmış mumlar güncel değil'];
+  }else if(!local&&!recent){
+    kind='stale';headline=['Closed candles are not up to date','Kapanmış mumlar güncel değil'];
     detail=['Reload or check your connection. This is not confirmation that the market is closed.','Yenile veya bağlantını kontrol et. Bu durum piyasanın kapalı olduğunu doğrulamaz.'];
   }else if(!knownSource&&!replay){
     kind='unknown-source';headline=['Source could not be verified','Kaynak doğrulanamadı'];

@@ -1,0 +1,120 @@
+// Only public OCR model/engine bytes are fetched. Screenshot pixels stay in the
+// dedicated local worker. Versions and digests are from the official npm packs.
+const core=Object.freeze({
+  bytes:3954181, sha:'775a35df6f2ae100e02609443e6bd5cafcd07983dd6175454ca4a432a7730687',
+  paths:[
+    'https://unpkg.com/tesseract.js-core@6.0.0/tesseract-core-lstm.wasm.js',
+    'https://raw.githubusercontent.com/naptha/tesseract.js-core/da1b50e0c4f3d289bb82e00306beac13fc580ed5/tesseract-core-lstm.wasm.js',
+  ],
+});
+const language=Object.freeze({
+  bytes:2952873, sha:'45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91',
+  paths:[
+    'https://unpkg.com/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz',
+    'https://raw.githubusercontent.com/naptha/tessdata/806cd9adc8c6e8abc11c782db1818c990576bebc/4.0.0_best_int/eng.traineddata.gz',
+  ],
+});
+const cachedAssets=new Map();
+const assetError=()=>Object.assign(new Error('OCR engine or its language assets could not start'),{code:'ocr-assets-unavailable'});
+
+async function exactSizeBody(response,length) {
+  if(!response.ok || !response.body)throw assetError();
+  const reader=response.body.getReader(), bytes=new Uint8Array(length);
+  let read=0, complete=false;
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      if(read+value.length>length)throw assetError();
+      bytes.set(value,read);
+      read+=value.length;
+    }
+    if(read!==length)throw assetError();
+    complete=true;
+    return bytes;
+  }finally{
+    if(!complete)await reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
+}
+
+async function loadAsset(asset,signal) {
+  signal?.throwIfAborted();
+  if(cachedAssets.has(asset))return cachedAssets.get(asset);
+  for(const path of asset.paths){
+    try{
+      const budget=AbortSignal.timeout(9000);
+      const request=signal?AbortSignal.any([signal,budget]):budget;
+      const response=await fetch(path,{signal:request,credentials:'omit',referrerPolicy:'no-referrer'});
+      const bytes=await exactSizeBody(response,asset.bytes);
+      const hash=await globalThis.crypto.subtle.digest('SHA-256',bytes);
+      request.throwIfAborted();
+      if(Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')!==asset.sha)continue;
+      cachedAssets.set(asset,bytes);
+      return bytes;
+    }catch{signal?.throwIfAborted();}
+  }
+  throw assetError();
+}
+
+export const pinnedPSM=Object.freeze({SINGLE_COLUMN:'4',SINGLE_LINE:'7',SPARSE_TEXT:'11'});
+
+// Small, version-coupled interface to Tesseract 6.0.1's browser worker.
+// Owning Worker here makes startup cancellable, even before any job completes.
+export async function openPinnedOcr(signal) {
+  const assetAbort=new AbortController();
+  const assetsSignal=signal?AbortSignal.any([signal,assetAbort.signal]):assetAbort.signal;
+  let binary, trained;
+  try{[binary,trained]=await Promise.all([loadAsset(core,assetsSignal),loadAsset(language,assetsSignal)]);}
+  finally{assetAbort.abort();}
+  signal?.throwIfAborted();
+  const coreUrl=URL.createObjectURL(new Blob([binary],{type:'text/javascript'}));
+  let worker;
+  try{worker=new Worker(new URL('./vendor/tesseract-6.0.1/worker.min.js?v=060001',import.meta.url));}
+  catch{URL.revokeObjectURL(coreUrl);throw assetError();}
+  const workerId='adam-ocr-6.0.1';
+  let pending=null, next=0, stopped=false;
+  const finish=(error,reply)=>{
+    if(!pending)return;
+    const current=pending;pending=null;
+    if(error)current.reject(error);else current.resolve(reply);
+  };
+  function terminate(error=assetError()){
+    if(stopped)return;
+    stopped=true;signal?.removeEventListener('abort',abort);
+    worker.terminate();URL.revokeObjectURL(coreUrl);finish(error);
+  }
+  const abort=()=>terminate(signal.reason);
+  signal?.addEventListener('abort',abort,{once:true});
+  worker.onerror=worker.onmessageerror=()=>terminate(assetError());
+  worker.onmessage=({data})=>{
+    if(data?.workerId!==workerId||data?.jobId!==pending?.jobId||data?.action!==pending?.action)return;
+    if(data.status==='resolve')finish(null,{data:data.data});
+    else if(data.status==='reject')finish(assetError());
+  };
+  const send=(action,payload)=>{
+    if(signal?.aborted)return Promise.reject(signal.reason);
+    if(stopped||pending)return Promise.reject(assetError());
+    return new Promise((resolve,reject)=>{
+      const jobId=String(++next);
+      pending={resolve,reject,jobId,action};
+      try{worker.postMessage({workerId,jobId,action,payload});}catch{finish(assetError());}
+    });
+  };
+  try{
+    // The pinned loader recognizes full script paths by their final letters.
+    await send('load',{options:{lstmOnly:true,corePath:coreUrl+'#core.js',logging:false}});
+    await send('loadLanguage',{langs:[{code:'eng',data:trained}],options:{cacheMethod:'none',lstmOnly:true}});
+    await send('initialize',{langs:['eng'],oem:1,config:{}});
+  }catch(error){terminate();signal?.throwIfAborted();throw error;}
+  return {
+    terminate,
+    setParameters:(params)=>send('setParameters',{params}),
+    async recognize(canvas,options={},output={text:true}){
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      if(!blob)throw assetError();
+      const image=new Uint8Array(await blob.arrayBuffer());
+      return send('recognize',{image,options,output});
+    },
+  };
+}

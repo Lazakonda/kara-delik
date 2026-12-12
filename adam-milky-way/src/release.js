@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '99168';
-export const releaseLabel = '1.4.28';
+export const releaseVersion = '99169';
+export const releaseLabel = '1.4.29';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;

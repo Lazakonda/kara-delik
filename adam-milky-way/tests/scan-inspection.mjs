@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const load = (name) => import('data:text/javascript;base64,' + readFileSync(new URL('../src/' + name, import.meta.url)).toString('base64'));
 const { scanGaps, inspectionGuides, drawScanInspection } = await load('scan-inspection.js');
-const { fitAxis } = await load('image-axis.js');
+const { fitAxis } = await import('../src/image-axis.js');
 const regular = Array.from({ length: 18 }, (_, i) => [i / 100, .3]);
 const bodies = regular.map(() => ({}));
 assert.deepEqual(scanGaps(regular, bodies), []);
