@@ -84,7 +84,7 @@ try{
   await context.getByRole('heading',{name:'Önceki rapor · girdiler değişti'}).waitFor();
   const scope=context.locator('.workshop-context-grid > div');
   assert.match(await scope.first().textContent(),/XAU\/USD.*Test örneği.*5 dk.*1200 mum/);
-  assert.match(await scope.last().textContent(),/BTC\/USD.*Kraken.*60 dk.*1200 mum.*Tekrar sınırı/);
+  assert.match(await scope.last().textContent(),/BTC\/USD.*Kraken.*60 dk.*1200 mum.*Veri sınırı/);
   assert(await context.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
   const experiment=page.locator('.breakout-filter-audit');
   await experiment.locator('summary').click();

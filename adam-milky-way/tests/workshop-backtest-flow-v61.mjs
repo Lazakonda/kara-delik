@@ -1,3 +1,4 @@
+import {chartHistoryPrefix} from '../src/chart-viewport.js';
 import {mountWorkshopContextCard} from "../src/workshop-context-card.js";
 import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from '../src/workshop-comparison.js';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from '../src/research-portable.js';
@@ -108,7 +109,7 @@ const candles=Array.from({length:720},(_,i)=>{
 const controls={horizon:12,total:2},archives=new Map();
 let reports=0, waitForReport=null;
 map.get('benchmark-periods').ownerDocument=globalThis.document;
-const env={...research,mountWorkshopContextCard,timeLabel:String,compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair, minimumStabilityCases, byId:id=>map.get(id), archives, archiveLookups:new Map(), archiveKey:()=> 'broker/1', archiveBroker:()=> 'broker',
+const env={chartHistoryPrefix,chartOffset:0,...research,mountWorkshopContextCard,timeLabel:String,compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair, minimumStabilityCases, byId:id=>map.get(id), archives, archiveLookups:new Map(), archiveKey:()=> 'broker/1', archiveBroker:()=> 'broker',
   state:'ready', view:'bars', replayEnd:null, bars:candles, revealed:()=>candles, source:'CSV',chartBroker:'chart-broker',
   loadedInterval:'1',currentSymbol:()=>['XAU/USD'],setupMode:()=> 'range-up', setupName:x=>x,historicalSettings:()=>controls,
   document:globalThis.document, renderReviewControls(){},language:1,phrase:(_,tr)=>tr,reviewCostSummary:x=>x.total+' bp',

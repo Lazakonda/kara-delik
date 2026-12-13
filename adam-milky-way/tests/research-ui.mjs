@@ -1,3 +1,4 @@
+import {chartHistoryPrefix} from '../src/chart-viewport.js';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from '../src/breakout-filter-audit.js';
 import {appendBreakoutComparison,compareBreakoutContext} from '../src/breakout-context.js';
 import {mountWorkshopContextCard} from '../src/workshop-context-card.js';
@@ -38,6 +39,7 @@ const bars = Array.from({ length: 720 }, (_, i) => {
 });
 const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
 const env = {
+  chartHistoryPrefix,chartOffset:0,
   AbortController,
   makePortableResearch,readPortableResearch,maxPortableBytes,runResearchReport:async(...args)=>research.buildResearchReport(...args),
   ...research,auditBreakoutFilters,appendBreakoutFilterAudit,appendBreakoutComparison,compareBreakoutContext,mountWorkshopContextCard,compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair, formatAdamReport, formatWorkshopEvidence, minimumStabilityCases, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
@@ -127,7 +129,7 @@ run('exportResearchReport()');
 const replay = JSON.parse(await blob.text());
 assert.equal(replay.input.candles,104);
 assert.equal(replay.input.replayCutoff,bars[103][0]);
-assert.match(scopeCard().textContent,/Tekrar sınırı/);
+assert.match(scopeCard().textContent,/Veri sınırı/);
 assert.equal(replay.source.broker,'Archive broker');
 assert.match(preview(), /104 kapanmış mum/);
 assert.match(preview(), /30\.000/);
@@ -199,3 +201,24 @@ await run('runResearchFromChart()');
 assert.equal(run('researchSaved.comparison'),prior);
 assert.match(map.get('benchmark-status').textContent,/hesaplanamadı/);
 console.log('Pair UI runs two rules on the same frozen input, exports the pair, and preserves the old result if the second fails.');
+
+// Selecting an older viewport must bound both the chart and independent archive.
+// URL or imported report schema keeps its existing replayCutoff key.
+env.replayEnd=120;
+env.chartOffset=30;
+env.language=1;
+env.view='bars';env.state='ready';env.source='CSV';env.loadedInterval='1';
+ref.set('archive',{series:bars});
+map.get('benchmark-archive').checked=true;
+const clipped=run('prepareResearch(revealed())');
+assert.equal(clipped.settings.cutoff,bars[89][0]);
+assert.equal(clipped.size.candles,90);
+run('renderBenchmark(revealed())');
+assert.match(preview(),/seçili görünümün son mumunda bitiyor/);
+env.replayEnd=null;env.chartOffset=40;
+assert.equal(run('prepareResearch(revealed())').settings.cutoff,bars[679][0]);
+map.get('benchmark-archive').checked=false;
+assert.equal(run('prepareResearch(revealed())').size.candles,680);
+env.chartOffset=0;
+assert.equal(run('prepareResearch(revealed())').settings.cutoff,null);
+console.log('Workshop cutoff follows the rightmost historical candle for chart and archive; no later data crosses it.');

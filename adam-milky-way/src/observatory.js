@@ -1,7 +1,7 @@
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99215';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
 import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99196';
-import {mountWorkshopContextCard} from './workshop-context-card.js?v=99206';
+import {mountWorkshopContextCard} from './workshop-context-card.js?v=99226';
 import {journalArchiveReplay} from './journal-archive-replay.js?v=99192';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99225';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99226';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1126,8 +1126,9 @@ function prepareResearch(data) {
   // Keep the checked control enabled so the user can switch back on purpose.
   control.disabled = !archiveReady && !useArchive;
   const viewable = view === 'bars';
-  const cutoff = replayEnd === null ? null : data.at(-1)?.[0] ?? null;
-  const dataset = !viewable || (replayEnd !== null && cutoff === null) ? [] :
+  const historical=chartOffset>0||replayEnd!==null;
+  const cutoff=historical?chartHistoryPrefix(data,chartOffset).at(-1)?.[0]??null:null;
+  const dataset = !viewable || (historical && cutoff === null) ? [] :
     useArchive ? (archiveReady ? archive.series : []) : state === 'ready' ? bars : [];
   const size = researchSampleRange(dataset, cutoff);
   const costs = historicalSettings();
@@ -1463,7 +1464,9 @@ function renderBenchmark(data) {
     'Seçili arşiv kullanılamıyor. Aynı sembol, zaman dilimi ve aracı kurum arşivini yükle ya da grafik mumlarını kullanmak için arşiv seçimini kaldır.') :
     !input.size.candles ? phrase('Load closed candles or select a local CSV archive.', 'Kapanmış mumları yükle veya yerel CSV arşivini seç.') :
     [input.settings.symbol, input.settings.broker || sourceLabel, input.settings.interval + phrase(' min', ' dk'), input.size.candles + phrase(' closed candles', ' kapanmış mum')].join(' · ') +
-    '. ' + inputLimit + ' ' + phrase('Before filtering, at most ', 'Filtrelerden önce en fazla ') + ceiling.earlier.maxCases + ' / ' + ceiling.later.maxCases +
+    '. ' + (Number.isFinite(input.settings.cutoff)?phrase('Data ends at the last candle in the selected view: ',
+      'Veri, seçili görünümün son mumunda bitiyor: ')+timeLabel(input.settings.cutoff)+'. ':'') +
+    inputLimit + ' ' + phrase('Before filtering, at most ', 'Filtrelerden önce en fazla ') + ceiling.earlier.maxCases + ' / ' + ceiling.later.maxCases +
     phrase(' complete outcome windows fit in earlier / later data.', ' sonuç penceresi önceki / sonraki döneme sığar.') +
     (ceiling.later.maxCases < 20 ? ' ' + phrase('Short sample: use this test to explore, not validate performance. Try a longer same-source CSV archive; roughly ',
       'Kısa örneklem: bu testi performansı doğrulamak için değil, incelemek için kullan. Aynı kaynaktan daha uzun bir CSV arşivi dene; yaklaşık ') +
@@ -4216,6 +4219,7 @@ function moveChart(offset,{force=false}={}) {
     {symbol:currentSymbol()[0],interval:loadedInterval,broker:chartBroker,series:bars}:null);
   renderFeedControl();
   renderPairView();
+  if(byId('validation').open)renderBenchmark(revealed());
   draw();
 }
 

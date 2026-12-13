@@ -19,7 +19,7 @@ export function mountWorkshopContextCard(target) {
     const line=(symbol,origin,interval,count)=>
       [symbol,origin,interval&&String(interval)+phrase(' min',' dk'),
         Number.isFinite(count)?count+phrase(' candles',' mum'):''].filter(Boolean).join(' · ');
-    const end=(value,cost)=>[Number.isFinite(value)?phrase('Replay cutoff: ','Tekrar sınırı: ')+time(value):'',
+    const end=(value,cost)=>[Number.isFinite(value)?phrase('Data cutoff: ','Veri sınırı: ')+time(value):'',
       Number.isFinite(cost)?cost+phrase(' bp costs',' bp masraf'):''].filter(Boolean).join(' · ');
     const rows=[];
     if(run){
