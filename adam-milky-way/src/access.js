@@ -1,5 +1,5 @@
 import {readMotionPreference} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99207';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99208';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -54,7 +54,9 @@ function updateLabels() {
     unavailable: phrase('The terminal could not load. Check your connection and try again.', 'Terminal yüklenemedi. Bağlantını kontrol edip tekrar dene.'),
     unsupported: phrase('Open this page over HTTPS in a browser with Web Crypto.', 'Bu sayfayı Web Crypto destekli bir tarayıcıda HTTPS üzerinden aç.'),
   };
-  status.textContent = messages[code] || '';
+  const message=messages[code]||'';
+  if(status.textContent!==message)status.textContent=message;
+  status.setAttribute('data-state',code);
 }
 
 languageButton.addEventListener('click', () => {
