@@ -39,7 +39,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   theaterClose.autofocus=true;
   theater.append(theaterClose);
   document.body.append(theater);
-  let returnFocus=null,returnScroll=null,flight=null,flightCanvas=null;
+  let returnFocus=null,returnScroll=null,returnAnchor=null,flight=null,flightCanvas=null;
   const forcedColors=window.matchMedia?.('(forced-colors: active)');
   function closeFlight(){
     flight?.destroy();flight=null;flightCanvas?.remove();flightCanvas=null;
@@ -71,7 +71,16 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     if(sceneBlocked())return false;
     returnFocus=document.activeElement;
     returnScroll={left:window.scrollX,top:window.scrollY,behavior:'instant'};
-    try { theater.showModal(); } catch { returnFocus=returnScroll=null; return false; }
+    returnAnchor=null;
+    for(const anchor of [returnFocus,chartPanel]){
+      if(!(anchor instanceof HTMLElement)||anchor===document.body||!anchor.getClientRects().length)continue;
+      const rect=anchor.getBoundingClientRect();
+      if(rect.top>=0&&rect.top<window.innerHeight&&rect.height>0){
+        returnAnchor={node:anchor,top:rect.top,width:window.innerWidth,height:window.innerHeight};
+        break;
+      }
+    }
+    try { theater.showModal(); } catch { returnFocus=returnScroll=returnAnchor=null; return false; }
     document.documentElement.classList.add('mission-theater-open');
     onTheater?.(true);
     forcedColors?.addEventListener?.('change',syncFlightPreference);
@@ -98,9 +107,19 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     closeFlight();
     onTheater?.(false);
     idle.close();
-    // Preserve the user's exact spot, including a scrolled chart on a short phone.
-    if(returnScroll) window.scrollTo(returnScroll);
-    returnScroll=null;
+    // Use exact scroll without a resize; after a rotation pin the same visible
+    // chart/launcher to its previous position within the new viewport.
+    if(returnScroll){
+      if(returnAnchor?.node.isConnected&&returnAnchor.node.getClientRects().length&&
+          (returnAnchor.width!==window.innerWidth||returnAnchor.height!==window.innerHeight)){
+        const rect=returnAnchor.node.getBoundingClientRect();
+        const visibleHeight=Math.min(rect.height,44);
+        const top=Math.max(0,Math.min(returnAnchor.top,window.innerHeight-visibleHeight-8));
+        returnScroll.top=window.scrollY+rect.top-top;
+      }
+      window.scrollTo(returnScroll);
+    }
+    returnScroll=returnAnchor=null;
     if(returnFocus instanceof HTMLElement&&returnFocus.isConnected) returnFocus.focus({preventScroll:true});
     returnFocus=null;
   });
