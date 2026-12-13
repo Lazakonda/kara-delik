@@ -5,7 +5,7 @@ import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99188';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99182';
-import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99186';
+import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99200';
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
@@ -57,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99199';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99200';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -2398,7 +2398,7 @@ function draw() {
     const model=pinDecision?scenarioTriggerDisplay({plan:pin,decision:pinDecision,openCandle:openBar,
       adaptiveTrigger:latestAdaptiveRead?.plan===pin?latestAdaptiveRead.obs?.trigger:null,
       validUntil:displayedChartExpiry(pin,pinDecision),now:Date.now()/1000,automatic:autoPin,cost:historicalSettings().total}):null;
-    if(!updateScenarioTriggerStrip)updateScenarioTriggerStrip=mountScenarioTriggerStrip(byId('chart-context'));
+    if(!updateScenarioTriggerStrip)updateScenarioTriggerStrip=mountScenarioTriggerStrip(byId('chart-context'),{returnToChart:chart});
     updateScenarioTriggerStrip(model,phrase,n=>priceText(n,pin?.symbol,n),pin?frozenKey(pin):null);
     const approved=model?.levels;
     const guides=scenarioTriggerGuides(model);

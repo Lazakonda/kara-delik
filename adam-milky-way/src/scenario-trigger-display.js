@@ -42,6 +42,11 @@ export function pendingScenarioBracket(reference,plan,trigger,cost){
   return {floor,stop:outline.stop,target:outline.target,clearance};
 }
 
+function presentMarker(button,expanded){
+  button.setAttribute('aria-expanded',String(expanded));
+  button.textContent=button.dataset.caption+(expanded?' ▴':' ▾');
+  button.setAttribute('aria-label',expanded?button.dataset.closeLabel:button.dataset.openLabel);
+}
 export function mountScenarioTriggerMarker(canvas,toggle){
   const doc=canvas.ownerDocument,button=doc.createElement('button');
   button.type='button';button.className='chart-trigger-marker';button.hidden=true;
@@ -49,12 +54,17 @@ export function mountScenarioTriggerMarker(canvas,toggle){
   button.addEventListener('click',()=>toggle?.(button));
   return (marker,phrase=en=>en,price=String)=>{
     const {model,top,id,expanded}=marker??{};
-    if(!Number.isFinite(top)||!positive(model?.trigger)||!id){button.hidden=true;return;}
+    if(!Number.isFinite(top)||!positive(model?.trigger)||!id){
+      if(doc.activeElement===button)canvas.focus({preventScroll:true});
+      button.hidden=true;return;
+    }
     button.style.top=top+'px';
     button.setAttribute('aria-controls',id);
-    button.setAttribute('aria-expanded',String(expanded));
-    button.textContent=phrase('Trigger','Tetik')+' '+price(model.trigger)+' ▾';
-    button.setAttribute('aria-label',phrase('Trigger: show scenarios at ','Tetik: şu seviyedeki ihtimalleri gör: ')+price(model.trigger));
+    const level=price(model.trigger);
+    button.dataset.caption=phrase('Trigger','Tetik')+' '+level;
+    button.dataset.openLabel=phrase('Trigger: show scenarios at ','Tetik: şu seviyedeki ihtimalleri gör: ')+level;
+    button.dataset.closeLabel=phrase('Trigger: hide scenarios at ','Tetik: şu seviyedeki ihtimalleri gizle: ')+level;
+    presentMarker(button,expanded);
     button.hidden=false;
   };
 }
@@ -76,7 +86,7 @@ export function scenarioTriggerLabel(kind,phrase=en=>en,model){
     default:return '';
   }
 }
-export function mountScenarioTriggerStrip(anchor){
+export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
   const doc=anchor.ownerDocument, box=doc.createElement('section'), title=doc.createElement('strong');
   const state=doc.createElement('p'), guides=doc.createElement('dl');
   const items=Object.fromEntries(['trigger','entry','target','stop'].map(kind=>{
@@ -103,22 +113,31 @@ export function mountScenarioTriggerStrip(anchor){
   let lastKey=null,activeKey=null,opened=false,hasDetails=false,marker=null,openedFrom=null;
   function expand(next,focus=false,from=toggle){
     opened=next&&hasDetails;openedFrom=opened?from:null;detail.hidden=!opened;toggle.setAttribute('aria-expanded',String(opened));
-    (marker??doc.querySelector('.chart-trigger-marker'))?.setAttribute('aria-expanded',String(opened));
+    const chartMarker=marker??doc.querySelector('.chart-trigger-marker');
+    if(chartMarker?.dataset.caption)presentMarker(chartMarker,opened);
+    if(!opened&&focus)(from&&!from.hidden?from:toggle).focus({preventScroll:true});
     if(opened&&focus){detail.focus({preventScroll:true});detail.scrollIntoView({block:'nearest'});}
   }
   toggle.addEventListener('click',()=>expand(!opened));
   detail.addEventListener('keydown',event=>{
     if(event.key==='Escape'){
       event.preventDefault();const from=openedFrom;expand(false);
-      (from?.isConnected&&!from.hidden?from:toggle).focus();
+      (from?.isConnected&&!from.hidden?from:toggle).focus({preventScroll:true});
     }
   });
   function update(model,phrase=(en)=>en,price=String,identity=null){
-    if(!model){box.hidden=true;lastKey=activeKey=null;hasDetails=false;expand(false);return;}
+    if(!model){
+      if(box.contains(doc.activeElement))returnToChart?.focus({preventScroll:true});
+      box.hidden=true;lastKey=activeKey=null;hasDetails=false;expand(false);return;
+    }
     const newKey=JSON.stringify([identity,model.source,model.experimental,model.mode,model.direction,model.trigger]);
     hasDetails=positive(model.trigger);
-    if(newKey!==activeKey){expand(false);activeKey=newKey;}
-    if(!hasDetails)expand(false);
+    if(newKey!==activeKey||!hasDetails){
+      if(detail.contains(doc.activeElement)||!hasDetails&&doc.activeElement===toggle){
+        (hasDetails?toggle:returnToChart)?.focus({preventScroll:true});
+      }
+      expand(false);activeKey=newKey;
+    }
     toggle.hidden=!hasDetails;
     toggle.textContent=phrase('Trigger · see scenarios','Tetik · ihtimalleri gör');
     const labels=model.stage==='managed'?

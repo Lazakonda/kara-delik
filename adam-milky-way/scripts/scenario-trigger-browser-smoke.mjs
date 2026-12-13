@@ -7,10 +7,10 @@ const root=resolve(new URL('..',import.meta.url).pathname);
 const fixture=`<!doctype html><html lang="tr" class="mission-shell"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/src/observatory.css"><title>Senaryo tetiği · ADAM</title>
 <body><main id="terminal" class="terminal"><h1>BTC/USD · 5 dk</h1>
-<section id="chart-panel" class="panel"><p class="label" style="margin:.65rem">ÖRNEK SENARYO · SENTETİK VERİ</p><div id="strip"></div><div id="preview"></div></section>
+<section id="chart-panel" class="panel"><p class="label" style="margin:.65rem">ÖRNEK SENARYO · SENTETİK VERİ</p><div class="chart-stage"><canvas id="chart" tabindex="0" width="200" height="120"></canvas></div><div id="strip"></div><div id="preview"></div></section>
 <nav><button id="wait">Bekle</button><button id="wick">Fitil</button><button id="closed">Teyitli kapanış</button><button id="expired">Süresi doldu</button></nav></main>
 <script type="module">
-import {scenarioTriggerDisplay,mountScenarioTriggerStrip} from './src/scenario-trigger-display.js';
+import {scenarioTriggerDisplay,mountScenarioTriggerStrip,mountScenarioTriggerMarker} from './src/scenario-trigger-display.js';
 import {scenarioPreview} from './src/scenario-preview.js';
 import {chartLevelDisplay} from './src/chart-level-display.js';
 import {chartEntryStatus} from './src/chart-entry-status.js';
@@ -23,7 +23,9 @@ const wick=[time,99.4,101.1,98.6,99.8], close=[time+step,99.5,101.3,99.1,101];
 const plan=freezeTradePlan('BTC/USD','5',{source:'Kraken',mode:'breakout',direction:1,
  closedAt:time,entry:100,stop:96,target:112},12);
 const context={symbol:'BTC/USD',interval:'5',source:'Kraken',view:'bars',state:'ready'};
-const update=mountScenarioTriggerStrip(document.querySelector('#strip'));
+const canvas=document.querySelector('#chart');
+const update=mountScenarioTriggerStrip(document.querySelector('#strip'),{returnToChart:canvas});
+const marker=mountScenarioTriggerMarker(canvas,update.toggleFrom);
 const render=(stage)=>{
  const at=stage==='expired'?time+3600:stage==='closed'?time+601:time+150;
  const bars=['closed','expired'].includes(stage)?[...prior,wick,close]:prior;
@@ -33,11 +35,12 @@ const render=(stage)=>{
  const model=scenarioTriggerDisplay({plan,decision,now:at,openCandle:stage==='wick'?wick:null,
   validUntil:confirmedEntryExpiresAt(plan,read)});
  update(model,phrase,fmt);
+ marker(model?{model,top:50,...update.markerState()}:null,phrase,fmt);
  const chart=scenarioPreview(document,bars,{phrase,trigger:model?.trigger,levels:model?.levels});
  document.querySelector('#preview').replaceChildren(...(chart?[chart]:[]));
 };
 for(const id of ['wait','wick','closed','expired'])document.querySelector('#'+id).onclick=()=>render(id);
-render('wait');document.body.dataset.ready='yes';
+window.render=render;render('wait');document.body.dataset.ready='yes';
 </script></body></html>`;
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://test').pathname;
@@ -62,6 +65,16 @@ try{
   assert(await strip.locator('[data-level=trigger] dd').isVisible());
   assert.equal(await strip.locator('[data-level=trigger] dd').textContent(),'100.00');
   assert(!await strip.locator('[data-level=entry]').isVisible());
+  const marker=page.locator('.chart-trigger-marker');
+  await marker.click();
+  const detail=strip.locator('.chart-trigger-possibilities');
+  assert(await detail.isVisible());
+  assert.match(await marker.getAttribute('aria-label'),/gizle/);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'chart-trigger-possibilities');
+  await page.keyboard.press('Escape');
+  assert(!await detail.isVisible());
+  assert(await marker.evaluate(e=>e===document.activeElement));
+  assert.match(await marker.getAttribute('aria-label'),/gör/);
   await page.getByRole('button',{name:'Fitil',exact:true}).click();
   await strip.getByText(/Açık mum tetiğe değdi/).waitFor();
   assert.equal(await strip.locator('dl > div:visible').count(),1);
@@ -75,7 +88,9 @@ try{
   assert(rows.every((y,i)=>!i||y-rows[i-1]>=12));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no viewport overflow');
   if(captures)await page.locator('#chart-panel').screenshot({path:resolve(captures,'seviyeler-'+width+'.png')});
-  await page.getByRole('button',{name:'Süresi doldu',exact:true}).click();
+  await marker.click();
+  await page.evaluate(()=>window.render('expired'));
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'chart');
   assert(!await strip.isVisible());
   assert.equal(await page.locator('.scenario-preview svg text').count(),0);
   assert.deepEqual(errors,[]);
