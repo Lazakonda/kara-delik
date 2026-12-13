@@ -3,8 +3,8 @@ import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
-const root=resolve(new URL('..',import.meta.url).pathname);
-const fixture=`<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const root=resolve(process.env.ADAM_AUTO_BASE??new URL('..',import.meta.url).pathname);
+const fixture=`<!doctype html><html lang="tr" class="mission-shell"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/src/mission-shell.css"><link rel="stylesheet" href="/src/observatory.css"><title>ADAM • Senaryo Tara</title>
 <style>body{background:#0a1220;color:#edf6ff;font-family:system-ui;margin:14px}#chart-view{box-sizing:border-box;width:100%;max-width:700px;border:1px solid #405470;border-radius:14px;padding:16px;background:#102234}#chart-view h2{margin:0}#chart-action{min-height:44px}</style>
 <main><h1>ADAM Piyasa Gözlemevi</h1><section id="chart-view"><h2>BTC/USD · 5 dk</h2><p>Grafik görünür</p><button type="button" id="chart-action">Grafiği incele</button></section></main>
@@ -58,8 +58,9 @@ const url='http://127.0.0.1:'+server.address().port;
 const captures=process.env.ADAM_AUTO_CAPTURES;
 if(captures)await mkdir(captures,{recursive:true});
 try{
-  for(const width of [390,1440]){
-    const page=await browser.newPage({viewport:{width,height:800},isMobile:width===390,hasTouch:width===390,reducedMotion:'reduce'});
+  for(const [width,height] of [[320,330],[390,760],[667,375],[1440,900]]){
+    const page=await browser.newPage({viewport:{width,height},isMobile:width<500,hasTouch:width<=667,reducedMotion:'reduce'});
+    page.setDefaultTimeout(5000);
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const baseline=new Date(1800000000*1000+100000);
     await page.clock.install({time:baseline});
@@ -73,6 +74,17 @@ try{
     assert.equal(await page.evaluate(()=>window.inspected()),1,'the chart remains interactive during scan');
     await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
     await page.getByRole('heading',{name:'Senaryo tara',exact:true}).waitFor();
+    const activeDesk=page.locator('#trade-desk');
+    const auto=activeDesk.locator('.trade-auto-strip');
+    const targets=activeDesk.locator('.trade-desk-chrome button');
+    assert.equal(await auto.count(),1,'auto control must be inside the active modal');
+    assert.equal(await page.locator('.trade-auto-strip').count(),1,'one shared control across graph and desk');
+    assert.equal(await page.locator('#trade-desk').evaluate(d=>d.scrollWidth<=d.clientWidth+1),true);
+    await activeDesk.evaluate(d=>{d.scrollTop=450;});
+    for(const button of await targets.all()){
+      const reachable=await button.evaluate(n=>{const r=n.getBoundingClientRect();return r.height>=44&&r.top>=0&&r.bottom<=innerHeight&&n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});
+      assert(reachable,'sticky controls remain reachable at '+width+'x'+height);
+    }
     await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
     assert.equal(await page.locator('dialog[open]').count(),0);
     await page.evaluate(()=>window.unlock());
@@ -86,6 +98,9 @@ try{
     assert.deepEqual(await page.locator('.trade-desk-stat strong').allTextContents(),['0','0','1']);
     assert.equal(await page.locator('.trade-desk-overview').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     if(captures)await page.screenshot({path:resolve(captures,'senaryo-tara-'+width+'.png')});
+    await page.locator('#trade-desk .trade-watch-tab').click();
+    assert.match(await auto.textContent(),/Takiptekiler açık/);
+    await page.locator('#trade-desk .trade-desk-tabs').getByRole('button',{name:'Sonuçlar',exact:true}).click();
     const dataButton=page.locator('.trade-desk-stat[data-result-filter=data]');
     await dataButton.click();
     assert.equal(await dataButton.getAttribute('aria-pressed'),'true');
@@ -98,7 +113,10 @@ try{
     await page.clock.fastForward(21000); // only BTC is due, ETH has a later candle phase
     await page.waitForFunction(()=>window.requests.length===3);
     assert.deepEqual(await page.evaluate(()=>window.requests),['BTC/USD','ETH/USD','BTC/USD']);
-    await page.getByRole('button',{name:'Otomatik taramayı duraklat',exact:true}).click();
+    await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+    await activeDesk.getByRole('button',{name:'Otomatik taramayı duraklat',exact:true}).click();
+    await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
+    assert.equal(await page.locator('main .trade-auto-strip').getAttribute('data-state'),'paused');
     await page.clock.fastForward(600000);
     assert.equal(await page.evaluate(()=>window.requests.length),3);
     await page.reload();

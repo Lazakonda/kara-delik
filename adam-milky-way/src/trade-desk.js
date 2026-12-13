@@ -850,13 +850,14 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   function paintAuto(){
     if(!automatic)return;
     autoPanel.hidden=!autoArmed;
-    const mode=autoPaused?'paused':!online()?'offline':phase==='loading'?'loading':'ready';
+    const mode=autoPaused?'paused':!online()?'offline':phase==='loading'?'loading':showingWatch?'watch':'ready';
     autoPanel.dataset.state=mode;
     const title=phrase('Auto scan','Otomatik tarama');
     const display=mode==='paused'?phrase('paused','duraklatıldı'):
       mode==='offline'?phrase('offline','bağlantı bekleniyor'):
       mode==='loading'?progress.join('/'):
       autoSessionJob?phrase('checking market sessions','seans durumları kontrol ediliyor'):
+      mode==='watch'?phrase('new scans wait while Watching is open','Takiptekiler açık; yeni tarama bekliyor'):
       autoSeeded&&!autoAnchors.size&&!reopenPending.size&&Number.isFinite(autoNext)?
         phrase('waiting for market reopening','piyasanın açılması bekleniyor'):
       Number.isFinite(autoNext)?phrase('waiting for next close','mum kapanışı bekleniyor'):
@@ -937,14 +938,14 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function open(){
     if(dial.open||doc.querySelector('dialog[open]'))return false;
-    dial.showModal();selectWatch(false,{fromOpen:true});return true;
+    dial.showModal();if(automatic)chrome.append(autoPanel);selectWatch(false,{fromOpen:true});return true;
   }
   skip.addEventListener('click',closeDesk);
   dial.addEventListener('cancel',event=>{event.preventDefault();closeDesk();});
   openButton.addEventListener('click',open);
   quickWatch.addEventListener('click',()=>{
     if(dial.open||doc.querySelector('dialog[open]'))return;
-    dial.showModal();selectWatch(true,{fromOpen:true});
+    dial.showModal();if(automatic)chrome.append(autoPanel);selectWatch(true,{fromOpen:true});
   });
   doc.defaultView?.addEventListener('storage',event=>{
     if(event.key===null||event.key===tradeWatchKey||event.key===priorTradeWatchKey||event.key===legacyTradeWatchKey)watch.render();
@@ -958,7 +959,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function closeDesk(){
     if(!dial.open)return;
-    saveDeskPosition();dial.close();suspendDesk();onClose?.();
+    saveDeskPosition();dial.close();if(automatic)openButton.after(autoPanel);suspendDesk();onClose?.();
   }
 
   function refresh(){

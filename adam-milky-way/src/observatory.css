@@ -1585,6 +1585,11 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .trade-auto-strip[data-state="loading"] .trade-auto-status::before {background:#9cbcff;box-shadow:0 0 0 3px #9cbcff24}
 .trade-auto-strip:is([data-state="paused"],[data-state="offline"]) .trade-auto-status::before {background:#e9bd78;box-shadow:none}
 .trade-auto-strip .trade-auto-pause {margin:0;min-block-size:44px;border-color:transparent;color:#d8eaf6;background:transparent;font-size:.8rem}
+.trade-desk-chrome .trade-auto-strip:not([hidden]) {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;max-inline-size:none;margin:.3rem var(--scan-sheet-pad,14px) .45rem;
+}
+.trade-desk-chrome .trade-auto-status {overflow-wrap:anywhere}
+:root.mission-shell .trade-desk:has(.trade-desk-chrome .trade-auto-strip:not([hidden])) {scroll-padding-block-start:10.75rem}
 .trade-auto-strip .trade-auto-pause:hover,.trade-auto-strip .trade-auto-pause:focus-visible {border-color:#85ddce;background:#1e3647}
 .trade-desk .trade-desk-overview {
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin:.7rem 0 .65rem;
