@@ -23,23 +23,35 @@ const seen=[], scroll=[];
 let pending;
 const env=vm.createContext({
   request:2,chartUpload:0,screenshotUpload:0,byId:key=>fields[key],
-  drawer:{open:true},activeDrawer:'journal',archives:new Map(),
+  drawer:{open:true,close(){this.open=false;},addEventListener(){}},activeDrawer:'journal',archives:new Map(),
   instrumentsByName:new Map([['XAU/USD',{group:1,symbol:3}]]),brokerArchiveKey:()=> 'XAU/USD|5|Demo',
   loadArchive:()=>new Promise(r=>pending=r),journalArchiveReplay,phrase:(_en,tr)=>tr,
   stopReplay(){},showUploadStatus(){},resetTrace(){},releaseScreenshot(){},rememberWorkspace(){},currentSymbol:()=>['XAU/USD'],
-  renewMarketRequest(){},closeChartDrawer(){},render:()=>seen.push(env.replayEnd),trace:()=>seen.push(env.replayEnd),
+  renewMarketRequest(){},render:()=>seen.push(env.replayEnd),trace:()=>seen.push(env.replayEnd),
   refreshLabels(){},chart:{focus(){}},stage:{scrollIntoView:()=>scroll.push(1)},reduced:{matches:true},
 });
 vm.runInContext(portion('function showBrokerChart','byId(\'csv\').addEventListener')+
-  portion('let journalArchiveRequest','function appendJournalImageLinks'),env);
+  portion('let journalArchiveRequest','function appendJournalImageLinks')+
+  portion('function closeChartDrawer()',"byId('open-chart-drawer').addEventListener"),env);
 const record={symbol:'XAU/USD',interval:'5m',image};
 const button={},feedback={};
 let open=env.openJournalMatchedArchive(record,button,feedback);
 pending(revision);await open;
 assert.equal(seen.length,0);assert.match(feedback.textContent,/uyuşmuyor/);
 open=env.openJournalMatchedArchive(record,button,feedback);
-env.drawer.open=false;pending(b);await open;
-assert.equal(seen.length,0,'closing the drawer withdraws the pending navigation');
+const firstRead=pending;
+env.closeChartDrawer();
+assert.equal(button.disabled,false);
+assert.equal(feedback.textContent,'');
+env.drawer.open=true;firstRead(b);await open;
+assert.equal(seen.length,0,'closing then reopening before the asynchronous read resolves cannot revive navigation');
+open=env.openJournalMatchedArchive(record,button,feedback);
+const superseded=pending;
+const newer=env.openJournalMatchedArchive(record,button,feedback);
+superseded(b);await open;
+assert.equal(button.disabled,true,'an old completion cannot re-enable the new request');
+pending(revision);await newer;
+assert.equal(seen.length,0);
 env.drawer.open=true;
 open=env.openJournalMatchedArchive(record,button,feedback);
 pending(b);await open;

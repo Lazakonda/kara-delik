@@ -57,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99203';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99204';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5407,18 +5407,26 @@ function renderJournal() {
 }
 
 let journalArchiveRequest = 0;
+let journalArchiveCancel = null;
+function cancelJournalArchiveRequest(){
+  ++journalArchiveRequest;
+  journalArchiveCancel?.();
+  journalArchiveCancel=null;
+}
 
 async function openJournalMatchedArchive(record, button, feedback) {
   const image = record.image;
   const interval = (record.interval || '').replace(/m$/, '');
   const instrument = instrumentsByName.get(record.symbol);
   if (!instrument) return;
-  const token=++journalArchiveRequest, revision=request, previousUpload=chartUpload, previousImage=screenshotUpload;
+  cancelJournalArchiveRequest();
+  const token=journalArchiveRequest, revision=request, previousUpload=chartUpload, previousImage=screenshotUpload;
   const isCurrent=()=>token===journalArchiveRequest&&revision===request&&previousUpload===chartUpload&&
     previousImage===screenshotUpload&&drawer.open&&activeDrawer==='journal'&&byId('journal').open;
   const say=(en,tr)=>{feedback.textContent=phrase(en,tr);};
   button.disabled=true;
   say('Checking the saved candle window…','Kayıtlı mum penceresi kontrol ediliyor…');
+  journalArchiveCancel=()=>{button.disabled=false;feedback.textContent='';};
   try {
     const key = brokerArchiveKey(record.symbol, interval, image.broker);
     const candles = archives.get(key)?.series || await loadArchive(key);
@@ -5439,7 +5447,13 @@ async function openJournalMatchedArchive(record, button, feedback) {
     stage.scrollIntoView({behavior:reduced.matches?'instant':'smooth',block:'center'});
   } catch {
     if(isCurrent())say('The local archive could not be opened.','Yerel arşiv açılamadı.');
-  } finally { button.disabled=false; }
+  } finally {
+    if(token===journalArchiveRequest){
+      journalArchiveCancel=null;
+      button.disabled=false;
+      if(!isCurrent())feedback.textContent='';
+    }
+  }
 }
 
 function appendJournalImageLinks(item, reading, scenarioIndex, paperIndex) {
@@ -5578,6 +5592,7 @@ byId('tracked-clear').addEventListener('click', () => {
 });
 byId('journal').addEventListener('toggle', () => {
   if (byId('journal').open) renderJournal();
+  else cancelJournalArchiveRequest();
 });
 
 byId('journal-export').addEventListener('click', () => {
@@ -6023,6 +6038,7 @@ function updateDrawerHeading() {
 }
 
 function activateDrawerPanel(id) {
+  if(activeDrawer==='journal'&&id!=='journal')cancelJournalArchiveRequest();
   activeDrawer = id;
   const workshop = id === 'lab' || id === 'validation';
   drawerNav.hidden = primaryDrawerIds.has(id) && !workshop;
@@ -6054,8 +6070,11 @@ function openChartDrawer(id = activeDrawer) {
 }
 
 function closeChartDrawer() {
-  if (drawer.open) drawer.close();
+  if (!drawer.open) return;
+  if(activeDrawer==='journal')cancelJournalArchiveRequest();
+  drawer.close();
 }
+drawer.addEventListener('cancel', event=>{event.preventDefault();closeChartDrawer();});
 
 byId('open-chart-drawer').addEventListener('click', () => openChartDrawer('analysis-panel'));
 byId('style-range-toggle').addEventListener('click', () => {
