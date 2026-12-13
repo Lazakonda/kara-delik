@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {auditBreakoutFilters} from '../src/breakout-filter-audit.js';
+const t=20000*86400,dt=300, candles=Array.from({length:110},(_,i)=>[t+i*dt,100,102,98,100]);
+candles[76]=[candles[76][0],100,103,99,101];
+candles[85]=[candles[85][0],100,104,99,103.4];
+const mk=(i,d=1,out='target')=>({direction:d,anchor:candles[i][0],start:candles[i][0]+dt,outcome:out,
+  initialRisk:1,entry:100,triggerPrice:100,triggerTime:candles[i][0]+dt,grossR:out==='target'?2:out==='stop'?-1:null});
+const cases=[mk(50),mk(76),mk(76,-1,'gap'),mk(85,1,'stop')];
+const all=auditBreakoutFilters(candles,cases,5,10);
+assert.equal(all.failed.reference.total,4);
+assert.equal(all.failed.skipped,1);
+assert.equal(all.failed.filtered.unresolvable,1);
+assert.equal(all.session.reference.total,3);
+assert.equal(all.session.filtered.total,1);
+assert.equal(all.session.unavailable,1);
+assert.equal(all.session.filtered.meanNet,-1.1);
+const changed=candles.map((b,i)=>i>85?[b[0],10,50,5,25]:b);
+assert.deepEqual(auditBreakoutFilters(changed,cases,5,10),all,'future data cannot change inclusion');
+assert.equal(auditBreakoutFilters(candles,cases,60,10),null);
+assert.ok(auditBreakoutFilters(candles,cases,5,20).session.filtered.meanNet<all.session.filtered.meanNet);
+console.log('Gold filter audit: same fixed opportunities, causal gates, excluded scope, unknowns, and equal modeled costs.');

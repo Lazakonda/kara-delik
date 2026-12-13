@@ -9,6 +9,7 @@ body{margin:10px;font:16px system-ui;color:#e1edff;background:#101a2d}main{max-w
 <main><h2>Atölye</h2><div id="tools"></div><button type="button" id="run">Senaryoları karşılaştır</button><button type="button" id="scope">Başka grafiğe geç</button><div id="results" aria-live="polite"></div></main>
 <script type="module">
 import {mountWorkshopContextCard} from '/src/workshop-context-card.js';
+import {auditBreakoutFilters,appendBreakoutFilterAudit} from '/src/breakout-filter-audit.js';
 import {runResearchReport} from '/src/research-report-runner.js';
 import {compareWorkshopReports,mountWorkshopPairControls,renderWorkshopPair} from '/src/workshop-comparison.js';
 const el=id=>document.getElementById(id),tr=(_,t)=>t;
@@ -46,6 +47,7 @@ el('run').onclick=async()=>{
   view(visible,visible!==settings);
   el('scope').onclick=()=>view(alternate,true);
   renderWorkshopPair(el('results'),pair,{phrase:tr,setupName:name,element:(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text}),time:t=>new Date(t*1000).toISOString().slice(0,16)+' UTC',format:n=>n.toFixed(2)});
+  appendBreakoutFilterAudit(el('results'),auditBreakoutFilters(candles,a.periods.later.cases,5,8),{phrase:tr,cost:8,format:String});
   window.workshopPair=pair;
   controls.update({...options,canExport:true});
  }catch(e){el('results').textContent=String(e);}
@@ -84,6 +86,11 @@ try{
   assert.match(await scope.first().textContent(),/XAU\/USD.*Test örneği.*5 dk.*1200 mum/);
   assert.match(await scope.last().textContent(),/BTC\/USD.*Kraken.*60 dk.*1200 mum.*Tekrar sınırı/);
   assert(await context.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+  const experiment=page.locator('.breakout-filter-audit');
+  await experiment.locator('summary').click();
+  assert.match(await experiment.textContent(),/birebir aynı kurulum pencerelerinde.*8 bp/);
+  assert.match(await experiment.textContent(),/Eşleşen referans.*Filtre ile.*kıyaslanamadı/);
+  assert(await experiment.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   const pair=await page.evaluate(()=>window.workshopPair);
   assert.equal(pair.input.candles,1200);
   assert.equal(pair.settings.cost.total,8);assert.equal(pair.settings.horizon,12);

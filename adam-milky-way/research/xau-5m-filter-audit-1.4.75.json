@@ -1,0 +1,592 @@
+{
+  "source": "Sepaul Research, broker-anonymized XAU/USD CFD M5 bid OHLC",
+  "upstream": "https://github.com/sepaulresearch/market-datasets",
+  "upstreamCommit": "8a133f5bf704babc4633ed76afb4e9a85aa184ae",
+  "rawCsvSha256": "7b0961ed9d87c5991f2f08cdcc4ceb2d8cf109bcad6e1338bbd6053a897ebb3b",
+  "archiveBars": 407232,
+  "assumptions": {
+    "mode": "breakout",
+    "cadence": 300,
+    "horizon": 12,
+    "ruleVersion": "adam-rules-4",
+    "costsBps": [
+      5,
+      10,
+      20
+    ],
+    "holding": "fixed original windows; filters evaluated at anchor close; no replacements",
+    "outcome": "bid-only closed-candle model; no broker fills or spread reconstruction"
+  },
+  "result": [
+    {
+      "period": "reference",
+      "start": "2025-01-01",
+      "endExclusive": "2025-04-01",
+      "candles": 17316,
+      "skippedLookbacks": 1484,
+      "costRuns": {
+        "5": {
+          "all": {
+            "total": 493,
+            "resolved": 82,
+            "unknown": 132,
+            "triggered": 195,
+            "mean": -0.5722583429568614,
+            "drawdown": 48.575402257326346,
+            "counts": {
+              "target": 35,
+              "stop": 47,
+              "untriggered": 279,
+              "open": 107,
+              "ambiguous": 4,
+              "gap": 21
+            }
+          },
+          "filters": {
+            "failed": {
+              "unavailable": 0,
+              "skipped": 185,
+              "reference": {
+                "total": 493,
+                "resolved": 82,
+                "unknown": 132,
+                "triggered": 195,
+                "mean": -0.5722583429568614,
+                "drawdown": 48.575402257326346,
+                "counts": {
+                  "target": 35,
+                  "stop": 47,
+                  "untriggered": 279,
+                  "open": 107,
+                  "ambiguous": 4,
+                  "gap": 21
+                }
+              },
+              "filtered": {
+                "total": 308,
+                "resolved": 41,
+                "unknown": 85,
+                "triggered": 113,
+                "mean": -0.588210923985025,
+                "drawdown": 25.766866018249733,
+                "counts": {
+                  "target": 18,
+                  "stop": 23,
+                  "untriggered": 182,
+                  "open": 68,
+                  "ambiguous": 2,
+                  "gap": 15
+                }
+              }
+            },
+            "session": {
+              "unavailable": 125,
+              "skipped": 202,
+              "reference": {
+                "total": 368,
+                "resolved": 53,
+                "unknown": 107,
+                "triggered": 142,
+                "mean": -0.45444602279261614,
+                "drawdown": 24.695081409000107,
+                "counts": {
+                  "target": 24,
+                  "stop": 29,
+                  "untriggered": 208,
+                  "open": 83,
+                  "ambiguous": 3,
+                  "gap": 21
+                }
+              },
+              "filtered": {
+                "total": 166,
+                "resolved": 30,
+                "unknown": 47,
+                "triggered": 72,
+                "mean": -0.8498801023228731,
+                "drawdown": 25.496403069686195,
+                "counts": {
+                  "target": 8,
+                  "stop": 22,
+                  "untriggered": 89,
+                  "open": 40,
+                  "ambiguous": 0,
+                  "gap": 7
+                }
+              }
+            }
+          }
+        },
+        "10": {
+          "all": {
+            "total": 493,
+            "resolved": 82,
+            "unknown": 132,
+            "triggered": 195,
+            "mean": -1.0241071138523865,
+            "drawdown": 84.9075984590041,
+            "counts": {
+              "target": 35,
+              "stop": 47,
+              "untriggered": 279,
+              "open": 107,
+              "ambiguous": 4,
+              "gap": 21
+            }
+          },
+          "filters": {
+            "failed": {
+              "unavailable": 0,
+              "skipped": 185,
+              "reference": {
+                "total": 493,
+                "resolved": 82,
+                "unknown": 132,
+                "triggered": 195,
+                "mean": -1.0241071138523865,
+                "drawdown": 84.9075984590041,
+                "counts": {
+                  "target": 35,
+                  "stop": 47,
+                  "untriggered": 279,
+                  "open": 107,
+                  "ambiguous": 4,
+                  "gap": 21
+                }
+              },
+              "filtered": {
+                "total": 308,
+                "resolved": 41,
+                "unknown": 85,
+                "triggered": 113,
+                "mean": -1.0737032073277346,
+                "drawdown": 44.95264662354555,
+                "counts": {
+                  "target": 18,
+                  "stop": 23,
+                  "untriggered": 182,
+                  "open": 68,
+                  "ambiguous": 2,
+                  "gap": 15
+                }
+              }
+            },
+            "session": {
+              "unavailable": 125,
+              "skipped": 202,
+              "reference": {
+                "total": 368,
+                "resolved": 53,
+                "unknown": 107,
+                "triggered": 142,
+                "mean": -0.8571346945666329,
+                "drawdown": 45.42813881203155,
+                "counts": {
+                  "target": 24,
+                  "stop": 29,
+                  "untriggered": 208,
+                  "open": 83,
+                  "ambiguous": 3,
+                  "gap": 21
+                }
+              },
+              "filtered": {
+                "total": 166,
+                "resolved": 30,
+                "unknown": 47,
+                "triggered": 72,
+                "mean": -1.2507613782079843,
+                "drawdown": 37.52284134623953,
+                "counts": {
+                  "target": 8,
+                  "stop": 22,
+                  "untriggered": 89,
+                  "open": 40,
+                  "ambiguous": 0,
+                  "gap": 7
+                }
+              }
+            }
+          }
+        },
+        "20": {
+          "all": {
+            "total": 493,
+            "resolved": 82,
+            "unknown": 132,
+            "triggered": 195,
+            "mean": -1.9278046556434358,
+            "drawdown": 158.07998176276175,
+            "counts": {
+              "target": 35,
+              "stop": 47,
+              "untriggered": 279,
+              "open": 107,
+              "ambiguous": 4,
+              "gap": 21
+            }
+          },
+          "filters": {
+            "failed": {
+              "unavailable": 0,
+              "skipped": 185,
+              "reference": {
+                "total": 493,
+                "resolved": 82,
+                "unknown": 132,
+                "triggered": 195,
+                "mean": -1.9278046556434358,
+                "drawdown": 158.07998176276175,
+                "counts": {
+                  "target": 35,
+                  "stop": 47,
+                  "untriggered": 279,
+                  "open": 107,
+                  "ambiguous": 4,
+                  "gap": 21
+                }
+              },
+              "filtered": {
+                "total": 308,
+                "resolved": 41,
+                "unknown": 85,
+                "triggered": 113,
+                "mean": -2.044687774013155,
+                "drawdown": 83.83219873453936,
+                "counts": {
+                  "target": 18,
+                  "stop": 23,
+                  "untriggered": 182,
+                  "open": 68,
+                  "ambiguous": 2,
+                  "gap": 15
+                }
+              }
+            },
+            "session": {
+              "unavailable": 125,
+              "skipped": 202,
+              "reference": {
+                "total": 368,
+                "resolved": 53,
+                "unknown": 107,
+                "triggered": 142,
+                "mean": -1.6625120381146676,
+                "drawdown": 88.11313802007739,
+                "counts": {
+                  "target": 24,
+                  "stop": 29,
+                  "untriggered": 208,
+                  "open": 83,
+                  "ambiguous": 3,
+                  "gap": 21
+                }
+              },
+              "filtered": {
+                "total": 166,
+                "resolved": 30,
+                "unknown": 47,
+                "triggered": 72,
+                "mean": -2.0525239299782063,
+                "drawdown": 61.575717899346195,
+                "counts": {
+                  "target": 8,
+                  "stop": 22,
+                  "untriggered": 89,
+                  "open": 40,
+                  "ambiguous": 0,
+                  "gap": 7
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "period": "holdout",
+      "start": "2026-01-01",
+      "endExclusive": "2026-04-01",
+      "candles": 17345,
+      "skippedLookbacks": 1439,
+      "costRuns": {
+        "5": {
+          "all": {
+            "total": 453,
+            "resolved": 72,
+            "unknown": 127,
+            "triggered": 186,
+            "mean": -0.5251744553028085,
+            "drawdown": 38.977174708785924,
+            "counts": {
+              "target": 23,
+              "stop": 49,
+              "untriggered": 254,
+              "open": 107,
+              "ambiguous": 3,
+              "gap": 17
+            }
+          },
+          "filters": {
+            "failed": {
+              "unavailable": 0,
+              "skipped": 156,
+              "reference": {
+                "total": 453,
+                "resolved": 72,
+                "unknown": 127,
+                "triggered": 186,
+                "mean": -0.5251744553028085,
+                "drawdown": 38.977174708785924,
+                "counts": {
+                  "target": 23,
+                  "stop": 49,
+                  "untriggered": 254,
+                  "open": 107,
+                  "ambiguous": 3,
+                  "gap": 17
+                }
+              },
+              "filtered": {
+                "total": 297,
+                "resolved": 44,
+                "unknown": 77,
+                "triggered": 114,
+                "mean": -0.4594609394296212,
+                "drawdown": 21.36056214471076,
+                "counts": {
+                  "target": 15,
+                  "stop": 29,
+                  "untriggered": 176,
+                  "open": 64,
+                  "ambiguous": 1,
+                  "gap": 12
+                }
+              }
+            },
+            "session": {
+              "unavailable": 128,
+              "skipped": 217,
+              "reference": {
+                "total": 325,
+                "resolved": 53,
+                "unknown": 101,
+                "triggered": 142,
+                "mean": -0.5986658295574058,
+                "drawdown": 34.001322512010056,
+                "counts": {
+                  "target": 15,
+                  "stop": 38,
+                  "untriggered": 171,
+                  "open": 82,
+                  "ambiguous": 2,
+                  "gap": 17
+                }
+              },
+              "filtered": {
+                "total": 108,
+                "resolved": 19,
+                "unknown": 39,
+                "triggered": 48,
+                "mean": -0.50236853188562,
+                "drawdown": 10.4744299917756,
+                "counts": {
+                  "target": 6,
+                  "stop": 13,
+                  "untriggered": 50,
+                  "open": 25,
+                  "ambiguous": 2,
+                  "gap": 12
+                }
+              }
+            }
+          }
+        },
+        "10": {
+          "all": {
+            "total": 453,
+            "resolved": 72,
+            "unknown": 127,
+            "triggered": 186,
+            "mean": -0.7209387480152485,
+            "drawdown": 52.42314361766161,
+            "counts": {
+              "target": 23,
+              "stop": 49,
+              "untriggered": 254,
+              "open": 107,
+              "ambiguous": 3,
+              "gap": 17
+            }
+          },
+          "filters": {
+            "failed": {
+              "unavailable": 0,
+              "skipped": 156,
+              "reference": {
+                "total": 453,
+                "resolved": 72,
+                "unknown": 127,
+                "triggered": 186,
+                "mean": -0.7209387480152485,
+                "drawdown": 52.42314361766161,
+                "counts": {
+                  "target": 23,
+                  "stop": 49,
+                  "untriggered": 254,
+                  "open": 107,
+                  "ambiguous": 3,
+                  "gap": 17
+                }
+              },
+              "filtered": {
+                "total": 297,
+                "resolved": 44,
+                "unknown": 77,
+                "triggered": 114,
+                "mean": -0.6633437964013381,
+                "drawdown": 29.85561106022093,
+                "counts": {
+                  "target": 15,
+                  "stop": 29,
+                  "untriggered": 176,
+                  "open": 64,
+                  "ambiguous": 1,
+                  "gap": 12
+                }
+              }
+            },
+            "session": {
+              "unavailable": 128,
+              "skipped": 217,
+              "reference": {
+                "total": 325,
+                "resolved": 53,
+                "unknown": 101,
+                "triggered": 142,
+                "mean": -0.7826742968668596,
+                "drawdown": 43.212130731474936,
+                "counts": {
+                  "target": 15,
+                  "stop": 38,
+                  "untriggered": 171,
+                  "open": 82,
+                  "ambiguous": 2,
+                  "gap": 17
+                }
+              },
+              "filtered": {
+                "total": 108,
+                "resolved": 19,
+                "unknown": 39,
+                "triggered": 48,
+                "mean": -0.67839217872696,
+                "drawdown": 13.397625868149866,
+                "counts": {
+                  "target": 6,
+                  "stop": 13,
+                  "untriggered": 50,
+                  "open": 25,
+                  "ambiguous": 2,
+                  "gap": 12
+                }
+              }
+            }
+          }
+        },
+        "20": {
+          "all": {
+            "total": 453,
+            "resolved": 72,
+            "unknown": 127,
+            "triggered": 186,
+            "mean": -1.1124673334401292,
+            "drawdown": 80.17001952413113,
+            "counts": {
+              "target": 23,
+              "stop": 49,
+              "untriggered": 254,
+              "open": 107,
+              "ambiguous": 3,
+              "gap": 17
+            }
+          },
+          "filters": {
+            "failed": {
+              "unavailable": 0,
+              "skipped": 156,
+              "reference": {
+                "total": 453,
+                "resolved": 72,
+                "unknown": 127,
+                "triggered": 186,
+                "mean": -1.1124673334401292,
+                "drawdown": 80.17001952413113,
+                "counts": {
+                  "target": 23,
+                  "stop": 49,
+                  "untriggered": 254,
+                  "open": 107,
+                  "ambiguous": 3,
+                  "gap": 17
+                }
+              },
+              "filtered": {
+                "total": 297,
+                "resolved": 44,
+                "unknown": 77,
+                "triggered": 114,
+                "mean": -1.0711095103447728,
+                "drawdown": 47.20118997161183,
+                "counts": {
+                  "target": 15,
+                  "stop": 29,
+                  "untriggered": 176,
+                  "open": 64,
+                  "ambiguous": 1,
+                  "gap": 12
+                }
+              }
+            },
+            "session": {
+              "unavailable": 128,
+              "skipped": 217,
+              "reference": {
+                "total": 325,
+                "resolved": 53,
+                "unknown": 101,
+                "triggered": 142,
+                "mean": -1.150691231485767,
+                "drawdown": 61.63374717040466,
+                "counts": {
+                  "target": 15,
+                  "stop": 38,
+                  "untriggered": 171,
+                  "open": 82,
+                  "ambiguous": 2,
+                  "gap": 17
+                }
+              },
+              "filtered": {
+                "total": 108,
+                "resolved": 19,
+                "unknown": 39,
+                "triggered": 48,
+                "mean": -1.0304394724096397,
+                "drawdown": 19.650721492224992,
+                "counts": {
+                  "target": 6,
+                  "stop": 13,
+                  "untriggered": 50,
+                  "open": 25,
+                  "ambiguous": 2,
+                  "gap": 12
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
