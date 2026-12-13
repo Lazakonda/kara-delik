@@ -492,12 +492,14 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       }
       const graph=el('button'),remove=el('button');
       card.dataset.watchState=tradeWatchBucket(result);
-      graph.type=remove.type='button';graph.textContent=phrase('Open chart','Grafiği aç');
+      const finished=tradeWatchBucket(result)==='finished';
+      graph.type=remove.type='button';graph.textContent=finished?phrase('View market only','Yalnız piyasayı aç'):phrase('Open chart','Grafiği aç');
       graph.dataset.watchAction='open:'+row.key;remove.dataset.watchAction='remove:'+row.key;
-      graph.setAttribute('aria-label',phrase('Open chart for ','Grafiği aç: ')+plan.symbol);
+      graph.setAttribute('aria-label',(finished?phrase('View market only: ','Yalnız piyasayı aç: '):
+        phrase('Open chart for ','Grafiği aç: '))+plan.symbol);
       remove.textContent=phrase('Remove','Listeden çıkar');
       remove.setAttribute('aria-label',phrase('Remove from watch list: ','Takipten çıkar: ')+plan.symbol);
-      graph.addEventListener('click',()=>openChart(plan,row.displayMode??'standard'));remove.addEventListener('click',()=>{
+      graph.addEventListener('click',()=>openChart(plan,row.displayMode??'standard',{finished}));remove.addEventListener('click',()=>{
         persistWarning=!store.remove(row.key);current.delete(row.key);note='';render();
       });
       s.hidden=!s.textContent;

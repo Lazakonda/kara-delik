@@ -64,7 +64,12 @@ test('S23 broker sample does not use a future candle',()=>{
 test('S24 new trigger pin cannot inherit an old journal risk band',()=>{
  const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
  assert.match(app,/const activeLevels = fixed\?\(approved\?fixed:null\)/);
- assert.match(app,/if\(frozen\)\{activeTrackId='';frozenTradePlan=freezeTradePlan/);
+ const handoff=app.slice(app.indexOf('  openChart:(name,interval,mode,frozen,origin)=>{'),
+   app.indexOf('  formatPrice:priceText,formatTime:timeLabel,followHorizon:'));
+ assert.match(handoff,/activeTrackId='';\s*frozenTradePlan=frozen\?freezeTradePlan[\s\S]*?:null;/);
+ const desk=readFileSync(new URL('../src/trade-desk.js',import.meta.url),'utf8');
+ assert.match(desk,/if\(finished\)openChart\(plan.symbol,plan.interval\);/);
+ assert.match(desk,/else openChart\(plan.symbol,plan.interval,plan.mode,plan,mode\);/);
 });
 test('S25 a private server capability is checked before requesting browser permission',()=>{
  const s=readFileSync(new URL('../src/personal-workspace.js',import.meta.url),'utf8');
