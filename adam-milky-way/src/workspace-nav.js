@@ -23,7 +23,13 @@ export function simplifyWorkspaceNav(nav, drawer, phrase) {
     }
   });
   drawer?.addEventListener('close',()=>{
-    if(!drawer.open&&restoreFocus){restoreFocus=false;summary.focus({preventScroll:true});}
+    if(drawer.open||!restoreFocus)return;
+    restoreFocus=false;
+    // Plain dismissal returns to the menu. An action inside the drawer
+    // can already have focused its destination, such as the opened chart.
+    const active=document.activeElement;
+    if(!active||active===document.body||drawer.contains(active)||items.contains(active))
+      summary.focus({preventScroll:true});
   });
   document.addEventListener('click',event=>{
     if(menu.open&&!menu.contains(event.target))menu.open=false;
