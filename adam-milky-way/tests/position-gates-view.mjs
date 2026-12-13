@@ -20,7 +20,7 @@ assert.match(app,/scenarioSpider\.present\(currentScenarioWeave\)/);
 assert.match(app,/const activeLevels = fixed\?\(approved\?fixed:null\)/);
 assert.match(app,/pin&&!chartOffset\?displayedChartLevels\(pin\):null/);
 assert.match(app,/imageScenarios\?\.\[imageSide\]\?\.slice\(0,1\)/);
-assert.match(app,/const levels=eligibleFrozenLevels\(frozenTradePlan\)/);
+assert.match(app,/const raw=input\.decision/);
 assert.doesNotMatch(app,/priceText\(stats\.(stop|target)\)/);
 let worker;
 class ExampleWorker {

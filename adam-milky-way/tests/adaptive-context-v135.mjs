@@ -47,7 +47,7 @@ const phrase=(_en,tr)=>tr;
 const makeNode=()=>({dataset:{},textContent:'',addEventListener(name,callback){this[name]=callback;}});
 const placed=[];
 let summary;
-const env=vm.createContext({chartLevelMode:'adaptive',adaptiveSearchKind:null,frozenTradePlan:null,latestAdaptiveRead:null,
+const env=vm.createContext({chartQuestion:null,chartLevelMode:'adaptive',adaptiveSearchKind:null,frozenTradePlan:null,latestAdaptiveRead:null,
   view:'bars',chartOffset:0,replayEnd:null,state:'ready',tracked:false,autoFollow:true,feedWarning:false,
   request:1,marketRevision:1,feedIssue:null,byId:()=>({}),mountChartDecision:()=>data=>{summary=describeChartDecision(data,phrase);},
   navigator:{onLine:true},source:'biquote',loadedInterval:'5',bars:data(30,288),levelStorage:{},
