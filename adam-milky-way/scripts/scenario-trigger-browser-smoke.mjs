@@ -57,7 +57,7 @@ const origin='http://127.0.0.1:'+server.address().port;
 const captures=process.env.ADAM_TRIGGER_CAPTURES;
 if(captures)await mkdir(captures,{recursive:true});
 try{
- for(const width of [320,390,1440]){
+ for(const width of [320,390,412,1440]){
   const page=await browser.newPage({viewport:{width,height:760},isMobile:width<500,hasTouch:width<500});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin);await page.locator('body[data-ready=yes]').waitFor();
@@ -89,6 +89,22 @@ try{
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no viewport overflow');
   if(captures)await page.locator('#chart-panel').screenshot({path:resolve(captures,'seviyeler-'+width+'.png')});
   await marker.click();
+  const fit=await detail.evaluate(el=>{
+    const tiles=[...el.querySelectorAll('[data-preview]')].map(e=>e.getBoundingClientRect());
+    return {narrow: el.getBoundingClientRect().width<352,
+      columns:tiles[1].y===tiles[2].y&&tiles[1].x<tiles[2].x,
+      entryAbove:tiles[0].y<tiles[1].y,
+      allFit:[...el.querySelectorAll('[data-preview]')].every(n=>n.scrollWidth<=n.clientWidth+1)};
+  });
+  assert(fit.allFit);
+  if(fit.narrow)assert(fit.entryAbove&&fit.columns);
+  if(width===1440){
+    await page.locator('#chart-panel').evaluate(el=>el.style.maxWidth='310px');
+    assert(await detail.evaluate(el=>{
+      const tiles=[...el.querySelectorAll('[data-preview]')].map(e=>e.getBoundingClientRect());
+      return tiles[0].y<tiles[1].y&&tiles[1].y===tiles[2].y;
+    }));
+  }
   await page.evaluate(()=>window.render('expired'));
   assert.equal(await page.evaluate(()=>document.activeElement.id),'chart');
   assert(!await strip.isVisible());
