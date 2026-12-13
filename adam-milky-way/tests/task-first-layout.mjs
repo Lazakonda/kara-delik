@@ -13,7 +13,7 @@ const env={drawerSections:sections,drawerButtons:buttons,byId:id=>dom[id],phrase
  mountExperiencePanel:body=>{assert.equal(body,dom['drawer-body']);return key=>presented.push(key);}};
 vm.createContext(env);
 vm.runInContext(js.slice(js.indexOf("let activeDrawer = 'analysis-panel'"),js.indexOf('function openChartDrawer('))+
-  js.slice(js.indexOf('function openLinkedPanel('),js.indexOf("addEventListener('hashchange'")),env);
+  js.slice(js.indexOf('function openLinkedPanel('),js.indexOf("const workspaceRoute = followWorkspaceRoute(")),env);
 const route = hash=>vm.runInContext('openLinkedPanel('+JSON.stringify(hash)+')',env);
 const show = id=>vm.runInContext('activateDrawerPanel('+JSON.stringify(id)+')',env);
 const visible=()=>buttons.filter(b=>!b.hidden).map(b=>b.dataset.drawerTarget);
