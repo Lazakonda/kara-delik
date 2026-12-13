@@ -1,3 +1,4 @@
+import {mountWorkshopContextCard} from "../src/workshop-context-card.js";
 import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from '../src/workshop-comparison.js';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from '../src/research-portable.js';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ class Node {
   setAttribute(key,value) { (this.attributes ||= {})[key]=value; }
   append(...items) {this.children.push(...items);}
   after(n) {this.next=n;}
-  before(n) {this.prev=n;}
+  before(n) {this.prev??=n; (this.preceding??=[]).push(n);}
   addEventListener(type,fn) {this.listeners[type]=fn;}
   replaceChildren(...nodes) {this.children=nodes;}
   contains(node) {return this.children.includes(node);}
@@ -106,7 +107,8 @@ const candles=Array.from({length:720},(_,i)=>{
 });
 const controls={horizon:12,total:2},archives=new Map();
 let reports=0;
-const env={...research,compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair, minimumStabilityCases, byId:id=>map.get(id), archives, archiveLookups:new Map(), archiveKey:()=> 'broker/1', archiveBroker:()=> 'broker',
+map.get('benchmark-periods').ownerDocument=globalThis.document;
+const env={...research,mountWorkshopContextCard,timeLabel:String,compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair, minimumStabilityCases, byId:id=>map.get(id), archives, archiveLookups:new Map(), archiveKey:()=> 'broker/1', archiveBroker:()=> 'broker',
   state:'ready', view:'bars', replayEnd:null, bars:candles, revealed:()=>candles, source:'CSV',chartBroker:'chart-broker',
   loadedInterval:'1',currentSymbol:()=>['XAU/USD'],setupMode:()=> 'range-up', setupName:x=>x,historicalSettings:()=>controls,
   document:globalThis.document, renderReviewControls(){},language:1,phrase:(_,tr)=>tr,reviewCostSummary:x=>x.total+' bp',
@@ -125,7 +127,7 @@ assert.equal(archive.disabled,false);
 await go();assert.equal(reports,1);
 vm.runInContext('renderBenchmark(revealed())',isolated);
 assert.match(map.get('benchmark-periods').prev.children[0].textContent,/Seçili arşiv kullanılamıyor/);
-assert.match(map.get('benchmark-status').textContent,/önceki sabit rapora ait/);
+assert.equal(map.get('benchmark-periods').preceding[1].dataset.kind,'previous');
 
 archives.set('broker/1',{series:candles});assert.equal(prepare().valid,true);
 await go();assert.equal(reports,2);

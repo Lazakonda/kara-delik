@@ -6,8 +6,9 @@ const pw=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const fixture=`<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/src/observatory.css"><style>
 body{margin:10px;font:16px system-ui;color:#e1edff;background:#101a2d}main{max-width:900px} button,select{font:inherit}</style>
-<main><h2>Atölye</h2><div id="tools"></div><button type="button" id="run">Senaryoları karşılaştır</button><div id="results" aria-live="polite"></div></main>
+<main><h2>Atölye</h2><div id="tools"></div><button type="button" id="run">Senaryoları karşılaştır</button><button type="button" id="scope">Başka grafiğe geç</button><div id="results" aria-live="polite"></div></main>
 <script type="module">
+import {mountWorkshopContextCard} from '/src/workshop-context-card.js';
 import {runResearchReport} from '/src/research-report-runner.js';
 import {compareWorkshopReports,mountWorkshopPairControls,renderWorkshopPair} from '/src/workshop-comparison.js';
 const el=id=>document.getElementById(id),tr=(_,t)=>t;
@@ -21,6 +22,9 @@ const candles=Object.freeze(Array.from({length:1200},(_,i)=>{
   const open=price;price+=(random()-.5)*.8+Math.sin(i*.047)*.12;
   return Object.freeze([1700002800+i*300,open,Math.max(open,price)+random()*.15,Math.min(open,price)-random()*.15,price]);
 }));
+const showContext=mountWorkshopContextCard(el('results'));
+const time=t=>new Date(t*1000).toISOString().slice(0,16)+' UTC';
+showContext({report:null});
 el('run').onclick=async()=>{
  const second=controls.select.value;if(!second)return;
  controls.update({...options,busy:true});
@@ -31,6 +35,9 @@ el('run').onclick=async()=>{
   const a=await runResearchReport(candles,{...settings,mode:options.primary},signal);
   const b=await runResearchReport(candles,{...settings,mode:second},signal);
   const pair=compareWorkshopReports(a,b);if(!pair)throw Error('pair');
+  const view=(settings,stale,imported=false)=>showContext({report:a,input:{settings,size:{candles:1200}},stale,imported,phrase:tr,time});
+  view(settings,false);
+  el('scope').onclick=()=>view({...settings,symbol:'BTC/USD',source:'Kraken',broker:'',interval:'60',cutoff:1700010000},true);
   renderWorkshopPair(el('results'),pair,{phrase:tr,setupName:name,element:(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text}),time:t=>new Date(t*1000).toISOString().slice(0,16)+' UTC',format:n=>n.toFixed(2)});
   window.workshopPair=pair;
   controls.update({...options,canExport:true});
@@ -49,7 +56,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
 const browser=await (pw.chromium??pw.default?.chromium).launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
- for(const width of [390,1440]){
+ for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:760}});
   const errors=[],external=[];page.on('pageerror',e=>errors.push(String(e)));
   page.on('request',r=>{if(!r.url().startsWith(origin+'/'))external.push(r.url());});
@@ -58,6 +65,14 @@ try{
   await page.getByLabel('İkinci senaryo (isteğe bağlı)').selectOption('range-down');
   await page.getByRole('button',{name:'Senaryoları karşılaştır'}).click();
   await page.getByRole('heading',{name:'İki senaryo, aynı mumlar'}).waitFor({timeout:30000});
+  const context=page.locator('.workshop-context-card');
+  await context.getByRole('heading',{name:'Rapor güncel girdilerle eşleşiyor'}).waitFor();
+  await page.getByRole('button',{name:'Başka grafiğe geç'}).click();
+  await context.getByRole('heading',{name:'Önceki rapor · girdiler değişti'}).waitFor();
+  const scope=context.locator('.workshop-context-grid > div');
+  assert.match(await scope.first().textContent(),/XAU\/USD.*Test örneği.*5 dk.*1200 mum/);
+  assert.match(await scope.last().textContent(),/BTC\/USD.*Kraken.*60 dk.*1200 mum.*Tekrar sınırı/);
+  assert(await context.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
   const pair=await page.evaluate(()=>window.workshopPair);
   assert.equal(pair.input.candles,1200);
   assert.equal(pair.settings.cost.total,8);assert.equal(pair.settings.horizon,12);
@@ -72,7 +87,7 @@ try{
   assert(width<500?rects[0].y<rects[1].y:Math.abs(rects[0].y-rects[1].y)<1);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  console.log(width+'px: two actual worker runs, same 1200 candles and cost, later results, small-sample warning, responsive layout.');
+  console.log(width+'px: two actual worker runs, same 1200 candles and cost, later results, small-sample warning, separate past report and current chart scope, responsive layout.');
   await page.close();
  }
 }finally{await browser.close();server.close();}
