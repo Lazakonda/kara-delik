@@ -1,3 +1,4 @@
+import {readBreakoutContext,breakoutContextText} from './breakout-context.js?v=99214';
 import {scenarioRegime} from './scenario-regime.js?v=99135';
 import {closedWindow} from './closed-window.js?v=99113';
 import {readSlopedChannel} from './sloped-channel.js?v=99188';
@@ -65,9 +66,9 @@ function higherStructureText(higher,relation,minutes,phrase){
 export function mountStructureContext(anchor,{phrase=en=>en,price=String,time=String}={}){
   const doc=anchor.ownerDocument;
   const panel=doc.createElement('details'),title=doc.createElement('summary');
-  const structure=doc.createElement('p'),channel=doc.createElement('p'),scope=doc.createElement('small');
+  const structure=doc.createElement('p'),channel=doc.createElement('p'),watch=doc.createElement('p'),scope=doc.createElement('small');
   panel.className='structure-context';panel.hidden=true;
-  panel.append(title,structure,channel,scope);anchor.after(panel);
+  panel.append(title,structure,channel,scope,watch);anchor.after(panel);
   const copy={
     'awaiting-retest':['Breakout closed · retest pending','Kırılım teyitli · geri test bekleniyor'],
     retested:['Retest observed · separate close pending','Geri test görüldü · ayrı kapanış bekleniyor'],
@@ -81,13 +82,16 @@ export function mountStructureContext(anchor,{phrase=en=>en,price=String,time=St
     const view=verified?readSpiderStructure(bars,{intervalMinutes:Number(intervalMinutes),verified:true,now,cutoff:now}):null;
     const band=verified?readPriorChannel(bars,intervalMinutes,now):null;
     const words=view&&copy[view.state];
+    const diagnostic=verified?readBreakoutContext(bars,intervalMinutes,now):null;
     const distance=band?bandBreakDistance(bars,intervalMinutes,now):null;
     const higher=band?readHigherStructure(bars,intervalMinutes,now):null;
     const regime=verified?scenarioRegime(bars,intervalMinutes,now):null;
     const sloped=band?readSlopedChannel(bars,intervalMinutes,now):null;
-    panel.hidden=!band&&!words;
+    panel.hidden=!band&&!words&&!diagnostic;
     if(panel.hidden)return;
-    title.textContent=phrase('Chart structure','Grafik yapısı')+' · '+(words?phrase(...words):phrase(...relations[band.relation]));
+    title.textContent=phrase('Chart structure','Grafik yapısı')+' · '+(diagnostic?.bandState?.startsWith('returned-')?
+      breakoutContextText(diagnostic.bandState,phrase):words?phrase(...words):band?phrase(...relations[band.relation]):
+      phrase('Session range','Seans bandı'));
     structure.hidden=!words;
     if(words)structure.textContent=[
       view.side==='up'?phrase('Upper level','Çatı'):view.side==='down'?phrase('Lower level','Zemin'):null,
@@ -120,7 +124,19 @@ export function mountStructureContext(anchor,{phrase=en=>en,price=String,time=St
       phrase('Insufficient contiguous higher-timeframe candles.','Ardışık kapanmış üst zaman dilimi mumu yetersiz.');
     if(band)channel.textContent+=' '+phrase('Market mode','Piyasa modu')+(frame?' ('+frame+')':'')+': '+copyRegime+
       ' '+phrase('Context only; TP/SL and confirmation rules do not change.','Yalnızca bağlam; TP/SL ve teyit kuralları değişmez.');
+    watch.hidden=!diagnostic;
+    if(diagnostic){
+      const session=diagnostic.session,dist=diagnostic.distances;
+      const neat=x=>Number.isFinite(x)?x.toFixed(2):'—';
+      const simulation=Number(intervalMinutes)===240?'':session?
+        '00:00–06:00 UTC · '+price(session.lower)+' – '+price(session.upper)+' · '+breakoutContextText(diagnostic.sessionState,phrase):
+        phrase('Today’s UTC band unavailable: still forming or missing candles.','Bugünkü UTC bandı yok: oluşuyor veya mumları eksik.');
+      watch.textContent=[diagnostic.bandState?breakoutContextText(diagnostic.bandState,phrase):'',
+        dist?phrase('Distance to upper / lower reference: ','Üst / alt sınıra mesafe: ')+neat(dist.upper)+' / '+neat(dist.lower)+phrase(' ATR (14, simple)',' ATR (14, basit)'):'',
+        simulation].filter(Boolean).join(' · ');
+    }
     scope.textContent=[source,phrase('Closed candles only. Context, not a trade signal or win rate.',
       'Yalnız kapanmış mumlar. Bu bir işlem sinyali veya kazanma oranı değil.')].filter(Boolean).join(' · ');
+    return diagnostic;
   };
 }

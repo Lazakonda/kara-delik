@@ -1,3 +1,4 @@
+import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
 import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99196';
 import {mountWorkshopContextCard} from './workshop-context-card.js?v=99206';
 import {journalArchiveReplay} from './journal-archive-replay.js?v=99192';
@@ -37,7 +38,7 @@ import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-u
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99188';
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
 import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99203';
-import { mountStructureContext } from './structure-context-view.js?v=99188';
+import { mountStructureContext } from './structure-context-view.js?v=99214';
 import { scenarioPreview } from './scenario-preview.js?v=99181';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
 import { installMissionShell } from './mission-shell.js?v=99211';
@@ -57,7 +58,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99213';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99214';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1369,6 +1370,7 @@ function renderResearchReport(target, report) {
     text('p', phrase('R is a unit of the setup’s initial stop distance, not an account return. Historical outcomes are not a forecast.',
       'R, kurulumun ilk stop uzaklığıdır; hesap getirisi değildir. Geçmiş sonuçlar tahmin değildir.')));
   mountResearchCases(target,{report,candles:researchSaved?.candles,phrase,timeLabel,format});
+  appendBreakoutComparison(target,compareBreakoutContext(researchSaved?.candles,report.source.intervalMinutes),{phrase});
   target.append(methods);
 
   const later = report.periods.later;
@@ -1462,7 +1464,8 @@ function renderBenchmark(data) {
     (ceiling.later.maxCases < 20 ? ' ' + phrase('Short sample: use this test to explore, not validate performance. Try a longer same-source CSV archive; roughly ',
       'Kısa örneklem: bu testi performansı doğrulamak için değil, incelemek için kullan. Aynı kaynaktan daha uzun bir CSV arşivi dene; yaklaşık ') +
       wanted + phrase(' candles are needed even to fit 20 later windows. Actual resolved cases may be fewer.', ' mum, sonraki döneme 20 pencere sığdırmak için bile gerekir. Çözülebilen örnek daha az olabilir.') : '') +
-    stabilityCeiling + (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
+    stabilityCeiling + phrase(' Spread, fees and slippage here are assumptions, not measured broker fills.',
+      ' Buradaki spread, komisyon ve kayma varsayımdır; aracı kurumda ölçülmüş emir masrafı değildir.') + (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
   const report = researchSaved?.report;
   const stale = report && !researchSaved.imported && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset || (researchSaved.secondMode??'')!==second);
   fields.reportContext({report,input,stale,imported:researchSaved?.imported,run:researchRunning,phrase,time:timeLabel,
@@ -2466,6 +2469,23 @@ function draw() {
         context.fillRect(position(index) - step / 2, 14, step + .25, bottom - 14);
       });
     }
+    const session=chartBreakoutContext?.session;
+    if(showLayer('sessions')&&session&&!chartOffset&&replayEnd===null&&
+        chartBreakoutContext.at===closedBars.at(-1)?.[0]+Number(loadedInterval)*60&&liveCandidateContext().kind==='ready'){
+      const firstAfterClose=closedBars.findIndex(([at])=>at>=session.end);
+      const x=firstAfterClose<0?right:Math.max(16,position(firstAfterClose)-step/2);
+      const upperY=priceY(session.upper),lowerY=priceY(session.lower);
+      const top=Math.max(14,upperY),base=Math.min(bottom,lowerY);
+      if(base>top&&x<right){
+        context.fillStyle='#88b7f316';context.fillRect(x,top,right-x,base-top);
+        context.strokeStyle='#88b7f388';context.setLineDash([4,5]);
+        for(const y of [upperY,lowerY]){
+          if(y<14||y>bottom)continue;
+          context.beginPath();context.moveTo(x,y);context.lineTo(right,y);context.stroke();
+        }
+        context.setLineDash([]);
+      }
+    }
     // A pending new plan may not borrow risk shading from a previously viewed journal replay.
     const activeLevels = fixed?(approved?fixed:null):
       savedConfirmed&&replayEnd!==null?tracked.entry.levels:null;
@@ -2969,10 +2989,6 @@ function render() {
   renderMarketBrief(analysis);
   refreshFrozenTradePanel();
   renderScenarioComparison();
-  renderStructureContext(data,{
-    intervalMinutes:loadedInterval,source,verified:view==='bars'&&replayEnd===null&&!chartOffset&&
-      state==='ready'&&autoFollow&&!feedWarning&&liveCandidateContext().kind==='ready',
-  });
   renderStyleStudy(data);
   renderLab(view === 'bars' ? analysis : null);
   renderReview(view === 'bars' ? analysis : null, data);
@@ -4121,6 +4137,7 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   strip.classList.toggle('older-feed',Boolean(display.stale)||(feedWarning&&!['closed','closed-empty'].includes(display.kind)));
   chartDiagnosisMarket=display;
   renderChartDecisionSummary();
+  updateChartStructureContext(display.kind);
   return strip.hidden;
 }
 
@@ -4156,10 +4173,6 @@ function moveChart(offset,{force=false}={}) {
   renderSpiderDecision();
   renderMarketBrief(analysis);
   refreshFrozenTradePanel();
-  renderStructureContext(revealed(),{
-    intervalMinutes:loadedInterval,source,verified:view==='bars'&&replayEnd===null&&!chartOffset&&
-      state==='ready'&&autoFollow&&!feedWarning&&liveCandidateContext().kind==='ready',
-  });
   hovered = null;
   resetTrace();
   byId('quote').textContent = restingQuote();
@@ -6452,7 +6465,16 @@ byId('market-brief').append(currentEvidenceButton);
 let macroStorage=null;
 try{macroStorage=localStorage;}catch{}
 const macroContext=mountMacroContext(byId('mission-workspace'),{phrase,storage:macroStorage});
+let chartBreakoutContext=null,chartBreakoutKey='';
 const renderStructureContext=mountStructureContext(chartLevelStatus(),{phrase,price:priceText,time:timeLabel});
+function updateChartStructureContext(readiness){
+  const verified=readiness==='latest'&&view==='bars'&&replayEnd===null&&!chartOffset&&
+    state==='ready'&&autoFollow&&!feedWarning&&liveCandidateContext().kind==='ready';
+  const key=[request,marketRevision,loadedInterval,source,bars.at(-1)?.[0],language,verified].join('|');
+  if(key===chartBreakoutKey)return;
+  chartBreakoutKey=key;
+  chartBreakoutContext=renderStructureContext(verified?bars:[],{intervalMinutes:loadedInterval,source,verified});
+}
 const updateAdaptiveObserver=mountAdaptiveObserver(byId('market-brief'),{phrase,price:priceText});
 const updateTradeFollow=mountTradeFollow(byId('market-brief'),phrase,{
   formatPrice:priceText,formatTime:timeLabel,autoEvidence:true,currentCost:()=>historicalSettings().total,

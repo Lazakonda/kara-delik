@@ -28,7 +28,7 @@ const update=mountStructureContext(anchor,{phrase:(_,tr)=>tr});
 const t=1800000000;
 const bars=Array.from({length:22},(_,i)=>{const p=100+i*.5,c=i===20?p+3:p;return [t+i*300,p,Math.max(p,c)+1,p-1,c];});
 update(bars,{verified:true,now:t+22*300,source:'Kraken',intervalMinutes:5});
-assert.equal(anchor.panel.children.length,4,'no separate section or controls');
+assert.equal(anchor.panel.children.length,5,'one structure disclosure and one contextual text line; no extra control');
 assert.match(anchor.panel.children[2].textContent,/Yükselen kanal: kırılım sonrası tekrar içinde kapandı/);
 update(bars,{verified:false,now:t+22*300,source:'Kraken',intervalMinutes:5});
 assert.equal(anchor.panel.hidden,true);
