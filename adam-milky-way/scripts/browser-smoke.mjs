@@ -473,6 +473,15 @@ try {
  await page.getByRole('button',{name:'Daha fazla göster (7/7)',exact:true}).click();
  assert.equal(await page.locator('#trade-desk article[data-kind="scenario"]').count(),27);
  assert.equal(await page.evaluate(()=>document.activeElement.tagName),'H3');
+ const lastCard=page.locator('#trade-desk article[data-kind="scenario"]').last();
+ const lastSymbol=await lastCard.locator('h3').textContent();
+ const cardOpen=lastCard.getByRole('button',{name:/^Grafiği aç:/}).first();
+ await cardOpen.click();
+ await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ assert.equal(await resultsFilter.inputValue(),'all');
+ assert.equal(await page.locator('#trade-desk article[data-kind="scenario"]').count(),27);
+ assert.equal(await page.evaluate(()=>document.activeElement.textContent),lastSymbol,
+   'return from chart restores the original result heading');
  await resultsFilter.selectOption('top');
  await page.getByText('Liste neye göre sıralanıyor?',{exact:true}).click();
  await page.getByText(/Bu bir başarı olasılığı değildir/).waitFor();
