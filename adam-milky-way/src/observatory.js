@@ -1,3 +1,4 @@
+import {journalArchiveReplay} from './journal-archive-replay.js?v=99192';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99188';
@@ -54,7 +55,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99191';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99192';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3686,7 +3687,7 @@ byId('chart-types').addEventListener('click', (event) => {
   draw();
 });
 
-function showBrokerChart(data, label, interval) {
+function showBrokerChart(data, label, interval, initialReplay=null) {
   ++chartUpload;
   marketFetchedAt=null;
   renewMarketRequest();
@@ -3708,7 +3709,8 @@ function showBrokerChart(data, label, interval) {
   comparisonState = 'error';
   hovered = null;
   bars = data.slice(-720);
-  replayEnd = null;
+  replayEnd = Number.isInteger(initialReplay)&&initialReplay>=12&&initialReplay<=bars.length?initialReplay:null;
+  if(replayEnd!==null)byId('replay').open=true;
   chartOffset = 0;
   closeChartDrawer();
   render();
@@ -5360,42 +5362,38 @@ function renderJournal() {
 
 let journalArchiveRequest = 0;
 
-async function openJournalMatchedArchive(record, button) {
+async function openJournalMatchedArchive(record, button, feedback) {
   const image = record.image;
   const interval = (record.interval || '').replace(/m$/, '');
   const instrument = instrumentsByName.get(record.symbol);
-  const storedAnchor = image.candles.at(-1);
-  if (!instrument || !storedAnchor) return;
-  const token = ++journalArchiveRequest, revision = request, previousUpload = chartUpload, previousImage = screenshotUpload;
-  button.disabled = true;
+  if (!instrument) return;
+  const token=++journalArchiveRequest, revision=request, previousUpload=chartUpload, previousImage=screenshotUpload;
+  const isCurrent=()=>token===journalArchiveRequest&&revision===request&&previousUpload===chartUpload&&
+    previousImage===screenshotUpload&&drawer.open&&activeDrawer==='journal'&&byId('journal').open;
+  const say=(en,tr)=>{feedback.textContent=phrase(en,tr);};
+  button.disabled=true;
+  say('Checking the saved candle window…','Kayıtlı mum penceresi kontrol ediliyor…');
   try {
     const key = brokerArchiveKey(record.symbol, interval, image.broker);
     const candles = archives.get(key)?.series || await loadArchive(key);
-    if (token !== journalArchiveRequest || revision !== request || previousUpload !== chartUpload || previousImage !== screenshotUpload || !byId('journal').open) return;
-    const position = candles?.findIndex(bar => bar.every((value, index) => storedAnchor[index] === value)) ?? -1;
-    if (position < 11 || ![...byId('lens').options].some(option => option.value === interval)) {
-      setJournalBackupStatus(['The matching broker archive or its preceding candles are not available. Import the same archive in History.',
-        'Eşleşen aracı kurum arşivi veya önceki mumları bulunamadı. Aynı arşivi Geçmiş paneline aktar.']);
+    if(!isCurrent())return;
+    const match=journalArchiveReplay(image,candles,interval);
+    if(!match||![...byId('lens').options].some(option=>option.value===interval)){
+      say('The saved candle window no longer matches. Import the same symbol, interval and broker archive.',
+        'Kayıtlı mum penceresi artık uyuşmuyor. Aynı sembol, zaman dilimi ve aracı kurum arşivini yükle.');
       return;
     }
-    const first = Math.max(0, position - 480);
-    const context = candles.slice(first, Math.min(position + 1 + 239, candles.length));
-    const replayPosition = position - first + 1;
-    groupIndex = instrument.group;
-    symbolIndex = instrument.symbol;
-    byId('lens').value = interval;
-    byId('broker-archive-name').value = image.broker;
-    showBrokerChart(context, image.broker, interval);
-    // Limit replay to the matched candle; do not pre-show later candles in the chart transition.
-    if (replayPosition < bars.length) moveReplay(replayPosition);
-    byId('replay').open = true;
+    groupIndex=instrument.group;
+    symbolIndex=instrument.symbol;
+    byId('lens').value=interval;
+    byId('broker-archive-name').value=image.broker;
+    showBrokerChart(match.series,image.broker,interval,match.cursor);
     refreshLabels();
-    stage.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'center' });
+    chart.focus({preventScroll:true});
+    stage.scrollIntoView({behavior:reduced.matches?'instant':'smooth',block:'center'});
   } catch {
-    if (token === journalArchiveRequest) {
-      setJournalBackupStatus(['The local archive could not be opened.', 'Yerel arşiv açılamadı.']);
-    }
-  } finally { button.disabled = false; }
+    if(isCurrent())say('The local archive could not be opened.','Yerel arşiv açılamadı.');
+  } finally { button.disabled=false; }
 }
 
 function appendJournalImageLinks(item, reading, scenarioIndex, paperIndex) {
@@ -5435,8 +5433,10 @@ function appendJournalImageLinks(item, reading, scenarioIndex, paperIndex) {
   const open = document.createElement('button');
   open.type = 'button';
   open.textContent = phrase('Open candidate archive candles', 'Aday arşiv mumlarını aç');
-  open.addEventListener('click', () => openJournalMatchedArchive(reading, open));
-  box.append(open);
+  const feedback=document.createElement('small');
+  feedback.setAttribute('role','status');
+  open.addEventListener('click', () => openJournalMatchedArchive(reading, open, feedback));
+  box.append(open,feedback);
   item.append(box);
 }
 
