@@ -11,7 +11,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <label>Sembol ara <input id=market-search type=search></label><div id=market-results class=symbol-row></div>
 <div id=watchlist></div><button id=pin-symbol></button>
 <form id=question-form><label>ADAM’a sor <input id=question-input></label><button>Sor</button></form>
-<p id=question-answer></p><select id=lens><option value=60>1 saat</option><option value=240>4 saat</option><option value=5>5 dakika</option></select>
+<canvas id=chart tabindex=0></canvas><p id=question-answer></p><select id=lens><option value=60>1 saat</option><option value=240>4 saat</option><option value=5>5 dakika</option></select>
 <script type=module>
 import {metalSymbols,forexSymbols,energySymbols,symbolCode} from '/src/instruments.js';
 ${impl}
@@ -25,7 +25,7 @@ function selectInstrument(item){window.selected=item.name;byId('market-search').
 ${chunk('function renderChartAnswer(','function renderMarketCatalog()')}
 ${chunk('function renderSymbols()','function renderSpiderDecision()')}
 ${chunk("byId('market-search').addEventListener('keydown'","byId('pin-symbol').addEventListener('click'")}
-byId('market-search').addEventListener('input',renderSymbols);
+byId('market-search').addEventListener('input',renderMarketSearch);
 renderSymbols();document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -49,8 +49,19 @@ try{
   await page.getByRole('status').getByText(/bir sembol seç/i).waitFor();
   await search.press('ArrowDown');
   assert(await page.locator('#market-results button').first().evaluate(n=>n===document.activeElement));
+  const options=page.locator('#market-results button');
+  await page.keyboard.press('ArrowDown');assert(await options.nth(1).evaluate(n=>n===document.activeElement));
+  await page.keyboard.press('End');assert(await options.last().evaluate(n=>n===document.activeElement));
+  await page.keyboard.press('Home');await page.keyboard.press('ArrowUp');
+  assert(await search.evaluate(n=>n===document.activeElement));
+  await search.press('ArrowDown');await page.keyboard.press('Escape');
+  assert.equal(await search.inputValue(),'');assert(await search.evaluate(n=>n===document.activeElement));
+  await search.fill('XAU/USD');await search.press('ArrowDown');await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>window.selected),'XAU/USD');
+  assert(await page.locator('#chart').evaluate(n=>n===document.activeElement));
   await search.fill('XAU/USD');await search.press('Enter');
   assert.equal(await page.evaluate(()=>window.selected),'XAU/USD');
+  assert(await page.locator('#chart').evaluate(n=>n===document.activeElement));
   const ask=async text=>{await question.fill(text);await page.getByRole('button',{name:'Sor',exact:true}).click();};
   await ask('ABC/USD hedef');assert.match(await page.locator('#question-answer').textContent(),/katalogda yok/);
   await ask('bakır 4 saat');assert.match(await page.locator('#question-answer').textContent(),/COPPERUSDT.*XCU\/USD/);
@@ -59,7 +70,7 @@ try{
   assert.equal(await page.locator('#lens').inputValue(),'240');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
-  console.log(width+'px: ambiguous keyboard input does not select; exact and OTC handoff, unknown pair and clean layout.');
+  console.log(width+'px: ambiguity, arrow navigation, Escape, chart focus and exact OTC handoff passed.');
   await page.close();
  }
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99236';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99237';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3551,14 +3551,14 @@ byId('question-form').addEventListener('submit', (event) => {
   else loadMarket();
 });
 
-function marketButton(instrument) {
+function marketButton(instrument, select = selectInstrument) {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = instrument.name === copperReference ? phrase('Aggregate copper · COPPERUSDT','Bileşik bakır · COPPERUSDT') :
     instrument.name === 'XCU/USD' ? phrase('OTC copper · XCUUSD','OTC bakır · XCUUSD') : instrument.name;
   if (instrument.aliases.length) button.title = instrument.aliases[language];
   button.setAttribute('aria-pressed', String(instrument.name === currentSymbol()[0]));
-  button.addEventListener('click', () => selectInstrument(instrument));
+  button.addEventListener('click', () => select(instrument));
   return button;
 }
 
@@ -3566,7 +3566,7 @@ function renderMarketCatalog() {
   if (!byId('market-catalog').open) return;
   const matches = instruments.filter((instrument) => instrument.filter === marketFilter);
   byId('market-catalog-count').textContent = matches.length + phrase(' symbols', ' sembol');
-  byId('market-catalog-list').replaceChildren(...matches.map(marketButton));
+  byId('market-catalog-list').replaceChildren(...matches.map(instrument=>marketButton(instrument)));
   byId('market-filters').querySelectorAll('button').forEach((button) =>
     button.setAttribute('aria-pressed', String(button.dataset.marketFilter === marketFilter)));
   renderSnapshot();
@@ -3642,19 +3642,30 @@ function renderSymbols() {
     const instrument = instrumentsByName.get(name);
     return instrument ? [marketButton(instrument)] : [];
   }));
+  renderMarketSearch();
+  renderMarketCatalog();
+}
+
+function openMarketSearchMatch(instrument) {
+  selectInstrument(instrument);
+  const target=byId('chart');
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView({block:'nearest',behavior:'instant'});
+}
+
+function renderMarketSearch() {
   const input=byId('market-search');
   const results = byId('market-results');
   const query=marketSearchKey(input.value);
   const {matches,direct}=marketSearchMatches(input.value,instruments);
   results.hidden=!query;
-  results.replaceChildren(...matches.map(marketButton));
+  results.replaceChildren(...matches.map(instrument=>marketButton(instrument,openMarketSearchMatch)));
   const searchMessage=query&&!matches.length?phrase('No matching symbol', 'Eşleşen sembol yok'):
     query&&!direct?phrase('Choose a symbol below. Enter will not open an ambiguous match.', 'Aşağıdan bir sembol seç. Birden çok eşleşme varsa Enter grafik açmaz.'):'';
   if(searchMessage){
     const hint=document.createElement('p');hint.className='market-results-hint';hint.setAttribute('role','status');
     hint.textContent=searchMessage;results.prepend(hint);
   }
-  renderMarketCatalog();
 }
 
 function renderSpiderDecision() {
@@ -6146,7 +6157,7 @@ byId('symbols').addEventListener('change', (event) => {
   loadMarket();
   renderSymbols();
 });
-byId('market-search').addEventListener('input', renderSymbols);
+byId('market-search').addEventListener('input', renderMarketSearch);
 byId('market-catalog').addEventListener('toggle', renderMarketCatalog);
 byId('market-filters').addEventListener('click', (event) => {
   const filter = event.target.closest('button')?.dataset.marketFilter;
@@ -6157,14 +6168,34 @@ byId('market-filters').addEventListener('click', (event) => {
 byId('snapshot-refresh').addEventListener('click', loadSnapshot);
 byId('market-search').addEventListener('keydown', (event) => {
   if(event.isComposing)return;
-  if(event.key==='ArrowDown'){
-    const first=byId('market-results').querySelector('button');
-    if(first){event.preventDefault();first.focus();}
+  const results=byId('market-results');
+  if(event.key==='Escape'&&!results.hidden){
+    event.preventDefault();
+    event.currentTarget.value='';
+    renderMarketSearch();
+  }else if(event.key==='ArrowDown'){
+    const first=results.querySelector('button');
+    if(!results.hidden&&first){event.preventDefault();first.focus();}
   }else if(event.key==='Enter'){
     event.preventDefault();
     const {direct}=marketSearchMatches(event.currentTarget.value,instruments);
-    if(direct)selectInstrument(direct);
+    if(direct)openMarketSearchMatch(direct);
   }
+});
+byId('market-results').addEventListener('keydown',event=>{
+  if(event.isComposing)return;
+  const buttons=[...event.currentTarget.querySelectorAll('button')];
+  const index=buttons.indexOf(event.target);
+  if(index<0)return;
+  const input=byId('market-search'),key=event.key;
+  if(key==='Escape'){
+    event.preventDefault();input.value='';renderMarketSearch();input.focus();return;
+  }
+  if(!['ArrowUp','ArrowDown','Home','End'].includes(key))return;
+  event.preventDefault();
+  const next=key==='Home'?0:key==='End'?buttons.length-1:index+(key==='ArrowDown'?1:-1);
+  if(next<0)input.focus();
+  else buttons[Math.min(buttons.length-1,next)].focus();
 });
 byId('pin-symbol').addEventListener('click', () => {
   const symbol = currentSymbol()[0];

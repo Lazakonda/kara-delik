@@ -183,7 +183,12 @@ body {
 .symbol-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 #market-results { margin-top: 9px; }
 .market-results-hint { width:100%; margin:.18rem 0 .35rem; color:var(--muted); font-size:.82rem; }
-#market-results button { min-block-size:44px; }
+#market-results button { min-block-size:44px; max-inline-size:100%; overflow-wrap:anywhere; scroll-margin-block:4px; }
+#market-results button:focus-visible { outline:2px solid var(--mw-accent,#d1f9ff); outline-offset:-3px; }
+#market-results:not([hidden]) { overscroll-behavior:contain; }
+@media (max-width:560px) and (max-height:650px) {
+  #market-results { max-block-size:min(11rem,35dvh); }
+}
 #market-results, #market-catalog-list { max-height: 11rem; overflow: auto; align-content: flex-start; }
 .market-catalog { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--edge); }
 .market-catalog summary { font-size: .83rem; }
