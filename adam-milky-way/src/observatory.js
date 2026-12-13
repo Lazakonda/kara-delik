@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99222';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99223';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5283,14 +5283,27 @@ function renderTracking() {
   byId('tracked-detail').textContent = entry.symbol + ' · ' + setupName(entry.mode) + ' · ' + trackText(result, entry);
 }
 
-function openTrack(entry, position) {
-  activeTrackId = entry.id;
+function journalReplayAvailability(entry,data=bars){
+  const position=matchingTrackPosition(entry,data);
+  // moveReplay clamps to a 12-candle minimum. Never show later candles
+  // as if they were available at a saved decision before that minimum.
+  if(position<0)return {kind:'unmatched',position};
+  if(position+1<12)return {kind:'short-history',position};
+  if(position+1>=data.length)return {kind:'no-later-bar',position};
+  return {kind:'ready',position};
+}
+
+function openTrack(entry) {
+  const current=journal.find(item=>item.id===entry.id);
+  const availability=journalReplayAvailability(current);
+  if(availability.kind!=='ready')return;
+  activeTrackId = current.id;
   spotlight = '';
   enabled.add('levels');
-  moveReplay(position + 1);
+  moveReplay(availability.position + 1);
   byId('replay').open = true;
   closeChartDrawer();
-  stage.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'center' });
+  focusArchiveChart();
 }
 
 function recordedJournalOutcome(entry) {
@@ -5463,7 +5476,8 @@ function renderJournal() {
     if (hasTrackableLevels(entry)) {
       const data = revealed();
       const asOf = matchingTrackPosition(entry, data);
-      const available = matchingTrackPosition(entry, bars);
+      const replayAvailability=journalReplayAvailability(entry);
+      const available=replayAvailability.position;
       const inReplay = replayEnd !== null && entry.symbol === currentSymbol()[0];
       const known = recordedJournalOutcome(entry);
       const recorded = known && (!inReplay || known.outcomeTime <= data.at(-1)?.[0]) ? known : null;
@@ -5474,15 +5488,23 @@ function renderJournal() {
           recorded ? phrase('Recorded result: ', 'Kayıtlı sonuç: ') + trackText(recorded, entry) :
           phrase('Open its symbol, interval and matching candles to track it.', 'Takip için aynı sembolü, zaman dilimini ve eşleşen mumları aç.');
       item.append(stateLine);
-      if (available >= 0) {
+      if (replayAvailability.kind==='ready') {
         const actions = document.createElement('div');
         actions.className = 'journal-actions';
         const replay = document.createElement('button');
         replay.type = 'button';
         replay.textContent = phrase('Replay this setup', 'Bu kurulumu tekrar oynat');
-        replay.addEventListener('click', () => openTrack(entry, available));
+        replay.addEventListener('click', () => openTrack(entry));
         actions.append(replay);
         item.append(actions);
+      }else if(replayAvailability.kind==='short-history'||replayAvailability.kind==='no-later-bar'){
+        const reason=document.createElement('p');
+        reason.className='journal-replay-limit';
+        reason.textContent=replayAvailability.kind==='short-history'?
+          phrase('Replay needs at least 12 candles up to the saved point. Load an older matching range.',
+            'Tekrar için kayıt noktasına kadar en az 12 mum gerekiyor. Aynı kaynaktan daha eski bir aralık yükle.'):
+          phrase('There are no later closed candles to replay yet.','İleri oynatılabilecek sonraki kapanmış mum henüz yok.');
+        item.append(reason);
       }
     }
     return item;
