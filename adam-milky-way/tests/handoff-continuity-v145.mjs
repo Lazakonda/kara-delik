@@ -27,3 +27,13 @@ assert.equal(context.chartLevelMode,'adaptive','temporary handoff cannot change 
 assert.equal(evalMode('frozenTradePlan={...old}'),'adaptive','different plan cannot inherit the display override');
 assert.equal(evalMode('frozenTradePlan=null'),'adaptive');
 console.log('Handoff: user display preference survives standard watch opening, with stale/offline/changed candidates blocked before saving.');
+const {scanCardChartDestination}=await import('../src/trade-desk.js');
+assert.equal(scanCardChartDestination(fresh,row,row).plan.entry,104);
+assert.equal(scanCardChartDestination(fresh,row,rescue).plan.entry,102);
+assert.equal(scanCardChartDestination({...fresh,closedAt:bar+300},row,row),null);
+assert.equal(scanCardChartDestination({...fresh,entry:105},row,row),null);
+assert.equal(scanCardChartDestination({...fresh,alternatives:[{...rescue,target:94}]},row,rescue),null);
+assert.equal(scanCardChartDestination({...fresh,pattern:'changed'},row,row),null);
+assert.equal(scanCardChartDestination(refreshScanResult(row,{now:bar+30,online:false}),row,row),null);
+assert.deepEqual(scanCardChartDestination(fresh,{...row,kind:'none'},row),{mode:undefined,plan:null});
+console.log('Scan chart routes carry only the exact clicked scenario; diagnostic cards never pick up a new setup silently.');

@@ -531,10 +531,14 @@ export function refreshScanResult({confirmation,...row},{now,online=true,cost,ho
   }
   return row;
 }
-export function sameWatchCandidate(scan,drawn,plan){
-  return Boolean(scan?.kind==='scenario'&&drawn&&plan&&scan.symbol===drawn.symbol&&
-    scan.interval===drawn.interval&&scan.source===drawn.source&&scan.closedAt===drawn.closedAt&&
-    [scan,...(scan.alternatives??[])].some(option=>['mode','direction','entry','stop','target'].every(key=>option[key]===plan[key])));
+function matchingScanCandidate(current,drawn,plan){
+  if(current?.kind!=='scenario'||!drawn||!plan||current.symbol!==drawn.symbol||
+    current.interval!==drawn.interval||current.source!==drawn.source||current.closedAt!==drawn.closedAt)return null;
+  const fields=['mode','direction','entry','stop','target','ruleVersion','pattern','minBody','minClearance','stopBasis','targetBasis'];
+  return [current,...(current.alternatives??[])].find(candidate=>fields.every(key=>candidate[key]===plan[key]))??null;
+}
+export function sameWatchCandidate(current,drawn,plan){
+  return Boolean(matchingScanCandidate(current,drawn,plan));
 }
 export function scanOverview(rows,filter='all'){
   const counts=Object.fromEntries(scanFilters.map(([key])=>[key,0]));
@@ -597,6 +601,13 @@ export function scanChartDestination(row,selected=row,{preferConfirmation=true}=
   }
   return {mode:selected?.mode,plan:row.kind==='scenario'&&selected?.mode?
     {...selected,closedAt:row.closedAt,source:row.source}:null};
+}
+
+export function scanCardChartDestination(current,drawn,plan){
+  if(!drawn||!plan)return null;
+  if(drawn.kind!=='scenario')return {mode:undefined,plan:null};
+  const match=matchingScanCandidate(current,drawn,plan);
+  return match?scanChartDestination(current,match,{preferConfirmation:false}):null;
 }
 
 function element(doc,tag,cls) {
@@ -692,6 +703,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   profilePicker.open=true;profilePicker.append(profileLabel,intro,row);
   const state=element(doc,'p','trade-desk-status');state.setAttribute('role','status');
   state.setAttribute('aria-live','polite');
+  const handoffNote=element(doc,'p','trade-desk-note');
+  handoffNote.setAttribute('role','status');handoffNote.hidden=true;
   const scanHero=element(doc,'section','trade-desk-hero');
   const heroEyebrow=element(doc,'small','trade-desk-eyebrow');
   const heroTitle=element(doc,'h3','trade-desk-hero-title');
@@ -804,7 +817,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return {id,profile,control,title,detail};
   });
   top.append(heading,skip);
-  scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,coverage,filterBar,results,more[0],noCases,
+  scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,coverage,filterBar,handoffNote,results,more[0],noCases,
     toolbar,rankHelp,noSetupGroup.disclosure,feedGroup.disclosure,
     reasonSummary,foot,auditDetails);
   chrome.append(top,tabs);
@@ -965,6 +978,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function closeDesk(){
     if(!dial.open)return;
+    handoffNote.hidden=true;handoffNote.textContent='';
     saveDeskPosition();dial.close();if(automatic)openButton.after(autoPanel);suspendDesk();onClose?.();
   }
 
@@ -1316,10 +1330,15 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     go.setAttribute('aria-label',phrase('Open chart for ','Grafiği aç: ')+data.symbol);
     go.addEventListener('click',()=>{
       const current=currentRows().find(row=>row.symbol===data.symbol&&row.interval===data.interval);
-      const selected=plan===data?current:current?.alternatives?.find(candidate=>candidate.mode===plan.mode&&candidate.entry===plan.entry);
-      // The confirmation card has its own action. Open the model on this card.
-      const destination=scanChartDestination(current,selected??(plan===data?current:null),{preferConfirmation:false});
-      openScanChart(data,destination?.mode,destination?.plan??null,'standard');
+      const destination=scanCardChartDestination(current,data,plan);
+      if(!destination){
+        refresh();
+        handoffNote.hidden=false;
+        handoffNote.textContent=phrase('This scenario changed. Review the refreshed card; the chart was not opened.',
+          'Senaryo değişti. Güncellenen kartı kontrol et; grafik açılmadı.');
+        return;
+      }
+      openScanChart(data,destination.mode,destination.plan,'standard');
     });
     return go;
   }
@@ -1418,6 +1437,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     paintAuto();
   }
   async function start(id,additional=false,retryMode='',autoScope=null){
+    if(!autoScope){handoffNote.hidden=true;handoffNote.textContent='';}
     if(!online()){refresh();return;}
     stopAutoSessions();
     const retryScope=retryMode==='expired'?expiredScanMarkets(currentRows()):
