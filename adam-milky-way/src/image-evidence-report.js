@@ -16,7 +16,7 @@ export function makeImageEvidenceReport(data={}) {
   const range=hasScale && Array.isArray(geometry?.range) && geometry.range.length===2 &&
     geometry.range.every(Number.isFinite) && geometry.range[0]<geometry.range[1] ? geometry.range.slice() : null;
   const match=data.match;
-  const state=enumValue(match?.state,['match','context-conflict','none','ambiguous','no-data','insufficient','monochrome','searching',
+  const state=enumValue(match?.state,['match','context-conflict','none','ambiguous','no-data','match-error','insufficient','monochrome','searching',
     'missingSymbol','missingTimeframe','timeframe'],'not-compared');
   const chosen=hasScale&&state==='match'&&match.market===symbol&&Number(match.interval)===minute &&
     Number.isFinite(match.start)&&Number.isFinite(match.end)&&match.start>0&&match.end>match.start;
@@ -36,6 +36,7 @@ export function makeImageEvidenceReport(data={}) {
       .filter(line=>['high','low'].includes(line?.kind)&&Number.isFinite(line.relativeY)&&line.relativeY>=0&&line.relativeY<=1)
       .map(line=>({ kind:line.kind, relativeY:line.relativeY, approximatePrice:hasScale?num(line.price):null })),
     history:{ state:state==='match'&&!chosen?'not-compared':state, dateConfirmed:false,
+      ...(state==='match-error'?{failure:match.timedOut===true?'timeout':'interrupted'}:{}),
       context:enumValue(match?.contextCheck,['consistent','single-window','context-unavailable','conflict'],null),
       limitation:state==='insufficient'?enumValue(match?.reason,['no-scale','too-few-bodies','outside-scale','direction-unreadable','discontinuous','weak-structure'],null):null,
       earlierVisibleSegment:Boolean(chosen&&match.olderAnchor),

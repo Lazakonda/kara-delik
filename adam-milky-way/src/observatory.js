@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99219';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99220';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -70,7 +70,7 @@ import { keepPreviousReading, readChartAutomatically, summarizeVisibleChart } fr
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=72';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotAccept, screenshotDecodeFailure } from './screenshot-input.js?v=72';
 import { readImageEvidence } from './screenshot-match.js?v=99148';
-import { makeImageEvidenceReport } from './image-evidence-report.js?v=99148';
+import { makeImageEvidenceReport } from './image-evidence-report.js?v=99220';
 import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99188';
 import { aggregateClosed } from './history.js?v=99188';
@@ -82,7 +82,7 @@ import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99218';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
-import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99151';
+import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99220';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
 import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=65';
@@ -1856,7 +1856,6 @@ function renderImageMatch() {
     return;
   }
   const messages = {
-    'match-error':phrase('History search could not finish. Try again.','Geçmiş araması tamamlanamadı. Tekrar dene.'),
     searching: phrase('Comparing candles…', 'Mumlar karşılaştırılıyor…'),
     missingSymbol: phrase('Choose the screenshot symbol before matching.', 'Geçmişle karşılaştırmadan önce görselin sembolünü seç.'),
     missingTimeframe: phrase('Choose the screenshot timeframe in Symbol and timeframe before matching.', 'Eşleştirmeden önce Sembol ve zaman dilimi bölümünde görselin aralığını seç.'),
@@ -6232,7 +6231,7 @@ function renderScreenshotReview() {
     axis: manualPrice ? 'manual' : axisState === 'reading' ? 'reading' : scale ? 'auto' : 'missing',
     axisReason, ticks: automaticAxis?.count, match: imageMatch?.state, matchProvenance: imageMatch?.provenance,
     source: imageMatch?.label === 'archive' ? phrase('Archive', 'Arşiv') : imageMatch?.label,
-    matchContextCheck:imageMatch?.contextCheck,matchContextCount:imageMatch?.contextCount,
+    matchContextCheck:imageMatch?.contextCheck,matchContextCount:imageMatch?.contextCount,matchTimedOut:imageMatch?.timedOut===true,
     canExport:!scanPending&&!scanError&&candles.length>0,
     monochrome: byId('image-palette').value === 'mono',
   }, phrase);
@@ -6333,7 +6332,8 @@ function runScanReviewAction(action) {
     for (let parent = scope; parent; parent = parent.parentElement) {
       if (parent instanceof HTMLDetailsElement) parent.open = true;
     }
-    const select = byId('image-match-symbol');
+    const identity=imageMatchScope();
+    const select = byId(identity.symbol&&!identity.interval?'image-match-interval':'image-match-symbol');
     select.focus({ preventScroll: true });
     scroll(select);
     return;
