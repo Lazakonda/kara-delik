@@ -31,6 +31,6 @@ for(const id of ['history','journal']){
  assert.equal(presented.at(-1),id);
 }
 assert(css.includes('#drawer-nav[hidden]'));
-assert.match(js,/archiveFilesToPreview = files;\s*archiveSource.open = true;/);
-assert.match(js,/archivePreviewButton.addEventListener\('click',[\s\S]*const files = archiveFilesToPreview;/);
+assert.match(js,/archiveFilesToPreview = \{\.\.\.archiveFileScope\(\),files\};\s*archiveFileScopeChanged=false;\s*archiveSource.open = true;/);
+assert.match(js,/archivePreviewButton.addEventListener\('click',[\s\S]*const files=selection\.files;/);
 console.log('Task-first navigation fixtures: workshop, archive and journal routing, unique panel heading, staged CSV preview.');
