@@ -692,7 +692,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     cell.type='button';cell.dataset.resultFilter=kind;
     cell.addEventListener('click',()=>{
       filter.value=filter.value===kind?'top':kind;
-      if(kind==='data')dataReason.value='all';
+      if(kind==='data')selectedDataReason='all';
       displayLimits.fill(scanDisplayBatch);refresh();
       if(dial.open)filter.focus({preventScroll:true});
     });
@@ -760,13 +760,16 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const makeGroup=()=>{
     const disclosure=element(doc,'details','trade-desk-rejected'),title=element(doc,'summary');
     const list=element(doc,'div','trade-desk-results');
-    disclosure.append(title,list);return {disclosure,title,list};
+    const group={disclosure,title,list,chosen:false};
+    title.addEventListener('click',()=>{group.chosen=true;});
+    disclosure.append(title,list);return group;
   };
   const noSetupGroup=makeGroup(),feedGroup=makeGroup();
   const dataReasonBar=element(doc,'div','trade-scan-filter'),dataReasonLabel=element(doc,'label'),dataReason=element(doc,'select');
+  let selectedDataReason='all',disclosureFilter='';
   dataReason.id='trade-scan-data-reason';dataReasonLabel.htmlFor=dataReason.id;
   dataReasonBar.append(dataReasonLabel,dataReason);
-  dataReason.addEventListener('change',()=>{displayLimits[2]=scanDisplayBatch;refresh();});
+  dataReason.addEventListener('change',()=>{selectedDataReason=dataReason.value;displayLimits[2]=scanDisplayBatch;refresh();});
   const reasonSummary=element(doc,'p','trade-desk-meta');
   feedGroup.disclosure.insertBefore(dataReasonBar,feedGroup.list);
   noSetupGroup.disclosure.append(more[1]);
@@ -1124,10 +1127,11 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         'Markets reported closed by the provider are skipped; this is not a data error.',
         'Sağlayıcının kapalı bildirdiği piyasalar atlanır; bu bir veri hatası değildir.'):null,
     ].filter(Boolean).join(' · ');
-    const currentReason=dataReason.value;
-    const wantedReason=breakdown.some(([reason])=>reason===currentReason)?currentReason:'all';
+    const wantedReason=selectedDataReason;
+    const reasons=new Map(breakdown);
+    if(wantedReason!=='all'&&!reasons.has(wantedReason))reasons.set(wantedReason,0);
     const labels=[['all',phrase('All data reasons','Tüm veri nedenleri'),counts.data],
-      ...breakdown.map(([reason,count])=>[reason,phrase(...dataReasonLabels[reason]),count])];
+      ...[...reasons].map(([reason,count])=>[reason,phrase(...dataReasonLabels[reason]),count])];
     const optionsKey=JSON.stringify(labels);
     if(dataReason.dataset.options!==optionsKey) {
       dataReason.replaceChildren(...labels.map(([key,label,count])=>{
@@ -1136,15 +1140,24 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       dataReason.dataset.options=optionsKey;
     }
     dataReason.value=wantedReason;
-    dataReasonBar.hidden=breakdown.length<2||filter.value!=='data';
+    dataReasonBar.hidden=filter.value!=='data'||(wantedReason==='all'&&breakdown.length<2);
     dataReasonLabel.textContent=phrase('Data reason','Veri nedeni');
     const feedIssues=filter.value==='data'&&wantedReason!=='all'?allIssues.filter(row=>scanDataReason(row)===wantedReason):allIssues;
     filterBar.hidden=counts.all===0;
     filterLabel.textContent=phrase('Show results','Sonuçları göster');
     topOption.textContent=phrase('Top 10 · current setups','En iyi 10 · güncel senaryolar')+' ('+shortlist.length+')';
     scanFilters.forEach(([key,en,tr],i)=>{filter.options[i+1].textContent=phrase(en,tr)+' ('+counts[key]+')';});
-    if(filter.value==='none'||filter.value==='cost')noSetupGroup.disclosure.open=true;
-    if(filter.value==='data'||(filter.value==='all'&&counts.data===counts.all&&counts.all>0))feedGroup.disclosure.open=true;
+    const filterChanged=disclosureFilter!==filter.value;
+    if(filterChanged)disclosureFilter=filter.value;
+    const noCandidates=!candidates.length;
+    const openByDefault=[
+      [noSetupGroup,['none','cost'].includes(filter.value)||(filter.value==='all'&&noCandidates&&noSetup.length>0)],
+      [feedGroup,filter.value==='data'||(filter.value==='all'&&noCandidates&&allIssues.length>0)],
+    ];
+    for(const [group,open] of openByDefault){
+      if(filterChanged){group.chosen=false;group.disclosure.open=open;}
+      else if(!group.chosen&&open)group.disclosure.open=true;
+    }
     const renewal=scanRenewalScope(assessed,online());
     const renewCount=renewal.scope.length;
     renew.hidden=!renewCount;
@@ -1164,14 +1177,15 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const opened=new Set(lists.flatMap(list=>Array.from(list.querySelectorAll('details[open][data-scan-detail]'),el=>el.dataset.scanDetail)));
     for(const list of lists)list.replaceChildren();
     noSetupGroup.disclosure.hidden=!noSetup.length;
-    feedGroup.disclosure.hidden=!feedIssues.length;
+    feedGroup.disclosure.hidden=!allIssues.length&&!(filter.value==='data'&&wantedReason!=='all');
     const retryCount=scanRetriableMarkets(assessed,online()).length;
     retry.hidden=!retryCount||!allIssues.length;
     retry.disabled=phase==='loading';
     retry.textContent=phrase('Retry unread markets only','Yalnızca okunamayanları yeniden tara')+' ('+retryCount+')';
     noSetupGroup.title.textContent=phrase('No setup or filtered out','Senaryo yok veya masraf filtresine takıldı')+' ('+noSetup.length+')';
     feedGroup.title.textContent=phrase('Not assessed · reasons','Değerlendirilemedi · nedenler')+' ('+feedIssues.length+')';
-    noCases.hidden=phase!=='ready'||(['all','top'].includes(filter.value)?Boolean(candidates.length):Boolean(visible.length));
+    const matching=filter.value==='data'?feedIssues.length:visible.length;
+    noCases.hidden=phase!=='ready'||(['all','top'].includes(filter.value)?Boolean(candidates.length):Boolean(matching));
     noCases.textContent=filter.value==='top'?coverageCopy.emptyTop:
       filter.value==='all'?coverageCopy.emptyAll:
       phrase('No results match this filter.','Bu filtreye uyan sonuç yok.');
@@ -1260,7 +1274,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(hadResultFocus){
       const replacement=lists.flatMap(list=>Array.from(list.querySelectorAll('[data-scan-control]')))
         .find(el=>el.dataset.scanControl===focusKey&&visibleControl(el));
-      (replacement??(filterBar.hidden?profileLabel:filter)).focus({preventScroll:true});
+      focusDeskReturn(replacement??(!dataReasonBar.hidden&&visibleControl(dataReason)?dataReason:filterBar.hidden?profileLabel:filter));
     }
   }
   function scanControlKey(data,action,mode='',entry=null){
@@ -1505,7 +1519,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       scrollByTab.scan=0;returningTo=null;dial.scrollTop=0;
       profilePicker.open=false;
       profileLabel.focus({preventScroll:true});
-      rows=[];filter.value='top';dataReason.value='all';displayLimits.fill(scanDisplayBatch);rankHelp.open=false;noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
+      rows=[];filter.value='top';selectedDataReason='all';disclosureFilter='';displayLimits.fill(scanDisplayBatch);rankHelp.open=false;noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
 
     }
     const scope=autoScope??(retryMode?retryScope:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]));
@@ -1555,11 +1569,6 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     reply.forEach(merge);remaining=deferredScanSymbols(rows);
     phase='ready';job=null;pendingScan=null;backgroundJob=false;
     if(automatic&&!additional&&!retryMode)autoSeeded=true;
-    const visible=currentRows();
-    if(!visible.some(result=>result.kind==='scenario')){
-      noSetupGroup.disclosure.open=visible.some(result=>result.kind==='none');
-      feedGroup.disclosure.open=visible.some(result=>result.kind!=='none'&&result.kind!=='scenario');
-    }
     refresh();
     if(automatic&&!autoRun)queueAuto(autoScanPaceMs);
   }
@@ -1579,7 +1588,6 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       else if(!merged.has(symbol))merged.set(symbol,{symbol,interval:tradeProfiles[style].interval,kind:'unavailable',issue});
     }
     rows=[...merged.values()];remaining=deferredScanSymbols(rows);phase='ready';cancelledScan=issue==='cancelled';
-    feedGroup.disclosure.open=true;
   }
   doc.defaultView?.addEventListener('offline',()=>{
     stopAutoSessions();

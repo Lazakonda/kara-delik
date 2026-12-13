@@ -586,6 +586,9 @@ try {
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.clock.setFixedTime(new Date(1800000550*1000));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+ assert.equal(await reasonFilter.inputValue(),'closed');
+ assert.match(await reasonFilter.locator('option:checked').textContent(),/\(0\)$/);
+ await reasonFilter.selectOption('all');
  await page.getByText(/Son kontrolde piyasa kapalıydı. Güncel durumu doğrulamak için yenile/).waitFor();
  await page.getByText('Son kontrolde: Piyasa kapalı (kaynak teyitli) · Şimdi: Tarama yenilenmeli',{exact:true}).waitFor();
  const auditSummary=page.getByText('Tarama kaydı',{exact:true});
