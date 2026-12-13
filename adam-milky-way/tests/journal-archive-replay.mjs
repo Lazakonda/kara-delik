@@ -23,6 +23,8 @@ const seen=[], scroll=[];
 let pending;
 const env=vm.createContext({
   request:2,chartUpload:0,screenshotUpload:0,byId:key=>fields[key],
+  frozenTradePlan:{symbol:'XAU/USD'},frozenReport:{state:'old'},chartLevelOrigin:{mode:'adaptive'},
+  autoPin:true,frozenAutoMode:'breakout',dismissedConfirmation:'old',keyboardCandle:1700000000,
   drawer:{open:true,close(){this.open=false;},addEventListener(){}},activeDrawer:'journal',archives:new Map(),
   instrumentsByName:new Map([['XAU/USD',{group:1,symbol:3}]]),brokerArchiveKey:()=> 'XAU/USD|5|Demo',
   loadArchive:()=>new Promise(r=>pending=r),journalArchiveReplay,phrase:(_en,tr)=>tr,
@@ -58,6 +60,9 @@ open=env.openJournalMatchedArchive(record,button,feedback);
 pending(b);await open;
 assert.deepEqual(seen,[481,481],'first render and trace must both use the matched candle cutoff');
 assert.equal(fields.replay.open,true);
+assert.equal(env.frozenTradePlan,null);assert.equal(env.frozenReport,null);
+assert.equal(env.chartLevelOrigin,null);assert.equal(env.autoPin,false);
+assert.equal(env.dismissedConfirmation,'');assert.equal(env.keyboardCandle,null);
 assert.equal(env.revealed?.()?.at(-1)?.[0]??env.bars[env.replayEnd-1][0],image.end);
 assert.equal(scroll.length,1);
 console.log('Journal replay validates the entire same-source window and mounts directly at its final recorded candle.');

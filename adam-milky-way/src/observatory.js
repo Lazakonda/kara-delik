@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99235';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99236';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3800,7 +3800,12 @@ byId('chart-types').addEventListener('click', (event) => {
 
 function showBrokerChart(data, label, interval, initialReplay=null) {
   ++chartUpload;
+  // Switching price sources invalidates the chart-only plan and candle cursor.
+  // Persistent Watch and Journal records are deliberately left alone.
   activeTrackId = '';
+  frozenTradePlan=null;frozenReport=null;chartLevelOrigin=null;
+  autoPin=false;frozenAutoMode='';dismissedConfirmation='';
+  keyboardCandle=null;
   marketFetchedAt=null;
   renewMarketRequest();
   stopReplay();

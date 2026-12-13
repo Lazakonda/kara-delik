@@ -17,9 +17,11 @@ const reduced={matches:true}, archiveBroker=()=> 'Mock', currentSymbol=()=>['BTC
 const archives=new Map([[archiveKey(),{series:Array.from({length:50},(_,i)=>[1700000000+i*300,100,102,99,101])}]]);
 let chartUpload=0,marketFetchedAt=0,activeTrackId='old-journal-record',view,state,source,chartBroker,loadedInterval,feedWarning,historyResult,historyMatch,
  historyMessage,comparisonBars,comparisonState,hovered,bars,replayEnd,chartOffset;
+let frozenTradePlan={symbol:'BTC/USD'},frozenReport={n:20},chartLevelOrigin={mode:'adaptive'},
+ autoPin=true,frozenAutoMode='breakout',dismissedConfirmation='old',keyboardCandle=1700000000;
 const renewMarketRequest=()=>{},stopReplay=()=>{},showUploadStatus=()=>{},resetTrace=()=>{},releaseScreenshot=()=>{},rememberWorkspace=()=>{};
 const closeChartDrawer=()=>drawer.close(),trace=()=>{};
-const render=()=>{document.body.dataset.state=JSON.stringify({activeTrackId,source,chartBroker,loadedInterval,num:bars.length,replayEnd});};
+const render=()=>{document.body.dataset.state=JSON.stringify({activeTrackId,source,chartBroker,loadedInterval,num:bars.length,replayEnd,frozenTradePlan,frozenReport,chartLevelOrigin,autoPin,frozenAutoMode,dismissedConfirmation,keyboardCandle});};
 ${mount}
 byId('launch').onclick=()=>drawer.showModal();
 </script></html>`;
@@ -37,7 +39,8 @@ try{
   assert.equal(result.open,false);
   assert.equal(result.active,'chart');
   assert(result.top>=0&&result.top<height-100);
-  assert.deepEqual(result.state,{activeTrackId:'',source:'CSV',chartBroker:'Mock',loadedInterval:'5',num:50,replayEnd:null});
+  assert.deepEqual(result.state,{activeTrackId:'',source:'CSV',chartBroker:'Mock',loadedInterval:'5',num:50,replayEnd:null,
+    frozenTradePlan:null,frozenReport:null,chartLevelOrigin:null,autoPin:false,frozenAutoMode:'',dismissedConfirmation:'',keyboardCandle:null});
   assert.deepEqual(errors,[]);
   await page.close();
   console.log(width+' px: archive opens the correct CSV on a focused and visible chart, without old journal overlays.');
