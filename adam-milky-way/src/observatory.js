@@ -1,3 +1,4 @@
+import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99196';
 import {mountWorkshopContextCard} from './workshop-context-card.js?v=99193';
 import {journalArchiveReplay} from './journal-archive-replay.js?v=99192';
 import {withinRequestBudget} from './request-budget.js?v=99188';
@@ -56,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99195';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99196';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3356,15 +3357,21 @@ function selectInstrument(instrument) {
   refreshLabels();
 }
 
-const marketSearchKey = (value) => value.toLowerCase().replaceAll('ı', 'i').normalize('NFD').replace(/[^a-z0-9]/g, '');
-
 function renderChartAnswer() {
   const answer = byId('question-answer');
   if (!chartQuestion) {
     answer.textContent = '';
     return;
   }
-  const { name, interval } = chartQuestion;
+  const { name, interval, choices, unknown } = chartQuestion;
+  if (choices?.length) {
+    answer.textContent = phrase('Choose one symbol: ', 'Bir sembol seç: ') + choices.join(' · ') + '.';
+    return;
+  }
+  if (unknown) {
+    answer.textContent = phrase('That pair is not in the catalog. No chart was changed.', 'Bu parite katalogda yok. Grafik değiştirilmedi.');
+    return;
+  }
   if (!name) {
     answer.textContent = phrase('Enter a known symbol such as EUR/JPY or XAU/USD.', 'EUR/JPY veya XAU/USD gibi listede yer alan bir sembol gir.');
     return;
@@ -3422,10 +3429,12 @@ byId('question-form').addEventListener('submit', (event) => {
   const input = byId('question-input').value;
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
-  const explicit = instruments.find(({ name }) => key.includes(marketSearchKey(name))) ||
-    (/bakirotc|copperotc/.test(key) ? instrumentsByName.get('XCU/USD') : undefined);
-  const named = instruments.find(({ aliases }) => aliases.some((alias) => tokens.includes(marketSearchKey(alias))));
-  const instrument = explicit || named;
+  const {instrument,choices,unknown}=resolveChartQuestion(input,instruments);
+  if(!instrument&&(unknown||choices.length)){
+    chartQuestion={choices:choices.map(item=>item.name),unknown};
+    renderChartAnswer();
+    return;
+  }
   const intent = /baski|alici|satici|pressure|buyers|sellers/.test(key) ? 'pressure' :
     /scalp.*swing|swing.*scalp|timeframes|zamandilimi|ustzaman/.test(key) ? 'timeframes' :
       (/hedef|giris|target|entry|stop|takeprofit|zarardurdur/.test(key)||tokens.some(part=>part==='tp'||part==='sl')) ? 'levels' : 'summary';
@@ -3535,14 +3544,18 @@ function renderSymbols() {
     const instrument = instrumentsByName.get(name);
     return instrument ? [marketButton(instrument)] : [];
   }));
-  const query = marketSearchKey(byId('market-search').value);
+  const input=byId('market-search');
   const results = byId('market-results');
-  results.hidden = !query;
-  const matches = query ? instruments.filter(({ name, category, aliases }) => {
-    return [name, ...category, ...aliases].some((value) => marketSearchKey(value).includes(query));
-  }) : [];
+  const query=marketSearchKey(input.value);
+  const {matches,direct}=marketSearchMatches(input.value,instruments);
+  results.hidden=!query;
   results.replaceChildren(...matches.map(marketButton));
-  if (query && !matches.length) results.textContent = phrase('No matching symbol', 'Eşleşen sembol yok');
+  const searchMessage=query&&!matches.length?phrase('No matching symbol', 'Eşleşen sembol yok'):
+    query&&!direct?phrase('Choose a symbol below. Enter will not open an ambiguous match.', 'Aşağıdan bir sembol seç. Birden çok eşleşme varsa Enter grafik açmaz.'):'';
+  if(searchMessage){
+    const hint=document.createElement('p');hint.className='market-results-hint';hint.setAttribute('role','status');
+    hint.textContent=searchMessage;results.prepend(hint);
+  }
   renderMarketCatalog();
 }
 
@@ -5942,7 +5955,15 @@ byId('market-filters').addEventListener('click', (event) => {
 });
 byId('snapshot-refresh').addEventListener('click', loadSnapshot);
 byId('market-search').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') byId('market-results').querySelector('button')?.click();
+  if(event.isComposing)return;
+  if(event.key==='ArrowDown'){
+    const first=byId('market-results').querySelector('button');
+    if(first){event.preventDefault();first.focus();}
+  }else if(event.key==='Enter'){
+    event.preventDefault();
+    const {direct}=marketSearchMatches(event.currentTarget.value,instruments);
+    if(direct)selectInstrument(direct);
+  }
 });
 byId('pin-symbol').addEventListener('click', () => {
   const symbol = currentSymbol()[0];
