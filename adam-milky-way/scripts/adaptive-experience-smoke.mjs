@@ -84,7 +84,7 @@ try{
   const first=await theater.screenshot();
   await page.waitForTimeout(500);
   assert(!(await theater.screenshot()).equals(first),'the procedural scene renders different pixels without video');
-  await page.getByRole('button',{name:/Grafiğe dönmek/}).click();
+  await page.getByRole('button',{name:'Sahneyi kapat',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('.mission-theater canvas'));
   assert.equal(await page.evaluate(()=>window.scrollY),priorScroll);
   assert.equal(await page.evaluate(()=>document.activeElement.id),'stage');

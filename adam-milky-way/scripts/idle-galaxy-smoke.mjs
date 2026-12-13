@@ -38,6 +38,24 @@ try {
     await direct.close();
   }
   console.log('Samanyolu direct links preserve the URL, open the scene and focus the summary without a modal.');
+  const preview=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce',isMobile:true,hasTouch:true});
+  await preview.goto(origin+'/#atlas');await preview.waitForFunction(()=>window.ready);
+  const stop=preview.getByRole('checkbox',{name:'Grafiği izlerken Samanyolu açılmasın'});
+  await stop.check();
+  await preview.getByText(/Otomatik açılış kapalı/).waitFor();
+  const launch=preview.getByRole('button',{name:'Samanyolu sahnesini aç'});
+  await launch.click();
+  const manual=preview.getByRole('dialog',{name:'Bekleme sahnesi · Samanyolu'});
+  await manual.waitFor();
+  assert.equal(await manual.locator('.mission-theater-canvas').count(),1);
+  await manual.getByRole('button',{name:'Sahneyi kapat'}).click();
+  await manual.waitFor({state:'hidden'});
+  await preview.waitForFunction(()=>document.activeElement?.classList.contains('mission-scene-preview'));
+  assert(await stop.isChecked());
+  await preview.waitForTimeout(1600);
+  assert.equal(await preview.locator('dialog[open]').count(),0);
+  await preview.close();
+  console.log('Manual Sky Atlas preview works even when automatic opening is off and returns focus to the launcher.');
   const examples=[
     {label:'touch landscape',viewport:{width:844,height:390},deviceScaleFactor:3,hasTouch:true,maxDpr:1.5,maxPixels:1100000},
     {label:'phone',viewport:{width:390,height:760},deviceScaleFactor:3,hasTouch:true,maxDpr:1.5,maxPixels:1100000},
