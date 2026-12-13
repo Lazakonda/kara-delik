@@ -49,3 +49,30 @@ assert.deepEqual(imageIdentityEvidence(toolbarOnly,'',''),{symbolReading:'image'
 assert.deepEqual(imageIdentityEvidence(bound,'BTC/USD',''),{symbolReading:'manual',timeframeReading:'symbol-changed'});
 assert.deepEqual(imageIdentityEvidence(bound,'BTC/USD','240'),{symbolReading:'manual',timeframeReading:'manual'});
 assert.equal(parse('XAUUSD M15').timeframeReading,'unsupported');
+
+// The market button must use the same effective identity as the comparison,
+// including mixed OCR/manual metadata, not the raw OCR instrument.
+const {readFile}=await import('node:fs/promises');
+const app=await readFile(new URL('../src/observatory.js',import.meta.url),'utf8');
+const methods=app.slice(app.indexOf('function selectedImageMarket()'),app.indexOf('function drawImageMatch()'));
+let screenshotMarket=bound,view='image',uploadState='',scanPending=false;
+const elements=Object.fromEntries(['image-identity','open-image-market','image-identity-label','image-match-symbol','image-match-interval','lens'].map(id=>[id,{value:''}]));
+elements.lens.options=[{value:'5'},{value:'60'},{value:'240'}];
+const logs=[];
+const scope=()=>imageIdentityScope(screenshotMarket,elements['image-match-symbol'].value,elements['image-match-interval'].value);
+const run=(name)=>new Function('imageMatchScope','instrumentsByName','byId','phrase','view','screenshotMarket','uploadState','scanPending','selectInstrument',
+  methods+';'+name+'();')(scope,new Map(instruments.map(x=>[x.name,x])),id=>elements[id],(_,tr)=>tr,view,screenshotMarket,uploadState,scanPending,
+  instrument=>logs.push([instrument.name,elements.lens.value]));
+run('openSelectedImageMarket');
+elements['image-match-symbol'].value='BTC/USD';
+run('updateImageMarketAction');run('openSelectedImageMarket');
+assert.equal(elements['open-image-market'].hidden,true);
+elements['image-match-interval'].value='240';
+run('updateImageMarketAction');run('openSelectedImageMarket');
+assert.equal(elements['open-image-market'].hidden,false);
+assert.match(elements['image-identity-label'].textContent,/BTC\/USD.*240 dk/);
+scanPending=true;run('updateImageMarketAction');run('openSelectedImageMarket');
+assert.equal(elements['open-image-market'].disabled,true);
+scanPending=false;screenshotMarket=null;run('updateImageMarketAction');run('openSelectedImageMarket');
+assert.equal(elements['image-identity'].hidden,false);
+assert.deepEqual(logs,[['XAU/USD','60'],['BTC/USD','240'],['BTC/USD','240']]);

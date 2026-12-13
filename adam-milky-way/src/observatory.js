@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99218';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99219';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1750,6 +1750,37 @@ function imageMatchScope() {
   return imageIdentityScope(screenshotMarket, byId('image-match-symbol').value, byId('image-match-interval').value);
 }
 
+function selectedImageMarket() {
+  const {symbol,interval}=imageMatchScope();
+  const instrument=instrumentsByName.get(symbol);
+  return view==='image'&&instrument&&Array.from(byId('lens').options).some(option=>option.value===interval)?
+    {instrument,interval}:null;
+}
+
+function updateImageMarketAction() {
+  const selection=selectedImageMarket();
+  const panel=byId('image-identity'),open=byId('open-image-market');
+  panel.hidden=view!=='image'||(!selection&&!screenshotMarket);
+  open.hidden=!selection;
+  open.disabled=uploadState==='reading'||scanPending;
+  if(panel.hidden)return;
+  const {symbol,interval}=imageMatchScope();
+  const manual=Boolean(byId('image-match-symbol').value||byId('image-match-interval').value);
+  byId('image-identity-label').textContent=[manual?phrase('Selected chart scope','Seçili grafik bilgisi'):
+    phrase('Read from image','Görselden okundu'),symbol,
+    interval?interval+phrase(' min',' dk'):phrase('Choose a timeframe','Zaman dilimini seç')].filter(Boolean).join(' · ');
+  open.textContent=phrase('Open selected market chart','Seçili piyasa grafiğini aç');
+}
+
+function openSelectedImageMarket() {
+  if(uploadState==='reading'||scanPending)return;
+  const selection=selectedImageMarket();
+  if(!selection)return;
+  byId('lens').value=selection.interval;
+  // loadMarket switches views and releases the image in the selected market context.
+  selectInstrument(selection.instrument);
+}
+
 function drawImageMatch() {
   const review = byId('image-match-review');
   if (review.hidden || !review.open || imageMatch?.state !== 'match') return;
@@ -1809,6 +1840,7 @@ function drawImageMatch() {
 }
 
 function renderImageMatch() {
+  updateImageMarketAction();
   renderScreenshotReview();
   updateMatchAudit(importUI, imageMatch, phrase, timeLabel);
   const button = byId('match-image');
@@ -1958,15 +1990,7 @@ function renderAxisStatus() {
     phrase('Price scales disagree. Select the scale of the chart or mark two ticks manually.',
       'Fiyat ölçekleri uyuşmuyor. Grafiğine ait ekseni seç veya iki fiyat çizgisini elle işaretle.'):
     (messages[axisState] || '');
-  const identification = byId('image-identity');
   if (view === 'image') renderSpiderDecision();
-  identification.hidden = !screenshotMarket;
-  if (screenshotMarket) {
-    const { instrument, interval, unsupported } = screenshotMarket;
-    byId('open-image-market').hidden = !instrument || !interval;
-    byId('image-identity-label').textContent = [phrase('Read from image', 'Görselden okundu'), instrument?.name,
-      unsupported ? phrase('Unsupported timeframe', 'Desteklenmeyen zaman dilimi') : interval ? interval + phrase('m', ' dk') : ''].filter(Boolean).join(' · ');
-  }
   const bodies = imageCandles.filter(Boolean);
   const wicks = bodies.filter(({ upper, lower, bodyTop, bodyBottom }) => upper < bodyTop || lower > bodyBottom).length;
   byId('screenshot-traces').textContent = imageEvidence.length ?
@@ -3949,6 +3973,7 @@ function returnToMarket() {
 function showUploadStatus(message) {
   uploadMessage = message;
   byId('image-upload-status').textContent = message?.[language] || '';
+  if(view==='image')updateImageMarketAction();
   renderScreenshotReview();
 }
 
@@ -4424,13 +4449,7 @@ for (const id of ['upper-price', 'lower-price']) byId(id).addEventListener('inpu
 byId('image-palette').addEventListener('change', event => scanSelection({ palette: event.target.value }));
 byId('image-axis-side').addEventListener('change', readScreenshotAxis);
 byId('read-axis').addEventListener('click', readScreenshotAxis);
-byId('open-image-market').addEventListener('click', () => {
-  if (!screenshotMarket?.instrument || !screenshotMarket.interval) return;
-  const { instrument, interval } = screenshotMarket;
-  if (interval) byId('lens').value = interval;
-  returnToMarket();
-  selectInstrument(instrument);
-});
+byId('open-image-market').addEventListener('click', openSelectedImageMarket);
 byId('calibrate').addEventListener('click', () => {
   stopSelecting();
   priceAnchors = [];
