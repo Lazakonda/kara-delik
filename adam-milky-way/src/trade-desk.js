@@ -786,22 +786,32 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   let returningTo=null;
   const deskTab=()=>showingWatch?'watch':'scan';
   const saveDeskPosition=()=>{if(dial.open)scrollByTab[deskTab()]=dial.scrollTop;};
+  function focusDeskReturn(target){
+    const top=chrome.getBoundingClientRect().bottom;
+    const r=target.getBoundingClientRect(),bounds=dial.getBoundingClientRect();
+    if(r.top<top+8||r.bottom>bounds.bottom)dial.scrollTop+=r.top-top-12;
+    target.focus({preventScroll:true});
+  }
   function restoreDeskPosition(){
     if(!dial.open)return;
     const preferred=deskTab()==='scan'&&returningTo;
-    const card=preferred&&Array.from(scanHost.querySelectorAll('h3[data-scan-control]')).filter(node=>node.getClientRects().length).find(
-      node=>node.dataset.scanControl===preferred);
     dial.scrollTop=scrollByTab[deskTab()];
-    if(preferred){
-      returningTo=null;
-      if(card){
-        const r=card.getBoundingClientRect(), header=chrome.getBoundingClientRect(), dialog=dial.getBoundingClientRect();
-        if(r.top<header.bottom+8||r.bottom>dialog.bottom){
-          dial.scrollTop+=r.top-header.bottom-12;
-        }
-        card.focus({preventScroll:true});
+    if(!preferred)return;
+    returningTo=null;
+    const card=Array.from(scanHost.querySelectorAll('h3[data-scan-control]')).find(
+      node=>node.dataset.scanControl===preferred&&!node.closest('[hidden]'));
+    if(card){
+      let parent=card.parentElement;
+      while(parent&&parent!==scanHost){
+        if(parent.tagName==='DETAILS')parent.open=true;
+        parent=parent.parentElement;
       }
+      if(card.getClientRects().length){focusDeskReturn(card);return;}
     }
+    handoffNote.hidden=false;
+    handoffNote.textContent=phrase('The previous result is not in this list now. Check the current filter or show all results.',
+      'Önceki sonuç bu listede artık görünmüyor. Filtreyi kontrol et veya tüm sonuçları göster.');
+    focusDeskReturn(filterBar.hidden?profileLabel:filter);
   }
   scanButton.addEventListener('click',()=>{
     if(automatic){selectWatch(false);return;}

@@ -37,3 +37,28 @@ assert.equal(scanCardChartDestination({...fresh,pattern:'changed'},row,row),null
 assert.equal(scanCardChartDestination(refreshScanResult(row,{now:bar+30,online:false}),row,row),null);
 assert.deepEqual(scanCardChartDestination(fresh,{...row,kind:'none'},row),{mode:undefined,plan:null});
 console.log('Scan chart routes carry only the exact clicked scenario; diagnostic cards never pick up a new setup silently.');
+
+const desk=readFileSync(new URL('../src/trade-desk.js',import.meta.url),'utf8');
+const returnLogic=desk.slice(desk.indexOf('  function focusDeskReturn('),desk.indexOf("  scanButton.addEventListener"));
+const finish=new Function(`
+ const hits=[];
+ const dial={open:true,scrollTop:0,getBoundingClientRect:()=>({bottom:330})};
+ const chrome={getBoundingClientRect:()=>({bottom:150})},deskTab=()=> 'scan',scrollByTab={scan:40};
+ const filterBar={hidden:false},handoffNote={},phrase=(_,tr)=>tr;
+ const target=(name,top,bottom)=>({focus:()=>hits.push(name),getBoundingClientRect:()=>({top,bottom})});
+ const filter=target('filter',130,154),profileLabel=target('profile',188,221);
+ const scanHost={querySelectorAll:()=>visible?[card]:[]};
+ const group={tagName:'DETAILS',open:false,parentElement:scanHost};
+ const card={...target('card',301,347),dataset:{scanControl:'x'},getClientRects:()=>group.open?[1]:[],closest:()=>null,parentElement:group};
+ let returningTo=null,visible=false;
+ ${returnLogic}
+ return {restoreDeskPosition,group,dial,handoffNote,hits,open:show=>{returningTo='x';visible=show;}};
+`)();
+finish.open(true);finish.restoreDeskPosition();
+assert.equal(finish.group.open,true);
+assert.equal(finish.hits.at(-1),'card');
+assert.equal(finish.dial.scrollTop,179);
+finish.open(false);finish.restoreDeskPosition();
+assert.equal(finish.hits.at(-1),'filter');
+assert.match(finish.handoffNote.textContent,/liste.*görünmüyor/);
+console.log('Mobile desk return expands the matching result group or restores a visible filter without changing selection.');
