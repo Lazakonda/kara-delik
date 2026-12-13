@@ -57,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99204';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99205';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3735,6 +3735,7 @@ byId('chart-types').addEventListener('click', (event) => {
 
 function showBrokerChart(data, label, interval, initialReplay=null) {
   ++chartUpload;
+  activeTrackId = '';
   marketFetchedAt=null;
   renewMarketRequest();
   stopReplay();
@@ -4855,9 +4856,16 @@ byId('broker-archive-name').addEventListener('change', () => {
   restoreArchive(archiveKey());
   renderBenchmark(revealed());
 });
+function focusArchiveChart(){
+  chart.focus({preventScroll:true});
+  stage.scrollIntoView({behavior:reduced.matches?'instant':'smooth',block:'center'});
+}
+
 byId('open-broker-archive').addEventListener('click', () => {
   const archive = archives.get(archiveKey());
-  if (archive?.series.length) showBrokerChart(archive.series, archiveBroker(), byId('lens').value);
+  if (!archive?.series.length) return;
+  showBrokerChart(archive.series, archiveBroker(), byId('lens').value);
+  focusArchiveChart();
 });
 const archiveWorkshop=Object.assign(document.createElement('button'),{type:'button',hidden:true});
 byId('open-broker-archive').after(archiveWorkshop);
@@ -5443,8 +5451,7 @@ async function openJournalMatchedArchive(record, button, feedback) {
     byId('broker-archive-name').value=image.broker;
     showBrokerChart(match.series,image.broker,interval,match.cursor);
     refreshLabels();
-    chart.focus({preventScroll:true});
-    stage.scrollIntoView({behavior:reduced.matches?'instant':'smooth',block:'center'});
+    focusArchiveChart();
   } catch {
     if(isCurrent())say('The local archive could not be opened.','Yerel arşiv açılamadı.');
   } finally {

@@ -31,6 +31,7 @@ const env=vm.createContext({
   refreshLabels(){},chart:{focus(){}},stage:{scrollIntoView:()=>scroll.push(1)},reduced:{matches:true},
 });
 vm.runInContext(portion('function showBrokerChart','byId(\'csv\').addEventListener')+
+  portion('function focusArchiveChart()',"byId('open-broker-archive').addEventListener")+
   portion('let journalArchiveRequest','function appendJournalImageLinks')+
   portion('function closeChartDrawer()',"byId('open-chart-drawer').addEventListener"),env);
 const record={symbol:'XAU/USD',interval:'5m',image};
