@@ -647,7 +647,7 @@ const messages={
   'reopened-awaiting':['Market reopened; no fresh closed candle verified yet','Piyasa açıldı; yeni mum kapanışı henüz doğrulanmadı'],
   none:['No qualifying scenario yet','Şu an koşulları sağlayan senaryo yok'],
 };
-export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,sessionLookup,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true,automatic=false,autoClock=()=>Date.now(),autoStartupDelay=1800,autoInitialStyle=()=> 'fast'}={}) {
+export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,sessionLookup,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true,automatic=false,autoClock=()=>Date.now(),autoStartupDelay=1800,autoInitialStyle=()=> 'fast',onClose}={}) {
   const dial=element(doc,'dialog','trade-desk');dial.id='trade-desk';
   const chrome=element(doc,'div','trade-desk-chrome');
   const top=element(doc,'header','trade-desk-header');
@@ -958,9 +958,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function closeDesk(){
     if(!dial.open)return;
-    saveDeskPosition();dial.close();suspendDesk();
+    saveDeskPosition();dial.close();suspendDesk();onClose?.();
   }
-  dial.addEventListener('close',()=>{if(!dial.open)suspendDesk();});
 
   function refresh(){
     clearTimeout(confirmationTimer);
@@ -1493,5 +1492,5 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   doc.defaultView?.addEventListener('pagehide',()=>{stopAutoSessions();if(backgroundJob)interruptScan('cancelled');clearTimeout(autoTimer);autoTimer=null;});
   doc.defaultView?.addEventListener('pageshow',()=>{if(autoTimer===null&&!job)queueAuto(2500);});
   refresh();
-  return {open,refresh,beginAutoScan,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
+  return {open,close:closeDesk,refresh,beginAutoScan,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
 }

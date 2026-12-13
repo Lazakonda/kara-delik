@@ -19,3 +19,34 @@ export function afterTerminalVisible(doc, run) {
   };
   doc.addEventListener('visibilitychange',visible);
 }
+
+// Once a desk URL is left (back, forward or an explicit section link), the
+// visible modal must follow it. Recheck after a hidden tab becomes visible.
+export function followWorkspaceRoute(win, { desk, closeDrawer, openDrawer, showSection }) {
+  const openDesk = () => win.requestAnimationFrame(() => {
+    if (win.location.hash !== tradeDeskHash) return;
+    afterTerminalVisible(win.document, () => {
+      if (win.location.hash === tradeDeskHash) desk().open();
+    });
+  });
+  const change = () => {
+    const hash = win.location.hash;
+    if (hash === tradeDeskHash) {
+      closeDrawer();
+      openDesk();
+      return;
+    }
+    desk().close();
+    if (!openDrawer(hash)) {
+      closeDrawer();
+      showSection(hash);
+    }
+  };
+  win.addEventListener('hashchange', change);
+  return {
+    openDesk,
+    deskClosed() {
+      if (win.location.hash === tradeDeskHash) win.history.replaceState(null, '', '#terminal');
+    },
+  };
+}
