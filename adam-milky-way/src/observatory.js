@@ -8,7 +8,7 @@ import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisp
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
-import {chooseRestoreScope} from './restore-scope.js?v=99150';
+import {beginJournalRestore,chooseRestoreScope} from './restore-scope.js?v=99195';
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
 import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99188';
@@ -56,7 +56,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99194';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99195';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5669,6 +5669,10 @@ function restoreWorkspacePreferences(preferences) {
   return summary;
 }
 
+function startJournalRestore() {
+  return beginJournalRestore(drawer, () => activeDrawer==='journal');
+}
+
 function installWorkspaceBackup(controls) {
   const workspaceExport = Object.assign(document.createElement('button'), { type:'button' });
   const workspaceImport = Object.assign(document.createElement('button'), { type:'button' });
@@ -5718,15 +5722,18 @@ function installWorkspaceBackup(controls) {
     picker.value = '';
     if (!file) return;
     workspaceImport.disabled = true;
-    let archiveDone = false;
+    const restore=startJournalRestore();
+    let confirmed=false,archiveDone = false;
     try {
       if (file.size > maxWorkspaceBackupBytes) throw new Error('size');
       const {journalBackup:incoming,archives:fileEntries,preferences:filePreferences,tradeWatch:fileWatch}=parseWorkspaceBackup(await file.text());
+      if(!restore.current())return;
       const sessionOverlap=()=>fileEntries.some(({key})=>archives.get(key)?.memoryOnly&&archives.get(key)?.series?.length);
       let phaseConflict=false;
       const archiveCheck=sessionOverlap()?null:await previewArchiveRestore(fileEntries).catch(error=>{
         phaseConflict=error.message==='archive-phase-conflict';return null;
       });
+      if(!restore.current())return;
       let journalCheck;
       try{journalCheck=prepareJournalRestore(incoming);}catch{journalCheck=null;}
       const groups=[];
@@ -5740,8 +5747,9 @@ function installWorkspaceBackup(controls) {
         phrase('Journal unavailable: reload after changes in another tab.','Günlük hazır değil: başka sekmedeki değişiklikler için sayfayı yenile.')});
       if(fileWatch?.length)groups.push({key:'watch',label:phrase('Watched scenarios: ','Takiptekiler: ')+fileWatch.length});
       if(filePreferences)groups.push({key:'preferences',label:phrase('Preferences (existing settings kept)','Ayarlar (mevcut tercihler korunur)')});
-      const scope=await chooseRestoreScope(document,groups,phrase);
-      if(!scope)return;
+      const scope=await chooseRestoreScope(document,groups,phrase,{signal:restore.signal});
+      if(!scope||!restore.current())return;
+      confirmed=true;restore.dispose();
       const entries=scope.has('archives')?fileEntries:[];
       if(entries.length&&sessionOverlap())throw new Error('workspace-session-archive');
       if(scope.has('journal'))prepareJournalRestore(incoming);
@@ -5771,6 +5779,7 @@ function installWorkspaceBackup(controls) {
       ]);
       renderJournal();
     } catch(error) {
+      if(!confirmed&&!restore.current())return;
       setJournalBackupStatus(error.message==='archive-row'&&error.reason==='full-second' ?
         ['Archive '+error.archiveNumber+', candle '+error.rowNumber+' has a fractional timestamp. Use whole Unix seconds. Nothing was restored.',
           'Arşiv '+error.archiveNumber+', mum '+error.rowNumber+' zamanı kesirli saniye içeriyor. Tam Unix saniyesi kullan. Hiçbir kayıt geri yüklenmedi.'] :
@@ -5787,7 +5796,7 @@ function installWorkspaceBackup(controls) {
           'Arşivler geri yüklendi. Günlük başka sekmede değişti. Sayfayı yenileyip aynı yedeği yeniden açabilirsin; yüklenen mumlar tekrar eklenmez.'] : journalChangedMessage) : archiveDone ?
         ['Archives were restored, but the journal could not be saved. Retry after checking browser storage; existing records are kept.', 'Arşivler geri yüklendi ama günlük kaydedilemedi. Tarayıcı depolamasını kontrol edip tekrar dene; mevcut kayıtlar korunur.'] :
         ['The workspace backup could not be restored. Existing records were kept.', 'Çalışma alanı yedeği geri yüklenemedi. Mevcut kayıtlar korundu.']);
-    } finally { workspaceImport.disabled = false; }
+    } finally { restore.dispose();workspaceImport.disabled = false; }
   });
   controls.append(workspaceExport, workspaceImport, picker);
   return { workspaceExport, workspaceImport };
@@ -5841,9 +5850,11 @@ function installJournalControls() {
     picker.value = '';
     if (!file) return;
     importButton.disabled = true;
+    const restore=startJournalRestore();
     try {
       if (file.size > maxJournalBytes) throw new Error('size');
       const incoming = parseJournalBackup(await file.text());
+      if(!restore.current())return;
       const plan = prepareJournalRestore(incoming);
       const { merged, paper } = plan;
       applyJournalRestore(plan);
@@ -5855,8 +5866,8 @@ function installJournalControls() {
       ]);
       renderJournal();
     } catch (error) {
-      setJournalBackupStatus(journalRestoreError(error?.message || 'storage'));
-    } finally { importButton.disabled = false; }
+      if(restore.current())setJournalBackupStatus(journalRestoreError(error?.message || 'storage'));
+    } finally { restore.dispose();importButton.disabled = false; }
   });
   controls.append(importButton, picker);
   const workspaceControls = document.createElement('div');

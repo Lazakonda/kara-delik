@@ -227,11 +227,19 @@
 }
 
 /* A single restore preview stays out of the chart until a file is chosen. */
-.restore-scope form{display:grid;gap:.6rem;padding:clamp(.75rem,3vw,1.3rem);max-block-size:75dvh;overflow:auto}
-.restore-scope form h2{margin:0 0 .25rem;font-size:clamp(1.15rem,4vw,1.4rem)}
-.restore-scope-choice{display:flex;align-items:center;gap:.65rem;min-block-size:44px;padding:.3rem .45rem}
+.restore-scope form{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:.55rem;padding:clamp(.65rem,3vw,1.25rem);max-block-size:75dvh;min-inline-size:0}
+.restore-scope form h2{margin:0;font-size:clamp(1.1rem,4vw,1.4rem)}
+#restore-scope-help{margin:0;line-height:1.35}
+.restore-scope-list{display:grid;grid-auto-rows:max-content;align-content:start;gap:.25rem;min-block-size:0;overflow:auto;overscroll-behavior:contain;padding:.18rem}
+.restore-scope-choice{display:flex;align-items:center;gap:.65rem;min-block-size:44px;padding:.3rem .45rem;border:1px solid var(--edge);border-radius:.45rem}
+.restore-scope-choice:focus-within{outline:1px solid currentColor;outline-offset:-2px}
 .restore-scope-choice input{flex:0 0 auto;inline-size:1.1rem;block-size:1.1rem}
 .restore-scope-choice span{overflow-wrap:anywhere}
+.restore-scope-actions{margin:0;gap:.4rem;display:flex;flex-wrap:wrap}
+.restore-scope-actions button{min-block-size:44px}
+@media (max-height:420px){
+ .restore-scope form{max-block-size:calc(100dvh - 2rem)}
+}
 
 /* The chart shell moved navigation out of the old sticky header. */
 .mission-dock { position:relative; }
