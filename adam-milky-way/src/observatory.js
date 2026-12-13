@@ -57,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99212';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99213';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1618,9 +1618,11 @@ function renderImageNextStep() {
   const selecting = byId('focus').getAttribute('aria-pressed') === 'true';
   button.textContent = button.dataset.action === 'crop' ? selecting ? phrase('Cancel area selection', 'Alan seçimini iptal et') : phrase('Select chart area', 'Grafik alanını seç') :
     button.dataset.action === 'calibrate' ? phrase('Set price scale', 'Fiyat ölçeğini ayarla') :
-      phrase('View scenarios', 'Senaryoları gör');
-  button.disabled = searching && button.dataset.action !== 'crop';
+      searching&&!scale?phrase('View visual scenario','Görsel senaryoyu incele'):
+        phrase('View scenarios', 'Senaryoları gör');
+  button.disabled = scanPending || uploadState==='reading';
   button.setAttribute('aria-controls', 'stage');
+  button.setAttribute('aria-describedby', 'image-scale-summary');
   button.removeAttribute('aria-haspopup');
 }
 
@@ -1634,7 +1636,9 @@ function renderImageScenarios() {
   const plot = currentScenarioPlot();
   levelsQuick.replaceChildren();
   if (axisState === 'reading') {
-    summary.textContent = phrase('Checking price scale…', 'Fiyat ölçeği kontrol ediliyor…');
+    summary.textContent = imageScenarios?phrase('Visual scenario ready. The price scale is still being checked.',
+      'Görsel senaryo hazır. Fiyat ölçeği hâlâ kontrol ediliyor.'):
+      phrase('Checking price scale…', 'Fiyat ölçeği kontrol ediliyor…');
   } else if (!imageScenarios) {
     summary.textContent = phrase('Candle structure unclear. Select just the candle area to rescan.',
       'Mum yapısı belirsiz. Yeniden taramak için yalnızca mumların olduğu alanı seç.');
@@ -6228,10 +6232,14 @@ function exportImageReading() {
 function showImageScenarioOnChart(){
   if(view!=='image'||uploadState==='reading'||scanPending)return;
   if(!imageScenarios&&!imageMarks.length){openChartDrawer('analysis-panel');return;}
+  const selected=imageUrl;
   closeChartDrawer();
   chooseScreenshotLayer('estimated');
   requestAnimationFrame(()=>{
-    if(view==='image')stage.scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'});
+    if(view!=='image'||selected!==imageUrl||document.querySelector('dialog[open]'))return;
+    if(chart.tabIndex<0)chart.tabIndex=0;
+    chart.focus({preventScroll:true});
+    stage.scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'});
   });
 }
 

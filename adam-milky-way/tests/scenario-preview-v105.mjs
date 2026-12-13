@@ -35,10 +35,12 @@ assert.equal(noMarket.kind,'none');assert(scenarioPreview(doc,noMarket.candles))
 const js=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 const route=js.slice(js.indexOf('function showImageScenarioOnChart'),js.indexOf('function runScanReviewAction'));
 const calls=[];
-const ctx=vm.createContext({view:'image',uploadState:'',scanPending:false,imageScenarios:{up:[]},imageMarks:[],
+const ctx=vm.createContext({view:'image',uploadState:'',scanPending:false,imageUrl:'current-image',imageScenarios:{up:[]},imageMarks:[],
+  chart:{tabIndex:-1,focus:()=>calls.push('focus')},document:{querySelector:()=>null},
   closeChartDrawer:()=>calls.push('close'),chooseScreenshotLayer:mode=>calls.push(mode),requestAnimationFrame:fn=>fn(),
   stage:{scrollIntoView:()=>calls.push('scroll')},reduced:{matches:true},openChartDrawer:()=>calls.push('explain')});
 vm.runInContext(route+'\nshowImageScenarioOnChart();',ctx);
-assert.deepEqual(calls,['close','estimated','scroll']);
+assert.deepEqual(calls,['close','estimated','focus','scroll']);
+assert.equal(ctx.chart.tabIndex,0);
 assert.match(js,/if \(action === 'review'\) \{ showImageScenarioOnChart\(\); return; \}/);
 console.log('Scenario previews: screenshot route, honest empty state, candle previews, technical Entry/TP/SL, offline, cost-change and wick safeguards.');
