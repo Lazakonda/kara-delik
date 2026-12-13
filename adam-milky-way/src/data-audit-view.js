@@ -85,7 +85,7 @@ export function updateImportAudit(control, pending, undo, phrase, utc) {
   items.cancel.hidden = !pending;
   items.cancel.disabled = Boolean(pending?.busy);
   items.cancel.textContent = phrase('Cancel', 'İptal');
-  items.export.hidden = !(pending?.before?.length || undo?.before?.length);
+  items.export.hidden = !((pending??undo)?.before?.length);
   items.export.textContent = phrase('Download pre-import CSV', 'Aktarım öncesi CSV’yi indir');
   items.undo.hidden = Boolean(pending || !undo);
   items.undo.disabled = Boolean(undo?.busy);

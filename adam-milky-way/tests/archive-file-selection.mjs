@@ -27,3 +27,34 @@ const current=fixture.events.preview();fixture.controls.finish({series:[]});awai
 assert.deepEqual(fixture.pendingImports.archive.inputs,['A','+03:00']);
 fixture.scope('XAU/USD','240');assert.equal(fixture.controls.preview.hidden,true);
 console.log('Staged archive CSV files stay scoped to symbol and timeframe, and a changed offset defeats a pending preview.');
+
+const actions=code.slice(code.indexOf('function dataImportControls('),code.indexOf('async function applyDataImport('));
+const scopeActions=new Function(`
+let selected='A';
+const prior={key:'A',symbol:'XAU/USD',interval:60,before:[[60,3,4,2,3]]};
+const other={key:'B',symbol:'BTC/USD',interval:60,before:[[60,10,11,9,10]],busy:true};
+const pendingImports={archive:other};
+const lastArchiveImport=prior;
+const currentImportScope=record=>record.key===selected;
+const archiveKey=()=>selected;
+const labelArchivePicker=()=>{},updateImportAudit=()=>{},importUI={preview:{}},phrase=()=>{},timeLabel=()=>{};
+const copies=[];
+const URL={createObjectURL(file){copies.push(file);return 'blob:test';},revokeObjectURL(){}};
+const document={createElement:()=>({click(){}})};const setTimeout=()=>{};
+${actions}
+return {dataImportControls,exportPreImport,cancelDataImport,copies,select:key=>{selected=key;},idle:()=>{other.busy=false;}};
+` )();
+const first=scopeActions.dataImportControls('archive');
+assert.equal(first.pending,null);
+assert.equal(first.undo.key,'A');
+assert.equal(first.undo.busy,true);
+scopeActions.exportPreImport('archive');
+assert.match(await scopeActions.copies[0].text(),/60,3,4,2,3/);
+scopeActions.select('B');
+assert.equal(scopeActions.dataImportControls('archive').undo,null);
+scopeActions.exportPreImport('archive');
+assert.match(await scopeActions.copies[1].text(),/60,10,11,9,10/);
+scopeActions.cancelDataImport('archive');assert.equal(scopeActions.dataImportControls('archive').pending.key,'B');
+scopeActions.idle();scopeActions.cancelDataImport('archive');assert.equal(scopeActions.dataImportControls('archive').pending,null);
+scopeActions.exportPreImport('archive');assert.equal(scopeActions.copies.length,2);
+console.log('Archive preview, undo and CSV export resolve the same scoped record. No cross-market fallback.');
