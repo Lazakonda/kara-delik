@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99221';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99222';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -91,7 +91,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
   validateJournalOutcome } from './journal-backup.js?v=99177';
 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
-import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=50';
+import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=99222';
 
 import { maxResearchCandles, minResearchStabilityCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99188';
 
@@ -5031,24 +5031,33 @@ function currentImportScope(record, role) {
     brokerFields(role).every((value, index) => value === record.inputs[index]);
 }
 
+function dataImportControls(role) {
+  const record=pendingImports[role];
+  const pending=record&&currentImportScope(record,role)?record:null;
+  const last=role==='archive'&&lastArchiveImport?.key===archiveKey()?lastArchiveImport:null;
+  // The panel and its actions must agree about which series belongs to this chart.
+  const undo=last&&record?.busy?{...last,busy:true}:last;
+  return {pending,undo};
+}
+
 function renderDataImports() {
   labelArchivePicker();
-  for (const role of ['chart','archive']) {
-    const pending = pendingImports[role];
-    const valid = pending?.busy || (pending && currentImportScope(pending, role));
-    const undo = role === 'archive' && lastArchiveImport?.key === archiveKey() ? lastArchiveImport : null;
-    updateImportAudit(importUI.preview[role], valid ? pending : null, undo, phrase, timeLabel);
+  for(const role of ['chart','archive']){
+    const {pending,undo}=dataImportControls(role);
+    updateImportAudit(importUI.preview[role],pending,undo,phrase,timeLabel);
   }
 }
 
 function cancelDataImport(role) {
-  if (pendingImports[role]?.busy) return;
+  const {pending}=dataImportControls(role);
+  if(!pending||pending.busy)return;
   pendingImports[role] = null;
   renderDataImports();
 }
 
 function exportPreImport(role) {
-  const record = pendingImports[role] || (role === 'archive' ? lastArchiveImport : null);
+  const {pending,undo}=dataImportControls(role);
+  const record=pending??undo;
   if (!record?.before?.length) return;
   const chunks = ['time,open,high,low,close\n', ...record.before.map(bar => bar.join(',') + '\n')];
   const url = URL.createObjectURL(new Blob(chunks, { type: 'text/csv;charset=utf-8' }));
@@ -5102,7 +5111,8 @@ async function applyDataImport(role) {
 
 async function undoDataImport(role) {
   const record = lastArchiveImport;
-  if (role !== 'archive' || !record || record.busy || record.key !== archiveKey() || pendingImports.archive) return;
+  if (role !== 'archive' || !record || record.busy || record.key !== archiveKey() ||
+    dataImportControls(role).pending || pendingImports.archive?.busy) return;
   record.busy = true;
   renderDataImports();
   try {
