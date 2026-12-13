@@ -11,7 +11,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99230';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
 import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99217';
 import { freezeTradePlan } from './trade-follow.js?v=99218';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99218';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99235';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99188';
 import {scenarioFor} from './market.js?v=99188';
 
@@ -844,7 +844,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   chrome.append(top,tabs);
   dial.append(chrome,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
-    openChart:(plan,mode)=>{closeDesk();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
+    openChart:(plan,mode,{finished=false}={})=>{
+      closeDesk();
+      // A settled Watch outcome is a record, not a new chart setup.
+      if(finished)openChart(plan.symbol,plan.interval);
+      else openChart(plan.symbol,plan.interval,plan.mode,plan,mode);
+    },onChange:selectWatch,
     onCount:count=>{
       quickLabel.textContent=phrase('Watching','Takiptekiler');
       quickCount.textContent=String(count);quickCount.setAttribute('aria-hidden','true');
