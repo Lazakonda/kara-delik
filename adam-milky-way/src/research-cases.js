@@ -74,6 +74,7 @@ export function mountResearchCases(target,{report,candles,phrase,timeLabel,forma
   const label = node('label',phrase('Filter examples','Örnekleri filtrele'));
   const filter = node('select');
   for (const [id,copy] of Object.entries(filters)) filter.append(Object.assign(node('option',phrase(...copy)),{value:id}));
+  filter.value='all';
   label.append(filter);
   const control = node('div');
   control.className='research-cases-buttons';
@@ -82,15 +83,21 @@ export function mountResearchCases(target,{report,candles,phrase,timeLabel,forma
   const step = Object.assign(node('button',phrase('Reveal one candle','Bir mum göster')),{type:'button'});
   const all = Object.assign(node('button',phrase('Reveal outcome','Sonucu göster')),{type:'button'});
   const undo = Object.assign(node('button',phrase('Hide future candles again','Sonraki mumları yeniden gizle')),{type:'button'});
-  const status = node('p');status.setAttribute('role','status');
+  const status = node('p');status.setAttribute('role','status');status.className='research-case-progress';
   const latest = node('p');
-  const detail = node('p');
+  const detail = node('p');detail.className='research-case-outcome';detail.tabIndex=-1;
   const chart = svgNode('svg',{viewBox:'0 0 360 150','aria-hidden':'true'});
-  control.append(prev,next,step,all,undo);
-  root.append(title,intro,label,control,status,chart,latest,detail);
+  const group=(title,...buttons)=>{
+    const box=node('div');box.setAttribute('role','group');box.setAttribute('aria-label',title);box.append(...buttons);
+    return box;
+  };
+  control.append(group(phrase('Change example','Örnek değiştir'),prev,next),
+    group(phrase('Reveal candles','Mumları göster'), step,all,undo));
+  root.append(title,intro,label,status,control,chart,latest,detail);
   target.append(root);
   let index=0, seen=0, revealed=false, ready=false;
   function render() {
+    const focused=target.ownerDocument.activeElement;
     const rows = pickCases(report.periods.later.cases,filter.value || 'all');
     const row=rows[index];
     const w = frozenCaseWindow(candles,row,report.settings.cadence);
@@ -104,6 +111,7 @@ export function mountResearchCases(target,{report,candles,phrase,timeLabel,forma
       status.textContent=phrase('No example in this filter.','Bu filtreye uyan örnek yok.');
       latest.textContent=detail.textContent='';
       chart.replaceChildren();
+      if(focused?.disabled&&control.contains(focused))filter.focus({preventScroll:true});
       return;
     }
     status.textContent=(index+1)+' / '+rows.length+' · '+timeLabel(row.anchor)+' · '+seen+'/'+w.expected+
@@ -116,7 +124,15 @@ export function mountResearchCases(target,{report,candles,phrase,timeLabel,forma
       [o,'Open','Açılış'],[h,'High','En yüksek'],[l,'Low','En düşük'],[c,'Close','Kapanış']
     ].map(([value,en,tr])=>phrase(en,tr)+' '+format(value)).join(' · ');
     detail.textContent=revealed ? phrase(...outcomes[row.outcome])+(Number.isFinite(row.netR)?' · '+format(row.netR)+'R':'') :
-      phrase('Outcome hidden.','Sonuç gizli.');
+      (filter.value==='all'?phrase('Outcome hidden.','Sonuç gizli.'):
+        phrase('The filter indicates the outcome category. Reveal the example for its exact result.',
+          'Filtre sonuç türüne ipucu veriyor. Kesin sonucu görmek için örneği aç.'));
+    // A disabled control must not drop a keyboard user back at the page root.
+    if(focused?.disabled&&control.contains(focused)){
+      const candidate=focused===next?prev:focused===prev?next:focused===undo?step:revealed?detail:all;
+      (candidate.disabled?filter:candidate).focus({preventScroll:true});
+      if(candidate===detail)detail.scrollIntoView({block:'nearest',behavior:'instant'});
+    }
   }
   const reset = () => {seen=0;revealed=false;render();};
   filter.addEventListener('change',()=>{index=0;reset();});

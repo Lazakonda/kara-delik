@@ -25,13 +25,13 @@ class UI {
  fire(k){this.listeners[k]?.();}
 }
 globalThis.document={createElement:tag=>new UI(tag),createElementNS:(_,tag)=>new UI(tag)};
-const area=new UI('section');
+const area=new UI('section');area.ownerDocument=globalThis.document;
 mountResearchCases(area,options);
 const d=area.children[0];
 assert.equal(d.children[0].textContent,'Örnekleri mum mum incele');
 d.open=true;d.fire('toggle');
-const [,,,buttons,status,chart,latest,outcome]=d.children;
-const [prev,next,step,reveal,hide]=buttons.children;
+const [,,,status,buttons,chart,latest,outcome]=d.children;
+const [prev,next,step,reveal,hide]=buttons.children.flatMap(group=>group.children);
 const select=d.children[2].children[0];
 assert.equal(prev.disabled,true);
 assert.match(status.textContent,/0\/3/);

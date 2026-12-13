@@ -1202,7 +1202,15 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 
 .research-cases summary { cursor: pointer; font-weight: 650; }
 .research-cases > label { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
-.research-cases-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .6rem; }
+.research-cases-buttons {display:grid;gap:.5rem;margin-block:.6rem}
+.research-cases-buttons > div {display:flex;flex-wrap:wrap;gap:.4rem;align-items:stretch}
+.research-cases-buttons > div + div {border-block-start:1px solid var(--mw-stroke,#526180);padding-block-start:.5rem}
+.research-cases-buttons button {flex:1 1 9rem;max-inline-size:100%;white-space:normal}
+.research-case-progress {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.research-case-outcome {scroll-margin-block:1rem}
+@media(max-width:430px){
+ .research-cases-buttons > div:first-child button {flex:1 1 6rem}
+}
 .research-cases-buttons button, .research-cases select { min-block-size: 44px; }
 .research-cases svg { display: block; width: min(100%, 42rem); border: 1px solid #526180; border-radius: 8px; background: #0c1421; }
 .research-cases svg[hidden] { display: none; }
