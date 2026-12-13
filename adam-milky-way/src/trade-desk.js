@@ -851,6 +851,27 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   let autoArmed=false,autoPaused=false,autoSeeded=false,backgroundJob=false,autoTimer=null,autoNext=Infinity;
   const autoAttempts=new Map(),autoAnchors=new Map(),sessionAttempts=new Map(),reopenPending=new Map();
   const interruptedAutoMarkets=new Set();
+  const firstReadRecovery=new Map(),recoveryAttempted=new Set(),recoveryBlockedSources=new Set();
+  const recoveryDelayMs=60000;
+  let recoveryBlockedUnknown=false;
+  function recordFirstReadRecovery(result,initial,recovers){
+    const {symbol,source,issue}=result;
+    if(issue==='limited'){
+      if(source)recoveryBlockedSources.add(source);
+      else recoveryBlockedUnknown=true;
+      for(const [name,mark] of firstReadRecovery)
+        if(recoveryBlockedUnknown||!mark.source||mark.source===source)firstReadRecovery.delete(name);
+    }
+    if(recovers.has(symbol))recoveryAttempted.add(symbol);
+    if(!initial||!['network','timeout'].includes(issue)){
+      firstReadRecovery.delete(symbol);
+      return;
+    }
+    if(!recoveryAttempted.has(symbol)&&!firstReadRecovery.has(symbol)&&!recoveryBlockedUnknown&&
+      !recoveryBlockedSources.has(source)&&!(recoveryBlockedSources.size&&!source))
+      firstReadRecovery.set(symbol,{at:autoClock()+recoveryDelayMs,source});
+  }
+  const recoveryNext=()=>Math.min(...[...firstReadRecovery.values()].map(mark=>mark.at),Infinity);
   let autoSessionJob=null,autoSessionDue=0;
   function stopAutoSessions(){
     autoSessionJob?.abort();autoSessionJob=null;
@@ -896,8 +917,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       mode==='loading'?progress.join('/'):
       autoSessionJob?phrase('checking market sessions','seans durumları kontrol ediliyor'):
       mode==='watch'?phrase('new scans wait while Watching is open','Takiptekiler açık; yeni tarama bekliyor'):
-      autoSeeded&&!autoAnchors.size&&!reopenPending.size&&Number.isFinite(autoNext)?
+      autoSeeded&&!autoAnchors.size&&!reopenPending.size&&Number.isFinite(autoNext)&&recoveryNext()!==autoNext?
         phrase('waiting for market reopening','piyasanın açılması bekleniyor'):
+      recoveryNext()===autoNext&&Number.isFinite(autoNext)?phrase('retrying unread markets after a short wait','okunamayan piyasalar için yeniden deneme bekleniyor'):
       Number.isFinite(autoNext)?phrase('waiting for next close','mum kapanışı bekleniyor'):
       autoSeeded?phrase('no open chart to refresh','güncellenecek açık piyasa yok'):phrase('starting','başlıyor');
     const label=title+' · '+display;
@@ -930,12 +952,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const sessions=sessionLookup?planAutoSessions(rows,sessionAttempts,now,autoSessionDue):{scope:[],next:Infinity};
       const reopened=[...reopenPending].sort((a,b)=>a[1]-b[1]);
       const interrupted=[...interruptedAutoMarkets].filter(name=>autoAnchors.has(name)||reopenPending.has(name));
-      autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity,interrupted.length?now:Infinity);
+      autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity,interrupted.length?now:Infinity,recoveryNext());
       if(sessions.scope.length){
         const probe=probeAutoSessions(sessions.scope,now);paintAuto();await probe;
       }else{
         const newMarkets=reopened.filter(([,t])=>t<=now).map(([symbol])=>symbol);
-        const scope=tradeScanUniverse([...interrupted,...newMarkets,...candles.scope]).slice(0,autoScanBatch);
+        const recovering=[...firstReadRecovery].filter(([,mark])=>mark.at<=now).map(([symbol])=>symbol);
+        const scope=tradeScanUniverse([...interrupted,...newMarkets,...recovering,...candles.scope]).slice(0,autoScanBatch);
         if(!scope.length){paintAuto();queueAuto(autoNext-now);return;}
         for(const name of scope)autoAttempts.set(name,now);
         await start(id,false,'',scope);
@@ -944,7 +967,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const after=autoClock();
     autoNext=Math.min(planAutoScan([...autoAnchors.values()],autoAttempts,after).next,
       sessionLookup?planAutoSessions(rows,sessionAttempts,after,autoSessionDue).next:Infinity,
-      ...reopenPending.values(),interruptedAutoMarkets.size?after:Infinity);
+      ...reopenPending.values(),interruptedAutoMarkets.size?after:Infinity,recoveryNext());
     paintAuto();
     queueAuto(autoScanPaceMs);
   }
@@ -1475,6 +1498,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(autoRun&&!autoSeeded)profilePicker.open=false;
     if(style!==id||(!autoRun&&!additional&&!retryMode)){
       autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();interruptedAutoMarkets.clear();autoSessionDue=0;
+      firstReadRecovery.clear();recoveryAttempted.clear();recoveryBlockedSources.clear();recoveryBlockedUnknown=false;
     }
     style=id;
     if(!autoRun&&!additional&&!retryMode){
@@ -1487,8 +1511,11 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const scope=autoScope??(retryMode?retryScope:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]));
     if(!autoRun&&!additional&&!retryMode)universeSize=scope.length;
     const previous=autoRun||additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
+    const initialAutoRead=autoRun&&!autoSeeded;
+    const recoveringThisRun=new Set(autoRun&&autoSeeded?scope.filter(name=>firstReadRecovery.has(name)):[]);
     const merge=result=>{
       if(automatic){
+        recordFirstReadRecovery(result,initialAutoRead,recoveringThisRun);
         interruptedAutoMarkets.delete(result.symbol);
         if(['scenario','none','adaptive-context'].includes(result.kind)){
           autoAnchors.set(result.symbol,result);reopenPending.delete(result.symbol);
