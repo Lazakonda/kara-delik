@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99223';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99224';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5405,6 +5405,8 @@ function setJournalFilter(select, values, all, extra = []) {
 }
 
 function renderJournal() {
+  const list=byId('journal-list');
+  const focused=document.activeElement;
   renderJournalBackupLabels();
   const controls = journalControls;
   let paper = [];
@@ -5509,17 +5511,46 @@ function renderJournal() {
     }
     return item;
   });
-  byId('journal-list').replaceChildren(...nodes);
+  list.replaceChildren(...nodes);
+  settleJournalArchiveActions(list,focused);
   byId('journal-export').disabled = !journal.length && !paper.length;
   renderPaperJournal(preferredSymbol, preferredInterval, paper);
 }
 
 let journalArchiveRequest = 0;
 let journalArchiveCancel = null;
+let journalArchiveButton=null;
+const journalArchiveActions=new Map();
 function cancelJournalArchiveRequest(){
   ++journalArchiveRequest;
   journalArchiveCancel?.();
   journalArchiveCancel=null;
+  journalArchiveButton=null;
+}
+
+function settleJournalArchiveActions(list,focused) {
+  // A filter can remove the row while IndexedDB is resolving. A hidden
+  // record must not reopen the chart or keep detached status elements.
+  if(journalArchiveButton&&!list.contains(journalArchiveButton))cancelJournalArchiveRequest();
+  for(const [id,action] of journalArchiveActions){
+    if(!list.contains(action.button))journalArchiveActions.delete(id);
+    else if(action.button===focused&&!focused.disabled&&document.activeElement!==focused)
+      focused.focus({preventScroll:true});
+  }
+}
+
+function journalArchiveAction(record) {
+  let action=journalArchiveActions.get(record.id);
+  if(!action||action.record!==record){
+    const button=document.createElement('button'),feedback=document.createElement('small');
+    button.type='button';
+    feedback.setAttribute('role','status');
+    button.addEventListener('click',()=>openJournalMatchedArchive(record,button,feedback));
+    action={record,button,feedback};
+    journalArchiveActions.set(record.id,action);
+  }
+  action.button.textContent=phrase('Open candidate archive candles','Aday arşiv mumlarını aç');
+  return [action.button,action.feedback];
 }
 
 async function openJournalMatchedArchive(record, button, feedback) {
@@ -5530,8 +5561,9 @@ async function openJournalMatchedArchive(record, button, feedback) {
   cancelJournalArchiveRequest();
   const token=journalArchiveRequest, revision=request, previousUpload=chartUpload, previousImage=screenshotUpload;
   const isCurrent=()=>token===journalArchiveRequest&&revision===request&&previousUpload===chartUpload&&
-    previousImage===screenshotUpload&&drawer.open&&activeDrawer==='journal'&&byId('journal').open;
+    previousImage===screenshotUpload&&button.isConnected!==false&&drawer.open&&activeDrawer==='journal'&&byId('journal').open;
   const say=(en,tr)=>{feedback.textContent=phrase(en,tr);};
+  journalArchiveButton=button;
   button.disabled=true;
   say('Checking the saved candle window…','Kayıtlı mum penceresi kontrol ediliyor…');
   journalArchiveCancel=()=>{button.disabled=false;feedback.textContent='';};
@@ -5557,6 +5589,7 @@ async function openJournalMatchedArchive(record, button, feedback) {
   } finally {
     if(token===journalArchiveRequest){
       journalArchiveCancel=null;
+      journalArchiveButton=null;
       button.disabled=false;
       if(!isCurrent())feedback.textContent='';
     }
@@ -5597,13 +5630,7 @@ function appendJournalImageLinks(item, reading, scenarioIndex, paperIndex) {
       'Bu eşleşen mumlarda henüz kayıtlı senaryo veya deneme kararı yok.');
     box.append(next);
   }
-  const open = document.createElement('button');
-  open.type = 'button';
-  open.textContent = phrase('Open candidate archive candles', 'Aday arşiv mumlarını aç');
-  const feedback=document.createElement('small');
-  feedback.setAttribute('role','status');
-  open.addEventListener('click', () => openJournalMatchedArchive(reading, open, feedback));
-  box.append(open,feedback);
+  box.append(...journalArchiveAction(reading));
   item.append(box);
 }
 

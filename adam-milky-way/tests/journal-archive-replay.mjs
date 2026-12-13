@@ -61,3 +61,27 @@ assert.equal(fields.replay.open,true);
 assert.equal(env.revealed?.()?.at(-1)?.[0]??env.bars[env.replayEnd-1][0],image.end);
 assert.equal(scroll.length,1);
 console.log('Journal replay validates the entire same-source window and mounts directly at its final recorded candle.');
+
+// A render pass may move the row, but must keep the same feedback and
+// disabled state. Filtering that row out invalidates the pending navigation.
+env.document={
+ activeElement:null,
+ createElement:()=>({events:{},isConnected:true,disabled:false,setAttribute(){},addEventListener(name,fn){this.events[name]=fn;},
+  focus(){env.document.activeElement=this;}})
+};
+const saved={...record,id:'saved-image'};
+const [action,notice]=env.journalArchiveAction(saved);
+env.drawer.open=true;open=env.openJournalMatchedArchive(saved,action,notice);
+const [rerendered,reused]=env.journalArchiveAction(saved);
+assert.equal(rerendered,action);assert.equal(reused,notice);
+assert.match(reused.textContent,/kontrol ediliyor/);assert.equal(rerendered.disabled,true);
+env.settleJournalArchiveActions({contains:node=>node===action},null);
+assert.equal(rerendered.disabled,true);
+const before=seen.length;env.settleJournalArchiveActions({contains:()=>false},null);
+assert.equal(action.disabled,false);assert.equal(notice.textContent,'');
+pending(b);await open;
+assert.equal(seen.length,before,'filtering out the clicked record must cancel the old archive open');
+const [returned]=env.journalArchiveAction(saved);
+assert.notEqual(returned,action,'discard detached handles');
+env.settleJournalArchiveActions({contains:node=>node===returned},returned);
+assert.equal(env.document.activeElement,returned,'keyboard focus returns on a normal redraw');
