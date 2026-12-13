@@ -49,7 +49,7 @@ const guard = app.indexOf("throw new Error('workspace-session-archive')");
 const write = app.indexOf('await restoreArchiveEntries(entries)',guard);
 assert(guard > 0 && write > guard);
 assert.match(app.slice(write),/if\s*\(!archives\.get\(key\)\?\.memoryOnly\)\s*archives\.delete\(key\)/);
-assert.match(app,/const scope=await chooseRestoreScope\(document,groups,phrase\);\s*if\(!scope\)return;/);
+assert.match(app,/const scope=await chooseRestoreScope\(document,groups,phrase,\{signal:restore.signal\}\);\s*if\(!scope\|\|!restore.current\(\)\)return;/);
 assert.match(app,/const entries=scope.has\('archives'\)\?fileEntries:\[\]/);
 assert.match(app,/if\(scope.has\('journal'\)\)applyJournalRestore\(plan\)/);
 console.log('Local backup UX: EN/TR scope, click-only alternate entries, one focused shared panel, and separated operations.');
