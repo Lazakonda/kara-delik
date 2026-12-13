@@ -25,7 +25,7 @@ import {readChartLevelMode,saveChartLevelMode,chartLevelDisplay,adaptiveDisplayM
 import {renderAdaptationReview} from './adaptation-review.js?v=99186';
 import {scenarioRegime} from './scenario-regime.js?v=99135';
 import {rankContextualScenarios,scenarioOrderingCopy} from './scenario-ordering.js?v=99186';
-import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY,keyboardCandleChoice} from './chart-viewport.js?v=99172';
+import {chartDiscontinuities,drawSegmentedClose,candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent,distinctTagY,keyboardCandleChoice,chartHistoryPrefix} from './chart-viewport.js?v=99225';
 import { rememberPositionHistory,positionHistoryFor } from './position-history.js?v=99188';
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99217';
@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99224';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99225';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3036,6 +3036,7 @@ function renderPairView() {
   const unavailable = (message) => {
     content.hidden = true;
     status.textContent = message;
+    byId('pair-cursor').textContent = '';
   };
   if (view !== 'bars' || (source === 'CSV' && state === 'ready')) {
     unavailable(phrase('Open a market feed to see the paired chart.', 'Eş grafiği görmek için piyasa verisini aç.'));
@@ -3043,6 +3044,11 @@ function renderPairView() {
   }
   if (state === 'loading') {
     unavailable(phrase('Loading matching candles…', 'Eşleşen mumlar yükleniyor…'));
+    return;
+  }
+  if(state!=='ready'){
+    unavailable(phrase('The current market chart is unavailable. Comparison is paused.',
+      'Açık piyasa grafiğine ulaşılamıyor. Karşılaştırma duraklatıldı.'));
     return;
   }
   const selected = pairChoice && pairChoice !== currentSymbol()[0] ? instrumentsByName.get(pairChoice) : null;
@@ -3058,7 +3064,8 @@ function renderPairView() {
       'Karşılaştırma verisine ulaşılamadı. Başka bir sembol seç veya paneli yeniden aç.'));
     return;
   }
-  const data = alignedCandles(revealed(), companion.series);
+  const main=chartHistoryPrefix(revealed(),chartOffset);
+  const data = alignedCandles(main, companion.series);
   if (data[0].length < 12) {
     unavailable(phrase('At least 12 matching candles are needed.', 'En az 12 eşleşen mum gerekiyor.'));
     return;
@@ -3088,7 +3095,10 @@ function renderPairView() {
     return;
   }
   const {matched,gaps}=pairCoverage(data[0],Number(loadedInterval)*60);
+  const cutoffLabel=chartOffset?phrase('Historical chart cutoff','Grafikteki geçmiş mum sınırı'):
+    replayEnd!==null?phrase('Replay cutoff','Mum tekrarı sınırı'):'';
   status.textContent = matched + phrase(' matching candles · UTC · linked time axis', ' eşleşen mum · UTC · eş zaman ekseni')+
+    (cutoffLabel?' · '+cutoffLabel+': '+timeLabel(main.at(-1)[0]):'')+
     (gaps?' · '+gaps+phrase(' gap(s) between shared candles; sessions may differ',' eşleşme boşluğu; işlem saatleri farklı olabilir'):'')+
     (companion.state==='loading'?phrase(' · Updating, showing previous comparison',' · Güncelleniyor; önceki karşılaştırma gösteriliyor'):
       companion.state==='error'?phrase(' · Update failed; previous comparison',' · Güncellenemedi; önceki karşılaştırma'):'');
@@ -4205,6 +4215,7 @@ function moveChart(offset,{force=false}={}) {
   updateBrokerPriceCompare(source==='CSV'&&view==='bars'&&state==='ready'&&replayEnd===null&&!chartOffset&&bars.length?
     {symbol:currentSymbol()[0],interval:loadedInterval,broker:chartBroker,series:bars}:null);
   renderFeedControl();
+  renderPairView();
   draw();
 }
 

@@ -97,3 +97,12 @@ export function keyboardCandleChoice(frame,current,key){
   if(!Number.isInteger(current)||current<first||current>last)return last;
   return clamp(current+(key==='ArrowLeft'?-1:1),first,last);
 }
+
+
+// The revealed series may already be limited by replay. Panning can only
+// move the cutoff earlier; it never revives candles beyond that series.
+export function chartHistoryPrefix(revealed,offset=0){
+  if(!Array.isArray(revealed))return [];
+  const skip=Number.isSafeInteger(offset)&&offset>0?offset:0;
+  return skip?revealed.slice(0,Math.max(0,revealed.length-skip)):revealed;
+}

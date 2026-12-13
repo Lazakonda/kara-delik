@@ -72,3 +72,15 @@ assert.deepEqual(pairCoverage(alignedCandles(primary,peer.filter((_,i)=>i!==3))[
 assert.deepEqual(pairCoverage(data[0],300),{matched:6,gaps:0});
 const revised=structuredClone(data);revised[1][2].high+=1;
 assert.notEqual(pairedPriceKey(revised,['BTC/USD','ETH/USD']),pairedPriceKey(data,['BTC/USD','ETH/USD']));
+
+const {chartHistoryPrefix}=await import('../src/chart-viewport.js');
+assert.equal(chartHistoryPrefix(primary,0),primary);
+assert.deepEqual(chartHistoryPrefix(primary,2),primary.slice(0,-2));
+assert.deepEqual(chartHistoryPrefix(primary.slice(0,6),2),primary.slice(0,4));
+assert.deepEqual(chartHistoryPrefix(primary,primary.length+1),[]);
+assert.equal(alignedCandles(chartHistoryPrefix(primary.slice(0,6),2),peer)[0].at(-1).time,primary[3][0]);
+const {readFileSync}=await import('node:fs');
+const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+const move=app.slice(app.indexOf('function moveChart('),app.indexOf("chart.addEventListener('pointerdown'"));
+assert.match(move,/renderPairView\(\)/);
+console.log('Pair comparison respects panning after replay and refreshes immediately on viewport movement.');
