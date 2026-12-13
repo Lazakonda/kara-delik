@@ -1958,3 +1958,11 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 @media (forced-colors:active) {
  .workshop-context-card,.workshop-context-grid > div {background:Canvas;color:CanvasText;border:1px solid CanvasText}
 }
+
+.trade-desk .trade-coverage-quick {margin:.3rem 0 .65rem;padding:.5rem .65rem;border:1px solid var(--mw-stroke,#39566c);border-radius:8px;line-height:1.65}
+.trade-coverage-quick span {display:inline-block;max-inline-size:100%;overflow-wrap:anywhere}
+.trade-coverage-quick [data-metric="assessed"] {color:var(--mw-accent,#a2e8d9);font-weight:700}
+.trade-coverage-quick [data-metric="issues"] {color:var(--mw-amber,#f0c894)}
+@media(forced-colors:active) {
+ .trade-coverage-quick [data-metric] {color:CanvasText}
+}

@@ -396,6 +396,12 @@ export function scanCoverage(rows,total=rows.length) {
   const assessed=completed.filter(row=>scanResultStage(row)!=='data').length;
   return {total,checked:completed.length,assessed,unavailable:completed.length-assessed,pending:Math.max(0,total-completed.length)};
 }
+export function scanCoverageBreakdown(rows,total=rows.length){
+  const unique=[...new Map(rows.map(row=>[row.symbol,row])).values()];
+  const coverage=scanCoverage(unique,total);
+  const closed=unique.filter(row=>row.kind==='closed'&&!deferredScanIssues.has(row.issue)).length;
+  return {...coverage,closed,issues:Math.max(0,coverage.unavailable-closed)};
+}
 export function scanCoverageCopy({total,assessed,pending},phrase){
   const missing=Math.max(0,total-assessed);
   const headline=missing?phrase(
@@ -704,7 +710,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return rows.map(row=>refreshScanResult(row,context));
   };
   const noCases=element(doc,'p','trade-desk-meta');
-  const coverage=element(doc,'p','trade-desk-meta');
+  const coverage=element(doc,'p','trade-desk-meta trade-coverage-quick');
   const coverageLead=element(doc,'h3','trade-desk-status trade-coverage-lead');
   const rankHelp=element(doc,'details','trade-desk-rejected'),rankLabel=element(doc,'summary'),rankCopy=element(doc,'p','trade-desk-meta');
   rankHelp.append(rankLabel,rankCopy);
@@ -798,8 +804,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return {id,profile,control,title,detail};
   });
   top.append(heading,skip);
-  scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,filterBar,results,more[0],noCases,
-    toolbar,rankHelp,noSetupGroup.disclosure,feedGroup.disclosure,coverage,
+  scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,coverage,filterBar,results,more[0],noCases,
+    toolbar,rankHelp,noSetupGroup.disclosure,feedGroup.disclosure,
     reasonSummary,foot,auditDetails);
   chrome.append(top,tabs);
   dial.append(chrome,scanHost,watchHost);doc.body.append(dial);
@@ -1020,17 +1026,28 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(value.textContent!==next)value.textContent=next;
       if(label.textContent!==metrics[i][1])label.textContent=metrics[i][1];
     });
-    const scopeCoverage=scanCoverage(assessed,universeSize);
+    const scopeCoverage=scanCoverageBreakdown(assessed,universeSize);
     const coverageCopy=scanCoverageCopy(scopeCoverage,phrase);
-    const confirmedClosures=assessed.filter(result=>result.kind==='closed').length;
-    coverageLead.hidden=phase!=='ready'||!coverageCopy.headline||
-      (automatic&&scopeCoverage.unavailable<=confirmedClosures&&!scopeCoverage.pending);
+    coverageLead.hidden=phase!=='ready'||!coverageCopy.headline;
     coverageLead.textContent=coverageCopy.headline;
     coverage.hidden=phase==='select'||!scopeCoverage.total;
-    coverage.textContent=phrase('Coverage: ','Kapsam: ')+scopeCoverage.checked+'/'+scopeCoverage.total+
-      phrase(' checked',' kontrol edildi')+' · '+scopeCoverage.assessed+phrase(' assessed',' değerlendirildi')+
-      (scopeCoverage.pending?' · '+scopeCoverage.pending+phrase(' still unchecked',' henüz tamamlanmadı'):'')+
-      (scopeCoverage.unavailable?' · '+scopeCoverage.unavailable+phrase(' could not be assessed',' değerlendirilemedi'):'');
+    const groupsCopy=[
+      ['checked',phrase('Coverage: ','Kapsam: ')+scopeCoverage.checked+'/'+scopeCoverage.total+phrase(' checked',' kontrol edildi')],
+      ['assessed',scopeCoverage.assessed+phrase(' assessed',' değerlendirildi')],
+      ...(scopeCoverage.pending?[['pending',scopeCoverage.pending+phrase(' still unchecked',' henüz tamamlanmadı')]]:[]),
+      ...(scopeCoverage.unavailable?[
+        ['closed',scopeCoverage.closed+phrase(' sessions closed',' seans kapalı')],
+        ['issues',scopeCoverage.issues+phrase(' data issues',' veri sorunu')],
+      ]:[]),
+    ];
+    const scopeKey=JSON.stringify(groupsCopy);
+    if(coverage.dataset.scope!==scopeKey){
+      coverage.dataset.scope=scopeKey;
+      coverage.replaceChildren(...groupsCopy.flatMap(([kind,copy],i)=>{
+        const pill=element(doc,'span');pill.dataset.metric=kind;pill.textContent=copy;
+        return i?[doc.createTextNode(' · '),pill]:[pill];
+      }));
+    }
     rankHelp.hidden=filter.value!=='top'||!shortlist.length;
     rankLabel.textContent=phrase('How is the list ranked?','Liste neye göre sıralanıyor?');
     rankCopy.textContent=phrase(

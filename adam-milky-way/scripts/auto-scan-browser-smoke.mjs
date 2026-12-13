@@ -96,6 +96,11 @@ try{
     if(captures)await page.screenshot({path:resolve(captures,'grafik-'+width+'.png')});
     await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
     assert.deepEqual(await page.locator('.trade-desk-stat strong').allTextContents(),['0','0','1']);
+    const coverage=activeDesk.locator('.trade-coverage-quick');
+    assert.equal(await coverage.locator('[data-metric=closed]').textContent(),'1 seans kapalı');
+    assert.equal(await coverage.locator('[data-metric=issues]').textContent(),'0 veri sorunu');
+    assert(await coverage.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+
     assert.equal(await page.locator('.trade-desk-overview').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     if(captures)await page.screenshot({path:resolve(captures,'senaryo-tara-'+width+'.png')});
     await page.locator('#trade-desk .trade-watch-tab').click();

@@ -512,7 +512,7 @@ try {
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
- await page.getByText(/Kapsam: 4\/4 kontrol edildi · 1 değerlendirildi · 3 değerlendirilemedi/).waitFor();
+ await page.getByText(/Kapsam: 4\/4 kontrol edildi · 1 değerlendirildi · 0 seans kapalı · 3 veri sorunu/).waitFor();
  await page.getByText(/Güncel olmayan mum: 1.*Eksik veya kesintili mum dizisi: 1.*Kaynak hatası veya erişim reddi: 1/).waitFor();
  const coverageLead=page.getByRole('heading',{name:'4 sembolden yalnızca 1 tanesi değerlendirildi',exact:true});
  await coverageLead.waitFor();
@@ -564,7 +564,7 @@ try {
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
- await page.getByText(/Kapsam: 3\/3 kontrol edildi · 1 değerlendirildi · 2 değerlendirilemedi/).waitFor();
+ await page.getByText(/Kapsam: 3\/3 kontrol edildi · 1 değerlendirildi · 1 seans kapalı · 1 veri sorunu/).waitFor();
  await page.getByText(/Güncel olmayan mum: 1.*Piyasa kapalı \(kaynak teyitli\): 1.*bu bir veri hatası değildir/).waitFor();
  await page.getByText(/Piyasa kapalı: 1 · Veri sorunu: 1/).waitFor();
  await page.locator('#trade-desk .trade-desk-stat[data-result-filter="data"]').click();
