@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99220';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99221';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3663,7 +3663,6 @@ function refreshLabels() {
   updateWorkspaceShortcuts(phrase, lastWorkspace);
   localizeWorkshopLab();
   localizeWorkspaceNav();
-  labelArchivePicker();
   updateDrawerHeading();
   localizeBrokerControls(byId, phrase);
   renderDataImports();
@@ -4922,7 +4921,8 @@ archiveWorkshop.addEventListener('click',()=>{
   const target=researchControls?.load.disabled?researchControls?.preview:researchControls?.load;
   if(target){if(target===researchControls.preview)target.tabIndex=-1;target.focus();}
 });
-let archiveFilesToPreview = [];
+let archiveFilesToPreview = null;
+let archiveFileScopeChanged = false;
 const archiveFile = byId('history-file');
 const archiveNote = document.createElement('p');
 archiveNote.setAttribute('role', 'status');
@@ -4942,13 +4942,30 @@ archiveSource.append(archiveSourceTitle, archiveFields);
 archiveImport.append(archiveImportTitle, archivePicker, archiveNote, archiveSource, archivePreviewButton);
 if (archiveAudit) archiveImport.append(archiveAudit);
 byId('history-form').before(archiveImport);
+function archiveFileScope(){
+  return {symbol:currentSymbol()[0],interval:Number(byId('lens').value)};
+}
+
+function sameArchiveFileScope(selection,scope=archiveFileScope()){
+  return Boolean(selection&&selection.symbol===scope.symbol&&selection.interval===scope.interval);
+}
+
 function labelArchivePicker() {
+  if(archiveFilesToPreview&&!sameArchiveFileScope(archiveFilesToPreview)){
+    archiveFilesToPreview=null;
+    archiveFileScopeChanged=true;
+    ++archiveRead;
+  }
   archiveImportTitle.textContent = phrase('Add archive data', 'Veri ekle');
   archivePreviewButton.textContent = phrase('Preview selected files', 'Seçili dosyaları önizle');
   archiveSourceTitle.textContent = phrase('Source and timezone', 'Arşiv kaynağı ve saat dilimi');
-  archivePreviewButton.hidden = !archiveFilesToPreview.length;
-  archiveNote.textContent = archiveFilesToPreview.length ?
-    archiveFilesToPreview.length + phrase(' selected CSV file(s). Set the source before previewing.', ' CSV seçildi. Önizlemeden önce veri kaynağını kontrol et.') : '';
+  const selection=archiveFilesToPreview;
+  archivePreviewButton.hidden = !selection;
+  archiveNote.textContent = selection ?
+    selection.symbol+' · '+selection.interval+phrase(' min',' dk')+' · '+selection.files.length+
+      phrase(' CSV file(s) selected. Set the source before previewing.', ' CSV seçildi. Önizlemeden önce veri kaynağını kontrol et.') :
+    archiveFileScopeChanged?phrase('Symbol or timeframe changed. Select the matching CSV again before previewing.',
+      'Sembol veya zaman dilimi değişti. Önizleme için eşleşen CSV’yi yeniden seç.'):'';
 }
 archiveFile.addEventListener('change', (event) => {
   const files = Array.from(event.target.files);
@@ -4957,26 +4974,30 @@ archiveFile.addEventListener('change', (event) => {
   ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
-  archiveFilesToPreview = files;
+  archiveFilesToPreview = {...archiveFileScope(),files};
+  archiveFileScopeChanged=false;
   archiveSource.open = true;
   archivePreviewButton.disabled = false;
   labelArchivePicker();
 });
 archivePreviewButton.addEventListener('click', async () => {
-  const files = archiveFilesToPreview;
-  if (!files.length) return;
+  const selection=archiveFilesToPreview;
+  if(!sameArchiveFileScope(selection)){labelArchivePicker();return;}
+  const files=selection.files;
   const version = ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
   const key = archiveKey();
   const interval = Number(byId('lens').value);
   const inputs = brokerFields('archive');
+  const current=()=>version===archiveRead&&key===archiveKey()&&archiveFilesToPreview===selection&&
+    sameArchiveFileScope(selection)&&brokerFields('archive').every((value,index)=>value===inputs[index]);
   try {
     if (files.reduce((size, file) => size + file.size, 0) > 20000000) throw new Error('size');
     const parsed = [];
     for (const file of files) {
       const incoming = await parseCsvFile(file, interval, inputs, true);
-      if (version !== archiveRead || key !== archiveKey()) return;
+      if (!current()) return;
       parsed.push(incoming);
     }
     let memoryOnly = false;
@@ -4984,13 +5005,13 @@ archivePreviewButton.addEventListener('click', async () => {
       memoryOnly = true;
       return archives.get(key)?.series ?? [];
     });
-    if (version !== archiveRead || key !== archiveKey()) return;
+    if (!current()) return;
     const plan = planArchiveImport(before, parsed, interval);
     pendingImports.archive = { key, interval, inputs, version, before, prior: archives.get(key),
-      zone: inputs[1] || 'UTC', label: inputs[0], memoryOnly, plan, symbol: currentSymbol()[0] };
+      zone: inputs[1] || 'UTC', label: inputs[0], memoryOnly, plan, symbol: selection.symbol };
     renderDataImports();
   } catch (error) {
-    if (version !== archiveRead || key !== archiveKey()) return;
+    if (!current()) return;
     clearHistory();
     const errors = {
       short: ['Use at least 36 closed candles.', 'En az 36 kapanmış mum kullan.'],
@@ -5011,6 +5032,7 @@ function currentImportScope(record, role) {
 }
 
 function renderDataImports() {
+  labelArchivePicker();
   for (const role of ['chart','archive']) {
     const pending = pendingImports[role];
     const valid = pending?.busy || (pending && currentImportScope(pending, role));
