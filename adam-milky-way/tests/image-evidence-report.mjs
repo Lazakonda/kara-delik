@@ -32,3 +32,12 @@ assert.equal(limited.history.limitation,'outside-scale');
 assert.equal(limited.history.dateConfirmed,false);
 assert.equal(limited.history.earlierVisibleSegment,false);
 assert.equal(makeImageEvidenceReport({...input,axis:'auto',match:{...input.match,olderAnchor:true}}).history.earlierVisibleSegment,true);
+for(const timedOut of [false,true]){
+ const failure=makeImageEvidenceReport({...input,axis:'auto',
+   match:{state:'match-error',timedOut,error:'do not export arbitrary error details',label:'private broker'}});
+ assert.equal(failure.history.state,'match-error');
+ assert.equal(failure.history.failure,timedOut?'timeout':'interrupted');
+ assert.equal(failure.history.candidate,null);
+ assert.equal(failure.history.dateConfirmed,false);
+ assert.doesNotMatch(JSON.stringify(failure),/arbitrary|private broker/);
+}

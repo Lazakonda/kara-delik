@@ -17,7 +17,7 @@ export function scanNextStep(state) {
   if (unsupported) return ['unsupported', 'review'];
   if (monochrome) return ['mono', 'review'];
   if (!resolvedIdentity || ['missingSymbol', 'missingTimeframe', 'timeframe'].includes(match)) return [state.ambiguousIdentity ? 'conflicting-identity' : 'no-identity', 'identity'];
-  if (match === 'no-data') return String(state.minutes) === '1' ? ['no-data-m1', 'archive'] : ['no-data', 'identity'];
+  if (match === 'no-data') return String(state.minutes) === '1' ? ['no-data-m1', 'archive'] : ['no-data', 'match'];
   if (match === 'insufficient') return ['no-sequence', state.matchLimit === 'outside-scale' ? 'calibrate' : 'crop'];
   if (match === 'ambiguous') return ['several', 'review'];
   if (match === 'context-conflict') return ['context-conflict', 'review'];
@@ -54,6 +54,7 @@ const messages = {
   scaling: ['The marks are from the image. The price scale is still being read.', 'İşaretler görselden çıkarıldı. Fiyat ölçeği hâlâ okunuyor.'],
   'conflicting-scale': ['The price labels disagree. Mark two visible prices to set the scale.', 'Fiyat etiketleri birbiriyle uyuşmuyor. Ölçeği ayarlamak için görünen iki fiyatı işaretle.'],
   'no-scale': ['Candles are visible. Mark two prices so the scale can be read.', 'Mumlar görünüyor. Fiyatı okumak için iki fiyat işaretle.'],
+  'match-timeout': ['History search took too long. The image is unchanged; try the same comparison again.', 'Geçmiş araması zaman aşımına uğradı. Görsel değişmedi; aynı karşılaştırmayı yeniden dene.'],
   'match-error': ['History search could not finish. Your image is unchanged; try the comparison again.', 'Geçmiş arama tamamlanamadı. Görsel değişmedi; karşılaştırmayı yeniden dene.'],
   matching: ['Checking the chart against history…', 'Geçmiş grafikler kontrol ediliyor…'],
   matched: ['A likely historical match was found. The screenshot prices remain approximate.', 'Geçmiş veride olası bir eşleşme bulundu. Ekran görüntüsünden okunan fiyatlar hâlâ yaklaşık.'],
@@ -89,7 +90,7 @@ export function scanEvidenceAtAGlance(s,phrase) {
     s.axisReason==='timeout'?phrase('Price reading timed out','Fiyat okuma zaman aşımına uğradı'):
     s.axisReason==='assets'?phrase('Automatic scale reading unavailable','Otomatik ölçek okuma başlatılamadı'):
       phrase('No price scale','Fiyat ölçeği yok');
-  const reviewed=['context-conflict','ambiguous','none','no-data','insufficient','monochrome','timeframe','missingSymbol','missingTimeframe','match'];
+  const reviewed=['context-conflict','ambiguous','none','no-data','match-error','insufficient','monochrome','timeframe','missingSymbol','missingTimeframe','match'];
   const pairKnown=Boolean(s.resolvedIdentity&&(s.axis==='auto'||s.axis==='manual'));
   const history=s.match==='match'&&pairKnown ? (s.matchProvenance==='same-source'?
     phrase('History candidate · date not verified','Geçmiş veri adayı · tarih doğrulanmadı'):
@@ -170,7 +171,8 @@ export function createScanReview(anchor, upload, onAction) {
     identityLine.hidden=working||!s.visible||!overview;
     title.textContent = phrase('Chart reading', 'Grafik okuması');
     const message = ['loading','failed'].includes(status) && s.uploadError ? s.uploadError :
-      (status==='no-sequence'?scanMatchLimitCopy(s.matchLimit,phrase):'') || label(messages[status]);
+      (status==='no-sequence'?scanMatchLimitCopy(s.matchLimit,phrase):'') ||
+        label(messages[status==='match-error'&&s.matchTimedOut?'match-timeout':status]);
     const replacement = s.replacementError ? phrase(
       'Previous image kept. ', 'Önceki görsel korundu. ') + s.replacementError + ' ' : '';
     const geometry=s.geometric;
@@ -202,6 +204,7 @@ export function createScanReview(anchor, upload, onAction) {
     if (note.textContent !== noteText) note.textContent = noteText;
     const matchText = s.match === 'match' ? (s.matchProvenance === 'same-source' ? phrase('Likely match', 'Olası eşleşme') : phrase('Similar only', 'Yalnızca benzer')) + (s.source ? ' · ' + s.source : '') :
       s.match === 'searching' ? phrase('Comparing…', 'Karşılaştırılıyor…') :
+      s.match==='match-error'? (s.matchTimedOut?phrase('Search timed out','Arama zaman aşımına uğradı'):phrase('Search interrupted','Arama tamamlanamadı')):
       ['none', 'ambiguous', 'no-data', 'context-conflict', 'insufficient', 'timeframe', 'missingTimeframe', 'missingSymbol', 'monochrome'].includes(s.match) ? phrase('Not confirmed', 'Doğrulanamadı') :
       phrase('Not compared', 'Karşılaştırılmadı');
     const facts = [
@@ -237,7 +240,8 @@ export function createScanReview(anchor, upload, onAction) {
       crop: s.selection ? ['Cancel area selection', 'Alan seçimini iptal et'] : ['Select candle area', 'Mum alanını seç'],
       calibrate: s.calibration ? ['Go to price marks', 'Fiyat işaretlerine git'] : ['Mark two prices', 'İki fiyatı işaretle'],
       identity: ['Choose symbol and timeframe', 'Sembol ve zaman dilimini seç'],
-      match: ['Search history', 'Geçmişte ara'],
+      match: ['match-error','no-data'].includes(s.match)?
+        ['Retry history search','Geçmiş aramasını yeniden dene']:['Search history', 'Geçmişte ara'],
       archive: ['Open archive import settings', 'Arşiv aktarma ayarlarını aç'],
       review: ['View analysis details', 'Analiz ayrıntılarını gör'],
       'match-review': ['Open comparison chart', 'Kıyaslama grafiğini aç'],

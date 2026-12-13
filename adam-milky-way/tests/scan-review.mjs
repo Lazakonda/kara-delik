@@ -11,7 +11,7 @@ const cases = [
   [{axis:'reading'}, ['scaling',null]], [{axis:'missing'}, ['no-scale','calibrate']],
   [{match:'searching'}, ['matching',null]], [{match:'match'}, ['matched','match-review']],
   [{unsupported:true}, ['unsupported','review']], [{monochrome:true}, ['mono','review']],
-  [{resolvedIdentity:false}, ['no-identity','identity']], [{match:'no-data'}, ['no-data','identity']], [{match:'no-data',minutes:'1'}, ['no-data-m1','archive']],
+  [{resolvedIdentity:false}, ['no-identity','identity']], [{match:'no-data'}, ['no-data','match']], [{match:'no-data',minutes:'1'}, ['no-data-m1','archive']],
   [{match:'insufficient'}, ['no-sequence','crop']], [{match:'ambiguous'}, ['several','review']],
   [{match:'context-conflict'}, ['context-conflict','review']], [{match:'none'}, ['no-match','review']], [{}, ['estimated','match']],
 ];
@@ -116,3 +116,9 @@ assert.match(card.children[3].textContent,/daha önceki bir bölümü kullanıyo
 assert.match(evidence({symbol:'XAU/USD',timeframeReading:'conflict'}),/Zaman dilimleri çelişkili/);
 assert.match(evidence({symbol:'XAU/USD',axisReason:'insufficient'}),/Yeterli tutarlı fiyat etiketi yok/);
 assert.match(evidence({symbol:'XAU/USD',match:'ambiguous'}),/Birden fazla tarih adayı/);
+for (const match of ['no-data','match-error']){
+  render({...ready,visible:true,match,matchTimedOut:match==='match-error'},tr);
+  assert.equal(primary.textContent,'Geçmiş aramasını yeniden dene');
+  primary.listeners.click();assert.equal(action,'match');
+  if(match==='match-error') assert.match(card.children[3].textContent,/zaman aşımı.*Görsel değişmedi/);
+}
