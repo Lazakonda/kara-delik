@@ -1,3 +1,4 @@
+import {mountWorkshopContextCard} from '../src/workshop-context-card.js';
 import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from '../src/workshop-comparison.js';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from '../src/research-portable.js';
 import assert from 'node:assert/strict';
@@ -16,12 +17,12 @@ class Element {
   constructor(tag) { this.tagName = tag.toUpperCase(); this.listeners = {}; this.dataset = {}; this.children = []; this.value = ''; this.open = false; this.checked = false; this.disabled = false; }
   append(...children) { this.children.push(...children); }
   prepend(...children) { this.children.unshift(...children); }
-  before(child) { this.previous = child; }
+  before(child) { this.previous ??= child; (this.preceding??=[]).push(child); }
   setAttribute() {}
   set textContent(value) { this.text = value; this.children = []; }
   get textContent() { return [this.text || '', ...this.children.map(child => child.textContent)].filter(Boolean).join(' '); }
   addEventListener(key, fn) { this.listeners[key] = fn; }
-  replaceChildren() { this.children = []; this.text = ''; }
+  replaceChildren(...children) { this.children = children; this.text = ''; }
   click() { if (this.download) fileName = this.download; }
 }
 for (const id of ['validation','benchmark-periods','benchmark-status','benchmark-archive','lens']) map.set(id,new Element('div'));
@@ -37,7 +38,7 @@ const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
 const env = {
   AbortController,
   makePortableResearch,readPortableResearch,maxPortableBytes,runResearchReport:async(...args)=>research.buildResearchReport(...args),
-  ...research,compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair, formatAdamReport, formatWorkshopEvidence, minimumStabilityCases, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
+  ...research,mountWorkshopContextCard,compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair, formatAdamReport, formatWorkshopEvidence, minimumStabilityCases, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
   state:'ready', language:1, archives:ref, archiveLookups:new Map(), archiveKey:()=> 'archive', currentSymbol:()=> ['TEST/USD'],
   setupMode:()=> 'range-up', setupName:x=>x, historicalSettings:()=>costs, archiveBroker:()=> 'Archive broker',
   revealed:()=> env.replayEnd === null ? bars : bars.slice(0,env.replayEnd), renderReviewControls(){},
@@ -46,6 +47,8 @@ const env = {
   openChartDrawer: panel=>{archiveDrawer=panel;}, archiveImport:{open:false}, archiveImportTitle:{focus:()=>{archiveFocus=true;}},
   document:{createElement:tag=>new Element(tag)}, Blob, URL:{createObjectURL:b=>{blob=b;return 'blob:report';},revokeObjectURL(){}}, setTimeout:()=>{},
 };
+map.get('benchmark-periods').ownerDocument=env.document;
+const scopeCard=()=>map.get('benchmark-periods').preceding[1];
 const context = vm.createContext(env);
 const run = code => vm.runInContext(code, context);
 run(ui);
@@ -107,9 +110,11 @@ const result = JSON.parse(await blob.text());
 assert.equal(result.input.candles,720);
 assert.equal(result.source.broker,'Test broker');
 assert.equal(result.settings.cost.total,7);
+assert.equal(scopeCard().dataset.kind,'same');
 costs.total = 10;
 run('renderBenchmark(revealed())');
-assert.match(map.get('benchmark-status').textContent,/Girdiler değişti/);
+assert.equal(scopeCard().dataset.kind,'previous');
+assert.match(scopeCard().textContent,/Önceki rapor · girdiler değişti/);
 run('exportResearchReport()');
 assert.equal(JSON.parse(await blob.text()).settings.cost.total,7);
 env.replayEnd = 104;
@@ -120,6 +125,7 @@ run('exportResearchReport()');
 const replay = JSON.parse(await blob.text());
 assert.equal(replay.input.candles,104);
 assert.equal(replay.input.replayCutoff,bars[103][0]);
+assert.match(scopeCard().textContent,/Tekrar sınırı/);
 assert.equal(replay.source.broker,'Archive broker');
 assert.match(preview(), /104 kapanmış mum/);
 assert.match(preview(), /30\.000/);
@@ -185,7 +191,8 @@ env.runResearchReport=async(candles,settings)=>{
 };
 pairUI.select.value='pullback';
 pairUI.select.listeners.change();
-assert.match(map.get('benchmark-status').textContent,/Girdiler değişti/);
+assert.equal(scopeCard().dataset.kind,'previous');
+assert.match(scopeCard().textContent,/Önceki rapor · girdiler değişti/);
 await run('runResearchFromChart()');
 assert.equal(run('researchSaved.comparison'),prior);
 assert.match(map.get('benchmark-status').textContent,/hesaplanamadı/);

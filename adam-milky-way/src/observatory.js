@@ -1,3 +1,4 @@
+import {mountWorkshopContextCard} from './workshop-context-card.js?v=99193';
 import {journalArchiveReplay} from './journal-archive-replay.js?v=99192';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
@@ -55,7 +56,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99192';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99193';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1167,6 +1168,7 @@ function mountResearchControls(target) {
   portability.append(portableTitle,portableNote,portableExport,portableImport,portableFile,portableStatus);
   block.append(preview, actions,portability);
   target.before(block);
+  const reportContext=mountWorkshopContextCard(target);
   load.addEventListener('click', runResearchFromChart);
   save.addEventListener('click', exportResearchReport);
   openArchive.addEventListener('click', () => {
@@ -1187,7 +1189,7 @@ function mountResearchControls(target) {
     const file=portableFile.files?.[0];portableFile.value='';
     if(file)void rerunPortableResearch(file);
   });
-  researchControls = { preview, load, save, cancel,openArchive,pair,portableTitle,portableNote,portableExport,portableImport,portableStatus };
+  researchControls = { reportContext, preview, load, save, cancel,openArchive,pair,portableTitle,portableNote,portableExport,portableImport,portableStatus };
   return researchControls;
 }
 
@@ -1456,10 +1458,9 @@ function renderBenchmark(data) {
     stabilityCeiling + (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
   const report = researchSaved?.report;
   const stale = report && !researchSaved.imported && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset || (researchSaved.secondMode??'')!==second);
+  fields.reportContext({report,input,stale,imported:researchSaved?.imported,phrase,time:timeLabel});
   status.textContent = [researchCancelled ? phrase('Test cancelled. Any previous report is unchanged.', 'Test durduruldu. Önceki rapor varsa değişmedi.') : '',
     researchError ? phrase('Could not calculate this sample.', 'Bu örneklem hesaplanamadı.') : '',
-    researchSaved?.imported ? phrase('Recalculated from a local file, not the open chart.', 'Yerel dosyadan yeniden hesaplandı; açık grafiğe ait değil.') : '',
-    stale ? phrase('Inputs have changed; the result below is the previous frozen report.', 'Girdiler değişti; aşağıdaki sonuç önceki sabit rapora ait.') : '',
     !report ? phrase('Settings are frozen when you run the test. No files are uploaded.', 'Testi başlatınca ayarlar sabitlenir. Dosyalar yüklenmez.') :
       [report.source.symbol, report.source.broker || report.source.provider, setupName(report.settings.mode), report.ruleVersion,
         report.settings.horizon + phrase(' candle window', ' mumluk pencere'), reviewCostSummary(report.settings.cost),
