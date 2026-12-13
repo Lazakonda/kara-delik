@@ -25,10 +25,13 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   const aboutSummary = make('summary','mission-summary');
   const aboutBody = make('div','mission-about-body');
   const note = make('p','mission-scene-note');
+  const preview = make('button','mission-scene-preview'), feedback=make('p','mission-scene-feedback');
+  preview.type='button';preview.setAttribute('aria-haspopup','dialog');
+  feedback.setAttribute('role','status');
   let translations=(en)=>en;
   let idle;
   const idlePreference=mountIdlePreference(aboutBody,(...args)=>translations(...args),
-    ()=>globalThis.localStorage,disabled=>idle?.setEnabled(!disabled));
+    ()=>globalThis.localStorage,disabled=>{idle?.setEnabled(!disabled);presentSceneNote();});
   const skip = make('a','mission-skip');
   const theater=make('dialog','mission-theater');
   const theaterClose=make('button','mission-scene-close');
@@ -59,21 +62,27 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     if(!theater.open||forcedColors?.matches){closeFlight();return;}
     if(!flight)openFlight();
   }
-  idle=mountIdleScene(document,{delay:idleDelay,enabled:!idlePreference.blocked(),blocked:()=>Boolean(
-    document.fullscreenElement || chartPanel.classList.contains('chart-focus') ||
+  const sceneBlocked=()=>Boolean(
+    document.hidden || document.fullscreenElement || chartPanel.classList.contains('chart-focus') ||
     document.querySelector('dialog[open]') ||
     document.activeElement?.closest?.('input:not([type="button"]):not([type="checkbox"]):not([type="radio"]),textarea,select,[contenteditable]:not([contenteditable="false"])') ||
-    sceneBusy?.()),
-    open:()=>{
-      returnFocus=document.activeElement;
-      returnScroll={left:window.scrollX,top:window.scrollY,behavior:'instant'};
-      try { theater.showModal(); } catch { returnFocus=returnScroll=null; return false; }
-      document.documentElement.classList.add('mission-theater-open');
-      onTheater?.(true);
-      forcedColors?.addEventListener?.('change',syncFlightPreference);
-      syncFlightPreference();
-      return true;
-    },
+    sceneBusy?.());
+  function openScene(){
+    if(sceneBlocked())return false;
+    returnFocus=document.activeElement;
+    returnScroll={left:window.scrollX,top:window.scrollY,behavior:'instant'};
+    try { theater.showModal(); } catch { returnFocus=returnScroll=null; return false; }
+    document.documentElement.classList.add('mission-theater-open');
+    onTheater?.(true);
+    forcedColors?.addEventListener?.('change',syncFlightPreference);
+    syncFlightPreference();
+    return true;
+  }
+  idle=mountIdleScene(document,{delay:idleDelay,enabled:!idlePreference.blocked(),blocked:sceneBlocked,open:openScene});
+  preview.addEventListener('click',()=>{
+    // Touch browsers do not necessarily focus a button before activating it.
+    preview.focus({preventScroll:true});
+    feedback.textContent=openScene()?'':translations('The chart is busy. Try again when it finishes.','Grafik şu anda meşgul. İş bitince tekrar dene.');
   });
   theater.addEventListener('click',()=>theater.close());
   theater.addEventListener('keydown',event=>{
@@ -107,7 +116,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   }
   about.append(aboutSummary,aboutBody);
   if (brand) aboutBody.append(brand);
-  aboutBody.append(note,atlas);
+  aboutBody.append(note,preview,feedback,atlas);
   if (motionControl && !atlas.contains(motionControl)) aboutBody.append(motionControl);
   terminal.after(about);
   document.documentElement.classList.add('mission-shell');
@@ -132,15 +141,21 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     about.open = true;
   });
   if (parent) parent.classList.add('mission-main');
+  function presentSceneNote(){
+    note.textContent=idlePreference.blocked()?
+      translations('Automatic opening is off. The preview still works. Sizes and distances are not to scale.',
+        'Otomatik açılış kapalı. Sahneyi yine de açabilirsin. Boyutlar ve uzaklıklar ölçekli değildir.'):
+      translations('The scene opens after 90 seconds of inactivity. Sizes and distances are not to scale.',
+        'Siteyi 90 saniye kullanmazsan sahne otomatik açılır. Boyutlar ve uzaklıklar ölçekli değildir.');
+  }
   const localize = phrase => {
     translations=phrase;idlePreference.render();presentAtlas(phrase);
     title.textContent=phrase('Market chart','Piyasa grafiği');
     wsSummary.textContent=phrase('Chart workspace','Grafik çalışma alanı');
     aboutSummary.textContent=phrase('Milky Way · About and scene controls','Samanyolu · Hakkında ve sahne ayarları');
-    note.textContent=phrase(
-      'The scene opens after 90 seconds of inactivity. The scene is a live illustration; sizes and distances are not to scale.',
-      'Siteyi 90 saniye kullanmazsan sahne otomatik açılır. Sahne tarayıcıda çizilen bir canlandırmadır; boyutlar ve uzaklıklar ölçekli değildir.');
-    theaterClose.textContent=phrase('Click anywhere to return to the chart','Grafiğe dönmek için herhangi bir yere tıkla');
+    presentSceneNote();
+    preview.textContent=phrase('Open Milky Way scene','Samanyolu sahnesini aç');
+    theaterClose.textContent=phrase('Close scene','Sahneyi kapat');
     theater.setAttribute('aria-label',phrase('Idle scene · The Milky Way','Bekleme sahnesi · Samanyolu'));
     skip.textContent=phrase('Skip to chart','Grafiğe geç');
   };

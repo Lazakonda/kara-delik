@@ -295,3 +295,7 @@
 }
 
 .mission-view-title:focus-visible { outline:2px solid #a2e8d9; outline-offset:3px; border-radius:4px; }
+
+.mission-scene-preview{min-height:44px;max-inline-size:100%;white-space:normal}
+.mission-scene-feedback{color:var(--mw-muted,#c8d6e7);font-size:.88rem}
+.mission-scene-feedback:empty{margin:0}
