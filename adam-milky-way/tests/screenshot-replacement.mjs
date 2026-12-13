@@ -12,7 +12,9 @@ const setup = new Function('screenshotDecodeFailure', 'deferred', `
   const language=1, defaultScanViewport={}, reduced={matches:true};
   const stored=new Map(), releases=[], jobs=[];
   const byId = id => stored.get(id) || (stored.set(id,{setAttribute(){},scrollIntoView(){}}),stored.get(id));
-  const capture={src:'old',removeAttribute(){this.src='';},async decode(){}},stage={classList:{add(){},remove(){}}};
+  let mounted, capture={id:'capture',src:'old',removeAttribute(){this.src='';},replaceWith(img){mounted=img;},
+    async decode(){throw Error('late-decode');}};
+  const stage={classList:{add(){},remove(){}}};
   const URL={createObjectURL(file){return file.name;},revokeObjectURL(url){ releases.push(url); }};
   const Image=class { naturalWidth=100; naturalHeight=100; async decode(){ if (this.src.startsWith('bad')) throw Error('decode'); } };
   const checkScreenshotFile=file=>['png','image/heic'].includes(file.type)?null:'type',checkScreenshotDimensions=()=>null;
@@ -20,7 +22,7 @@ const setup = new Function('screenshotDecodeFailure', 'deferred', `
   const resetTrace=()=>{},renewMarketRequest=()=>{},stopReplay=()=>{},resetCalibration=()=>{},stopSelecting=()=>{},useImageResult=()=>{},log=()=>{},closeChartDrawer=()=>{},render=()=>{},trace=()=>{},draw=()=>{},readScreenshotAxis=()=>{},showPhase=()=>{},motionAllowed=()=>false,renderScreenshotReview=()=>{};
   const state='ready',imageMarks=[];
   ${functions}
-  return { loadScreenshot, returnToMarket, releases,jobs, axis:imageAxisRequest, state:()=>({uploadState,uploadMessage,imageUrl,view,chartUpload}), setCsvPreview:()=>++chartUpload };
+  return { loadScreenshot, returnToMarket, releases,jobs, axis:imageAxisRequest, mounted:()=>mounted, state:()=>({uploadState,uploadMessage,imageUrl,view,chartUpload}), setCsvPreview:()=>++chartUpload };
 `);
 const get = () => setup(screenshotDecodeFailure, deferred);
 const file = (name,type='png') => ({name,type});
@@ -52,6 +54,10 @@ const file = (name,type='png') => ({name,type});
   browser.jobs[1].waiting.resolve({result:{},palette:'standard'});
   await next;
   assert.equal(browser.state().imageUrl,'newest');
+  assert.equal(browser.state().uploadMessage,null,'success must not re-decode the old image element');
+  assert.equal(browser.mounted().src,'newest');
+  assert.equal(browser.mounted().id,'capture');
+  assert.deepEqual(browser.releases,['earlier','old']);
   assert.equal(browser.state().uploadState,'');
   assert.equal(browser.state().chartUpload,2);
   assert.equal(browser.axis.signal.aborted,true);

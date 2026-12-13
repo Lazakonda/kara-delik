@@ -57,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99211';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99212';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -117,7 +117,7 @@ chart.after(candleKeyboardGuide,candleKeyboardStatus);
 const universeSky = byId('universe-stars');
 const stage = byId('stage');
 const chartPanel = byId('chart-panel');
-const capture = byId('capture');
+let capture = byId('capture');
 const spider = byId('spider');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const markets = [
@@ -3972,10 +3972,15 @@ async function loadScreenshot(file) {
     stopReplay();
     resetTrace();
     releaseScreenshot({ accepting: true });
-    uploadState = 'reading';
     imageUrl = url;
     url = undefined;
-    capture.src = imageUrl;
+    // Use the already decoded element. A second asynchronous decode after
+    // releasing the old image could strand the UI with an empty new image.
+    preview.id = capture.id;
+    preview.className = capture.className;
+    preview.alt = capture.alt;
+    capture.replaceWith(preview);
+    capture = preview;
     view = 'image';
     resetCalibration();
     automaticAxis = null;
@@ -3992,9 +3997,6 @@ async function loadScreenshot(file) {
     manualLines = [];
     log('Screenshot inspected on this device', 'Ekran görüntüsü bu cihazda incelendi');
     stage.classList.remove('incoming');
-    failure = screenshotDecodeFailure(file);
-    await capture.decode();
-    if (!current()) return;
     uploadState = '';
     showUploadStatus(null);
     const animate = motionAllowed() && imageDisplayMode === 'estimated';
