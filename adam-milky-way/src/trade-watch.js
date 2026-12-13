@@ -1,9 +1,9 @@
 import {withinRequestBudget} from './request-budget.js?v=99188';
-import {adaptiveObservation} from './adaptive-observer.js?v=99217';
+import {adaptiveObservation} from './adaptive-observer.js?v=99218';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
 import {adaptiveDisplayMessage} from './chart-level-display.js?v=99185';
-import {chartEntryLine} from './chart-entry-status.js?v=99188';
-import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99217';
+import {chartEntryLine} from './chart-entry-status.js?v=99218';
+import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99218';
 import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99188';
 import {describeTradeFeedContext} from './trade-feed-context.js?v=99188';
 
@@ -217,7 +217,13 @@ export function watchRefreshAt(plan,result){
 }
 export function currentWatchResult(row,result,cost,now){
   if(row.lastOutcome)return row.lastOutcome;
-  if(!isAdaptive(row))return tradeWatchEntry(row.plan,result,cost,now);
+  if(!isAdaptive(row)){
+    // Pending cards must not keep a current-looking trigger after their last verified candle goes stale.
+    if(result?.fresh===true&&['waiting','retested'].includes(result.status)&&
+      Number.isFinite(result.latestCloseAt)&&Number.isFinite(now)&&now>=watchRefreshAt(row.plan,result))
+      return {...result,status:'unavailable',fresh:false,feedStale:true,levels:null};
+    return tradeWatchEntry(row.plan,result,cost,now);
+  }
   if(!result?.adaptive)return result;
   if(result.costBps!==cost)return {...result,status:'unavailable',observation:{kind:'cost-changed'},levels:null};
   const step=Number(row.plan.interval)*60;
@@ -446,7 +452,12 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       title.textContent=plan.symbol+' · '+(plan.direction>0?phrase('Upside','Yükseliş'):phrase('Downside','Düşüş'));
       const minutes=({5:phrase('5 min','5 dk'),60:phrase('1 hour','1 sa'),240:phrase('4 hours','4 sa')})[plan.interval];
       meta.textContent=[minutes,plan.source,isAdaptive(row)?phrase('Adaptive','Uyarlamalı'):phrase('Standard','Standart'),formatTime(plan.closedAt)].join(' · ');
-      s.textContent=result?(watchFeedIssueText(result.issue,phrase)||phrase(...(labels[result.status]||['No verified status','Doğrulanmış durum yok']))):
+      const standardPending=!isAdaptive(row)&&result?.fresh===true&&['waiting','retested'].includes(result.status);
+      const feedLabel=result?.marketClosed?phrase('Source reports market closed','Kaynak piyasayı kapalı bildiriyor'):
+        result?.feedStale?phrase('Source data are old','Kaynak verisi eski'):'';
+      s.textContent=standardPending?'':result?(watchFeedIssueText(result.issue,phrase)||
+        (['waiting','retested','unavailable'].includes(result.status)?feedLabel:'')||
+        phrase(...(labels[result.status]||['No verified status','Doğrulanmış durum yok']))):
         phrase('Not checked yet','Henüz kontrol edilmedi');
       if(modelStatuses.has(result?.status))s.textContent+=' · '+formatTime(result.outcomeTime);
       if(Number.isFinite(result?.triggerPrice))s.textContent+=' · '+phrase('Confirmation ','Teyit kapanışı ')+price(result.triggerPrice);
@@ -463,9 +474,9 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
         const ratio=new Intl.NumberFormat(phrase('en-US','tr-TR'),{minimumFractionDigits:2,maximumFractionDigits:2}).format(result.entryRatio);
         s.textContent+=' · '+phrase('Net reward / risk ','Masraf sonrası getiri / risk ')+ratio+'R';
       }
-      if(result?.marketClosed&&!row.lastOutcome)s.textContent+=' · '+phrase('Market closed','Piyasa kapalı');
-      if(result?.feedStale&&!row.lastOutcome)s.textContent+=' · '+phrase('Source data are old','Kaynak verisi eski');
-      if(result?.checkedAt)s.textContent+=' · '+(result.issue?phrase('Last attempt ','Son deneme '):phrase('Last checked ','Son kontrol ')) + formatTime(result.checkedAt);
+      if(result?.marketClosed&&!row.lastOutcome&&!s.textContent.includes(feedLabel))s.textContent+=' · '+phrase('Market closed','Piyasa kapalı');
+      if(result?.feedStale&&!row.lastOutcome&&!s.textContent.includes(feedLabel))s.textContent+=' · '+phrase('Source data are old','Kaynak verisi eski');
+      if(result?.checkedAt)s.textContent+=(s.textContent?' · ':'')+(result.issue?phrase('Last attempt ','Son deneme '):phrase('Last checked ','Son kontrol ')) + formatTime(result.checkedAt);
       levels.textContent=isAdaptive(row)?(result?.adaptive?(
         result.observation.kind==='cost-changed'?phrase('Costs changed. Check again.','Masraf ayarı değişti. Yeniden kontrol et.'):
           adaptiveDisplayMessage({...result.observation,reason:result.observation.kind,decisionReason:result.observation.reason,levels:result.levels},{phrase,price})
@@ -489,7 +500,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       graph.addEventListener('click',()=>openChart(plan,row.displayMode??'standard'));remove.addEventListener('click',()=>{
         persistWarning=!store.remove(row.key);current.delete(row.key);note='';render();
       });
-      buttons.append(graph,remove);card.append(title,meta,s,levels,buttons);list.append(card);
+      s.hidden=!s.textContent;
+      buttons.append(graph,remove);card.append(title,meta,levels,s,buttons);list.append(card);
     }
     if(focusedId&&!focused.isConnected){
       const replacement=[...list.querySelectorAll('[data-watch-action]')].find(n=>n.dataset.watchAction===focusedId);
@@ -508,7 +520,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       const reading=current.get(row.key);
       if(!reading)continue;
       if(!completed.has(row.key)&&!canRetainWatchReading(row,reading,cost,now)){current.delete(row.key);continue;}
-      if(!currentWatchResult(row,reading,cost,now)?.levels)continue;
+      const checked=currentWatchResult(row,reading,cost,now);
+      if(!checked?.levels&&!(checked?.fresh===true&&['waiting','retested'].includes(checked.status)))continue;
       next=Math.min(next,watchRefreshAt(row.plan,reading)*1000);
     }
     if(Number.isFinite(next))retainedTimer=setTimeout(()=>duringCheck(request),Math.max(1,next-nowMs));
@@ -558,7 +571,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
         if(lastOutcome)continue;
         wait=Math.min(wait,Math.max(250,windowEnd(plan)*1000-now));
         const r=currentWatchResult(row,current.get(key),currentCost(),Math.floor(now/1000));
-        if(!r?.levels)continue;
+        if(!r?.levels&&!(r?.fresh===true&&['waiting','retested'].includes(r.status)))continue;
         const deadline=watchRefreshAt(plan,r);
         if(Number.isFinite(deadline))wait=Math.min(wait,Math.max(250,deadline*1000-now));
       }

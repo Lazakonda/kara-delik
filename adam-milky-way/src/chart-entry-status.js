@@ -50,8 +50,8 @@ export function chartEntryLine(decision,plan,{phrase=en=>en,price=String}={}){
   if(['waiting','retested'].includes(reason)&&[1,-1].includes(direction)&&Number.isFinite(plan.entry)){
     const level=price(plan.entry);
     if(reason==='waiting'&&plan.mode==='pullback')copy=[
-      'First, price must retest '+level+'; then a later candle must confirm the direction.',
-      'Fiyat önce '+level+' seviyesini geri test etmeli, ardından ayrı bir mum yönü teyit etmeli.'
+      'First, a closed candle must show a retest of '+level+'; a separate candle must then confirm the direction.',
+      'Kapanmış mum önce '+level+' seviyesini geri test etmeli, ardından ayrı bir mum yönü teyit etmeli.'
     ];
     else if(direction===1)copy=[
       'Waiting for a bullish candle to close above '+level+'.',
@@ -64,7 +64,9 @@ export function chartEntryLine(decision,plan,{phrase=en=>en,price=String}={}){
   }
   const label=['loading','checking'].includes(reason)?phrase('Entry check: ','Giriş kontrolü: '):
     reason==='history'?phrase('Current entry: ','Güncel giriş: '):phrase('Why no entry? ','Neden giriş yok? ');
-  return label+phrase(...copy);
+  const retest=reason==='retested'&&[1,-1].includes(direction)&&Number.isFinite(plan.entry)?
+    phrase('Retest observed on a closed candle. ','Geri test kapanmış mumda görüldü. '):'';
+  return label+retest+phrase(...copy);
 }
 
 // Only describe the next *scheduled* candle slot, not a prediction.

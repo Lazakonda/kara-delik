@@ -50,3 +50,17 @@ assert.equal(old.levels,null);
 assert.notEqual(old.feedStale,true,'confirmation expiry is not a data issue');
 assert.equal(currentWatchResult({...row,displayMode:'adaptive'},adaptive,10,at+700).observation.kind,'cost-changed');
 console.log('Scenario continuity: chart/Watch price parity, historical isolation, fresh waiting, exact expiry and stale/cost gates.');
+
+// Pending references, unlike historical outcomes, must be demoted at the feed deadline.
+for(const status of ['waiting','retested']){
+  const observed={status,fresh:true,latestCloseAt:at+300,checkedAt:at+301};
+  const boundary=watchRefreshAt(plan,observed);
+  assert.equal(tradeWatchBucket(currentWatchResult(row,observed,0,boundary-1)),'pending');
+  const stale=currentWatchResult(row,observed,0,boundary);
+  assert.equal(tradeWatchBucket(stale),'review');
+  assert.equal(stale.feedStale,true);
+  assert.equal(standardWatchReference(plan,stale,options),'');
+}
+const retestLine=standardWatchReference({...plan,mode:'pullback'},{status:'retested',fresh:true},options);
+assert.match(retestLine,/Geri test kapanmış mumda görüldü.*100 üzerinde/);
+assert.doesNotMatch(retestLine,/TP|SL/);
