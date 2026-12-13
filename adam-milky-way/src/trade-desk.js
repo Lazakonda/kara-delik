@@ -137,6 +137,13 @@ export function expiredScanMarkets(rows,online=true){
   return online?tradeScanUniverse(rows.filter(row=>['scan-expired','session-expired'].includes(row.kind)).map(row=>row.symbol)):[];
 }
 
+export function scanRenewalScope(rows,online=true){
+  const expired=expiredScanMarkets(rows,online);
+  const changed=online?tradeScanUniverse(rows.filter(row=>['scan-settings-changed','scan-cost-changed'].includes(row.kind)||
+    (row.kind==='scenario'&&row.confirmation?.reason==='cost-changed')).map(row=>row.symbol)):[];
+  return {scope:tradeScanUniverse([...expired,...changed]),changed:changed.length};
+}
+
 function scanDeadline(parent,ms){
   const controller=new AbortController();
   const abort=()=>controller.abort(parent.reason);
@@ -952,7 +959,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   let remaining=[], cancelledScan=false,progressPaint=null,universeSize=0,finishProgress=null,finishUpdated=0,sessionRechecking=0;
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'failed');});
-  renew.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'expired');});
+  renew.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'refresh');});
   function clearJob(){clearTimeout(progressPaint);progressPaint=null;job?.abort();job=null;pendingScan=null;backgroundJob=false;}
   function selectWatch(yes,{fromOpen=false}={}) {
     const changedTab=yes!==showingWatch;
@@ -1109,10 +1116,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     scanFilters.forEach(([key,en,tr],i)=>{filter.options[i+1].textContent=phrase(en,tr)+' ('+counts[key]+')';});
     if(filter.value==='none'||filter.value==='cost')noSetupGroup.disclosure.open=true;
     if(filter.value==='data'||(filter.value==='all'&&counts.data===counts.all&&counts.all>0))feedGroup.disclosure.open=true;
-    const renewCount=expiredScanMarkets(assessed,online()).length;
+    const renewal=scanRenewalScope(assessed,online());
+    const renewCount=renewal.scope.length;
     renew.hidden=!renewCount;
     renew.disabled=phase==='loading';
-    renew.textContent=phrase('Refresh expired results','Eskiyen sonuçları yenile')+' ('+renewCount+')';
+    renew.textContent=(renewal.changed?phrase('Refresh results with current settings','Sonuçları güncel ayarlarla yenile'):
+      phrase('Refresh expired results','Eskiyen sonuçları yenile'))+' ('+renewCount+')';
     expand.hidden=!remaining.length;
     toolbar.hidden=!style||(!remaining.length&&!renewCount);
     expand.disabled=phase==='loading'||!online();
@@ -1450,7 +1459,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(!autoScope){handoffNote.hidden=true;handoffNote.textContent='';}
     if(!online()){refresh();return;}
     stopAutoSessions();
-    const retryScope=retryMode==='expired'?expiredScanMarkets(currentRows()):
+    const retryScope=retryMode==='refresh'?scanRenewalScope(currentRows()).scope:
       retryMode==='failed'?scanRetriableMarkets(currentRows()):[];
     if(retryMode&&!retryScope.length)return;
     clearJob();
