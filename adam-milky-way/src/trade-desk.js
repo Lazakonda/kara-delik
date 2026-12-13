@@ -649,6 +649,7 @@ const messages={
 };
 export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,sessionLookup,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true,automatic=false,autoClock=()=>Date.now(),autoStartupDelay=1800,autoInitialStyle=()=> 'fast'}={}) {
   const dial=element(doc,'dialog','trade-desk');dial.id='trade-desk';
+  const chrome=element(doc,'div','trade-desk-chrome');
   const top=element(doc,'header','trade-desk-header');
   const heading=element(doc,'h2');heading.id='trade-desk-title';dial.setAttribute('aria-labelledby',heading.id);
   const skip=element(doc,'button');skip.type='button';
@@ -775,7 +776,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(preferred){
       returningTo=null;
       if(card){
-        const r=card.getBoundingClientRect(), header=top.getBoundingClientRect(), dialog=dial.getBoundingClientRect();
+        const r=card.getBoundingClientRect(), header=chrome.getBoundingClientRect(), dialog=dial.getBoundingClientRect();
         if(r.top<header.bottom+8||r.bottom>dialog.bottom){
           dial.scrollTop+=r.top-header.bottom-12;
         }
@@ -800,7 +801,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,filterBar,results,more[0],noCases,
     toolbar,rankHelp,noSetupGroup.disclosure,feedGroup.disclosure,coverage,
     reasonSummary,foot,auditDetails);
-  dial.append(top,tabs,scanHost,watchHost);doc.body.append(dial);
+  chrome.append(top,tabs);
+  dial.append(chrome,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
     openChart:(plan,mode)=>{closeDesk();openChart(plan.symbol,plan.interval,plan.mode,plan,mode);},onChange:selectWatch,
     onCount:count=>{

@@ -1850,14 +1850,21 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   padding:var(--scan-sheet-pad);
   scroll-padding-block-start:4.5rem;
 }
-:root.mission-shell .trade-desk .trade-desk-header {
+:root.mission-shell .trade-desk .trade-desk-chrome {
   position:sticky;inset-block-start:calc(-1 * var(--scan-sheet-pad,14px));z-index:4;
   margin-block-start:calc(-1 * var(--scan-sheet-pad,14px));
   margin-inline:calc(-1 * var(--scan-sheet-pad,14px));
-  padding:.45rem var(--scan-sheet-pad,14px);
-  display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;
   background:var(--mw-surface,#101e2d);border-block-end:1px solid var(--mw-stroke,#39566c);
 }
+:root.mission-shell .trade-desk .trade-desk-header {
+  margin:0;padding:.42rem var(--scan-sheet-pad,14px) .12rem;
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;
+}
+:root.mission-shell .trade-desk .trade-desk-chrome .trade-desk-tabs {
+  margin:0;padding:.2rem var(--scan-sheet-pad,14px) .5rem;
+}
+:root.mission-shell .trade-desk .trade-desk-tabs > button {min-block-size:44px}
+:root.mission-shell .trade-desk:has(.trade-desk-chrome) {scroll-padding-block-start:7rem}
 :root.mission-shell .trade-desk .trade-desk-header h2 {min-inline-size:0;overflow-wrap:anywhere}
 :root.mission-shell .trade-desk .trade-desk-header button {min-block-size:44px}
 :root.mission-shell .trade-desk .trade-desk-tabs [aria-pressed="true"] {
