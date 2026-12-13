@@ -369,8 +369,28 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   const filters=[['confirmed','Current entry references','Güncel giriş referansları'],['pending','Pending','Bekleyenler'],
     ['review','Not currently eligible','Girişe uygun değil'],['finished','History','Bitenler · Geçmiş']];
   for(const [value] of filters){const option=el('option');option.value=value;filter.append(option);}
+  const selectedOption=el('option');selectedOption.value='selected';
+  let selectedKey=null,lastFilter='confirmed';
+  function exactSaved(plan,mode){
+    return Boolean(plan&&store.read().some(row=>row.key===fingerprint(plan,mode)));
+  }
+  function showSaved(plan,mode){
+    const key=plan&&fingerprint(plan,mode);
+    if(!shown||!key||!store.read().some(row=>row.key===key))return false;
+    if(filter.value!=='selected')lastFilter=filter.value;
+    selectedKey=key;filter.append(selectedOption);filter.value='selected';render();
+    focusVisibleWatch('record:'+key);
+    return true;
+  }
+  function focusVisibleWatch(id){
+    const target=[...list.querySelectorAll('[data-watch-action]')].find(n=>n.dataset.watchAction===id);
+    if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'center'});}
+  }
   tools.append(filter,refreshButton);host.append(heading,tools,status,emptyActions,list,notice);
-  filter.addEventListener('change',render);
+  filter.addEventListener('change',()=>{
+    if(filter.value!=='selected'){lastFilter=filter.value;selectedKey=null;selectedOption.remove();}
+    render();
+  });
   const choose=value=>{filter.value=value;filter.focus({preventScroll:true});render();};
   pendingLink.addEventListener('click',()=>choose('pending'));
   reviewLink.addEventListener('click',()=>choose('review'));
@@ -390,7 +410,11 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       return currentWatchResult(row,reading,cost,now);
     };
     const bucketFor=row=>tradeWatchBucket(resultFor(row));
-    const visible=rows.filter(row=>bucketFor(row)===filter.value);
+    if(selectedKey&&!rows.some(row=>row.key===selectedKey)){
+      selectedKey=null;filter.value=lastFilter;selectedOption.remove();
+    }
+    selectedOption.textContent=phrase('Selected record','Seçili kayıt');
+    const visible=rows.filter(row=>filter.value==='selected'?row.key===selectedKey:bucketFor(row)===filter.value);
     const counts={confirmed:0,pending:0,review:0,finished:0};
     for(const row of rows)counts[bucketFor(row)]++;
     filters.forEach(([value,en,tr],i)=>{
@@ -418,6 +442,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       const {plan}=row, result=resultFor(row);
       const card=el('article','trade-desk-card'), title=el('h3'), meta=el('p','trade-desk-meta'), s=el('p'), levels=el('p'), buttons=el('div','trade-watch-actions');
       const price=n=>formatPrice(n,plan.symbol,n);
+      title.tabIndex=-1;title.dataset.watchAction='record:'+row.key;
       title.textContent=plan.symbol+' · '+(plan.direction>0?phrase('Upside','Yükseliş'):phrase('Downside','Düşüş'));
       const minutes=({5:phrase('5 min','5 dk'),60:phrase('1 hour','1 sa'),240:phrase('4 hours','4 sa')})[plan.interval];
       meta.textContent=[minutes,plan.source,isAdaptive(row)?phrase('Adaptive','Uyarlamalı'):phrase('Standard','Standart'),formatTime(plan.closedAt)].join(' · ');
@@ -548,7 +573,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   function show(enabled){
     if(shown===enabled)return;
     shown=enabled;host.hidden=!shown;
-    if(shown&&!filters.some(([value])=>value===filter.value))filter.value='confirmed';
+    if(shown&&!(selectedKey&&filter.value==='selected')&&!filters.some(([value])=>value===filter.value))filter.value='confirmed';
     if(!shown)suspend();
     render();
     if(shown)void check();
@@ -563,5 +588,5 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     const result=store.restore(items);if(result.session)persistWarning=true;
     render();return result;
   }
-  return {render,show,add,state:store.state,cancel,restore,snapshot:store.read};
+  return {render,show,add,state:store.state,cancel,restore,snapshot:store.read,exactSaved,showSaved};
 }

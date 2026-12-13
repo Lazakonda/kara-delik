@@ -272,6 +272,14 @@ try {
  await resultsFilter.selectOption('all');
  const card=page.locator('.trade-desk-card[data-kind="scenario"] > .trade-plan:not(.trade-scan-confirmation)').first();
  await card.getByRole('button',{name:'Takibe al',exact:true}).click();
+ await card.getByRole('button',{name:'Takip kaydını aç',exact:true}).click();
+ const selectedWatchFilter=page.getByRole('combobox',{name:'Takiptekileri filtrele'});
+ assert.equal(await selectedWatchFilter.inputValue(),'selected');
+ const picked=page.locator('.trade-desk-watch article');
+ assert.equal(await picked.count(),1);
+ assert.match(await picked.locator('h3').textContent(),/BTC\/USD/);
+ assert.equal(await picked.locator('h3').evaluate(el=>document.activeElement===el),true);
+ await page.locator('#trade-desk .trade-desk-tabs').getByRole('button',{name:'Senaryo tara',exact:true}).click();
  await card.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
  const chart=page.locator('#fixture-chart');
  await page.getByText('Fixture chart: BTC/USD',{exact:true}).waitFor();
@@ -350,7 +358,7 @@ try {
  const shown=await adaptiveCard.locator('.trade-plan-rule').textContent();
  assert.match(shown,/teyit kapanışı.+TP .+SL /);
  await adaptiveCard.getByRole('button',{name:'Uyarlamalı senaryoyu takibe al',exact:true}).click();
- assert(await adaptiveCard.getByRole('button',{name:'Takipte',exact:true}).isDisabled());
+ assert(await adaptiveCard.getByRole('button',{name:'Takip kaydını aç',exact:true}).isEnabled());
  await adaptiveCard.getByRole('button',{name:'Grafiği aç: BTC/USD',exact:true}).click();
  assert.equal(await page.locator('#fixture-adaptive-chart').textContent(),shown);
  const pinned=page.locator('.trade-follow');

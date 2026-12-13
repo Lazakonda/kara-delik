@@ -11,7 +11,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99188';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
 import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99184';
 import { freezeTradePlan } from './trade-follow.js?v=99188';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99188';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99203';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99188';
 import {scenarioFor} from './market.js?v=99188';
 
@@ -1219,12 +1219,17 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     markScanControl(save,data,'watch-adaptive',data.adaptivePlan.mode,data.adaptivePlan.entry);
     const renderSave=()=>{
       const status=watch.state(data.adaptivePlan,undefined,'adaptive');
-      save.textContent=status==='finished'?phrase('Finished','Sonuçlandı'):
-        status==='watching'?phrase('Watching','Takipte'):phrase('Watch adaptive scenario','Uyarlamalı senaryoyu takibe al');
-      save.disabled=data.adaptiveRead.reason==='window'||status==='finished'||status==='watching';
+      const exact=watch.exactSaved(data.adaptivePlan,'adaptive');
+      save.textContent=exact?phrase('Open saved record','Takip kaydını aç'):
+        status==='finished'?phrase('Finished','Sonuçlandı'):
+        status==='watching'?phrase('Market already watched','Bu piyasa takipte'):phrase('Watch adaptive scenario','Uyarlamalı senaryoyu takibe al');
+      save.disabled=!exact&&(data.adaptiveRead.reason==='window'||status==='finished'||status==='watching');
     };
     renderSave();
     save.addEventListener('click',()=>{
+      if(watch.exactSaved(data.adaptivePlan,'adaptive')){
+        selectWatch(true);watch.showSaved(data.adaptivePlan,'adaptive');return;
+      }
       const current=currentRows().find(row=>row.symbol===data.symbol&&row.interval===data.interval);
       if(current?.adaptivePlan!==data.adaptivePlan||current.adaptiveRead?.reason==='window'){refresh();return;}
       const outcome=watch.add(data.adaptivePlan,'adaptive');
@@ -1352,15 +1357,18 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const save=element(doc,'button','trade-watch-save'),saveNote=element(doc,'small','trade-watch-feedback');
     markScanControl(save,data,'watch',plan.mode,plan.entry);
     save.type='button';saveNote.setAttribute('role','status');
-    const stored=()=>freezeTradePlan(data.symbol,data.interval,{...plan,closedAt:data.closedAt,source:data.source},followHorizon());
+    const stored=()=>freezeTradePlan(data.symbol,data.interval,{...plan,closedAt:data.closedAt,source:data.source},horizon);
     const renderSave=()=>{
-      const state=watch.state(stored());
-      save.textContent=state==='finished'?phrase('Finished','Sonuçlandı'):
-        state==='watching'?phrase('Watching','Takipte'):phrase('Watch','Takibe al');
-      save.disabled=state==='watching'||state==='finished';
+      const plan=stored(),state=watch.state(plan),exact=watch.exactSaved(plan);
+      save.textContent=exact?phrase('Open saved record','Takip kaydını aç'):
+        state==='finished'?phrase('Finished','Sonuçlandı'):
+        state==='watching'?phrase('Market already watched','Bu piyasa takipte'):phrase('Watch','Takibe al');
+      save.disabled=!exact&&(state==='watching'||state==='finished');
     };
     renderSave();
     save.addEventListener('click',()=>{
+      const saved=stored();
+      if(watch.exactSaved(saved)){selectWatch(true);watch.showSaved(saved);return;}
       const live=currentRows().find(row=>row.symbol===data.symbol&&row.interval===data.interval);
       if(!sameWatchCandidate(live,data,plan)){refresh();return;}
       const result=watch.add(stored());
