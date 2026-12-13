@@ -850,6 +850,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
   let autoArmed=false,autoPaused=false,autoSeeded=false,backgroundJob=false,autoTimer=null,autoNext=Infinity;
   const autoAttempts=new Map(),autoAnchors=new Map(),sessionAttempts=new Map(),reopenPending=new Map();
+  const interruptedAutoMarkets=new Set();
   let autoSessionJob=null,autoSessionDue=0;
   function stopAutoSessions(){
     autoSessionJob?.abort();autoSessionJob=null;
@@ -928,12 +929,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const candles=planAutoScan([...autoAnchors.values()],autoAttempts,now);
       const sessions=sessionLookup?planAutoSessions(rows,sessionAttempts,now,autoSessionDue):{scope:[],next:Infinity};
       const reopened=[...reopenPending].sort((a,b)=>a[1]-b[1]);
-      autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity);
+      const interrupted=[...interruptedAutoMarkets].filter(name=>autoAnchors.has(name)||reopenPending.has(name));
+      autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity,interrupted.length?now:Infinity);
       if(sessions.scope.length){
         const probe=probeAutoSessions(sessions.scope,now);paintAuto();await probe;
       }else{
         const newMarkets=reopened.filter(([,t])=>t<=now).map(([symbol])=>symbol);
-        const scope=tradeScanUniverse([...newMarkets,...candles.scope]).slice(0,autoScanBatch);
+        const scope=tradeScanUniverse([...interrupted,...newMarkets,...candles.scope]).slice(0,autoScanBatch);
         if(!scope.length){paintAuto();queueAuto(autoNext-now);return;}
         for(const name of scope)autoAttempts.set(name,now);
         await start(id,false,'',scope);
@@ -942,7 +944,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const after=autoClock();
     autoNext=Math.min(planAutoScan([...autoAnchors.values()],autoAttempts,after).next,
       sessionLookup?planAutoSessions(rows,sessionAttempts,after,autoSessionDue).next:Infinity,
-      ...reopenPending.values());
+      ...reopenPending.values(),interruptedAutoMarkets.size?after:Infinity);
     paintAuto();
     queueAuto(autoScanPaceMs);
   }
@@ -1469,7 +1471,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     backgroundJob=autoRun;
     if(autoRun&&!autoSeeded)profilePicker.open=false;
     if(style!==id||(!autoRun&&!additional&&!retryMode)){
-      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();autoSessionDue=0;
+      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();interruptedAutoMarkets.clear();autoSessionDue=0;
     }
     style=id;
     if(!autoRun&&!additional&&!retryMode){
@@ -1484,6 +1486,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const previous=autoRun||additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
     const merge=result=>{
       if(automatic){
+        interruptedAutoMarkets.delete(result.symbol);
         if(['scenario','none','adaptive-context'].includes(result.kind)){
           autoAnchors.set(result.symbol,result);reopenPending.delete(result.symbol);
         }else if(reopenPending.has(result.symbol)){
@@ -1533,6 +1536,11 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   function interruptScan(issue){
     if(!pendingScan||!style)return;
     const {scope,completed}=pendingScan;
+    // Avoid treating an aborted request as a complete candle's attempt.
+    // Keep completed markets and provider backoff; retry only unfinished lanes.
+    if(backgroundJob&&autoSeeded)for(const name of scope){
+      if(!completed.has(name)&&(autoAnchors.has(name)||reopenPending.has(name)))interruptedAutoMarkets.add(name);
+    }
     clearJob();
     const merged=new Map(rows.map(row=>[row.symbol,row]));
     for(const symbol of scope){

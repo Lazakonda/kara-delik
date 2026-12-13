@@ -28,3 +28,25 @@ assert.deepEqual(planAutoSessions(closures,new Map([['FX0',first]]),first+1000).
 assert.equal(autoReopenCandleDue('5',base+900001),base+1212000);
 assert.equal(autoReopenCandleDue('60',base+900001),base+3612000);
 console.log('Background closed sessions: per-market cooldown, provider-only bounded reload, delayed next confirmed candle and exact timeframe mapping.');
+
+// Check the real stop path with a seeded incremental scan. BTC already
+// completed, ETH still has a recoverable candle, and an unrelated symbol is excluded.
+const {readFileSync}=await import('node:fs');
+const js=readFileSync(new URL('../src/trade-desk.js',import.meta.url),'utf8');
+const interrupt=js.slice(js.indexOf('  function interruptScan('),js.indexOf("  doc.defaultView?.addEventListener('offline'"));
+const run=new Function(`
+ const completed=new Map([['BTC/USD',{symbol:'BTC/USD',kind:'none'}]]);
+ let pendingScan={scope:['BTC/USD','ETH/USD','XAU/USD'],completed};
+ let style='fast',backgroundJob=true,autoSeeded=true,phase='loading',cancelledScan=false,remaining=[],rows=[];
+ const interruptedAutoMarkets=new Set(),autoAnchors=new Map([['BTC/USD',{}],['ETH/USD',{}]]),reopenPending=new Map();
+ const tradeProfiles={fast:{interval:'5'}},feedGroup={disclosure:{}};
+ const clearJob=()=>{pendingScan=null;backgroundJob=false;};
+ const mergeScanCheck=(old,now)=>now,deferredScanSymbols=rows=>rows.filter(x=>x.issue).map(x=>x.symbol);
+ ${interrupt}
+ interruptScan('connection-deferred');
+ return {queue:[...interruptedAutoMarkets],rows};
+`)();
+assert.deepEqual(run.queue,['ETH/USD']);
+assert.equal(run.rows.find(x=>x.symbol==='BTC/USD').kind,'none');
+assert.equal(run.rows.find(x=>x.symbol==='ETH/USD').issue,'connection-deferred');
+console.log('Interrupted incremental auto scans queue only unfinished previously tracked markets for recovery.');
