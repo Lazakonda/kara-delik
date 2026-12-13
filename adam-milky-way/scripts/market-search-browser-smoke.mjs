@@ -5,7 +5,7 @@ const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const js=await readFile('src/observatory.js','utf8');
 const chunk=(a,b)=>js.slice(js.indexOf(a),js.indexOf(b,js.indexOf(a)));
 const upgraded=js.includes('resolveChartQuestion(input,instruments)');
-const legacy=upgraded?'':chunk('const marketSearchKey =','function renderChartAnswer()');
+const legacy=upgraded?'':chunk('const marketSearchKey =','function renderChartAnswer(');
 const impl=upgraded?"import {marketSearchKey,marketSearchMatches,resolveChartQuestion} from '/src/market-search.js';":legacy;
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><link rel=stylesheet href="/src/observatory.css">
 <label>Sembol ara <input id=market-search type=search></label><div id=market-results class=symbol-row></div>
@@ -22,7 +22,7 @@ const copperReference='COPPERUSDT';let language=1, chartQuestion=null, view='bar
 window.selected='XAG/USD';const currentSymbol=()=>[window.selected],renderMarketCatalog=()=>{};
 function loadMarket(){loadedInterval=byId('lens').value;renderChartAnswer();}
 function selectInstrument(item){window.selected=item.name;byId('market-search').value='';loadMarket();renderSymbols();}
-${chunk('function renderChartAnswer()','function renderMarketCatalog()')}
+${chunk('function renderChartAnswer(','function renderMarketCatalog()')}
 ${chunk('function renderSymbols()','function renderSpiderDecision()')}
 ${chunk("byId('market-search').addEventListener('keydown'","byId('pin-symbol').addEventListener('click'")}
 byId('market-search').addEventListener('input',renderSymbols);
