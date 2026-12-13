@@ -1,6 +1,6 @@
 import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor} from './market.js?v=99188';
-import {freezeTradePlan,matchingTradePlan,pinnedTradeView} from './trade-follow.js?v=99188';
+import {freezeTradePlan,matchingTradePlan,pinnedTradeView} from './trade-follow.js?v=99217';
 import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99188';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 

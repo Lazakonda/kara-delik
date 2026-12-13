@@ -26,3 +26,17 @@ for(const direction of [1,-1]){
  assert(!Object.hasOwn(confirmed,'bracket'));
 }
 console.log('Conditional bracket isolated from real lines; both directions, adaptive scope, freshness, expiry and modeled costs.');
+
+// A touched open candle preserves the closed-candle retest state.
+const plan={direction:1,interval:'5',source:'Kraken',mode:'pullback',closedAt:t,horizon:6,entry:100,stop:98,target:105};
+const openCandle=[t,101,102,99,101];
+const {pendingScenarioStep}=await import('../src/scenario-plan-view.js');
+for(const reason of ['waiting','retested']){
+ const model=scenarioTriggerDisplay({plan,now:t+1,openCandle,decision:{kind:'standard',trigger:100,reason}});
+ assert.equal(model.stage,'touched');
+ assert.equal(model.pendingStatus,reason);
+ assert.equal(model.levels,null);
+ assert.match(pendingScenarioStep({mode:model.mode,direction:model.direction,status:model.pendingStatus,touched:true}),/not confirmation/);
+ assert.match(pendingScenarioStep({mode:model.mode,direction:model.direction,status:model.pendingStatus,touched:true}),
+   reason==='waiting'?/retest must be observed on a closed candle/:/Retest confirmed.*separate directional close/);
+}

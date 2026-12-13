@@ -5,7 +5,7 @@ import {scenarioFor,closedScenarioRules} from './market.js?v=99188';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {contextualScenario} from './scenario-regime.js?v=99135';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99186';
-import {pinnedTradeView} from './trade-follow.js?v=99188';
+import {pinnedTradeView} from './trade-follow.js?v=99217';
 import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99188';
 
 export function adaptiveObservation(plan,context,bars,{now,cost,baseline,latestContext}={}){

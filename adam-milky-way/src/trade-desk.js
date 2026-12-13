@@ -2,16 +2,16 @@ import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99180';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99188';
 import {chartEntryLine} from './chart-entry-status.js?v=99188';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99188';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99217';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
-import {adaptiveObservation} from './adaptive-observer.js?v=99188';
-import {pinnedTradeView} from './trade-follow.js?v=99188';
+import {adaptiveObservation} from './adaptive-observer.js?v=99217';
+import {pinnedTradeView} from './trade-follow.js?v=99217';
 import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99185';
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99188';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99217';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
-import {scenarioBranch,tradingWindowText} from './scenario-plan-view.js?v=99184';
-import { freezeTradePlan } from './trade-follow.js?v=99188';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99203';
+import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99217';
+import { freezeTradePlan } from './trade-follow.js?v=99217';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99217';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99188';
 import {scenarioFor} from './market.js?v=99188';
 
@@ -1355,8 +1355,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     });
     const quick=element(doc,'div','trade-quick'), short=element(doc,'p');
     short.textContent=(pullback?phrase('Retest ','Geri çekilme '):phrase('Trigger ','Tetik '))+price(plan.entry)+
-      ' · '+(pullback?phrase('Retest, then a later close','Önce geri çekilme, sonra ayrı bir kapanış'):
-        plan.direction>0?phrase('Wait for a close above','Üstünde kapanış bekleniyor'):phrase('Wait for a close below','Altında kapanış bekleniyor'));
+      ' · '+pendingScenarioStep({mode:plan.mode,direction:plan.direction},phrase);
     quick.append(short,chartLink(data,plan));
     const more=element(doc,'details','trade-plan-more'),summary=element(doc,'summary');
     scanDetail(more,summary,data,'conditions',plan.mode,plan.entry);

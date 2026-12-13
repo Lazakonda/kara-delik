@@ -2,8 +2,8 @@ import {closedWindow} from './closed-window.js?v=99113';
 import {scenarioFor} from './market.js?v=99188';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99186';
-import {pinnedTradeView,freezeTradePlan,matchingTradePlan} from './trade-follow.js?v=99188';
-import {adaptiveObservation} from './adaptive-observer.js?v=99188';
+import {pinnedTradeView,freezeTradePlan,matchingTradePlan} from './trade-follow.js?v=99217';
+import {adaptiveObservation} from './adaptive-observer.js?v=99217';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 import {contextualScenario} from './scenario-regime.js?v=99135';
 

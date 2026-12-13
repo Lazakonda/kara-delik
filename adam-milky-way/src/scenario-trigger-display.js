@@ -1,3 +1,4 @@
+import {pendingScenarioStep} from './scenario-plan-view.js?v=99217';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 // A presentation of the accepted chart decision, not a second signal engine.
@@ -28,7 +29,7 @@ export function scenarioTriggerDisplay({plan,decision,adaptiveTrigger,openCandle
     low<=trigger&&trigger<=high;
   const reference=decision.kind==='adaptive'?decision.pendingBracket:plan;
   const bracket=pendingScenarioBracket(reference,plan,trigger,cost);
-  return {stage:touched?'touched':reason,mode,direction,source,...(plan.pattern?{pattern:plan.pattern}:{}),trigger,levels:null,bracket,automatic,experimental:decision.kind==='adaptive'};
+  return {stage:touched?'touched':reason,pendingStatus:reason,mode,direction,source,...(plan.pattern?{pattern:plan.pattern}:{}),trigger,levels:null,bracket,automatic,experimental:decision.kind==='adaptive'};
 }
 // A conditional outline, explicitly separate from drawable live levels.
 export function pendingScenarioBracket(reference,plan,trigger,cost){
@@ -140,19 +141,12 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
     }
     toggle.hidden=!hasDetails;
     toggle.textContent=phrase('Trigger · see scenarios','Tetik · ihtimalleri gör');
-    const labels=model.stage==='managed'?
-      ['Managing existing levels; not a new entry.','Mevcut plan izleniyor; yeni giriş değil.']:
-      model.stage==='confirmed'?['Confirmed by a closed candle. Entry uses the confirming close, not the trigger.',
-        'Mum kapanışı teyit etti. Giriş, tetik fiyatı değil teyit kapanışı.']:
-      model.stage==='touched'?['The open candle touched the trigger. Entry, TP and SL still require a confirming close.',
-        'Açık mum tetiğe değdi. Giriş, TP ve SL için kapanış teyidi bekleniyor.']:
-      model.stage==='retested'?['Retest seen. A separate directional close is needed.',
-        'Geri test görüldü. Ayrı bir yönlü kapanış bekleniyor.']:
-      model.mode==='pullback'?['Waiting for a retest, then a separate confirming close.',
-        'Önce geri test, ardından ayrı bir teyit kapanışı bekleniyor.']:
-      model.direction===1?['Waiting for a bullish close above the trigger.','Tetiğin üstünde yükseliş mumu kapanışı bekleniyor.']:
-        ['Waiting for a bearish close below the trigger.','Tetiğin altında düşüş mumu kapanışı bekleniyor.'];
-    const content=phrase(...labels);
+    const content=model.stage==='managed'?
+      phrase('Managing existing levels; not a new entry.','Mevcut plan izleniyor; yeni giriş değil.'):
+      model.stage==='confirmed'?phrase('Confirmed by a closed candle. Entry uses the confirming close, not the trigger.',
+        'Mum kapanışı teyit etti. Giriş, tetik fiyatı değil teyit kapanışı.'):
+      pendingScenarioStep({mode:model.mode,direction:model.direction,status:model.pendingStatus??model.stage,
+        touched:model.stage==='touched'},phrase);
     const names=Object.keys(items).map(kind=>scenarioTriggerLabel(kind,phrase,model));
     const amounts=Object.keys(items).map(kind=>{
       const amount=kind==='trigger'?model.trigger:model.levels?.[kind];
@@ -187,7 +181,7 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
       managed?phrase('TP and SL belong to the existing plan; this is not a new entry.',
         'TP ve SL mevcut plana aittir; yeni giriş değildir.'):
         phrase('Entry uses the observed close, not the trigger price.','Giriş, tetik fiyatı değil görülen teyit kapanışıdır.');
-    otherwise.textContent=conditional?(model.mode==='pullback'&&model.stage==='waiting'?
+    otherwise.textContent=conditional?(model.mode==='pullback'&&(model.pendingStatus??model.stage)!=='retested'?
       phrase('If it does not retest and confirm on a separate close, no entry.','Seviyeye dönüş ve ayrı bir teyit kapanışı gelmezse giriş yok.'):
       phrase('If confirmation fails or the setup expires, there is no entry.','Teyit gelmezse veya senaryo geçersiz olursa giriş yok.')):'';
     otherwise.hidden=!conditional;

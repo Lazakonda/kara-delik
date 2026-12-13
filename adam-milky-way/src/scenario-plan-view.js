@@ -9,6 +9,22 @@ export function describeScenarioWindow(plan,reading={}){
     remaining:observed===null||reading.feedPaused||reading.viewingHistory||!['waiting','retested','active'].includes(reading.status)?
       null:horizon-observed};
 }
+// Shared pending copy for the scan and chart. An open candle never advances the closed-candle state.
+export function pendingScenarioStep({mode,direction,status='waiting',touched=false}={},phrase=en=>en){
+  let rule;
+  if(status==='retested')rule=phrase('Retest confirmed. Waiting for a separate directional close.',
+    'Geri test görüldü. Ayrı bir yönlü kapanış bekleniyor.');
+  else if(mode==='pullback')rule=phrase('A retest must be observed on a closed candle, followed by a separate directional close.',
+    'Önce geri test kapanmış mumda görülmeli, sonra ayrı bir yönlü kapanış gelmeli.');
+  else if(direction===1)rule=phrase('Waiting for a bullish close above the trigger.',
+    'Tetiğin üstünde yükseliş mumu kapanışı bekleniyor.');
+  else if(direction===-1)rule=phrase('Waiting for a bearish close below the trigger.',
+    'Tetiğin altında düşüş mumu kapanışı bekleniyor.');
+  else return '';
+  return (touched?phrase('The open candle touched the trigger; this is not confirmation. ',
+    'Açık mum tetiğe değdi; bu teyit değil. '):'')+rule;
+}
+
 export function scenarioBranch(plan,reading={},phrase=(en)=>en){
   if(!plan||![-1,1].includes(plan.direction))return null;
   const branch=plan.direction>0?phrase('Upside scenario','Yükseliş senaryosu'):phrase('Downside scenario','Düşüş senaryosu');
