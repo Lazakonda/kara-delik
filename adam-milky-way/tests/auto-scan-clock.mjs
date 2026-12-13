@@ -50,3 +50,22 @@ assert.deepEqual(run.queue,['ETH/USD']);
 assert.equal(run.rows.find(x=>x.symbol==='BTC/USD').kind,'none');
 assert.equal(run.rows.find(x=>x.symbol==='ETH/USD').issue,'connection-deferred');
 console.log('Interrupted incremental auto scans queue only unfinished previously tracked markets for recovery.');
+const scheduler=js.slice(js.indexOf('  function queueAuto('),js.indexOf('  async function pumpAuto('));
+const tab=js.slice(js.indexOf('  function selectWatch('),js.indexOf('  function open(){',js.indexOf('  function selectWatch(')));
+const wake=new Function(`
+let showingWatch=false,autoTimer=0;
+const made=[],stopped=[];
+const automatic=true,autoArmed=true,autoPaused=false,doc={hidden:false},online=()=>true;
+const setTimeout=(cb,ms)=>{made.push(ms);return made.length;},clearTimeout=id=>stopped.push(id);
+const scanHost={},heading={},phrase=(_,tr)=>tr,scanButton={setAttribute(){}};
+const watch={show(){}},dial={open:true},saveDeskPosition=()=>{},refresh=()=>{},restoreDeskPosition=()=>{};
+${scheduler}
+${tab}
+queueAuto(20000);selectWatch(true);queueAuto(50);
+if(made.length!==1)throw Error('watch re-armed a timer');
+selectWatch(false);
+return {made,stopped};
+`)();
+assert.deepEqual(wake.made,[20000,750]);
+assert.equal(wake.stopped.includes(1),true);
+console.log('Watch cancels unused scheduling ticks and a return wakes the due-time check once.');

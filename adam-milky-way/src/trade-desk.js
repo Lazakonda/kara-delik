@@ -908,13 +908,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function queueAuto(delay){
     clearTimeout(autoTimer);autoTimer=null;
-    if(!autoArmed||autoPaused||doc.hidden||!online()||!Number.isFinite(delay))return;
+    if(!autoArmed||autoPaused||doc.hidden||showingWatch||!online()||!Number.isFinite(delay))return;
     autoTimer=setTimeout(()=>void pumpAuto(),Math.max(25,Math.min(delay,2147483000)));
   }
   async function pumpAuto(){
     autoTimer=null;
-    if(!autoArmed||autoPaused||doc.hidden||!online()){paintAuto();return;}
-    if(job||autoSessionJob||showingWatch){queueAuto(autoScanPaceMs);return;}
+    if(!autoArmed||autoPaused||doc.hidden||showingWatch||!online()){paintAuto();return;}
+    if(job||autoSessionJob){queueAuto(autoScanPaceMs);return;}
     const preferred=autoInitialStyle();
     const id=style||(Object.hasOwn(tradeProfiles,preferred)?preferred:'fast');
     const now=autoClock();
@@ -968,6 +968,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const changedTab=yes!==showingWatch;
     if(!fromOpen&&changedTab)saveDeskPosition();
     showingWatch=yes;scanHost.hidden=yes;
+    // Do not poll the scheduler while parked on Watch. Returning to results
+    // wakes it once; the normal due-time logic still decides what to read.
+    if(automatic&&changedTab)queueAuto(yes?Infinity:750);
     heading.textContent=yes?phrase('Watching','Takiptekiler'):
       phrase('Scan for scenarios','Senaryo tara');
     scanButton.setAttribute('aria-pressed',String(!yes));
