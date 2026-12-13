@@ -18,7 +18,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   const security = header.querySelector('.header-actions');
   const brand = header.querySelector('.brand');
   const dock = make('div','mission-dock');
-  const title = make('strong','mission-view-title');
+  const title = make('h2','mission-view-title');
   const workspace = make('details','mission-disclosure','mission-workspace');
   const wsSummary = make('summary','mission-summary');
   const about = make('details','mission-disclosure mission-about','mission-about');

@@ -20,6 +20,17 @@ export function afterTerminalVisible(doc, run) {
   doc.addEventListener('visibilitychange',visible);
 }
 
+// Start at the chart heading after unlock, not at the retired login form.
+export function focusChartEntry(doc, terminal){
+  if(!terminal||doc.hidden||doc.querySelector('dialog[open]'))return false;
+  const active=doc.activeElement;
+  if(active&&active!==doc.body&&active!==doc.documentElement)return false;
+  const heading=terminal.querySelector('.mission-view-title')??terminal;
+  heading.tabIndex=-1;
+  heading.focus({preventScroll:true});
+  return doc.activeElement===heading;
+}
+
 // Once a desk URL is left (back, forward or an explicit section link), the
 // visible modal must follow it. Recheck after a hidden tab becomes visible.
 export function followWorkspaceRoute(win, { desk, closeDrawer, openDrawer, showSection }) {

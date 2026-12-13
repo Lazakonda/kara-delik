@@ -35,12 +35,12 @@ import { mountPersonalWorkspace } from './personal-workspace.js?v=99203';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99148';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99188';
-import { afterTerminalVisible, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99194';
+import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
 import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99203';
 import { mountStructureContext } from './structure-context-view.js?v=99188';
 import { scenarioPreview } from './scenario-preview.js?v=99181';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
-import { installMissionShell } from './mission-shell.js?v=99186';
+import { installMissionShell } from './mission-shell.js?v=99209';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99188';
@@ -57,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99208';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99209';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -6552,7 +6552,11 @@ if(entry.drawer) {
     try { byId('terminal').scrollIntoView({block:'start',behavior:'instant'}); }
     finally {
       finishTerminalBoot();
-      afterTerminalVisible(document,()=>{tradeDesk.beginAutoScan();if(entry.desk)workspaceRoute.openDesk();});
+      afterTerminalVisible(document,()=>{
+        tradeDesk.beginAutoScan();
+        if(entry.desk)workspaceRoute.openDesk();
+        else if(location.hash==='#terminal')focusChartEntry(document,byId('terminal'));
+      });
     }
   });
 }

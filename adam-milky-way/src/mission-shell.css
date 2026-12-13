@@ -14,7 +14,7 @@
 .mission-shell main { width:min(1480px,calc(100% - 2 * clamp(10px,3vw,40px))); }
 .mission-shell #terminal { margin-block-start:12px; padding-block-start:0; }
 .mission-dock { min-width:0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:0 2px 10px; }
-.mission-view-title { font:400 clamp(1.55rem,3vw,2.35rem)/1.05 Georgia,serif; color:#f9f5ed; }
+.mission-view-title { margin:0; font:400 clamp(1.55rem,3vw,2.35rem)/1.05 Georgia,serif; color:#f9f5ed; }
 .mission-shell .mission-dock .top-nav { display:flex; flex:0 1 auto; flex-wrap:wrap; align-items:center; gap:4px; order:0; padding:0; min-width:0; }
 .mission-shell .mission-dock .top-nav :is(a,summary) { min-height:44px; display:flex; align-items:center; }
 .mission-disclosure { min-width:0; border:1px solid var(--edge); border-radius:12px; background:#111b28d9; color:#e3eafa; }
@@ -293,3 +293,5 @@
 @media (forced-colors:active) {
  .mission-dock .top-nav :is(a[aria-current="location"], .has-current > summary) { outline:1px solid Highlight; }
 }
+
+.mission-view-title:focus-visible { outline:2px solid #a2e8d9; outline-offset:3px; border-radius:4px; }
