@@ -42,7 +42,7 @@ assert.doesNotThrow(()=>mountLocalBackupShortcut(null)(en));
 const app = readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 assert.match(app,/list\.before\(root, filterPanel\)/);
 assert.match(app,/mountLocalBackupShortcut\(archiveHeader, \{ open: openDeviceBackup, phrase \}\)/);
-assert.match(app,/watchDialog\.close\(\); openDeviceBackup\(\)/);
+assert.match(app,/tradeDesk\.close\(\); openDeviceBackup\(\)/);
 assert.match(app,/heading\.parentElement\.open = true;\s*heading\.focus\(\)/);
 assert.match(app,/root\.append\(heading, transferNote, journalTitle, journalNote, controls, workspaceTitle, workspaceNote, workspaceControls, status\)/);
 const guard = app.indexOf("throw new Error('workspace-session-archive')");

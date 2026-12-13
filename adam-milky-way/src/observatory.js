@@ -57,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99201';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99202';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -6389,7 +6389,7 @@ const tradeDesk = mountTradeDesk(document,{
 });
 const watchDialog = byId('trade-desk');
 journalControls.shortcuts.push(mountLocalBackupShortcut(watchDialog?.querySelector('.trade-desk-watch'), {
-  phrase, open: () => { watchDialog.close(); openDeviceBackup(); },
+  phrase, open: () => { tradeDesk.close(); openDeviceBackup(); },
 }));
 const updatePersonalWorkspace=mountPersonalWorkspace(byId('mission-workspace'),{
   phrase,watchSnapshot:tradeDesk.watchSnapshot,restoreWatch:tradeDesk.restoreWatch,
