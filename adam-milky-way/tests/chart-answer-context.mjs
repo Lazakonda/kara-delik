@@ -5,7 +5,7 @@ import {describeChartDecision} from '../src/chart-decision-summary.js';
 import {chartEntryLine} from '../src/chart-entry-status.js';
 import {adaptiveDisplayMessage} from '../src/chart-level-display.js';
 const source=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
-const answer={};const plan={entry:110};
+const answer={dataset:{}};const plan={entry:110};
 let decisionInput={readiness:'latest',feedKind:'ready',decision:{kind:'standard',reason:'technical',levels:{entry:110,target:125,stop:100}},validUntil:200,now:199};
 const phrases=(_,tr)=>tr;
 const ctx=vm.createContext({

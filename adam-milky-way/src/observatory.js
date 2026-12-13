@@ -57,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99198';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99199';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3263,6 +3263,16 @@ function renderFeedControl() {
     canRetryMarket() ? phrase('Auto · will retry','Otomatik · yeniden denenecek') : phrase('Auto paused', 'Otomatik yenileme duraklatıldı');
 }
 
+// An identical candle window can still change whether it is safe to show live levels.
+function repaintClosedFeedState(wasWarning,previousIssue) {
+  updateNavigation();
+  if(wasWarning===feedWarning&&previousIssue===feedIssue)return;
+  syncRecentChartPlan();
+  refreshFrozenTradePanel();
+  renderScenarioComparison();
+  draw();
+}
+
 async function followCandles() {
   if (!autoFollow || refreshBusy || document.hidden || navigator.onLine===false || Date.now() < refreshDue) return;
   if(canRetryMarket()) { await loadMarket({remember:false,retry:true}); return; }
@@ -3271,6 +3281,7 @@ async function followCandles() {
   const selected = request;
   const interval = loadedInterval;
   const {signal} = marketRequest;
+  const wasWarning=feedWarning, previousIssue=feedIssue;
   try {
     const requestStartedAt=Date.now();
     const instrument=currentSymbol();
@@ -3281,7 +3292,7 @@ async function followCandles() {
       refreshDue=Date.now()+60000;
       feedWarning=true;
       feedIssue=result.source!==source?'wrong-source':'older';
-      updateNavigation();
+      repaintClosedFeedState(wasWarning,previousIssue);
       return;
     }
     feedWarning=false;
@@ -3289,7 +3300,7 @@ async function followCandles() {
     refreshFailures = 0;
     refreshDue = Date.now() + 60000;
     marketFetchedAt=Date.now()/1000;
-    if(revision==='unchanged') {updateNavigation();return;}
+    if(revision==='unchanged') {repaintClosedFeedState(wasWarning,previousIssue);return;}
     bars = mergeFeedCandles(bars,result.series);
     marketRevision++;
     // Capture accepted revisions in the active source and instrument scope.
@@ -3301,15 +3312,13 @@ async function followCandles() {
     render();
     void updateDefaultComparison(interval,selected,signal);
   } catch(error) {
-    if (selected !== request || !canFollow()) return;
+    if (selected !== request || !canFollow() || !autoFollow) return;
     feedIssue=scanFailureReason(signal.aborted?signal.reason:error);
     refreshFailures++;
     refreshDue = Date.now() + Math.min(600000, 60000 * 2 ** Math.min(4, refreshFailures));
-    if (refreshFailures === 1) {
-      feedWarning = true;
-      updateNavigation();
-      log('Feed paused briefly; keeping the last closed candles', 'Veri akışı kısa süreli durdu; son kapanmış mumlar korunuyor');
-    }
+    feedWarning = true;
+    if(!wasWarning||previousIssue!==feedIssue)repaintClosedFeedState(wasWarning,previousIssue);
+    if(!wasWarning)log('Feed paused briefly; keeping the last closed candles', 'Veri akışı kısa süreli durdu; son kapanmış mumlar korunuyor');
   } finally {
     refreshBusy = false;
   }
@@ -3360,46 +3369,50 @@ function selectInstrument(instrument) {
 
 function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
+  const present=(text,kind='notice')=>{
+    if(answer.dataset.context!==kind)answer.dataset.context=kind;
+    if(answer.textContent!==text)answer.textContent=text;
+  };
   if (!chartQuestion) {
-    answer.textContent = '';
+    present('','empty');
     return;
   }
   const { name, interval, choices, unknown } = chartQuestion;
   if (choices?.length) {
-    answer.textContent = phrase('Choose one symbol: ', 'Bir sembol seç: ') + choices.join(' · ') + '.';
+    present(phrase('Choose one symbol: ', 'Bir sembol seç: ') + choices.join(' · ') + '.');
     return;
   }
   if (unknown) {
-    answer.textContent = phrase('That pair is not in the catalog. No chart was changed.', 'Bu parite katalogda yok. Grafik değiştirilmedi.');
+    present(phrase('That pair is not in the catalog. No chart was changed.', 'Bu parite katalogda yok. Grafik değiştirilmedi.'));
     return;
   }
   if (!name) {
-    answer.textContent = phrase('Enter a known symbol such as EUR/JPY or XAU/USD.', 'EUR/JPY veya XAU/USD gibi listede yer alan bir sembol gir.');
+    present(phrase('Enter a known symbol such as EUR/JPY or XAU/USD.', 'EUR/JPY veya XAU/USD gibi listede yer alan bir sembol gir.'));
     return;
   }
   if (name !== currentSymbol()[0] || interval !== loadedInterval || view !== 'bars' || (source === 'CSV' && state === 'ready')) {
-    answer.textContent = phrase('Submit again to open the matching market feed.', 'Eşleşen piyasa grafiğini açmak için soruyu tekrar gönder.');
+    present(phrase('Submit again to open the matching market feed.', 'Eşleşen piyasa grafiğini açmak için soruyu tekrar gönder.'));
     return;
   }
   if (state !== 'ready' || !analysis) {
     const label=state==='loading'?phrase('Loading closed candles…','Kapanmış mumlar yükleniyor…'):
       state==='error'?phrase('Market data unavailable.','Piyasa verisine ulaşılamadı.'):
         phrase('There are too few candles to assess this chart.','Bu grafiği değerlendirmek için yeterli mum yok.');
-    if(answer.textContent!==label)answer.textContent=label;
+    present(label,'blocked');
     return;
   }
   const input=decisionInput??chartDecisionInput();
   const shown=describeChartDecision(input,phrase);
   if(!shown||shown.data!=='ready'){
     const label=shown?.text??phrase('Current chart data is unavailable.','Güncel grafik verisi kullanılamıyor.');
-    if(answer.textContent!==label)answer.textContent=label;
+    present(label,'blocked');
     return;
   }
   const visibleBars=revealed();
   const last=visibleBars.at(-1);
   if(!last){
     const label=phrase('No closed candle to assess.','Değerlendirilecek kapanmış mum yok.');
-    if(answer.textContent!==label)answer.textContent=label;
+    present(label,'blocked');
     return;
   }
   const stats = analysis;
@@ -3440,8 +3453,7 @@ function renderChartAnswer(decisionInput) {
     parts.push(decision?.kind==='adaptive'?adaptiveDisplayMessage(decision,{phrase,price:priceText}):
       chartEntryLine(decision,frozenTradePlan,{phrase,price:priceText}));
   }else if(shown.entry==='checking')parts.push(shown.text);
-  const text=parts.join(' ');
-  if(answer.textContent!==text)answer.textContent=text;
+  present(parts.join(' '),'ready');
 }
 
 byId('question-form').addEventListener('submit', (event) => {

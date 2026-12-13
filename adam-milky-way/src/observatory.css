@@ -205,6 +205,15 @@ body {
 #question-form label { flex: 1 0 100%; color: var(--muted); font-size: .74rem; }
 #question-input { flex: 1 1 200px; min-width: 0; padding: .55rem .68rem; color: var(--ink); background: #0b1019; border: 1px solid var(--edge); border-radius: 8px; font: inherit; }
 #question-answer { color: #d6e7f5; margin: 8px 0 0; font-size: .82rem; line-height: 1.45; }
+#question-answer:not(:empty) {
+  display:block;min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere;
+  padding:.55rem .7rem;border:1px solid #4a6076;border-inline-start:3px solid #7cc8bd;
+  border-radius:.55rem;background:#0b1724;
+}
+#question-answer:is([data-context="blocked"],[data-context="notice"]) { border-inline-start-color:#e8b973; }
+@media (forced-colors:active) {
+  #question-answer:not(:empty) { border-color:CanvasText; }
+}
 #question-answer:empty { display: none; }
 .symbol-row button { background: #182231; padding: .4rem .55rem; font: .77rem ui-monospace, monospace; }
 .plan { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
