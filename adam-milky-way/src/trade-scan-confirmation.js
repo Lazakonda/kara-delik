@@ -57,8 +57,8 @@ export async function resolveScanConfirmation(setup,series,options,study,signal)
     outcome=typeof study==='function'?await study(plan,setup.evidenceByAnchor?.get(plan.closedAt)??setup.candidates,series,signal):null;
     signal?.throwIfAborted();
   }catch(error){if(signal?.aborted)throw error;}
-  const report=outcome?.report;
   const cost=Number.isFinite(options.costBps)?options.costBps:outcome?.cost;
+  const report=Number.isFinite(outcome?.cost)&&outcome.cost!==cost?null:outcome?.report;
   const checkedAt=currentTime();
   const ranked=current.filter(({expiresAt})=>checkedAt<expiresAt).map(match=>{
     const read={...match.read,checkedAt};

@@ -83,3 +83,26 @@ const startedLate=await resolveScanConfirmation(combined,ready.series,timed,asyn
 assert.equal(startedLate.plan,later.plan);
 clock=later.expiresAt;
 assert.equal(await resolveScanConfirmation(combined,ready.series,timed,()=>assert.fail('all expired')),null);
+
+// Let the fetch finish after an edit, as it would in another UI view.
+// A frozen scan always hands the original modeled cost to its studies.
+let release;let amount=0;
+const held=new Promise(done=>{release=done;});
+const snapshot=scanTradeDesk('fast',['TEST/USD'],()=>held,undefined,{now:()=>options.now,costBps:amount,
+ study:async(plan,choices,series,signal,settings)=>{
+   assert.equal(amount,12);
+   assert.equal(settings.costBps,0);
+   assert(Object.isFrozen(settings));
+   return study(plan,choices);
+ }});
+amount=12;release(ready);
+const [startedAtZero]=await snapshot;
+assert.equal(startedAtZero.confirmation.status,'eligible');
+assert.equal(startedAtZero.confirmation.cost,0);
+const mismatch=await readScanConfirmation(ready,{...options,costBps:0},async(...args)=>{
+ const evidence=await study(...args);
+ return {...evidence,cost:12};
+});
+assert.equal(mismatch.status,'unproven','a mismatched study cannot support the configured snapshot');
+assert.equal(mismatch.cost,0);
+console.log('Pending scan studies use the initial cost; a returned mismatched historical study never upgrades confirmation.');

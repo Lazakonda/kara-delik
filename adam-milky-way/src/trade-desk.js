@@ -7,7 +7,7 @@ import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
 import {adaptiveObservation} from './adaptive-observer.js?v=99218';
 import {pinnedTradeView} from './trade-follow.js?v=99218';
 import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99185';
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99218';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99230';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
 import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99217';
 import { freezeTradePlan } from './trade-follow.js?v=99218';
@@ -224,6 +224,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
   {now=()=>Date.now()/1000,timeout=12000,limit=4,allMarkets=false,pace=280,sourceFor,sessionLookup,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true,levelMode='standard'}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
   const scanSettings={horizon:followHorizon,levelMode};
+  const studyInputs=Object.freeze({costBps});
   const universe=tradeScanUniverse(symbols);
   const scope=allMarkets?universe:universe.slice(0,Math.max(1,Math.min(tradeScanPageSize,Number(limit)||4)));
   let done=0;
@@ -269,7 +270,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
               await readScanConfirmation(row,{symbol,interval,scanModes:tradeProfiles[style].modes,
                 horizon:followHorizon,now:now(),clock:now,costBps},study?async(plan,candidates,series,activeSignal)=>{
                   const limit=scanDeadline(activeSignal,6000);
-                  try{return await settledWithin(()=>study(plan,candidates,series,limit.signal),limit.signal);}finally{limit.close();}
+                  try{return await settledWithin(()=>study(plan,candidates,series,limit.signal,studyInputs),limit.signal);}finally{limit.close();}
                 }:null,signal):null;
             signal?.throwIfAborted();
             result={symbol,interval,...assessed,...(confirmation?{kind:'scenario',confirmation}:{})};
