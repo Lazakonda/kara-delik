@@ -57,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99197';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99198';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -2129,7 +2129,9 @@ function chartDecisionInput(){
 }
 function renderChartDecisionSummary(){
   if(!updateChartDecision)updateChartDecision=mountChartDecision(byId('chart-context'));
-  updateChartDecision(chartDecisionInput(),phrase);
+  const input=chartDecisionInput();
+  updateChartDecision(input,phrase);
+  if(chartQuestion)renderChartAnswer(input);
 }
 function chartLevelStatus(){
   if(!chartLevelNote){
@@ -2969,7 +2971,6 @@ function render() {
   byId('journal-save').disabled = view !== 'bars' || !analysis;
   renderFeedControl();
   if (byId('journal').open) renderJournal();
-  renderChartAnswer();
   renderPairView();
   draw();
 }
@@ -3335,7 +3336,7 @@ setInterval(() => {
     const hasLevels=Boolean(eligibleFrozenLevels(frozenTradePlan));
     const changed=previous.reason!==current.reason||previous.trial!==current.trial||
       previous.trigger!==current.trigger||['entry','stop','target'].some(k=>previous.levels?.[k]!==current.levels?.[k]);
-    if(hadLevels!==hasLevels){renderChartAnswer();renderScenarioComparison();draw();}
+    if(hadLevels!==hasLevels){renderScenarioComparison();draw();}
     else if(changed){renderScenarioComparison();draw();}
     renderQuoteReadiness();
     if((liveState.kind==='ready'&&!currentOpenCandle())||(liveState.quote&&!currentLiveQuote()))draw();
@@ -3357,7 +3358,7 @@ function selectInstrument(instrument) {
   refreshLabels();
 }
 
-function renderChartAnswer() {
+function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
   if (!chartQuestion) {
     answer.textContent = '';
@@ -3381,8 +3382,24 @@ function renderChartAnswer() {
     return;
   }
   if (state !== 'ready' || !analysis) {
-    answer.textContent = state === 'loading' ? phrase('Loading closed candles…', 'Kapanmış mumlar yükleniyor…') :
-      phrase('There are too few candles to assess this chart.', 'Bu grafiği değerlendirmek için yeterli mum yok.');
+    const label=state==='loading'?phrase('Loading closed candles…','Kapanmış mumlar yükleniyor…'):
+      state==='error'?phrase('Market data unavailable.','Piyasa verisine ulaşılamadı.'):
+        phrase('There are too few candles to assess this chart.','Bu grafiği değerlendirmek için yeterli mum yok.');
+    if(answer.textContent!==label)answer.textContent=label;
+    return;
+  }
+  const input=decisionInput??chartDecisionInput();
+  const shown=describeChartDecision(input,phrase);
+  if(!shown||shown.data!=='ready'){
+    const label=shown?.text??phrase('Current chart data is unavailable.','Güncel grafik verisi kullanılamıyor.');
+    if(answer.textContent!==label)answer.textContent=label;
+    return;
+  }
+  const visibleBars=revealed();
+  const last=visibleBars.at(-1);
+  if(!last){
+    const label=phrase('No closed candle to assess.','Değerlendirilecek kapanmış mum yok.');
+    if(answer.textContent!==label)answer.textContent=label;
     return;
   }
   const stats = analysis;
@@ -3390,12 +3407,11 @@ function renderChartAnswer() {
   const direction = stats.highShift > threshold && stats.lowShift > threshold ? phrase('Highs and lows are rising.', 'Tepeler ve dipler yükseliyor.') :
     stats.highShift < -threshold && stats.lowShift < -threshold ? phrase('Highs and lows are falling.', 'Tepeler ve dipler düşüyor.') :
       phrase('Price structure is mixed.', 'Fiyat yapısı karışık.');
-  const last = revealed().at(-1);
   const parts = [
     [name + ' · ' + interval + phrase('m', ' dk'), source, quoteBasis(name,source,phrase), phrase('Closed: ', 'Kapanış: ') + timeLabel(last[0]+Number(interval)*60)].filter(Boolean).join(' · '),
   ];
   if (chartQuestion.intent === 'pressure') {
-    const bodies = revealed().slice(-12).map((bar) => bar[4] - bar[1]);
+    const bodies = visibleBars.slice(-12).map((bar) => bar[4] - bar[1]);
     const up = bodies.reduce((total, value) => total + Math.max(0, value), 0);
     const down = bodies.reduce((total, value) => total + Math.max(0, -value), 0);
     if (up + down > 0) {
@@ -3413,15 +3429,19 @@ function renderChartAnswer() {
   } else {
     parts.push(direction, phrase('Recent band ', 'Son fiyat bandı ') + priceText(stats.low) + '–' + priceText(stats.high) + '.');
   }
-  if (chartQuestion.intent === 'levels') {
-    const levels=eligibleFrozenLevels(frozenTradePlan);
-    if(levels)parts.push(['Entry '+priceText(levels.entry),'TP '+priceText(levels.target),'SL '+priceText(levels.stop),
-      levels.supported?phrase('historical support','geçmiş test desteği'):phrase('technical references only','yalnız teknik referans')].join(' · ')+'.');
-    else if(stats.setup)parts.push(phrase('Watch trigger ','İzleme tetiği ')+priceText(stats.entry)+'. '+
-      phrase('Entry / TP / SL require a confirmed setup on the current chart.','Entry / TP / SL için güncel grafikte teyitli senaryo gerekli.'));
-  }
-  parts.push(scenarioReason(stats));
-  answer.textContent = parts.join(' ');
+  if(chartQuestion.intent==='levels'){
+    // The same expiry, costs and selected mode as the overlay; never reuse raw analysis targets.
+    const raw=input.decision;
+    const showLevels=['technical','supported','adaptive','managed'].includes(shown.entry);
+    const blockedReason=shown.entry==='window'?'window':'checking';
+    const decision=raw?.levels&&!showLevels?
+      {...raw,reason:raw.kind==='adaptive'&&blockedReason==='window'?raw.reason:blockedReason,
+        decisionReason:blockedReason,levels:null}:raw;
+    parts.push(decision?.kind==='adaptive'?adaptiveDisplayMessage(decision,{phrase,price:priceText}):
+      chartEntryLine(decision,frozenTradePlan,{phrase,price:priceText}));
+  }else if(shown.entry==='checking')parts.push(shown.text);
+  const text=parts.join(' ');
+  if(answer.textContent!==text)answer.textContent=text;
 }
 
 byId('question-form').addEventListener('submit', (event) => {
@@ -6452,7 +6472,6 @@ function updateConnectionDisplay() {
   // The candle, scenario card and drawn levels share the same feed state.
   // Repaint on disconnect instead of waiting for the 15s polling interval.
   refreshFrozenTradePanel();
-  renderChartAnswer();
   renderScenarioComparison();
   draw();
 }
