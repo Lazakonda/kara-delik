@@ -1,5 +1,5 @@
 import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99196';
-import {mountWorkshopContextCard} from './workshop-context-card.js?v=99193';
+import {mountWorkshopContextCard} from './workshop-context-card.js?v=99206';
 import {journalArchiveReplay} from './journal-archive-replay.js?v=99192';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
@@ -57,7 +57,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=50';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99205';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99206';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1102,6 +1102,7 @@ function renderReview(info, data) {
 let researchControls = null;
 let researchSaved = null;
 let researchBusy = false;
+let researchRunning = null;
 let researchJob = null;
 let researchCancelled = false;
 let researchError = false;
@@ -1201,6 +1202,7 @@ async function runResearchFromChart() {
   const secondMode=optionalWorkshopMode(researchControls?.pair.select.value,job.settings.mode);
   researchBusy = true;
   const jobController = researchJob = new AbortController();
+  researchRunning={settings:job.settings,candles:job.size.candles,modes:[job.settings.mode,secondMode].filter(Boolean)};
   portableResearchError = researchError = researchCancelled = false;
   renderBenchmark(revealed());
   try {
@@ -1225,6 +1227,7 @@ async function runResearchFromChart() {
   } finally {
     const restoreFocus = document.activeElement === researchControls?.cancel;
     researchJob = null;
+    researchRunning = null;
     researchBusy = false;
     renderBenchmark(revealed());
     if(restoreFocus&&!researchControls.load.disabled)researchControls.load.focus({preventScroll:true});
@@ -1235,11 +1238,14 @@ async function rerunPortableResearch(file){
   if(researchBusy)return;
   researchBusy=true;portableResearchError=researchCancelled=researchError=false;
   const controller=researchJob=new AbortController();
+  researchRunning={imported:true};
   renderBenchmark(revealed());
   try{
     if(file.size>maxPortableBytes)throw Error('research-packet');
     const {settings,candles,sha256}=await readPortableResearch(await file.text());
     controller.signal.throwIfAborted();
+    researchRunning={settings,candles:candles.length,modes:[settings.mode],imported:true};
+    renderBenchmark(revealed());
     const report=await runResearchReport(candles,{...settings,fingerprint:sha256,createdAt:new Date().toISOString()},controller.signal);
     controller.signal.throwIfAborted();
     researchSaved={report,candles,imported:true,portable:makePortableResearch(report,candles)};
@@ -1248,7 +1254,7 @@ async function rerunPortableResearch(file){
     portableResearchError=!researchCancelled;
   }finally{
     const restoreFocus=document.activeElement===researchControls?.cancel;
-    researchJob=null;researchBusy=false;renderBenchmark(revealed());
+    researchJob=null;researchRunning=null;researchBusy=false;renderBenchmark(revealed());
     if(restoreFocus)researchControls.portableImport.focus({preventScroll:true});
   }
 }
@@ -1459,7 +1465,8 @@ function renderBenchmark(data) {
     stabilityCeiling + (input.size.available > input.size.candles ? ' ' + phrase('Only the latest ', 'Yalnızca en son ') + maxResearchCandles + phrase(' candles are included.', ' mum dahil edilir.') : '');
   const report = researchSaved?.report;
   const stale = report && !researchSaved.imported && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset || (researchSaved.secondMode??'')!==second);
-  fields.reportContext({report,input,stale,imported:researchSaved?.imported,phrase,time:timeLabel});
+  fields.reportContext({report,input,stale,imported:researchSaved?.imported,run:researchRunning,phrase,time:timeLabel,
+    modeName:setupName});
   status.textContent = [researchCancelled ? phrase('Test cancelled. Any previous report is unchanged.', 'Test durduruldu. Önceki rapor varsa değişmedi.') : '',
     researchError ? phrase('Could not calculate this sample.', 'Bu örneklem hesaplanamadı.') : '',
     !report ? phrase('Settings are frozen when you run the test. No files are uploaded.', 'Testi başlatınca ayarlar sabitlenir. Dosyalar yüklenmez.') :

@@ -30,14 +30,21 @@ el('run').onclick=async()=>{
  controls.update({...options,busy:true});
  const settings={symbol:'XAU/USD',source:'CSV archive',broker:'Test örneği',interval:'5',horizon:12,cap:30000,cutoff:null,
    createdAt:'2026-12-12T18:00:00.000Z',cost:{total:8,split:true,spread:4,fee:2,slippage:2}};
+ const alternate={...settings,symbol:'BTC/USD',source:'Kraken',broker:'',interval:'60',cutoff:1700010000};
+ let visible=settings;
+ const running={settings,candles:1200,modes:[options.primary,second]};
+ const preview=()=>showContext({report:null,input:{settings:visible,size:{candles:1200}},run:running,phrase:tr,time,modeName:name});
+ preview();
+ el('scope').onclick=()=>{visible=alternate;preview();};
+ await new Promise(resolve=>window.resumeTest=resolve);
  try{
   const signal=AbortSignal.timeout(30000);
   const a=await runResearchReport(candles,{...settings,mode:options.primary},signal);
   const b=await runResearchReport(candles,{...settings,mode:second},signal);
   const pair=compareWorkshopReports(a,b);if(!pair)throw Error('pair');
   const view=(settings,stale,imported=false)=>showContext({report:a,input:{settings,size:{candles:1200}},stale,imported,phrase:tr,time});
-  view(settings,false);
-  el('scope').onclick=()=>view({...settings,symbol:'BTC/USD',source:'Kraken',broker:'',interval:'60',cutoff:1700010000},true);
+  view(visible,visible!==settings);
+  el('scope').onclick=()=>view(alternate,true);
   renderWorkshopPair(el('results'),pair,{phrase:tr,setupName:name,element:(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text}),time:t=>new Date(t*1000).toISOString().slice(0,16)+' UTC',format:n=>n.toFixed(2)});
   window.workshopPair=pair;
   controls.update({...options,canExport:true});
@@ -64,10 +71,14 @@ try{
   await page.locator('[data-ready=yes]').waitFor();
   await page.getByLabel('İkinci senaryo (isteğe bağlı)').selectOption('range-down');
   await page.getByRole('button',{name:'Senaryoları karşılaştır'}).click();
-  await page.getByRole('heading',{name:'İki senaryo, aynı mumlar'}).waitFor({timeout:30000});
   const context=page.locator('.workshop-context-card');
-  await context.getByRole('heading',{name:'Rapor güncel girdilerle eşleşiyor'}).waitFor();
+  await context.getByRole('heading',{name:'Test sürüyor · veri sabit'}).waitFor();
   await page.getByRole('button',{name:'Başka grafiğe geç'}).click();
+  const running=context.locator('.workshop-context-grid > div');
+  assert.match(await running.first().textContent(),/Test edilen veri.*XAU\/USD.*5 dk/);
+  assert.match(await running.last().textContent(),/Şu anki girdiler.*BTC\/USD.*60 dk/);
+  await page.evaluate(()=>window.resumeTest());
+  await page.getByRole('heading',{name:'İki senaryo, aynı mumlar'}).waitFor({timeout:30000});
   await context.getByRole('heading',{name:'Önceki rapor · girdiler değişti'}).waitFor();
   const scope=context.locator('.workshop-context-grid > div');
   assert.match(await scope.first().textContent(),/XAU\/USD.*Test örneği.*5 dk.*1200 mum/);

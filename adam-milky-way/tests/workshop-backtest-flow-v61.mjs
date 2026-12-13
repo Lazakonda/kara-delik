@@ -106,13 +106,13 @@ const candles=Array.from({length:720},(_,i)=>{
   return [60*(i+1),p,p+.5,p-.5,p];
 });
 const controls={horizon:12,total:2},archives=new Map();
-let reports=0;
+let reports=0, waitForReport=null;
 map.get('benchmark-periods').ownerDocument=globalThis.document;
 const env={...research,mountWorkshopContextCard,timeLabel:String,compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair, minimumStabilityCases, byId:id=>map.get(id), archives, archiveLookups:new Map(), archiveKey:()=> 'broker/1', archiveBroker:()=> 'broker',
   state:'ready', view:'bars', replayEnd:null, bars:candles, revealed:()=>candles, source:'CSV',chartBroker:'chart-broker',
   loadedInterval:'1',currentSymbol:()=>['XAU/USD'],setupMode:()=> 'range-up', setupName:x=>x,historicalSettings:()=>controls,
   document:globalThis.document, renderReviewControls(){},language:1,phrase:(_,tr)=>tr,reviewCostSummary:x=>x.total+' bp',
-  makePortableResearch,readPortableResearch,maxPortableBytes,runResearchReport:async(...args)=>{reports++;return research.buildResearchReport(...args);}, Date, AbortController,
+  makePortableResearch,readPortableResearch,maxPortableBytes,runResearchReport:async(...args)=>{reports++;if(waitForReport)await waitForReport;return research.buildResearchReport(...args);}, Date, AbortController,
 };
 const isolated=vm.createContext(env);
 vm.runInContext(ui.replace(/function renderResearchReport\(target, report\) \{[\s\S]*?(?=\nfunction renderBenchmark)/,
@@ -120,7 +120,20 @@ vm.runInContext(ui.replace(/function renderResearchReport\(target, report\) \{[\
 const go=()=>vm.runInContext('runResearchFromChart()',isolated);
 const prepare=()=>vm.runInContext('prepareResearch(revealed())',isolated);
 assert.equal(prepare().valid,true);
-await go();assert.equal(reports,1);
+let resume;
+waitForReport=new Promise(resolve=>{resume=resolve;});
+const running=go();
+const runningContext=()=>map.get('benchmark-periods').preceding[1];
+assert.equal(runningContext().dataset.kind,'running');
+assert.match(runningContext().children[1].children[0].children[1].textContent,/XAU\/USD.*chart-broker/);
+env.currentSymbol=()=>['BTC/USD'];
+vm.runInContext('renderBenchmark(revealed())',isolated);
+assert.match(runningContext().children[1].children[0].children[1].textContent,/XAU\/USD/);
+assert.match(runningContext().children[1].children[1].children[1].textContent,/BTC\/USD/);
+resume();waitForReport=null;await running;
+assert.equal(runningContext().dataset.kind,'previous');
+env.currentSymbol=()=>['XAU/USD'];
+assert.equal(reports,1);
 const archive=map.get('benchmark-archive');archive.checked=true;
 assert.equal(prepare().valid,false);
 assert.equal(archive.disabled,false);
