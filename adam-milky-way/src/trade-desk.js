@@ -862,9 +862,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return {id,profile,control,title,detail};
   });
   top.append(heading,skip);
-  scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,coverage,filterBar,handoffNote,results,more[0],noCases,
-    toolbar,rankHelp,noSetupGroup.disclosure,feedGroup.disclosure,
-    reasonSummary,foot,auditDetails);
+  scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,coverage,reasonSummary,filterBar,handoffNote,
+    results,more[0],noCases,toolbar,rankHelp,noSetupGroup.disclosure,feedGroup.disclosure,foot,auditDetails);
   chrome.append(top,tabs);
   dial.append(chrome,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
