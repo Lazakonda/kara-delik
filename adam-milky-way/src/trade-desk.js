@@ -412,8 +412,8 @@ export function scanCoverage(rows,total=rows.length) {
 export function scanCoverageBreakdown(rows,total=rows.length){
   const unique=[...new Map(rows.map(row=>[row.symbol,row])).values()];
   const coverage=scanCoverage(unique,total);
-  const closed=unique.filter(row=>row.kind==='closed'&&!deferredScanIssues.has(row.issue)).length;
-  return {...coverage,closed,issues:Math.max(0,coverage.unavailable-closed)};
+  const session=scanSessionCounts(unique);
+  return {...coverage,...session,issues:Math.max(0,coverage.unavailable-session.closed-session.awaitingClose)};
 }
 export function scanResultHeadline({assessed,pending},{hasShortlist},phrase){
   if(hasShortlist)return pending?
@@ -519,6 +519,15 @@ export function scanPreviousDiagnosis(row,phrase){
     phrase(...dataReasonLabels[previous.reason]);
   return phrase('At the last check: ','Son kontrolde: ')+reason+' · '+phrase('Now: ','Şimdi: ')+phrase(...dataReasonLabels[current]);
 }
+function scanSessionCounts(rows) {
+  let closed=0,awaitingClose=0;
+  for(const row of rows){
+    const reason=scanDataReason(row);
+    if(reason==='closed')closed++;
+    else if(reason==='session-open')awaitingClose++;
+  }
+  return {closed,awaitingClose};
+}
 export function scanDataBreakdown(rows) {
   const counts=new Map();
   for(const row of rows){
@@ -585,16 +594,16 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
   return {schema:'adam-scan-audit-v2',exportedAt:iso(now),profile:style,
     intervalMinutes:Number(tradeProfiles[style]?.interval)||null,
     coverage:scanCoverage(latest,total),
-    coverageDetail:{closed:groups.closed,dataIssues:groups.issues,deferred,notStarted:Math.max(0,groups.pending-deferred)},
+    coverageDetail:{closed:groups.closed,awaitingClose:groups.awaitingClose,dataIssues:groups.issues,deferred,notStarted:Math.max(0,groups.pending-deferred)},
     reasons:Object.fromEntries(scanDataBreakdown(latest)),items};
 }
 export function scanSummary(rows,phrase){
   const {counts}=scanOverview(rows);
   if(!counts.all)return '';
   const assessed=counts.all-counts.data;
-  const closed=rows.filter(row=>row.kind==='closed').length;
+  const {closed,awaitingClose}=scanSessionCounts(rows);
   const pending=rows.filter(row=>scanResultStage(row)==='data'&&deferredScanIssues.has(row.issue)).length;
-  const unavailable=counts.data-closed-pending;
+  const unavailable=counts.data-closed-awaitingClose-pending;
   return [
     phrase('Assessed: ','Değerlendirilen: ')+assessed+'/'+counts.all,
     counts.confirmed?phrase('Confirmed: ','Teyitli: ')+counts.confirmed:null,
@@ -604,6 +613,7 @@ export function scanSummary(rows,phrase){
     counts.none?phrase('No setup: ','Kurulum yok: ')+counts.none:null,
     counts.cost?phrase('Filtered by costs: ','Masraf nedeniyle elendi: ')+counts.cost:null,
     closed?phrase('Market closed: ','Piyasa kapalı: ')+closed:null,
+    awaitingClose?phrase('Reopened; waiting for a candle close: ','Seans açıldı, mum kapanışı bekliyor: ')+awaitingClose:null,
     unavailable?phrase('Data issues: ','Veri sorunu: ')+unavailable:null,
     pending?phrase('Awaiting scan: ','Tarama bekliyor: ')+pending:null,
   ].filter(Boolean).join(' · ');
@@ -1145,6 +1155,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       ...(scopeCoverage.pending?[['pending',scopeCoverage.pending+phrase(' still unchecked',' henüz tamamlanmadı')]]:[]),
       ...(scopeCoverage.unavailable?[
         ['closed',scopeCoverage.closed+phrase(' sessions closed',' seans kapalı')],
+        ...(scopeCoverage.awaitingClose?[['awaiting-close',scopeCoverage.awaitingClose+phrase(' reopened; awaiting a candle close',' seans açıldı, mum kapanışı bekliyor')]]:[]),
         ['issues',scopeCoverage.issues+phrase(' data issues',' veri sorunu')],
       ]:[]),
     ];

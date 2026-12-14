@@ -153,6 +153,24 @@ try{
   await session.getByRole('button',{name:'İşlem masası',exact:true}).click();
   await session.locator('button[data-result-filter=data]').click();
   await session.locator('[data-kind=reopened-awaiting]').getByText(/Piyasa açıldı; yeni mum kapanışı/).waitFor();
+  const waitingMetric=session.locator('.trade-coverage-quick [data-metric=awaiting-close]');
+  assert.equal(await waitingMetric.textContent({timeout:1500}),'1 seans açıldı, mum kapanışı bekliyor');
+  assert.equal(await session.locator('.trade-coverage-quick [data-metric=issues]').textContent(),'0 veri sorunu');
+  assert.equal(await waitingMetric.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'waiting reason must fit at mobile width');
+  await session.evaluate(()=>{
+    const original=URL.createObjectURL.bind(URL);
+    URL.createObjectURL=(blob)=>{window.exportedScan=blob.text().then(JSON.parse);return original(blob);};
+  });
+  await session.getByText('Tarama kaydı',{exact:true}).click();
+  const [download]=await Promise.all([
+    session.waitForEvent('download'),
+    session.getByRole('button',{name:'Tarama kaydını indir (JSON)',exact:true}).click(),
+  ]);
+  assert.equal(download.suggestedFilename(),'adam-tarama-kaydi.json');
+  const receipt=await session.evaluate(()=>window.exportedScan);
+  assert.deepEqual(receipt.coverageDetail,{closed:0,awaitingClose:1,dataIssues:0,deferred:0,notStarted:0});
+  assert.equal(receipt.reasons['session-open'],1);
+
   await session.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
   await session.clock.fastForward(244000);
   await session.clock.runFor(800);
