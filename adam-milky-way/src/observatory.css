@@ -1905,8 +1905,9 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 :root.mission-shell .trade-desk .trade-desk-header h2 {min-inline-size:0;overflow-wrap:anywhere}
 :root.mission-shell .trade-desk .trade-desk-header button {min-block-size:44px}
 /* When viewport height is tight, only the way back stays pinned. The tabs
-   and automatic scan status remain in the ordinary scrollable reading order. */
-@media (max-height:360px) {
+   and automatic scan status remain in the ordinary scrollable reading order.
+   Keep all scan controls pinned at ordinary compact heights. */
+@media (max-height:259px) {
   :root.mission-shell .trade-desk .trade-desk-chrome {display:contents}
   :root.mission-shell .trade-desk .trade-desk-header {
     position:sticky;inset-block-start:calc(-1 * var(--scan-sheet-pad,14px));z-index:4;
