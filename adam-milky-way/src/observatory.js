@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99301';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99302';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3166,12 +3166,16 @@ function renderPairView({refreshPeer=true}={}) {
     status.textContent = message;
     byId('pair-cursor').textContent = '';
   };
+  const offline = navigator.onLine === false;
+  const offlineEmpty = () => unavailable(phrase('Offline. No saved comparison candles are available.',
+    'Çevrimdışı. Gösterilebilecek kayıtlı eş grafik mumu yok.'));
   if (view !== 'bars' || (source === 'CSV' && state === 'ready')) {
     unavailable(phrase('Open a market feed to see the paired chart.', 'Eş grafiği görmek için piyasa verisini aç.'));
     return;
   }
   if (state === 'loading') {
-    unavailable(phrase('Loading matching candles…', 'Eşleşen mumlar yükleniyor…'));
+    if(offline)offlineEmpty();
+    else unavailable(phrase('Loading matching candles…', 'Eşleşen mumlar yükleniyor…'));
     return;
   }
   if(state!=='ready'){
@@ -3183,6 +3187,12 @@ function renderPairView({refreshPeer=true}={}) {
   const [name] = currentSymbol();
   const [peer] = selected ? [selected.name] : peerSymbol();
   const companion = selected ? getCustomPair(selected,{refresh:refreshPeer}) : { state: comparisonState, series: comparisonBars, source: comparisonSource };
+  if(offline&&!companion.series.length){offlineEmpty();return;}
+  if(!companion.series.length&&(companion.state==='idle'||(!selected&&companion.state==='loading'&&!comparisonController))){
+    unavailable(phrase('Comparison candles not loaded yet. Close and reopen this section to load them.',
+      'Eş grafik mumları henüz yüklenmedi. Yüklemek için bu bölümü kapatıp aç.'));
+    return;
+  }
   if (companion.state === 'loading'&&!companion.series.length) {
     unavailable(phrase('Loading matching candles…', 'Eşleşen mumlar yükleniyor…'));
     return;
@@ -3270,7 +3280,7 @@ function renderPairView({refreshPeer=true}={}) {
 function getCustomPair(instrument,{refresh=true}={}) {
   const lane=JSON.stringify([instrument.name,loadedInterval,request]);
   const previous=customPair, now=Date.now();
-  if(!refresh||navigator.onLine===false)return previous?.lane===lane?previous:{state:'loading',series:[]};
+  if(!refresh||navigator.onLine===false)return previous?.lane===lane?previous:{state:'idle',series:[]};
   const {due,series}=pairFetchPolicy(previous,lane,marketRevision,now);
   if(!due)return previous;
   previous?.controller?.abort();
@@ -3301,7 +3311,7 @@ byId('pair-compare').addEventListener('toggle', () => {
   }else{
     // Reopening is the explicit retry suggested by the comparison panel.
     // An already running request, custom pair or a local archive must not start it.
-    if(!pairChoice&&comparisonState==='error'&&view==='bars'&&state==='ready'&&
+    if(!pairChoice&&!comparisonController&&['error','loading'].includes(comparisonState)&&view==='bars'&&state==='ready'&&
       source!=='CSV'&&navigator.onLine!==false&&isLiveInterval(loadedInterval))
       void updateDefaultComparison(loadedInterval,request,marketRequest.signal);
     renderPairView();
