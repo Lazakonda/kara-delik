@@ -50,7 +50,7 @@ const finish=new Function(`
  const scanHost={querySelectorAll:()=>visible?[card]:[]};
  const group={tagName:'DETAILS',open:false,parentElement:scanHost};
  const card={...target('card',301,347),dataset:{scanControl:'x'},getClientRects:()=>group.open?[1]:[],closest:()=>null,parentElement:group};
- let returningTo=null,visible=false;
+ let returningTo=null,visible=false,showingWatch=false,returningWatchKey=null;
  ${returnLogic}
  return {restoreDeskPosition,group,dial,handoffNote,hits,open:show=>{returningTo='x';visible=show;}};
 `)();

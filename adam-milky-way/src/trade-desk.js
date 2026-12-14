@@ -11,7 +11,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99230';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
 import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99217';
 import { freezeTradePlan } from './trade-follow.js?v=99218';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99235';
+import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99245';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99188';
 import {scenarioFor} from './market.js?v=99188';
 
@@ -794,7 +794,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   tabs.append(scanButton);
   let showingWatch=false;
   const scrollByTab={scan:0,watch:0};
-  let returningTo=null;
+  let returningTo=null, returningWatchKey=null;
   const deskTab=()=>showingWatch?'watch':'scan';
   const saveDeskPosition=()=>{if(dial.open)scrollByTab[deskTab()]=dial.scrollTop;};
   function focusDeskReturn(target){
@@ -807,6 +807,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(!dial.open)return;
     const preferred=deskTab()==='scan'&&returningTo;
     dial.scrollTop=scrollByTab[deskTab()];
+    if(showingWatch&&returningWatchKey){
+      const selected=returningWatchKey;returningWatchKey=null;
+      const card=Array.from(watchHost.querySelectorAll('h3[data-watch-action]')).find(
+        node=>node.dataset.watchAction==='record:'+selected);
+      focusDeskReturn(card??(watch.filter.disabled?skip:watch.filter));
+      return;
+    }
     if(!preferred)return;
     returningTo=null;
     const card=Array.from(scanHost.querySelectorAll('h3[data-scan-control]')).find(
@@ -844,8 +851,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   chrome.append(top,tabs);
   dial.append(chrome,scanHost,watchHost);doc.body.append(dial);
   const watch=mountTradeWatch(doc,{phrase,anchor:tabs,host:watchHost,load,formatPrice,formatTime,currentCost,
-    openChart:(plan,mode,{finished=false}={})=>{
-      closeDesk();
+    openChart:(plan,mode,{finished=false,key=null}={})=>{
+      returningWatchKey=key;closeDesk();
       // A settled Watch outcome is a record, not a new chart setup.
       if(finished)openChart(plan.symbol,plan.interval);
       else openChart(plan.symbol,plan.interval,plan.mode,plan,mode);
