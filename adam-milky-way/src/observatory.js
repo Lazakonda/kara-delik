@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99315';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99316';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1899,6 +1899,18 @@ function drawImageMatch() {
   const review = byId('image-match-review');
   if (review.hidden || !review.open || imageMatch?.state !== 'match') return;
   const { candles, observed, market } = imageMatch;
+  const price = value => priceText(value, market);
+  const slider = byId('image-match-position');
+  const index = Number(slider.value);
+  const [time, , , , close] = candles[index];
+  const estimated = observed[index][3];
+  const selectedTime=timeLabel(time);
+  byId('image-match-candle').textContent = selectedTime;
+  slider.setAttribute('aria-valuetext', selectedTime);
+  byId('image-match-actual').textContent = price(close);
+  byId('image-match-observed').textContent = '≈ ' + price(estimated);
+  byId('image-match-delta').textContent = (estimated > close ? '+' : '') + priceText(estimated - close, market, close);
+
   const canvas = byId('image-match-chart');
   const { context, width, height } = surface(canvas);
   if (width < 90 || height < 80) return;
@@ -1907,17 +1919,11 @@ function drawImageMatch() {
   const top = Math.max(...candles.map(candle => candle[2]), ...closes);
   const bottom = Math.min(...candles.map(candle => candle[3]), ...closes);
   const y = price => 10 + (top - price) / (top - bottom || 1) * (height - 30);
-  const price = value => priceText(value, market);
   const ticks = [top, (top + bottom) / 2, bottom];
   context.font = '11px system-ui';
   const plotEnd = width - 9 - Math.max(...ticks.map(tick => context.measureText(price(tick)).width));
   const step = (plotEnd - 10) / candles.length;
   const x = index => 10 + (index + .5) * step;
-  const slider = byId('image-match-position');
-  const index = Number(slider.value);
-  const [time, , , , close] = candles[index];
-  const estimated = closes[index];
-
   context.fillStyle = '#222e48';
   context.fillRect(x(index) - step * .5, 0, step, height - 17);
   for (const value of ticks) {
@@ -1943,14 +1949,16 @@ function drawImageMatch() {
   context.fill();
   context.font = '11px system-ui';
   const stamp = time => axisTime[language].format(time * 1000);
-  context.fillText(stamp(candles[0][0]), 10, height - 4);
-  const last = stamp(candles.at(-1)[0]);
-  context.fillText(last, plotEnd - context.measureText(last).width, height - 4);
-  byId('image-match-candle').textContent = timeLabel(time);
-  slider.setAttribute('aria-valuetext', timeLabel(time));
-  byId('image-match-actual').textContent = price(close);
-  byId('image-match-observed').textContent = '≈ ' + price(estimated);
-  byId('image-match-delta').textContent = (estimated > close ? '+' : '') + priceText(estimated - close, market, close);
+  const first=stamp(candles[0][0]),last=stamp(candles.at(-1)[0]);
+  const pad=10, gap=8, bottomLabel=height-4;
+  const firstWidth=context.measureText(first).width,lastWidth=context.measureText(last).width;
+  if(firstWidth+lastWidth+gap<=width-pad*2){
+    context.fillText(first,pad,bottomLabel);
+    context.fillText(last,width-pad-lastWidth,bottomLabel);
+  }else{
+    const selected=stamp(time), w=context.measureText(selected).width;
+    if(w<=width-pad*2)context.fillText(selected,(width-w)/2,bottomLabel);
+  }
 }
 
 function renderImageMatch() {
