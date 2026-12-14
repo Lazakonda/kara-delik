@@ -1,3 +1,11 @@
+const isPlainClick = event => event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey;
+const leavesThisPage = link => Boolean(
+  (link?.target&&link.target.toLowerCase()!=='_self')||link?.hasAttribute?.('download'));
+
+export function isWorkspaceLinkActivation(event,link) {
+  return !event.defaultPrevented&&isPlainClick(event)&&!leavesThisPage(link);
+}
+
 export function simplifyWorkspaceNav(nav, drawer, phrase) {
   if(!nav)return ()=>{};
   const links = ['#history','#journal','#atlas'].map(hash=>nav.querySelector('a[href="'+hash+'"]')).filter(Boolean);
@@ -7,7 +15,8 @@ export function simplifyWorkspaceNav(nav, drawer, phrase) {
   const items=document.createElement('div');items.className='top-nav-more-links';
   let restoreFocus=false;
   items.append(...links);menu.append(summary,items);nav.append(menu);
-  for(const link of links)link.addEventListener('click',()=>{
+  for(const link of links)link.addEventListener('click',event=>{
+    if(!isWorkspaceLinkActivation(event,link))return;
     restoreFocus=['#history','#journal'].includes(link.hash);
     menu.open=false;
     if (link.hash === '#atlas') {
@@ -32,7 +41,7 @@ export function simplifyWorkspaceNav(nav, drawer, phrase) {
       summary.focus({preventScroll:true});
   });
   document.addEventListener('click',event=>{
-    if(menu.open&&!menu.contains(event.target))menu.open=false;
+    if(menu.open&&!menu.contains(event.target)&&isPlainClick(event)&&!leavesThisPage(event.target.closest?.('a')))menu.open=false;
   });
   document.addEventListener('keydown',event=>{
     if(menu.open&&event.key==='Escape'){

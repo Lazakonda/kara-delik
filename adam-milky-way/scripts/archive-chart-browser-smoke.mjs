@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const app=await readFile('src/observatory.js','utf8');
-const navigation=(await readFile('src/workspace-nav.js','utf8')).replace('export function','function');
+const navigation=(await readFile('src/workspace-nav.js','utf8')).replace(/^export /gm,'');
 const pick=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)));
 const mount=pick('function showBrokerChart',"byId('csv').addEventListener")+
   pick('function focusArchiveChart','const archiveWorkshop=');

@@ -1,3 +1,4 @@
+import {isWorkspaceLinkActivation} from './workspace-nav.js?v=99303';
 import {mountExperienceAtlas} from './experience-design.js?v=99179';
 import {mountGalaxyScene} from './galaxy-scene.js?v=99186';
 import {idleFlightBudget} from './galaxy-flight.js?v=99172';
@@ -148,7 +149,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   });
   skip.href='#terminal';
   skip.addEventListener('click',event=>{
-    if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    if(!isWorkspaceLinkActivation(event,skip))return;
     // Keep native fragment navigation; once it completes, move keyboard focus too.
     requestAnimationFrame(()=>{
       if(location.hash!=='#terminal'||document.querySelector('dialog[open]'))return;
@@ -190,7 +191,8 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   };
   openAtlas();
   window.addEventListener('hashchange',openAtlas);
-  nav.querySelector('a[href="#atlas"]')?.addEventListener('click',()=>{
+  nav.querySelector('a[href="#atlas"]')?.addEventListener('click',event=>{
+    if(!isWorkspaceLinkActivation(event,event.currentTarget))return;
     // Setting the disclosure open synchronously lets the browser scroll to the original anchor.
     about.open = true;
   });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { simplifyWorkspaceNav } from '../src/workspace-nav.js';
+import { simplifyWorkspaceNav, isWorkspaceLinkActivation } from '../src/workspace-nav.js';
 class E{
  constructor(tag,hash){this.tag=tag;this.hash=hash;this.children=[];this.listeners={};this.open=false;this.classList={toggle:(k,value)=>this[k]=value};}
  append(...items){this.children.push(...items);}
@@ -17,17 +17,17 @@ nav.append(...links);const refresh=simplifyWorkspaceNav(nav,drawer,(_,tr)=>tr);
 const menu=nav.children.at(-1),[summary,items]=menu.children;
 assert.equal(summary.textContent,'Diğer');
 assert.deepEqual(items.children.map(e=>e.hash),['#history','#journal','#atlas']);
-menu.open=true;links[2].listeners.click();assert.equal(menu.open,false);
+menu.open=true;links[2].listeners.click({button:0});assert.equal(menu.open,false);
 drawer.listeners.close();assert.equal(summary.focused,true);
 summary.focused=false;
-menu.open=true;links[2].listeners.click();
+menu.open=true;links[2].listeners.click({button:0});
 document.activeElement=new E('canvas');drawer.listeners.close();
 assert.equal(summary.focused,false,'the archive chart owns focus after a deliberate handoff');
-menu.open=true;links[2].listeners.click();
+menu.open=true;links[2].listeners.click({button:0});
 document.activeElement=links[2];drawer.listeners.close();
 assert.equal(summary.focused,true,'the link is hidden when the menu closes');
 menu.open=true;document.listeners.keydown({key:'Escape'});assert.equal(menu.open,false);
-menu.open=true;document.listeners.click({target:new E('outside')});assert.equal(menu.open,false);
+menu.open=true;document.listeners.click({button:0,target:new E('outside')});assert.equal(menu.open,false);
 refresh();assert.equal(summary.textContent,'Diğer');
 assert.equal(links[0]['aria-current'],'location');
 refresh.route('#journal');
@@ -39,3 +39,14 @@ assert.equal(links[1]['aria-current'],'location');
 assert.equal(links[3]['aria-current'],undefined);
 assert.equal(menu['has-current'],false);
 console.log('Workspace menu: direct work links, compact secondary links, Escape, click-away and modal focus return.');
+
+for(const event of [{button:1},{button:0,ctrlKey:true},{button:0,metaKey:true},{button:0,shiftKey:true},
+  {button:0,altKey:true},{button:0,defaultPrevented:true}]){
+  assert.equal(isWorkspaceLinkActivation(event,links[2]),false);
+  menu.open=true;links[2].listeners.click(event);
+  assert.equal(menu.open,true);
+}
+assert.equal(isWorkspaceLinkActivation({button:0},links[2]),true);
+assert.equal(isWorkspaceLinkActivation({button:0},{target:'_blank'}),false);
+assert.equal(isWorkspaceLinkActivation({button:0},{target:'_SELF'}),true);
+assert.equal(isWorkspaceLinkActivation({button:0},{hasAttribute:key=>key==='download'}),false);

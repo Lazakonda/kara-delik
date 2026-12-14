@@ -42,7 +42,7 @@ import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-des
 import { mountStructureContext } from './structure-context-view.js?v=99214';
 import { scenarioPreview } from './scenario-preview.js?v=99181';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
-import { installMissionShell } from './mission-shell.js?v=99288';
+import { installMissionShell } from './mission-shell.js?v=99303';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99188';
@@ -52,14 +52,14 @@ import {appendJournalDecisionSnapshot,describeChartDecision,mountChartDecision} 
 import { chartPriceOrigin, mountChartPriceOrigin } from './chart-price-origin.js?v=99173';
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=99173';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=99188';
-import { simplifyWorkspaceNav } from './workspace-nav.js?v=99238';
+import { simplifyWorkspaceNav, isWorkspaceLinkActivation } from './workspace-nav.js?v=99303';
 import { mountWorkshopLab } from './workshop-lab.js?v=99188';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
 import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99299';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99302';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99303';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -6667,8 +6667,8 @@ const workspaceRoute = followWorkspaceRoute(window, {
   showSection: hash => localizeWorkspaceNav.route?.(['#atlas','#mission-about'].includes(hash)?'#atlas':'#terminal'),
 });
 document.addEventListener('click', (event) => {
-  const link = event.target.closest('a[href^="#"]');
-  if (!link) return;
+  const link = event.target.closest?.('a[href^="#"]');
+  if (!link || !isWorkspaceLinkActivation(event,link)) return;
   if (drawerSections.some((section) => '#' + section.dataset.drawerPanel === link.hash)) {
     event.preventDefault();
     if (location.hash !== link.hash) window.history.pushState(null, '', link.hash);
