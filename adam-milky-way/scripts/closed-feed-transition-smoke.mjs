@@ -23,6 +23,7 @@ const fetchBars=()=>{
  return {source:behavior==='wrong'?'biquote':source,series:behavior==='older'?'older':initial};
 };
 const syncRecentChartPlan=()=>{};
+const renderPairView=options=>assertPair(options);const assertPair=options=>{if(options.refreshPeer!==false)throw Error('unexpected companion request');};
 const updateNavigation=()=>{el('feed').textContent=feedWarning?feedIssue:'ready';};
 const refreshFrozenTradePanel=()=>{el('levels').textContent=feedWarning?'Giriş yok':'Entry 110 · TP 130 · SL 98';};
 const renderScenarioComparison=()=>{el('scenario').textContent=feedWarning?'Bekle':'Teyit';};

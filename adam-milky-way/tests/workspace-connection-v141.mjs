@@ -10,6 +10,7 @@ const events=new Map(), calls=[];
 const env={view:'bars',refreshDue:999,feedWarning:false,retry:false,
   window:{addEventListener:(key,fn)=>events.set(key,fn)},
   updateNavigation:()=>calls.push('navigation'),
+  renderPairView:opts=>{assert.equal(opts.refreshPeer,false);calls.push('pair');},
   refreshFrozenTradePanel:()=>calls.push('levels','answer'),
   renderScenarioComparison:()=>calls.push('comparison'),
   draw:()=>calls.push('paint'),canRetryMarket:()=>env.retry,
@@ -17,14 +18,14 @@ const env={view:'bars',refreshDue:999,feedWarning:false,retry:false,
 };
 vm.runInContext(js.slice(start,end),vm.createContext(env));
 events.get('offline')();
-assert.deepEqual(calls.splice(0),['navigation','levels','answer','comparison','paint']);
+assert.deepEqual(calls.splice(0),['navigation','pair','levels','answer','comparison','paint']);
 assert.equal(env.refreshDue,999);
 events.get('online')();
-assert.deepEqual(calls.splice(0),['navigation','levels','answer','comparison','paint']);
+assert.deepEqual(calls.splice(0),['navigation','pair','levels','answer','comparison','paint']);
 assert.equal(env.refreshDue,999,'healthy feeds retain their existing poll schedule');
 env.feedWarning=true;
 events.get('online')();
-assert.deepEqual(calls.splice(0),['navigation','levels','answer','comparison','paint','refresh']);
+assert.deepEqual(calls.splice(0),['navigation','pair','levels','answer','comparison','paint','refresh']);
 env.feedWarning=false;env.retry=true;env.refreshDue=999;
 events.get('online')();
 assert.equal(calls.pop(),'refresh','failed initial loads can recover on reconnect');
