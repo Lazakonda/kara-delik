@@ -12,7 +12,8 @@ const fixture=`<!doctype html><html lang="tr" class="mission-shell"><meta charse
 import {mountTradeDesk} from './src/trade-desk.js';
 const base=1800000000*1000;
 const requests=[];let complete;
-const onlyClosed=location.search==='?seans';
+const onlyClosed=location.search.startsWith('?seans');
+const limitMode=location.search.includes('limit');
 window.sessionReads=0;
 let displayed=0;
 window.requests=requests;
@@ -33,6 +34,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   },
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
+    if(limitMode&&(requests.length===1||location.search.includes('always')))throw Error('HTTP 429 from provider');
     if(symbol==='BTC/USD'&&requests.length===1)await new Promise((resolve,reject)=>{
       complete=resolve;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
     });
@@ -133,11 +135,12 @@ try{
     console.log(width+' px: automatic boot without dialog, live chart interaction, continued scan after results close, unchanged results skipped, next close only, pause persisted, overview width.');
     await page.close();
   }
+  for(const mode of ['seans','seans-limit','seans-limit-always']){
   const session=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const baseline=new Date(1800000000*1000+100000);
   await session.clock.install({time:baseline});
   await session.clock.pauseAt(baseline);
-  await session.goto(url+'/?seans');
+  await session.goto(url+'/?'+mode);
   await session.locator('body[data-ready=yes]').waitFor();
   await session.clock.runFor(2800);
   await session.locator('.trade-auto-strip[data-state=ready]').waitFor();
@@ -156,5 +159,20 @@ try{
   assert.deepEqual(await session.evaluate(()=>window.requests),['XAU/USD']);
   assert(!await session.locator('dialog[open]').count());
   console.log('390 px: closed provider session rechecked without OHLC, verified reopen waits, first newly closed candle scanned once.');
+  if(mode.includes('limit')){
+    await session.clock.fastForward(880000);
+    await session.clock.runFor(2500);
+    assert.equal(await session.evaluate(()=>window.requests.length),1,'provider throttle retains a long cooldown');
+    await session.clock.fastForward(30000);
+    await session.clock.runFor(2500);
+    assert.equal(await session.evaluate(()=>window.requests.length),2,'verified reopening gets one bounded retry');
+    if(mode.includes('always')){
+      await session.clock.fastForward(1000000);
+      await session.clock.runFor(2500);
+      assert.equal(await session.evaluate(()=>window.requests.length),2,'persisting provider limit must not cause periodic retries');
+    }
+    console.log(mode+': cooldown and bounded retry verified.');
+  }
   await session.close();
+  }
 }finally{await browser.close();await new Promise(r=>server.close(r));}

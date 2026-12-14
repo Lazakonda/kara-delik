@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99180';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99180';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99188';
 import {chartEntryLine} from './chart-entry-status.js?v=99218';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99218';
@@ -876,7 +876,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     }});
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
   let autoArmed=false,autoPaused=false,autoSeeded=false,backgroundJob=false,autoTimer=null,autoNext=Infinity;
-  const autoAttempts=new Map(),autoAnchors=new Map(),sessionAttempts=new Map(),reopenPending=new Map();
+  const autoAttempts=new Map(),autoAnchors=new Map(),sessionAttempts=new Map(),reopenPending=new Map(),reopenLimitRetry=new Map();
   const interruptedAutoMarkets=new Set();
   const firstReadRecovery=new Map(),recoveryAttempted=new Set(),recoveryBlockedSources=new Set();
   const recoveryDelayMs=60000;
@@ -925,7 +925,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         if(!mark||prior.kind!=='closed'||prior.source!=='biquote')return prior;
         const next={symbol:prior.symbol,interval:prior.interval,source:'biquote',scanSettings:prior.scanSettings,
           kind:mark.kind==='closed'?'closed':'reopened-awaiting',quoteAt:mark.quoteAt,sessionCheckedAt:mark.checkedAt};
-        if(mark.kind==='open')reopenPending.set(prior.symbol,autoReopenCandleDue(prior.interval,stamp));
+        if(mark.kind==='open'){
+          reopenPending.set(prior.symbol,autoReopenCandleDue(prior.interval,stamp));
+          reopenLimitRetry.delete(prior.symbol);
+        }
         return mergeScanCheck(prior,{...next,scanCheck:recordScanCheck(next,stamp)});
       });
     }catch{/* Without a verified reply, preserve the existing timestamp and diagnosis. */}
@@ -1543,7 +1546,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     backgroundJob=autoRun;
     if(autoRun&&!autoSeeded)profilePicker.open=false;
     if(style!==id||(!autoRun&&!additional&&!retryMode)){
-      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();interruptedAutoMarkets.clear();autoSessionDue=0;
+      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();reopenLimitRetry.clear();interruptedAutoMarkets.clear();autoSessionDue=0;
       firstReadRecovery.clear();recoveryAttempted.clear();recoveryBlockedSources.clear();recoveryBlockedUnknown=false;
     }
     style=id;
@@ -1559,15 +1562,30 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const previous=autoRun||additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
     const initialAutoRead=autoRun&&!autoSeeded;
     const recoveringThisRun=new Set(autoRun&&autoSeeded?scope.filter(name=>firstReadRecovery.has(name)):[]);
+    const startAt=autoClock();
+    const reopenRetries=new Set(scope.filter(name=>reopenLimitRetry.has(name)&&reopenLimitRetry.get(name)<=startAt));
     const merge=result=>{
       if(automatic){
         recordFirstReadRecovery(result,initialAutoRead,recoveringThisRun);
         interruptedAutoMarkets.delete(result.symbol);
-        if(['scenario','none','adaptive-context'].includes(result.kind)){
-          autoAnchors.set(result.symbol,result);reopenPending.delete(result.symbol);
+        if(['scenario','none','adaptive-context'].includes(result.kind)||result.kind==='closed'){
+          if(result.kind!=='closed')autoAnchors.set(result.symbol,result);
+          reopenPending.delete(result.symbol);reopenLimitRetry.delete(result.symbol);
         }else if(reopenPending.has(result.symbol)){
-          if(result.kind==='closed'||result.issue==='limited'||result.issue==='limit-deferred')reopenPending.delete(result.symbol);
-          else reopenPending.set(result.symbol,autoReopenCandleDue(result.interval,autoClock()));
+          const limited=result.issue==='limited'||result.issue==='limit-deferred';
+          if(limited&&reopenRetries.has(result.symbol)){
+            reopenPending.delete(result.symbol);reopenLimitRetry.delete(result.symbol);
+          }else if(limited){
+            // Exactly one cooldown retry for a verified reopening. A scan can
+            // report the same row during progress and final merge.
+            if(!reopenLimitRetry.has(result.symbol)){
+              const now=autoClock();
+              reopenLimitRetry.set(result.symbol,Math.max(now+autoSessionIntervalMs,autoReopenCandleDue(result.interval,now)));
+            }
+            reopenPending.set(result.symbol,reopenLimitRetry.get(result.symbol));
+          }else{
+            reopenPending.set(result.symbol,autoReopenCandleDue(result.interval,autoClock()));
+          }
         }
         if(result.kind==='closed'||result.issue==='limited'||result.issue==='limit-deferred')autoAnchors.delete(result.symbol);
       }
