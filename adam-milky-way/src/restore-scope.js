@@ -5,14 +5,18 @@ export function readRestorePreview(restore,operation,timeoutMs=15000){
 }
 
 // Leaving the source panel cancels a pending preview, not a confirmed write.
-export function beginJournalRestore(owner,isCurrent){
+export function beginJournalRestore(owner,isCurrent,{leaveEvent}={}){
   const controller=new AbortController();
   const cancel=()=>controller.abort();
   owner.addEventListener('close',cancel,{once:true});
+  if(leaveEvent)owner.addEventListener(leaveEvent,cancel,{once:true});
   return {
     signal:controller.signal,
     current:()=>!controller.signal.aborted&&owner.open&&isCurrent(),
-    dispose:()=>owner.removeEventListener('close',cancel),
+    dispose:()=>{
+      owner.removeEventListener('close',cancel);
+      if(leaveEvent)owner.removeEventListener(leaveEvent,cancel);
+    },
   };
 }
 
