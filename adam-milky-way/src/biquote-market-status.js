@@ -37,7 +37,7 @@ export function createBiquoteScanStatus(scope, instrumentFor, signal,
   }
   const groups=new Map(),unique=[...new Set(codes.values())];
   for(let i=0;i<unique.length;i+=24){
-    const group={codes:unique.slice(i,i+24),promise:null};
+    const group={codes:unique.slice(i,i+24),promise:null,recheck:null,delivered:new Set()};
     for(const code of group.codes)groups.set(code,group);
   }
   // Keep recovery bounded even if the session endpoint is unhealthy across
@@ -85,6 +85,22 @@ export function createBiquoteScanStatus(scope, instrumentFor, signal,
     group.promise??=readGroup(group.codes);
     const states=await group.promise;
     signal?.throwIfAborted();
-    return visibleBiquoteMarketStatus({marketStatus:states?.get(code)},now());
+    const previous=states?.get(code);
+    const at=now();
+    let visible=visibleBiquoteMarketStatus({marketStatus:previous},at);
+    if(!visible&&(group.recheck||!group.delivered.has(code))&&previous?.kind==='closed'&&at-previous.checkedAt>=marketStatusMaxAgeMs){
+      // A long scan can outlive a batch's closed status. Refresh the untouched
+      // lanes once, together, instead of requesting each one's candles.
+      group.recheck??=query(group.codes.filter(member=>!group.delivered.has(member)),[signal],6200).catch(error=>{
+        signal?.throwIfAborted();
+        if(error?.message==='HTTP 429')throw error;
+        return null;
+      });
+      const fresh=await group.recheck;
+      signal?.throwIfAborted();
+      visible=visibleBiquoteMarketStatus({marketStatus:fresh?.get(code)},now());
+    }
+    group.delivered.add(code);
+    return visible;
   };
 }
