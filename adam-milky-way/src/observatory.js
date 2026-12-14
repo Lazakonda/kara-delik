@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99276';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99277';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -996,25 +996,30 @@ const reviewParts = [
   ['review-slippage', 'Slippage', 'Kayma'],
 ];
 
+const baselineReviewPreferences={costs:['','','',''],horizon:reviewHorizon};
+let lastValidReviewPreferences=baselineReviewPreferences;
 function currentReviewPreferences(){
-  return normalizeReviewSettings({costs:reviewCostFields.map(id=>byId(id)?.value??''),
+  const fields=reviewCostFields.map(id=>byId(id));
+  if(fields.some(field=>field?.validity?.badInput))return null;
+  return normalizeReviewSettings({costs:fields.map(field=>field?.value??''),
     horizon:resolveReviewHorizon(byId('review-horizon')?.value)});
 }
 function applyReviewPreferences(value){
   if(!value)return;
   reviewCostFields.forEach((id,i)=>{byId(id).value=value.costs[i];});
   byId('review-horizon').value=String(value.horizon);
+  lastValidReviewPreferences=value;
 }
 function saveReviewPreferences(){
   const value=currentReviewPreferences();
-  try{if(value)localStorage.setItem(reviewSettingsKey,JSON.stringify(value));}catch{}
+  if(!value)return;
+  lastValidReviewPreferences=value;
+  try{localStorage.setItem(reviewSettingsKey,JSON.stringify(value));}catch{}
 }
 
 function historicalSettings() {
-  const legacy = byId('review-cost')?.value;
-  const parts=reviewParts.map(([id])=>byId(id)?.value);
-  const costs=reviewCosts(legacy,...parts);
-  return { ...costs, specified:[legacy,...parts].some(v=>typeof v==='string'&&v.trim()!==''), horizon: resolveReviewHorizon(byId('review-horizon')?.value) };
+  const {costs,horizon}=currentReviewPreferences()??lastValidReviewPreferences;
+  return {...reviewCosts(...costs),specified:costs.some(value=>value!==''),horizon};
 }
 
 function reviewInputs(onChange) {
@@ -1048,7 +1053,9 @@ function reviewInputs(onChange) {
   select.addEventListener('change', onChange);
   label.append(caption, select);
   fields.append(label);
-  bridge.append(fields, Object.assign(document.createElement('p'), { id: 'review-assumptions-note' }));
+  const validityNote=Object.assign(document.createElement('p'),{id:'review-assumptions-validity'});
+  validityNote.setAttribute('role','status');
+  bridge.append(fields,Object.assign(document.createElement('p'),{id:'review-assumptions-note'}),validityNote);
   const legacyField = legacy.closest('label') || legacy;
   const advanced = document.createElement('details');
   advanced.className = 'focus-disclosure';
@@ -1077,6 +1084,14 @@ function renderReviewControls() {
   byId('review-assumptions-note').textContent = phrase(
     'Basis points are round-trip. Filling any breakdown field replaces the single all-in cost above. Blank settings use that field (default: zero).',
     'Baz puanlar gidiş-dönüş içindir. Ayrı kalemlerden biri girilirse üstteki tek maliyet alanının yerine toplamları kullanılır. Alanlar boşsa tek maliyet geçerlidir (varsayılan: sıfır).');
+  const validity=byId('review-assumptions-validity');
+  if(validity){
+    const invalid=!currentReviewPreferences();
+    const copy=invalid?phrase('Enter an amount from 0 to 1000 bp in each filled field. The last valid settings are still in use.',
+      'Dolu alanlara 0–1000 bp arasında bir değer gir. Son geçerli ayarlar kullanılmaya devam ediyor.'):'';
+    if(validity.textContent!==copy)validity.textContent=copy;
+    validity.hidden=!invalid;
+  }
 }
 
 function renderReview(info, data) {
@@ -4857,6 +4872,7 @@ function replaceLegacyBenchmarkLabel() {
 
 function updateReviewOptions() {
   saveReviewPreferences();
+  renderReviewControls();
   if(byId('trade-desk')?.open)tradeDesk.refresh();
   const data = revealed();
   renderReview(view === 'bars' ? analysis : null, data);
