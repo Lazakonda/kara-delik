@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99250';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99251';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3162,8 +3162,14 @@ byId('pair-compare').addEventListener('toggle', () => {
       if(customPair.series.length){customPair.state='error';customPair.startedAt=0;}
       else customPair=null;
     }else if(customPair?.state==='error')customPair.startedAt=0;
+  }else{
+    // Reopening is the explicit retry suggested by the comparison panel.
+    // An already running request, custom pair or a local archive must not start it.
+    if(!pairChoice&&comparisonState==='error'&&view==='bars'&&state==='ready'&&
+      source!=='CSV'&&navigator.onLine!==false&&isLiveInterval(loadedInterval))
+      void updateDefaultComparison(loadedInterval,request,marketRequest.signal);
+    renderPairView();
   }
-  else renderPairView();
 });
 byId('pair-choice').addEventListener('change', (event) => {
   pairChoice = event.target.value === currentSymbol()[0] ? '' : event.target.value;
