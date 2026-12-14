@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99328';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99329';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5241,7 +5241,7 @@ async function restoreArchive(key) {
 }
 
 byId('broker-archive-name').addEventListener('change', () => {
-  stopArchivePreview();archivePreviewCancelled=false;archivePreviewTimedOut=false;
+  stopArchivePreview();archivePreviewCancelled=false;archivePreviewTimedOut=false;archivePreviewOffsetChanged=false;
   ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
@@ -5308,7 +5308,7 @@ function archiveFileScope(){
   return {symbol:currentSymbol()[0],interval:Number(byId('lens').value)};
 }
 
-let archivePreviewJob=null,archivePreviewCancelled=false,archivePreviewTimedOut=false;
+let archivePreviewJob=null,archivePreviewCancelled=false,archivePreviewTimedOut=false,archivePreviewOffsetChanged=false;
 function stopArchivePreview(){
   const job=archivePreviewJob;
   if(!job)return;
@@ -5320,6 +5320,21 @@ byId('archive-preview-cancel')?.addEventListener?.('click',()=>{
   archivePreviewButton.focus({preventScroll:true});
 });
 
+// UTC offset changes the meaning of unzoned rows, not the chosen CSV or
+// archive key. Cancel only the old preview and leave the input focused.
+function invalidateArchiveOffsetPreview(){
+  const pending=pendingImports.archive;
+  const prior=archivePreviewJob?.inputs??(pending&&!pending.busy?pending.inputs:null);
+  if(!prior||prior[1]===brokerFields('archive')[1])return;
+  stopArchivePreview();
+  archivePreviewCancelled=false;archivePreviewTimedOut=false;archivePreviewOffsetChanged=true;
+  ++archiveRead;
+  if(!pending?.busy)pendingImports.archive=null;
+  renderDataImports();
+}
+byId('broker-archive-offset')?.addEventListener?.('input',invalidateArchiveOffsetPreview);
+byId('broker-archive-offset')?.addEventListener?.('change',invalidateArchiveOffsetPreview);
+
 function sameArchiveFileScope(selection,scope=archiveFileScope()){
   return Boolean(selection&&selection.symbol===scope.symbol&&selection.interval===scope.interval);
 }
@@ -5328,7 +5343,7 @@ function labelArchivePicker() {
   if(archiveFilesToPreview&&!sameArchiveFileScope(archiveFilesToPreview)){
     stopArchivePreview();
     archiveFilesToPreview=null;
-    archiveFileScopeChanged=true;archivePreviewTimedOut=false;
+    archiveFileScopeChanged=true;archivePreviewTimedOut=false;archivePreviewOffsetChanged=false;
     ++archiveRead;
   }
   archiveImportTitle.textContent = phrase('Add archive data', 'Veri ekle');
@@ -5344,6 +5359,8 @@ function labelArchivePicker() {
     phrase('Reading CSV · ','CSV okunuyor · ')+archivePreviewJob.done+'/'+selection.files.length) :
     archivePreviewTimedOut&&selection ? phrase('The saved archive did not respond. Your CSV is still selected. Try previewing again.',
       'Kayıtlı arşiv yanıt vermedi. CSV seçimin duruyor. Önizlemeyi tekrar dene.') :
+    archivePreviewOffsetChanged&&selection ? phrase('The UTC offset changed. Your CSV is still selected. Preview again with the new offset.',
+      'UTC saat farkı değişti. CSV seçimin duruyor. Yeni farkla tekrar önizle.') :
     archivePreviewCancelled&&selection ? phrase('Preview stopped. The selected CSV is kept.','Önizleme durduruldu. Seçili CSV duruyor.') : selection ?
     selection.symbol+' · '+selection.interval+phrase(' min',' dk')+' · '+selection.files.length+
       phrase(' CSV file(s) selected. Set the source before previewing.', ' CSV seçildi. Önizlemeden önce veri kaynağını kontrol et.') :
@@ -5354,7 +5371,7 @@ archiveFile.addEventListener('change', (event) => {
   const files = Array.from(event.target.files);
   event.target.value = '';
   if (!files.length) return;
-  stopArchivePreview();archivePreviewCancelled=false;archivePreviewTimedOut=false;
+  stopArchivePreview();archivePreviewCancelled=false;archivePreviewTimedOut=false;archivePreviewOffsetChanged=false;
   ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
@@ -5369,14 +5386,14 @@ archivePreviewButton.addEventListener('click', async () => {
   if(!sameArchiveFileScope(selection)){labelArchivePicker();return;}
   if(archivePreviewJob)return;
   const files=selection.files;
-  const job={controller:new AbortController(),done:0};
-  archivePreviewJob=job;archivePreviewCancelled=false;archivePreviewTimedOut=false;
+  const inputs = brokerFields('archive');
+  const job={controller:new AbortController(),done:0,inputs};
+  archivePreviewJob=job;archivePreviewCancelled=false;archivePreviewTimedOut=false;archivePreviewOffsetChanged=false;
   const version = ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
   const key = archiveKey();
   const interval = Number(byId('lens').value);
-  const inputs = brokerFields('archive');
   const current=()=>archivePreviewJob===job&&version===archiveRead&&key===archiveKey()&&archiveFilesToPreview===selection&&
     sameArchiveFileScope(selection)&&brokerFields('archive').every((value,index)=>value===inputs[index]);
   try {
