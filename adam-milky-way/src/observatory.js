@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99278';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99279';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3162,8 +3162,11 @@ function renderPairView({refreshPeer=true}={}) {
   // An older peer window is evidence of age, not of a closed session.
   const olderCompanion=companion.state==='ready'&&companionReadiness.kind==='stale'?
     phrase(' · Companion candles are older; session not verified',' · Eş grafik mumları eski; seans teyitli değil'):'';
+  const lastMatched=data[0].at(-1).time;
+  const chartCutoff=main.at(-1)[0];
+  const matchedLag=lastMatched<chartCutoff?' · '+phrase('Last matched candle: ','Eşleşen son mum: ')+timeLabel(lastMatched):'';
   status.textContent = matched + phrase(' matching candles · UTC · linked time axis', ' eşleşen mum · UTC · eş zaman ekseni')+sourceLabel+
-    (cutoffLabel?' · '+cutoffLabel+': '+timeLabel(main.at(-1)[0]):'')+
+    (cutoffLabel?' · '+cutoffLabel+': '+timeLabel(chartCutoff):'')+matchedLag+
     (gaps?' · '+gaps+phrase(' gap(s) between shared candles; sessions may differ',' eşleşme boşluğu; işlem saatleri farklı olabilir'):'')+
     (!cutoffLabel&&mainUpdate?' · '+phrase(...mainUpdate):'')+
     (!cutoffLabel&&!unavailableNow?(companion.state==='loading'?phrase(' · Companion updating; previous comparison shown',' · Eş grafik yenileniyor; önceki karşılaştırma gösteriliyor'):
