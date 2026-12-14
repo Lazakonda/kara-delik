@@ -11,7 +11,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99230';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
 import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99217';
 import { freezeTradePlan } from './trade-follow.js?v=99218';
-import { mountTradeWatch } from './trade-watch.js?v=99270';
+import { mountTradeWatch } from './trade-watch.js?v=99299';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99188';
 import {scenarioFor} from './market.js?v=99188';
 

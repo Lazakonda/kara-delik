@@ -267,7 +267,7 @@ function watchFailureReason(error){
 }
 function watchFeedIssueText(issue,phrase){return Object.hasOwn(watchIssueLabels,issue)?phrase(...watchIssueLabels[issue]):'';}
 
-export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000,costBps=0,onLane}={}) {
+export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now()/1000,costBps=0,onLane,onLimited}={}) {
   const groups=new Map();
   for(const row of rows.filter(row=>!row.lastOutcome).slice(0,tradeWatchMax)){
     const p=row.plan,key=lane(p);
@@ -315,7 +315,10 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
                   context={...context,nativeAdaptive:{symbol:p.symbol,interval:nativeInterval,source:p.source,series:h.series}};
                   observation=adaptiveObservation(row.plan,context,closed,{now:checkedAt,cost:costBps,baseline});
                 }
-              }catch(error){if(signal?.aborted)throw error;}
+              }catch(error){
+                if(signal?.aborted)throw error;
+                if(watchFailureReason(error)==='limited')onLimited?.();
+              }
             }
             const touch=observation?.modelTouch;
             const observed=touch?savedOutcome({status:'model-'+touch.kind,checkedAt,outcomeTime:touch.time,
@@ -329,7 +332,9 @@ export async function readTradeWatchStatuses(rows,load,signal,{now=()=>Date.now(
         }
       } catch(error) {
         if(signal?.aborted)throw error;
-        unavailable(watchFailureReason(error));
+        const issue=watchFailureReason(error);
+        if(issue==='limited')onLimited?.();
+        unavailable(issue);
       } finally {
         if(!signal?.aborted&&laneOutput.size){
           for(const [key,result] of laneOutput)output.set(key,result);
@@ -377,6 +382,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   for(const [value] of filters){const option=el('option');option.value=value;filter.append(option);}
   const selectedOption=el('option');selectedOption.value='selected';
   let selectedKey=null,lastFilter='confirmed',visibleOpenKeys=new Set();
+  const queuedKeys=new Set();
+  let startingOpenKeys=new Set(), addedReadAfter=0;
   function exactSaved(plan,mode){
     return Boolean(plan&&store.read().some(row=>row.key===fingerprint(plan,mode)));
   }
@@ -530,7 +537,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     render();
   }
   function suspend(){
-    cancel();current=new Map();
+    cancel();queuedKeys.clear();current=new Map();
     if(shown&&doc.defaultView?.navigator.onLine===false){
       const now=Date.now(),checkedAt=Math.floor(now/1000);
       let next=Infinity;
@@ -545,13 +552,21 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     }
     if(shown)render();
   }
-  async function check(){
-    cancel();const rows=store.read();
+  async function check(only=null, allowFollowUp=true){
+    cancel();
+    const active=store.read().filter(row=>!row.lastOutcome);
+    const rows=only?active.filter(row=>only.has(row.key)):active;
+    queuedKeys.clear();
     if(!shown||doc.hidden||doc.defaultView?.navigator.onLine===false){suspend();return;}
-    if(rows.every(row=>row.lastOutcome)){render();return;}
-    const request=readJob=new AbortController();completed=new Set();note='';duringCheck(request);
+    if(!rows.length){render();return;}
+    startingOpenKeys=new Set(active.map(row=>row.key));
+    const request=readJob=new AbortController();
+    completed=only?new Set([...current.keys()].filter(key=>!only.has(key))):new Set();
+    note='';duringCheck(request);
     try {
-      const output=await readTradeWatchStatuses(rows,load,request.signal,{costBps:currentCost(),onLane:lane=>{
+      const output=await readTradeWatchStatuses(rows,load,request.signal,{costBps:currentCost(),onLimited:()=>{
+        if(request===readJob&&!request.signal.aborted)addedReadAfter=Math.max(addedReadAfter,Date.now()+60000);
+      },onLane:lane=>{
         if(request!==readJob||request.signal.aborted)return;
         for(const [key,result] of lane){completed.add(key);current.set(key,result);}
         // A finished lane must survive closing the panel while another lane
@@ -560,18 +575,28 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
         duringCheck(request);
       }});
       if(request!==readJob||request.signal.aborted)return;
-      current=output;persistWarning=!store.record(output)||persistWarning;
+      if(!only)current=output;
+      persistWarning=!store.record(output)||persistWarning;
       note=phrase('Status check finished. No orders are placed.','Durum kontrolü tamamlandı. Emir gönderilmez.');
     } catch {if(request!==readJob||request.signal.aborted)return;
-      current=new Map();
+      if(only)for(const {key} of rows)current.delete(key);
+      else current=new Map();
       note=phrase('Status check interrupted.','Durum kontrolü kesildi.');
     }
     if(request===readJob){readJob=null;clearTimeout(retainedTimer);retainedTimer=null;}
-    render();
-    if(shown&&store.read().some(row=>!row.lastOutcome)){
+    const latest=store.read();
+    const followUp=new Set(latest.filter(row=>!row.lastOutcome&&queuedKeys.has(row.key)).map(row=>row.key));
+    queuedKeys.clear();
+    if(allowFollowUp&&followUp.size&&shown&&!doc.hidden&&doc.defaultView?.navigator.onLine!==false&&Date.now()>=addedReadAfter){
+      // An in-flight check owns its original snapshot. Only new, still-saved rows get one extra read.
+      void check(followUp,false);
+      return;
+    }
+    render(latest);
+    if(shown&&latest.some(row=>!row.lastOutcome)){
       const now=Date.now();
       let wait=60000;
-      for(const row of store.read()){
+      for(const row of latest){
         const {plan,key,lastOutcome}=row;
         if(lastOutcome)continue;
         wait=Math.min(wait,Math.max(250,windowEnd(plan)*1000-now));
@@ -591,11 +616,23 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   doc.defaultView?.addEventListener('storage',event=>{
     if(event.key!==null&&![tradeWatchKey,priorTradeWatchKey,legacyTradeWatchKey].includes(event.key))return;
     try {if(event.storageArea!==doc.defaultView.localStorage)return;} catch{return;}
-    const rows=store.read();
-    const added=rows.some(row=>!row.lastOutcome&&!visibleOpenKeys.has(row.key));
-    render(rows);
-    if(added&&shown&&!readJob&&!doc.hidden&&doc.defaultView.navigator.onLine!==false)void check();
+    renderSavedChanges();
   });
+  function renderSavedChanges(){
+    const rows=store.read();
+    const known=readJob?startingOpenKeys:visibleOpenKeys;
+    const added=rows.filter(row=>!row.lastOutcome&&!known.has(row.key));
+    render(rows);
+    if(!added.length||!shown||doc.hidden||doc.defaultView?.navigator.onLine===false)return;
+    if(readJob){
+      for(const row of added)queuedKeys.add(row.key);
+    }else if(Date.now()>=addedReadAfter){
+      void check(new Set(added.map(row=>row.key)));
+    }else if(timer===null){
+      // No regular timer exists if the prior set was removed during a limited check.
+      timer=setTimeout(()=>void check(),Math.max(250,addedReadAfter-Date.now()));
+    }
+  }
   function show(enabled){
     if(shown===enabled)return;
     shown=enabled;host.hidden=!shown;
@@ -607,12 +644,12 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   function add(plan,mode){
     const r=store.add(plan,undefined,mode);
     if(r.kind==='session')persistWarning=true;
-    render();return r.kind;
+    renderSavedChanges();return r.kind;
   }
   render();
   function restore(items){
     const result=store.restore(items);if(result.session)persistWarning=true;
-    render();return result;
+    renderSavedChanges();return result;
   }
   return {render,show,add,state:store.state,cancel,restore,snapshot:store.read,exactSaved,showSaved, filter};
 }

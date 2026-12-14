@@ -77,7 +77,10 @@ assert.equal(foreign.get(a.key).issue,'wrong-source');
 assert.equal(foreign.get(a.key).checkedAt,at+900);
 for(const [error,issue] of [[new DOMException('fixture','TimeoutError'),'timeout'],[Error('HTTP 429'),'limited'],
  [Error('No closed candles'),'no-candles'],[Error('Conflicting closed candles'),'conflicting-candles']]){
- const failed=await readTradeWatchStatuses(rows,async()=>{throw error;},undefined,{now:()=>at+900});
+ let limitEvents=0;
+ const failed=await readTradeWatchStatuses(rows,async()=>{throw error;},undefined,
+  {now:()=>at+900,onLimited:()=>limitEvents++});
+ assert.equal(limitEvents,issue==='limited'?1:0,'only a provider limit suppresses new immediate lane checks');
  const result=failed.get(a.key);
  assert.equal(result.issue,issue);assert.equal(result.checkedAt,at+900);assert.equal(result.entryReady,undefined);
  assert.equal(tradeWatchBucket(result),'review');
