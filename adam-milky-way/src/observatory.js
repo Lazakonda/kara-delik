@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99271';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99272';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5795,6 +5795,12 @@ async function openJournalMatchedArchive(record, button, feedback) {
   }
 }
 
+function journalOutcomeAfterReplay(entry,outcome){
+  if(!outcome||view!=='bars'||replayEnd===null||entry.symbol!==currentSymbol()[0])return false;
+  const cutoff=revealed().at(-1)?.[0];
+  return !Number.isFinite(cutoff)||!Number.isFinite(outcome.outcomeTime)||outcome.outcomeTime>cutoff;
+}
+
 function appendJournalImageLinks(item, reading, scenarioIndex, paperIndex) {
   const scenarios = linkedJournalRecords(reading, scenarioIndex);
   const paper = linkedJournalRecords(reading, paperIndex);
@@ -5807,8 +5813,7 @@ function appendJournalImageLinks(item, reading, scenarioIndex, paperIndex) {
   for (const scenario of scenarios.slice(0, 6)) {
     const note = document.createElement('p');
     const outcome = recordedJournalOutcome(scenario);
-    const canShow = outcome && (view !== 'bars' || replayEnd === null || scenario.symbol !== currentSymbol()[0] ||
-      outcome.outcomeTime <= revealed().at(-1)?.[0]);
+    const canShow=outcome&&!journalOutcomeAfterReplay(scenario,outcome);
     note.textContent = [phrase('Saved scenario', 'Kayıtlı senaryo'), timeLabel(scenario.time), setupName(scenario.mode),
       canShow ? phrase(...trackingNames[outcome.status]) : ''].filter(Boolean).join(' · ');
     box.append(note);
@@ -5817,8 +5822,9 @@ function appendJournalImageLinks(item, reading, scenarioIndex, paperIndex) {
     const note = document.createElement('p');
     const matchingScenario = scenarios.some(scenario => equivalentJournalScenario(scenario, decision));
     const result = savedPaperOutcome(decision);
-    const status = decision.decision === 'skip' ? phrase('Skipped', 'Pas geçildi') : result ? phrase(...paperLabels[result.status]) :
-      phrase('Outcome not saved', 'Sonuç kayıtlı değil');
+    const status = decision.decision === 'skip' ? phrase('Skipped', 'Pas geçildi') :
+      journalOutcomeAfterReplay(decision,result)?phrase('Outcome after replay cursor','Sonuç tekrar imlecinden sonra'):
+      result?phrase(...paperLabels[result.status]):phrase('Outcome not saved', 'Sonuç kayıtlı değil');
     note.textContent = [matchingScenario ? phrase('Paper decision for saved scenario', 'Kayıtlı senaryonun deneme kararı') :
       phrase('Paper decision at same candle', 'Aynı mumdaki deneme kararı'), timeLabel(decision.time), status].join(' · ');
     box.append(note);
@@ -5854,7 +5860,9 @@ function renderPaperJournal(symbol, interval, paper) {
     const result = savedPaperOutcome(entry);
     if (result) {
       const status = document.createElement('p');
-      status.textContent = phrase(...paperLabels[result.status]) + ' · ' + timeLabel(result.outcomeTime);
+      status.textContent = journalOutcomeAfterReplay(entry,result)?
+        phrase('Outcome after replay cursor','Sonuç tekrar imlecinden sonra'):
+        phrase(...paperLabels[result.status])+' · '+timeLabel(result.outcomeTime);
       item.append(status);
     }
     return item;
