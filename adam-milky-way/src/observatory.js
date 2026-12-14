@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99303';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99304';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3750,7 +3750,7 @@ function marketButton(instrument, select = selectInstrument) {
 }
 
 function renderMarketCatalog() {
-  if (!byId('market-catalog').open) return;
+  if (!byId('market-catalog').open) { clearSnapshotAgeTimer(); return; }
   const matches = instruments.filter((instrument) => instrument.filter === marketFilter);
   byId('market-catalog-count').textContent = matches.length + phrase(' symbols', ' sembol');
   byId('market-catalog-list').replaceChildren(...matches.map(instrument=>marketButton(instrument)));
@@ -3765,14 +3765,25 @@ function snapshotMarkets(filter){
   return [...new Set([...preferred.filter(name=>eligible.includes(name)),...eligible])].slice(0,8);
 }
 
+let snapshotAgeTimer=null;
+function clearSnapshotAgeTimer(){
+  clearTimeout(snapshotAgeTimer);snapshotAgeTimer=null;
+}
+function updateSnapshotVisibility(){
+  clearSnapshotAgeTimer();
+  if(!document.hidden&&byId('market-catalog')?.open)renderSnapshot();
+}
+
 function setMarketFilter(filter){
   if(filter===marketFilter)return;
+  clearSnapshotAgeTimer();
   marketFilter=filter;
   ++snapshotRequest;snapshotController?.abort();snapshotController=null;
   snapshotKind='';snapshot=null;snapshotPhase='idle';
 }
 
 function renderSnapshot() {
+  clearSnapshotAgeTimer();
   const kind = marketFilter;
   const isCurrent = snapshotKind === kind;
   const status = byId('snapshot-status');
@@ -3794,7 +3805,8 @@ function renderSnapshot() {
     phrase('Quotes unavailable. Try again.','Kotasyonlara ulaşılamadı. Tekrar dene.'));
   else tell(phrase('biquote · saved bid/ask midpoints (see timestamps)','biquote · alınan alış/satış orta fiyatları (saate bak)'));
   if(!snapshot)return;
-  let restoreFocus=null;
+  let restoreFocus=null,nextAgeChange=Infinity;
+  const now=Date.now();
   for (const name of snapshotMarkets(kind)) {
     const instrument = instrumentsByName.get(name);
     const item = snapshot[instrument.code];
@@ -3804,8 +3816,10 @@ function renderSnapshot() {
     const title = name + (instrument.aliases.length ? ' · ' + instrument.aliases[language] : '');
     const label = Object.assign(document.createElement('strong'), { textContent: title });
     const details = document.createElement('span');
-    const quote = readSnapshotQuote(item,instrument.code);
+    const quote = readSnapshotQuote(item,instrument.code,now);
     if (quote) {
+      // readSnapshotQuote marks open quotes older than five minutes (strictly greater).
+      if(!quote.closed&&!quote.stale)nextAgeChange=Math.min(nextAgeChange,quote.timestamp+300001);
       details.textContent = priceText(quote.mid, name);
       const change = quote.change !== null ? new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
         style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2,
@@ -3821,6 +3835,8 @@ function renderSnapshot() {
     list.append(card);
   }
   restoreFocus?.focus({preventScroll:true});
+  if(!document.hidden&&byId('market-catalog')?.open&&Number.isFinite(nextAgeChange))
+    snapshotAgeTimer=setTimeout(updateSnapshotVisibility,Math.max(1,nextAgeChange-Date.now()));
 }
 
 async function loadSnapshot() {
@@ -6507,6 +6523,7 @@ byId('symbols').addEventListener('change', (event) => {
 });
 byId('market-search').addEventListener('input', renderMarketSearch);
 byId('market-catalog').addEventListener('toggle', renderMarketCatalog);
+document.addEventListener('visibilitychange',updateSnapshotVisibility);
 byId('market-filters').addEventListener('click', (event) => {
   const filter = event.target.closest('button')?.dataset.marketFilter;
   if (!filter || filter === marketFilter) return;
