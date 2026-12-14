@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99299';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99300';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1235,6 +1235,7 @@ function mountResearchControls(target) {
   block.className = 'review-assumptions research-controls';
   const preview = researchElement('p');
   preview.setAttribute('role', 'status');
+  preview.tabIndex = -1;
   const load = researchElement('button');
   const save = researchElement('button');
   const cancel = researchElement('button');
@@ -1283,16 +1284,22 @@ function mountResearchControls(target) {
   return researchControls;
 }
 
+function focusResearchControl(target) {
+  if(target?.isConnected&&!target.disabled&&target.getClientRects().length)target.focus();
+}
+
 async function runResearchFromChart() {
   if (researchBusy) return;
   const job = prepareResearch(revealed());
   if (!job.valid) return;
+  const focusCancel = researchControls?.load && document.activeElement === researchControls.load;
   const secondMode=optionalWorkshopMode(researchControls?.pair.select.value,job.settings.mode);
   researchBusy = true;
   const jobController = researchJob = new AbortController();
   researchRunning={settings:job.settings,candles:job.size.candles,modes:[job.settings.mode,secondMode].filter(Boolean)};
   portableResearchTimedOut = portableResearchError = researchError = researchCancelled = false;
   renderBenchmark(revealed());
+  if(focusCancel)focusResearchControl(researchControls.cancel);
   try {
     // Copy the selected candles/settings once. Price refreshes and control edits
     // cannot change the running report or a previously calculated result.
@@ -1318,16 +1325,19 @@ async function runResearchFromChart() {
     researchRunning = null;
     researchBusy = false;
     renderBenchmark(revealed());
-    if(restoreFocus&&!researchControls.load.disabled)researchControls.load.focus({preventScroll:true});
+    if(restoreFocus&&researchControls)focusResearchControl(
+      researchControls.load.disabled?researchControls.preview:researchControls.load);
   }
 }
 
 async function rerunPortableResearch(file){
   if(researchBusy)return;
+  const focusCancel=researchControls?.portableImport&&document.activeElement===researchControls.portableImport;
   researchBusy=true;portableResearchTimedOut=portableResearchError=researchCancelled=researchError=false;
   const controller=researchJob=new AbortController();
   researchRunning={imported:true};
   renderBenchmark(revealed());
+  if(focusCancel)focusResearchControl(researchControls.cancel);
   try{
     if(file.size>maxPortableBytes)throw Error('research-packet');
     const {settings,candles,sha256}=await withinRequestBudget([controller.signal],15000,async signal=>{
@@ -1348,9 +1358,9 @@ async function rerunPortableResearch(file){
   }finally{
     const restoreFocus=document.activeElement===researchControls?.cancel;
     researchJob=null;researchRunning=null;researchBusy=false;renderBenchmark(revealed());
-    if(restoreFocus){
+    if(restoreFocus&&researchControls){
       const title=researchControls.portableTitle;
-      (title.parentElement.open?researchControls.portableImport:title).focus({preventScroll:true});
+      focusResearchControl(title.parentElement.open?researchControls.portableImport:title);
     }
   }
 }
