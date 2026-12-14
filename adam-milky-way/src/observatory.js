@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99309';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99310';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3884,15 +3884,26 @@ function openMarketSearchMatch(instrument) {
 function renderMarketSearch() {
   const input=byId('market-search');
   const results = byId('market-results');
+  const focused=document.activeElement;
+  const selected=results.contains(focused)?focused.dataset.marketSearchSymbol:null;
   const query=marketSearchKey(input.value);
   const {matches,direct}=marketSearchMatches(input.value,instruments);
   results.hidden=!query;
-  results.replaceChildren(...matches.map(instrument=>marketButton(instrument,openMarketSearchMatch)));
+  let replacement=null;
+  results.replaceChildren(...matches.map(instrument=>{
+    const option=marketButton(instrument,openMarketSearchMatch);
+    option.dataset.marketSearchSymbol=instrument.name;
+    if(instrument.name===selected)replacement=option;
+    return option;
+  }));
   const searchMessage=query&&!matches.length?phrase('No matching symbol', 'Eşleşen sembol yok'):
     query&&!direct?phrase('Choose a symbol below. Enter will not open an ambiguous match.', 'Aşağıdan bir sembol seç. Birden çok eşleşme varsa Enter grafik açmaz.'):'';
   if(searchMessage){
     const hint=document.createElement('p');hint.className='market-results-hint';hint.setAttribute('role','status');
     hint.textContent=searchMessage;results.prepend(hint);
+  }
+  if(selected&&document.activeElement===document.body){
+    (query&&replacement?replacement:input).focus({preventScroll:true});
   }
 }
 
