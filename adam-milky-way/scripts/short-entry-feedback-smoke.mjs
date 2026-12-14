@@ -36,6 +36,26 @@ try{
   await input.fill('retry');
   assert.equal(await status.textContent(),'');
   assert.equal(await input.getAttribute('type'),'password');
+
+  // Use the public entry path, hold the synthetic network failure, then
+  // navigate to the language control while the submission is pending.
+  await page.reload();
+  let onRequest; const requested=new Promise(ready=>onRequest=ready);
+  await page.route(/\.enc\.json(?:\?|$)/,route=>{onRequest(()=>route.fulfill({status:503,body:''}));});
+  const password=page.locator('#access-password'),retry=page.locator('#access-submit');
+  const language=page.locator('#access-language');
+  await password.fill('synthetic fixture password');
+  await retry.click();
+  assert.equal(await status.getAttribute('data-state'),'loading');
+  await language.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('html').getAttribute('lang'),'en');
+  assert.equal(await language.evaluate(el=>el===document.activeElement),true);
+  await (await requested)();
+  await status.getByText('The terminal could not load. Check your connection and try again.',{exact:true}).waitFor();
+  assert.equal(await language.evaluate(el=>el===document.activeElement),true,'a late network error must not steal focus');
+  assert.equal(await password.inputValue(),'synthetic fixture password');
+  assert.equal(await retry.isEnabled(),true);
   assert.deepEqual(errors,[]);
   console.log(width+'x'+height+': connection error, password, and retry fit together; password stays masked and not cleared.');
   await page.close();

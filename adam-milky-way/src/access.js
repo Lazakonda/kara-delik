@@ -1,5 +1,5 @@
 import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99334';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99335';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -165,8 +165,13 @@ form.addEventListener('submit', async (event) => {
     unlock.disabled = false;
     reveal.disabled = false;
     form.removeAttribute('aria-busy');
-    if (code === 'invalid') passwordInput.focus();
-    else if (code === 'offline' || code === 'unavailable') unlock.focus();
+    // Restore the usual recovery action only if the user is still here.
+    // A disabled submit button can temporarily leave focus on the page root.
+    const active = document.activeElement;
+    if (!document.hidden && [document.body, document.documentElement, passwordInput, unlock].includes(active)) {
+      if (code === 'invalid') passwordInput.focus();
+      else if (code === 'offline' || code === 'unavailable') unlock.focus();
+    }
     syncLoginMotion();
   }
 });
