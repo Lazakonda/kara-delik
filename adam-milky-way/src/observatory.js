@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99248';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99249';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -230,7 +230,7 @@ function restoreWorkspace() {
 let marketFilter = 'major';
 let snapshotKind = '';
 let snapshot = null;
-let snapshotRequest = 0;
+let snapshotRequest = 0, snapshotController = null;
 let chartQuestion = null;
 const watchKey = 'adam-milky-way-watchlist-v1';
 let watchlist = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
@@ -3582,14 +3582,29 @@ function renderMarketCatalog() {
   renderSnapshot();
 }
 
+function snapshotMarkets(filter){
+  const eligible=instruments.filter(item=>item.filter===filter).map(item=>item.name);
+  const preferred=marketSnapshots[filter]??marketSnapshots.forex;
+  return [...new Set([...preferred.filter(name=>eligible.includes(name)),...eligible])].slice(0,8);
+}
+
+function setMarketFilter(filter){
+  if(filter===marketFilter)return;
+  marketFilter=filter;
+  ++snapshotRequest;snapshotController?.abort();snapshotController=null;
+  snapshotKind='';snapshot=null;
+}
+
 function renderSnapshot() {
-  const kind = Object.hasOwn(marketSnapshots, marketFilter) ? marketFilter : 'forex';
+  const kind = marketFilter;
   const isCurrent = snapshotKind === kind;
   const status = byId('snapshot-status');
   const list = byId('snapshot-list');
   list.replaceChildren();
   if (!isCurrent) {
-    status.textContent = '';
+    status.textContent = snapshotMarkets(kind).length?
+      phrase('Fetch quotes for this category.','Bu kategori için kotasyonları getir.'):
+      phrase('No quotes are available in this category.','Bu kategoride alınabilecek kotasyon yok.');
     return;
   }
   if (!snapshot) {
@@ -3601,7 +3616,7 @@ function renderSnapshot() {
     return;
   }
   status.textContent = phrase('biquote · saved bid/ask midpoints (see timestamps)', 'biquote · alınan alış/satış orta fiyatları (saate bak)');
-  for (const name of marketSnapshots[kind]) {
+  for (const name of snapshotMarkets(kind)) {
     const instrument = instrumentsByName.get(name);
     const item = snapshot[instrument.code];
     const card = marketButton(instrument);
@@ -3627,19 +3642,23 @@ function renderSnapshot() {
 }
 
 async function loadSnapshot() {
+  const names=snapshotMarkets(marketFilter);
+  if(!names.length){renderSnapshot();return;}
   const selected = ++snapshotRequest;
-  snapshotKind = Object.hasOwn(marketSnapshots, marketFilter) ? marketFilter : 'forex';
+  snapshotController?.abort();
+  const controller=snapshotController=new AbortController();
+  snapshotKind = marketFilter;
   const parameters = new URLSearchParams();
-  marketSnapshots[snapshotKind].forEach((name) => parameters.append('symbols', instrumentsByName.get(name).code));
+  names.forEach(name=>parameters.append('symbols',instrumentsByName.get(name).code));
   snapshot = null;
   renderSnapshot();
   try {
-    const result = await withinRequestBudget([],9000,active=>requestBiquoteJson('/api/latest?'+parameters,active));
+    const result = await withinRequestBudget([controller.signal],9000,active=>requestBiquoteJson('/api/latest?'+parameters,active));
     if (selected === snapshotRequest) snapshot = result;
   } catch {
     if (selected === snapshotRequest) snapshot = { error: true };
   }
-  if (selected === snapshotRequest) renderSnapshot();
+  if (selected === snapshotRequest){snapshotController=null;renderSnapshot();}
 }
 
 function renderSymbols() {
@@ -3772,7 +3791,7 @@ markets.forEach((market, index) => {
     groupIndex = index;
     symbolIndex = 0;
     if (index === 1 || index === 2 || market.filter) {
-      marketFilter = market.filter || (index === 2 ? 'metals' : 'major');
+      setMarketFilter(market.filter || (index === 2 ? 'metals' : 'major'));
       byId('market-catalog').open = true;
     }
     loadMarket();
@@ -6218,7 +6237,7 @@ byId('market-catalog').addEventListener('toggle', renderMarketCatalog);
 byId('market-filters').addEventListener('click', (event) => {
   const filter = event.target.closest('button')?.dataset.marketFilter;
   if (!filter || filter === marketFilter) return;
-  marketFilter = filter;
+  setMarketFilter(filter);
   renderMarketCatalog();
 });
 byId('snapshot-refresh').addEventListener('click', loadSnapshot);
