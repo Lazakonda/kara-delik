@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99260';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99261';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -368,7 +368,7 @@ let journalReadStatus='ready';
 let journalStorageBaseline;
 let archiveRead = 0;
 let historyResult = null;
-let historySearch = null;
+let historySearch = null, historySearchTimer = null;
 let historyMatch = null;
 let historyMessage = null;
 try {
@@ -4984,6 +4984,7 @@ function renderHistory() {
 }
 
 function stopHistorySearch() {
+  clearTimeout(historySearchTimer);historySearchTimer=null;
   historySearch?.terminate();
   historySearch = null;
 }
@@ -5360,18 +5361,22 @@ byId('history-form').addEventListener('submit', (event) => {
     historyResult = null;
     historyMatch = null;
     renderHistory();
-    const finish = ({ result } = {}) => {
+    const finish = ({ result } = {}, timedOut = false) => {
       if (historySearch !== worker) return;
       stopHistorySearch();
       if (historyReference() === key && view === 'bars') {
-        historyMessage = result ? null : ['History search could not finish. Try again.', 'Arşiv taraması tamamlanamadı. Tekrar dene.'];
+        historyMessage = result ? null : timedOut?
+          ['History search timed out. Try a smaller range or run it again.', 'Arşiv taraması zamanında bitmedi. Daha kısa bir aralıkla veya aynı aralıkta tekrar dene.']:
+          ['History search could not finish. Try again.', 'Arşiv taraması tamamlanamadı. Tekrar dene.'];
         historyResult = result ? { reference: key, price, result } : null;
-        historyMatch = result?.matches[0] ?? null;
+        historyMatch = result?.matches?.[0] ?? null;
       }
       renderHistory();
     };
     worker.addEventListener('message', ({ data }) => finish(data), { once: true });
     worker.addEventListener('error', () => finish(), { once: true });
+    worker.addEventListener('messageerror', () => finish(), { once: true });
+    historySearchTimer=setTimeout(()=>finish({},true),25000);
     worker.postMessage({ series, reference, options });
   } catch {
     stopHistorySearch();
