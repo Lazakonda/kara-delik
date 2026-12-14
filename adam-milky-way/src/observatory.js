@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99263';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99264';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -6429,6 +6429,16 @@ function openChartDrawer(id = activeDrawer) {
   }
   localizeWorkspaceNav.route?.(id === 'lab' || id === 'validation' ? '#lab' : primaryDrawerIds.has(id) ? '#' + id : '#terminal');
   render();
+  revealActiveDrawerTab(id);
+}
+
+function revealActiveDrawerTab(id) {
+  if(drawerNav.hidden||drawerNav.scrollWidth<=drawerNav.clientWidth)return;
+  const active=drawerButtons.find(button=>!button.hidden&&button.dataset.drawerTarget===id);
+  if(!active)return;
+  const bounds=drawerNav.getBoundingClientRect(),tab=active.getBoundingClientRect();
+  if(tab.left<bounds.left)drawerNav.scrollLeft+=tab.left-bounds.left-8;
+  else if(tab.right>bounds.right)drawerNav.scrollLeft+=tab.right-bounds.right+8;
 }
 
 function closeChartDrawer() {
