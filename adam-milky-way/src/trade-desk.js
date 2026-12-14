@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99180';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99317';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99188';
 import {chartEntryLine} from './chart-entry-status.js?v=99218';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99218';
@@ -85,8 +85,13 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000,{evaluate=
   const common={source,closedAt,feed,candles:previewCandles(bars),nextCloseAt:nextScannedClose(closedAt,profile.interval,now)};
   if(feed.kind==='closed')return {kind:'closed',...common};
   if(feed.kind==='stale')return {kind:'stale',...common};
-  // Do not build an apparent short-term structure around missing candles.
-  if(bars.some((bar,i)=>i>0&&bar[0]-bars[i-1][0]!==step))return {kind:'gap',...common};
+  // A fresh but interrupted window remains unassessed. Recheck only when
+  // enough new candles could form the required continuous 24-candle window.
+  if(feed.contiguous<bars.length){
+    const fresh=now-closedAt<=step+120;
+    return {kind:'gap',...common,...(fresh&&feed.interruption==='gap'?
+      {gapRecheckCloseAt:closedAt+(bars.length-feed.contiguous)*step}:{})};
+  }
   if(!evaluate)return {kind:'none',...common};
   const evaluated=profile.modes.map(mode=>({mode,plan:scenarioFor(bars,mode,{cadence:step})}));
   const plans=evaluated.map(({plan})=>plan).filter(plan=>plan?.setup&&
@@ -1577,7 +1582,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(automatic){
         recordFirstReadRecovery(result,initialAutoRead,recoveringThisRun);
         interruptedAutoMarkets.delete(result.symbol);
-        if(['scenario','none','adaptive-context'].includes(result.kind)||result.kind==='closed'){
+        if(['scenario','none','adaptive-context','closed'].includes(result.kind)||
+          (result.kind==='gap'&&Number.isSafeInteger(result.gapRecheckCloseAt))){
           if(result.kind!=='closed')autoAnchors.set(result.symbol,result);
           reopenPending.delete(result.symbol);reopenLimitRetry.delete(result.symbol);
         }else if(reopenPending.has(result.symbol)){
