@@ -60,10 +60,10 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99337';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99338';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
-import { describeMarketReadiness } from './market-readiness.js?v=99173';
+import { describeMarketReadiness } from './market-readiness.js?v=99338';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=99185';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=67';

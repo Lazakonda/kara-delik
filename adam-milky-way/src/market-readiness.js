@@ -20,7 +20,8 @@ export function describeMarketReadiness(input = {}, phrase = label, { timeLabel 
   const visible = view === undefined || view === 'bars';
   const hasData = lastClosed !== null;
   const closed = selectedSource === 'biquote' && !archived && marketState === 'closed' && online !== false && !paused;
-  const stale = !closed && !archived && hasData && (Boolean(refreshFailed) || now - lastClosed > Math.max(1200, minutes * 120));
+  // Match the closed-candle age used by scan and current-scenario analysis.
+  const stale = !closed && !archived && hasData && (Boolean(refreshFailed) || now - lastClosed > (minutes * 60 + 120));
   const offline = !archived && online === false;
   let kind;
   if (!visible) kind = 'hidden';
