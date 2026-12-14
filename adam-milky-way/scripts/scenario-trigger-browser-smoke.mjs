@@ -75,6 +75,15 @@ try{
   assert(!await detail.isVisible());
   assert(await marker.evaluate(e=>e===document.activeElement));
   assert.match(await marker.getAttribute('aria-label'),/gör/);
+  const textToggle=strip.locator('.chart-trigger-disclose');
+  await textToggle.click();
+  assert(await detail.evaluate(n=>document.activeElement===n));
+  const close=detail.getByRole('button',{name:'Tetik ayrıntısını kapat'});
+  assert((await close.boundingBox()).height>=44);
+  await close.click();assert(!await detail.isVisible());
+  assert(await textToggle.evaluate(n=>document.activeElement===n));
+  await marker.click();await close.click();
+  assert(await marker.evaluate(n=>document.activeElement===n));
   await page.getByRole('button',{name:'Fitil',exact:true}).click();
   await strip.getByText(/Açık mum tetiğe değdi/).waitFor();
   assert.equal(await strip.locator('dl > div:visible').count(),1);
