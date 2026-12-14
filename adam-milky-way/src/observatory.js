@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99311';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99312';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -6072,13 +6072,15 @@ byId('journal-symbol-only').addEventListener('change', event => {
 
 function saveScenario(note) {
   if (!analysis || view !== 'bars' || !bars.length) return null;
-  const data = revealed();
+  const data=bars.slice(0,Math.max(0,visibleCandleEnd()));
   const last = data.at(-1);
+  if(!last)return null;
   const previous = data.slice(-12);
   const intervals = previous.slice(1).map((bar, index) => bar[0] - previous[index][0]).sort((first, second) => first - second);
-  const cadence = source === 'CSV' ? intervals[Math.floor(intervals.length / 2)] : Number(loadedInterval) * 60;
+  const cadence = source === 'CSV' && intervals.length ? intervals[Math.floor(intervals.length / 2)] : Number(loadedInterval) * 60;
   const decisionInput=chartDecisionInput();
-  const evidence=describeChartDecision(replayEnd!==null?{...decisionInput,readiness:'replay'}:decisionInput);
+  const evidence=describeChartDecision(replayEnd!==null?{...decisionInput,readiness:'replay'}:
+    chartOffset?{...decisionInput,readiness:'history'}:decisionInput);
   const decisionContext=evidence?{data:evidence.data,entry:evidence.entry,savedAt:Math.floor(decisionInput.now)}:null;
   const snapshot = {
     id: crypto.randomUUID(),
