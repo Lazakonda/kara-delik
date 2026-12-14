@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99270';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99271';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5753,6 +5753,7 @@ async function openJournalMatchedArchive(record, button, feedback) {
   const instrument = instrumentsByName.get(record.symbol);
   if (!instrument) return;
   cancelJournalArchiveRequest();
+  const controller=new AbortController();
   const token=journalArchiveRequest, revision=request, previousUpload=chartUpload, previousImage=screenshotUpload;
   const isCurrent=()=>token===journalArchiveRequest&&revision===request&&previousUpload===chartUpload&&
     previousImage===screenshotUpload&&button.isConnected!==false&&drawer.open&&activeDrawer==='journal'&&byId('journal').open;
@@ -5760,10 +5761,10 @@ async function openJournalMatchedArchive(record, button, feedback) {
   journalArchiveButton=button;
   button.disabled=true;
   say('Checking the saved candle window…','Kayıtlı mum penceresi kontrol ediliyor…');
-  journalArchiveCancel=()=>{button.disabled=false;feedback.textContent='';};
+  journalArchiveCancel=()=>{controller.abort();button.disabled=false;feedback.textContent='';};
   try {
     const key = brokerArchiveKey(record.symbol, interval, image.broker);
-    const candles = archives.get(key)?.series || await loadArchive(key);
+    const candles = archives.get(key)?.series || await withinRequestBudget([controller.signal],12000,()=>loadArchive(key));
     if(!isCurrent())return;
     const match=journalArchiveReplay(image,candles,interval);
     if(!match||![...byId('lens').options].some(option=>option.value===interval)){
@@ -5778,8 +5779,12 @@ async function openJournalMatchedArchive(record, button, feedback) {
     showBrokerChart(match.series,image.broker,interval,match.cursor);
     refreshLabels();
     focusArchiveChart();
-  } catch {
-    if(isCurrent())say('The local archive could not be opened.','Yerel arşiv açılamadı.');
+  } catch(error) {
+    if(isCurrent()){
+      if(error?.name==='TimeoutError')say('The archive took too long. Try opening this record again.',
+        'Arşiv zamanında yanıt vermedi. Bu kaydı yeniden açmayı dene.');
+      else say('The local archive could not be opened.','Yerel arşiv açılamadı.');
+    }
   } finally {
     if(token===journalArchiveRequest){
       journalArchiveCancel=null;

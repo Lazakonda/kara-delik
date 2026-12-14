@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {withinRequestBudget} from '../src/request-budget.js';
 import {readFileSync} from 'node:fs';
 import {journalArchiveReplay} from '../src/journal-archive-replay.js';
 const b=Array.from({length:1020},(_,i)=>[1700000000+i*300,100+i,106+i,97+i,102+i]);
@@ -22,6 +23,7 @@ const fields={replay:{},journal:{open:true},lens:{options:[{value:'5'}]},'broker
 const seen=[], scroll=[];
 let pending;
 const env=vm.createContext({
+  AbortController,withinRequestBudget,
   request:2,chartUpload:0,screenshotUpload:0,byId:key=>fields[key],
   frozenTradePlan:{symbol:'XAU/USD'},frozenReport:{state:'old'},chartLevelOrigin:{mode:'adaptive'},
   autoPin:true,frozenAutoMode:'breakout',dismissedConfirmation:'old',keyboardCandle:1700000000,
@@ -90,3 +92,15 @@ const [returned]=env.journalArchiveAction(saved);
 assert.notEqual(returned,action,'discard detached handles');
 env.settleJournalArchiveActions({contains:node=>node===returned},returned);
 assert.equal(env.document.activeElement,returned,'keyboard focus returns on a normal redraw');
+
+env.withinRequestBudget=(parents,delay,operation)=>{
+  assert.equal(delay,12000);
+  return withinRequestBudget(parents,5,operation);
+};
+env.drawer.open=true;
+await env.openJournalMatchedArchive(saved,returned,notice);
+assert.equal(returned.disabled,false);
+const priorSeen=seen.length,late=pending;
+assert.match(notice.textContent,/zamanında yanıt vermedi/);
+late(b);await Promise.resolve();
+assert.equal(seen.length,priorSeen,'a later response after deadline cannot drive navigation');
