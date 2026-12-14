@@ -8,11 +8,13 @@ const nodes = Object.fromEntries(keys.map(key => [key,{}]));
 const en = english => english, tr = (_,turkish) => turkish;
 labelLocalBackup(nodes,en);
 assert.equal(nodes.journalTitle.textContent,'Journal only');
-assert.match(nodes.workspaceNote.textContent,/candle archives, watched scenarios/);
+assert.match(nodes.workspaceNote.textContent,/candle archives, watched scenarios.*review settings/);
+assert.match(nodes.workspaceNote.textContent,/scanner pause.*stay in this browser/);
 assert.match(nodes.transferNote.textContent,/matching restore button.*keeps existing.*not encrypted/);
 assert.match(nodes.transferNote.textContent,/screenshots, connection keys and passwords are not included/);
 labelLocalBackup(nodes,tr);
 assert.equal(nodes.workspaceTitle.textContent,'Tüm çalışma alanı');
+assert.match(nodes.workspaceNote.textContent,/inceleme ayarları.*Samanyolu.*bu tarayıcıda kalır/);
 assert.match(nodes.transferNote.textContent,/diğer cihaza.*mevcut kayıtları korur.*şifreli değildir/);
 assert.notEqual(nodes.workspaceImport.textContent,nodes.journalImport.textContent);
 
