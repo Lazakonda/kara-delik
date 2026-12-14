@@ -1904,6 +1904,22 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 :root.mission-shell .trade-desk:has(.trade-desk-chrome) {scroll-padding-block-start:7rem}
 :root.mission-shell .trade-desk .trade-desk-header h2 {min-inline-size:0;overflow-wrap:anywhere}
 :root.mission-shell .trade-desk .trade-desk-header button {min-block-size:44px}
+/* When viewport height is tight, only the way back stays pinned. The tabs
+   and automatic scan status remain in the ordinary scrollable reading order. */
+@media (max-height:360px) {
+  :root.mission-shell .trade-desk .trade-desk-chrome {display:contents}
+  :root.mission-shell .trade-desk .trade-desk-header {
+    position:sticky;inset-block-start:calc(-1 * var(--scan-sheet-pad,14px));z-index:4;
+    margin-block-start:calc(-1 * var(--scan-sheet-pad,14px));
+    margin-inline:calc(-1 * var(--scan-sheet-pad,14px));
+    background:var(--mw-surface,#101e2d);border-block-end:1px solid var(--mw-stroke,#39566c);
+  }
+  :root.mission-shell .trade-desk:has(.trade-desk-chrome),
+  :root.mission-shell .trade-desk:has(.trade-desk-chrome .trade-auto-strip:not([hidden])) {
+    scroll-padding-block-start:4.5rem;
+  }
+}
+
 :root.mission-shell .trade-desk .trade-desk-tabs [aria-pressed="true"] {
   background:var(--mw-raised,#172a3b);color:var(--mw-text,#ecf5fc);
   border-color:var(--mw-accent,#a2e8d9);box-shadow:inset 0 -2px var(--mw-accent,#a2e8d9);

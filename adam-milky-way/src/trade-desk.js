@@ -815,9 +815,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const deskTab=()=>showingWatch?'watch':'scan';
   const saveDeskPosition=()=>{if(dial.open)scrollByTab[deskTab()]=dial.scrollTop;};
   function focusDeskReturn(target){
-    const top=chrome.getBoundingClientRect().bottom;
+    const chromeBounds=chrome.getBoundingClientRect();
+    const edge=chromeBounds.height===0?top.getBoundingClientRect().bottom:chromeBounds.bottom;
     const r=target.getBoundingClientRect(),bounds=dial.getBoundingClientRect();
-    if(r.top<top+8||r.bottom>bounds.bottom)dial.scrollTop+=r.top-top-12;
+    if(r.top<edge+8||r.bottom>bounds.bottom)dial.scrollTop+=r.top-edge-12;
     target.focus({preventScroll:true});
   }
   function restoreDeskPosition(){
