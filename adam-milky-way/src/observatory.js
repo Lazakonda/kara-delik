@@ -13,7 +13,7 @@ import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
 import {beginJournalRestore,chooseRestoreScope,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99323';
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
-import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
+import {readMotionPreference,saveMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99324';
 import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99278';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99330';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99331';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -717,12 +717,28 @@ reduced.addEventListener('change', () => {
   if (reduced.matches && view === 'image') trace();
   if(view==='bars')draw();
 });
-byId('scene-motion').addEventListener('click', () => {
-  motionPaused = !motionPaused;
-  try{saveMotionPreference(localStorage,motionPaused);}catch{}
+function updateMotionPreference(next) {
+  if (motionPaused === next) return;
+  motionPaused = next;
   renderSceneMotion();
   if (motionPaused && view === 'image') trace();
   if(view==='bars')draw();
+}
+byId('scene-motion').addEventListener('click', () => {
+  const next = !motionPaused;
+  try{saveMotionPreference(localStorage,next);}catch{}
+  updateMotionPreference(next);
+});
+globalThis.addEventListener('storage',event=>{
+  if(event.key!==sceneMotionKey&&event.key!==null)return;
+  let next;
+  try{
+    const storage=localStorage;
+    if(event.storageArea!==storage)return;
+    // Read the current value, not a possibly overtaken storage event.
+    next=storage.getItem(sceneMotionKey)==='1';
+  }catch{return;}
+  updateMotionPreference(next);
 });
 
 function analyze(data) {
