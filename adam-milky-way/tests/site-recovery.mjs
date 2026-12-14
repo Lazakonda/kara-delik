@@ -43,12 +43,19 @@ assert(launch.includes('passwordInput.readOnly = false'));
 const slice=(a,b)=>code.slice(code.indexOf(a),code.indexOf(b,code.indexOf(a)));
 const listeners=[];
 const chartPanel={classList:{contains:()=>true}};
-let closes=0,focuses=0;
-new Function('chartPanel','document','closeChartFocus','byId',slice("document.addEventListener('keydown', (event) => {\n  if (event.defaultPrevented", "new ResizeObserver(renderChartDisplay)"))(
- chartPanel,{addEventListener:(_,fn)=>listeners.push(fn)},()=>closes++,()=>({focus(){focuses++;}}));
-listeners[0]({key:'Escape',defaultPrevented:true});
-listeners[0]({key:'Escape',defaultPrevented:false});
-assert.equal(closes,1); assert.equal(focuses,1);
+let closes=0,focuses=0,prevented=0,modalOpen=false;
+const start=code.indexOf("document.addEventListener('keydown'",code.indexOf("document.addEventListener('fullscreenchange'"));
+const end=code.indexOf("new ResizeObserver(renderChartDisplay)",start);
+assert(start>=0&&end>start);
+new Function('chartPanel','document','closeChartFocus','byId',code.slice(start,end))(
+ chartPanel,{addEventListener:(_,fn)=>listeners.push(fn),querySelector:()=>modalOpen?{}:null},
+ ()=>closes++,()=>({focus(){focuses++;}}));
+assert.equal(listeners.length,1);
+const escape=(defaultPrevented=false)=>listeners[0]({key:'Escape',defaultPrevented,preventDefault(){prevented++;}});
+escape(true);
+modalOpen=true;escape();modalOpen=false;
+escape();
+assert.equal(closes,1);assert.equal(focuses,1);assert.equal(prevented,1);
 
 const bars=Array.from({length:15},(_,i)=>[(i+1)*60,99,101,98.1,99]);
 bars[12]=[780,99,102,98.5,101];
