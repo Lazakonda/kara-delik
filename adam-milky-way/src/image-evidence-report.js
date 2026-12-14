@@ -37,6 +37,7 @@ export function makeImageEvidenceReport(data={}) {
       .map(line=>({ kind:line.kind, relativeY:line.relativeY, approximatePrice:hasScale?num(line.price):null })),
     history:{ state:state==='match'&&!chosen?'not-compared':state, dateConfirmed:false,
       ...(state==='match-error'?{failure:match.timedOut===true?'timeout':'interrupted'}:{}),
+      ...(['timeout','unavailable'].includes(match?.archiveIssue)?{archiveProbe:match.archiveIssue}:{}),
       context:enumValue(match?.contextCheck,['consistent','single-window','context-unavailable','conflict'],null),
       limitation:state==='insufficient'?enumValue(match?.reason,['no-scale','too-few-bodies','outside-scale','direction-unreadable','discontinuous','weak-structure'],null):null,
       earlierVisibleSegment:Boolean(chosen&&match.olderAnchor),

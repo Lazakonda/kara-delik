@@ -41,3 +41,9 @@ for(const timedOut of [false,true]){
  assert.equal(failure.history.dateConfirmed,false);
  assert.doesNotMatch(JSON.stringify(failure),/arbitrary|private broker/);
 }
+
+const partialArchiveReport=makeImageEvidenceReport({match:{state:'none',archiveIssue:'timeout',label:'user supplied private broker'}});
+assert.equal(partialArchiveReport.history.archiveProbe,'timeout');
+assert.equal(partialArchiveReport.history.state,'none');
+assert.doesNotMatch(JSON.stringify(partialArchiveReport),/private broker/);
+assert.equal(makeImageEvidenceReport({match:{state:'none',archiveIssue:'private error'}}).history.archiveProbe,undefined);

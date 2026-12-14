@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99281';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99282';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -70,7 +70,7 @@ import { keepPreviousReading, readChartAutomatically, summarizeVisibleChart } fr
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=72';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotAccept, screenshotDecodeFailure } from './screenshot-input.js?v=72';
 import { readImageEvidence } from './screenshot-match.js?v=99148';
-import { makeImageEvidenceReport } from './image-evidence-report.js?v=99220';
+import { makeImageEvidenceReport } from './image-evidence-report.js?v=99282';
 import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99188';
 import { aggregateClosed } from './history.js?v=99188';
@@ -1804,14 +1804,14 @@ function selectedImageMarket() {
 function updateImageMarketAction() {
   const selection=selectedImageMarket();
   const panel=byId('image-identity'),open=byId('open-image-market');
-  panel.hidden=view!=='image'||(!selection&&!screenshotMarket);
+  const {symbol,interval}=imageMatchScope();
+  panel.hidden=view!=='image'||(!symbol&&!interval&&!screenshotMarket);
   open.hidden=!selection;
   open.disabled=uploadState==='reading'||scanPending;
   if(panel.hidden)return;
-  const {symbol,interval}=imageMatchScope();
   const manual=Boolean(byId('image-match-symbol').value||byId('image-match-interval').value);
   byId('image-identity-label').textContent=[manual?phrase('Selected chart scope','Seçili grafik bilgisi'):
-    phrase('Read from image','Görselden okundu'),symbol,
+    phrase('Read from image','Görselden okundu'),symbol||phrase('Choose a symbol','Sembol seç'),
     interval?interval+phrase(' min',' dk'):phrase('Choose a timeframe','Zaman dilimini seç')].filter(Boolean).join(' · ');
   open.textContent=phrase('Open selected market chart','Seçili piyasa grafiğini aç');
 }
@@ -1951,7 +1951,8 @@ async function compareImageWithHistory() {
   if (view !== 'image' || scanPending || uploadState === 'reading') return;
   const { symbol: market, interval } = imageMatchScope();
   if (!market || !interval) {
-    imageMatch = { state: !market ? 'missingSymbol' : screenshotMarket?.unsupported ? 'timeframe' : 'missingTimeframe' };
+    const identity=imageIdentityEvidence(screenshotMarket,byId('image-match-symbol').value,byId('image-match-interval').value);
+    imageMatch={state:!market?'missingSymbol':identity.timeframeReading==='unsupported'?'timeframe':'missingTimeframe'};
     byId('image-match-scope').open = true;
     renderImageMatch();
     return;

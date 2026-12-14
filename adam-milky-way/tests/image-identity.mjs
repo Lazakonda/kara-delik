@@ -76,3 +76,15 @@ assert.equal(elements['open-image-market'].disabled,true);
 scanPending=false;screenshotMarket=null;run('updateImageMarketAction');run('openSelectedImageMarket');
 assert.equal(elements['image-identity'].hidden,false);
 assert.deepEqual(logs,[['XAU/USD','60'],['BTC/USD','240'],['BTC/USD','240']]);
+
+elements['image-match-interval'].value='';
+run('updateImageMarketAction');
+assert.equal(elements['image-identity'].hidden,false,'a manual symbol alone keeps its context visible');
+assert.match(elements['image-identity-label'].textContent,/BTC\/USD.*Zaman dilimini seç/);
+assert.equal(elements['open-image-market'].hidden,true);
+elements['image-match-symbol'].value='';
+elements['image-match-interval'].value='240';
+run('updateImageMarketAction');
+assert.equal(elements['image-identity'].hidden,false);
+assert.match(elements['image-identity-label'].textContent,/Sembol seç.*240 dk/);
+assert.equal(elements['open-image-market'].hidden,true);
