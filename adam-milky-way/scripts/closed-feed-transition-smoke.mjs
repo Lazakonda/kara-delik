@@ -26,6 +26,8 @@ Object.defineProperty(navigator,'onLine',{get:()=>online});
 const canRetryMarket=()=>false,canFollow=()=>canFollowView,compareFeedRevision=(_a,v)=>v==='older'?'older':'unchanged';
 let canFollowView=true;
 const currentSymbol=()=>['BTC/USD'];
+let liveBoundaryProbe=null, liveState={key:'fixture-btc-5'}, forming=null;
+const currentOpenCandle=()=>forming;
 const withinRequestBudget=(_s,_t,run)=>run();
 const fetchBars=()=>{
  calls++;
@@ -53,6 +55,23 @@ window.testPeer=async ({open=true,choice='',status='ready',age=61000,hasPeer=tru
   pane.open=open;pairChoice=choice;comparisonState=status;comparisonLastStarted=Date.now()-age;canFollowView=live;
   comparisonBars=hasPeer?[[initial[0][0]+offset,1,2,0,1]]:[];
   behavior='healthy';refreshDue=0;const before=peers;await followCandles();return peers-before;
+};
+window.testBoundary=async()=>{
+ const before=calls;
+ behavior='held';refreshDue=0;canFollowView=true;
+ const pending=followCandles();
+ forming=[bars.at(-1)[0]+600,110,115,105,112];
+ // The stream asks to look for the prior close while a read is in flight.
+ if(typeof probeLiveClosedBoundary==='function')probeLiveClosedBoundary();
+ const atSignal=calls;
+ behavior='healthy';release();
+ await pending;
+ await new Promise(r=>setTimeout(r,0));
+ const automatic=calls-before;
+ if(typeof probeLiveClosedBoundary==='function')probeLiveClosedBoundary();
+ const after=calls;
+ forming=null;
+ return {atSignal:atSignal-before,automatic,after:after-before,same:bars===initial};
 };
 window.snapshot=()=>({calls,feed:el('feed').textContent,level:el('levels').textContent,same:bars===initial});
 window.check=async value=>{
@@ -111,6 +130,8 @@ try{
   for(const opts of [{open:false},{choice:'ETH/USD'},{status:'loading'},{age:10000},{offset:0},{live:false}]){
     assert.equal(await peer(opts),0,JSON.stringify(opts));
   }
+  assert.deepEqual(await page.evaluate(()=>testBoundary()),{atSignal:1,automatic:2,after:2,same:true},
+   'an in-flight read is not overlapped and one later closed-only check covers the new boundary');
   assert.deepEqual(errors,[]);
   console.log(width+'px: timeout/network/wrong-source/older remove active lines immediately; matching unchanged bars recover without replacing them.');
   await page.close();

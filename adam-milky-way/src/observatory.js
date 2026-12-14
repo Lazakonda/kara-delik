@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99331';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99332';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3566,6 +3566,17 @@ function repaintClosedFeedState(wasWarning,previousIssue) {
   draw();
 }
 
+function probeLiveClosedBoundary() {
+  if (refreshBusy || refreshFailures || feedWarning) return;
+  const forming = currentOpenCandle();
+  if (!forming || forming[0] <= bars.at(-1)[0] + Number(loadedInterval) * 60) return;
+  const identity = liveState.key + '|' + forming[0];
+  if (identity === liveBoundaryProbe) return;
+  liveBoundaryProbe = identity;
+  refreshDue = 0;
+  void followCandles();
+}
+
 async function followCandles() {
   if (!autoFollow || refreshBusy || document.hidden || navigator.onLine===false || Date.now() < refreshDue) return;
   if(canRetryMarket()) { await loadMarket({remember:false,retry:true}); return; }
@@ -3629,6 +3640,9 @@ async function followCandles() {
     if(refreshConnectionRequest===connectionRequest)refreshConnectionRequest=null;
     // The online event may have fired while the old read was unwinding.
     if(connectionRequest.signal.aborted&&selected===request&&navigator.onLine!==false&&feedWarning)void followCandles();
+    // A new open candle may have arrived during this read. Only use it
+    // to recheck closed data, and only once for the current boundary.
+    else if(selected===request&&!connectionRequest.signal.aborted)probeLiveClosedBoundary();
   }
 }
 
@@ -7176,12 +7190,7 @@ let biquoteAlternate=false;
 for(const id of ['chart-feed','feed-warning'])byId(id).setAttribute('aria-live','off');
 liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketCandle(symbol,interval,signal),next=>{
   liveState=next;
-  const forming=currentOpenCandle();
-  if(forming&&forming[0]>bars.at(-1)[0]+Number(loadedInterval)*60&&liveBoundaryProbe!==next.key+'|'+forming[0]&&!refreshFailures){
-    liveBoundaryProbe=next.key+'|'+forming[0];
-    refreshDue=0;
-    followCandles();
-  }
+  probeLiveClosedBoundary();
   if(livePaint===0)livePaint=requestAnimationFrame(()=>{
     livePaint=0;
     if(view==='bars'){ renderQuoteReadiness(); draw(); }
