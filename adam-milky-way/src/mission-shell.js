@@ -1,7 +1,7 @@
 import {mountExperienceAtlas} from './experience-design.js?v=99179';
 import {mountGalaxyScene} from './galaxy-scene.js?v=99186';
 import {idleFlightBudget} from './galaxy-flight.js?v=99172';
-import { mountIdlePreference } from './idle-preference.js?v=95';
+import { mountIdlePreference } from './idle-preference.js?v=99244';
 import {mountIdleScene,idleSceneDelay} from './idle-scene.js?v=95';
 const make = (tag, className, id) => {
   const element = document.createElement(tag);
