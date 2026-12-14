@@ -6,13 +6,17 @@ const fixture=`<!doctype html><meta name=viewport content="width=device-width,in
 <header></header><main></main><script type=module>
 import {mountTradeWatch} from '/src/trade-watch.js';
 import {freezeTradePlan} from '/src/trade-follow.js';
-const at=1740000000;Date.now=()=>(at+601)*1000;
+const at=1740000000;let clock=at+601;Date.now=()=>clock*1000;
 const make=symbol=>freezeTradePlan(symbol,'5',{source:'Kraken',closedAt:at,mode:'breakout',direction:1,entry:100,stop:95,target:112},12);
 const bars=[...Array.from({length:24},(_,i)=>[at+(i-24)*300,98,100,97,99]),[at,98,100.5,97,99],[at+300,99,103,98,102]];
 const desk=mountTradeWatch(document,{phrase:en=>en,anchor:document.querySelector('header'),host:document.querySelector('main'),
- load:async symbol=>symbol==='BTC/USD'?{source:'Kraken',series:bars}:symbol==='ETH/USD'?{source:'biquote',series:bars}:new Promise(r=>window.release=r),
+ load:async symbol=>symbol==='XRP/USD'?{source:'Kraken',series:[]}:symbol==='BTC/USD'?{source:'Kraken',series:bars}:symbol==='ETH/USD'?{source:'biquote',series:bars}:new Promise(r=>window.release=r),
  formatPrice:String,formatTime:String});
-for(const symbol of ['BTC/USD','ETH/USD','SOL/USD'])desk.add(make(symbol));
+if(location.search){
+ clock=at+2;desk.add(make('XRP/USD'));
+ clock=at+3601;desk.add(freezeTradePlan('SOL/USD','5',{source:'Kraken',closedAt:at+3600,mode:'breakout',direction:1,entry:100,stop:95,target:112},12));
+}else for(const symbol of ['BTC/USD','ETH/USD','SOL/USD'])desk.add(make(symbol));
+window.closeWatch=()=>desk.show(false);
 desk.show(true);
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -38,6 +42,19 @@ try{
   await card('SOL/USD').waitFor({timeout:3000});
   assert.deepEqual(errors,[]);
   await page.close();
+ }
+ for(const width of [320,390,1440]){
+  const page=await browser.newPage({viewport:{width,height:800}});
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?partial');
+  await page.getByRole('combobox').selectOption('finished');
+  await page.locator('.trade-desk-results h3').getByText('XRP/USD',{exact:false}).waitFor({timeout:3000});
+  await page.getByText('Checking saved scenarios…').waitFor({timeout:3000});
+  await page.evaluate(()=>window.closeWatch());
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('adam-scenario-watch-v3')).items);
+  assert.equal(saved.find(row=>row.plan.symbol==='XRP/USD').lastOutcome?.status,'ended-unknown');
+  assert.equal(saved.find(row=>row.plan.symbol==='SOL/USD').lastOutcome,null);
+  await page.close();
+  console.log(width+' px: closing during a slow lane preserves the completed unknown outcome, without settling another row.');
  }
  console.log('Watch at 390 and 1440 px: confirmed and wrong-source lanes render before unrelated delayed lane.');
 }finally{await browser?.close();server.close();}

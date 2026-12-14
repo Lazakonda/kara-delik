@@ -554,6 +554,9 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       const output=await readTradeWatchStatuses(rows,load,request.signal,{costBps:currentCost(),onLane:lane=>{
         if(request!==readJob||request.signal.aborted)return;
         for(const [key,result] of lane){completed.add(key);current.set(key,result);}
+        // A finished lane must survive closing the panel while another lane
+        // is still waiting on its provider. Only validated outcomes persist.
+        persistWarning=!store.record(lane)||persistWarning;
         duringCheck(request);
       }});
       if(request!==readJob||request.signal.aborted)return;
