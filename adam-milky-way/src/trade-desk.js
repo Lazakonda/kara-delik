@@ -983,13 +983,15 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(!automatic||autoArmed)return;
     autoArmed=true;paintAuto();queueAuto(autoStartupDelay);
   }
-  autoPause.addEventListener('click',()=>{
-    autoPaused=!autoPaused;
-    try{doc.defaultView?.localStorage.setItem(autoScanPauseKey,String(autoPaused));}catch{}
+  function setAutoPaused(next,{persist=false}={}){
+    if(next===autoPaused)return;
+    autoPaused=next;
+    if(persist)try{doc.defaultView?.localStorage.setItem(autoScanPauseKey,String(autoPaused));}catch{}
     if(autoPaused){stopAutoSessions();if(backgroundJob)interruptScan('cancelled');}
     paintAuto();queueAuto(250);
     if(dial.open)refresh();
-  });
+  }
+  autoPause.addEventListener('click',()=>setAutoPaused(!autoPaused,{persist:true}));
   let remaining=[], cancelledScan=false,progressPaint=null,universeSize=0,finishProgress=null,finishUpdated=0,sessionRechecking=0;
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'failed');});
@@ -1022,6 +1024,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   });
   doc.defaultView?.addEventListener('storage',event=>{
     if(event.key===null||event.key===tradeWatchKey||event.key===priorTradeWatchKey||event.key===legacyTradeWatchKey)watch.render();
+    if(automatic&&(event.key===autoScanPauseKey||event.key===null)){
+      // Read the latest persisted value instead of replaying queued changes.
+      try{
+        const storage=doc.defaultView.localStorage;
+        if(!event.storageArea||event.storageArea===storage)setAutoPaused(storage.getItem(autoScanPauseKey)==='true');
+      }catch{/* Keep the current local choice if storage is blocked. */}
+    }
   });
   function suspendDesk(){
     if(phase==='loading'&&!backgroundJob)interruptScan('cancelled');
