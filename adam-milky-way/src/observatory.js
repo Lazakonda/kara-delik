@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99258';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99259';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -4913,6 +4913,7 @@ function renderHistory() {
   byId('open-broker-archive').disabled = !archive?.series.length;
   archiveWorkshop.hidden=view!=='bars'||!archive?.series.length;
   archiveWorkshop.textContent=phrase('Use this archive in Workshop','Bu arşivi Atölye’de kullan');
+  updateArchiveRetry(archiveKey());
   const check = quality ? ' · ' + quality.count + phrase(' closed · ', ' kapalı · ') + quality.gaps +
     phrase(' gaps incl. market closures', ' boşluk (seans kapanışları dahil)') +
     (quality.duplicate === undefined ? '' : ' · ' + quality.duplicate +
@@ -4983,8 +4984,9 @@ async function restoreArchive(key) {
   if (archives.has(key) || archiveReads.has(key)) return;
   archiveReads.add(key);
   archiveLookups.set(key,'loading');
+  if(archiveKey()===key)updateArchiveRetry(key);
   try {
-    const series = await loadArchive(key);
+    const series = await withinRequestBudget([],12000,()=>loadArchive(key));
     archiveLookups.set(key,'ready');
     if(!Array.isArray(series)||!series.length||archives.has(key)) return;
     const interval = Number(key.split('|')[1]);
@@ -5021,6 +5023,17 @@ byId('open-broker-archive').addEventListener('click', () => {
 });
 const archiveWorkshop=Object.assign(document.createElement('button'),{type:'button',hidden:true});
 byId('open-broker-archive').after(archiveWorkshop);
+const archiveStatusRetry=Object.assign(document.createElement('button'),{type:'button',hidden:true});
+archiveWorkshop.after(archiveStatusRetry);
+function updateArchiveRetry(key){
+  const state=archiveLookups.get(key);
+  const available=archives.has(key);
+  archiveStatusRetry.hidden=available||!['unavailable','loading'].includes(state);
+  archiveStatusRetry.disabled=state==='loading';
+  archiveStatusRetry.textContent=state==='loading'?phrase('Checking archive…','Arşiv kontrol ediliyor…'):
+    phrase('Retry local archive read','Yerel arşivi yeniden kontrol et');
+}
+archiveStatusRetry.addEventListener('click',()=>restoreArchive(archiveKey()));
 archiveWorkshop.addEventListener('click',()=>{
   if(view!=='bars'||!archives.get(archiveKey())?.series?.length)return;
   byId('benchmark-archive').checked=true;
