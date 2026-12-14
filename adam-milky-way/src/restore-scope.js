@@ -1,3 +1,9 @@
+import {withinRequestBudget} from './request-budget.js?v=99188';
+
+export function readRestorePreview(restore,operation,timeoutMs=15000){
+  return withinRequestBudget([restore.signal],timeoutMs,operation);
+}
+
 // Leaving the source panel cancels a pending preview, not a confirmed write.
 export function beginJournalRestore(owner,isCurrent){
   const controller=new AbortController();

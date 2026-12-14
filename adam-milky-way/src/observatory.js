@@ -11,7 +11,7 @@ import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisp
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
-import {beginJournalRestore,chooseRestoreScope} from './restore-scope.js?v=99195';
+import {beginJournalRestore,chooseRestoreScope,readRestorePreview} from './restore-scope.js?v=99241';
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
 import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99188';
@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99240';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99241';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5822,6 +5822,8 @@ byId('journal-export').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
+const restoreTimeoutMessage=['Reading the backup took too long. Nothing was restored. Try opening it again.',
+  'Yedek zamanında okunamadı. Hiçbir kayıt geri yüklenmedi. Dosyayı yeniden açmayı dene.'];
 function journalRestoreError(error) {
   if(error==='journal-changed')return journalChangedMessage;
   if (error === 'size') return ['Choose a JSON backup under 2 MB.', '2 MB altında bir JSON yedeği seç.'];
@@ -5988,13 +5990,14 @@ function installWorkspaceBackup(controls) {
     let confirmed=false,archiveDone = false;
     try {
       if (file.size > maxWorkspaceBackupBytes) throw new Error('size');
-      const {journalBackup:incoming,archives:fileEntries,preferences:filePreferences,tradeWatch:fileWatch}=parseWorkspaceBackup(await file.text());
+      const {journalBackup:incoming,archives:fileEntries,preferences:filePreferences,tradeWatch:fileWatch}=parseWorkspaceBackup(await readRestorePreview(restore,()=>file.text()));
       if(!restore.current())return;
       const sessionOverlap=()=>fileEntries.some(({key})=>archives.get(key)?.memoryOnly&&archives.get(key)?.series?.length);
       let phaseConflict=false;
-      const archiveCheck=sessionOverlap()?null:await previewArchiveRestore(fileEntries).catch(error=>{
-        phaseConflict=error.message==='archive-phase-conflict';return null;
-      });
+      const archiveCheck=sessionOverlap()?null:await readRestorePreview(restore,()=>
+        previewArchiveRestore(fileEntries).catch(error=>{
+          phaseConflict=error.message==='archive-phase-conflict';return null;
+        }));
       if(!restore.current())return;
       let journalCheck;
       try{journalCheck=prepareJournalRestore(incoming);}catch{journalCheck=null;}
@@ -6042,7 +6045,7 @@ function installWorkspaceBackup(controls) {
       renderJournal();
     } catch(error) {
       if(!confirmed&&!restore.current())return;
-      setJournalBackupStatus(error.message==='archive-row'&&error.reason==='full-second' ?
+      setJournalBackupStatus(!confirmed&&error?.name==='TimeoutError'?restoreTimeoutMessage:error.message==='archive-row'&&error.reason==='full-second' ?
         ['Archive '+error.archiveNumber+', candle '+error.rowNumber+' has a fractional timestamp. Use whole Unix seconds. Nothing was restored.',
           'Arşiv '+error.archiveNumber+', mum '+error.rowNumber+' zamanı kesirli saniye içeriyor. Tam Unix saniyesi kullan. Hiçbir kayıt geri yüklenmedi.'] :
         error.message==='archive-row'&&error.reason==='interval-grid'?
@@ -6115,7 +6118,7 @@ function installJournalControls() {
     const restore=startJournalRestore();
     try {
       if (file.size > maxJournalBytes) throw new Error('size');
-      const incoming = parseJournalBackup(await file.text());
+      const incoming = parseJournalBackup(await readRestorePreview(restore,()=>file.text()));
       if(!restore.current())return;
       const plan = prepareJournalRestore(incoming);
       const { merged, paper } = plan;
@@ -6128,7 +6131,7 @@ function installJournalControls() {
       ]);
       renderJournal();
     } catch (error) {
-      if(restore.current())setJournalBackupStatus(journalRestoreError(error?.message || 'storage'));
+      if(restore.current())setJournalBackupStatus(error?.name==='TimeoutError'?restoreTimeoutMessage:journalRestoreError(error?.message || 'storage'));
     } finally { restore.dispose();importButton.disabled = false; }
   });
   controls.append(importButton, picker);
