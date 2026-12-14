@@ -1,7 +1,7 @@
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99215';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
 import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99196';
-import {mountWorkshopContextCard} from './workshop-context-card.js?v=99278';
+import {mountWorkshopContextCard} from './workshop-context-card.js?v=99333';
 import {journalArchiveReplay} from './journal-archive-replay.js?v=99192';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99332';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99333';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1630,7 +1630,7 @@ function renderBenchmark(data) {
   const report = researchSaved?.report;
   const stale = report && !researchSaved.imported && (researchSaved.key !== input.key || researchSaved.dataset !== input.dataset || (researchSaved.secondMode??'')!==second);
   fields.reportContext({report,input,stale,imported:researchSaved?.imported,run:researchRunning,phrase,time:timeLabel,
-    modeName:setupName});
+    reportSecondMode:researchSaved?.secondMode,currentSecondMode:second,modeName:setupName});
   status.textContent = [researchCancelled ? phrase('Test cancelled. Any previous report is unchanged.', 'Test durduruldu. Önceki rapor varsa değişmedi.') : '',
     researchError ? phrase('Could not calculate this sample.', 'Bu örneklem hesaplanamadı.') : '',
     !report ? phrase('Settings are frozen when you run the test. No files are uploaded.', 'Testi başlatınca ayarlar sabitlenir. Dosyalar yüklenmez.') :

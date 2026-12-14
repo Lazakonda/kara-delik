@@ -30,11 +30,11 @@ el('run').onclick=async()=>{
  const second=controls.select.value;if(!second)return;
  controls.update({...options,busy:true});
  const settings={symbol:'XAU/USD',source:'CSV archive',broker:'Test örneği',interval:'5',horizon:12,cap:30000,cutoff:null,
-   createdAt:'2026-12-12T18:00:00.000Z',cost:{total:8,split:true,spread:4,fee:2,slippage:2}};
- const alternate={...settings,symbol:'BTC/USD',source:'Kraken',broker:'',interval:'60',cutoff:1700010000};
+   mode:options.primary,createdAt:'2026-12-12T18:00:00.000Z',cost:{total:8,split:true,spread:4,fee:2,slippage:2}};
+ const alternate={...settings,symbol:'BTC/USD',source:'Kraken',broker:'',interval:'60',cutoff:1700010000,mode:'breakout'};
  let visible=settings;
  const running={settings,candles:1200,modes:[options.primary,second]};
- const preview=()=>showContext({report:null,input:{settings:visible,size:{candles:1200}},run:running,phrase:tr,time,modeName:name});
+ const preview=()=>showContext({report:null,input:{settings:visible,size:{candles:1200}},run:running,currentSecondMode:visible===alternate?'pullback':second,phrase:tr,time,modeName:name});
  preview();
  el('scope').onclick=()=>{visible=alternate;preview();};
  await new Promise(resolve=>window.resumeTest=resolve);
@@ -43,7 +43,7 @@ el('run').onclick=async()=>{
   const a=await runResearchReport(candles,{...settings,mode:options.primary},signal);
   const b=await runResearchReport(candles,{...settings,mode:second},signal);
   const pair=compareWorkshopReports(a,b);if(!pair)throw Error('pair');
-  const view=(settings,stale,imported=false)=>showContext({report:a,input:{settings,size:{candles:1200}},stale,imported,phrase:tr,time});
+  const view=(settings,stale,imported=false)=>showContext({report:a,input:{settings,size:{candles:1200}},stale,imported,reportSecondMode:pair.second.mode,currentSecondMode:settings===alternate?'pullback':second,phrase:tr,time,modeName:name});
   view(visible,visible!==settings);
   el('scope').onclick=()=>view(alternate,true);
   renderWorkshopPair(el('results'),pair,{phrase:tr,setupName:name,element:(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text}),time:t=>new Date(t*1000).toISOString().slice(0,16)+' UTC',format:n=>n.toFixed(2)});
@@ -79,12 +79,17 @@ try{
   const running=context.locator('.workshop-context-grid > div');
   assert.match(await running.first().textContent(),/Test edilen veri.*XAU\/USD.*5 dk/);
   assert.match(await running.last().textContent(),/Şu anki girdiler.*BTC\/USD.*60 dk/);
+  assert.match(await running.first().textContent(),/Bant üstü kırılım.*Bant altı kırılım/);
+  assert.match(await running.last().textContent(),/Trend kırılımı.*Geri çekilme/);
   await page.evaluate(()=>window.resumeTest());
   await page.getByRole('heading',{name:'İki senaryo, aynı mumlar'}).waitFor({timeout:30000});
   await context.getByRole('heading',{name:'Önceki rapor · girdiler değişti'}).waitFor();
   const scope=context.locator('.workshop-context-grid > div');
   assert.match(await scope.first().textContent(),/XAU\/USD.*Test örneği.*5 dk.*1200 mum/);
   assert.match(await scope.last().textContent(),/BTC\/USD.*Kraken.*60 dk.*1200 mum.*Veri sınırı/);
+  assert.match(await scope.first().textContent(),/Bant üstü kırılım.*Bant altı kırılım/);
+  assert.doesNotMatch(await scope.first().textContent(),/Geri çekilme/);
+  assert.match(await scope.last().textContent(),/Trend kırılımı.*Geri çekilme/);
   assert(await context.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
   const experiment=page.locator('.breakout-filter-audit');
   await experiment.locator('summary').click();

@@ -10,7 +10,7 @@ export function mountWorkshopContextCard(target) {
   card.append(heading,columns,label);
   target.before(card);
   let prior='';
-  return ({report,input,stale=false,imported=false,run=null,phrase,time,modeName=x=>x})=>{
+  return ({report,input,stale=false,imported=false,run=null,reportSecondMode,currentSecondMode,phrase,time,modeName=x=>x})=>{
     card.hidden=!report&&!run;
     if(card.hidden)return;
     const kind=run?'running':imported?'imported':stale?'previous':'same';
@@ -23,20 +23,22 @@ export function mountWorkshopContextCard(target) {
         Number.isFinite(count)?count+phrase(' candles',' mum'):''].filter(Boolean).join(' · ');
     const end=(value,cost)=>[Number.isFinite(value)?phrase('Data cutoff: ','Veri sınırı: ')+time(value):'',
       reviewCostContext(cost,phrase)].filter(Boolean).join(' · ');
+    const rules=(...names)=>names.filter(Boolean).map(modeName).filter(Boolean).join(' / ');
+    const withRules=(names,date,cost)=>[rules(...names),end(date,cost)].filter(Boolean).join(' · ');
     const rows=[];
     if(run){
       const settings=run.settings;
       const scope=settings?line(settings.symbol,settings.broker||settings.source,settings.interval,run.candles):
         phrase('Checking the local test file…','Yerel test dosyası kontrol ediliyor…');
-      const details=settings?[...(run.modes??[]).map(modeName),end(settings.cutoff,settings.cost)].filter(Boolean).join(' · '):'';
+      const details=settings?withRules(run.modes??[settings.mode],settings.cutoff,settings.cost):'';
       rows.push([run.imported?phrase('Local file being tested','Test edilen yerel dosya'):
         phrase('Data being tested','Test edilen veri'),scope,details]);
     }
     if(report)rows.push([run?phrase('Previous report data','Önceki raporun verisi'):phrase('Report data','Raporun verisi'),
       line(source.symbol,source.broker||source.provider,source.intervalMinutes,report.input.candles),
-      [modeName(filters.mode),end(report.input.replayCutoff,filters.cost)].filter(Boolean).join(' · ')]);
+      withRules([filters.mode,reportSecondMode],report.input.replayCutoff,filters.cost)]);
     rows.push([phrase('Current inputs','Şu anki girdiler'),line(current.symbol,current.broker||current.source,current.interval,input.size.candles),
-      end(current.cutoff,current.cost)]);
+      withRules([current.mode,currentSecondMode],current.cutoff,current.cost)]);
     const note=run?(report?phrase('The numbers below are from the previous report until this test finishes.',
       'Bu test bitene kadar aşağıdaki sayılar önceki rapora ait.'):phrase('Changing the chart does not change this test.',
       'Grafiği değiştirmek bu testi değiştirmez.')):

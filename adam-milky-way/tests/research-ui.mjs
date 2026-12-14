@@ -197,8 +197,13 @@ pairUI.select.value='pullback';
 pairUI.select.listeners.change();
 assert.equal(scopeCard().dataset.kind,'previous');
 assert.match(scopeCard().textContent,/Önceki rapor · girdiler değişti/);
+const [savedRuleRow,currentRuleRow]=scopeCard().children[1].children;
+assert.match(savedRuleRow.textContent,/range-up \/ range-down/);
+assert.doesNotMatch(savedRuleRow.textContent,/pullback/);
+assert.match(currentRuleRow.textContent,/range-up \/ pullback/);
 await run('runResearchFromChart()');
 assert.equal(run('researchSaved.comparison'),prior);
+assert.match(scopeCard().children[1].children[0].textContent,/range-up \/ range-down/);
 assert.match(map.get('benchmark-status').textContent,/hesaplanamadı/);
 console.log('Pair UI runs two rules on the same frozen input, exports the pair, and preserves the old result if the second fails.');
 
