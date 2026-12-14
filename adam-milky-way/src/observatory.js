@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99245';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99246';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5475,6 +5475,8 @@ function setJournalFilter(select, values, all, extra = []) {
 function renderJournal() {
   const list=byId('journal-list');
   const focused=document.activeElement;
+  const replayFocusKey=focused?.dataset.journalReplay;
+  let nextReplayFocus=null;
   renderJournalBackupLabels();
   const controls = journalControls;
   let paper = [];
@@ -5508,6 +5510,9 @@ function renderJournal() {
     const imageEntry = entry.origin === 'image';
     header.textContent = [entry.symbol, journalInterval(entry), entry.mode ? setupName(entry.mode) : '',
       imageEntry ? phrase('Screenshot reading', 'Görsel okuması') : title].filter(Boolean).join(' · ');
+    if(replayFocusKey&&entry.id===replayFocusKey){
+      header.tabIndex=-1;header.dataset.journalReplay=entry.id;nextReplayFocus=header;
+    }
     const detail = document.createElement('p');
     detail.textContent = [timeLabel(entry.time), entry.source].join(' · ');
     item.append(header, detail);
@@ -5563,6 +5568,8 @@ function renderJournal() {
         actions.className = 'journal-actions';
         const replay = document.createElement('button');
         replay.type = 'button';
+        replay.dataset.journalReplay=entry.id;
+        if(replayFocusKey&&entry.id===replayFocusKey)nextReplayFocus=replay;
         replay.textContent = phrase('Replay this setup', 'Bu kurulumu tekrar oynat');
         replay.addEventListener('click', () => openTrack(entry));
         actions.append(replay);
@@ -5581,6 +5588,7 @@ function renderJournal() {
   });
   list.replaceChildren(...nodes);
   settleJournalArchiveActions(list,focused);
+  if(replayFocusKey&&!focused.isConnected)(nextReplayFocus??controls?.filterHeading)?.focus({preventScroll:true});
   byId('journal-export').disabled = !journal.length && !paper.length;
   renderPaperJournal(preferredSymbol, preferredInterval, paper);
 }
