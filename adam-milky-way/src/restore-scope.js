@@ -62,3 +62,11 @@ export function chooseRestoreScope(doc,groups,phrase,{signal}={}){
     try{dialog.showModal();}catch{finish();}
   });
 }
+
+
+export function returnRestoreFocus(doc,scope,trigger){
+  if(!scope.current()||!trigger?.isConnected||trigger.disabled)return;
+  const active=doc.activeElement;
+  if(active&&active!==doc.body&&active!==doc.documentElement&&active.isConnected)return;
+  trigger.focus({preventScroll:true});
+}

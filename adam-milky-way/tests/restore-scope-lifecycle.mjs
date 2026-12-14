@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {beginJournalRestore,chooseRestoreScope} from '../src/restore-scope.js';
+import {beginJournalRestore,chooseRestoreScope,returnRestoreFocus} from '../src/restore-scope.js';
 class Drawer extends EventTarget {open=true;}
 const drawer=new Drawer();let journal=true;
 const scope=beginJournalRestore(drawer,()=>journal);
@@ -17,3 +17,16 @@ assert.match(source,/parseWorkspaceBackup\(await readRestorePreview\(restore,\(\
 assert.match(source,/chooseRestoreScope\(document,groups,phrase,\{signal:restore.signal\}\);\s*if\(!scope\|\|!restore.current\(\)\)return;/);
 assert.match(source,/parseJournalBackup\(await readRestorePreview\(restore,\(\)=>file.text\(\)\)\);\s*if\(!restore.current\(\)\)return;/);
 console.log('Journal and workspace file reads respect the source panel; a confirmed write is not interrupted by navigation.');
+
+let focused=0;
+const fake={body:{},documentElement:{}};
+const trigger={isConnected:true,disabled:false,focus(options){assert.equal(options.preventScroll,true);focused++;}};
+fake.activeElement=fake.body;
+returnRestoreFocus(fake,{current:()=>true},trigger);
+assert.equal(focused,1);
+fake.activeElement={isConnected:true};
+returnRestoreFocus(fake,{current:()=>true},trigger);
+assert.equal(focused,1,'do not steal focus from an active control');
+fake.activeElement=fake.body;
+returnRestoreFocus(fake,{current:()=>false},trigger);
+assert.equal(focused,1,'leaving the owning panel prevents late focus changes');

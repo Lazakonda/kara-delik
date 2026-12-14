@@ -11,7 +11,7 @@ import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisp
 import {autoProfileForChart} from './auto-scan-clock.js?v=99180';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
-import {beginJournalRestore,chooseRestoreScope,readRestorePreview} from './restore-scope.js?v=99241';
+import {beginJournalRestore,chooseRestoreScope,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99276';
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
 import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99188';
@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99275';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99276';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5540,11 +5540,10 @@ function persistJournal(entries, outcomes = restoredJournalOutcomes,
   journalPaperOutcomes = paperResults;
 }
 
-function savedPaperOutcome(entry) {
+function savedPaperOutcome(entry,{includeFuture=false}={}) {
   const result = validateJournalOutcome(journalPaperOutcomes[entry?.id], entry);
   if (!result || result.observed > entry.horizon) return null;
-  if (view === 'bars' && replayEnd !== null && entry.symbol === currentSymbol()[0] &&
-      !(result.outcomeTime <= revealed().at(-1)?.[0])) return null;
+  if(!includeFuture&&journalOutcomeAfterReplay(entry,result))return null;
   return result;
 }
 
@@ -5824,7 +5823,7 @@ function appendJournalImageLinks(item, reading, scenarioIndex, paperIndex) {
   for (const decision of paper.slice(0, 6)) {
     const note = document.createElement('p');
     const matchingScenario = scenarios.some(scenario => equivalentJournalScenario(scenario, decision));
-    const result = savedPaperOutcome(decision);
+    const result = savedPaperOutcome(decision,{includeFuture:true});
     const status = decision.decision === 'skip' ? phrase('Skipped', 'Pas geçildi') :
       journalOutcomeAfterReplay(decision,result)?phrase('Outcome after replay cursor','Sonuç tekrar imlecinden sonra'):
       result?phrase(...paperLabels[result.status]):phrase('Outcome not saved', 'Sonuç kayıtlı değil');
@@ -5860,7 +5859,7 @@ function renderPaperJournal(symbol, interval, paper) {
     detail.textContent = [timeLabel(entry.time), entry.broker || entry.source, entry.ruleVersion,
       typeof entry.note === 'string' ? entry.note : ''].filter(Boolean).join(' · ');
     item.append(info, detail);
-    const result = savedPaperOutcome(entry);
+    const result = savedPaperOutcome(entry,{includeFuture:true});
     if (result) {
       const status = document.createElement('p');
       status.textContent = journalOutcomeAfterReplay(entry,result)?
@@ -6130,7 +6129,7 @@ function installWorkspaceBackup(controls) {
           ['The workspace exceeds the backup limit. No backup was created.', 'Çalışma alanı toplu yedek sınırını aşıyor. Yedek dosyası oluşturulmadı.']:
           ['The workspace could not be exported. Existing records were kept.', 'Çalışma alanı dışa aktarılamadı. Mevcut kayıtlar korundu.']);
     } finally {
-      scope.dispose();workspaceExport.disabled=false;
+      scope.dispose();workspaceExport.disabled=false;returnRestoreFocus(document,scope,workspaceExport);
       if(journalBackupStatus===progress)setJournalBackupStatus(null);
     }
   });
@@ -6218,7 +6217,7 @@ function installWorkspaceBackup(controls) {
           'Arşivler geri yüklendi. Günlük başka sekmede değişti. Sayfayı yenileyip aynı yedeği yeniden açabilirsin; yüklenen mumlar tekrar eklenmez.'] : journalChangedMessage) : archiveDone ?
         ['Archives were restored, but the journal could not be saved. Retry after checking browser storage; existing records are kept.', 'Arşivler geri yüklendi ama günlük kaydedilemedi. Tarayıcı depolamasını kontrol edip tekrar dene; mevcut kayıtlar korunur.'] :
         ['The workspace backup could not be restored. Existing records were kept.', 'Çalışma alanı yedeği geri yüklenemedi. Mevcut kayıtlar korundu.']);
-    } finally { restore.dispose();workspaceImport.disabled = false; }
+    } finally { restore.dispose();workspaceImport.disabled = false;returnRestoreFocus(document,restore,workspaceImport); }
   });
   controls.append(workspaceExport, workspaceImport, picker);
   return { workspaceExport, workspaceImport };
@@ -6289,7 +6288,7 @@ function installJournalControls() {
       renderJournal();
     } catch (error) {
       if(restore.current())setJournalBackupStatus(error?.name==='TimeoutError'?restoreTimeoutMessage:journalRestoreError(error?.message || 'storage'));
-    } finally { restore.dispose();importButton.disabled = false; }
+    } finally { restore.dispose();importButton.disabled = false;returnRestoreFocus(document,restore,importButton); }
   });
   controls.append(importButton, picker);
   const workspaceControls = document.createElement('div');
