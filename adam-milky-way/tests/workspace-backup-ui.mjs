@@ -48,7 +48,7 @@ assert.match(app,/tradeDesk\.close\(\); openDeviceBackup\(\)/);
 assert.match(app,/heading\.parentElement\.open = true;\s*heading\.focus\(\)/);
 assert.match(app,/root\.append\(heading, transferNote, journalTitle, journalNote, controls, workspaceTitle, workspaceNote, workspaceControls, status\)/);
 const guard = app.indexOf("throw new Error('workspace-session-archive')");
-const write = app.indexOf('await restoreArchiveEntries(entries)',guard);
+const write = app.indexOf('await restoreArchiveEntries(entries,entries.length?archiveCheck:undefined)',guard);
 assert(guard > 0 && write > guard);
 assert.match(app.slice(write),/if\s*\(!archives\.get\(key\)\?\.memoryOnly\)\s*archives\.delete\(key\)/);
 assert.match(app,/const scope=await chooseRestoreScope\(document,groups,phrase,\{signal:restore.signal\}\);\s*if\(!scope\|\|!restore.current\(\)\)return;/);

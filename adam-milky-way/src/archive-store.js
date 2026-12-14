@@ -166,8 +166,8 @@ function combineArchiveRestore(existing, backup) {
 
 /** Non-destructive, all-or-nothing within IndexedDB, even if an individual archive exceeds its cap. */
 export function previewArchiveRestore(entries) {return applyArchiveRestore(entries,false);}
-export function restoreArchiveEntries(entries) {return applyArchiveRestore(entries,true);}
-async function applyArchiveRestore(entries,write) {
+export function restoreArchiveEntries(entries,expected) {return applyArchiveRestore(entries,true,expected);}
+async function applyArchiveRestore(entries,write,expected) {
   validateWorkspaceArchives(entries);
   const totals = { archives: entries.length, added: 0, kept: 0, conflicts: 0 };
   if (!entries.length) return totals;
@@ -175,7 +175,7 @@ async function applyArchiveRestore(entries,write) {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction('archives', write?'readwrite':'readonly');
     const store = transaction.objectStore('archives');
-    let failure;
+    let failure, remaining=entries.length;
     for (const { key, series } of entries) {
       const request = store.get(key);
       request.onsuccess = () => {
@@ -188,6 +188,8 @@ async function applyArchiveRestore(entries,write) {
           totals.added += merged.added;
           totals.kept += merged.kept;
           totals.conflicts += merged.conflicts;
+          if(--remaining===0&&expected&&['archives','added','kept','conflicts'].some(key=>totals[key]!==expected[key]))
+            throw new Error('archive-preview-changed');
           if (write&&merged.added) store.put(merged.series, key);
         } catch (error) {
           failure = error;

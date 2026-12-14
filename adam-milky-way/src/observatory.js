@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99274';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99275';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -80,7 +80,7 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99274';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99275';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99220';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -6172,7 +6172,7 @@ function installWorkspaceBackup(controls) {
       const entries=scope.has('archives')?fileEntries:[];
       if(entries.length&&sessionOverlap())throw new Error('workspace-session-archive');
       if(scope.has('journal'))prepareJournalRestore(incoming);
-      const archive=await restoreArchiveEntries(entries);
+      const archive=await restoreArchiveEntries(entries,entries.length?archiveCheck:undefined);
       archiveDone=entries.length>0;
       if(archiveDone){
         for(const {key} of entries)if(!archives.get(key)?.memoryOnly)archives.delete(key);
@@ -6205,6 +6205,9 @@ function installWorkspaceBackup(controls) {
         error.message==='archive-row'&&error.reason==='interval-grid'?
         ['Archive '+error.archiveNumber+', candle '+error.rowNumber+' does not match the timeframe boundaries. Nothing was restored.',
           'Arşiv '+error.archiveNumber+', mum '+error.rowNumber+' zaman diliminin başlangıç saatlerine uymuyor. Hiçbir kayıt geri yüklenmedi.']:
+        error.message==='archive-preview-changed'?
+        ['The destination archives changed the previewed result. Nothing was restored. Open the backup again to review the new totals.',
+          'Hedef arşivler değiştiği için önizleme artık geçerli değil. Hiçbir kayıt geri yüklenmedi. Yeni sayıları görmek için yedeği yeniden aç.']:
         error.message==='archive-phase-conflict'?
         ['Nothing was restored. The backup and existing archive use different candle boundaries.',
           'Hiçbir kayıt geri yüklenmedi. Yedekle mevcut arşivin mum başlangıç saatleri farklı.']:
