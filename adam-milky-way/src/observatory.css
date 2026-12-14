@@ -580,6 +580,7 @@ button[aria-pressed=true] { background: #24263b; border-color: #877baa; color: #
 .pair-grid h3 { margin: 0; padding: 9px 12px; font-size: .85rem; color: var(--ink); }
 .pair-canvas { min-height: 235px; height: clamp(235px, 30vw, 320px); }
 #pair-status, #pair-cursor, .pair-credit { color: var(--muted); font-size: .76rem; }
+#pair-status { overflow-wrap:anywhere; line-height:1.4; }
 #pair-cursor { display: block; min-height: 1rem; margin-top: 5px; font-variant-numeric: tabular-nums; }
 .pair-credit { margin: 0; }
 @media (max-width: 620px) { .pair-grid { grid-template-columns: minmax(0, 1fr); } }
