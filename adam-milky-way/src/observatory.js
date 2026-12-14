@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99308';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99309';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5756,10 +5756,16 @@ function renderJournalBackupLabels() {
 const currentJournalSymbol = '@@current-chart';
 function setJournalFilter(select, values, all, extra = []) {
   const value = select.value;
-  const option = (text, data) => Object.assign(document.createElement('option'), { textContent: text, value: data });
-  select.replaceChildren(option(all, ''), ...extra.map(([label, key]) => option(label, key)),
-    ...values.map((value) => option(value, value)));
-  if (values.includes(value) || extra.some(([, key]) => key === value)) select.value = value;
+  const choices=[[all,''],...extra,...values.map(key=>[key,key])];
+  // A data refresh must not turn an explicit filter into an all-market view.
+  if(value&&!choices.some(([,key])=>key===value))choices.push([
+    value+phrase(' · no records',' · kayıt yok'),value]);
+  const existing=Array.from(select.options);
+  if(choices.length===existing.length&&choices.every(
+    ([label,key],i)=>existing[i].value===key&&existing[i].textContent===label))return;
+  select.replaceChildren(...choices.map(([label,key])=>Object.assign(document.createElement('option'),
+    {textContent:label,value:key})));
+  select.value=value;
 }
 
 function renderJournal() {
