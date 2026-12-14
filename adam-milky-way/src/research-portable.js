@@ -8,7 +8,7 @@ const validText=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&s.trim(
 const isLocal=source=>['CSV','CSV archive'].includes(source);
 const finiteBps=(x,max)=>Number.isFinite(x)&&x>=0&&x<=max;
 function validatePacket(packet){
-  if(packet?.format!==format||packet.version!==1||packet.calculation!==researchVersion||packet.rules!==scenarioRuleVersion||
+  if(packet?.format!==format||![1,2].includes(packet.version)||packet.calculation!==researchVersion||packet.rules!==scenarioRuleVersion||
     !/^[a-f0-9]{64}$/.test(packet.sha256)||!Array.isArray(packet.candles)||packet.candles.length<25||packet.candles.length>maxResearchCandles)
     throw Error('research-packet');
   const {symbol,source,broker,interval,mode,horizon,cost,cap,cutoff}=packet.settings??{};
@@ -20,6 +20,9 @@ function validatePacket(packet){
     ![cost.spread,cost.fee,cost.slippage].every(x=>finiteBps(x,1000))||
     (cost.split?Math.abs(cost.total-cost.spread-cost.fee-cost.slippage)>1e-8:cost.spread+cost.fee+cost.slippage!==0))
     throw Error('research-settings');
+  const secondMode=packet.secondMode;
+  if(packet.version===2?(!modes.has(secondMode)||secondMode===mode):Object.hasOwn(packet,'secondMode'))
+    throw Error('research-settings');
   let previous=0;
   for(const row of packet.candles){
     if(!Array.isArray(row)||row.length!==5||!Number.isSafeInteger(row[0])||row[0]<=previous||
@@ -28,11 +31,11 @@ function validatePacket(packet){
   }
   return {settings:{symbol,source,broker,interval,mode,horizon,cost:{total:cost.total,split:cost.split,
     spread:cost.spread,fee:cost.fee,slippage:cost.slippage,
-    ...(typeof cost.specified==='boolean'?{specified:cost.specified}:{})},cap,cutoff},candles:packet.candles,sha256:packet.sha256};
+    ...(typeof cost.specified==='boolean'?{specified:cost.specified}:{})},cap,cutoff},candles:packet.candles,sha256:packet.sha256,...(secondMode?{secondMode}:{})};
 }
-export function makePortableResearch(report,candles){
+export function makePortableResearch(report,candles,{secondMode=''}={}){
   if(!isLocal(report?.source?.provider)||!report.input?.sha256)return null;
-  const packet={format,version:1,calculation:report.version,rules:report.ruleVersion,sha256:report.input.sha256,
+  const packet={format,version:secondMode?2:1,...(secondMode?{secondMode}:{}),calculation:report.version,rules:report.ruleVersion,sha256:report.input.sha256,
     settings:{symbol:report.source.symbol,source:report.source.provider,broker:report.source.broker,
       interval:report.source.intervalMinutes,mode:report.settings.mode,horizon:report.settings.horizon,cost:report.settings.cost,
       cap:report.input.cap,cutoff:report.input.replayCutoff},candles};

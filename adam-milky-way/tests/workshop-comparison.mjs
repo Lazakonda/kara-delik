@@ -46,3 +46,16 @@ renderWorkshopPair(target,result,{phrase:(_,tr)=>tr,setupName:x=>x,element:(tag,
 assert.match(target.textContent,/İki senaryo, aynı mumlar.*8 bp.*20’den az.*üstün kural seçilmez/);
 assert.doesNotMatch(JSON.stringify(result),/"cases"|"winner"|"entry"/);
 console.log('Workshop pairs identical candle hashes and settings only, counts actual matched resolved windows and does not rank.');
+const {makePortableResearch,readPortableResearch}=await import('../src/research-portable.js');
+const packaged=makePortableResearch(first,fixture,{secondMode:second.settings.mode});
+assert.equal(packaged.version,2);
+const repeated=await readPortableResearch(JSON.stringify(packaged));
+assert.equal(repeated.secondMode,second.settings.mode);
+assert.deepEqual(repeated.candles,fixture);
+const settingsAgain={...repeated.settings,createdAt:options.createdAt,fingerprint:repeated.sha256};
+assert.deepEqual(compareWorkshopReports(buildResearchReport(repeated.candles,settingsAgain),
+  buildResearchReport(repeated.candles,{...settingsAgain,mode:repeated.secondMode})),result);
+await assert.rejects(readPortableResearch(JSON.stringify({...packaged,secondMode:first.settings.mode})),/research-settings/);
+const single=makePortableResearch(first,fixture);
+assert.equal(single.version,1);
+assert.equal((await readPortableResearch(JSON.stringify(single))).secondMode,undefined);
