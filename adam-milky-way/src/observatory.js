@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99285';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99286';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -419,6 +419,11 @@ function renderChartDisplay() {
   byId('chart-wide').setAttribute('aria-pressed', String(wideChart));
   byId('chart-fullscreen').setAttribute('aria-pressed', String(focused));
   byId('chart-fullscreen').textContent = focused ? phrase('Exit full screen', 'Tam ekrandan çık') : phrase('Full screen', 'Tam ekran');
+  const fitExit=byId('compact-chart-exit');
+  if(fitExit){
+    fitExit.hidden=!fitted;
+    fitExit.textContent=phrase('Exit full screen','Tam ekrandan çık');
+  }
   const height = Math.round(stage.getBoundingClientRect().height);
   byId('chart-size').textContent=height+' px'+(fitted?phrase(' · fit to screen',' · ekrana sığdırıldı'):'');
   byId('height-down').disabled=fitted||height<=minChartHeight;
@@ -456,6 +461,22 @@ byId('height-reset').addEventListener('click', () => {
   chartHeight = null;
   wideChart = false;
   persistChartDisplay();
+  renderChartDisplay();
+});
+
+const compactChartExit=document.createElement('button');
+compactChartExit.id='compact-chart-exit';
+compactChartExit.type='button';
+compactChartExit.hidden=true;
+chartPanel.prepend(compactChartExit);
+compactChartExit.addEventListener('click',async()=>{
+  if(document.fullscreenElement===chartPanel){
+    try{await document.exitFullscreen();}catch{return;}
+  }else if(chartPanel.classList.contains('chart-focus'))closeChartFocus();
+  else return;
+  const opener=byId('chart-fullscreen');
+  const target=opener?.getClientRects().length?opener:chart;
+  target.focus({preventScroll:true});
   renderChartDisplay();
 });
 

@@ -1985,3 +1985,18 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   height: clamp(150px, calc(100dvh - 165px), 385px);
 }
 #chart-panel.compact-chart-focus #resize-chart[hidden] { display: none; }
+
+
+#compact-chart-exit:not([hidden]) {
+  position: sticky;
+  z-index: 11;
+  inset-block-start: max(5px, env(safe-area-inset-top, 0px));
+  display: block;
+  min-block-size: 44px;
+  max-inline-size: calc(100% - 24px);
+  margin: 5px max(9px, env(safe-area-inset-right, 0px)) 0 auto;
+  padding-inline: 10px;
+  background: #142236;
+  color: #ecf4ff;
+  overflow-wrap: anywhere;
+}
