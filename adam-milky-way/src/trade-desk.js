@@ -11,7 +11,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99230';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
 import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99217';
 import { freezeTradePlan } from './trade-follow.js?v=99218';
-import { mountTradeWatch, tradeWatchKey, priorTradeWatchKey, legacyTradeWatchKey } from './trade-watch.js?v=99269';
+import { mountTradeWatch } from './trade-watch.js?v=99270';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99188';
 import {scenarioFor} from './market.js?v=99188';
 
@@ -1042,7 +1042,6 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     dial.showModal();onOpen?.();if(automatic)chrome.append(autoPanel);selectWatch(true,{fromOpen:true});
   });
   doc.defaultView?.addEventListener('storage',event=>{
-    if(event.key===null||event.key===tradeWatchKey||event.key===priorTradeWatchKey||event.key===legacyTradeWatchKey)watch.render();
     if(automatic&&(event.key===autoScanPauseKey||event.key===null)){
       // Read the latest persisted value instead of replaying queued changes.
       try{

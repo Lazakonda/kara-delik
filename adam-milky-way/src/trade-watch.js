@@ -376,7 +376,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     ['review','Not currently eligible','Girişe uygun değil'],['finished','History','Bitenler · Geçmiş']];
   for(const [value] of filters){const option=el('option');option.value=value;filter.append(option);}
   const selectedOption=el('option');selectedOption.value='selected';
-  let selectedKey=null,lastFilter='confirmed';
+  let selectedKey=null,lastFilter='confirmed',visibleOpenKeys=new Set();
   function exactSaved(plan,mode){
     return Boolean(plan&&store.read().some(row=>row.key===fingerprint(plan,mode)));
   }
@@ -401,9 +401,9 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   pendingLink.addEventListener('click',()=>choose('pending'));
   reviewLink.addEventListener('click',()=>choose('review'));
   anchor.append(tab);host.hidden=true;
-  function render(){
-    const rows=store.read();
-    const openCount=rows.filter(row=>!row.lastOutcome).length;
+  function render(rows=store.read()){
+    visibleOpenKeys=new Set(rows.filter(row=>!row.lastOutcome).map(row=>row.key));
+    const openCount=visibleOpenKeys.size;
     onCount(openCount);
     tab.textContent=phrase('Watch list','Takip listesi')+' ('+openCount+')';
     tab.setAttribute('aria-pressed',String(shown));
@@ -588,6 +588,14 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   doc.addEventListener('visibilitychange',()=>{if(shown)(doc.hidden?suspend():void check());});
   doc.defaultView?.addEventListener('offline',()=>{if(shown)suspend();});
   doc.defaultView?.addEventListener('online',()=>{if(shown)void check();});
+  doc.defaultView?.addEventListener('storage',event=>{
+    if(event.key!==null&&![tradeWatchKey,priorTradeWatchKey,legacyTradeWatchKey].includes(event.key))return;
+    try {if(event.storageArea!==doc.defaultView.localStorage)return;} catch{return;}
+    const rows=store.read();
+    const added=rows.some(row=>!row.lastOutcome&&!visibleOpenKeys.has(row.key));
+    render(rows);
+    if(added&&shown&&!readJob&&!doc.hidden&&doc.defaultView.navigator.onLine!==false)void check();
+  });
   function show(enabled){
     if(shown===enabled)return;
     shown=enabled;host.hidden=!shown;
