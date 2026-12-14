@@ -410,6 +410,13 @@ export function scanCoverageBreakdown(rows,total=rows.length){
   const closed=unique.filter(row=>row.kind==='closed'&&!deferredScanIssues.has(row.issue)).length;
   return {...coverage,closed,issues:Math.max(0,coverage.unavailable-closed)};
 }
+export function scanResultHeadline({assessed,pending},{hasShortlist},phrase){
+  if(hasShortlist)return pending?
+    phrase('Provisional shortlist','Geçici kısa liste'):phrase('Current shortlist','Güncel kısa liste');
+  if(!assessed)return phrase('No assessment available yet','Henüz değerlendirme sonucu yok');
+  if(pending)return phrase('No setup so far; checks pending','Şimdilik senaryo yok; tarama eksik');
+  return phrase('No current setup in assessed markets','Değerlendirilen piyasalarda güncel senaryo yok');
+}
 export function scanCoverageCopy({total,assessed,pending},phrase){
   const missing=Math.max(0,total-assessed);
   const headline=missing?phrase(
@@ -1086,13 +1093,14 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     auditSave.textContent=phrase('Download scan record (JSON)','Tarama kaydını indir (JSON)');
     const assessed=currentRows();
     const shortlist=scanShortlist(assessed);
+    const scopeCoverage=scanCoverageBreakdown(assessed,universeSize);
     const {counts,visible}=scanOverview(assessed,filter.value);
     overviewBand.hidden=phase==='select';
     heroEyebrow.textContent=phrase('ADAM / MARKET SCAN','ADAM / PİYASA TARAMASI')+
       (style?'  ·  '+tradeProfiles[style].interval+phrase(' MIN',' DK'):'');
     heroTitle.textContent=phase==='loading'?phrase('Reading closed candles','Kapanışlar okunuyor'):
       phase==='select'?phrase('Choose your timeframe','Zaman dilimini seç'):
-      shortlist.length?phrase('Current shortlist','Güncel kısa liste'):phrase('No current setup','Şu an güncel kurulum yok');
+      scanResultHeadline(scopeCoverage,{hasShortlist:shortlist.length>0},phrase);
     heroHelp.textContent=phase==='loading'&&backgroundJob?
       phrase('Return to the chart any time. Results update here.','Grafiğe dönebilirsin. Sonuçlar burada güncellenir.'):
       phrase('Confirmed results, waiting triggers and unavailable markets stay separate.',
@@ -1110,7 +1118,6 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(value.textContent!==next)value.textContent=next;
       if(label.textContent!==metrics[i][1])label.textContent=metrics[i][1];
     });
-    const scopeCoverage=scanCoverageBreakdown(assessed,universeSize);
     const coverageCopy=scanCoverageCopy(scopeCoverage,phrase);
     coverageLead.hidden=phase!=='ready'||!coverageCopy.headline;
     coverageLead.textContent=coverageCopy.headline;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {scanCoverage,scanCoverageCopy,scanDataBreakdown} from '../src/trade-desk.js';
+import {scanCoverage,scanCoverageCopy,scanResultHeadline,scanDataBreakdown} from '../src/trade-desk.js';
 const tr=(_en,localized)=>localized,en=english=>english;
 const rows=[
  ...Array.from({length:4},(_,i)=>({symbol:'F'+i,kind:'none'})),
@@ -20,3 +20,11 @@ assert.equal(all.headline,'');
 assert.match(all.emptyTop,/among the 4 assessed symbols\.$/);
 assert.doesNotMatch(all.emptyTop,/other/);
 console.log('Exact 4/167 reproduction and complete, incomplete, or zero-assessed scan copy.');
+
+const title=(rows,total,hasShortlist=false,lang=tr)=>scanResultHeadline(scanCoverage(rows,total),{hasShortlist},lang);
+assert.equal(title([],167),'Henüz değerlendirme sonucu yok');
+assert.equal(title(rows.slice(4),163),'Henüz değerlendirme sonucu yok');
+assert.equal(title(rows.slice(0,4),167),'Şimdilik senaryo yok; tarama eksik');
+assert.equal(title(rows,167),'Değerlendirilen piyasalarda güncel senaryo yok');
+assert.equal(title(rows.slice(0,4),167,true),'Geçici kısa liste');
+assert.equal(title(rows,167,true,en),'Current shortlist');
