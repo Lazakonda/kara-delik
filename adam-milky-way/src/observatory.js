@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99273';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99274';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -80,7 +80,7 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99273';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99274';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99220';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -5172,7 +5172,8 @@ archivePreviewButton.addEventListener('click', async () => {
       parsed.push(incoming);job.done++;labelArchivePicker();
     }
     let memoryOnly = false;
-    const before = await loadArchive(key).then(series => series ?? []).catch(() => {
+    const before = await loadArchive(key).then(series => series ?? []).catch(error => {
+      if(error?.message==='archive-invalid')throw error;
       memoryOnly = true;
       return archives.get(key)?.series ?? [];
     });
@@ -5185,6 +5186,8 @@ archivePreviewButton.addEventListener('click', async () => {
     if (!current()) return;
     clearHistory();
     const errors = {
+      'archive-invalid':['The saved archive has invalid candles. No data were changed. Select a different archive to import.',
+        'Kayıtlı arşivde geçersiz mumlar var. Veri değiştirilmedi. İçe aktarmak için farklı bir arşiv seç.'],
       short: ['Use at least 36 closed candles.', 'En az 36 kapanmış mum kullan.'],
       interval: ['Archive interval does not match the selected chart.', 'Arşivin zaman dilimi seçilen grafikle eşleşmiyor.'],
       'interval-grid': ['This file starts candles at different times. No archive was changed. Check the timeframe and broker timezone.',

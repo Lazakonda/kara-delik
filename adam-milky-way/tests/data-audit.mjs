@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { ageState, alignClosedContext, planArchiveImport, sameSeries } from '../src/data-audit.js';
 import { matchImageSources } from '../src/screenshot-match.js';
-import { replaceArchiveIfUnchanged } from '../src/archive-store.js';
+import { loadArchive, replaceArchiveIfUnchanged } from '../src/archive-store.js';
 const bar = (t, p=100) => [t,p,p+2,p-1,p+1];
 const prior = [bar(60),bar(120)];
 const proposed = planArchiveImport(prior, [
@@ -51,7 +51,7 @@ globalThis.indexedDB = {open() {
     const tx = {objectStore() {return {
       get(k) {
         const query={result:disk.get(k)};
-        queueMicrotask(()=>{query.onsuccess();if(!aborted)tx.oncomplete();});
+        queueMicrotask(()=>{query.onsuccess();if(!aborted)tx.oncomplete?.();});
         return query;
       },
       put(value,k) {disk.set(k,value);},
@@ -68,6 +68,15 @@ await assert.rejects(replaceArchiveIfUnchanged(key,prior,[]),/archive-changed/);
 assert.equal(sameSeries(disk.get(key),proposed.series),true);
 await replaceArchiveIfUnchanged(key,proposed.series,prior);
 assert.equal(sameSeries(disk.get(key),prior),true);
+assert.deepEqual(await loadArchive(key),prior);
+const bad=prior.map((row,index)=>index===1?[row[0]+1,...row.slice(1)]:row);
+disk.set(key,bad);
+await assert.rejects(loadArchive(key),error=>error.message==='archive-invalid'&&error.cause?.reason==='interval-grid');
+assert.equal(disk.get(key),bad,'reading invalid archive must not alter it');
+disk.set(key,{bad:true});
+await assert.rejects(loadArchive(key),/archive-invalid/);
+disk.set(key,prior);
+assert.deepEqual(await loadArchive(key),prior,'a bad archive read does not break later valid reads');
 console.log('Archive review, guarded replace/undo, freshness, UTC alignment and candidates passed.');
 
 // Verify the app's injected UI reads those exact values at the legacy mount points.

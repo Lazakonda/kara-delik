@@ -37,9 +37,19 @@ function openArchiveDatabase() {
 export async function loadArchive(key) {
   const database = await openArchiveDatabase();
   return new Promise((resolve, reject) => {
-    const request = database.transaction('archives').objectStore('archives').get(key);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    const transaction=database.transaction('archives');
+    const request=transaction.objectStore('archives').get(key);
+    request.onsuccess=()=>{
+      const series=request.result;
+      try {
+        if(series!==undefined&&(!Array.isArray(series)||series.length))validateWorkspaceArchives([{key,series}]);
+        resolve(series);
+      } catch(error) {
+        reject(new Error('archive-invalid',{cause:error}));
+      }
+    };
+    request.onerror=()=>reject(request.error);
+    transaction.onabort=()=>reject(transaction.error||new Error('archive-unavailable'));
   });
 }
 
