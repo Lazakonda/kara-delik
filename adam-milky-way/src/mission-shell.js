@@ -124,6 +124,18 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     returnFocus=null;
   });
   skip.href='#terminal';
+  skip.addEventListener('click',event=>{
+    if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    // Keep native fragment navigation; once it completes, move keyboard focus too.
+    requestAnimationFrame(()=>{
+      if(location.hash!=='#terminal'||document.querySelector('dialog[open]'))return;
+      const chart=chartPanel.querySelector('#chart');
+      const target=chart?.getClientRects().length?chart:terminal;
+      if(!target.hasAttribute('tabindex'))target.tabIndex=-1;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'nearest',behavior:'instant'});
+    });
+  });
   const parent=terminal.parentElement;
   header.before(skip);
   terminal.prepend(dock);
