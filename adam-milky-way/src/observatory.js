@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99312';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99313';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -4492,6 +4492,7 @@ function moveChart(offset,{force=false}={}) {
   renderPairView();
   if(byId('validation').open)renderBenchmark(revealed());
   if(byId('history')?.open)renderHistory();
+  if(replayEnd!==null&&byId('journal')?.open)renderJournal();
   draw();
 }
 
@@ -5863,13 +5864,13 @@ function renderJournal() {
       }
     }
     if (hasTrackableLevels(entry)) {
-      const data = revealed();
+      const inReplay = replayEnd !== null && entry.symbol === currentSymbol()[0];
+      const data = inReplay?bars.slice(0,Math.max(0,visibleCandleEnd())):revealed();
       const asOf = matchingTrackPosition(entry, data);
       const replayAvailability=journalReplayAvailability(entry);
       const available=replayAvailability.position;
-      const inReplay = replayEnd !== null && entry.symbol === currentSymbol()[0];
       const known = recordedJournalOutcome(entry);
-      const recorded = known && (!inReplay || known.outcomeTime <= data.at(-1)?.[0]) ? known : null;
+      const recorded = known&&!journalOutcomeAfterReplay(entry,known)?known:null;
       const stateLine = document.createElement('p');
       stateLine.className = 'journal-state';
       stateLine.textContent = asOf >= 0 ? trackText(trackStatus(entry, data, asOf), entry) :
@@ -5993,7 +5994,7 @@ async function openJournalMatchedArchive(record, button, feedback) {
 
 function journalOutcomeAfterReplay(entry,outcome){
   if(!outcome||view!=='bars'||replayEnd===null||entry.symbol!==currentSymbol()[0])return false;
-  const cutoff=revealed().at(-1)?.[0];
+  const cutoff=bars[visibleCandleEnd()-1]?.[0];
   return !Number.isFinite(cutoff)||!Number.isFinite(outcome.outcomeTime)||outcome.outcomeTime>cutoff;
 }
 
