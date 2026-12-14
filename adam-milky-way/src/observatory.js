@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99246';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99247';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -4021,6 +4021,7 @@ async function loadScreenshot(file) {
     small: ['The image is too small to read a chart. Choose the original screenshot.', 'Görsel bir grafik okumak için fazla küçük. Orijinal ekran görüntüsünü seç.'],
     dimensions: ['The image is very large. Crop the screenshot to the chart.', 'Görsel çok büyük. Ekran görüntüsünü grafik alanına kırp.'],
     decode: ['The image could not be opened. Export a new PNG, JPEG or WebP file.', 'Görsel açılamadı. Yeni bir PNG, JPEG veya WebP dosyası kaydet.'],
+    'decode-timeout': ['The image took too long to open. Try a smaller PNG or JPEG.', 'Görsel zamanında açılamadı. Daha küçük bir PNG veya JPEG ile tekrar dene.'],
     'decode-heif': ['This browser could not open HEIC/HEIF. Save the chart as PNG or JPEG and try again.', 'Bu tarayıcı HEIC/HEIF görselini açamadı. Grafiği PNG veya JPEG olarak kaydedip tekrar dene.'],
     scan: ['This screenshot could not be scanned. Try a smaller crop.', 'Bu ekran görüntüsü taranamadı. Daha küçük bir alanla dene.'],
   };
@@ -4040,7 +4041,10 @@ async function loadScreenshot(file) {
     url = URL.createObjectURL(file);
     const preview = new Image();
     preview.src = url;
-    await preview.decode();
+    await withinRequestBudget([job.signal],10000,()=>preview.decode()).catch(error=>{
+      if(error?.name==='TimeoutError')failure='decode-timeout';
+      throw error;
+    });
     if (!current()) return;
     failure = checkScreenshotDimensions(preview.naturalWidth, preview.naturalHeight);
     if (failure) throw new Error(failure);
