@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99238';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99239';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -74,7 +74,7 @@ import { makeImageEvidenceReport } from './image-evidence-report.js?v=99220';
 import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99188';
 import { aggregateClosed } from './history.js?v=99188';
-import { parseCsvFile } from './csv-import.js?v=99188';
+import { parseCsvFile } from './csv-import.js?v=99239';
 import { educationFor, nyWindow } from './education.js?v=99188';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
@@ -4925,6 +4925,7 @@ async function restoreArchive(key) {
 }
 
 byId('broker-archive-name').addEventListener('change', () => {
+  stopArchivePreview();archivePreviewCancelled=false;
   ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
@@ -4958,6 +4959,9 @@ const archiveFile = byId('history-file');
 const archiveNote = document.createElement('p');
 archiveNote.setAttribute('role', 'status');
 const archivePreviewButton = Object.assign(document.createElement('button'), { type: 'button', disabled: true });
+const archiveCancelPreviewButton=Object.assign(document.createElement('button'),{type:'button',id:'archive-preview-cancel',hidden:true});
+const archivePreviewActions=document.createElement('div');archivePreviewActions.className='paper-replay-actions';
+archivePreviewActions.append(archivePreviewButton,archiveCancelPreviewButton);
 const archiveImport = document.createElement('details');
 archiveImport.className = 'focus-disclosure archive-import-disclosure';
 const archiveImportTitle = document.createElement('summary');
@@ -4970,12 +4974,24 @@ const archivePicker = archiveFile.closest('label');
 const archiveFields = byId('broker-history-fields');
 const archiveAudit = archiveHeader.querySelector('.data-audit-card');
 archiveSource.append(archiveSourceTitle, archiveFields);
-archiveImport.append(archiveImportTitle, archivePicker, archiveNote, archiveSource, archivePreviewButton);
+archiveImport.append(archiveImportTitle, archivePicker, archiveNote, archiveSource, archivePreviewActions);
 if (archiveAudit) archiveImport.append(archiveAudit);
 byId('history-form').before(archiveImport);
 function archiveFileScope(){
   return {symbol:currentSymbol()[0],interval:Number(byId('lens').value)};
 }
+
+let archivePreviewJob=null,archivePreviewCancelled=false;
+function stopArchivePreview(){
+  const job=archivePreviewJob;
+  if(!job)return;
+  archivePreviewJob=null;
+  job.controller.abort();
+}
+byId('archive-preview-cancel')?.addEventListener?.('click',()=>{
+  stopArchivePreview();archivePreviewCancelled=true;labelArchivePicker();
+  archivePreviewButton.focus({preventScroll:true});
+});
 
 function sameArchiveFileScope(selection,scope=archiveFileScope()){
   return Boolean(selection&&selection.symbol===scope.symbol&&selection.interval===scope.interval);
@@ -4983,6 +4999,7 @@ function sameArchiveFileScope(selection,scope=archiveFileScope()){
 
 function labelArchivePicker() {
   if(archiveFilesToPreview&&!sameArchiveFileScope(archiveFilesToPreview)){
+    stopArchivePreview();
     archiveFilesToPreview=null;
     archiveFileScopeChanged=true;
     ++archiveRead;
@@ -4992,7 +5009,11 @@ function labelArchivePicker() {
   archiveSourceTitle.textContent = phrase('Source and timezone', 'Arşiv kaynağı ve saat dilimi');
   const selection=archiveFilesToPreview;
   archivePreviewButton.hidden = !selection;
-  archiveNote.textContent = selection ?
+  archivePreviewButton.disabled=Boolean(archivePreviewJob);
+  const cancel=byId('archive-preview-cancel');
+  if(cancel){cancel.hidden=!archivePreviewJob;cancel.textContent=phrase('Cancel preview','Önizlemeyi durdur');}
+  archiveNote.textContent = archivePreviewJob ? phrase('Reading CSV · ','CSV okunuyor · ')+archivePreviewJob.done+'/'+selection.files.length :
+    archivePreviewCancelled&&selection ? phrase('Preview stopped. The selected CSV is kept.','Önizleme durduruldu. Seçili CSV duruyor.') : selection ?
     selection.symbol+' · '+selection.interval+phrase(' min',' dk')+' · '+selection.files.length+
       phrase(' CSV file(s) selected. Set the source before previewing.', ' CSV seçildi. Önizlemeden önce veri kaynağını kontrol et.') :
     archiveFileScopeChanged?phrase('Symbol or timeframe changed. Select the matching CSV again before previewing.',
@@ -5002,6 +5023,7 @@ archiveFile.addEventListener('change', (event) => {
   const files = Array.from(event.target.files);
   event.target.value = '';
   if (!files.length) return;
+  stopArchivePreview();archivePreviewCancelled=false;
   ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
@@ -5014,22 +5036,25 @@ archiveFile.addEventListener('change', (event) => {
 archivePreviewButton.addEventListener('click', async () => {
   const selection=archiveFilesToPreview;
   if(!sameArchiveFileScope(selection)){labelArchivePicker();return;}
+  if(archivePreviewJob)return;
   const files=selection.files;
+  const job={controller:new AbortController(),done:0};
+  archivePreviewJob=job;archivePreviewCancelled=false;
   const version = ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
   const key = archiveKey();
   const interval = Number(byId('lens').value);
   const inputs = brokerFields('archive');
-  const current=()=>version===archiveRead&&key===archiveKey()&&archiveFilesToPreview===selection&&
+  const current=()=>archivePreviewJob===job&&version===archiveRead&&key===archiveKey()&&archiveFilesToPreview===selection&&
     sameArchiveFileScope(selection)&&brokerFields('archive').every((value,index)=>value===inputs[index]);
   try {
     if (files.reduce((size, file) => size + file.size, 0) > 20000000) throw new Error('size');
     const parsed = [];
     for (const file of files) {
-      const incoming = await parseCsvFile(file, interval, inputs, true);
+      const incoming = await parseCsvFile(file, interval, inputs, true, job.controller.signal);
       if (!current()) return;
-      parsed.push(incoming);
+      parsed.push(incoming);job.done++;labelArchivePicker();
     }
     let memoryOnly = false;
     const before = await loadArchive(key).then(series => series ?? []).catch(() => {
@@ -5052,6 +5077,8 @@ archivePreviewButton.addEventListener('click', async () => {
       size: ['Use a CSV under 20 MB and 160,000 rows.', '20 MB ve 160.000 satır altında bir CSV kullan.'],
     };
     historyMessage = brokerImportIssue(error) || errors[error.message] || ['Check CSV dates, duplicates and OHLC columns.', 'CSV tarihlerini, tekrarları ve OHLC sütunlarını kontrol et.'];
+  } finally {
+    if(archivePreviewJob===job){archivePreviewJob=null;labelArchivePicker();}
   }
   renderHistory();
 });

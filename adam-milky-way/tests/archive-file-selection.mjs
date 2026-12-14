@@ -7,12 +7,13 @@ const events={}, controls={}, note={};
 let sym='XAU/USD',lens='60',name='A',offset='+00:00',archiveRead=0;
 let archiveFilesToPreview=null,archiveFileScopeChanged=false;
 const pendingImports={},archives=new Map(),archiveImportTitle={},archiveSourceTitle={},archiveSource={},archiveNote=note;
-const phrase=(_,tr)=>tr,currentSymbol=()=>[sym],byId=id=>({value:lens}),archiveKey=()=>[sym,lens,name].join('|');
+const phrase=(_,tr)=>tr,currentSymbol=()=>[sym],byId=id=>id==='archive-preview-cancel'?controls.cancel:({value:lens}),archiveKey=()=>[sym,lens,name].join('|');
 const bind=id=>({addEventListener(event,fn){events[id]=fn;}});
-const archivePreviewButton=controls.preview=bind('preview'),archiveFile=bind('file');
+const archivePreviewButton=controls.preview={...bind('preview'),focus(){this.focused=true;}},archiveFile=bind('file');
+controls.cancel=bind('cancel');
 const renderDataImports=()=>labelArchivePicker(),renderHistory=()=>{},clearHistory=()=>{};
 const brokerFields=()=>[name,offset],loadArchive=async()=>[],planArchiveImport=()=>({});
-const parseCsvFile=async()=>new Promise(r=>{controls.finish=r;});
+const parseCsvFile=async(file,interval,inputs,archive,signal)=>new Promise(r=>{controls.finish=r;controls.signal=signal;});
 ${section}
 return {events,controls,note,pendingImports,scope:(symbol,time)=>{sym=symbol;lens=time;renderDataImports();},offset:value=>offset=value,
   select:()=>events.file({target:{files:[{size:100}],value:'f'}})};
@@ -25,6 +26,15 @@ fixture.scope('XAU/USD','60');fixture.select();const obsolete=fixture.events.pre
 fixture.controls.finish({series:[]});await obsolete;assert.equal(fixture.pendingImports.archive,null);
 const current=fixture.events.preview();fixture.controls.finish({series:[]});await current;
 assert.deepEqual(fixture.pendingImports.archive.inputs,['A','+03:00']);
+fixture.select();const interrupted=fixture.events.preview();const finishOld=fixture.controls.finish;
+assert.equal(fixture.controls.preview.disabled,true);assert.equal(fixture.controls.cancel.hidden,false);
+fixture.events.cancel();assert.equal(fixture.controls.signal.aborted,true);
+assert.equal(fixture.controls.preview.focused,true);assert.equal(fixture.controls.preview.disabled,false);
+assert.match(fixture.note.textContent,/durduruldu/);
+const restarted=fixture.events.preview();const finishNew=fixture.controls.finish;
+finishOld({series:[]});await interrupted;
+assert.equal(fixture.pendingImports.archive,null);
+finishNew({series:[]});await restarted;assert.equal(fixture.pendingImports.archive.symbol,'XAU/USD');
 fixture.scope('XAU/USD','240');assert.equal(fixture.controls.preview.hidden,true);
 console.log('Staged archive CSV files stay scoped to symbol and timeframe, and a changed offset defeats a pending preview.');
 
