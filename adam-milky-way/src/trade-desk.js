@@ -174,7 +174,7 @@ async function loadScanCandles(load,symbol,interval,signal,timeout,retryTransien
     signal?.throwIfAborted();
     const request=scanDeadline(signal,timeout);
     try {
-      const value=await settledWithin(()=>load(symbol,interval,request.signal),request.signal);
+      const value=await settledWithin(()=>load(symbol,interval,request.signal,{scanRetry:n>0}),request.signal);
       request.signal.throwIfAborted();
       return value;
     } catch(error) {

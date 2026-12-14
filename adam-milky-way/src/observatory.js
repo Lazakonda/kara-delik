@@ -38,7 +38,8 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99255';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99218';
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99318';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99319';
+import {fetchScanMarketCandles} from './scan-market-candles.js?v=99319';
 import { mountStructureContext } from './structure-context-view.js?v=99214';
 import { scenarioPreview } from './scenario-preview.js?v=99181';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
@@ -59,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99318';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99319';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -6997,9 +6998,11 @@ const tradeDesk = mountTradeDesk(document,{
     const item=instrumentsByName.get(name);
     return item&&markets[item.group].symbols[item.symbol];
   },signal),
-  load:async(name,interval,signal)=>{
+  load:async(name,interval,signal,budget)=>{
     const item=instrumentsByName.get(name);
-    const result=await fetchBars(markets[item.group].symbols[item.symbol],interval,signal);
+    const instrument=markets[item.group].symbols[item.symbol];
+    const result=budget?.scanRetry&&isLiveInterval(interval)?
+      await fetchScanMarketCandles(instrument,interval,signal,budget):await fetchBars(instrument,interval,signal);
     const providerState=name===currentSymbol()[0]&&interval===loadedInterval&&source===result.source&&liveState.key===liveScopeKey()?
       visibleBiquoteMarketStatus(liveState):null;
     return {...result,providerState};
