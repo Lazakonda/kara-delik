@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99307';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99308';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -4660,10 +4660,7 @@ chart.addEventListener('keydown', (event) => {
   }
   keyboardImagePoint = clampImageCursor(moveImageCursor(keyboardImagePoint, event.key, event.shiftKey), bounds, frame);
   if (selecting && focusCorner) focusCursor = keyboardImagePoint;
-  const [x, y] = keyboardImagePoint.map(value => Math.round(value * 100));
-  byId('scan-keyboard-help').textContent = phrase(
-    'Cursor: ' + x + '% across, ' + y + '% down. Enter marks the point.',
-    'İmleç: soldan %' + x + ', üstten %' + y + '. Noktayı Enter ile işaretle.');
+  syncImageKeyboardHelp();
   draw();
 });
 chart.addEventListener('blur', () => {
@@ -4674,6 +4671,7 @@ chart.addEventListener('blur', () => {
   }
   if (keyboardImagePoint) {
     keyboardImagePoint = null;
+    syncImageKeyboardHelp();
     draw();
   }
 });
@@ -6699,6 +6697,28 @@ document.addEventListener('click', (event) => {
     openLinkedPanel(link.hash);
   } else if (drawer.open) closeChartDrawer();
 });
+function syncImageKeyboardHelp() {
+  const help = byId('scan-keyboard-help');
+  if (!help) return;
+  const active = view === 'image' && (byId('focus').getAttribute('aria-pressed') === 'true' ||
+    byId('calibrate').getAttribute('aria-pressed') === 'true');
+  const current = chart.getAttribute('aria-describedby') || '';
+  const described = current.split(/\s+/).filter(id => id && id !== help.id);
+  if (active) described.push(help.id);
+  const next = described.join(' ');
+  if (next && next !== current) chart.setAttribute('aria-describedby', next);
+  else if (!next && current) chart.removeAttribute('aria-describedby');
+  let copy = '';
+  if (active && keyboardImagePoint) {
+    const [x, y] = keyboardImagePoint.map(value => Math.round(value * 100));
+    copy = phrase('Cursor: ' + x + '% across, ' + y + '% down. Enter marks the point.',
+      'İmleç: soldan %' + x + ', üstten %' + y + '. Noktayı Enter ile işaretle.');
+  } else if (active) copy = phrase(
+    'Use arrow keys to move, Shift for larger steps, Enter to mark and Escape to cancel.',
+    'Ok tuşlarıyla ilerle, daha büyük adım için Shift kullan. Enter işaretler, Esc iptal eder.');
+  if (help.textContent !== copy) help.textContent = copy;
+}
+
 function renderScreenshotReview() {
   updateImageMarketAction();
   const visible = view === 'image';
@@ -6706,18 +6726,7 @@ function renderScreenshotReview() {
   chartPanel.dataset.readingLayer = visible ? imageDisplayMode : '';
   refreshScanViewport();
   if (journalControls?.imageButton) journalControls.imageButton.hidden = !visible || Boolean(uploadState) || scanPending || scanError || !imageCandles.some(Boolean);
-  const help = byId('scan-keyboard-help');
-  if (help) {
-    const active = visible && (byId('focus').getAttribute('aria-pressed') === 'true' ||
-      byId('calibrate').getAttribute('aria-pressed') === 'true');
-    const described = (chart.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== help.id);
-    if (active) described.push(help.id);
-    if (described.length) chart.setAttribute('aria-describedby', described.join(' '));
-    else chart.removeAttribute('aria-describedby');
-    if (!active || !help.textContent) help.textContent = active ? phrase(
-      'Use arrow keys to move, Shift for larger steps, Enter to mark and Escape to cancel.',
-      'Ok tuşlarıyla ilerle, daha büyük adım için Shift kullan. Enter işaretler, Esc iptal eder.') : '';
-  }
+  syncImageKeyboardHelp();
   if (!visible || uploadState) {
     updateScreenshotReview({ visible, upload: uploadState, uploadError: uploadMessage?.[language] }, phrase);
     return;
