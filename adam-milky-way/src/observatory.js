@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99324';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99325';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -409,9 +409,12 @@ function persistChartDisplay() {
   try { localStorage.setItem(chartDisplayKey, JSON.stringify({ height: chartHeight, wide: wideChart })); } catch {}
 }
 
+const compactChartViewport = matchMedia('(max-height: 550px)');
+
 function renderChartDisplay() {
   const focused = document.fullscreenElement === chartPanel || chartPanel.classList.contains('chart-focus');
-  const fitted=focused&&matchMedia('(max-height: 550px)').matches;
+  const fitted=focused&&compactChartViewport.matches;
+  const active = document.activeElement;
   chartPanel.classList.toggle('compact-chart-focus',fitted);
   chartPanel.classList.toggle('custom-height', chartHeight !== null);
   if (chartHeight !== null) chartPanel.style.setProperty('--chart-height', chartHeight + 'px');
@@ -421,9 +424,14 @@ function renderChartDisplay() {
   byId('chart-fullscreen').setAttribute('aria-pressed', String(focused));
   byId('chart-fullscreen').textContent = focused ? phrase('Exit full screen', 'Tam ekrandan çık') : phrase('Full screen', 'Tam ekran');
   const fitExit=byId('compact-chart-exit');
+  const opener = byId('chart-fullscreen');
+  if (fitExit && active === fitExit && !fitted) opener.focus({preventScroll:true});
   if(fitExit){
     fitExit.hidden=!fitted;
     fitExit.textContent=phrase('Exit full screen','Tam ekrandan çık');
+  }
+  if (fitted && fitExit && ['height-up','height-down','resize-chart'].includes(active?.id)) {
+    fitExit.focus({preventScroll:true});
   }
   const height = Math.round(stage.getBoundingClientRect().height);
   byId('chart-size').textContent=height+' px'+(fitted?phrase(' · fit to screen',' · ekrana sığdırıldı'):'');
@@ -548,6 +556,8 @@ document.addEventListener('keydown',(event)=>{
   }
 });
 new ResizeObserver(renderChartDisplay).observe(stage);
+if (compactChartViewport.addEventListener) compactChartViewport.addEventListener('change', renderChartDisplay);
+else compactChartViewport.addListener?.(renderChartDisplay);
 const currentSymbol = () => markets[groupIndex].symbols[symbolIndex];
 function peerSymbol() {
   const symbols = markets[groupIndex].symbols;
