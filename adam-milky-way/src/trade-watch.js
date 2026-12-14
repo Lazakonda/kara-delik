@@ -415,6 +415,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     tab.textContent=phrase('Watch list','Takip listesi')+' ('+openCount+')';
     tab.setAttribute('aria-pressed',String(shown));
     if(!shown)return;
+    const focused=doc.activeElement, focusedId=focused?.dataset.watchAction;
     filter.setAttribute('aria-label',phrase('Filter saved scenarios','Takiptekileri filtrele'));
     const now=Math.floor(Date.now()/1000),cost=currentCost();
     const resultFor=row=>{
@@ -442,14 +443,13 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       'Güncel giriş için asıl kaynağın yeni mumları ve masraf sonrası yeterli hedef mesafesi gerekir. Teyit, gerçekleşen işlem değildir.');
     refreshButton.textContent=phrase('Check statuses','Durumları güncelle');
     refreshButton.disabled=!openCount||Boolean(readJob);
-    status.textContent=readJob?phrase('Checking saved scenarios…','Kayıtlı senaryolar kontrol ediliyor…'):note||
-      (!rows.length?phrase('No saved scenario. Use “Watch” on a candidate.','Kayıtlı senaryo yok. Aday kartından “Takibe al”ı seç.'):'');
+    status.textContent=!rows.length?phrase('No saved scenario. Use “Watch” on a candidate.','Kayıtlı senaryo yok. Aday kartından “Takibe al”ı seç.'):
+      readJob?phrase('Checking saved scenarios…','Kayıtlı senaryolar kontrol ediliyor…'):note;
     notice.textContent=persistWarning?phrase('Changes may be session-only. Export a workspace backup before reloading.',
       'Bazı değişiklikler yalnız bu oturumda. Yenilemeden önce çalışma alanı yedeği al.'):'';
     if(!readJob&&rows.length&&!visible.length)status.textContent=filter.value==='confirmed'?
       phrase('No fresh confirmed setup.','Güncel ve teyitli senaryo yok.'):
       phrase('No saved scenarios in this view.','Bu filtrede kayıt yok.');
-    const focused=doc.activeElement, focusedId=focused?.dataset.watchAction;
     list.replaceChildren();
     for(const row of visible){
       const {plan}=row, result=resultFor(row);
@@ -515,6 +515,10 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     if(focusedId&&!focused.isConnected){
       const replacement=[...list.querySelectorAll('[data-watch-action]')].find(n=>n.dataset.watchAction===focusedId);
       (replacement||(!filter.disabled?filter:tab)).focus({preventScroll:true});
+    }else if(((focused===filter&&filter.disabled)||(!rows.length&&focused===refreshButton)||
+      (emptyActions.contains(focused)&&(emptyActions.hidden||focused.hidden)))&&
+      (doc.activeElement===focused||doc.activeElement===doc.body)){
+      (filter.disabled?tab:filter).focus({preventScroll:true});
     }
   }
   let retainedTimer=null;
