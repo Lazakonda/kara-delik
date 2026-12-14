@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99306';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99307';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5120,11 +5120,17 @@ function renderHistory() {
     return group;
   });
   byId('history-totals').replaceChildren(...totals);
-  byId('history-results').replaceChildren(...matches.map((match) => {
+  const resultRows=byId('history-results');
+  const focused=document.activeElement;
+  const focusTime=resultRows.contains(focused)?focused.dataset.historyMatchTime:null;
+  let replacement=null;
+  resultRows.replaceChildren(...matches.map((match) => {
     const row = document.createElement('tr');
     const first = document.createElement('td');
     const button = document.createElement('button');
     button.type = 'button';
+    button.dataset.historyMatchTime=String(match.time);
+    if(focusTime===button.dataset.historyMatchTime)replacement=button;
     button.textContent = timeLabel(match.time);
     button.setAttribute('aria-pressed', String(historyMatch?.time === match.time));
     button.addEventListener('click', () => {
@@ -5137,6 +5143,7 @@ function renderHistory() {
       Object.assign(document.createElement('td'), { textContent: Number.isFinite(match.change)?(match.change > 0 ? '+' : '') + format(match.change) + '%':'—' }));
     return row;
   }));
+  if(replacement&&document.activeElement===document.body)replacement.focus({preventScroll:true});
   drawHistoryPreview();
 }
 
