@@ -37,7 +37,7 @@ jobs:
         run: node adam-milky-way/tests/release-check.mjs
   browser:
     name: Browser smoke (mobile and desktop)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
@@ -52,7 +52,13 @@ jobs:
       - name: Install pinned Playwright and headless Chromium
         run: |
           npm install --prefix "$RUNNER_TEMP/adam-e2e" playwright@1.62.1 --ignore-scripts --no-audit --no-fund
-          "$RUNNER_TEMP/adam-e2e/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          for attempt in 1 2; do
+            if "$RUNNER_TEMP/adam-e2e/node_modules/.bin/playwright" install --with-deps --only-shell chromium; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 2 ]; then exit 1; fi
+            sleep 15
+          done
       - name: Exercise protected-entry fixture, scan, watch, image handoff and scene checks
         run: |
           export ADAM_PLAYWRIGHT_MODULE="$RUNNER_TEMP/adam-e2e/node_modules/playwright/index.mjs"
