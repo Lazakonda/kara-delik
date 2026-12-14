@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99259';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99260';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -191,6 +191,7 @@ function rememberWorkspace(symbol, interval, broker = '') {
 
 function restoreWorkspace() {
   if (!lastWorkspace) return;
+  cancelWorkspaceResume();
   updateWorkspaceShortcuts.setStatus?.('');
   const { symbol, interval, broker } = lastWorkspace;
   const instrument = instrumentsByName.get(symbol);
@@ -202,10 +203,12 @@ function restoreWorkspace() {
   };
   if (broker) {
     const key = brokerArchiveKey(symbol, interval, broker);
-    const selected = renewMarketRequest();
+    const selected=request, controller=workspaceResumeCheck=new AbortController();
+    const current=()=>workspaceResumeCheck===controller&&!controller.signal.aborted&&request===selected;
     updateWorkspaceShortcuts.setStatus?.(phrase('Opening the saved local archive…', 'Kayıtlı yerel arşiv açılıyor…'));
     const show = series => {
-      if (request !== selected) return;
+      if(!current())return;
+      workspaceResumeCheck=null;
       applyControls();
       groupIndex = instrument.group;
       symbolIndex = instrument.symbol;
@@ -222,10 +225,22 @@ function restoreWorkspace() {
       refreshLabels();
     };
     const stored = archives.get(key)?.series;
-    if (stored) show(stored);
-    else loadArchive(key).then(show, () => show(null));
+    if(stored)show(stored);
+    else void withinRequestBudget([controller.signal],12000,()=>loadArchive(key)).then(show,()=>{
+      if(!current())return;
+      workspaceResumeCheck=null;
+      updateWorkspaceShortcuts.setStatus?.(phrase(
+        'The local archive could not be checked. The current chart is unchanged. Select Resume again to retry.',
+        'Yerel arşiv kontrol edilemedi. Açık grafik değişmedi. Tekrar denemek için Devam et’i seç.'));
+    });
   } else { applyControls(); selectInstrument(instrument); }
   byId('terminal').scrollIntoView({ block: 'start', behavior: reduced.matches ? 'instant' : 'smooth' });
+}
+let workspaceResumeCheck=null;
+function cancelWorkspaceResume(){
+  if(!workspaceResumeCheck)return;
+  workspaceResumeCheck.abort();workspaceResumeCheck=null;
+  updateWorkspaceShortcuts.setStatus?.('');
 }
 let marketFilter = 'major';
 let snapshotKind = '';
@@ -3214,6 +3229,7 @@ function resetTrace() {
 }
 
 function renewMarketRequest() {
+  cancelWorkspaceResume();
   marketRequest.abort();
   marketRequest = new AbortController();
   stopHistorySearch();
