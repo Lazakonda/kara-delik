@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99249';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99250';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -229,7 +229,7 @@ function restoreWorkspace() {
 }
 let marketFilter = 'major';
 let snapshotKind = '';
-let snapshot = null;
+let snapshot = null, snapshotPhase = 'idle';
 let snapshotRequest = 0, snapshotController = null;
 let chartQuestion = null;
 const watchKey = 'adam-milky-way-watchlist-v1';
@@ -3592,7 +3592,7 @@ function setMarketFilter(filter){
   if(filter===marketFilter)return;
   marketFilter=filter;
   ++snapshotRequest;snapshotController?.abort();snapshotController=null;
-  snapshotKind='';snapshot=null;
+  snapshotKind='';snapshot=null;snapshotPhase='idle';
 }
 
 function renderSnapshot() {
@@ -3600,26 +3600,30 @@ function renderSnapshot() {
   const isCurrent = snapshotKind === kind;
   const status = byId('snapshot-status');
   const list = byId('snapshot-list');
+  const focused=list.contains(document.activeElement)?document.activeElement?.dataset.snapshotSymbol:null;
+  const tell=message=>{if(status.textContent!==message)status.textContent=message;};
   list.replaceChildren();
   if (!isCurrent) {
-    status.textContent = snapshotMarkets(kind).length?
+    tell(snapshotMarkets(kind).length?
       phrase('Fetch quotes for this category.','Bu kategori için kotasyonları getir.'):
-      phrase('No quotes are available in this category.','Bu kategoride alınabilecek kotasyon yok.');
+      phrase('No quotes are available in this category.','Bu kategoride alınabilecek kotasyon yok.'));
     return;
   }
-  if (!snapshot) {
-    status.textContent = phrase('Loading biquote quotes…', 'biquote kotasyonları yükleniyor…');
-    return;
-  }
-  if (snapshot.error) {
-    status.textContent = phrase('Quotes unavailable. Try again.', 'Kotasyonlara ulaşılamadı. Tekrar dene.');
-    return;
-  }
-  status.textContent = phrase('biquote · saved bid/ask midpoints (see timestamps)', 'biquote · alınan alış/satış orta fiyatları (saate bak)');
+  if(snapshotPhase==='loading')tell(snapshot?phrase('Refreshing quotes; showing the previous snapshot.',
+    'Kotasyonlar yenileniyor; önceki görüntü gösteriliyor.'):
+    phrase('Loading biquote quotes…','biquote kotasyonları yükleniyor…'));
+  else if(snapshotPhase==='error')tell(snapshot?phrase('Refresh failed. The quotes below are from the previous snapshot.',
+    'Yenileme başarısız. Aşağıdaki kotasyonlar önceki okumadan.'):
+    phrase('Quotes unavailable. Try again.','Kotasyonlara ulaşılamadı. Tekrar dene.'));
+  else tell(phrase('biquote · saved bid/ask midpoints (see timestamps)','biquote · alınan alış/satış orta fiyatları (saate bak)'));
+  if(!snapshot)return;
+  let restoreFocus=null;
   for (const name of snapshotMarkets(kind)) {
     const instrument = instrumentsByName.get(name);
     const item = snapshot[instrument.code];
     const card = marketButton(instrument);
+    card.dataset.snapshotSymbol=name;
+    if(focused===name)restoreFocus=card;
     const title = name + (instrument.aliases.length ? ' · ' + instrument.aliases[language] : '');
     const label = Object.assign(document.createElement('strong'), { textContent: title });
     const details = document.createElement('span');
@@ -3639,6 +3643,7 @@ function renderSnapshot() {
     }
     list.append(card);
   }
+  restoreFocus?.focus({preventScroll:true});
 }
 
 async function loadSnapshot() {
@@ -3647,16 +3652,17 @@ async function loadSnapshot() {
   const selected = ++snapshotRequest;
   snapshotController?.abort();
   const controller=snapshotController=new AbortController();
+  if(snapshotKind!==marketFilter)snapshot=null;
   snapshotKind = marketFilter;
   const parameters = new URLSearchParams();
   names.forEach(name=>parameters.append('symbols',instrumentsByName.get(name).code));
-  snapshot = null;
+  snapshotPhase='loading';
   renderSnapshot();
   try {
     const result = await withinRequestBudget([controller.signal],9000,active=>requestBiquoteJson('/api/latest?'+parameters,active));
-    if (selected === snapshotRequest) snapshot = result;
+    if (selected === snapshotRequest){snapshot=result;snapshotPhase='ready';}
   } catch {
-    if (selected === snapshotRequest) snapshot = { error: true };
+    if (selected === snapshotRequest)snapshotPhase='error';
   }
   if (selected === snapshotRequest){snapshotController=null;renderSnapshot();}
 }
