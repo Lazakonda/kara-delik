@@ -1,3 +1,5 @@
+import {reviewCostContext} from './review-settings.js?v=99278';
+
 // Keep frozen results visibly separate from today's chart and current settings.
 export function mountWorkshopContextCard(target) {
   const doc=target.ownerDocument;
@@ -20,21 +22,21 @@ export function mountWorkshopContextCard(target) {
       [symbol,origin,interval&&String(interval)+phrase(' min',' dk'),
         Number.isFinite(count)?count+phrase(' candles',' mum'):''].filter(Boolean).join(' · ');
     const end=(value,cost)=>[Number.isFinite(value)?phrase('Data cutoff: ','Veri sınırı: ')+time(value):'',
-      Number.isFinite(cost)?cost+phrase(' bp costs',' bp masraf'):''].filter(Boolean).join(' · ');
+      reviewCostContext(cost,phrase)].filter(Boolean).join(' · ');
     const rows=[];
     if(run){
       const settings=run.settings;
       const scope=settings?line(settings.symbol,settings.broker||settings.source,settings.interval,run.candles):
         phrase('Checking the local test file…','Yerel test dosyası kontrol ediliyor…');
-      const details=settings?[...(run.modes??[]).map(modeName),end(settings.cutoff,settings.cost?.total)].filter(Boolean).join(' · '):'';
+      const details=settings?[...(run.modes??[]).map(modeName),end(settings.cutoff,settings.cost)].filter(Boolean).join(' · '):'';
       rows.push([run.imported?phrase('Local file being tested','Test edilen yerel dosya'):
         phrase('Data being tested','Test edilen veri'),scope,details]);
     }
     if(report)rows.push([run?phrase('Previous report data','Önceki raporun verisi'):phrase('Report data','Raporun verisi'),
       line(source.symbol,source.broker||source.provider,source.intervalMinutes,report.input.candles),
-      [modeName(filters.mode),end(report.input.replayCutoff,filters.cost?.total)].filter(Boolean).join(' · ')]);
+      [modeName(filters.mode),end(report.input.replayCutoff,filters.cost)].filter(Boolean).join(' · ')]);
     rows.push([phrase('Current inputs','Şu anki girdiler'),line(current.symbol,current.broker||current.source,current.interval,input.size.candles),
-      end(current.cutoff,current.cost?.total)]);
+      end(current.cutoff,current.cost)]);
     const note=run?(report?phrase('The numbers below are from the previous report until this test finishes.',
       'Bu test bitene kadar aşağıdaki sayılar önceki rapora ait.'):phrase('Changing the chart does not change this test.',
       'Grafiği değiştirmek bu testi değiştirmez.')):

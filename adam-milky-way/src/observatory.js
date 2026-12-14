@@ -1,7 +1,7 @@
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99215';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
 import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99196';
-import {mountWorkshopContextCard} from './workshop-context-card.js?v=99226';
+import {mountWorkshopContextCard} from './workshop-context-card.js?v=99278';
 import {journalArchiveReplay} from './journal-archive-replay.js?v=99192';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
@@ -15,9 +15,9 @@ import {beginJournalRestore,chooseRestoreScope,readRestorePreview,returnRestoreF
 import {pairFetchPolicy} from './pair-refresh.js?v=99150';
 import {readMotionPreference,saveMotionPreference} from './motion-preference.js?v=99150';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99188';
-import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99149';
+import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99278';
 import {supportsNativeAdaptive,nativeAdaptiveInterval,inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99167';
-import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from './workshop-comparison.js?v=99176';
+import {compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair} from './workshop-comparison.js?v=99278';
 import {runResearchReport} from './research-report-runner.js?v=99188';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99218';
 import {mountAdaptiveObserver,adaptiveObservation} from './adaptive-observer.js?v=99218';
@@ -55,11 +55,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav } from './workspace-nav.js?v=99238';
 import { mountWorkshopLab } from './workshop-lab.js?v=99188';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99270';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99278';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99277';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99278';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -80,7 +80,7 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99149';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99275';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99278';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99220';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';

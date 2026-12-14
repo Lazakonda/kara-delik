@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {normalizeReviewSettings,readReviewSettings,reviewSettingsKey} from '../src/review-settings.js';
+import {normalizeReviewSettings,readReviewSettings,reviewSettingsKey,reviewCostContext} from '../src/review-settings.js';
 import {planWorkspacePreferencesRestore} from '../src/workspace-backup.js';
 const settings={costs:['0','','.5','12.5'],horizon:24};
 assert.deepEqual(normalizeReviewSettings(settings),settings);
@@ -11,3 +11,10 @@ assert.deepEqual(readReviewSettings({getItem:key=>key===reviewSettingsKey?JSON.s
 assert.equal(readReviewSettings({getItem:()=>'{'}),null);
 assert.deepEqual(planWorkspacePreferencesRestore({reviewSettings:settings}),{patch:{reviewSettings:settings},skipped:[]});
 assert.deepEqual(planWorkspacePreferencesRestore({reviewSettings:settings},{hasReviewSettings:true}),{patch:{},skipped:['reviewSettings']});
+
+const tr=(_,turkish)=>turkish;
+assert.equal(reviewCostContext(undefined,tr),'');
+assert.match(reviewCostContext({total:0,specified:false},tr),/Masraf girilmedi.*0 bp varsayıldı/);
+assert.match(reviewCostContext({total:0,specified:true},tr),/Açıkça girilen 0 bp/);
+assert.match(reviewCostContext({total:0},tr),/giriş durumu kaydedilmemiş/);
+assert.equal(reviewCostContext({total:1.5,specified:true},tr),'1.5 bp gidiş-dönüş');

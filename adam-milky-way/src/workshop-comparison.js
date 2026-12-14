@@ -1,3 +1,5 @@
+import {reviewCostContext} from './review-settings.js?v=99278';
+
 const same=(a,b,keys)=>keys.every(key=>a?.[key]===b?.[key]);
 const validHash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const countsKeys=['target','stop','open','ambiguous','gap','untriggered'];
@@ -82,7 +84,7 @@ export function renderWorkshopPair(target,comparison,{phrase,setupName,element,t
   card.append(t('h3',phrase('Two rules, same candles','İki senaryo, aynı mumlar')),
     t('p',[source.symbol,source.broker||source.provider,source.intervalMinutes+phrase(' min',' dk'),
       input.candles+phrase(' candles',' mum'),settings.horizon+phrase(' candle outcome window',' mum sonuç penceresi'),
-      settings.cost.total+phrase(' bp round trip',' bp gidiş-dönüş masraf')].join(' · ')),
+      reviewCostContext(settings.cost,phrase)].join(' · ')),
     t('p',phrase('Later holdout: ','Sonraki bağımsız dönem: ')+range(first.later.dates)),
     t('p',phrase('Each rule can trigger at different times. Resolved windows shared by both rules: ',
       'Her kural farklı saatlerde tetiklenebilir. İkisinde de sonuçlanan ortak pencere: ')+comparison.sharedResolvedLater));
