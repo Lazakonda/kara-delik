@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99297';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99298';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -592,8 +592,27 @@ const brokerImportIssue = (error) => ({
   duplicate: ['Conflicting OHLC values share a timestamp; check row ', 'Aynı saatte çelişkili OHLC değerleri var; satırı kontrol et: '],
   row: ['Invalid timestamp or OHLC row: ', 'Geçersiz tarih/saat veya OHLC satırı: '],
 })[error.message]?.map(text => text + (error.row ?? ''));
-const historyReferenceBars = () => revealed().length >= 24 ? revealed() : archives.get(archiveKey())?.series.slice(-24) || [];
-const historyReference = () => archiveKey() + '|' + source + '|' + historyReferenceBars().at(-1)?.[0];
+const historyMinimumBars = 24;
+const historyHasCutoff = () => replayEnd !== null || chartOffset > 0;
+const historyReferenceBars = () => {
+  if (historyHasCutoff()) return bars.slice(0, Math.max(0, visibleCandleEnd()));
+  const visible = revealed();
+  return visible.length >= historyMinimumBars ? visible : archives.get(archiveKey())?.series.slice(-historyMinimumBars) || visible;
+};
+const historyReference = (reference = historyReferenceBars()) =>
+  JSON.stringify([archiveKey(), source, chartBroker, historyHasCutoff(), reference.at(-1)?.[0]]);
+function historySearchSeries(reference) {
+  const archive = archives.get(archiveKey());
+  if (historyHasCutoff()) {
+    // In a historical view, neither a later candle nor a different source can fill the selected cut.
+    const broker = normalizeBroker(chartBroker);
+    if (source !== 'CSV' || !broker || normalizeBroker(archiveBroker()) !== broker || !archive) return reference;
+    const cutoff = reference.at(-1)?.[0];
+    const matching = archive.series.filter(bar => bar[0] <= cutoff);
+    return matching.length ? mergeCandles(matching, reference) : reference;
+  }
+  return archive ? (archiveBroker() || source === 'CSV' ? archive.series : mergeCandles(archive.series, reference)) : reference;
+}
 
 let journeyFrame = 0;
 function updateJourney() {
@@ -4417,6 +4436,7 @@ function moveChart(offset,{force=false}={}) {
   renderFeedControl();
   renderPairView();
   if(byId('validation').open)renderBenchmark(revealed());
+  if(byId('history')?.open)renderHistory();
   draw();
 }
 
@@ -5028,16 +5048,21 @@ function renderHistory() {
     rows ? ' · ' + rows + phrase(' closed candles', ' kapalı mum') : '';
   byId('history-context').textContent = currentSymbol()[0] + ' · ' + byId('lens').value + 'm · ' + fileInfo + ' · UTC' + check +
     (anchor ? ' · ' + phrase('Reference', 'Referans') + ' ' + timeLabel(anchor[0]) : '');
-  byId('history-run').disabled = view !== 'bars' || !anchor || Boolean(historySearch);
+  const tooShort = view === 'bars' && reference.length < historyMinimumBars;
+  byId('history-run').disabled = view !== 'bars' || tooShort || Boolean(historySearch);
   const cancelHistory=byId('history-cancel');
   if(cancelHistory){
     cancelHistory.hidden=!historySearch;cancelHistory.textContent=phrase('Stop archive search','Arşiv taramasını durdur');
   }
   byId('history-price-label').hidden = byId('history-mode').value === 'pattern';
   byId('history-price').placeholder = anchor ? String(anchor[4]) : '';
-  const active = historyResult?.reference === historyReference() ? historyResult : null;
+  const active = !tooShort && historyResult?.reference === historyReference(reference) ? historyResult : null;
   const note = byId('history-status');
-  note.textContent = historySearch ? phrase('Searching archive…', 'Arşiv taranıyor…') : historyMessage?.[language] || '';
+  note.textContent = historySearch ? phrase('Searching archive…', 'Arşiv taranıyor…') :
+    tooShort && (historyHasCutoff() || reference.length > 0) ?
+      reference.length + '/' + historyMinimumBars + phrase(' closed candles. Load more or move to a later visible candle to search.',
+        ' kapanmış mum. Aramak için daha fazla mum yükle veya görünümü daha ileri bir muma taşı.') :
+    historyMessage?.[language] || '';
   byId('history-view').hidden = !active || !active.result.count;
   if (!active) return;
   const { count, coverage, counts, matches } = active.result;
@@ -5466,14 +5491,13 @@ historyCancelButton.addEventListener('click',()=>{
 byId('history-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const reference = historyReferenceBars();
-  if (view !== 'bars' || reference.length < 24 || historySearch) return;
-  const archive = archives.get(archiveKey());
+  if (view !== 'bars' || reference.length < historyMinimumBars || historySearch) return;
   const interval = Number(byId('lens').value);
-  const series = archive ? (archiveBroker() || source === 'CSV' ? archive.series : mergeCandles(archive.series, revealed())) : reference;
+  const series = historySearchSeries(reference);
   const mode = byId('history-mode').value;
   const price = mode === 'zone' ? (Number(byId('history-price').value) || reference.at(-1)[4]) : null;
   const options = { mode, price, season: byId('history-season').value, interval };
-  const key = historyReference();
+  const key = historyReference(reference);
   let worker;
   try {
     worker = new Worker(new URL('./history-worker.js?v=99188', import.meta.url), { type: 'module' });

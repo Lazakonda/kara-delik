@@ -59,3 +59,40 @@ for(const period of [report.periods.earlier,report.periods.later]){
   assert.equal(period.meanNet,cases.reduce((sum,item)=>sum+item.netR,0)/cases.length);
 }
 console.log('Archive/model integrity: H4 phase validation, causal gap-first-touch handling, and consistent JSON versus aggregate R passed.');
+
+const {readFileSync}=await import('node:fs');
+const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+const refHelpers=app.slice(app.indexOf('const historyMinimumBars'),app.indexOf('let journeyFrame'));
+assert(refHelpers.length>0);
+const chart=new Function(`
+const mk=(i,p)=>[300*i,p,p+1,p-1,p];
+const bars=Array.from({length:48},(_,i)=>mk(i+25,100));
+let replayEnd=12,chartOffset=0,source='CSV',chartBroker='A',selectedBroker='A';
+const archiveBroker=()=>selectedBroker,normalizeBroker=String;
+const archiveKey=()=>archiveBroker();
+const archives=new Map([['A',{series:Array.from({length:90},(_,i)=>mk(i+1,200))}],
+ ['B',{series:Array.from({length:90},(_,i)=>mk(i+1,300))}]]);
+const revealed=()=>replayEnd===null?bars:bars.slice(0,replayEnd);
+const visibleCandleEnd=()=>(replayEnd??bars.length)-chartOffset;
+const mergeCandles=(a,b)=>Array.from(new Map([...a,...b].map(c=>[c[0],c])).values()).sort((a,b)=>a[0]-b[0]);
+${refHelpers}
+return {historyReferenceBars,historySearchSeries,historyReference,
+ replay:(n,p=0)=>{replayEnd=n;chartOffset=p;},broker:b=>selectedBroker=b};
+`)();
+assert.equal(chart.historyReferenceBars().length,12,'do not fill short replay with future or off-screen rows');
+assert.equal(chart.historyReferenceBars().at(-1)[0],10800);
+chart.replay(48,12);
+const cut=chart.historyReferenceBars();
+assert.equal(cut.length,36);
+const combined=chart.historySearchSeries(cut);
+assert(combined.length>cut.length);
+assert.equal(combined.at(-1)[0],cut.at(-1)[0]);
+assert.equal(combined.at(-1)[4],100,'displayed reference wins overlaps');
+chart.broker('B');
+assert.equal(chart.historySearchSeries(cut),cut,'different broker cannot augment a historical cutoff');
+chart.broker('A');
+chart.replay(48);
+const key=chart.historyReference();
+chart.replay(null);
+assert.notEqual(chart.historyReference(),key,'same timestamp does not share live and historical result');
+assert.equal(chart.historySearchSeries(chart.historyReferenceBars()).length,90,'latest-view search rules unchanged');
