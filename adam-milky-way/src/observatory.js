@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99266';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99267';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -6897,7 +6897,15 @@ function updateConnectionDisplay() {
   renderScenarioComparison();
   draw();
 }
-window.addEventListener('offline',updateConnectionDisplay);
+window.addEventListener('offline',()=>{
+  // Keep historical candles visible, but require a fresh, same-source
+  // response before the chart can show actionable levels again.
+  if(view==='bars'&&state==='ready'&&source!=='CSV'&&bars.length&&!feedWarning){
+    feedWarning=true;
+    feedIssue='browser';
+  }
+  updateConnectionDisplay();
+});
 window.addEventListener('online',()=>{
   updateConnectionDisplay();
   if(canRetryMarket()||feedWarning){
