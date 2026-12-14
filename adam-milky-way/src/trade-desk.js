@@ -672,7 +672,7 @@ const messages={
   'reopened-awaiting':['Market reopened; no fresh closed candle verified yet','Piyasa açıldı; yeni mum kapanışı henüz doğrulanmadı'],
   none:['No qualifying scenario yet','Şu an koşulları sağlayan senaryo yok'],
 };
-export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,sessionLookup,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true,automatic=false,autoClock=()=>Date.now(),autoStartupDelay=1800,autoInitialStyle=()=> 'fast',onClose}={}) {
+export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbols=()=>[],sourceFor,sessionLookup,load,openChart,formatPrice,formatTime,followHorizon=()=>12,study,currentCost,levelMode=()=> 'standard',online=()=>true,automatic=false,autoClock=()=>Date.now(),autoStartupDelay=1800,autoInitialStyle=()=> 'fast',onOpen,onClose}={}) {
   const dial=element(doc,'dialog','trade-desk');dial.id='trade-desk';
   const chrome=element(doc,'div','trade-desk-chrome');
   const top=element(doc,'header','trade-desk-header');
@@ -1020,14 +1020,14 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   function open(){
     if(dial.open||doc.querySelector('dialog[open]'))return false;
-    dial.showModal();if(automatic)chrome.append(autoPanel);selectWatch(false,{fromOpen:true});return true;
+    dial.showModal();onOpen?.();if(automatic)chrome.append(autoPanel);selectWatch(false,{fromOpen:true});return true;
   }
   skip.addEventListener('click',closeDesk);
   dial.addEventListener('cancel',event=>{event.preventDefault();closeDesk();});
   openButton.addEventListener('click',open);
   quickWatch.addEventListener('click',()=>{
     if(dial.open||doc.querySelector('dialog[open]'))return;
-    dial.showModal();if(automatic)chrome.append(autoPanel);selectWatch(true,{fromOpen:true});
+    dial.showModal();onOpen?.();if(automatic)chrome.append(autoPanel);selectWatch(true,{fromOpen:true});
   });
   doc.defaultView?.addEventListener('storage',event=>{
     if(event.key===null||event.key===tradeWatchKey||event.key===priorTradeWatchKey||event.key===legacyTradeWatchKey)watch.render();
