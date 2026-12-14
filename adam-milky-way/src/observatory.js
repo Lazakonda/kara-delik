@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99239';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99240';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1108,7 +1108,7 @@ let researchRunning = null;
 let researchJob = null;
 let researchCancelled = false;
 let researchError = false;
-let portableResearchError = false;
+let portableResearchError = false, portableResearchTimedOut = false;
 
 function researchElement(tag, text = '') {
   return Object.assign(document.createElement(tag), { textContent: text });
@@ -1206,7 +1206,7 @@ async function runResearchFromChart() {
   researchBusy = true;
   const jobController = researchJob = new AbortController();
   researchRunning={settings:job.settings,candles:job.size.candles,modes:[job.settings.mode,secondMode].filter(Boolean)};
-  portableResearchError = researchError = researchCancelled = false;
+  portableResearchTimedOut = portableResearchError = researchError = researchCancelled = false;
   renderBenchmark(revealed());
   try {
     // Copy the selected candles/settings once. Price refreshes and control edits
@@ -1239,26 +1239,34 @@ async function runResearchFromChart() {
 
 async function rerunPortableResearch(file){
   if(researchBusy)return;
-  researchBusy=true;portableResearchError=researchCancelled=researchError=false;
+  researchBusy=true;portableResearchTimedOut=portableResearchError=researchCancelled=researchError=false;
   const controller=researchJob=new AbortController();
   researchRunning={imported:true};
   renderBenchmark(revealed());
   try{
     if(file.size>maxPortableBytes)throw Error('research-packet');
-    const {settings,candles,sha256}=await readPortableResearch(await file.text());
+    const {settings,candles,sha256}=await withinRequestBudget([controller.signal],15000,async signal=>{
+      const raw=await file.text();
+      signal.throwIfAborted();
+      return readPortableResearch(raw);
+    });
     controller.signal.throwIfAborted();
     researchRunning={settings,candles:candles.length,modes:[settings.mode],imported:true};
     renderBenchmark(revealed());
     const report=await runResearchReport(candles,{...settings,fingerprint:sha256,createdAt:new Date().toISOString()},controller.signal);
     controller.signal.throwIfAborted();
     researchSaved={report,candles,imported:true,portable:makePortableResearch(report,candles)};
-  }catch{
+  }catch(error){
     researchCancelled=controller.signal.aborted;
-    portableResearchError=!researchCancelled;
+    portableResearchTimedOut=!researchCancelled&&error?.name==='TimeoutError';
+    portableResearchError=!researchCancelled&&!portableResearchTimedOut;
   }finally{
     const restoreFocus=document.activeElement===researchControls?.cancel;
     researchJob=null;researchRunning=null;researchBusy=false;renderBenchmark(revealed());
-    if(restoreFocus)researchControls.portableImport.focus({preventScroll:true});
+    if(restoreFocus){
+      const title=researchControls.portableTitle;
+      (title.parentElement.open?researchControls.portableImport:title).focus({preventScroll:true});
+    }
   }
 }
 
@@ -1449,7 +1457,9 @@ function renderBenchmark(data) {
   fields.portableExport.disabled=researchBusy||!researchSaved?.portable;
   fields.portableImport.textContent=phrase('Repeat from test package','Test paketinden tekrarla');
   fields.portableImport.disabled=researchBusy;
-  fields.portableStatus.textContent=portableResearchError?phrase(
+  fields.portableStatus.textContent=portableResearchTimedOut?phrase(
+    'Reading the test package timed out. The previous report is unchanged.',
+    'Test paketi zamanında okunamadı. Önceki rapor değişmedi.'):portableResearchError?phrase(
     'The file did not match the supported test format or candle fingerprint. The previous report is unchanged.',
     'Dosya desteklenen test biçimine veya mum doğrulamasına uymadı. Önceki rapor değişmedi.'):'';
   fields.cancel.hidden = !researchBusy;
