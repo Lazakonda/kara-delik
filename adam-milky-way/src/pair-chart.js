@@ -59,7 +59,7 @@ export async function createPairCharts(elements, onCursor, library) {
     });
     return { chart, series, prices: new Map(), candles: [] };
   });
-  let synchronizing = false;
+  let synchronizing = false, previousScope=null;
   panes.forEach(({ chart }, index) => {
     const other = panes[1 - index];
     chart.subscribeCrosshairMove(({ time }) => {
@@ -92,10 +92,13 @@ export async function createPairCharts(elements, onCursor, library) {
     });
   });
   return {
-    setData(data, priceFormatters) {
+    setData(data, priceFormatters, scope=null) {
       synchronizing = true;
       try {
-        const range = translatePairRange(panes[0].candles, data[0], panes[0].chart.timeScale().getVisibleLogicalRange());
+        // A shared timestamp does not make a different market/feed the same view.
+        const range=scope===previousScope
+          ?translatePairRange(panes[0].candles,data[0],panes[0].chart.timeScale().getVisibleLogicalRange()):null;
+        previousScope=scope;
         panes.forEach(({ chart, series }, index) => {
           const candles = data[index];
           panes[index].candles = candles;

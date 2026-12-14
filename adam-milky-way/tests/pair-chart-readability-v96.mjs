@@ -66,6 +66,17 @@ assert.deepEqual(cursors.at(-1),[undefined,[]]);
 controller.setData([[{time:50000,close:10}],[{time:50000,close:20}]],[f1,f2]);
 assert.equal(mocks[0].fits,2);
 assert.equal(mocks[1].fits,2);
+const one='BTC/USD|ETH/USD|Kraken';
+controller.setData(data,[f1,f2],one);
+for(const m of mocks)assert.equal(m.fits,3);
+mocks[0].range={from:.25,to:2.25};
+controller.setData(fresh,[f1,f2],one);
+for(const m of mocks)assert.equal(m.fits,3,'same market/provider retains historical viewport');
+controller.setData(fresh,[f1,f2],'BTC/USD|SOL/USD|Kraken');
+for(const m of mocks)assert.equal(m.fits,4,'a different companion resets even when timestamps overlap');
+controller.setData(fresh,[f1,f2],'BTC/USD|SOL/USD|different-provider');
+for(const m of mocks)assert.equal(m.fits,5,'a different provider resets even when candle values match');
+
 console.log('Pair-chart readability: transparency, mobile touch gestures, exact aligned dual-price cursor, historical zoom preservation and reset verified.');
 
 assert.deepEqual(pairCoverage(alignedCandles(primary,peer.filter((_,i)=>i!==3))[0],300),{matched:7,gaps:1});
