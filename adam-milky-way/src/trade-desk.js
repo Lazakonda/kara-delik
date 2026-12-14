@@ -942,15 +942,20 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const mode=autoPaused?'paused':!online()?'offline':phase==='loading'?'loading':showingWatch?'watch':'ready';
     autoPanel.dataset.state=mode;
     const title=phrase('Auto scan','Otomatik tarama');
+    const rateLimitWait=Number.isFinite(autoNext)&&[...reopenLimitRetry].some(([name,at])=>
+      at===autoNext&&reopenPending.get(name)===at);
     const display=mode==='paused'?phrase('paused','duraklatıldı'):
       mode==='offline'?phrase('offline','bağlantı bekleniyor'):
       mode==='loading'?progress.join('/'):
       autoSessionJob?phrase('checking market sessions','seans durumları kontrol ediliyor'):
       mode==='watch'?phrase('new scans wait while Watching is open','Takiptekiler açık; yeni tarama bekliyor'):
+      rateLimitWait?phrase('waiting to retry after a provider limit','sağlayıcı sınırı sonrası yeniden deneme bekleniyor'):
       autoSeeded&&!autoAnchors.size&&!reopenPending.size&&Number.isFinite(autoNext)&&recoveryNext()!==autoNext?
         phrase('waiting for market reopening','piyasanın açılması bekleniyor'):
       recoveryNext()===autoNext&&Number.isFinite(autoNext)?phrase('retrying unread markets after a short wait','okunamayan piyasalar için yeniden deneme bekleniyor'):
       Number.isFinite(autoNext)?phrase('waiting for next close','mum kapanışı bekleniyor'):
+      autoSeeded&&rows.some(row=>deferredScanIssues.has(row.issue))?
+        phrase('some markets are still unchecked','bazı piyasalar hâlâ kontrol edilmedi'):
       autoSeeded?phrase('no open chart to refresh','güncellenecek açık piyasa yok'):phrase('starting','başlıyor');
     const label=title+' · '+display;
     if(autoStatus.textContent!==label)autoStatus.textContent=label;

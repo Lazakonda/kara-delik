@@ -160,6 +160,7 @@ try{
   assert(!await session.locator('dialog[open]').count());
   console.log('390 px: closed provider session rechecked without OHLC, verified reopen waits, first newly closed candle scanned once.');
   if(mode.includes('limit')){
+    assert.match(await session.locator('.trade-auto-strip').textContent(),/sağlayıcı sınırı sonrası yeniden deneme bekleniyor/);
     await session.clock.fastForward(880000);
     await session.clock.runFor(2500);
     assert.equal(await session.evaluate(()=>window.requests.length),1,'provider throttle retains a long cooldown');
@@ -170,6 +171,7 @@ try{
       await session.clock.fastForward(1000000);
       await session.clock.runFor(2500);
       assert.equal(await session.evaluate(()=>window.requests.length),2,'persisting provider limit must not cause periodic retries');
+      assert.match(await session.locator('.trade-auto-strip').textContent(),/bazı piyasalar hâlâ kontrol edilmedi/);
     }
     console.log(mode+': cooldown and bounded retry verified.');
   }
