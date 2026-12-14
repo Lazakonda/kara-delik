@@ -101,3 +101,36 @@ assert.equal(ui.context.children.length,3);
 updateMatchAudit(ui,comparison,tr,stamp);
 assert.match(ui.matchRows.children[0].textContent,/selected broker.*16\/16/);
 console.log('TR import-preview, provenance and candidate rendering fixtures passed.');
+
+
+// A blocked or timed-out open must not poison later archive reads.
+const {readFileSync}=await import('node:fs'),{default:vm}=await import('node:vm');
+const archiveSource=readFileSync(new URL('../src/archive-store.js',import.meta.url),'utf8');
+const calls=[], clocks=new Map();
+const archiveOpenContext=vm.createContext({
+  DOMException,indexedDB:{open(){const req={};calls.push(req);return req;}},
+  setTimeout(fn,delay){assert.equal(delay,10000);const key=Symbol();clocks.set(key,fn);return key;},
+  clearTimeout(key){clocks.delete(key);}
+});
+vm.runInContext(archiveSource.slice(archiveSource.indexOf('let archiveDatabase'),archiveSource.indexOf('export async function loadArchive')),archiveOpenContext);
+let opening=archiveOpenContext.openArchiveDatabase();
+assert.equal(archiveOpenContext.openArchiveDatabase(),opening);
+calls[0].onblocked();
+await assert.rejects(opening,/archive-database-blocked/);
+assert.equal(clocks.size,0);
+opening=archiveOpenContext.openArchiveDatabase();
+assert.equal(calls.length,2);
+let closed=0;
+calls[0].result={close:()=>closed++};
+calls[0].onsuccess();
+assert.equal(closed,1,'a late connection should not stay open or replace the active connection');
+const db={close:()=>closed++};calls[1].result=db;calls[1].onsuccess();
+assert.equal(await opening,db);assert.equal(clocks.size,0);
+db.onversionchange();assert.equal(closed,2);
+opening=archiveOpenContext.openArchiveDatabase();
+[...clocks.values()][0]();
+await assert.rejects(opening,{name:'TimeoutError'});
+assert.equal(clocks.size,0);
+opening=archiveOpenContext.openArchiveDatabase();
+assert.equal(calls.length,4);
+calls[3].result={close:()=>{}};calls[3].onsuccess();await opening;
