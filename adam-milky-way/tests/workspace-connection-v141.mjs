@@ -7,7 +7,7 @@ const start=js.indexOf('function updateConnectionDisplay()');
 const end=js.indexOf('const startupHash=',start);
 assert(start>=0&&end>start);
 const events=new Map(), calls=[];
-const env={view:'bars',state:'ready',source:'Kraken',bars:[[1]],feedIssue:null,refreshConnectionRequest:new AbortController(),refreshDue:999,feedWarning:false,retry:false,
+const env={view:'bars',state:'ready',source:'Kraken',bars:[[1]],feedIssue:null,refreshConnectionRequest:new AbortController(),comparisonController:null,customPair:null,refreshDue:999,feedWarning:false,retry:false,
   window:{addEventListener:(key,fn)=>events.set(key,fn)},
   updateNavigation:()=>calls.push('navigation'),
   renderPairView:opts=>{assert.equal(opts.refreshPeer,false);calls.push('pair');},
@@ -43,4 +43,15 @@ env.view='bars';env.source='CSV';env.feedWarning=false;calls.length=0;
 events.get('offline')();events.get('online')();
 assert.equal(env.feedWarning,false);
 assert(!calls.includes('refresh'),'reconnect must leave imported candles local');
+const activePeer=new AbortController(),custom=new AbortController();
+env.comparisonController=activePeer;env.comparisonState='loading';env.comparisonLastStarted=999;
+env.customPair={controller:custom,state:'loading',startedAt:999,series:[[1]]};
+events.get('offline')();
+assert.equal(activePeer.signal.aborted,true);
+assert.equal(env.comparisonController,null);
+assert.equal(env.comparisonState,'error');
+assert.equal(env.comparisonLastStarted,0);
+assert.equal(custom.signal.aborted,true);
+assert.equal(env.customPair.state,'error');
+assert.deepEqual(env.customPair.series,[[1]]);
 console.log('Connection changes update chart and scenario in the same turn; only unhealthy live feeds retry immediately.');

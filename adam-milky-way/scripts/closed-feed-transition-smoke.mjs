@@ -11,7 +11,7 @@ const fixture=`<!doctype html><meta charset=utf-8><meta name=viewport content="w
 <script>
 const el=id=>document.getElementById(id);
 const pane={open:false},byId=id=>id==='pair-compare'?pane:el(id);
-let comparisonBars=[],pairChoice='',comparisonState='ready',comparisonLastStarted=0,peers=0;
+let comparisonBars=[],pairChoice='',comparisonState='ready',comparisonLastStarted=0,peers=0,comparisonController=null,customPair=null;
 const updateDefaultComparison=(interval,selected,signal)=>{
  if(interval!==loadedInterval||selected!==request||signal.aborted)throw Error('wrong peer scope');
  peers++;comparisonLastStarted=Date.now();

@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99291';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99292';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -263,7 +263,7 @@ let symbolIndex = 0;
 let bars = [];
 let comparisonBars = [];
 let comparisonState = '';
-let comparisonScope='',comparisonSource='',comparisonRequest=0,comparisonLastStarted=0;
+let comparisonScope='',comparisonSource='',comparisonRequest=0,comparisonLastStarted=0,comparisonController=null;
 let pairCharts = null;
 let pairLoading = false;
 let pairError = false;
@@ -3322,13 +3322,15 @@ function refreshMarketReference() {
 async function updateDefaultComparison(interval,selected,signal){
   const peer=peerSymbol();
   const lane=JSON.stringify([currentSymbol()[0],peer[0],interval]);
+  comparisonController?.abort();
+  const controller=comparisonController=new AbortController();
   const call=++comparisonRequest;
   comparisonLastStarted=Date.now();
   if(comparisonScope!==lane){comparisonScope=lane;comparisonBars=[];comparisonSource='';}
   comparisonState='loading';
-  const current=()=>call===comparisonRequest&&request===selected&&view==='bars';
+  const current=()=>call===comparisonRequest&&request===selected&&view==='bars'&&!controller.signal.aborted;
   try{
-    const {series,source:origin}=await withinRequestBudget([signal],10000,active=>fetchBars(peer,interval,active));
+    const {series,source:origin}=await withinRequestBudget([signal,controller.signal],10000,active=>fetchBars(peer,interval,active));
     if(!current())return;
     if(comparisonBars.length&&(origin!==comparisonSource||compareFeedRevision(comparisonBars,series)==='older'))
       throw Error('comparison-feed');
@@ -3336,6 +3338,8 @@ async function updateDefaultComparison(interval,selected,signal){
   }catch{
     if(!current())return;
     comparisonState='error';
+  }finally{
+    if(comparisonController===controller)comparisonController=null;
   }
   if(current()&&bars.length)render();
 }
@@ -7003,6 +7007,18 @@ function updateConnectionDisplay() {
 }
 window.addEventListener('offline',()=>{
   refreshConnectionRequest?.abort();
+  // An older response cannot certify a peer after a connection break.
+  if(comparisonController){
+    comparisonController.abort();
+    comparisonController=null;
+    comparisonState='error';
+    comparisonLastStarted=0;
+  }
+  if(customPair?.state==='loading'){
+    customPair.controller.abort();
+    customPair.state='error';
+    customPair.startedAt=0;
+  }
   // Keep historical candles visible, but require a fresh, same-source
   // response before the chart can show actionable levels again.
   if(view==='bars'&&state==='ready'&&source!=='CSV'&&bars.length&&!feedWarning){
