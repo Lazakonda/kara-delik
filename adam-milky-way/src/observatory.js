@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99314';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99315';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -6835,10 +6835,18 @@ function runScanReviewAction(action) {
   if (action === 'replace') { byId('quick-image').click(); return; }
   if (action === 'match') { byId('match-image').click(); return; }
   if (action === 'match-review') {
+    if(view!=='image'||imageMatch?.state!=='match')return;
+    const selectedImage=imageUrl, selectedMatch=imageMatch;
     openChartDrawer('analysis-panel');
     const panel=byId('image-match-review');
     for(let el=panel;el&&el!==drawer;el=el.parentElement)if(el instanceof HTMLDetailsElement)el.open=true;
-    requestAnimationFrame(()=>{if(view!=='image'||imageMatch?.state!=='match')return;drawImageMatch();scroll(panel);});
+    requestAnimationFrame(()=>{
+      if(view!=='image'||imageUrl!==selectedImage||imageMatch!==selectedMatch||
+        !drawer.open||activeDrawer!=='analysis-panel'||panel.hidden||!panel.open)return;
+      drawImageMatch();
+      panel.querySelector(':scope > summary')?.focus({preventScroll:true});
+      scroll(panel);
+    });
     return;
   }
   if (action === 'export-reading') { exportImageReading(); return; }
