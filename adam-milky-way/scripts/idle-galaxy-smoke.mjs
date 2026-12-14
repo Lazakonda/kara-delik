@@ -56,6 +56,29 @@ try {
   assert.equal(await preview.locator('dialog[open]').count(),0);
   await preview.close();
   console.log('Manual Sky Atlas preview works even when automatic opening is off and returns focus to the launcher.');
+  const dynamic=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce',deviceScaleFactor:2});
+  await dynamic.addInitScript(()=>{
+    const data=new EventTarget();data.saveData=false;data.effectiveType='4g';
+    Object.defineProperty(navigator,'connection',{value:data});
+    window.saveMode=value=>{data.saveData=value;data.dispatchEvent(new Event('change'));};
+  });
+  await dynamic.goto(origin+'/#atlas');await dynamic.waitForFunction(()=>window.ready);
+  await dynamic.getByRole('checkbox',{name:'Grafiği izlerken Samanyolu açılmasın'}).check();
+  await dynamic.getByRole('button',{name:'Samanyolu sahnesini aç'}).click();
+  const surface=dynamic.locator('.mission-theater-canvas');
+  await surface.evaluate(node=>node.dataset.first='yes');
+  await dynamic.evaluate(()=>saveMode(true));await dynamic.waitForFunction(()=>{
+    const all=document.querySelectorAll('.mission-theater-canvas');
+    return all.length===1&&!all[0].dataset.first&&all[0].width*all[0].height<=722000;
+  });
+  const controller=await surface.elementHandle();
+  await dynamic.setViewportSize({width:1380,height:900});
+  assert(await controller.evaluate(node=>node.isConnected),'resize within same budget keeps the canvas and animation');
+  await dynamic.getByRole('button',{name:'Sahneyi kapat'}).click();
+  await dynamic.evaluate(()=>saveMode(false));
+  assert.equal(await surface.count(),0,'closed theater cannot remount on connection changes');
+  await dynamic.close();
+  console.log('Open Samanyolu applies a changed data saver budget once, retains the same tier, and does not remount after close.');
   const examples=[
     {label:'touch landscape',viewport:{width:844,height:390},deviceScaleFactor:3,hasTouch:true,maxDpr:1.5,maxPixels:1100000},
     {label:'phone',viewport:{width:390,height:760},deviceScaleFactor:3,hasTouch:true,maxDpr:1.5,maxPixels:1100000},

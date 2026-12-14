@@ -41,16 +41,14 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   document.body.append(theater);
   let returnFocus=null,returnScroll=null,returnAnchor=null,flight=null,flightCanvas=null;
   const forcedColors=window.matchMedia?.('(forced-colors: active)');
+  const coarsePointer=window.matchMedia?.('(pointer: coarse)');
+  const connection=window.navigator.connection;
+  let activeBudgetKey=null;
   function closeFlight(){
-    flight?.destroy();flight=null;flightCanvas?.remove();flightCanvas=null;
+    flight?.destroy();flight=null;flightCanvas?.remove();flightCanvas=null;activeBudgetKey=null;
   }
-  function openFlight(){
-    // The canvas is hidden in forced colors, so never initialize its renderer there.
-    if(forcedColors?.matches)return;
-    const connection=window.navigator.connection;
-    const renderBudget=idleFlightBudget({width:window.innerWidth,
-      coarse:window.matchMedia?.('(pointer: coarse)').matches,saveData:connection?.saveData,
-      effectiveType:connection?.effectiveType});
+  function openFlight(renderBudget,kind){
+    activeBudgetKey=kind;
     flightCanvas=make('canvas','mission-theater-canvas');
     flightCanvas.setAttribute('aria-hidden','true');
     theater.prepend(flightCanvas);
@@ -60,7 +58,17 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   }
   function syncFlightPreference(){
     if(!theater.open||forcedColors?.matches){closeFlight();return;}
-    if(!flight)openFlight();
+    const budget=idleFlightBudget({width:window.innerWidth,coarse:coarsePointer?.matches,
+      saveData:connection?.saveData,effectiveType:connection?.effectiveType});
+    const kind=budget?JSON.stringify(budget):'default';
+    if(flight&&activeBudgetKey===kind)return;
+    // Stop the previous renderer before entering the new power/size tier.
+    closeFlight();openFlight(budget,kind);
+  }
+  function watchFlightPreferences(enabled){
+    const method=enabled?'addEventListener':'removeEventListener';
+    for(const target of [forcedColors,coarsePointer,connection])target?.[method]?.('change',syncFlightPreference);
+    window[method]('resize',syncFlightPreference);
   }
   const sceneBlocked=()=>Boolean(
     document.hidden || document.fullscreenElement || chartPanel.classList.contains('chart-focus') ||
@@ -83,7 +91,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     try { theater.showModal(); } catch { returnFocus=returnScroll=returnAnchor=null; return false; }
     document.documentElement.classList.add('mission-theater-open');
     onTheater?.(true);
-    forcedColors?.addEventListener?.('change',syncFlightPreference);
+    watchFlightPreferences(true);
     syncFlightPreference();
     return true;
   }
@@ -103,7 +111,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   });
   theater.addEventListener('close',()=>{
     document.documentElement.classList.remove('mission-theater-open');
-    forcedColors?.removeEventListener?.('change',syncFlightPreference);
+    watchFlightPreferences(false);
     closeFlight();
     onTheater?.(false);
     idle.close();
