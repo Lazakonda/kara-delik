@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99296';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99297';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -91,7 +91,7 @@ import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, 
   validateJournalOutcome } from './journal-backup.js?v=99177';
 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
-import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=99222';
+import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=99297';
 
 import { maxResearchCandles, minResearchStabilityCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99188';
 
@@ -105,7 +105,7 @@ const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
 const importUI = mountDataAudit(byId, {
   accept: applyDataImport, cancel: cancelDataImport, export: exportPreImport,
-  undo: undoDataImport, context: () => updateNavigation(),
+  undo: undoDataImport, context: () => updateNavigation(importUI.details.open),
 });
 const pendingImports = { chart: null, archive: null };
 let lastArchiveImport = null;
@@ -4376,7 +4376,7 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   return strip.hidden;
 }
 
-function updateNavigation() {
+function updateNavigation(retryLocalContext = false) {
   syncLiveMarketView();
   byId('chart-older').disabled = chartOffset >= maximumOffset();
   byId('chart-newer').disabled = chartOffset === 0;
@@ -4396,7 +4396,7 @@ function updateNavigation() {
   const badge = ageState({ source, interval: minutes, lastOpen: last, now: Date.now() / 1000,
     replay: replayEnd !== null, panned: chartOffset !== 0, refreshFailed: feedWarning });
   badge.source = source === 'CSV' ? timeSource(chartBroker) : source;
-  updateProvenance(importUI, badge, importUI.details.open ? readAlignedContext(badge.closedAt) : null, phrase, timeLabel, priceText);
+  updateProvenance(importUI, badge, importUI.details.open ? readAlignedContext(badge.closedAt, retryLocalContext === true) : null, phrase, timeLabel, priceText);
 }
 
 function moveChart(offset,{force=false}={}) {
@@ -5412,13 +5412,13 @@ async function undoDataImport(role) {
   renderBenchmark(revealed());
 }
 
-function readAlignedContext(cutoff) {
+function readAlignedContext(cutoff, retryLocalFailures = false) {
   const [symbol] = currentSymbol();
   const baseInterval = Number(loadedInterval);
   const broker = chartBroker;
   const liveSource = source === 'CSV' ? '' : source;
   const raw = new Map([[baseInterval,bars]]);
-  let checking = false;
+  const statuses = new Map();
   for (const interval of contextIntervals) {
     if (interval === baseInterval) continue;
     if ((!liveSource && !broker) || (liveSource && !isLiveInterval(interval))) continue;
@@ -5429,7 +5429,8 @@ function readAlignedContext(cutoff) {
     }
     const key = (liveSource || 'broker:' + normalizeBroker(broker)) + '|' + symbol + '|' + interval;
     let cached = contextSeries.get(key);
-    if (!cached || (liveSource && !cached.pending && Date.now() - cached.time > 300000)) {
+    if (!cached || (retryLocalFailures && !liveSource && cached.failed) ||
+        (liveSource && !cached.pending && Date.now() - cached.time > 300000)) {
       cached = { pending: true, time: Date.now() };
       contextSeries.set(key,cached);
       if (contextSeries.size > 30) contextSeries.delete(contextSeries.keys().next().value);
@@ -5437,17 +5438,20 @@ function readAlignedContext(cutoff) {
       const instrument=currentSymbol();
       const result = liveSource
         ? withinRequestBudget([],9000,active=>fetchBars(instrument,String(interval),active)).then(data => data.source === liveSource ? data.series : null)
-        : loadArchive(archive);
-      result.then(series => { entry.series = Array.isArray(series) ? series : null; }).catch(() => {})
+        : withinRequestBudget([],12000,()=>loadArchive(archive));
+      result.then(series => { entry.series = Array.isArray(series) ? series : null; })
+        .catch(() => { if (!liveSource) entry.failed = true; })
         .finally(() => {
           entry.pending = false;
           if (importUI.details.open && contextSeries.get(key) === entry) updateNavigation();
         });
     }
     if (cached.series?.length) raw.set(interval,cached.series);
-    checking ||= cached.pending;
+    if (cached.pending) statuses.set(interval,'pending');
+    else if (cached.failed) statuses.set(interval,'unavailable');
   }
-  return checking ? null : alignClosedContext(raw, cutoff);
+  return alignClosedContext(raw, cutoff).map(row => statuses.has(row.minutes) ?
+    {minutes:row.minutes,kind:statuses.get(row.minutes)} : row);
 }
 
 const historyCancelButton=Object.assign(document.createElement('button'),{id:'history-cancel',type:'button',hidden:true});

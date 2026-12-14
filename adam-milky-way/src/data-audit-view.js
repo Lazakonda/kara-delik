@@ -122,7 +122,10 @@ export function updateProvenance(ui, badge, context, phrase, utc, formatPrice) {
   if (!ui.details.open) return;
   const label = minutes => ({240:'H4',60:'H1',1:'M1'})[minutes];
   ui.context.replaceChildren(...(context?.length ? context.map(row => {
-    const suffix = row.kind === 'missing' ? phrase('No same-source candles at this cutoff', 'Bu kesitte aynı kaynaktan mum yok') :
+    const suffix = row.kind === 'pending' ? phrase('Checking same-source candles…','Aynı kaynaklı mumlar kontrol ediliyor…') :
+      row.kind === 'unavailable' ? phrase('Archive could not be read. Close and reopen this section to retry.',
+        'Arşiv okunamadı. Tekrar denemek için bu bölümü kapatıp aç.') :
+      row.kind === 'missing' ? phrase('No same-source candles at this cutoff', 'Bu kesitte aynı kaynaktan mum yok') :
       utc(row.closedAt) + ' · ' + (row.kind === 'gap' ? phrase('Gap; last known close', 'Boşluk; bilinen son kapanış') :
         phrase('Aligned close', 'Hizalı kapanış')) + ' ' + formatPrice(row.close);
     return el('li', label(row.minutes) + ' · ' + suffix);

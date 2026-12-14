@@ -143,3 +143,12 @@ assert.equal(clocks.size,0);
 opening=archiveOpenContext.openArchiveDatabase();
 assert.equal(calls.length,4);
 calls[3].result={close:()=>{}};calls[3].onsuccess();await opening;
+
+// Chart context must not label a failed storage read as a verified absence.
+updateProvenance(ui,{source:'selected broker',kind:'archive',closedAt:14400},[
+  {minutes:240,kind:'pending'},{minutes:60,kind:'unavailable'},{minutes:1,kind:'missing'}
+],tr,stamp,String);
+assert.match(ui.context.children[0].textContent,/H4.*kontrol ediliyor/);
+assert.match(ui.context.children[1].textContent,/H1.*okunamadı.*kapatıp aç/);
+assert.match(ui.context.children[2].textContent,/M1.*mum yok/);
+assert.doesNotMatch(ui.context.children.map(row=>row.textContent).join(' '),/undefined/);
