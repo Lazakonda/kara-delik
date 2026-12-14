@@ -442,7 +442,10 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     heading.textContent=phrase('Current entries require the original fresh feed and sufficient reward after costs. A confirmation is not a fill.',
       'Güncel giriş için asıl kaynağın yeni mumları ve masraf sonrası yeterli hedef mesafesi gerekir. Teyit, gerçekleşen işlem değildir.');
     refreshButton.textContent=phrase('Check statuses','Durumları güncelle');
-    refreshButton.disabled=!openCount||Boolean(readJob);
+    // Keep the focused control in the tab order while a read is pending.
+    // Native disabling is only for the state with nothing left to refresh.
+    refreshButton.disabled=!openCount;
+    refreshButton.setAttribute('aria-disabled',String(!openCount||Boolean(readJob)));
     status.textContent=!rows.length?phrase('No saved scenario. Use “Watch” on a candidate.','Kayıtlı senaryo yok. Aday kartından “Takibe al”ı seç.'):
       readJob?phrase('Checking saved scenarios…','Kayıtlı senaryolar kontrol ediliyor…'):note;
     notice.textContent=persistWarning?phrase('Changes may be session-only. Export a workspace backup before reloading.',
@@ -515,7 +518,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     if(focusedId&&!focused.isConnected){
       const replacement=[...list.querySelectorAll('[data-watch-action]')].find(n=>n.dataset.watchAction===focusedId);
       (replacement||(!filter.disabled?filter:tab)).focus({preventScroll:true});
-    }else if(((focused===filter&&filter.disabled)||(!rows.length&&focused===refreshButton)||
+    }else if(((focused===filter&&filter.disabled)||(focused===refreshButton&&refreshButton.disabled)||
       (emptyActions.contains(focused)&&(emptyActions.hidden||focused.hidden)))&&
       (doc.activeElement===focused||doc.activeElement===doc.body)){
       (filter.disabled?tab:filter).focus({preventScroll:true});
@@ -612,7 +615,10 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       timer=setTimeout(()=>void check(),wait);
     }
   }
-  refreshButton.addEventListener('click',()=>void check());
+  refreshButton.addEventListener('click',()=>{
+    if(readJob||refreshButton.disabled)return;
+    void check();
+  });
   tab.addEventListener('click',()=>onChange(!shown));
   doc.addEventListener('visibilitychange',()=>{if(shown)(doc.hidden?suspend():void check());});
   doc.defaultView?.addEventListener('offline',()=>{if(shown)suspend();});
