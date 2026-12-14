@@ -3,25 +3,35 @@ import { ensureCompatibleArchivePhases, maxWorkspaceArchiveBars, maxWorkspaceArc
 let archiveDatabase;
 
 function openArchiveDatabase() {
-  if (!archiveDatabase) {
-    archiveDatabase = new Promise((resolve, reject) => {
-      const request = indexedDB.open('adam-milky-way-history', 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('archives');
-      request.onsuccess = () => {
-        const database = request.result;
-        database.onversionchange = () => {
-          database.close();
-          archiveDatabase = null;
-        };
-        resolve(database);
+  if (archiveDatabase) return archiveDatabase;
+  const opening = new Promise((resolve, reject) => {
+    const request = indexedDB.open('adam-milky-way-history', 1);
+    let settled=false;
+    const fail=error=>{
+      if(settled)return;
+      settled=true;clearTimeout(timer);reject(error);
+    };
+    const timer=setTimeout(()=>fail(new DOMException('Archive database did not open','TimeoutError')),10000);
+    request.onupgradeneeded=()=>{
+      if(settled){request.transaction.abort();return;}
+      request.result.createObjectStore('archives');
+    };
+    request.onblocked=()=>fail(new Error('archive-database-blocked'));
+    request.onsuccess=()=>{
+      const database=request.result;
+      if(settled){database.close();return;}
+      settled=true;clearTimeout(timer);
+      database.onversionchange=()=>{
+        database.close();
+        if(archiveDatabase===opening)archiveDatabase=null;
       };
-      request.onerror = () => reject(request.error);
-    }).catch(error => {
-      archiveDatabase = null;
-      throw error;
-    });
-  }
-  return archiveDatabase;
+      resolve(database);
+    };
+    request.onerror=()=>fail(request.error);
+  });
+  archiveDatabase=opening;
+  opening.catch(()=>{if(archiveDatabase===opening)archiveDatabase=null;});
+  return opening;
 }
 
 export async function loadArchive(key) {
