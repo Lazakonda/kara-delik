@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99294';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99295';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3859,7 +3859,6 @@ function refreshLabels() {
   updateWorkspaceShortcuts(phrase, lastWorkspace);
   localizeWorkshopLab();
   localizeWorkspaceNav();
-  updateDrawerHeading();
   localizeBrokerControls(byId, phrase);
   renderDataImports();
   document.querySelectorAll('[data-tr]').forEach((element) => {
@@ -3867,6 +3866,8 @@ function refreshLabels() {
     element.textContent = language ? element.dataset.tr : element.dataset.en;
   });
   document.documentElement.lang = language ? 'tr' : 'en';
+  // The active drawer title is derived from its localized tab.
+  updateDrawerHeading();
   byId('csv-status').textContent = csvMessage?.[language] || '';
   byId('quick-image').title = phrase('You can also paste a screenshot or drop it on the chart.', 'Ekran görüntüsünü yapıştırabilir veya grafiğe sürükleyebilirsin.');
   byId('question-input').placeholder = phrase('How is XAU/USD on 1h?', 'Altın 1 saatte nasıl?');
