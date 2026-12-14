@@ -21,7 +21,7 @@ const setup = new Function('screenshotDecodeFailure', 'deferred','withinRequestB
   const Image=class { naturalWidth=100; naturalHeight=100; async decode(){ if (this.src.startsWith('bad')) throw Error('decode'); if(this.src==='hung')return new Promise(()=>{}); } };
   const checkScreenshotFile=file=>['png','image/heic'].includes(file.type)?null:'type',checkScreenshotDimensions=()=>null;
   const readChartAutomatically=async (image,{signal})=>{ const waiting=deferred(); jobs.push({source:image.src,waiting,signal}); return waiting.promise; };
-  const resetTrace=()=>{},renewMarketRequest=()=>{},stopReplay=()=>{},resetCalibration=()=>{},stopSelecting=()=>{},useImageResult=()=>{},log=()=>{},closeChartDrawer=()=>{},render=()=>{},trace=()=>{},draw=()=>{},readScreenshotAxis=()=>{},showPhase=()=>{},motionAllowed=()=>false,renderScreenshotReview=()=>{};
+  const resetTrace=()=>{},renewMarketRequest=()=>{},stopReplay=()=>{},stopHistorySearch=()=>{},resetCalibration=()=>{},stopSelecting=()=>{},useImageResult=()=>{},log=()=>{},closeChartDrawer=()=>{},render=()=>{},trace=()=>{},draw=()=>{},readScreenshotAxis=()=>{},showPhase=()=>{},motionAllowed=()=>false,renderScreenshotReview=()=>{};
   const state='ready',imageMarks=[];
   ${functions}
   return { loadScreenshot, returnToMarket, releases,jobs,focus, axis:imageAxisRequest, mounted:()=>mounted, state:()=>({uploadState,uploadMessage,imageUrl,view,chartUpload}), setCsvPreview:()=>++chartUpload };

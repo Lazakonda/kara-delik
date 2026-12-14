@@ -28,7 +28,7 @@ const env=vm.createContext({
   drawer:{open:true,close(){this.open=false;},addEventListener(){}},activeDrawer:'journal',archives:new Map(),
   instrumentsByName:new Map([['XAU/USD',{group:1,symbol:3}]]),brokerArchiveKey:()=> 'XAU/USD|5|Demo',
   loadArchive:()=>new Promise(r=>pending=r),journalArchiveReplay,phrase:(_en,tr)=>tr,
-  stopReplay(){},showUploadStatus(){},resetTrace(){},releaseScreenshot(){},rememberWorkspace(){},currentSymbol:()=>['XAU/USD'],
+  stopReplay(){},stopHistorySearch(){},showUploadStatus(){},resetTrace(){},releaseScreenshot(){},rememberWorkspace(){},currentSymbol:()=>['XAU/USD'],
   renewMarketRequest(){},render:()=>seen.push(env.replayEnd),trace:()=>seen.push(env.replayEnd),
   refreshLabels(){},chart:{focus(){}},stage:{scrollIntoView:()=>scroll.push(1)},reduced:{matches:true},
 });

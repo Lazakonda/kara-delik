@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99261';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99262';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3273,7 +3273,7 @@ async function updateDefaultComparison(interval,selected,signal){
 async function loadMarket({ keepCurrent = false, remember = true, retry = false } = {}) {
   feedIssue=null;
   const retained = keepCurrent && state === 'ready' && source !== 'CSV' && bars.length ? bars : null;
-  stopReplay();
+  stopReplay();stopHistorySearch();
   feedWarning = false;
   uploadMessage = null;
   const selected = renewMarketRequest();
@@ -3902,7 +3902,7 @@ function showBrokerChart(data, label, interval, initialReplay=null) {
   keyboardCandle=null;
   marketFetchedAt=null;
   renewMarketRequest();
-  stopReplay();
+  stopReplay();stopHistorySearch();
   showUploadStatus(null);
   resetTrace();
   view = 'bars';
@@ -4134,7 +4134,7 @@ async function loadScreenshot(file) {
     byId('image-palette').value = palette;
     byId('image-axis-side').value = 'auto';
     renewMarketRequest();
-    stopReplay();
+    stopReplay();stopHistorySearch();
     resetTrace();
     releaseScreenshot({ accepting: true });
     imageUrl = url;
@@ -4938,6 +4938,10 @@ function renderHistory() {
   byId('history-context').textContent = currentSymbol()[0] + ' · ' + byId('lens').value + 'm · ' + fileInfo + ' · UTC' + check +
     (anchor ? ' · ' + phrase('Reference', 'Referans') + ' ' + timeLabel(anchor[0]) : '');
   byId('history-run').disabled = view !== 'bars' || !anchor || Boolean(historySearch);
+  const cancelHistory=byId('history-cancel');
+  if(cancelHistory){
+    cancelHistory.hidden=!historySearch;cancelHistory.textContent=phrase('Stop archive search','Arşiv taramasını durdur');
+  }
   byId('history-price-label').hidden = byId('history-mode').value === 'pattern';
   byId('history-price').placeholder = anchor ? String(anchor[4]) : '';
   const active = historyResult?.reference === historyReference() ? historyResult : null;
@@ -5342,6 +5346,15 @@ function readAlignedContext(cutoff) {
   return checking ? null : alignClosedContext(raw, cutoff);
 }
 
+const historyCancelButton=Object.assign(document.createElement('button'),{id:'history-cancel',type:'button',hidden:true});
+byId('history-run').after(historyCancelButton);
+historyCancelButton.addEventListener('click',()=>{
+  if(!historySearch)return;
+  stopHistorySearch();
+  historyMessage=['Archive search stopped. You can run it again.','Arşiv taraması durduruldu. Tekrar başlatabilirsin.'];
+  renderHistory();
+  byId('history-run').focus({preventScroll:true});
+});
 byId('history-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const reference = historyReferenceBars();

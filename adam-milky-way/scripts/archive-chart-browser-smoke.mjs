@@ -20,7 +20,7 @@ let chartUpload=0,marketFetchedAt=0,activeTrackId='old-journal-record',view,stat
  historyMessage,comparisonBars,comparisonState,hovered,bars,replayEnd,chartOffset;
 let frozenTradePlan={symbol:'BTC/USD'},frozenReport={n:20},chartLevelOrigin={mode:'adaptive'},
  autoPin=true,frozenAutoMode='breakout',dismissedConfirmation='old',keyboardCandle=1700000000;
-const renewMarketRequest=()=>{},stopReplay=()=>{},showUploadStatus=()=>{},resetTrace=()=>{},releaseScreenshot=()=>{},rememberWorkspace=()=>{};
+const renewMarketRequest=()=>{},stopReplay=()=>{},stopHistorySearch=()=>{},showUploadStatus=()=>{},resetTrace=()=>{},releaseScreenshot=()=>{},rememberWorkspace=()=>{};
 const closeChartDrawer=()=>drawer.close(),trace=()=>{};
 const render=()=>{document.body.dataset.state=JSON.stringify({activeTrackId,source,chartBroker,loadedInterval,num:bars.length,replayEnd,frozenTradePlan,frozenReport,chartLevelOrigin,autoPin,frozenAutoMode,dismissedConfirmation,keyboardCandle});};
 ${mount}
