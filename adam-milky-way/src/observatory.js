@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99247';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99248';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -4004,6 +4004,10 @@ function returnToMarket() {
   releaseScreenshot();
   if (state === 'loading') loadMarket();
   else render();
+  // The image-only return button is hidden after this render.
+  const target=state==='error'||state==='archive-only'?byId('refresh'):chart;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'nearest',behavior:'instant'});
 }
 
 function showUploadStatus(message) {

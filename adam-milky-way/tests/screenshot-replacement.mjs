@@ -11,7 +11,8 @@ const setup = new Function('screenshotDecodeFailure', 'deferred','withinRequestB
   let imageMatchRequest=null,observedImageLines=[],candleRequest=null,scanPending=false,scanError=false,keyboardImagePoint=null,inspectingImage,imageDisplayMode,screenshotViewport,viewportDrag,suppressImageClickUntil,evidenceVisible,imageAxisRequest=new AbortController(),imageMatch={};
   let automaticAxis,axisReason,axisState='reading',screenshotMarket,focusArea,manualLines,progress,evidenceFraction;
   const language=1, defaultScanViewport={}, reduced={matches:true};
-  const stored=new Map(), releases=[], jobs=[];
+  const stored=new Map(), releases=[], jobs=[], focus=[];
+  const chart={focus:()=>focus.push('chart'),scrollIntoView:()=>focus.push('scroll')};
   const byId = id => stored.get(id) || (stored.set(id,{setAttribute(){},scrollIntoView(){}}),stored.get(id));
   let mounted, capture={id:'capture',src:'old',removeAttribute(){this.src='';},replaceWith(img){mounted=img;},
     async decode(){throw Error('late-decode');}};
@@ -23,7 +24,7 @@ const setup = new Function('screenshotDecodeFailure', 'deferred','withinRequestB
   const resetTrace=()=>{},renewMarketRequest=()=>{},stopReplay=()=>{},resetCalibration=()=>{},stopSelecting=()=>{},useImageResult=()=>{},log=()=>{},closeChartDrawer=()=>{},render=()=>{},trace=()=>{},draw=()=>{},readScreenshotAxis=()=>{},showPhase=()=>{},motionAllowed=()=>false,renderScreenshotReview=()=>{};
   const state='ready',imageMarks=[];
   ${functions}
-  return { loadScreenshot, returnToMarket, releases,jobs, axis:imageAxisRequest, mounted:()=>mounted, state:()=>({uploadState,uploadMessage,imageUrl,view,chartUpload}), setCsvPreview:()=>++chartUpload };
+  return { loadScreenshot, returnToMarket, releases,jobs,focus, axis:imageAxisRequest, mounted:()=>mounted, state:()=>({uploadState,uploadMessage,imageUrl,view,chartUpload}), setCsvPreview:()=>++chartUpload };
 `);
 const get = () => setup(screenshotDecodeFailure, deferred,(parents,delay,op)=>withinRequestBudget(parents,80,op));
 const file = (name,type='png') => ({name,type});
@@ -74,6 +75,7 @@ const file = (name,type='png') => ({name,type});
   assert.equal(browser.state().view,'bars');
   assert.equal(browser.state().uploadState,'');
   assert.equal(browser.state().imageUrl,'');
+  assert.deepEqual(browser.focus,['chart','scroll']);
 }
 {
   const browser=get();
