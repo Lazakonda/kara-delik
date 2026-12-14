@@ -414,8 +414,8 @@ export function scanResultHeadline({assessed,pending},{hasShortlist},phrase){
   if(hasShortlist)return pending?
     phrase('Provisional shortlist','Geçici kısa liste'):phrase('Current shortlist','Güncel kısa liste');
   if(!assessed)return phrase('No assessment available yet','Henüz değerlendirme sonucu yok');
-  if(pending)return phrase('No setup so far; checks pending','Şimdilik senaryo yok; tarama eksik');
-  return phrase('No current setup in assessed markets','Değerlendirilen piyasalarda güncel senaryo yok');
+  if(pending)return phrase('No Top 10 result so far; checks pending','Henüz ilk 10 sonucu yok; tarama eksik');
+  return phrase('No Top 10 result in assessed markets','Değerlendirilen piyasalarda ilk 10 sonucu yok');
 }
 export function scanCoverageCopy({total,assessed,pending},phrase){
   const missing=Math.max(0,total-assessed);
@@ -566,7 +566,10 @@ export function scanOverview(rows,filter='all'){
 export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}={}){
   const iso=ms=>Number.isFinite(ms)&&ms>0&&ms<=8640000000000000?new Date(ms).toISOString():null;
   const check=value=>value?{checkedAt:iso(value.at),state:value.state,reason:value.reason,issue:value.issue}:null;
-  const items=rows.map(row=>({
+  const latest=[...new Map(rows.map(row=>[row.symbol,row])).values()];
+  const groups=scanCoverageBreakdown(latest,total);
+  const deferred=latest.filter(row=>deferredScanIssues.has(row.issue)).length;
+  const items=latest.map(row=>({
     symbol:row.symbol,source:sourceOf(row)||null,
     status:scanResultStage(row),reason:scanDataReason(row),state:row.kind,
     issue:row.issue??row.contextIssue??null,
@@ -576,7 +579,9 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
   }));
   return {schema:'adam-scan-audit-v2',exportedAt:iso(now),profile:style,
     intervalMinutes:Number(tradeProfiles[style]?.interval)||null,
-    coverage:scanCoverage(rows,total),reasons:Object.fromEntries(scanDataBreakdown(rows)),items};
+    coverage:scanCoverage(latest,total),
+    coverageDetail:{closed:groups.closed,dataIssues:groups.issues,deferred,notStarted:Math.max(0,groups.pending-deferred)},
+    reasons:Object.fromEntries(scanDataBreakdown(latest)),items};
 }
 export function scanSummary(rows,phrase){
   const {counts}=scanOverview(rows);

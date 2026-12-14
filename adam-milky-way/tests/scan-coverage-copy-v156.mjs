@@ -24,7 +24,7 @@ console.log('Exact 4/167 reproduction and complete, incomplete, or zero-assessed
 const title=(rows,total,hasShortlist=false,lang=tr)=>scanResultHeadline(scanCoverage(rows,total),{hasShortlist},lang);
 assert.equal(title([],167),'Henüz değerlendirme sonucu yok');
 assert.equal(title(rows.slice(4),163),'Henüz değerlendirme sonucu yok');
-assert.equal(title(rows.slice(0,4),167),'Şimdilik senaryo yok; tarama eksik');
-assert.equal(title(rows,167),'Değerlendirilen piyasalarda güncel senaryo yok');
+assert.equal(title(rows.slice(0,4),167),'Henüz ilk 10 sonucu yok; tarama eksik');
+assert.equal(title(rows,167),'Değerlendirilen piyasalarda ilk 10 sonucu yok');
 assert.equal(title(rows.slice(0,4),167,true),'Geçici kısa liste');
 assert.equal(title(rows,167,true,en),'Current shortlist');

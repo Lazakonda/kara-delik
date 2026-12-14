@@ -45,3 +45,17 @@ assert.equal(receipt.items[2].issue,'timeout');
 assert.equal(receipt.intervalMinutes,5);
 assert.deepEqual(receipt.reasons,{closed:1,connection:1});
 assert.doesNotMatch(JSON.stringify(receipt),/"entry"|"stop"|"candles"/);
+
+const partial=scanAuditSnapshot([
+  {symbol:'XAU/USD',kind:'closed'},
+  {symbol:'XAU/USD',kind:'session-expired'},
+  {symbol:'XAG/USD',kind:'closed'},
+  {symbol:'EUR/USD',kind:'unavailable',issue:'limit-deferred'},
+  {symbol:'BTC/USD',kind:'none'},
+],{style:'fast',total:5});
+assert.equal(partial.schema,receipt.schema,'The diagnostic change is additive');
+assert.deepEqual(partial.coverage,{total:5,checked:3,assessed:1,unavailable:2,pending:2});
+assert.deepEqual(partial.coverageDetail,{closed:1,dataIssues:1,deferred:1,notStarted:1});
+assert.deepEqual(partial.reasons,{closed:1,pending:1,refresh:1});
+assert.equal(partial.items.length,4);
+assert.equal(partial.items.find(item=>item.symbol==='XAU/USD').reason,'refresh');
