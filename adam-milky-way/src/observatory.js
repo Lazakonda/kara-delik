@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99300';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99301';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -362,7 +362,7 @@ let refreshConnectionRequest=null;
 let refreshFailures = 0;
 try { autoFollow = localStorage.getItem('adam-follow-candles') !== 'off'; } catch {}
 const archives = new Map();
-const archiveReads = new Set();
+const archiveReads = new Map();
 const archiveLookups = new Map();
 let updateArchiveStatus=()=>{};
 let journalReadStatus='ready';
@@ -3380,7 +3380,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
   feedWarning = false;
   uploadMessage = null;
   const selected = renewMarketRequest();
-  ++chartUpload;
+  const upload = ++chartUpload;
   refreshDue = 0;
   if(!retry)refreshFailures = 0;
   resetTrace();
@@ -3398,7 +3398,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
   loadedInterval = interval;
   chartBroker = '';
   const key = archiveKey();
-  restoreArchive(key);
+  const archiveRead = restoreArchive(key);
   if(!retained){comparisonBars=[];comparisonSource='';comparisonScope='';}
   comparisonState = 'loading';
   customPair?.controller?.abort();customPair=null;
@@ -3416,8 +3416,9 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
     state = 'archive-only';
     comparisonState = 'error';
     render();
-    const local = archives.get(key)?.series ?? await loadArchive(key).catch(() => null);
-    if (selected === request && key === archiveKey() && Array.isArray(local) && local.length) showBrokerChart(local, archiveBroker(), interval);
+    const local = await archiveRead;
+    if (selected === request && upload === chartUpload && key === archiveKey() &&
+        view === 'bars' && state === 'archive-only' && local?.length) showBrokerChart(local, archiveBroker(), interval);
     return;
   }
   state = 'loading';
@@ -5128,24 +5129,29 @@ function clearHistory() {
 }
 
 async function restoreArchive(key) {
-  if (archives.has(key) || archiveReads.has(key)) return;
-  archiveReads.add(key);
-  archiveLookups.set(key,'loading');
-  if(archiveKey()===key)updateArchiveRetry(key);
-  try {
-    const series = await withinRequestBudget([],12000,()=>loadArchive(key));
+  const cached=archives.get(key);
+  if(cached)return cached.series;
+  if(archiveReads.has(key))return archiveReads.get(key);
+  // The panel and an archive-only chart share the same bounded read.
+  const reading=withinRequestBudget([],12000,()=>loadArchive(key)).then(series=>{
     archiveLookups.set(key,'ready');
-    if(!Array.isArray(series)||!series.length||archives.has(key)) return;
-    const interval = Number(key.split('|')[1]);
-    const gaps = series.slice(1).reduce((n, bar, index) => n + Number(bar[0] - series[index][0] !== interval * 60), 0);
-    archives.set(key, { series, quality: { count: series.length, gaps } });
-  } catch {
+    if(Array.isArray(series)&&series.length&&!archives.has(key)){
+      const interval=Number(key.split('|')[1]);
+      const gaps=series.slice(1).reduce((n,bar,index)=>n+Number(bar[0]-series[index][0]!==interval*60),0);
+      archives.set(key,{series,quality:{count:series.length,gaps}});
+    }
+    return archives.get(key)?.series??null;
+  }).catch(()=>{
     archiveLookups.set(key,'unavailable');
-    // The current-session archive and history search remain available.
-  } finally {
+    return archives.get(key)?.series??null;
+  }).finally(()=>{
     archiveReads.delete(key);
     if(archiveKey()===key){renderHistory();renderBenchmark(revealed());}
-  }
+  });
+  archiveReads.set(key,reading);
+  archiveLookups.set(key,'loading');
+  if(archiveKey()===key)updateArchiveRetry(key);
+  return reading;
 }
 
 byId('broker-archive-name').addEventListener('change', () => {
