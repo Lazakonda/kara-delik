@@ -19,7 +19,7 @@ button, select, .file {
   font: inherit; color: inherit; background: #21192d; border: 1px solid var(--edge);
   border-radius: 8px; padding: .55rem .8rem; cursor: pointer;
 }
-button:disabled, .trade-watch-tools button[aria-disabled="true"], .scan-viewport button[aria-disabled="true"] { opacity: .45; cursor: default; }
+button:disabled, .trade-watch-tools button[aria-disabled="true"], .scan-viewport button[aria-disabled="true"], .archive-status-retry[aria-disabled="true"] { opacity: .45; cursor: default; }
 button[aria-pressed=true] { border-color: var(--amber); color: var(--amber); background: #382333; }
 a { color: var(--amber); text-decoration: none; }
 a:hover { text-decoration: underline; }

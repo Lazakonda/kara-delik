@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99333';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99334';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5292,17 +5292,26 @@ byId('open-broker-archive').addEventListener('click', () => {
 });
 const archiveWorkshop=Object.assign(document.createElement('button'),{type:'button',hidden:true});
 byId('open-broker-archive').after(archiveWorkshop);
-const archiveStatusRetry=Object.assign(document.createElement('button'),{type:'button',hidden:true});
+const archiveStatusRetry=Object.assign(document.createElement('button'),{type:'button',className:'archive-status-retry',hidden:true});
 archiveWorkshop.after(archiveStatusRetry);
 function updateArchiveRetry(key){
   const state=archiveLookups.get(key);
   const available=archives.has(key);
-  archiveStatusRetry.hidden=available||!['unavailable','loading'].includes(state);
-  archiveStatusRetry.disabled=state==='loading';
+  const hidden=available||!['unavailable','loading'].includes(state);
+  if(hidden&&document.activeElement===archiveStatusRetry){
+    const next=available?byId('open-broker-archive'):archiveImportTitle;
+    if(next?.getClientRects().length)next.focus({preventScroll:true});
+  }
+  archiveStatusRetry.hidden=hidden;
+  // A pending request is not an invitation to retry, but remains focusable.
+  archiveStatusRetry.setAttribute('aria-disabled',String(state==='loading'));
   archiveStatusRetry.textContent=state==='loading'?phrase('Checking archive…','Arşiv kontrol ediliyor…'):
     phrase('Retry local archive read','Yerel arşivi yeniden kontrol et');
 }
-archiveStatusRetry.addEventListener('click',()=>restoreArchive(archiveKey()));
+archiveStatusRetry.addEventListener('click',()=>{
+  if(archiveStatusRetry.hidden||archiveStatusRetry.getAttribute('aria-disabled')==='true')return;
+  void restoreArchive(archiveKey());
+});
 archiveWorkshop.addEventListener('click',()=>{
   if(view!=='bars'||!archives.get(archiveKey())?.series?.length)return;
   byId('benchmark-archive').checked=true;
