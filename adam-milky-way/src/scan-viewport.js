@@ -123,7 +123,9 @@ export function createScanViewport(anchor, onAction) {
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-controls', anchor.id);
-    button.addEventListener('click', () => onAction(action));
+    button.addEventListener('click', () => {
+      if (button.getAttribute('aria-disabled') !== 'true') onAction(action);
+    });
     rows[row].append(button);
     buttons[action] = button;
   }
@@ -168,7 +170,9 @@ export function createScanViewport(anchor, onAction) {
     }
     buttons.clear.disabled = !hasCrop || busy;
     buttons.crop.disabled = buttons.calibrate.disabled = busy;
-    buttons.axis.disabled = busy || axisBusy;
+    // OCR is temporarily unavailable while a read is in progress. Keep the
+    // initiating control focused, but reject all activation until it returns.
+    buttons.axis.setAttribute('aria-disabled', String(Boolean(busy || axisBusy)));
     detail.textContent = mode === 'original' ? phrase('Unchanged image. No overlays.', 'Orijinal görsel. Çizimler kapalı.') :
       mode === 'detected' ? phrase('Detected candles and price marks. These are not confirmed market data.',
         'Örümcek’in gördüğü mumlar. Bunlar doğrulanmış piyasa verisi değil.') :

@@ -46,6 +46,7 @@ class DomNode {
   append(...children) { this.children.push(...children); }
   before(element) { this.previous = element; }
   setAttribute(name, value) { this.attributes[name] = value; }
+  getAttribute(name) { return this.attributes[name] ?? null; }
   addEventListener(name, callback) { this.listener[name] = callback; }
 }
 globalThis.document = { createElement: tag => new DomNode(tag) };
@@ -77,7 +78,13 @@ assert.match(zoom.children[1].attributes['aria-label'], /180%/);
 assert.equal(zoom.children[1].attributes['aria-controls'], 'stage');
 assert.equal(pan.hidden, false);
 assert.equal(recover.children[1].disabled, false);
-assert.equal(recover.children[3].disabled, true);
+assert.equal(recover.children[3].attributes['aria-disabled'], 'true');
+recover.children[3].listener.click();
+assert.equal(lastCommand, 'estimated', 'in-flight scale read cannot be restarted');
+render({ ...state, mode: lastCommand }, phrase);
+assert.equal(recover.children[3].attributes['aria-disabled'], 'false');
+recover.children[3].listener.click();
+assert.equal(lastCommand, 'axis');
 assert.match(detail.textContent, /dışındaki seviyeler çizilmez/);
 render({ ...state, visible: false }, phrase);
 assert.equal(anchor.previous.hidden, true);
