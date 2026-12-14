@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99290';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99291';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -263,7 +263,7 @@ let symbolIndex = 0;
 let bars = [];
 let comparisonBars = [];
 let comparisonState = '';
-let comparisonScope='',comparisonSource='',comparisonRequest=0;
+let comparisonScope='',comparisonSource='',comparisonRequest=0,comparisonLastStarted=0;
 let pairCharts = null;
 let pairLoading = false;
 let pairError = false;
@@ -3323,6 +3323,7 @@ async function updateDefaultComparison(interval,selected,signal){
   const peer=peerSymbol();
   const lane=JSON.stringify([currentSymbol()[0],peer[0],interval]);
   const call=++comparisonRequest;
+  comparisonLastStarted=Date.now();
   if(comparisonScope!==lane){comparisonScope=lane;comparisonBars=[];comparisonSource='';}
   comparisonState='loading';
   const current=()=>call===comparisonRequest&&request===selected&&view==='bars';
@@ -3493,7 +3494,17 @@ async function followCandles() {
     refreshFailures = 0;
     refreshDue = Date.now() + 60000;
     marketFetchedAt=Date.now()/1000;
-    if(revision==='unchanged') {repaintClosedFeedState(wasWarning,previousIssue);return;}
+    if(revision==='unchanged'){
+      repaintClosedFeedState(wasWarning,previousIssue);
+      // The peer can catch up independently of an unchanged main feed.
+      const peerTime=comparisonBars.at(-1)?.[0];
+      if(byId('pair-compare').open&&!pairChoice&&comparisonState!=='loading'&&
+         Date.now()-comparisonLastStarted>=60000&&
+         (comparisonState==='error'||!Number.isFinite(peerTime)||peerTime<bars.at(-1)[0])){
+        void updateDefaultComparison(interval,selected,signal);
+      }
+      return;
+    }
     bars = mergeFeedCandles(bars,result.series);
     marketRevision++;
     // Capture accepted revisions in the active source and instrument scope.

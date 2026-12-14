@@ -10,6 +10,12 @@ const fixture=`<!doctype html><meta charset=utf-8><meta name=viewport content="w
 <output id=feed></output><output id=levels></output><output id=scenario></output><canvas id=chart width=100 height=80></canvas>
 <script>
 const el=id=>document.getElementById(id);
+const pane={open:false},byId=id=>id==='pair-compare'?pane:el(id);
+let comparisonBars=[],pairChoice='',comparisonState='ready',comparisonLastStarted=0,peers=0;
+const updateDefaultComparison=(interval,selected,signal)=>{
+ if(interval!==loadedInterval||selected!==request||signal.aborted)throw Error('wrong peer scope');
+ peers++;comparisonLastStarted=Date.now();
+};
 let autoFollow=true,refreshBusy=false,request=3,loadedInterval='5',marketRequest=new AbortController();
 let refreshDue=0, feedWarning=false,feedIssue=null,refreshFailures=0,source='Kraken',marketFetchedAt=0;
 const now=Date.now();
@@ -17,7 +23,8 @@ const initial=[[1700000000,100,115,99,110]];let bars=initial;
 let behavior='healthy', paints=0, view='bars', state='ready', online=true, calls=0, release=null, refreshConnectionRequest=null;
 Object.defineProperty(navigator,'onLine',{get:()=>online});
 
-const canRetryMarket=()=>false,canFollow=()=>true,compareFeedRevision=(_a,v)=>v==='older'?'older':'unchanged';
+const canRetryMarket=()=>false,canFollow=()=>canFollowView,compareFeedRevision=(_a,v)=>v==='older'?'older':'unchanged';
+let canFollowView=true;
 const currentSymbol=()=>['BTC/USD'];
 const withinRequestBudget=(_s,_t,run)=>run();
 const fetchBars=()=>{
@@ -42,6 +49,11 @@ window.network=value=>{
 window.waitRead=()=>{behavior='held';refreshDue=0;void followCandles();};
 window.resolveRead=()=>{behavior='healthy';release();};
 window.resolveHeld=()=>release();
+window.testPeer=async ({open=true,choice='',status='ready',age=61000,hasPeer=true,offset=-300,live=true}={})=>{
+  pane.open=open;pairChoice=choice;comparisonState=status;comparisonLastStarted=Date.now()-age;canFollowView=live;
+  comparisonBars=hasPeer?[[initial[0][0]+offset,1,2,0,1]]:[];
+  behavior='healthy';refreshDue=0;const before=peers;await followCandles();return peers-before;
+};
 window.snapshot=()=>({calls,feed:el('feed').textContent,level:el('levels').textContent,same:bars===initial});
 window.check=async value=>{
  behavior=value;refreshDue=0;
@@ -93,6 +105,12 @@ try{
   await page.evaluate(()=>resolveRead());
   await page.waitForFunction(()=>snapshot().feed==='ready');
   assert.match((await page.evaluate(()=>snapshot())).level,/TP 130/);
+  const peer=options=>page.evaluate(o=>testPeer(o),options);
+  assert.equal(await peer({}),1,'a delayed companion is checked even with unchanged primary bars');
+  assert.equal(await peer({status:'error'}),1);
+  for(const opts of [{open:false},{choice:'ETH/USD'},{status:'loading'},{age:10000},{offset:0},{live:false}]){
+    assert.equal(await peer(opts),0,JSON.stringify(opts));
+  }
   assert.deepEqual(errors,[]);
   console.log(width+'px: timeout/network/wrong-source/older remove active lines immediately; matching unchanged bars recover without replacing them.');
   await page.close();
