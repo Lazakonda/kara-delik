@@ -134,7 +134,9 @@ export function scanFailureReason(error){
 }
 
 export function scanRetriableMarkets(rows,online=true){
-  return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&!['closed','session-expired','offline','scan-expired','scan-settings-changed','scan-cost-changed'].includes(row.kind)&&
+  // A provider-confirmed reopen has no new closed candle yet. Leave its
+  // scheduled first read alone; only a later genuine read failure is retryable.
+  return online?tradeScanUniverse(rows.filter(row=>!isAssessed(row)&&!['closed','reopened-awaiting','session-expired','offline','scan-expired','scan-settings-changed','scan-cost-changed'].includes(row.kind)&&
     !['limited','limit-deferred','cancelled','connection-deferred','forbidden','browser'].includes(row.issue)).map(row=>row.symbol)):[];
 }
 

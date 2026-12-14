@@ -153,6 +153,10 @@ try{
   await session.getByRole('button',{name:'İşlem masası',exact:true}).click();
   await session.locator('button[data-result-filter=data]').click();
   await session.locator('[data-kind=reopened-awaiting]').getByText(/Piyasa açıldı; yeni mum kapanışı/).waitFor();
+  assert.equal(await session.getByRole('button',{name:/Yalnızca okunamayanları yeniden tara/}).count(),0,
+    'a confirmed market reopening must not expose a premature OHLC retry');
+  assert.deepEqual(await session.evaluate(()=>window.requests),[]);
+
   const waitingMetric=session.locator('.trade-coverage-quick [data-metric=awaiting-close]');
   assert.equal(await waitingMetric.textContent({timeout:1500}),'1 seans açıldı, mum kapanışı bekliyor');
   assert.equal(await session.locator('.trade-coverage-quick [data-metric=issues]').textContent(),'0 veri sorunu');
