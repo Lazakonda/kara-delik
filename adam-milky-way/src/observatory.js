@@ -12,7 +12,7 @@ import {autoProfileForChart} from './auto-scan-clock.js?v=99317';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99151';
 import {beginJournalRestore,chooseRestoreScope,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99323';
-import {pairFetchPolicy} from './pair-refresh.js?v=99150';
+import {pairFetchPolicy} from './pair-refresh.js?v=99337';
 import {readMotionPreference,saveMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99324';
 import {normalizeReviewSettings,readReviewSettings,reviewCostFields,reviewSettingsKey} from './review-settings.js?v=99278';
@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99336';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99337';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -3213,7 +3213,7 @@ function render() {
   draw();
 }
 
-function renderPairView({refreshPeer=true}={}) {
+function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
   const panel = byId('pair-compare');
   if (!panel.open) return;
   const content = byId('pair-content');
@@ -3243,7 +3243,7 @@ function renderPairView({refreshPeer=true}={}) {
   const selected = pairChoice && pairChoice !== currentSymbol()[0] ? instrumentsByName.get(pairChoice) : null;
   const [name] = currentSymbol();
   const [peer] = selected ? [selected.name] : peerSymbol();
-  const companion = selected ? getCustomPair(selected,{refresh:refreshPeer}) : { state: comparisonState, series: comparisonBars, source: comparisonSource };
+  const companion = selected ? getCustomPair(selected,{refresh:refreshPeer,catchUpTo}) : { state: comparisonState, series: comparisonBars, source: comparisonSource };
   if(offline&&!companion.series.length){offlineEmpty();return;}
   if(!companion.series.length&&(companion.state==='idle'||(!selected&&companion.state==='loading'&&!comparisonController))){
     unavailable(phrase('Comparison candles not loaded yet. Close and reopen this section to load them.',
@@ -3334,11 +3334,11 @@ function renderPairView({refreshPeer=true}={}) {
   pairCharts.setData(data,[(price)=>priceText(price,name),(price)=>priceText(price,peer)],scope);
 }
 
-function getCustomPair(instrument,{refresh=true}={}) {
+function getCustomPair(instrument,{refresh=true,catchUpTo=null}={}) {
   const lane=JSON.stringify([instrument.name,loadedInterval,request]);
   const previous=customPair, now=Date.now();
   if(!refresh||navigator.onLine===false)return previous?.lane===lane?previous:{state:'idle',series:[]};
-  const {due,series}=pairFetchPolicy(previous,lane,marketRevision,now);
+  const {due,series}=pairFetchPolicy(previous,lane,marketRevision,now,catchUpTo);
   if(!due)return previous;
   previous?.controller?.abort();
   const controller=new AbortController(), interval=loadedInterval;
@@ -3610,10 +3610,13 @@ async function followCandles() {
       repaintClosedFeedState(wasWarning,previousIssue);
       // The peer can catch up independently of an unchanged main feed.
       const peerTime=comparisonBars.at(-1)?.[0];
-      if(byId('pair-compare').open&&!pairChoice&&comparisonState!=='loading'&&
-         Date.now()-comparisonLastStarted>=60000&&
-         (comparisonState==='error'||!Number.isFinite(peerTime)||peerTime<bars.at(-1)[0])){
-        void updateDefaultComparison(interval,selected,signal);
+      if(byId('pair-compare').open){
+        if(pairChoice){
+          renderPairView({catchUpTo:bars.at(-1)[0]});
+        }else if(comparisonState!=='loading'&&Date.now()-comparisonLastStarted>=60000&&
+          (comparisonState==='error'||!Number.isFinite(peerTime)||peerTime<bars.at(-1)[0])){
+          void updateDefaultComparison(interval,selected,signal);
+        }
       }
       return;
     }

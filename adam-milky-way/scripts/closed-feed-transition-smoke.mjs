@@ -37,7 +37,12 @@ const fetchBars=()=>{
  return {source:behavior==='wrong'?'biquote':source,series:behavior==='older'?'older':initial};
 };
 const syncRecentChartPlan=()=>{};
-const renderPairView=options=>assertPair(options);const assertPair=options=>{if(options.refreshPeer!==false)throw Error('unexpected companion request');};
+let customRefreshes=0;
+const renderPairView=options=>{
+ if(options.refreshPeer===false)return;
+ if(!pane.open||!pairChoice||options.catchUpTo!==bars.at(-1)[0])throw Error('unexpected companion request');
+ customRefreshes++;
+};
 const updateNavigation=()=>{el('feed').textContent=feedWarning?feedIssue:'ready';};
 const refreshFrozenTradePanel=()=>{el('levels').textContent=feedWarning?'Giriş yok':'Entry 110 · TP 130 · SL 98';};
 const renderScenarioComparison=()=>{el('scenario').textContent=feedWarning?'Bekle':'Teyit';};
@@ -73,7 +78,7 @@ window.testBoundary=async()=>{
  forming=null;
  return {atSignal:atSignal-before,automatic,after:after-before,same:bars===initial};
 };
-window.snapshot=()=>({calls,feed:el('feed').textContent,level:el('levels').textContent,same:bars===initial});
+window.snapshot=()=>({customRefreshes,calls,feed:el('feed').textContent,level:el('levels').textContent,same:bars===initial});
 window.check=async value=>{
  behavior=value;refreshDue=0;
  await followCandles();
@@ -130,6 +135,11 @@ try{
   for(const opts of [{open:false},{choice:'ETH/USD'},{status:'loading'},{age:10000},{offset:0},{live:false}]){
     assert.equal(await peer(opts),0,JSON.stringify(opts));
   }
+  const customBefore=(await page.evaluate(()=>snapshot())).customRefreshes;
+  assert.equal(await peer({choice:'ETH/USD'}),0,'never refresh the default for a custom choice');
+  assert.equal((await page.evaluate(()=>snapshot())).customRefreshes,customBefore+1);
+  assert.equal(await peer({open:false,choice:'ETH/USD'}),0);
+  assert.equal((await page.evaluate(()=>snapshot())).customRefreshes,customBefore+1);
   assert.deepEqual(await page.evaluate(()=>testBoundary()),{atSignal:1,automatic:2,after:2,same:true},
    'an in-flight read is not overlapped and one later closed-only check covers the new boundary');
   assert.deepEqual(errors,[]);
