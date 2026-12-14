@@ -1167,6 +1167,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         'Markets reported closed by the provider are skipped; this is not a data error.',
         'Sağlayıcının kapalı bildirdiği piyasalar atlanır; bu bir veri hatası değildir.'):null,
     ].filter(Boolean).join(' · ');
+    const hadReasonFocus=dial.open&&!showingWatch&&doc.activeElement===dataReason;
     const wantedReason=selectedDataReason;
     const reasons=new Map(breakdown);
     if(wantedReason!=='all'&&!reasons.has(wantedReason))reasons.set(wantedReason,0);
@@ -1315,6 +1316,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const replacement=lists.flatMap(list=>Array.from(list.querySelectorAll('[data-scan-control]')))
         .find(el=>el.dataset.scanControl===focusKey&&visibleControl(el));
       focusDeskReturn(replacement??(!dataReasonBar.hidden&&visibleControl(dataReason)?dataReason:filterBar.hidden?profileLabel:filter));
+    }else if(hadReasonFocus&&!visibleControl(dataReason)&&
+      (doc.activeElement===dataReason||doc.activeElement===doc.body)){
+      focusDeskReturn(visibleControl(filter)?filter:profileLabel);
     }
   }
   function scanControlKey(data,action,mode='',entry=null){
