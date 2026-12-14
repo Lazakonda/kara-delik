@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {withinRequestBudget} from '../src/request-budget.js';
 const code=await readFile(new URL('../src/observatory.js',import.meta.url),'utf8');
 const section=code.slice(code.indexOf('function archiveFileScope()'),code.indexOf('function currentImportScope('));
-const fixture=new Function(section.length?'unused':'missing',`
-const events={}, controls={}, note={};
+const fixture=new Function('withinRequestBudget',`
+const events={}, controls={}, note={},document={activeElement:null};
+let historyMessage; const brokerImportIssue=()=>null;
 let sym='XAU/USD',lens='60',name='A',offset='+00:00',archiveRead=0;
 let archiveFilesToPreview=null,archiveFileScopeChanged=false;
 const pendingImports={},archives=new Map(),archiveImportTitle={},archiveSourceTitle={},archiveSource={},archiveNote=note;
@@ -12,12 +14,12 @@ const bind=id=>({addEventListener(event,fn){events[id]=fn;}});
 const archivePreviewButton=controls.preview={...bind('preview'),focus(){this.focused=true;}},archiveFile=bind('file');
 controls.cancel=bind('cancel');
 const renderDataImports=()=>labelArchivePicker(),renderHistory=()=>{},clearHistory=()=>{};
-const brokerFields=()=>[name,offset],loadArchive=async()=>[],planArchiveImport=()=>({});
+const brokerFields=()=>[name,offset],loadArchive=async()=>controls.read?controls.read():[],planArchiveImport=()=>({});
 const parseCsvFile=async(file,interval,inputs,archive,signal)=>new Promise(r=>{controls.finish=r;controls.signal=signal;});
 ${section}
 return {events,controls,note,pendingImports,scope:(symbol,time)=>{sym=symbol;lens=time;renderDataImports();},offset:value=>offset=value,
   select:()=>events.file({target:{files:[{size:100}],value:'f'}})};
-` )();
+` )(withinRequestBudget);
 fixture.select();assert.match(fixture.note.textContent,/XAU\/USD · 60 dk/);
 fixture.scope('BTC/USD','60');assert.equal(fixture.controls.preview.hidden,true);
 assert.match(fixture.note.textContent,/yeniden seç/);await fixture.events.preview();
@@ -35,6 +37,58 @@ const restarted=fixture.events.preview();const finishNew=fixture.controls.finish
 finishOld({series:[]});await interrupted;
 assert.equal(fixture.pendingImports.archive,null);
 finishNew({series:[]});await restarted;assert.equal(fixture.pendingImports.archive.symbol,'XAU/USD');
+// Advance the shared request clock deterministically; never treat a timeout as empty data.
+const realSetTimeout=globalThis.setTimeout,realClearTimeout=globalThis.clearTimeout;
+let expire,cleared=false;
+globalThis.setTimeout=(fn,delay)=>{assert.equal(delay,12000);expire=fn;return 1;};
+globalThis.clearTimeout=()=>{cleared=true;};
+try {
+  fixture.select();
+  let oldRead;
+  fixture.controls.read=()=>new Promise(resolve=>{oldRead=resolve;});
+  const stalled=fixture.events.preview();
+  fixture.controls.finish({series:[]});
+  await new Promise(setImmediate);
+  assert.equal(typeof expire,'function','archive read has a deadline');
+  assert.match(fixture.note.textContent,/arşiv kontrol ediliyor/i);
+  expire();
+  await stalled;
+  assert.equal(cleared,true);
+  assert.equal(fixture.controls.preview.disabled,false);
+  assert.equal(fixture.controls.cancel.hidden,true);
+  assert.equal(fixture.pendingImports.archive,null);
+  assert.match(fixture.note.textContent,/yanıt vermedi.*tekrar/i);
+  const saved=[[3600,1,2,.5,1]];
+  fixture.controls.read=async()=>saved;
+  const retry=fixture.events.preview();
+  oldRead([[3600,5,6,4,5]]);
+  fixture.controls.finish({series:[]});
+  await retry;
+  assert.deepEqual(fixture.pendingImports.archive.before,saved);
+  assert.equal(fixture.pendingImports.archive.memoryOnly,false);
+  // Explicit cancellation during the archive stage also settles without any storage result.
+  fixture.controls.read=()=>new Promise(()=>{});
+  const cancelled=fixture.events.preview();
+  fixture.controls.finish({series:[]});
+  await new Promise(setImmediate);
+  fixture.events.cancel();
+  await cancelled;
+  assert.equal(fixture.pendingImports.archive,null);
+  assert.match(fixture.note.textContent,/durduruldu/);
+  fixture.controls.read=async()=>{throw new DOMException('Database unavailable','InvalidStateError');};
+  const fallback=fixture.events.preview();
+  fixture.controls.finish({series:[]});
+  await fallback;
+  assert.equal(fixture.pendingImports.archive.memoryOnly,true);
+  fixture.controls.read=async()=>{throw new Error('archive-invalid');};
+  const invalid=fixture.events.preview();
+  fixture.controls.finish({series:[]});
+  await invalid;
+  assert.equal(fixture.pendingImports.archive,null);
+} finally {
+  globalThis.setTimeout=realSetTimeout;globalThis.clearTimeout=realClearTimeout;
+}
+console.log('Archive preview deadline, retry, cancellation, and session-only fallback stay distinct.');
 fixture.scope('XAU/USD','240');assert.equal(fixture.controls.preview.hidden,true);
 console.log('Staged archive CSV files stay scoped to symbol and timeframe, and a changed offset defeats a pending preview.');
 

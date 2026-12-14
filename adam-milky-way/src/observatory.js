@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99295';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99296';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -5114,7 +5114,7 @@ async function restoreArchive(key) {
 }
 
 byId('broker-archive-name').addEventListener('change', () => {
-  stopArchivePreview();archivePreviewCancelled=false;
+  stopArchivePreview();archivePreviewCancelled=false;archivePreviewTimedOut=false;
   ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
@@ -5181,7 +5181,7 @@ function archiveFileScope(){
   return {symbol:currentSymbol()[0],interval:Number(byId('lens').value)};
 }
 
-let archivePreviewJob=null,archivePreviewCancelled=false;
+let archivePreviewJob=null,archivePreviewCancelled=false,archivePreviewTimedOut=false;
 function stopArchivePreview(){
   const job=archivePreviewJob;
   if(!job)return;
@@ -5201,7 +5201,7 @@ function labelArchivePicker() {
   if(archiveFilesToPreview&&!sameArchiveFileScope(archiveFilesToPreview)){
     stopArchivePreview();
     archiveFilesToPreview=null;
-    archiveFileScopeChanged=true;
+    archiveFileScopeChanged=true;archivePreviewTimedOut=false;
     ++archiveRead;
   }
   archiveImportTitle.textContent = phrase('Add archive data', 'Veri ekle');
@@ -5212,7 +5212,11 @@ function labelArchivePicker() {
   archivePreviewButton.disabled=Boolean(archivePreviewJob);
   const cancel=byId('archive-preview-cancel');
   if(cancel){cancel.hidden=!archivePreviewJob;cancel.textContent=phrase('Cancel preview','Önizlemeyi durdur');}
-  archiveNote.textContent = archivePreviewJob ? phrase('Reading CSV · ','CSV okunuyor · ')+archivePreviewJob.done+'/'+selection.files.length :
+  archiveNote.textContent = archivePreviewJob ? (archivePreviewJob.checkingArchive ?
+    phrase('Checking the saved archive…','Kayıtlı arşiv kontrol ediliyor…') :
+    phrase('Reading CSV · ','CSV okunuyor · ')+archivePreviewJob.done+'/'+selection.files.length) :
+    archivePreviewTimedOut&&selection ? phrase('The saved archive did not respond. Your CSV is still selected. Try previewing again.',
+      'Kayıtlı arşiv yanıt vermedi. CSV seçimin duruyor. Önizlemeyi tekrar dene.') :
     archivePreviewCancelled&&selection ? phrase('Preview stopped. The selected CSV is kept.','Önizleme durduruldu. Seçili CSV duruyor.') : selection ?
     selection.symbol+' · '+selection.interval+phrase(' min',' dk')+' · '+selection.files.length+
       phrase(' CSV file(s) selected. Set the source before previewing.', ' CSV seçildi. Önizlemeden önce veri kaynağını kontrol et.') :
@@ -5223,7 +5227,7 @@ archiveFile.addEventListener('change', (event) => {
   const files = Array.from(event.target.files);
   event.target.value = '';
   if (!files.length) return;
-  stopArchivePreview();archivePreviewCancelled=false;
+  stopArchivePreview();archivePreviewCancelled=false;archivePreviewTimedOut=false;
   ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
@@ -5239,7 +5243,7 @@ archivePreviewButton.addEventListener('click', async () => {
   if(archivePreviewJob)return;
   const files=selection.files;
   const job={controller:new AbortController(),done:0};
-  archivePreviewJob=job;archivePreviewCancelled=false;
+  archivePreviewJob=job;archivePreviewCancelled=false;archivePreviewTimedOut=false;
   const version = ++archiveRead;
   pendingImports.archive = null;
   renderDataImports();
@@ -5256,9 +5260,10 @@ archivePreviewButton.addEventListener('click', async () => {
       if (!current()) return;
       parsed.push(incoming);job.done++;labelArchivePicker();
     }
+    job.checkingArchive=true;labelArchivePicker();
     let memoryOnly = false;
-    const before = await loadArchive(key).then(series => series ?? []).catch(error => {
-      if(error?.message==='archive-invalid')throw error;
+    const before = await withinRequestBudget([job.controller.signal],12000,()=>loadArchive(key)).then(series => series ?? []).catch(error => {
+      if(error?.message==='archive-invalid'||error?.name==='TimeoutError'||job.controller.signal.aborted)throw error;
       memoryOnly = true;
       return archives.get(key)?.series ?? [];
     });
@@ -5269,6 +5274,7 @@ archivePreviewButton.addEventListener('click', async () => {
     renderDataImports();
   } catch (error) {
     if (!current()) return;
+    if(job.checkingArchive&&error?.name==='TimeoutError'){archivePreviewTimedOut=true;return;}
     clearHistory();
     const errors = {
       'archive-invalid':['The saved archive has invalid candles. No data were changed. Select a different archive to import.',
@@ -5281,7 +5287,11 @@ archivePreviewButton.addEventListener('click', async () => {
     };
     historyMessage = brokerImportIssue(error) || errors[error.message] || ['Check CSV dates, duplicates and OHLC columns.', 'CSV tarihlerini, tekrarları ve OHLC sütunlarını kontrol et.'];
   } finally {
-    if(archivePreviewJob===job){archivePreviewJob=null;labelArchivePicker();}
+    if(archivePreviewJob===job){
+      const restoreFocus=archivePreviewTimedOut&&document.activeElement===byId('archive-preview-cancel');
+      archivePreviewJob=null;labelArchivePicker();
+      if(restoreFocus)archivePreviewButton.focus({preventScroll:true});
+    }
   }
   renderHistory();
 });
