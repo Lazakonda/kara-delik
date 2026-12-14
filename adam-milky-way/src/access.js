@@ -1,5 +1,5 @@
-import {readMotionPreference} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99289';
+import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99290';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -30,6 +30,14 @@ if (loginCanvas) import('./galaxy-scene.js?v=99186').then(({ mountGalaxyScene })
 if (loginCanvas) {
   form.addEventListener('focusin', syncLoginMotion);
   form.addEventListener('focusout', () => queueMicrotask(syncLoginMotion));
+  globalThis.addEventListener?.('storage',event=>{
+    if(event.key!==null&&event.key!==sceneMotionKey)return;
+    try{
+      if(event.storageArea!==localStorage)return;
+      motionOff=readMotionPreference(localStorage);
+      if(loginCanvas.isConnected)syncLoginMotion();
+    }catch{}
+  });
 }
 
 const phrase = (en, tr) => turkish ? tr : en;
