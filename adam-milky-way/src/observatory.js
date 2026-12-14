@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99255';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99256';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -6009,12 +6009,17 @@ function installWorkspaceBackup(controls) {
   const workspaceImport = Object.assign(document.createElement('button'), { type:'button' });
   const picker = Object.assign(document.createElement('input'), { type:'file', accept:'.json,application/json', hidden:true });
   workspaceExport.addEventListener('click', async () => {
+    if(workspaceExport.disabled)return;
     workspaceExport.disabled = true;
+    const scope=startJournalRestore();
+    const progress=['Preparing the workspace backup…','Çalışma alanı yedeği hazırlanıyor…'];
+    setJournalBackupStatus(progress);
     try {
-      const stored = await listArchiveEntries().catch(error=>{
+      const stored = await readRestorePreview(scope,()=>listArchiveEntries().catch(error=>{
         if(error.message==='archives-size')throw error;
         return null;
-      });
+      }));
+      if(!scope.current())return;
       const {files,partial}=collectBackupArchives(stored,archives);
       ensureCurrentJournal();
       const backup = makeWorkspaceBackup(makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
@@ -6034,7 +6039,11 @@ function installWorkspaceBackup(controls) {
           'Kısmi yedek: Günlük, takiptekiler ve varsa oturum arşivleri dahil. Tarayıcıdaki arşivler okunamadı.'] :
         ['Workspace backup prepared locally.', 'Çalışma alanı yedeği bu cihazda hazırlandı.']);
     } catch (error) {
-      setJournalBackupStatus(error.message==='journal-changed'?journalExportChanged:
+      if(!scope.current())return;
+      setJournalBackupStatus(error?.name==='TimeoutError'?
+        ['Reading the archives timed out. No backup was downloaded. Try again.',
+          'Arşivler zamanında okunamadı. Yedek indirilmedi. Tekrar dene.']:
+        error.message==='journal-changed'?journalExportChanged:
         error.message==='journal-unavailable'?journalExportUnavailable:
         error.message==='archive-phase-conflict'?
           ['The session and saved archive use different candle boundaries. Existing records were kept.',
@@ -6045,7 +6054,10 @@ function installWorkspaceBackup(controls) {
         ['size','archives-size'].includes(error.message)?
           ['The workspace exceeds the backup limit. No backup was created.', 'Çalışma alanı toplu yedek sınırını aşıyor. Yedek dosyası oluşturulmadı.']:
           ['The workspace could not be exported. Existing records were kept.', 'Çalışma alanı dışa aktarılamadı. Mevcut kayıtlar korundu.']);
-    } finally { workspaceExport.disabled = false; }
+    } finally {
+      scope.dispose();workspaceExport.disabled=false;
+      if(journalBackupStatus===progress)setJournalBackupStatus(null);
+    }
   });
   workspaceImport.addEventListener('click', () => picker.click());
   picker.addEventListener('change', async () => {
