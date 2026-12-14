@@ -499,7 +499,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
         phrase('Open chart for ','Grafiği aç: '))+plan.symbol);
       remove.textContent=phrase('Remove','Listeden çıkar');
       remove.setAttribute('aria-label',phrase('Remove from watch list: ','Takipten çıkar: ')+plan.symbol);
-      graph.addEventListener('click',()=>openChart(plan,row.displayMode??'standard',{finished}));remove.addEventListener('click',()=>{
+      graph.addEventListener('click',()=>openChart(plan,row.displayMode??'standard',{finished,key:row.key}));remove.addEventListener('click',()=>{
         persistWarning=!store.remove(row.key);current.delete(row.key);note='';render();
       });
       s.hidden=!s.textContent;
@@ -603,5 +603,5 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     const result=store.restore(items);if(result.session)persistWarning=true;
     render();return result;
   }
-  return {render,show,add,state:store.state,cancel,restore,snapshot:store.read,exactSaved,showSaved};
+  return {render,show,add,state:store.state,cancel,restore,snapshot:store.read,exactSaved,showSaved, filter};
 }
