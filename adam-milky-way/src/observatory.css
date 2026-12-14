@@ -1977,3 +1977,11 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   min-block-size:44px; max-inline-size:100%; justify-self:start;
   white-space:normal; overflow-wrap:anywhere;
 }
+
+
+/* A compact full-screen view is temporary; do not use a tall saved layout to
+   push controls off a short display. The stored chart height stays unchanged. */
+#chart-panel.compact-chart-focus:is(:fullscreen,.chart-focus) .chart-stage {
+  height: clamp(150px, calc(100dvh - 165px), 385px);
+}
+#chart-panel.compact-chart-focus #resize-chart[hidden] { display: none; }

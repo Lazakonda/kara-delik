@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99284';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99285';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -410,6 +410,8 @@ function persistChartDisplay() {
 
 function renderChartDisplay() {
   const focused = document.fullscreenElement === chartPanel || chartPanel.classList.contains('chart-focus');
+  const fitted=focused&&matchMedia('(max-height: 550px)').matches;
+  chartPanel.classList.toggle('compact-chart-focus',fitted);
   chartPanel.classList.toggle('custom-height', chartHeight !== null);
   if (chartHeight !== null) chartPanel.style.setProperty('--chart-height', chartHeight + 'px');
   else chartPanel.style.removeProperty('--chart-height');
@@ -418,11 +420,12 @@ function renderChartDisplay() {
   byId('chart-fullscreen').setAttribute('aria-pressed', String(focused));
   byId('chart-fullscreen').textContent = focused ? phrase('Exit full screen', 'Tam ekrandan çık') : phrase('Full screen', 'Tam ekran');
   const height = Math.round(stage.getBoundingClientRect().height);
-  byId('chart-size').textContent = height + ' px';
-  byId('height-down').disabled = height <= minChartHeight;
-  byId('height-up').disabled = height >= maxChartHeight;
+  byId('chart-size').textContent=height+' px'+(fitted?phrase(' · fit to screen',' · ekrana sığdırıldı'):'');
+  byId('height-down').disabled=fitted||height<=minChartHeight;
+  byId('height-up').disabled=fitted||height>=maxChartHeight;
   byId('height-reset').disabled = chartHeight === null && !wideChart;
   const grip = byId('resize-chart');
+  grip.hidden=fitted;
   grip.setAttribute('aria-valuenow', String(Math.max(minChartHeight, Math.min(maxChartHeight, height))));
   grip.setAttribute('aria-valuetext', height + phrase(' pixels', ' piksel'));
 }
