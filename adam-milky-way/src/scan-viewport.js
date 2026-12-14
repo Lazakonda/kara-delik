@@ -155,9 +155,17 @@ export function createScanViewport(anchor, onAction) {
         phrase(...copy) + ' · ' + Math.round(zoom * 100) + '%' : phrase(...name));
       if (row === 'mode') button.setAttribute('aria-pressed', String(action === mode));
     }
+    const focused=document.activeElement;
     buttons.in.disabled = zoom >= scanZoomLevels.at(-1);
     buttons.out.disabled = buttons.reset.disabled = zoom <= 1;
     rows.pan.hidden = zoom <= 1;
+    if(tools.open&&focused){
+      // Native disabled or newly hidden buttons cannot keep keyboard focus.
+      // Keep the next meaningful zoom action within reach instead of Tab
+      // falling back to the top of the page.
+      if(focused===buttons.in&&buttons.in.disabled)buttons.out.focus();
+      if(zoom<=1&&[buttons.out,buttons.reset,buttons.left,buttons.right,buttons.up,buttons.down].includes(focused))buttons.in.focus();
+    }
     buttons.clear.disabled = !hasCrop || busy;
     buttons.crop.disabled = buttons.calibrate.disabled = busy;
     buttons.axis.disabled = busy || axisBusy;
