@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99280';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99281';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -1933,6 +1933,10 @@ function renderImageMatch() {
     const range=imageMatch.coverage.map(({label,start,end})=>label+' '+dateOnly(start)+' → '+dateOnly(end)).join(' · ');
     status.textContent+=' '+phrase('Data ranges checked (UTC): ', 'Bakılan veri aralıkları (UTC): ')+range+'.';
   }
+  if(imageMatch.archiveIssue&&imageMatch.state!=='match-error'){
+    status.textContent+=' · '+phrase('Local archive could not be checked; only available sources were compared.',
+      'Yerel arşiv kontrol edilemedi; yalnızca erişilebilen kaynaklar karşılaştırıldı.');
+  }
   drawImageMatch();
 }
 
@@ -1976,9 +1980,12 @@ async function compareImageWithHistory() {
   const selected = market === currentSymbol()[0] && interval === loadedInterval && state === 'ready' && source !== 'CSV';
   const fresh = !isLiveInterval(interval) ? null : selected ? Promise.resolve({ source, series: bars }) : instrument ?
     withinRequestBudget([controller.signal,marketRequest.signal],8000,active=>fetchBars(markets[instrument.group].symbols[instrument.symbol],interval,active)).catch(() => null) : null;
-  const [history, feed] = await Promise.all([
-    archives.get(key)?.series ?? loadArchive(key).catch(() => null), fresh,
-  ]);
+  let archiveIssue=null;
+  const stored=archives.get(key)?.series??withinRequestBudget([controller.signal],12000,()=>loadArchive(key)).catch(error=>{
+    if(!controller.signal.aborted)archiveIssue=error?.name==='TimeoutError'?'timeout':'unavailable';
+    return null;
+  });
+  const [history,feed]=await Promise.all([stored,fresh]);
   if (view !== 'image' || imageMatch !== job || controller.signal.aborted) return;
   const feeds = [];
   if (history?.length) feeds.push({ label: broker || 'archive', candles: history, sameSource: Boolean(broker) });
@@ -1987,6 +1994,12 @@ async function compareImageWithHistory() {
     feeds.push({ label: broker, candles: bars, sameSource: true });
   }
   if (feed?.series.length) feeds.push({ label: feed.source, candles: feed.series, sameSource: false });
+  if(!feeds.length&&archiveIssue){
+    if(imageMatchRequest===controller)imageMatchRequest=null;
+    imageMatch={state:'match-error',archiveIssue,timedOut:archiveIssue==='timeout'};
+    renderImageMatch();
+    return;
+  }
   const seconds=Number(interval)*60;
   let candidate;
   try{candidate=await runScreenshotMatch(data,evidence,feeds,seconds,controller.signal);}
@@ -2001,7 +2014,7 @@ async function compareImageWithHistory() {
     Number.isFinite(candles[0]?.[0])&&Number.isFinite(candles.at(-1)?.[0])).map(({label,candles})=>({
       label,start:candles[0][0],end:candles.at(-1)[0],
     }));
-  imageMatch={...candidate,market,interval,coverage,olderAnchor:evidence.olderAnchor,observed:candidate.state==='match'?data:[]};
+  imageMatch={...candidate,market,interval,coverage,archiveIssue,olderAnchor:evidence.olderAnchor,observed:candidate.state==='match'?data:[]};
   byId('image-match-position').value = String(data.length - 1);
   renderImageMatch();
 }
