@@ -48,6 +48,7 @@ class DomNode {
   setAttribute(name, value) { this.attributes[name] = value; }
   getAttribute(name) { return this.attributes[name] ?? null; }
   addEventListener(name, callback) { this.listener[name] = callback; }
+  focus() { document.activeElement = this; }
 }
 globalThis.document = { createElement: tag => new DomNode(tag) };
 const anchor = new DomNode('div');
@@ -86,6 +87,23 @@ assert.equal(recover.children[3].attributes['aria-disabled'], 'false');
 recover.children[3].listener.click();
 assert.equal(lastCommand, 'axis');
 assert.match(detail.textContent, /dışındaki seviyeler çizilmez/);
+const [crop, clear, calibrate]=recover.children;
+render({ ...state, hasCrop:true },phrase);
+clear.focus();
+render({ ...state, hasCrop:true, busy:true },phrase);
+assert.equal(document.activeElement, clear);
+assert.equal(clear.disabled,false);
+for(const button of [clear,crop,calibrate]){
+  assert.equal(button.getAttribute('aria-disabled'),'true');
+  button.listener.click();
+  assert.equal(lastCommand,'axis','no image reading action can reenter while busy');
+}
+render({ ...state, hasCrop:true },phrase);
+assert.equal(document.activeElement,clear,'failed reset preserves the previous crop and retry focus');
+assert.equal(clear.getAttribute('aria-disabled'),'false');
+render({ ...state, hasCrop:false },phrase);
+assert.equal(document.activeElement,crop,'successful reset offers a new crop');
+assert.equal(clear.disabled,true);
 render({ ...state, visible: false }, phrase);
 assert.equal(anchor.previous.hidden, true);
 assert.equal(tools.open,false);

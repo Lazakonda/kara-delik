@@ -168,8 +168,16 @@ export function createScanViewport(anchor, onAction) {
       if(focused===buttons.in&&buttons.in.disabled)buttons.out.focus();
       if(zoom<=1&&[buttons.out,buttons.reset,buttons.left,buttons.right,buttons.up,buttons.down].includes(focused))buttons.in.focus();
     }
-    buttons.clear.disabled = !hasCrop || busy;
-    buttons.crop.disabled = buttons.calibrate.disabled = busy;
+    // A crop reset triggers an asynchronous image read. Keep its control
+    // focused during the read; after a successful reset, offer a new crop.
+    if (tools.open && !busy && !hasCrop && focused === buttons.clear) {
+      buttons.crop.setAttribute('aria-disabled', 'false');
+      buttons.crop.focus();
+    }
+    buttons.clear.disabled = !hasCrop && !busy;
+    buttons.clear.setAttribute('aria-disabled', String(Boolean(busy || !hasCrop)));
+    for (const action of ['crop', 'calibrate'])
+      buttons[action].setAttribute('aria-disabled', String(Boolean(busy)));
     // OCR is temporarily unavailable while a read is in progress. Keep the
     // initiating control focused, but reject all activation until it returns.
     buttons.axis.setAttribute('aria-disabled', String(Boolean(busy || axisBusy)));
