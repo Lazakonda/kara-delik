@@ -43,7 +43,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   const forcedColors=window.matchMedia?.('(forced-colors: active)');
   const coarsePointer=window.matchMedia?.('(pointer: coarse)');
   const connection=window.navigator.connection;
-  let activeBudgetKey=null;
+  let activeBudgetKey=null,flightSyncFrame=0;
   function closeFlight(){
     flight?.destroy();flight=null;flightCanvas?.remove();flightCanvas=null;activeBudgetKey=null;
   }
@@ -58,6 +58,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   }
   function syncFlightPreference(){
     if(!theater.open||forcedColors?.matches){closeFlight();return;}
+    if(document.hidden)return;
     const budget=idleFlightBudget({width:window.innerWidth,coarse:coarsePointer?.matches,
       saveData:connection?.saveData,effectiveType:connection?.effectiveType});
     const kind=budget?JSON.stringify(budget):'default';
@@ -65,10 +66,24 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     // Stop the previous renderer before entering the new power/size tier.
     closeFlight();openFlight(budget,kind);
   }
+  function queueFlightPreference(){
+    if(!theater.open)return;
+    if(document.hidden){
+      if(flightSyncFrame)window.cancelAnimationFrame(flightSyncFrame);
+      flightSyncFrame=0;syncFlightPreference();return;
+    }
+    if(!flightSyncFrame)flightSyncFrame=window.requestAnimationFrame(()=>{
+      flightSyncFrame=0;syncFlightPreference();
+    });
+  }
   function watchFlightPreferences(enabled){
     const method=enabled?'addEventListener':'removeEventListener';
-    for(const target of [forcedColors,coarsePointer,connection])target?.[method]?.('change',syncFlightPreference);
-    window[method]('resize',syncFlightPreference);
+    for(const target of [forcedColors,coarsePointer,connection])target?.[method]?.('change',queueFlightPreference);
+    window[method]('resize',queueFlightPreference);
+    document[method]('visibilitychange',queueFlightPreference);
+    if(!enabled&&flightSyncFrame){
+      window.cancelAnimationFrame(flightSyncFrame);flightSyncFrame=0;
+    }
   }
   const sceneBlocked=()=>Boolean(
     document.hidden || document.fullscreenElement || chartPanel.classList.contains('chart-focus') ||

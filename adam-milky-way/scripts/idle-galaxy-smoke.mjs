@@ -61,6 +61,10 @@ try {
     const data=new EventTarget();data.saveData=false;data.effectiveType='4g';
     Object.defineProperty(navigator,'connection',{value:data});
     window.saveMode=value=>{data.saveData=value;data.dispatchEvent(new Event('change'));};
+    let hidden=false;
+    Object.defineProperty(document,'hidden',{get:()=>hidden});
+    window.hideSceneTab=value=>{hidden=value;document.dispatchEvent(new Event('visibilitychange'));};
+
   });
   await dynamic.goto(origin+'/#atlas');await dynamic.waitForFunction(()=>window.ready);
   await dynamic.getByRole('checkbox',{name:'Grafiği izlerken Samanyolu açılmasın'}).check();
@@ -74,8 +78,18 @@ try {
   const controller=await surface.elementHandle();
   await dynamic.setViewportSize({width:1380,height:900});
   assert(await controller.evaluate(node=>node.isConnected),'resize within same budget keeps the canvas and animation');
+  await dynamic.evaluate(()=>{hideSceneTab(true);saveMode(false);});
+  assert(await controller.evaluate(node=>node.isConnected),'hidden tab must not mount a different renderer');
+  await dynamic.evaluate(()=>hideSceneTab(false));
+  await dynamic.waitForFunction(node=>!node.isConnected,controller);
+  assert.equal(await surface.count(),1,'visible tab applies the pending tier once');
+  const current=await surface.elementHandle();
+  await dynamic.evaluate(()=>{saveMode(true);saveMode(false);});
+  await dynamic.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert(await current.evaluate(node=>node.isConnected),'changes in one frame reconcile to the last budget');
   await dynamic.getByRole('button',{name:'Sahneyi kapat'}).click();
-  await dynamic.evaluate(()=>saveMode(false));
+  await surface.waitFor({state:'detached'});
+  await dynamic.evaluate(()=>{saveMode(false);return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
   assert.equal(await surface.count(),0,'closed theater cannot remount on connection changes');
   await dynamic.close();
   console.log('Open Samanyolu applies a changed data saver budget once, retains the same tier, and does not remount after close.');
