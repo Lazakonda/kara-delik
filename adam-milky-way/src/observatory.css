@@ -1971,3 +1971,8 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 @media(forced-colors:active) {
  .trade-coverage-quick [data-metric] {color:CanvasText}
 }
+
+.chart-trigger-possibilities .chart-trigger-close {
+  min-block-size:44px; max-inline-size:100%; justify-self:start;
+  white-space:normal; overflow-wrap:anywhere;
+}

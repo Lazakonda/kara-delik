@@ -100,6 +100,7 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
   state.setAttribute('role','status');
   const toggle=doc.createElement('button'),detail=doc.createElement('div'),head=doc.createElement('strong');
   const explain=doc.createElement('p'), otherwise=doc.createElement('p'),facts=doc.createElement('div');
+  const close=doc.createElement('button');close.type='button';close.className='chart-trigger-close';
   toggle.type='button';toggle.className='chart-trigger-disclose';
   detail.id='chart-trigger-possibilities';detail.className='chart-trigger-possibilities';detail.tabIndex=-1;
   detail.setAttribute('role','region');detail.setAttribute('aria-labelledby',detail.id+'-title');
@@ -108,7 +109,7 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
     const tile=doc.createElement('div'),label=doc.createElement('small'),value=doc.createElement('b');
     tile.dataset.preview=kind;tile.append(label,value);facts.append(tile);return {label,value};
   });
-  detail.append(head,facts,explain,otherwise);
+  detail.append(head,facts,explain,otherwise,close);
   toggle.setAttribute('aria-controls',detail.id);
   box.hidden=detail.hidden=true;box.append(title,state,guides,detail);anchor.append(box);
   let lastKey=null,activeKey=null,opened=false,hasDetails=false,marker=null,openedFrom=null;
@@ -119,11 +120,19 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
     if(!opened&&focus)(from&&!from.hidden?from:toggle).focus({preventScroll:true});
     if(opened&&focus){detail.focus({preventScroll:true});detail.scrollIntoView({block:'nearest'});}
   }
-  toggle.addEventListener('click',()=>expand(!opened));
+  toggle.addEventListener('click',()=>expand(!opened,true));
+  function closeDetails(){
+    const from=openedFrom;
+    expand(false);
+    const target=from?.isConnected&&!from.hidden?from:
+      toggle.isConnected&&!toggle.hidden?toggle:returnToChart;
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView?.({block:'nearest',behavior:'instant'});
+  }
+  close.addEventListener('click',closeDetails);
   detail.addEventListener('keydown',event=>{
     if(event.key==='Escape'){
-      event.preventDefault();const from=openedFrom;expand(false);
-      (from?.isConnected&&!from.hidden?from:toggle).focus({preventScroll:true});
+      event.preventDefault();closeDetails();
     }
   });
   function update(model,phrase=(en)=>en,price=String,identity=null){
@@ -141,6 +150,7 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
     }
     toggle.hidden=!hasDetails;
     toggle.textContent=phrase('Trigger · see scenarios','Tetik · ihtimalleri gör');
+    close.textContent=phrase('Close trigger details','Tetik ayrıntısını kapat');
     const content=model.stage==='managed'?
       phrase('Managing existing levels; not a new entry.','Mevcut plan izleniyor; yeni giriş değil.'):
       model.stage==='confirmed'?phrase('Confirmed by a closed candle. Entry uses the confirming close, not the trigger.',
