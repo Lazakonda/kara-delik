@@ -59,7 +59,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99267';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99268';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99188';
 import { describeMarketReadiness } from './market-readiness.js?v=99173';
@@ -358,6 +358,7 @@ let liveState = {kind:'idle'};
 let liveBoundaryProbe = null;
 let refreshBusy = false;
 let refreshDue = 0;
+let refreshConnectionRequest=null;
 let refreshFailures = 0;
 try { autoFollow = localStorage.getItem('adam-follow-candles') !== 'off'; } catch {}
 const archives = new Map();
@@ -3400,6 +3401,8 @@ async function followCandles() {
   if(canRetryMarket()) { await loadMarket({remember:false,retry:true}); return; }
   if(!canFollow())return;
   refreshBusy = true;
+  const connectionRequest=new AbortController();
+  refreshConnectionRequest=connectionRequest;
   const selected = request;
   const interval = loadedInterval;
   const {signal} = marketRequest;
@@ -3407,8 +3410,8 @@ async function followCandles() {
   try {
     const requestStartedAt=Date.now();
     const instrument=currentSymbol();
-    const result=await withinRequestBudget([signal],10000,active=>fetchBars(instrument,interval,active));
-    if (selected !== request || !canFollow() || !autoFollow) return;
+    const result=await withinRequestBudget([signal,connectionRequest.signal],10000,active=>fetchBars(instrument,interval,active));
+    if (connectionRequest.signal.aborted || navigator.onLine===false || selected !== request || !canFollow() || !autoFollow) return;
     const revision=compareFeedRevision(bars,result.series);
     if(result.source!==source || revision==='older') {
       refreshDue=Date.now()+60000;
@@ -3434,7 +3437,7 @@ async function followCandles() {
     render();
     void updateDefaultComparison(interval,selected,signal);
   } catch(error) {
-    if (selected !== request || !canFollow() || !autoFollow) return;
+    if (connectionRequest.signal.aborted || navigator.onLine===false || selected !== request || !canFollow() || !autoFollow) return;
     feedIssue=scanFailureReason(signal.aborted?signal.reason:error);
     refreshFailures++;
     refreshDue = Date.now() + Math.min(600000, 60000 * 2 ** Math.min(4, refreshFailures));
@@ -3443,6 +3446,9 @@ async function followCandles() {
     if(!wasWarning)log('Feed paused briefly; keeping the last closed candles', 'Veri akışı kısa süreli durdu; son kapanmış mumlar korunuyor');
   } finally {
     refreshBusy = false;
+    if(refreshConnectionRequest===connectionRequest)refreshConnectionRequest=null;
+    // The online event may have fired while the old read was unwinding.
+    if(connectionRequest.signal.aborted&&selected===request&&navigator.onLine!==false&&feedWarning)void followCandles();
   }
 }
 
@@ -6898,6 +6904,7 @@ function updateConnectionDisplay() {
   draw();
 }
 window.addEventListener('offline',()=>{
+  refreshConnectionRequest?.abort();
   // Keep historical candles visible, but require a fresh, same-source
   // response before the chart can show actionable levels again.
   if(view==='bars'&&state==='ready'&&source!=='CSV'&&bars.length&&!feedWarning){

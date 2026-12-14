@@ -7,7 +7,7 @@ const start=js.indexOf('function updateConnectionDisplay()');
 const end=js.indexOf('const startupHash=',start);
 assert(start>=0&&end>start);
 const events=new Map(), calls=[];
-const env={view:'bars',state:'ready',source:'Kraken',bars:[[1]],feedIssue:null,refreshDue:999,feedWarning:false,retry:false,
+const env={view:'bars',state:'ready',source:'Kraken',bars:[[1]],feedIssue:null,refreshConnectionRequest:new AbortController(),refreshDue:999,feedWarning:false,retry:false,
   window:{addEventListener:(key,fn)=>events.set(key,fn)},
   updateNavigation:()=>calls.push('navigation'),
   renderPairView:opts=>{assert.equal(opts.refreshPeer,false);calls.push('pair');},
@@ -21,6 +21,7 @@ events.get('offline')();
 assert.deepEqual(calls.splice(0),['navigation','pair','levels','answer','comparison','paint']);
 assert.equal(env.refreshDue,999);
 assert.equal(env.feedWarning,true);
+assert.equal(env.refreshConnectionRequest.signal.aborted,true);
 assert.equal(env.feedIssue,'browser');
 events.get('online')();
 assert.equal(calls.pop(),'refresh','reconnect requires verification even after a previously healthy feed');

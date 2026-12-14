@@ -5,6 +5,7 @@ const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
 const start=source.indexOf('function repaintClosedFeedState(');
 const wiring=source.slice(start>=0?start:source.indexOf('async function followCandles()'),source.indexOf("byId('auto-follow').addEventListener"));
+const connection=source.slice(source.indexOf('function updateConnectionDisplay()'),source.indexOf('const startupHash='));
 const fixture=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <output id=feed></output><output id=levels></output><output id=scenario></output><canvas id=chart width=100 height=80></canvas>
 <script>
@@ -13,11 +14,15 @@ let autoFollow=true,refreshBusy=false,request=3,loadedInterval='5',marketRequest
 let refreshDue=0, feedWarning=false,feedIssue=null,refreshFailures=0,source='Kraken',marketFetchedAt=0;
 const now=Date.now();
 const initial=[[1700000000,100,115,99,110]];let bars=initial;
-let behavior='healthy', paints=0;
+let behavior='healthy', paints=0, view='bars', state='ready', online=true, calls=0, release=null, refreshConnectionRequest=null;
+Object.defineProperty(navigator,'onLine',{get:()=>online});
+
 const canRetryMarket=()=>false,canFollow=()=>true,compareFeedRevision=(_a,v)=>v==='older'?'older':'unchanged';
 const currentSymbol=()=>['BTC/USD'];
 const withinRequestBudget=(_s,_t,run)=>run();
 const fetchBars=()=>{
+ calls++;
+ if(behavior==='held')return new Promise(resolve=>release=()=>resolve({source,series:initial}));
  if(behavior==='timeout')throw Error('timeout');
  if(behavior==='network')throw Error('network');
  return {source:behavior==='wrong'?'biquote':source,series:behavior==='older'?'older':initial};
@@ -30,6 +35,14 @@ const renderScenarioComparison=()=>{el('scenario').textContent=feedWarning?'Bekl
 const draw=()=>{paints++;const cx=el('chart').getContext('2d');cx.fillStyle=feedWarning?'#333':'#0f0';cx.fillRect(0,0,100,80);};
 const log=()=>{},scanFailureReason=err=>err.message;
 ${wiring}
+${connection}
+window.network=value=>{
+ online=value;window.dispatchEvent(new Event(value?'online':'offline'));
+};
+window.waitRead=()=>{behavior='held';refreshDue=0;void followCandles();};
+window.resolveRead=()=>{behavior='healthy';release();};
+window.resolveHeld=()=>release();
+window.snapshot=()=>({calls,feed:el('feed').textContent,level:el('levels').textContent,same:bars===initial});
 window.check=async value=>{
  behavior=value;refreshDue=0;
  await followCandles();
@@ -60,6 +73,26 @@ try{
    assert.equal(ready.scenario,'Teyit');assert.match(ready.level,/TP 130/);assert.equal(ready.green,255);assert(ready.same);
    assert.equal((await check('healthy')).paints,ready.paints);
   }
+  const baseline=await page.evaluate(()=>snapshot());
+  await page.evaluate(()=>{network(false);behavior='held';network(true);});
+  const holding=await page.evaluate(()=>snapshot());
+  assert.equal(holding.calls,baseline.calls+1,'reconnect checks same market immediately');
+  assert.equal(holding.level,'Giriş yok','reconnect alone does not revive levels');
+  assert.equal(holding.feed,'browser');assert.equal(holding.same,true);
+  await page.evaluate(()=>resolveRead());
+  await page.waitForFunction(()=>snapshot().feed==='ready');
+  assert.match((await page.evaluate(()=>snapshot())).level,/TP 130/);
+  const beforeRace=(await page.evaluate(()=>snapshot())).calls;
+  await page.evaluate(()=>{waitRead();network(false);network(true);});
+  assert.equal((await page.evaluate(()=>snapshot())).calls,beforeRace+1);
+  await page.evaluate(()=>resolveHeld());
+  await page.waitForFunction(n=>snapshot().calls===n,beforeRace+2);
+  const afterOld=await page.evaluate(()=>snapshot());
+  assert.equal(afterOld.level,'Giriş yok','old response must not restore active lines');
+  assert.equal(afterOld.feed,'browser');assert(afterOld.same);
+  await page.evaluate(()=>resolveRead());
+  await page.waitForFunction(()=>snapshot().feed==='ready');
+  assert.match((await page.evaluate(()=>snapshot())).level,/TP 130/);
   assert.deepEqual(errors,[]);
   console.log(width+'px: timeout/network/wrong-source/older remove active lines immediately; matching unchanged bars recover without replacing them.');
   await page.close();
