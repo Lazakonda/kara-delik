@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99353';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99354';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -71,7 +71,7 @@ import { keepPreviousReading, readChartAutomatically, screenshotTraceCounts, sum
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=72';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotAccept, screenshotDecodeFailure } from './screenshot-input.js?v=72';
 import { readImageEvidence } from './screenshot-match.js?v=99345';
-import { makeImageEvidenceReport } from './image-evidence-report.js?v=99282';
+import { makeImageEvidenceReport } from './image-evidence-report.js?v=99354';
 import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99341';
 import { aggregateClosed } from './history.js?v=99341';
@@ -6896,6 +6896,7 @@ function exportImageReading() {
   const geometric=summarizeVisibleChart(imageCandles,imageStructure,{priceAt:scalePrice,palette});
   const report=makeImageEvidenceReport({
     symbol,interval,palette,geometric,cropped:Boolean(focusArea),
+    ocrTimeframeMinutes:screenshotMarket?.minutes??screenshotMarket?.candidateMinutes,
     ...imageIdentityEvidence(screenshotMarket,byId('image-match-symbol').value,byId('image-match-interval').value),
     symbolManual:Boolean(byId('image-match-symbol').value),
     intervalManual:Boolean(byId('image-match-interval').value),

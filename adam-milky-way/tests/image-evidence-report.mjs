@@ -47,3 +47,9 @@ assert.equal(partialArchiveReport.history.archiveProbe,'timeout');
 assert.equal(partialArchiveReport.history.state,'none');
 assert.doesNotMatch(JSON.stringify(partialArchiveReport),/private broker/);
 assert.equal(makeImageEvidenceReport({match:{state:'none',archiveIssue:'private error'}}).history.archiveProbe,undefined);
+
+for(const clue of [0,-5,1.5,10_069_921,'15','unsupported M15 PRIVATE_OCR',{},null]){
+ const invalid=makeImageEvidenceReport({timeframeReading:'unsupported',ocrTimeframeMinutes:clue});
+ assert(!Object.hasOwn(invalid,'ocrTimeframeMinutes'));
+ assert.doesNotMatch(JSON.stringify(invalid),/PRIVATE_OCR/);
+}

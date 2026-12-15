@@ -9,7 +9,7 @@ try{
   const page=await browser.newPage({viewport:{width,height:740},isMobile:width<500,hasTouch:width<500,acceptDownloads:true});
   await page.route('http://adam.test/**',async route=>{
    const path=new URL(route.request().url()).pathname;
-   if(path==='/')return route.fulfill({contentType:'text/html',body:'<meta charset=utf-8><section id="panel"></section><button id="save">Okumayı indir</button>'});
+   if(path==='/')return route.fulfill({contentType:'text/html',body:'<meta charset=utf-8><section id="panel"></section><input id="image-match-symbol"><input id="image-match-interval"><button id="save">Okumayı indir</button>'});
    if(!/^\/src\/[a-z-]+\.js$/.test(path))return route.abort();
    return route.fulfill({contentType:'text/javascript',body:await readFile('.'+path,'utf8')});
   });
@@ -17,12 +17,20 @@ try{
   await page.evaluate(async code=>{
    const byId=id=>document.getElementById(id)??{value:'',getAttribute:()=>null};
    const {makeImageEvidenceReport}=await import('/src/image-evidence-report.js');
+   const {readImageIdentity,imageIdentityScope,imageIdentityEvidence}=await import('/src/image-identity.js');
    const {summarizeVisibleChart,screenshotTraceCounts}=await import('/src/auto-chart-reading.js');
    const view='image',chartPanel=byId('panel'),imageDisplayMode='detected',uploadState='',uploadMessage=null,journalControls=null;
-   const scanPending=false,scanError=false,scanRecovery=null,priceAnchors=[],screenMarket=null,focusArea=null,axisState='missing';
-   const inspectingImage=false,imageLinesVisible=true,evidenceVisible=true,automaticAxis=null,axisReason='',screenshotMarket=screenMarket;
+   const scanPending=false,scanError=false,scanRecovery=null,priceAnchors=[],focusArea=null,axisState='missing';
+   const inspectingImage=false,imageLinesVisible=true,evidenceVisible=true,automaticAxis=null,axisReason='';
    const imageMatch=null,imageGaps=[],imageEvidence=[],observedImageLines=[];
-   const imageIdentityScope=()=>({symbol:'BTC/USD',interval:'5'}),imageMatchScope=imageIdentityScope,imageIdentityEvidence=()=>({});
+   let screenshotMarket;
+   const imageMatchScope=()=>imageIdentityScope(screenshotMarket,byId('image-match-symbol').value,byId('image-match-interval').value);
+   window.setScope=(text,symbol='',interval='')=>{
+    screenshotMarket=readImageIdentity(text,[{name:'BTC/USD',code:'BTCUSD'},{name:'XAU/USD',code:'XAUUSD'}]);
+    byId('image-match-symbol').value=symbol;
+    byId('image-match-interval').value=interval;
+   };
+   window.setScope('XAUUSD H1');
    const effectivePriceScale=()=>null,scalePrice=()=>null,format=String,phrase=(_en,tr)=>tr;
    const updateImageMarketAction=()=>{},refreshScanViewport=()=>{},syncImageKeyboardHelp=()=>{};
    // Four visible bodies are real detections but too few to infer a structure.
@@ -57,6 +65,22 @@ try{
   assert.equal(exported.observedRange,null);
   assert.equal(exported.history.candidate,null);
   assert.equal(exported.imageIncluded,false);
+  assert.equal(exported.timeframeMinutes,60);
+  for(const [text,symbol,interval,reading,ocr,scope] of [
+   ['XAUUSD M15','','','unsupported',15,null],
+   ['Toolbar H1\nXAUUSD','','','unbound',60,null],
+   ['XAUUSD H1 H4','','','conflict',undefined,null],
+   ['XAUUSD M15','BTC/USD','','symbol-changed',undefined,null],
+   ['XAUUSD M15','','60','manual',undefined,60]
+  ]){
+   await page.evaluate(args=>window.setScope(...args),[text,symbol,interval]);
+   await page.locator('#save').click();
+   const report=await page.evaluate(async()=>JSON.parse(await window.exportedBlob.text()));
+   assert.equal(report.timeframeReading,reading);
+   assert.equal(report.ocrTimeframeMinutes,ocr);
+   assert.equal(report.timeframeMinutes,scope);
+   assert.equal(report.history.candidate,null);
+  }
   await page.close();
   console.log(width+' px: weak screenshot keeps count in downloaded reading without inventing direction, scale or history.');
  }

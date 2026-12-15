@@ -12,6 +12,13 @@ export function makeImageEvidenceReport(data={}) {
   const hasScale=axis==='auto'||axis==='manual';
   const minute=/^\d{1,4}$/.test(String(data.interval??''))&&Number(data.interval)>0?Number(data.interval):null;
   const symbol=cleanSymbol(data.symbol);
+  const timeframeReading=enumValue(data.timeframeReading,['manual','image','conflict','unbound','unsupported','symbol-changed','missing'],
+    minute?(data.intervalManual?'manual':'image'):'missing');
+  // Keep a numeric OCR clue separate from the selected historical query.
+  // The reader accepts up to three digits of weeks (999 × 10,080 minutes).
+  const clue=data.ocrTimeframeMinutes;
+  const reportClue=minute===null&&!data.intervalManual&&['unbound','unsupported'].includes(timeframeReading)&&
+    Number.isSafeInteger(clue)&&clue>0&&clue<=10_069_920;
   const geometry=data.geometric;
   const range=hasScale && Array.isArray(geometry?.range) && geometry.range.length===2 &&
     geometry.range.every(Number.isFinite) && geometry.range[0]<geometry.range[1] ? geometry.range.slice() : null;
@@ -25,7 +32,7 @@ export function makeImageEvidenceReport(data={}) {
     symbol, symbolOrigin:symbol?(data.symbolManual?'manual':'image'):null,
     symbolReading:enumValue(data.symbolReading,['manual','image','conflict','missing'],symbol?(data.symbolManual?'manual':'image'):'missing'),
     timeframeMinutes:minute, timeframeOrigin:minute?(data.intervalManual?'manual':'image'):null,
-    timeframeReading:enumValue(data.timeframeReading,['manual','image','conflict','unbound','unsupported','symbol-changed','missing'],minute?(data.intervalManual?'manual':'image'):'missing'),
+    timeframeReading,...(reportClue?{ocrTimeframeMinutes:clue}:{}),
     palette:enumValue(data.palette,['standard','blue-orange','mono'],'standard'),
     candles:{ cropped:Boolean(data.cropped), bodies:count(data.bodies), wicks:count(data.wicks), observedWindow:count(geometry?.count,32),
       direction:enumValue(geometry?.direction,['up','down','mixed','unknown'],'unknown'), rightmostExcludedFromDirection:true },
