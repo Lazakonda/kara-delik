@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99360';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99361';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -7264,7 +7264,19 @@ liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketC
   const host=biquoteAlternate?'wss://api.biquote.io/hubs/tick':'wss://biquote.io/hubs/tick';
   return subscribeBiquoteQuotes(scope,onQuote,()=>{biquoteAlternate=!biquoteAlternate;onDisconnect();},{host});
 }});
-document.addEventListener('visibilitychange',()=>{syncLiveMarketView();if(document.hidden)scenarioSpider.stop();else if(view==='bars'){renderQuoteReadiness();draw();}});
+document.addEventListener('visibilitychange',()=>{
+  syncLiveMarketView();
+  if(document.hidden){scenarioSpider.stop();return;}
+  if(view!=='bars')return;
+  // Background tabs can miss polling ticks. Recheck closed data before
+  // presenting a current scenario again, without waiting for a network reply.
+  refreshFrozenTradePanel();
+  if(frozenTradePlan||lastComparisonScope!==scenarioReportScope())renderScenarioComparison();
+  renderMarketBrief(analysis);
+  renderChartScenarioPlan(analysis);
+  renderQuoteReadiness();
+  draw();
+});
 refreshLabels();
 loadMarket({ remember: false });
 const readCard = byId('scan-review-title')?.parentElement;
