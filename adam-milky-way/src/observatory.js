@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99367';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99368';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2889,6 +2889,19 @@ function draw() {
     let displayedCandle=last,displayedIndex=visibleBars.length-1;
     const keyboardIndex=document.activeElement===chart&&keyboardCandle!==null?
       closedBars.findIndex(bar=>bar[0]===keyboardCandle):-1;
+    if(keyboardCandle!==null&&document.activeElement===chart){
+      if(keyboardIndex<0){
+        keyboardCandle=null;
+        candleKeyboardStatus.textContent='';
+        byId('quote').textContent=restingQuote();
+      }else{
+        const bar=closedBars[keyboardIndex];
+        const reading=[phrase('Closed candle · ','Kapanmış mum · ')+timeLabel(bar[0]),
+          phrase('Open ','Açılış ')+priceText(bar[1]),phrase('High ','En yüksek ')+priceText(bar[2]),
+          phrase('Low ','En düşük ')+priceText(bar[3]),phrase('Close ','Kapanış ')+priceText(bar[4])].join(' · ');
+        if(candleKeyboardStatus.textContent!==reading)candleKeyboardStatus.textContent=reading;
+      }
+    }
     // A touch selects a candle, not a pixel that can move onto another candle on the next tick.
     let cursor=hovered;
     if(cursor?.time!==undefined){
@@ -4807,9 +4820,6 @@ chart.addEventListener('keydown', (event) => {
     const bar=bars[keyboardCandleChoice(chartFrame,current,event.key)];
     if(bar){
       event.preventDefault();keyboardCandle=bar[0];hovered=null;draw();
-      candleKeyboardStatus.textContent=[phrase('Closed candle · ','Kapanmış mum · ')+timeLabel(bar[0]),
-        phrase('Open ','Açılış ')+priceText(bar[1]),phrase('High ','En yüksek ')+priceText(bar[2]),
-        phrase('Low ','En düşük ')+priceText(bar[3]),phrase('Close ','Kapanış ')+priceText(bar[4])].join(' · ');
       return;
     }
   }

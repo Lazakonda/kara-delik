@@ -8,6 +8,7 @@ const slice=(source,a,b)=>{
  assert(start>=0&&end>start);return source.slice(start,end);
 };
 const handler=slice(js,"chart.addEventListener('keydown'", "chart.addEventListener('blur'");
+const effectiveSelection=slice(js,'    const keyboardIndex=document.activeElement','    let cursor=hovered;');
 const choose=slice(viewport,'export function keyboardCandleChoice','// The revealed series').replace('export ','');
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
@@ -19,8 +20,12 @@ try{
   const byId=id=>document.getElementById(id),chart=byId('chart'),candleKeyboardStatus=byId('reading'),view='bars';
   let keyboardCandle=null,hovered=null;
   const bars=[[10,1,3,0,2],[20,2,4,1,3],[30,3,5,2,4]],chartFrame={first:0,count:3,closedCount:2};
-  const restingQuote=()=> 'resting',phrase=(_,tr)=>tr,timeLabel=String,priceText=String,
-  draw=()=>{chart.dataset.readout=String(keyboardCandle);if(keyboardCandle!==null)byId('quote').textContent='selected';};
+  const restingQuote=()=> 'resting',phrase=(_,tr)=>tr,timeLabel=String,priceText=String,closedBars=bars.slice(0,2);
+  function draw(){
+    ${effectiveSelection}
+    chart.dataset.readout=String(keyboardCandle);
+    if(keyboardIndex>=0)byId('quote').textContent='selected';
+  }
   ${choose}
   ${handler}
   let escaped=0;document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented)escaped++;});
