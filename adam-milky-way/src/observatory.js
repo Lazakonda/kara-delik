@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99372';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99373';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4776,6 +4776,8 @@ chart.addEventListener('pointermove', (event) => {
     }
     if(chartDrag.touch)return;
   }
+  // Touch readouts are committed by pointerup, never by a move after scroll handoff.
+  if(event.pointerType==="touch")return;
   hovered={x:event.offsetX,y:event.offsetY};
   scheduleChartHover();
 });

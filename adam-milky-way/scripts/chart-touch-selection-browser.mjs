@@ -8,7 +8,7 @@ const slice=(source,a,b)=>{
  assert(start>=0&&end>start);return source.slice(start,end);
 };
 const handlers=slice(app,"chart.addEventListener('pointerdown'", "chart.addEventListener('wheel'");
-const hoverUpdate=slice(app,'function scheduleChartHover()', "chart.addEventListener('pointermove'");
+const hoverUpdate=slice(app,'function scheduleChartHover()', 'function useChartImagePoint');
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
  for(const width of [320,390,667]){
@@ -18,7 +18,9 @@ try{
   <style>body{margin:0}canvas{display:block;width:100vw;height:220px;touch-action:pan-y pinch-zoom}</style>
   <canvas id=chart></canvas><output id=quote>resting</output><script>
   const byId=id=>document.getElementById(id),chart=byId('chart'),view='bars',bars=[[1]],chartOffset=0;
-  let chartDrag,viewportDrag,hovered,pendingHoverDraw=0;
+  let chartDrag,viewportDrag,hovered,pendingHoverDraw=0,chartStep=20;
+  const moveChart=()=>{};
+  ${slice(viewport,'export function panIntent','export function distinctTagY').replace('export ','')}
   const chartFrame={left:16,right:innerWidth-60,top:14,bottom:192,count:20,closedCount:19,times:Array.from({length:20},(_,i)=>i*60)};
   ${slice(viewport,'export function candleIndexAt','export function candleZoomAnchor').replace('export ','')}
   const restingQuote=()=>hovered?'selected':'resting',draw=()=>{chart.dataset.readout=restingQuote();};
@@ -31,6 +33,22 @@ try{
   await tap(width-24,120);assert.equal(await read(),'resting','tap on price axis clears previous touch selection');
   await tap(110,120);assert.equal(await read(),'selected');
   await tap(110,209);assert.equal(await read(),'resting','tap on time axis clears previous touch selection');
+  const move=async(type, pointerType, x, y)=>page.evaluate(({type,pointerType,x,y})=>{
+    document.querySelector('#chart').dispatchEvent(new PointerEvent(type,{
+      pointerType,pointerId:99,isPrimary:true,button:0,clientX:x,clientY:y,bubbles:true
+    }));
+    return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  },{type,pointerType,x,y});
+  await move('pointerdown','touch',100,40);
+  await move('pointermove','touch',101,70);
+  await move('pointermove','touch',102,100);
+  await move('pointerup','touch',102,100);
+  await move('pointerleave','touch',102,100);
+  assert.equal(await read(),'resting','a second touch move after vertical-scroll handoff must not create a pinned candle');
+  await move('pointermove','mouse',100,40);
+  assert.equal(await read(),'selected','mouse hover still reads a candle');
+  await move('pointerleave','mouse',100,40);
+  assert.equal(await read(),'resting','mouse leave clears the hover');
   await tap(110,120);
   await page.locator('#chart').dispatchEvent('pointercancel',{pointerType:'touch',pointerId:99,isPrimary:true});
   assert.equal(await read(),'selected','a cancelled gesture is not interpreted as a tap');
