@@ -530,6 +530,16 @@ function scanSessionCounts(rows) {
   }
   return {closed,awaitingClose};
 }
+export function scanGapRecoveryText(row,now,phrase,formatTime){
+  const count=row?.feed?.contiguous,close=row?.gapRecheckCloseAt;
+  if(row?.kind!=='gap'||row.feed?.interruption!=='gap'||!Number.isSafeInteger(count)||count<1||count>=24||
+    !Number.isSafeInteger(close)||!Number.isFinite(now))return '';
+  if(now>=close)return phrase('The earliest close has passed. Recheck the data; a complete window is not confirmed.',
+    'En erken kapanış saati geçti. Veriyi yeniden kontrol et; pencerenin tamamlandığı teyit edilmedi.');
+  const stamp=formatTime(close);
+  return phrase('If the gap remains, '+(24-count)+' more closes are needed. Earliest full window close: '+stamp+' (data availability is not guaranteed).',
+    'Boşluk kalırsa '+(24-count)+' kapanış daha gerekli. En erken tam pencere kapanışı: '+stamp+' (veri gelişi garanti değil).');
+}
 export function scanDataBreakdown(rows) {
   const counts=new Map();
   for(const row of rows){
@@ -1103,7 +1113,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
 
   function refresh(){
     clearTimeout(confirmationTimer);
-    const next=Math.min(...rows.flatMap(r=>[scanRowExpiry(r),scanSessionExpiry(r),adaptiveEntryExpiry(r),r.confirmation?.expiresAt??Infinity]).filter(t=>t>Date.now()/1000));
+    const next=Math.min(...rows.flatMap(r=>[scanRowExpiry(r),scanSessionExpiry(r),adaptiveEntryExpiry(r),r.confirmation?.expiresAt??Infinity,r.gapRecheckCloseAt??Infinity]).filter(t=>t>Date.now()/1000));
     if(Number.isFinite(next)&&dial.open)confirmationTimer=setTimeout(refresh,Math.max(25,next*1000-Date.now()+25));
     openButton.textContent=phrase('Trade desk','İşlem masası');
     scanButton.textContent=automatic?phrase('Results','Sonuçlar'):showingWatch?phrase('New scan','Senaryo tara'):
@@ -1312,6 +1322,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
             ' ardışık mum. Bu, piyasanın kapalı olduğunu göstermez.');
         if(data.adaptiveReason||data.kind==='adaptive-context')text.textContent=adaptiveDisplayMessage(
           {reason:data.adaptiveReason??'no-context',coverage:data.adaptiveCoverage},{phrase,price:n=>formatPrice(n,data.symbol,n)});
+        const recovery=scanGapRecoveryText(data,Date.now()/1000,phrase,formatTime);
+        if(recovery)text.textContent+=' '+recovery;
         if(data.contextIssue)text.textContent+=' · '+scanIssueMessage(data.contextIssue,phrase);
         item.append(text);
         const diagnosis=scanPreviousDiagnosis(data,phrase);

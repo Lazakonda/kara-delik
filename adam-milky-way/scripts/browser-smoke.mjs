@@ -83,7 +83,7 @@ window.scanFixture=(event)=>{
 };
 const desk=mountTradeDesk(document,{
   anchor:document.querySelector('h1'),watchAnchor:document.getElementById('watch-anchor'),phrase:(_en,tr)=>tr,
-  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>retentionTest?['XAU/USD']:sessionTest?['XAU/USD','EUR/USD']:expiryTest?['XAU/USD']:isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
+  symbols:()=>interrupt?['BTC/USD','ETH/USD']:['BTC/USD'],otherSymbols:()=>retentionTest?['XAU/USD']:sessionTest?['XAU/USD','EUR/USD']:expiryTest?['XAU/USD']:isolation?['XAU/USD','EUR/USD','ETH/USD','SOL/USD']:diagnostics?['EUR/USD','XAU/USD','AAPL','MSFT']:wide?wideNames:[],sourceFor:s=>['BTC/USD','ETH/USD','SOL/USD'].includes(s)?'Kraken':'biquote',currentCost:()=>retested?2:confirmed?4:0,levelMode:()=>adaptive?'adaptive':'standard',online:()=>connected,
   sessionLookup:(scope,signal)=>sessionTest?createBiquoteScanStatus(scope,
     symbol=>[symbol,symbol==='BTC/USD'?'XBTUSD':''],signal,{request:async path=>{
       const symbols=new URLSearchParams(path.split('?')[1]).getAll('symbols');
@@ -130,6 +130,10 @@ const desk=mountTradeDesk(document,{
     if(diagnostics&&interval==='5'){
       if(symbol==='XAU/USD')throw Error('HTTP 503');
       if(symbol==='AAPL')return {source:'biquote',series:[]};
+      if(symbol==='MSFT'){
+        const mark=Math.floor(Date.now()/300000)*300;
+        return {source:'biquote',series:Array.from({length:36},(_,i)=>[mark-(36-i)*300,100,101,99,100]).filter((_,i)=>i!==27)};
+      }
       if(symbol==='EUR/USD')return {source:'biquote',series:confirmedSeries.map(row=>[row[0]-3600,...row.slice(1)])};
       return {source:'Kraken',series:confirmedSeries.map(row=>[row[0],100,100,100,100])};
     }
@@ -530,14 +534,14 @@ try {
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
- await page.getByText(/Kapsam: 4\/4 kontrol edildi · 1 değerlendirildi · 0 seans kapalı · 3 veri sorunu/).waitFor();
- await page.getByText(/Güncel olmayan mum: 1.*Eksik veya kesintili mum dizisi: 1.*Kaynak hatası veya erişim reddi: 1/).waitFor();
- const coverageLead=page.getByRole('heading',{name:'4 sembolden yalnızca 1 tanesi değerlendirildi',exact:true});
+ await page.getByText(/Kapsam: 5\/5 kontrol edildi · 1 değerlendirildi · 0 seans kapalı · 4 veri sorunu/).waitFor();
+ await page.getByText(/Eksik veya kesintili mum dizisi: 2.*Güncel olmayan mum: 1.*Kaynak hatası veya erişim reddi: 1/).waitFor();
+ const coverageLead=page.getByRole('heading',{name:'5 sembolden yalnızca 1 tanesi değerlendirildi',exact:true});
  await coverageLead.waitFor();
  assert(await coverageLead.evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('#trade-scan-filter'))&Node.DOCUMENT_POSITION_FOLLOWING)));
- await page.getByText(/Değerlendirilen 1 sembolde ilk 10’a girecek güncel senaryo bulunmadı\. Kalan 3 sembol için sonuç yok\./).waitFor();
+ await page.getByText(/Değerlendirilen 1 sembolde ilk 10’a girecek güncel senaryo bulunmadı\. Kalan 4 sembol için sonuç yok\./).waitFor();
  await resultsFilter.selectOption('all');
- await page.getByText(/Değerlendirilen 1 sembolde koşulları sağlayan senaryo bulunmadı\. Kalan 3 sembol için sonuç yok\./).waitFor();
+ await page.getByText(/Değerlendirilen 1 sembolde koşulları sağlayan senaryo bulunmadı\. Kalan 4 sembol için sonuç yok\./).waitFor();
  await resultsFilter.selectOption('top');
  await page.locator('#trade-desk .trade-desk-stat[data-result-filter="data"]').click();
  const reasonFilter=page.getByRole('combobox',{name:'Veri nedeni',exact:true});
@@ -552,7 +556,12 @@ try {
  assert.match(await diagnosticCards.textContent(),/biquote.*sunucu hatası/);
  await reasonFilter.selectOption('candles');
  await diagnosticCards.getByRole('heading',{name:'AAPL',exact:true}).waitFor();
- assert.match(await diagnosticCards.textContent(),/Yeterli kapanmış mum yok/);
+ const shortCard=diagnosticCards.filter({has:page.getByRole('heading',{name:'AAPL',exact:true})});
+ assert.match(await shortCard.textContent(),/Yeterli kapanmış mum yok/);
+ assert.doesNotMatch(await shortCard.textContent(),/En erken tam pencere kapanışı/);
+ const gapCard=diagnosticCards.filter({has:page.getByRole('heading',{name:'MSFT',exact:true})});
+ assert.match(await gapCard.textContent(),/8\/24 ardışık mum.*16 kapanış daha gerekli.*En erken tam pencere kapanışı: [0-9]+.*veri gelişi garanti değil/);
+ assert.equal(await gapCard.locator('[data-candle-gap]').count(),1);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.evaluate(()=>window.scanFixture('isolation'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();

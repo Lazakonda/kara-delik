@@ -39,3 +39,17 @@ assert.equal(tradeWindowQuality([...bars,Array(5)],60,now).contiguous,0);
 assert.equal(tradeWindowQuality([...bars,bars.at(-1)],60,now).interruption,'invalid');
 assert.match(describeTradeFeedContext({...input,bars:missing},(_,tr)=>tr).headline,/kesintili/);
 console.log('Trade feed: contiguous candles, gaps, malformed or duplicate bars, source identity, archival limits and explicit provider closure.');
+
+const {scanGapRecoveryText,assessTradeCandidate}=await import('../src/trade-desk.js');
+const mark=1800000000, live=Array.from({length:36},(_,i)=>[mark-(36-i)*300,100,101,99,100]).filter((_,i)=>i!==27);
+const measured=assessTradeCandidate({source:'biquote',series:live},'fast',mark+15);
+const recovery=(row,now)=>scanGapRecoveryText(row,now,(_en,tr)=>tr,String);
+assert.equal(measured.kind,'gap');
+assert.equal(measured.feed.contiguous,8);
+assert.equal(measured.gapRecheckCloseAt,mark+16*300);
+assert.match(recovery(measured,mark+15),/16 kapanış daha gerekli.*1800004800.*veri gelişi garanti değil/);
+assert.match(recovery(measured,mark+16*300),/yeniden kontrol et.*teyit edilmedi/);
+assert.doesNotMatch(recovery(measured,mark+16*300),/kapanış daha gerekli/);
+assert.equal(recovery({...measured,kind:'closed'},mark+15),'');
+assert.equal(recovery({...measured,gapRecheckCloseAt:undefined},mark+15),'');
+assert.equal(recovery({...measured,feed:{...measured.feed,interruption:'invalid'}},mark+15),'');
