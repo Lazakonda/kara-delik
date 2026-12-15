@@ -19,7 +19,7 @@ try{
   <canvas id=chart></canvas><output id=quote>resting</output><script>
   const byId=id=>document.getElementById(id),chart=byId('chart'),view='bars',bars=[[1]],chartOffset=0;
   let chartDrag,viewportDrag,hovered,pendingHoverDraw=0;
-  const chartFrame={left:16,right:innerWidth-60,top:14,bottom:192,count:20,closedCount:19};
+  const chartFrame={left:16,right:innerWidth-60,top:14,bottom:192,count:20,closedCount:19,times:Array.from({length:20},(_,i)=>i*60)};
   ${slice(viewport,'export function candleIndexAt','export function candleZoomAnchor').replace('export ','')}
   const restingQuote=()=>hovered?'selected':'resting',draw=()=>{chart.dataset.readout=restingQuote();};
   ${hoverUpdate}

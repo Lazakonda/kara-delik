@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99366';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99367';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2709,7 +2709,7 @@ function draw() {
     chartStep = step;
     const position = (index) => 16 + (index + .5) * step;
     chartFrame={first:firstVisible,closedCount:closedBars.length,count:visibleBars.length,
-      left:16,right,top:14,bottom};
+      left:16,right,top:14,bottom,times:visibleBars.map(bar=>bar[0])};
     const breaks=chartDiscontinuities(visibleBars,loadedInterval);
     const tickCount = Math.max(4, Math.min(7, Math.floor(height / 75)));
     const labelCount = Math.min(tickCount, visibleBars.length);
@@ -2889,7 +2889,17 @@ function draw() {
     let displayedCandle=last,displayedIndex=visibleBars.length-1;
     const keyboardIndex=document.activeElement===chart&&keyboardCandle!==null?
       closedBars.findIndex(bar=>bar[0]===keyboardCandle):-1;
-    const cursor=hovered??(keyboardIndex>=0?{x:position(keyboardIndex),y:priceY(closedBars[keyboardIndex][4])}:null);
+    // A touch selects a candle, not a pixel that can move onto another candle on the next tick.
+    let cursor=hovered;
+    if(cursor?.time!==undefined){
+      const touchIndex=visibleBars.findIndex(bar=>bar[0]===cursor.time);
+      if(touchIndex>=0)cursor={x:position(touchIndex),y:priceY(visibleBars[touchIndex][4])};
+      else{
+        cursor=hovered=null;
+        byId('quote').textContent=restingQuote();
+      }
+    }
+    cursor??=keyboardIndex>=0?{x:position(keyboardIndex),y:priceY(closedBars[keyboardIndex][4])}:null;
     const activeIndex=cursor?candleIndexAt(chartFrame,cursor.x):-1;
     if (activeIndex>=0 && cursor.y >= 14 && cursor.y <= bottom) {
       const index = activeIndex;
@@ -3680,7 +3690,7 @@ async function followCandles() {
     marketRevision++;
     // Capture accepted revisions in the active source and instrument scope.
     void rememberPositionHistory(currentSymbol()[0],result.source,interval,result.series,{requestStartedAt});
-    hovered = null;
+    if(hovered?.time===undefined)hovered = null;
     resetTrace();
     if (revision==='revised') log('Provider corrected closed candles','Sağlayıcı kapanmış mumları düzeltti');
     else log('New closed candles received', 'Yeni kapanmış mumlar alındı');
@@ -4661,9 +4671,10 @@ chart.addEventListener('pointerup',event=>{
       Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)<8){
     const rect=chart.getBoundingClientRect();
     const x=event.clientX-rect.left,y=event.clientY-rect.top;
-    const onCandle=candleIndexAt(chartFrame,x)>=0&&y>=chartFrame.top&&y<=chartFrame.bottom;
+    const index=candleIndexAt(chartFrame,x);
+    const time=index>=0&&y>=chartFrame.top&&y<=chartFrame.bottom?chartFrame.times[index]:undefined;
     // A tap outside the plot dismisses the old touch readout; scrolling and panning do not count as taps.
-    if(onCandle||hovered){hovered=onCandle?{x,y}:null;scheduleChartHover();}
+    if(time!==undefined||hovered){hovered=time!==undefined?{time}:null;scheduleChartHover();}
   }
 });
 chart.addEventListener('pointercancel', endChartDrag);
