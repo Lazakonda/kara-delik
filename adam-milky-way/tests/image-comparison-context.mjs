@@ -75,3 +75,19 @@ assert.equal(endCovered.reason,null);
 assert.equal(endCovered.olderAnchor,true);
 assert.equal(endCovered.anchor.length,16);
 assert.equal(endCovered.anchor.at(-1)[3],fullyPriced(original[28].up?original[28].bodyTop:original[28].bodyBottom));
+// A cropped or half-detected active candle may be much closer to its neighbour.
+// Its x coordinate must not choose a different cadence for the checkable candles.
+const uneven=original.slice(0,31).map((bar,i)=>{
+  const left=.07+Math.min(i,15)*.008+Math.max(0,i-15)*.022;
+  return {...bar,left,right:left+.006};
+});
+const last=uneven.at(-1);
+const tailAt=(distance)=>({...original[31],left:last.left+distance,right:last.right+distance});
+const aligned=readImageEvidence([...uneven,tailAt(.022)],fullyPriced);
+assert.equal(aligned.anchor.length,16);
+assert.equal(aligned.olderAnchor,false);
+assert.equal(aligned.anchor.at(-1)[3],fullyPriced(last.up?last.bodyTop:last.bodyBottom));
+for(const gap of [.007,.012,.06]){
+  const shifted=readImageEvidence([...uneven,tailAt(gap)],fullyPriced);
+  assert.deepEqual(shifted,aligned,'active candle position cannot choose an older 16-candle anchor');
+}

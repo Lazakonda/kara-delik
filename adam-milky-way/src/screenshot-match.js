@@ -11,12 +11,15 @@ export function readImageEvidence(candles, priceAt) {
   const notes = { visibleBodies:bodies.length, unpriced:0, directionUnknown:0, breaks:0, longestRun:0, olderAnchor:false };
   const result = (anchor=[],context=[],reason=null)=>({anchor,context,reason,...notes});
   if (bodies.length < windowLength + 1) return result([],[],'too-few-bodies');
-  const centers = bodies.map(candle => (candle.left + candle.right) / 2);
+  // The rightmost trace may still be forming. Omit its geometry too: a
+  // partial trace can otherwise move the median cadence and select an older run.
+  const prior = bodies.slice(0,-1);
+  const centers = prior.map(candle => (candle.left + candle.right) / 2);
   const step = median(centers.slice(1).map((x, i) => x - centers[i]));
   if (!(step > 0)) return result([],[],'discontinuous');
   let run = [], latest = [], endIndex=-1;
-  for (let i = 0; i < bodies.length - 1; i++) {
-    const { bodyTop, bodyBottom, upper, lower, up } = bodies[i];
+  for (let i = 0; i < prior.length; i++) {
+    const { bodyTop, bodyBottom, upper, lower, up } = prior[i];
     const body = [priceAt(up ? bodyBottom : bodyTop), priceAt(upper),
       priceAt(lower), priceAt(up ? bodyTop : bodyBottom)];
     const gap = centers[i] - centers[i - 1];
@@ -31,7 +34,7 @@ export function readImageEvidence(candles, priceAt) {
     if (run.length > windowLength*2) run.shift();
     if (run.length >= windowLength) { latest = run.slice(); endIndex=i; }
   }
-  notes.olderAnchor=endIndex>=0&&endIndex<bodies.length-2;
+  notes.olderAnchor=endIndex>=0&&endIndex<prior.length-1;
   const reason=latest.length?null:notes.unpriced?'outside-scale':notes.directionUnknown?'direction-unreadable':'discontinuous';
   return result(latest.slice(-windowLength),latest.length>=windowLength+8?latest.slice(0,-windowLength):[],reason);
 }

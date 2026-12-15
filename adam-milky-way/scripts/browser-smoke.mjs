@@ -463,7 +463,19 @@ try {
        candles:candles.map(([time,...prices],i)=>[time,...prices.map(n=>n+(i<evidence.context.length?shiftBefore:shiftAnchor))])});
      const conflict=await runScreenshotMatch(evidence.anchor,evidence,[sameLabel(0,500),sameLabel(500,0)],300);
      const noBorrow=conflict.state==='context-conflict'&&!('start' in conflict)&&!('candles' in conflict);
-     return {bodies:result.candles.filter(Boolean).length,palette,match:match.state,source:match.provenance,context:match.contextCheck,noBorrow};
+     const visible=result.candles.filter(Boolean);
+     const prior=visible.slice(0,31).map((bar,i)=>{
+       const left=.07+Math.min(i,15)*.008+Math.max(0,i-15)*.022;
+       return {...bar,left,right:left+.006};
+     });
+     const last=prior.at(-1), tail=visible[31];
+     const displaced=distance=>readImageEvidence([...prior,{...tail,left:last.left+distance,right:last.right+distance}],y=>500-400*y);
+     const first=displaced(.022), second=displaced(.007);
+     const before=await runScreenshotMatch(first.anchor,first,[{label:'Fixture',sameSource:true,candles}],300);
+     const after=await runScreenshotMatch(second.anchor,second,[{label:'Fixture',sameSource:true,candles}],300);
+     const stableAnchor=first.anchor.length===16&&JSON.stringify(first)===JSON.stringify(second)&&
+       before.state==='match'&&before.start===after.start&&before.end===after.end;
+     return {bodies:visible.length,palette,match:match.state,source:match.provenance,context:match.contextCheck,noBorrow,stableAnchor};
    }finally{URL.revokeObjectURL(url);}
  });
  assert(imageFlow.bodies>=24,'phone screenshot flow keeps readable candle bodies');
@@ -472,6 +484,7 @@ try {
  assert.equal(imageFlow.source,'same-source');
  assert.equal(imageFlow.context,'consistent');
  assert.equal(imageFlow.noBorrow,true,'same broker label must not verify a different CSV anchor');
+ assert.equal(imageFlow.stableAnchor,true,'right edge geometry cannot replace the matched earlier window');
  await page.evaluate(()=>window.scanFixture('wide'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
