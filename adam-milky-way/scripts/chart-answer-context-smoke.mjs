@@ -9,7 +9,7 @@ const template=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=view
 <script type=module>
 import {describeChartDecision} from '/src/chart-decision-summary.js';
 import {chartEntryLine} from '/src/chart-entry-status.js';
-import {adaptiveDisplayMessage} from '/src/chart-level-display.js';
+import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from '/src/chart-level-display.js';
 const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr,view='bars',state='ready',source='Kraken',loadedInterval='5';
 const currentSymbol=()=>['BTC/USD'],analysis={atr:2,highShift:4,lowShift:4,low:100,high:119,setup:true,entry:777};
 const revealed=()=>[[1700000000,100,119,99,110]],timeLabel=String,priceText=String,quoteBasis=()=>'spot';
@@ -21,6 +21,8 @@ let updateChartDecision=null;
 const mountChartDecision=()=>context=>{byId('chart-feed').textContent=describeChartDecision(context,phrase).text;};
 ${section('function renderChartDecisionSummary()','function chartLevelStatus()')}
 ${section('function renderChartAnswer(',"byId('question-form').addEventListener(")}
+window.expensive=trial=>adaptiveReferenceDisplay({kind:'observed',trial,reason:'not-confirmed',levels:null,
+  trigger:110,pendingBracket:{entry:110,target:125,stop:100},pendingCostFit:false});
 window.feed=(flags)=>{input={...input,...flags};renderChartDecisionSummary();};
 renderChartAnswer();renderChartDecisionSummary();document.body.dataset.ready='yes';
 </script>`;
@@ -51,6 +53,12 @@ try{
   assert.doesNotMatch(await answer.textContent(),/\bTP\b|777/);
   await page.evaluate(()=>window.feed({now:50}));
   assert.match(await answer.textContent(),/110 · TP 125 · SL 100/);
+  for(const trial of ['waiting','retested']){
+    await page.evaluate(trial=>window.feed({decision:window.expensive(trial)}),trial);
+    assert.match(await page.locator('#chart-feed').textContent(),/Masraf sonrası hedef riski karşılamıyor/);
+    assert.match(await answer.textContent(),/tetik fiyatında bile hedef, masraf sonrası riski karşılamıyor/);
+    assert.doesNotMatch(await answer.textContent(),/\bTP\b|\bSL\b|777|kapanışı bekleniyor/);
+  }
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
   console.log(width+'px: answer and chart agree after offline, pause, history, stale, closure, expiry and return.');

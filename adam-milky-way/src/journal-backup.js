@@ -1,4 +1,4 @@
-import {decisionSnapshotText} from './chart-decision-summary.js?v=99177';
+import {decisionSnapshotText} from './chart-decision-summary.js?v=99343';
 
 const format = 'ADAM-Milky-Way-Journal';
 export const journalSchemaVersion = 3;

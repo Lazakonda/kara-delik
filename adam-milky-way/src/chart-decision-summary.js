@@ -67,6 +67,7 @@ function labelEntry(decision,mode,validUntil,now){
   const managed=kind==='adaptive'&&reason==='observed'&&trial==='managed'&&levels?.management===true;
   if(decisionReason==='window'&&!managed)return 'window';
   if(decisionReason==='risk'&&!managed)return 'risk';
+  if(kind==='adaptive'&&decisionReason==='cost-impossible'&&!levels)return 'cost-impossible';
   if(levels&&[levels.entry,levels.target,levels.stop].every(Number.isFinite)){
     if(!Number.isFinite(validUntil)||!Number.isFinite(now))return 'checking';
     if(now>=validUntil)return 'window';

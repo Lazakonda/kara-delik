@@ -1,7 +1,7 @@
 import {withinRequestBudget} from './request-budget.js?v=99188';
 import {adaptiveObservation} from './adaptive-observer.js?v=99342';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
-import {adaptiveDisplayMessage} from './chart-level-display.js?v=99185';
+import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99185';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99342';
 import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99341';
@@ -489,7 +489,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
       if(result?.checkedAt)s.textContent+=(s.textContent?' · ':'')+(result.issue?phrase('Last attempt ','Son deneme '):phrase('Last checked ','Son kontrol ')) + formatTime(result.checkedAt);
       levels.textContent=isAdaptive(row)?(result?.adaptive?(
         result.observation.kind==='cost-changed'?phrase('Costs changed. Check again.','Masraf ayarı değişti. Yeniden kontrol et.'):
-          adaptiveDisplayMessage({...result.observation,reason:result.observation.kind,decisionReason:result.observation.reason,levels:result.levels},{phrase,price})
+          adaptiveDisplayMessage({...adaptiveReferenceDisplay(result.observation),levels:result.levels},{phrase,price})
       ):phrase('Adaptive watch · open the chart to verify the original setup.','Uyarlamalı takip · asıl kurulumu doğrulamak için grafiği aç.')):
         standardWatchReference(plan,result,{phrase,price});
       levels.hidden=!levels.textContent;
