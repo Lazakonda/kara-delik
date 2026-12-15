@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99358';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99359';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -1006,10 +1006,47 @@ function renderScenarioComparison() {
   if(focusMode)Array.from(list.querySelectorAll('button[data-mode]')).find(b=>b.dataset.mode===focusMode)?.focus({preventScroll:true});
 }
 
-function syncTrackSetupAction() {
+function syncTrackSetupAction(scope=scenarioReportScope()) {
   const action=byId('track-setup');
-  action.hidden=byId('plan').hidden||view!=='bars'||state!=='ready'||chartOffset!==0||
-    replayEnd!==null||liveCandidateContext().kind!=='ready';
+  action.hidden=byId('plan').hidden||scope!=='live';
+}
+
+function scenarioReportScope(){
+  if(view!=='bars')return 'hidden';
+  if(replayEnd!==null||source==='CSV')return 'history';
+  return state==='ready'&&chartOffset===0&&autoFollow&&navigator.onLine!==false&&
+    !feedWarning&&liveCandidateContext().kind==='ready'?'live':'unavailable';
+}
+
+function renderChartScenarioPlan(info){
+  const scope=scenarioReportScope();
+  const plan=byId('plan'),bias=byId('bias'),reason=byId('reason');
+  plan.hidden=!['live','history'].includes(scope)||!info?.setup||Boolean(tracked);
+  syncTrackSetupAction(scope);
+  byId('track-setup').textContent=phrase('Watch trigger and measure evidence','Tetiği izle ve kanıtı ölç');
+  plan.replaceChildren();
+  if(!plan.hidden){
+    const label=scope==='history'?phrase('Historical trigger','Geçmiş tetik'):
+      info.mode==='pullback'?phrase('Retest level','Geri çekilme seviyesi'):phrase('Breakout trigger','Kırılım tetiği');
+    const card=document.createElement('div');
+    card.append(Object.assign(document.createElement('span'),{textContent:label}),
+      Object.assign(document.createElement('b'),{textContent:priceText(info.entry)}));
+    plan.append(card);
+  }
+  if(scope==='hidden')return;
+  if(scope==='history'){
+    bias.textContent=phrase('Historical scenario','Geçmiş senaryo');
+    reason.textContent=phrase('Based on historical candles; this is not a current trigger.',
+      'Geçmiş mumlardan hesaplandı; güncel tetik değil.');
+  }else if(scope==='unavailable'){
+    bias.textContent=phrase('No current trigger','Güncel tetik yok');
+    reason.textContent=phrase('A current trigger needs recent closed candles in the live view.',
+      'Güncel tetik için canlı görünümde güncel kapanmış mumlar gerekir.');
+  }else{
+    bias.textContent=info?.setup?(info.direction>0?phrase('Bullish scenario','Yükseliş senaryosu'):
+      phrase('Bearish scenario','Düşüş senaryosu')):phrase('Wait for a clear setup','Net bir kurulum bekle');
+    reason.textContent=scenarioReason(info);
+  }
 }
 
 function report(info) {
@@ -1019,18 +1056,7 @@ function report(info) {
   const bias = byId('bias');
   const reason = byId('reason');
   facts.replaceChildren();
-  const plan = byId('plan');
-  plan.hidden = screenshot || !info?.setup || Boolean(tracked);
-  syncTrackSetupAction();
-  byId('track-setup').textContent=phrase('Watch trigger and measure evidence','Tetiği izle ve kanıtı ölç');
-  plan.replaceChildren();
-  if (!plan.hidden) {
-    [[info.mode === 'pullback' ? phrase('Retest level', 'Geri çekilme seviyesi') : phrase('Breakout trigger', 'Kırılım tetiği'), priceText(info.entry)]].forEach(([label, value]) => {
-      const card = document.createElement('div');
-      card.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value }));
-      plan.append(card);
-    });
-  }
+  renderChartScenarioPlan(info);
   function fact(name, value) {
     const row = document.createElement('div');
     row.append(Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: value }));
@@ -1044,8 +1070,6 @@ function report(info) {
     fact(phrase('Candle-like traces', 'Muma benzeyen izler'), String(imageEvidence.length));
     return;
   }
-  bias.textContent = info?.setup ? (info.direction > 0 ? phrase('Bullish scenario', 'Yükseliş senaryosu') : phrase('Bearish scenario', 'Düşüş senaryosu')) : phrase('Wait for a clear setup', 'Net bir kurulum bekle');
-  reason.textContent = scenarioReason(info);
   if (!bars.length) return;
   const data = revealed();
   fact(phrase('Source', 'Kaynak'), source === 'CSV' ? timeSource(chartBroker) + ' · ' + phrase('user selected', 'kullanıcı seçimi') : source + ' · OHLC');
@@ -3676,6 +3700,7 @@ byId('auto-follow').addEventListener('click', () => {
   renderPairView({refreshPeer:false});
   refreshFrozenTradePanel();
   renderMarketBrief(analysis);
+  renderChartScenarioPlan(analysis);
   renderScenarioComparison();
   draw();
   if (autoFollow) followCandles();
@@ -3694,6 +3719,7 @@ setInterval(() => {
     else if(changed){renderScenarioComparison();draw();}
     renderQuoteReadiness();
     renderMarketBrief(analysis);
+    renderChartScenarioPlan(analysis);
     renderPairView({refreshPeer:false});
     if((liveState.kind==='ready'&&!currentOpenCandle())||(liveState.quote&&!currentLiveQuote()))draw();
   }
@@ -4569,7 +4595,7 @@ function moveChart(offset,{force=false}={}) {
   candleKeyboardStatus.textContent='';
   renderSpiderDecision();
   renderMarketBrief(analysis);
-  syncTrackSetupAction();
+  renderChartScenarioPlan(analysis);
   refreshFrozenTradePanel();
   hovered = null;
   resetTrace();
@@ -7287,7 +7313,7 @@ window.addEventListener('online',()=>{
 const startupHash=location.hash;
 // Registered after the feed handlers so the brief reads the updated warning state.
 for (const event of ['offline','online']) window.addEventListener(event,()=>{
-  if(view==='bars')renderMarketBrief(analysis);
+  if(view==='bars'){renderMarketBrief(analysis);renderChartScenarioPlan(analysis);}
 });
 const entry=terminalEntryRoute(startupHash,drawerSections.map(section=>section.dataset.drawerPanel));
 if(entry.drawer) {

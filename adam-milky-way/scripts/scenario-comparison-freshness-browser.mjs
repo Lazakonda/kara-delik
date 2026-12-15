@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const app=await readFile('src/observatory.js','utf8');
-const comparison=app.slice(app.indexOf('let scenarioOrderNote=null;'),app.indexOf('function syncTrackSetupAction()'))+
- app.slice(app.indexOf('function renderMarketBrief('),app.indexOf('function renderImageNextStep()'));
+const comparison=app.slice(app.indexOf('let scenarioOrderNote=null;'),app.indexOf('function syncTrackSetupAction('))+
+ app.slice(app.indexOf('function renderMarketBrief('),app.indexOf('function renderImageNextStep()'))+
+ app.slice(app.indexOf('function syncTrackSetupAction('),app.indexOf('function renderScreenshotReview()',app.indexOf('function syncTrackSetupAction('))).split('  if (!bars.length) return;')[0]+'\n}';
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
  for(const width of [320,390,1440]){
@@ -14,7 +15,7 @@ try{
 <h2 id=market-brief-title></h2><p id=market-brief-model></p><p id=market-brief-reason></p>
 <div id=market-brief-levels><span id=market-brief-trigger-label></span><span id=market-brief-trigger></span>
 <span id=market-brief-stop></span><span id=market-brief-target></span></div>
-<button id=inspect-live-evidence>Yönleri kıyasla</button></section>`});
+<button id=inspect-live-evidence>Yönleri kıyasla</button></section><dl id=facts></dl><p id=bias></p><p id=reason></p><div id=plan></div><button id=track-setup>Takip</button>`});
    if(path!=='/src/scenario-preview.js')return route.abort();
    return route.fulfill({contentType:'text/javascript',body:await readFile('.'+path,'utf8')});
   });
@@ -32,14 +33,14 @@ try{
    const reviewScenarios=()=>null,historicalComparisonBasis=()=>({rate:null,judged:0}),frozenTradePlan=null,priceText=String;
    const bars=revealed(),tracked=null,spiderDecision=null;
    const matchingTradePlan=()=>false,currentSymbol=()=>['BTC/USD'],scenarioIndicatorStatus=()=> 'aligned';
-   const currentChartCandidates=()=>[{}];
+   const currentChartCandidates=()=>[{}],renderImageScenarios=()=>{};
    const binding={};
-   eval(code+';binding.render=renderScenarioComparison;binding.brief=renderMarketBrief;');
+   eval(code+';binding.render=renderScenarioComparison;binding.brief=renderMarketBrief;binding.report=report;');
    window.useScenarioView=mode=>{
     kind=mode==='stale'?'stale':mode==='closed'?'closed':'ready';
     chartOffset=mode==='panned'?4:0;source=mode==='csv'?'CSV':'Kraken';replayEnd=mode==='replay'?12:null;
     autoFollow=mode!=='paused';feedWarning=mode==='feed-warning';
-    binding.render();binding.brief(scenarioFor());
+    binding.render();binding.brief(scenarioFor());binding.report(scenarioFor());
    };
    window.useScenarioView('live');
   },comparison);
@@ -52,12 +53,17 @@ try{
   assert.match(await briefTitle.textContent(),/tetik bekleniyor/);
   assert(await briefLevels.isVisible()&&await liveEvidence.isVisible());
   assert.equal(await brief.locator('#market-brief-trigger').textContent(),'102');
+  const plan=page.locator('#plan'),watch=page.locator('#track-setup'),reason=page.locator('#reason');
+  assert.match(await plan.textContent(),/Kırılım tetiği102/);
+  assert(await watch.isVisible());
   await list.locator('button').focus();
   for(const mode of ['stale','closed','panned','feed-warning','paused']){
    await page.evaluate(m=>window.useScenarioView(m),mode);
    assert.equal(await ready.textContent(),'Güncel tetik yok');
    assert(!await briefLevels.isVisible()&&!await liveEvidence.isVisible());
    assert.equal(await briefTitle.textContent(),mode==='panned'?'Geçmiş görünüm':'Güncel tetik yok');
+   assert(!await plan.isVisible()&&!await watch.isVisible());
+   assert.doesNotMatch(await reason.textContent(),/Kapanış bekleniyor/);
    assert.equal(await list.locator('svg text').count(),0,'a non-current view cannot display a current trigger');
    assert.doesNotMatch(await list.textContent(),/Tetiği izle|İzleme tetiği/);
    assert.match(await list.textContent(),/güncel tetik gösterilmiyor/i);
@@ -67,6 +73,8 @@ try{
    await page.evaluate(m=>window.useScenarioView(m),mode);
    assert.equal(await ready.textContent(),'Geçmiş karşılaştırması');
    assert.equal(await briefTitle.textContent(),'Geçmiş görünüm');
+   assert.match(await plan.textContent(),/Geçmiş tetik102/);
+   assert(await plan.isVisible()&&!await watch.isVisible());
    assert(!await briefLevels.isVisible()&&!await liveEvidence.isVisible());
    assert.deepEqual(await list.locator('svg text').allTextContents(),['Geçmiş tetik']);
    assert.match(await list.textContent(),/Geçmiş tetik/);
