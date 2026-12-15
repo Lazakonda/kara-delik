@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99359';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99360';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -905,18 +905,20 @@ function scenarioReason(info) {
 }
 
 let scenarioOrderNote=null;
+let lastComparisonScope=null;
 function renderScenarioComparison() {
   const panel = byId('scenario-compare');
   const data = revealed();
+  const scope=scenarioReportScope();
+  lastComparisonScope=scope;
   panel.hidden = view !== 'bars' || data.length < 12;
   if (panel.hidden) return;
   const selected = setupMode();
   const models = Object.keys(setupLabels).map((mode) => scenarioFor(data, mode,{cadence:Number(loadedInterval)*60})).filter(Boolean);
   // This comparison uses the latest closed series, not the viewport scroll
   // position. A panned, paused, stale or offline chart cannot offer a live trigger.
-  const historical=replayEnd!==null||source==='CSV';
-  const live=!historical&&!chartOffset&&state==='ready'&&autoFollow&&navigator.onLine!==false&&
-    !feedWarning&&liveCandidateContext().kind==='ready';
+  const historical=scope==='history';
+  const live=scope==='live';
   const ready = models.filter((model) => model.setup).length;
   byId('scenario-ready').textContent = historical?phrase('Historical comparison','Geçmiş karşılaştırması'):
     !live?phrase('No current trigger','Güncel tetik yok'):
@@ -3715,8 +3717,10 @@ setInterval(() => {
     const hasLevels=Boolean(eligibleFrozenLevels(frozenTradePlan));
     const changed=previous.reason!==current.reason||previous.trial!==current.trial||
       previous.trigger!==current.trigger||['entry','stop','target'].some(k=>previous.levels?.[k]!==current.levels?.[k]);
-    if(hadLevels!==hasLevels){renderScenarioComparison();draw();}
-    else if(changed){renderScenarioComparison();draw();}
+    const levelsChanged=hadLevels!==hasLevels||changed;
+    // Freshness can expire without a new bar or a pinned plan.
+    if(levelsChanged||lastComparisonScope!==scenarioReportScope())renderScenarioComparison();
+    if(levelsChanged)draw();
     renderQuoteReadiness();
     renderMarketBrief(analysis);
     renderChartScenarioPlan(analysis);

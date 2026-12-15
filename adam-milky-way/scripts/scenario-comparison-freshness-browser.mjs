@@ -5,6 +5,9 @@ const app=await readFile('src/observatory.js','utf8');
 const comparison=app.slice(app.indexOf('let scenarioOrderNote=null;'),app.indexOf('function syncTrackSetupAction('))+
  app.slice(app.indexOf('function renderMarketBrief('),app.indexOf('function renderImageNextStep()'))+
  app.slice(app.indexOf('function syncTrackSetupAction('),app.indexOf('function renderScreenshotReview()',app.indexOf('function syncTrackSetupAction('))).split('  if (!bars.length) return;')[0]+'\n}';
+const timerStart=app.indexOf('setInterval(() => {\n  syncLiveMarketView();');
+assert(timerStart>=0,'closed-feed UI timer must be present');
+const timer=app.slice(timerStart,app.indexOf('}, 15000);',timerStart)+10);
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
  for(const width of [320,390,1440]){
@@ -20,7 +23,7 @@ try{
    return route.fulfill({contentType:'text/javascript',body:await readFile('.'+path,'utf8')});
   });
   await page.goto('http://adam.test/');
-  await page.evaluate(async code=>{
+  await page.evaluate(async ({code,timer})=>{
    const {scenarioPreview}=await import('/src/scenario-preview.js');
    const byId=id=>document.getElementById(id),phrase=(_en,tr)=>tr,language=1,setupMode=()=>'breakout',setupName=String;
    const setupLabels={breakout:'Kırılım'},activeDrawer='analysis-panel',view='bars',state='ready',loadedInterval='5';
@@ -34,8 +37,18 @@ try{
    const bars=revealed(),tracked=null,spiderDecision=null;
    const matchingTradePlan=()=>false,currentSymbol=()=>['BTC/USD'],scenarioIndicatorStatus=()=> 'aligned';
    const currentChartCandidates=()=>[{}],renderImageScenarios=()=>{};
-   const binding={};
-   eval(code+';binding.render=renderScenarioComparison;binding.brief=renderMarketBrief;binding.report=report;');
+   const binding={};const analysis=scenarioFor();
+   let uiTick=null,draws=0,comparisonRenders=0;
+   const setInterval=fn=>{uiTick=fn};
+   const syncLiveMarketView=()=>{},refreshFrozenTradePanel=()=>{},renderQuoteReadiness=()=>{},renderPairView=()=>{},followCandles=()=>{};
+   const displayedChartLevels=()=>({}),eligibleFrozenLevels=()=>null,liveState={kind:'empty'},draw=()=>{draws++};
+   new MutationObserver(()=>{comparisonRenders++}).observe(byId('scenario-list'),{childList:true});
+   eval(code+';'+timer+';binding.render=renderScenarioComparison;binding.brief=renderMarketBrief;binding.report=report;');
+   window.tickComparison=next=>{
+    kind=next;uiTick();
+    return draws;
+   };
+   window.comparisonRenders=()=>comparisonRenders;
    window.useScenarioView=mode=>{
     kind=mode==='stale'?'stale':mode==='closed'?'closed':'ready';
     chartOffset=mode==='panned'?4:0;source=mode==='csv'?'CSV':'Kraken';replayEnd=mode==='replay'?12:null;
@@ -43,7 +56,7 @@ try{
     binding.render();binding.brief(scenarioFor());binding.report(scenarioFor());
    };
    window.useScenarioView('live');
-  },comparison);
+  },{code:comparison,timer});
   const list=page.locator('#scenario-list');
   const ready=page.locator('#scenario-ready');
   assert.equal(await ready.textContent(),'1 izlenebilir');
@@ -57,6 +70,16 @@ try{
   assert.match(await plan.textContent(),/Kırılım tetiği102/);
   assert(await watch.isVisible());
   await list.locator('button').focus();
+  await page.evaluate(()=>window.tickComparison('stale'));
+  assert.equal(await ready.textContent(),'Güncel tetik yok','UI clock must retire a stale trigger without a frozen plan');
+  assert.equal(await list.locator('svg text').count(),0);
+  assert(await list.locator('button').evaluate(button=>button===document.activeElement));
+  const renderCount=await page.evaluate(()=>window.comparisonRenders());
+  await page.evaluate(()=>window.tickComparison('stale'));
+  assert.equal(await page.evaluate(()=>window.comparisonRenders()),renderCount,'unchanged timer tick should not rebuild cards');
+  assert.equal(await page.evaluate(()=>window.tickComparison('ready')),0,'scope-only changes do not redraw the main chart');
+  assert.equal(await ready.textContent(),'1 izlenebilir','UI clock restores the current comparison after freshness returns');
+  assert.deepEqual(await list.locator('svg text').allTextContents(),['Tetik']);
   for(const mode of ['stale','closed','panned','feed-warning','paused']){
    await page.evaluate(m=>window.useScenarioView(m),mode);
    assert.equal(await ready.textContent(),'Güncel tetik yok');
