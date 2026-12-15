@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99369';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99370';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2691,8 +2691,9 @@ function draw() {
         kind==='trigger',kind])) 
       : tracked ? (analysis?.marks || []).filter(([kind]) => kind !== 'levels').concat(
       tracked.entry.levels.slice(0,savedConfirmed?3:1).map((level, index) => ['levels', level, [
-        phrase('Saved entry', 'Kayıtlı giriş'), phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
-      ][index], tracked.position])) : chartAnalysisMarks(analysis?.marks||[],replayEnd!==null||source==='CSV');
+        savedConfirmed?phrase('Saved entry', 'Kayıtlı giriş'):phrase('Saved trigger', 'Kayıtlı tetik'),
+        phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
+      ][index], tracked.position,undefined,undefined,undefined,!savedConfirmed&&index===0])) : chartAnalysisMarks(analysis?.marks||[],replayEnd!==null||source==='CSV');
     const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
     const band = !chartOffset && showStyleRange ? styleRange ?? [] : [];
     const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
@@ -2827,7 +2828,7 @@ function draw() {
       }
       // Give the selected plan first claim on labels without changing its draw order.
       tracePoints.push([from, vertical, destination, lineColor??colors[kind], chartLabel(label),
-        undefined, null, kind==='levels'&&Boolean(fixed),isTrigger,spiderRole]);
+        undefined, null, kind==='levels'&&Boolean(fixed||tracked),isTrigger,spiderRole]);
     });
     const anchor = analysis?.lab?.anchor;
     if (!chartOffset && showLayer('gann') && anchor && anchor.index >= firstVisible && anchor.index < ending - 1) {
