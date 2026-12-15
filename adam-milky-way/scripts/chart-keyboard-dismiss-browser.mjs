@@ -22,6 +22,7 @@ try{
   const bars=[[10,1,3,0,2],[20,2,4,1,3],[30,3,5,2,4]],chartFrame={first:0,count:3,closedCount:2};
   const restingQuote=()=> 'resting',phrase=(_,tr)=>tr,timeLabel=String,priceText=String,closedBars=bars.slice(0,2);
   function draw(){
+    const gapBeforeIndex=()=>false;
     ${effectiveSelection}
     chart.dataset.readout=String(keyboardCandle);
     if(keyboardIndex>=0)byId('quote').textContent='selected';
