@@ -83,7 +83,11 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000,{evaluate=
   const feed=describeTradeFeedContext({bars,interval:profile.interval,source,symbol:result.symbol,
     providerState:result.providerState,now});
   const common={source,closedAt,feed,candles:previewCandles(bars),nextCloseAt:nextScannedClose(closedAt,profile.interval,now)};
-  if(feed.kind==='closed')return {kind:'closed',...common};
+  if(feed.kind==='closed'){
+    const {checkedAt,quoteAt}=result.providerState;
+    return {kind:'closed',...common,sessionCheckedAt:checkedAt,
+      ...(Number.isFinite(quoteAt)&&quoteAt>0&&quoteAt<=now*1000?{quoteAt}:{})};
+  }
   // An old window with a gap still needs a session recheck. Keep the
   // original continuity evidence, but never schedule a fresh-gap estimate.
   if(now-closedAt>step+120)return {kind:'stale',...common};
@@ -269,7 +273,13 @@ export async function scanTradeDesk(style,symbols,load,signal,
           const row=await loadScanCandles(load,symbol,interval,signal,timeout,retryTransient);
           signal?.throwIfAborted();
           const checkedAt=now();
-          const assessed=assessTradeCandidate({...row,symbol},style,checkedAt,{evaluate:levelMode!=='adaptive'});
+          const chartStatus=visibleBiquoteMarketStatus({marketStatus:row.providerState},checkedAt*1000);
+          const preflightStatus=visibleBiquoteMarketStatus({marketStatus:providerState},checkedAt*1000);
+          // During a candle download the chart and the scan can see different
+          // updates. A still-valid old closed mark must not beat a newer open one.
+          const sessionState=preflightStatus&&(!chartStatus||preflightStatus.checkedAt>=chartStatus.checkedAt)?
+            preflightStatus:chartStatus;
+          const assessed=assessTradeCandidate({...row,symbol,providerState:sessionState},style,checkedAt,{evaluate:levelMode!=='adaptive'});
           if(levelMode==='adaptive'&&(assessed.kind==='scenario'||assessed.kind==='none')){
             result=await evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,{now:checkedAt,cost:costBps,horizon:followHorizon});
           }else{

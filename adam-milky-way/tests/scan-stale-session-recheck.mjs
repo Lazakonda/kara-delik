@@ -47,3 +47,23 @@ const cancelled=new AbortController();attempts=0;
 await assert.rejects(scanTradeDeskFresh('fast',['TST00'],load,cancelled.signal,{...options,onSessionRecheck:undefined,onRow:undefined,
   sessionLookup:()=>++attempts===1?async()=>null:async()=>{cancelled.abort();return {kind:'closed',checkedAt:at,quoteAt:at-1000};}}),{name:'AbortError'});
 console.log('Bounded stale Biquote session reconciliation: provenance, fresh closure, no second candle request, limit, deadline and cancellation.');
+
+// A current chart can carry independently checked status. Do not drop its
+// timestamps, and do not let an older closed mark override a newer open probe.
+const chartClosed={kind:'closed',checkedAt:at-30000,quoteAt:at-3600000};
+const fresh=Array.from({length:32},(_,i)=>[at/1000-(32-i)*300,100,101,99,100]);
+const loadWithChart=async()=>({source:'biquote',series:fresh,providerState:chartClosed});
+const {scanTradeDesk,refreshScanResult}=await import('../src/trade-desk.js');
+const {planAutoSessions}=await import('../src/auto-scan-clock.js');
+const begin={allMarkets:true,pace:0,now,sourceFor};
+const trusted=await scanTradeDesk('fast',['TST00'],loadWithChart,undefined,begin);
+assert.equal(trusted[0].kind,'closed');
+assert.equal(trusted[0].sessionCheckedAt,chartClosed.checkedAt);
+assert.equal(trusted[0].quoteAt,chartClosed.quoteAt);
+assert.equal(refreshScanResult(trusted[0],{now:at/1000}).kind,'closed');
+assert.deepEqual(planAutoSessions(trusted,new Map(),chartClosed.checkedAt+900000).scope,['TST00']);
+
+const reopened=await scanTradeDesk('fast',['TST00'],loadWithChart,undefined,{...begin,sessionLookup:()=>async()=>({kind:'open',checkedAt:at,quoteAt:at})});
+assert.equal(reopened[0].kind,'none','newer open status outranks an older closed chart observation');
+const older=await scanTradeDesk('fast',['TST00'],loadWithChart,undefined,{...begin,sessionLookup:()=>async()=>({kind:'open',checkedAt:at-45000,quoteAt:at-45000})});
+assert.equal(older[0].kind,'closed','newer closed evidence from the same chart may still win');
