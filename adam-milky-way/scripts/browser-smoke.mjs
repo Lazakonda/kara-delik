@@ -521,7 +521,7 @@ try {
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
- await page.getByText(/Kapsam: 3\/27 kontrol edildi · 3 değerlendirildi · 24 henüz tamamlanmadı/).waitFor();
+ await page.getByText(/Kapsam: 3\/27 kontrol edildi · 3 değerlendirildi · 24 tarama ertelendi/).waitFor();
  await page.locator('#trade-desk .trade-desk-stat[data-result-filter="data"]').click();
  assert.equal(await resultsFilter.inputValue(),'data');
  await page.getByText(/Veri kaynağı isteklere geçici sınır koydu/).waitFor();
@@ -568,11 +568,14 @@ try {
  if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();
  await page.getByRole('button',{name:/^Kısa vadeli/}).click();
  await page.getByText(/İstek sınırı: biquote/).waitFor();
- await page.getByText(/Kapsam: 3\/5 kontrol edildi · 3 değerlendirildi · 2 henüz tamamlanmadı/).waitFor();
+ await page.getByText(/Kapsam: 3\/5 kontrol edildi · 3 değerlendirildi · 2 tarama ertelendi/).waitFor();
+ await page.getByText('2 tarama ertelendi',{exact:true}).waitFor({timeout:1500});
+ assert.equal(await page.locator('[data-metric=not-started]').count(),0);
  assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','XAU/USD','ETH/USD','SOL/USD']);
  await page.evaluate(()=>window.scanFixture('clear-rate'));
  await page.getByRole('button',{name:'Taranmayanlara devam et · 2',exact:true}).click();
  await page.getByText(/Kapsam: 5\/5 kontrol edildi · 5 değerlendirildi/).waitFor();
+ assert.equal(await page.locator('[data-metric=deferred]').count(),0);
  assert.deepEqual(await page.evaluate(()=>window.wideReads.slice(4)),['XAU/USD','EUR/USD']);
  await page.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
  await page.clock.setFixedTime(new Date(1800000000*1000));

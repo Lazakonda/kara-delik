@@ -415,7 +415,9 @@ export function scanCoverageBreakdown(rows,total=rows.length){
   const unique=[...new Map(rows.map(row=>[row.symbol,row])).values()];
   const coverage=scanCoverage(unique,total);
   const session=scanSessionCounts(unique);
-  return {...coverage,...session,issues:Math.max(0,coverage.unavailable-session.closed-session.awaitingClose)};
+  const deferred=unique.filter(row=>deferredScanIssues.has(row.issue)).length;
+  const notStarted=Math.max(0,coverage.pending-deferred);
+  return {...coverage,...session,issues:Math.max(0,coverage.unavailable-session.closed-session.awaitingClose),deferred,notStarted};
 }
 export function scanResultHeadline({assessed,pending},{hasShortlist},phrase){
   if(hasShortlist)return pending?
@@ -607,7 +609,6 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
   const check=value=>value?{checkedAt:iso(value.at),state:value.state,reason:value.reason,issue:value.issue}:null;
   const latest=[...new Map(rows.map(row=>[row.symbol,row])).values()];
   const groups=scanCoverageBreakdown(latest,total);
-  const deferred=latest.filter(row=>deferredScanIssues.has(row.issue)).length;
   const items=latest.map(row=>({
     symbol:row.symbol,source:sourceOf(row)||null,
     status:scanResultStage(row),reason:scanDataReason(row),state:row.kind,
@@ -619,7 +620,7 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
   return {schema:'adam-scan-audit-v2',exportedAt:iso(now),profile:style,
     intervalMinutes:Number(tradeProfiles[style]?.interval)||null,
     coverage:scanCoverage(latest,total),
-    coverageDetail:{closed:groups.closed,awaitingClose:groups.awaitingClose,dataIssues:groups.issues,deferred,notStarted:Math.max(0,groups.pending-deferred)},
+    coverageDetail:{closed:groups.closed,awaitingClose:groups.awaitingClose,dataIssues:groups.issues,deferred:groups.deferred,notStarted:groups.notStarted},
     reasons:Object.fromEntries(scanDataBreakdown(latest)),items};
 }
 export function scanSummary(rows,phrase){
@@ -1177,7 +1178,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const groupsCopy=[
       ['checked',phrase('Coverage: ','Kapsam: ')+scopeCoverage.checked+'/'+scopeCoverage.total+phrase(' checked',' kontrol edildi')],
       ['assessed',scopeCoverage.assessed+phrase(' assessed',' değerlendirildi')],
-      ...(scopeCoverage.pending?[['pending',scopeCoverage.pending+phrase(' still unchecked',' henüz tamamlanmadı')]]:[]),
+      ...(scopeCoverage.deferred?[['deferred',scopeCoverage.deferred+phrase(' scans deferred',' tarama ertelendi')]]:[]),
+      ...(scopeCoverage.notStarted?[['not-started',scopeCoverage.notStarted+(phase==='loading'?
+        phrase(' queued or scanning',' sırada veya taranıyor'):phrase(' not yet scanned',' henüz taranmadı'))]]:[]),
       ...(scopeCoverage.unavailable?[
         ['closed',scopeCoverage.closed+phrase(' sessions closed',' seans kapalı')],
         ...(scopeCoverage.awaitingClose?[['awaiting-close',scopeCoverage.awaitingClose+phrase(' reopened; awaiting a candle close',' seans açıldı, mum kapanışı bekliyor')]]:[]),
