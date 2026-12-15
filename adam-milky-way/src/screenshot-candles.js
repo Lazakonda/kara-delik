@@ -112,7 +112,7 @@ export async function scanScreenshot(image, area = [0, 0, 1, 1], palette = 'stan
   if (typeof Worker === 'function') {
     try {
       const frame = rasterize(image, area);
-      const worker = new Worker(new URL('./screenshot-worker.js?v=67', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./screenshot-worker.js?v=99341', import.meta.url), { type: 'module' });
       const result = await runCandleWorker(worker, frame, palette, signal);
       signal?.throwIfAborted();
       return normalizeResult(result, area);
@@ -139,6 +139,7 @@ export function measureImageStructure(candles) {
 
   // The rightmost trace may be a forming candle. Exclude it from directional analysis.
   const prior = visible.slice(0, -1).slice(-32);
+  const hasPriorWickCoverage = prior.filter(candle => candle.upper < candle.bodyTop || candle.lower > candle.bodyBottom).length / prior.length >= .35;
   const size = Math.floor(prior.length / 2);
   const before = prior.slice(0, size);
   const after = prior.slice(-size);
@@ -148,7 +149,7 @@ export function measureImageStructure(candles) {
   const threshold = bodySize * .65;
   const bias = highShift > threshold && lowShift > threshold ? 'up' :
     highShift < -threshold && lowShift < -threshold ? 'down' : 'wait';
-  return { bias: hasWickCoverage ? bias : 'wait', bodies: visible.length, wicks, hasWickCoverage };
+  return { bias: hasPriorWickCoverage ? bias : 'wait', bodies: visible.length, wicks, hasWickCoverage, hasPriorWickCoverage };
 }
 
 export function detectCandles(pixels, width, height, palette = 'standard') {
@@ -271,7 +272,10 @@ export function detectCandles(pixels, width, height, palette = 'standard') {
   });
   if (points.length < 8 || points.at(-1)[0] - points[0][0] < .28) return empty;
   const median = (values) => values.sort((first, second) => first - second)[Math.floor(values.length / 2)];
-  const sorted = points.map((point) => point[1]).sort((first, second) => first - second);
+  // Keep the full trace visible, but never build estimated scenario bands from a possibly forming body.
+  const prior = points.slice(0, -1);
+  if (prior.length < 8 || prior.at(-1)[0] - prior[0][0] < .28) return { marks: [], points };
+  const sorted = prior.map((point) => point[1]).sort((first, second) => first - second);
   const upper = sorted[Math.floor(sorted.length * .13)];
   const lower = sorted[Math.floor(sorted.length * .87)];
   const start = Math.max(.04, points[0][0] - .014);

@@ -1,5 +1,5 @@
 import { closedWindow } from './closed-window.js?v=99113';
-import { validBar } from './market.js?v=99188';
+import { validBar } from './market.js?v=99341';
 
 const lookback=20,horizon=8;
 const finite=Number.isFinite;

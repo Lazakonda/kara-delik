@@ -1,5 +1,5 @@
 import {readBreakoutContext} from './breakout-context.js?v=99214';
-import {summarizeResearchCases} from './research-review.js?v=99188';
+import {summarizeResearchCases} from './research-review.js?v=99341';
 
 // Counterfactual review only. Each filter sees exactly the same pre-existing
 // setup windows as its reference; skipping never creates a replacement slot.

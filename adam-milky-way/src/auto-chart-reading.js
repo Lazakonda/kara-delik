@@ -1,4 +1,4 @@
-import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=67';
+import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=99341';
 
 // Read a fallback palette only when the preceding pass has weak evidence.
 export function candleReadQuality(result) {
@@ -60,7 +60,7 @@ export function summarizeVisibleChart(candles, structure, { priceAt, palette='st
   const upper=typeof priceAt==='function'?priceAt(rangeTop):null;
   const lower=typeof priceAt==='function'?priceAt(rangeBottom):null;
   let direction='unknown';
-  if(structure.hasWickCoverage) direction=structure.bias==='up'||structure.bias==='down' ? structure.bias : 'mixed';
+  if(structure.hasPriorWickCoverage) direction=structure.bias==='up'||structure.bias==='down' ? structure.bias : 'mixed';
   // Monochrome supports relative heights, not bullish or bearish body color counts.
   const oriented=palette==='mono'?[]:prior.filter(c=>typeof c.up==='boolean');
   return { direction, count:prior.length, range:Number.isFinite(lower) && Number.isFinite(upper) && upper>lower?[lower,upper]:null,

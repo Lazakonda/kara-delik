@@ -161,7 +161,9 @@ export function reviewCosts(legacy = 0, spread = null, fee = null, slippage = nu
   return { split, spread: parts[0], fee: parts[1], slippage: parts[2], total: split ? parts.reduce((sum, x) => sum + x, 0) : bps(legacy) };
 }
 
-export function screenshotScenarios(points, marks) {
+export function screenshotScenarios(traces, marks) {
+  // The newest visible trace may still be forming; it is not confirmation.
+  const points = traces.slice(0, -1);
   if (points.length < 12 || marks.length !== 3) return null;
   const upper = marks[0][2];
   const lower = marks[2][2];

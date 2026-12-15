@@ -1,7 +1,7 @@
 import {withinRequestBudget} from './request-budget.js?v=99188';
 import { csvHasBrokerDates, readCsvBytes } from './csv-input.js?v=50';
 import { parseBrokerCsv, parseBrokerOffset } from './broker-data.js?v=50';
-import { parseArchive, parseCandleCsv } from './history.js?v=99188';
+import { parseArchive, parseCandleCsv } from './history.js?v=99341';
 
 export function parseImportedCsv(buffer, interval, [label, zone], archive) {
   const text = readCsvBytes(buffer);
@@ -22,7 +22,7 @@ export async function parseCsvFile(file, interval, inputs, archive, signal) {
   });
   signal?.throwIfAborted();
   let worker;
-  try { worker = new Worker(new URL('./csv-worker.js?v=99239', import.meta.url), { type:'module' }); }
+  try { worker = new Worker(new URL('./csv-worker.js?v=99341', import.meta.url), { type:'module' }); }
   catch { return parseImportedCsv(buffer, interval, inputs, archive); }
   return new Promise((resolve,reject) => {
     let settled=false;

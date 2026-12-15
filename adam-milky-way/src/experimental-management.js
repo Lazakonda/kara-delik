@@ -1,4 +1,4 @@
-import {validBar} from './market.js?v=99188';
+import {validBar} from './market.js?v=99341';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 
 // The experimental stop/target in effect at a candle's OPEN are tested

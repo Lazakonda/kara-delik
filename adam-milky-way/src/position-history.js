@@ -1,4 +1,4 @@
-import {validBar} from './market.js?v=99188';
+import {validBar} from './market.js?v=99341';
 const horizon=12000;
 const scopes=new Set(['Kraken','biquote']);
 const intervals=new Set(['5','60','240']);

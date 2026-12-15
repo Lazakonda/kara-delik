@@ -1,4 +1,4 @@
-import {selectScenarioEvidence} from './scenario-selection.js?v=99188';
+import {selectScenarioEvidence} from './scenario-selection.js?v=99341';
 globalThis.onmessage=({data})=>{
   try{
     const {series,options,candidates}=data??{};
