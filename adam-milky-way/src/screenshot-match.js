@@ -47,23 +47,23 @@ export function checkCandidateContext(candidate, evidence, feeds, seconds) {
   if (!Number.isFinite(seconds)||seconds<=0||!Array.isArray(observed)||observed.length<8||observed.length>16) return unchecked;
   const unit=median(evidence.anchor.map(([,hi,lo])=>hi-lo));
   if (!(unit>0)) return unchecked;
-  const eligible=feeds.filter(f=>f.label===candidate.label && Boolean(f.sameSource)===(candidate.provenance==='same-source'));
-  let checked=false;
-  for(const feed of eligible) {
-    const cursor=feed.candles.findIndex(row=>row[0]===candidate.start);
-    if(cursor<observed.length)continue;
-    const segment=feed.candles.slice(cursor-observed.length,cursor);
-    if(!segment.every((row,i)=>row[0]===candidate.start-seconds*(segment.length-i)))continue;
-    checked=true;
-    let error=0, direction=0;
-    for(let i=0;i<segment.length;i++){
-      for(let field=0;field<4;field++)error+=Math.abs(segment[i][field+1]-observed[i][field]);
-      if(Math.sign(segment[i][4]-segment[i][1])===Math.sign(observed[i][3]-observed[i][0]))direction++;
-    }
-    if(error/(segment.length*4*unit)<=.36 && direction>=Math.ceil(segment.length*.78))
-      return {...candidate,contextCheck:'consistent',contextCount:observed.length};
+  // An archive and the open CSV can share the same broker label and timestamp.
+  // Verify preceding candles on the exact feed that supplied the winning anchor.
+  const feed=feeds[candidate.feedIndex];
+  if(feed?.label!==candidate.label||Boolean(feed?.sameSource)!==(candidate.provenance==='same-source'))
+    return {...unchecked,contextCheck:'context-unavailable'};
+  const cursor=feed.candles.findIndex(row=>row[0]===candidate.start);
+  if(cursor<observed.length)return {...unchecked,contextCheck:'context-unavailable'};
+  const segment=feed.candles.slice(cursor-observed.length,cursor);
+  if(!segment.every((row,i)=>row[0]===candidate.start-seconds*(segment.length-i)))
+    return {...unchecked,contextCheck:'context-unavailable'};
+  let error=0, direction=0;
+  for(let i=0;i<segment.length;i++){
+    for(let field=0;field<4;field++)error+=Math.abs(segment[i][field+1]-observed[i][field]);
+    if(Math.sign(segment[i][4]-segment[i][1])===Math.sign(observed[i][3]-observed[i][0]))direction++;
   }
-  if(!checked) return {...unchecked,contextCheck:'context-unavailable'};
+  if(error/(segment.length*4*unit)<=.36 && direction>=Math.ceil(segment.length*.78))
+    return {...candidate,contextCheck:'consistent',contextCount:observed.length};
   // Do not present a price overlay or selected date for a known conflict.
   return {state:'context-conflict',contextCheck:'conflict',contextCount:observed.length,search:candidate.search};
 }
@@ -77,7 +77,7 @@ export function matchImageSequence(observed, feeds, seconds) {
   let checked = 0;
   let eligible = false;
 
-  for (const { label, candles } of feeds) {
+  for (const { label, candles, feedIndex } of feeds) {
     if (candles.length >= windowLength) eligible = true;
     for (let start = 0; start <= candles.length - windowLength; start++) {
       const end = candles[start + windowLength - 1];
@@ -101,7 +101,7 @@ export function matchImageSequence(observed, feeds, seconds) {
       }
       const error = total / (windowLength * 4) / unit;
       if (!complete || agreement < windowLength - 2 || error > .28) continue;
-      const match = { start: first[0], end: end[0], label, agreement, error, candles, startIndex: start, count: windowLength };
+      const match = { start: first[0], end: end[0], label, feedIndex, agreement, error, candles, startIndex: start, count: windowLength };
       if ((byTime.get(first[0])?.error ?? Infinity) > error) byTime.set(first[0], match);
     }
   }
@@ -121,7 +121,7 @@ export function matchImageSequence(observed, feeds, seconds) {
 
 /** Prefer the declared archive source without treating an image match as a verified observation. */
 export function matchImageSources(observed, feeds, seconds) {
-  const ready = feeds.filter(feed => (feed.candles?.length ?? 0) >= windowLength);
+  const ready = feeds.map((feed,feedIndex)=>({...feed,feedIndex})).filter(feed => (feed.candles?.length ?? 0) >= windowLength);
   const same = ready.filter(feed => feed.sameSource);
   const other = ready.filter(feed => !feed.sameSource);
   const preferred = same.length ? matchImageSequence(observed, same, seconds) : null;

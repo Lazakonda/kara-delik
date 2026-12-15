@@ -4,7 +4,7 @@ export function runScreenshotMatch(observed,evidence,feeds,seconds,signal,{Worke
   if(signal?.aborted)return Promise.reject(signal.reason);
   if(typeof WorkerType!=='function')return Promise.reject(Error('match-worker-unavailable'));
   let worker;
-  try{worker=new WorkerType(new URL('./screenshot-match-worker.js?v=99151',import.meta.url),{type:'module'});}
+  try{worker=new WorkerType(new URL('./screenshot-match-worker.js?v=99344',import.meta.url),{type:'module'});}
   catch{return Promise.reject(Error('match-worker-unavailable'));}
   return new Promise((resolve,reject)=>{
     let done=false;

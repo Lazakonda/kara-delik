@@ -459,7 +459,11 @@ try {
      const evidence=readImageEvidence(result.candles,y=>500-400*y);
      const candles=[...evidence.context,...evidence.anchor].map((row,i)=>[1800000000+300*i,...row]);
      const match=await runScreenshotMatch(evidence.anchor,evidence,[{label:'Fixture',sameSource:true,candles}],300);
-     return {bodies:result.candles.filter(Boolean).length,palette,match:match.state,source:match.provenance,context:match.contextCheck};
+     const sameLabel=(shiftBefore,shiftAnchor)=>({label:'Fixture',sameSource:true,
+       candles:candles.map(([time,...prices],i)=>[time,...prices.map(n=>n+(i<evidence.context.length?shiftBefore:shiftAnchor))])});
+     const conflict=await runScreenshotMatch(evidence.anchor,evidence,[sameLabel(0,500),sameLabel(500,0)],300);
+     const noBorrow=conflict.state==='context-conflict'&&!('start' in conflict)&&!('candles' in conflict);
+     return {bodies:result.candles.filter(Boolean).length,palette,match:match.state,source:match.provenance,context:match.contextCheck,noBorrow};
    }finally{URL.revokeObjectURL(url);}
  });
  assert(imageFlow.bodies>=24,'phone screenshot flow keeps readable candle bodies');
@@ -467,6 +471,7 @@ try {
  assert.equal(imageFlow.match,'match');
  assert.equal(imageFlow.source,'same-source');
  assert.equal(imageFlow.context,'consistent');
+ assert.equal(imageFlow.noBorrow,true,'same broker label must not verify a different CSV anchor');
  await page.evaluate(()=>window.scanFixture('wide'));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  if((await page.locator('.trade-profile-picker').getAttribute('open'))===null)await page.locator('.trade-profile-picker > summary').click();

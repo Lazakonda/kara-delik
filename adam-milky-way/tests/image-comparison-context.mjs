@@ -19,6 +19,24 @@ const conflict=run(disagree);
 assert.equal(conflict.state,'context-conflict');
 assert.equal(conflict.candles,undefined);
 assert.equal(conflict.start,undefined);
+// The vault and currently open CSV are both labelled with the same broker.
+const otherAnchor=full.map((x,i)=>i>=16?[x[0],...x.slice(1).map(q=>q+50)]:x);
+const pair=(a,b)=>[...job(a),...job(b)];
+for(const feeds of [pair(disagree,otherAnchor),pair(otherAnchor,disagree),
+  [{label:'short',sameSource:true,candles:[]},...pair(otherAnchor,disagree)]]){
+  const candidate=matchImageSources(evidence.anchor,feeds,step);
+  assert.equal(candidate.state,'match');
+  assert.deepEqual(candidate.candles,full.slice(-16));
+  const verified=checkCandidateContext(candidate,evidence,feeds,step);
+  assert.equal(verified.state,'context-conflict','do not borrow earlier candles from a same-label feed');
+  assert.equal(verified.start,undefined);
+  assert.equal(verified.candles,undefined);
+}
+let feeds=pair(full.slice(-16),otherAnchor);
+assert.equal(checkCandidateContext(matchImageSources(evidence.anchor,feeds,step),evidence,feeds,step).contextCheck,'context-unavailable');
+feeds=pair(otherAnchor,full);
+assert.equal(checkCandidateContext(matchImageSources(evidence.anchor,feeds,step),evidence,feeds,step).contextCheck,'consistent');
+
 const archiveShort=run(full.slice(-16));
 assert.equal(archiveShort.state,'match');
 assert.equal(archiveShort.contextCheck,'context-unavailable');

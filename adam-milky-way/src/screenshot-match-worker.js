@@ -1,4 +1,4 @@
-import {checkCandidateContext,matchImageSources} from './screenshot-match.js?v=99148';
+import {checkCandidateContext,matchImageSources} from './screenshot-match.js?v=99344';
 globalThis.onmessage=({data})=>{
   try{
     const {observed,evidence,feeds,seconds}=data??{};
