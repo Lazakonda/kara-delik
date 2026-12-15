@@ -44,3 +44,22 @@ advance(500);
 assert.equal(spider.frame(),null);
 assert(!spider.present(pending,{replay:true}),'no animation in reduced motion or hidden states');
 console.log('Örümcek: selected scenario guide order, real endpoints, no quote-triggered restart, replay, cancellation and reduced-motion guard.');
+
+// A verified trigger can coincide with Entry (one mark), then separate again
+// while the same confirmed plan and an existing weave are still on screen.
+const roleTasks=new Set();
+const live=createScenarioSpider({schedule:fn=>(roleTasks.add(fn),fn),
+ cancel:fn=>roleTasks.delete(fn),canAnimate:()=>true});
+const compact={key:'gold|confirmed',roles:['entry','stop','target']};
+const distinct={key:compact.key,roles:['trigger','entry','stop','target']};
+assert(live.present(compact));
+assert.equal(live.frame().amounts.trigger,undefined);
+assert.equal(live.present(distinct),false,'newly distinct guide must appear immediately, without waiting for the old animation');
+assert.equal(live.frame(),null);
+assert.equal(roleTasks.size,0);
+assert(live.present(distinct,{replay:true}));
+assert.deepEqual(Object.keys(live.frame().amounts),['trigger','entry','target','stop']);
+assert.equal(live.present(compact),false,'a removed guide cannot be part of the active animation');
+assert.equal(live.frame(),null);
+assert.equal(roleTasks.size,0);
+console.log('Changes to drawable guide roles end the obsolete animation; the canvas uses the new levels immediately.');

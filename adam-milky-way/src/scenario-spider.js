@@ -48,7 +48,12 @@ export function createScenarioSpider({schedule,cancel,canAnimate,onStart,onStop,
   function present(input,{replay=false}={}){
     const roles=scenarioWeaveRoles(input?.roles);
     if(!input?.key||!roles.length||!canAnimate()){stop();return false;}
-    if(current?.key===input.key&&!replay)return true;
+    if(current?.key===input.key&&!replay){
+      if(roles.length===current.roles.length&&roles.every((role,i)=>role===current.roles[i]))return true;
+      // The chart changed which lines exist while the same phase was drawing.
+      // Finish the obsolete sweep so all current guides paint immediately.
+      stop();return false;
+    }
     if(!replay&&shown.has(input.key)){stop();return false;}
     stop();
     shown.add(input.key);

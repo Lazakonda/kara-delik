@@ -37,6 +37,8 @@ document.getElementById('confirmed').onclick=()=>present({key:'market+confirmed'
 document.getElementById('again').onclick=()=>present(state,true);
 document.getElementById('stale').onclick=()=>present(null);
 window.tickAgain=()=>present(state);
+window.flipGuides=(withTrigger,replay=false)=>present({key:'market+confirmed',
+ roles:withTrigger?['trigger','entry','stop','target']:['entry','stop','target']},replay);
 present(state);
 document.body.dataset.ready='yes';
 </script>`;
@@ -69,6 +71,12 @@ try{
   await page.getByRole('button',{name:'Veri eski'}).click();
   assert.deepEqual(await page.evaluate(()=>window.drawn),[]);
   assert.equal(await page.evaluate(()=>window.active),false);
+  await page.evaluate(()=>window.flipGuides(false,true));
+  await page.clock.runFor(110);
+  assert.equal(await page.evaluate(()=>window.active),true);
+  await page.evaluate(()=>window.flipGuides(true));
+  assert.deepEqual(await page.evaluate(()=>window.drawn),['trigger','entry','target','stop']);
+  assert.equal(await page.evaluate(()=>window.active),false,'changed guides paint without waiting for the old sweep');
   await page.close();
  }
  const page=await browser.newPage({viewport:{width:390,height:650},reducedMotion:'reduce'});
