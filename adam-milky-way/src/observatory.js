@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99374';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99375';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -80,7 +80,7 @@ import { educationFor, nyWindow } from './education.js?v=99341';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99174';
-import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99280';
+import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99375';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99343';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99353';

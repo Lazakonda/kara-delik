@@ -12,6 +12,11 @@ assert.deepEqual(translatePairRange(series,fresh[0],{from:.25,to:2.25}),{from:-.
 assert.deepEqual(translatePairRange(series,fresh[0],{from:2.25,to:5.25}),{from:2.25,to:5.25},'rolling latest window follows newest close');
 assert.deepEqual(translatePairRange(series,series.concat([{time:2700}]),{from:2,to:5}),{from:3,to:6},'append latest scrolls rather than resetting zoom');
 assert.equal(translatePairRange(series,[{time:90000}],{from:2,to:5}),null,'nonoverlap resets normally');
+const overlapping=series.slice(2);
+assert.deepEqual(translatePairRange(series,overlapping,{from:0,to:2}),{from:-2,to:0},
+  'a surviving visible candle keeps its screen position when the historical center expires');
+assert.equal(translatePairRange(series,overlapping,{from:0,to:1}),null,
+  'overlap outside the studied viewport does not anchor an unrelated date');
 
 const mocks=[],cursors=[];
 const library={CandlestickSeries:Symbol('series'),createChart(el,options){

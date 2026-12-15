@@ -32,8 +32,19 @@ export function translatePairRange(previous, next, range) {
     const shift = next.length - previous.length;
     return { from:range.from+shift,to:range.to+shift };
   }
-  const index = Math.max(0, Math.min(previous.length-1, Math.round((range.from+range.to)/2)));
-  const nextIndex = nextPositions.get(previous[index].time);
+  const midpoint=(range.from+range.to)/2;
+  let index = Math.max(0, Math.min(previous.length-1, Math.round(midpoint)));
+  let nextIndex = nextPositions.get(previous[index].time);
+  if(nextIndex===undefined){
+    let nearest=Infinity;
+    // If backfill or a rolling limit removes the center candle, keep the
+    // closest surviving candle that the user could actually see.
+    for(let i=Math.max(0,Math.ceil(range.from));i<=Math.min(previous.length-1,Math.floor(range.to));i++){
+      const candidate=nextPositions.get(previous[i].time);
+      const distance=Math.abs(i-midpoint);
+      if(candidate!==undefined&&distance<nearest){index=i;nextIndex=candidate;nearest=distance;}
+    }
+  }
   if (nextIndex === undefined) return null;
   const shift = nextIndex-index;
   return { from:range.from+shift,to:range.to+shift };
