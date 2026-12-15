@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99355';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99356';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -1774,7 +1774,7 @@ function renderMarketBrief(info) {
 function renderImageNextStep() {
   const button = byId('image-next-step');
   const scale = effectivePriceScale();
-  const searching = axisState === 'reading';
+  const searching = axisState === 'reading' && (!scale || scale === automaticAxis);
   byId('image-scale-summary').textContent = searching ? phrase('Reading scale', 'Ölçek okunuyor') :
     scale ? priceAnchors.length === 2 && scale !== automaticAxis ? phrase('Manual scale', 'Elle ayarlanan ölçek') :
       automaticAxis.count + phrase(' scale labels', ' fiyat etiketi') : phrase('Scale unclear', 'Ölçek belirsiz');
@@ -1798,8 +1798,10 @@ function renderImageScenarios() {
   const summary = byId('image-quick-reading');
   const levelsQuick = byId('image-quick-levels');
   const plot = currentScenarioPlot();
+  const scale = effectivePriceScale();
+  const awaitingScale = axisState === 'reading' && (!scale || scale === automaticAxis);
   levelsQuick.replaceChildren();
-  if (axisState === 'reading') {
+  if (awaitingScale) {
     summary.textContent = imageScenarios?phrase('Visual scenario ready. The price scale is still being checked.',
       'Görsel senaryo hazır. Fiyat ölçeği hâlâ kontrol ediliyor.'):
       phrase('Checking price scale…', 'Fiyat ölçeği kontrol ediliyor…');
@@ -1826,7 +1828,7 @@ function renderImageScenarios() {
         ' Yaklaşık fiyatları görmek için fiyat ölçeğini ayarla.');
     }
   }
-  if(imageScenarios&&axisState!=='reading')summary.textContent+=phrase(' Screenshot levels are only triggers. For Entry / TP / SL, open the current market chart.',
+  if(imageScenarios&&!awaitingScale)summary.textContent+=phrase(' Screenshot levels are only triggers. For Entry / TP / SL, open the current market chart.',
     ' Görsel yalnız tetik seviyesini gösterir. Entry / TP / SL için güncel piyasa grafiğini aç.');
   const regionPrice=scenarioImagePrice(imageScenarios?.[imageSide]?.[0],plot);
   byId('scan-orbit-target').textContent = regionPrice===null?phrase('Scan complete','Tarama tamamlandı'):
