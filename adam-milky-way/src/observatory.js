@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99365';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99366';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2471,10 +2471,22 @@ let tracePoints = [];
 let showSpiderRange = false;
 const ohlcFields = ['candle-open', 'candle-high', 'candle-low', 'candle-close'];
 
-function showOHLC(bar) {
+function showOHLC(bar,{forming=false,gapBefore=false}={}) {
   const container = byId('chart-ohlc');
   container.hidden = !bar;
   if (!bar) return;
+  let current=byId('candle-reading-context');
+  if(!current){
+    current=document.createElement('div');
+    current.id='candle-reading-context';
+    current.append(document.createElement('dt'),document.createElement('dd'));
+    container.prepend(current);
+  }
+  const [label,stamp]=current.children;
+  const kind=forming?phrase('Open candle','Açık mum'):phrase('Closed candle','Kapanmış mum');
+  const when=timeLabel(bar[0])+(gapBefore?phrase(' · Time gap before',' · Öncesinde zaman boşluğu'):'');
+  if(label.textContent!==kind)label.textContent=kind;
+  if(stamp.textContent!==when)stamp.textContent=when;
   ohlcFields.forEach((id, index) => {
     const item = byId(id);
     const text = priceText(bar[index + 1]);
@@ -2874,7 +2886,7 @@ function draw() {
       const labelWidth = context.measureText(label).width;
       context.fillText(label, Math.max(10, Math.min(position(index) - labelWidth / 2, right - labelWidth)), height - 9);
     });
-    let displayedCandle = last;
+    let displayedCandle=last,displayedIndex=visibleBars.length-1;
     const keyboardIndex=document.activeElement===chart&&keyboardCandle!==null?
       closedBars.findIndex(bar=>bar[0]===keyboardCandle):-1;
     const cursor=hovered??(keyboardIndex>=0?{x:position(keyboardIndex),y:priceY(closedBars[keyboardIndex][4])}:null);
@@ -2882,7 +2894,7 @@ function draw() {
     if (activeIndex>=0 && cursor.y >= 14 && cursor.y <= bottom) {
       const index = activeIndex;
       const bar = visibleBars[index];
-      displayedCandle = bar;
+      displayedCandle=bar;displayedIndex=index;
       context.strokeStyle = '#cdd9ff9e';
       context.setLineDash([3, 4]);
       context.beginPath();
@@ -2909,7 +2921,7 @@ function draw() {
       context.fillText(hoverTime, tagLeft + 6, bottom + 18);
       byId('quote').textContent = (bar===openBar?phrase('Open candle · ','Açık mum · '):'')+timeLabel(bar[0]);
     }
-    showOHLC(displayedCandle);
+    showOHLC(displayedCandle,{forming:displayedCandle===openBar,gapBefore:breaks.includes(displayedIndex)});
   }
   const weave=scenarioSpider.frame();
   const cursor = progress * tracePoints.length;
