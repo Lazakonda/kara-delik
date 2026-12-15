@@ -57,7 +57,7 @@ window.renderManaged=direction=>{
  return {entry:fmt(entry),stop:fmt(tracked.levels.stop),target:fmt(tracked.levels.target)};
 };
 window.renderGap=()=>{
- const bars=prior.map((row,i)=>[row[0]+(i>=12?step*3:0),...row.slice(1)]);
+ const bars=prior.map((row,i)=>[row[0]+(i>=5?30:0)+(i>=12?step*3:0),...row.slice(1)]);
  document.querySelector('#preview').replaceChildren(scenarioPreview(document,bars,{phrase,interval:5}));
 };
 window.renderScanPreview=(state,english=false)=>{

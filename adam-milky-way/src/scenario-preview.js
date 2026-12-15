@@ -1,3 +1,4 @@
+import {chartDiscontinuities} from './chart-viewport.js?v=99225';
 const ns='http://www.w3.org/2000/svg';
 const finite=Number.isFinite;
 const valid=bar=>Array.isArray(bar)&&bar.length>=5&&bar.slice(0,5).every(finite)&&
@@ -33,9 +34,11 @@ export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=nu
   graphic.setAttribute('role','img');
   const managementNote=managed?phrase('Exit management only; no new entry','Yalnız çıkış yönetimi; yeni giriş değil'):'';
   const label=historical?phrase('Historical candles; not a current trigger','Geçmiş mumlar; güncel tetik değil'):managed?managementNote:planned?phrase('Closed candles with confirmed reference levels','Kapanmış mumlar ve teyitli referans seviyeleri'):phrase('Preview of available closed market candles','Eldeki kapanmış piyasa mumlarının önizlemesi');
-  const seconds=Number(interval)*60;
-  const gaps=data.map(([t],i)=>i>0&&[60,300,3600,14400].includes(seconds)&&t-data[i-1][0]!==seconds);
-  const count=gaps.filter(Boolean).length;
+  // Match the normal chart's gap marks. This is visual only; the scanner's
+  // stricter data admission and confirmation rules are not changed.
+  const minutes=Number(interval);
+  const gaps=new Set([1,5,60,240].includes(minutes)?chartDiscontinuities(data,minutes):[]);
+  const count=gaps.size;
   const gapText=count?' · '+count+phrase(count===1?' candle sequence break':' candle sequence breaks',' mum dizisi kesintisi'):'';
   const referenceNote=triggerReference?' · '+phrase('Trigger is a reference only, not entry','Tetik yalnızca referans, giriş değil'):'';
   if(historical)desc.textContent+=' · '+label;
@@ -47,7 +50,7 @@ export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=nu
   let slot=0;
   for(let i=0;i<data.length;i++){
     const [,open,hi,lo,close]=data[i];
-    if(gaps[i]){
+    if(gaps.has(i)){
       graphic.append(el('rect',{'data-candle-gap':'yes','aria-hidden':'true',x:left+step*(slot+.15),y:6,
         width:step*(extra-.3),height:88,fill:'#ffd58e','fill-opacity':.16}));
       slot+=extra;

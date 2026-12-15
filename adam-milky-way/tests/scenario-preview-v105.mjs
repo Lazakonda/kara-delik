@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {scenarioPreview,previewCandles} from '../src/scenario-preview.js';
+import {chartDiscontinuities} from '../src/chart-viewport.js';
 import {scenarioFor} from '../src/market.js';
 import {scanTradeDesk,refreshScanResult,scanPreviewReference} from '../src/trade-desk.js';
 
@@ -69,6 +70,18 @@ assert(+barsDrawn[12].attrs.x- +barsDrawn[11].attrs.x > +barsDrawn[1].attrs.x- +
 const ordinary=scenarioPreview(doc,base,{interval:5});
 assert.doesNotMatch(ordinary.children[1].textContent,/sequence break/);
 assert(!ordinary.children[0].children.some(n=>n.attrs['data-candle-gap']));
+
+// A few seconds of timestamp rounding should not appear as a missing candle
+// in the scan thumbnail but remain unmarked on the normal chart.
+for(const interval of [1,5,60,240]){
+  const cadence=interval*60,skew=Math.floor(cadence*.1);
+  const withSkew=base.map((bar,i)=>[now+i*cadence+(i>=8?skew:0)+(i>=16?cadence:0),...bar.slice(1)]);
+  const expected=chartDiscontinuities(withSkew,interval);
+  assert.deepEqual(expected,[16]);
+  const preview=scenarioPreview(doc,withSkew,{interval});
+  assert.equal(preview.children[0].children.filter(n=>n.attrs['data-candle-gap']).length,expected.length);
+  assert.match(preview.children[0].attrs['aria-label'],/1 candle sequence break/);
+}
 
 
 const js=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
