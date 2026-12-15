@@ -65,3 +65,13 @@ assert.equal(jittered?.count,6);
 assert(Math.abs((jittered.upper+jittered.lower)/2-554)<.2);
 assert.notEqual(jittered.upper,jittered.ticks[0].price,'a noisy endpoint does not set the entire scale');
 console.log('OCR price grouping, multi-token rejection and multi-label calibration passed.');
+
+// Missing or damaged OCR metadata must not count as trusted price evidence.
+const corruptMetadata=[
+ '5\t1\t1\t1\t1\t1\t5\t18\t30\t8\tbroken\t210.50',
+ '5\t1\t1\t1\t1\t1\t5\t30\t30\t8\tInfinity\t209.50',
+ '5\t1\t1\t1\t1\t1\t30\t42\t-2\t8\t90\t208.50',
+ '5\t1\t1\t1\t1\t1\t5\t54\t30\t0\t90\t207.50',
+ '5\t1\t1\t1\t1\t1\t5\t66\t30\t8\t90\t206.50',
+].join('\n');
+assert.deepEqual(readAxisTicks(corruptMetadata,100,100).map(({price})=>price),[206.50]);

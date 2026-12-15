@@ -32,8 +32,12 @@ export function readPriceLabel(text) {
 function readWords(tsv) {
   return (tsv || '').split(/\r?\n/).flatMap((row) => {
     const [level, , , , , , left, top, boxWidth, boxHeight, confidence, text] = row.split('\t');
-    if (level !== '5' || Number(confidence) < 45 || !text || !/\d/.test(text)) return [];
-    return [{ x: Number(left), y: Number(top), width: Number(boxWidth), height: Number(boxHeight), text }];
+    const score=Number(confidence);
+    if (level !== '5' || !Number.isFinite(score) || score<45 || score>100 || !text || !/\d/.test(text)) return [];
+    if ([left, top, boxWidth, boxHeight].some(value=>!value?.trim())) return [];
+    const [x,y,width,height]=[left,top,boxWidth,boxHeight].map(Number);
+    if (![x,y,width,height].every(Number.isFinite)||x<0||y<0||width<=0||height<=0)return [];
+    return [{x,y,width,height,text}];
   });
 }
 
