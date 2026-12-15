@@ -23,6 +23,12 @@ const row=(await scanTradeDesk('fast',['TEST/USD'],async()=>({series:[...base,ba
 assert(row.confirmation?.levels);assert.equal(row.confirmation.status,'unproven','technical reference without independent sample');
 const chart=scenarioPreview(doc,row.candles,{levels:row.confirmation.levels});
 assert.deepEqual(chart.children[0].children.filter(n=>n.tag==='text').map(n=>n.textContent),['Entry','SL','TP']);
+for(const side of [1,-1]){
+  const managed=scenarioPreview(doc,base,{levels:{entry:100,stop:100+side,target:100+6*side,management:true}});
+  assert.deepEqual(managed.children[0].children.filter(n=>n.tag==='text').map(n=>n.textContent),['Initial close','SL','TP']);
+  assert.match(managed.children[0].attrs['aria-label'],/exit management.*no new entry/i);
+  assert.match(managed.children[1].textContent,/exit management.*no new entry/i);
+}
 const gone=refreshScanResult(row,{now:at+step+11,cost:200});
 assert.equal(gone.confirmation.levels,null);
 const offline=refreshScanResult(row,{now:at+step+11,online:false,cost:0});

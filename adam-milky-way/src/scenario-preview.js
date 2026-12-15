@@ -11,15 +11,16 @@ export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=nu
   const data=previewCandles(series);
   if(!data.length)return null;
   const planned=levels&&[levels.entry,levels.stop,levels.target].every(finite);
+  const managed=planned&&levels.management===true;
   const guides=planned?[
-    [levels.entry,'#7bd7fa',phrase('Entry','Giriş')],[levels.stop,'#ff9da7','SL'],[levels.target,'#8fe2be','TP'],
+    [levels.entry,'#7bd7fa',managed?phrase('Initial close','İlk teyit'):phrase('Entry','Giriş')],[levels.stop,'#ff9da7','SL'],[levels.target,'#8fe2be','TP'],
   ]:[];
   if(finite(trigger)&&!guides.some(guide=>guide[0]===trigger))guides.push([trigger,'#ffd58e',phrase('Trigger','Tetik')]);
   const high=Math.max(...data.map(x=>x[2]),...guides.map(x=>x[0]));
   const low=Math.min(...data.map(x=>x[3]),...guides.map(x=>x[0]));
   const span=high-low||Math.max(Math.abs(high)*.001,.000001);
   if(!finite(span)||span<=0)return null;
-  const width=355,height=100,left=8,right=guides.length?309:347;
+  const width=355,height=100,left=8,right=managed?280:guides.length?309:347;
   const y=v=>6+(high+.04*span-v)/(span*1.08)*88;
   const graphic=doc.createElementNS(ns,'svg');
   const el=(name,attrs={})=>{const n=doc.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
@@ -27,11 +28,13 @@ export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=nu
   const desc=doc.createElement('figcaption');desc.textContent=data.length+phrase(' closed candles · scan preview',' kapanmış mum · grafik önizlemesi');
   graphic.setAttribute('viewBox','0 0 '+width+' '+height);
   graphic.setAttribute('role','img');
-  const label=planned?phrase('Closed candles with confirmed reference levels','Kapanmış mumlar ve teyitli referans seviyeleri'):phrase('Preview of available closed market candles','Eldeki kapanmış piyasa mumlarının önizlemesi');
+  const managementNote=managed?phrase('Exit management only; no new entry','Yalnız çıkış yönetimi; yeni giriş değil'):'';
+  const label=managed?managementNote:planned?phrase('Closed candles with confirmed reference levels','Kapanmış mumlar ve teyitli referans seviyeleri'):phrase('Preview of available closed market candles','Eldeki kapanmış piyasa mumlarının önizlemesi');
   const seconds=Number(interval)*60;
   const gaps=data.map(([t],i)=>i>0&&[60,300,3600,14400].includes(seconds)&&t-data[i-1][0]!==seconds);
   const count=gaps.filter(Boolean).length;
   const gapText=count?' · '+count+phrase(count===1?' candle sequence break':' candle sequence breaks',' mum dizisi kesintisi'):'';
+  if(managed)desc.textContent+=' · '+managementNote;
   desc.textContent+=gapText;
   graphic.setAttribute('aria-label',label+gapText);
   // A compact marker shows discontinuity without pretending to plot elapsed time.

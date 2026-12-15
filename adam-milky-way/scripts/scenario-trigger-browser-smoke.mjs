@@ -51,6 +51,8 @@ window.renderManaged=direction=>{
  const m=scenarioTriggerDisplay({plan:p,decision,now:at,adaptiveTrigger:p.entry,validUntil:at+step});
  update(m,phrase,fmt);
  marker(m?{model:m,top:50,...update.markerState()}:null,phrase,fmt);
+ document.querySelector('#preview').replaceChildren(scenarioPreview(document,[...prior,bar],{
+   phrase,trigger:m.trigger,levels:decision.levels,interval:5}));
  return {entry:fmt(entry),stop:fmt(tracked.levels.stop),target:fmt(tracked.levels.target)};
 };
 window.renderGap=()=>{
@@ -153,6 +155,11 @@ try{
     assert.match(await strip.locator('.chart-trigger-status').textContent(),/yeni giriş değil/);
     assert.equal(await strip.locator('[data-level=entry] dt').textContent(),'İlk teyit');
     assert.equal(await strip.locator('[data-level=entry] dd').textContent(),refs.entry);
+    const managedGraph=page.locator('.scenario-preview svg');
+    assert.deepEqual(await managedGraph.locator('text').allTextContents(),['İlk teyit','SL','TP','Tetik']);
+    assert.match(await managedGraph.getAttribute('aria-label'),/çıkış yönetimi; yeni giriş değil/);
+    assert.match(await page.locator('.scenario-preview figcaption').textContent(),/çıkış yönetimi; yeni giriş değil/);
+    assert(await managedGraph.locator('text').evaluateAll(nodes=>nodes.every(node=>node.getBBox().x+node.getBBox().width<=355)));
     assert.equal(await strip.locator('[data-level=stop] dd').textContent(),refs.stop);
     assert.equal(await strip.locator('[data-level=target] dd').textContent(),refs.target);
     await marker.click();
