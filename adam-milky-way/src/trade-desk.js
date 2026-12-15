@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99317';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99377';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99336';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
@@ -941,6 +941,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   const recoveryNext=()=>Math.min(...[...firstReadRecovery.values()].map(mark=>mark.at),Infinity);
   let autoSessionJob=null,autoSessionDue=0;
+  const sessionProbePlan=now=>sessionLookup?planAutoSessions(
+    rows.filter(row=>row.kind!=='stale'||(!recoveryBlockedUnknown&&!recoveryBlockedSources.has('biquote'))),
+    sessionAttempts,now,autoSessionDue):{scope:[],next:Infinity};
   function stopAutoSessions(){
     autoSessionJob?.abort();autoSessionJob=null;
   }
@@ -949,21 +952,24 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const budget=scanDeadline(controller.signal,11000);
     for(const name of scope)sessionAttempts.set(name,now);
     autoSessionDue=now+autoSessionGroupPaceMs;
+    let limited=false;
     try{
       const read=sessionLookup(scope,budget.signal);
       if(!read)return;
       const marks=await Promise.all(scope.map(async name=>{
         try{return [name,await settledWithin(()=>read(name),budget.signal)];}
-        catch{return [name,null];}
+        catch(error){if(scanFailureReason(error)==='limited')limited=true;return [name,null];}
       }));
       if(autoSessionJob!==controller||controller.signal.aborted||doc.hidden||!online())return;
       const stamp=autoClock();
+      if(limited)autoSessionDue=Math.max(autoSessionDue,stamp+autoSessionIntervalMs);
       const verified=new Map(marks.filter(([,m])=>['closed','open'].includes(m?.kind)&&
         Number.isFinite(m.quoteAt)&&m.quoteAt>0&&m.quoteAt<=stamp&&
         (m.kind!=='open'||stamp-m.quoteAt<180000)&&visibleBiquoteMarketStatus({marketStatus:m},stamp)));
       rows=rows.map(prior=>{
         const mark=verified.get(prior.symbol);
-        if(!mark||prior.kind!=='closed'||prior.source!=='biquote')return prior;
+        if(!mark||!['closed','stale'].includes(prior.kind)||prior.source!=='biquote')return prior;
+        autoAnchors.delete(prior.symbol);
         const next={symbol:prior.symbol,interval:prior.interval,source:'biquote',scanSettings:prior.scanSettings,
           kind:mark.kind==='closed'?'closed':'reopened-awaiting',quoteAt:mark.quoteAt,sessionCheckedAt:mark.checkedAt};
         if(mark.kind==='open'){
@@ -991,6 +997,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       autoSessionJob?phrase('checking market sessions','seans durumları kontrol ediliyor'):
       mode==='watch'?phrase('new scans wait while Watching is open','Takiptekiler açık; yeni tarama bekliyor'):
       rateLimitWait?phrase('waiting to retry after a provider limit','sağlayıcı sınırı sonrası yeniden deneme bekleniyor'):
+      autoSeeded&&Number.isFinite(autoNext)&&sessionProbePlan(autoClock()).next===autoNext&&rows.some(row=>row.kind==='stale'&&row.source==='biquote')?
+        phrase('waiting to recheck stale market sessions','güncel olmayan piyasaların seans kontrolü bekleniyor'):
       autoSeeded&&!autoAnchors.size&&!reopenPending.size&&Number.isFinite(autoNext)&&recoveryNext()!==autoNext?
         phrase('waiting for market reopening','piyasanın açılması bekleniyor'):
       recoveryNext()===autoNext&&Number.isFinite(autoNext)?phrase('retrying unread markets after a short wait','okunamayan piyasalar için yeniden deneme bekleniyor'):
@@ -1025,7 +1033,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       else autoSeeded=true;
     }else{
       const candles=planAutoScan([...autoAnchors.values()],autoAttempts,now);
-      const sessions=sessionLookup?planAutoSessions(rows,sessionAttempts,now,autoSessionDue):{scope:[],next:Infinity};
+      const sessions=sessionProbePlan(now);
       const reopened=[...reopenPending].sort((a,b)=>a[1]-b[1]);
       const interrupted=[...interruptedAutoMarkets].filter(name=>autoAnchors.has(name)||reopenPending.has(name));
       autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity,interrupted.length?now:Infinity,recoveryNext());
@@ -1042,7 +1050,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     }
     const after=autoClock();
     autoNext=Math.min(planAutoScan([...autoAnchors.values()],autoAttempts,after).next,
-      sessionLookup?planAutoSessions(rows,sessionAttempts,after,autoSessionDue).next:Infinity,
+      sessionProbePlan(after).next,
       ...reopenPending.values(),interruptedAutoMarkets.size?after:Infinity,recoveryNext());
     paintAuto();
     queueAuto(autoScanPaceMs);

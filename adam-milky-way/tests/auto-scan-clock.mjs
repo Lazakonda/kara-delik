@@ -69,3 +69,18 @@ return {made,stopped};
 assert.deepEqual(wake.made,[20000,750]);
 assert.equal(wake.stopped.includes(1),true);
 console.log('Watch cancels unused scheduling ticks and a return wakes the due-time check once.');
+
+// A 167-symbol catalog can contain stale Biquote rows past the first 24
+// session-reconciliation slots. Every such row must get a bounded status turn.
+const staleCatalog=Array.from({length:167},(_,i)=>({symbol:'S'+i,kind:'stale',source:i<4?'Kraken':'biquote',scanCheck:{at:base}}));
+const probed=new Set(), attempts=new Map();
+for(let n=0;n<7;n++){
+  const at=first+n*60000;
+  const {scope}=planAutoSessions(staleCatalog,attempts,at,at);
+  assert.equal(scope.length,n<6?24:19);
+  for(const symbol of scope){assert(!probed.has(symbol));probed.add(symbol);attempts.set(symbol,at);}
+}
+assert.equal(probed.size,163);
+assert(!probed.has('S0'));
+assert.deepEqual(planAutoSessions([{symbol:'bad',kind:'stale',source:'biquote'}],new Map(),first),{scope:[],next:Infinity});
+assert.deepEqual(planAutoSessions(staleCatalog,new Map(),first,first+60000),{scope:[],next:first+60000});

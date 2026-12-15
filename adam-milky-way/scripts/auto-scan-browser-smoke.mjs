@@ -14,6 +14,7 @@ const base=1800000000*1000;
 const requests=[];let complete;
 const onlyClosed=location.search.startsWith('?seans');
 const limitMode=location.search.includes('limit');
+const staleMode=location.search.includes('stale');
 window.sessionReads=0;
 let displayed=0;
 window.requests=requests;
@@ -29,6 +30,8 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
     const stamp=Date.now();
+    if(staleMode&&stamp-base<1000000)return null;
+    if(location.search.includes('stale-closed'))return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     return onlyClosed&&stamp-base>=1000000?{kind:'open',checkedAt:stamp,quoteAt:stamp}:
       {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
   },
@@ -39,7 +42,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       complete=resolve;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
     });
     const baseClosed= symbol==='ETH/USD' ? base/1000+90 : base/1000;
-    const t=onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
+    const t=staleMode&&requests.length===1?base/1000-7200:onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
     return {source:onlyClosed?'biquote':'Kraken',series:Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100])};
   },openChart:()=>{},formatTime:x=>String(x),formatPrice:n=>String(n)});
 desk.beginAutoScan();
@@ -135,7 +138,7 @@ try{
     console.log(width+' px: automatic boot without dialog, live chart interaction, continued scan after results close, unchanged results skipped, next close only, pause persisted, overview width.');
     await page.close();
   }
-  for(const mode of ['seans','seans-limit','seans-limit-always']){
+  for(const mode of ['seans','seans-limit','seans-limit-always','seans-stale','seans-stale-closed']){
   const session=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const baseline=new Date(1800000000*1000+100000);
   await session.clock.install({time:baseline});
@@ -144,18 +147,26 @@ try{
   await session.locator('body[data-ready=yes]').waitFor();
   await session.clock.runFor(2800);
   await session.locator('.trade-auto-strip[data-state=ready]').waitFor();
-  assert.equal(await session.evaluate(()=>window.sessionReads),1);
-  assert.deepEqual(await session.evaluate(()=>window.requests),[],'closed market downloads no candles');
+  const wasStale=mode.includes('stale');
+  const initialRequests=wasStale?['XAU/USD']:[];
+  assert.equal(await session.evaluate(()=>window.sessionReads),wasStale?2:1);
+  assert.deepEqual(await session.evaluate(()=>window.requests),initialRequests,'closed market downloads no candles; stale needs one initial read');
   await session.clock.fastForward(903000);
   await session.clock.runFor(250);
-  assert.equal(await session.evaluate(()=>window.sessionReads),2);
-  assert.deepEqual(await session.evaluate(()=>window.requests),[],'open quote alone must not trigger a scan before the next candle');
+  assert.equal(await session.evaluate(()=>window.sessionReads),wasStale?3:2);
+  assert.deepEqual(await session.evaluate(()=>window.requests),initialRequests,'status recheck does not download OHLC');
+  if(mode==='seans-stale-closed'){
+    await session.getByRole('button',{name:'İşlem masası',exact:true}).click();
+    assert.equal(await session.locator('.trade-coverage-quick [data-metric=closed]').textContent(),'1 seans kapalı');
+    assert.deepEqual(await session.evaluate(()=>window.requests),initialRequests);
+    await session.close();continue;
+  }
   await session.getByRole('button',{name:'İşlem masası',exact:true}).click();
   await session.locator('button[data-result-filter=data]').click();
   await session.locator('[data-kind=reopened-awaiting]').getByText(/Piyasa açıldı; yeni mum kapanışı/).waitFor();
   assert.equal(await session.getByRole('button',{name:/Yalnızca okunamayanları yeniden tara/}).count(),0,
     'a confirmed market reopening must not expose a premature OHLC retry');
-  assert.deepEqual(await session.evaluate(()=>window.requests),[]);
+  assert.deepEqual(await session.evaluate(()=>window.requests),initialRequests);
 
   const waitingMetric=session.locator('.trade-coverage-quick [data-metric=awaiting-close]');
   assert.equal(await waitingMetric.textContent({timeout:1500}),'1 seans açıldı, mum kapanışı bekliyor');
@@ -178,7 +189,7 @@ try{
   await session.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
   await session.clock.fastForward(244000);
   await session.clock.runFor(800);
-  assert.deepEqual(await session.evaluate(()=>window.requests),['XAU/USD']);
+  assert.deepEqual(await session.evaluate(()=>window.requests),[...initialRequests,'XAU/USD']);
   assert(!await session.locator('dialog[open]').count());
   console.log('390 px: closed provider session rechecked without OHLC, verified reopen waits, first newly closed candle scanned once.');
   if(mode.includes('limit')){

@@ -23,15 +23,18 @@ export function planAutoScan(rows,attempts,now,limit=autoScanBatch){
   return {scope:due.filter(item=>item[1]<=now).slice(0,limit).map(item=>item[0]),next:due[0]?.[1]??Infinity};
 }
 
-// Closed markets only use the lightweight provider status route. This keeps
-// a reopened market discoverable without downloading candles for the closed catalog.
+// Closed and stale Biquote rows use the lightweight provider status route.
+// A stale candle is never proof of closure: only a new verified status can
+// relabel it or schedule a read after the next close.
 export const autoSessionIntervalMs=900000;
 export const autoSessionGroupPaceMs=60000;
 export function planAutoSessions(rows,attempts,now,globalDue=0,limit=24){
-  const due=rows.filter(row=>row.kind==='closed'&&row.source==='biquote'&&
-      Number.isFinite(row.sessionCheckedAt)&&row.sessionCheckedAt>0)
-    .map(row=>[row.symbol,Math.max(row.sessionCheckedAt,attempts.get(row.symbol)??0)+autoSessionIntervalMs])
-    .sort((a,b)=>a[1]-b[1]);
+  const due=rows.flatMap(row=>{
+    if(row.source!=='biquote'||!['closed','stale'].includes(row.kind))return [];
+    const at=row.kind==='closed'?row.sessionCheckedAt:row.scanCheck?.at;
+    if(!Number.isFinite(at)||at<=0||at>now)return [];
+    return [[row.symbol,Math.max(at,attempts.get(row.symbol)??0)+autoSessionIntervalMs]];
+  }).sort((a,b)=>a[1]-b[1]);
   const next=Math.max(globalDue,due[0]?.[1]??Infinity);
   return {scope:next<=now?due.filter(([,t])=>t<=now).slice(0,limit).map(([symbol])=>symbol):[],next};
 }
