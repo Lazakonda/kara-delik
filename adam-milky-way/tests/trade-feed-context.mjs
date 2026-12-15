@@ -53,3 +53,11 @@ assert.doesNotMatch(recovery(measured,mark+16*300),/kapanış daha gerekli/);
 assert.equal(recovery({...measured,kind:'closed'},mark+15),'');
 assert.equal(recovery({...measured,gapRecheckCloseAt:undefined},mark+15),'');
 assert.equal(recovery({...measured,feed:{...measured.feed,interruption:'invalid'}},mark+15),'');
+
+// Fixtures mirror a 5m market returning a fresh sequence shortly after
+// an hour-long provider gap, then stopping before the sequence fills.
+const parked=assessTradeCandidate({source:'biquote',series:live},'fast',mark+421);
+assert.equal(parked.kind,'stale','an old interrupted window must be eligible for a new session check');
+assert.equal(parked.feed.interruption,'gap','the original gap evidence stays available');
+assert.equal(parked.feed.contiguous,measured.feed.contiguous);
+assert.equal(parked.gapRecheckCloseAt,undefined,'no optimistic estimate for an old stream');

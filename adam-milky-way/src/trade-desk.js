@@ -84,12 +84,12 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000,{evaluate=
     providerState:result.providerState,now});
   const common={source,closedAt,feed,candles:previewCandles(bars),nextCloseAt:nextScannedClose(closedAt,profile.interval,now)};
   if(feed.kind==='closed')return {kind:'closed',...common};
-  if(feed.kind==='stale')return {kind:'stale',...common};
-  // A fresh but interrupted window remains unassessed. Recheck only when
-  // enough new candles could form the required continuous 24-candle window.
+  // An old window with a gap still needs a session recheck. Keep the
+  // original continuity evidence, but never schedule a fresh-gap estimate.
+  if(now-closedAt>step+120)return {kind:'stale',...common};
+  // A fresh but interrupted window remains unassessed until it fills.
   if(feed.contiguous<bars.length){
-    const fresh=now-closedAt<=step+120;
-    return {kind:'gap',...common,...(fresh&&feed.interruption==='gap'?
+    return {kind:'gap',...common,...(feed.interruption==='gap'?
       {gapRecheckCloseAt:closedAt+(bars.length-feed.contiguous)*step}:{})};
   }
   if(!evaluate)return {kind:'none',...common};
@@ -1328,7 +1328,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         text.textContent=data.kind==='session-expired'&&!online()?
           phrase('Offline. The last check reported closed; the current session is unverified.','Çevrimdışı. Son kontrolde piyasa kapalıydı; güncel seans doğrulanamadı.'):
           phrase(...(scanIssueCopy[data.issue]||messages[data.kind]||messages.unavailable));
-        if(data.kind==='gap'&&Number.isFinite(data.feed?.contiguous))text.textContent+=' · '+
+        if((data.kind==='gap'||data.kind==='stale'&&data.feed?.interruption)&&Number.isFinite(data.feed?.contiguous))text.textContent+=' · '+
           data.feed.contiguous+'/24'+phrase(' consecutive candles. This is not a market closure confirmation.',
             ' ardışık mum. Bu, piyasanın kapalı olduğunu göstermez.');
         if(data.adaptiveReason||data.kind==='adaptive-context')text.textContent=adaptiveDisplayMessage(
