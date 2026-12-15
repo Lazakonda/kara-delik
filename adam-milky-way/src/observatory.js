@@ -38,10 +38,10 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99255';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99342';
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99352';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99357';
 import {fetchScanMarketCandles} from './scan-market-candles.js?v=99341';
 import { mountStructureContext } from './structure-context-view.js?v=99341';
-import { scenarioPreview } from './scenario-preview.js?v=99352';
+import { scenarioPreview } from './scenario-preview.js?v=99357';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
 import { installMissionShell } from './mission-shell.js?v=99303';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99356';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99357';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -912,16 +912,19 @@ function renderScenarioComparison() {
   if (panel.hidden) return;
   const selected = setupMode();
   const models = Object.keys(setupLabels).map((mode) => scenarioFor(data, mode,{cadence:Number(loadedInterval)*60})).filter(Boolean);
+  // This comparison uses the latest closed series, not the viewport scroll
+  // position. A panned, paused, stale or offline chart cannot offer a live trigger.
+  const historical=replayEnd!==null||source==='CSV';
+  const live=!historical&&!chartOffset&&state==='ready'&&autoFollow&&navigator.onLine!==false&&
+    !feedWarning&&liveCandidateContext().kind==='ready';
   const ready = models.filter((model) => model.setup).length;
-  byId('scenario-ready').textContent = ready ? ready + phrase(' to watch', ' izlenebilir') : phrase('Waiting', 'Beklemede');
+  byId('scenario-ready').textContent = historical?phrase('Historical comparison','Geçmiş karşılaştırması'):
+    !live?phrase('No current trigger','Güncel tetik yok'):
+    ready?ready+phrase(' to watch',' izlenebilir'):phrase('Waiting','Beklemede');
   if (!panel.open || !byId('chart-drawer').open || activeDrawer !== 'analysis-panel') return;
   const cadence = Number(loadedInterval) * 60;
   const costs = historicalSettings();
   const list = byId('scenario-list');
-  // The comparison uses the latest closed series, not the viewport scroll
-  // position. Never rank replay/CSV/paused or stale data as live context.
-  const live=replayEnd===null&&source!=='CSV'&&!chartOffset&&state==='ready'&&autoFollow&&navigator.onLine!==false&&
-    !feedWarning&&liveCandidateContext().kind==='ready';
   const cutoff=data.at(-1)[0]+cadence;
   let contextResult=null;
   if(live&&currentChartLevelMode()==='adaptive'){
@@ -942,7 +945,7 @@ function renderScenarioComparison() {
   const focusMode=list.contains(document.activeElement)?document.activeElement.dataset.mode:null;
   list.replaceChildren(...ranked.map(({model,fit}) => {
     const { mode } = model;
-    const review = replayEnd!==null||source==='CSV'?reviewScenarios(data,model.direction,mode,costs.total,cadence,costs):null;
+    const review = historical?reviewScenarios(data,model.direction,mode,costs.total,cadence,costs):null;
     const basis = review?historicalComparisonBasis(review):{rate:null,judged:0};
     const percent = basis.rate !== null ? new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
       style: 'percent', maximumFractionDigits: 1,
@@ -952,9 +955,14 @@ function renderScenarioComparison() {
     button.dataset.mode = mode;
     button.setAttribute('aria-pressed', String(mode === selected));
     const status = document.createElement('strong');
-    status.textContent = model.setup ? (model.direction > 0 ? phrase('↑ Watch trigger', '↑ Tetiği izle') :
-      phrase('↓ Watch trigger', '↓ Tetiği izle')) : phrase('Wait', 'Bekle');
-    const copy = Object.assign(document.createElement('p'), { textContent: scenarioReason(model) });
+    status.textContent=historical?(model.setup?phrase('Historical trigger','Geçmiş tetik'):phrase('No historical setup','Geçmiş kurulum yok')):
+      !live?phrase('No current trigger','Güncel tetik yok'):
+      model.setup?(model.direction>0?phrase('↑ Watch trigger','↑ Tetiği izle'):phrase('↓ Watch trigger','↓ Tetiği izle')):phrase('Wait','Bekle');
+    const copy=Object.assign(document.createElement('p'),{textContent:!historical&&!live?
+      phrase('No current trigger is shown without recent closed candles in the live view.',
+        'Canlı görünümde güncel kapanmış mumlar olmadan güncel tetik gösterilmiyor.'):
+      historical&&model.setup?phrase('Calculated from historical candles; not a current trigger.',
+        'Geçmiş mumlardan hesaplandı; güncel tetik değil.'):scenarioReason(model)});
     if(fit==='matches'&&model.setup)status.textContent+=' · '+phrase('Fits market mode','Piyasa moduna uyuyor');
     article.append(button, status, copy);
     const pin=live&&frozenTradePlan?.mode===mode&&
@@ -969,14 +977,14 @@ function renderScenarioComparison() {
     }
     const levels=decision?.levels??null;
     const trigger=pin?(levels&&decision.kind==='adaptive'&&latestAdaptiveRead?.plan===pin?
-      latestAdaptiveRead.obs?.trigger:decision.trigger):(model.setup?model.entry:null);
-    const graphic=scenarioPreview(document,data,{phrase,levels,trigger,interval:loadedInterval});
+      latestAdaptiveRead.obs?.trigger:decision.trigger):((live||historical)&&model.setup?model.entry:null);
+    const graphic=scenarioPreview(document,data,{phrase,levels,trigger,interval:loadedInterval,historical});
     if(graphic)article.append(graphic);
     const detail=pin?
       (decision.kind==='adaptive'?adaptiveDisplayMessage(decision,{phrase,price:priceText}):chartEntryLine(decision,pin,{phrase,price:priceText})):
       null;
     if(detail||Number.isFinite(trigger)){
-      const label=decision?.kind==='adaptive'?phrase('Trial trigger','Deneme tetiği'):phrase('Watch trigger','İzleme tetiği');
+      const label=historical?phrase('Historical trigger','Geçmiş tetik'):decision?.kind==='adaptive'?phrase('Trial trigger','Deneme tetiği'):phrase('Watch trigger','İzleme tetiği');
       article.append(Object.assign(document.createElement('p'), {
         className: 'scenario-prices',
         textContent:[detail,Number.isFinite(trigger)&&!levels?label+' '+priceText(trigger):null].filter(Boolean).join(' · '),

@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const app=await readFile('src/observatory.js','utf8');
+const comparison=app.slice(app.indexOf('let scenarioOrderNote=null;'),app.indexOf('function syncTrackSetupAction()'));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+ for(const width of [320,390,1440]){
+  const page=await browser.newPage({viewport:{width,height:700},isMobile:width<500,hasTouch:width<500});
+  await page.route('http://adam.test/**',async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path==='/')return route.fulfill({contentType:'text/html',body:'<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><dialog id=chart-drawer open><details id=scenario-compare open><summary id=scenario-ready></summary><section id=scenario-list></section></details></dialog>'});
+   if(path!=='/src/scenario-preview.js')return route.abort();
+   return route.fulfill({contentType:'text/javascript',body:await readFile('.'+path,'utf8')});
+  });
+  await page.goto('http://adam.test/');
+  await page.evaluate(async code=>{
+   const {scenarioPreview}=await import('/src/scenario-preview.js');
+   const byId=id=>document.getElementById(id),phrase=(_en,tr)=>tr,language=1,setupMode=()=>'breakout',setupName=String;
+   const setupLabels={breakout:'Kırılım'},activeDrawer='analysis-panel',view='bars',state='ready',loadedInterval='5';
+   let chartOffset=0,source='Kraken',replayEnd=null,autoFollow=true,feedWarning=false,kind='ready';
+   const revealed=()=>Array.from({length:24},(_,i)=>[1800000000+i*300,100,101,99,100]);
+   const scenarioFor=()=>({mode:'breakout',setup:true,direction:1,entry:102});
+   const liveCandidateContext=()=>({kind});
+   const historicalSettings=()=>({total:0}),currentChartLevelMode=()=>'standard',scenarioRegime=()=>null;
+   const rankContextualScenarios=models=>models.map(model=>({model})),scenarioOrderingCopy=()=>'',scenarioReason=()=>'Kapanış bekleniyor';
+   const reviewScenarios=()=>null,historicalComparisonBasis=()=>({rate:null,judged:0}),frozenTradePlan=null,priceText=String;
+   const binding={};
+   eval(code+';binding.render=renderScenarioComparison;');
+   window.useScenarioView=mode=>{
+    kind=mode==='stale'?'stale':mode==='closed'?'closed':'ready';
+    chartOffset=mode==='panned'?4:0;source=mode==='csv'?'CSV':'Kraken';replayEnd=mode==='replay'?12:null;
+    autoFollow=mode!=='paused';feedWarning=mode==='feed-warning';
+    binding.render();
+   };
+   window.useScenarioView('live');
+  },comparison);
+  const list=page.locator('#scenario-list');
+  const ready=page.locator('#scenario-ready');
+  assert.equal(await ready.textContent(),'1 izlenebilir');
+  assert.deepEqual(await list.locator('svg text').allTextContents(),['Tetik']);
+  await list.locator('button').focus();
+  for(const mode of ['stale','closed','panned','feed-warning','paused']){
+   await page.evaluate(m=>window.useScenarioView(m),mode);
+   assert.equal(await ready.textContent(),'Güncel tetik yok');
+   assert.equal(await list.locator('svg text').count(),0,'a non-current view cannot display a current trigger');
+   assert.doesNotMatch(await list.textContent(),/Tetiği izle|İzleme tetiği/);
+   assert.match(await list.textContent(),/güncel tetik gösterilmiyor/i);
+   assert(await list.locator('button').evaluate(button=>button===document.activeElement));
+  }
+  for(const mode of ['csv','replay']){
+   await page.evaluate(m=>window.useScenarioView(m),mode);
+   assert.equal(await ready.textContent(),'Geçmiş karşılaştırması');
+   assert.deepEqual(await list.locator('svg text').allTextContents(),['Geçmiş tetik']);
+   assert.match(await list.textContent(),/Geçmiş tetik/);
+   assert.doesNotMatch(await list.textContent(),/Tetiği izle|İzleme tetiği/);
+  }
+  await page.evaluate(()=>window.useScenarioView('live'));
+  assert.deepEqual(await list.locator('svg text').allTextContents(),['Tetik']);
+  await page.close();
+  console.log(width+' px: current, historical and non-current comparison levels cannot masquerade as each other.');
+ }
+}finally{await browser.close();}
