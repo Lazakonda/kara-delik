@@ -73,15 +73,29 @@ const messages = {
   estimated: ['Prices are estimated from the image. History hasn’t been checked yet.', 'Fiyatlar görselden okundu, yaklaşık. Henüz geçmiş veriyle karşılaştırılmadı.'],
 };
 
+function unsupportedPeriod(s,phrase){
+  return !s.manualTime&&s.timeframeReading==='unsupported'&&Number(s.minutes)>0?
+    s.minutes+phrase(' min (not supported for matching)',' dk (eşleştirme desteklenmiyor)'):'';
+}
+
+function reviewPeriod(s,phrase){
+  if(s.manualTime&&Number(s.minutes)>0)return s.minutes+phrase(' min (selected)',' dk (elle seçildi)');
+  return unsupportedPeriod(s,phrase)||
+    (s.timeframeReading==='conflict'?phrase('Timeframes disagree','Zaman dilimleri çelişkili'):
+      s.timeframeReading==='symbol-changed'?phrase('Choose timeframe again for this symbol','Bu sembol için zaman dilimini yeniden seç'):
+      Number(s.minutes)>0?s.minutes+phrase(' min',' dk'):
+      Number(s.candidateMinutes)>0?s.candidateMinutes+phrase(' min (not linked to symbol)',' dk (sembolle eşleşmedi)'):'');
+}
+
 export function scanEvidenceAtAGlance(s,phrase) {
   const symbol=s.symbol ? s.symbol+(s.manualSymbol?phrase(' (selected)',' (elle seçildi)'):phrase(' (from image)',' (görselden)')) :
     (s.symbolReading==='conflict'||!s.symbolReading&&s.ambiguousIdentity)?phrase('Symbol unclear','Sembol belirsiz'):phrase('Symbol unread','Sembol okunmadı');
-  const timeframe=Number(s.minutes)>0 ? s.minutes+phrase(' min',' dk')+
+  const timeframe=unsupportedPeriod(s,phrase)||(Number(s.minutes)>0 ? s.minutes+phrase(' min',' dk')+
     (s.manualTime?phrase(' (selected)',' (elle seçildi)'):phrase(' (from image)',' (görselden)')) :
     s.timeframeReading==='conflict'?phrase('Timeframes disagree','Zaman dilimleri çelişkili'):
     s.timeframeReading==='symbol-changed'?phrase('Choose timeframe again for this symbol','Bu sembol için zaman dilimini yeniden seç'):
     Number(s.candidateMinutes)>0?s.candidateMinutes+phrase(' min (unconfirmed)',' dk (belirsiz)'):
-      phrase('Timeframe unread','Zaman dilimi okunmadı');
+      phrase('Timeframe unread','Zaman dilimi okunmadı'));
   const scale=s.axis==='manual'?phrase('Manual scale','Elle ayarlanan ölçek'):
     s.axis==='auto'?phrase('Approximate scale','Yaklaşık ölçek'):
     s.axis==='reading'?phrase('Reading scale…','Ölçek okunuyor…'):
@@ -164,7 +178,7 @@ export function createScanReview(anchor, upload, onAction) {
     details.hidden = working;
     detailsLabel.textContent = phrase('Reading details', 'Okuma ayrıntıları');
     // One short line above the image; evidence details retain provenance.
-    const overview=[s.symbol,s.minutes?String(s.minutes)+phrase(' min',' dk'):'',
+    const overview=[s.symbol,reviewPeriod(s,phrase),
       s.axis==='auto'?phrase('Approximate prices','Yaklaşık fiyatlar'):
       s.axis==='manual'?phrase('Manual scale','Elle ayarlanan ölçek'):''].filter(Boolean).join(' · ');
     if(identityLine.textContent!==overview)identityLine.textContent=overview;
@@ -209,10 +223,10 @@ export function createScanReview(anchor, upload, onAction) {
       phrase('Not compared', 'Karşılaştırılmadı');
     const facts = [
       [phrase('Symbol', 'Sembol'), (s.symbol || (s.symbolReading==='conflict'?phrase('Conflicting symbols','Semboller çelişkili'):unknown)) + (s.manualSymbol ? phrase(' · selected', ' · elle seçildi') : s.symbol ? phrase(' · from image', ' · görselden') : '')],
-      [phrase('Timeframe', 'Zaman dilimi'), s.minutes ? s.minutes + phrase(' min', ' dk') + (s.manualTime ? phrase(' · selected', ' · elle seçildi') : '') :
+      [phrase('Timeframe', 'Zaman dilimi'), unsupportedPeriod(s,phrase)||(s.minutes ? s.minutes + phrase(' min', ' dk') + (s.manualTime ? phrase(' · selected', ' · elle seçildi') : '') :
         s.timeframeReading==='conflict'?phrase('Conflicting timeframes','Zaman dilimleri çelişkili'):
         s.timeframeReading==='symbol-changed'?phrase('Not read for the selected symbol','Seçilen sembol için okunmadı'):
-        s.candidateMinutes ? s.candidateMinutes + phrase(' min · not linked to symbol', ' dk · sembolle eşleşmedi') : unknown],
+        s.candidateMinutes ? s.candidateMinutes + phrase(' min · not linked to symbol', ' dk · sembolle eşleşmedi') : unknown)],
       [phrase('Candle traces', 'Mum izleri'), s.bodies ? s.bodies + phrase(' bodies · ', ' gövde · ') + s.wicks + phrase(' wicks', ' fitil') +
         (s.cropped?phrase(' · selected area',' · seçili alan'):'') : unknown],
       [phrase('Price scale', 'Fiyat ölçeği'), s.axis === 'manual' ? phrase('Two manual price marks', 'Elle işaretlenen iki fiyat') :

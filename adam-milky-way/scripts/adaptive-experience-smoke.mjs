@@ -19,8 +19,10 @@ const mount=installMissionShell({header:document.querySelector('header'),termina
 mount.localize(phrase);
 const nav=simplifyWorkspaceNav(document.querySelector("nav"),null,phrase);
 addEventListener("hashchange",()=>nav.route(location.hash));
-createScanReview(stage,upload,action=>{if(action==='jump'){stage.focus({preventScroll:true});stage.scrollIntoView();}})(
-{visible:true,bodies:28,structure:true,axis:'auto',ticks:8,wicks:24,resolvedIdentity:true,symbol:'XAU/USD',minutes:60,match:null,geometric:{direction:'up',count:28}},phrase);
+const review=createScanReview(stage,upload,action=>{if(action==='jump'){stage.focus({preventScroll:true});stage.scrollIntoView();}});
+const state={visible:true,bodies:28,structure:true,axis:'auto',ticks:8,wicks:24,resolvedIdentity:true,symbol:'XAU/USD',minutes:60,match:null,geometric:{direction:'up',count:28}};
+window.scanPeriod=extra=>review({...state,...extra},phrase);
+window.scanPeriod({});
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -64,6 +66,20 @@ try{
   assert((await jump.boundingBox()).height>=44);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.equal(await page.locator('.scan-review-identity').textContent(),'XAU/USD · 60 dk · Yaklaşık fiyatlar');
+  const period=page.locator('.scan-review-identity');
+  await page.evaluate(()=>window.scanPeriod({minutes:15,timeframeReading:'unsupported',unsupported:true,resolvedIdentity:false}));
+  assert.equal(await period.textContent(),'XAU/USD · 15 dk (eşleştirme desteklenmiyor) · Yaklaşık fiyatlar');
+  const evidenceDetails=page.locator('.scan-review-card details').first();
+  await evidenceDetails.locator('summary').click();
+  assert(await evidenceDetails.getByText('15 dk (eşleştirme desteklenmiyor)',{exact:true}).isVisible());
+  await evidenceDetails.locator('summary').click();
+  await page.evaluate(()=>window.scanPeriod({minutes:null,candidateMinutes:60,timeframeReading:'unbound',resolvedIdentity:false}));
+  assert.match(await period.textContent(),/60 dk \(sembolle eşleşmedi\)/);
+  await page.evaluate(()=>window.scanPeriod({minutes:null,timeframeReading:'conflict',ambiguousIdentity:true,resolvedIdentity:false}));
+  assert.match(await period.textContent(),/Zaman dilimleri çelişkili/);
+  await page.evaluate(()=>window.scanPeriod({minutes:60,timeframeReading:'manual',manualTime:true}));
+  assert.match(await period.textContent(),/60 dk \(elle seçildi\)/);
+  await page.evaluate(()=>window.scanPeriod({}));
   await jump.click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'stage');
   await page.locator('#note').focus();
