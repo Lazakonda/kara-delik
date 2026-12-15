@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99368';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99369';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2880,12 +2880,28 @@ function draw() {
     context.fillRect(right + 2, lastY - 9, width - right - 3, 18);
     context.fillStyle = '#101827';
     context.fillText(priceText(linePrice), right + 6, lastY + 4);
-    [...new Set(visibleTimeTicks)].forEach((index) => {
-      context.fillStyle = '#9eafc7';
-      const label = axisTime[language].format(visibleBars[index][0] * 1000);
-      const labelWidth = context.measureText(label).width;
-      context.fillText(label, Math.max(10, Math.min(position(index) - labelWidth / 2, right - labelWidth)), height - 9);
+    const timeLabels=[...new Set(visibleTimeTicks)].map(index=>{
+      const label=axisTime[language].format(visibleBars[index][0]*1000);
+      const width=context.measureText(label).width;
+      const left=Math.max(10,Math.min(position(index)-width/2,right-width));
+      return {label,left,end:left+width};
     });
+    const firstTime=timeLabels[0],lastTime=timeLabels.at(-1),timeGap=6;
+    const paintTime=({label,left})=>context.fillText(label,left,height-9);
+    context.fillStyle='#9eafc7';
+    if(firstTime!==lastTime&&firstTime.end+timeGap<=lastTime.left&&lastTime.end<=right){
+      // Keep the range endpoints, then use only intermediate labels with room.
+      paintTime(firstTime);
+      let previousTime=firstTime;
+      for(const item of timeLabels.slice(1,-1)){
+        if(item.left<previousTime.end+timeGap||item.end+timeGap>lastTime.left)continue;
+        paintTime(item);
+        previousTime=item;
+      }
+      paintTime(lastTime);
+    }else if(lastTime&&lastTime.end<=right){
+      paintTime(lastTime);
+    }
     let displayedCandle=last,displayedIndex=visibleBars.length-1;
     const keyboardIndex=document.activeElement===chart&&keyboardCandle!==null?
       closedBars.findIndex(bar=>bar[0]===keyboardCandle):-1;
