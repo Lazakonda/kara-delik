@@ -12,11 +12,16 @@ export function scenarioTriggerDisplay({plan,decision,adaptiveTrigger,openCandle
   const mode=plan.mode,direction=plan.direction,source=plan.source;
   const levels=decision.levels;
   if(levels){
+    const managed=levels.management===true;
+    const verifiedManagement=managed&&decision.kind==='adaptive'&&decision.reason==='observed'&&decision.trial==='managed';
     if(!Number.isFinite(validUntil)||now>=validUntil||
       ![levels.entry,levels.target,levels.stop].every(positive)||
-      direction*(levels.entry-levels.stop)<=0||direction*(levels.target-levels.entry)<=0)return null;
+      direction*(levels.target-levels.entry)<=0||direction*(levels.target-levels.stop)<=0||
+      (!verifiedManagement&&direction*(levels.entry-levels.stop)<=0))return null;
+    // A protective stop may cross the historical entry after a verified close.
+    // It belongs to exit management, never to a new entry.
     const trigger=decision.kind==='adaptive'?adaptiveTrigger:decision.trigger;
-    return {stage:levels.management?'managed':'confirmed',mode,direction,source,...(plan.pattern?{pattern:plan.pattern}:{}),automatic,experimental:decision.kind==='adaptive',
+    return {stage:managed?'managed':'confirmed',mode,direction,source,...(plan.pattern?{pattern:plan.pattern}:{}),automatic,experimental:decision.kind==='adaptive',
       trigger:positive(trigger)?trigger:null,levels:{entry:levels.entry,target:levels.target,stop:levels.stop}};
   }
   const reason=decision.kind==='adaptive'&&decision.reason==='observed'?decision.trial:decision.reason;
