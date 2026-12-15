@@ -53,6 +53,10 @@ window.renderManaged=direction=>{
  marker(m?{model:m,top:50,...update.markerState()}:null,phrase,fmt);
  return {entry:fmt(entry),stop:fmt(tracked.levels.stop),target:fmt(tracked.levels.target)};
 };
+window.renderGap=()=>{
+ const bars=prior.map((row,i)=>[row[0]+(i>=12?step*3:0),...row.slice(1)]);
+ document.querySelector('#preview').replaceChildren(scenarioPreview(document,bars,{phrase,interval:5}));
+};
 window.render=render;render('wait');document.body.dataset.ready='yes';
 </script></body></html>`;
 const server=createServer(async(req,res)=>{
@@ -111,6 +115,16 @@ try{
   const rows=(await page.locator('.scenario-preview svg text').evaluateAll(nodes=>nodes.map(x=>Number(x.getAttribute('y'))))).sort((a,b)=>a-b);
   assert(rows.every((y,i)=>!i||y-rows[i-1]>=12));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no viewport overflow');
+  await page.evaluate(()=>window.renderGap());
+  const graphic=page.locator('.scenario-preview svg');
+  assert.match(await graphic.getAttribute('aria-label'),/1 mum dizisi kesintisi/);
+  assert.match(await page.locator('.scenario-preview figcaption').textContent(),/24 kapanmış mum.*1 mum dizisi kesintisi/);
+  const gap=graphic.locator('[data-candle-gap]');
+  assert.equal(await gap.count(),1);
+  assert((await gap.boundingBox()).width>1);
+  assert.equal(await graphic.locator('text').count(),0);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.evaluate(()=>window.render('closed'));
   if(captures)await page.locator('#chart-panel').screenshot({path:resolve(captures,'seviyeler-'+width+'.png')});
   await marker.click();
   const fit=await detail.evaluate(el=>{

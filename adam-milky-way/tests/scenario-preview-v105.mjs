@@ -31,6 +31,24 @@ const wick=(await scanTradeDesk('fast',['TEST/USD'],async()=>({series:[...base,[
 assert.equal(wick.confirmation,undefined);assert(previewCandles(wick.candles).length>=2);
 const noMarket=(await scanTradeDesk('fast',['TEST/USD'],async()=>({source:'Kraken',series:base.map(([t])=>[t,100,100,100,100])}),undefined,{...opts,now:()=>at+1}))[0];
 assert.equal(noMarket.kind,'none');assert(scenarioPreview(doc,noMarket.candles));
+const gapped=base.map((bar,i)=>[bar[0]+(i>=12?step*3:0),...bar.slice(1)]);
+const interrupted=(await scanTradeDesk('fast',['TEST/USD'],async()=>({source:'Kraken',series:gapped}),undefined,
+  {now:()=>gapped.at(-1)[0]+step+1,costBps:0}))[0];
+assert.equal(interrupted.kind,'gap');
+assert.equal(interrupted.confirmation,undefined);
+const gapFigure=scenarioPreview(doc,interrupted.candles,{interval:interrupted.interval});
+assert.match(gapFigure.children[1].textContent,/1 candle sequence break/);
+const svg=gapFigure.children[0];
+const marks=svg.children.filter(n=>n.attrs['data-candle-gap']);
+assert.equal(marks.length,1);
+assert.equal(svg.children.filter(n=>n.tag==='text').length,0,'gap must not invent price levels');
+const barsDrawn=svg.children.filter(n=>n.tag==='rect'&&!n.attrs['data-candle-gap']);
+assert.equal(barsDrawn.length,24);
+assert(+barsDrawn[12].attrs.x- +barsDrawn[11].attrs.x > +barsDrawn[1].attrs.x- +barsDrawn[0].attrs.x);
+const ordinary=scenarioPreview(doc,base,{interval:5});
+assert.doesNotMatch(ordinary.children[1].textContent,/sequence break/);
+assert(!ordinary.children[0].children.some(n=>n.attrs['data-candle-gap']));
+
 
 const js=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 const route=js.slice(js.indexOf('function showImageScenarioOnChart'),js.indexOf('function runScanReviewAction'));

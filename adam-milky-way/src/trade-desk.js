@@ -8,7 +8,7 @@ import {adaptiveObservation} from './adaptive-observer.js?v=99342';
 import {pinnedTradeView} from './trade-follow.js?v=99342';
 import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99185';
 import { readScanConfirmation } from './trade-scan-confirmation.js?v=99342';
-import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
+import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99346';
 import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99342';
 import { freezeTradePlan } from './trade-follow.js?v=99342';
 import { mountTradeWatch } from './trade-watch.js?v=99343';
@@ -1278,7 +1278,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const levels=adaptiveDisplay?adaptiveDisplay.levels:data.confirmation?.levels;
       const trigger=adaptiveDisplay?(levels?data.adaptiveRead.trigger:adaptiveDisplay.trigger):
         data.confirmation?.plan?.entry??(data.kind==='scenario'&&data.mode?data.entry:null);
-      const graphic=scenarioPreview(doc,data.candles,{phrase,levels,trigger});
+      const graphic=scenarioPreview(doc,data.candles,{phrase,levels,trigger,interval:data.interval});
       if(graphic)item.append(graphic);
       if(data.kind==='scenario') {
         if(data.adaptiveRead)item.append(adaptiveCard(data));

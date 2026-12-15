@@ -7,7 +7,7 @@ export function previewCandles(series){
   const validRows=series.slice(-24).filter(valid);
   return validRows.length>=2?validRows:[];
 }
-export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=null}={}){
+export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=null,interval=null}={}){
   const data=previewCandles(series);
   if(!data.length)return null;
   const planned=levels&&[levels.entry,levels.stop,levels.target].every(finite);
@@ -27,10 +27,24 @@ export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=nu
   const desc=doc.createElement('figcaption');desc.textContent=data.length+phrase(' closed candles · scan preview',' kapanmış mum · grafik önizlemesi');
   graphic.setAttribute('viewBox','0 0 '+width+' '+height);
   graphic.setAttribute('role','img');
-  graphic.setAttribute('aria-label',planned?phrase('Closed candles with confirmed reference levels','Kapanmış mumlar ve teyitli referans seviyeleri'):phrase('Preview of available closed market candles','Eldeki kapanmış piyasa mumlarının önizlemesi'));
-  const step=(right-left)/data.length;
+  const label=planned?phrase('Closed candles with confirmed reference levels','Kapanmış mumlar ve teyitli referans seviyeleri'):phrase('Preview of available closed market candles','Eldeki kapanmış piyasa mumlarının önizlemesi');
+  const seconds=Number(interval)*60;
+  const gaps=data.map(([t],i)=>i>0&&[60,300,3600,14400].includes(seconds)&&t-data[i-1][0]!==seconds);
+  const count=gaps.filter(Boolean).length;
+  const gapText=count?' · '+count+phrase(count===1?' candle sequence break':' candle sequence breaks',' mum dizisi kesintisi'):'';
+  desc.textContent+=gapText;
+  graphic.setAttribute('aria-label',label+gapText);
+  // A compact marker shows discontinuity without pretending to plot elapsed time.
+  const extra=.8,step=(right-left)/(data.length+count*extra);
+  let slot=0;
   for(let i=0;i<data.length;i++){
-    const [time,open,hi,lo,close]=data[i],x=left+step*(i+.5),color=close>=open?'#8fe2be':'#ff9da7';
+    const [,open,hi,lo,close]=data[i];
+    if(gaps[i]){
+      graphic.append(el('rect',{'data-candle-gap':'yes','aria-hidden':'true',x:left+step*(slot+.15),y:6,
+        width:step*(extra-.3),height:88,fill:'#ffd58e','fill-opacity':.16}));
+      slot+=extra;
+    }
+    const x=left+step*(slot++ +.5),color=close>=open?'#8fe2be':'#ff9da7';
     graphic.append(el('line',{x1:x,y1:y(hi),x2:x,y2:y(lo),stroke:color,'stroke-width':1}));
     graphic.append(el('rect',{x:x-step*.28,y:Math.min(y(open),y(close)),width:Math.max(1,step*.56),height:Math.max(1,Math.abs(y(open)-y(close))),fill:color}));
   }
