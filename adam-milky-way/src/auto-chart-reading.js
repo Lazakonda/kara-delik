@@ -1,5 +1,17 @@
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=99341';
 
+// Raw detector counts remain useful when spacing or sample size cannot
+// support a structural conclusion. A wick count is per body, not per tip.
+export function screenshotTraceCounts(candles){
+  let bodies=0,wicks=0;
+  for(const candle of candles){
+    if(!candle)continue;
+    bodies++;
+    if(candle.upper<candle.bodyTop||candle.lower>candle.bodyBottom)wicks++;
+  }
+  return {bodies,wicks};
+}
+
 // Read a fallback palette only when the preceding pass has weak evidence.
 export function candleReadQuality(result) {
   const candles = Array.isArray(result?.candles) ? result.candles : [];

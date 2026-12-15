@@ -60,14 +60,14 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99350';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99351';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=99185';
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=99341';
-import { keepPreviousReading, readChartAutomatically, summarizeVisibleChart } from './auto-chart-reading.js?v=99341';
+import { keepPreviousReading, readChartAutomatically, screenshotTraceCounts, summarizeVisibleChart } from './auto-chart-reading.js?v=99351';
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=72';
 import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotAccept, screenshotDecodeFailure } from './screenshot-input.js?v=72';
 import { readImageEvidence } from './screenshot-match.js?v=99345';
@@ -6860,8 +6860,7 @@ function renderScreenshotReview() {
   const manualInterval = byId('image-match-interval').value;
   const { symbol, interval } = imageIdentityScope(screenshotMarket, manualSymbol, manualInterval);
   const compatibleOcrPeriod=!manualSymbol||manualSymbol===screenshotMarket?.instrument?.name;
-  const candles = imageCandles.filter(Boolean);
-  const wicks = candles.filter(c => c.upper < c.bodyTop || c.lower > c.bodyBottom).length;
+  const traces = screenshotTraceCounts(imageCandles);
   const scale = effectivePriceScale();
   const manualPrice = Boolean(scale && scale !== automaticAxis);
   const anchorsNeedPrices = priceAnchors.length === 2 &&
@@ -6870,7 +6869,7 @@ function renderScreenshotReview() {
     visible, ...imageIdentityEvidence(screenshotMarket,manualSymbol,manualInterval), replacementError: uploadMessage?.[language], symbol, scanPending, scanError, scanRecovery, manualSymbol: Boolean(manualSymbol), minutes: manualInterval || interval || (compatibleOcrPeriod ? screenshotMarket?.minutes : null),
     manualTime: Boolean(manualInterval), candidateMinutes:compatibleOcrPeriod?screenshotMarket?.candidateMinutes:null, resolvedIdentity: Boolean(symbol && interval), ambiguousIdentity: Boolean(screenshotMarket?.ambiguous),
     unsupported: Boolean(compatibleOcrPeriod && screenshotMarket?.unsupported && !manualInterval),
-    bodies: candles.length, wicks, structure: Boolean(imageStructure), traces: imageEvidence.length,
+    ...traces, structure: Boolean(imageStructure), traces: imageEvidence.length,
     cropped:Boolean(focusArea),matchLimit:imageMatch?.reason,olderAnchor:imageMatch?.olderAnchor,overlay: evidenceVisible, inspection: inspectingImage, gapCount: imageGaps.length,
     geometric: summarizeVisibleChart(imageCandles,imageStructure,{priceAt:scalePrice,palette:byId('image-palette').value}),
     prettyPrice: format,
@@ -6882,13 +6881,15 @@ function renderScreenshotReview() {
     axisReason, ticks: automaticAxis?.count, match: imageMatch?.state, matchProvenance: imageMatch?.provenance,
     source: imageMatch?.label === 'archive' ? phrase('Archive', 'Arşiv') : imageMatch?.label,
     matchContextCheck:imageMatch?.contextCheck,matchContextCount:imageMatch?.contextCount,matchTimedOut:imageMatch?.timedOut===true,
-    canExport:!scanPending&&!scanError&&candles.length>0,
+    canExport:!scanPending&&!scanError&&traces.bodies>0,
     monochrome: byId('image-palette').value === 'mono',
   }, phrase);
 }
 
 function exportImageReading() {
-  if(view!=='image'||uploadState||scanPending||scanError||!imageCandles.some(Boolean)) return;
+  if(view!=='image'||uploadState||scanPending||scanError) return;
+  const traces=screenshotTraceCounts(imageCandles);
+  if(!traces.bodies)return;
   const {symbol,interval}=imageMatchScope();
   const scale=effectivePriceScale();
   const palette=byId('image-palette').value;
@@ -6900,7 +6901,7 @@ function exportImageReading() {
     intervalManual:Boolean(byId('image-match-interval').value),
     axis:scale?(scale===automaticAxis?'auto':'manual'):axisState==='reading'?'reading':'missing',
     axisReason,ticks:automaticAxis?.count,
-    bodies:imageCandles.filter(Boolean).length,wicks:imageStructure?.wicks,
+    ...traces,
     levels:observedImageLines.map(line=>({kind:line.kind,relativeY:line.y,price:scalePrice(line.y)})),
     match:imageMatch, readAt:new Date().toISOString(),
   });
