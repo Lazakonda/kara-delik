@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99357';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99358';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -1741,12 +1741,16 @@ function renderMarketBrief(info) {
   panel.hidden = view !== 'bars' || state !== 'ready' || !bars.length ||
     matchingTradePlan(frozenTradePlan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,replay:replayEnd!==null});
   if (panel.hidden) return;
-  const hasSetup = chartOffset === 0 && Boolean(info?.setup) && !tracked;
+  const historical = chartOffset !== 0 || replayEnd !== null || source === 'CSV';
+  const live = !historical && autoFollow && navigator.onLine !== false &&
+    !feedWarning && liveCandidateContext().kind === 'ready';
+  const hasSetup = live && Boolean(info?.setup) && !tracked;
   const direction = info?.direction > 0 ? 'up' : 'down';
   const confirmation = hasSetup ? scenarioIndicatorStatus(spiderDecision,direction) : 'untested';
   panel.dataset.state = hasSetup && confirmation === 'aligned' ? direction : 'waiting';
-  const status = chartOffset ? phrase('Historical view', 'Geçmiş görünüm') :
+  const status = historical ? phrase('Historical view', 'Geçmiş görünüm') :
     tracked ? phrase('Watching saved scenario', 'Kayıtlı senaryo izleniyor') :
+    !live ? phrase('No current trigger', 'Güncel tetik yok') :
     hasSetup ? (direction === 'up' ? phrase('Upside scenario', 'Yükseliş senaryosu') :
       phrase('Downside scenario', 'Düşüş senaryosu')) + (confirmation==='aligned' ?
         phrase(' · trigger pending', ' · tetik bekleniyor') : '') : phrase('Wait', 'Bekle');
@@ -1754,7 +1758,9 @@ function renderMarketBrief(info) {
   byId('market-brief-model').textContent = [replayEnd !== null ? phrase('Replay', 'Mum tekrarı') : '', setupName(setupMode())].filter(Boolean).join(' · ');
   byId('market-brief-reason').textContent = chartOffset ?
     phrase('Return to the latest visible candle to see its scenario.', 'Senaryoyu görmek için son görünen muma dön.') :
+    historical ? phrase('Historical candles only. No current trigger in this view.', 'Yalnız geçmiş mumlar. Bu görünümde güncel tetik yok.') :
     tracked ? phrase('Open analysis to see the tracked entry, invalidation and target.', 'İzlenen giriş, geçersizlik ve hedef için analizi aç.') :
+    !live ? phrase('A current trigger needs recent closed candles in the live view.', 'Güncel tetik için canlı görünümde güncel kapanmış mumlar gerekir.') :
     [scenarioReason(info), confirmation==='conflict' ?
       phrase('Indicators disagree; the scenario levels remain visible for comparison.', 'Göstergeler çelişiyor; senaryo seviyeleri karşılaştırma için görünür.') :
       confirmation==='aligned'?phrase('SMA and ICT agree; a closed-candle trigger is still required.',
@@ -1763,7 +1769,7 @@ function renderMarketBrief(info) {
   byId('market-brief-levels').hidden = !hasSetup;
   const evidenceButton=byId('inspect-live-evidence');
   if(evidenceButton){
-    const enabled=Boolean(!tracked&&chartOffset===0&&replayEnd===null&&liveCandidateContext().kind==='ready'&&currentChartCandidates().length);
+    const enabled=Boolean(!tracked&&live&&currentChartCandidates().length);
     evidenceButton.hidden=!enabled;
     evidenceButton.textContent=phrase('Compare directions and trigger regions','Yönleri ve tetik bölgelerini kıyasla');
   }
@@ -3669,6 +3675,7 @@ byId('auto-follow').addEventListener('click', () => {
   renderQuoteReadiness();
   renderPairView({refreshPeer:false});
   refreshFrozenTradePanel();
+  renderMarketBrief(analysis);
   renderScenarioComparison();
   draw();
   if (autoFollow) followCandles();
@@ -3686,6 +3693,7 @@ setInterval(() => {
     if(hadLevels!==hasLevels){renderScenarioComparison();draw();}
     else if(changed){renderScenarioComparison();draw();}
     renderQuoteReadiness();
+    renderMarketBrief(analysis);
     renderPairView({refreshPeer:false});
     if((liveState.kind==='ready'&&!currentOpenCandle())||(liveState.quote&&!currentLiveQuote()))draw();
   }
@@ -7277,6 +7285,10 @@ window.addEventListener('online',()=>{
   }
 });
 const startupHash=location.hash;
+// Registered after the feed handlers so the brief reads the updated warning state.
+for (const event of ['offline','online']) window.addEventListener(event,()=>{
+  if(view==='bars')renderMarketBrief(analysis);
+});
 const entry=terminalEntryRoute(startupHash,drawerSections.map(section=>section.dataset.drawerPanel));
 if(entry.drawer) {
   openLinkedPanel(startupHash);
