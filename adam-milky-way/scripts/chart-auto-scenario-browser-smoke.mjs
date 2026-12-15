@@ -100,14 +100,16 @@ try{
   assert.equal(await trigger.textContent(),before);
   assert.equal(await panel.locator('dl > div:visible').count(),4);
   assert(await info.getByText('Teyit görüldü',{exact:true}).isVisible());
+  assert(await page.getByRole('button',{name:/Tetik referansı: teyit ayrıntısını gizle/}).isVisible());
   await page.evaluate(()=>window.showManaged());
   assert(await info.getByText('Mevcut plan · çıkış yönetimi',{exact:true}).isVisible());
   assert(await info.getByText('İlk teyit kapanışı',{exact:true}).isVisible());
   assert(await info.getByText(/yeni giriş değildir/).isVisible());
   await info.focus();await page.keyboard.press('Escape');
-  assert(await tap.evaluate(button=>button===document.activeElement));
+  const managedMarker=page.getByRole('button',{name:/Tetik referansı: çıkış yönetimini gör/});
+  assert(await managedMarker.evaluate(button=>button===document.activeElement));
   assert.notEqual(await panel.locator('[data-level=entry] dd').textContent(),before);
-  await page.getByRole('button',{name:'Çevrimdışı',exact:true}).click();assert(!await panel.isVisible()&&!await tap.isVisible());
+  await page.getByRole('button',{name:'Çevrimdışı',exact:true}).click();assert(!await panel.isVisible()&&!await page.locator('.chart-trigger-marker').isVisible());
   await page.getByRole('button',{name:'Çevrimiçi',exact:true}).click();assert.equal(await trigger.textContent(),before);
   await page.getByRole('button',{name:'Kaynağı değiştir',exact:true}).click();assert(!await panel.isVisible());
   assert(!await info.isVisible());

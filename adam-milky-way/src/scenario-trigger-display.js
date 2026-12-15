@@ -49,6 +49,27 @@ export function pendingScenarioBracket(reference,plan,trigger,cost){
   return {floor,stop:outline.stop,target:outline.target,clearance};
 }
 
+function triggerCopy(model,phrase){
+  if(model.stage==='managed')return {
+    caption:phrase('Trigger reference','Tetik referansı'),
+    open:phrase('Trigger reference: show exit management at ','Tetik referansı: çıkış yönetimini gör: '),
+    close:phrase('Trigger reference: hide exit management at ','Tetik referansı: çıkış yönetimini gizle: '),
+    details:phrase('Trigger reference · exit management','Tetik referansı · çıkış yönetimi'),
+  };
+  if(model.stage==='confirmed')return {
+    caption:phrase('Trigger reference','Tetik referansı'),
+    open:phrase('Trigger reference: show confirmation details at ','Tetik referansı: teyit ayrıntısını gör: '),
+    close:phrase('Trigger reference: hide confirmation details at ','Tetik referansı: teyit ayrıntısını gizle: '),
+    details:phrase('Trigger reference · confirmation details','Tetik referansı · teyit ayrıntısı'),
+  };
+  return {
+    caption:phrase('Trigger','Tetik'),
+    open:phrase('Trigger: show scenarios at ','Tetik: şu seviyedeki ihtimalleri gör: '),
+    close:phrase('Trigger: hide scenarios at ','Tetik: şu seviyedeki ihtimalleri gizle: '),
+    details:phrase('Trigger · see scenarios','Tetik · ihtimalleri gör'),
+  };
+}
+
 function presentMarker(button,expanded){
   button.setAttribute('aria-expanded',String(expanded));
   button.textContent=button.dataset.caption+(expanded?' ▴':' ▾');
@@ -67,10 +88,10 @@ export function mountScenarioTriggerMarker(canvas,toggle){
     }
     button.style.top=top+'px';
     button.setAttribute('aria-controls',id);
-    const level=price(model.trigger);
-    button.dataset.caption=phrase('Trigger','Tetik')+' '+level;
-    button.dataset.openLabel=phrase('Trigger: show scenarios at ','Tetik: şu seviyedeki ihtimalleri gör: ')+level;
-    button.dataset.closeLabel=phrase('Trigger: hide scenarios at ','Tetik: şu seviyedeki ihtimalleri gizle: ')+level;
+    const level=price(model.trigger),copy=triggerCopy(model,phrase);
+    button.dataset.caption=copy.caption+' '+level;
+    button.dataset.openLabel=copy.open+level;
+    button.dataset.closeLabel=copy.close+level;
     presentMarker(button,expanded);
     button.hidden=false;
   };
@@ -86,7 +107,7 @@ export function scenarioTriggerGuides(model){
 }
 export function scenarioTriggerLabel(kind,phrase=en=>en,model){
   switch(kind){
-    case 'trigger':return phrase('Trigger','Tetik');
+    case 'trigger':return triggerCopy(model,phrase).caption;
     case 'entry':return model.stage==='managed'?phrase('Initial close','İlk teyit'):phrase('Entry','Giriş');
     case 'stop':return 'SL';
     case 'target':return 'TP';
@@ -155,7 +176,7 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
       expand(false);activeKey=newKey;
     }
     toggle.hidden=!hasDetails;
-    toggle.textContent=phrase('Trigger · see scenarios','Tetik · ihtimalleri gör');
+    toggle.textContent=triggerCopy(model,phrase).details;
     close.textContent=phrase('Close trigger details','Tetik ayrıntısını kapat');
     const content=model.stage==='managed'?
       phrase('Managing existing levels; not a new entry.','Mevcut plan izleniyor; yeni giriş değil.'):
@@ -168,7 +189,10 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
       const amount=kind==='trigger'?model.trigger:model.levels?.[kind];
       return positive(amount)?price(amount):null;
     });
-    const heading=(model.automatic?phrase('Automatic scenario trigger','Otomatik senaryo tetiği'):phrase('Scenario trigger','Senaryo tetiği'))+' · '+(model.direction===1?
+    const label=model.stage==='managed'?phrase('Existing scenario','Mevcut senaryo'):
+      model.stage==='confirmed'?(model.automatic?phrase('Confirmed automatic scenario','Teyitli otomatik senaryo'):phrase('Confirmed scenario','Teyitli senaryo')):
+      model.automatic?phrase('Automatic scenario trigger','Otomatik senaryo tetiği'):phrase('Scenario trigger','Senaryo tetiği');
+    const heading=label+' · '+(model.direction===1?
       phrase('upside','yukarı yön'):phrase('downside','aşağı yön'))+
       (model.experimental?' · '+phrase('experimental','deneme'):'')+
       (model.pattern?' · '+measuredScenarioCopy(model.pattern,phrase):'');

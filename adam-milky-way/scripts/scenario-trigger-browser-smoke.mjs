@@ -118,6 +118,9 @@ try{
   await page.getByRole('button',{name:'Teyitli kapanış',exact:true}).click();
   assert.equal(await strip.locator('[data-level=trigger] dd').textContent(),'100.00');
   assert.equal(await strip.locator('[data-level=entry] dd').textContent(),'101.00');
+  assert.equal(await strip.locator('strong').first().textContent().then(t=>t.split(' · ')[0]),'Teyitli senaryo');
+  assert.match(await marker.getAttribute('aria-label'),/Tetik referansı: teyit ayrıntısını/);
+  assert.equal(await strip.locator('.chart-trigger-disclose').textContent(),'Tetik referansı · teyit ayrıntısı');
   assert.doesNotMatch(await strip.locator('.chart-trigger-status').textContent(),/0,625|0,375/);
   assert.equal(await strip.locator('[data-level=target] dd').textContent(),'112.00');
   assert.equal(await strip.locator('[data-level=stop] dd').textContent(),'96.00');
@@ -164,6 +167,9 @@ try{
   for(const direction of [1,-1]){
     const refs=await page.evaluate(d=>window.renderManaged(d),direction);
     assert.equal(await strip.getAttribute('data-stage'),'managed');
+    assert.equal(await strip.locator('strong').first().textContent().then(t=>t.split(' · ')[0]),'Mevcut senaryo');
+    assert.match(await marker.getAttribute('aria-label'),/Tetik referansı: çıkış yönetimini/);
+    assert.equal(await strip.locator('.chart-trigger-disclose').textContent(),'Tetik referansı · çıkış yönetimi');
     assert.match(await strip.locator('.chart-trigger-status').textContent(),/yeni giriş değil/);
     assert.equal(await strip.locator('[data-level=entry] dt').textContent(),'İlk teyit');
     assert.equal(await strip.locator('[data-level=entry] dd').textContent(),refs.entry);
