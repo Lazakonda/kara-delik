@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {scenarioTriggerDisplay,scenarioTriggerGuides} from '../src/scenario-trigger-display.js';
 import {followFrozenTrade,freezeTradePlan} from '../src/trade-follow.js';
 import {chartEntryStatus} from '../src/chart-entry-status.js';
+import {manageExperimentalPlan} from '../src/experimental-management.js';
 import {chartLevelDisplay} from '../src/chart-level-display.js';
 
 const b=1800000000;
@@ -47,3 +48,31 @@ for(const interval of ['5','60','240']){
  }
 }
 console.log('Trigger vs entry: long and short 5m/1h/4h, open wick, closed wick, verified close, adaptive trigger and expiry.');
+
+for(const interval of ['5','60','240']){
+ const span=Number(interval)*60;
+ for(const direction of [1,-1]){
+  const plan={interval,direction,mode:'breakout',source:'Kraken',closedAt:b,horizon:12,
+   entry:100,stop:100-direction*4,target:100+direction*12};
+  const entry=100+direction,turn=b+span,now=turn+span;
+  const progress=entry+direction*5,open=entry+direction;
+  const bars=[[turn,open,Math.max(open,progress)+.5,Math.min(open,progress)-.5,progress]];
+  const result=manageExperimentalPlan(plan,{triggerPrice:entry,triggerTime:b},bars,{now,cost:4});
+  assert.equal(result?.status,'managed');
+  assert(direction*(result.levels.stop-entry)>0,'test the real stop after it has crossed the original close');
+  const decision={kind:'adaptive',reason:'observed',trial:'managed',levels:result.levels};
+  const options={plan,decision,adaptiveTrigger:plan.entry,validUntil:now+span,now};
+  const model=scenarioTriggerDisplay(options);
+  assert.equal(model?.stage,'managed','valid protective stop past entry must stay visible');
+  assert.deepEqual(model.levels,{entry,stop:result.levels.stop,target:result.levels.target});
+  assert.deepEqual(scenarioTriggerGuides(model).map(x=>x.kind),['entry','stop','target','trigger']);
+  const change=levels=>scenarioTriggerDisplay({...options,decision:{...decision,levels}});
+  assert.equal(change({...result.levels,stop:entry})?.stage,'managed','breakeven is also valid');
+  assert.equal(change({...result.levels,stop:result.levels.target}),null,'SL cannot meet TP');
+  assert.equal(change({...result.levels,stop:result.levels.target+direction}),null,'SL cannot cross TP');
+  assert.equal(change({...result.levels,management:false}),null,'a new entry still requires the original SL geometry');
+  assert.equal(scenarioTriggerDisplay({...options,decision:{...decision,trial:'active'}}),null);
+  assert.equal(scenarioTriggerDisplay({...options,now:options.validUntil}),null);
+ }
+}
+console.log('Managed adaptive levels keep a breakeven or better SL, without becoming a new entry; crossed targets and expiry are rejected.');

@@ -15,6 +15,7 @@ import {scenarioPreview} from './src/scenario-preview.js';
 import {chartLevelDisplay} from './src/chart-level-display.js';
 import {chartEntryStatus} from './src/chart-entry-status.js';
 import {freezeTradePlan,pinnedTradeView} from './src/trade-follow.js';
+import {manageExperimentalPlan} from './src/experimental-management.js';
 import {confirmedEntryExpiresAt} from './src/confirmed-chart-levels.js';
 const phrase=(_en,tr)=>tr,fmt=x=>x.toFixed(2);
 const time=1800000000,step=300;
@@ -40,6 +41,17 @@ const render=(stage)=>{
  document.querySelector('#preview').replaceChildren(...(chart?[chart]:[]));
 };
 for(const id of ['wait','wick','closed','expired'])document.querySelector('#'+id).onclick=()=>render(id);
+window.renderManaged=direction=>{
+ const p={...plan,direction,entry:100,stop:100-4*direction,target:100+12*direction};
+ const entry=100+direction,open=entry+direction,progress=entry+5*direction;
+ const at=time+2*step, bar=[time+step,open,Math.max(open,progress)+.5,Math.min(open,progress)-.5,progress];
+ const tracked=manageExperimentalPlan(p,{triggerTime:time,triggerPrice:entry},[bar],{now:at,cost:4});
+ const decision={kind:'adaptive',reason:'observed',trial:tracked.status,levels:tracked.levels};
+ const m=scenarioTriggerDisplay({plan:p,decision,now:at,adaptiveTrigger:p.entry,validUntil:at+step});
+ update(m,phrase,fmt);
+ marker(m?{model:m,top:50,...update.markerState()}:null,phrase,fmt);
+ return {entry:fmt(entry),stop:fmt(tracked.levels.stop),target:fmt(tracked.levels.target)};
+};
 window.render=render;render('wait');document.body.dataset.ready='yes';
 </script></body></html>`;
 const server=createServer(async(req,res)=>{
@@ -118,6 +130,21 @@ try{
   assert.equal(await page.evaluate(()=>document.activeElement.id),'chart');
   assert(!await strip.isVisible());
   assert.equal(await page.locator('.scenario-preview svg text').count(),0);
+  for(const direction of [1,-1]){
+    const refs=await page.evaluate(d=>window.renderManaged(d),direction);
+    assert.equal(await strip.getAttribute('data-stage'),'managed');
+    assert.match(await strip.locator('.chart-trigger-status').textContent(),/yeni giriş değil/);
+    assert.equal(await strip.locator('[data-level=entry] dt').textContent(),'İlk teyit');
+    assert.equal(await strip.locator('[data-level=entry] dd').textContent(),refs.entry);
+    assert.equal(await strip.locator('[data-level=stop] dd').textContent(),refs.stop);
+    assert.equal(await strip.locator('[data-level=target] dd').textContent(),refs.target);
+    await marker.click();
+    assert.equal(await detail.getAttribute('data-kind'),'managed');
+    assert.match(await detail.textContent(),/çıkış yönetimi/);
+    await page.keyboard.press('Escape');
+  }
+  await page.evaluate(()=>window.render('expired'));
+  assert(!await strip.isVisible());
   assert.deepEqual(errors,[]);
   console.log(width+' px: real wick/close decisions, separate trigger and entry, exactly four guide labels, callout price and expiry.');
   await page.close();
