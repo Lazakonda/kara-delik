@@ -562,6 +562,19 @@ export function refreshScanResult({confirmation,...row},{now,online=true,cost,ho
   }
   return row;
 }
+// A retained historical confirmation can explain why levels disappeared,
+// but it must not draw an apparently current trigger in the preview.
+export function scanPreviewReference(row){
+  if(row.adaptiveRead){
+    const view=adaptiveReferenceDisplay(row.adaptiveRead);
+    return {levels:view.levels,trigger:view.levels?row.adaptiveRead.trigger:view.trigger};
+  }
+  if(row.confirmation){
+    const levels=row.confirmation.levels??null;
+    return {levels,trigger:levels?row.confirmation.plan?.entry??null:null};
+  }
+  return {levels:null,trigger:row.kind==='scenario'&&row.mode?row.entry:null};
+}
 function matchingScanCandidate(current,drawn,plan){
   if(current?.kind!=='scenario'||!drawn||!plan||current.symbol!==drawn.symbol||
     current.interval!==drawn.interval||current.source!==drawn.source||current.closedAt!==drawn.closedAt)return null;
@@ -1274,10 +1287,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(data.symbol==='COPPERUSDT')title.textContent=phrase('Copper aggregate · COPPERUSDT','Bileşik bakır · COPPERUSDT');
     if(data.symbol==='XCU/USD')title.textContent=phrase('Copper OTC · XCU/USD','Bakır OTC · XCU/USD');
         item.append(title,meta);
-      const adaptiveDisplay=data.adaptiveRead?adaptiveReferenceDisplay(data.adaptiveRead):null;
-      const levels=adaptiveDisplay?adaptiveDisplay.levels:data.confirmation?.levels;
-      const trigger=adaptiveDisplay?(levels?data.adaptiveRead.trigger:adaptiveDisplay.trigger):
-        data.confirmation?.plan?.entry??(data.kind==='scenario'&&data.mode?data.entry:null);
+      const {levels,trigger}=scanPreviewReference(data);
       const graphic=scenarioPreview(doc,data.candles,{phrase,levels,trigger,interval:data.interval});
       if(graphic)item.append(graphic);
       if(data.kind==='scenario') {

@@ -12,6 +12,7 @@ const fixture=`<!doctype html><html lang="tr" class="mission-shell"><meta charse
 <script type="module">
 import {scenarioTriggerDisplay,mountScenarioTriggerStrip,mountScenarioTriggerMarker} from './src/scenario-trigger-display.js';
 import {scenarioPreview} from './src/scenario-preview.js';
+import {refreshScanResult,scanPreviewReference} from './src/trade-desk.js';
 import {chartLevelDisplay} from './src/chart-level-display.js';
 import {chartEntryStatus} from './src/chart-entry-status.js';
 import {freezeTradePlan,pinnedTradeView} from './src/trade-follow.js';
@@ -58,6 +59,13 @@ window.renderManaged=direction=>{
 window.renderGap=()=>{
  const bars=prior.map((row,i)=>[row[0]+(i>=12?step*3:0),...row.slice(1)]);
  document.querySelector('#preview').replaceChildren(scenarioPreview(document,bars,{phrase,interval:5}));
+};
+window.renderScanPreview=state=>{
+ const entered={entry:101,target:112,stop:96};
+ const row={kind:'scenario',closedAt:time+600,interval:5,confirmation:{levels:entered,plan,cost:4,expiresAt:time+900}};
+ const rendered=state==='pending'?{kind:'scenario',mode:plan.mode,entry:plan.entry}:
+   refreshScanResult(row,{now:time+(state==='expired'?900:601),cost:state==='cost'?100:4});
+ document.querySelector('#preview').replaceChildren(scenarioPreview(document,prior,{phrase,interval:5,...scanPreviewReference(rendered)}));
 };
 window.render=render;render('wait');document.body.dataset.ready='yes';
 </script></body></html>`;
@@ -126,6 +134,10 @@ try{
   assert((await gap.boundingBox()).width>1);
   assert.equal(await graphic.locator('text').count(),0);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  for(const [phase,labels] of [['confirmed',['Giriş','SL','TP','Tetik']],['cost',[]],['expired',[]],['pending',['Tetik']]]){
+    await page.evaluate(phase=>window.renderScanPreview(phase),phase);
+    assert.deepEqual(await graphic.locator('text').allTextContents(),labels);
+  }
   await page.evaluate(()=>window.render('closed'));
   if(captures)await page.locator('#chart-panel').screenshot({path:resolve(captures,'seviyeler-'+width+'.png')});
   await marker.click();

@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {scenarioPreview,previewCandles} from '../src/scenario-preview.js';
 import {scenarioFor} from '../src/market.js';
-import {scanTradeDesk,refreshScanResult} from '../src/trade-desk.js';
+import {scanTradeDesk,refreshScanResult,scanPreviewReference} from '../src/trade-desk.js';
 
 class El{
  constructor(tag){this.tag=tag;this.children=[];this.attrs={};}
@@ -29,8 +29,23 @@ for(const side of [1,-1]){
   assert.match(managed.children[0].attrs['aria-label'],/exit management.*no new entry/i);
   assert.match(managed.children[1].textContent,/exit management.*no new entry/i);
 }
+assert.equal(scanPreviewReference(row).trigger,row.confirmation.plan.entry);
 const gone=refreshScanResult(row,{now:at+step+11,cost:200});
 assert.equal(gone.confirmation.levels,null);
+assert.equal(scanPreviewReference(gone).trigger,null,'cost change must not draw the old trigger as current');
+const elapsed=refreshScanResult({...row,mode:undefined},{now:row.confirmation.expiresAt,cost:0});
+assert.equal(elapsed.confirmation.reason,'window');
+assert.equal(scanPreviewReference(elapsed).trigger,null);
+const risk={...row,confirmation:{...row.confirmation,levels:null,reason:'risk'}};
+assert.equal(scanPreviewReference(risk).trigger,null);
+const waiting={kind:'scenario',mode:'breakout',entry:100};
+assert.equal(scanPreviewReference(waiting).trigger,100);
+const adaptivePending={kind:'scenario',adaptiveRead:{kind:'observed',trial:'retested',trigger:100,pendingCostFit:true}};
+assert.equal(scanPreviewReference(adaptivePending).trigger,100);
+assert.equal(scanPreviewReference({...adaptivePending,adaptiveRead:{...adaptivePending.adaptiveRead,pendingCostFit:false}}).trigger,null);
+assert.equal(scanPreviewReference(offlinePlaceholder()).trigger,null);
+function offlinePlaceholder(){return refreshScanResult(row,{online:false,now:at+step+11,cost:0});}
+
 const offline=refreshScanResult(row,{now:at+step+11,online:false,cost:0});
 assert(offline.candles.length>0);assert.equal(offline.confirmation,undefined);
 const wick=(await scanTradeDesk('fast',['TEST/USD'],async()=>({series:[...base,[at,model.entry-.03,entry+.03,model.entry-.04,model.entry-.01]],source:'Kraken'}),undefined,opts))[0];
