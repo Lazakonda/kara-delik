@@ -1,4 +1,4 @@
-import {pendingScenarioStep} from './scenario-plan-view.js?v=99217';
+import {pendingScenarioStep} from './scenario-plan-view.js?v=99342';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 // A presentation of the accepted chart decision, not a second signal engine.
@@ -34,7 +34,8 @@ export function scenarioTriggerDisplay({plan,decision,adaptiveTrigger,openCandle
     low<=trigger&&trigger<=high;
   const reference=decision.kind==='adaptive'?decision.pendingBracket:plan;
   const bracket=pendingScenarioBracket(reference,plan,trigger,cost);
-  return {stage:touched?'touched':reason,pendingStatus:reason,mode,direction,source,...(plan.pattern?{pattern:plan.pattern}:{}),trigger,levels:null,bracket,automatic,experimental:decision.kind==='adaptive'};
+  return {stage:touched?'touched':reason,pendingStatus:reason,mode,direction,source,
+    ...(plan.pattern?{pattern:plan.pattern,minBody:plan.minBody,minClearance:plan.minClearance}:{}),trigger,levels:null,bracket,automatic,experimental:decision.kind==='adaptive'};
 }
 // A conditional outline, explicitly separate from drawable live levels.
 export function pendingScenarioBracket(reference,plan,trigger,cost){
@@ -160,7 +161,7 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
       phrase('Managing existing levels; not a new entry.','Mevcut plan izleniyor; yeni giriş değil.'):
       model.stage==='confirmed'?phrase('Confirmed by a closed candle. Entry uses the confirming close, not the trigger.',
         'Mum kapanışı teyit etti. Giriş, tetik fiyatı değil teyit kapanışı.'):
-      pendingScenarioStep({mode:model.mode,direction:model.direction,status:model.pendingStatus??model.stage,
+      pendingScenarioStep({...model,status:model.pendingStatus??model.stage,
         touched:model.stage==='touched'},phrase);
     const names=Object.keys(items).map(kind=>scenarioTriggerLabel(kind,phrase,model));
     const amounts=Object.keys(items).map(kind=>{

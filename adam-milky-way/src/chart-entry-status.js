@@ -1,3 +1,4 @@
+import {measuredCloseRequirement} from './scenario-plan-view.js?v=99342';
 import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99341';
 
 const completed=new Set(['target','stop','unresolved','cancelled','expired']);
@@ -66,7 +67,8 @@ export function chartEntryLine(decision,plan,{phrase=en=>en,price=String}={}){
     reason==='history'?phrase('Current entry: ','Güncel giriş: '):phrase('Why no entry? ','Neden giriş yok? ');
   const retest=reason==='retested'&&[1,-1].includes(direction)&&Number.isFinite(plan.entry)?
     phrase('Retest observed on a closed candle. ','Geri test kapanmış mumda görüldü. '):'';
-  return label+retest+phrase(...copy);
+  const strength=['waiting','retested'].includes(reason)?measuredCloseRequirement(plan,phrase):'';
+  return label+retest+[phrase(...copy),strength].filter(Boolean).join(' ');
 }
 
 // Only describe the next *scheduled* candle slot, not a prediction.
@@ -88,7 +90,8 @@ export function pendingEntryExplanation(plan,read,reason,{phrase=en=>en,price=St
   const cadenceText=!next?'':read.checkedAt<next?
     ' '+phrase('Next scheduled close: ','Bir sonraki planlı kapanış: ')+time(next)+'.':
     ' '+phrase('The next close has not arrived from the source yet.','Sıradaki kapanış henüz veri kaynağından gelmedi.');
-  return behavior+cadenceText+' '+phrase('The open candle is not confirmation.','Açık mum teyit sayılmaz.');
+  const strength=measuredCloseRequirement(plan,phrase);
+  return behavior+(strength?' '+strength:'')+cadenceText+' '+phrase('The open candle is not confirmation.','Açık mum teyit sayılmaz.');
 }
 
 export function chartTriggerLabel(reason,phrase=en=>en,plan=null){

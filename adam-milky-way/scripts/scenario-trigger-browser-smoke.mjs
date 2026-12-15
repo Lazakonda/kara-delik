@@ -17,12 +17,13 @@ import {chartEntryStatus} from './src/chart-entry-status.js';
 import {freezeTradePlan,pinnedTradeView} from './src/trade-follow.js';
 import {manageExperimentalPlan} from './src/experimental-management.js';
 import {confirmedEntryExpiresAt} from './src/confirmed-chart-levels.js';
+import {measuredPatterns} from './src/scenario-structures.js';
 const phrase=(_en,tr)=>tr,fmt=x=>x.toFixed(2);
 const time=1800000000,step=300;
 const prior=Array.from({length:24},(_,i)=>[time-(24-i)*step,99,100,98,99.5]);
 const wick=[time,99.4,101.1,98.6,99.8], close=[time+step,99.5,101.3,99.1,101];
 const plan=freezeTradePlan('BTC/USD','5',{source:'Kraken',mode:'breakout',direction:1,
- closedAt:time,entry:100,stop:96,target:112},12);
+ closedAt:time,entry:100,stop:96,target:112,pattern:Object.keys(measuredPatterns)[0],minBody:.375,minClearance:.625},12);
 const context={symbol:'BTC/USD',interval:'5',source:'Kraken',view:'bars',state:'ready'};
 const canvas=document.querySelector('#chart');
 const update=mountScenarioTriggerStrip(document.querySelector('#strip'),{returnToChart:canvas});
@@ -77,6 +78,7 @@ try{
   assert(await strip.locator('[data-level=trigger] dd').isVisible());
   assert.equal(await strip.locator('[data-level=trigger] dd').textContent(),'100.00');
   assert(!await strip.locator('[data-level=entry]').isVisible());
+  assert.match(await strip.locator('.chart-trigger-status').textContent(), /0,625.*0,375/);
   const marker=page.locator('.chart-trigger-marker');
   await marker.click();
   const detail=strip.locator('.chart-trigger-possibilities');
@@ -102,6 +104,7 @@ try{
   await page.getByRole('button',{name:'Teyitli kapanış',exact:true}).click();
   assert.equal(await strip.locator('[data-level=trigger] dd').textContent(),'100.00');
   assert.equal(await strip.locator('[data-level=entry] dd').textContent(),'101.00');
+  assert.doesNotMatch(await strip.locator('.chart-trigger-status').textContent(),/0,625|0,375/);
   assert.equal(await strip.locator('[data-level=target] dd').textContent(),'112.00');
   assert.equal(await strip.locator('[data-level=stop] dd').textContent(),'96.00');
   assert.deepEqual(await page.locator('.scenario-preview svg text').allTextContents(),['Giriş','SL','TP','Tetik']);

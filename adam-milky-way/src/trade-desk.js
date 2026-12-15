@@ -1,17 +1,17 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99317';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99336';
-import {chartEntryLine} from './chart-entry-status.js?v=99341';
-import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99341';
+import {chartEntryLine} from './chart-entry-status.js?v=99342';
+import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
-import {adaptiveObservation} from './adaptive-observer.js?v=99341';
-import {pinnedTradeView} from './trade-follow.js?v=99341';
+import {adaptiveObservation} from './adaptive-observer.js?v=99342';
+import {pinnedTradeView} from './trade-follow.js?v=99342';
 import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99185';
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99341';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99342';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99181';
-import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99217';
-import { freezeTradePlan } from './trade-follow.js?v=99341';
-import { mountTradeWatch } from './trade-watch.js?v=99341';
+import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99342';
+import { freezeTradePlan } from './trade-follow.js?v=99342';
+import { mountTradeWatch } from './trade-watch.js?v=99342';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99336';
 import {scenarioFor} from './market.js?v=99341';
 

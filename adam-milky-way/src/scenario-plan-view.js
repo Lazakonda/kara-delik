@@ -9,8 +9,18 @@ export function describeScenarioWindow(plan,reading={}){
     remaining:observed===null||reading.feedPaused||reading.viewingHistory||!['waiting','retested','active'].includes(reading.status)?
       null:horizon-observed};
 }
+// Describe the measured rule without mistaking the trigger itself for a qualifying close.
+export function measuredCloseRequirement(plan,phrase=en=>en){
+  if(typeof plan?.pattern!=='string'||!plan.pattern||
+    ![plan.minBody,plan.minClearance].every(n=>Number.isFinite(n)&&n>0))return '';
+  const formatter=new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumSignificantDigits:8,useGrouping:false});
+  const clearance=formatter.format(plan.minClearance),body=formatter.format(plan.minBody);
+  return phrase('The close must clear the trigger by at least '+clearance+' and the candle body must be at least '+body+' (price units).',
+    'Kapanış tetiği senaryo yönünde en az '+clearance+' geçmeli; mum gövdesi en az '+body+' olmalı (fiyat birimi).');
+}
 // Shared pending copy for the scan and chart. An open candle never advances the closed-candle state.
-export function pendingScenarioStep({mode,direction,status='waiting',touched=false}={},phrase=en=>en){
+export function pendingScenarioStep(plan={},phrase=en=>en){
+  const {mode,direction,status='waiting',touched=false}=plan;
   let rule;
   if(status==='retested')rule=phrase('Retest confirmed. Waiting for a separate directional close.',
     'Geri test görüldü. Ayrı bir yönlü kapanış bekleniyor.');
@@ -22,7 +32,7 @@ export function pendingScenarioStep({mode,direction,status='waiting',touched=fal
     'Tetiğin altında düşüş mumu kapanışı bekleniyor.');
   else return '';
   return (touched?phrase('The open candle touched the trigger; this is not confirmation. ',
-    'Açık mum tetiğe değdi; bu teyit değil. '):'')+rule;
+    'Açık mum tetiğe değdi; bu teyit değil. '):'')+[rule,measuredCloseRequirement(plan,phrase)].filter(Boolean).join(' ');
 }
 
 export function scenarioBranch(plan,reading={},phrase=(en)=>en){

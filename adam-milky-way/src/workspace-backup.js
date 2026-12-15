@@ -1,7 +1,7 @@
 import { normalizeReviewSettings } from './review-settings.js?v=99278';
 import { makeJournalBackup, parseJournalBackup } from './journal-backup.js?v=99177';
 
-import { cleanTradeWatchItems } from './trade-watch.js?v=99341';
+import { cleanTradeWatchItems } from './trade-watch.js?v=99342';
 
 const format = 'ADAM-Milky-Way-Workspace';
 const legacyVersion = 1, preferencesVersion = 2;
