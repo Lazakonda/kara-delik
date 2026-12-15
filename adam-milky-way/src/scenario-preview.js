@@ -15,12 +15,15 @@ export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=nu
   const guides=planned?[
     [levels.entry,'#7bd7fa',managed?phrase('Initial close','İlk teyit'):phrase('Entry','Giriş')],[levels.stop,'#ff9da7','SL'],[levels.target,'#8fe2be','TP'],
   ]:[];
-  if(finite(trigger)&&!guides.some(guide=>guide[0]===trigger))guides.push([trigger,'#ffd58e',phrase('Trigger','Tetik')]);
+  const separateTrigger=finite(trigger)&&!guides.some(guide=>guide[0]===trigger);
+  const triggerReference=planned&&separateTrigger;
+  if(separateTrigger)guides.push([trigger,'#ffd58e',triggerReference?
+    phrase('Trigger reference','Tetik referansı'):phrase('Trigger','Tetik')]);
   const high=Math.max(...data.map(x=>x[2]),...guides.map(x=>x[0]));
   const low=Math.min(...data.map(x=>x[3]),...guides.map(x=>x[0]));
   const span=high-low||Math.max(Math.abs(high)*.001,.000001);
   if(!finite(span)||span<=0)return null;
-  const width=355,height=100,left=8,right=managed?280:guides.length?309:347;
+  const width=355,height=100,left=8,right=triggerReference?244:managed?280:guides.length?309:347;
   const y=v=>6+(high+.04*span-v)/(span*1.08)*88;
   const graphic=doc.createElementNS(ns,'svg');
   const el=(name,attrs={})=>{const n=doc.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
@@ -34,9 +37,10 @@ export function scenarioPreview(doc,series,{phrase=en=>en,levels=null,trigger=nu
   const gaps=data.map(([t],i)=>i>0&&[60,300,3600,14400].includes(seconds)&&t-data[i-1][0]!==seconds);
   const count=gaps.filter(Boolean).length;
   const gapText=count?' · '+count+phrase(count===1?' candle sequence break':' candle sequence breaks',' mum dizisi kesintisi'):'';
+  const referenceNote=triggerReference?' · '+phrase('Trigger is a reference only, not entry','Tetik yalnızca referans, giriş değil'):'';
   if(managed)desc.textContent+=' · '+managementNote;
-  desc.textContent+=gapText;
-  graphic.setAttribute('aria-label',label+gapText);
+  desc.textContent+=referenceNote+gapText;
+  graphic.setAttribute('aria-label',label+referenceNote+gapText);
   // A compact marker shows discontinuity without pretending to plot elapsed time.
   const extra=.8,step=(right-left)/(data.length+count*extra);
   let slot=0;

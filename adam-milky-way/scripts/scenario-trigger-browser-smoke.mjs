@@ -60,12 +60,12 @@ window.renderGap=()=>{
  const bars=prior.map((row,i)=>[row[0]+(i>=12?step*3:0),...row.slice(1)]);
  document.querySelector('#preview').replaceChildren(scenarioPreview(document,bars,{phrase,interval:5}));
 };
-window.renderScanPreview=state=>{
+window.renderScanPreview=(state,english=false)=>{
  const entered={entry:101,target:112,stop:96};
  const row={kind:'scenario',closedAt:time+600,interval:5,confirmation:{levels:entered,plan,cost:4,expiresAt:time+900}};
  const rendered=state==='pending'?{kind:'scenario',mode:plan.mode,entry:plan.entry}:
    refreshScanResult(row,{now:time+(state==='expired'?900:601),cost:state==='cost'?100:4});
- document.querySelector('#preview').replaceChildren(scenarioPreview(document,prior,{phrase,interval:5,...scanPreviewReference(rendered)}));
+ document.querySelector('#preview').replaceChildren(scenarioPreview(document,prior,{phrase:english?(en=>en):phrase,interval:5,...scanPreviewReference(rendered)}));
 };
 window.render=render;render('wait');document.body.dataset.ready='yes';
 </script></body></html>`;
@@ -124,7 +124,7 @@ try{
   assert.doesNotMatch(await strip.locator('.chart-trigger-status').textContent(),/0,625|0,375/);
   assert.equal(await strip.locator('[data-level=target] dd').textContent(),'112.00');
   assert.equal(await strip.locator('[data-level=stop] dd').textContent(),'96.00');
-  assert.deepEqual(await page.locator('.scenario-preview svg text').allTextContents(),['Giriş','SL','TP','Tetik']);
+  assert.deepEqual(await page.locator('.scenario-preview svg text').allTextContents(),['Giriş','SL','TP','Tetik referansı']);
   const rows=(await page.locator('.scenario-preview svg text').evaluateAll(nodes=>nodes.map(x=>Number(x.getAttribute('y'))))).sort((a,b)=>a-b);
   assert(rows.every((y,i)=>!i||y-rows[i-1]>=12));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no viewport overflow');
@@ -137,9 +137,18 @@ try{
   assert((await gap.boundingBox()).width>1);
   assert.equal(await graphic.locator('text').count(),0);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  for(const [phase,labels] of [['confirmed',['Giriş','SL','TP','Tetik']],['cost',[]],['expired',[]],['pending',['Tetik']]]){
+  for(const [phase,labels] of [['confirmed',['Giriş','SL','TP','Tetik referansı']],['cost',[]],['expired',[]],['pending',['Tetik']]]){
     await page.evaluate(phase=>window.renderScanPreview(phase),phase);
     assert.deepEqual(await graphic.locator('text').allTextContents(),labels);
+    if(phase==='confirmed'){
+      assert.match(await graphic.getAttribute('aria-label'),/Tetik yalnızca referans, giriş değil/);
+      assert.match(await page.locator('.scenario-preview figcaption').textContent(),/Tetik yalnızca referans, giriş değil/);
+      await page.evaluate(()=>window.renderScanPreview('confirmed',true));
+      assert.deepEqual(await graphic.locator('text').allTextContents(),['Entry','SL','TP','Trigger reference']);
+      assert(await graphic.locator('text').evaluateAll(nodes=>nodes.every(node=>node.getBBox().x+node.getBBox().width<=355)));
+    }else{
+      assert.doesNotMatch(await graphic.getAttribute('aria-label'),/yalnızca referans/);
+    }
   }
   await page.evaluate(()=>window.render('closed'));
   if(captures)await page.locator('#chart-panel').screenshot({path:resolve(captures,'seviyeler-'+width+'.png')});
@@ -174,7 +183,7 @@ try{
     assert.equal(await strip.locator('[data-level=entry] dt').textContent(),'İlk teyit');
     assert.equal(await strip.locator('[data-level=entry] dd').textContent(),refs.entry);
     const managedGraph=page.locator('.scenario-preview svg');
-    assert.deepEqual(await managedGraph.locator('text').allTextContents(),['İlk teyit','SL','TP','Tetik']);
+    assert.deepEqual(await managedGraph.locator('text').allTextContents(),['İlk teyit','SL','TP','Tetik referansı']);
     assert.match(await managedGraph.getAttribute('aria-label'),/çıkış yönetimi; yeni giriş değil/);
     assert.match(await page.locator('.scenario-preview figcaption').textContent(),/çıkış yönetimi; yeni giriş değil/);
     assert(await managedGraph.locator('text').evaluateAll(nodes=>nodes.every(node=>node.getBBox().x+node.getBBox().width<=355)));
