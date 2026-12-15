@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99362';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99363';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4570,9 +4570,16 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
 
 function updateNavigation(retryLocalContext = false) {
   syncLiveMarketView();
-  byId('chart-older').disabled = chartOffset >= maximumOffset();
-  byId('chart-newer').disabled = chartOffset === 0;
-  byId('chart-edge').disabled = chartOffset === 0;
+  const older=byId('chart-older'),newer=byId('chart-newer'),edge=byId('chart-edge');
+  const focused=document.activeElement;
+  older.disabled=chartOffset>=maximumOffset();
+  newer.disabled=edge.disabled=chartOffset===0;
+  // Mobile hides the disabled forward controls; keyboard focus must not fall to body.
+  if ((focused===older||focused===newer||focused===edge)&&focused.disabled) {
+    const next=focused===older?newer:older;
+    if (!next.disabled&&next.getClientRects().length) next.focus({preventScroll:true});
+    else if (chart.getClientRects().length) chart.focus({preventScroll:true});
+  }
   const end=visibleCandleEnd(),minutes=Number(loadedInterval),last=bars[end-1]?.[0];
   const hidden=renderQuoteReadiness(end,minutes,last);
   byId('chart-period').hidden=hidden||!end;
