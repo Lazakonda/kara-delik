@@ -60,7 +60,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99354';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99355';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2148,7 +2148,6 @@ function renderMacroSymbol() {
 function renderAxisStatus() {
   renderMacroSymbol();
   byId('read-axis').disabled = axisState === 'reading';
-  byId('image-axis-side').disabled = axisState === 'reading';
   renderImageMatch();
   const messages = {
     reading: phrase('Reading price ticks…', 'Fiyat etiketleri okunuyor…'),
@@ -2175,10 +2174,13 @@ function renderAxisStatus() {
 }
 
 async function readScreenshotAxis() {
-  if (view !== 'image' || !capture.naturalWidth || uploadState === 'reading' || axisState === 'reading') return;
+  if (view !== 'image' || !capture.naturalWidth || uploadState === 'reading') return;
   const selected = imageUrl;
   const axisPreference = byId('image-axis-side').value;
-  const job = new AbortController();
+  if (imageAxisRequest?.preference === axisPreference) return;
+  // Changing sides replaces the in-flight read; retrying the same side does not.
+  imageAxisRequest?.abort();
+  const job = Object.assign(new AbortController(),{preference:axisPreference});
   imageAxisRequest = job;
   // Preserve earlier estimates only for the same image and same axis choice.
   const retained=automaticAxis?.preference===axisPreference?automaticAxis:null;
