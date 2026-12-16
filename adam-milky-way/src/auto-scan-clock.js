@@ -4,7 +4,8 @@ export const autoScanBatch=8;
 export const autoScanPaceMs=20000;
 export const autoScanPauseKey='adam-auto-scan-paused';
 const cadenceByInterval={'5':300000,'60':3600000,'240':14400000};
-function gapCandleDue(row){
+export function windowRecoveryDue(row){
+  if(row.kind!=='gap'&&row.kind!=='insufficient')return Infinity;
   const cadence=cadenceByInterval[row.interval],close=row.gapRecheckCloseAt;
   if(!cadence||!Number.isFinite(row.closedAt)||row.closedAt<=0||
     !Number.isSafeInteger(close)||close<=row.closedAt||close>row.closedAt+23*cadence/1000)return Infinity;
@@ -15,9 +16,8 @@ export function planAutoScan(rows,attempts,now,limit=autoScanBatch){
     const cadence=cadenceByInterval[row.interval];
     if(!cadence||!Number.isFinite(row.closedAt)||row.closedAt<=0)return [];
     const last=attempts.get(row.symbol);
-    if(row.kind==='gap'){
-      const due=gapCandleDue(row);
-      if(!Number.isFinite(due))return [];
+    const due=windowRecoveryDue(row);
+    if(Number.isFinite(due)){
       // A retry without a newer window must not hammer the provider.
       return Number.isFinite(last)&&last>=due?[]:[[row.symbol,due]];
     }
@@ -35,12 +35,12 @@ export const autoSessionIntervalMs=900000;
 export const autoSessionGroupPaceMs=60000;
 export function canProbeScanSession(row){
   return row.source==='biquote'&&(['closed','stale'].includes(row.kind)||
-    (row.kind==='gap'&&Number.isFinite(gapCandleDue(row))));
+    Number.isFinite(windowRecoveryDue(row)));
 }
 // The latest failure remains the visible diagnosis. Its previous same-feed
 // gap is only a clock hint for a lightweight status check, not valid data.
 export function scanSessionRecoveryRow(row,prior){
-  if(row.kind==='unavailable'&&['network','timeout'].includes(row.issue)&&prior?.kind==='gap'&&
+  if(row.kind==='unavailable'&&['network','timeout'].includes(row.issue)&&prior&&Number.isFinite(windowRecoveryDue(prior))&&
     row.symbol===prior.symbol&&row.source===prior.source&&row.interval===prior.interval&&canProbeScanSession(prior))
     return {...prior,scanCheck:row.scanCheck};
   return row;
@@ -50,7 +50,8 @@ export function planAutoSessions(rows,attempts,now,globalDue=0,limit=24){
     if(!canProbeScanSession(row))return [];
     const at=row.kind==='closed'?row.sessionCheckedAt:row.scanCheck?.at;
     if(!Number.isFinite(at)||at<=0||at>now)return [];
-    const anchor=row.kind==='gap'?Math.max(at,gapCandleDue(row)):at;
+    const due=windowRecoveryDue(row);
+    const anchor=Number.isFinite(due)?Math.max(at,due):at;
     return [[row.symbol,Math.max(anchor,attempts.get(row.symbol)??0)+autoSessionIntervalMs]];
   }).sort((a,b)=>a[1]-b[1]);
   const next=Math.max(globalDue,due[0]?.[1]??Infinity);

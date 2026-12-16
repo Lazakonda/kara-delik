@@ -16,6 +16,7 @@ const onlyClosed=location.search.startsWith('?seans');
 const limitMode=location.search.includes('limit');
 const staleMode=location.search.includes('stale');
 const gapMode=location.search.includes('overdue-gap');
+const shortMode=location.search.includes('short-window');
 window.sessionReads=0;
 let displayed=0;
 window.requests=requests;
@@ -31,6 +32,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
     const stamp=Date.now();
+    if(shortMode)return null;
     if(gapMode)return stamp-base<1212000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(staleMode&&stamp-base<1000000)return null;
     if(location.search.includes('stale-closed'))return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
@@ -48,6 +50,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     const t=gapMode?base/1000:staleMode&&requests.length===1?base/1000-7200:onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
     const series=Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100]);
     if(gapMode)series.splice(-24,1);
+    if(shortMode&&requests.length===1)series.splice(0,9);
     return {source:onlyClosed?'biquote':'Kraken',series};
   },openChart:()=>{},formatTime:x=>String(x),formatPrice:n=>String(n)});
 desk.beginAutoScan();
@@ -143,6 +146,25 @@ try{
     console.log(width+' px: automatic boot without dialog, live chart interaction, continued scan after results close, unchanged results skipped, next close only, pause persisted, overview width.');
     await page.close();
   }
+  const short=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const shortBase=new Date(1800000000*1000+100000);
+  await short.clock.install({time:shortBase});
+  await short.clock.pauseAt(shortBase);
+  await short.goto(url+'/?seans-short-window');
+  await short.locator('body[data-ready=yes]').waitFor();
+  await short.clock.runFor(2800);
+  await short.locator('.trade-auto-strip[data-state=ready]').waitFor();
+  await short.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  await short.locator('button[data-result-filter=data]').click();
+  await short.locator('[data-kind=insufficient]').getByText(/23\/24 ardışık mum/).waitFor();
+  await short.clock.fastForward(195000);
+  assert.deepEqual(await short.evaluate(()=>window.requests),['XAU/USD']);
+  await short.clock.fastForward(30000);
+  await short.clock.runFor(1600);
+  assert.deepEqual(await short.evaluate(()=>window.requests),['XAU/USD','XAU/USD']);
+  assert.equal(await short.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),'1 değerlendirildi');
+  await short.close();
+  console.log('390 px: a 23-bar result stays unassessed and is automatically reevaluated at the next close.');
   for(const mode of ['seans-overdue-gap','seans-overdue-gap-network']){
   const gapPage=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const gapBase=new Date(1800000000*1000+100000);

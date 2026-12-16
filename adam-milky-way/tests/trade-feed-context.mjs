@@ -61,3 +61,25 @@ assert.equal(parked.kind,'stale','an old interrupted window must be eligible for
 assert.equal(parked.feed.interruption,'gap','the original gap evidence stays available');
 assert.equal(parked.feed.contiguous,measured.feed.contiguous);
 assert.equal(parked.gapRecheckCloseAt,undefined,'no optimistic estimate for an old stream');
+
+const {planAutoScan,planAutoSessions}=await import('../src/auto-scan-clock.js');
+for(const [style,interval,span] of [['fast','5',300],['intraday','60',3600],['swing','240',14400]]){
+  const symbol='SHORT';
+  const series=Array.from({length:23},(_,i)=>[mark-(23-i)*span,100,101,99,100]);
+  const read=(candles,now)=>assessTradeCandidate({source:'biquote',series:candles,symbol},style,now,{evaluate:false});
+  const result=read(series,mark+15);
+  assert.equal(result.kind,'insufficient');
+  assert.equal(result.feed?.contiguous,23,'a valid short history must not be a permanent dead end');
+  assert.equal(result.gapRecheckCloseAt,mark+span);
+  assert.match(recovery(result,mark+15),/1 kapanış daha gerekli/);
+  const row={...result,symbol,interval,scanCheck:{at:(mark+15)*1000}};
+  const due=(mark+span)*1000+12000;
+  assert.deepEqual(planAutoScan([row],new Map(),due-1).scope,[]);
+  assert.deepEqual(planAutoScan([row],new Map(),due).scope,[symbol]);
+  assert.deepEqual(planAutoScan([row],new Map([[symbol,due]]),due+900000).scope,[]);
+  assert.deepEqual(planAutoSessions([row],new Map(),due+900000).scope,[symbol]);
+  assert.equal(read([...series,[mark,100,101,99,100]],mark+span+12).kind,'none','only a complete real 24-bar window qualifies');
+  assert.equal(read(series,mark+span+121).gapRecheckCloseAt,undefined);
+  assert.equal(read([],mark+15).gapRecheckCloseAt,undefined);
+  assert.equal(read([...series.slice(0,-2),[mark-span-1,100,101,99,100],series.at(-1)],mark+15).gapRecheckCloseAt,undefined);
+}

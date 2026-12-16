@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow} from './auto-scan-clock.js?v=99381';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue} from './auto-scan-clock.js?v=99382';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99336';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
@@ -78,7 +78,7 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000,{evaluate=
   const step=Number(profile.interval)*60;
   const bars=result.series.slice(-24);
   const closedAt=validBar(bars.at(-1))?bars.at(-1)[0]+step:null;
-  if(closedAt===null||closedAt>now||bars.length<24||bars.some((bar,i)=>
+  if(closedAt===null||closedAt>now||bars.some((bar,i)=>
     !validBar(bar)||bar[0]+step>now||i>0&&bar[0]<=bars[i-1][0]))return {kind:'insufficient',source};
   const feed=describeTradeFeedContext({bars,interval:profile.interval,source,symbol:result.symbol,
     providerState:result.providerState,now});
@@ -91,10 +91,12 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000,{evaluate=
   // An old window with a gap still needs a session recheck. Keep the
   // original continuity evidence, but never schedule a fresh-gap estimate.
   if(now-closedAt>step+120)return {kind:'stale',...common};
-  // A fresh but interrupted window remains unassessed until it fills.
-  if(feed.contiguous<bars.length){
-    return {kind:'gap',...common,...(feed.interruption==='gap'?
-      {gapRecheckCloseAt:closedAt+(bars.length-feed.contiguous)*step}:{})};
+  // Both a short response and a valid gap can gain enough real closes.
+  // Never run the trading model on fewer than 24 contiguous closed bars.
+  if(feed.contiguous<24){
+    const kind=feed.interruption?'gap':'insufficient';
+    return {kind,...common,...((feed.interruption==='gap'||(!feed.interruption&&bars.length<24))&&feed.contiguous>0?
+      {gapRecheckCloseAt:closedAt+(24-feed.contiguous)*step}:{})};
   }
   if(!evaluate)return {kind:'none',...common};
   const evaluated=profile.modes.map(mode=>({mode,plan:scenarioFor(bars,mode,{cadence:step})}));
@@ -544,11 +546,14 @@ function scanSessionCounts(rows) {
 }
 export function scanGapRecoveryText(row,now,phrase,formatTime){
   const count=row?.feed?.contiguous,close=row?.gapRecheckCloseAt;
-  if(row?.kind!=='gap'||row.feed?.interruption!=='gap'||!Number.isSafeInteger(count)||count<1||count>=24||
+  const short=row?.kind==='insufficient'&&row.feed?.kind==='short';
+  if((!short&&(row?.kind!=='gap'||row.feed?.interruption!=='gap'))||!Number.isSafeInteger(count)||count<1||count>=24||
     !Number.isSafeInteger(close)||!Number.isFinite(now))return '';
   if(now>=close)return phrase('The earliest close has passed. Recheck the data; a complete window is not confirmed.',
     'En erken kapanış saati geçti. Veriyi yeniden kontrol et; pencerenin tamamlandığı teyit edilmedi.');
   const stamp=formatTime(close);
+  if(short)return phrase((24-count)+' more closes are needed. Earliest full window close: '+stamp+' (data availability is not guaranteed).',
+    (24-count)+' kapanış daha gerekli. En erken tam pencere kapanışı: '+stamp+' (veri gelişi garanti değil).');
   return phrase('If the gap remains, '+(24-count)+' more closes are needed. Earliest full window close: '+stamp+' (data availability is not guaranteed).',
     'Boşluk kalırsa '+(24-count)+' kapanış daha gerekli. En erken tam pencere kapanışı: '+stamp+' (veri gelişi garanti değil).');
 }
@@ -1339,7 +1344,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         text.textContent=data.kind==='session-expired'&&!online()?
           phrase('Offline. The last check reported closed; the current session is unverified.','Çevrimdışı. Son kontrolde piyasa kapalıydı; güncel seans doğrulanamadı.'):
           phrase(...(scanIssueCopy[data.issue]||messages[data.kind]||messages.unavailable));
-        if((data.kind==='gap'||data.kind==='stale'&&data.feed?.interruption)&&Number.isFinite(data.feed?.contiguous))text.textContent+=' · '+
+        if((data.kind==='gap'||data.kind==='insufficient'&&data.feed?.kind==='short'||data.kind==='stale'&&(data.feed?.interruption||data.feed?.kind==='short'))&&Number.isFinite(data.feed?.contiguous))text.textContent+=' · '+
           data.feed.contiguous+'/24'+phrase(' consecutive candles. This is not a market closure confirmation.',
             ' ardışık mum. Bu, piyasanın kapalı olduğunu göstermez.');
         if(data.adaptiveReason||data.kind==='adaptive-context')text.textContent=adaptiveDisplayMessage(
@@ -1640,7 +1645,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         recordFirstReadRecovery(result,initialAutoRead,recoveringThisRun);
         interruptedAutoMarkets.delete(result.symbol);
         if(['scenario','none','adaptive-context','closed'].includes(result.kind)||
-          (result.kind==='gap'&&Number.isSafeInteger(result.gapRecheckCloseAt))){
+          Number.isFinite(windowRecoveryDue(result))){
           if(result.kind!=='closed')autoAnchors.set(result.symbol,result);
           reopenPending.delete(result.symbol);reopenLimitRetry.delete(result.symbol);
         }else if(reopenPending.has(result.symbol)){
