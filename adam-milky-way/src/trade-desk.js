@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99414';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99419';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99408';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
@@ -1958,10 +1958,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
             reopenPending.set(result.symbol,autoReopenCandleDue(result.interval,autoClock()));
           }
         }
+        const recoveryAnchor=autoAnchors.get(result.symbol);
+        const spotRecovering=recoveryAnchor?.source==='Kraken'&&
+          (recoveryAnchor.kind==='stale'||Number.isFinite(windowRecoveryDue(recoveryAnchor)));
         if(result.kind==='closed'||result.issue==='limited'||result.issue==='limit-deferred'||
-          result.finishRefreshIssue==='limited'||(autoAnchors.get(result.symbol)?.kind==='stale'&&
-            autoAnchors.get(result.symbol)?.source==='Kraken'&&
-            ['forbidden','browser','wrong-source','conflicting-candles'].includes(result.issue)))autoAnchors.delete(result.symbol);
+          result.finishRefreshIssue==='limited'||(spotRecovering&&(result.feed?.interruption==='invalid'||
+            ['forbidden','browser','wrong-source','conflicting-candles'].includes(result.issue))))autoAnchors.delete(result.symbol);
       }
       previous.set(result.symbol,mergeScanCheck(previous.get(result.symbol),result));rows=[...previous.values()];
     };

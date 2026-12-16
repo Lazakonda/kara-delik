@@ -194,3 +194,18 @@ assert.deepEqual(planAutoScan([staleKraken],new Map(),kDue),{scope:['BTC/USD'],n
 assert.deepEqual(planAutoScan([staleKraken],new Map([['BTC/USD',kDue]]),kDue+300000),{scope:[],next:kDue+900000});
 assert.deepEqual(planAutoScan([{...staleKraken,source:'biquote'}],new Map(),kDue),{scope:[],next:Infinity});
 assert.deepEqual(planAutoScan([{...staleKraken,scanCheck:{at:kDue+1000}}],new Map(),kDue),{scope:[],next:Infinity});
+
+// Kraken cannot switch to Biquote's session route once a valid gap retry
+// returned the unchanged window. Keep the data-only retry paced.
+for(const [kind,interval,step] of [['gap','5',300],['insufficient','60',3600],['gap','240',14400]]){
+  const spotGap={symbol:'BTC/USD',source:'Kraken',kind,interval,closedAt:t,gapRecheckCloseAt:t+step};
+  const projected=base+step*1000+12000,last=projected+2000;
+  assert.deepEqual(planAutoScan([spotGap],new Map(),projected),{scope:['BTC/USD'],next:projected});
+  const tried=new Map([['BTC/USD',last]]);
+  const next=last+Math.max(900000,step*1000);
+  assert.deepEqual(planAutoScan([spotGap],tried,next-1),{scope:[],next});
+  assert.deepEqual(planAutoScan([spotGap],tried,next),{scope:['BTC/USD'],next});
+  assert.deepEqual(planAutoScan([spotGap],tried,next,8,()=>next+1000),{scope:[],next:next+1000});
+  assert.deepEqual(planAutoScan([{...spotGap,gapRecheckCloseAt:undefined}],tried,next),{scope:[],next:Infinity});
+  assert.deepEqual(planAutoSessions([spotGap],tried,next),{scope:[],next:Infinity});
+}

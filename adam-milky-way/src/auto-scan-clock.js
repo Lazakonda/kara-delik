@@ -26,8 +26,12 @@ export function planAutoScan(rows,attempts,now,limit=autoScanBatch,notBefore=()=
     }
     const due=windowRecoveryDue(row);
     if(Number.isFinite(due)){
-      // A retry without a newer window must not hammer the provider.
-      return Number.isFinite(last)&&last>=due?[]:[[row.symbol,Math.max(due,providerDue)]];
+      if(!Number.isFinite(last)||last<due)return [[row.symbol,Math.max(due,providerDue)]];
+      // Biquote can fall back to a session probe. Kraken spot has no
+      // session route; recheck an unchanged valid gap no faster than
+      // stale-spot recovery or this timeframe's own close cadence.
+      return row.source==='Kraken'?
+        [[row.symbol,Math.max(last+Math.max(autoStaleSpotIntervalMs,cadence),providerDue)]]:[];
     }
     if(!['scenario','none','adaptive-context'].includes(row.kind))return [];
     const nextClose=row.closedAt*1000+cadence+12000;
