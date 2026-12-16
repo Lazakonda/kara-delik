@@ -1083,9 +1083,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       firstReadRecovery.delete(symbol);
       return;
     }
-    // A sibling may have entered its provider hold before this transport
-    // failure settled. Leave the failed market eligible for status only.
-    if(source==='biquote'&&biquoteCandleDue>autoClock()){
+    // The first-read candle retry guard can survive the provider hold:
+    // a previously untouched catalog market might fail only after resuming.
+    // Keep that failure eligible for a paced status-only check as well.
+    if(source==='biquote'&&(biquoteCandleDue>autoClock()||recoveryBlockedSources.has(source)||recoveryBlockedUnknown)){
       firstReadRecovery.delete(symbol);
       statusOnlyMarkets.add(symbol);
       return;
