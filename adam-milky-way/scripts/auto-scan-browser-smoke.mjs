@@ -17,6 +17,7 @@ const limitMode=location.search.includes('limit');
 const staleMode=location.search.includes('stale');
 const gapMode=location.search.includes('overdue-gap');
 const shortMode=location.search.includes('short-window');
+const initialEmpty=location.search.includes('initial-empty');
 const reopenOld=location.search.includes('reopen-old');
 window.streamRestored=false;
 window.sessionReads=0;
@@ -35,6 +36,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     window.sessionReads++;
     const stamp=Date.now();
     if(shortMode)return null;
+    if(initialEmpty)return stamp-base<1000000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(gapMode)return stamp-base<1212000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(staleMode&&stamp-base<1000000)return null;
     if(location.search.includes('stale-closed'))return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
@@ -43,6 +45,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   },
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
+    if(initialEmpty)throw Error('No closed candles');
     if(reopenOld&&!window.streamRestored){
       if(location.search.endsWith('reopen-old-empty'))throw Error('No closed candles');
       if(location.search.endsWith('reopen-old-timeout'))throw new DOMException('Waited too long','TimeoutError');
@@ -178,6 +181,23 @@ try{
   assert.deepEqual(await short.evaluate(()=>window.requests),['XAU/USD','XAU/USD'],'expiration needs no extra network request');
   await short.close();
   console.log('390 px: a 23-bar result stays unassessed and is automatically reevaluated at the next close.');
+  const empty=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const emptyBase=new Date(1800000000*1000+100000);
+  await empty.clock.install({time:emptyBase});await empty.clock.pauseAt(emptyBase);
+  await empty.goto(url+'/?seans-initial-empty');
+  await empty.locator('body[data-ready=yes]').waitFor();
+  await empty.clock.runFor(2800);
+  await empty.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  const emptyCoverage=empty.locator('.trade-coverage-quick');
+  assert.equal(await emptyCoverage.locator('[data-metric=issues]').textContent(),'1 veri sorunu');
+  await empty.clock.fastForward(890000);
+  assert.equal(await empty.evaluate(()=>window.sessionReads),1,'no early session probe');
+  await empty.clock.fastForward(40000);await empty.clock.runFor(1600);
+  assert.equal(await empty.evaluate(()=>window.sessionReads),2,'initial empty Biquote series must recover through one paced session probe');
+  assert.equal(await emptyCoverage.locator('[data-metric=closed]').textContent(),'1 seans kapalı');
+  assert.deepEqual(await empty.evaluate(()=>window.requests),['XAU/USD'],'no further candle requests for verified closure');
+  await empty.close();
+  console.log('390 px: initial empty Biquote history is rechecked once via paced session status without redownloading candles.');
   for(const mode of ['seans-overdue-gap','seans-overdue-gap-network']){
   const gapPage=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const gapBase=new Date(1800000000*1000+100000);
