@@ -15,6 +15,7 @@ const requests=[];let complete;
 const onlyClosed=location.search.startsWith('?seans');
 const limitMode=location.search.includes('limit');
 const staleMode=location.search.includes('stale');
+const deniedNoSession=location.search.includes('denied-no-session');
 const staleKraken=location.search.includes('kraken-stale-recovery');
 const staleThenOutage=location.search.includes('stale-reopen-outage');
 const gapMode=location.search.includes('overdue-gap');
@@ -49,7 +50,7 @@ window.backgroundHidden=false;
 Object.defineProperty(document,'hidden',{get:()=>window.backgroundHidden,configurable:true});
 document.querySelector('#chart-action').onclick=()=>{displayed++;};
 const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(_en,tr)=>tr,automatic:true,autoStartupDelay:25,
-  symbols:()=>suppressedTransient?['XAU/USD','EUR/USD']:staleKraken?['BTC/USD']:finishCandleLimit?['B-ONE','B-TWO','B-THREE','K-PEER','K-LAST']:completedSeedLimit?(resumedSeedTransient?completedCatalog.slice(0,4):completedCatalog):interruptedSeedLimit?['XAU/USD','BTC/USD','EUR/USD']:sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
+  symbols:()=>deniedNoSession?['XAU/USD']:suppressedTransient?['XAU/USD','EUR/USD']:staleKraken?['BTC/USD']:finishCandleLimit?['B-ONE','B-TWO','B-THREE','K-PEER','K-LAST']:completedSeedLimit?(resumedSeedTransient?completedCatalog.slice(0,4):completedCatalog):interruptedSeedLimit?['XAU/USD','BTC/USD','EUR/USD']:sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
   sourceFor:s=>finishCandleLimit?(s.startsWith('B')?'biquote':'Kraken'):completedSeedLimit?(s==='BTC/USD'?'Kraken':'biquote'):s==='XAU/USD'||suppressedTransient||bootstrapBlocked||(sharedCandleLimit||interruptedSeedLimit)&&s==='EUR/USD'?'biquote':'Kraken',
   sessionLookup:(_scope,signal)=>async name=>{
     if(resumedSeedTransient&&name==='TEST0/USD'){
@@ -57,6 +58,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       const at=Date.now();
       return window.resumedChecks===1?null:{kind:'closed',checkedAt:at,quoteAt:at-3600000};
     }
+    if(deniedNoSession)return null;
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
     const stamp=Date.now();
@@ -101,6 +103,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
   },
   load:async (symbol,interval,signal)=>{
+    if(deniedNoSession){requests.push(symbol);throw Error('HTTP 403');}
     requests.push(symbol);
     if(suppressedTransient){
       if(symbol==='XAU/USD')throw new TypeError('Fixture connection failed');
@@ -843,6 +846,22 @@ try{
   assert.equal(freshReceipt.items[0].previousCandleObservation,undefined);
   await history.close();
   console.log('390 px: a failed post-reopening candle request keeps dated historical continuity evidence without claiming a fresh read.');
+  const denied=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const deniedAt=new Date(1800000000*1000+100000);
+  await denied.clock.install({time:new Date(+deniedAt-1000)});
+  await denied.clock.pauseAt(deniedAt);
+  await denied.goto(url+'/?denied-no-session');
+  await denied.locator('body[data-ready=yes]').waitFor();
+  await denied.clock.runFor(2800);
+  const deniedStrip=denied.locator('.trade-auto-strip[data-state=ready]');
+  await deniedStrip.waitFor();
+  assert.deepEqual(await denied.evaluate(()=>window.requests),['XAU/USD']);
+  assert.match(await deniedStrip.textContent(),/Güncel veri doğrulanamadı/);
+  await denied.clock.fastForward(1200000);
+  await denied.clock.runFor(250);
+  assert.deepEqual(await denied.evaluate(()=>window.requests),['XAU/USD'],'do not retry a forbidden source');
+  await denied.close();
+  console.log('390 px: access-denied data without session evidence is not labeled as no open market.');
   for(const mode of ['seans','seans-limit','seans-limit-always','seans-stale','seans-stale-closed']){
   const session=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const baseline=new Date(1800000000*1000+100000);

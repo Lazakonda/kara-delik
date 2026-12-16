@@ -1217,7 +1217,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       Number.isFinite(autoNext)?phrase('waiting for next close','mum kapanışı bekleniyor'):
       autoSeeded&&rows.some(row=>deferredScanIssues.has(row.issue))?
         phrase('some markets are still unchecked','bazı piyasalar hâlâ kontrol edilmedi'):
-      autoSeeded?phrase('no open chart to refresh','güncellenecek açık piyasa yok'):phrase('starting','başlıyor');
+      autoSeeded&&rows.some(row=>!isAssessed(row)&&!verifiedSessionRow(row))?
+        phrase('Current data could not be verified','Güncel veri doğrulanamadı'):
+      autoSeeded?phrase('no automatic refresh scheduled','otomatik yenileme planlanmadı'):phrase('starting','başlıyor');
     const label=title+' · '+display;
     if(autoStatus.textContent!==label)autoStatus.textContent=label;
     autoPause.textContent=autoPaused?phrase('Resume','Sürdür'):phrase('Pause','Duraklat');
