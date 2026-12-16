@@ -34,6 +34,7 @@ const finishCandleLimit=location.search.includes('finish-candle-limit');
 const lateCadence=location.search.includes('late-cadence');
 const interruptedProbe=location.search.includes('interrupted-probe');
 const reopenOld=location.search.includes('reopen-old');
+const reopenRegressive=location.search.includes('reopen-old-older-closure');
 window.streamRestored=false;
 window.sessionReads=0;
 let displayed=0;
@@ -74,6 +75,12 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     }
     if(initialEmpty||bootstrapBlocked)return stamp-base<1000000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(gapMode)return stamp-base<1212000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
+    if(reopenRegressive){
+      if(window.sessionReads===1)return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
+      if(window.sessionReads===2){window.reopenQuote=stamp;return {kind:'open',checkedAt:stamp,quoteAt:stamp};}
+      if(!window.acceptReopenClosure)return {kind:'closed',checkedAt:stamp,quoteAt:window.reopenQuote-1000};
+      return {kind:'closed',checkedAt:stamp,quoteAt:window.reopenQuote};
+    }
     if(location.search.includes('stale-open-note')){
       if(window.sessionReads===1)return null;
       if(window.sessionReads===2){window.lastOpenQuote=stamp;return {kind:'open',checkedAt:stamp,quoteAt:stamp};}
@@ -652,6 +659,29 @@ try{
   await old.close();
   console.log('390 px: '+mode+' waits for status cooldown, then reassesses once real closed candles return.');
   }
+  const regressive=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const regressiveBase=new Date(1800000000*1000+100000);
+  await regressive.clock.install({time:new Date(+regressiveBase-1000)});await regressive.clock.pauseAt(regressiveBase);
+  await regressive.goto(url+'/?seans-reopen-old-older-closure');
+  await regressive.locator('body[data-ready=yes]').waitFor();
+  await regressive.clock.runFor(2800);
+  await regressive.clock.fastForward(903000);await regressive.clock.runFor(250);
+  assert.deepEqual(await regressive.evaluate(()=>window.requests),[]);
+  await regressive.clock.fastForward(244000);await regressive.clock.runFor(1600);
+  await regressive.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  const reopeningCoverage=regressive.locator('.trade-coverage-quick');
+  assert.equal(await reopeningCoverage.locator('[data-metric=closed]').textContent(),'0 seans kapalı',
+    'a preflight close with a quote older than the confirmed reopening must not close the symbol');
+  assert.deepEqual(await regressive.evaluate(()=>window.requests),['XAU/USD']);
+  await regressive.clock.fastForward(913000);await regressive.clock.runFor(1600);
+  assert.equal(await reopeningCoverage.locator('[data-metric=closed]').textContent(),'0 seans kapalı',
+    'the next status-only probe must remember the last verified opening too');
+  assert.deepEqual(await regressive.evaluate(()=>window.requests),['XAU/USD']);
+  await regressive.evaluate(()=>window.acceptReopenClosure=true);
+  await regressive.clock.fastForward(905000);await regressive.clock.runFor(1600);
+  assert.equal(await reopeningCoverage.locator('[data-metric=closed]').textContent(),'1 seans kapalı',
+    'a later closure with the same last quote is legitimate');
+  await regressive.close();
   for(const [mode,diagnosis] of [['denied','isteğine izin vermedi'],
     ['mismatch','zaman dilimiyle uyuşmadı'],['conflict','çelişen fiyatlar gönderdi']]){
     const blocked=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});

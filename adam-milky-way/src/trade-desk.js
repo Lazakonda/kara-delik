@@ -81,8 +81,14 @@ function openScanObservation(status,now){
 // A newer HTTP response may still contain older market data, for example
 // after a provider fallback. An equal final quote can legitimately close.
 function closureAfterOpen(status,prior){
-  const open=prior.openSession;
+  const open=prior?.openSession;
   return !open||(status.checkedAt>open.checkedAt&&status.quoteAt>=open.quoteAt);
+}
+
+function retainScanOpen(row,open){
+  if(row.source!=='biquote'||row.kind==='closed'||!open)return row;
+  if(row.openSession?.checkedAt>=open.checkedAt&&row.openSession?.quoteAt>=open.quoteAt)return row;
+  return {...row,openSession:open};
 }
 
 export function assessTradeCandidate(result,style,now=Date.now()/1000,{evaluate=true}={}) {
@@ -253,7 +259,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
 }
 
 export async function scanTradeDesk(style,symbols,load,signal,
-  {now=()=>Date.now()/1000,timeout=12000,limit=4,allMarkets=false,pace=280,sourceFor,sessionLookup,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true,levelMode='standard'}={}) {
+  {now=()=>Date.now()/1000,timeout=12000,limit=4,allMarkets=false,pace=280,sourceFor,sessionLookup,sessionReference,onProgress,onBatch,onRow,study,followHorizon=12,costBps,retryTransient=true,levelMode='standard'}={}) {
   if(!Object.hasOwn(tradeProfiles,style))return [];
   const scanSettings={horizon:followHorizon,levelMode};
   const studyInputs=Object.freeze({costBps});
@@ -282,10 +288,12 @@ export async function scanTradeDesk(style,symbols,load,signal,
         onRow?.(deferred);
         return deferred;
       }
+      const knownOpen=expectedSource.get(symbol)==='biquote'?sessionReference?.(symbol):null;
+      const trustedStatus=status=>status?.kind==='closed'&&!closureAfterOpen(status,{openSession:knownOpen})?null:status;
       let result,requestStage='session';
       try {
         signal?.throwIfAborted();
-        const providerState=readSession&&expectedSource.get(symbol)==='biquote'?await readSession(symbol):null;
+        const providerState=readSession&&expectedSource.get(symbol)==='biquote'?trustedStatus(await readSession(symbol)):null;
         const statusTime=providerState?now()*1000:0;
         signal?.throwIfAborted();
         if(providerState?.kind==='closed'&&visibleBiquoteMarketStatus({marketStatus:providerState},statusTime)){
@@ -296,7 +304,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
           requestStage=null;
           signal?.throwIfAborted();
           const checkedAt=now();
-          const chartStatus=visibleBiquoteMarketStatus({marketStatus:row.providerState},checkedAt*1000);
+          const chartStatus=visibleBiquoteMarketStatus({marketStatus:trustedStatus(row.providerState)},checkedAt*1000);
           const preflightStatus=visibleBiquoteMarketStatus({marketStatus:providerState},checkedAt*1000);
           // During a candle download the chart and the scan can see different
           // updates. A still-valid old closed mark must not beat a newer open one.
@@ -331,7 +339,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
         }
       }
       // A slow peer must not prevent an already assessed market from being retained.
-      result={...result,scanSettings,scanCheck:recordScanCheck(result,now()*1000)};
+      result={...retainScanOpen(result,knownOpen),scanSettings,scanCheck:recordScanCheck(result,now()*1000)};
       onRow?.(result);
       if(!signal?.aborted)onProgress?.(++done,scope.length);
       return result;
@@ -369,7 +377,7 @@ async function reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow,onSes
       }
       const at=now()*1000;
       const openSession=openScanObservation(status,at);
-      if(openSession&&openSession.checkedAt>(prior.openSession?.checkedAt??0)){
+      if(openSession&&openSession.checkedAt>(prior.openSession?.checkedAt??0)&&openSession.quoteAt>=(prior.openSession?.quoteAt??0)){
         // Do not overwrite the candle diagnostic or inflate assessed coverage.
         const row={...prior,openSession};
         rows.set(row.symbol,row);onRow?.(row);
@@ -611,7 +619,8 @@ function mergeScanCheck(prior,row){
       {observedAt:checked,closedAt:prior.closedAt,window}:prior.previousCandleObservation);
     if(recorded)next={...next,previousCandleObservation:recorded};
   }
-  return next;
+  return prior&&prior.symbol===next.symbol&&prior.interval===next.interval&&prior.source===source?
+    retainScanOpen(next,prior.openSession):next;
 }
 export function scanPreviousDiagnosis(row,phrase){
   const current=scanDataReason(row), previous=row.scanCheck;
@@ -1125,11 +1134,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       rows=rows.map(prior=>{
         const mark=verified.get(prior.symbol);
         if(!mark||!canProbeScanSession(sessionProbeRow(prior))||
-          (mark.kind==='closed'&&!closureAfterOpen(mark,prior)))return prior;
+          (mark.kind==='closed'&&!closureAfterOpen(mark,prior))||
+          (mark.kind==='open'&&mark.quoteAt<(prior.openSession?.quoteAt??0)))return prior;
         autoAnchors.delete(prior.symbol);statusOnlyMarkets.delete(prior.symbol);
         const next={symbol:prior.symbol,interval:prior.interval,source:'biquote',scanSettings:prior.scanSettings,
           kind:mark.kind==='closed'?'closed':'reopened-awaiting',quoteAt:mark.quoteAt,sessionCheckedAt:mark.checkedAt};
         if(mark.kind==='open'){
+          next.openSession={checkedAt:mark.checkedAt,quoteAt:mark.quoteAt};
           reopenPending.set(prior.symbol,autoReopenCandleDue(prior.interval,stamp));
           reopenLimitRetry.delete(prior.symbol);
         }
@@ -1926,6 +1937,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     let reply=[];
     try {
       reply=await scanTradeDeskFresh(id,scope,load,controller.signal,{allMarkets:true,sourceFor,sessionLookup,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),...(autoRun&&autoSeeded?{retryTransient:false}:{}),
+        sessionReference:name=>{
+          const prior=previous.get(name);
+          return prior?.source==='biquote'&&prior.interval===tradeProfiles[id].interval?prior.openSession:null;
+        },
         onFinishSessionLimit:retryAfterAt=>{if(job===controller)deferAutomaticSessions(autoClock(),retryAfterAt);},
         onSessionRecheck:count=>{if(job===controller){sessionRechecking=count;updateSummary();}},
         onRefreshProgress:(done,total)=>{if(job===controller){finishProgress=[done,total];updateSummary();}},
