@@ -39,6 +39,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   },
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
+    if(gapMode&&location.search.includes('network')&&requests.length===2)throw new TypeError('Network dropped on gap retry');
     if(limitMode&&(requests.length===1||location.search.includes('always')))throw Error('HTTP 429 from provider');
     if(symbol==='BTC/USD'&&requests.length===1)await new Promise((resolve,reject)=>{
       complete=resolve;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
@@ -142,11 +143,12 @@ try{
     console.log(width+' px: automatic boot without dialog, live chart interaction, continued scan after results close, unchanged results skipped, next close only, pause persisted, overview width.');
     await page.close();
   }
+  for(const mode of ['seans-overdue-gap','seans-overdue-gap-network']){
   const gapPage=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const gapBase=new Date(1800000000*1000+100000);
   await gapPage.clock.install({time:gapBase});
   await gapPage.clock.pauseAt(gapBase);
-  await gapPage.goto(url+'/?seans-overdue-gap');
+  await gapPage.goto(url+'/?'+mode);
   await gapPage.locator('body[data-ready=yes]').waitFor();
   await gapPage.clock.runFor(2800);
   await gapPage.locator('.trade-auto-strip[data-state=ready]').waitFor();
@@ -161,7 +163,8 @@ try{
   assert.equal(await gapPage.evaluate(()=>window.sessionReads),3,'one lightweight status probe after exhausted gap retry');
   assert.deepEqual(await gapPage.evaluate(()=>window.requests),['XAU/USD','XAU/USD'],'no extra OHLC on confirmed closure');
   await gapPage.close();
-  console.log('390 px: unchanged gap gets a bounded status-only probe; verified closure does not fetch more candles.');
+  console.log('390 px: '+mode+' gets a bounded status-only probe; verified closure does not fetch more candles.');
+  }
   for(const mode of ['seans','seans-limit','seans-limit-always','seans-stale','seans-stale-closed']){
   const session=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const baseline=new Date(1800000000*1000+100000);

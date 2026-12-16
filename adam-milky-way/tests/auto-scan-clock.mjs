@@ -99,3 +99,18 @@ for(const [interval,step] of [['5',300],['60',3600],['240',14400]]){
   assert.deepEqual(planAutoSessions([{...gap,source:'Kraken'}],new Map(),probeAt),{scope:[],next:Infinity});
   assert.deepEqual(planAutoSessions([{...gap,gapRecheckCloseAt:t}],new Map(),probeAt),{scope:[],next:Infinity});
 }
+
+const {scanSessionRecoveryRow}=await import('../src/auto-scan-clock.js');
+const priorGap={symbol:'G',kind:'gap',source:'biquote',interval:'5',closedAt:t,gapRecheckCloseAt:t+300,
+  scanCheck:{at:base+5000}};
+const transportError={symbol:'G',kind:'unavailable',issue:'timeout',source:'biquote',interval:'5',scanCheck:{at:base+350000}};
+const recovery=scanSessionRecoveryRow(transportError,priorGap);
+const recoveryAt=transportError.scanCheck.at+900000;
+assert.deepEqual(planAutoSessions([recovery],new Map(),recoveryAt-1),{scope:[],next:recoveryAt});
+assert.deepEqual(planAutoSessions([recovery],new Map(),recoveryAt),{scope:['G'],next:recoveryAt});
+assert.equal(transportError.kind,'unavailable','clock hint must not overwrite the real failure');
+for(const delta of [{issue:'limited'},{issue:'limit-deferred'},{issue:'forbidden'},{issue:'wrong-source'},
+  {source:'Kraken'},{source:undefined},{interval:'60'},{symbol:'OTHER'}]){
+  const row={...transportError,...delta};
+  assert.equal(scanSessionRecoveryRow(row,priorGap),row);
+}
