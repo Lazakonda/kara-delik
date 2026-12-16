@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {scanTradeDesk,readAdaptiveScan,refreshScanResult,scanResultStage,tradeProfiles} from '../src/trade-desk.js';
+import {scanTradeDesk,scanAuditSnapshot,readAdaptiveScan,refreshScanResult,scanResultStage,tradeProfiles} from '../src/trade-desk.js';
 import {inspectAdaptiveLiveSearch} from '../src/adaptive-live-search.js';
 import {adaptiveObservation} from '../src/adaptive-observer.js';
 import {pinnedTradeView} from '../src/trade-follow.js';
@@ -86,3 +86,35 @@ for(const peersShareProvider of [true,false]){
     assert.equal(euro.adaptiveRead,undefined);
   }else assert.equal(euro.adaptiveRead.contextSource,'native-hourly');
 }
+
+// Only the optional hourly request was refused. Keep the actual base
+// window and preserve the provider hold for the rest of the same batch.
+const contextLimitAt=(start+3602)*1000;
+const directCalls=[];
+const direct=await scanTradeDesk('fast',['EUR/USD','XAUUSD','USD/JPY','BTC/USD'],async(symbol,interval)=>{
+  directCalls.push([symbol,interval]);
+  if(symbol==='EUR/USD'&&interval==='60')throw Object.assign(new Error('HTTP 429'),{retryAfterAt:contextLimitAt});
+  if(symbol==='XAUUSD')return new Promise(resolve=>setTimeout(()=>resolve({series:full.slice(-288),source:'biquote'}),20));
+  if(symbol==='BTC/USD')return {series:full,source:'Kraken'};
+  return {series:full.slice(-288),source:'biquote'};
+},undefined,{
+  now:()=>start+1802,levelMode:'adaptive',costBps:0,pace:0,allMarkets:true,
+  sourceFor:symbol=>symbol==='BTC/USD'?'Kraken':'biquote'
+});
+const refused=direct.find(row=>row.symbol==='EUR/USD');
+assert.equal(refused.issue,'limited');
+assert.equal(refused.closedAt,full.at(-1)[0]+step,'hourly refusal must preserve the completed 5m close');
+assert.equal(refused.kind,'adaptive-context');
+assert.equal(refused.limitStage,'context');
+assert.equal(refused.retryAfterAt,contextLimitAt);
+assert.equal(refused.adaptiveRead,undefined);
+assert.equal(direct.find(row=>row.symbol==='USD/JPY').issue,'limit-deferred');
+assert.ok(!directCalls.some(([symbol])=>symbol==='USD/JPY'));
+assert.ok(directCalls.some(([symbol])=>symbol==='BTC/USD'));
+const audit=scanAuditSnapshot(direct,{style:'fast',now:(start+1802)*1000});
+assert.equal(audit.coverage.checked,3);
+assert.equal(audit.coverage.pending,1);
+const euroAudit=audit.items.find(row=>row.symbol==='EUR/USD');
+assert.equal(euroAudit.reason,'context');
+assert.equal(euroAudit.closedWindow.closedCount,24);
+assert.deepEqual(euroAudit.latestRecordedCheck.rateLimit,{stage:'context',retryAfter:new Date(contextLimitAt).toISOString()});

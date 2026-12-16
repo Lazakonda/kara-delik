@@ -246,7 +246,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
   let context={symbol,source:row.source,interval,state:'ready',view:'bars'};
   let result=readAdaptiveScan(row.series,context,{...options,modes});
   const nativeInterval=nativeAdaptiveInterval(context);
-  let contextIssue;
+  let contextIssue,contextLimit;
   if(result.kind==='no-context'&&nativeInterval){
     // One request, with room for both same-provider hosts (3.8s + 5s).
     const deadline=scanDeadline(signal,9000);
@@ -260,7 +260,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
     }catch(error){
       signal?.throwIfAborted();
       contextIssue=scanFailureReason(error);
-      if(contextIssue==='limited')throw error;
+      if(contextIssue==='limited')contextLimit={issue:'limited',limitStage:'context',retryAfterAt:scanRetryAfterAt(error)||undefined};
     }finally{deadline.close();}
   }
   const common={symbol,interval,source:row.source,closedAt:assessed.closedAt,candles:assessed.candles,feed:assessed.feed,adaptiveCost:options.cost};
@@ -268,7 +268,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
     return {...common,kind:'scenario',adaptivePlan:result.plan,adaptiveRead:result.observation};
   if(result.kind==='no-match')return {...common,kind:'none',adaptiveReason:result.diagnosis??'no-match'};
   if(result.kind==='cost-impossible')return {...common,kind:'none',adaptiveReason:'cost-impossible'};
-  return {...common,kind:result.kind==='no-context'?'adaptive-context':'insufficient',adaptiveCoverage:result.coverage,...(contextIssue?{contextIssue}:{})};
+  return {...common,kind:result.kind==='no-context'?'adaptive-context':'insufficient',adaptiveCoverage:result.coverage,...(contextLimit??(contextIssue?{contextIssue}:{}))};
 }
 
 export async function scanTradeDesk(style,symbols,load,signal,
@@ -349,9 +349,12 @@ export async function scanTradeDesk(style,symbols,load,signal,
           const retryAfterAt=scanRetryAfterAt(error);
           if(retryAfterAt)result.retryAfterAt=retryAfterAt;
           if(requestStage)result.limitStage=requestStage;
-          if(source)limitedSources.add(source);
-          else stopUnknown=true;
         }
+      }
+      if(result.issue==='limited'){
+        const source=sourceOf(result)||expectedSource.get(symbol);
+        if(source)limitedSources.add(source);
+        else stopUnknown=true;
       }
       // A slow peer must not prevent an already assessed market from being retained.
       result={...retainScanOpen(result,knownOpen),scanSettings,scanCheck:recordScanCheck(result,now()*1000)};
@@ -492,7 +495,7 @@ export const scanShortlistLimit=10;
 export const scanDisplayBatch=20;
 export function scanCoverage(rows,total=rows.length) {
   const unique=new Map(rows.map(row=>[row.symbol,row]));
-  const completed=[...unique.values()].filter(row=>!deferredScanIssues.has(row.issue));
+  const completed=[...unique.values()].filter(row=>!scanRowDeferred(row));
   const assessed=completed.filter(row=>scanResultStage(row)!=='data').length;
   return {total,checked:completed.length,assessed,unavailable:completed.length-assessed,pending:Math.max(0,total-completed.length)};
 }
@@ -502,7 +505,7 @@ export function scanCoverageBreakdown(rows,total=rows.length){
   const unique=[...new Map(rows.map(row=>[row.symbol,row])).values()];
   const coverage=scanCoverage(unique,total);
   const session=scanSessionCounts(unique);
-  const deferred=unique.filter(row=>deferredScanIssues.has(row.issue)).length;
+  const deferred=unique.filter(row=>scanRowDeferred(row)).length;
   const notStarted=Math.max(0,coverage.pending-deferred);
   const expiredAssessments=unique.filter(expiredAssessment).length;
   return {...coverage,...session,expiredAssessments,
@@ -561,8 +564,10 @@ export function scanShortlist(rows){
     .slice(0,scanShortlistLimit).map(item=>item.row);
 }
 const deferredScanIssues=new Set(['limited','limit-deferred','cancelled','connection-deferred']);
+// The base scan completed when only the optional context request was rejected.
+const scanRowDeferred=row=>row.limitStage!=='context'&&deferredScanIssues.has(row.issue);
 export function deferredScanSymbols(rows){
-  return tradeScanUniverse(rows.filter(row=>deferredScanIssues.has(row.issue)).map(row=>row.symbol));
+  return tradeScanUniverse(rows.filter(row=>scanRowDeferred(row)).map(row=>row.symbol));
 }
 const isAssessed=row=>row.kind==='scenario'||row.kind==='none';
 export function scanRowExpiry(row){
@@ -588,7 +593,7 @@ const dataReasonLabels={
 };
 export function scanDataReason(row){
   if(scanResultStage(row)!=='data')return null;
-  if(deferredScanIssues.has(row.issue))return 'pending';
+  if(scanRowDeferred(row))return 'pending';
   if(row.kind==='stale'||row.issue==='older')return 'stale';
   if(row.kind==='closed')return 'closed';
   if(row.kind==='reopened-awaiting')return 'session-open';
@@ -601,7 +606,7 @@ export function scanDataReason(row){
   return 'unknown';
 }
 function scanLimitEvidence(row){
-  return row.issue==='limited'&&['session','candles'].includes(row.limitStage)?
+  return row.issue==='limited'&&['session','candles','context'].includes(row.limitStage)?
     {limitStage:row.limitStage,retryAfterAt:row.retryAfterAt}:{};
 }
 function recordScanCheck(row,at){
@@ -785,7 +790,7 @@ export function scanSummary(rows,phrase){
   if(!counts.all)return '';
   const assessed=counts.all-counts.data;
   const {closed,awaitingClose,expiredSessions}=scanSessionCounts(rows);
-  const pending=rows.filter(row=>scanResultStage(row)==='data'&&deferredScanIssues.has(row.issue)).length;
+  const pending=rows.filter(row=>scanResultStage(row)==='data'&&scanRowDeferred(row)).length;
   const expiredAssessments=rows.filter(expiredAssessment).length;
   const unavailable=counts.data-closed-awaitingClose-pending-expiredAssessments-expiredSessions;
   return [
@@ -1230,7 +1235,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         phrase('waiting for market reopening','piyasanın açılması bekleniyor'):
       recoveryNext()===autoNext&&Number.isFinite(autoNext)?phrase('retrying unread markets after a short wait','okunamayan piyasalar için yeniden deneme bekleniyor'):
       Number.isFinite(autoNext)?phrase('waiting for next close','mum kapanışı bekleniyor'):
-      autoSeeded&&rows.some(row=>deferredScanIssues.has(row.issue))?
+      autoSeeded&&rows.some(row=>scanRowDeferred(row))?
         phrase('some markets are still unchecked','bazı piyasalar hâlâ kontrol edilmedi'):
       autoSeeded&&rows.some(row=>!isAssessed(row)&&!verifiedSessionRow(row))?
         phrase('Current data could not be verified','Güncel veri doğrulanamadı'):
@@ -1257,7 +1262,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const all=tradeScanUniverse([...symbols(),...otherSymbols()]);
       // If bootstrap was interrupted after a provider limit, do not turn
       // the rejected read into a new automatic attempt. Untouched lanes can wait.
-      const noNewInitialRead=new Set(rows.filter(row=>row.issue==='limited'||!deferredScanIssues.has(row.issue)).map(row=>row.symbol));
+      const noNewInitialRead=new Set(rows.filter(row=>row.issue==='limited'||!scanRowDeferred(row)).map(row=>row.symbol));
       const remainingInitial=all.filter(name=>!noNewInitialRead.has(name));
       const scope=remainingInitial.filter(name=>{
         if(providerCandleDue(name)<=now)return true;
@@ -1590,6 +1595,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
             ' ardışık mum. Bu, piyasanın kapalı olduğunu göstermez.');
         if(data.adaptiveReason||data.kind==='adaptive-context')text.textContent=adaptiveDisplayMessage(
           {reason:data.adaptiveReason??'no-context',coverage:data.adaptiveCoverage},{phrase,price:n=>formatPrice(n,data.symbol,n)});
+        if(data.issue==='limited'&&data.limitStage==='context')text.textContent+=' · '+phrase(
+          'The main candle check completed; the higher-timeframe request was rate-limited.',
+          'Ana mum kontrolü tamamlandı; üst zaman dilimi isteği sınıra takıldı.');
         const recovery=scanGapRecoveryText(data,Date.now()/1000,phrase,formatTime);
         if(recovery)text.textContent+=' '+recovery;
         if(data.contextIssue)text.textContent+=' · '+scanIssueMessage(data.contextIssue,phrase);
