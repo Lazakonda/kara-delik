@@ -203,19 +203,26 @@ function settledWithin(task,signal){
     });
   });
 }
-async function loadScanCandles(load,symbol,interval,signal,timeout,retryTransient){
+async function loadScanCandles(load,symbol,interval,signal,timeout,retryTransient,retryBlocked){
+  let firstFailure;
   for(let n=0;;n++){
     signal?.throwIfAborted();
     const request=scanDeadline(signal,timeout);
     try {
-      const value=await settledWithin(()=>load(symbol,interval,request.signal,{scanRetry:n>0}),request.signal);
+      const value=await settledWithin(()=>{
+        // A sibling can report 429 during the transport backoff. Keep
+        // this row's actual failure and do not replay on the blocked feed.
+        if(n>0&&retryBlocked())throw firstFailure;
+        return load(symbol,interval,request.signal,{scanRetry:n>0});
+      },request.signal);
       request.signal.throwIfAborted();
       return value;
     } catch(error) {
       signal?.throwIfAborted();
       const actual=request.signal.aborted?request.signal.reason:error;
       const kind=scanFailureReason(actual);
-      if(n>0||!retryTransient||!['timeout','network'].includes(kind))throw actual;
+      if(n>0||!retryTransient||retryBlocked()||!['timeout','network'].includes(kind))throw actual;
+      firstFailure=actual;
     } finally {request.close();}
     await delayForBatch(550,signal);
   }
@@ -301,7 +308,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
           result={symbol,interval,kind:'closed',source:'biquote',quoteAt:providerState.quoteAt,sessionCheckedAt:providerState.checkedAt};
         }else{
           requestStage='candles';
-          const row=await loadScanCandles(load,symbol,interval,signal,timeout,retryTransient);
+          const row=await loadScanCandles(load,symbol,interval,signal,timeout,retryTransient,()=>isDeferred(symbol));
           requestStage=null;
           signal?.throwIfAborted();
           const checkedAt=now();

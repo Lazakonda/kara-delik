@@ -496,13 +496,14 @@ try{
     await suppressed.locator('body[data-ready=yes]').waitFor();
     await suppressed.clock.runFor(2500);
     const initial=await suppressed.evaluate(()=>window.requests);
-    assert.deepEqual(initial.sort(),['EUR/USD','XAU/USD','XAU/USD']);
+    const expected=late?['EUR/USD','XAU/USD','XAU/USD']:['EUR/USD','XAU/USD'];
+    assert.deepEqual(initial.sort(),expected,'do not start a short OHLC retry after a sibling has already returned 429');
     assert.equal(await suppressed.evaluate(()=>window.sessionReads),1);
     await suppressed.clock.fastForward(1475000);await suppressed.clock.runFor(1500);
     assert.equal(await suppressed.evaluate(()=>window.sessionReads),1,'displaced retry must respect Retry-After');
     await suppressed.clock.fastForward(25000);await suppressed.clock.runFor(1800);
     assert.equal(await suppressed.evaluate(()=>window.sessionReads),2,'a skipped transport retry should resume via a status-only check');
-    assert.equal(await suppressed.evaluate(()=>window.requests.length),3,'no extra candle read during or after a closed-session recovery');
+    assert.equal(await suppressed.evaluate(()=>window.requests.length),expected.length,'no extra candle read during or after a closed-session recovery');
     await suppressed.getByRole('button',{name:'İşlem masası',exact:true}).click();
     assert.equal(await suppressed.locator('.trade-coverage-quick [data-metric=closed]').textContent(),'1 seans kapalı');
     await suppressed.close();

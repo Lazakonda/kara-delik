@@ -81,3 +81,27 @@ for(const due of [hint,stamp+1,Infinity,NaN]){
   const now=hint;
   assert.equal(scanAuditSnapshot([row],{now,biquoteNotBefore:due}).activeProviderCooldown,undefined);
 }
+
+// One timed-out download must not send a second request after a sibling
+// has already hit a limit on that provider. Keep the actual diagnoses.
+const concurrent=async sameProvider=>{
+  const names=['SLOW','BLOCKED','BTC/USD'];
+  const requests=[];
+  const sourceFor=name=>name==='BTC/USD'||(name==='SLOW'&&!sameProvider)?'Kraken':'biquote';
+  const fresh=Array.from({length:30},(_,i)=>[stamp/1000-(30-i)*300,100,101,99,100]);
+  const rows=await scanTradeDeskFresh('fast',names,async(name,_interval,_signal,{scanRetry})=>{
+    requests.push([name,scanRetry]);
+    if(name==='BLOCKED')throw error();
+    if(name==='SLOW'&&!scanRetry)throw new DOMException('Fixture times out','TimeoutError');
+    return {source:sourceFor(name),series:fresh};
+  },undefined,{sourceFor,now:()=>stamp/1000,pace:0,allMarkets:true});
+  const [slow,blocked,other]=names.map(name=>rows.find(row=>row.symbol===name));
+  assert.deepEqual(requests.filter(([name])=>name==='SLOW'),sameProvider?[['SLOW',false]]:[['SLOW',false],['SLOW',true]]);
+  assert.equal(slow.issue,sameProvider?'timeout':undefined);
+  assert.equal(slow.retryAfterAt,undefined,'never show a direct refusal for the timed-out symbol');
+  assert.equal(blocked.issue,'limited');
+  assert.equal(blocked.retryAfterAt,hint);
+  assert.equal(other.kind,'none','independent Kraken lane still reads');
+};
+await concurrent(true);
+await concurrent(false);
