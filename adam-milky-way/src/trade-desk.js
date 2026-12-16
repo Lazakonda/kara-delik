@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions} from './auto-scan-clock.js?v=99377';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession} from './auto-scan-clock.js?v=99380';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99336';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
@@ -952,7 +952,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const recoveryNext=()=>Math.min(...[...firstReadRecovery.values()].map(mark=>mark.at),Infinity);
   let autoSessionJob=null,autoSessionDue=0;
   const sessionProbePlan=now=>sessionLookup?planAutoSessions(
-    rows.filter(row=>row.kind!=='stale'||(!recoveryBlockedUnknown&&!recoveryBlockedSources.has('biquote'))),
+    rows.filter(row=>row.kind==='closed'||(!recoveryBlockedUnknown&&!recoveryBlockedSources.has('biquote'))),
     sessionAttempts,now,autoSessionDue):{scope:[],next:Infinity};
   function stopAutoSessions(){
     autoSessionJob?.abort();autoSessionJob=null;
@@ -978,7 +978,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         (m.kind!=='open'||stamp-m.quoteAt<180000)&&visibleBiquoteMarketStatus({marketStatus:m},stamp)));
       rows=rows.map(prior=>{
         const mark=verified.get(prior.symbol);
-        if(!mark||!['closed','stale'].includes(prior.kind)||prior.source!=='biquote')return prior;
+        if(!mark||!canProbeScanSession(prior))return prior;
         autoAnchors.delete(prior.symbol);
         const next={symbol:prior.symbol,interval:prior.interval,source:'biquote',scanSettings:prior.scanSettings,
           kind:mark.kind==='closed'?'closed':'reopened-awaiting',quoteAt:mark.quoteAt,sessionCheckedAt:mark.checkedAt};

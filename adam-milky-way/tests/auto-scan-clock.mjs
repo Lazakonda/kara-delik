@@ -84,3 +84,18 @@ assert.equal(probed.size,163);
 assert(!probed.has('S0'));
 assert.deepEqual(planAutoSessions([{symbol:'bad',kind:'stale',source:'biquote'}],new Map(),first),{scope:[],next:Infinity});
 assert.deepEqual(planAutoSessions(staleCatalog,new Map(),first,first+60000),{scope:[],next:first+60000});
+
+// A valid gap initially has one candle recheck. If the feed never advances,
+// the row must eventually leave its dead end and get a status-only turn.
+for(const [interval,step] of [['5',300],['60',3600],['240',14400]]){
+  const gap={symbol:'G',kind:'gap',source:'biquote',interval,closedAt:t,
+    gapRecheckCloseAt:t+2*step,scanCheck:{at:base+60000}};
+  const probeAt=gap.gapRecheckCloseAt*1000+12000+900000;
+  const used=new Map([['G',gap.gapRecheckCloseAt*1000+12000]]);
+  assert.deepEqual(planAutoScan([gap],used,probeAt),{scope:[],next:Infinity});
+  assert.deepEqual(planAutoSessions([gap],new Map(),probeAt-1),{scope:[],next:probeAt});
+  assert.deepEqual(planAutoSessions([gap],new Map(),probeAt),{scope:['G'],next:probeAt});
+  assert.deepEqual(planAutoSessions([gap],new Map([['G',probeAt]]),probeAt+1000),{scope:[],next:probeAt+900000});
+  assert.deepEqual(planAutoSessions([{...gap,source:'Kraken'}],new Map(),probeAt),{scope:[],next:Infinity});
+  assert.deepEqual(planAutoSessions([{...gap,gapRecheckCloseAt:t}],new Map(),probeAt),{scope:[],next:Infinity});
+}

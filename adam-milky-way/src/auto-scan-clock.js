@@ -3,16 +3,21 @@
 export const autoScanBatch=8;
 export const autoScanPaceMs=20000;
 export const autoScanPauseKey='adam-auto-scan-paused';
+const cadenceByInterval={'5':300000,'60':3600000,'240':14400000};
+function gapCandleDue(row){
+  const cadence=cadenceByInterval[row.interval],close=row.gapRecheckCloseAt;
+  if(!cadence||!Number.isFinite(row.closedAt)||row.closedAt<=0||
+    !Number.isSafeInteger(close)||close<=row.closedAt||close>row.closedAt+23*cadence/1000)return Infinity;
+  return close*1000+12000;
+}
 export function planAutoScan(rows,attempts,now,limit=autoScanBatch){
-  const cadenceByInterval={'5':300000,'60':3600000,'240':14400000};
   const due=rows.flatMap(row=>{
     const cadence=cadenceByInterval[row.interval];
     if(!cadence||!Number.isFinite(row.closedAt)||row.closedAt<=0)return [];
     const last=attempts.get(row.symbol);
     if(row.kind==='gap'){
-      const close=row.gapRecheckCloseAt;
-      if(!Number.isSafeInteger(close)||close<=row.closedAt||close>row.closedAt+23*cadence/1000)return [];
-      const due=close*1000+12000;
+      const due=gapCandleDue(row);
+      if(!Number.isFinite(due))return [];
       // A retry without a newer window must not hammer the provider.
       return Number.isFinite(last)&&last>=due?[]:[[row.symbol,due]];
     }
@@ -23,17 +28,22 @@ export function planAutoScan(rows,attempts,now,limit=autoScanBatch){
   return {scope:due.filter(item=>item[1]<=now).slice(0,limit).map(item=>item[0]),next:due[0]?.[1]??Infinity};
 }
 
-// Closed and stale Biquote rows use the lightweight provider status route.
+// Closed, stale, and overdue gap rows use the lightweight provider status route.
 // A stale candle is never proof of closure: only a new verified status can
 // relabel it or schedule a read after the next close.
 export const autoSessionIntervalMs=900000;
 export const autoSessionGroupPaceMs=60000;
+export function canProbeScanSession(row){
+  return row.source==='biquote'&&(['closed','stale'].includes(row.kind)||
+    (row.kind==='gap'&&Number.isFinite(gapCandleDue(row))));
+}
 export function planAutoSessions(rows,attempts,now,globalDue=0,limit=24){
   const due=rows.flatMap(row=>{
-    if(row.source!=='biquote'||!['closed','stale'].includes(row.kind))return [];
+    if(!canProbeScanSession(row))return [];
     const at=row.kind==='closed'?row.sessionCheckedAt:row.scanCheck?.at;
     if(!Number.isFinite(at)||at<=0||at>now)return [];
-    return [[row.symbol,Math.max(at,attempts.get(row.symbol)??0)+autoSessionIntervalMs]];
+    const anchor=row.kind==='gap'?Math.max(at,gapCandleDue(row)):at;
+    return [[row.symbol,Math.max(anchor,attempts.get(row.symbol)??0)+autoSessionIntervalMs]];
   }).sort((a,b)=>a[1]-b[1]);
   const next=Math.max(globalDue,due[0]?.[1]??Infinity);
   return {scope:next<=now?due.filter(([,t])=>t<=now).slice(0,limit).map(([symbol])=>symbol):[],next};
