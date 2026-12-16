@@ -115,3 +115,29 @@ assert.deepEqual(finishLimitCalls.slice(4),['K-first'],
 assert.equal(finishLimited.find(r=>r.symbol==='B-stale').kind,'stale');
 assert.equal(refreshScanResult(finishLimited.find(r=>r.symbol==='B-first'),{now}).kind,'scan-expired');
 assert.equal(refreshScanResult(finishLimited.find(r=>r.symbol==='K-first'),{now}).kind,'none');
+
+// A limit in the optional final refresh is not an unstarted catalog read.
+now=base;
+const retryCalls=[], finishIssues=[];
+const refreshRate=await scanTradeDeskFresh('fast',['B-refused','B-peer','B-held','K-peer','K-last'],async symbol=>{
+  retryCalls.push(symbol);
+  if(symbol==='K-last')now=base+430;
+  if(now>base&&symbol==='B-refused')throw Object.assign(Error('HTTP 429'),{retryAfterAt:(base+2430)*1000});
+  return {source:sourceFor(symbol),series:candles(now===base?base:base+300)};
+},undefined,{allMarkets:true,sourceFor,pace:0,now:()=>now,onFinishSessionLimit:at=>finishIssues.push(at)});
+assert.deepEqual(retryCalls.slice(5),['B-refused','B-peer','K-peer']);
+assert.deepEqual(finishIssues,[(base+2430)*1000]);
+for(const [symbol,issue] of [['B-refused','limited'],['B-held','limit-deferred']]){
+  const row=refreshRate.find(x=>x.symbol===symbol);
+  assert.equal(row.closedAt,base);
+  assert.equal(row.kind,'none');
+  const current=refreshScanResult(row,{now});
+  assert.equal(current.kind,'scan-expired');
+  const record=scanAuditSnapshot([current],{style:'fast',now:now*1000}).items[0];
+  assert.equal(record.lastCandleClose,new Date(base*1000).toISOString());
+  assert.equal(record.closedWindow.consecutiveCount,24);
+  assert.equal(record.finishRefreshIssue,issue);
+  assert.equal(record.latestRecordedCheck.state,'none');
+  assert.equal(scanCoverage([current]).checked,1);
+  assert.equal(scanCoverage([current]).assessed,0);
+}

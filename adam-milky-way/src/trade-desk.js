@@ -416,8 +416,13 @@ export async function scanTradeDeskFresh(style,symbols,load,signal,options={}){
         // A fresh closure is actionable as a status, never as a candle or entry.
         const verifiedClosure=row.source===prior.source&&row.source==='biquote'&&row.kind==='closed'&&
           visibleBiquoteMarketStatus({marketStatus:{kind:row.kind,checkedAt:row.sessionCheckedAt}},now()*1000);
-        if(!newer&&!verifiedClosure&&!['limited','limit-deferred'].includes(row.issue))return;
-        const merged=mergeScanCheck(prior,row);
+        const finishLimited=['limited','limit-deferred'].includes(row.issue);
+        if(finishLimited&&row.issue==='limited'&&(!row.source||row.source==='biquote'))
+          onFinishSessionLimit?.(row.retryAfterAt??0);
+        if(!newer&&!verifiedClosure&&!finishLimited)return;
+        // A skipped (or refused) optional refresh hasn't erased the earlier
+        // check. Don't send it to the initial catalog backlog as unread.
+        const merged=finishLimited?{...prior,finishRefreshIssue:row.issue}:mergeScanCheck(prior,row);
         rows.set(row.symbol,merged);options.onRow?.(merged);
         if(newer)onRefreshRow?.(row);
       }});
@@ -640,7 +645,8 @@ export function refreshScanResult({confirmation,...row},{now,online=true,cost,ho
      now*1000<row.sessionCheckedAt||now>=scanSessionExpiry(row)))
     return {...row,kind:'session-expired'};
   const identity={symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles,...(row.feed?{feed:row.feed}:{}),
-    scanCheck:row.scanCheck,firstScanCheck:row.firstScanCheck};
+    scanCheck:row.scanCheck,firstScanCheck:row.firstScanCheck,
+    ...(row.finishRefreshIssue?{finishRefreshIssue:row.finishRefreshIssue}:{})};
   if((isAssessed(row)||row.kind==='adaptive-context')&&row.scanSettings&&
      ((horizon!==undefined&&horizon!==row.scanSettings.horizon)||(levelMode!==undefined&&levelMode!==row.scanSettings.levelMode)))
     return {...identity,kind:'scan-settings-changed'};
@@ -703,6 +709,7 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
     symbol:row.symbol,source:sourceOf(row)||null,
     status:scanResultStage(row),reason:scanDataReason(row),state:row.kind,
     issue:row.issue??row.contextIssue??null,
+    ...(row.finishRefreshIssue?{finishRefreshIssue:row.finishRefreshIssue}:{}),
     lastCandleClose:iso(row.closedAt*1000),lastQuote:iso(row.quoteAt),
     sessionCheckedAt:iso(row.sessionCheckedAt),
     ...windowEvidence(row),
@@ -1797,7 +1804,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         // A completed first scan can defer known Biquote markets without
         // ever touching them. Resume those after the shared provider wait,
         // but never automatically replay an actual refused request.
-        if(resumedInitial.size&&result.issue==='limited'&&(!result.source||result.source==='biquote')){
+        if(resumedInitial.size&&(result.issue==='limited'||result.finishRefreshIssue==='limited')&&(!result.source||result.source==='biquote')){
           catalogRecoveryLimited=true;
           heldInitialBiquote.clear();
         }
@@ -1852,7 +1859,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
             reopenPending.set(result.symbol,autoReopenCandleDue(result.interval,autoClock()));
           }
         }
-        if(result.kind==='closed'||result.issue==='limited'||result.issue==='limit-deferred')autoAnchors.delete(result.symbol);
+        if(result.kind==='closed'||result.issue==='limited'||result.issue==='limit-deferred'||
+          result.finishRefreshIssue==='limited')autoAnchors.delete(result.symbol);
       }
       previous.set(result.symbol,mergeScanCheck(previous.get(result.symbol),result));rows=[...previous.values()];
     };

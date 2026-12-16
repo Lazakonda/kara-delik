@@ -27,6 +27,7 @@ const manualDuringLimit=location.search.includes('manual-profile');
 const longLimit=location.search.includes('long-cooldown');
 const sharedCandleLimit=location.search.includes('shared-candle-limit');
 const finishBlocked=location.search.includes('finish-block');
+const finishCandleLimit=location.search.includes('finish-candle-limit');
 const lateCadence=location.search.includes('late-cadence');
 const reopenOld=location.search.includes('reopen-old');
 window.streamRestored=false;
@@ -40,8 +41,8 @@ window.backgroundHidden=false;
 Object.defineProperty(document,'hidden',{get:()=>window.backgroundHidden,configurable:true});
 document.querySelector('#chart-action').onclick=()=>{displayed++;};
 const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(_en,tr)=>tr,automatic:true,autoStartupDelay:25,
-  symbols:()=>completedSeedLimit?completedCatalog:interruptedSeedLimit?['XAU/USD','BTC/USD','EUR/USD']:sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
-  sourceFor:s=>completedSeedLimit?(s==='BTC/USD'?'Kraken':'biquote'):s==='XAU/USD'||bootstrapBlocked||(sharedCandleLimit||interruptedSeedLimit)&&s==='EUR/USD'?'biquote':'Kraken',
+  symbols:()=>finishCandleLimit?['B-ONE','B-TWO','B-THREE','K-PEER','K-LAST']:completedSeedLimit?completedCatalog:interruptedSeedLimit?['XAU/USD','BTC/USD','EUR/USD']:sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
+  sourceFor:s=>finishCandleLimit?(s.startsWith('B')?'biquote':'Kraken'):completedSeedLimit?(s==='BTC/USD'?'Kraken':'biquote'):s==='XAU/USD'||bootstrapBlocked||(sharedCandleLimit||interruptedSeedLimit)&&s==='EUR/USD'?'biquote':'Kraken',
   sessionLookup:(_scope,signal)=>async name=>{
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
@@ -67,6 +68,14 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
     if(manualDuringLimit)(window.manualIntervalReads??=[]).push([symbol,interval]);
+    if(finishCandleLimit){
+      if(symbol==='K-LAST')await new Promise(resolve=>setTimeout(resolve,8500));
+      if(symbol==='B-ONE'&&requests.filter(x=>x===symbol).length>1)
+        throw Object.assign(Error('HTTP 429'),{retryAfterAt:base+2000000});
+      const t=symbol==='K-LAST'||requests.filter(x=>x===symbol).length>1?base/1000:base/1000-300;
+      return {source:symbol.startsWith('B')?'biquote':'Kraken',
+        series:Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100])};
+    }
     if(completedSeedLimit){
       if(symbol==='XAU/USD'||(repeatedSeedLimit&&symbol==='TEST0/USD'))throw Error('HTTP 429');
       const t=Math.floor(Date.now()/300000)*300;
@@ -366,6 +375,31 @@ try{
     await page.close();
   }
   console.log('390 px: a completed 167-market scan resumes untouched Biquote markets after cooldown, caps each batch and stops after a repeat 429.');
+
+  const finish=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const finishBase=new Date(1800000000*1000+114000);
+  await finish.clock.install({time:new Date(+finishBase-1000)});await finish.clock.pauseAt(finishBase);
+  await finish.goto(url+'/?finish-candle-limit');
+  await finish.locator('body[data-ready=yes]').waitFor();
+  await finish.clock.runFor(12000);
+  await finish.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  assert.equal(await finish.locator('.trade-coverage-quick [data-metric=checked]').textContent(),'Kapsam: 5/5 kontrol edildi');
+  assert.equal(await finish.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),'3 güncel değerlendirme');
+  const finishReads=await finish.evaluate(()=>window.requests);
+  assert.deepEqual(finishReads.slice(5),['B-ONE','B-TWO','K-PEER']);
+  await finish.getByText('Tarama kaydı',{exact:true}).click();
+  const receiptFile=finish.waitForEvent('download');
+  await finish.getByRole('button',{name:'Tarama kaydını indir (JSON)',exact:true}).click();
+  const finishAudit=JSON.parse(await readFile(await (await receiptFile).path(),'utf8'));
+  assert.equal(finishAudit.coverageDetail.expiredAssessments,2);
+  assert.equal(finishAudit.coverageDetail.deferred,0);
+  assert.equal(finishAudit.items.find(x=>x.symbol==='B-THREE').finishRefreshIssue,'limit-deferred');
+  assert.equal(finishAudit.items.find(x=>x.symbol==='B-THREE').closedWindow.consecutiveCount,24);
+  await finish.clock.fastForward(1200000);await finish.clock.runFor(2000);
+  assert.equal(await finish.evaluate(()=>window.requests.filter(s=>s==='B-THREE').length),1,
+    'optional refresh deferral must not bypass the provider cooldown');
+  await finish.close();
+  console.log('390 px: late provider limit retains checked but expired windows without inflating coverage or retrying early.');
 
   const shared=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   shared.setDefaultTimeout(5000);
