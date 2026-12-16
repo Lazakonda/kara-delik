@@ -74,3 +74,10 @@ const [withoutHint]=await scanTradeDeskFresh('fast',['XAU/USD'],async()=>{throw 
   {allMarkets:true,pace:0,sourceFor:()=> 'biquote',now:()=>stamp/1000});
 assert.deepEqual(scanAuditSnapshot([withoutHint],{now:stamp}).items[0].latestRecordedCheck.rateLimit,
   {stage:'candles',retryAfter:null});
+const exportedWithWait=scanAuditSnapshot([row],{now:stamp,biquoteNotBefore:hint});
+assert.deepEqual(exportedWithWait.activeProviderCooldown,{source:'biquote',notBefore:utc});
+assert.deepEqual(exportedWithWait.coverage,scanAuditSnapshot([row],{now:stamp}).coverage);
+for(const due of [hint,stamp+1,Infinity,NaN]){
+  const now=hint;
+  assert.equal(scanAuditSnapshot([row],{now,biquoteNotBefore:due}).activeProviderCooldown,undefined);
+}

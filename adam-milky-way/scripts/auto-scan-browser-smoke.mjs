@@ -464,6 +464,8 @@ try{
   const receiptFile=finish.waitForEvent('download');
   await finish.getByRole('button',{name:'Tarama kaydını indir (JSON)',exact:true}).click();
   const finishAudit=JSON.parse(await readFile(await (await receiptFile).path(),'utf8'));
+  assert.deepEqual(finishAudit.activeProviderCooldown,{source:'biquote',notBefore:new Date(1800000000*1000+2000000).toISOString()},
+    'a late optional refresh rate limit must leave its effective provider-wide wait in the audit');
   assert.equal(finishAudit.coverageDetail.expiredAssessments,2);
   assert.equal(finishAudit.coverageDetail.deferred,0);
   assert.equal(finishAudit.items.find(x=>x.symbol==='B-THREE').finishRefreshIssue,'limit-deferred');

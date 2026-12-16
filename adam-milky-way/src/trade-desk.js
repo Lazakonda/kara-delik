@@ -706,7 +706,7 @@ export function scanOverview(rows,filter='all'){
 }
 
 // Portable diagnostics, not a trading signal or a raw price export.
-export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}={}){
+export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now(),biquoteNotBefore}={}){
   const iso=ms=>Number.isFinite(ms)&&ms>0&&ms<=8640000000000000?new Date(ms).toISOString():null;
   const windowEvidence=row=>{
     const window=scanClosedWindowEvidence(row);
@@ -738,7 +738,11 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
     ...(row.kind==='stale'&&row.openSession?{sessionObservation:{state:'open',checkedAt:iso(row.openSession.checkedAt),quoteAt:iso(row.openSession.quoteAt)}}:{}),
     firstCheck:check(row.firstScanCheck??row.scanCheck),latestRecordedCheck:check(row.scanCheck),
   }));
+  // This is the scheduler's effective hold, not a guarantee the provider
+  // will accept traffic at that time. Never present an expired hold as active.
+  const activeWait=biquoteNotBefore>now?iso(biquoteNotBefore):null;
   return {schema:'adam-scan-audit-v2',exportedAt:iso(now),profile:style,
+    ...(activeWait?{activeProviderCooldown:{source:'biquote',notBefore:activeWait}}:{}),
     intervalMinutes:Number(tradeProfiles[style]?.interval)||null,
     coverage:scanCoverage(latest,total),
     coverageDetail:{closed:groups.closed,awaitingClose:groups.awaitingClose,dataIssues:groups.issues,deferred:groups.deferred,notStarted:groups.notStarted,
@@ -961,7 +965,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   auditDetails.append(auditTitle,auditHint,auditSave);
   auditSave.addEventListener('click',()=>{
     if(phase!=='ready'||!rows.length)return;
-    const snapshot=scanAuditSnapshot(currentRows(),{style,total:universeSize});
+    const snapshot=scanAuditSnapshot(currentRows(),{style,total:universeSize,now:autoClock(),biquoteNotBefore:biquoteCandleDue});
     const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'});
     const href=URL.createObjectURL(blob), link=element(doc,'a');
     link.href=href;link.download='adam-tarama-kaydi.json';link.click();
