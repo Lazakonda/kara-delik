@@ -86,3 +86,26 @@ for(const quoteAt of [at+1000,at-180000,NaN]){
    sessionLookup:()=>async()=>({kind:'open',checkedAt:at,quoteAt})});
  assert.equal(scanAuditSnapshot(invalid,{now:at}).items[0].sessionObservation,undefined);
 }
+
+// A later response can still carry an older quote (e.g. on a fallback
+// host). It must not make a known-open market disappear from stale coverage.
+const openAt=at-20000;
+async function conflictingRecheck(quoteAt,checkedAt){
+ let reads=0,lookups=0;
+ const [result]=await scanTradeDeskFresh('fast',['TST00'],async()=>{
+   reads++;
+   return {source:'biquote',series:bars};
+ },undefined,{...begin,sessionLookup:()=>++lookups===1?
+   async()=>({kind:'open',checkedAt:openAt,quoteAt:openAt}):
+   async()=>({kind:'closed',checkedAt,quoteAt})});
+ assert.deepEqual([reads,lookups],[1,2],'no added candle or status requests');
+ return result;
+}
+const regressed=await conflictingRecheck(openAt-1000,at);
+assert.equal(regressed.kind,'stale','new response with an older quote does not establish closure');
+assert.deepEqual(regressed.openSession,{checkedAt:openAt,quoteAt:openAt});
+assert.equal(scanCoverage([regressed]).assessed,0);
+assert.equal((await conflictingRecheck(openAt,openAt-1)).kind,'stale','older observation cannot override open');
+assert.equal((await conflictingRecheck(openAt,openAt)).kind,'stale','conflicting observations at same time are not conclusive');
+assert.equal((await conflictingRecheck(openAt,at)).kind,'closed','a newer closure may use the same final quote');
+assert.equal((await conflictingRecheck(openAt+1000,at)).kind,'closed');

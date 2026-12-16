@@ -78,6 +78,13 @@ function openScanObservation(status,now){
   return {checkedAt:status.checkedAt,quoteAt:status.quoteAt};
 }
 
+// A newer HTTP response may still contain older market data, for example
+// after a provider fallback. An equal final quote can legitimately close.
+function closureAfterOpen(status,prior){
+  const open=prior.openSession;
+  return !open||(status.checkedAt>open.checkedAt&&status.quoteAt>=open.quoteAt);
+}
+
 export function assessTradeCandidate(result,style,now=Date.now()/1000,{evaluate=true}={}) {
   const profile=Object.hasOwn(tradeProfiles,style)?tradeProfiles[style]:null;
   const source=sourceOf(result);
@@ -362,7 +369,7 @@ async function reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow,onSes
         return;
       }
       if(status?.kind!=='closed'||!Number.isFinite(status.quoteAt)||status.quoteAt<=0||status.quoteAt>at||
-        !visibleBiquoteMarketStatus({marketStatus:status},at))return;
+        !visibleBiquoteMarketStatus({marketStatus:status},at)||!closureAfterOpen(status,prior))return;
       const closed={symbol:prior.symbol,interval:prior.interval,source:prior.source,kind:'closed',
         quoteAt:status.quoteAt,sessionCheckedAt:status.checkedAt,scanSettings:prior.scanSettings};
       const row=mergeScanCheck(prior,{...closed,scanCheck:recordScanCheck(closed,at)});
@@ -1040,7 +1047,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         (m.kind!=='open'||stamp-m.quoteAt<180000)&&visibleBiquoteMarketStatus({marketStatus:m},stamp)));
       rows=rows.map(prior=>{
         const mark=verified.get(prior.symbol);
-        if(!mark||!canProbeScanSession(sessionProbeRow(prior)))return prior;
+        if(!mark||!canProbeScanSession(sessionProbeRow(prior))||
+          (mark.kind==='closed'&&!closureAfterOpen(mark,prior)))return prior;
         autoAnchors.delete(prior.symbol);statusOnlyMarkets.delete(prior.symbol);
         const next={symbol:prior.symbol,interval:prior.interval,source:'biquote',scanSettings:prior.scanSettings,
           kind:mark.kind==='closed'?'closed':'reopened-awaiting',quoteAt:mark.quoteAt,sessionCheckedAt:mark.checkedAt};

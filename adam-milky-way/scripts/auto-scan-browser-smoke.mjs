@@ -47,7 +47,11 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     }
     if(initialEmpty||bootstrapBlocked)return stamp-base<1000000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(gapMode)return stamp-base<1212000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
-    if(location.search.includes('stale-open-note'))return window.sessionReads===1?null:{kind:'open',checkedAt:stamp,quoteAt:stamp};
+    if(location.search.includes('stale-open-note')){
+      if(window.sessionReads===1)return null;
+      if(window.sessionReads===2){window.lastOpenQuote=stamp;return {kind:'open',checkedAt:stamp,quoteAt:stamp};}
+      return {kind:'closed',checkedAt:stamp,quoteAt:window.lastOpenQuote-(window.sessionReads===3?1000:0)};
+    }
     if(staleMode&&stamp-base<1000000)return null;
     if(location.search.includes('stale-closed'))return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     return onlyClosed&&stamp-base>=1000000?{kind:'open',checkedAt:stamp,quoteAt:stamp}:
@@ -283,8 +287,18 @@ try{
   await observed.locator('[data-kind=stale]').getByText(/Sağlayıcı piyasayı şu saatte açık bildirdi.*kapanmış mumlar yine de güncel değildi/).waitFor();
   assert.equal(await observed.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),'0 değerlendirildi');
   assert.deepEqual(await observed.evaluate(()=>window.requests),['XAU/USD']);
+  await observed.clock.fastForward(903000);await observed.clock.runFor(1600);
+  assert.equal(await observed.evaluate(()=>window.sessionReads),3);
+  assert.equal(await observed.locator('.trade-coverage-quick [data-metric=closed]').textContent(),'0 seans kapalı',
+    'the automatic probe must not report closure after an older quote');
+  assert.equal(await observed.locator('.trade-coverage-quick [data-metric=issues]').textContent(),'1 veri sorunu');
+  await observed.clock.fastForward(903000);await observed.clock.runFor(1600);
+  assert.equal(await observed.evaluate(()=>window.sessionReads),4);
+  assert.equal(await observed.locator('.trade-coverage-quick [data-metric=closed]').textContent(),'1 seans kapalı',
+    'a later valid closure can use the last open quote');
+  assert.deepEqual(await observed.evaluate(()=>window.requests),['XAU/USD'],'no extra OHLC for either status');
   await observed.close();
-  console.log('390 px: an independently checked open session explains stale candles without promoting the market.');
+  console.log('390 px: older conflicting quotes do not hide stale candles; a validated closure still takes effect.');
   for(const mode of ['seans-overdue-gap','seans-overdue-gap-network']){
   const gapPage=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const gapBase=new Date(1800000000*1000+100000);
