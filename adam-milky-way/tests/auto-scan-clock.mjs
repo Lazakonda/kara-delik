@@ -117,7 +117,7 @@ for(const delta of [{issue:'limited'},{issue:'limit-deferred'},{issue:'forbidden
 
 const {reopenReadNeedsStatus,canProbeScanSession}=await import('../src/auto-scan-clock.js');
 const emptyAfterOpen={symbol:'HALT',source:'biquote',kind:'unavailable',interval:'5',scanCheck:{at:base},reopenStatusOnly:true};
-for(const issue of ['no-candles','timeout','network']){
+for(const issue of ['no-candles','timeout','network','server']){
   const row={...emptyAfterOpen,issue};
   assert(reopenReadNeedsStatus(row));
   assert(!canProbeScanSession({...row,reopenStatusOnly:false}),'unproven reopening does not add a probe');

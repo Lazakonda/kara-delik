@@ -34,7 +34,7 @@ export function planAutoScan(rows,attempts,now,limit=autoScanBatch){
 export const autoSessionIntervalMs=900000;
 export const autoSessionGroupPaceMs=60000;
 export function reopenReadNeedsStatus(row){
-  return row.source==='biquote'&&row.kind==='unavailable'&&['timeout','network','no-candles'].includes(row.issue);
+  return row.source==='biquote'&&row.kind==='unavailable'&&['timeout','network','no-candles','server'].includes(row.issue);
 }
 export function canProbeScanSession(row){
   return row.source==='biquote'&&(['closed','stale'].includes(row.kind)||

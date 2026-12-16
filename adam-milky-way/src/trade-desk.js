@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99384';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99394';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99336';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
@@ -1717,6 +1717,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         // rather than loading the same history on every subsequent close.
         const staleReopen=result.kind==='stale'&&result.source==='biquote'&&reopenPending.has(result.symbol);
         const unreadReopen=reopenPending.has(result.symbol)&&reopenReadNeedsStatus(result);
+        // An open-session flag cannot repair access denial, browser support
+        // or an identity/integrity failure. Leave the diagnosis visible.
+        const blockedReopen=reopenPending.has(result.symbol)&&result.kind==='unavailable'&&
+          ['forbidden','browser','wrong-source','conflicting-candles'].includes(result.issue);
+        if(blockedReopen){
+          autoAnchors.delete(result.symbol);reopenPending.delete(result.symbol);reopenLimitRetry.delete(result.symbol);
+        }
         // An empty same-provider response can mean a closed or temporarily
         // unfilled market. Keep the diagnosis, but let a verified session
         // probe decide whether to wait for the next close before fetching bars.

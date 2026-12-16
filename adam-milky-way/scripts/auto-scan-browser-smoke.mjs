@@ -62,6 +62,10 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     if(initialEmpty)throw Error('No closed candles');
     if(bootstrapBlocked&&symbol==='EUR/USD')throw Error('HTTP 429');
     if(reopenOld&&!window.streamRestored){
+      if(location.search.endsWith('reopen-old-server'))throw Error('HTTP 503');
+      if(location.search.endsWith('reopen-old-denied'))throw Error('HTTP 403');
+      if(location.search.endsWith('reopen-old-mismatch'))throw Error('Market response identity mismatch');
+      if(location.search.endsWith('reopen-old-conflict'))throw Error('Conflicting closed candles');
       if(location.search.endsWith('reopen-old-empty'))throw Error('No closed candles');
       if(location.search.endsWith('reopen-old-timeout'))throw new DOMException('Waited too long','TimeoutError');
     }
@@ -322,7 +326,8 @@ try{
   console.log('390 px: '+mode+' gets a bounded status-only probe; verified closure does not fetch more candles.');
   }
   for(const [mode,diagnosis] of [['seans-reopen-old','Son kapanmış mum eski'],
-    ['seans-reopen-old-empty','Kaynak kullanılabilir kapanmış mum göndermedi'],['seans-reopen-old-timeout','Veri kaynağı kapanmış mumları zamanında göndermedi']]){
+    ['seans-reopen-old-empty','Kaynak kullanılabilir kapanmış mum göndermedi'],['seans-reopen-old-timeout','Veri kaynağı kapanmış mumları zamanında göndermedi'],
+    ['seans-reopen-old-server','geçici bir sunucu hatası']]){
   const old=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   old.setDefaultTimeout(5000);
   const oldBase=new Date(1800000000*1000+100000);
@@ -357,6 +362,31 @@ try{
   await old.close();
   console.log('390 px: '+mode+' waits for status cooldown, then reassesses once real closed candles return.');
   }
+  for(const [mode,diagnosis] of [['denied','isteğine izin vermedi'],
+    ['mismatch','zaman dilimiyle uyuşmadı'],['conflict','çelişen fiyatlar gönderdi']]){
+    const blocked=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+    blocked.setDefaultTimeout(5000);
+    const baseline=new Date(1800000000*1000+100000);
+    await blocked.clock.install({time:new Date(+baseline-1000)});await blocked.clock.pauseAt(baseline);
+    await blocked.goto(url+'/?seans-reopen-old-'+mode);
+    await blocked.locator('body[data-ready=yes]').waitFor();
+    await blocked.clock.runFor(2800);
+    await blocked.clock.fastForward(903000);await blocked.clock.runFor(250);
+    await blocked.clock.fastForward(244000);await blocked.clock.runFor(1600);
+    assert.deepEqual(await blocked.evaluate(()=>window.requests),['XAU/USD']);
+    await blocked.getByRole('button',{name:'İşlem masası',exact:true}).click();
+    await blocked.locator('button[data-result-filter=data]').click();
+    await blocked.locator('article[data-kind]').getByText(diagnosis,{exact:false}).waitFor();
+    const reads=await blocked.evaluate(()=>window.sessionReads);
+    await blocked.clock.fastForward(340000);await blocked.clock.runFor(1600);
+    assert.deepEqual(await blocked.evaluate(()=>window.requests),['XAU/USD'],'hard failure must not retry on the next close');
+    await blocked.clock.fastForward(600000);await blocked.clock.runFor(1600);
+    assert.deepEqual(await blocked.evaluate(()=>window.requests),['XAU/USD']);
+    assert.equal(await blocked.evaluate(()=>window.sessionReads),reads,'hard failure must not start background status polling');
+    assert.equal(await blocked.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),'0 değerlendirildi');
+    await blocked.close();
+  }
+  console.log('390 px: provider denial and misidentified or conflicting candles stop automatic retries without hiding the cause.');
   for(const mode of ['seans','seans-limit','seans-limit-always','seans-stale','seans-stale-closed']){
   const session=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const baseline=new Date(1800000000*1000+100000);
