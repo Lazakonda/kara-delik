@@ -1,18 +1,18 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99405';
-import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99336';
+import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99408';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
 import {nativeAdaptiveInterval} from './adaptive-regime-live.js?v=99167';
 import {adaptiveObservation} from './adaptive-observer.js?v=99342';
 import {pinnedTradeView} from './trade-follow.js?v=99342';
 import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-display.js?v=99185';
-import { readScanConfirmation } from './trade-scan-confirmation.js?v=99342';
+import { readScanConfirmation } from './trade-scan-confirmation.js?v=99408';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99372';
 import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99342';
 import { freezeTradePlan } from './trade-follow.js?v=99342';
-import { mountTradeWatch } from './trade-watch.js?v=99343';
-import { describeTradeFeedContext } from './trade-feed-context.js?v=99336';
+import { mountTradeWatch } from './trade-watch.js?v=99408';
+import { describeTradeFeedContext } from './trade-feed-context.js?v=99408';
 import {scenarioFor} from './market.js?v=99341';
 
 export const tradeProfiles=Object.freeze({
@@ -356,7 +356,7 @@ async function reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow,onSes
   onSessionRecheck?.(stale.length);
   try{
     let read;
-    try{read=sessionLookup(stale.map(row=>row.symbol),deadline.signal);}
+    try{read=sessionLookup(stale.map(row=>row.symbol),deadline.signal,{statusOnly:true});}
     catch(error){signal?.throwIfAborted();return scanFailureReason(error)==='limited'?scanRetryAfterAt(error):undefined;}
     if(!read)return;
     await Promise.all(stale.map(async prior=>{
@@ -1101,7 +1101,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     autoSessionDue=now+autoSessionGroupPaceMs;
     let limitAt=null;
     try{
-      const read=sessionLookup(scope,budget.signal);
+      const read=sessionLookup(scope,budget.signal,{statusOnly:true});
       if(!read)return;
       const marks=await Promise.all(scope.map(async name=>{
         try{return [name,await settledWithin(()=>read(name),budget.signal)];}

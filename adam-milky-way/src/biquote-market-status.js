@@ -28,7 +28,7 @@ export function visibleBiquoteMarketStatus(state,now=Date.now()){
 // Scan-only lookup. Read each batch on demand, so the first result does not
 // decide the session for every market for the duration of a long scan.
 export function createBiquoteScanStatus(scope, instrumentFor, signal,
-  { request=(path,active)=>requestBiquoteJson(path,active,(url,init)=>
+  { preservePartialStatuses=false, request=(path,active)=>requestBiquoteJson(path,active,(url,init)=>
       globalThis.fetch(url,{...init,cache:'no-store'})), now=Date.now }={}){
   const codes=new Map();
   for(const name of scope){
@@ -54,7 +54,7 @@ export function createBiquoteScanStatus(scope, instrumentFor, signal,
     try{
       // requestBiquoteJson gives its primary host 3.8s. Leave its alternate
       // host a useful window instead of cancelling it after about 0.2s.
-      return await query(members,[signal],6200);
+      return {states:await query(members,[signal],6200)};
     }catch(error){
       signal?.throwIfAborted();
       if(error?.message==='HTTP 429')throw error;
@@ -64,17 +64,21 @@ export function createBiquoteScanStatus(scope, instrumentFor, signal,
       splitAvailable=false;
       const stop=new AbortController(),parent=[signal,stop.signal];
       const middle=Math.ceil(members.length/2);
+      let limited=null;
       const recover=async part=>{
         try{return await query(part,parent,4500);}
         catch(failure){
           signal?.throwIfAborted();
-          if(failure?.message==='HTTP 429')throw failure;
+          if(failure?.message==='HTTP 429'){
+            if(!preservePartialStatuses)throw failure;
+            if(!limited){limited=failure;stop.abort();}
+          }
           return new Map();
         }
       };
       try{
         const [left,right]=await Promise.all([recover(members.slice(0,middle)),recover(members.slice(middle))]);
-        return new Map([...left,...right]);
+        return {states:new Map([...left,...right]),limited};
       }finally{stop.abort();}
     }
   };
@@ -83,11 +87,12 @@ export function createBiquoteScanStatus(scope, instrumentFor, signal,
     const code=codes.get(name),group=groups.get(code);
     if(!group)return null;
     group.promise??=readGroup(group.codes);
-    const states=await group.promise;
+    const outcome=await group.promise;
     signal?.throwIfAborted();
-    const previous=states?.get(code);
+    const previous=outcome?.states.get(code);
     const at=now();
     let visible=visibleBiquoteMarketStatus({marketStatus:previous},at);
+    if(!visible&&outcome?.limited)throw outcome.limited;
     if(!visible&&(group.recheck||!group.delivered.has(code))&&previous?.kind==='closed'&&at-previous.checkedAt>=marketStatusMaxAgeMs){
       // A long scan can outlive a batch's closed status. Refresh the untouched
       // lanes once, together, instead of requesting each one's candles.

@@ -5,7 +5,7 @@ import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from './chart-level-dis
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {followFrozenTrade,freezeTradePlan} from './trade-follow.js?v=99342';
 import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99341';
-import {describeTradeFeedContext} from './trade-feed-context.js?v=99336';
+import {describeTradeFeedContext} from './trade-feed-context.js?v=99408';
 
 export const tradeWatchKey='adam-scenario-watch-v3';
 export const priorTradeWatchKey='adam-scenario-watch-v2';

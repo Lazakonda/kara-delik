@@ -30,15 +30,15 @@ import { rememberPositionHistory,positionHistoryFor } from './position-history.j
 import { mountMacroContext } from './macro-context.js?v=99148';
 import { scenarioBranch,tradingWindowText } from './scenario-plan-view.js?v=99342';
 import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart-entry-status.js?v=99342';
-import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99342';
+import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99408';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99341';
-import { describeTradeFeedContext } from './trade-feed-context.js?v=99336';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99343';
+import { describeTradeFeedContext } from './trade-feed-context.js?v=99408';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99408';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99255';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99342';
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99407';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99408';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99397';
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
@@ -56,13 +56,13 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav, isWorkspaceLinkActivation } from './workspace-nav.js?v=99303';
 import { mountWorkshopLab } from './workshop-lab.js?v=99376';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99343';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99408';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99407';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99408';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
-import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99336';
+import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
 import { createLocalWorkspaceStatus, describeLocalWorkspaceStatus } from './local-workspace-status.js?v=60';
 import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspace-shortcuts.js?v=99185';
@@ -81,7 +81,7 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99376';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99375';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99343';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99408';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99353';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -7206,10 +7206,10 @@ const tradeDesk = mountTradeDesk(document,{
     const item=instrumentsByName.get(name);
     if(item)return markets[item.group].symbols[item.symbol][1]?'Kraken':'biquote';
   },
-  sessionLookup:(scope,signal)=>createBiquoteScanStatus(scope,name=>{
+  sessionLookup:(scope,signal,{statusOnly=false}={})=>createBiquoteScanStatus(scope,name=>{
     const item=instrumentsByName.get(name);
     return item&&markets[item.group].symbols[item.symbol];
-  },signal,{request:(path,active)=>requestBiquoteScanJson(path,active,{cache:'no-store'})}),
+  },signal,{preservePartialStatuses:statusOnly,request:(path,active)=>requestBiquoteScanJson(path,active,{cache:'no-store'})}),
   load:async(name,interval,signal,budget)=>{
     const item=instrumentsByName.get(name);
     const instrument=markets[item.group].symbols[item.symbol];
