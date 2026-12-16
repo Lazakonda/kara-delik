@@ -19,6 +19,7 @@ const gapMode=location.search.includes('overdue-gap');
 const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
 const bootstrapBlocked=location.search.includes('bootstrap-block');
+const interruptedSeedLimit=location.search.includes('interrupted-seed-limit');
 const sharedCandleLimit=location.search.includes('shared-candle-limit');
 const finishBlocked=location.search.includes('finish-block');
 const lateCadence=location.search.includes('late-cadence');
@@ -34,13 +35,13 @@ window.backgroundHidden=false;
 Object.defineProperty(document,'hidden',{get:()=>window.backgroundHidden,configurable:true});
 document.querySelector('#chart-action').onclick=()=>{displayed++;};
 const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(_en,tr)=>tr,automatic:true,autoStartupDelay:25,
-  symbols:()=>sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
-  sourceFor:s=>s==='XAU/USD'||bootstrapBlocked||sharedCandleLimit&&s==='EUR/USD'?'biquote':'Kraken',
+  symbols:()=>interruptedSeedLimit?['XAU/USD','BTC/USD','EUR/USD']:sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
+  sourceFor:s=>s==='XAU/USD'||bootstrapBlocked||(sharedCandleLimit||interruptedSeedLimit)&&s==='EUR/USD'?'biquote':'Kraken',
   sessionLookup:(_scope,signal)=>async name=>{
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
     const stamp=Date.now();
-    if(shortMode||lateCadence||sharedCandleLimit)return null;
+    if(shortMode||lateCadence||sharedCandleLimit||interruptedSeedLimit)return null;
     if(finishBlocked){
       if(window.sessionReads===1)return null;
       if(window.sessionReads===2){await new Promise(resolve=>setTimeout(resolve,8000));throw Error('HTTP 429');}
@@ -60,6 +61,13 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   },
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
+    if(interruptedSeedLimit){
+      if(symbol==='XAU/USD')throw Error('HTTP 429');
+      if(symbol==='BTC/USD'&&requests.filter(x=>x==='BTC/USD').length===1)
+        await new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+      const t=Math.floor(Date.now()/300000)*300;
+      return {source:symbol==='BTC/USD'?'Kraken':'biquote',series:Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100])};
+    }
     if(sharedCandleLimit){
       if(symbol==='XAU/USD'&&Date.now()-base>=312000)throw Error('HTTP 429');
       const step=300000,offset=symbol==='XAU/USD'?0:60000;
@@ -288,6 +296,31 @@ try{
   assert.equal(await stagger.evaluate(()=>window.requests.length),4,'an unchanged window keeps the per-symbol retry guard');
   await stagger.close();
   console.log('390 px: a verified newer close clears only the obsolete attempt delay; unchanged windows do not trigger duplicate reads.');
+  const resumed=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  resumed.setDefaultTimeout(5000);
+  const resumedBase=new Date(1800000000*1000+100000);
+  await resumed.clock.install({time:new Date(+resumedBase-1000)});await resumed.clock.pauseAt(resumedBase);
+  await resumed.goto(url+'/?interrupted-seed-limit');
+  await resumed.locator('body[data-ready=yes]').waitFor();
+  await resumed.clock.runFor(1500);
+  assert.deepEqual((await resumed.evaluate(()=>window.requests)).sort(),['BTC/USD','XAU/USD']);
+  await resumed.evaluate(()=>{window.backgroundHidden=true;document.dispatchEvent(new Event('visibilitychange'));});
+  await resumed.clock.runFor(100);
+  await resumed.evaluate(()=>{window.backgroundHidden=false;document.dispatchEvent(new Event('visibilitychange'));});
+  await resumed.clock.runFor(2000);
+  assert.deepEqual((await resumed.evaluate(()=>window.requests)).sort(),['BTC/USD','BTC/USD','XAU/USD'],
+    'resume of the initial scan must preserve Biquote cooldown but allow Kraken');
+  await resumed.clock.fastForward(880000);await resumed.clock.runFor(1000);
+  assert.equal(await resumed.evaluate(()=>window.requests.includes('EUR/USD')),false);
+  await resumed.clock.fastForward(25000);await resumed.clock.runFor(1500);
+  assert.equal(await resumed.evaluate(()=>window.requests.filter(x=>x==='EUR/USD').length),1,'unstarted Biquote lane should resume after cooldown');
+  assert.equal(await resumed.evaluate(()=>window.requests.filter(x=>x==='XAU/USD').length),1,'the known rate-limited lane stays excluded');
+  await resumed.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  assert.equal(await resumed.locator('.trade-coverage-quick [data-metric=checked]').textContent(),'Kapsam: 2/3 kontrol edildi');
+  assert.equal(await resumed.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),'2 değerlendirildi');
+  await resumed.close();
+  console.log('390 px: interrupted initial scan preserves provider cooldown, resumes Kraken, then recovers the unstarted Biquote lane.');
+
   const shared=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   shared.setDefaultTimeout(5000);
   const sharedBase=new Date(1800000000*1000+100000);

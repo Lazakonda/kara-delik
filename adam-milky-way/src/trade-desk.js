@@ -990,7 +990,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   let job=null, pendingScan=null, phase='select', style='', rows=[], progress=[0,0];
   let autoArmed=false,autoPaused=false,autoSeeded=false,backgroundJob=false,autoTimer=null,autoNext=Infinity;
   const autoAttempts=new Map(),autoAnchors=new Map(),sessionAttempts=new Map(),reopenPending=new Map(),reopenLimitRetry=new Map();
-  const interruptedAutoMarkets=new Set();
+  const interruptedAutoMarkets=new Set(),heldInitialBiquote=new Set();
   const firstReadRecovery=new Map(),recoveryAttempted=new Set(),recoveryBlockedSources=new Set();
   const recoveryDelayMs=60000;
   let recoveryBlockedUnknown=false;
@@ -1118,8 +1118,15 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const now=autoClock();
     if(!autoSeeded){
       const all=tradeScanUniverse([...symbols(),...otherSymbols()]);
-      const checked=new Set(rows.filter(row=>!deferredScanIssues.has(row.issue)).map(row=>row.symbol));
-      const scope=all.filter(name=>!checked.has(name));
+      // If bootstrap was interrupted after a provider limit, do not turn
+      // the rejected read into a new automatic attempt. Untouched lanes can wait.
+      const noNewInitialRead=new Set(rows.filter(row=>row.issue==='limited'||!deferredScanIssues.has(row.issue)).map(row=>row.symbol));
+      const remainingInitial=all.filter(name=>!noNewInitialRead.has(name));
+      const scope=remainingInitial.filter(name=>{
+        if(providerCandleDue(name)<=now)return true;
+        heldInitialBiquote.add(name);
+        return false;
+      });
       universeSize=all.length;
       if(scope.length)await start(id,false,'',scope);
       else autoSeeded=true;
@@ -1128,14 +1135,16 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const sessions=sessionProbePlan(now);
       const reopened=[...reopenPending].map(([name,t])=>[name,reopenedCandleDue(name,t)]).sort((a,b)=>a[1]-b[1]);
       const interrupted=interruptedCandlePlans(now);
-      autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity,...interrupted.map(([,t])=>t),recoveryNext());
+      const heldDue=heldInitialBiquote.size?biquoteCandleDue:Infinity;
+      autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity,...interrupted.map(([,t])=>t),recoveryNext(),heldDue);
       if(sessions.scope.length){
         const probe=probeAutoSessions(sessions.scope,now);paintAuto();await probe;
       }else{
         const newMarkets=reopened.filter(([,t])=>t<=now).map(([symbol])=>symbol);
         const recovering=[...firstReadRecovery].filter(([name,mark])=>candleDue(name,mark.at,mark.source)<=now).map(([symbol])=>symbol);
         const resumed=interrupted.filter(([,t])=>t<=now).map(([symbol])=>symbol);
-        const scope=tradeScanUniverse([...resumed,...newMarkets,...recovering,...candles.scope]).slice(0,autoScanBatch);
+        const held=heldDue<=now?[...heldInitialBiquote]:[];
+        const scope=tradeScanUniverse([...resumed,...newMarkets,...recovering,...held,...candles.scope]).slice(0,autoScanBatch);
         if(!scope.length){paintAuto();queueAuto(autoNext-now);return;}
         for(const name of scope)autoAttempts.set(name,now);
         await start(id,false,'',scope);
@@ -1144,7 +1153,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const after=autoClock();
     autoNext=Math.min(candlePlan(after).next,sessionProbePlan(after).next,
       ...[...reopenPending].map(([name,t])=>reopenedCandleDue(name,t)),
-      ...interruptedCandlePlans(after).map(([,t])=>t),recoveryNext());
+      ...interruptedCandlePlans(after).map(([,t])=>t),recoveryNext(),heldInitialBiquote.size?biquoteCandleDue:Infinity);
     paintAuto();
     queueAuto(autoScanPaceMs);
   }
@@ -1703,7 +1712,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     backgroundJob=autoRun;
     if(autoRun&&!autoSeeded)profilePicker.open=false;
     if(style!==id||(!autoRun&&!additional&&!retryMode)){
-      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();reopenLimitRetry.clear();statusOnlyMarkets.clear();interruptedAutoMarkets.clear();autoSessionDue=biquoteCandleDue;
+      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();reopenLimitRetry.clear();statusOnlyMarkets.clear();interruptedAutoMarkets.clear();heldInitialBiquote.clear();autoSessionDue=biquoteCandleDue;
       firstReadRecovery.clear();recoveryAttempted.clear();recoveryBlockedSources.clear();recoveryBlockedUnknown=false;
     }
     style=id;
@@ -1718,12 +1727,14 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(!autoRun&&!additional&&!retryMode)universeSize=scope.length;
     const previous=autoRun||additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
     const initialAutoRead=autoRun&&!autoSeeded;
+    const resumedInitial=new Set(autoRun?scope.filter(name=>heldInitialBiquote.has(name)):[]);
     const recoveringThisRun=new Set(autoRun&&autoSeeded?scope.filter(name=>firstReadRecovery.has(name)):[]);
     const startAt=autoClock();
     const reopenRetries=new Set(scope.filter(name=>reopenLimitRetry.has(name)&&reopenLimitRetry.get(name)<=startAt));
     const merge=result=>{
       if(automatic){
-        recordFirstReadRecovery(result,initialAutoRead,recoveringThisRun);
+        recordFirstReadRecovery(result,initialAutoRead||resumedInitial.has(result.symbol),recoveringThisRun);
+        heldInitialBiquote.delete(result.symbol);
         interruptedAutoMarkets.delete(result.symbol);
         // An open market can still carry unchanged OHLC. Once the first
         // post-reopen read says stale, hand it back to bounded session probes
