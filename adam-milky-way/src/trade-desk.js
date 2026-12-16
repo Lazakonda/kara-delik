@@ -71,6 +71,13 @@ export function nextScannedClose(closedAt,interval,checkedAt){
   return closedAt+step;
 }
 
+// A fresh quote can verify the session without proving that OHLC is current.
+function openScanObservation(status,now){
+  if(status?.kind!=='open'||!visibleBiquoteMarketStatus({marketStatus:status},now)||
+     !Number.isFinite(status.quoteAt)||status.quoteAt<=0||status.quoteAt>now||now-status.quoteAt>=180000)return null;
+  return {checkedAt:status.checkedAt,quoteAt:status.quoteAt};
+}
+
 export function assessTradeCandidate(result,style,now=Date.now()/1000,{evaluate=true}={}) {
   const profile=Object.hasOwn(tradeProfiles,style)?tradeProfiles[style]:null;
   const source=sourceOf(result);
@@ -90,7 +97,10 @@ export function assessTradeCandidate(result,style,now=Date.now()/1000,{evaluate=
   }
   // An old window with a gap still needs a session recheck. Keep the
   // original continuity evidence, but never schedule a fresh-gap estimate.
-  if(now-closedAt>step+120)return {kind:'stale',...common};
+  if(now-closedAt>step+120){
+    const openSession=source==='biquote'?openScanObservation(result.providerState,now*1000):null;
+    return {kind:'stale',...common,...(openSession?{openSession}:{})};
+  }
   // Both a short response and a valid gap can gain enough real closes.
   // Never run the trading model on fewer than 24 contiguous closed bars.
   if(feed.contiguous<24){
@@ -344,6 +354,13 @@ async function reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow,onSes
         return;
       }
       const at=now()*1000;
+      const openSession=openScanObservation(status,at);
+      if(openSession&&openSession.checkedAt>(prior.openSession?.checkedAt??0)){
+        // Do not overwrite the candle diagnostic or inflate assessed coverage.
+        const row={...prior,openSession};
+        rows.set(row.symbol,row);onRow?.(row);
+        return;
+      }
       if(status?.kind!=='closed'||!Number.isFinite(status.quoteAt)||status.quoteAt<=0||status.quoteAt>at||
         !visibleBiquoteMarketStatus({marketStatus:status},at))return;
       const closed={symbol:prior.symbol,interval:prior.interval,source:prior.source,kind:'closed',
@@ -659,6 +676,7 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
     lastCandleClose:iso(row.closedAt*1000),lastQuote:iso(row.quoteAt),
     sessionCheckedAt:iso(row.sessionCheckedAt),
     ...windowEvidence(row),
+    ...(row.kind==='stale'&&row.openSession?{sessionObservation:{state:'open',checkedAt:iso(row.openSession.checkedAt),quoteAt:iso(row.openSession.quoteAt)}}:{}),
     firstCheck:check(row.firstScanCheck??row.scanCheck),latestRecordedCheck:check(row.scanCheck),
   }));
   return {schema:'adam-scan-audit-v2',exportedAt:iso(now),profile:style,
@@ -1391,6 +1409,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         const recovery=scanGapRecoveryText(data,Date.now()/1000,phrase,formatTime);
         if(recovery)text.textContent+=' '+recovery;
         if(data.contextIssue)text.textContent+=' · '+scanIssueMessage(data.contextIssue,phrase);
+        if(data.kind==='stale'&&data.openSession)text.textContent+=' · '+phrase(
+          'The provider reported the market open at ','Sağlayıcı piyasayı şu saatte açık bildirdi: ')+
+          formatTime(data.openSession.checkedAt/1000)+phrase('; the closed candles were still stale.','; kapanmış mumlar yine de güncel değildi.');
         item.append(text);
         const diagnosis=scanPreviousDiagnosis(data,phrase);
         if(diagnosis){

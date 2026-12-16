@@ -47,6 +47,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     }
     if(initialEmpty||bootstrapBlocked)return stamp-base<1000000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(gapMode)return stamp-base<1212000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
+    if(location.search.includes('stale-open-note'))return window.sessionReads===1?null:{kind:'open',checkedAt:stamp,quoteAt:stamp};
     if(staleMode&&stamp-base<1000000)return null;
     if(location.search.includes('stale-closed'))return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     return onlyClosed&&stamp-base>=1000000?{kind:'open',checkedAt:stamp,quoteAt:stamp}:
@@ -271,6 +272,19 @@ try{
   assert.equal(await stagger.evaluate(()=>window.requests.length),4,'an unchanged window keeps the per-symbol retry guard');
   await stagger.close();
   console.log('390 px: a verified newer close clears only the obsolete attempt delay; unchanged windows do not trigger duplicate reads.');
+  const observed=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const observedBase=new Date(1800000000*1000+100000);
+  await observed.clock.install({time:new Date(+observedBase-1000)});await observed.clock.pauseAt(observedBase);
+  await observed.goto(url+'/?seans-stale-open-note');
+  await observed.locator('body[data-ready=yes]').waitFor();
+  await observed.clock.runFor(2800);
+  await observed.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  await observed.locator('button[data-result-filter=data]').click();
+  await observed.locator('[data-kind=stale]').getByText(/Sağlayıcı piyasayı şu saatte açık bildirdi.*kapanmış mumlar yine de güncel değildi/).waitFor();
+  assert.equal(await observed.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),'0 değerlendirildi');
+  assert.deepEqual(await observed.evaluate(()=>window.requests),['XAU/USD']);
+  await observed.close();
+  console.log('390 px: an independently checked open session explains stale candles without promoting the market.');
   for(const mode of ['seans-overdue-gap','seans-overdue-gap-network']){
   const gapPage=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const gapBase=new Date(1800000000*1000+100000);

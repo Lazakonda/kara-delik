@@ -67,3 +67,22 @@ const reopened=await scanTradeDesk('fast',['TST00'],loadWithChart,undefined,{...
 assert.equal(reopened[0].kind,'none','newer open status outranks an older closed chart observation');
 const older=await scanTradeDesk('fast',['TST00'],loadWithChart,undefined,{...begin,sessionLookup:()=>async()=>({kind:'open',checkedAt:at-45000,quoteAt:at-45000})});
 assert.equal(older[0].kind,'closed','newer closed evidence from the same chart may still win');
+
+// The stale OHLC diagnosis and independently confirmed open quote can coexist.
+// A newer quote is not a newer candle or an assessed market.
+const receipt=scanAuditSnapshot(rows,{now:at,style:'fast'});
+const openItem=receipt.items.find(x=>x.symbol==='TST21');
+assert.deepEqual(openItem.sessionObservation,{state:'open',checkedAt:receipt.exportedAt,quoteAt:receipt.exportedAt});
+assert.equal(openItem.state,'stale');
+assert.equal(openItem.reason,'stale');
+for(const symbol of ['TST22','TST23','TST24','BTC/USD'])
+  assert.equal(receipt.items.find(x=>x.symbol===symbol).sessionObservation,undefined);
+const initialStale=await scanTradeDesk('fast',['TST00'],load,undefined,{...begin,
+ sessionLookup:()=>async()=>({kind:'open',checkedAt:at,quoteAt:at-1000})});
+assert.equal(initialStale[0].kind,'stale');
+assert.equal(scanAuditSnapshot(initialStale,{now:at}).items[0].sessionObservation.quoteAt,new Date(at-1000).toISOString());
+for(const quoteAt of [at+1000,at-180000,NaN]){
+ const invalid=await scanTradeDesk('fast',['TST00'],load,undefined,{...begin,
+   sessionLookup:()=>async()=>({kind:'open',checkedAt:at,quoteAt})});
+ assert.equal(scanAuditSnapshot(invalid,{now:at}).items[0].sessionObservation,undefined);
+}
