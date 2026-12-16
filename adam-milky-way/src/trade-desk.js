@@ -1055,7 +1055,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       firstReadRecovery.set(symbol,{at:autoClock()+recoveryDelayMs,source});
   }
   const recoveryNext=()=>Math.min(...[...firstReadRecovery].map(([name,mark])=>candleDue(name,mark.at,mark.source)),Infinity);
-  let autoSessionJob=null,autoSessionDue=0;
+  let autoSessionJob=null,autoSessionDue=0,peerBeforeStatus=false;
   let biquoteCandleDue=0,manualProviderWait=false;
   const deferAutomaticSessions=(at,retryAfterAt=0)=>{
     biquoteCandleDue=Math.max(biquoteCandleDue,at+autoSessionIntervalMs,retryAfterAt);
@@ -1064,7 +1064,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const providerCandleDue=(name,source)=>
     (sourceOf({source:sourceFor?.(name)})||sourceOf({source}))==='biquote'?biquoteCandleDue:0;
   const candleDue=(name,due,source)=>Math.max(due,providerCandleDue(name,source));
-  const candlePlan=now=>planAutoScan([...autoAnchors.values()],autoAttempts,now,autoScanBatch,providerCandleDue);
+  const candlePlan=(now,onlyPeer=false)=>planAutoScan([...autoAnchors.values()].filter(row=>
+    !onlyPeer||(sourceOf({source:sourceFor?.(row.symbol)})||sourceOf(row))==='Kraken'),
+    autoAttempts,now,autoScanBatch,providerCandleDue);
   const reopenedCandleDue=(name,due)=>candleDue(name,due,'biquote');
   const interruptedCandleDue=(name,due)=>candleDue(name,due,autoAnchors.get(name)?.source??(reopenPending.has(name)?'biquote':undefined));
   const interruptedCandlePlans=now=>[...interruptedAutoMarkets]
@@ -1188,7 +1190,16 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const interrupted=interruptedCandlePlans(now);
       const heldDue=heldInitialBiquote.size?biquoteCandleDue:Infinity;
       autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity,...interrupted.map(([,t])=>t),recoveryNext(),heldDue);
-      if(sessions.scope.length){
+      // At a shared deadline, let one ready independent candle batch go
+      // first, then reserve the next turn for status. No overlapping jobs,
+      // early Biquote requests or extra status batches.
+      const peer=sessions.scope.length&&!peerBeforeStatus?candlePlan(now,true).scope:[];
+      if(peer.length){
+        peerBeforeStatus=true;
+        for(const name of peer)autoAttempts.set(name,now);
+        await start(id,false,'',peer);
+      }else if(sessions.scope.length){
+        peerBeforeStatus=false;
         const probe=probeAutoSessions(sessions.scope,now);paintAuto();await probe;
       }else{
         const newMarkets=reopened.filter(([,t])=>t<=now).map(([symbol])=>symbol);
@@ -1777,7 +1788,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     backgroundJob=autoRun;
     if(autoRun&&!autoSeeded)profilePicker.open=false;
     if(style!==id||(!autoRun&&!additional&&!retryMode)){
-      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();reopenLimitRetry.clear();statusOnlyMarkets.clear();interruptedAutoMarkets.clear();heldInitialBiquote.clear();autoSessionDue=biquoteCandleDue;
+      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();reopenLimitRetry.clear();statusOnlyMarkets.clear();interruptedAutoMarkets.clear();heldInitialBiquote.clear();autoSessionDue=biquoteCandleDue;peerBeforeStatus=false;
       firstReadRecovery.clear();recoveryAttempted.clear();recoveryBlockedSources.clear();recoveryBlockedUnknown=false;
     }
     style=id;

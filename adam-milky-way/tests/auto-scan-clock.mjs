@@ -139,3 +139,47 @@ assert.deepEqual(planAutoScan(mixed.slice(0,1),new Map(),resumeAfterLimit,8,allo
 const waitGap={...priorGap,gapRecheckCloseAt:t+300};
 assert.deepEqual(planAutoScan([waitGap],new Map(),when,8,allowedAt),{scope:[],next:resumeAfterLimit});
 assert.deepEqual(planAutoScan([waitGap],new Map([['G',when]]),resumeAfterLimit,8,allowedAt),{scope:[],next:Infinity});
+
+// Match the reported catalog shape in a deterministic fixture. Only the
+// dispatch order is under test; this says nothing about live data coverage.
+const plan=js.slice(js.indexOf('  const candlePlan='),js.indexOf('  const reopenedCandleDue='));
+const dispatch=js.slice(js.indexOf('  async function pumpAuto('),js.indexOf('  function beginAutoScan('));
+const timeline=await new Function('catalog','at','planAutoSessions','planAutoScan','tradeScanUniverse',`
+  return (async()=>{
+    let now=at;
+    const delivered=[], sessionAttempts=new Map(), autoAttempts=new Map();
+    const autoAnchors=new Map(catalog.filter(r=>r.kind==='gap'||r.source==='Kraken').map(r=>[r.symbol,r]));
+    const autoScanBatch=8,autoScanPaceMs=20000;
+    let autoArmed=true,autoPaused=false,autoSeeded=true,autoTimer=null,showingWatch=false,autoNext=Infinity;
+    let job=null,autoSessionJob=null,style='fast',biquoteCandleDue=0,peerBeforeStatus=false,autoSessionDue=0;
+    const firstReadRecovery=new Map(),heldInitialBiquote=new Set(),reopenPending=new Map();
+    const doc={hidden:false},tradeProfiles={fast:{}},online=()=>true,autoInitialStyle=()=>style;
+    const autoClock=()=>now,paintAuto=()=>{},queueAuto=()=>{};
+    const providerCandleDue=()=>0;
+    ${plan}
+    const sessionProbePlan=t=>planAutoSessions(catalog,sessionAttempts,t,autoSessionDue);
+    const sourceFor=name=>autoAnchors.get(name)?.source,sourceOf=row=>row.source;
+    const interruptedCandlePlans=()=>[], recoveryNext=()=>Infinity;
+    async function probeAutoSessions(scope,t){
+      delivered.push(['status',scope]);
+      for(const name of scope)sessionAttempts.set(name,t);
+      autoSessionDue=t+60000;
+      now+=11000;
+    }
+    async function start(id,add,mode,scope){delivered.push(['candles',scope]);}
+    ${dispatch}
+    await pumpAuto();
+    now+=20000;
+    await pumpAuto();
+    return delivered;
+  })()
+`)([
+  ...staleCatalog.slice(4,151),
+  ...Array.from({length:16},(_,i)=>({symbol:'GAP'+i,source:'biquote',interval:'5',kind:'gap',
+    closedAt:t,gapRecheckCloseAt:t+300,scanCheck:{at:base}})),
+  ...Array.from({length:4},(_,i)=>({...row('K'+i,'none','5',t+600),source:'Kraken'}))
+],base+912000,planAutoSessions,planAutoScan,x=>[...new Set(x)]);
+assert.deepEqual(timeline[0],['candles',['K0','K1','K2','K3']],
+  'ready Kraken candles should not queue behind an immediately due slow Biquote status batch');
+assert.equal(timeline[1][0],'status','one peer batch cannot starve Biquote');
+assert.equal(timeline[1][1].length,24);
