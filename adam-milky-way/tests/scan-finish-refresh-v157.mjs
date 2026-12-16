@@ -141,3 +141,31 @@ for(const [symbol,issue] of [['B-refused','limited'],['B-held','limit-deferred']
   assert.equal(scanCoverage([current]).checked,1);
   assert.equal(scanCoverage([current]).assessed,0);
 }
+
+const finishAt=(base+430)*1000;
+const retryAt=(base+2430)*1000;
+const candleAudit=scanAuditSnapshot(refreshRate.map(row=>refreshScanResult(row,{now})),{now:finishAt});
+assert.deepEqual(candleAudit.items.find(row=>row.symbol==='B-refused').finishRefreshCheck,{
+  checkedAt:new Date(finishAt).toISOString(),state:'unavailable',reason:'pending',issue:'limited',
+  rateLimit:{stage:'candles',retryAfter:new Date(retryAt).toISOString()},
+});
+assert.equal(candleAudit.items.find(row=>row.symbol==='B-held').finishRefreshCheck,undefined,
+  'a deferred row did not itself receive an HTTP refusal');
+
+now=base;
+let sessionPasses=0;
+const preflightDownloads=[];
+const sessionRate=await scanTradeDeskFresh('fast',['B-first','K-peer','K-last'],async symbol=>{
+  preflightDownloads.push(symbol);
+  if(symbol==='K-last')now=base+430;
+  return {source:sourceFor(symbol),series:candles(now===base?base:base+300)};
+},undefined,{allMarkets:true,sourceFor,pace:0,now:()=>now,
+  sessionLookup:()=>{const pass=++sessionPasses;
+    return async ()=>{if(pass===2)throw Object.assign(Error('HTTP 429'),{retryAfterAt:retryAt});return null;};
+  }});
+assert.deepEqual(preflightDownloads.filter(symbol=>symbol==='B-first'),['B-first']);
+const sessionAudit=scanAuditSnapshot(sessionRate.map(row=>refreshScanResult(row,{now})),{now:finishAt});
+const refused=sessionAudit.items.find(row=>row.symbol==='B-first');
+assert.equal(refused.latestRecordedCheck.state,'none','preserve earlier usable observation');
+assert.deepEqual(refused.finishRefreshCheck?.rateLimit,{stage:'session',retryAfter:new Date(retryAt).toISOString()});
+assert.equal(refused.state,'scan-expired');

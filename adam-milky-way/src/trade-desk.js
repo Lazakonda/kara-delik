@@ -434,7 +434,8 @@ export async function scanTradeDeskFresh(style,symbols,load,signal,options={}){
         if(!newer&&!verifiedClosure&&!finishLimited)return;
         // A skipped (or refused) optional refresh hasn't erased the earlier
         // check. Don't send it to the initial catalog backlog as unread.
-        const merged=finishLimited?{...prior,finishRefreshIssue:row.issue}:mergeScanCheck(prior,row);
+        const merged=finishLimited?{...prior,finishRefreshIssue:row.issue,
+          ...(row.issue==='limited'&&row.scanCheck?{finishRefreshCheck:row.scanCheck}:{})}:mergeScanCheck(prior,row);
         rows.set(row.symbol,merged);options.onRow?.(merged);
         if(newer)onRefreshRow?.(row);
       }});
@@ -670,7 +671,8 @@ export function refreshScanResult({confirmation,...row},{now,online=true,cost,ho
     return {...row,kind:'session-expired',...(row.kind==='reopened-awaiting'?{lastSessionState:'open'}:{})};
   const identity={symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles,...(row.feed?{feed:row.feed}:{}),
     scanCheck:row.scanCheck,firstScanCheck:row.firstScanCheck,
-    ...(row.finishRefreshIssue?{finishRefreshIssue:row.finishRefreshIssue}:{})};
+    ...(row.finishRefreshIssue?{finishRefreshIssue:row.finishRefreshIssue}:{}),
+    ...(row.finishRefreshCheck?{finishRefreshCheck:row.finishRefreshCheck}:{})};
   if((isAssessed(row)||row.kind==='adaptive-context')&&row.scanSettings&&
      ((horizon!==undefined&&horizon!==row.scanSettings.horizon)||(levelMode!==undefined&&levelMode!==row.scanSettings.levelMode)))
     return {...identity,kind:'scan-settings-changed'};
@@ -740,6 +742,7 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now(),b
     status:scanResultStage(row),reason:scanDataReason(row),state:row.kind,
     issue:row.issue??row.contextIssue??null,
     ...(row.finishRefreshIssue?{finishRefreshIssue:row.finishRefreshIssue}:{}),
+    ...(row.finishRefreshCheck?{finishRefreshCheck:check(row.finishRefreshCheck)}:{}),
     lastCandleClose:iso(row.closedAt*1000),lastQuote:iso(row.quoteAt),
     sessionCheckedAt:iso(row.sessionCheckedAt),
     ...(row.lastSessionState==='open'?{lastSessionState:'open'}:{}),
