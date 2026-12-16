@@ -18,6 +18,7 @@ const staleMode=location.search.includes('stale');
 const gapMode=location.search.includes('overdue-gap');
 const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
+const bootstrapBlocked=location.search.includes('bootstrap-block');
 const reopenOld=location.search.includes('reopen-old');
 window.streamRestored=false;
 window.sessionReads=0;
@@ -30,13 +31,14 @@ window.backgroundHidden=false;
 Object.defineProperty(document,'hidden',{get:()=>window.backgroundHidden,configurable:true});
 document.querySelector('#chart-action').onclick=()=>{displayed++;};
 const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(_en,tr)=>tr,automatic:true,autoStartupDelay:25,
-  symbols:()=>onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],sourceFor:s=>s==='XAU/USD'?'biquote':'Kraken',
+  symbols:()=>bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
+  sourceFor:s=>s==='XAU/USD'||bootstrapBlocked?'biquote':'Kraken',
   sessionLookup:(_scope,signal)=>async name=>{
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
     const stamp=Date.now();
     if(shortMode)return null;
-    if(initialEmpty)return stamp-base<1000000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
+    if(initialEmpty||bootstrapBlocked)return stamp-base<1000000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(gapMode)return stamp-base<1212000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(staleMode&&stamp-base<1000000)return null;
     if(location.search.includes('stale-closed'))return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
@@ -46,6 +48,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
     if(initialEmpty)throw Error('No closed candles');
+    if(bootstrapBlocked&&symbol==='EUR/USD')throw Error('HTTP 429');
     if(reopenOld&&!window.streamRestored){
       if(location.search.endsWith('reopen-old-empty'))throw Error('No closed candles');
       if(location.search.endsWith('reopen-old-timeout'))throw new DOMException('Waited too long','TimeoutError');
@@ -56,7 +59,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       complete=resolve;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
     });
     const baseClosed= symbol==='ETH/USD' ? base/1000+90 : base/1000;
-    const t=reopenOld&&!window.streamRestored?base/1000-7200:gapMode?base/1000:staleMode&&requests.length===1?base/1000-7200:onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
+    const t=reopenOld&&!window.streamRestored?base/1000-7200:gapMode?base/1000:(staleMode&&requests.length===1||bootstrapBlocked)?base/1000-7200:onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
     const series=Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100]);
     if(gapMode)series.splice(-24,1);
     if(shortMode&&requests.length===1)series.splice(0,9);
@@ -198,6 +201,24 @@ try{
   assert.deepEqual(await empty.evaluate(()=>window.requests),['XAU/USD'],'no further candle requests for verified closure');
   await empty.close();
   console.log('390 px: initial empty Biquote history is rechecked once via paced session status without redownloading candles.');
+  const blocked=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const blockedBase=new Date(1800000000*1000+100000);
+  await blocked.clock.install({time:blockedBase});await blocked.clock.pauseAt(blockedBase);
+  await blocked.goto(url+'/?seans-bootstrap-block');
+  await blocked.locator('body[data-ready=yes]').waitFor();
+  await blocked.clock.runFor(2800);
+  await blocked.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  assert.equal(await blocked.evaluate(()=>window.sessionReads),1);
+  await blocked.clock.fastForward(875000);
+  assert.equal(await blocked.evaluate(()=>window.sessionReads),1,'no request during provider cooldown');
+  await blocked.clock.fastForward(55000);await blocked.clock.runFor(1600);
+  assert.equal(await blocked.evaluate(()=>window.sessionReads),2,'a different stale lane must get its paced status check after the initial limit');
+  const blockedCoverage=blocked.locator('.trade-coverage-quick');
+  assert.equal(await blockedCoverage.locator('[data-metric=closed]').textContent(),'1 seans kapalı');
+  assert.equal(await blockedCoverage.locator('[data-metric=assessed]').textContent(),'0 değerlendirildi');
+  assert.deepEqual(await blocked.evaluate(()=>window.requests),['XAU/USD','EUR/USD'],'no candle retry to the provider-limited lane');
+  await blocked.close();
+  console.log('390 px: initial 429 pauses session checks without disabling verification indefinitely.');
   for(const mode of ['seans-overdue-gap','seans-overdue-gap-network']){
   const gapPage=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const gapBase=new Date(1800000000*1000+100000);

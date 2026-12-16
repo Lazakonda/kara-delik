@@ -961,6 +961,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(issue==='limited'){
       if(source)recoveryBlockedSources.add(source);
       else recoveryBlockedUnknown=true;
+      // Keep first-read candle retries blocked as before. A Biquote session
+      // probe can resume after the existing 15-minute backoff, not never.
+      if(!source||source==='biquote'){
+        const at=result.scanCheck?.at??autoClock();
+        autoSessionDue=Math.max(autoSessionDue,at+autoSessionIntervalMs);
+      }
       for(const [name,mark] of firstReadRecovery)
         if(recoveryBlockedUnknown||!mark.source||mark.source===source)firstReadRecovery.delete(name);
     }
@@ -979,7 +985,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const sessionProbeRow=row=>statusOnlyMarkets.has(row.symbol)&&reopenReadNeedsStatus(row)?
     {...row,reopenStatusOnly:true}:scanSessionRecoveryRow(row,autoAnchors.get(row.symbol));
   const sessionProbePlan=now=>sessionLookup?planAutoSessions(
-    rows.map(sessionProbeRow).filter(row=>row.kind==='closed'||(!recoveryBlockedUnknown&&!recoveryBlockedSources.has('biquote'))),
+    rows.map(sessionProbeRow),
     sessionAttempts,now,autoSessionDue):{scope:[],next:Infinity};
   function stopAutoSessions(){
     autoSessionJob?.abort();autoSessionJob=null;
