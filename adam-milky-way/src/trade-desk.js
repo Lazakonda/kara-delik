@@ -1766,13 +1766,24 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     }
     if(held.length)rows=[...previous.values()];
     const initialAutoRead=autoRun&&!autoSeeded;
+    const catalogRead=initialAutoRead||!autoRun&&!additional&&!retryMode;
     const resumedInitial=new Set(autoRun?scope.filter(name=>heldInitialBiquote.has(name)):[]);
+    let catalogRecoveryLimited=false;
     const recoveringThisRun=new Set(autoRun&&autoSeeded?scope.filter(name=>firstReadRecovery.has(name)):[]);
     const reopenRetries=new Set(scope.filter(name=>reopenLimitRetry.has(name)&&reopenLimitRetry.get(name)<=startAt));
     const merge=result=>{
       if(automatic){
         recordFirstReadRecovery(result,initialAutoRead||resumedInitial.has(result.symbol),recoveringThisRun);
-        heldInitialBiquote.delete(result.symbol);
+        // A completed first scan can defer known Biquote markets without
+        // ever touching them. Resume those after the shared provider wait,
+        // but never automatically replay an actual refused request.
+        if(resumedInitial.size&&result.issue==='limited'&&(!result.source||result.source==='biquote')){
+          catalogRecoveryLimited=true;
+          heldInitialBiquote.clear();
+        }
+        if(catalogRead&&!catalogRecoveryLimited&&result.source==='biquote'&&
+          result.issue==='limit-deferred'&&biquoteCandleDue>startAt)heldInitialBiquote.add(result.symbol);
+        else heldInitialBiquote.delete(result.symbol);
         interruptedAutoMarkets.delete(result.symbol);
         // An open market can still carry unchanged OHLC. Once the first
         // post-reopen read says stale, hand it back to bounded session probes
