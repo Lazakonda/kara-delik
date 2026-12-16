@@ -587,15 +587,19 @@ function scanClosedWindowEvidence(row){
 function mergeScanCheck(prior,row){
   const first=prior?.firstScanCheck??prior?.scanCheck;
   let next=first?{...row,firstScanCheck:first,...(!row.scanCheck&&prior.scanCheck?{scanCheck:prior.scanCheck}:{})}:row;
-  // A session-only update must not resurrect an old candle window in the
-  // live row. Preserve only diagnostics, bound to the same market/feed/interval.
-  if(prior&&['closed','reopened-awaiting'].includes(row.kind)&&!row.feed&&!row.closedAt&&
-    prior.symbol===row.symbol&&prior.interval===row.interval&&sourceOf(prior)===sourceOf(row)&&
-    sourceOf(row)==='biquote'&&[5,60,240].includes(Number(row.interval))){
+  // An update that provides no candles must not make an older window
+  // current. Keep its dated diagnostics across verified session updates
+  // and actual failed reads, only for the same market/feed/interval.
+  const source=sourceOf(row);
+  const recordedAt=['closed','reopened-awaiting'].includes(row.kind)&&source==='biquote'?row.sessionCheckedAt:
+    row.kind==='unavailable'?row.scanCheck?.at:undefined;
+  if(prior&&!row.feed&&!row.closedAt&&Number.isFinite(recordedAt)&&
+    prior.symbol===row.symbol&&prior.interval===row.interval&&sourceOf(prior)===source&&
+    source&&[5,60,240].includes(Number(row.interval))){
     const checked=prior.scanCheck?.at;
     const window=scanClosedWindowEvidence(prior);
     const recorded=next.previousCandleObservation??(window&&Number.isFinite(checked)&&
-      checked>=prior.closedAt*1000&&checked<=row.sessionCheckedAt?
+      checked>=prior.closedAt*1000&&checked<=recordedAt?
       {observedAt:checked,closedAt:prior.closedAt,window}:prior.previousCandleObservation);
     if(recorded)next={...next,previousCandleObservation:recorded};
   }

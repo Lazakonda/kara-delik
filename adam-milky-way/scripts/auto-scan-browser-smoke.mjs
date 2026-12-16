@@ -15,6 +15,7 @@ const requests=[];let complete;
 const onlyClosed=location.search.startsWith('?seans');
 const limitMode=location.search.includes('limit');
 const staleMode=location.search.includes('stale');
+const staleThenOutage=location.search.includes('stale-reopen-outage');
 const gapMode=location.search.includes('overdue-gap');
 const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
@@ -102,6 +103,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       return {source:symbol==='BTC/USD'?'Kraken':'biquote',
         series:Array.from({length:32},(_,i)=>[close/1000-(32-i)*step/1000,100,101,99,100])};
     }
+    if(staleThenOutage&&requests.length===2)throw Error('HTTP 503');
     if(initialServer&&requests.length===1)throw Error('HTTP 503');
     if(initialEmpty)throw Error('No closed candles');
     if(bootstrapBlocked&&symbol==='EUR/USD')throw Error('HTTP 429');
@@ -122,7 +124,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     const t=lateCadence&&requests.length>=4?base/1000+600:reopenOld&&!window.streamRestored?base/1000-7200:gapMode?base/1000:(staleMode&&requests.length===1||bootstrapBlocked||finishBlocked)?base/1000-7200:onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
     const series=Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100]);
     if(gapMode)series.splice(-24,1);
-    if(staleMode&&requests.length===1&&onlyClosed&&['?seans-stale','?seans-stale-closed'].includes(location.search))series.splice(-12,1);
+    if(staleMode&&requests.length===1&&onlyClosed&&(['?seans-stale','?seans-stale-closed'].includes(location.search)||staleThenOutage))series.splice(-12,1);
     if(shortMode&&requests.length===1)series.splice(0,9);
     return {source:onlyClosed?'biquote':'Kraken',series};
   },openChart:()=>{},formatTime:x=>String(x),formatPrice:n=>String(n)});
@@ -608,6 +610,50 @@ try{
     await blocked.close();
   }
   console.log('390 px: provider denial and misidentified or conflicting candles stop automatic retries without hiding the cause.');
+  const history=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const historyBase=new Date(1800000000*1000+100000);
+  await history.clock.install({time:new Date(+historyBase-1000)});await history.clock.pauseAt(historyBase);
+  await history.goto(url+'/?seans-stale-reopen-outage');
+  await history.locator('body[data-ready=yes]').waitFor();
+  await history.clock.runFor(2800);
+  await history.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  await history.evaluate(()=>{
+    const original=URL.createObjectURL.bind(URL);
+    URL.createObjectURL=blob=>{window.lastScanExport=blob.text().then(JSON.parse);return original(blob);};
+  });
+  await history.getByText('Tarama kaydı',{exact:true}).click();
+  async function exportHistory(){
+    await history.getByRole('button',{name:'Tarama kaydını indir (JSON)',exact:true}).click();
+    return history.evaluate(()=>window.lastScanExport);
+  }
+  const staleReceipt=await exportHistory();
+  assert.equal(staleReceipt.items[0].closedWindow.consecutiveCount,11);
+  await history.clock.fastForward(903000);await history.clock.runFor(1500);
+  const openReceipt=await exportHistory();
+  assert.equal(openReceipt.items[0].state,'reopened-awaiting');
+  const prior=openReceipt.items[0].previousCandleObservation;
+  assert.equal(prior.closedWindow.consecutiveCount,11);
+  await history.clock.fastForward(244000);await history.clock.runFor(1800);
+  const failedReceipt=await exportHistory();
+  assert.equal(failedReceipt.items[0].state,'unavailable');
+  assert.equal(failedReceipt.items[0].issue,'server');
+  assert.equal(failedReceipt.items[0].lastCandleClose,null);
+  assert.equal(failedReceipt.items[0].closedWindow,undefined);
+  assert.deepEqual(failedReceipt.items[0].previousCandleObservation,prior,
+    'a failed first read after reopening must retain the earlier candle evidence');
+  assert.equal(failedReceipt.coverage.assessed,0);
+  await history.clock.fastForward(903000);await history.clock.runFor(1800);
+  const secondOpen=await exportHistory();
+  assert.equal(secondOpen.items[0].state,'reopened-awaiting');
+  assert.deepEqual(secondOpen.items[0].previousCandleObservation,prior);
+  assert.deepEqual(await history.evaluate(()=>window.requests),['XAU/USD','XAU/USD']);
+  await history.clock.fastForward(330000);await history.clock.runFor(1800);
+  const freshReceipt=await exportHistory();
+  assert.equal(freshReceipt.coverage.assessed,1);
+  assert.equal(freshReceipt.items[0].closedWindow.consecutiveCount,24);
+  assert.equal(freshReceipt.items[0].previousCandleObservation,undefined);
+  await history.close();
+  console.log('390 px: a failed post-reopening candle request keeps dated historical continuity evidence without claiming a fresh read.');
   for(const mode of ['seans','seans-limit','seans-limit-always','seans-stale','seans-stale-closed']){
   const session=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const baseline=new Date(1800000000*1000+100000);
