@@ -944,7 +944,7 @@ try{
     assert.equal(receipt.items[0].lastCandleClose,null);
     assert.equal(receipt.items[0].closedWindow,undefined);
     assert.deepEqual(receipt.items[0].previousCandleObservation?.closedWindow,
-      {closedCount:24,consecutiveCount:11,requiredCount:24,breaks:1,missing:1,interruption:'gap'});
+      {closedCount:24,consecutiveCount:11,requiredCount:24,breaks:1,missing:1,interruption:'gap',missingCloseTimes:['2027-01-15T05:05:00.000Z']});
     await session.close();continue;
   }
   await session.getByRole('button',{name:'İşlem masası',exact:true}).click();

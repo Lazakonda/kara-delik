@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {scanTradeDesk,scanTradeDeskFresh,refreshScanResult,scanAuditSnapshot,scanPreviousDiagnosis} from '../src/trade-desk.js';
+import {assessTradeCandidate,scanTradeDesk,scanTradeDeskFresh,refreshScanResult,scanAuditSnapshot,scanPreviousDiagnosis} from '../src/trade-desk.js';
 const t=1800000000, tr=(_en,text)=>text;
 let now=t+400;
 const base={symbol:'COPPERUSDT',interval:'5',kind:'adaptive-context',contextIssue:'timeout',
@@ -52,3 +52,16 @@ assert.equal(xau.firstCheck.checkedAt,new Date((t+10)*1000).toISOString());
 assert.equal(xau.latestRecordedCheck.checkedAt,new Date((t+430)*1000).toISOString());
 assert.equal(xau.latestRecordedCheck.state,'closed');
 console.log('Scan diagnostics retain original and updated UTC observations separately from current state, without prices or fabricated checks.');
+
+const bar=j=>[t-j*300,100,101,99,100];
+const gapFixture=Array.from({length:30},(_,i)=>30-i).filter(j=>![29,9,7,6].includes(j)).map(bar);
+const gap=assessTradeCandidate({symbol:'GBP/JPY',source:'biquote',series:gapFixture},'fast',t+2,{evaluate:false});
+assert.equal(gap.kind,'gap');
+const iso=n=>new Date(n*1000).toISOString();
+assert.deepEqual(item({...gap,interval:'5',symbol:'GBP/JPY'},t+2).closedWindow.missingCloseTimes,
+  [9,7,6].map(j=>iso(t-(j-1)*300)),'export only missing closes inside the last 24 time slots');
+const short=assessTradeCandidate({symbol:'GBP/JPY',source:'biquote',series:[bar(5),bar(4),bar(1)]},'fast',t+2,{evaluate:false});
+assert.deepEqual(item({...short,interval:'5',symbol:'GBP/JPY'},t+2).closedWindow.missingCloseTimes,
+  [3,2].map(j=>iso(t-(j-1)*300)),'do not infer missing slots before the first observed candle');
+const irregular=assessTradeCandidate({source:'biquote',series:[bar(6),bar(5),[t-3*300+17,100,101,99,100],bar(1)]},'fast',t+2,{evaluate:false});
+assert.equal(item({...irregular,interval:'5',symbol:'GBP/JPY'},t+2).closedWindow.missingCloseTimes,undefined);
