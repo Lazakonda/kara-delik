@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99405';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99414';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99408';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
@@ -1909,7 +1909,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         if(unreadReopen||unreadBiquote)statusOnlyMarkets.add(result.symbol);
         else if(!reopenReadNeedsStatus(result))statusOnlyMarkets.delete(result.symbol);
         if(staleReopen||unreadReopen||unreadBiquote)autoAnchors.delete(result.symbol);
-        if(staleReopen||unreadReopen||['scenario','none','adaptive-context','closed'].includes(result.kind)||
+        const staleSpot=result.kind==='stale'&&result.source==='Kraken';
+        if(staleReopen||unreadReopen||staleSpot||['scenario','none','adaptive-context','closed'].includes(result.kind)||
           Number.isFinite(windowRecoveryDue(result))){
           if(!staleReopen&&!unreadReopen&&result.kind!=='closed'){
             const prior=autoAnchors.get(result.symbol);
@@ -1938,7 +1939,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
           }
         }
         if(result.kind==='closed'||result.issue==='limited'||result.issue==='limit-deferred'||
-          result.finishRefreshIssue==='limited')autoAnchors.delete(result.symbol);
+          result.finishRefreshIssue==='limited'||(autoAnchors.get(result.symbol)?.kind==='stale'&&
+            autoAnchors.get(result.symbol)?.source==='Kraken'&&
+            ['forbidden','browser','wrong-source','conflicting-candles'].includes(result.issue)))autoAnchors.delete(result.symbol);
       }
       previous.set(result.symbol,mergeScanCheck(previous.get(result.symbol),result));rows=[...previous.values()];
     };

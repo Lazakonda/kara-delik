@@ -3,6 +3,7 @@
 export const autoScanBatch=8;
 export const autoScanPaceMs=20000;
 export const autoScanPauseKey='adam-auto-scan-paused';
+const autoStaleSpotIntervalMs=900000;
 const cadenceByInterval={'5':300000,'60':3600000,'240':14400000};
 export function windowRecoveryDue(row){
   if(row.kind!=='gap'&&row.kind!=='insufficient')return Infinity;
@@ -16,6 +17,13 @@ export function planAutoScan(rows,attempts,now,limit=autoScanBatch,notBefore=()=
     const cadence=cadenceByInterval[row.interval];
     if(!cadence||!Number.isFinite(row.closedAt)||row.closedAt<=0)return [];
     const last=attempts.get(row.symbol),providerDue=notBefore(row.symbol,row.source);
+    if(row.kind==='stale'&&row.source==='Kraken'){
+      const at=row.scanCheck?.at;
+      if(!Number.isFinite(at)||at<=0||at>now)return [];
+      // Spot has no separate market-session route. Do not poll an old
+      // series every candle while its producer recovers.
+      return [[row.symbol,Math.max(Math.max(at,Number.isFinite(last)?last:0)+autoStaleSpotIntervalMs,providerDue)]];
+    }
     const due=windowRecoveryDue(row);
     if(Number.isFinite(due)){
       // A retry without a newer window must not hammer the provider.

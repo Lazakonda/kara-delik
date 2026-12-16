@@ -183,3 +183,14 @@ assert.deepEqual(timeline[0],['candles',['K0','K1','K2','K3']],
   'ready Kraken candles should not queue behind an immediately due slow Biquote status batch');
 assert.equal(timeline[1][0],'status','one peer batch cannot starve Biquote');
 assert.equal(timeline[1][1].length,24);
+
+// A stale response from the continuous Kraken spot feed is not a closed
+// session, and should not be permanently dropped from automatic scanning.
+const kAt=base+100000;
+const staleKraken={symbol:'BTC/USD',kind:'stale',source:'Kraken',interval:'5',closedAt:t-7200,scanCheck:{at:kAt}};
+const kDue=kAt+900000;
+assert.deepEqual(planAutoScan([staleKraken],new Map(),kDue-1),{scope:[],next:kDue});
+assert.deepEqual(planAutoScan([staleKraken],new Map(),kDue),{scope:['BTC/USD'],next:kDue});
+assert.deepEqual(planAutoScan([staleKraken],new Map([['BTC/USD',kDue]]),kDue+300000),{scope:[],next:kDue+900000});
+assert.deepEqual(planAutoScan([{...staleKraken,source:'biquote'}],new Map(),kDue),{scope:[],next:Infinity});
+assert.deepEqual(planAutoScan([{...staleKraken,scanCheck:{at:kDue+1000}}],new Map(),kDue),{scope:[],next:Infinity});
