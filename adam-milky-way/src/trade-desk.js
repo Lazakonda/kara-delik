@@ -1101,19 +1101,24 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   async function probeAutoSessions(scope,now){
     const controller=new AbortController();autoSessionJob=controller;
     const budget=scanDeadline(controller.signal,11000);
+    const priorAttempts=new Map(scope.map(name=>[name,sessionAttempts.get(name)]));
     for(const name of scope)sessionAttempts.set(name,now);
     autoSessionDue=now+autoSessionGroupPaceMs;
-    let limitAt=null;
     try{
       const read=sessionLookup(scope,budget.signal,{statusOnly:true});
       if(!read)return;
       const marks=await Promise.all(scope.map(async name=>{
         try{return [name,await settledWithin(()=>read(name),budget.signal)];}
-        catch(error){if(scanFailureReason(error)==='limited')limitAt=Math.max(limitAt??0,scanRetryAfterAt(error));return [name,null];}
+        catch(error){
+          // Preserve a received provider limit even if the user then leaves
+          // while a sibling status is still in flight.
+          if(autoSessionJob===controller&&!controller.signal.aborted&&scanFailureReason(error)==='limited')
+            deferAutomaticSessions(autoClock(),scanRetryAfterAt(error));
+          return [name,null];
+        }
       }));
       if(autoSessionJob!==controller||controller.signal.aborted||doc.hidden||!online())return;
       const stamp=autoClock();
-      if(limitAt!==null)deferAutomaticSessions(stamp,limitAt);
       const verified=new Map(marks.filter(([,m])=>['closed','open'].includes(m?.kind)&&
         Number.isFinite(m.quoteAt)&&m.quoteAt>0&&m.quoteAt<=stamp&&
         (m.kind!=='open'||stamp-m.quoteAt<180000)&&visibleBiquoteMarketStatus({marketStatus:m},stamp)));
@@ -1136,7 +1141,17 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(autoSessionJob===controller&&!controller.signal.aborted&&scanFailureReason(error)==='limited')
         deferAutomaticSessions(autoClock(),scanRetryAfterAt(error));
     }
-    finally{budget.close();if(autoSessionJob===controller)autoSessionJob=null;}
+    finally{
+      budget.close();
+      // An explicitly cancelled probe gave no usable observations. Restore
+      // prior per-symbol clocks; global group spacing and any 429 still hold.
+      if(controller.signal.aborted)for(const [name,previous] of priorAttempts){
+        if(sessionAttempts.get(name)!==now)continue;
+        if(previous===undefined)sessionAttempts.delete(name);
+        else sessionAttempts.set(name,previous);
+      }
+      if(autoSessionJob===controller)autoSessionJob=null;
+    }
     if(dial.open)refresh();
   }
   if(automatic)try{autoPaused=doc.defaultView?.localStorage.getItem(autoScanPauseKey)==='true';}catch{}
