@@ -328,16 +328,21 @@ async function reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow,onSes
     .slice(0,scanSessionRecheckLimit);
   if(!stale.length)return;
   const deadline=scanDeadline(signal,sessionBudget);
+  let limited=false;
   onSessionRecheck?.(stale.length);
   try{
     let read;
     try{read=sessionLookup(stale.map(row=>row.symbol),deadline.signal);}
-    catch(error){signal?.throwIfAborted();return;}
+    catch(error){signal?.throwIfAborted();return scanFailureReason(error)==='limited';}
     if(!read)return;
     await Promise.all(stale.map(async prior=>{
       let status;
       try{status=await settledWithin(()=>read(prior.symbol),deadline.signal);}
-      catch(error){signal?.throwIfAborted();return;}
+      catch(error){
+        signal?.throwIfAborted();
+        if(scanFailureReason(error)==='limited')limited=true;
+        return;
+      }
       const at=now()*1000;
       if(status?.kind!=='closed'||!Number.isFinite(status.quoteAt)||status.quoteAt<=0||status.quoteAt>at||
         !visibleBiquoteMarketStatus({marketStatus:status},at))return;
@@ -346,6 +351,7 @@ async function reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow,onSes
       const row=mergeScanCheck(prior,{...closed,scanCheck:recordScanCheck(closed,at)});
       rows.set(row.symbol,row);onRow?.(row);
     }));
+    return limited;
   }finally{deadline.close();onSessionRecheck?.(0);}
 }
 export const scanRefreshLimit=8;
@@ -357,12 +363,14 @@ export async function scanTradeDeskFresh(style,symbols,load,signal,options={}){
   const blocked=first.filter(row=>row.issue==='limited');
   if(blocked.some(row=>!sourceOf(row)))return first;
   const limited=new Set(blocked.map(sourceOf));
-  if(!limited.has('biquote'))await reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow:options.onRow,onSessionRecheck,sessionBudget});
+  // The status and candle endpoints share the same provider limit.
+  if(!limited.has('biquote')&&await reconcileStaleSessions(rows,sessionLookup,signal,
+    {now,onRow:options.onRow,onSessionRecheck,sessionBudget}))limited.add('biquote');
   signal?.throwIfAborted();
   const evaluatedAt=now();
   const expired=tradeScanUniverse(symbols).filter(symbol=>{
     const row=rows.get(symbol),expected=sourceOf({source:sourceFor?.(symbol)})||sourceOf(row);
-    return row&&expected&&!limited.has(expected)&&scanRowExpiry(row)<=evaluatedAt;
+    return row&&expected&&!limited.has(expected)&&!limited.has(sourceOf(row))&&scanRowExpiry(row)<=evaluatedAt;
   }).slice(0,scanRefreshLimit);
   if(!expired.length)return [...rows.values()];
   const deadline=scanDeadline(signal,refreshBudget);

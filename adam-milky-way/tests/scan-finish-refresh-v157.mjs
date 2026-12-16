@@ -95,3 +95,23 @@ const unassessed=refreshScanResult({kind:'adaptive-context',symbol:'NEVER',inter
   scanCheck:{at:base*1000,state:'adaptive-context'}},{now:base+430});
 assert.equal(unassessed.kind,'scan-expired');
 assert.equal(scanCoverageBreakdown([unassessed]).expiredAssessments,0,'a never assessed context failure is not an expired assessment');
+
+// A 429 from the end-of-scan status pass applies to the same provider's
+// candle refresh too, even if initial candle downloads worked.
+now=base;
+const finishLimitCalls=[];
+let preflights=0;
+const finishLimited=await scanTradeDeskFresh('fast',['B-first','K-first','B-stale','K-late'],async s=>{
+  finishLimitCalls.push(s);
+  if(s==='K-late')now=base+430;
+  return {source:sourceFor(s),series:candles(s==='B-stale'?base-1200:now===base?base:base+300)};
+},undefined,{allMarkets:true,sourceFor,pace:0,now:()=>now,sessionLookup:()=>{
+  const pass=++preflights;
+  return async ()=>{if(pass===2)throw Error('HTTP 429');return null;};
+}});
+assert.deepEqual(finishLimitCalls.slice(0,4).sort(),['B-first','B-stale','K-first','K-late']);
+assert.deepEqual(finishLimitCalls.slice(4),['K-first'],
+  'same provider must not receive a new candle request after its status 429');
+assert.equal(finishLimited.find(r=>r.symbol==='B-stale').kind,'stale');
+assert.equal(refreshScanResult(finishLimited.find(r=>r.symbol==='B-first'),{now}).kind,'scan-expired');
+assert.equal(refreshScanResult(finishLimited.find(r=>r.symbol==='K-first'),{now}).kind,'none');
