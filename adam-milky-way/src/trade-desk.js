@@ -203,16 +203,20 @@ function settledWithin(task,signal){
     });
   });
 }
-async function loadScanCandles(load,symbol,interval,signal,timeout,retryTransient,retryBlocked){
+const deferredCandleRead=Symbol('deferred candle read');
+async function loadScanCandles(load,symbol,interval,signal,timeout,retryTransient,candleBlocked){
   let firstFailure;
   for(let n=0;;n++){
     signal?.throwIfAborted();
     const request=scanDeadline(signal,timeout);
     try {
       const value=await settledWithin(()=>{
-        // A sibling can report 429 during the transport backoff. Keep
-        // this row's actual failure and do not replay on the blocked feed.
-        if(n>0&&retryBlocked())throw firstFailure;
+        // A sibling can report 429 while preflight or retry backoff is
+        // pending. Check at dispatch, not just at the start of the pair.
+        if(candleBlocked()){
+          if(n>0)throw firstFailure; // keep the actual transport failure
+          return deferredCandleRead; // no candle request was made
+        }
         return load(symbol,interval,request.signal,{scanRetry:n>0});
       },request.signal);
       request.signal.throwIfAborted();
@@ -221,7 +225,7 @@ async function loadScanCandles(load,symbol,interval,signal,timeout,retryTransien
       signal?.throwIfAborted();
       const actual=request.signal.aborted?request.signal.reason:error;
       const kind=scanFailureReason(actual);
-      if(n>0||!retryTransient||retryBlocked()||!['timeout','network'].includes(kind))throw actual;
+      if(n>0||!retryTransient||candleBlocked()||!['timeout','network'].includes(kind))throw actual;
       firstFailure=actual;
     } finally {request.close();}
     await delayForBatch(550,signal);
@@ -282,6 +286,11 @@ export async function scanTradeDesk(style,symbols,load,signal,
   let stopUnknown=false,started=false;
   const isDeferred=symbol=>stopUnknown||
     (limitedSources.size>0&&(!expectedSource.get(symbol)||limitedSources.has(expectedSource.get(symbol))));
+  const deferRow=symbol=>{
+    const row={symbol,interval,kind:'unavailable',issue:'limit-deferred',source:expectedSource.get(symbol)||undefined,scanSettings};
+    onRow?.(row);
+    return row;
+  };
   onProgress?.(done,scope.length);
   for(let i=0;i<scope.length;i+=2){
     signal?.throwIfAborted();
@@ -291,11 +300,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
       started=true;
     }
     const group=await Promise.all(pair.map(async symbol=>{
-      if(isDeferred(symbol)){
-        const deferred={symbol,interval,kind:'unavailable',issue:'limit-deferred',source:expectedSource.get(symbol)||undefined,scanSettings};
-        onRow?.(deferred);
-        return deferred;
-      }
+      if(isDeferred(symbol))return deferRow(symbol);
       const knownOpen=expectedSource.get(symbol)==='biquote'?sessionReference?.(symbol):null;
       const trustedStatus=status=>status?.kind==='closed'&&!closureAfterOpen(status,{openSession:knownOpen})?null:status;
       let result,requestStage='session';
@@ -311,6 +316,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
           const row=await loadScanCandles(load,symbol,interval,signal,timeout,retryTransient,()=>isDeferred(symbol));
           requestStage=null;
           signal?.throwIfAborted();
+          if(row===deferredCandleRead)return deferRow(symbol);
           const checkedAt=now();
           const chartStatus=visibleBiquoteMarketStatus({marketStatus:trustedStatus(row.providerState)},checkedAt*1000);
           const preflightStatus=visibleBiquoteMarketStatus({marketStatus:providerState},checkedAt*1000);

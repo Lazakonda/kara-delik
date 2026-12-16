@@ -63,7 +63,11 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
     const stamp=Date.now();
-    if(suppressedTransient)return window.sessionReads===1?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
+    if(suppressedTransient){
+      if(window.sessionReads>1)return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
+      if(location.search.includes('slow-session'))await new Promise(resolve=>setTimeout(resolve,750));
+      return null;
+    }
     if(shortMode||lateCadence||sharedCandleLimit||interruptedSeedLimit||completedSeedLimit)return null;
     if(finishBlocked){
       if(window.sessionReads===1)return null;
@@ -487,6 +491,24 @@ try{
     assert.equal(await spot.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),blocked?'0 değerlendirildi':'1 değerlendirildi');
     assert.equal(await spot.evaluate(()=>window.sessionReads),0,'Kraken does not use the Biquote status route');
     await spot.close();
+  }
+  {
+    const page=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+    const start=new Date(1800000000*1000+100000);
+    await page.clock.install({time:new Date(+start-1000)});await page.clock.pauseAt(start);
+    await page.goto(url+'/?suppressed-transient-slow-session');
+    await page.locator('body[data-ready=yes]').waitFor();
+    await page.clock.runFor(2500);
+    assert.deepEqual(await page.evaluate(()=>window.requests),['EUR/USD'],'do not start first OHLC after the sibling limit if preflight replies late');
+    assert.equal(await page.evaluate(()=>window.sessionReads),1);
+    await page.clock.fastForward(1475000);await page.clock.runFor(1500);
+    assert.equal(await page.evaluate(()=>window.sessionReads),1,'wait until the provider allows a new preflight');
+    await page.clock.fastForward(28000);await page.clock.runFor(2200);
+    assert.equal(await page.evaluate(()=>window.sessionReads),2,'untouched candles resume through session verification');
+    assert.deepEqual(await page.evaluate(()=>window.requests),['EUR/USD'],'verified closure does not download candles');
+    await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+    assert.equal(await page.locator('.trade-coverage-quick [data-metric=closed]').textContent(),'1 seans kapalı');
+    await page.close();
   }
   for(const late of [false,true]){
     const suppressed=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});

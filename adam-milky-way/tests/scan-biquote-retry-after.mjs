@@ -105,3 +105,34 @@ const concurrent=async sameProvider=>{
 };
 await concurrent(true);
 await concurrent(false);
+
+// The first candle request can also be waiting on a slower session
+// preflight while a sibling on the same feed returns a rate limit.
+for(const kind of ['open','closed']){
+  const names=['SLOW','BLOCKED','BTC/USD'];
+  const calls=[];
+  let readSlow;
+  const slowStatus=new Promise(resolve=>{readSlow=resolve;});
+  const fresh=Array.from({length:30},(_,i)=>[stamp/1000-(30-i)*300,100,101,99,100]);
+  const sourceFor=name=>name==='BTC/USD'?'Kraken':'biquote';
+  const rows=await scanTradeDeskFresh('fast',names,async name=>{
+    calls.push(name);
+    if(name==='BLOCKED')throw error();
+    return {source:sourceFor(name),series:fresh};
+  },undefined,{sourceFor,now:()=>stamp/1000,pace:0,allMarkets:true,
+    sessionLookup:()=>async name=>name==='SLOW'?slowStatus:null,
+    onRow:row=>{if(row.symbol==='BLOCKED')readSlow({kind,checkedAt:stamp,quoteAt:stamp-1000});}
+  });
+  assert.deepEqual(calls,['BLOCKED','BTC/USD']);
+  const slow=rows.find(row=>row.symbol==='SLOW');
+  const blocked=rows.find(row=>row.symbol==='BLOCKED');
+  assert.equal(slow.kind,kind==='closed'?'closed':'unavailable');
+  assert.equal(slow.issue,kind==='closed'?undefined:'limit-deferred');
+  assert.equal(slow.limitStage,undefined);
+  assert.equal(slow.retryAfterAt,undefined);
+  assert.equal(blocked.limitStage,'candles');
+  assert.equal(blocked.retryAfterAt,hint);
+  const audit=scanAuditSnapshot(rows,{style:'fast',now:stamp});
+  if(kind==='open')assert.equal(audit.items.find(item=>item.symbol==='SLOW').latestRecordedCheck,null);
+  else assert.equal(slow.sessionCheckedAt,stamp,'keep the actually verified closure');
+}
