@@ -1824,13 +1824,15 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         if(blockedReopen){
           autoAnchors.delete(result.symbol);reopenPending.delete(result.symbol);reopenLimitRetry.delete(result.symbol);
         }
-        // An empty same-provider response can mean a closed or temporarily
-        // unfilled market. Keep the diagnosis, but let a verified session
-        // probe decide whether to wait for the next close before fetching bars.
-        const emptyBiquote=result.source==='biquote'&&result.kind==='unavailable'&&result.issue==='no-candles';
-        if(unreadReopen||emptyBiquote)statusOnlyMarkets.add(result.symbol);
+        // An empty response or a server error before any usable anchor
+        // should not strand a Biquote symbol until someone scans manually.
+        // Confirm the session first. Keep the regular candle cadence for an
+        // already anchored market that only hit a transient server error.
+        const unreadBiquote=result.source==='biquote'&&result.kind==='unavailable'&&
+          (result.issue==='no-candles'||result.issue==='server'&&!autoAnchors.has(result.symbol));
+        if(unreadReopen||unreadBiquote)statusOnlyMarkets.add(result.symbol);
         else if(!reopenReadNeedsStatus(result))statusOnlyMarkets.delete(result.symbol);
-        if(staleReopen||unreadReopen||emptyBiquote)autoAnchors.delete(result.symbol);
+        if(staleReopen||unreadReopen||unreadBiquote)autoAnchors.delete(result.symbol);
         if(staleReopen||unreadReopen||['scenario','none','adaptive-context','closed'].includes(result.kind)||
           Number.isFinite(windowRecoveryDue(result))){
           if(!staleReopen&&!unreadReopen&&result.kind!=='closed'){

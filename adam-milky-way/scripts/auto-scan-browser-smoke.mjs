@@ -18,6 +18,7 @@ const staleMode=location.search.includes('stale');
 const gapMode=location.search.includes('overdue-gap');
 const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
+const initialServer=location.search.includes('initial-server');
 const bootstrapBlocked=location.search.includes('bootstrap-block');
 const completedSeedLimit=location.search.includes('completed-first-limit');
 const repeatedSeedLimit=completedSeedLimit&&location.search.includes('repeat');
@@ -52,6 +53,11 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       if(window.sessionReads===1)return null;
       if(window.sessionReads===2){await new Promise(resolve=>setTimeout(resolve,8000));throw Error('HTTP 429');}
       return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
+    }
+    if(initialServer){
+      if(window.sessionReads===1)return null;
+      return location.search.endsWith('closed')?{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000}:
+        {kind:'open',checkedAt:stamp,quoteAt:stamp};
     }
     if(initialEmpty||bootstrapBlocked)return stamp-base<1000000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(gapMode)return stamp-base<1212000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
@@ -96,6 +102,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       return {source:symbol==='BTC/USD'?'Kraken':'biquote',
         series:Array.from({length:32},(_,i)=>[close/1000-(32-i)*step/1000,100,101,99,100])};
     }
+    if(initialServer&&requests.length===1)throw Error('HTTP 503');
     if(initialEmpty)throw Error('No closed candles');
     if(bootstrapBlocked&&symbol==='EUR/USD')throw Error('HTTP 429');
     if(reopenOld&&!window.streamRestored){
@@ -265,6 +272,35 @@ try{
   assert.deepEqual(await empty.evaluate(()=>window.requests),['XAU/USD'],'no further candle requests for verified closure');
   await empty.close();
   console.log('390 px: initial empty Biquote history is rechecked once via paced session status without redownloading candles.');
+  for(const status of ['open','closed']){
+    const firstServer=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+    const time=new Date(1800000000*1000+100000);
+    await firstServer.clock.install({time:new Date(+time-1000)});await firstServer.clock.pauseAt(time);
+    await firstServer.goto(url+'/?seans-initial-server-'+status);
+    await firstServer.locator('body[data-ready=yes]').waitFor();
+    await firstServer.clock.runFor(2800);
+    await firstServer.getByRole('button',{name:'İşlem masası',exact:true}).click();
+    const metrics=firstServer.locator('.trade-coverage-quick');
+    assert.equal(await metrics.locator('[data-metric=issues]').textContent(),'1 veri sorunu');
+    assert.equal(await metrics.locator('[data-metric=assessed]').textContent(),'0 değerlendirildi');
+    await firstServer.clock.fastForward(880000);await firstServer.clock.runFor(1000);
+    assert.equal(await firstServer.evaluate(()=>window.sessionReads),1,'do not probe early after initial 503');
+    await firstServer.clock.fastForward(25000);await firstServer.clock.runFor(2000);
+    assert.equal(await firstServer.evaluate(()=>window.sessionReads),2,'recover an initial 503 with one status probe after the normal wait');
+    assert.deepEqual(await firstServer.evaluate(()=>window.requests),['XAU/USD']);
+    if(status==='open'){
+      assert.equal(await metrics.locator('[data-metric=awaiting-close]').textContent(),'1 seans açıldı, mum kapanışı bekliyor');
+      await firstServer.clock.fastForward(230000);await firstServer.clock.runFor(2000);
+      assert.deepEqual(await firstServer.evaluate(()=>window.requests),['XAU/USD','XAU/USD']);
+      assert.equal(await metrics.locator('[data-metric=assessed]').textContent(),'1 değerlendirildi');
+    }else{
+      assert.equal(await metrics.locator('[data-metric=closed]').textContent(),'1 seans kapalı');
+      await firstServer.clock.fastForward(230000);await firstServer.clock.runFor(2000);
+      assert.deepEqual(await firstServer.evaluate(()=>window.requests),['XAU/USD'],'closed status must not download more candles');
+    }
+    await firstServer.close();
+  }
+  console.log('390 px: an initial 503 recovers via paced status-only checks; only an open session proceeds to a candle after close.');
   const blocked=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const blockedBase=new Date(1800000000*1000+100000);
   await blocked.clock.install({time:new Date(+blockedBase-1000)});await blocked.clock.pauseAt(blockedBase);
