@@ -11,19 +11,19 @@ export function windowRecoveryDue(row){
     !Number.isSafeInteger(close)||close<=row.closedAt||close>row.closedAt+23*cadence/1000)return Infinity;
   return close*1000+12000;
 }
-export function planAutoScan(rows,attempts,now,limit=autoScanBatch){
+export function planAutoScan(rows,attempts,now,limit=autoScanBatch,notBefore=()=>0){
   const due=rows.flatMap(row=>{
     const cadence=cadenceByInterval[row.interval];
     if(!cadence||!Number.isFinite(row.closedAt)||row.closedAt<=0)return [];
-    const last=attempts.get(row.symbol);
+    const last=attempts.get(row.symbol),providerDue=notBefore(row.symbol,row.source);
     const due=windowRecoveryDue(row);
     if(Number.isFinite(due)){
       // A retry without a newer window must not hammer the provider.
-      return Number.isFinite(last)&&last>=due?[]:[[row.symbol,due]];
+      return Number.isFinite(last)&&last>=due?[]:[[row.symbol,Math.max(due,providerDue)]];
     }
     if(!['scenario','none','adaptive-context'].includes(row.kind))return [];
     const nextClose=row.closedAt*1000+cadence+12000;
-    return [[row.symbol,Math.max(nextClose,Number.isFinite(last)?last+cadence:0)]];
+    return [[row.symbol,Math.max(nextClose,Number.isFinite(last)?last+cadence:0,providerDue)]];
   }).sort((a,b)=>a[1]-b[1]);
   return {scope:due.filter(item=>item[1]<=now).slice(0,limit).map(item=>item[0]),next:due[0]?.[1]??Infinity};
 }

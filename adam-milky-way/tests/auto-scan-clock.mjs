@@ -129,3 +129,13 @@ for(const issue of ['forbidden','limited','limit-deferred','wrong-source','confl
   assert(!canProbeScanSession({...emptyAfterOpen,issue}));
 }
 assert(!canProbeScanSession({...emptyAfterOpen,source:'Kraken',issue:'timeout'}));
+
+const resumeAfterLimit=when+900000;
+const mixed=[{...row('Gold'),source:'biquote'},{...row('Bitcoin'),source:'Kraken'}];
+const allowedAt=(_symbol,source)=>source==='biquote'?resumeAfterLimit:0;
+assert.deepEqual(planAutoScan(mixed,new Map(),when,8,allowedAt),{scope:['Bitcoin'],next:when});
+assert.deepEqual(planAutoScan(mixed.slice(0,1),new Map(),resumeAfterLimit-1,8,allowedAt),{scope:[],next:resumeAfterLimit});
+assert.deepEqual(planAutoScan(mixed.slice(0,1),new Map(),resumeAfterLimit,8,allowedAt),{scope:['Gold'],next:resumeAfterLimit});
+const waitGap={...priorGap,gapRecheckCloseAt:t+300};
+assert.deepEqual(planAutoScan([waitGap],new Map(),when,8,allowedAt),{scope:[],next:resumeAfterLimit});
+assert.deepEqual(planAutoScan([waitGap],new Map([['G',when]]),resumeAfterLimit,8,allowedAt),{scope:[],next:Infinity});

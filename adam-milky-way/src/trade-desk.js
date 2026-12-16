@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99394';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99395';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99336';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
@@ -1014,9 +1014,21 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       !recoveryBlockedSources.has(source)&&!(recoveryBlockedSources.size&&!source))
       firstReadRecovery.set(symbol,{at:autoClock()+recoveryDelayMs,source});
   }
-  const recoveryNext=()=>Math.min(...[...firstReadRecovery.values()].map(mark=>mark.at),Infinity);
+  const recoveryNext=()=>Math.min(...[...firstReadRecovery].map(([name,mark])=>candleDue(name,mark.at,mark.source)),Infinity);
   let autoSessionJob=null,autoSessionDue=0;
-  const deferAutomaticSessions=at=>{autoSessionDue=Math.max(autoSessionDue,at+autoSessionIntervalMs);};
+  let biquoteCandleDue=0;
+  const deferAutomaticSessions=at=>{
+    biquoteCandleDue=Math.max(biquoteCandleDue,at+autoSessionIntervalMs);
+    autoSessionDue=Math.max(autoSessionDue,biquoteCandleDue);
+  };
+  const providerCandleDue=(name,source)=>
+    (sourceOf({source:sourceFor?.(name)})||sourceOf({source}))==='biquote'?biquoteCandleDue:0;
+  const candleDue=(name,due,source)=>Math.max(due,providerCandleDue(name,source));
+  const candlePlan=now=>planAutoScan([...autoAnchors.values()],autoAttempts,now,autoScanBatch,providerCandleDue);
+  const reopenedCandleDue=(name,due)=>candleDue(name,due,'biquote');
+  const interruptedCandleDue=(name,due)=>candleDue(name,due,autoAnchors.get(name)?.source??(reopenPending.has(name)?'biquote':undefined));
+  const interruptedCandlePlans=now=>[...interruptedAutoMarkets]
+    .filter(name=>autoAnchors.has(name)||reopenPending.has(name)).map(name=>[name,interruptedCandleDue(name,now)]);
   const statusOnlyMarkets=new Set();
   const sessionProbeRow=row=>statusOnlyMarkets.has(row.symbol)&&reopenReadNeedsStatus(row)?
     {...row,reopenStatusOnly:true}:scanSessionRecoveryRow(row,autoAnchors.get(row.symbol));
@@ -1076,7 +1088,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       mode==='loading'?progress.join('/'):
       autoSessionJob?phrase('checking market sessions','seans durumları kontrol ediliyor'):
       mode==='watch'?phrase('new scans wait while Watching is open','Takiptekiler açık; yeni tarama bekliyor'):
-      rateLimitWait?phrase('waiting to retry after a provider limit','sağlayıcı sınırı sonrası yeniden deneme bekleniyor'):
+      (rateLimitWait||autoNext===biquoteCandleDue&&biquoteCandleDue>autoClock())?phrase('waiting to retry after a provider limit','sağlayıcı sınırı sonrası yeniden deneme bekleniyor'):
       autoSeeded&&Number.isFinite(autoNext)&&sessionProbePlan(autoClock()).next===autoNext&&rows.some(row=>row.kind==='stale'&&row.source==='biquote'||statusOnlyMarkets.has(row.symbol))?
         phrase('waiting to recheck sessions without current candles','Güncel mumu olmayan piyasaların seans kontrolü bekleniyor'):
       autoSeeded&&!autoAnchors.size&&!reopenPending.size&&Number.isFinite(autoNext)&&recoveryNext()!==autoNext?
@@ -1112,26 +1124,27 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(scope.length)await start(id,false,'',scope);
       else autoSeeded=true;
     }else{
-      const candles=planAutoScan([...autoAnchors.values()],autoAttempts,now);
+      const candles=candlePlan(now);
       const sessions=sessionProbePlan(now);
-      const reopened=[...reopenPending].sort((a,b)=>a[1]-b[1]);
-      const interrupted=[...interruptedAutoMarkets].filter(name=>autoAnchors.has(name)||reopenPending.has(name));
-      autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity,interrupted.length?now:Infinity,recoveryNext());
+      const reopened=[...reopenPending].map(([name,t])=>[name,reopenedCandleDue(name,t)]).sort((a,b)=>a[1]-b[1]);
+      const interrupted=interruptedCandlePlans(now);
+      autoNext=Math.min(candles.next,sessions.next,reopened[0]?.[1]??Infinity,...interrupted.map(([,t])=>t),recoveryNext());
       if(sessions.scope.length){
         const probe=probeAutoSessions(sessions.scope,now);paintAuto();await probe;
       }else{
         const newMarkets=reopened.filter(([,t])=>t<=now).map(([symbol])=>symbol);
-        const recovering=[...firstReadRecovery].filter(([,mark])=>mark.at<=now).map(([symbol])=>symbol);
-        const scope=tradeScanUniverse([...interrupted,...newMarkets,...recovering,...candles.scope]).slice(0,autoScanBatch);
+        const recovering=[...firstReadRecovery].filter(([name,mark])=>candleDue(name,mark.at,mark.source)<=now).map(([symbol])=>symbol);
+        const resumed=interrupted.filter(([,t])=>t<=now).map(([symbol])=>symbol);
+        const scope=tradeScanUniverse([...resumed,...newMarkets,...recovering,...candles.scope]).slice(0,autoScanBatch);
         if(!scope.length){paintAuto();queueAuto(autoNext-now);return;}
         for(const name of scope)autoAttempts.set(name,now);
         await start(id,false,'',scope);
       }
     }
     const after=autoClock();
-    autoNext=Math.min(planAutoScan([...autoAnchors.values()],autoAttempts,after).next,
-      sessionProbePlan(after).next,
-      ...reopenPending.values(),interruptedAutoMarkets.size?after:Infinity,recoveryNext());
+    autoNext=Math.min(candlePlan(after).next,sessionProbePlan(after).next,
+      ...[...reopenPending].map(([name,t])=>reopenedCandleDue(name,t)),
+      ...interruptedCandlePlans(after).map(([,t])=>t),recoveryNext());
     paintAuto();
     queueAuto(autoScanPaceMs);
   }
@@ -1690,7 +1703,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     backgroundJob=autoRun;
     if(autoRun&&!autoSeeded)profilePicker.open=false;
     if(style!==id||(!autoRun&&!additional&&!retryMode)){
-      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();reopenLimitRetry.clear();statusOnlyMarkets.clear();interruptedAutoMarkets.clear();autoSessionDue=0;
+      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();reopenLimitRetry.clear();statusOnlyMarkets.clear();interruptedAutoMarkets.clear();autoSessionDue=biquoteCandleDue;
       firstReadRecovery.clear();recoveryAttempted.clear();recoveryBlockedSources.clear();recoveryBlockedUnknown=false;
     }
     style=id;

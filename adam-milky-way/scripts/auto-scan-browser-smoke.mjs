@@ -19,6 +19,7 @@ const gapMode=location.search.includes('overdue-gap');
 const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
 const bootstrapBlocked=location.search.includes('bootstrap-block');
+const sharedCandleLimit=location.search.includes('shared-candle-limit');
 const finishBlocked=location.search.includes('finish-block');
 const lateCadence=location.search.includes('late-cadence');
 const reopenOld=location.search.includes('reopen-old');
@@ -33,13 +34,13 @@ window.backgroundHidden=false;
 Object.defineProperty(document,'hidden',{get:()=>window.backgroundHidden,configurable:true});
 document.querySelector('#chart-action').onclick=()=>{displayed++;};
 const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(_en,tr)=>tr,automatic:true,autoStartupDelay:25,
-  symbols:()=>bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
-  sourceFor:s=>s==='XAU/USD'||bootstrapBlocked?'biquote':'Kraken',
+  symbols:()=>sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
+  sourceFor:s=>s==='XAU/USD'||bootstrapBlocked||sharedCandleLimit&&s==='EUR/USD'?'biquote':'Kraken',
   sessionLookup:(_scope,signal)=>async name=>{
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
     const stamp=Date.now();
-    if(shortMode||lateCadence)return null;
+    if(shortMode||lateCadence||sharedCandleLimit)return null;
     if(finishBlocked){
       if(window.sessionReads===1)return null;
       if(window.sessionReads===2){await new Promise(resolve=>setTimeout(resolve,8000));throw Error('HTTP 429');}
@@ -59,6 +60,13 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   },
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
+    if(sharedCandleLimit){
+      if(symbol==='XAU/USD'&&Date.now()-base>=312000)throw Error('HTTP 429');
+      const step=300000,offset=symbol==='XAU/USD'?0:60000;
+      const close=Math.floor((Date.now()-base-offset)/step)*step+base+offset;
+      return {source:symbol==='BTC/USD'?'Kraken':'biquote',
+        series:Array.from({length:32},(_,i)=>[close/1000-(32-i)*300,100,101,99,100])};
+    }
     if(initialEmpty)throw Error('No closed candles');
     if(bootstrapBlocked&&symbol==='EUR/USD')throw Error('HTTP 429');
     if(reopenOld&&!window.streamRestored){
@@ -280,6 +288,27 @@ try{
   assert.equal(await stagger.evaluate(()=>window.requests.length),4,'an unchanged window keeps the per-symbol retry guard');
   await stagger.close();
   console.log('390 px: a verified newer close clears only the obsolete attempt delay; unchanged windows do not trigger duplicate reads.');
+  const shared=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  shared.setDefaultTimeout(5000);
+  const sharedBase=new Date(1800000000*1000+100000);
+  await shared.clock.install({time:new Date(+sharedBase-1000)});await shared.clock.pauseAt(sharedBase);
+  await shared.goto(url+'/?shared-candle-limit');
+  await shared.locator('body[data-ready=yes]').waitFor();
+  await shared.clock.runFor(2800);
+  assert.deepEqual(await shared.evaluate(()=>window.requests),['XAU/USD','EUR/USD','BTC/USD']);
+  await shared.clock.fastForward(214000);await shared.clock.runFor(1500);
+  assert.deepEqual(await shared.evaluate(()=>window.requests),['XAU/USD','EUR/USD','BTC/USD','XAU/USD']);
+  await shared.clock.fastForward(65000);await shared.clock.runFor(1500);
+  assert.deepEqual(await shared.evaluate(()=>window.requests),['XAU/USD','EUR/USD','BTC/USD','XAU/USD','BTC/USD'],
+    'distinct Biquote lane must wait after a 429, while Kraken still scans');
+  await shared.clock.fastForward(810000);await shared.clock.runFor(1300);
+  assert.equal(await shared.evaluate(()=>window.requests.filter(x=>x==='EUR/USD').length),1,'no candle request during provider cooling period');
+  await shared.clock.fastForward(50000);await shared.clock.runFor(1300);
+  assert.equal(await shared.evaluate(()=>window.requests.filter(x=>x==='EUR/USD').length),2,'retained healthy lane resumes after cooldown');
+  assert.equal(await shared.evaluate(()=>window.requests.filter(x=>x==='XAU/USD').length),2,'rate-limited lane is not resurrected by the cooldown');
+  await shared.close();
+  console.log('390 px: Biquote 429 is respected across separate automatic candle batches; Kraken still updates.');
+
   const observed=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const observedBase=new Date(1800000000*1000+100000);
   await observed.clock.install({time:new Date(+observedBase-1000)});await observed.clock.pauseAt(observedBase);
