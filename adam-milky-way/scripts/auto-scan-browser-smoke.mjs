@@ -34,6 +34,7 @@ const finishBlocked=location.search.includes('finish-block');
 const finishCandleLimit=location.search.includes('finish-candle-limit');
 const lateCadence=location.search.includes('late-cadence');
 const interruptedProbe=location.search.includes('interrupted-probe');
+const suppressedTransient=location.search.includes('suppressed-transient');
 const reopenOld=location.search.includes('reopen-old');
 const reopenRegressive=location.search.includes('reopen-old-older-closure');
 window.streamRestored=false;
@@ -47,12 +48,13 @@ window.backgroundHidden=false;
 Object.defineProperty(document,'hidden',{get:()=>window.backgroundHidden,configurable:true});
 document.querySelector('#chart-action').onclick=()=>{displayed++;};
 const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(_en,tr)=>tr,automatic:true,autoStartupDelay:25,
-  symbols:()=>staleKraken?['BTC/USD']:finishCandleLimit?['B-ONE','B-TWO','B-THREE','K-PEER','K-LAST']:completedSeedLimit?completedCatalog:interruptedSeedLimit?['XAU/USD','BTC/USD','EUR/USD']:sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
-  sourceFor:s=>finishCandleLimit?(s.startsWith('B')?'biquote':'Kraken'):completedSeedLimit?(s==='BTC/USD'?'Kraken':'biquote'):s==='XAU/USD'||bootstrapBlocked||(sharedCandleLimit||interruptedSeedLimit)&&s==='EUR/USD'?'biquote':'Kraken',
+  symbols:()=>suppressedTransient?['XAU/USD','EUR/USD']:staleKraken?['BTC/USD']:finishCandleLimit?['B-ONE','B-TWO','B-THREE','K-PEER','K-LAST']:completedSeedLimit?completedCatalog:interruptedSeedLimit?['XAU/USD','BTC/USD','EUR/USD']:sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
+  sourceFor:s=>finishCandleLimit?(s.startsWith('B')?'biquote':'Kraken'):completedSeedLimit?(s==='BTC/USD'?'Kraken':'biquote'):s==='XAU/USD'||suppressedTransient||bootstrapBlocked||(sharedCandleLimit||interruptedSeedLimit)&&s==='EUR/USD'?'biquote':'Kraken',
   sessionLookup:(_scope,signal)=>async name=>{
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
     const stamp=Date.now();
+    if(suppressedTransient)return window.sessionReads===1?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(shortMode||lateCadence||sharedCandleLimit||interruptedSeedLimit||completedSeedLimit)return null;
     if(finishBlocked){
       if(window.sessionReads===1)return null;
@@ -94,6 +96,11 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   },
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
+    if(suppressedTransient){
+      if(symbol==='XAU/USD')throw new TypeError('Fixture connection failed');
+      if(location.search.endsWith('-late'))await new Promise(resolve=>setTimeout(resolve,800));
+      throw Object.assign(Error('HTTP 429'),{retryAfterAt:base+1600000});
+    }
     if(staleKraken){
       if(requests.length===2&&location.search.endsWith('-denied'))throw Error('HTTP 403');
       const t=Math.floor(Date.now()/300000)*300-(requests.length<3?7200:0);
@@ -441,6 +448,25 @@ try{
     assert.equal(await spot.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),denied?'0 değerlendirildi':'1 değerlendirildi');
     assert.equal(await spot.evaluate(()=>window.sessionReads),0,'Kraken does not use the Biquote status route');
     await spot.close();
+  }
+  for(const late of [false,true]){
+    const suppressed=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+    const suppressedBase=new Date(1800000000*1000+100000);
+    await suppressed.clock.install({time:new Date(+suppressedBase-1000)});await suppressed.clock.pauseAt(suppressedBase);
+    await suppressed.goto(url+'/?suppressed-transient'+(late?'-late':''));
+    await suppressed.locator('body[data-ready=yes]').waitFor();
+    await suppressed.clock.runFor(2500);
+    const initial=await suppressed.evaluate(()=>window.requests);
+    assert.deepEqual(initial.sort(),['EUR/USD','XAU/USD','XAU/USD']);
+    assert.equal(await suppressed.evaluate(()=>window.sessionReads),1);
+    await suppressed.clock.fastForward(1475000);await suppressed.clock.runFor(1500);
+    assert.equal(await suppressed.evaluate(()=>window.sessionReads),1,'displaced retry must respect Retry-After');
+    await suppressed.clock.fastForward(25000);await suppressed.clock.runFor(1800);
+    assert.equal(await suppressed.evaluate(()=>window.sessionReads),2,'a skipped transport retry should resume via a status-only check');
+    assert.equal(await suppressed.evaluate(()=>window.requests.length),3,'no extra candle read during or after a closed-session recovery');
+    await suppressed.getByRole('button',{name:'İşlem masası',exact:true}).click();
+    assert.equal(await suppressed.locator('.trade-coverage-quick [data-metric=closed]').textContent(),'1 seans kapalı');
+    await suppressed.close();
   }
   const stagger=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const staggerBase=new Date(1800000000*1000+100000);

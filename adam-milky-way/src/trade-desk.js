@@ -1083,6 +1083,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       firstReadRecovery.delete(symbol);
       return;
     }
+    // A sibling may have entered its provider hold before this transport
+    // failure settled. Leave the failed market eligible for status only.
+    if(source==='biquote'&&biquoteCandleDue>autoClock()){
+      firstReadRecovery.delete(symbol);
+      statusOnlyMarkets.add(symbol);
+      return;
+    }
     if(!recoveryAttempted.has(symbol)&&!firstReadRecovery.has(symbol)&&!recoveryBlockedUnknown&&
       !recoveryBlockedSources.has(source)&&!(recoveryBlockedSources.size&&!source))
       firstReadRecovery.set(symbol,{at:autoClock()+recoveryDelayMs,source});
@@ -1093,6 +1100,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const deferAutomaticSessions=(at,retryAfterAt=0)=>{
     biquoteCandleDue=Math.max(biquoteCandleDue,at+autoSessionIntervalMs,retryAfterAt);
     autoSessionDue=Math.max(autoSessionDue,biquoteCandleDue);
+    // Cancel parked short candle retries from this feed without forgetting
+    // those symbols. The actual 429 lane was never in this recovery queue.
+    for(const [name,mark] of firstReadRecovery)if(mark.source==='biquote'){
+      firstReadRecovery.delete(name);
+      statusOnlyMarkets.add(name);
+    }
   };
   const providerCandleDue=(name,source)=>
     (sourceOf({source:sourceFor?.(name)})||sourceOf({source}))==='biquote'?biquoteCandleDue:0;
@@ -1905,7 +1918,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         // to lightweight status verification rather than dropping the lane.
         const exhaustedFirstRead=recoveringThisRun.has(result.symbol)&&['network','timeout'].includes(result.issue);
         const unreadBiquote=result.source==='biquote'&&result.kind==='unavailable'&&
-          (result.issue==='no-candles'||exhaustedFirstRead||result.issue==='server'&&!autoAnchors.has(result.symbol));
+          (result.issue==='no-candles'||exhaustedFirstRead||statusOnlyMarkets.has(result.symbol)&&reopenReadNeedsStatus(result)||
+            result.issue==='server'&&!autoAnchors.has(result.symbol));
         if(unreadReopen||unreadBiquote)statusOnlyMarkets.add(result.symbol);
         else if(!reopenReadNeedsStatus(result))statusOnlyMarkets.delete(result.symbol);
         if(staleReopen||unreadReopen||unreadBiquote)autoAnchors.delete(result.symbol);
