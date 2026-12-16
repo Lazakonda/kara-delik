@@ -1644,9 +1644,14 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       if(automatic){
         recordFirstReadRecovery(result,initialAutoRead,recoveringThisRun);
         interruptedAutoMarkets.delete(result.symbol);
-        if(['scenario','none','adaptive-context','closed'].includes(result.kind)||
+        // An open market can still carry unchanged OHLC. Once the first
+        // post-reopen read says stale, hand it back to bounded session probes
+        // rather than loading the same history on every subsequent close.
+        const staleReopen=result.kind==='stale'&&result.source==='biquote'&&reopenPending.has(result.symbol);
+        if(staleReopen)autoAnchors.delete(result.symbol);
+        if(staleReopen||['scenario','none','adaptive-context','closed'].includes(result.kind)||
           Number.isFinite(windowRecoveryDue(result))){
-          if(result.kind!=='closed')autoAnchors.set(result.symbol,result);
+          if(!staleReopen&&result.kind!=='closed')autoAnchors.set(result.symbol,result);
           reopenPending.delete(result.symbol);reopenLimitRetry.delete(result.symbol);
         }else if(reopenPending.has(result.symbol)){
           const limited=result.issue==='limited'||result.issue==='limit-deferred';
