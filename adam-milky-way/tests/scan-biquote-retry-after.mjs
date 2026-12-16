@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {fetchScanMarketCandles,requestBiquoteScanJson} from '../src/scan-market-candles.js';
+import {createBiquoteScanStatus} from '../src/biquote-market-status.js';
+import {scanTradeDeskFresh} from '../src/trade-desk.js';
+
+const original=globalThis.fetch;
+const stamp=Date.UTC(2026,11,16,8);
+const market=['XAU/USD',null,null,'XAUUSD'];
+try{
+  for(const [header,expected] of [
+    ['1800',1800000],
+    [new Date(Date.now()+3600000).toUTCString(),'http-date'],
+    ['-4',undefined],['2.5',undefined],['NaN',undefined],[null,undefined],
+  ]){
+    const inputs=[];
+    globalThis.fetch=async(url,init)=>{
+      inputs.push([url,init.cache]);
+      return new Response('',{status:429,headers:header===null?{}:{'Retry-After':header}});
+    };
+    const readStatus=createBiquoteScanStatus(['XAU/USD'],()=>market,undefined,
+      {request:(path,signal)=>requestBiquoteScanJson(path,signal,{cache:'no-store'})});
+    for(const attempt of [()=>readStatus('XAU/USD'),
+      ()=>fetchScanMarketCandles(market,'5'),()=>fetchScanMarketCandles(market,'5',undefined,{scanRetry:true})]){
+      const before=Date.now();
+      await assert.rejects(attempt(),error=>{
+        assert.equal(error.message,'HTTP 429');
+        if(expected===undefined)assert.equal(error.retryAfterAt,undefined);
+        else if(expected==='http-date')assert.equal(error.retryAfterAt,Date.parse(header));
+        else assert(error.retryAfterAt>=before+expected&&error.retryAfterAt<=Date.now()+expected);
+        return true;
+      });
+    }
+    assert.equal(inputs.length,3,'one request per operation; no provider fallback on 429');
+    assert(inputs[0][0].includes('/api/latest?'));
+    assert.equal(inputs[0][1],'no-store');
+    assert(inputs.slice(1).every(([url])=>url.includes('/api/XAUUSD/ohlc?')));
+  }
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return new Response('',{status:403,headers:{'Retry-After':'1800'}});};
+  await assert.rejects(()=>requestBiquoteScanJson('/api/latest?symbols=XAUUSD'),error=>
+    error.message==='HTTP 403'&&error.retryAfterAt===undefined);
+  assert.equal(calls,1);
+}finally{globalThis.fetch=original;}
+
+const hint=stamp+1800000;
+const error=()=>Object.assign(Error('HTTP 429'),{retryAfterAt:hint});
+let reads=0,lookups=0;
+const bars=Array.from({length:30},(_,i)=>[stamp/1000-3600-(30-i)*300,100,101,99,100]);
+const [row]=await scanTradeDeskFresh('fast',['XAU/USD'],async()=>{
+  reads++;return {source:'biquote',series:bars};
+},undefined,{allMarkets:true,pace:0,now:()=>stamp/1000,sourceFor:()=> 'biquote',
+  sessionLookup:()=>++lookups===1?async()=>null:async()=>{throw error();},
+  onFinishSessionLimit:at=>assert.equal(at,hint)});
+assert.deepEqual([reads,lookups,row.kind],[1,2,'stale']);
+const [limited]=await scanTradeDeskFresh('fast',['XAU/USD'],async()=>{throw error();},undefined,
+  {allMarkets:true,pace:0,sourceFor:()=> 'biquote',now:()=>stamp/1000});
+assert.equal(limited.retryAfterAt,hint);
+console.log('Biquote scan Retry-After: numeric/date formats, status and both candle routes, no fallback, no change to 403.');

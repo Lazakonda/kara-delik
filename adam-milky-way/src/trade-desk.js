@@ -156,6 +156,8 @@ export function scanFailureReason(error){
   return 'unavailable';
 }
 
+const scanRetryAfterAt=error=>Number.isSafeInteger(error?.retryAfterAt)&&error.retryAfterAt>0?error.retryAfterAt:0;
+
 export function scanRetriableMarkets(rows,online=true){
   // A provider-confirmed reopen has no new closed candle yet. Leave its
   // scheduled first read alone; only a later genuine read failure is retryable.
@@ -319,6 +321,8 @@ export async function scanTradeDesk(style,symbols,load,signal,
         const source=expectedSource.get(symbol);
         result={symbol,interval,kind:'unavailable',issue,...(source?{source}:{})};
         if(issue==='limited'){
+          const retryAfterAt=scanRetryAfterAt(error);
+          if(retryAfterAt)result.retryAfterAt=retryAfterAt;
           if(source)limitedSources.add(source);
           else stopUnknown=true;
         }
@@ -345,19 +349,19 @@ async function reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow,onSes
     .slice(0,scanSessionRecheckLimit);
   if(!stale.length)return;
   const deadline=scanDeadline(signal,sessionBudget);
-  let limited=false;
+  let limitAt=null;
   onSessionRecheck?.(stale.length);
   try{
     let read;
     try{read=sessionLookup(stale.map(row=>row.symbol),deadline.signal);}
-    catch(error){signal?.throwIfAborted();return scanFailureReason(error)==='limited';}
+    catch(error){signal?.throwIfAborted();return scanFailureReason(error)==='limited'?scanRetryAfterAt(error):undefined;}
     if(!read)return;
     await Promise.all(stale.map(async prior=>{
       let status;
       try{status=await settledWithin(()=>read(prior.symbol),deadline.signal);}
       catch(error){
         signal?.throwIfAborted();
-        if(scanFailureReason(error)==='limited')limited=true;
+        if(scanFailureReason(error)==='limited')limitAt=Math.max(limitAt??0,scanRetryAfterAt(error));
         return;
       }
       const at=now()*1000;
@@ -375,7 +379,7 @@ async function reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow,onSes
       const row=mergeScanCheck(prior,{...closed,scanCheck:recordScanCheck(closed,at)});
       rows.set(row.symbol,row);onRow?.(row);
     }));
-    return limited;
+    return limitAt;
   }finally{deadline.close();onSessionRecheck?.(0);}
 }
 export const scanRefreshLimit=8;
@@ -388,9 +392,12 @@ export async function scanTradeDeskFresh(style,symbols,load,signal,options={}){
   if(blocked.some(row=>!sourceOf(row)))return first;
   const limited=new Set(blocked.map(sourceOf));
   // The status and candle endpoints share the same provider limit.
-  if(!limited.has('biquote')&&await reconcileStaleSessions(rows,sessionLookup,signal,
-    {now,onRow:options.onRow,onSessionRecheck,sessionBudget})){
-    limited.add('biquote');onFinishSessionLimit?.();
+  if(!limited.has('biquote')){
+    const retryAfterAt=await reconcileStaleSessions(rows,sessionLookup,signal,
+      {now,onRow:options.onRow,onSessionRecheck,sessionBudget});
+    if(Number.isSafeInteger(retryAfterAt)){
+      limited.add('biquote');onFinishSessionLimit?.(retryAfterAt);
+    }
   }
   signal?.throwIfAborted();
   const evaluatedAt=now();
@@ -1001,7 +1008,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       else recoveryBlockedUnknown=true;
       // Keep first-read candle retries blocked as before. A Biquote session
       // probe can resume after the existing 15-minute backoff, not never.
-      if(!source||source==='biquote')deferAutomaticSessions(result.scanCheck?.at??autoClock());
+      if(!source||source==='biquote')deferAutomaticSessions(result.scanCheck?.at??autoClock(),result.retryAfterAt);
       for(const [name,mark] of firstReadRecovery)
         if(recoveryBlockedUnknown||!mark.source||mark.source===source)firstReadRecovery.delete(name);
     }
@@ -1017,8 +1024,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const recoveryNext=()=>Math.min(...[...firstReadRecovery].map(([name,mark])=>candleDue(name,mark.at,mark.source)),Infinity);
   let autoSessionJob=null,autoSessionDue=0;
   let biquoteCandleDue=0;
-  const deferAutomaticSessions=at=>{
-    biquoteCandleDue=Math.max(biquoteCandleDue,at+autoSessionIntervalMs);
+  const deferAutomaticSessions=(at,retryAfterAt=0)=>{
+    biquoteCandleDue=Math.max(biquoteCandleDue,at+autoSessionIntervalMs,retryAfterAt);
     autoSessionDue=Math.max(autoSessionDue,biquoteCandleDue);
   };
   const providerCandleDue=(name,source)=>
@@ -1043,17 +1050,17 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     const budget=scanDeadline(controller.signal,11000);
     for(const name of scope)sessionAttempts.set(name,now);
     autoSessionDue=now+autoSessionGroupPaceMs;
-    let limited=false;
+    let limitAt=null;
     try{
       const read=sessionLookup(scope,budget.signal);
       if(!read)return;
       const marks=await Promise.all(scope.map(async name=>{
         try{return [name,await settledWithin(()=>read(name),budget.signal)];}
-        catch(error){if(scanFailureReason(error)==='limited')limited=true;return [name,null];}
+        catch(error){if(scanFailureReason(error)==='limited')limitAt=Math.max(limitAt??0,scanRetryAfterAt(error));return [name,null];}
       }));
       if(autoSessionJob!==controller||controller.signal.aborted||doc.hidden||!online())return;
       const stamp=autoClock();
-      if(limited)deferAutomaticSessions(stamp);
+      if(limitAt!==null)deferAutomaticSessions(stamp,limitAt);
       const verified=new Map(marks.filter(([,m])=>['closed','open'].includes(m?.kind)&&
         Number.isFinite(m.quoteAt)&&m.quoteAt>0&&m.quoteAt<=stamp&&
         (m.kind!=='open'||stamp-m.quoteAt<180000)&&visibleBiquoteMarketStatus({marketStatus:m},stamp)));
@@ -1070,7 +1077,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         }
         return mergeScanCheck(prior,{...next,scanCheck:recordScanCheck(next,stamp)});
       });
-    }catch{/* Without a verified reply, preserve the existing timestamp and diagnosis. */}
+    }catch(error){
+      // Without a verified status preserve the existing diagnosis; a rate
+      // limit still applies even if the lookup failed before returning a reader.
+      if(autoSessionJob===controller&&!controller.signal.aborted&&scanFailureReason(error)==='limited')
+        deferAutomaticSessions(autoClock(),scanRetryAfterAt(error));
+    }
     finally{budget.close();if(autoSessionJob===controller)autoSessionJob=null;}
     if(dial.open)refresh();
   }
@@ -1792,7 +1804,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     let reply=[];
     try {
       reply=await scanTradeDeskFresh(id,scope,load,controller.signal,{allMarkets:true,sourceFor,sessionLookup,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),...(autoRun&&autoSeeded?{retryTransient:false}:{}),
-        onFinishSessionLimit:()=>{if(job===controller)deferAutomaticSessions(autoClock());},
+        onFinishSessionLimit:retryAfterAt=>{if(job===controller)deferAutomaticSessions(autoClock(),retryAfterAt);},
         onSessionRecheck:count=>{if(job===controller){sessionRechecking=count;updateSummary();}},
         onRefreshProgress:(done,total)=>{if(job===controller){finishProgress=[done,total];updateSummary();}},
         onRefreshRow:()=>{if(job===controller)finishUpdated++;},

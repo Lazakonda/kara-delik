@@ -20,6 +20,7 @@ const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
 const bootstrapBlocked=location.search.includes('bootstrap-block');
 const interruptedSeedLimit=location.search.includes('interrupted-seed-limit');
+const longLimit=location.search.includes('long-cooldown');
 const sharedCandleLimit=location.search.includes('shared-candle-limit');
 const finishBlocked=location.search.includes('finish-block');
 const lateCadence=location.search.includes('late-cadence');
@@ -69,7 +70,8 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       return {source:symbol==='BTC/USD'?'Kraken':'biquote',series:Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100])};
     }
     if(sharedCandleLimit){
-      if(symbol==='XAU/USD'&&Date.now()-base>=312000)throw Error('HTTP 429');
+      if(symbol==='XAU/USD'&&Date.now()-base>=312000)
+        throw Object.assign(Error('HTTP 429'),longLimit?{retryAfterAt:base+1812000}:{});
       const step=300000,offset=symbol==='XAU/USD'?0:60000;
       const close=Math.floor((Date.now()-base-offset)/step)*step+base+offset;
       return {source:symbol==='BTC/USD'?'Kraken':'biquote',
@@ -341,6 +343,25 @@ try{
   assert.equal(await shared.evaluate(()=>window.requests.filter(x=>x==='XAU/USD').length),2,'rate-limited lane is not resurrected by the cooldown');
   await shared.close();
   console.log('390 px: Biquote 429 is respected across separate automatic candle batches; Kraken still updates.');
+
+  const longWait=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const longBase=new Date(1800000000*1000+100000);
+  await longWait.clock.install({time:new Date(+longBase-1000)});await longWait.clock.pauseAt(longBase);
+  await longWait.goto(url+'/?shared-candle-limit-long-cooldown');
+  await longWait.locator('body[data-ready=yes]').waitFor();
+  await longWait.clock.runFor(2800);
+  await longWait.clock.fastForward(214000);await longWait.clock.runFor(1500);
+  await longWait.clock.fastForward(65000);await longWait.clock.runFor(1500);
+  assert.equal(await longWait.evaluate(()=>window.requests.filter(x=>x==='XAU/USD').length),2);
+  assert.equal(await longWait.evaluate(()=>window.requests.filter(x=>x==='BTC/USD').length),2);
+  await longWait.clock.fastForward(850000);await longWait.clock.runFor(1200);
+  assert.equal(await longWait.evaluate(()=>window.requests.filter(x=>x==='EUR/USD').length),1,
+    'a longer provider deadline must override the default 15-minute minimum');
+  await longWait.clock.fastForward(590000);await longWait.clock.runFor(1500);
+  assert.equal(await longWait.evaluate(()=>window.requests.filter(x=>x==='EUR/USD').length),2,
+    'the independent Biquote lane resumes after the advertised deadline');
+  await longWait.close();
+  console.log('390 px: Biquote Retry-After extends the default deadline without interrupting Kraken.');
 
   const observed=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const observedBase=new Date(1800000000*1000+100000);
