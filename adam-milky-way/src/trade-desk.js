@@ -845,6 +845,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   state.setAttribute('aria-live','polite');
   const handoffNote=element(doc,'p','trade-desk-note');
   handoffNote.setAttribute('role','status');handoffNote.hidden=true;
+  const providerWaitNote=element(doc,'p','trade-desk-note');
+  providerWaitNote.setAttribute('role','status');providerWaitNote.hidden=true;
   const scanHero=element(doc,'section','trade-desk-hero');
   const heroEyebrow=element(doc,'small','trade-desk-eyebrow');
   const heroTitle=element(doc,'h3','trade-desk-hero-title');
@@ -978,7 +980,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return {id,profile,control,title,detail};
   });
   top.append(heading,skip);
-  scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,coverage,reasonSummary,filterBar,handoffNote,
+  scanHost.append(scanHero,overviewBand,state,profilePicker,coverageLead,coverage,reasonSummary,filterBar,providerWaitNote,handoffNote,
     results,more[0],noCases,toolbar,rankHelp,noSetupGroup.disclosure,feedGroup.disclosure,foot,auditDetails);
   chrome.append(top,tabs);
   dial.append(chrome,scanHost,watchHost);doc.body.append(dial);
@@ -1023,7 +1025,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   const recoveryNext=()=>Math.min(...[...firstReadRecovery].map(([name,mark])=>candleDue(name,mark.at,mark.source)),Infinity);
   let autoSessionJob=null,autoSessionDue=0;
-  let biquoteCandleDue=0;
+  let biquoteCandleDue=0,manualProviderWait=false;
   const deferAutomaticSessions=(at,retryAfterAt=0)=>{
     biquoteCandleDue=Math.max(biquoteCandleDue,at+autoSessionIntervalMs,retryAfterAt);
     autoSessionDue=Math.max(autoSessionDue,biquoteCandleDue);
@@ -1088,6 +1090,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   if(automatic)try{autoPaused=doc.defaultView?.localStorage.getItem(autoScanPauseKey)==='true';}catch{}
   function paintAuto(){
+    providerWaitNote.hidden=!manualProviderWait||biquoteCandleDue<=autoClock();
+    if(!providerWaitNote.hidden){
+      const message=phrase('Biquote scans are on hold until its request cooldown ends. Other sources can continue.',
+        'Biquote bekleme süresini doldurana kadar bu kaynaktaki taramalar ertelendi. Diğer kaynaklar devam edebilir.');
+      if(providerWaitNote.textContent!==message)providerWaitNote.textContent=message;
+    }
     if(!automatic)return;
     autoPanel.hidden=!autoArmed;
     const mode=autoPaused?'paused':!online()?'offline':phase==='loading'?'loading':showingWatch?'watch':'ready';
@@ -1712,15 +1720,29 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     paintAuto();
   }
   async function start(id,additional=false,retryMode='',autoScope=null){
-    if(!autoScope){handoffNote.hidden=true;handoffNote.textContent='';}
+    const autoRun=Array.isArray(autoScope);
+    if(!autoRun){handoffNote.hidden=true;handoffNote.textContent='';}
     if(!online()){refresh();return;}
-    stopAutoSessions();
     const retryScope=retryMode==='refresh'?scanRenewalScope(currentRows()).scope:
       retryMode==='failed'?scanRetriableMarkets(currentRows()):[];
     if(retryMode&&!retryScope.length)return;
+    const requested=autoScope??(retryMode?retryScope:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]));
+    const startAt=autoClock();
+    const priorByName=new Map(rows.map(row=>[row.symbol,row]));
+    // A manual timeframe or retry is not permission to call a rate-limited
+    // provider early. Apply the gate before even starting session preflight.
+    const held=autoRun?[]:requested.filter(name=>providerCandleDue(name,priorByName.get(name)?.source)>startAt);
+    const blocked=new Set(held);
+    const scope=requested.filter(name=>!blocked.has(name));
+    if(!autoRun)manualProviderWait=held.length>0;
+    if(held.length&&retryMode&&!scope.length){
+      if(automatic)for(const name of held)if(priorByName.get(name)?.issue!=='limited')heldInitialBiquote.add(name);
+      paintAuto();queueAuto(750);
+      return;
+    }
+    stopAutoSessions();
     clearJob();
     const controller=job=new AbortController();
-    const autoRun=Array.isArray(autoScope);
     backgroundJob=autoRun;
     if(autoRun&&!autoSeeded)profilePicker.open=false;
     if(style!==id||(!autoRun&&!additional&&!retryMode)){
@@ -1735,13 +1757,17 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       rows=[];filter.value='top';selectedDataReason='all';disclosureFilter='';displayLimits.fill(scanDisplayBatch);rankHelp.open=false;noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
 
     }
-    const scope=autoScope??(retryMode?retryScope:additional?remaining:tradeScanUniverse([...symbols(),...otherSymbols()]));
-    if(!autoRun&&!additional&&!retryMode)universeSize=scope.length;
+    if(!autoRun&&!additional&&!retryMode)universeSize=requested.length;
     const previous=autoRun||additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
+    for(const name of held){
+      if(automatic&&priorByName.get(name)?.issue!=='limited')heldInitialBiquote.add(name);
+      if(!previous.has(name))previous.set(name,{symbol:name,interval:tradeProfiles[id].interval,
+        kind:'unavailable',issue:'limit-deferred',source:'biquote'});
+    }
+    if(held.length)rows=[...previous.values()];
     const initialAutoRead=autoRun&&!autoSeeded;
     const resumedInitial=new Set(autoRun?scope.filter(name=>heldInitialBiquote.has(name)):[]);
     const recoveringThisRun=new Set(autoRun&&autoSeeded?scope.filter(name=>firstReadRecovery.has(name)):[]);
-    const startAt=autoClock();
     const reopenRetries=new Set(scope.filter(name=>reopenLimitRetry.has(name)&&reopenLimitRetry.get(name)<=startAt));
     const merge=result=>{
       if(automatic){

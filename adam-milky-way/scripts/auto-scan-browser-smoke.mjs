@@ -20,6 +20,7 @@ const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
 const bootstrapBlocked=location.search.includes('bootstrap-block');
 const interruptedSeedLimit=location.search.includes('interrupted-seed-limit');
+const manualDuringLimit=location.search.includes('manual-profile');
 const longLimit=location.search.includes('long-cooldown');
 const sharedCandleLimit=location.search.includes('shared-candle-limit');
 const finishBlocked=location.search.includes('finish-block');
@@ -62,6 +63,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   },
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
+    if(manualDuringLimit)(window.manualIntervalReads??=[]).push([symbol,interval]);
     if(interruptedSeedLimit){
       if(symbol==='XAU/USD')throw Error('HTTP 429');
       if(symbol==='BTC/USD'&&requests.filter(x=>x==='BTC/USD').length===1)
@@ -72,10 +74,10 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     if(sharedCandleLimit){
       if(symbol==='XAU/USD'&&Date.now()-base>=312000)
         throw Object.assign(Error('HTTP 429'),longLimit?{retryAfterAt:base+1812000}:{});
-      const step=300000,offset=symbol==='XAU/USD'?0:60000;
+      const step=manualDuringLimit?Number(interval)*60000:300000,offset=symbol==='XAU/USD'?0:60000;
       const close=Math.floor((Date.now()-base-offset)/step)*step+base+offset;
       return {source:symbol==='BTC/USD'?'Kraken':'biquote',
-        series:Array.from({length:32},(_,i)=>[close/1000-(32-i)*300,100,101,99,100])};
+        series:Array.from({length:32},(_,i)=>[close/1000-(32-i)*step/1000,100,101,99,100])};
     }
     if(initialEmpty)throw Error('No closed candles');
     if(bootstrapBlocked&&symbol==='EUR/USD')throw Error('HTTP 429');
@@ -362,6 +364,30 @@ try{
     'the independent Biquote lane resumes after the advertised deadline');
   await longWait.close();
   console.log('390 px: Biquote Retry-After extends the default deadline without interrupting Kraken.');
+
+  const manual=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  manual.setDefaultTimeout(5000);
+  const manualBase=new Date(1800000000*1000+100000);
+  await manual.clock.install({time:new Date(+manualBase-1000)});await manual.clock.pauseAt(manualBase);
+  await manual.goto(url+'/?shared-candle-limit-manual-profile');
+  await manual.locator('body[data-ready=yes]').waitFor();
+  await manual.clock.runFor(2800);
+  await manual.clock.fastForward(214000);await manual.clock.runFor(1500);
+  assert.equal(await manual.evaluate(()=>window.requests.filter(x=>x==='XAU/USD').length),2);
+  await manual.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  await manual.locator('.trade-profile-picker summary').click();
+  await manual.getByRole('button',{name:/Gün içi · Day Trade/}).click();
+  await manual.clock.runFor(2000);
+  assert.deepEqual(await manual.evaluate(()=>window.manualIntervalReads.filter(([,n])=>n==='60')),[['BTC/USD','60']],
+    'changing the timeframe must not bypass the Biquote cooldown');
+  assert.equal(await manual.locator('.trade-coverage-quick [data-metric=deferred]').textContent(),'2 tarama ertelendi');
+  await manual.getByText(/Biquote bekleme süresini doldurana kadar/).waitFor();
+  await manual.clock.fastForward(910000);await manual.clock.runFor(1500);
+  assert.deepEqual(await manual.evaluate(()=>window.manualIntervalReads.filter(([,n])=>n==='60')),[['BTC/USD','60'],['EUR/USD','60']],
+     'the previously rejected lane remains deferred, while the requested new EUR timeframe is scanned once after cooldown');
+  assert.equal(await manual.locator('.trade-coverage-quick [data-metric=checked]').textContent(),'Kapsam: 2/3 kontrol edildi');
+  await manual.close();
+  console.log('390 px: manually changing the timeframe does not bypass Biquote cooldown, and the eligible lane resumes later.');
 
   const observed=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const observedBase=new Date(1800000000*1000+100000);
