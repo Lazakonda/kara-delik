@@ -43,7 +43,7 @@ export function canProbeScanSession(row){
 // The latest failure remains the visible diagnosis. Its previous same-feed
 // gap is only a clock hint for a lightweight status check, not valid data.
 export function scanSessionRecoveryRow(row,prior){
-  if(row.kind==='unavailable'&&['network','timeout'].includes(row.issue)&&prior&&Number.isFinite(windowRecoveryDue(prior))&&
+  if(row.kind==='unavailable'&&['network','timeout','server'].includes(row.issue)&&prior&&Number.isFinite(windowRecoveryDue(prior))&&
     row.symbol===prior.symbol&&row.source===prior.source&&row.interval===prior.interval&&canProbeScanSession(prior))
     return {...prior,scanCheck:row.scanCheck};
   return row;
