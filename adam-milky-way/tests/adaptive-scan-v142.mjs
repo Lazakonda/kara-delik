@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {scanTradeDesk,scanAuditSnapshot,readAdaptiveScan,refreshScanResult,scanResultStage,tradeProfiles} from '../src/trade-desk.js';
+import {scanTradeDesk,scanTradeDeskFresh,scanAuditSnapshot,readAdaptiveScan,refreshScanResult,scanResultStage,tradeProfiles} from '../src/trade-desk.js';
 import {inspectAdaptiveLiveSearch} from '../src/adaptive-live-search.js';
 import {adaptiveObservation} from '../src/adaptive-observer.js';
 import {pinnedTradeView} from '../src/trade-follow.js';
@@ -118,3 +118,43 @@ const euroAudit=audit.items.find(row=>row.symbol==='EUR/USD');
 assert.equal(euroAudit.reason,'context');
 assert.equal(euroAudit.closedWindow.closedCount,24);
 assert.deepEqual(euroAudit.latestRecordedCheck.rateLimit,{stage:'context',retryAfter:new Date(contextLimitAt).toISOString()});
+
+// An optional finish refresh that gets only a new base candle must
+// keep it as evidence, not count it as successful analysis.
+let finishNow=start+1802;
+const releaseAt=(start+5402)*1000;
+const renewed=[],hourlyRequests=[],cooldowns=[];
+let resumePeer;
+const peerWaiting=new Promise(resolve=>{resumePeer=resolve;});
+const shifted=[...full,[full.at(-1)[0]+step,109,110,108,109]].slice(-288);
+const finalRows=await scanTradeDeskFresh('fast',['EUR/USD','XAU/USD','BTC/USD'],async (symbol,interval)=>{
+  if(symbol==='BTC/USD'){
+    finishNow+=430;
+    return {series:shifted,source:'Kraken'};
+  }
+  const finish=finishNow>start+1802;
+  if(interval==='60'){
+    hourlyRequests.push([symbol,finish]);
+    if(finish)throw Object.assign(new Error('HTTP 429'),{retryAfterAt:releaseAt});
+    return {series:hourly,source:'biquote'};
+  }
+  if(finish&&symbol==='XAU/USD')await peerWaiting;
+  return {series:finish?shifted:full.slice(-288),source:'biquote'};
+},undefined,{now:()=>finishNow,levelMode:'adaptive',costBps:0,pace:0,allMarkets:true,
+  sourceFor:symbol=>symbol==='BTC/USD'?'Kraken':'biquote',
+  onRefreshRow:row=>renewed.push(row.symbol),onFinishSessionLimit:at=>cooldowns.push(at),
+  onRow:row=>{if(row.symbol==='EUR/USD'&&row.finishRefreshIssue==='limited')resumePeer();}
+});
+assert.deepEqual(hourlyRequests,[['EUR/USD',false],['XAU/USD',false],['EUR/USD',true]]);
+assert.deepEqual(cooldowns,[releaseAt]);
+assert.deepEqual(renewed,[]);
+const finishedAudit=scanAuditSnapshot(finalRows.map(row=>refreshScanResult(row,{now:finishNow})),{now:finishNow*1000});
+for(const [symbol,issue] of [['EUR/USD','limited'],['XAU/USD','context-limit-deferred']]){
+  const item=finishedAudit.items.find(row=>row.symbol===symbol);
+  assert.equal(item.state,'scan-expired');
+  assert.equal(item.finishRefreshIssue,issue);
+  assert.equal(item.lastCandleClose,new Date((start+1800)*1000).toISOString());
+  assert.equal(item.finishRefreshCheck.lastCandleClose,new Date((start+2100)*1000).toISOString());
+  assert.equal(item.finishRefreshCheck.closedWindow.consecutiveCount,24);
+  assert.equal(item.finishRefreshCheck.rateLimit?.stage,issue==='limited'?'context':undefined);
+}

@@ -445,16 +445,19 @@ export async function scanTradeDeskFresh(style,symbols,load,signal,options={}){
         // A fresh closure is actionable as a status, never as a candle or entry.
         const verifiedClosure=row.source===prior.source&&row.source==='biquote'&&row.kind==='closed'&&
           visibleBiquoteMarketStatus({marketStatus:{kind:row.kind,checkedAt:row.sessionCheckedAt}},now()*1000);
-        const finishLimited=['limited','limit-deferred'].includes(row.issue);
+        const peerContextDeferred=row.contextIssue==='context-limit-deferred';
+        const finishLimited=peerContextDeferred||['limited','limit-deferred'].includes(row.issue);
         if(finishLimited&&row.issue==='limited'&&(!row.source||row.source==='biquote'))
           onFinishSessionLimit?.(row.retryAfterAt??0);
         if(!newer&&!verifiedClosure&&!finishLimited)return;
         // A skipped (or refused) optional refresh hasn't erased the earlier
         // check. Don't send it to the initial catalog backlog as unread.
-        const merged=finishLimited?{...prior,finishRefreshIssue:row.issue,
-          ...(row.issue==='limited'&&row.scanCheck?{finishRefreshCheck:row.scanCheck}:{})}:mergeScanCheck(prior,row);
+        const finishWindow=newer&&(row.limitStage==='context'||peerContextDeferred)?scanClosedWindowEvidence(row):null;
+        const merged=finishLimited?{...prior,finishRefreshIssue:row.issue??row.contextIssue,
+          ...((row.issue==='limited'||peerContextDeferred)&&row.scanCheck?{finishRefreshCheck:{...row.scanCheck,
+            ...(finishWindow?{baseCloseAt:row.closedAt,closedWindow:finishWindow}:{})}}:{})}:mergeScanCheck(prior,row);
         rows.set(row.symbol,merged);options.onRow?.(merged);
-        if(newer)onRefreshRow?.(row);
+        if(newer&&!finishLimited)onRefreshRow?.(row);
       }});
   }catch(error){
     signal?.throwIfAborted();
@@ -769,7 +772,8 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now(),b
     if(!value)return null;
     const limit=rateLimit(scanLimitEvidence(value));
     return {checkedAt:iso(value.at),state:value.state,reason:value.reason,issue:value.issue,
-      ...(limit?{rateLimit:limit}:{})};
+      ...(limit?{rateLimit:limit}:{}),
+      ...(value.closedWindow?{lastCandleClose:iso(value.baseCloseAt*1000),closedWindow:{...value.closedWindow}}:{})};
   };
   const latest=[...new Map(rows.map(row=>[row.symbol,row])).values()];
   const groups=scanCoverageBreakdown(latest,total);
