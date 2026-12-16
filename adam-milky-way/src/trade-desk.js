@@ -241,7 +241,7 @@ export function readAdaptiveScan(series,context,{now,cost,horizon,modes}){
   return {...result,observation};
 }
 
-async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,options){
+async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,options,candleBlocked){
   const {interval,modes}=tradeProfiles[style];
   let context={symbol,source:row.source,interval,state:'ready',view:'bars'};
   let result=readAdaptiveScan(row.series,context,{...options,modes});
@@ -251,8 +251,9 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
     // One request, with room for both same-provider hosts (3.8s + 5s).
     const deadline=scanDeadline(signal,9000);
     try{
-      const hourly=await settledWithin(()=>load(symbol,nativeInterval,deadline.signal),deadline.signal);
-      if(hourly?.source===row.source){
+      const hourly=await settledWithin(()=>candleBlocked()?deferredCandleRead:load(symbol,nativeInterval,deadline.signal),deadline.signal);
+      if(hourly===deferredCandleRead)contextIssue='context-limit-deferred';
+      else if(hourly?.source===row.source){
         context={...context,nativeAdaptive:{symbol,source:hourly.source,interval:nativeInterval,series:hourly.series}};
         result=readAdaptiveScan(row.series,context,{...options,modes});
       }else contextIssue='wrong-source';
@@ -326,7 +327,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
             preflightStatus:chartStatus;
           const assessed=assessTradeCandidate({...row,symbol,providerState:sessionState},style,checkedAt,{evaluate:levelMode!=='adaptive'});
           if(levelMode==='adaptive'&&(assessed.kind==='scenario'||assessed.kind==='none')){
-            result=await evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,{now:checkedAt,cost:costBps,horizon:followHorizon});
+            result=await evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,{now:checkedAt,cost:costBps,horizon:followHorizon},()=>isDeferred(symbol)||limitedSources.has(sourceOf(row)));
           }else{
             const confirmation=(assessed.kind==='scenario'||assessed.kind==='none')&&(study||Number.isFinite(costBps))?
               await readScanConfirmation(row,{symbol,interval,scanModes:tradeProfiles[style].modes,
@@ -859,6 +860,7 @@ const scanIssueCopy={
   cancelled:['This market was not read before the scan stopped.','Tarama durdurulmadan önce bu piyasa okunmadı.'],
   'connection-deferred':['Not checked: the connection went offline.','Kontrol edilmedi: bağlantı kesildi.'],
   'limit-deferred':['Not checked because of a provider request limit. Other sources can continue.','Kaynağın istek sınırı nedeniyle kontrol edilmedi. Diğer kaynaklar devam edebilir.'],
+  'context-limit-deferred':['Higher-timeframe candles were not requested because of a provider limit.','Kaynak sınırı nedeniyle üst zaman dilimi mumları istenmedi.'],
   limited:['The provider is temporarily limiting requests. Try later.','Veri kaynağı isteklere geçici sınır koydu. Bir süre sonra dene.'],
   forbidden:['The provider did not permit this browser request.','Veri kaynağı bu tarayıcı isteğine izin vermedi.'],
   server:['The provider reported a temporary service error.','Veri kaynağı geçici bir sunucu hatası bildirdi.'],

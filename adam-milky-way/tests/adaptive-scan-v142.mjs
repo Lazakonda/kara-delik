@@ -55,3 +55,34 @@ assert.equal((await euro('biquote')).adaptiveRead.contextSource,'native-hourly')
 assert.deepEqual(calls.splice(0),[['EUR/USD','5'],['EUR/USD','60']]);
 assert.equal((await euro('Kraken')).kind,'adaptive-context');
 console.log('Adaptive scan/chart parity: original anchor, same adjusted levels, missing context, source verification, stale/cost/offline guards and no false evidence.');
+
+// While the second market's 5m read is pending, its sibling may get 429.
+// Keep the completed base window, but do not add an optional hourly request.
+for(const peersShareProvider of [true,false]){
+  const calls=[];
+  let releaseBase;
+  const initialLimit=new Promise(resolve=>{releaseBase=resolve;});
+  const results=await scanTradeDesk('fast',['XAUUSD','EUR/USD'],async(symbol,interval)=>{
+    calls.push([symbol,interval]);
+    if(symbol==='XAUUSD')throw new Error('HTTP 429');
+    if(interval==='5'){
+      await initialLimit;
+      return {series:full.slice(-288),source:'biquote'};
+    }
+    return {series:hourly,source:'biquote'};
+  },undefined,{
+    now:()=>start+1802,costBps:0,levelMode:'adaptive',
+    onRow:row=>{if(row.symbol==='XAUUSD')releaseBase();},
+    sourceFor:symbol=>symbol==='EUR/USD'||peersShareProvider?'biquote':'Kraken'
+  });
+  assert.equal(results.find(row=>row.symbol==='XAUUSD').issue,'limited');
+  const euro=results.find(row=>row.symbol==='EUR/USD');
+  assert.equal(calls.some(([symbol,interval])=>symbol==='EUR/USD'&&interval==='60'),!peersShareProvider);
+  if(peersShareProvider){
+    assert.equal(euro.kind,'adaptive-context');
+    assert.equal(euro.contextIssue,'context-limit-deferred');
+    assert.equal(euro.closedAt,full.at(-1)[0]+step);
+    assert.equal(euro.scanCheck.issue,'context-limit-deferred');
+    assert.equal(euro.adaptiveRead,undefined);
+  }else assert.equal(euro.adaptiveRead.contextSource,'native-hourly');
+}
