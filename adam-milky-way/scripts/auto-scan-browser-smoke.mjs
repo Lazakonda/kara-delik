@@ -176,6 +176,16 @@ try{
   await short.getByRole('button',{name:'İşlem masası',exact:true}).click();
   await short.locator('button[data-result-filter=data]').click();
   await short.locator('[data-kind=insufficient]').getByText(/23\/24 ardışık mum/).waitFor();
+  await short.getByText('Tarama kaydı',{exact:true}).click();
+  const auditDownload=short.waitForEvent('download');
+  await short.getByRole('button',{name:'Tarama kaydını indir (JSON)'}).click();
+  const auditFile=await auditDownload;
+  assert.equal(auditFile.suggestedFilename(),'adam-tarama-kaydi.json');
+  const audit=JSON.parse(await readFile(await auditFile.path(),'utf8'));
+  assert.equal(audit.items[0].closedWindow.consecutiveCount,23);
+  assert.equal(audit.items[0].closedWindow.requiredCount,24);
+  assert(!Object.hasOwn(audit.items[0],'candles'),'no candle prices in scan audit');
+
   await short.clock.fastForward(195000);
   assert.deepEqual(await short.evaluate(()=>window.requests),['XAU/USD']);
   await short.clock.fastForward(30000);

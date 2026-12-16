@@ -225,7 +225,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
       if(contextIssue==='limited')throw error;
     }finally{deadline.close();}
   }
-  const common={symbol,interval,source:row.source,closedAt:assessed.closedAt,candles:assessed.candles,adaptiveCost:options.cost};
+  const common={symbol,interval,source:row.source,closedAt:assessed.closedAt,candles:assessed.candles,feed:assessed.feed,adaptiveCost:options.cost};
   if(result.kind==='found'&&result.observation)
     return {...common,kind:'scenario',adaptivePlan:result.plan,adaptiveRead:result.observation};
   if(result.kind==='no-match')return {...common,kind:'none',adaptiveReason:result.diagnosis??'no-match'};
@@ -588,7 +588,7 @@ export function refreshScanResult({confirmation,...row},{now,online=true,cost,ho
   if(row.kind==='closed'&&(!online||!Number.isFinite(row.sessionCheckedAt)||
      now*1000<row.sessionCheckedAt||now>=scanSessionExpiry(row)))
     return {...row,kind:'session-expired'};
-  const identity={symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles,
+  const identity={symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles,...(row.feed?{feed:row.feed}:{}),
     scanCheck:row.scanCheck,firstScanCheck:row.firstScanCheck};
   if((isAssessed(row)||row.kind==='adaptive-context')&&row.scanSettings&&
      ((horizon!==undefined&&horizon!==row.scanSettings.horizon)||(levelMode!==undefined&&levelMode!==row.scanSettings.levelMode)))
@@ -639,6 +639,16 @@ export function scanOverview(rows,filter='all'){
 // Portable diagnostics, not a trading signal or a raw price export.
 export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}={}){
   const iso=ms=>Number.isFinite(ms)&&ms>0&&ms<=8640000000000000?new Date(ms).toISOString():null;
+  const windowEvidence=row=>{
+    const feed=row.feed;
+    if(!sourceOf(row)||!Number.isSafeInteger(row.closedAt)||row.closedAt<=0||!feed||
+       ![feed.count,feed.contiguous,feed.breaks,feed.missing].every(n=>Number.isSafeInteger(n)&&n>=0)||
+       feed.count>24||feed.contiguous>feed.count)return {};
+    const earliest=Number.isFinite(windowRecoveryDue(row))?iso(row.gapRecheckCloseAt*1000):null;
+    return {closedWindow:{closedCount:feed.count,consecutiveCount:feed.contiguous,requiredCount:24,
+      breaks:feed.breaks,missing:feed.missing,interruption:['gap','invalid'].includes(feed.interruption)?feed.interruption:null,
+      ...(earliest?{earliestCompleteClose:earliest}:{})}};
+  };
   const check=value=>value?{checkedAt:iso(value.at),state:value.state,reason:value.reason,issue:value.issue}:null;
   const latest=[...new Map(rows.map(row=>[row.symbol,row])).values()];
   const groups=scanCoverageBreakdown(latest,total);
@@ -648,6 +658,7 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
     issue:row.issue??row.contextIssue??null,
     lastCandleClose:iso(row.closedAt*1000),lastQuote:iso(row.quoteAt),
     sessionCheckedAt:iso(row.sessionCheckedAt),
+    ...windowEvidence(row),
     firstCheck:check(row.firstScanCheck??row.scanCheck),latestRecordedCheck:check(row.scanCheck),
   }));
   return {schema:'adam-scan-audit-v2',exportedAt:iso(now),profile:style,
@@ -1192,8 +1203,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     auditDetails.hidden=phase!=='ready'||!rows.length;
     auditTitle.textContent=phrase('Scan record','Tarama kaydı');
     auditHint.textContent=phrase(
-      'Download market checks, UTC times and data reasons. No screenshot, account data or scenario levels are included.',
-      'Piyasa kontrollerini, UTC saatlerini ve veri nedenlerini indir. Görsel, hesap bilgisi ve senaryo seviyeleri eklenmez.');
+      'Download market checks, UTC times, candle counts and data reasons. No screenshot, account data or scenario levels are included.',
+      'Piyasa kontrollerini, UTC saatlerini, mum sayılarını ve veri nedenlerini indir. Görsel, hesap bilgisi ve senaryo seviyeleri eklenmez.');
     auditSave.textContent=phrase('Download scan record (JSON)','Tarama kaydını indir (JSON)');
     const assessed=currentRows();
     const shortlist=scanShortlist(assessed);

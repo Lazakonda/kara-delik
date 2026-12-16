@@ -34,3 +34,27 @@ const retryRows=[
 assert.deepEqual(scanRetriableMarkets(retryRows),['BTC/USD']);
 assert.deepEqual(scanRetriableMarkets(retryRows,false),[]);
 assert.deepEqual(scanRetriableMarkets([{...retryRows[0],kind:'unavailable',issue:'timeout'}]),['XAU/USD']);
+
+// The same visible 4/167 result can mask a mix of short and broken windows.
+// Preserve evidence in the downloadable record without exporting raw prices.
+const {assessTradeCandidate,refreshScanResult}=await import('../src/trade-desk.js');
+const base=1800000000, bars=Array.from({length:24},(_,i)=>[base-(24-i)*300,100,101,99,100]);
+const sample=Array.from({length:167},(_,i)=>{
+ const series=i<4?bars:i<104?bars.slice(-12):bars.filter((_,j)=>j!==16);
+ return {symbol:'S'+i,...assessTradeCandidate({symbol:'S'+i,source:'biquote',series},'fast',base,{evaluate:false}),interval:'5'};
+});
+const record=scanAuditSnapshot(sample,{total:167,style:'fast',now:base*1000});
+assert.equal(record.coverage.assessed,4);
+assert.equal(record.coverageDetail.dataIssues,163);
+assert.deepEqual(record.items[4].closedWindow,{closedCount:12,consecutiveCount:12,requiredCount:24,breaks:0,missing:0,interruption:null,
+ earliestCompleteClose:new Date((base+12*300)*1000).toISOString()});
+assert.equal(record.items[104].closedWindow.closedCount,23);
+assert.equal(record.items[104].closedWindow.consecutiveCount,7);
+assert.equal(record.items[104].closedWindow.interruption,'gap');
+assert.equal(record.items[104].closedWindow.missing,1);
+const aged=scanAuditSnapshot([refreshScanResult(sample[0],{now:base+430})],{now:(base+430)*1000});
+assert.equal(aged.items[0].state,'scan-expired');
+assert.equal(aged.items[0].closedWindow.consecutiveCount,24,'last measured window is retained even after it expires');
+assert.equal(aged.coverage.assessed,0);
+assert.equal(scanAuditSnapshot([{symbol:'NO-CANDLES',kind:'unavailable',issue:'timeout'}]).items[0].closedWindow,undefined);
+assert.doesNotMatch(JSON.stringify(record.items),/"(?:candles|series|entry|stop|target|open|high|low|close)"\s*:/);
