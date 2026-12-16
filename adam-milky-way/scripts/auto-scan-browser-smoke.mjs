@@ -20,6 +20,7 @@ const gapMode=location.search.includes('overdue-gap');
 const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
 const initialServer=location.search.includes('initial-server');
+const initialTransient=location.search.includes('initial-transient');
 const bootstrapBlocked=location.search.includes('bootstrap-block');
 const completedSeedLimit=location.search.includes('completed-first-limit');
 const repeatedSeedLimit=completedSeedLimit&&location.search.includes('repeat');
@@ -54,6 +55,9 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       if(window.sessionReads===1)return null;
       if(window.sessionReads===2){await new Promise(resolve=>setTimeout(resolve,8000));throw Error('HTTP 429');}
       return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
+    }
+    if(initialTransient){
+      return window.sessionReads<=2?null:{kind:'open',checkedAt:stamp,quoteAt:stamp};
     }
     if(initialServer){
       if(window.sessionReads===1)return null;
@@ -104,6 +108,10 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
         series:Array.from({length:32},(_,i)=>[close/1000-(32-i)*step/1000,100,101,99,100])};
     }
     if(staleThenOutage&&requests.length===2)throw Error('HTTP 503');
+    if(initialTransient&&requests.length<=3){
+      if(location.search.endsWith('timeout'))throw new DOMException('Fixture','TimeoutError');
+      throw new TypeError('Fixture connection failed');
+    }
     if(initialServer&&requests.length===1)throw Error('HTTP 503');
     if(initialEmpty)throw Error('No closed candles');
     if(bootstrapBlocked&&symbol==='EUR/USD')throw Error('HTTP 429');
@@ -303,6 +311,32 @@ try{
     await firstServer.close();
   }
   console.log('390 px: an initial 503 recovers via paced status-only checks; only an open session proceeds to a candle after close.');
+  for(const failure of ['timeout','network']){
+    const recovering=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+    const fixtureTime=new Date(1800000000*1000+100000);
+    await recovering.clock.install({time:new Date(+fixtureTime-1000)});await recovering.clock.pauseAt(fixtureTime);
+    await recovering.goto(url+'/?seans-initial-transient-'+failure);
+    await recovering.locator('body[data-ready=yes]').waitFor();
+    await recovering.clock.runFor(2800);
+    await recovering.getByRole('button',{name:'İşlem masası',exact:true}).click();
+    assert.deepEqual(await recovering.evaluate(()=>[window.requests.length,window.sessionReads]),[2,1]);
+    await recovering.clock.fastForward(65000);await recovering.clock.runFor(2000);
+    assert.deepEqual(await recovering.evaluate(()=>[window.requests.length,window.sessionReads]),[3,2]);
+    const coverage=recovering.locator('.trade-coverage-quick');
+    assert.equal(await coverage.locator('[data-metric=assessed]').textContent(),'0 değerlendirildi');
+    await recovering.clock.fastForward(885000);await recovering.clock.runFor(2000);
+    assert.deepEqual(await recovering.evaluate(()=>[window.requests.length,window.sessionReads]),[3,2],
+      'exhausted transient recovery must not probe early or redownload OHLC');
+    await recovering.clock.fastForward(31000);await recovering.clock.runFor(2000);
+    assert.deepEqual(await recovering.evaluate(()=>[window.requests.length,window.sessionReads]),[3,3],
+      'a Biquote market that exhausted retry must continue with a paced status-only verification');
+    assert.equal(await coverage.locator('[data-metric=awaiting-close]').textContent(),'1 seans açıldı, mum kapanışı bekliyor');
+    await recovering.clock.fastForward(213000);await recovering.clock.runFor(2000);
+    assert.deepEqual(await recovering.evaluate(()=>[window.requests.length,window.sessionReads]),[4,4]);
+    assert.equal(await coverage.locator('[data-metric=assessed]').textContent(),'1 değerlendirildi');
+    await recovering.close();
+  }
+  console.log('390 px: Biquote initial timeout and network retry exhaustion hand off to paced status and resume once real candles close.');
   const blocked=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const blockedBase=new Date(1800000000*1000+100000);
   await blocked.clock.install({time:new Date(+blockedBase-1000)});await blocked.clock.pauseAt(blockedBase);
