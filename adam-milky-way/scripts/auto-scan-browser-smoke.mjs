@@ -385,6 +385,12 @@ try{
   await finalLimit.getByRole('button',{name:'İşlem masası',exact:true}).click();
   assert.equal(await finalLimit.locator('.trade-coverage-quick [data-metric=closed]').textContent(),'1 seans kapalı');
   assert.deepEqual(await finalLimit.evaluate(()=>window.requests),['XAU/USD'],'no new candle reads after the limit');
+  await finalLimit.clock.runFor(125000);
+  const sessionStats=finalLimit.locator('.trade-coverage-quick');
+  assert.equal(await sessionStats.locator('[data-metric=expired-sessions]').textContent(),'1 seans yeniden doğrulanacak');
+  assert.equal(await sessionStats.locator('[data-metric=issues]').textContent(),'0 veri sorunu');
+  assert.equal(await sessionStats.locator('[data-metric=closed]').textContent(),'0 seans kapalı');
+  assert.equal(await finalLimit.evaluate(()=>window.sessionReads),3,'an expired label must not fetch early');
   await finalLimit.close();
   console.log('390 px: a late status 429 starts its full cooldown at the response time.');
   const interruptedProbe=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});

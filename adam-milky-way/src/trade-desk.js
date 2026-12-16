@@ -490,7 +490,7 @@ export function scanCoverageBreakdown(rows,total=rows.length){
   const notStarted=Math.max(0,coverage.pending-deferred);
   const expiredAssessments=unique.filter(expiredAssessment).length;
   return {...coverage,...session,expiredAssessments,
-    issues:Math.max(0,coverage.unavailable-session.closed-session.awaitingClose-expiredAssessments),deferred,notStarted};
+    issues:Math.max(0,coverage.unavailable-session.closed-session.awaitingClose-session.expiredSessions-expiredAssessments),deferred,notStarted};
 }
 export function scanResultHeadline({assessed,pending},{hasShortlist},phrase){
   if(hasShortlist)return pending?
@@ -631,13 +631,14 @@ export function scanPreviousDiagnosis(row,phrase){
   return phrase('At the last check: ','Son kontrolde: ')+reason+' · '+phrase('Now: ','Şimdi: ')+phrase(...dataReasonLabels[current]);
 }
 function scanSessionCounts(rows) {
-  let closed=0,awaitingClose=0;
+  let closed=0,awaitingClose=0,expiredSessions=0;
   for(const row of rows){
     const reason=scanDataReason(row);
     if(reason==='closed')closed++;
     else if(reason==='session-open')awaitingClose++;
+    else if(reason==='refresh'&&row.kind==='session-expired')expiredSessions++;
   }
-  return {closed,awaitingClose};
+  return {closed,awaitingClose,expiredSessions};
 }
 export function scanGapRecoveryText(row,now,phrase,formatTime){
   const count=row?.feed?.contiguous,close=row?.gapRecheckCloseAt;
@@ -755,17 +756,18 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now(),b
     intervalMinutes:Number(tradeProfiles[style]?.interval)||null,
     coverage:scanCoverage(latest,total),
     coverageDetail:{closed:groups.closed,awaitingClose:groups.awaitingClose,dataIssues:groups.issues,deferred:groups.deferred,notStarted:groups.notStarted,
-      ...(groups.expiredAssessments?{expiredAssessments:groups.expiredAssessments}:{})},
+      ...(groups.expiredAssessments?{expiredAssessments:groups.expiredAssessments}:{}),
+      ...(groups.expiredSessions?{expiredSessions:groups.expiredSessions}:{})},
     reasons:Object.fromEntries(scanDataBreakdown(latest)),items};
 }
 export function scanSummary(rows,phrase){
   const {counts}=scanOverview(rows);
   if(!counts.all)return '';
   const assessed=counts.all-counts.data;
-  const {closed,awaitingClose}=scanSessionCounts(rows);
+  const {closed,awaitingClose,expiredSessions}=scanSessionCounts(rows);
   const pending=rows.filter(row=>scanResultStage(row)==='data'&&deferredScanIssues.has(row.issue)).length;
   const expiredAssessments=rows.filter(expiredAssessment).length;
-  const unavailable=counts.data-closed-awaitingClose-pending-expiredAssessments;
+  const unavailable=counts.data-closed-awaitingClose-pending-expiredAssessments-expiredSessions;
   return [
     (expiredAssessments?phrase('Current assessments: ','Güncel değerlendirme: '):phrase('Assessed: ','Değerlendirilen: '))+assessed+'/'+counts.all,
     counts.confirmed?phrase('Confirmed: ','Teyitli: ')+counts.confirmed:null,
@@ -776,6 +778,7 @@ export function scanSummary(rows,phrase){
     counts.cost?phrase('Filtered by costs: ','Masraf nedeniyle elendi: ')+counts.cost:null,
     closed?phrase('Market closed: ','Piyasa kapalı: ')+closed:null,
     awaitingClose?phrase('Reopened; waiting for a candle close: ','Seans açıldı, mum kapanışı bekliyor: ')+awaitingClose:null,
+    expiredSessions?phrase('Session needs rechecking: ','Seansı yeniden doğrulanacak: ')+expiredSessions:null,
     expiredAssessments?phrase('Expired assessments: ','Eskimiş değerlendirme: ')+expiredAssessments:null,
     unavailable?phrase('Data issues: ','Veri sorunu: ')+unavailable:null,
     pending?phrase('Awaiting scan: ','Tarama bekliyor: ')+pending:null,
@@ -1401,6 +1404,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       ...(scopeCoverage.unavailable?[
         ['closed',scopeCoverage.closed+phrase(' sessions closed',' seans kapalı')],
         ...(scopeCoverage.awaitingClose?[['awaiting-close',scopeCoverage.awaitingClose+phrase(' reopened; awaiting a candle close',' seans açıldı, mum kapanışı bekliyor')]]:[]),
+        ...(scopeCoverage.expiredSessions?[['expired-sessions',scopeCoverage.expiredSessions+phrase(' sessions need rechecking',' seans yeniden doğrulanacak')]]:[]),
         ['issues',scopeCoverage.issues+phrase(' data issues',' veri sorunu')],
       ]:[]),
     ];

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {scanCoverageBreakdown as split,scanSummary,scanAuditSnapshot,scanRetriableMarkets} from '../src/trade-desk.js';
 const rows=[{symbol:'BTC',kind:'scenario'},{symbol:'XAU',kind:'closed'},{symbol:'ETH',kind:'gap'},
   {symbol:'EUR',kind:'unavailable',issue:'limit-deferred'},{symbol:'XAU',kind:'session-expired'}];
-assert.deepEqual(split(rows,5),{total:5,checked:3,assessed:1,unavailable:2,pending:2,closed:0,awaitingClose:0,expiredAssessments:0,issues:2,deferred:1,notStarted:1});
-assert.deepEqual(split(rows.slice(0,4),5),{total:5,checked:3,assessed:1,unavailable:2,pending:2,closed:1,awaitingClose:0,expiredAssessments:0,issues:1,deferred:1,notStarted:1});
+assert.deepEqual(split(rows,5),{total:5,checked:3,assessed:1,unavailable:2,pending:2,closed:0,awaitingClose:0,expiredSessions:1,expiredAssessments:0,issues:1,deferred:1,notStarted:1});
+assert.deepEqual(split(rows.slice(0,4),5),{total:5,checked:3,assessed:1,unavailable:2,pending:2,closed:1,awaitingClose:0,expiredSessions:0,expiredAssessments:0,issues:1,deferred:1,notStarted:1});
 assert.equal(split([{symbol:'A',kind:'closed',issue:'connection-deferred'}],1).closed,0);
 console.log('Scanner totals separate verified current closures, data issues, assessed markets and pending work.');
 
@@ -15,7 +15,7 @@ const mixed=[
   ...Array.from({length:153},(_,i)=>({symbol:'issue-'+i,kind:'gap'})),
 ];
 const tr=(_,s)=>s;
-assert.deepEqual(split(mixed,167),{total:167,checked:162,assessed:4,unavailable:158,pending:5,closed:3,awaitingClose:2,expiredAssessments:0,issues:153,deferred:2,notStarted:3});
+assert.deepEqual(split(mixed,167),{total:167,checked:162,assessed:4,unavailable:158,pending:5,closed:3,awaitingClose:2,expiredSessions:0,expiredAssessments:0,issues:153,deferred:2,notStarted:3});
 assert.match(scanSummary(mixed,tr),/Piyasa kapalı: 3 · Seans açıldı, mum kapanışı bekliyor: 2 · Veri sorunu: 153 · Tarama bekliyor: 2/);
 const snapshot=scanAuditSnapshot(mixed,{total:167,style:'fast'});
 assert.deepEqual(snapshot.coverageDetail,{closed:3,awaitingClose:2,dataIssues:153,deferred:2,notStarted:3});
@@ -58,3 +58,18 @@ assert.equal(aged.items[0].closedWindow.consecutiveCount,24,'last measured windo
 assert.equal(aged.coverage.assessed,0);
 assert.equal(scanAuditSnapshot([{symbol:'NO-CANDLES',kind:'unavailable',issue:'timeout'}]).items[0].closedWindow,undefined);
 assert.doesNotMatch(JSON.stringify(record.items),/"(?:candles|series|entry|stop|target|open|high|low|close)"\s*:/);
+
+// Expired session verification is not a failed market data read. The same
+// 4/167 headline can be dominated by closed-session observations that aged.
+const manyExpired=[
+  ...Array.from({length:4},(_,i)=>({symbol:'OK'+i,kind:'none'})),
+  ...Array.from({length:147},(_,i)=>refreshScanResult({symbol:'CLOSED'+i,kind:'closed',source:'biquote',
+    sessionCheckedAt:(base-180)*1000},{now:base})),
+  ...Array.from({length:16},(_,i)=>({symbol:'GAP'+i,kind:'gap',source:'biquote'})),
+];
+const separated=scanAuditSnapshot(manyExpired,{total:167,style:'fast',now:base*1000});
+assert.deepEqual(separated.coverage,{total:167,checked:167,assessed:4,unavailable:163,pending:0});
+assert.equal(separated.coverageDetail.dataIssues,16,'old session marks are not candle problems');
+assert.equal(separated.coverageDetail.expiredSessions,147);
+assert.equal(separated.coverageDetail.closed,0,'old marks must not count as currently closed');
+assert.match(scanSummary(manyExpired,tr),/Seansı yeniden doğrulanacak: 147 · Veri sorunu: 16/);
