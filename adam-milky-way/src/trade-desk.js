@@ -172,7 +172,8 @@ export function scanRetriableMarkets(rows,online=true){
 }
 
 export function expiredScanMarkets(rows,online=true){
-  return online?tradeScanUniverse(rows.filter(row=>['scan-expired','session-expired'].includes(row.kind)).map(row=>row.symbol)):[];
+  return online?tradeScanUniverse(rows.filter(row=>row.kind==='scan-expired'||
+    row.kind==='session-expired'&&row.lastSessionState!=='open').map(row=>row.symbol)):[];
 }
 
 export function scanRenewalScope(rows,online=true){
@@ -554,7 +555,8 @@ export function scanRowExpiry(row){
   if((!isAssessed(row)&&row.kind!=='adaptive-context')||![300,3600,14400].includes(step)||!Number.isSafeInteger(row.closedAt)||row.closedAt<=0)return Infinity;
   return row.closedAt+step+120;
 }
-const scanSessionExpiry=row=>row.kind==='closed'&&Number.isFinite(row.sessionCheckedAt)?
+const verifiedSessionRow=row=>row.kind==='closed'||row.kind==='reopened-awaiting';
+const scanSessionExpiry=row=>verifiedSessionRow(row)&&Number.isFinite(row.sessionCheckedAt)?
   (row.sessionCheckedAt+marketStatusMaxAgeMs)/1000:Infinity;
 const dataReasonLabels={
   stale:['Stale candles','Güncel olmayan mum'],
@@ -663,9 +665,9 @@ export function scanDataBreakdown(rows) {
 }
 const adaptiveEntryExpiry=row=>row.adaptiveRead?.levels&&Number.isFinite(row.adaptiveRead.expiry)?row.adaptiveRead.expiry:Infinity;
 export function refreshScanResult({confirmation,...row},{now,online=true,cost,horizon,levelMode}){
-  if(row.kind==='closed'&&(!online||!Number.isFinite(row.sessionCheckedAt)||
+  if(verifiedSessionRow(row)&&(!online||!Number.isFinite(row.sessionCheckedAt)||
      now*1000<row.sessionCheckedAt||now>=scanSessionExpiry(row)))
-    return {...row,kind:'session-expired'};
+    return {...row,kind:'session-expired',...(row.kind==='reopened-awaiting'?{lastSessionState:'open'}:{})};
   const identity={symbol:row.symbol,interval:row.interval,source:row.source,closedAt:row.closedAt,candles:row.candles,...(row.feed?{feed:row.feed}:{}),
     scanCheck:row.scanCheck,firstScanCheck:row.firstScanCheck,
     ...(row.finishRefreshIssue?{finishRefreshIssue:row.finishRefreshIssue}:{})};
@@ -740,6 +742,7 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now(),b
     ...(row.finishRefreshIssue?{finishRefreshIssue:row.finishRefreshIssue}:{}),
     lastCandleClose:iso(row.closedAt*1000),lastQuote:iso(row.quoteAt),
     sessionCheckedAt:iso(row.sessionCheckedAt),
+    ...(row.lastSessionState==='open'?{lastSessionState:'open'}:{}),
     ...windowEvidence(row),
     ...(row.previousCandleObservation?{previousCandleObservation:{
       source:sourceOf(row),intervalMinutes:Number(row.interval),observedAt:iso(row.previousCandleObservation.observedAt),
@@ -1538,7 +1541,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         }
       } else {
         const text=element(doc,'p');
-        text.textContent=data.kind==='session-expired'&&!online()?
+        text.textContent=data.kind==='session-expired'&&data.lastSessionState==='open'?phrase(
+          'The last check reported open. The current session is unverified, and no new candle has been confirmed.',
+          'Son kontrolde piyasa açıktı. Güncel seans ve yeni kapanmış mum henüz doğrulanmadı.'):
+          data.kind==='session-expired'&&!online()?
           phrase('Offline. The last check reported closed; the current session is unverified.','Çevrimdışı. Son kontrolde piyasa kapalıydı; güncel seans doğrulanamadı.'):
           phrase(...(scanIssueCopy[data.issue]||messages[data.kind]||messages.unavailable));
         if(data.issue==='limited'&&data.limitStage==='session')text.textContent+=' '+phrase(

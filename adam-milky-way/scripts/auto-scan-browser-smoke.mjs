@@ -673,8 +673,14 @@ try{
   await regressive.clock.runFor(2800);
   await regressive.clock.fastForward(903000);await regressive.clock.runFor(250);
   assert.deepEqual(await regressive.evaluate(()=>window.requests),[]);
-  await regressive.clock.fastForward(244000);await regressive.clock.runFor(1600);
   await regressive.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  const sessionReadiness=regressive.locator('.trade-coverage-quick');
+  assert.equal(await sessionReadiness.locator('[data-metric=awaiting-close]').textContent(),'1 seans açıldı, mum kapanışı bekliyor');
+  await regressive.clock.runFor(125000);
+  assert.equal(await sessionReadiness.locator('[data-metric=expired-sessions]').textContent(),'1 seans yeniden doğrulanacak');
+  assert.equal(await sessionReadiness.locator('[data-metric=awaiting-close]').count(),0);
+  assert.deepEqual(await regressive.evaluate(()=>window.requests),[],'expiry itself does not start a candle request');
+  await regressive.clock.fastForward(119000);await regressive.clock.runFor(1600);
   const reopeningCoverage=regressive.locator('.trade-coverage-quick');
   assert.equal(await reopeningCoverage.locator('[data-metric=closed]').textContent(),'0 seans kapalı',
     'a preflight close with a quote older than the confirmed reopening must not close the symbol');

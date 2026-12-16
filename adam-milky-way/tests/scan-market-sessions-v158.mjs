@@ -60,3 +60,12 @@ const batched=createBiquoteScanStatus(many,x=>[x],undefined,{now,request:async p
 await Promise.all([batched(many[0]),batched(many[1]),batched(many[24])]);
 assert.deepEqual(groupLengths,[24,1]);
 console.log('Session preflight: identity, age, batching, fallback, abort and isolated rate limit passed');
+
+const reopening={symbol:'XAU/USD',source:'biquote',interval:'240',kind:'reopened-awaiting',
+  sessionCheckedAt:stamp,quoteAt:stamp-1000,openSession:{checkedAt:stamp,quoteAt:stamp-1000}};
+assert.equal(refreshScanResult(reopening,{now:stamp/1000+119}).kind,'reopened-awaiting');
+const expiredOpen=refreshScanResult(reopening,{now:stamp/1000+120});
+assert.equal(expiredOpen.kind,'session-expired','a two-minute-old reopening is not a current verified open status');
+assert.equal(expiredOpen.lastSessionState,'open');
+assert.equal(refreshScanResult(reopening,{now:stamp/1000+10,online:false}).lastSessionState,'open');
+assert.equal(refreshScanResult(reopening,{now:stamp/1000-1}).kind,'session-expired');
