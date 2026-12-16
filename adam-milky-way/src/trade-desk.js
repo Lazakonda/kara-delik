@@ -282,7 +282,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
         onRow?.(deferred);
         return deferred;
       }
-      let result;
+      let result,requestStage='session';
       try {
         signal?.throwIfAborted();
         const providerState=readSession&&expectedSource.get(symbol)==='biquote'?await readSession(symbol):null;
@@ -291,7 +291,9 @@ export async function scanTradeDesk(style,symbols,load,signal,
         if(providerState?.kind==='closed'&&visibleBiquoteMarketStatus({marketStatus:providerState},statusTime)){
           result={symbol,interval,kind:'closed',source:'biquote',quoteAt:providerState.quoteAt,sessionCheckedAt:providerState.checkedAt};
         }else{
+          requestStage='candles';
           const row=await loadScanCandles(load,symbol,interval,signal,timeout,retryTransient);
+          requestStage=null;
           signal?.throwIfAborted();
           const checkedAt=now();
           const chartStatus=visibleBiquoteMarketStatus({marketStatus:row.providerState},checkedAt*1000);
@@ -323,6 +325,7 @@ export async function scanTradeDesk(style,symbols,load,signal,
         if(issue==='limited'){
           const retryAfterAt=scanRetryAfterAt(error);
           if(retryAfterAt)result.retryAfterAt=retryAfterAt;
+          if(requestStage)result.limitStage=requestStage;
           if(source)limitedSources.add(source);
           else stopUnknown=true;
         }
@@ -572,9 +575,14 @@ export function scanDataReason(row){
   if(['scan-expired','session-expired','scan-settings-changed','scan-cost-changed'].includes(row.kind))return 'refresh';
   return 'unknown';
 }
+function scanLimitEvidence(row){
+  return row.issue==='limited'&&['session','candles'].includes(row.limitStage)?
+    {limitStage:row.limitStage,retryAfterAt:row.retryAfterAt}:{};
+}
 function recordScanCheck(row,at){
   if(!Number.isFinite(at)||at<=0||at>8640000000000000)return null;
-  return {at,state:row.kind,reason:scanDataReason(row),issue:row.issue??row.contextIssue??null};
+  return {at,state:row.kind,reason:scanDataReason(row),issue:row.issue??row.contextIssue??null,
+    ...scanLimitEvidence(row)};
 }
 function scanClosedWindowEvidence(row){
   const feed=row.feed;
@@ -706,7 +714,13 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
     const earliest=Number.isFinite(windowRecoveryDue(row))?iso(row.gapRecheckCloseAt*1000):null;
     return {closedWindow:{...window,...(earliest?{earliestCompleteClose:earliest}:{})}};
   };
-  const check=value=>value?{checkedAt:iso(value.at),state:value.state,reason:value.reason,issue:value.issue}:null;
+  const rateLimit=value=>value.limitStage?{stage:value.limitStage,retryAfter:iso(value.retryAfterAt)}:null;
+  const check=value=>{
+    if(!value)return null;
+    const limit=rateLimit(scanLimitEvidence(value));
+    return {checkedAt:iso(value.at),state:value.state,reason:value.reason,issue:value.issue,
+      ...(limit?{rateLimit:limit}:{})};
+  };
   const latest=[...new Map(rows.map(row=>[row.symbol,row])).values()];
   const groups=scanCoverageBreakdown(latest,total);
   const items=latest.map(row=>({
@@ -1493,6 +1507,10 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         text.textContent=data.kind==='session-expired'&&!online()?
           phrase('Offline. The last check reported closed; the current session is unverified.','Çevrimdışı. Son kontrolde piyasa kapalıydı; güncel seans doğrulanamadı.'):
           phrase(...(scanIssueCopy[data.issue]||messages[data.kind]||messages.unavailable));
+        if(data.issue==='limited'&&data.limitStage==='session')text.textContent+=' '+phrase(
+          'The session check was limited before any candles were requested.','Mumlar istenmeden önce seans kontrolü istek sınırına takıldı.');
+        if(data.issue==='limited'&&data.limitStage==='candles')text.textContent+=' '+phrase(
+          'The candle request was limited.','Mum isteği istek sınırına takıldı.');
         if((data.kind==='gap'||data.kind==='insufficient'&&data.feed?.kind==='short'||data.kind==='stale'&&(data.feed?.interruption||data.feed?.kind==='short'))&&Number.isFinite(data.feed?.contiguous))text.textContent+=' · '+
           data.feed.contiguous+'/24'+phrase(' consecutive candles. This is not a market closure confirmation.',
             ' ardışık mum. Bu, piyasanın kapalı olduğunu göstermez.');

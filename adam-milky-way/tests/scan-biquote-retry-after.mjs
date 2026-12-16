@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from '../src/scan-market-candles.js';
 import {createBiquoteScanStatus} from '../src/biquote-market-status.js';
-import {scanTradeDeskFresh} from '../src/trade-desk.js';
+import {scanTradeDeskFresh,scanAuditSnapshot} from '../src/trade-desk.js';
 
 const original=globalThis.fetch;
 const stamp=Date.UTC(2026,11,16,8);
@@ -56,3 +56,21 @@ const [limited]=await scanTradeDeskFresh('fast',['XAU/USD'],async()=>{throw erro
   {allMarkets:true,pace:0,sourceFor:()=> 'biquote',now:()=>stamp/1000});
 assert.equal(limited.retryAfterAt,hint);
 console.log('Biquote scan Retry-After: numeric/date formats, status and both candle routes, no fallback, no change to 403.');
+
+// Both providers can use the same wait, but the failing request must be identifiable
+// from the export rather than reported as an attempted candle download.
+const [statusLimit]=await scanTradeDeskFresh('fast',['XAU/USD'],async()=>{
+  throw Error('preflight rate limiting must skip the candle load');
+},undefined,{allMarkets:true,pace:0,sourceFor:()=> 'biquote',now:()=>stamp/1000,
+  sessionLookup:()=>async()=>{throw error();}});
+const [statusItem]=scanAuditSnapshot([statusLimit],{style:'fast',now:stamp}).items;
+const [candleItem]=scanAuditSnapshot([limited],{style:'fast',now:stamp}).items;
+const utc=new Date(hint).toISOString();
+assert.deepEqual(statusItem.latestRecordedCheck.rateLimit,{stage:'session',retryAfter:utc});
+assert.deepEqual(statusItem.firstCheck.rateLimit,statusItem.latestRecordedCheck.rateLimit);
+assert.deepEqual(candleItem.latestRecordedCheck.rateLimit,{stage:'candles',retryAfter:utc});
+assert.equal(statusItem.lastCandleClose,null);
+const [withoutHint]=await scanTradeDeskFresh('fast',['XAU/USD'],async()=>{throw Error('HTTP 429');},undefined,
+  {allMarkets:true,pace:0,sourceFor:()=> 'biquote',now:()=>stamp/1000});
+assert.deepEqual(scanAuditSnapshot([withoutHint],{now:stamp}).items[0].latestRecordedCheck.rateLimit,
+  {stage:'candles',retryAfter:null});
