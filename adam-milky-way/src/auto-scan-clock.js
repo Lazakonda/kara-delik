@@ -33,9 +33,12 @@ export function planAutoScan(rows,attempts,now,limit=autoScanBatch){
 // relabel it or schedule a read after the next close.
 export const autoSessionIntervalMs=900000;
 export const autoSessionGroupPaceMs=60000;
+export function reopenReadNeedsStatus(row){
+  return row.source==='biquote'&&row.kind==='unavailable'&&['timeout','network','no-candles'].includes(row.issue);
+}
 export function canProbeScanSession(row){
   return row.source==='biquote'&&(['closed','stale'].includes(row.kind)||
-    Number.isFinite(windowRecoveryDue(row)));
+    Number.isFinite(windowRecoveryDue(row))||(row.reopenStatusOnly===true&&reopenReadNeedsStatus(row)));
 }
 // The latest failure remains the visible diagnosis. Its previous same-feed
 // gap is only a clock hint for a lightweight status check, not valid data.

@@ -114,3 +114,18 @@ for(const delta of [{issue:'limited'},{issue:'limit-deferred'},{issue:'forbidden
   const row={...transportError,...delta};
   assert.equal(scanSessionRecoveryRow(row,priorGap),row);
 }
+
+const {reopenReadNeedsStatus,canProbeScanSession}=await import('../src/auto-scan-clock.js');
+const emptyAfterOpen={symbol:'HALT',source:'biquote',kind:'unavailable',interval:'5',scanCheck:{at:base},reopenStatusOnly:true};
+for(const issue of ['no-candles','timeout','network']){
+  const row={...emptyAfterOpen,issue};
+  assert(reopenReadNeedsStatus(row));
+  assert(!canProbeScanSession({...row,reopenStatusOnly:false}),'unproven reopening does not add a probe');
+  assert.deepEqual(planAutoScan([row],new Map(),first).scope,[]);
+  assert.deepEqual(planAutoSessions([row],new Map(),first-1).scope,[]);
+  assert.deepEqual(planAutoSessions([row],new Map(),first).scope,['HALT']);
+}
+for(const issue of ['forbidden','limited','limit-deferred','wrong-source','conflicting-candles','browser']){
+  assert(!canProbeScanSession({...emptyAfterOpen,issue}));
+}
+assert(!canProbeScanSession({...emptyAfterOpen,source:'Kraken',issue:'timeout'}));

@@ -43,6 +43,10 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   },
   load:async (symbol,interval,signal)=>{
     requests.push(symbol);
+    if(reopenOld&&!window.streamRestored){
+      if(location.search.endsWith('reopen-old-empty'))throw Error('No closed candles');
+      if(location.search.endsWith('reopen-old-timeout'))throw new DOMException('Waited too long','TimeoutError');
+    }
     if(gapMode&&location.search.includes('network')&&requests.length===2)throw new TypeError('Network dropped on gap retry');
     if(limitMode&&(requests.length===1||location.search.includes('always')))throw Error('HTTP 429 from provider');
     if(symbol==='BTC/USD'&&requests.length===1)await new Promise((resolve,reject)=>{
@@ -189,12 +193,14 @@ try{
   await gapPage.close();
   console.log('390 px: '+mode+' gets a bounded status-only probe; verified closure does not fetch more candles.');
   }
+  for(const [mode,diagnosis] of [['seans-reopen-old','Son kapanmış mum eski'],
+    ['seans-reopen-old-empty','Kaynak kullanılabilir kapanmış mum göndermedi'],['seans-reopen-old-timeout','Veri kaynağı kapanmış mumları zamanında göndermedi']]){
   const old=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   old.setDefaultTimeout(5000);
   const oldBase=new Date(1800000000*1000+100000);
   await old.clock.install({time:oldBase});
   await old.clock.pauseAt(oldBase);
-  await old.goto(url+'/?seans-reopen-old');
+  await old.goto(url+'/?'+mode);
   await old.locator('body[data-ready=yes]').waitFor();
   await old.clock.runFor(2800);
   await old.clock.fastForward(903000);
@@ -205,7 +211,7 @@ try{
   assert.deepEqual(await old.evaluate(()=>window.requests),['XAU/USD'],'one candle request after reopening');
   await old.getByRole('button',{name:'İşlem masası',exact:true}).click();
   await old.locator('button[data-result-filter=data]').click();
-  await old.locator('[data-kind=stale]').getByText(/Son kapanmış mum eski/).waitFor();
+  await old.locator('article[data-kind]').getByText(diagnosis,{exact:false}).waitFor();
   const reads=await old.evaluate(()=>window.sessionReads);
   await old.clock.fastForward(340000);
   await old.clock.runFor(1600);
@@ -221,7 +227,8 @@ try{
   assert.deepEqual(await old.evaluate(()=>window.requests),['XAU/USD','XAU/USD'],'healthy provider data can be scanned again');
   assert.equal(await old.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),'1 değerlendirildi');
   await old.close();
-  console.log('390 px: repeated stale reopen waits for status cooldown, then reassesses once real closed candles return.');
+  console.log('390 px: '+mode+' waits for status cooldown, then reassesses once real closed candles return.');
+  }
   for(const mode of ['seans','seans-limit','seans-limit-always','seans-stale','seans-stale-closed']){
   const session=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const baseline=new Date(1800000000*1000+100000);

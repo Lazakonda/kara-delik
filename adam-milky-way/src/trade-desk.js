@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue} from './auto-scan-clock.js?v=99382';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99384';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99336';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
@@ -956,7 +956,9 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   const recoveryNext=()=>Math.min(...[...firstReadRecovery.values()].map(mark=>mark.at),Infinity);
   let autoSessionJob=null,autoSessionDue=0;
-  const sessionProbeRow=row=>scanSessionRecoveryRow(row,autoAnchors.get(row.symbol));
+  const reopenStatusOnly=new Set();
+  const sessionProbeRow=row=>reopenStatusOnly.has(row.symbol)&&reopenReadNeedsStatus(row)?
+    {...row,reopenStatusOnly:true}:scanSessionRecoveryRow(row,autoAnchors.get(row.symbol));
   const sessionProbePlan=now=>sessionLookup?planAutoSessions(
     rows.map(sessionProbeRow).filter(row=>row.kind==='closed'||(!recoveryBlockedUnknown&&!recoveryBlockedSources.has('biquote'))),
     sessionAttempts,now,autoSessionDue):{scope:[],next:Infinity};
@@ -985,7 +987,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       rows=rows.map(prior=>{
         const mark=verified.get(prior.symbol);
         if(!mark||!canProbeScanSession(sessionProbeRow(prior)))return prior;
-        autoAnchors.delete(prior.symbol);
+        autoAnchors.delete(prior.symbol);reopenStatusOnly.delete(prior.symbol);
         const next={symbol:prior.symbol,interval:prior.interval,source:'biquote',scanSettings:prior.scanSettings,
           kind:mark.kind==='closed'?'closed':'reopened-awaiting',quoteAt:mark.quoteAt,sessionCheckedAt:mark.checkedAt};
         if(mark.kind==='open'){
@@ -1013,8 +1015,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       autoSessionJob?phrase('checking market sessions','seans durumları kontrol ediliyor'):
       mode==='watch'?phrase('new scans wait while Watching is open','Takiptekiler açık; yeni tarama bekliyor'):
       rateLimitWait?phrase('waiting to retry after a provider limit','sağlayıcı sınırı sonrası yeniden deneme bekleniyor'):
-      autoSeeded&&Number.isFinite(autoNext)&&sessionProbePlan(autoClock()).next===autoNext&&rows.some(row=>row.kind==='stale'&&row.source==='biquote')?
-        phrase('waiting to recheck stale market sessions','güncel olmayan piyasaların seans kontrolü bekleniyor'):
+      autoSeeded&&Number.isFinite(autoNext)&&sessionProbePlan(autoClock()).next===autoNext&&rows.some(row=>row.kind==='stale'&&row.source==='biquote'||reopenStatusOnly.has(row.symbol))?
+        phrase('waiting to recheck sessions without current candles','Güncel mumu olmayan piyasaların seans kontrolü bekleniyor'):
       autoSeeded&&!autoAnchors.size&&!reopenPending.size&&Number.isFinite(autoNext)&&recoveryNext()!==autoNext?
         phrase('waiting for market reopening','piyasanın açılması bekleniyor'):
       recoveryNext()===autoNext&&Number.isFinite(autoNext)?phrase('retrying unread markets after a short wait','okunamayan piyasalar için yeniden deneme bekleniyor'):
@@ -1622,7 +1624,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     backgroundJob=autoRun;
     if(autoRun&&!autoSeeded)profilePicker.open=false;
     if(style!==id||(!autoRun&&!additional&&!retryMode)){
-      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();reopenLimitRetry.clear();interruptedAutoMarkets.clear();autoSessionDue=0;
+      autoAttempts.clear();autoAnchors.clear();sessionAttempts.clear();reopenPending.clear();reopenLimitRetry.clear();reopenStatusOnly.clear();interruptedAutoMarkets.clear();autoSessionDue=0;
       firstReadRecovery.clear();recoveryAttempted.clear();recoveryBlockedSources.clear();recoveryBlockedUnknown=false;
     }
     style=id;
@@ -1648,10 +1650,13 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         // post-reopen read says stale, hand it back to bounded session probes
         // rather than loading the same history on every subsequent close.
         const staleReopen=result.kind==='stale'&&result.source==='biquote'&&reopenPending.has(result.symbol);
-        if(staleReopen)autoAnchors.delete(result.symbol);
-        if(staleReopen||['scenario','none','adaptive-context','closed'].includes(result.kind)||
+        const unreadReopen=reopenPending.has(result.symbol)&&reopenReadNeedsStatus(result);
+        if(unreadReopen)reopenStatusOnly.add(result.symbol);
+        else if(!reopenReadNeedsStatus(result))reopenStatusOnly.delete(result.symbol);
+        if(staleReopen||unreadReopen)autoAnchors.delete(result.symbol);
+        if(staleReopen||unreadReopen||['scenario','none','adaptive-context','closed'].includes(result.kind)||
           Number.isFinite(windowRecoveryDue(result))){
-          if(!staleReopen&&result.kind!=='closed')autoAnchors.set(result.symbol,result);
+          if(!staleReopen&&!unreadReopen&&result.kind!=='closed')autoAnchors.set(result.symbol,result);
           reopenPending.delete(result.symbol);reopenLimitRetry.delete(result.symbol);
         }else if(reopenPending.has(result.symbol)){
           const limited=result.issue==='limited'||result.issue==='limit-deferred';
