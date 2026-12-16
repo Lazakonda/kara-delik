@@ -20,6 +20,7 @@ const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
 const bootstrapBlocked=location.search.includes('bootstrap-block');
 const finishBlocked=location.search.includes('finish-block');
+const lateCadence=location.search.includes('late-cadence');
 const reopenOld=location.search.includes('reopen-old');
 window.streamRestored=false;
 window.sessionReads=0;
@@ -38,7 +39,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
     const stamp=Date.now();
-    if(shortMode)return null;
+    if(shortMode||lateCadence)return null;
     if(finishBlocked){
       if(window.sessionReads===1)return null;
       if(window.sessionReads===2){await new Promise(resolve=>setTimeout(resolve,8000));throw Error('HTTP 429');}
@@ -65,7 +66,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       complete=resolve;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
     });
     const baseClosed= symbol==='ETH/USD' ? base/1000+90 : base/1000;
-    const t=reopenOld&&!window.streamRestored?base/1000-7200:gapMode?base/1000:(staleMode&&requests.length===1||bootstrapBlocked||finishBlocked)?base/1000-7200:onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
+    const t=lateCadence&&requests.length>=4?base/1000+600:reopenOld&&!window.streamRestored?base/1000-7200:gapMode?base/1000:(staleMode&&requests.length===1||bootstrapBlocked||finishBlocked)?base/1000-7200:onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
     const series=Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100]);
     if(gapMode)series.splice(-24,1);
     if(shortMode&&requests.length===1)series.splice(0,9);
@@ -241,6 +242,25 @@ try{
   assert.deepEqual(await finalLimit.evaluate(()=>window.requests),['XAU/USD'],'no new candle reads after the limit');
   await finalLimit.close();
   console.log('390 px: a late status 429 starts its full cooldown at the response time.');
+  const stagger=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const staggerBase=new Date(1800000000*1000+100000);
+  await stagger.clock.install({time:new Date(+staggerBase-1000)});await stagger.clock.pauseAt(staggerBase);
+  await stagger.goto(url+'/?seans-late-cadence');
+  await stagger.locator('body[data-ready=yes]').waitFor();
+  await stagger.clock.runFor(2800);
+  assert.equal(await stagger.evaluate(()=>window.requests.length),1);
+  await stagger.clock.fastForward(260000);await stagger.clock.runFor(1000);
+  assert.equal(await stagger.evaluate(()=>window.requests.length),2,'late refresh verifies the newly closed window');
+  await stagger.clock.fastForward(240000);
+  assert.equal(await stagger.evaluate(()=>window.requests.length),2,'do not request the next candle before its close');
+  await stagger.clock.fastForward(17000);await stagger.clock.runFor(1000);
+  assert.equal(await stagger.evaluate(()=>window.requests.length),3,'a successful late refresh must not shift the next candle to a later phase');
+  await stagger.clock.fastForward(300000);await stagger.clock.runFor(1000);
+  assert.equal(await stagger.evaluate(()=>window.requests.length),4);
+  await stagger.clock.fastForward(40000);await stagger.clock.runFor(1000);
+  assert.equal(await stagger.evaluate(()=>window.requests.length),4,'an unchanged window keeps the per-symbol retry guard');
+  await stagger.close();
+  console.log('390 px: a verified newer close clears only the obsolete attempt delay; unchanged windows do not trigger duplicate reads.');
   for(const mode of ['seans-overdue-gap','seans-overdue-gap-network']){
   const gapPage=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const gapBase=new Date(1800000000*1000+100000);

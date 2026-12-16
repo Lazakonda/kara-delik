@@ -1686,7 +1686,15 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         if(staleReopen||unreadReopen||emptyBiquote)autoAnchors.delete(result.symbol);
         if(staleReopen||unreadReopen||['scenario','none','adaptive-context','closed'].includes(result.kind)||
           Number.isFinite(windowRecoveryDue(result))){
-          if(!staleReopen&&!unreadReopen&&result.kind!=='closed')autoAnchors.set(result.symbol,result);
+          if(!staleReopen&&!unreadReopen&&result.kind!=='closed'){
+            const prior=autoAnchors.get(result.symbol);
+            // Only verified progress on the same feed clears its attempt guard.
+            // An unchanged or failed read must retain the existing retry pace.
+            if(isAssessed(result)&&prior&&result.source&&result.source===prior.source&&
+              result.interval===prior.interval&&Number.isSafeInteger(result.closedAt)&&result.closedAt>prior.closedAt)
+              autoAttempts.delete(result.symbol);
+            autoAnchors.set(result.symbol,result);
+          }
           reopenPending.delete(result.symbol);reopenLimitRetry.delete(result.symbol);
         }else if(reopenPending.has(result.symbol)){
           const limited=result.issue==='limited'||result.issue==='limit-deferred';
