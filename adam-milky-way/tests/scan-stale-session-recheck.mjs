@@ -38,6 +38,11 @@ const item=scanAuditSnapshot(rows,{now:at,style:'fast'}).items[0];
 assert.equal(item.firstCheck.state,'stale');
 assert.equal(item.latestRecordedCheck.state,'closed');
 assert.equal(item.lastCandleClose,null);
+assert.equal(item.closedWindow,undefined);
+assert.deepEqual(item.previousCandleObservation,{
+  source:'biquote',intervalMinutes:5,observedAt:new Date(at).toISOString(),lastCandleClose:new Date(at-3600000).toISOString(),
+  closedWindow:{closedCount:24,consecutiveCount:24,requiredCount:24,breaks:0,missing:0,interruption:null}
+});
 assert.deepEqual(paints.filter(([sym])=>sym==='TST00'),[['TST00','stale'],['TST00','closed']]);
 let attempts=0;
 const timed=await scanTradeDeskFresh('fast',['TST00'],load,undefined,{...options,onSessionRecheck:undefined,onRow:undefined,
@@ -60,6 +65,7 @@ const trusted=await scanTradeDesk('fast',['TST00'],loadWithChart,undefined,begin
 assert.equal(trusted[0].kind,'closed');
 assert.equal(trusted[0].sessionCheckedAt,chartClosed.checkedAt);
 assert.equal(trusted[0].quoteAt,chartClosed.quoteAt);
+assert.equal(scanAuditSnapshot(trusted,{now:at}).items[0].previousCandleObservation,undefined);
 assert.equal(refreshScanResult(trusted[0],{now:at/1000}).kind,'closed');
 assert.deepEqual(planAutoSessions(trusted,new Map(),chartClosed.checkedAt+900000).scope,['TST00']);
 

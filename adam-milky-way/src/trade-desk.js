@@ -571,10 +571,30 @@ function recordScanCheck(row,at){
   if(!Number.isFinite(at)||at<=0||at>8640000000000000)return null;
   return {at,state:row.kind,reason:scanDataReason(row),issue:row.issue??row.contextIssue??null};
 }
+function scanClosedWindowEvidence(row){
+  const feed=row.feed;
+  if(!sourceOf(row)||!Number.isSafeInteger(row.closedAt)||row.closedAt<=0||!feed||
+    ![feed.count,feed.contiguous,feed.breaks,feed.missing].every(n=>Number.isSafeInteger(n)&&n>=0)||
+    feed.count>24||feed.contiguous>feed.count)return null;
+  return {closedCount:feed.count,consecutiveCount:feed.contiguous,requiredCount:24,
+    breaks:feed.breaks,missing:feed.missing,interruption:['gap','invalid'].includes(feed.interruption)?feed.interruption:null};
+}
 function mergeScanCheck(prior,row){
   const first=prior?.firstScanCheck??prior?.scanCheck;
-  if(!first)return row;
-  return {...row,firstScanCheck:first,...(!row.scanCheck&&prior.scanCheck?{scanCheck:prior.scanCheck}:{})};
+  let next=first?{...row,firstScanCheck:first,...(!row.scanCheck&&prior.scanCheck?{scanCheck:prior.scanCheck}:{})}:row;
+  // A session-only update must not resurrect an old candle window in the
+  // live row. Preserve only diagnostics, bound to the same market/feed/interval.
+  if(prior&&['closed','reopened-awaiting'].includes(row.kind)&&!row.feed&&!row.closedAt&&
+    prior.symbol===row.symbol&&prior.interval===row.interval&&sourceOf(prior)===sourceOf(row)&&
+    sourceOf(row)==='biquote'&&[5,60,240].includes(Number(row.interval))){
+    const checked=prior.scanCheck?.at;
+    const window=scanClosedWindowEvidence(prior);
+    const recorded=next.previousCandleObservation??(window&&Number.isFinite(checked)&&
+      checked>=prior.closedAt*1000&&checked<=row.sessionCheckedAt?
+      {observedAt:checked,closedAt:prior.closedAt,window}:prior.previousCandleObservation);
+    if(recorded)next={...next,previousCandleObservation:recorded};
+  }
+  return next;
 }
 export function scanPreviousDiagnosis(row,phrase){
   const current=scanDataReason(row), previous=row.scanCheck;
@@ -671,14 +691,10 @@ export function scanOverview(rows,filter='all'){
 export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}={}){
   const iso=ms=>Number.isFinite(ms)&&ms>0&&ms<=8640000000000000?new Date(ms).toISOString():null;
   const windowEvidence=row=>{
-    const feed=row.feed;
-    if(!sourceOf(row)||!Number.isSafeInteger(row.closedAt)||row.closedAt<=0||!feed||
-       ![feed.count,feed.contiguous,feed.breaks,feed.missing].every(n=>Number.isSafeInteger(n)&&n>=0)||
-       feed.count>24||feed.contiguous>feed.count)return {};
+    const window=scanClosedWindowEvidence(row);
+    if(!window)return {};
     const earliest=Number.isFinite(windowRecoveryDue(row))?iso(row.gapRecheckCloseAt*1000):null;
-    return {closedWindow:{closedCount:feed.count,consecutiveCount:feed.contiguous,requiredCount:24,
-      breaks:feed.breaks,missing:feed.missing,interruption:['gap','invalid'].includes(feed.interruption)?feed.interruption:null,
-      ...(earliest?{earliestCompleteClose:earliest}:{})}};
+    return {closedWindow:{...window,...(earliest?{earliestCompleteClose:earliest}:{})}};
   };
   const check=value=>value?{checkedAt:iso(value.at),state:value.state,reason:value.reason,issue:value.issue}:null;
   const latest=[...new Map(rows.map(row=>[row.symbol,row])).values()];
@@ -690,6 +706,10 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
     lastCandleClose:iso(row.closedAt*1000),lastQuote:iso(row.quoteAt),
     sessionCheckedAt:iso(row.sessionCheckedAt),
     ...windowEvidence(row),
+    ...(row.previousCandleObservation?{previousCandleObservation:{
+      source:sourceOf(row),intervalMinutes:Number(row.interval),observedAt:iso(row.previousCandleObservation.observedAt),
+      lastCandleClose:iso(row.previousCandleObservation.closedAt*1000),closedWindow:{...row.previousCandleObservation.window}
+    }}:{}),
     ...(row.kind==='stale'&&row.openSession?{sessionObservation:{state:'open',checkedAt:iso(row.openSession.checkedAt),quoteAt:iso(row.openSession.quoteAt)}}:{}),
     firstCheck:check(row.firstScanCheck??row.scanCheck),latestRecordedCheck:check(row.scanCheck),
   }));

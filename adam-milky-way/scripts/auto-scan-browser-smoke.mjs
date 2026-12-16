@@ -106,6 +106,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     const t=lateCadence&&requests.length>=4?base/1000+600:reopenOld&&!window.streamRestored?base/1000-7200:gapMode?base/1000:(staleMode&&requests.length===1||bootstrapBlocked||finishBlocked)?base/1000-7200:onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
     const series=Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100]);
     if(gapMode)series.splice(-24,1);
+    if(staleMode&&requests.length===1&&onlyClosed&&['?seans-stale','?seans-stale-closed'].includes(location.search))series.splice(-12,1);
     if(shortMode&&requests.length===1)series.splice(0,9);
     return {source:onlyClosed?'biquote':'Kraken',series};
   },openChart:()=>{},formatTime:x=>String(x),formatPrice:n=>String(n)});
@@ -558,6 +559,16 @@ try{
     await session.getByRole('button',{name:'İşlem masası',exact:true}).click();
     assert.equal(await session.locator('.trade-coverage-quick [data-metric=closed]').textContent(),'1 seans kapalı');
     assert.deepEqual(await session.evaluate(()=>window.requests),initialRequests);
+    await session.getByText('Tarama kaydı',{exact:true}).click();
+    const download=session.waitForEvent('download');
+    await session.getByRole('button',{name:'Tarama kaydını indir (JSON)',exact:true}).click();
+    const receipt=JSON.parse(await readFile(await (await download).path(),'utf8'));
+    assert.equal(receipt.coverage.assessed,0);
+    assert.equal(receipt.items[0].state,'closed');
+    assert.equal(receipt.items[0].lastCandleClose,null);
+    assert.equal(receipt.items[0].closedWindow,undefined);
+    assert.deepEqual(receipt.items[0].previousCandleObservation?.closedWindow,
+      {closedCount:24,consecutiveCount:11,requiredCount:24,breaks:1,missing:1,interruption:'gap'});
     await session.close();continue;
   }
   await session.getByRole('button',{name:'İşlem masası',exact:true}).click();
@@ -584,6 +595,17 @@ try{
   const receipt=await session.evaluate(()=>window.exportedScan);
   assert.deepEqual(receipt.coverageDetail,{closed:0,awaitingClose:1,dataIssues:0,deferred:0,notStarted:0});
   assert.equal(receipt.reasons['session-open'],1);
+  assert.equal(receipt.coverage.assessed,0);
+  assert.equal(receipt.items[0].lastCandleClose,null);
+  assert.equal(receipt.items[0].closedWindow,undefined);
+  if(wasStale){
+    const evidence=receipt.items[0].previousCandleObservation;
+    assert.equal(evidence?.lastCandleClose,new Date(1800000000*1000-7200000).toISOString());
+    assert.equal(evidence?.closedWindow.consecutiveCount,11);
+    assert.equal(evidence?.closedWindow.closedCount,24);
+    assert.equal(evidence?.closedWindow.earliestCompleteClose,undefined);
+    assert.doesNotMatch(JSON.stringify(evidence),/"candles"|"entry"|"target"|"stop"/);
+  }else assert.equal(receipt.items[0].previousCandleObservation,undefined);
 
   await session.getByRole('button',{name:'Grafiğe geç',exact:true}).click();
   await session.clock.fastForward(244000);
