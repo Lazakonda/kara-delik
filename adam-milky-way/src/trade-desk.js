@@ -423,13 +423,17 @@ export function scanCoverage(rows,total=rows.length) {
   const assessed=completed.filter(row=>scanResultStage(row)!=='data').length;
   return {total,checked:completed.length,assessed,unavailable:completed.length-assessed,pending:Math.max(0,total-completed.length)};
 }
+// An expired valid assessment is not a provider read failure.
+const expiredAssessment=row=>row.kind==='scan-expired'&&isAssessed({kind:row.scanCheck?.state});
 export function scanCoverageBreakdown(rows,total=rows.length){
   const unique=[...new Map(rows.map(row=>[row.symbol,row])).values()];
   const coverage=scanCoverage(unique,total);
   const session=scanSessionCounts(unique);
   const deferred=unique.filter(row=>deferredScanIssues.has(row.issue)).length;
   const notStarted=Math.max(0,coverage.pending-deferred);
-  return {...coverage,...session,issues:Math.max(0,coverage.unavailable-session.closed-session.awaitingClose),deferred,notStarted};
+  const expiredAssessments=unique.filter(expiredAssessment).length;
+  return {...coverage,...session,expiredAssessments,
+    issues:Math.max(0,coverage.unavailable-session.closed-session.awaitingClose-expiredAssessments),deferred,notStarted};
 }
 export function scanResultHeadline({assessed,pending},{hasShortlist},phrase){
   if(hasShortlist)return pending?
@@ -438,14 +442,18 @@ export function scanResultHeadline({assessed,pending},{hasShortlist},phrase){
   if(pending)return phrase('No Top 10 result so far; checks pending','Henüz ilk 10 sonucu yok; tarama eksik');
   return phrase('No Top 10 result in assessed markets','Değerlendirilen piyasalarda ilk 10 sonucu yok');
 }
-export function scanCoverageCopy({total,assessed,pending},phrase){
+export function scanCoverageCopy({total,assessed,pending,expiredAssessments=0},phrase){
   const missing=Math.max(0,total-assessed);
-  const headline=missing?phrase(
+  const headline=expiredAssessments?phrase(
+    assessed+'/'+total+' current assessments · '+expiredAssessments+' expired',
+    assessed+'/'+total+' güncel değerlendirme · '+expiredAssessments+' değerlendirme eskidi'
+  ):missing?phrase(
     assessed+' of '+total+' symbols could be assessed',
     total+' sembolden yalnızca '+assessed+' tanesi değerlendirildi'
   ):'';
   if(!assessed) {
-    const empty=phrase('There is no scenario result yet. No symbol could be assessed.',
+    const empty=expiredAssessments?phrase('Earlier assessments expired; no current result until a refresh.',
+      'Önceki değerlendirmelerin süresi doldu. Yenileme tamamlanana kadar güncel sonuç yok.'):phrase('There is no scenario result yet. No symbol could be assessed.',
       'Henüz senaryo sonucu yok. Hiçbir sembol değerlendirilemedi.');
     return {headline,emptyTop:empty,emptyAll:empty};
   }
@@ -635,7 +643,8 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now()}=
   return {schema:'adam-scan-audit-v2',exportedAt:iso(now),profile:style,
     intervalMinutes:Number(tradeProfiles[style]?.interval)||null,
     coverage:scanCoverage(latest,total),
-    coverageDetail:{closed:groups.closed,awaitingClose:groups.awaitingClose,dataIssues:groups.issues,deferred:groups.deferred,notStarted:groups.notStarted},
+    coverageDetail:{closed:groups.closed,awaitingClose:groups.awaitingClose,dataIssues:groups.issues,deferred:groups.deferred,notStarted:groups.notStarted,
+      ...(groups.expiredAssessments?{expiredAssessments:groups.expiredAssessments}:{})},
     reasons:Object.fromEntries(scanDataBreakdown(latest)),items};
 }
 export function scanSummary(rows,phrase){
@@ -644,9 +653,10 @@ export function scanSummary(rows,phrase){
   const assessed=counts.all-counts.data;
   const {closed,awaitingClose}=scanSessionCounts(rows);
   const pending=rows.filter(row=>scanResultStage(row)==='data'&&deferredScanIssues.has(row.issue)).length;
-  const unavailable=counts.data-closed-awaitingClose-pending;
+  const expiredAssessments=rows.filter(expiredAssessment).length;
+  const unavailable=counts.data-closed-awaitingClose-pending-expiredAssessments;
   return [
-    phrase('Assessed: ','Değerlendirilen: ')+assessed+'/'+counts.all,
+    (expiredAssessments?phrase('Current assessments: ','Güncel değerlendirme: '):phrase('Assessed: ','Değerlendirilen: '))+assessed+'/'+counts.all,
     counts.confirmed?phrase('Confirmed: ','Teyitli: ')+counts.confirmed:null,
     counts.technical?phrase('Technical only: ','Yalnız teknik: ')+counts.technical:null,
     counts.waiting?phrase('Waiting for a close: ','Kapanış bekliyor: ')+counts.waiting:null,
@@ -655,6 +665,7 @@ export function scanSummary(rows,phrase){
     counts.cost?phrase('Filtered by costs: ','Masraf nedeniyle elendi: ')+counts.cost:null,
     closed?phrase('Market closed: ','Piyasa kapalı: ')+closed:null,
     awaitingClose?phrase('Reopened; waiting for a candle close: ','Seans açıldı, mum kapanışı bekliyor: ')+awaitingClose:null,
+    expiredAssessments?phrase('Expired assessments: ','Eskimiş değerlendirme: ')+expiredAssessments:null,
     unavailable?phrase('Data issues: ','Veri sorunu: ')+unavailable:null,
     pending?phrase('Awaiting scan: ','Tarama bekliyor: ')+pending:null,
   ].filter(Boolean).join(' · ');
@@ -1203,7 +1214,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     coverage.hidden=phase==='select'||!scopeCoverage.total;
     const groupsCopy=[
       ['checked',phrase('Coverage: ','Kapsam: ')+scopeCoverage.checked+'/'+scopeCoverage.total+phrase(' checked',' kontrol edildi')],
-      ['assessed',scopeCoverage.assessed+phrase(' assessed',' değerlendirildi')],
+      ['assessed',scopeCoverage.assessed+(scopeCoverage.expiredAssessments?phrase(' current assessments',' güncel değerlendirme'):phrase(' assessed',' değerlendirildi'))],
+      ...(scopeCoverage.expiredAssessments?[['expired-assessments',scopeCoverage.expiredAssessments+phrase(' expired assessments',' değerlendirme eskidi')]]:[]),
       ...(scopeCoverage.deferred?[['deferred',scopeCoverage.deferred+phrase(' scans deferred',' tarama ertelendi')]]:[]),
       ...(scopeCoverage.notStarted?[['not-started',scopeCoverage.notStarted+(phase==='loading'?
         phrase(' queued or scanning',' sırada veya taranıyor'):phrase(' not yet scanned',' henüz taranmadı'))]]:[]),

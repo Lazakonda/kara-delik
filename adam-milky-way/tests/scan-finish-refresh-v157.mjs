@@ -64,3 +64,34 @@ assert.equal(refreshScanResult(closedRow,{now}).kind,'closed');
 assert.deepEqual(closedUpdates,['B-first']);
 assert(!newCandles.includes('B-first'),'a closed status must not inflate the new candle count');
 console.log('Finish refresh retains a verified same-source closure without candle or entry evidence.');
+
+// Long all-symbol scans can yield the same 4/167 headline for very
+// different reasons. Here valid initial windows actually expired.
+const {scanCoverageBreakdown,scanCoverageCopy,scanAuditSnapshot,scanShortlist}=await import('../src/trade-desk.js');
+const catalog=Array.from({length:167},(_,i)=>'SYMBOL'+i);
+now=base;
+const longCalls=[];
+const longScan=await scanTradeDeskFresh('fast',catalog,async symbol=>{
+  longCalls.push(symbol);
+  const index=Number(symbol.slice(6));
+  if(index===163){await new Promise(resolve=>setTimeout(resolve,1));now=base+430;}
+  return {source:'biquote',series:candles(index<163?base:base+300)};
+},undefined,{allMarkets:true,sourceFor:()=> 'biquote',pace:0,now:()=>now});
+assert.equal(longCalls.length,167+scanRefreshLimit,'same fixed network budget');
+const current=longScan.map(row=>refreshScanResult(row,{now}));
+assert.equal(scanCoverage(current).assessed,4);
+const coverage=scanCoverageBreakdown(current);
+assert.equal(coverage.checked,167);
+assert.equal(coverage.expiredAssessments,163);
+assert.equal(coverage.issues,0,'expiration of a once valid result is not a failed data read');
+assert.match(scanCoverageCopy(coverage,(_en,tr)=>tr).headline,/4\/167 güncel.*163 değerlendirme eskidi/);
+assert.equal(scanShortlist(current).length,0);
+const audit=scanAuditSnapshot(current,{now:now*1000,style:'fast',total:167});
+assert.equal(audit.coverage.assessed,4);
+assert.equal(audit.coverageDetail.expiredAssessments,163);
+assert.equal(audit.coverageDetail.dataIssues,0);
+const {closedAt}=longScan[0];
+const unassessed=refreshScanResult({kind:'adaptive-context',symbol:'NEVER',interval:'5',closedAt,
+  scanCheck:{at:base*1000,state:'adaptive-context'}},{now:base+430});
+assert.equal(unassessed.kind,'scan-expired');
+assert.equal(scanCoverageBreakdown([unassessed]).expiredAssessments,0,'a never assessed context failure is not an expired assessment');

@@ -169,6 +169,13 @@ try{
   await short.clock.runFor(1600);
   assert.deepEqual(await short.evaluate(()=>window.requests),['XAU/USD','XAU/USD']);
   assert.equal(await short.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),'1 değerlendirildi');
+  await short.getByRole('button',{name:'Otomatik taramayı duraklat',exact:true}).click();
+  await short.clock.fastForward(480000);
+  const expiredCoverage=short.locator('.trade-coverage-quick');
+  assert.equal(await expiredCoverage.locator('[data-metric=assessed]').textContent(),'0 güncel değerlendirme');
+  assert.equal(await expiredCoverage.locator('[data-metric=expired-assessments]').textContent(),'1 değerlendirme eskidi');
+  assert.equal(await expiredCoverage.locator('[data-metric=issues]').textContent(),'0 veri sorunu');
+  assert.deepEqual(await short.evaluate(()=>window.requests),['XAU/USD','XAU/USD'],'expiration needs no extra network request');
   await short.close();
   console.log('390 px: a 23-bar result stays unassessed and is automatically reevaluated at the next close.');
   for(const mode of ['seans-overdue-gap','seans-overdue-gap-network']){

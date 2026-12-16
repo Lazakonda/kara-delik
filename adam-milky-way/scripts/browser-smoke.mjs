@@ -689,7 +689,7 @@ try {
  await page.clock.setFixedTime(new Date(1800000130000));
  await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
  assert.equal(await resultsFilter.inputValue(),'all','the same filter is restored');
- await page.getByText(/Kapsam: 2\/2 kontrol edildi · 1 değerlendirildi/).waitFor();
+ await page.getByText(/Kapsam: 2\/2 kontrol edildi · 1 güncel değerlendirme · 1 değerlendirme eskidi/).waitFor();
  assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','XAU/USD'],'opening the dialog makes no market requests');
  await resultsFilter.selectOption('data');
  const expired=page.locator('.trade-desk-card[data-kind="scan-expired"]');
