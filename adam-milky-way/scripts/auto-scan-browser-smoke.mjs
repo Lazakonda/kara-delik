@@ -19,6 +19,7 @@ const gapMode=location.search.includes('overdue-gap');
 const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
 const bootstrapBlocked=location.search.includes('bootstrap-block');
+const finishBlocked=location.search.includes('finish-block');
 const reopenOld=location.search.includes('reopen-old');
 window.streamRestored=false;
 window.sessionReads=0;
@@ -38,6 +39,11 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     window.sessionReads++;
     const stamp=Date.now();
     if(shortMode)return null;
+    if(finishBlocked){
+      if(window.sessionReads===1)return null;
+      if(window.sessionReads===2){await new Promise(resolve=>setTimeout(resolve,8000));throw Error('HTTP 429');}
+      return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
+    }
     if(initialEmpty||bootstrapBlocked)return stamp-base<1000000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(gapMode)return stamp-base<1212000?null:{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
     if(staleMode&&stamp-base<1000000)return null;
@@ -59,7 +65,7 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
       complete=resolve;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
     });
     const baseClosed= symbol==='ETH/USD' ? base/1000+90 : base/1000;
-    const t=reopenOld&&!window.streamRestored?base/1000-7200:gapMode?base/1000:(staleMode&&requests.length===1||bootstrapBlocked)?base/1000-7200:onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
+    const t=reopenOld&&!window.streamRestored?base/1000-7200:gapMode?base/1000:(staleMode&&requests.length===1||bootstrapBlocked||finishBlocked)?base/1000-7200:onlyClosed?Math.floor(Date.now()/300000)*300:Date.now()-base>=312000&&symbol==='BTC/USD'?base/1000+300:baseClosed;
     const series=Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100]);
     if(gapMode)series.splice(-24,1);
     if(shortMode&&requests.length===1)series.splice(0,9);
@@ -88,7 +94,7 @@ try{
     page.setDefaultTimeout(5000);
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const baseline=new Date(1800000000*1000+100000);
-    await page.clock.install({time:baseline});
+    await page.clock.install({time:new Date(+baseline-1000)});
     await page.clock.pauseAt(baseline);
     await page.goto(url);
     await page.locator('body[data-ready=yes]').waitFor();
@@ -160,7 +166,7 @@ try{
   }
   const short=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const shortBase=new Date(1800000000*1000+100000);
-  await short.clock.install({time:shortBase});
+  await short.clock.install({time:new Date(+shortBase-1000)});
   await short.clock.pauseAt(shortBase);
   await short.goto(url+'/?seans-short-window');
   await short.locator('body[data-ready=yes]').waitFor();
@@ -186,7 +192,7 @@ try{
   console.log('390 px: a 23-bar result stays unassessed and is automatically reevaluated at the next close.');
   const empty=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const emptyBase=new Date(1800000000*1000+100000);
-  await empty.clock.install({time:emptyBase});await empty.clock.pauseAt(emptyBase);
+  await empty.clock.install({time:new Date(+emptyBase-1000)});await empty.clock.pauseAt(emptyBase);
   await empty.goto(url+'/?seans-initial-empty');
   await empty.locator('body[data-ready=yes]').waitFor();
   await empty.clock.runFor(2800);
@@ -203,7 +209,7 @@ try{
   console.log('390 px: initial empty Biquote history is rechecked once via paced session status without redownloading candles.');
   const blocked=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const blockedBase=new Date(1800000000*1000+100000);
-  await blocked.clock.install({time:blockedBase});await blocked.clock.pauseAt(blockedBase);
+  await blocked.clock.install({time:new Date(+blockedBase-1000)});await blocked.clock.pauseAt(blockedBase);
   await blocked.goto(url+'/?seans-bootstrap-block');
   await blocked.locator('body[data-ready=yes]').waitFor();
   await blocked.clock.runFor(2800);
@@ -219,10 +225,26 @@ try{
   assert.deepEqual(await blocked.evaluate(()=>window.requests),['XAU/USD','EUR/USD'],'no candle retry to the provider-limited lane');
   await blocked.close();
   console.log('390 px: initial 429 pauses session checks without disabling verification indefinitely.');
+  const finalLimit=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const finalBase=new Date(1800000000*1000+100000);
+  await finalLimit.clock.install({time:new Date(+finalBase-1000)});await finalLimit.clock.pauseAt(finalBase);
+  await finalLimit.goto(url+'/?seans-finish-block');
+  await finalLimit.locator('body[data-ready=yes]').waitFor();
+  await finalLimit.clock.runFor(9000);
+  assert.equal(await finalLimit.evaluate(()=>window.sessionReads),2,'initial and end-of-scan session checks');
+  await finalLimit.clock.fastForward(895000);
+  assert.equal(await finalLimit.evaluate(()=>window.sessionReads),2,'retry clock starts at the end-of-scan 429, not at the original candle read');
+  await finalLimit.clock.fastForward(25000);await finalLimit.clock.runFor(1600);
+  assert.equal(await finalLimit.evaluate(()=>window.sessionReads),3,'status probing resumes after cooldown');
+  await finalLimit.getByRole('button',{name:'İşlem masası',exact:true}).click();
+  assert.equal(await finalLimit.locator('.trade-coverage-quick [data-metric=closed]').textContent(),'1 seans kapalı');
+  assert.deepEqual(await finalLimit.evaluate(()=>window.requests),['XAU/USD'],'no new candle reads after the limit');
+  await finalLimit.close();
+  console.log('390 px: a late status 429 starts its full cooldown at the response time.');
   for(const mode of ['seans-overdue-gap','seans-overdue-gap-network']){
   const gapPage=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const gapBase=new Date(1800000000*1000+100000);
-  await gapPage.clock.install({time:gapBase});
+  await gapPage.clock.install({time:new Date(+gapBase-1000)});
   await gapPage.clock.pauseAt(gapBase);
   await gapPage.goto(url+'/?'+mode);
   await gapPage.locator('body[data-ready=yes]').waitFor();
@@ -246,7 +268,7 @@ try{
   const old=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   old.setDefaultTimeout(5000);
   const oldBase=new Date(1800000000*1000+100000);
-  await old.clock.install({time:oldBase});
+  await old.clock.install({time:new Date(+oldBase-1000)});
   await old.clock.pauseAt(oldBase);
   await old.goto(url+'/?'+mode);
   await old.locator('body[data-ready=yes]').waitFor();
@@ -280,7 +302,7 @@ try{
   for(const mode of ['seans','seans-limit','seans-limit-always','seans-stale','seans-stale-closed']){
   const session=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
   const baseline=new Date(1800000000*1000+100000);
-  await session.clock.install({time:baseline});
+  await session.clock.install({time:new Date(+baseline-1000)});
   await session.clock.pauseAt(baseline);
   await session.goto(url+'/?'+mode);
   await session.locator('body[data-ready=yes]').waitFor();

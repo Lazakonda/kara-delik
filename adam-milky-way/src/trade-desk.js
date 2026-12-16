@@ -356,7 +356,7 @@ async function reconcileStaleSessions(rows,sessionLookup,signal,{now,onRow,onSes
 }
 export const scanRefreshLimit=8;
 export async function scanTradeDeskFresh(style,symbols,load,signal,options={}){
-  const {now=()=>Date.now()/1000,sourceFor,sessionLookup,onSessionRecheck,onRefreshProgress,onRefreshRow,refreshBudget=12000,sessionBudget=11000}=options;
+  const {now=()=>Date.now()/1000,sourceFor,sessionLookup,onSessionRecheck,onFinishSessionLimit,onRefreshProgress,onRefreshRow,refreshBudget=12000,sessionBudget=11000}=options;
   const first=await scanTradeDesk(style,symbols,load,signal,{...options,now});
   signal?.throwIfAborted();
   const rows=new Map(first.map(row=>[row.symbol,row]));
@@ -365,7 +365,9 @@ export async function scanTradeDeskFresh(style,symbols,load,signal,options={}){
   const limited=new Set(blocked.map(sourceOf));
   // The status and candle endpoints share the same provider limit.
   if(!limited.has('biquote')&&await reconcileStaleSessions(rows,sessionLookup,signal,
-    {now,onRow:options.onRow,onSessionRecheck,sessionBudget}))limited.add('biquote');
+    {now,onRow:options.onRow,onSessionRecheck,sessionBudget})){
+    limited.add('biquote');onFinishSessionLimit?.();
+  }
   signal?.throwIfAborted();
   const evaluatedAt=now();
   const expired=tradeScanUniverse(symbols).filter(symbol=>{
@@ -963,10 +965,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       else recoveryBlockedUnknown=true;
       // Keep first-read candle retries blocked as before. A Biquote session
       // probe can resume after the existing 15-minute backoff, not never.
-      if(!source||source==='biquote'){
-        const at=result.scanCheck?.at??autoClock();
-        autoSessionDue=Math.max(autoSessionDue,at+autoSessionIntervalMs);
-      }
+      if(!source||source==='biquote')deferAutomaticSessions(result.scanCheck?.at??autoClock());
       for(const [name,mark] of firstReadRecovery)
         if(recoveryBlockedUnknown||!mark.source||mark.source===source)firstReadRecovery.delete(name);
     }
@@ -981,6 +980,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   }
   const recoveryNext=()=>Math.min(...[...firstReadRecovery.values()].map(mark=>mark.at),Infinity);
   let autoSessionJob=null,autoSessionDue=0;
+  const deferAutomaticSessions=at=>{autoSessionDue=Math.max(autoSessionDue,at+autoSessionIntervalMs);};
   const statusOnlyMarkets=new Set();
   const sessionProbeRow=row=>statusOnlyMarkets.has(row.symbol)&&reopenReadNeedsStatus(row)?
     {...row,reopenStatusOnly:true}:scanSessionRecoveryRow(row,autoAnchors.get(row.symbol));
@@ -1005,7 +1005,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       }));
       if(autoSessionJob!==controller||controller.signal.aborted||doc.hidden||!online())return;
       const stamp=autoClock();
-      if(limited)autoSessionDue=Math.max(autoSessionDue,stamp+autoSessionIntervalMs);
+      if(limited)deferAutomaticSessions(stamp);
       const verified=new Map(marks.filter(([,m])=>['closed','open'].includes(m?.kind)&&
         Number.isFinite(m.quoteAt)&&m.quoteAt>0&&m.quoteAt<=stamp&&
         (m.kind!=='open'||stamp-m.quoteAt<180000)&&visibleBiquoteMarketStatus({marketStatus:m},stamp)));
@@ -1713,6 +1713,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     let reply=[];
     try {
       reply=await scanTradeDeskFresh(id,scope,load,controller.signal,{allMarkets:true,sourceFor,sessionLookup,study,costBps:currentCost?.(),followHorizon:followHorizon(),levelMode:levelMode(),...(autoRun&&autoSeeded?{retryTransient:false}:{}),
+        onFinishSessionLimit:()=>{if(job===controller)deferAutomaticSessions(autoClock());},
         onSessionRecheck:count=>{if(job===controller){sessionRechecking=count;updateSummary();}},
         onRefreshProgress:(done,total)=>{if(job===controller){finishProgress=[done,total];updateSummary();}},
         onRefreshRow:()=>{if(job===controller)finishUpdated++;},
