@@ -22,6 +22,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   const title = make('h2','mission-view-title');
   const workspace = make('details','mission-disclosure','mission-workspace');
   const wsSummary = make('summary','mission-summary');
+  const wsContent = make('div','mission-workspace-content');
   const about = make('details','mission-disclosure mission-about','mission-about');
   const aboutSummary = make('summary','mission-summary');
   const aboutBody = make('div','mission-about-body');
@@ -165,10 +166,19 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   terminal.prepend(dock);
   dock.append(title, nav);
   if (security) header.querySelector('.top')?.append(security);
-  if (shortcuts) {
-    workspace.append(wsSummary,shortcuts);
-    dock.after(workspace);
-  }
+  const identity=make('a','mission-workbench-brand');
+  identity.href='#terminal';identity.textContent='Samanyolu';
+  identity.setAttribute('aria-label','Samanyolu · Grafik');
+  header.querySelector('.top')?.prepend(identity);
+
+  if (shortcuts) wsContent.append(shortcuts);
+  workspace.append(wsSummary,wsContent);
+  const top=header.querySelector('.top');
+  if(top)top.insertBefore(workspace,security?.parentElement===top?security:null);
+  else dock.after(workspace);
+  workspace.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&workspace.open){e.stopPropagation();e.preventDefault();workspace.open=false;wsSummary.focus();}
+  });
   about.append(aboutSummary,aboutBody);
   if (brand) aboutBody.append(brand);
   aboutBody.append(note,preview,feedback,atlas);
@@ -206,8 +216,9 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   }
   const localize = phrase => {
     translations=phrase;idlePreference.render();presentAtlas(phrase);
+    identity.setAttribute('aria-label',phrase('Milky Way · Chart','Samanyolu · Grafik'));
     title.textContent=phrase('Market chart','Piyasa grafiği');
-    wsSummary.textContent=phrase('Chart workspace','Grafik çalışma alanı');
+    wsSummary.textContent=phrase('Workspace','Çalışma alanı');
     aboutSummary.textContent=phrase('Milky Way · About and scene controls','Samanyolu · Hakkında ve sahne ayarları');
     presentSceneNote();
     preview.textContent=phrase('Open Milky Way scene','Samanyolu sahnesini aç');
