@@ -13,7 +13,7 @@ export function readBiquoteTick(tick,code,now=Date.now()){
 }
 
 export function subscribeBiquoteQuotes({symbol,interval},onQuote,onDisconnect,{
-  socket=globalThis.WebSocket,now=Date.now,setTimer=setTimeout,cancelTimer=clearTimeout,host=primary,
+  socket=globalThis.WebSocket,now=Date.now,setTimer=setTimeout,cancelTimer=clearTimeout,host=primary,onSample,
 }={}){
   const code=symbol?.[3]||symbol?.[0]?.replace('/','');
   if(symbol?.[1]||!code||!/^[A-Z0-9]{3,20}$/.test(code)||![5,60,240].includes(Number(interval))||
@@ -69,7 +69,12 @@ export function subscribeBiquoteQuotes({symbol,interval},onQuote,onDisconnect,{
         if(quoteDeadline!==null)cancelTimer(quoteDeadline);
         quoteDeadline=setTimer(fail,45000);
       }
+      const newer=next.timestamp>stamp;
       stamp=next.timestamp;price=next.price;seen=next;
+      // A short crossing can be hidden by the visual throttle. This tap does not
+      // change painting, subscriptions, or how same-time corrections render.
+      if(newer&&onSample)try{onSample(next);}catch{/* Alerts must not interrupt chart updates. */}
+      if(closed)break;
       const remaining=drawnAt?300-(now()-drawnAt):0;
       if(remaining>0){if(paint===null)paint=setTimer(push,remaining);}
       else{if(paint!==null)cancelTimer(paint);push();}

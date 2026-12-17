@@ -7,7 +7,7 @@ const start=source.indexOf('const readSpiderChannel=createChannelChartReader();'
 assert(start>=0,'missing chart integration');
 const bridge=source.slice(start,source.indexOf('function draw() {',start));
 assert.match(source,/channelWatch: \['Channel transitions', 'Kanal geçişleri'\]/);
-assert.match(source,/if\(showLayer\('channelWatch'\)\)showSpiderChannel/);
+assert.match(source,/showLayer\('channelWatch'\)\?/);
 assert.match(source,/showSpiderChannel\(context,closedBars,\{left:16,right/);
 const fixture=`<!doctype html><html lang=tr class=mission-shell><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <link rel=stylesheet href="/src/observatory.css"><main id=terminal><section id=chart-panel class=panel>
