@@ -51,7 +51,7 @@ export function reopenReadNeedsStatus(row){
 export function canProbeScanSession(row){
   return row.source==='biquote'&&(['closed','stale'].includes(row.kind)||
     Number.isFinite(windowRecoveryDue(row))||(row.reopenStatusOnly===true&&reopenReadNeedsStatus(row))||
-    (row.heldGapStatusOnly===true&&row.kind==='unavailable'&&row.issue==='limit-deferred'));
+    (row.heldWindowStatusOnly===true&&row.kind==='unavailable'&&row.issue==='limit-deferred'));
 }
 // The latest failure remains the visible diagnosis. Its previous same-feed
 // gap is only a clock hint for a lightweight status check, not valid data.

@@ -1,5 +1,5 @@
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
-import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99429';
+import {autoScanBatch,autoScanPaceMs,autoScanPauseKey,autoSessionGroupPaceMs,autoSessionIntervalMs,autoReopenCandleDue,planAutoScan,planAutoSessions,canProbeScanSession,scanSessionRecoveryRow,windowRecoveryDue,reopenReadNeedsStatus} from './auto-scan-clock.js?v=99430';
 import {marketStatusMaxAgeMs,visibleBiquoteMarketStatus} from './biquote-market-status.js?v=99408';
 import {chartEntryLine} from './chart-entry-status.js?v=99342';
 import {inspectAdaptiveLiveSearch} from './adaptive-live-search.js?v=99342';
@@ -1199,7 +1199,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   const sessionProbeRow=row=>{
     if(statusOnlyMarkets.has(row.symbol)){
       if(reopenReadNeedsStatus(row))return {...row,reopenStatusOnly:true};
-      if(row.issue==='limit-deferred')return {...row,heldGapStatusOnly:true};
+      if(row.issue==='limit-deferred')return {...row,heldWindowStatusOnly:true};
     }
     return scanSessionRecoveryRow(row,autoAnchors.get(row.symbol));
   };
@@ -2008,13 +2008,15 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         const unreadBiquote=result.source==='biquote'&&result.kind==='unavailable'&&
           (result.issue==='no-candles'||exhaustedFirstRead||statusOnlyMarkets.has(result.symbol)&&reopenReadNeedsStatus(result)||
             result.issue==='server'&&!autoAnchors.has(result.symbol));
-        // A peer limit can skip a previously measured gap before OHLC starts.
-        // Preserve a paced status check, not a retry of the refused peer.
-        const priorGap=autoAnchors.get(result.symbol);
-        const heldGap=result.source==='biquote'&&result.issue==='limit-deferred'&&
-          ((priorGap?.source===result.source&&priorGap.interval===result.interval&&Number.isFinite(windowRecoveryDue(priorGap)))||
+        // A peer limit can skip an already watched market before its OHLC
+        // request starts. Recheck its session, not the refused peer's candles.
+        const priorWindow=autoAnchors.get(result.symbol);
+        const heldWindow=result.source==='biquote'&&result.issue==='limit-deferred'&&
+          ((priorWindow?.source===result.source&&priorWindow.interval===result.interval&&
+            (Number.isFinite(windowRecoveryDue(priorWindow))||Number.isSafeInteger(priorWindow.closedAt)&&
+             priorWindow.closedAt>0&&(isAssessed(priorWindow)||priorWindow.kind==='adaptive-context')))||
            (statusOnlyMarkets.has(result.symbol)&&previous.get(result.symbol)?.issue==='limit-deferred'));
-        if(unreadReopen||unreadBiquote||heldGap)statusOnlyMarkets.add(result.symbol);
+        if(unreadReopen||unreadBiquote||heldWindow)statusOnlyMarkets.add(result.symbol);
         else if(!reopenReadNeedsStatus(result))statusOnlyMarkets.delete(result.symbol);
         if(staleReopen||unreadReopen||unreadBiquote)autoAnchors.delete(result.symbol);
         const staleSpot=result.kind==='stale'&&result.source==='Kraken';

@@ -211,8 +211,8 @@ for(const [kind,interval,step] of [['gap','5',300],['insufficient','60',3600],['
 }
 
 // An explicitly parked, measured gap is different from a refused request.
-const heldGap={symbol:'XAU/USD',source:'biquote',kind:'unavailable',issue:'limit-deferred',heldGapStatusOnly:true};
+const heldGap={symbol:'XAU/USD',source:'biquote',kind:'unavailable',issue:'limit-deferred',heldWindowStatusOnly:true};
 assert(canProbeScanSession(heldGap));
 assert(!canProbeScanSession({...heldGap,issue:'limited'}));
 assert(!canProbeScanSession({...heldGap,source:'Kraken'}));
-assert(!canProbeScanSession({...heldGap,heldGapStatusOnly:false}));
+assert(!canProbeScanSession({...heldGap,heldWindowStatusOnly:false}));
