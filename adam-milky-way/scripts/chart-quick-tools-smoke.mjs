@@ -24,6 +24,7 @@ import {mountChartQuickTools} from '/src/chart-quick-tools.js';
 const byId=id=>document.getElementById(id), drawer=byId('chart-drawer');
 const drawerSections=[...drawer.querySelectorAll('[data-drawer-panel]')];
 let chartQuickTools, activeDrawer, en=false;
+const priceAlarmPanel={element:document.querySelector('.price-alert')};
 const phrase=(english,turkish)=>en?english:turkish;
 const closeChartDrawer=()=>drawer.close();
 const openChartDrawer=id=>{
@@ -55,7 +56,7 @@ try{
   const page=await browser.newPage({viewport:{width,height:640},hasTouch:width<500,reducedMotion:'reduce'});
   page.setDefaultTimeout(2000);const errors=[];page.on('pageerror',err=>errors.push(err.message));
   await page.goto('http://127.0.0.1:'+server.address().port);
-  await page.locator('body[data-ready=true]').waitFor();
+  await page.locator('body[data-ready=true]').waitFor().catch(error=>{throw Error(errors.join('; ')||error.message);});
   const launcher=page.getByRole('button',{name:'Grafik araçları',exact:true});const launch=()=>launcher.click();
   const chart=()=>page.locator('#market-chart').evaluate(e=>[e.dataset.scope,e.dataset.zoom,e.width,e.height]);
   const expected=await chart();

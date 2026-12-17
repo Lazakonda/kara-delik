@@ -9,19 +9,29 @@ const pageSource=`<!doctype html><html lang="tr" class="mission-shell"><head><me
 <article id=chart-panel class="chart-panel panel" data-scope="XAU/USD · 60 dk"><header class=terminal-header><h2>XAU/USD</h2><div class=chart-actions-main><button id=workspace-symbol-launch>XAU/USD</button><button>1s</button><button id=watch class=trade-watch-launch>Takip</button><button id=anchor>Grafik araçları</button></div></header>
 <div class=workspace-plot><nav class=workspace-rail><button id=trace>Örümcek</button><button id=open-pair-chart>Eş Grafik</button></nav><div id=stage class=chart-stage><canvas id=chart tabindex=0></canvas></div></div>
 <details id=replay class=replay><summary>Geçmişi oynat</summary><label>Oynatma konumu <input id=cursor type=range value=47></label></details>
-<div id=chart-context><details id=alarm><summary>Fiyat alarmı</summary><label>Seviye <input value=0></label></details></div>
+<div id=chart-context></div><section id=watch-home><button id=pin-symbol>İzlemeye ekle</button><div id=watchlist></div></section>
 <details class=market-question><summary>Yerel soru</summary><form id=question-form><label for=question-input>Grafiğe sor</label><input id=question-input placeholder="Mesajını yaz…"><button>Sor</button></form><p id=question-answer></p></details>
 </article></section></main>
 <dialog id=chart-drawer aria-labelledby=drawer-title><header class=drawer-header><h2 id=drawer-title tabindex=-1></h2><button id=drawer-close>Kapat</button></header><section id=drawer-body class=drawer-body><p role=status>Örnek test görünümü. Canlı fiyat kullanılmıyor.</p></section></dialog>
 <script type=module>
 import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {mountWorkbench} from '/src/workbench-shell.js';
+import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
 const node=id=>document.getElementById(id),phrase=(_,tr)=>tr,drawer=node('chart-drawer'),chart=node('chart-panel');
 const label={history:'Arşiv',journal:'Günlük',validation:'Atölye','analysis-panel':'Grafik araçları'};
 const reader=mountChartReadingDock({chart,launcherAnchor:node('anchor'),form:node('question-form'),answer:node('question-answer'),phrase,getContext:()=>chart.dataset.scope});
-const work=mountWorkbench({chart,drawer,reader:document.querySelector('.chart-reading-launch'),watch:node('watch'),replay:node('replay'),phrase,
+const alert=mountPriceAlertPanel(node('chart-context'),{phrase,tone:{enable:async()=>true,mute(){},play:()=>true}});
+alert.update({ready:true,symbol:'XAU/USD',interval:60,source:'biquote',key:'test-scope'}, {language:1});
+window.alertNode=alert.element;
+node('pin-symbol').onclick=()=>{
+ const list=node('watchlist');
+ if(list.firstChild){list.replaceChildren();return;}
+ const item=document.createElement('button');item.textContent='XAU/USD';list.append(item);
+};
+const work=mountWorkbench({chart,drawer,
+ alertElement:()=>alert.element,symbolList:node('watchlist'),symbolPin:node('pin-symbol'),reader:document.querySelector('.chart-reading-launch'),watch:node('watch'),replay:node('replay'),phrase,
  openDrawer:key=>{drawer.dataset.activePanel=key;node('drawer-title').textContent=label[key];if(!drawer.open){if(work.isDocked())drawer.show();else drawer.showModal();}node('drawer-title').focus();},
- closeDrawer:()=>drawer.close(),showAlert:()=>{node('alarm').open=true;node('alarm').querySelector('summary').focus();}});
+ closeDrawer:()=>drawer.close()});
 if(matchMedia('(min-width:1280px)').matches)reader.open({focus:false});
 let clicks=0;node('watch').onclick=()=>window.watchCount=++clicks;
 node('drawer-close').onclick=()=>drawer.close();
@@ -66,8 +76,40 @@ try {
   assert(await history.evaluate(e=>e===document.activeElement));
   await rail.getByRole('button',{name:'Takip'}).click();
   assert.equal(await pg.evaluate(()=>window.watchCount),1);
-  await rail.getByRole('button',{name:'Uyarılar'}).click();
-  assert(await pg.locator('#alarm').evaluate(e=>e.open));
+  const watchlist=rail.getByRole('button',{name:'İzleme Listesi',exact:true});
+  await watchlist.click();
+  const sideList=pg.getByRole('dialog',{name:'İzleme Listesi'});
+  assert(await sideList.isVisible());
+  assert.equal(await sideList.evaluate(e=>e.matches(':modal')),width<1280);
+  assert(await sideList.getByRole('status').isVisible());
+  await sideList.getByRole('button',{name:'İzlemeye ekle'}).click();
+  assert(await sideList.getByRole('button',{name:'XAU/USD',exact:true}).isVisible());
+  const filter=sideList.getByRole('searchbox');
+  await filter.fill('not found');
+  assert(!await sideList.getByRole('button',{name:'XAU/USD',exact:true}).isVisible());
+  assert.equal(await sideList.getByRole('status').textContent(),'Eşleşen sembol yok');
+  await filter.fill('xau');
+  assert(await sideList.getByRole('button',{name:'XAU/USD',exact:true}).isVisible());
+  await pg.keyboard.press('Escape');
+  assert(await pg.locator('#watch-home #watchlist').getByRole('button',{name:'XAU/USD',exact:true}).isVisible());
+  const alarms=rail.getByRole('button',{name:'Uyarılar',exact:true});
+  await alarms.click();
+  const sideAlarm=pg.getByRole('dialog',{name:'Uyarılar'});
+  assert(await sideAlarm.isVisible());
+  assert( await sideAlarm.locator('.price-alert').evaluate(n=>n===window.alertNode));
+  assert.equal(await sideAlarm.locator('.price-alert output').textContent(),'');
+  await sideAlarm.getByRole('textbox',{name:'Fiyat',exact:true}).fill('3670');
+  await sideAlarm.getByRole('button',{name:'Alarmı kur',exact:true}).click();
+  assert.match(await sideAlarm.locator('.price-alert output').textContent(),/Alarm kurulu: XAU\/USD/);
+  await snap('alarm');
+  await pg.keyboard.press('Escape');
+  assert(await pg.locator('#chart-context .price-alert').evaluate(n=>n===window.alertNode));
+  await alarms.click();
+  assert.equal(await sideAlarm.getByRole('textbox',{name:'Fiyat',exact:true}).inputValue(),'3670');
+  assert.match(await sideAlarm.locator('.price-alert output').textContent(),/Alarm kurulu/);
+  await sideAlarm.getByRole('button',{name:'Alarmı sil'}).click();
+  assert.equal(await sideAlarm.locator('.price-alert output').textContent(),'');
+  await pg.keyboard.press('Escape');
   await pg.locator('#replay summary').click();
   assert.equal(await pg.locator('#cursor').inputValue(),'47');
   assert.equal(await chart.getAttribute('data-scope'),scope);

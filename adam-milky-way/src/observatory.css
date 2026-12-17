@@ -2486,3 +2486,62 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   :root.mission-shell .workbench-shell .workspace-rail {flex-direction:column; flex-wrap:nowrap; padding:4px 2px; border-inline-end:1px solid var(--work-border);}
   :root.mission-shell .workbench-shell .workspace-rail > button {width:100%;}
 }
+
+/* The list and alarm each have one canonical set of controls and values. */
+:root.mission-shell .workbench-shell .workbench-rail [data-workbench-tool=watchlist] {--workbench-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20fill%3D%22currentColor%22%20class%3D%22bi%20bi-star%22%20viewBox%3D%220%200%2016%2016%22%3E%20%20%20%3Cpath%20d%3D%22M2.866%2014.85c-.078.444.36.791.746.593l4.39-2.256%204.389%202.256c.386.198.824-.149.746-.592l-.83-4.73%203.522-3.356c.33-.314.16-.888-.282-.95l-4.898-.696L8.465.792a.513.513%200%200%200-.927%200L5.354%205.12l-4.898.696c-.441.062-.612.636-.283.95l3.523%203.356-.83%204.73zm4.905-2.767-3.686%201.894.694-3.957a.56.56%200%200%200-.163-.505L1.71%206.745l4.052-.576a.53.53%200%200%200%20.393-.288L8%202.223l1.847%203.658a.53.53%200%200%200%20.393.288l4.052.575-2.906%202.77a.56.56%200%200%200-.163.506l.694%203.957-3.686-1.894a.5.5%200%200%200-.461%200z%22%2F%3E%20%3C%2Fsvg%3E");}
+:root.mission-shell .workbench-instrument-panel[open] {
+  display:flex; flex-direction:column; width:min(390px,calc(100% - 20px));
+  height:min(660px,calc(100dvh - 24px)); max-height:none; margin:auto; padding:0;
+  color:var(--work-ink); background:var(--work-plot); border:1px solid var(--work-border); border-radius:7px;
+}
+:root.mission-shell .workbench-instrument-panel::backdrop {background:#090a0bb0;}
+:root.mission-shell .workbench-instrument-panel > header {
+  display:flex; align-items:center; justify-content:space-between; min-height:36px; padding:3px 8px;
+  border-block-end:1px solid var(--work-border); gap:4px; background:var(--work-base);
+}
+:root.mission-shell .workbench-instrument-panel h2 {font:650 .85rem/1.2 system-ui,sans-serif;}
+:root.mission-shell .workbench-utility-close {min-height:36px;}
+:root.mission-shell .workbench-instrument-body {
+  min-height:0; overflow:auto; display:flex; flex-direction:column; align-items:stretch; padding:8px; gap:7px;
+}
+:root.mission-shell .workbench-instrument-body #watchlist {
+  display:flex; flex-direction:column; align-items:stretch; gap:3px; min-width:0;
+}
+:root.mission-shell .workbench-instrument-body #watchlist button,
+:root.mission-shell .workbench-instrument-body #pin-symbol {
+  min-height:44px; width:100%; text-align:start; border-radius:4px; border-color:var(--work-border);
+  background:var(--work-bar); color:var(--work-ink);
+}
+:root.mission-shell .workbench-instrument-body #watchlist button[aria-pressed=true] {border-inline-start-color:var(--work-ink);}
+:root.mission-shell .workbench-instrument-body .price-alert {
+  margin:0; border-radius:4px; border-color:var(--work-border); background:var(--work-bar);
+}
+:root.mission-shell .workbench-instrument-body .price-alert form {padding:8px; min-width:0;}
+:root.mission-shell .workbench-instrument-panel > [role=status] {
+  padding:10px; margin:0; color:var(--work-muted); font-size:.84rem;
+}
+@media (min-width:1280px) {
+  :root.mission-shell .workbench-utility .workbench-instrument-panel[open] {
+    position:relative; inset:auto; width:100%; max-width:none; margin:0; border:0; border-radius:0;
+    height:min(79dvh,840px);
+  }
+}
+@media (max-width:760px) {
+  :root.mission-shell .workbench-shell .workbench-rail {overflow-x:auto; flex-wrap:nowrap; justify-content:start;}
+  :root.mission-shell .workbench-shell .workbench-rail button {flex:1 0 68px;}
+  :root.mission-shell .workbench-utility-close {min-height:44px;}
+}
+:root.mission-shell .workbench-instrument-panel :is(.workbench-watch-filter,.price-alert input:not([type=checkbox]),.price-alert select,.price-alert button,.workbench-utility-close) {
+  color:var(--work-ink); background:var(--work-raised); border:1px solid var(--work-border);
+  border-radius:4px; min-height:36px; padding:4px 8px;
+}
+:root.mission-shell .workbench-instrument-panel .workbench-watch-filter {width:100%; min-height:40px;}
+:root.mission-shell .workbench-instrument-panel .price-alert button[type=submit]:not(:disabled) {border-color:#636c77;}
+:root.mission-shell .workbench-instrument-panel :is(button,input,select,summary):focus-visible {
+  outline:2px solid #a9c8f4; outline-offset:2px;
+}
+@media(max-width:760px) {
+  :root.mission-shell .workbench-instrument-panel :is(.workbench-watch-filter,.price-alert input:not([type=checkbox]),.price-alert select,.price-alert button,.workbench-utility-close) {
+    min-height:44px;
+  }
+}
