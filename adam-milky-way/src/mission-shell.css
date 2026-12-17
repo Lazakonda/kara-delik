@@ -299,3 +299,74 @@
 .mission-scene-preview{min-height:44px;max-inline-size:100%;white-space:normal}
 .mission-scene-feedback{color:var(--mw-muted,#c8d6e7);font-size:.88rem}
 .mission-scene-feedback:empty{margin:0}
+
+/* Chart workspace: preserve the chart at narrow widths, cap secondary panes on 4K. */
+@media (min-width:1280px) {
+  :root.mission-shell #terminal .workbench-shell {
+    grid-template-columns:minmax(0,1fr) 40px;
+  }
+  :root.mission-shell #terminal .workbench-shell.workbench-utility-open {
+    grid-template-columns:minmax(0,1fr) clamp(268px,19.55vw,440px) 40px;
+  }
+  :root.mission-shell #terminal .workbench-shell.workbench-utility-open .chart-reading-layout.reader-open:not(.pair-workspace-open) {
+    grid-template-columns:minmax(0,1fr) clamp(288px,25.45vw,520px);
+  }
+  :root.mission-shell #terminal .workbench-shell nav.workbench-rail {
+    padding:5px 4px;gap:4px;background:#151618;
+  }
+  :root.mission-shell #terminal .workbench-shell nav.workbench-rail :is(button,.trade-watch-launch) {
+    min-height:30px;min-width:0;width:100%;padding:0;border-radius:6px;
+  }
+  :root.mission-shell #terminal .workbench-shell nav.workbench-rail button[aria-expanded=true] {
+    background:#d5d6da;color:#17181a;
+  }
+}
+@media (min-width:760px) {
+  :root.mission-shell #workspace-symbol-search {
+    box-sizing:border-box;width:688px;max-width:calc(100vw - 32px);
+    background:#161719;border:1px solid #353639;box-shadow:0 16px 50px #0006;
+    padding:10px 12px 0;
+  }
+  :root.mission-shell #workspace-symbol-search::backdrop {background:#08090a38}
+  :root.mission-shell #workspace-symbol-search #market-search {
+    width:100%;box-sizing:border-box;background:#151618;border:1px solid #36373a;
+    border-radius:8px;min-height:36px;padding-inline:12px;font-size:13px;
+  }
+  :root.mission-shell #workspace-symbol-search .workspace-symbol-categories button {
+    font:500 12px/1.4 system-ui,sans-serif;padding:7px 9px;
+  }
+  :root.mission-shell #workspace-symbol-search .workspace-symbol-categories button[aria-pressed=true] {
+    background:transparent;border-bottom:2px solid #ededf0;
+  }
+  :root.mission-shell #workspace-symbol-search .workspace-symbol-body {
+    grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:0;
+  }
+  :root.mission-shell #workspace-symbol-search #market-results:not([hidden]) {
+    display:flex;flex-direction:column;gap:1px;overflow:auto;
+    height:min(392px,calc(100dvh - 235px));min-height:100px;max-height:none;
+    padding:4px 6px 4px 0;scrollbar-width:thin;
+  }
+  :root.mission-shell #workspace-symbol-search #market-results button {
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;
+    min-height:44px;padding:5px 12px;border-radius:5px;font:600 12px/1.4 system-ui,sans-serif;
+  }
+  :root.mission-shell #workspace-symbol-search #market-results button:is(:hover,:focus-visible,[aria-pressed=true]) {background:#232427}
+  :root.mission-shell #workspace-symbol-search #market-results button[title]::after {
+    content:attr(title);font-weight:400;color:#a9abb2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  :root.mission-shell #workspace-symbol-search #workspace-symbol-preview {
+    display:block;background:transparent;border:0;border-left:1px solid #303135;
+    border-radius:0;padding:18px;font-size:14px;
+  }
+  :root.mission-shell #workspace-symbol-search #workspace-symbol-preview p {font-size:12px}
+}
+:root.mission-shell #workspace-symbol-search .symbol-shortcuts {
+  display:flex;flex-wrap:wrap;gap:12px;border-top:1px solid var(--work-border);
+  padding:8px 0;color:var(--work-muted);font:11px/1.5 system-ui,sans-serif;
+}
+:root.mission-shell #workspace-symbol-search .symbol-shortcuts kbd {
+  background:#252629;color:#e6e7ea;border:1px solid #38393d;border-radius:3px;padding:1px 4px;
+}
+@media(max-width:759px),(pointer:coarse){
+  :root.mission-shell #workspace-symbol-search .symbol-shortcuts {display:none}
+}
