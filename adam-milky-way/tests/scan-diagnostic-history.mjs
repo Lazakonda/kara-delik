@@ -83,3 +83,17 @@ assert.equal(recovered.firstCheck.source,'biquote');
 assert.deepEqual(recovered.firstCheck.closedWindow.missingCloseTimes,[9,7,6].map(j=>iso(t-(j-1)*300)));
 assert.equal(recovered.latestRecordedCheck.closedWindow,undefined);
 assert.doesNotMatch(JSON.stringify(recovered),/"(?:candles|series|entry|stop|target|open|high|low|close)"\s*:/);
+
+// The count across 24 observed candles can cover more than 24 clock slots.
+// Match the production gold sample: 20 current consecutive closes, 12
+// historical missing slots, only 4 inside the latest 24 clock slots.
+const goldSeries=[...Array.from({length:4},(_,i)=>bar(36-i)),...Array.from({length:20},(_,i)=>bar(20-i))];
+const [gold]=await scanTradeDesk('fast',['XAU/USD'],async()=>({source:'biquote',series:goldSeries}),
+  undefined,{now:()=>t+150,pace:0,allMarkets:true,sourceFor:()=> 'biquote'});
+for(const window of [item(gold,t+150).closedWindow,item(gold,t+150).firstCheck.closedWindow]){
+  assert.equal(window.missing,12);
+  assert.equal(window.missingCloseTimes.length,4);
+  assert.equal(window.missingOutsideRecentWindow,8);
+}
+assert.equal(item({...irregular,interval:'5',symbol:'GBP/JPY'},t+2).closedWindow.missingOutsideRecentWindow,undefined);
+assert.equal(item({...short,interval:'5',symbol:'GBP/JPY'},t+2).closedWindow.missingOutsideRecentWindow,undefined);

@@ -624,28 +624,33 @@ function recordScanCheck(row,at){
 }
 // Export bounded time evidence, not prices. Anchor to the latest verified
 // candle rather than wall clock: this is not a claim of missed market hours.
-function scanMissingCloseTimes(row){
+function scanMissingCloseEvidence(row){
   const step=Number(row.interval)*60,bars=row.candles;
   if(row.feed.interruption!=='gap'||![300,3600,14400].includes(step)||
     !Array.isArray(bars)||bars.length!==row.feed.count||bars.length<2||
-    row.closedAt>8640000000000)return [];
+    row.closedAt>8640000000000)return {};
   const opens=bars.map(bar=>bar?.[0]),latest=row.closedAt-step;
   if(opens.at(-1)!==latest||opens.some((open,i)=>!Number.isSafeInteger(open)||open<=0||
-    (latest-open)%step!==0||(i>0&&open<=opens[i-1])))return [];
+    (latest-open)%step!==0||(i>0&&open<=opens[i-1])))return {};
   const present=new Set(opens),missing=[];
   for(let open=Math.max(opens[0],latest-23*step);open<latest;open+=step)
     if(!present.has(open))missing.push(new Date((open+step)*1000).toISOString());
-  return missing;
+  // The aggregate spans the observed candles, which may stretch beyond
+  // these 24 clock slots. Report an older count only if both spans agree
+  // with the independently calculated feed diagnostic.
+  const total=(latest-opens[0])/step+1-opens.length;
+  const older=total===row.feed.missing?total-missing.length:0;
+  return {...(missing.length?{missingCloseTimes:missing}:{}),
+    ...(older>0?{missingOutsideRecentWindow:older}:{})};
 }
 function scanClosedWindowEvidence(row){
   const feed=row.feed;
   if(!sourceOf(row)||!Number.isSafeInteger(row.closedAt)||row.closedAt<=0||!feed||
     ![feed.count,feed.contiguous,feed.breaks,feed.missing].every(n=>Number.isSafeInteger(n)&&n>=0)||
     feed.count>24||feed.contiguous>feed.count)return null;
-  const missingCloseTimes=scanMissingCloseTimes(row);
   return {closedCount:feed.count,consecutiveCount:feed.contiguous,requiredCount:24,
     breaks:feed.breaks,missing:feed.missing,interruption:['gap','invalid'].includes(feed.interruption)?feed.interruption:null,
-    ...(missingCloseTimes.length?{missingCloseTimes}:{})};
+    ...scanMissingCloseEvidence(row)};
 }
 function mergeScanCheck(prior,row){
   const first=prior?.firstScanCheck??prior?.scanCheck;
