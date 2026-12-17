@@ -7,26 +7,43 @@ const chunk=(a,b)=>js.slice(js.indexOf(a),js.indexOf(b,js.indexOf(a)));
 const upgraded=js.includes('resolveChartQuestion(input,instruments)');
 const legacy=upgraded?'':chunk('const marketSearchKey =','function renderChartAnswer(');
 const impl=upgraded?"import {marketSearchKey,marketSearchMatches,resolveChartQuestion} from '/src/market-search.js';":legacy;
+const mountStart=js.indexOf('chartReadingDock=mountChartReadingDock(');
+const mountEnd=js.indexOf("byId('style-range-toggle').addEventListener",mountStart);
+assert(mountStart>0&&mountEnd>mountStart);
+const mounting=js.slice(mountStart,mountEnd);
+const excerpt=chunk('function renderChartAnswer(','function renderMarketCatalog()');
+const baseline=process.env.ADAM_READER_BASELINE?await readFile(process.env.ADAM_READER_BASELINE,'utf8'):null;
+const wired=baseline?baseline.slice(baseline.indexOf('function renderChartAnswer('),
+ baseline.indexOf('function renderMarketCatalog()')):excerpt;
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><link rel=stylesheet href="/src/observatory.css">
 <label>Sembol ara <input id=market-search type=search></label><div id=market-results class=symbol-row></div>
 <div id=watchlist></div><button id=pin-symbol></button>
-<form id=question-form><label>ADAM’a sor <input id=question-input></label><button>Sor</button></form>
-<canvas id=chart tabindex=0></canvas><p id=question-answer></p><select id=lens><option value=60>1 saat</option><option value=240>4 saat</option><option value=5>5 dakika</option></select>
+<details class=market-question open><summary>Eski grafik okuması</summary><form id=question-form><label>ADAM’a sor <input id=question-input></label><button>Sor</button></form>
+<p id=question-answer aria-live=polite></p></details>
+<section id=chart-panel><header><button id=open-chart-drawer>Grafik araçları</button></header><canvas id=chart tabindex=0></canvas></section><select id=lens><option value=60>1 saat</option><option value=240>4 saat</option><option value=5>5 dakika</option></select>
 <script type=module>
+import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {metalSymbols,forexSymbols,energySymbols,symbolCode} from '/src/instruments.js';
 ${impl}
 const instruments=[...forexSymbols,...metalSymbols,...energySymbols].map(x=>({name:x[0],code:symbolCode(x),aliases:x[4]??[],category:['Piyasa']}));
 const instrumentsByName=new Map(instruments.map(x=>[x.name,x]));
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id),watchlist=[];
+let chartReadingDock;
 const copperReference='COPPERUSDT';let language=1, chartQuestion=null, view='bars',source='fixture',state='loading',loadedInterval='60';
 window.selected='XAG/USD';const currentSymbol=()=>[window.selected],renderMarketCatalog=()=>{};
-function loadMarket(){loadedInterval=byId('lens').value;renderChartAnswer();}
+window.loads=0;
+function loadMarket(){window.loads++;loadedInterval=byId('lens').value;chartReadingDock?.refresh();renderChartAnswer();}
+window.readySource=next=>{source=next;state='ready';chartReadingDock?.refresh();renderChartAnswer();};
+const analysis=null;
 function selectInstrument(item){window.selected=item.name;byId('market-search').value='';loadMarket();renderSymbols();}
-${chunk('function renderChartAnswer(','function renderMarketCatalog()')}
+${wired}
 ${chunk('function renderSymbols()','function renderSpiderDecision()')}
 ${chunk("byId('market-search').addEventListener('keydown'","byId('pin-symbol').addEventListener('click'")}
 byId('market-search').addEventListener('input',renderMarketSearch);
-renderSymbols();document.body.dataset.ready='yes';
+renderSymbols();
+${mounting}
+window.originalQuestion=byId('question-form');
+document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://local').pathname;
@@ -38,7 +55,7 @@ const server=createServer(async(req,res)=>{
 let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
- for(const width of [320,390,1440]){
+ for(const width of [320,390,820,1440]){
   const page=await browser.newPage({viewport:{width,height:720},isMobile:width<500,hasTouch:width<500});
   page.setDefaultTimeout(4000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -68,9 +85,42 @@ try{
   assert.equal(await page.evaluate(()=>window.selected),'XAU/USD');
   await ask('OTC bakır 4 saat');assert.equal(await page.evaluate(()=>window.selected),'XCU/USD');
   assert.equal(await page.locator('#lens').inputValue(),'240');
+  const launcher=page.getByRole('button',{name:'Grafik Okuma',exact:true});
+  const pane=page.getByRole('region',{name:'Yerel Grafik Okuma'});
+  await page.evaluate(()=>window.readySource('Kraken'));
+  const loads=await page.evaluate(()=>window.loads);
+  const chartBefore=await page.locator('#chart-panel').boundingBox();
+  await launcher.focus();await page.keyboard.press('Enter');
+  await pane.waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'chart-reading-title');
+  assert.ok(await pane.getByText('XCU/USD · 240 dk · Kraken').isVisible());
+  assert.ok(await pane.getByText(/NVIDIA bağlı değil/).isVisible());
+  assert.equal(await page.locator('#question-form').count(),1);
+  assert.ok(await page.evaluate(()=>document.getElementById('question-form')===window.originalQuestion));
+  const boxes=await Promise.all([pane.boundingBox(),page.locator('#chart-panel').boundingBox()]);
+  if(width>=1100)assert.ok(boxes[0].x+boxes[0].width<=boxes[1].x,'desktop reader appears on the left');
+  else assert.ok(boxes[0].y+boxes[0].height<=boxes[1].y,'narrow reader stacks above chart');
+  await ask('XAU/USD hedef');
+  assert.equal(await page.evaluate(()=>window.selected),'XCU/USD','docked request must not change symbol');
+  await ask('XCU/USD 5 dk hedef');
+  assert.equal(await page.locator('#lens').inputValue(),'240','docked request must not change interval');
+  assert.equal(await page.evaluate(()=>window.loads),loads,'no extra market load from docked request');
+  assert.match(await page.locator('#question-answer').textContent(),/Bu panel grafiği değiştirmez/);
+  await ask('XCU/USD 4 saat hedef');
+  assert.match(await page.locator('#question-answer').textContent(),/yeterli mum yok/);
+  await page.evaluate(()=>window.readySource('Biquote'));
+  assert.match(await page.locator('#question-answer').textContent(),/Grafik kaynağı değişti/);
+  assert.ok(await pane.getByText('XCU/USD · 240 dk · Biquote').isVisible());
+  await question.focus();await page.keyboard.press('Escape');
+  assert.equal(await pane.isVisible(),false);
+  assert.ok(await launcher.evaluate(e=>e===document.activeElement));
+  assert.ok(await page.locator('.market-question #question-form').count());
+  assert.equal(await question.inputValue(),'XCU/USD 4 saat hedef');
+  const chartAfter=await page.locator('#chart-panel').boundingBox();
+  assert.equal(chartAfter.width,chartBefore.width,'closing restores full chart width');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
-  console.log(width+'px: ambiguity, arrow navigation, Escape, chart focus and exact OTC handoff passed.');
+  console.log(width+'px: ambiguity, arrow navigation, Escape, exact OTC handoff and scoped reader passed.');
   await page.close();
  }
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

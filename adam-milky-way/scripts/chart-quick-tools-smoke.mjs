@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const src=await readFile('src/observatory.js','utf8');
-const mount=src.slice(src.indexOf('chartQuickTools=mountChartQuickTools('),src.indexOf("byId('style-range-toggle').addEventListener"));
+const mount=src.slice(src.indexOf('chartQuickTools=mountChartQuickTools('),src.indexOf("chartReadingDock=mountChartReadingDock("));
 const css=await readFile('src/observatory.css','utf8');
 const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <style>${css}</style>
