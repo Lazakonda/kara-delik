@@ -221,14 +221,8 @@ try {
  assert(box && box.height>=44,'The main action must have a large tap area');
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'The login must fit the viewport');
  await page.waitForFunction(()=>[...document.scripts].some(x=>(x.src||'').includes('access.js')));
- await page.waitForFunction(()=>{
-   const gpu=document.querySelector('canvas[data-galaxy-renderer=webgl2]');
-   if(gpu)return gpu.width>=innerWidth&&gpu.height>0;
-   const canvas=document.querySelector('#access-galaxy');
-   const ctx=canvas?.getContext('2d');if(!ctx)return false;
-   const pixel=ctx.getImageData(canvas.width>>1,canvas.height>>1,1,1).data;
-   return canvas.width>=innerWidth&&pixel[3]>0;
- });
+ assert.equal(await page.locator('#access-galaxy').count(),0,'The locked terminal does not load the galaxy photo or renderer');
+ await page.locator('.access-terminal-frame').waitFor({state:'visible'});
  await page.getByRole('button',{name:'Türkçe'}).click();
  const loginInput=page.getByLabel('Parola',{exact:true});
  await page.evaluate(()=>Object.defineProperty(AbortSignal,'timeout',{configurable:true,value:undefined}));
@@ -701,7 +695,7 @@ try {
  assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','XAU/USD','BTC/USD'],'only the expired market is re-read');
  assert.equal(await expired.count(),0);
  assert.deepEqual(errors,[]);
- console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, rendered reduced-motion sky, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
+ console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, minimal locked terminal, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {
  await browser?.close();
  await new Promise(resolve=>server.close(resolve));

@@ -2545,3 +2545,176 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
     min-height:44px;
   }
 }
+
+/* Compact chart toolbar and actual user-drawing controls. */
+:root.mission-shell .workbench-shell #chart-panel > .terminal-header {
+  display:flex; justify-content:flex-start; align-content:center; flex-wrap:wrap;
+  gap:1px 6px; min-height:36px;
+}
+:root.mission-shell .workbench-shell #chart-panel .terminal-header :is(.toolbar,.chart-actions-main) {align-items:center; gap:3px;}
+:root.mission-shell .workbench-shell #chart-panel .terminal-header .chart-actions-main {justify-content:start;}
+:root.mission-shell .workbench-chart-strip {
+  display:flex; flex-wrap:wrap; align-items:center; gap:3px; min-width:0;
+}
+:root.mission-shell .workbench-chart-strip .chart-types:not([hidden]) {
+  display:flex; flex-wrap:wrap; margin:0; padding:0; gap:2px; align-items:center; max-width:100%;
+}
+:root.mission-shell .workbench-chart-strip :is(button,#open-pair-chart),
+:root.mission-shell .workbench-shell .terminal-header #workspace-symbol-launch {
+  background:transparent; border-radius:4px; border:1px solid transparent; font:620 .74rem/1.05 system-ui,sans-serif;
+  color:var(--work-muted); padding:3px 6px;
+}
+:root.mission-shell .workbench-chart-strip button:is(:hover,[aria-pressed=true]) {
+  background:var(--work-raised);color:var(--work-ink);border-color:var(--work-border);
+}
+:root.mission-shell #chart-indicator-browser {
+  width:min(690px,calc(100% - 20px));max-height:calc(100dvh - 20px);padding:10px;margin:auto;
+  background:var(--work-plot);color:var(--work-ink);border:1px solid var(--work-border);border-radius:7px;
+}
+:root.mission-shell #chart-indicator-browser::backdrop {background:#090a0bbc;}
+:root.mission-shell #chart-indicator-browser > header {
+  display:flex; justify-content:space-between; align-items:center; gap:8px; margin-block-end:8px;
+}
+:root.mission-shell #chart-indicator-browser h2 {font:660 1rem/1.1 system-ui,sans-serif;}
+:root.mission-shell #chart-indicator-browser :is(input,button) {
+  min-height:44px;background:var(--work-bar);color:var(--work-ink);border-color:var(--work-border);border-radius:4px;
+}
+:root.mission-shell #chart-indicator-browser :is(input,button):focus-visible {outline:2px solid #a9c8f4;outline-offset:1px;}
+:root.mission-shell #chart-indicator-browser > input {width:100%;margin-block-end:8px;}
+:root.mission-shell #chart-indicator-browser #layers {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:3px;
+}
+:root.mission-shell #chart-indicator-browser #layers > button {text-align:start;max-width:100%;}
+:root.mission-shell #chart-indicator-browser #layers > button[hidden] {display:none;}
+:root.mission-shell #chart-indicator-browser #layers > button[aria-pressed=true] {
+  border-inline-start-color:var(--work-ink); background:var(--work-raised);
+}
+:root.mission-shell .workbench-shell .workspace-rail button[data-plot-drawing] {
+  border-radius:4px;
+}
+:root.mission-shell .workbench-shell .workspace-rail button[data-plot-drawing][aria-pressed=true] {
+  border-color:var(--work-border);background:var(--work-raised);color:var(--work-ink);
+}
+:root.mission-shell .workbench-shell #chart.drawing-cursor {cursor:crosshair;}
+:root.mission-shell .plot-drawing-help {
+  position:absolute; width:1px; height:1px; clip-path:inset(50%); white-space:nowrap; overflow:hidden;
+}
+@media(min-width:1100px) {
+ :root.mission-shell .workbench-chart-strip :is(button,#open-pair-chart),
+ :root.mission-shell .workbench-shell .terminal-header #workspace-symbol-launch {min-height:29px;min-width:0;}
+}
+@media(max-width:760px) {
+ :root.mission-shell .workbench-shell .workspace-rail {
+   flex-wrap:nowrap;overflow-x:auto;justify-content:start;
+ }
+ :root.mission-shell .workbench-shell .workspace-rail > button {
+   min-width:44px;min-height:44px;flex:0 0 auto;
+ }
+}
+
+/* Bootstrap Icons 1.11.3, MIT; see media/workbench-icons-LICENSE.txt. */
+:root.mission-shell .workbench-shell .workspace-rail [data-plot-drawing=cursor]{--workbench-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20fill%3D%22currentColor%22%20class%3D%22bi%20bi-cursor%22%20viewBox%3D%220%200%2016%2016%22%3E%20%20%20%3Cpath%20d%3D%22M14.082%202.182a.5.5%200%200%201%20.103.557L8.528%2015.467a.5.5%200%200%201-.917-.007L5.57%2010.694.803%208.652a.5.5%200%200%201-.006-.916l12.728-5.657a.5.5%200%200%201%20.556.103zM2.25%208.184l3.897%201.67a.5.5%200%200%201%20.262.263l1.67%203.897L12.743%203.52z%22%2F%3E%20%3C%2Fsvg%3E");}
+:root.mission-shell .workbench-shell .workspace-rail [data-plot-drawing=horizontal]{--workbench-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20fill%3D%22currentColor%22%20class%3D%22bi%20bi-dash-lg%22%20viewBox%3D%220%200%2016%2016%22%3E%20%20%20%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M2%208a.5.5%200%200%201%20.5-.5h11a.5.5%200%200%201%200%201h-11A.5.5%200%200%201%202%208%22%2F%3E%20%3C%2Fsvg%3E");}
+:root.mission-shell .workbench-shell .workspace-rail [data-plot-drawing=trend]{--workbench-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20fill%3D%22currentColor%22%20class%3D%22bi%20bi-graph-up%22%20viewBox%3D%220%200%2016%2016%22%3E%20%20%20%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M0%200h1v15h15v1H0zm14.817%203.113a.5.5%200%200%201%20.07.704l-4.5%205.5a.5.5%200%200%201-.74.037L7.06%206.767l-3.656%205.027a.5.5%200%200%201-.808-.588l4-5.5a.5.5%200%200%201%20.758-.06l2.609%202.61%204.15-5.073a.5.5%200%200%201%20.704-.07%22%2F%3E%20%3C%2Fsvg%3E");}
+:root.mission-shell .workbench-shell .workspace-rail [data-plot-drawing=undo]{--workbench-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20fill%3D%22currentColor%22%20class%3D%22bi%20bi-arrow-counterclockwise%22%20viewBox%3D%220%200%2016%2016%22%3E%20%20%20%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M8%203a5%205%200%201%201-4.546%202.914.5.5%200%200%200-.908-.417A6%206%200%201%200%208%202z%22%2F%3E%20%20%20%3Cpath%20d%3D%22M8%204.466V.534a.25.25%200%200%200-.41-.192L5.23%202.308a.25.25%200%200%200%200%20.384l2.36%201.966A.25.25%200%200%200%208%204.466%22%2F%3E%20%3C%2Fsvg%3E");}
+:root.mission-shell .workbench-shell .workspace-rail [data-plot-drawing=visibility]{--workbench-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20fill%3D%22currentColor%22%20class%3D%22bi%20bi-eye%22%20viewBox%3D%220%200%2016%2016%22%3E%20%20%20%3Cpath%20d%3D%22M16%208s-3-5.5-8-5.5S0%208%200%208s3%205.5%208%205.5S16%208%2016%208M1.173%208a13%2013%200%200%201%201.66-2.043C4.12%204.668%205.88%203.5%208%203.5s3.879%201.168%205.168%202.457A13%2013%200%200%201%2014.828%208q-.086.13-.195.288c-.335.48-.83%201.12-1.465%201.755C11.879%2011.332%2010.119%2012.5%208%2012.5s-3.879-1.168-5.168-2.457A13%2013%200%200%201%201.172%208z%22%2F%3E%20%20%20%3Cpath%20d%3D%22M8%205.5a2.5%202.5%200%201%200%200%205%202.5%202.5%200%200%200%200-5M4.5%208a3.5%203.5%200%201%201%207%200%203.5%203.5%200%200%201-7%200%22%2F%3E%20%3C%2Fsvg%3E");}
+@media(min-width:761px) {
+ :root.mission-shell .workbench-shell .workspace-rail > button[data-plot-drawing] {font-size:0; min-height:34px;}
+ :root.mission-shell .workbench-shell .workspace-rail > button[data-plot-drawing]::before {display:block;}
+}
+:root.mission-shell .site-header .top > .mission-workbench-brand {
+  display:flex; align-items:center; gap:5px; margin-inline-end:auto;
+  color:#e8e9eb; text-decoration:none; font:680 .86rem/1.15 system-ui,sans-serif;
+}
+:root.mission-shell .site-header .top > .mission-workbench-brand:focus-visible {outline:2px solid #a9c8f4;outline-offset:3px;}
+:root.mission-shell .workbench-chart-strip button[hidden] {display:none;}
+
+/* Match the reference density, not just its palette. */
+:root.mission-shell #terminal .workbench-shell .workspace-rail > button[data-plot-drawing] {
+  display:grid; place-items:center; font-size:0; min-height:34px; padding:0;
+}
+:root.mission-shell #terminal .workbench-shell .workspace-rail > button[data-plot-drawing]::before {
+  content:""; display:block; width:15px; height:15px; margin:auto; background:currentColor;
+  mask:var(--workbench-icon) center / contain no-repeat;
+}
+:root.mission-shell #terminal .workbench-shell .workspace-rail > button[data-plot-drawing]:disabled {opacity:.4;}
+:root.mission-shell #terminal .workbench-shell .terminal-header:has(#workspace-symbol-launch) > h2 {
+  position:absolute; clip-path:inset(50%); width:1px; height:1px; white-space:nowrap; overflow:hidden;
+}
+@media(min-width:1100px) {
+  :root.mission-shell .site-header .top {height:auto; min-height:29px; padding-inline:8px; width:100%;}
+  :root.mission-shell .site-header :is(#language,#lock-terminal) {min-height:27px;}
+  :root.mission-shell #terminal .mission-dock {min-height:31px; padding-block:0;}
+  :root.mission-shell #terminal .mission-dock :is(.trade-desk-launch,.top-nav a,.top-nav summary) {min-height:28px; padding-block:1px;}
+  :root.mission-shell #terminal .workbench-shell .chart-reading-dock:not(:has(#question-answer:not(:empty))) {
+    text-align:center;
+  }
+  :root.mission-shell #terminal .workbench-shell .chart-reading-dock:not(:has(#question-answer:not(:empty))) #question-form {
+    width:min(100%,430px); align-self:center; text-align:start;
+  }
+  :root.mission-shell #terminal .workbench-shell .chart-reading-dock:not(:has(#question-answer:not(:empty))) .chart-reading-note {
+    order:4; margin-block:2px 6px; opacity:.85;
+  }
+  :root.mission-shell #terminal .workbench-shell .chart-reading-context {font-size:.76rem;}
+}
+@media(max-width:760px) {
+  :root.mission-shell #terminal .workbench-shell .workspace-rail > button[data-plot-drawing] {
+    min-height:44px; min-width:44px;
+  }
+}
+:root.mission-shell .site-header .top > #mission-workspace {
+  align-self:center; margin:0; border:0; border-radius:0; background:transparent;
+  color:var(--work-ink); min-width:0; box-shadow:none;
+}
+:root.mission-shell .site-header #mission-workspace > summary {
+  min-height:29px; padding:6px 7px; border-radius:4px; font:620 .74rem/1.05 system-ui,sans-serif; cursor:pointer;
+}
+:root.mission-shell .site-header #mission-workspace[open] > summary {background:var(--work-raised);}
+:root.mission-shell .site-header .mission-workspace-content {
+  position:absolute; top:100%; right:8px; z-index:35; overflow:auto;
+  max-height:min(620px,75dvh); width:min(500px,calc(100vw - 16px)); padding:8px;
+  background:var(--work-base); border:1px solid var(--work-border); border-radius:0 0 5px 5px;
+  color:var(--work-ink);
+}
+:root.mission-shell .site-header #mission-workspace:not([open]) .mission-workspace-content {display:none;}
+@media (min-width:1100px) {
+ :root.mission-shell #terminal .workbench-shell .chart-reading-dock:not(:has(#question-answer:not(:empty))) .chart-reading-context {
+   margin-block-start:clamp(90px,24dvh,235px);
+ }
+ :root.mission-shell #terminal .workbench-shell .chart-reading-dock:not(:has(#question-answer:not(:empty))) #question-form {
+   margin-block-end:0;
+ }
+}
+@media (max-width:760px) {
+ :root.mission-shell .site-header #mission-workspace > summary {min-height:44px; padding-block:12px;}
+}
+
+/* Verified against the signed-in screen, which includes legacy live data cards. */
+:root.mission-shell .workbench-shell .workspace-plot > .workspace-rail {grid-row:1;grid-column:1;}
+:root.mission-shell .workbench-shell .workspace-plot > #stage {grid-row:auto;grid-column:1;}
+:root.mission-shell .workbench-shell .workspace-plot > :not(.workspace-rail,#stage) {grid-column:1 / -1;min-width:0;}
+@media(min-width:761px) {
+ :root.mission-shell .workbench-shell .workspace-plot > #stage {grid-row:1;grid-column:2;}
+}
+:root.mission-shell #terminal .workbench-shell .workbench-ohlc-row {
+  min-inline-size:0; background:var(--work-plot); border-block-end:1px solid var(--work-border);
+}
+:root.mission-shell #terminal .workbench-shell .workbench-ohlc-row:has(#image-upload-status:empty):has(#chart-ohlc[hidden]) {
+  display:none;
+}
+:root.mission-shell #terminal .workbench-shell .workbench-ohlc-row #chart-ohlc:not([hidden]) {
+  display:flex; flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; justify-content:start;
+  align-items:center; background:transparent; border:0; padding:3px 8px; gap:3px 8px; min-block-size:21px;
+}
+:root.mission-shell #terminal .workbench-shell .workbench-ohlc-row :is(dt,dd) {font-size:.67rem;}
+:root.mission-shell #terminal .workbench-shell .workbench-plot-details {
+  background:var(--work-base); color:var(--work-muted); border-block-start:1px solid var(--work-border);
+}
+:root.mission-shell #terminal .workbench-shell .workbench-plot-details > summary {
+  padding:7px 9px; min-height:28px; font-size:.76rem; cursor:pointer;
+}
+:root.mission-shell #terminal .workbench-shell .workbench-plot-details .data-audit-card {border-color:var(--work-border);background:var(--work-plot);}
+:root.mission-shell #terminal .workbench-shell :is(.chart-level-note,.chart-level-readout) {max-inline-size:100%;overflow-wrap:anywhere;}
+@media(max-width:760px) {
+ :root.mission-shell #terminal .workbench-shell .workbench-plot-details > summary {min-height:44px;}
+}

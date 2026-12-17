@@ -1,0 +1,103 @@
+// A compact chart toolbar. Its controls and indicator buttons keep their original handlers.
+export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,types,compare,fullscreen,replay,phrase,onOpen}){
+  if(!chart||!header||!layerButtons||!presets)return null;
+  const doc=chart.ownerDocument,make=tag=>doc.createElement(tag);
+  const strip=make('div');
+  strip.className='workbench-chart-strip';
+  header.append(strip);
+  if(types)strip.append(types);
+  const launch=make('button'),dlg=make('dialog'),bar=make('header'),title=make('h2'),close=make('button');
+  const search=make('input'),body=make('div'),status=make('p');
+  launch.type=close.type='button';launch.className='workbench-indicator-launch';
+  dlg.id='chart-indicator-browser';title.id='chart-indicator-title';
+  dlg.setAttribute('aria-labelledby',title.id);
+  launch.setAttribute('aria-haspopup','dialog');
+  launch.setAttribute('aria-controls',dlg.id);
+  search.type='search';status.setAttribute('role','status');
+  bar.append(title,close);dlg.append(bar,search,body,status);
+  strip.append(launch);if(compare)strip.append(compare);
+  const replayLaunch=replay?make('button'):null;
+  if(replayLaunch){
+    replayLaunch.type='button';replayLaunch.className='workbench-replay-launch';
+    if(replay.id)replayLaunch.setAttribute('aria-controls',replay.id);
+    replayLaunch.addEventListener('click',()=>{
+      if(replay.hidden)return;
+      replay.open=!replay.open;
+      if(replay.open)replay.scrollIntoView({block:'nearest',behavior:'instant'});
+      refreshReplay();
+    });
+    replay.addEventListener('toggle',refreshReplay);
+    if(doc.defaultView.MutationObserver)new doc.defaultView.MutationObserver(refreshReplay)
+      .observe(replay,{attributes:true,attributeFilter:['hidden']});
+    strip.append(replayLaunch);
+  }
+  if(fullscreen)strip.append(fullscreen);
+  function refreshReplay(){
+    if(!replayLaunch)return;
+    replayLaunch.hidden=replay.hidden;
+    replayLaunch.setAttribute('aria-expanded',String(replay.open));
+    replayLaunch.textContent=phrase('Replay','Tekrar');
+  }
+  chart.append(dlg);
+  const holders=[layerButtons,presets].map(node=>{const home=doc.createComment('indicator control home');node.before(home);return {node,home};});
+  const originallyHidden=new Map();
+  function filter(){
+    const q=search.value.trim().toLocaleLowerCase(doc.documentElement.lang||'en');
+    let shown=0;
+    for(const button of layerButtons.querySelectorAll('button')){
+      if(!originallyHidden.has(button))originallyHidden.set(button,button.hidden);
+      button.hidden=originallyHidden.get(button)||Boolean(q&&!button.textContent.toLocaleLowerCase(doc.documentElement.lang||'en').includes(q));
+      if(!button.hidden)shown++;
+    }
+    status.textContent=shown?'':phrase('No matching indicators','Eşleşen indikatör yok');
+    status.hidden=Boolean(shown);
+  }
+  function refresh(){
+    launch.textContent=title.textContent=phrase('Indicators','İndikatörler');
+    close.textContent=phrase('Close','Kapat');
+    search.placeholder=phrase('Search indicators','İndikatör ara');
+    search.setAttribute('aria-label',search.placeholder);
+    refreshReplay();
+    if(dlg.open)filter();
+  }
+  function restore(){
+    if(dlg.open)return;
+    search.value='';
+    for(const [button,hidden] of originallyHidden)button.hidden=hidden;
+    originallyHidden.clear();
+    for(const {home,node} of holders)home.after(node);
+    launch.focus({preventScroll:true});
+  }
+  launch.addEventListener('click',()=>{
+    if(dlg.open)return;
+    // Move the layer controls, not the whole parent dialog or analysis state.
+    onOpen?.();
+    body.append(presets,layerButtons);
+    dlg.showModal();filter();search.focus();
+  });
+  search.addEventListener('input',filter);
+  close.addEventListener('click',()=>dlg.close());
+  dlg.addEventListener('close',restore);
+  refresh();return {refresh};
+}
+
+// Keep the candle canvas first while preserving every original data/status node.
+export function mountChartPlotDetails({plot,context,ohlc,provenance,upload,phrase}){
+  const chart=plot?.parentElement;
+  if(!chart||!context||!chart.contains(context))return null;
+  const doc=plot.ownerDocument;
+  const details=doc.createElement('details'),title=doc.createElement('summary'),row=doc.createElement('div');
+  details.className='workbench-plot-details';row.className='workbench-ohlc-row';
+  plot.before(row);
+  plot.after(details);details.append(title);
+  for(const node of [upload,ohlc])if(node&&chart.contains(node))row.append(node);
+  const meta=context.closest('.chart-meta');
+  if(meta&&chart.contains(meta)&&!meta.contains(plot)&&!meta.contains(row))details.append(meta);
+  else details.append(context);
+  if(provenance&&chart.contains(provenance)&&!details.contains(provenance))details.append(provenance);
+  const refresh=()=>{
+    title.textContent=phrase('Source and chart details','Veri kaynağı ve grafik ayrıntıları');
+  };
+  refresh();
+  return {refresh,details};
+}

@@ -1,3 +1,5 @@
+import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99444';
+import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
 import {mountWorkbench} from './workbench-shell.js?v=99443';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99442';
@@ -50,7 +52,7 @@ import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candl
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
-import { installMissionShell } from './mission-shell.js?v=99303';
+import { installMissionShell } from './mission-shell.js?v=99444';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99341';
@@ -67,7 +69,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99443';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99444';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -343,6 +345,8 @@ let scanPhase = 'ready';
 let scanFraction = 1;
 let evidenceFraction = 1;
 let manualLines = [];
+const marketDrawings=createMarketDrawingState();
+let drawingTools,indicatorToolbar,plotDetails;
 let view = 'bars';
 let state = 'loading';
 let feedWarning = false;
@@ -2417,7 +2421,7 @@ function chartLevelStatus(){
       saveChartLevelMode(levelStorage,chartLevelMode);
       syncRecentChartPlan();refreshFrozenTradePanel();renderScenarioComparison();draw();
     });
-    stage.after(chartLevelNote,chartLevelToggle);
+    (stage.closest('.workspace-plot')??stage).after(chartLevelNote,chartLevelToggle);
   }
   return chartLevelNote;
 }
@@ -2566,6 +2570,9 @@ function draw() {
   tracePoints = [];
   let screenshotClip = null, marketClip=null;
   chartFrame=null;
+  marketDrawings.setScope(replayEnd===null&&bars.length?
+    marketDrawingScope({kind:view,status:state,source,symbol:currentSymbol()[0],interval:loadedInterval,broker:chartBroker}):'');
+  drawingTools?.refresh();
   context.font = '11px ui-monospace, monospace';
   if (view !== 'bars' || !bars.length){
     showOHLC(null);spiderChannelPanel?.update(null);updateScenarioTriggerStrip?.(null);updateScenarioTriggerMarker(null);currentScenarioWeave=null;scenarioSpider.stop();
@@ -2745,7 +2752,7 @@ function draw() {
     chartStep = step;
     const position = (index) => 16 + (index + .5) * step;
     chartFrame={first:firstVisible,closedCount:closedBars.length,count:visibleBars.length,
-      left:16,right,top:14,bottom,times:visibleBars.map(bar=>bar[0])};
+      left:16,right,top:14,bottom,max:high+span*.05,min:low-span*.05,times:visibleBars.map(bar=>bar[0])};
     const breaks=chartDiscontinuities(visibleBars,loadedInterval);
     // A candle's reading retains its known preceding gap even when zoom hides that predecessor.
     const leftEdgeGap=firstVisible>0&&chartDiscontinuities(
@@ -3005,6 +3012,17 @@ function draw() {
       context.fillText(hoverTime, tagLeft + 6, bottom + 18);
       byId('quote').textContent = (bar===openBar?phrase('Open candle · ','Açık mum · '):'')+timeLabel(bar[0]);
     }
+    paintManualMarketDrawings(context,{frame:chartFrame,first:firstVisible,priceY,position,getBarIndex:time=>{
+      if(openBar?.[0]===time)return firstVisible+closedBars.length;
+      let left=0,right=data.length-1;
+      while(left<=right){
+        const mid=(left+right)>>>1,value=data[mid][0];
+        if(value===time)return mid;
+        if(value<time)left=mid+1;else right=mid-1;
+      }
+      return -1;
+    }},marketDrawings.get());
+    drawingTools?.paintCursor(context);
     showOHLC(displayedCandle,{forming:displayedCandle===openBar,gapBefore:gapBeforeIndex(displayedIndex)});
   }
   const weave=scenarioSpider.frame();
@@ -4248,6 +4266,7 @@ function refreshLabels() {
   document.querySelectorAll('#layers button').forEach((button) => {
     button.textContent = layerNames[button.dataset.layer][language];
   });
+  indicatorToolbar?.refresh();drawingTools?.refresh();plotDetails?.refresh();
   renderEvents();
   fillSymbols();
   const comparisonSelect = byId('pair-choice');
@@ -4783,7 +4802,7 @@ chart.addEventListener('pointerdown', (event) => {
     viewportDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch', moved: false };
     return;
   }
-  if (view !== 'bars' || !bars.length || !event.isPrimary || event.button !== 0) return;
+  if (view !== 'bars' || !bars.length || !event.isPrimary || event.button !== 0 || marketDrawings.get().mode) return;
   chartDrag={x:event.clientX,y:event.clientY,offset:chartOffset,id:event.pointerId,touch:event.pointerType==='touch',moved:false};
 });
 
@@ -7093,6 +7112,7 @@ symbolPreview.id='workspace-symbol-preview';
 symbolPreview.append(document.createElement('strong'),document.createElement('p'));
 symbolBody.append(symbolResults,symbolPreview);
 symbolDialog.append(symbolCategories,symbolBody);
+
 const symbolGroups=new Map(instruments.filter(item=>item.category?.[0]).map(item=>[item.category[0],item.category]));
 const symbolPills=[];
 for(const [id,[en,tr]] of [['',['All','Tümü']],...symbolGroups]){
@@ -7511,8 +7531,20 @@ workbench=mountWorkbench({
     heading?.focus({preventScroll:true});alarm.scrollIntoView({block:'nearest',behavior:'instant'});
   }
 });
+indicatorToolbar=mountChartIndicatorToolbar({
+  chart:chartPanel,header:chartPanel.querySelector('.terminal-header'),layerButtons:byId('layers'),
+  presets:byId('chart-presets'),types:byId('chart-types'),compare:byId('open-pair-chart'),
+  fullscreen:byId('chart-fullscreen'),replay:byId('replay'),phrase,onOpen:stopReplay
+});
+drawingTools=mountMarketDrawingTools({canvas:chart,rail:workspaceRail,phrase,getFrame:()=>chartFrame,state:marketDrawings,redraw:draw});
+plotDetails=mountChartPlotDetails({plot:workspacePlot,context:byId('chart-context'),ohlc:byId('chart-ohlc'),
+  upload:byId('image-upload-status'),provenance:importUI.source,phrase});
+if(chartLevelNote&&workspacePlot.contains(chartLevelNote))workspacePlot.after(chartLevelNote,chartLevelToggle);
+
+
 if(workbench&&matchMedia('(min-width:1280px)').matches)chartReadingDock?.open({focus:false});
-const updatePersonalWorkspace=mountPersonalWorkspace(byId('mission-workspace'),{
+const workspaceSettings=byId('mission-workspace')?.querySelector('.mission-workspace-content')??byId('mission-workspace');
+const updatePersonalWorkspace=mountPersonalWorkspace(workspaceSettings,{
   phrase,watchSnapshot:tradeDesk.watchSnapshot,restoreWatch:tradeDesk.restoreWatch,
   journalSnapshot:()=>{
     ensureCurrentJournal();
@@ -7529,7 +7561,7 @@ currentEvidenceButton.addEventListener('click',inspectCurrentScenario);
 byId('market-brief').append(currentEvidenceButton);
 let macroStorage=null;
 try{macroStorage=localStorage;}catch{}
-const macroContext=mountMacroContext(byId('mission-workspace'),{phrase,storage:macroStorage});
+const macroContext=mountMacroContext(workspaceSettings,{phrase,storage:macroStorage});
 let chartBreakoutContext=null,chartBreakoutKey='';
 const renderStructureContext=mountStructureContext(chartLevelStatus(),{phrase,price:priceText,time:timeLabel});
 function updateChartStructureContext(readiness){
@@ -7613,7 +7645,7 @@ document.addEventListener('visibilitychange',()=>{
 refreshLabels();
 loadMarket({ remember: false });
 const readCard = byId('scan-review-title')?.parentElement;
-if (readCard) stage.after(readCard);
+if (readCard) (stage.closest('.workspace-plot')??stage).after(readCard);
 window.addEventListener('storage',event=>{
   if(event.storageArea===localStorage&&(event.key===journalKey||event.key===null)&&
     journalStorageBaseline!==undefined && localStorage.getItem(journalKey)!==journalStorageBaseline){
