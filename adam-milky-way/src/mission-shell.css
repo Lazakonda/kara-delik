@@ -299,3 +299,133 @@
 .mission-scene-preview{min-height:44px;max-inline-size:100%;white-space:normal}
 .mission-scene-feedback{color:var(--mw-muted,#c8d6e7);font-size:.88rem}
 .mission-scene-feedback:empty{margin:0}
+
+/* Chart workspace: preserve the chart at narrow widths, cap secondary panes on 4K. */
+@media (min-width:1280px) {
+  :root.mission-shell #terminal .workbench-shell {
+    grid-template-columns:minmax(0,1fr) 40px;
+  }
+  :root.mission-shell #terminal .workbench-shell.workbench-utility-open {
+    grid-template-columns:minmax(0,1fr) clamp(268px,19.55vw,440px) 40px;
+  }
+  :root.mission-shell #terminal .workbench-shell.workbench-utility-open .chart-reading-layout.reader-open:not(.pair-workspace-open) {
+    grid-template-columns:minmax(0,1fr) clamp(288px,25.45vw,520px);
+  }
+  :root.mission-shell #terminal .workbench-shell nav.workbench-rail {
+    padding:5px 4px;gap:4px;background:#151618;
+  }
+  :root.mission-shell #terminal .workbench-shell nav.workbench-rail :is(button,.trade-watch-launch) {
+    min-height:30px;min-width:0;width:100%;padding:0;border-radius:6px;
+  }
+  :root.mission-shell #terminal .workbench-shell nav.workbench-rail button[aria-expanded=true] {
+    background:#d5d6da;color:#17181a;
+  }
+}
+@media (min-width:760px) {
+  :root.mission-shell #workspace-symbol-search {
+    box-sizing:border-box;width:688px;max-width:calc(100vw - 32px);
+    background:#161719;border:1px solid #353639;box-shadow:0 16px 50px #0006;
+    padding:10px 12px 0;
+  }
+  :root.mission-shell #workspace-symbol-search::backdrop {background:#08090a38}
+  :root.mission-shell #workspace-symbol-search #market-search {
+    width:100%;box-sizing:border-box;background:#151618;border:1px solid #36373a;
+    border-radius:8px;min-height:36px;padding-inline:12px;font-size:13px;
+  }
+  :root.mission-shell #workspace-symbol-search .workspace-symbol-categories button {
+    font:500 12px/1.4 system-ui,sans-serif;padding:7px 9px;
+  }
+  :root.mission-shell #workspace-symbol-search .workspace-symbol-categories button[aria-pressed=true] {
+    background:transparent;border-bottom:2px solid #ededf0;
+  }
+  :root.mission-shell #workspace-symbol-search .workspace-symbol-body {
+    grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:0;
+  }
+  :root.mission-shell #workspace-symbol-search #market-results:not([hidden]) {
+    display:flex;flex-direction:column;gap:1px;overflow:auto;
+    height:min(392px,calc(100dvh - 235px));min-height:100px;max-height:none;
+    padding:4px 6px 4px 0;scrollbar-width:thin;
+  }
+  :root.mission-shell #workspace-symbol-search #market-results button {
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;
+    min-height:44px;padding:5px 12px;border-radius:5px;font:600 12px/1.4 system-ui,sans-serif;
+  }
+  :root.mission-shell #workspace-symbol-search #market-results button:is(:hover,:focus-visible,[aria-pressed=true]) {background:#232427}
+  :root.mission-shell #workspace-symbol-search #market-results button[title]::after {
+    content:attr(title);font-weight:400;color:#a9abb2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  :root.mission-shell #workspace-symbol-search #workspace-symbol-preview {
+    display:block;background:transparent;border:0;border-left:1px solid #303135;
+    border-radius:0;padding:18px;font-size:14px;
+  }
+  :root.mission-shell #workspace-symbol-search #workspace-symbol-preview p {font-size:12px}
+}
+:root.mission-shell #workspace-symbol-search .symbol-shortcuts {
+  display:flex;flex-wrap:wrap;gap:12px;border-top:1px solid var(--work-border);
+  padding:8px 0;color:var(--work-muted);font:11px/1.5 system-ui,sans-serif;
+}
+:root.mission-shell #workspace-symbol-search .symbol-shortcuts kbd {
+  background:#252629;color:#e6e7ea;border:1px solid #38393d;border-radius:3px;padding:1px 4px;
+}
+@media(max-width:759px),(pointer:coarse){
+  :root.mission-shell #workspace-symbol-search .symbol-shortcuts {display:none}
+}
+
+:root.mission-shell .workbench-shell .workbench-rail [data-workbench-tool=tables] {
+  --workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.4'%3E%3Crect x='2' y='3' width='16' height='14' rx='2'/%3E%3Cpath d='M2 8h16M2 12h16M8 8v9'/%3E%3C/svg%3E");
+}
+:root.mission-shell #workbench-instrument-panel .workbench-candles {min-width:0;overflow:auto;color:var(--work-ink)}
+:root.mission-shell #workbench-instrument-panel .workbench-candles button {padding:6px 9px;margin:3px;background:var(--work-raised);border:1px solid var(--work-border);border-radius:5px;font-size:12px}
+:root.mission-shell .workbench-candles table {width:100%;font:12px/1.6 system-ui;font-variant-numeric:tabular-nums;border-collapse:collapse}
+:root.mission-shell .workbench-candles caption {padding:14px 0 6px;text-align:left;font-weight:600}
+:root.mission-shell .workbench-candles :is(td,th) {text-align:right;padding:5px 3px;border-bottom:1px solid var(--work-border)}
+:root.mission-shell .workbench-candles th {color:var(--work-muted);font-weight:500}
+:root.mission-shell #workbench-instrument-panel #watchlist button[title]::after {content:attr(title);font-size:11px;color:var(--work-muted);margin-inline-start:auto}
+:root.mission-shell #workbench-instrument-panel #watchlist button[hidden] {display:none}
+@media(min-width:1280px){
+  :root.mission-shell #terminal .workbench-shell:not(.workbench-utility-open) .chart-reading-layout.reader-open:not(.pair-workspace-open) {
+    grid-template-columns:minmax(0,1fr) clamp(302px,25.45vw,520px);
+  }
+  :root.mission-shell #workbench-instrument-panel #watchlist button {
+    display:flex;align-items:center;gap:10px;padding:6px 10px;min-height:38px;
+    border-radius:0;border-bottom:1px solid var(--work-border);font-size:12px;
+  }
+}
+
+/* Keep the default chart free of secondary readouts. */
+:root.mission-shell body > footer,
+:root.mission-shell #mission-about:not(:target):not(:has(:target)),
+:root.mission-shell #terminal .workbench-shell #chart-panel > :is(
+  .chart-level-note,.structure-context,.workbench-plot-details,
+  .market-brief,.spider-indicators,.trade-follow,.trade-follow-adaptive,
+  .chart-navigation,.chart-review-bar,.panel-bar.foot,.resize-chart,
+  button:not(#compact-chart-exit)
+),
+:root.mission-shell #terminal #chart-panel > .workbench-bottom:not(:has(#replay[open])) {
+  display:none !important;
+}
+:root.mission-shell .workbench-shell .workbench-rail [data-workbench-tool=details] {
+  --workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='10' cy='10' r='8'/%3E%3Cpath d='M10 9v6M10 5v2'/%3E%3C/svg%3E");
+}
+@media(max-width:760px){
+  :root.mission-shell #terminal .workbench-shell .workbench-rail:not([popover]) {display:none!important}
+  :root.mission-shell #terminal .workbench-shell .workbench-rail[popover]:not(:popover-open) {display:none!important}
+  :root.mission-shell #terminal .workbench-shell .workbench-rail:popover-open {
+    position:fixed;inset:auto 8px calc(58px + env(safe-area-inset-bottom));width:auto;
+    max-height:65dvh;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    border:1px solid var(--work-border);border-radius:10px;padding:8px;background:#17181a;
+  }
+}
+
+@media(prefers-reduced-motion:no-preference){
+  @keyframes mw-panel-enter {from{opacity:0;transform:translateX(9px)}to{opacity:1;transform:translateX(0)}}
+  @keyframes mw-picker-enter {from{opacity:0;transform:translateY(-5px) scale(.99)}to{opacity:1;transform:none}}
+  :root.mission-shell #workspace-symbol-search[open],
+  :root.mission-shell #chart-indicator-browser[open],
+  :root.mission-shell .workbench-rail:popover-open {animation:mw-picker-enter 140ms ease-out}
+  :root.mission-shell .workbench-utility > dialog[open],
+  :root.mission-shell .reader-open > .chart-reading-dock {animation:mw-panel-enter 165ms ease-out}
+  :root.mission-shell :is(.workbench-rail,.workspace-rail,.terminal-header,#market-results) button {
+    transition:background-color 110ms ease,color 110ms ease,border-color 110ms ease;
+  }
+}

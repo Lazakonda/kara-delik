@@ -112,7 +112,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     syncFlightPreference();
     return true;
   }
-  idle=mountIdleScene(document,{delay:idleDelay,enabled:!idlePreference.blocked(),blocked:sceneBlocked,open:openScene});
+  idle=mountIdleScene(document,{delay:idleDelay,enabled:!idlePreference.blocked(),blocked:()=>!['#atlas','#mission-about'].includes(location.hash)||sceneBlocked(),open:openScene});
   preview.addEventListener('click',()=>{
     // Touch browsers do not necessarily focus a button before activating it.
     preview.focus({preventScroll:true});
