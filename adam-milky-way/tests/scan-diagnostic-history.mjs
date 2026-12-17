@@ -65,3 +65,21 @@ assert.deepEqual(item({...short,interval:'5',symbol:'GBP/JPY'},t+2).closedWindow
   [3,2].map(j=>iso(t-(j-1)*300)),'do not infer missing slots before the first observed candle');
 const irregular=assessTradeCandidate({source:'biquote',series:[bar(6),bar(5),[t-3*300+17,100,101,99,100],bar(1)]},'fast',t+2,{evaluate:false});
 assert.equal(item({...irregular,interval:'5',symbol:'GBP/JPY'},t+2).closedWindow.missingCloseTimes,undefined);
+
+// On an automatic repeat a healthy window may replace the failing one.
+// Keep the exact original candle timings in the diagnostic, not raw quotes.
+const [broken]=await scanTradeDesk('fast',['GBP/JPY'],async()=>({source:'biquote',series:gapFixture}),
+  undefined,{now:()=>t+2,pace:0,allMarkets:true,sourceFor:()=> 'biquote'});
+const [healthy]=await scanTradeDesk('fast',['GBP/JPY'],async()=>({source:'biquote',
+  series:Array.from({length:30},(_,i)=>bar(29-i))}),
+  undefined,{now:()=>t+302,pace:0,allMarkets:true,sourceFor:()=> 'biquote'});
+const recovered=item({...healthy,firstScanCheck:broken.scanCheck},t+302);
+assert.equal(recovered.state,'none');
+assert.equal(recovered.closedWindow.consecutiveCount,24);
+assert.equal(recovered.firstCheck.state,'gap');
+assert.equal(recovered.firstCheck.lastCandleClose,iso(t));
+assert.equal(recovered.firstCheck.intervalMinutes,5);
+assert.equal(recovered.firstCheck.source,'biquote');
+assert.deepEqual(recovered.firstCheck.closedWindow.missingCloseTimes,[9,7,6].map(j=>iso(t-(j-1)*300)));
+assert.equal(recovered.latestRecordedCheck.closedWindow,undefined);
+assert.doesNotMatch(JSON.stringify(recovered),/"(?:candles|series|entry|stop|target|open|high|low|close)"\s*:/);

@@ -614,8 +614,13 @@ function scanLimitEvidence(row){
 }
 function recordScanCheck(row,at){
   if(!Number.isFinite(at)||at<=0||at>8640000000000000)return null;
+  // Retain the first failed window even when a later read replaces its candles.
+  // Keep this bounded and price-free; a status-only check has no window.
+  const intervalMinutes=Number(row.interval);
+  const window=['stale','gap','insufficient'].includes(row.kind)&&!row.contextIssue&&
+    [5,60,240].includes(intervalMinutes)&&row.closedAt*1000<=at?scanClosedWindowEvidence(row):null;
   return {at,state:row.kind,reason:scanDataReason(row),issue:row.issue??row.contextIssue??null,
-    ...scanLimitEvidence(row)};
+    ...scanLimitEvidence(row),...(window?{baseCloseAt:row.closedAt,closedWindow:window,intervalMinutes,source:sourceOf(row)}:{})};
 }
 // Export bounded time evidence, not prices. Anchor to the latest verified
 // candle rather than wall clock: this is not a claim of missed market hours.
@@ -794,6 +799,7 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,catalog,sourceFo
     const limit=rateLimit(scanLimitEvidence(value));
     return {checkedAt:iso(value.at),state:value.state,reason:value.reason,issue:value.issue,
       ...(limit?{rateLimit:limit}:{}),
+      ...(value.source&&value.intervalMinutes?{source:value.source,intervalMinutes:value.intervalMinutes}:{}),
       ...(value.closedWindow?{lastCandleClose:iso(value.baseCloseAt*1000),closedWindow:{...value.closedWindow}}:{})};
   };
   const latest=[...new Map(rows.map(row=>[row.symbol,row])).values()];
