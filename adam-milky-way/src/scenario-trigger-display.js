@@ -49,24 +49,37 @@ export function pendingScenarioBracket(reference,plan,trigger,cost){
   return {floor,stop:outline.stop,target:outline.target,clearance};
 }
 
+// A label describes the existing price boundary; it never changes confirmation math.
+export function scenarioBoundaryName(model,phrase=en=>en){
+  if(![1,-1].includes(model?.direction))return phrase('Watch level','İzleme seviyesi');
+  const up=model.direction===1;
+  if(model.mode==='pullback'){
+    if(model.pattern==='shelf-retest')return up?phrase('Roof retest','Çatı geri testi'):phrase('Floor retest','Zemin geri testi');
+    return phrase('Retest level','Geri test seviyesi');
+  }
+  if(!['breakout','range-up','range-down'].includes(model.mode))return phrase('Watch level','İzleme seviyesi');
+  return up?phrase('Roof','Çatı'):phrase('Floor','Zemin');
+}
 function triggerCopy(model,phrase){
+  const name=scenarioBoundaryName(model,phrase);
+  const reference=phrase(name+' reference',name+' referansı');
   if(model.stage==='managed')return {
-    caption:phrase('Trigger reference','Tetik referansı'),
-    open:phrase('Trigger reference: show exit management at ','Tetik referansı: çıkış yönetimini gör: '),
-    close:phrase('Trigger reference: hide exit management at ','Tetik referansı: çıkış yönetimini gizle: '),
-    details:phrase('Trigger reference · exit management','Tetik referansı · çıkış yönetimi'),
+    caption:reference,
+    open:reference+phrase(': show exit management at ',': çıkış yönetimini gör: '),
+    close:reference+phrase(': hide exit management at ',': çıkış yönetimini gizle: '),
+    details:reference+phrase(' · exit management',' · çıkış yönetimi'),
   };
   if(model.stage==='confirmed')return {
-    caption:phrase('Trigger reference','Tetik referansı'),
-    open:phrase('Trigger reference: show confirmation details at ','Tetik referansı: teyit ayrıntısını gör: '),
-    close:phrase('Trigger reference: hide confirmation details at ','Tetik referansı: teyit ayrıntısını gizle: '),
-    details:phrase('Trigger reference · confirmation details','Tetik referansı · teyit ayrıntısı'),
+    caption:reference,
+    open:reference+phrase(': show confirmation details at ',': teyit ayrıntısını gör: '),
+    close:reference+phrase(': hide confirmation details at ',': teyit ayrıntısını gizle: '),
+    details:reference+phrase(' · confirmation details',' · teyit ayrıntısı'),
   };
   return {
-    caption:phrase('Trigger','Tetik'),
-    open:phrase('Trigger: show scenarios at ','Tetik: şu seviyedeki ihtimalleri gör: '),
-    close:phrase('Trigger: hide scenarios at ','Tetik: şu seviyedeki ihtimalleri gizle: '),
-    details:phrase('Trigger · see scenarios','Tetik · ihtimalleri gör'),
+    caption:name,
+    open:name+phrase(': show scenarios at ',': şu seviyedeki ihtimalleri gör: '),
+    close:name+phrase(': hide scenarios at ',': şu seviyedeki ihtimalleri gizle: '),
+    details:name+phrase(' · see scenarios',' · ihtimalleri gör'),
   };
 }
 
@@ -177,11 +190,11 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
     }
     toggle.hidden=!hasDetails;
     toggle.textContent=triggerCopy(model,phrase).details;
-    close.textContent=phrase('Close trigger details','Tetik ayrıntısını kapat');
+    close.textContent=phrase('Close level details','Seviye ayrıntısını kapat');
     const content=model.stage==='managed'?
       phrase('Managing existing levels; not a new entry.','Mevcut plan izleniyor; yeni giriş değil.'):
       model.stage==='confirmed'?phrase('Confirmed by a closed candle. Entry uses the confirming close, not the trigger.',
-        'Mum kapanışı teyit etti. Giriş, tetik fiyatı değil teyit kapanışı.'):
+        'Mum kapanışı teyit etti. Giriş, izlenen seviye değil teyit kapanışı.'):
       pendingScenarioStep({...model,status:model.pendingStatus??model.stage,
         touched:model.stage==='touched'},phrase);
     const names=Object.keys(items).map(kind=>scenarioTriggerLabel(kind,phrase,model));
@@ -191,7 +204,7 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
     });
     const label=model.stage==='managed'?phrase('Existing scenario','Mevcut senaryo'):
       model.stage==='confirmed'?(model.automatic?phrase('Confirmed automatic scenario','Teyitli otomatik senaryo'):phrase('Confirmed scenario','Teyitli senaryo')):
-      model.automatic?phrase('Automatic scenario trigger','Otomatik senaryo tetiği'):phrase('Scenario trigger','Senaryo tetiği');
+      model.automatic?phrase('Automatic scenario watch','Otomatik senaryo izlemesi'):phrase('Scenario watch','Senaryo izlemesi');
     const heading=label+' · '+(model.direction===1?
       phrase('upside','yukarı yön'):phrase('downside','aşağı yön'))+
       (model.experimental?' · '+phrase('experimental','deneme'):'')+
@@ -220,7 +233,7 @@ export function mountScenarioTriggerStrip(anchor,{returnToChart}={}){
         'Masraf sonrası doğrulanabilir alan yetersiz; taslak seviyeler gösterilmiyor.')):
       managed?phrase('TP and SL belong to the existing plan; this is not a new entry.',
         'TP ve SL mevcut plana aittir; yeni giriş değildir.'):
-        phrase('Entry uses the observed close, not the trigger price.','Giriş, tetik fiyatı değil görülen teyit kapanışıdır.');
+        phrase('Entry uses the observed close, not the watch level.','Giriş, izleme seviyesi değil görülen teyit kapanışıdır.');
     otherwise.textContent=conditional?(model.mode==='pullback'&&(model.pendingStatus??model.stage)!=='retested'?
       phrase('If it does not retest and confirm on a separate close, no entry.','Seviyeye dönüş ve ayrı bir teyit kapanışı gelmezse giriş yok.'):
       phrase('If confirmation fails or the setup expires, there is no entry.','Teyit gelmezse veya senaryo geçersiz olursa giriş yok.')):'';

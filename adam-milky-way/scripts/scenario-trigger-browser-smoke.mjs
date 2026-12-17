@@ -106,7 +106,7 @@ try{
   const textToggle=strip.locator('.chart-trigger-disclose');
   await textToggle.click();
   assert(await detail.evaluate(n=>document.activeElement===n));
-  const close=detail.getByRole('button',{name:'Tetik ayrıntısını kapat'});
+  const close=detail.getByRole('button',{name:'Seviye ayrıntısını kapat'});
   assert((await close.boundingBox()).height>=44);
   await close.click();assert(!await detail.isVisible());
   assert(await textToggle.evaluate(n=>document.activeElement===n));
@@ -119,8 +119,8 @@ try{
   assert.equal(await strip.locator('[data-level=trigger] dd').textContent(),'100.00');
   assert.equal(await strip.locator('[data-level=entry] dd').textContent(),'101.00');
   assert.equal(await strip.locator('strong').first().textContent().then(t=>t.split(' · ')[0]),'Teyitli senaryo');
-  assert.match(await marker.getAttribute('aria-label'),/Tetik referansı: teyit ayrıntısını/);
-  assert.equal(await strip.locator('.chart-trigger-disclose').textContent(),'Tetik referansı · teyit ayrıntısı');
+  assert.match(await marker.getAttribute('aria-label'),/Çatı referansı: teyit ayrıntısını/);
+  assert.equal(await strip.locator('.chart-trigger-disclose').textContent(),'Çatı referansı · teyit ayrıntısı');
   assert.doesNotMatch(await strip.locator('.chart-trigger-status').textContent(),/0,625|0,375/);
   assert.equal(await strip.locator('[data-level=target] dd').textContent(),'112.00');
   assert.equal(await strip.locator('[data-level=stop] dd').textContent(),'96.00');
@@ -177,8 +177,9 @@ try{
     const refs=await page.evaluate(d=>window.renderManaged(d),direction);
     assert.equal(await strip.getAttribute('data-stage'),'managed');
     assert.equal(await strip.locator('strong').first().textContent().then(t=>t.split(' · ')[0]),'Mevcut senaryo');
-    assert.match(await marker.getAttribute('aria-label'),/Tetik referansı: çıkış yönetimini/);
-    assert.equal(await strip.locator('.chart-trigger-disclose').textContent(),'Tetik referansı · çıkış yönetimi');
+    const boundary=direction===1?'Çatı':'Zemin';
+    assert.match(await marker.getAttribute('aria-label'),new RegExp(boundary+' referansı: çıkış yönetimini'));
+    assert.equal(await strip.locator('.chart-trigger-disclose').textContent(),boundary+' referansı · çıkış yönetimi');
     assert.match(await strip.locator('.chart-trigger-status').textContent(),/yeni giriş değil/);
     assert.equal(await strip.locator('[data-level=entry] dt').textContent(),'İlk teyit');
     assert.equal(await strip.locator('[data-level=entry] dd').textContent(),refs.entry);

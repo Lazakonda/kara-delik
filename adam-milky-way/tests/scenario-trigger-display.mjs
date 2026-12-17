@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {scenarioTriggerDisplay,scenarioTriggerGuides} from '../src/scenario-trigger-display.js';
+import {scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from '../src/scenario-trigger-display.js';
 import {followFrozenTrade,freezeTradePlan} from '../src/trade-follow.js';
 import {chartEntryStatus} from '../src/chart-entry-status.js';
 import {manageExperimentalPlan} from '../src/experimental-management.js';
@@ -76,3 +76,13 @@ for(const interval of ['5','60','240']){
  }
 }
 console.log('Managed adaptive levels keep a breakeven or better SL, without becoming a new entry; crossed targets and expiry are rejected.');
+
+const tr=(_,label)=>label;
+const level=(direction,mode,stage,pattern)=>scenarioTriggerLabel('trigger',tr,{direction,mode,stage,pattern});
+assert.equal(level(1,'breakout','waiting'),'Çatı');
+assert.equal(level(-1,'breakout','touched'),'Zemin');
+assert.equal(level(1,'range-up','confirmed','established-range'),'Çatı referansı');
+assert.equal(level(-1,'range-down','managed','established-range'),'Zemin referansı');
+assert.equal(level(1,'pullback','retested','shelf-retest'),'Çatı geri testi');
+assert.equal(level(-1,'pullback','retested','shelf-retest'),'Zemin geri testi');
+assert.equal(level(1,'pullback','waiting'),'Geri test seviyesi');
