@@ -35,6 +35,7 @@ window.loads=0;
 function loadMarket(){window.loads++;loadedInterval=byId('lens').value;chartReadingDock?.refresh();renderChartAnswer();}
 window.readySource=next=>{source=next;state='ready';chartReadingDock?.refresh();renderChartAnswer();};
 const analysis=null;
+window.paints=0;function draw(){window.paints++;}
 function selectInstrument(item){window.selected=item.name;byId('market-search').value='';loadMarket();renderSymbols();}
 ${wired}
 ${chunk('function renderSymbols()','function renderSpiderDecision()')}
@@ -111,11 +112,18 @@ try{
   await page.evaluate(()=>window.readySource('Biquote'));
   assert.match(await page.locator('#question-answer').textContent(),/Grafik kaynağı değişti/);
   assert.ok(await pane.getByText('XCU/USD · 240 dk · Biquote').isVisible());
+  await ask('altında bana işlem önerisi ver tp ve sl ile beraber grafikte çiz');
+  assert.equal(await page.evaluate(()=>window.selected),'XAU/USD');
+  assert.equal(await page.locator('#lens').inputValue(),'240');
+  await ask('XAU/USD TP ve SL grafikte çiz');
+  assert.equal(await page.evaluate(()=>window.paints),1);
+  assert.match(await page.locator('#question-answer').textContent(),/yeterli mum yok/);
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/grafikte işaretli/);
   await question.focus();await page.keyboard.press('Escape');
   assert.equal(await pane.isVisible(),false);
   assert.ok(await launcher.evaluate(e=>e===document.activeElement));
   assert.ok(await page.locator('.market-question #question-form').count());
-  assert.equal(await question.inputValue(),'XCU/USD 4 saat hedef');
+  assert.equal(await question.inputValue(),'XAU/USD TP ve SL grafikte çiz');
   const chartAfter=await page.locator('#chart-panel').boundingBox();
   assert.equal(chartAfter.width,chartBefore.width,'closing restores full chart width');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

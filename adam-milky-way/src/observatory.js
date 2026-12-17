@@ -6,7 +6,7 @@ import {mountChartReadingDock} from './chart-reading-dock.js?v=99442';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
-import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99196';
+import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99445';
 import {mountWorkshopContextCard} from './workshop-context-card.js?v=99333';
 import {journalArchiveReplay} from './journal-archive-replay.js?v=99192';
 import {withinRequestBudget} from './request-budget.js?v=99188';
@@ -69,7 +69,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99444';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99445';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3370,6 +3370,7 @@ function render() {
   renderPairView();
   chartReadingDock?.refresh();
   draw();
+  if(chartQuestion?.plot)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -3889,7 +3890,7 @@ function renderChartAnswer(decisionInput) {
     present('','empty');
     return;
   }
-  const { name, interval, choices, unknown } = chartQuestion;
+  const { name, interval, choices, unknown, plot } = chartQuestion;
   if(chartQuestion.scopeNotice){
     present(phrase('This panel does not change charts. Select the requested symbol or timeframe on the chart first.',
       'Bu panel grafiği değiştirmez. Önce istediğin sembolü veya zaman dilimini grafikten seç.'));
@@ -3909,6 +3910,10 @@ function renderChartAnswer(decisionInput) {
   }
   if (!name) {
     present(phrase('Enter a known symbol such as EUR/JPY or XAU/USD.', 'EUR/JPY veya XAU/USD gibi listede yer alan bir sembol gir.'));
+    return;
+  }
+  if(plot&&name===currentSymbol()[0]&&view==='bars'&&state==='loading'){
+    present(phrase('Loading closed candles…','Kapanmış mumlar yükleniyor…'),'blocked');
     return;
   }
   if (name !== currentSymbol()[0] || interval !== loadedInterval || view !== 'bars' || (source === 'CSV' && state === 'ready')) {
@@ -3976,6 +3981,19 @@ function renderChartAnswer(decisionInput) {
         decisionReason:blockedReason,levels:null}:raw;
     parts.push(decision?.kind==='adaptive'?adaptiveDisplayMessage(decision,{phrase,price:priceText}):
       chartEntryLine(decision,frozenTradePlan,{phrase,price:priceText}));
+    if(plot){
+      const roles=currentScenarioWeave?.roles??[];
+      if(showLevels&&shown.entry!=='managed'&&['entry','stop','target'].every(role=>roles.includes(role))){
+        parts.push(phrase('Entry, TP and SL are marked on the chart. No order was sent.',
+          'Giriş, TP ve SL grafikte işaretli. Emir gönderilmedi.'));
+      }else if(roles.includes('trigger')&&!showLevels){
+        parts.push(phrase('Only the watch level is marked while confirmation is pending.',
+          'Teyit beklenirken grafikte yalnız Çatı/Zemin izleme seviyesi işaretli.'));
+      }else{
+        parts.push(phrase('No complete setup was drawn.',
+          'Grafiğe tam işlem planı çizilmedi.'));
+      }
+    }
   }else if(shown.entry==='checking')parts.push(shown.text);
   present(parts.join(' '),'ready');
 }
@@ -3993,21 +4011,32 @@ byId('question-form').addEventListener('submit', (event) => {
   }
   const intent = /baski|alici|satici|pressure|buyers|sellers/.test(key) ? 'pressure' :
     /scalp.*swing|swing.*scalp|timeframes|zamandilimi|ustzaman/.test(key) ? 'timeframes' :
-      (/hedef|giris|target|entry|stop|takeprofit|zarardurdur/.test(key)||tokens.some(part=>part==='tp'||part==='sl')) ? 'levels' : 'summary';
+      (/islemoner|tradeidea|tradeplan|hedef|giris|target|entry|stop|takeprofit|zarardurdur/.test(key)||tokens.some(part=>part==='tp'||part==='sl')) ? 'levels' : 'summary';
   if (!key) return;
   const interval = intent === 'timeframes' ? byId('lens').value :
     /\b(?:scalp|m5|5\s*(?:m|dk|min|dakika(?:da|l[ıi]k)?))\b/i.test(input) ? '5' :
     /\b(?:swing|h4|4\s*(?:h|sa|saat(?:te|lik)?))\b/i.test(input) ? '240' :
       /\b(?:h1|1\s*(?:h|sa|saat(?:te|lik)?)|day trade)\b/i.test(input) ? '60' : byId('lens').value;
   const name=instrument?.name || currentSymbol()[0];
+  const plot=intent==='levels'&&(/grafi(?:kte|ge|gi)(?:\w{0,24})(?:ciz|isaretle)|plot(?:on)?(?:the)?chart|draw(?:on)?(?:the)?chart/.test(key)||
+    (tokens.some(part=>part==='grafikte'||part==='grafige')&&tokens.some(part=>part.startsWith('ciz')||part.startsWith('isaretle'))));
+  if(chartReadingDock?.isOpen()&&plot&&instrument&&name!==currentSymbol()[0]&&String(interval)===String(byId('lens').value)){
+    // An explicitly named asset and a drawing request may switch the active chart.
+    // The normal feed loader clears old candles and draws only valid canonical decisions.
+    chartQuestion={name,interval,intent,plot};
+    selectInstrument(instrument);
+    return;
+  }
   if(chartReadingDock?.isOpen()){
     const scopeNotice=name!==currentSymbol()[0]||String(interval)!==String(loadedInterval);
-    chartQuestion=scopeNotice?{scopeNotice:true}:{name,interval:loadedInterval,intent,pinnedSource:source};
+    chartQuestion=scopeNotice?{scopeNotice:true}:{name,interval:loadedInterval,intent,plot,pinnedSource:source};
+    if(plot&&!scopeNotice)draw();
     renderChartAnswer();
     return;
   }
-  chartQuestion = { name, interval, intent };
+  chartQuestion = { name, interval, intent, plot };
   if (!instrument && interval === loadedInterval && source !== 'CSV' && view === 'bars') {
+    if(plot)draw();
     renderChartAnswer();
     return;
   }

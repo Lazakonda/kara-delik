@@ -28,6 +28,11 @@ export function resolveChartQuestion(input,instruments) {
   const writtenPairs=[...input.matchAll(/\b([a-z]{3})\s*\/\s*([a-z]{3})\b/gi)].map(m=>marketSearchKey(m[1]+m[2]));
   if(writtenPairs.some(pair=>!instruments.some(item=>keys(item).includes(pair))))return {instrument:null,choices:[],unknown:true};
   if(exact.length)return {instrument:exact.length===1?exact[0]:null, choices:exact};
+  // Turkish “altında [işlem]” is an asset request here, not a generic alias for “below”.
+  if(tokens[0]==='altinda'&&tokens.slice(1,5).some(token=>['islem','long','short','alis','satis','pozisyon'].includes(token))){
+    const item=instruments.find(item=>item.name==='XAU/USD');
+    if(item)return {instrument:item,choices:[item]};
+  }
   if(tokens.includes('otc')&&tokens.some(token=>token==='bakir'||token==='copper')){
     const item=instruments.find(item=>item.name==='XCU/USD');
     if(item)return {instrument:item,choices:[item]};

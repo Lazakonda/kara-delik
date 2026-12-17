@@ -13,7 +13,9 @@ import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from '/src/chart-level-
 const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr,view='bars',state='ready',source='Kraken',loadedInterval='5';
 const currentSymbol=()=>['BTC/USD'],analysis={atr:2,highShift:4,lowShift:4,low:100,high:119,setup:true,entry:777};
 const revealed=()=>[[1700000000,100,119,99,110]],timeLabel=String,priceText=String,quoteBasis=()=>'spot';
-const chartQuestion={name:'BTC/USD',interval:'5',intent:'levels'}, frozenTradePlan={entry:110};
+const chartQuestion={name:'BTC/USD',interval:'5',intent:'levels',plot:true}, frozenTradePlan={entry:110};
+let currentScenarioWeave={roles:['entry','stop','target']};
+window.roles=roles=>{currentScenarioWeave={roles};renderChartAnswer();};
 const scenarioReason=()=>'', eligibleFrozenLevels=()=>({entry:777,target:888,stop:666});
 let input={readiness:'latest',feedKind:'ready',now:50,validUntil:51,decision:{kind:'adaptive',reason:'observed',trial:'active',levels:{entry:110,target:125,stop:100}}};
 const chartDecisionInput=()=>input;
@@ -44,6 +46,11 @@ try{
   await page.locator('body[data-ready=yes]').waitFor({timeout:5000});
   const answer=page.locator('#question-answer');
   assert.match(await answer.textContent(),/110 · TP 125 · SL 100/);
+  assert.match(await answer.textContent(),/grafikte işaretli/);
+  await page.evaluate(()=>window.roles(['trigger']));
+  assert.match(await answer.textContent(),/işlem planı çizilmedi/);
+  assert.doesNotMatch(await answer.textContent(),/Giriş, TP ve SL grafikte işaretli/);
+  await page.evaluate(()=>window.roles(['entry','stop','target']));
   for(const feed of ['offline','paused','history','stale','closed']){
    await page.evaluate(readiness=>window.feed({readiness}),feed);
    assert.equal(await answer.textContent(),await page.locator('#chart-feed').textContent());
