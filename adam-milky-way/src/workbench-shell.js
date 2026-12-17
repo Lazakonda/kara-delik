@@ -180,7 +180,42 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     if(!wide.matches&&drawer.parentNode===side){ if(drawer.open)closeDrawer(); else restore(); }
     if(utility.open)closeInstrument();
   });
+  const picker=doc.getElementById?.('workspace-symbol-search');
+  const shortcuts=doc.createElement('footer');
+  shortcuts.className='symbol-shortcuts';
+  if(picker){
+    picker.append(shortcuts);
+    picker.addEventListener('keydown',event=>{
+      if(event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+      if(event.key==='Escape'){
+        event.preventDefault();
+        event.stopPropagation();
+        picker.close();
+        return;
+      }
+      if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
+      const groups=Array.from(picker.querySelectorAll('.workspace-symbol-categories button:not(:disabled)'));
+      const current=groups.indexOf(event.target);
+      if(current<0)return;
+      event.preventDefault();
+      const target=groups[(current+groups.length+(event.key==='ArrowRight'?1:-1))%groups.length];
+      target.focus();
+      target.click();
+    },true);
+  }
+  function refreshShortcuts(){
+    if(!picker||shortcuts.lang===phrase('en','tr'))return;
+    shortcuts.lang=phrase('en','tr');
+    const labels=[['↑ ↓','Browse','Gezin'],['Enter','Open chart','Grafiği aç'],['← →','In categories','Kategorilerde geçiş'],['Esc','Close','Kapat']];
+    shortcuts.replaceChildren(...labels.map(([key,en,tr])=>{
+      const item=doc.createElement('span'),kbd=doc.createElement('kbd');
+      kbd.textContent=key;
+      item.append(kbd,' '+phrase(en,tr));
+      return item;
+    }));
+  }
   function refresh(){
+    refreshShortcuts();
     rail.setAttribute('aria-label',phrase('Workspace panels','Çalışma panelleri'));
     side.setAttribute('aria-label',phrase('Active workspace panel','Açık çalışma paneli'));
     mobile.setAttribute('aria-label',phrase('Chart navigation','Grafik gezintisi'));
