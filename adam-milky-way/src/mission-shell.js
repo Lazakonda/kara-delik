@@ -183,10 +183,12 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   if (brand) aboutBody.append(brand);
   aboutBody.append(note,preview,feedback,atlas);
   if (motionControl && !atlas.contains(motionControl)) aboutBody.append(motionControl);
+  about.hidden=true;
   terminal.after(about);
   document.documentElement.classList.add('mission-shell');
   const openAtlas = (options) => {
-    if(!['#atlas','#mission-about'].includes(location.hash))return;
+    about.hidden=!['#atlas','#mission-about'].includes(location.hash);
+    if(about.hidden){about.open=false;return;}
     about.open=true;
     if(options?.focus===true){
       const focus=()=>{
@@ -204,6 +206,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   nav.querySelector('a[href="#atlas"]')?.addEventListener('click',event=>{
     if(!isWorkspaceLinkActivation(event,event.currentTarget))return;
     // Setting the disclosure open synchronously lets the browser scroll to the original anchor.
+    about.hidden=false;
     about.open = true;
   });
   if (parent) parent.classList.add('mission-main');

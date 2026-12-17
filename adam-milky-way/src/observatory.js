@@ -1,8 +1,8 @@
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99444';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
-import {mountWorkbench} from './workbench-shell.js?v=99446';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99447';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99442';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99447';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
@@ -52,7 +52,7 @@ import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candl
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
-import { installMissionShell } from './mission-shell.js?v=99446';
+import { installMissionShell } from './mission-shell.js?v=99447';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99341';
@@ -69,7 +69,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99446';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99447';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -258,7 +258,7 @@ let snapshotKind = '';
 let snapshot = null, snapshotPhase = 'idle';
 let snapshotRequest = 0, snapshotController = null;
 let chartQuestion = null;
-let chartReadingDock;
+let chartReadingDock,focusWorkspace;
 const watchKey = 'adam-milky-way-watchlist-v1';
 let watchlist = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
 try {
@@ -459,6 +459,7 @@ function renderChartDisplay() {
 }
 
 function setChartHeight(height, persist = true) {
+  chartPanel.classList.add('mw-sized');
   chartHeight = Math.max(minChartHeight, Math.min(maxChartHeight, Math.round(height)));
   if (persist) persistChartDisplay();
   renderChartDisplay();
@@ -481,6 +482,7 @@ byId('chart-wide').addEventListener('click', () => {
 byId('height-down').addEventListener('click', () => setChartHeight(stage.offsetHeight - 100));
 byId('height-up').addEventListener('click', () => setChartHeight(stage.offsetHeight + 100));
 byId('height-reset').addEventListener('click', () => {
+  chartPanel.classList.remove('mw-sized');
   chartHeight = null;
   wideChart = false;
   persistChartDisplay();
@@ -3369,6 +3371,7 @@ function render() {
   if (byId('journal').open) renderJournal();
   renderPairView();
   chartReadingDock?.refresh();
+  focusWorkspace?.refresh();
   draw();
   if(chartQuestion?.plot)renderChartAnswer();
 }
@@ -3727,6 +3730,7 @@ function syncLiveMarketView() {
 }
 
 function renderFeedControl() {
+  focusWorkspace?.refresh();
   const control = byId('auto-follow');
   control.setAttribute('aria-pressed', String(autoFollow));
   control.textContent = !autoFollow ? phrase('Enable live', 'Canlıyı aç') :
@@ -4259,6 +4263,7 @@ function refreshLabels() {
   document.documentElement.lang = language ? 'tr' : 'en';
   refreshChartQuickTools();
   chartReadingDock?.refresh();
+  focusWorkspace?.refresh();
   pairWorkspace?.localize();
   // The active drawer title is derived from its localized tab.
   updateDrawerHeading();
@@ -7571,7 +7576,24 @@ plotDetails=mountChartPlotDetails({plot:workspacePlot,context:byId('chart-contex
 if(chartLevelNote&&workspacePlot.contains(chartLevelNote))workspacePlot.after(chartLevelNote,chartLevelToggle);
 
 
-if(workbench&&matchMedia('(min-width:1280px)').matches)chartReadingDock?.open({focus:false});
+if(workbench)focusWorkspace=mountChartWorkspace({
+  chart:chartPanel,phrase,
+  getStatus(){
+    const status=(mode,caption,hint=caption)=>({mode,caption,hint});
+    const details=phrase('Chart details','Grafik ayrıntıları');
+    if(view!=='bars')return status('image',phrase('Image','Görsel'),details);
+    if(state==='loading')return status('loading',phrase('Loading…','Yükleniyor…'),details);
+    if(state==='error')return status('error',phrase('Data error','Veri hatası'),details);
+    if(replayEnd!==null)return status('past',phrase('History · Exit','Geçmiş · Çık'),phrase('Return to latest bar','Son muma dön'));
+    if(chartOffset>0)return status('panned',phrase('Latest →','Son mum →'));
+    if(source==='CSV')return status('file','CSV',details);
+    if(!autoFollow)return status('paused',phrase('Enable live','Canlıyı aç'));
+    if(navigator.onLine===false||feedWarning||state!=='ready'||liveCandidateContext().kind!=='ready'){
+      return status('delayed',phrase('Check data','Veriyi kontrol et'),details);
+    }
+    return status('current',source||phrase('Data','Veri'),details);
+  }
+});
 const workspaceSettings=byId('mission-workspace')?.querySelector('.mission-workspace-content')??byId('mission-workspace');
 const updatePersonalWorkspace=mountPersonalWorkspace(workspaceSettings,{
   phrase,watchSnapshot:tradeDesk.watchSnapshot,restoreWatch:tradeDesk.restoreWatch,

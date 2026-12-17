@@ -16,24 +16,40 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   launch.setAttribute('aria-controls',pane.id);launch.setAttribute('aria-expanded','false');
   notice.className='chart-reading-note';context.className='chart-reading-context';
   prompt.className='chart-reading-prompt';
-  toolbar.append(title,close);pane.append(toolbar,context,prompt,notice);
+  const suggestions=make('div'),scroll=make('div');
+  suggestions.className='mw-questions';scroll.className='mw-reading';
+  toolbar.append(title,close);pane.append(toolbar,context,scroll,notice);
+  scroll.append(prompt,suggestions);
+  const input=form.querySelector('#question-input'),submit=form.querySelector('button:not([type=button])');
+  if(input){
+    const sync=()=>{if(submit)submit.disabled=!input.value.trim();};
+    input.addEventListener('input',sync);sync();
+    for(const [en,tr] of [['Trend','Yönü incele'],['Buyers vs sellers','Alıcı ve satıcı baskısı'],['Timeframes','Üst zaman dilimi'],['Entry, TP / SL','Giriş, TP / SL']]){
+      const option=make('button');
+      option.type='button';option.dataset.tr=tr;option.dataset.en=en;
+      option.addEventListener('click',()=>{
+        input.value=phrase(en,tr);sync();form.requestSubmit();
+      });
+      suggestions.append(option);
+    }
+  }
   chart.before(frame);frame.append(pane,chart);launcherAnchor.after(launch);
   form.before(formHome);answer.before(answerHome);
   let originalHidden=false;
   function refresh(){
-    set(title,phrase('Local chart reading','Yerel Grafik Okuma'));
-    set(launch,phrase('Chart reading','Grafik Okuma'));
+    set(title,phrase('ADAM · Chart reading','ADAM · Grafik okuma'));
+    set(launch,'ADAM');
     set(close,phrase('Close','Kapat'));
     set(prompt,phrase('What would you like to inspect?','Grafikte neyi inceleyelim?'));
     const label=getContext();
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
-    set(notice,phrase('Reads the open chart with local rules. Not connected to NVIDIA.',
-      'Açık grafiği yerel kurallarla okur. NVIDIA bağlı değil.'));
+    set(notice,phrase('Local analysis · Rule-based','Yerel analiz · Kural tabanlı'));
+    for(const opt of suggestions.children)set(opt,phrase(opt.dataset.en,opt.dataset.tr));
   }
   function open({focus=true}={}){
     if(!pane.hidden)return;
     if(singleDisclosure){originalHidden=singleDisclosure.hidden;singleDisclosure.hidden=true;}
-    pane.append(form,answer);
+    scroll.append(answer);pane.insertBefore(form,notice);
     pane.hidden=false;frame.classList.add('reader-open');launch.setAttribute('aria-expanded','true');
     refresh();
     if(focus){title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});}
