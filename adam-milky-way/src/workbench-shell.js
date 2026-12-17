@@ -1,5 +1,5 @@
 // Reuse the terminal's original controls and working panels. No new data sources.
-export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,match}){
+export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,match}){
   const frame=chart?.parentElement;
   if(!frame?.classList.contains('chart-reading-layout')||!drawer?.parentElement||!reader)return null;
   const doc=chart.ownerDocument;
@@ -15,7 +15,100 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   if(plot && replay && chart.contains(replay)){plot.after(bottom);bottom.append(replay);}
   if(watch)rail.append(watch);
   rail.prepend(reader);
-  let opener=null;
+  const utility=doc.createElement('dialog');
+  const header=doc.createElement('header'),title=doc.createElement('h2'),close=doc.createElement('button');
+  const body=doc.createElement('div'),status=doc.createElement('p');
+  const filter=doc.createElement('input');filter.type='search';filter.className='workbench-watch-filter';
+  utility.id='workbench-instrument-panel';utility.className='workbench-instrument-panel';
+  title.id='workbench-instrument-title';title.tabIndex=-1;
+  close.type='button';close.className='workbench-utility-close';
+  body.className='workbench-instrument-body';
+  status.setAttribute('role','status');
+  utility.setAttribute('aria-labelledby',title.id);
+  header.append(title,close);utility.append(header,body,status);doc.body.append(utility);
+  let opener=null,utilityOpener=null,utilityKind='',moves=[],monitor=null;
+  let alertControl=null,listControl=null,initialAlarmOpen=false;
+  const filtered=new Map();
+  const syncSide=()=>{
+    const open=drawer.parentNode===side||(utility.parentNode===side&&utility.open);
+    side.hidden=!open;shell.classList.toggle('workbench-utility-open',open);
+  };
+  const move=(node)=>{
+    if(!node?.parentNode)return;
+    const place=doc.createComment('workbench control home');node.before(place);
+    moves.push({node,place});body.append(node);
+  };
+  function filterWatch(){
+    let count=0,total=0;
+    const want=filter.value.trim().toLowerCase();
+    for(const button of symbolList?.querySelectorAll('button')??[]){
+      if(!filtered.has(button))filtered.set(button,button.hidden);
+      const wasHidden=filtered.get(button);
+      if(!wasHidden)total++;
+      button.hidden=wasHidden||!button.textContent.toLowerCase().includes(want);
+      if(!button.hidden)count++;
+    }
+    for(const button of filtered.keys())if(!button.isConnected)filtered.delete(button);
+    return {count,total};
+  }
+  const statusForUtility=()=>{
+    if(utilityKind==='alerts'){
+      const item=alertElement?.();
+      status.textContent=!item||item.hidden?phrase('No alarm can be set for this chart yet.','Bu grafik için şu anda alarm kurulamaz.'):'';
+    }else{
+      const {count,total}=filterWatch();
+      status.textContent=count?'':total?phrase('No matching symbol','Eşleşen sembol yok'):
+        phrase('No pinned symbols. Add the current chart with the button above.','İzlediğin sembol yok. Yukarıdan açık grafiği ekleyebilirsin.');
+    }
+    status.hidden=!status.textContent;
+  };
+  function closeInstrument(focus=true){
+    if(!utilityKind)return;
+    if(utility.open)utility.close();
+    monitor?.disconnect();monitor=null;
+    if(utilityKind==='alerts'){
+      const alarm=alertElement?.();
+      if(alarm&&moves.some(p=>p.node===alarm))alarm.open=initialAlarmOpen;
+    }
+    for(const {node,place} of moves)place.replaceWith(node);
+    for(const [node,hidden] of filtered)node.hidden=hidden;
+    filtered.clear();filter.value='';filter.remove();
+    moves=[];utilityKind='';
+    utilityOpener?.setAttribute('aria-expanded','false');
+    doc.body.append(utility);
+    syncSide();
+    if(focus)utilityOpener?.focus({preventScroll:true});
+    utilityOpener=null;
+  }
+  function openInstrument(kind,control){
+    if(utilityKind===kind&&utility.open){closeInstrument();return;}
+    closeInstrument(false);
+    if(drawer.open){closeDrawer();restore(false);}
+    utilityKind=kind;utilityOpener=control;
+    control.setAttribute('aria-expanded','true');
+    let observed;
+    if(kind==='alerts'){
+      observed=alertElement?.();
+      if(observed){initialAlarmOpen=observed.open;move(observed);observed.open=true;}
+    }else{
+      body.append(filter);move(symbolPin);move(symbolList);observed=symbolList;
+    }
+    if(observed&&doc.defaultView.MutationObserver){
+      monitor=new doc.defaultView.MutationObserver(statusForUtility);
+      if(kind==='alerts')monitor.observe(observed,{attributes:true,attributeFilter:['hidden']});
+      else monitor.observe(observed,{childList:true,subtree:true});
+    }
+    refresh();
+    if(wide.matches){side.append(utility);utility.show();syncSide();}
+    else utility.showModal();
+    title.focus({preventScroll:true});
+  }
+  filter.addEventListener('input',statusForUtility);
+  close.addEventListener('click',()=>closeInstrument());
+  utility.addEventListener('cancel',e=>{e.preventDefault();closeInstrument();});
+  utility.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!e.isComposing){e.preventDefault();e.stopPropagation();closeInstrument();}
+  });
   const entries=[];
   function button(host,target,en,tr,run){
     const control=doc.createElement('button');
@@ -24,13 +117,14 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     host.append(control);entries.push([control,en,tr]);
     return control;
   }
-  function restore(){
+  function restore(focus=true){
     if(drawer.open||drawer.parentNode!==side)return;
-    home.after(drawer);side.hidden=true;shell.classList.remove('workbench-utility-open');
-    if(opener?.isConnected)opener.focus({preventScroll:true});
+    home.after(drawer);syncSide();
+    if(focus!==false&&opener?.isConnected)opener.focus({preventScroll:true});
     opener=null;
   }
   function openUtility(kind,control){
+    closeInstrument(false);
     if(drawer.open && drawer.parentNode===side && drawer.dataset.activePanel===kind){closeDrawer();return;}
     if(!drawer.open && wide.matches){
       side.hidden=false;shell.classList.add('workbench-utility-open');side.append(drawer);
@@ -38,7 +132,11 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     }
     openDrawer(kind);
   }
-  button(rail,'alerts','Alerts','Uyarılar',()=>showAlert());
+  if(symbolList&&symbolPin)listControl=button(rail,'watchlist','Watchlist','İzleme Listesi',c=>openInstrument('watchlist',c));
+  alertControl=button(rail,'alerts','Alerts','Uyarılar',c=>alertElement?openInstrument('alerts',c):showAlert?.());
+  for(const control of [listControl,alertControl])if(control){
+    control.setAttribute('aria-controls',utility.id);control.setAttribute('aria-expanded','false');
+  }
   button(rail,'history','Archive','Arşiv',c=>openUtility('history',c));
   button(rail,'journal','Journal','Günlük',c=>openUtility('journal',c));
   button(rail,'validation','Workshop','Atölye',c=>openUtility('validation',c));
@@ -57,6 +155,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   });
   wide.addEventListener('change',()=>{
     if(!wide.matches&&drawer.parentNode===side){ if(drawer.open)closeDrawer(); else restore(); }
+    if(utility.open)closeInstrument();
   });
   function refresh(){
     rail.setAttribute('aria-label',phrase('Workspace panels','Çalışma panelleri'));
@@ -67,8 +166,13 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
       control.title=label;
     });
     reader.title=phrase('Chart reading','Grafik Okuma');
-    if(watch)watch.title=phrase('Watchlist','Takiptekiler');
+    if(watch)watch.title=phrase('Tracked scenarios','Takipteki senaryolar');
+    title.textContent=utilityKind==='alerts'?phrase('Alerts','Uyarılar'):phrase('Watchlist','İzleme Listesi');
+    close.textContent=phrase('Close','Kapat');
+    filter.placeholder=phrase('Search watched symbols','İzlenen sembolleri ara');
+    filter.setAttribute('aria-label',filter.placeholder);
+    if(utilityKind)statusForUtility();
   }
   refresh();
-  return {isDocked:()=>drawer.parentNode===side,refresh};
+  return {isDocked:()=>drawer.parentNode===side,refresh,dismissInstrument:()=>closeInstrument(false)};
 }

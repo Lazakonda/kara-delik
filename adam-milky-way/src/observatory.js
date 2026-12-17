@@ -1,4 +1,4 @@
-import {mountWorkbench} from './workbench-shell.js?v=99442';
+import {mountWorkbench} from './workbench-shell.js?v=99443';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99442';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
@@ -11,7 +11,7 @@ import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99342';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99371';
-import {mountPriceAlertPanel} from './price-alert-panel.js?v=99434';
+import {mountPriceAlertPanel} from './price-alert-panel.js?v=99443';
 import {createChannelChartReader,paintChannelWatch} from './channel-watch-chart.js?v=99433';
 import {mountChannelWatch} from './channel-watch-view.js?v=99433';
 import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99432';
@@ -67,7 +67,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99442';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99443';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6961,6 +6961,7 @@ function activateDrawerPanel(id) {
 
 let workbench;
 function openChartDrawer(id = activeDrawer) {
+  if(typeof workbench!=='undefined')workbench?.dismissInstrument();
   if(id==='pair-compare'&&pairWorkspace?.isOpen()){closeChartDrawer();pairWorkspace.focus();return;}
   // Keep the replay cursor fixed while the user reads a different panel.
   stopReplay();
@@ -7013,7 +7014,7 @@ chartQuickTools=mountChartQuickTools(
   drawerSections.find(section=>section.dataset.drawerPanel==='analysis-panel'),
   {phrase,
     chartLayer:()=>byId('layers').querySelector('[data-layer="channelWatch"]'),
-    alarmPanel:()=>byId('chart-context').querySelector('details.price-alert'),
+    alarmPanel:()=>priceAlarmPanel?.element??byId('chart-context').querySelector('details.price-alert'),
     openLayer:control=>{
       const target=control.closest('[data-drawer-panel]');
       if(target&&target.dataset.drawerPanel!==activeDrawer)openChartDrawer(target.dataset.drawerPanel);
@@ -7498,7 +7499,8 @@ journalControls.shortcuts.push(mountLocalBackupShortcut(watchDialog?.querySelect
 }));
 workbench=mountWorkbench({
   chart:chartPanel,drawer,replay:byId('replay'),reader:chartPanel.querySelector('.chart-reading-launch'),
-  watch:chartPanel.querySelector('.trade-watch-launch'),phrase,openDrawer:openChartDrawer,closeDrawer:closeChartDrawer,
+  watch:chartPanel.querySelector('.trade-watch-launch'),symbolList:byId('watchlist'),symbolPin:byId('pin-symbol'),
+  alertElement:()=>priceAlarmPanel?.element,phrase,openDrawer:openChartDrawer,closeDrawer:closeChartDrawer,
   showAlert:()=>{
     const alarm=byId('chart-context').querySelector('details.price-alert');
     if(!alarm){openChartDrawer('analysis-panel');return;}

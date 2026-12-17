@@ -102,6 +102,6 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
   }
   roof.addEventListener('click',()=>choose(band?.roof,'up'));
   floor.addEventListener('click',()=>choose(band?.floor,'down'));
-  return {update,feed,boundaries(value){band=chart?.ready&&value&&Number.isFinite(value.roof)&&
+  return {element:panel,update,feed,boundaries(value){band=chart?.ready&&value&&Number.isFinite(value.roof)&&
     Number.isFinite(value.floor)&&value.roof>value.floor&&value.floor>0?value:null;redraw();}};
 }
