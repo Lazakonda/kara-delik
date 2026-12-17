@@ -12,7 +12,7 @@ const html=`<!doctype html><html lang="tr" class="mission-shell"><meta charset="
 <dialog id="chart-drawer" aria-labelledby="chart-drawer-title"><div class="drawer-header"><h2 id="chart-drawer-title">Grafik Araçları</h2><button id="drawer-close">Kapat</button></div><div class="drawer-nav"><button id="tab">Grafik ayarları</button></div><div class="drawer-body">Kanal Geçişleri</div></dialog>
 <script>
 const byId=id=>document.getElementById(id),drawer=byId('chart-drawer'),drawerNav=drawer.querySelector('.drawer-nav'),drawerButtons=[byId('tab')], primaryDrawerIds=new Set();
-let activeDrawer='analysis-panel';const render=()=>{}, stopReplay=()=>{},activateDrawerPanel=id=>{activeDrawer=id},localizeWorkspaceNav={route:()=>{}},cancelJournalArchiveRequest=()=>{};
+let activeDrawer='analysis-panel';const refreshChartQuickTools=()=>{}, render=()=>{}, stopReplay=()=>{},activateDrawerPanel=id=>{activeDrawer=id},localizeWorkspaceNav={route:()=>{}},cancelJournalArchiveRequest=()=>{};
 ${wiring}
 byId('open-chart-drawer').onclick=()=>openChartDrawer('analysis-panel');
 byId('drawer-close').onclick=closeChartDrawer;

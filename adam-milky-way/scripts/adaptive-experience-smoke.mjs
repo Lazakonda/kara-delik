@@ -113,3 +113,5 @@ try{
 
 // Also verify that opening the real tools dialog leaves the chart geometry intact.
 await import('.\/chart-drawer-motion-smoke.mjs');
+
+await import('./chart-quick-tools-smoke.mjs');

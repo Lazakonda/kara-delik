@@ -1,3 +1,4 @@
+import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
 import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99196';
@@ -63,7 +64,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99435';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99436';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3676,7 +3677,8 @@ function currentLiveQuote() {
 }
 function liveScopeKey() { return [request,currentSymbol()[0],loadedInterval,source].join('|'); }
 
-let priceAlarmPanel=null;
+let priceAlarmPanel=null, chartQuickTools;
+function refreshChartQuickTools(){chartQuickTools?.refresh();}
 function syncPriceAlarm({closed=false}={}){
   priceAlarmPanel??=mountPriceAlertPanel(byId('chart-context'),{phrase,format:priceText});
   const supported=view==='bars'&&['biquote','Kraken'].includes(source)&&isLiveInterval(loadedInterval);
@@ -3687,6 +3689,7 @@ function syncPriceAlarm({closed=false}={}){
   const reading=ready&&last?{key,symbol,source,interval,basis:'provider-close',kind:'closed',
     price:last[4],at:(last[0]+span)*1000,accepted:true,verified:true,discontinuous:!prior||last[0]-prior[0]!==span}:null;
   priceAlarmPanel.update(supported?{key,symbol,source,interval,ready,baseline:reading}:null,{language});
+  refreshChartQuickTools();
   if(closed&&reading)priceAlarmPanel.feed(reading);
 }
 function syncLiveMarketView() {
@@ -4163,6 +4166,7 @@ function refreshLabels() {
     element.textContent = language ? element.dataset.tr : element.dataset.en;
   });
   document.documentElement.lang = language ? 'tr' : 'en';
+  refreshChartQuickTools();
   // The active drawer title is derived from its localized tab.
   updateDrawerHeading();
   byId('csv-status').textContent = csvMessage?.[language] || '';
@@ -6920,6 +6924,7 @@ function openChartDrawer(id = activeDrawer) {
   localizeWorkspaceNav.route?.(id === 'lab' || id === 'validation' ? '#lab' : primaryDrawerIds.has(id) ? '#' + id : '#terminal');
   render();
   revealActiveDrawerTab(id);
+  refreshChartQuickTools();
 }
 
 function revealActiveDrawerTab(id) {
@@ -6939,6 +6944,25 @@ function closeChartDrawer() {
 drawer.addEventListener('cancel', event=>{event.preventDefault();closeChartDrawer();});
 
 byId('open-chart-drawer').addEventListener('click', () => openChartDrawer('analysis-panel'));
+chartQuickTools=mountChartQuickTools(
+  drawerSections.find(section=>section.dataset.drawerPanel==='analysis-panel'),
+  {phrase,
+    chartLayer:()=>byId('layers').querySelector('[data-layer="channelWatch"]'),
+    alarmPanel:()=>byId('chart-context').querySelector('details.price-alert'),
+    openLayer:control=>{
+      const target=control.closest('[data-drawer-panel]');
+      if(target&&target.dataset.drawerPanel!==activeDrawer)openChartDrawer(target.dataset.drawerPanel);
+      for(let node=control.parentElement;node&&node!==drawer;node=node.parentElement){
+        if(node instanceof HTMLDetailsElement)node.open=true;
+      }
+    },
+    openWorkshop:()=>{
+      openChartDrawer('validation');
+      byId('chart-drawer-title').focus({preventScroll:true});
+    },
+    dismiss:closeChartDrawer
+  });
+
 byId('style-range-toggle').addEventListener('click', () => {
   showStyleRange = !showStyleRange;
   render();
