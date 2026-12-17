@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const pageSource=`<!doctype html><html lang="tr" class="mission-shell"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/src/observatory.css"><link rel="stylesheet" href="/src/mission-shell.css"></head>
+<body><header class=site-header><div class=top><span>Samanyolu</span><button id=language>TR</button></div></header>
+<main class=mission-main><section id=terminal><div class=mission-dock><b class=mission-view-title>Çalışma alanı</b><nav class=top-nav><a href=#terminal aria-current=location>Grafik</a><a href=#lab>Atölye</a></nav></div>
+<article id=chart-panel class="chart-panel panel" data-scope="XAU/USD · 60 dk"><header class=terminal-header><h2>XAU/USD</h2><div class=chart-actions-main><button id=workspace-symbol-launch>XAU/USD</button><button>1s</button><button id=watch class=trade-watch-launch>Takip</button><button id=anchor>Grafik araçları</button></div></header>
+<div class=workspace-plot><nav class=workspace-rail><button id=trace>Örümcek</button><button id=open-pair-chart>Eş Grafik</button></nav><div id=stage class=chart-stage><canvas id=chart tabindex=0></canvas></div></div>
+<details id=replay class=replay><summary>Geçmişi oynat</summary><label>Oynatma konumu <input id=cursor type=range value=47></label></details>
+<div id=chart-context><details id=alarm><summary>Fiyat alarmı</summary><label>Seviye <input value=0></label></details></div>
+<details class=market-question><summary>Yerel soru</summary><form id=question-form><label for=question-input>Grafiğe sor</label><input id=question-input placeholder="Mesajını yaz…"><button>Sor</button></form><p id=question-answer></p></details>
+</article></section></main>
+<dialog id=chart-drawer aria-labelledby=drawer-title><header class=drawer-header><h2 id=drawer-title tabindex=-1></h2><button id=drawer-close>Kapat</button></header><section id=drawer-body class=drawer-body><p role=status>Örnek test görünümü. Canlı fiyat kullanılmıyor.</p></section></dialog>
+<script type=module>
+import {mountChartReadingDock} from '/src/chart-reading-dock.js';
+import {mountWorkbench} from '/src/workbench-shell.js';
+const node=id=>document.getElementById(id),phrase=(_,tr)=>tr,drawer=node('chart-drawer'),chart=node('chart-panel');
+const label={history:'Arşiv',journal:'Günlük',validation:'Atölye','analysis-panel':'Grafik araçları'};
+const reader=mountChartReadingDock({chart,launcherAnchor:node('anchor'),form:node('question-form'),answer:node('question-answer'),phrase,getContext:()=>chart.dataset.scope});
+const work=mountWorkbench({chart,drawer,reader:document.querySelector('.chart-reading-launch'),watch:node('watch'),replay:node('replay'),phrase,
+ openDrawer:key=>{drawer.dataset.activePanel=key;node('drawer-title').textContent=label[key];if(!drawer.open){if(work.isDocked())drawer.show();else drawer.showModal();}node('drawer-title').focus();},
+ closeDrawer:()=>drawer.close(),showAlert:()=>{node('alarm').open=true;node('alarm').querySelector('summary').focus();}});
+if(matchMedia('(min-width:1280px)').matches)reader.open({focus:false});
+let clicks=0;node('watch').onclick=()=>window.watchCount=++clicks;
+node('drawer-close').onclick=()=>drawer.close();
+node('question-form').onsubmit=e=>{e.preventDefault();node('question-answer').textContent='Yerel test yanıtı';};
+const cv=node('chart'),ct=cv.getContext('2d');
+function paint(){
+ cv.width=cv.clientWidth;cv.height=cv.clientHeight;let prior=cv.height*.55;
+ ct.fillStyle='#242529';for(let y=22;y<cv.height;y+=35)ct.fillRect(0,y,cv.width,1);for(let x=40;x<cv.width;x+=83)ct.fillRect(x,0,1,cv.height);
+ const total=Math.floor((cv.width-54)/6);
+ for(let i=0;i<total;i++){const p=i/Math.max(1,total-1),y=cv.height*(.57+.21*Math.sin(p*6-1)+.061*Math.sin(p*25)+.021*Math.cos(i*2.8)-p*.25);
+  const x=i*6+18;ct.fillStyle=y<=prior?'#0ba994':'#f34d5d';ct.fillRect(x,y-6,1,14);ct.fillRect(x-1,Math.min(y,prior),3,Math.max(2,Math.abs(y-prior)));prior=y;}
+ ct.font='10px sans-serif';ct.fillStyle='#aaaeb6';for(let y=20,i=0;y<cv.height;y+=70,i++)ct.fillText('3.'+(700-i*3),cv.width-37,y);
+}
+new ResizeObserver(paint).observe(cv);paint();
+document.body.dataset.ready='yes';
+</script></body></html>`;
+const srv=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://test').pathname;
+ if(path==='/')return res.setHeader('content-type','text/html').end(pageSource);
+ if(!/^\/src\/[a-z-]+\.(?:js|css)$/.test(path))return res.writeHead(404).end();
+ return res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript').end(await readFile('.'+path));
+});
+await new Promise(r=>srv.listen(0,'127.0.0.1',r));
+let browser;
+try {
+ browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+ for(const width of [320,390,820,1440,1920]){
+  const pg=await browser.newPage({viewport:{width,height:920},hasTouch:width<500});pg.setDefaultTimeout(4500);
+  const errors=[];pg.on('pageerror',e=>errors.push(e.message));
+  await pg.goto('http://127.0.0.1:'+srv.address().port);await pg.locator('body[data-ready=yes]').waitFor();
+  const rail=pg.getByRole('navigation',{name:'Çalışma panelleri'}), reader=pg.getByRole('region',{name:'Yerel Grafik Okuma'});
+  const chart=pg.locator('#chart-panel'), dlg=pg.getByRole('dialog'), scope=await chart.getAttribute('data-scope');
+  assert.equal(await reader.isVisible(),width>=1280);
+  if(width>=1280){const [c,r,t]=await Promise.all([chart.boundingBox(),reader.boundingBox(),rail.boundingBox()]);assert(c.x+c.width<=r.x+1&&r.x+r.width<=t.x+1);}
+  const snap=async(name)=>{if(process.env.ADAM_WORKBENCH_PROOF&&(width===1920||width===390))await pg.screenshot({path:process.env.ADAM_WORKBENCH_PROOF+'/'+name+'-'+width+'.png'});};
+  await snap('base');
+  if(width<761){const nav=pg.getByRole('navigation',{name:'Grafik gezintisi'});await nav.getByRole('button',{name:'Asistan'}).click();assert(await reader.isVisible());await nav.getByRole('button',{name:'Grafik'}).click();assert(!await reader.isVisible());await nav.getByRole('button',{name:'Araçlar'}).click();assert(await dlg.isVisible());await pg.keyboard.press('Escape');}
+  const history=rail.getByRole('button',{name:'Arşiv'}); await history.click();
+  assert(await dlg.isVisible()); assert.equal(await dlg.evaluate(e=>e.matches(':modal')),width<1280);
+  await snap('panel');
+  await pg.keyboard.press('Escape');await dlg.waitFor({state:'hidden'});
+  assert(await history.evaluate(e=>e===document.activeElement));
+  await rail.getByRole('button',{name:'Takip'}).click();
+  assert.equal(await pg.evaluate(()=>window.watchCount),1);
+  await rail.getByRole('button',{name:'Uyarılar'}).click();
+  assert(await pg.locator('#alarm').evaluate(e=>e.open));
+  await pg.locator('#replay summary').click();
+  assert.equal(await pg.locator('#cursor').inputValue(),'47');
+  assert.equal(await chart.getAttribute('data-scope'),scope);
+  assert.equal(await pg.locator('#question-form').count(),1);
+  assert(await pg.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.deepEqual(errors,[]);
+  await pg.close();console.log(width+'px workbench, real panel routing shape, focus return, scope and replay');
+ }
+}finally{if(browser)await browser.close();await new Promise(r=>srv.close(r));}

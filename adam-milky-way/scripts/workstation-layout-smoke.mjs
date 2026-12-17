@@ -13,8 +13,8 @@ const fixture=`<!doctype html><html class=mission-shell lang=tr><meta charset=ut
 <script type=module>
 import {marketSearchKey,marketSearchMatches} from '/src/market-search.js';
 const byId=id=>document.getElementById(id),stage=byId('stage'),chartPanel=byId('chart-panel'),phrase=(_,tr)=>tr;
-const instruments=[{name:'XAU/USD',code:'XAUUSD',aliases:[]},{name:'EUR/USD',code:'EURUSD',aliases:[]}];
-window.opens=0;let active='EUR/USD';const currentSymbol=()=>[active];
+const instruments=[{name:'XAU/USD',code:'XAUUSD',aliases:[],category:['Metals','Metaller']},{name:'EUR/USD',code:'EURUSD',aliases:[],category:['Forex','Döviz']}];
+window.opens=0;let workbench;let language=1;let active='EUR/USD';const currentSymbol=()=>[active];
 const marketButton=(i,pick)=>{const b=document.createElement('button');b.textContent=i.name;b.onclick=()=>pick(i);return b};
 const selectInstrument=i=>{active=i.name;byId('market-search').value='';window.opens++;refreshWorkspaceChrome()};
 window.clicked=[];for(const id of ['open-chart-drawer','open-pair-chart'])byId(id).onclick=()=>window.clicked.push(id);
@@ -39,7 +39,7 @@ try{
     page.setDefaultTimeout(4000);
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto('http://127.0.0.1:'+server.address().port);
-    await page.locator('body[data-ready="1"]').waitFor();
+    await page.locator('body[data-ready="1"]').waitFor().catch(e=>{throw Error(errors.join('; ')||e.message)});
     const rail=page.getByRole('navigation',{name:'Grafik kısayolları'});
     const [r,c]=await Promise.all([rail.boundingBox(),page.locator('#stage').boundingBox()]);
     assert(width>=1100?r.x+r.width<=c.x+1:r.y+r.height<=c.y+1);
@@ -49,6 +49,11 @@ try{
     await launch.focus();await page.keyboard.press('Enter');
     assert(await page.getByRole('dialog',{name:'Sembol ara'}).isVisible());
     assert(await box.evaluate(e=>e===document.activeElement));
+    assert.equal(await page.locator('#market-results button').count(),2);
+    await page.getByRole('button',{name:'Metaller',exact:true}).click();
+    assert.equal(await page.locator('#market-results button').count(),1);
+    assert.equal(await page.locator('#market-results button').textContent(),'XAU/USD');
+    await page.getByRole('button',{name:'Tümü',exact:true}).click();
     await box.fill('usd');await box.press('Enter');
     assert.equal(await page.evaluate(()=>window.opens),0);
     await box.fill('XAUUSD');await box.press('ArrowDown');await page.keyboard.press('Enter');

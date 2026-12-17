@@ -4,7 +4,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
   const frame=make('div'),pane=make('section'),toolbar=make('header'),title=make('h2');
-  const launch=make('button'),close=make('button'),context=make('p'),notice=make('p');
+  const launch=make('button'),close=make('button'),context=make('p'),notice=make('p'),prompt=make('p');
   const formHome=doc.createComment('question-form home'),answerHome=doc.createComment('question-answer home');
   const disclosure=form.closest('details.market-question');
   const singleDisclosure=disclosure?.contains(answer)?disclosure:null;
@@ -15,7 +15,8 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   launch.type=close.type='button';launch.className='chart-reading-launch';
   launch.setAttribute('aria-controls',pane.id);launch.setAttribute('aria-expanded','false');
   notice.className='chart-reading-note';context.className='chart-reading-context';
-  toolbar.append(title,close);pane.append(toolbar,context,notice);
+  prompt.className='chart-reading-prompt';
+  toolbar.append(title,close);pane.append(toolbar,context,prompt,notice);
   chart.before(frame);frame.append(pane,chart);launcherAnchor.after(launch);
   form.before(formHome);answer.before(answerHome);
   let originalHidden=false;
@@ -23,17 +24,19 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(title,phrase('Local chart reading','Yerel Grafik Okuma'));
     set(launch,phrase('Chart reading','Grafik Okuma'));
     set(close,phrase('Close','Kapat'));
+    set(prompt,phrase('What would you like to inspect?','Grafikte neyi inceleyelim?'));
     const label=getContext();
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
     set(notice,phrase('Reads the open chart with local rules. Not connected to NVIDIA.',
       'Açık grafiği yerel kurallarla okur. NVIDIA bağlı değil.'));
   }
-  function open(){
+  function open({focus=true}={}){
     if(!pane.hidden)return;
     if(singleDisclosure){originalHidden=singleDisclosure.hidden;singleDisclosure.hidden=true;}
     pane.append(form,answer);
     pane.hidden=false;frame.classList.add('reader-open');launch.setAttribute('aria-expanded','true');
-    refresh();title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});
+    refresh();
+    if(focus){title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});}
   }
   function dismiss(){
     if(pane.hidden)return;
@@ -48,5 +51,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();dismiss();}
   });
   refresh();
-  return {refresh,isOpen:()=>!pane.hidden};
+  return {refresh,open,isOpen:()=>!pane.hidden};
 }

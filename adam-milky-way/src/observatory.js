@@ -1,5 +1,6 @@
+import {mountWorkbench} from './workbench-shell.js?v=99442';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99437';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99442';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
@@ -66,7 +67,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99441';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99442';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4149,12 +4150,25 @@ function renderMarketSearch() {
   const focused=document.activeElement;
   const selected=results.contains(focused)?focused.dataset.marketSearchSymbol:null;
   const query=marketSearchKey(input.value);
-  const {matches,direct}=marketSearchMatches(input.value,instruments);
-  results.hidden=!query;
+  const browser=byId('workspace-symbol-search');
+  const browsing=Boolean(browser?.open);
+  const group=browsing?browser.dataset.category:'';
+  const list=group?instruments.filter(item=>item.category?.[0]===group):instruments;
+  const {matches,direct}=query?marketSearchMatches(input.value,list):{matches:browsing?list:[],direct:null};
+  results.hidden=!(query||browsing);
+  const preview=byId('workspace-symbol-preview');
+  const showPreview=item=>{
+    if(!preview||!browsing)return;
+    const title=preview.querySelector('strong'),label=preview.querySelector('p');
+    title.textContent=item?.name??phrase('No symbol','Sembol yok');
+    label.textContent=item?.category?.[language]??'';
+  };
+  showPreview(matches.find(x=>x.name===(selected??currentSymbol()[0]))??matches[0]);
   let replacement=null;
   results.replaceChildren(...matches.map(instrument=>{
     const option=marketButton(instrument,openMarketSearchMatch);
     option.dataset.marketSearchSymbol=instrument.name;
+    if(browsing){option.addEventListener('focus',()=>showPreview(instrument));option.addEventListener('pointerenter',()=>showPreview(instrument));}
     if(instrument.name===selected)replacement=option;
     return option;
   }));
@@ -4165,7 +4179,7 @@ function renderMarketSearch() {
     hint.textContent=searchMessage;results.prepend(hint);
   }
   if(selected&&document.activeElement===document.body){
-    (query&&replacement?replacement:input).focus({preventScroll:true});
+    (replacement??input).focus({preventScroll:true});
   }
 }
 
@@ -6867,7 +6881,7 @@ byId('snapshot-refresh').addEventListener('click', loadSnapshot);
 byId('market-search').addEventListener('keydown', (event) => {
   if(event.isComposing)return;
   const results=byId('market-results');
-  if(event.key==='Escape'&&!results.hidden){
+  if(event.key==='Escape'&&Boolean(event.currentTarget.value)){
     event.preventDefault();
     event.currentTarget.value='';
     renderMarketSearch();
@@ -6876,7 +6890,9 @@ byId('market-search').addEventListener('keydown', (event) => {
     if(!results.hidden&&first){event.preventDefault();first.focus();}
   }else if(event.key==='Enter'){
     event.preventDefault();
-    const {direct}=marketSearchMatches(event.currentTarget.value,instruments);
+    const group=byId('workspace-symbol-search')?.dataset.category;
+    const options=group?instruments.filter(item=>item.category?.[0]===group):instruments;
+    const {direct}=marketSearchMatches(event.currentTarget.value,options);
     if(direct)openMarketSearchMatch(direct);
   }
 });
@@ -6943,6 +6959,7 @@ function activateDrawerPanel(id) {
   byId('drawer-body').scrollTop = 0;
 }
 
+let workbench;
 function openChartDrawer(id = activeDrawer) {
   if(id==='pair-compare'&&pairWorkspace?.isOpen()){closeChartDrawer();pairWorkspace.focus();return;}
   // Keep the replay cursor fixed while the user reads a different panel.
@@ -6950,7 +6967,8 @@ function openChartDrawer(id = activeDrawer) {
   activateDrawerPanel(id);
   drawer.dataset.activePanel=id;
   if (!drawer.open) {
-    drawer.showModal();
+    if(drawer.closest('.workbench-utility'))drawer.show();
+    else drawer.showModal();
     const heading = byId('chart-drawer-title');
     heading.tabIndex = -1;
     heading.focus({preventScroll:true});
@@ -7038,6 +7056,8 @@ workspaceRail.setAttribute('aria-label', phrase('Chart shortcuts', 'Grafik kısa
 stage.before(workspacePlot);
 workspacePlot.append(workspaceRail,stage);
 workspaceRail.append(byId('open-chart-drawer'),byId('open-pair-chart'));
+const traceControl=byId('trace');
+if(traceControl&&chartPanel.contains(traceControl))workspaceRail.prepend(traceControl);
 
 const symbolSearch = byId('market-search');
 const symbolResults = byId('market-results');
@@ -7057,19 +7077,49 @@ const symbolClose = document.createElement('button');
 symbolClose.type = 'button';
 symbolHeader.append(symbolTitle,symbolClose);
 (symbolSearchLabel ?? symbolSearch).before(symbolLaunch);
+const timeLens=byId('lens');
+const timeLensLabel=timeLens?.closest('label');
+if(timeLensLabel&&chartPanel.contains(timeLensLabel)){timeLensLabel.classList.add('workbench-timeframe');symbolLaunch.after(timeLensLabel);}
 symbolDialog.append(symbolHeader);
 if(symbolSearchLabel && !symbolSearchLabel.contains(symbolSearch))symbolDialog.append(symbolSearchLabel);
-symbolDialog.append(symbolSearchLabel?.contains(symbolSearch)?symbolSearchLabel:symbolSearch,symbolResults);
+symbolDialog.append(symbolSearchLabel?.contains(symbolSearch)?symbolSearchLabel:symbolSearch);
+const symbolCategories=document.createElement('div');
+symbolCategories.className='workspace-symbol-categories';
+const symbolBody=document.createElement('div');
+symbolBody.className='workspace-symbol-body';
+const symbolPreview=document.createElement('div');
+symbolPreview.id='workspace-symbol-preview';
+symbolPreview.append(document.createElement('strong'),document.createElement('p'));
+symbolBody.append(symbolResults,symbolPreview);
+symbolDialog.append(symbolCategories,symbolBody);
+const symbolGroups=new Map(instruments.filter(item=>item.category?.[0]).map(item=>[item.category[0],item.category]));
+const symbolPills=[];
+for(const [id,[en,tr]] of [['',['All','Tümü']],...symbolGroups]){
+  const pill=document.createElement('button');
+  pill.type='button';
+  pill.setAttribute('aria-pressed',String(!id));
+  pill.addEventListener('click',()=>{
+    symbolDialog.dataset.category=id;
+    symbolPills.forEach((p)=>p[0].setAttribute('aria-pressed',String(p[0]===pill)));
+    renderMarketSearch();
+  });
+  symbolCategories.append(pill);
+  symbolPills.push([pill,en,tr]);
+}
 document.body.append(symbolDialog);
 function refreshWorkspaceChrome() {
+  workbench?.refresh();
   workspaceRail.setAttribute('aria-label', phrase('Chart shortcuts', 'Grafik kısayolları'));
   symbolLaunch.textContent=currentSymbol()[0];
   symbolLaunch.setAttribute('aria-label',phrase('Find a symbol: ','Sembol ara: ')+currentSymbol()[0]);
   symbolTitle.textContent=phrase('Find a symbol','Sembol ara');
   symbolClose.textContent=phrase('Close','Kapat');
+  symbolPills.forEach(([pill,en,tr])=>pill.textContent=phrase(en,tr));
 }
 refreshWorkspaceChrome();
 symbolLaunch.addEventListener('click',()=>{
+  symbolDialog.dataset.category='';
+  symbolPills.forEach(([pill],i)=>pill.setAttribute('aria-pressed',String(i===0)));
   symbolDialog.showModal();
   renderMarketSearch();
   symbolSearch.focus();
@@ -7446,6 +7496,20 @@ const watchDialog = byId('trade-desk');
 journalControls.shortcuts.push(mountLocalBackupShortcut(watchDialog?.querySelector('.trade-desk-watch'), {
   phrase, open: () => { tradeDesk.close(); openDeviceBackup(); },
 }));
+workbench=mountWorkbench({
+  chart:chartPanel,drawer,replay:byId('replay'),reader:chartPanel.querySelector('.chart-reading-launch'),
+  watch:chartPanel.querySelector('.trade-watch-launch'),phrase,openDrawer:openChartDrawer,closeDrawer:closeChartDrawer,
+  showAlert:()=>{
+    const alarm=byId('chart-context').querySelector('details.price-alert');
+    if(!alarm){openChartDrawer('analysis-panel');return;}
+    for(let node=alarm;node&&node!==chartPanel;node=node.parentElement){
+      if(node instanceof HTMLDetailsElement)node.open=true;
+    }
+    const heading=alarm.querySelector('summary');
+    heading?.focus({preventScroll:true});alarm.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
+});
+if(workbench&&matchMedia('(min-width:1280px)').matches)chartReadingDock?.open({focus:false});
 const updatePersonalWorkspace=mountPersonalWorkspace(byId('mission-workspace'),{
   phrase,watchSnapshot:tradeDesk.watchSnapshot,restoreWatch:tradeDesk.restoreWatch,
   journalSnapshot:()=>{
