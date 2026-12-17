@@ -68,7 +68,8 @@ try{
   await page.goto(origin+'/index.html');
   await page.getByRole('button',{name:'Türkçe'}).click();
   await page.getByRole('button',{name:'Terminali aç'}).waitFor();
-  assert.equal(await page.locator('.access-capabilities li').count(),3);
+  assert(await page.getByRole('heading',{name:'Terminale giriş'}).isVisible());
+  assert.equal(await page.locator('#access-galaxy').count(),0);
   assert(await page.locator('#access-submit').evaluate(el=>el.getBoundingClientRect().height>=44));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'entry fits viewport');
   if(captures&&(short||[390,1440].includes(width)))await page.screenshot({path:resolve(captures,'giris-'+width+'x'+height+'.png')});
@@ -79,7 +80,7 @@ try{
    assert.equal(await page.locator('#access-password').getAttribute('type'),'text');
    await page.getByRole('button',{name:"Parolayı gizle"}).click();
    assert.equal(await page.locator('#access-password').getAttribute('type'),'password');
-   assert(await page.locator('.access-photo-caption').evaluate(el=>getComputedStyle(el).position==='static'),'credit never covers controls');
+   assert.equal(await page.locator('.access-photo-caption').count(),0,'no photo credit or background overlays on the gate');
   }
   await page.goto(origin+'/preview');
   await page.locator('body[data-ready=yes]').waitFor();
