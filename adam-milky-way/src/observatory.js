@@ -1,3 +1,4 @@
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99437';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
@@ -64,7 +65,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99436';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99437';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -253,6 +254,7 @@ let snapshotKind = '';
 let snapshot = null, snapshotPhase = 'idle';
 let snapshotRequest = 0, snapshotController = null;
 let chartQuestion = null;
+let chartReadingDock;
 const watchKey = 'adam-milky-way-watchlist-v1';
 let watchlist = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
 try {
@@ -3345,6 +3347,7 @@ function render() {
   renderFeedControl();
   if (byId('journal').open) renderJournal();
   renderPairView();
+  chartReadingDock?.refresh();
   draw();
 }
 
@@ -3863,6 +3866,15 @@ function renderChartAnswer(decisionInput) {
     return;
   }
   const { name, interval, choices, unknown } = chartQuestion;
+  if(chartQuestion.scopeNotice){
+    present(phrase('This panel does not change charts. Select the requested symbol or timeframe on the chart first.',
+      'Bu panel grafiği değiştirmez. Önce istediğin sembolü veya zaman dilimini grafikten seç.'));
+    return;
+  }
+  if(chartQuestion.pinnedSource!==undefined&&chartQuestion.pinnedSource!==source){
+    present(phrase('The chart source changed. Ask again in the new context.','Grafik kaynağı değişti. Yeni bağlamda tekrar sor.'));
+    return;
+  }
   if (choices?.length) {
     present(phrase('Choose one symbol: ', 'Bir sembol seç: ') + choices.join(' · ') + '.');
     return;
@@ -3876,7 +3888,10 @@ function renderChartAnswer(decisionInput) {
     return;
   }
   if (name !== currentSymbol()[0] || interval !== loadedInterval || view !== 'bars' || (source === 'CSV' && state === 'ready')) {
-    present(phrase('Submit again to open the matching market feed.', 'Eşleşen piyasa grafiğini açmak için soruyu tekrar gönder.'));
+    present(chartQuestion.pinnedSource!==undefined?
+      phrase('Chart context changed or is unavailable. Select a candle chart and ask again.',
+        'Grafik bağlamı değişti veya kullanılamıyor. Bir mum grafiği seçip tekrar sor.'):
+      phrase('Submit again to open the matching market feed.', 'Eşleşen piyasa grafiğini açmak için soruyu tekrar gönder.'));
     return;
   }
   if (state !== 'ready' || !analysis) {
@@ -3960,7 +3975,14 @@ byId('question-form').addEventListener('submit', (event) => {
     /\b(?:scalp|m5|5\s*(?:m|dk|min|dakika(?:da|l[ıi]k)?))\b/i.test(input) ? '5' :
     /\b(?:swing|h4|4\s*(?:h|sa|saat(?:te|lik)?))\b/i.test(input) ? '240' :
       /\b(?:h1|1\s*(?:h|sa|saat(?:te|lik)?)|day trade)\b/i.test(input) ? '60' : byId('lens').value;
-  chartQuestion = { name: instrument?.name || currentSymbol()[0], interval, intent };
+  const name=instrument?.name || currentSymbol()[0];
+  if(chartReadingDock?.isOpen()){
+    const scopeNotice=name!==currentSymbol()[0]||String(interval)!==String(loadedInterval);
+    chartQuestion=scopeNotice?{scopeNotice:true}:{name,interval:loadedInterval,intent,pinnedSource:source};
+    renderChartAnswer();
+    return;
+  }
+  chartQuestion = { name, interval, intent };
   if (!instrument && interval === loadedInterval && source !== 'CSV' && view === 'bars') {
     renderChartAnswer();
     return;
@@ -4167,6 +4189,7 @@ function refreshLabels() {
   });
   document.documentElement.lang = language ? 'tr' : 'en';
   refreshChartQuickTools();
+  chartReadingDock?.refresh();
   // The active drawer title is derived from its localized tab.
   updateDrawerHeading();
   byId('csv-status').textContent = csvMessage?.[language] || '';
@@ -6962,6 +6985,13 @@ chartQuickTools=mountChartQuickTools(
     },
     dismiss:closeChartDrawer
   });
+
+chartReadingDock=mountChartReadingDock({
+  chart:byId('chart-panel'),launcherAnchor:byId('open-chart-drawer'),form:byId('question-form'),
+  answer:byId('question-answer'),phrase,
+  getContext:()=>view==='bars'&&state==='ready'&&loadedInterval&&source?
+    [currentSymbol()[0],loadedInterval+phrase('m',' dk'),source].join(' · '):''
+});
 
 byId('style-range-toggle').addEventListener('click', () => {
   showStyleRange = !showStyleRange;

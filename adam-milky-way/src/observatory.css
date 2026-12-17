@@ -2058,3 +2058,26 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-quick-tools button:focus-visible { outline: 2px solid #9abefa; outline-offset: 2px; }
 .chart-quick-tools small { flex-basis: 100%; font-size: .72rem; }
 .chart-quick-tools [hidden] { display: none; }
+
+/* Optional local chart reader. Default chart stays full width. */
+.chart-reading-layout, .chart-reading-layout > #chart-panel { min-inline-size: 0; }
+.chart-reading-layout:not(.reader-open) { display: contents; }
+.chart-reading-dock[hidden] { display: none; }
+.chart-reading-dock {
+  min-inline-size: 0; margin-block-end: 10px; padding: 11px 12px;
+  border: 1px solid var(--edge); border-radius: 10px; background: var(--panel, #111d30);
+}
+.chart-reading-dock > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chart-reading-dock h2 { font-size: .95rem; margin: 0; }
+.chart-reading-launch, .chart-reading-dock button { min-block-size: 44px; }
+.chart-reading-dock .chart-reading-context, .chart-reading-dock .chart-reading-note {
+  margin-block: 6px; font-size: .77rem; overflow-wrap: anywhere;
+}
+.chart-reading-dock .chart-reading-context { font-weight: 700; color: var(--ink); }
+.chart-reading-dock .chart-reading-note { color: var(--muted); }
+.chart-reading-dock :is(button, input, h2):focus-visible { outline: 2px solid #9abefa; outline-offset: 2px; }
+@media (min-width: 1100px) {
+  .chart-reading-layout.reader-open {
+    display: grid; grid-template-columns: minmax(240px, 280px) minmax(0, 1fr); gap: 12px; align-items: start;
+  }
+}
