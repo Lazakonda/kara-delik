@@ -758,8 +758,29 @@ export function scanOverview(rows,filter='all'){
   return {counts,visible:filter==='all'?rows:rows.filter(row=>scanResultStage(row)===filter)};
 }
 
+// Assign every known catalog member once. A configured route does not
+// imply a request went out or that a candle was received.
+function scanAuditCatalog(latest,catalog,total,sourceFor){
+  if(!Array.isArray(catalog))return {};
+  const names=new Set(tradeScanUniverse(catalog));
+  if(names.size!==total||latest.some(row=>!names.has(row.symbol)))return {};
+  const bySymbol=new Map(latest.map(row=>[row.symbol,row]));
+  const groups=new Map(),notStartedSymbols=[];
+  for(const symbol of names){
+    const row=bySymbol.get(symbol);
+    const expectedSource=sourceOf({source:sourceFor?.(symbol)})||null;
+    const source=sourceOf(row)||expectedSource||'unknown';
+    if(!groups.has(source))groups.set(source,{rows:[],total:0});
+    const group=groups.get(source);
+    group.total++;
+    if(row)group.rows.push(row);
+    else notStartedSymbols.push({symbol,expectedSource});
+  }
+  return {coverageBySource:Object.fromEntries([...groups].map(([name,group])=>
+    [name,scanCoverageBreakdown(group.rows,group.total)])),notStartedSymbols};
+}
 // Portable diagnostics, not a trading signal or a raw price export.
-export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now(),biquoteNotBefore}={}){
+export function scanAuditSnapshot(rows,{style,total=rows.length,catalog,sourceFor,now=Date.now(),biquoteNotBefore}={}){
   const iso=ms=>Number.isFinite(ms)&&ms>0&&ms<=8640000000000000?new Date(ms).toISOString():null;
   const windowEvidence=row=>{
     const window=scanClosedWindowEvidence(row);
@@ -801,6 +822,7 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,now=Date.now(),b
     ...(activeWait?{activeProviderCooldown:{source:'biquote',notBefore:activeWait}}:{}),
     intervalMinutes:Number(tradeProfiles[style]?.interval)||null,
     coverage:scanCoverage(latest,total),
+    ...scanAuditCatalog(latest,catalog,total,sourceFor),
     coverageDetail:{closed:groups.closed,awaitingClose:groups.awaitingClose,dataIssues:groups.issues,deferred:groups.deferred,notStarted:groups.notStarted,
       ...(groups.expiredAssessments?{expiredAssessments:groups.expiredAssessments}:{}),
       ...(groups.expiredSessions?{expiredSessions:groups.expiredSessions}:{})},
@@ -1024,7 +1046,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   auditDetails.append(auditTitle,auditHint,auditSave);
   auditSave.addEventListener('click',()=>{
     if(phase!=='ready'||!rows.length)return;
-    const snapshot=scanAuditSnapshot(currentRows(),{style,total:universeSize,now:autoClock(),biquoteNotBefore:biquoteCandleDue});
+    const snapshot=scanAuditSnapshot(currentRows(),{style,total:scanCatalog.length,catalog:scanCatalog,sourceFor,now:autoClock(),biquoteNotBefore:biquoteCandleDue});
     const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'});
     const href=URL.createObjectURL(blob), link=element(doc,'a');
     link.href=href;link.download='adam-tarama-kaydi.json';link.click();
@@ -1290,7 +1312,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
         heldInitialBiquote.add(name);
         return false;
       });
-      universeSize=all.length;
+      scanCatalog=all;
       if(scope.length)await start(id,false,'',scope);
       else autoSeeded=true;
     }else{
@@ -1342,7 +1364,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     if(dial.open)refresh();
   }
   autoPause.addEventListener('click',()=>setAutoPaused(!autoPaused,{persist:true}));
-  let remaining=[], cancelledScan=false,progressPaint=null,universeSize=0,finishProgress=null,finishUpdated=0,sessionRechecking=0;
+  let remaining=[], cancelledScan=false,progressPaint=null,scanCatalog=[],finishProgress=null,finishUpdated=0,sessionRechecking=0;
   expand.addEventListener('click',()=>{if(style&&remaining.length)void start(style,true);});
   retry.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'failed');});
   renew.addEventListener('click',()=>{if(style&&phase==='ready')void start(style,false,'refresh');});
@@ -1423,12 +1445,12 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     auditDetails.hidden=phase!=='ready'||!rows.length;
     auditTitle.textContent=phrase('Scan record','Tarama kaydı');
     auditHint.textContent=phrase(
-      'Download market checks, UTC times, candle counts and data reasons. No screenshot, account data or scenario levels are included.',
-      'Piyasa kontrollerini, UTC saatlerini, mum sayılarını ve veri nedenlerini indir. Görsel, hesap bilgisi ve senaryo seviyeleri eklenmez.');
+      'Download coverage by source, market checks, UTC times and data reasons. No screenshot, account data or scenario levels are included.',
+      'Kaynak bazında kapsamı, piyasa kontrollerini, UTC saatlerini ve veri nedenlerini indir. Görsel, hesap bilgisi ve senaryo seviyeleri eklenmez.');
     auditSave.textContent=phrase('Download scan record (JSON)','Tarama kaydını indir (JSON)');
     const assessed=currentRows();
     const shortlist=scanShortlist(assessed);
-    const scopeCoverage=scanCoverageBreakdown(assessed,universeSize);
+    const scopeCoverage=scanCoverageBreakdown(assessed,scanCatalog.length);
     const {counts,visible}=scanOverview(assessed,filter.value);
     overviewBand.hidden=phase==='select';
     heroEyebrow.textContent=phrase('ADAM / MARKET SCAN','ADAM / PİYASA TARAMASI')+
@@ -1920,7 +1942,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       rows=[];filter.value='top';selectedDataReason='all';disclosureFilter='';displayLimits.fill(scanDisplayBatch);rankHelp.open=false;noSetupGroup.disclosure.open=false;feedGroup.disclosure.open=false;remaining=[];
 
     }
-    if(!autoRun&&!additional&&!retryMode)universeSize=requested.length;
+    if(!autoRun&&!additional&&!retryMode)scanCatalog=requested;
     const previous=autoRun||additional||retryMode?new Map(rows.map(row=>[row.symbol,row])):new Map();
     for(const name of held){
       if(automatic&&priorByName.get(name)?.issue!=='limited')heldInitialBiquote.add(name);

@@ -73,3 +73,28 @@ assert.equal(separated.coverageDetail.dataIssues,16,'old session marks are not c
 assert.equal(separated.coverageDetail.expiredSessions,147);
 assert.equal(separated.coverageDetail.closed,0,'old marks must not count as currently closed');
 assert.match(scanSummary(manyExpired,tr),/Seansı yeniden doğrulanacak: 147 · Veri sorunu: 16/);
+
+// An aggregate 1/6 cannot tell whether a provider was down, awaiting
+// a session, or simply not queried. Attribute the complete frozen scope
+// without creating fake observations for unstarted markets.
+const coverageCatalog=['COIN','GOLD','COPPER','SILVER','UNMAPPED','FX'];
+const auditOptions={style:'fast',total:coverageCatalog.length,catalog:coverageCatalog,
+  sourceFor:s=>s==='COIN'?'Kraken':s==='UNMAPPED'?'arbitrary-name':'biquote'};
+const providerRows=[
+  {symbol:'COIN',source:'Kraken',kind:'none'},
+  {symbol:'GOLD',source:'biquote',kind:'closed'},
+  {symbol:'SILVER',source:'biquote',kind:'unavailable',issue:'limited'},
+  {symbol:'FX',source:'biquote',kind:'gap'},
+];
+const providerAudit=scanAuditSnapshot(providerRows,auditOptions);
+assert.deepEqual(providerAudit.notStartedSymbols,[
+  {symbol:'COPPER',expectedSource:'biquote'},{symbol:'UNMAPPED',expectedSource:null}
+]);
+assert.deepEqual(providerAudit.coverageBySource,{
+  Kraken:{total:1,checked:1,assessed:1,unavailable:0,pending:0,closed:0,awaitingClose:0,expiredSessions:0,expiredAssessments:0,issues:0,deferred:0,notStarted:0},
+  biquote:{total:4,checked:2,assessed:0,unavailable:2,pending:2,closed:1,awaitingClose:0,expiredSessions:0,expiredAssessments:0,issues:1,deferred:1,notStarted:1},
+  unknown:{total:1,checked:0,assessed:0,unavailable:0,pending:1,closed:0,awaitingClose:0,expiredSessions:0,expiredAssessments:0,issues:0,deferred:0,notStarted:1}
+});
+assert.deepEqual(providerAudit.coverage,scanAuditSnapshot(providerRows,{total:6}).coverage);
+assert.equal(providerAudit.items.some(r=>r.symbol==='COPPER'||r.symbol==='UNMAPPED'),false);
+assert.equal(scanAuditSnapshot(providerRows,{...auditOptions,catalog:coverageCatalog.slice(0,5)}).coverageBySource,undefined);

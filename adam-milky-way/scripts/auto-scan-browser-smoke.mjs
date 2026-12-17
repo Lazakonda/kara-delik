@@ -585,6 +585,16 @@ try{
     const checked=page.locator('.trade-coverage-quick [data-metric=checked]');
     const assessed=page.locator('.trade-coverage-quick [data-metric=assessed]');
     assert.equal(await checked.textContent(),'Kapsam: 1/167 kontrol edildi');
+    await page.getByText('Tarama kaydı',{exact:true}).click();
+    const download=page.waitForEvent('download');
+    await page.getByRole('button',{name:'Tarama kaydını indir (JSON)'}).click();
+    const record=JSON.parse(await readFile(await (await download).path(),'utf8'));
+    assert.equal(record.coverageBySource.Kraken.assessed,1);
+    assert.equal(record.coverageBySource.Kraken.total,1);
+    assert.equal(record.coverageBySource.biquote.total,166);
+    assert.equal(record.coverageBySource.biquote.pending,166);
+    assert.equal(record.coverageBySource.biquote.issues,0);
+    assert.deepEqual(record.notStartedSymbols,[]);
     assert.deepEqual((await page.evaluate(()=>window.requests)).sort(),['BTC/USD','XAU/USD']);
     await page.clock.fastForward(884000);await page.clock.runFor(1000);
     assert.equal(await page.evaluate(()=>window.requests.some(x=>x.startsWith('TEST'))),false);
