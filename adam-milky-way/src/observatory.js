@@ -7,6 +7,8 @@ import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99342';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99371';
+import {createChannelChartReader,paintChannelWatch} from './channel-watch-chart.js?v=99433';
+import {mountChannelWatch} from './channel-watch-view.js?v=99433';
 import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99432';
 import {autoProfileForChart} from './auto-scan-clock.js?v=99430';
 import {mountExperiencePanel} from './experience-design.js?v=99179';
@@ -60,7 +62,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99432';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99433';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -137,6 +139,7 @@ layerNames.smt = ['SMT', 'SMT'];
 colors.smt = '#f8a6d3';
 layerNames.density = ['Price touches', 'Fiyat temasları'];
 Object.assign(layerNames, {
+  channelWatch: ['Channel transitions', 'Kanal geçişleri'],
   sweep: ['Sweeps', 'Likidite süpürmesi'], mss: ['MSS', 'Yapı değişimi (MSS)'],
   gapLife: ['FVG status', 'FVG durumu'], ote: ['OTE zone', 'OTE bölgesi'],
   sessions: ['Sessions (NY)', 'Seanslar (NY)'], gann: ['Gann fan', 'Gann fanı'], prior: ['Prior NY range', 'Önceki NY aralığı'],
@@ -2526,6 +2529,31 @@ const scenarioSpider=createScenarioSpider({
   onStop:()=>{spider.classList.remove('active');delete spider.dataset.weave;},
   onPaint:()=>draw(),
 });
+const readSpiderChannel=createChannelChartReader();
+let spiderChannelPanel;
+function showSpiderChannel(context,closedBars,{left,right,top,bottom,position,step,priceY}){
+  const ready=view==='bars'&&state==='ready'&&autoFollow&&!chartOffset&&replayEnd===null&&
+    !feedWarning&&!tracked&&!spotlight&&navigator.onLine!==false&&liveCandidateContext().kind==='ready';
+  const channel=readSpiderChannel({bars,interval:loadedInterval,symbol:currentSymbol()[0],source,ready,now:Date.now()/1000});
+  if(!ready){spiderChannelPanel?.update(null);return null;}
+  spiderChannelPanel??=mountChannelWatch(byId('chart-context'),{onReveal:()=>draw()});
+  if(!channel){
+    const identity=JSON.stringify([currentSymbol()[0],source,Number(loadedInterval)*60]);
+    spiderChannelPanel.update({state:'no-band'},{identity,phrase,locale:language});
+    return null;
+  }
+  const {identity,snapshot,cutoff}=channel;
+  const reading=spiderChannelPanel.update(snapshot,{identity,cutoff,phrase,formatPrice:priceText,formatTime:timeLabel,locale:language});
+  const interval=Number(loadedInterval)*60;
+  const first=closedBars[0]?.[0],last=closedBars.at(-1)?.[0];
+  const indexes=new Map(closedBars.map(([open],i)=>[open,i]));
+  // Band endpoints are candle boundaries; detailed tests align with candle centers.
+  const boundary=at=>at<first?left:at===last+interval?position(closedBars.length-1)+step/2:
+    indexes.has(at)?position(indexes.get(at))-step/2:NaN;
+  paintChannelWatch(context,reading,{left,right,top,bottom,x:boundary,y:priceY,
+    attemptX:at=>indexes.has(at-interval)?position(indexes.get(at-interval)):NaN});
+  return snapshot.active;
+}
 function draw() {
   const { context, width, height } = surface(chart);
   tracePoints = [];
@@ -2533,7 +2561,7 @@ function draw() {
   chartFrame=null;
   context.font = '11px ui-monospace, monospace';
   if (view !== 'bars' || !bars.length){
-    showOHLC(null);updateScenarioTriggerStrip?.(null);updateScenarioTriggerMarker(null);currentScenarioWeave=null;scenarioSpider.stop();
+    showOHLC(null);spiderChannelPanel?.update(null);updateScenarioTriggerStrip?.(null);updateScenarioTriggerMarker(null);currentScenarioWeave=null;scenarioSpider.stop();
   }
   if (view === 'image' && capture.naturalWidth) {
     const bounds = imageBounds(width, height);
@@ -2735,6 +2763,8 @@ function draw() {
         context.fillRect(position(index) - step / 2, 14, step + .25, bottom - 14);
       });
     }
+    if(showLayer('channelWatch'))showSpiderChannel(context,closedBars,{left:16,right,top:14,bottom,position,step,priceY});
+    else spiderChannelPanel?.update(null);
     const session=chartBreakoutContext?.session;
     if(showLayer('sessions')&&session&&!chartOffset&&replayEnd===null&&
         chartBreakoutContext.at===closedBars.at(-1)?.[0]+Number(loadedInterval)*60&&liveCandidateContext().kind==='ready'){

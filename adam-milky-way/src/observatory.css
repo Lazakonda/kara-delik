@@ -2017,3 +2017,9 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   color: #ecf4ff;
   overflow-wrap: anywhere;
 }
+
+.channel-watch{margin:.25rem 0;color:#aabbd2;max-width:100%;font-size:.78rem}
+.channel-watch:not([hidden])>summary{cursor:pointer;padding:.65rem .25rem;min-height:44px;display:list-item;align-content:center}
+.channel-watch__details{padding:0 .25rem .55rem;overflow-wrap:anywhere}
+.channel-watch__details:empty,.channel-watch__details :is(p,ol,ul):empty{display:none}
+.channel-watch__details :is(ol,ul){margin:.3rem 0;padding-inline-start:1.25rem}
