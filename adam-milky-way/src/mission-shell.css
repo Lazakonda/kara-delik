@@ -370,3 +370,24 @@
 @media(max-width:759px),(pointer:coarse){
   :root.mission-shell #workspace-symbol-search .symbol-shortcuts {display:none}
 }
+
+:root.mission-shell .workbench-shell .workbench-rail [data-workbench-tool=tables] {
+  --workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.4'%3E%3Crect x='2' y='3' width='16' height='14' rx='2'/%3E%3Cpath d='M2 8h16M2 12h16M8 8v9'/%3E%3C/svg%3E");
+}
+:root.mission-shell #workbench-instrument-panel .workbench-candles {min-width:0;overflow:auto;color:var(--work-ink)}
+:root.mission-shell #workbench-instrument-panel .workbench-candles button {padding:6px 9px;margin:3px;background:var(--work-raised);border:1px solid var(--work-border);border-radius:5px;font-size:12px}
+:root.mission-shell .workbench-candles table {width:100%;font:12px/1.6 system-ui;font-variant-numeric:tabular-nums;border-collapse:collapse}
+:root.mission-shell .workbench-candles caption {padding:14px 0 6px;text-align:left;font-weight:600}
+:root.mission-shell .workbench-candles :is(td,th) {text-align:right;padding:5px 3px;border-bottom:1px solid var(--work-border)}
+:root.mission-shell .workbench-candles th {color:var(--work-muted);font-weight:500}
+:root.mission-shell #workbench-instrument-panel #watchlist button[title]::after {content:attr(title);font-size:11px;color:var(--work-muted);margin-inline-start:auto}
+:root.mission-shell #workbench-instrument-panel #watchlist button[hidden] {display:none}
+@media(min-width:1280px){
+  :root.mission-shell #terminal .workbench-shell:not(.workbench-utility-open) .chart-reading-layout.reader-open:not(.pair-workspace-open) {
+    grid-template-columns:minmax(0,1fr) clamp(302px,25.45vw,520px);
+  }
+  :root.mission-shell #workbench-instrument-panel #watchlist button {
+    display:flex;align-items:center;gap:10px;padding:6px 10px;min-height:38px;
+    border-radius:0;border-bottom:1px solid var(--work-border);font-size:12px;
+  }
+}
