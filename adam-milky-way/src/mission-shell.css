@@ -391,3 +391,28 @@
     border-radius:0;border-bottom:1px solid var(--work-border);font-size:12px;
   }
 }
+
+/* Keep the default chart free of secondary readouts. */
+:root.mission-shell body > footer,
+:root.mission-shell #mission-about:not(:target):not(:has(:target)),
+:root.mission-shell #terminal .workbench-shell #chart-panel > :is(
+  .chart-level-note,.structure-context,.workbench-plot-details,
+  .market-brief,.spider-indicators,.trade-follow,.trade-follow-adaptive,
+  .chart-navigation,.chart-review-bar,.panel-bar.foot,.resize-chart,
+  button:not(#compact-chart-exit)
+),
+:root.mission-shell #terminal #chart-panel > .workbench-bottom:not(:has(#replay[open])) {
+  display:none !important;
+}
+:root.mission-shell .workbench-shell .workbench-rail [data-workbench-tool=details] {
+  --workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='10' cy='10' r='8'/%3E%3Cpath d='M10 9v6M10 5v2'/%3E%3C/svg%3E");
+}
+@media(max-width:760px){
+  :root.mission-shell #terminal .workbench-shell .workbench-rail:not([popover]) {display:none!important}
+  :root.mission-shell #terminal .workbench-shell .workbench-rail[popover]:not(:popover-open) {display:none!important}
+  :root.mission-shell #terminal .workbench-shell .workbench-rail:popover-open {
+    position:fixed;inset:auto 8px calc(58px + env(safe-area-inset-bottom));width:auto;
+    max-height:65dvh;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    border:1px solid var(--work-border);border-radius:10px;padding:8px;background:#17181a;
+  }
+}
