@@ -38,26 +38,74 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     const place=doc.createComment('workbench control home');node.before(place);
     moves.push({node,place});body.append(node);
   };
+  const normalizeWatch=value=>value.toLowerCase().replaceAll('ı','i').normalize('NFD').replace(/[^a-z0-9]/g,'');
+  const tableView=doc.createElement('section');
+  tableView.className='workbench-candles';
+  const capture=doc.createElement('button'),clear=doc.createElement('button');
+  capture.type=clear.type='button';
+  const rows=doc.createElement('div'),saved=[];
+  tableView.append(capture,clear,rows);
+  function readCandle(){
+    const source=doc.getElementById('chart-ohlc');
+    if(!source||source.hidden)return null;
+    const fields=['open','high','low','close'].map(k=>source.querySelector('#candle-'+k)?.textContent?.trim());
+    const stamp=source.querySelector('#candle-reading-context dd')?.textContent;
+    const kind=source.querySelector('#candle-reading-context dt')?.textContent;
+    const symbol=doc.getElementById('workspace-symbol-launch')?.textContent;
+    const lens=doc.getElementById('lens');
+    const period=lens?.selectedOptions?.[0]?.textContent||lens?.value;
+    if(!symbol||!stamp||!kind||!period||fields.some(v=>!v||!/[0-9]/.test(v)))return null;
+    return [symbol,period,kind,stamp,...fields];
+  }
+  function paintTable(){
+    capture.textContent=phrase('Save displayed candle','Gösterilen mumu kaydet');
+    clear.textContent=phrase('Clear','Temizle');
+    clear.disabled=!saved.length;
+    rows.replaceChildren();
+    for(const item of saved){
+      const table=doc.createElement('table'),caption=table.createCaption();
+      caption.textContent=item.slice(0,4).join(' · ');
+      const labels=table.insertRow(),values=table.insertRow();
+      const names=phrase('Open|High|Low|Close','Açılış|Yüksek|Düşük|Kapanış').split('|');
+      names.forEach((name,i)=>{
+        const th=doc.createElement('th');th.scope='col';th.textContent=name;labels.append(th);
+        values.insertCell().textContent=item[4+i];
+      });
+      rows.append(table);
+    }
+    status.textContent=saved.length?phrase('Session only · latest 50','Bu oturumda · son 50'):
+      phrase('No tables yet. Save the candle shown on the chart.','Henüz tablo yok. Grafikte gösterilen mumu kaydet.');
+    status.hidden=false;
+  }
+  capture.addEventListener('click',()=>{
+    const item=readCandle();
+    if(!item){status.textContent=phrase('Candle unavailable','Mum verisi alınamadı');return;}
+    const i=saved.findIndex(row=>row.every((v,k)=>v===item[k]));
+    if(i>=0)saved.splice(i,1);
+    saved.unshift(item);saved.length=Math.min(50,saved.length);paintTable();
+  });
+  clear.addEventListener('click',()=>{saved.length=0;paintTable();});
   function filterWatch(){
     let count=0,total=0;
-    const want=filter.value.trim().toLowerCase();
+    const want=normalizeWatch(filter.value);
     for(const button of symbolList?.querySelectorAll('button')??[]){
       if(!filtered.has(button))filtered.set(button,button.hidden);
       const wasHidden=filtered.get(button);
       if(!wasHidden)total++;
-      button.hidden=wasHidden||!button.textContent.toLowerCase().includes(want);
+      button.hidden=wasHidden||![button.textContent,button.title||''].some(v=>normalizeWatch(v).includes(want));
       if(!button.hidden)count++;
     }
     for(const button of filtered.keys())if(!button.isConnected)filtered.delete(button);
     return {count,total};
   }
   const statusForUtility=()=>{
+    if(utilityKind==='tables'){paintTable();return;}
     if(utilityKind==='alerts'){
       const item=alertElement?.();
       status.textContent=!item||item.hidden?phrase('No alarm can be set for this chart yet.','Bu grafik için şu anda alarm kurulamaz.'):'';
     }else{
       const {count,total}=filterWatch();
-      status.textContent=count?'':total?phrase('No matching symbol','Eşleşen sembol yok'):
+      status.textContent=count?count+' / '+total+' '+phrase('symbols','sembol'):total?phrase('No matching symbol','Eşleşen sembol yok'):
         phrase('No pinned symbols. Add the current chart with the button above.','İzlediğin sembol yok. Yukarıdan açık grafiği ekleyebilirsin.');
     }
     status.hidden=!status.textContent;
@@ -72,7 +120,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     }
     for(const {node,place} of moves)place.replaceWith(node);
     for(const [node,hidden] of filtered)node.hidden=hidden;
-    filtered.clear();filter.value='';filter.remove();
+    filtered.clear();filter.value='';filter.remove();tableView.remove();
     moves=[];utilityKind='';
     utilityOpener?.setAttribute('aria-expanded','false');
     doc.body.append(utility);
@@ -87,7 +135,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     utilityKind=kind;utilityOpener=control;
     control.setAttribute('aria-expanded','true');
     let observed;
-    if(kind==='alerts'){
+    if(kind==='tables'){body.append(tableView);}else if(kind==='alerts'){
       observed=alertElement?.();
       if(observed){initialAlarmOpen=observed.open;move(observed);observed.open=true;}
     }else{
@@ -151,7 +199,17 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   }
   if(symbolList&&symbolPin)listControl=button(rail,'watchlist','Watchlist','İzleme Listesi',c=>openInstrument('watchlist',c));
   alertControl=button(rail,'alerts','Alerts','Uyarılar',c=>alertElement?openInstrument('alerts',c):showAlert?.());
-  for(const control of [listControl,alertControl])if(control){
+  const tables=button(rail,'tables','Tables','Tablolar',c=>openInstrument('tables',c));
+  alertControl.setAttribute('aria-keyshortcuts','Alt+A');
+  doc.addEventListener?.('keydown',event=>{
+    if(!event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing||event.defaultPrevented||event.code!=='KeyA')return;
+    if(event.target?.closest?.('input,textarea,select,[contenteditable],dialog')||doc.querySelector('dialog[open]'))return;
+    if(!chart.getClientRects().length)return;
+    event.preventDefault();
+    alertControl.click();
+    if(utilityKind==='alerts')body.querySelector('input:not([type=checkbox]):not(:disabled)')?.focus();
+  });
+  for(const control of [listControl,alertControl,tables])if(control){
     control.setAttribute('aria-controls',utility.id);control.setAttribute('aria-expanded','false');
   }
   button(rail,'history','Archive','Arşiv',c=>openUtility('history',c));
@@ -225,7 +283,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     });
     reader.title=phrase('Chart reading','Grafik Okuma');
     if(watch)watch.title=phrase('Tracked scenarios','Takipteki senaryolar');
-    title.textContent=utilityKind==='alerts'?phrase('Alerts','Uyarılar'):phrase('Watchlist','İzleme Listesi');
+    title.textContent=utilityKind==='tables'?phrase('Tables','Tablolar'):utilityKind==='alerts'?phrase('Alerts','Uyarılar'):phrase('Watchlist','İzleme Listesi');
     close.textContent=phrase('Close','Kapat');
     filter.placeholder=phrase('Search watched symbols','İzlenen sembolleri ara');
     filter.setAttribute('aria-label',filter.placeholder);
