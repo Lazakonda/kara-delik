@@ -302,7 +302,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
       const label=phrase(en,tr);if(control.textContent!==label)control.textContent=label;
       control.title=label;
     });
-    reader.title=phrase('Chart reading','Grafik Okuma');
+    reader.title=phrase('ADAM · Chart reading','ADAM · Grafik okuma');
     if(watch)watch.title=phrase('Tracked scenarios','Takipteki senaryolar');
     title.textContent=utilityKind==='details'?phrase('Chart details','Grafik ayrıntıları'):utilityKind==='tables'?phrase('Tables','Tablolar'):utilityKind==='alerts'?phrase('Alerts','Uyarılar'):phrase('Watchlist','İzleme Listesi');
     close.textContent=phrase('Close','Kapat');
@@ -312,4 +312,139 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   }
   refresh();
   return {isDocked:()=>drawer.parentNode===side,refresh,dismissInstrument:()=>closeInstrument(false)};
+}
+
+// Mount after the legacy toolbar and the scanner. All actions retain their original handlers.
+export function mountChartWorkspace({chart,phrase,getStatus}){
+  const doc=chart.ownerDocument;
+  const root=doc.documentElement, one=sel=>doc.querySelector(sel);
+  const head=chart.querySelector('.terminal-header'),top=one('.site-header .top');
+  const shell=chart.closest('.workbench-shell'),workspace=one('#mission-workspace');
+  const content=workspace?.querySelector('.mission-workspace-content');
+  const strip=head?.querySelector('.workbench-chart-strip');
+  if(!strip||!shell||!top||!content)return;
+  const make=(tag,cls)=>Object.assign(doc.createElement(tag),{className:cls});
+  const button=cls=>Object.assign(make('button',cls),{type:'button'});
+  const set=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
+  const mobile=doc.defaultView.matchMedia('(max-width:760px)');
+  const dock=one('.mission-dock'),desk=dock?.querySelector('.trade-desk-launch');
+  if(dock)content.prepend(dock);
+  const scan=button('mw-scan');
+  if(desk){
+    workspace.before(scan);
+    scan.addEventListener('click',()=>{workspace.open=false;desk.click();});
+    scan.setAttribute('aria-haspopup','dialog');
+  }
+  const outside=e=>{if(workspace.open&&!workspace.contains(e.target))workspace.open=false;};
+  doc.addEventListener('pointerdown',outside);
+  content.addEventListener('click',e=>{
+    if(e.target.closest('a,.trade-desk-launch'))workspace.open=false;
+  });
+  const actions=make('details','mw-more'),menu=make('div','mw-options'),trigger=make('summary','mw-open');
+  const replayLaunch=one('.workbench-replay-launch'),upload=one('#quick-image');
+  actions.append(trigger,menu);head.append(actions);
+  for(const item of [upload,replayLaunch])if(item)menu.append(item);
+  const rail=shell.querySelector('.workbench-rail');
+  const nav=shell.querySelector('.workbench-mobile');
+  const reader=rail.querySelector('.chart-reading-launch'),indicator=one('.workbench-indicator-launch');
+  const panel=one('#replay'),bottom=shell.querySelector('.workbench-bottom');
+  // Playback stays out of the document flow. It is only presented on explicit activation.
+  const exit=button('mw-end-playback');
+  if(bottom&&panel){
+    bottom.prepend(exit);
+    bottom.hidden=true;
+    const sync=()=>{bottom.hidden=!panel.open||panel.hidden;};
+    panel.open=false;
+    panel.addEventListener('toggle',sync);
+    new MutationObserver(sync).observe(panel,{attributes:true,attributeFilter:['hidden']});
+    exit.addEventListener('click',()=>{
+      panel.open=false;sync();trigger.focus({preventScroll:true});
+    });
+    sync();
+  }
+  const feed=button('mw-feed'), auto=one('#auto-follow'), edge=one('#chart-edge');
+  const ohlc=shell.querySelector('.workbench-ohlc-row');
+  if(ohlc)ohlc.prepend(feed);
+  feed.addEventListener('click',()=>{
+    const state=getStatus();
+    if(state.mode==='past')one('#latest')?.click();
+    else if(state.mode==='panned')edge?.click();
+    else if(state.mode==='paused'&&auto)auto.click();
+    else rail.querySelector('[data-workbench-tool=details]')?.click();
+  });
+  // Native select remains accessible. A short, visible label keeps the toolbar on one line.
+  const lens=one('#lens'),label=lens?.closest('label'),time=make('span','mw-period');
+  if(label){time.setAttribute('aria-hidden','true');label.append(time);}
+  const mobileGraph=nav.querySelector('[data-workbench-tool=chart]'),mobileChat=nav.querySelector('[data-workbench-tool=reader]');
+  const mobileTools=nav.querySelector('[data-workbench-tool=tools]');
+  const mobileExtra=make('div','mw-tool-options'),toolTitle=make('header','mw-tool-title');
+  const toolText=make('strong',''),toolBack=button('mw-back');
+  toolTitle.append(toolText,toolBack);rail.prepend(toolTitle,mobileExtra);
+  const shortcuts=[];
+  function shortcut(target,en,tr){
+    if(!target)return;
+    const c=button('mw-tool-option');
+    c.addEventListener('click',()=>{
+      if(reader.getAttribute('aria-expanded')==='true')reader.click();
+      target.click();
+    });
+    mobileExtra.append(c);shortcuts.push({target,en,tr,c});
+  }
+  shortcut(one('#open-chart-drawer'),'Chart tools','Grafik araçları');
+  shortcut(indicator,'Indicators','İndikatörler');
+  shortcut(one('#open-pair-chart'),'Compare','Eş grafik');
+  for(const control of one('#chart-types')?.querySelectorAll('button')||[]){
+    const line=control.dataset.chartType==='line';
+    shortcut(control,line?'Line chart':'Candlesticks',line?'Çizgi grafik':'Mum grafiği');
+  }
+  shortcut(one('#chart-fullscreen'),'Full screen','Tam ekran');
+  shortcut(upload,'Upload chart','Grafik yükle');
+  shortcut(replayLaunch,'Play history','Geçmişi oynat');
+  shortcut(desk,'Market scanner','Piyasa tarayıcısı');
+  function syncNav(){
+    const toolsOpen=rail.hasAttribute('popover')&&rail.matches(':popover-open');
+    const chat=reader.getAttribute('aria-expanded')==='true';
+    for(const [control,selected] of [[mobileGraph,!toolsOpen&&!chat],[mobileChat,!toolsOpen&&chat],[mobileTools,toolsOpen]]){
+      if(selected)control.setAttribute('aria-current','page');else control.removeAttribute('aria-current');
+    }
+    for(const {target,c} of shortcuts)c.hidden=target.hidden||!!target.closest('#chart-types[hidden]');
+
+  }
+  new MutationObserver(syncNav).observe(reader,{attributes:true,attributeFilter:['aria-expanded']});
+  rail.addEventListener('toggle',e=>{syncNav();if(e.newState==='open')toolBack.focus({preventScroll:true});});
+  toolBack.addEventListener('click',()=>mobileTools.focus({preventScroll:true}));
+  const closeMore=()=>{actions.open=false;};
+  menu.addEventListener('click',e=>{if(e.target.closest('button'))closeMore();});
+  doc.addEventListener('pointerdown',e=>{if(actions.open&&!actions.contains(e.target))closeMore();});
+  actions.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMore();trigger.focus();e.stopPropagation();}});
+  actions.addEventListener('toggle',()=>{if(actions.open)workspace.open=false;});
+  workspace.addEventListener('toggle',()=>{if(workspace.open)closeMore();});
+  const left=shell.querySelector('.workspace-rail');
+  function fit(){
+    const height=top.parentElement.offsetHeight+nav.offsetHeight;
+    const chrome=head.offsetHeight+(ohlc?.offsetHeight||0)+(mobile.matches?left?.offsetHeight||0:0);
+    shell.style.setProperty('--mw-edge',height+'px');
+    shell.style.setProperty('--mw-inset',chrome+'px');
+  }
+  function refresh(){
+    set(scan,phrase('Scanner','Tarayıcı'));
+    set(toolText,phrase('Tools','Araçlar'));
+    set(toolBack,phrase('Back','Geri'));
+    set(exit,phrase('Close','Kapat'));
+    set(trigger,'•••');
+    trigger.title=phrase('More chart tools','Diğer grafik araçları');
+    trigger.setAttribute('aria-label',trigger.title);
+    for(const {c,en,tr} of shortcuts)set(c,phrase(en,tr));
+    if(lens)set(time,({'1':'1m','5':'5m','60':'1h','240':'4h'})[lens.value]||lens.value+'m');
+    const {mode,caption,hint}=getStatus();
+    feed.dataset.mode=mode;set(feed,caption);feed.title=hint;feed.setAttribute('aria-label',hint);
+    syncNav();
+  }
+  const sizes=doc.defaultView.ResizeObserver?new doc.defaultView.ResizeObserver(fit):null;
+  for(const node of [top.parentElement,head,ohlc,nav,left])if(node)sizes?.observe(node);
+  lens?.addEventListener('change',refresh);
+  root.classList.add('mw-focus');
+  if(!('ResizeObserver' in doc.defaultView))doc.defaultView.addEventListener('resize',fit);
+  refresh();fit();
+  return {refresh};
 }
