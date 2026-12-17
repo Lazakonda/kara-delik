@@ -209,3 +209,10 @@ for(const [kind,interval,step] of [['gap','5',300],['insufficient','60',3600],['
   assert.deepEqual(planAutoScan([{...spotGap,gapRecheckCloseAt:undefined}],tried,next),{scope:[],next:Infinity});
   assert.deepEqual(planAutoSessions([spotGap],tried,next),{scope:[],next:Infinity});
 }
+
+// An explicitly parked, measured gap is different from a refused request.
+const heldGap={symbol:'XAU/USD',source:'biquote',kind:'unavailable',issue:'limit-deferred',heldGapStatusOnly:true};
+assert(canProbeScanSession(heldGap));
+assert(!canProbeScanSession({...heldGap,issue:'limited'}));
+assert(!canProbeScanSession({...heldGap,source:'Kraken'}));
+assert(!canProbeScanSession({...heldGap,heldGapStatusOnly:false}));

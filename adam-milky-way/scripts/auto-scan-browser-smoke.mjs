@@ -19,6 +19,7 @@ const deniedNoSession=location.search.includes('denied-no-session');
 const gapKraken=location.search.includes('kraken-gap-recovery');
 const staleKraken=location.search.includes('kraken-stale-recovery');
 const staleThenOutage=location.search.includes('stale-reopen-outage');
+const gapHeld=location.search.includes('biquote-held-gap');
 const gapMode=location.search.includes('overdue-gap');
 const shortMode=location.search.includes('short-window');
 const initialEmpty=location.search.includes('initial-empty');
@@ -51,8 +52,8 @@ window.backgroundHidden=false;
 Object.defineProperty(document,'hidden',{get:()=>window.backgroundHidden,configurable:true});
 document.querySelector('#chart-action').onclick=()=>{displayed++;};
 const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(_en,tr)=>tr,automatic:true,autoStartupDelay:25,
-  symbols:()=>deniedNoSession?['XAU/USD']:suppressedTransient?['XAU/USD','EUR/USD']:(staleKraken||gapKraken)?['BTC/USD']:finishCandleLimit?['B-ONE','B-TWO','B-THREE','K-PEER','K-LAST']:completedSeedLimit?(resumedSeedTransient?completedCatalog.slice(0,4):completedCatalog):interruptedSeedLimit?['XAU/USD','BTC/USD','EUR/USD']:sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
-  sourceFor:s=>finishCandleLimit?(s.startsWith('B')?'biquote':'Kraken'):completedSeedLimit?(s==='BTC/USD'?'Kraken':'biquote'):s==='XAU/USD'||suppressedTransient||bootstrapBlocked||(sharedCandleLimit||interruptedSeedLimit)&&s==='EUR/USD'?'biquote':'Kraken',
+  symbols:()=>gapHeld?['XAU/USD','EUR/USD']:deniedNoSession?['XAU/USD']:suppressedTransient?['XAU/USD','EUR/USD']:(staleKraken||gapKraken)?['BTC/USD']:finishCandleLimit?['B-ONE','B-TWO','B-THREE','K-PEER','K-LAST']:completedSeedLimit?(resumedSeedTransient?completedCatalog.slice(0,4):completedCatalog):interruptedSeedLimit?['XAU/USD','BTC/USD','EUR/USD']:sharedCandleLimit?['XAU/USD','EUR/USD','BTC/USD']:bootstrapBlocked?['XAU/USD','EUR/USD']:onlyClosed?['XAU/USD']:['BTC/USD','ETH/USD','XAU/USD'],
+  sourceFor:s=>gapHeld?'biquote':finishCandleLimit?(s.startsWith('B')?'biquote':'Kraken'):completedSeedLimit?(s==='BTC/USD'?'Kraken':'biquote'):s==='XAU/USD'||suppressedTransient||bootstrapBlocked||(sharedCandleLimit||interruptedSeedLimit)&&s==='EUR/USD'?'biquote':'Kraken',
   sessionLookup:(_scope,signal)=>async name=>{
     if(resumedSeedTransient&&name==='TEST0/USD'){
       window.resumedChecks=(window.resumedChecks??0)+1;
@@ -63,6 +64,10 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
     if(name!=='XAU/USD')return null;
     window.sessionReads++;
     const stamp=Date.now();
+    if(gapHeld){
+      if(window.sessionReads===2)await new Promise(resolve=>setTimeout(resolve,750));
+      return window.sessionReads>=3?{kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000}:null;
+    }
     if(suppressedTransient){
       if(window.sessionReads>1)return {kind:'closed',checkedAt:stamp,quoteAt:stamp-3600000};
       if(location.search.includes('slow-session'))await new Promise(resolve=>setTimeout(resolve,750));
@@ -110,6 +115,14 @@ const desk=mountTradeDesk(document,{anchor:document.querySelector('h1'),phrase:(
   load:async (symbol,interval,signal)=>{
     if(deniedNoSession){requests.push(symbol);throw Error('HTTP 403');}
     requests.push(symbol);
+    if(gapHeld){
+      if(symbol==='EUR/USD'&&requests.filter(s=>s===symbol).length>1)
+        throw Object.assign(Error('HTTP 429'),{retryAfterAt:base+1400000});
+      const t=base/1000;
+      const series=Array.from({length:32},(_,i)=>[t-(32-i)*300,100,101,99,100]);
+      if(symbol==='XAU/USD')series.splice(-24,1);
+      return {source:'biquote',series};
+    }
     if(suppressedTransient){
       if(symbol==='XAU/USD')throw new TypeError('Fixture connection failed');
       if(location.search.endsWith('-late'))await new Promise(resolve=>setTimeout(resolve,800));
@@ -472,6 +485,30 @@ try{
     assert.equal(await spot.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),denied?'0 değerlendirildi':'1 değerlendirildi');
     assert.equal(await spot.evaluate(()=>window.sessionReads),0,'Kraken does not use the Biquote status route');
     await spot.close();
+  }
+  {
+    const page=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+    const origin=new Date(1800000000*1000+100000);
+    await page.clock.install({time:new Date(+origin-1000)});await page.clock.pauseAt(origin);
+    await page.goto(url+'/?biquote-held-gap');
+    await page.locator('body[data-ready=yes]').waitFor();
+    await page.clock.runFor(2500);
+    assert.deepEqual(await page.evaluate(()=>window.requests),['XAU/USD','EUR/USD']);
+    await page.clock.fastForward(222000);await page.clock.runFor(2500);
+    assert.deepEqual(await page.evaluate(()=>window.requests),['XAU/USD','EUR/USD','EUR/USD'],
+      'peer 429 prevents the slow gap-recovery candle read');
+    assert.equal(await page.evaluate(()=>window.sessionReads),2);
+    await page.clock.fastForward(1030000);await page.clock.runFor(2000);
+    assert.equal(await page.evaluate(()=>window.sessionReads),2,'no status request inside the hold');
+    await page.clock.fastForward(65000);await page.clock.runFor(3000);
+    assert.equal(await page.evaluate(()=>window.sessionReads),3,'skipped gap gets a paced status check after cooldown');
+    assert.deepEqual(await page.evaluate(()=>window.requests),['XAU/USD','EUR/USD','EUR/USD'],
+      'neither the skipped closed market nor the refused peer downloads more candles');
+    await page.getByRole('button',{name:'İşlem masası',exact:true}).click();
+    assert.equal(await page.locator('.trade-coverage-quick [data-metric=closed]').textContent(),'1 seans kapalı');
+    assert.equal(await page.locator('.trade-coverage-quick [data-metric=assessed]').textContent(),'0 değerlendirildi');
+    console.log('390px: preserve a deferred Biquote gap through cooldown; closure requires status, not another candle download.');
+    await page.close();
   }
   for(const blocked of ['', 'denied','limited','wrong-source']){
     const spot=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
