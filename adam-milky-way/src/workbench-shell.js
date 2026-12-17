@@ -109,6 +109,23 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   utility.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!e.isComposing){e.preventDefault();e.stopPropagation();closeInstrument();}
   });
+  // Follow visual order even if controls are hidden at a breakpoint.
+  for(const nav of [rail,mobile]){
+    nav.addEventListener('keydown',event=>{
+      if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing)return;
+      const keys=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'];
+      if(!keys.includes(event.key))return;
+      const controls=Array.from(nav.querySelectorAll('button:not(:disabled)'))
+        .filter(control=>control.getClientRects().length && control.getAttribute('aria-disabled')!=='true');
+      const index=controls.indexOf(event.target);
+      if(index<0||controls.length<2)return;
+      const delta=['ArrowLeft','ArrowUp'].includes(event.key)?-1:1;
+      const next=event.key==='Home'?0:event.key==='End'?controls.length-1:
+        (index+delta+controls.length)%controls.length;
+      event.preventDefault();
+      controls[next].focus();
+    });
+  }
   const entries=[];
   function button(host,target,en,tr,run){
     const control=doc.createElement('button');
@@ -141,12 +158,18 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   button(rail,'journal','Journal','Günlük',c=>openUtility('journal',c));
   button(rail,'validation','Workshop','Atölye',c=>openUtility('validation',c));
   button(mobile,'chart','Chart','Grafik',()=>{
+    if(utility.open)closeInstrument(false);
+    if(drawer.open)closeDrawer();
     if(reader.getAttribute('aria-expanded')==='true')reader.click();
     const canvas=chart.querySelector('#chart');
     canvas?.focus({preventScroll:true});canvas?.scrollIntoView({block:'nearest',behavior:'instant'});
   });
-  button(mobile,'reader','Assistant','Asistan',()=>{if(reader.getAttribute('aria-expanded')!=='true')reader.click();});
-  button(mobile,'tools','Tools','Araçlar',()=>openDrawer('analysis-panel'));
+  button(mobile,'reader','Chat','Sohbet',()=>{if(utility.open)closeInstrument(false);if(drawer.open)closeDrawer();if(reader.getAttribute('aria-expanded')!=='true')reader.click();});
+  button(mobile,'tools','Tools','Araçlar',()=>{
+    if(utility.open)closeInstrument(false);
+    if(reader.getAttribute('aria-expanded')==='true')reader.click();
+    openDrawer('analysis-panel');
+  });
   drawer.addEventListener('close',restore);
   drawer.addEventListener('keydown',e=>{
     if(drawer.parentNode===side&&e.key==='Escape'&&!e.isComposing){
