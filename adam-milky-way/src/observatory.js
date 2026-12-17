@@ -65,7 +65,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99437';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99438';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3448,7 +3448,7 @@ function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
   const lastMatched=data[0].at(-1).time;
   const chartCutoff=main.at(-1)[0];
   const matchedLag=lastMatched<chartCutoff?' · '+phrase('Last matched candle: ','Eşleşen son mum: ')+timeLabel(lastMatched):'';
-  status.textContent = matched + phrase(' matching candles · UTC · linked time axis', ' eşleşen mum · UTC · eş zaman ekseni')+sourceLabel+
+  status.textContent = matched + phrase(' matching candles · UTC · linked time axis', ' eşleşen mum · UTC · eş zaman ekseni')+' · '+loadedInterval+phrase('m',' dk')+sourceLabel+
     (cutoffLabel?' · '+cutoffLabel+': '+timeLabel(chartCutoff):'')+matchedLag+
     (gaps?' · '+gaps+phrase(' gap(s) between shared candles; sessions may differ',' eşleşme boşluğu; işlem saatleri farklı olabilir'):'')+
     (!cutoffLabel&&mainUpdate?' · '+phrase(...mainUpdate):'')+
@@ -6938,6 +6938,7 @@ function openChartDrawer(id = activeDrawer) {
   // Keep the replay cursor fixed while the user reads a different panel.
   stopReplay();
   activateDrawerPanel(id);
+  drawer.dataset.activePanel=id;
   if (!drawer.open) {
     drawer.showModal();
     const heading = byId('chart-drawer-title');
@@ -6967,6 +6968,19 @@ function closeChartDrawer() {
 drawer.addEventListener('cancel', event=>{event.preventDefault();closeChartDrawer();});
 
 byId('open-chart-drawer').addEventListener('click', () => openChartDrawer('analysis-panel'));
+function mountPairChartLauncher(anchor) {
+  const button=anchor.ownerDocument.createElement('button');
+  button.id='open-pair-chart';
+  button.type='button';
+  button.textContent='Compare charts';
+  button.dataset.tr='Eş Grafik';
+  button.setAttribute('aria-haspopup','dialog');
+  button.setAttribute('aria-controls','chart-drawer');
+  button.addEventListener('click',()=>openChartDrawer('pair-compare'));
+  anchor.before(button);
+}
+mountPairChartLauncher(byId('open-chart-drawer'));
+
 chartQuickTools=mountChartQuickTools(
   drawerSections.find(section=>section.dataset.drawerPanel==='analysis-panel'),
   {phrase,

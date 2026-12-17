@@ -2081,3 +2081,14 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
     display: grid; grid-template-columns: minmax(240px, 280px) minmax(0, 1fr); gap: 12px; align-items: start;
   }
 }
+
+/* Compare on a wider desktop surface; other panels keep their original size. */
+#open-pair-chart { min-block-size: 44px; }
+#open-pair-chart:focus-visible { outline: 2px solid #9abefa; outline-offset: 2px; }
+@media (min-width: 1024px) {
+  #chart-drawer[data-active-panel="pair-compare"] {
+    width: min(1220px, calc(100% - 40px));
+    height: min(760px, calc(100dvh - 32px));
+    margin: auto;
+  }
+}
