@@ -2033,3 +2033,17 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .price-alert input:not([type=checkbox]){width:9rem}
 .price-alert form :is(small,div){flex-basis:100%;overflow-wrap:anywhere}
 .price-alert output:not(:empty){display:block;margin-block:.35rem}
+
+/* Keep the chart in place when the modal temporarily locks body scrolling. */
+:root.mission-shell { scrollbar-gutter: stable; }
+
+/* Move only the top-layer tools panel; never animate chart or result state. */
+@media (prefers-reduced-motion: no-preference) {
+  :root.mission-shell:not(.motion-paused) #chart-drawer[open] {
+    animation: mw-tools-enter 175ms cubic-bezier(.22,.7,.26,1) both;
+  }
+  @keyframes mw-tools-enter {
+    from { opacity: .78; transform: translateY(5px); }
+    to { opacity: 1; transform: none; }
+  }
+}

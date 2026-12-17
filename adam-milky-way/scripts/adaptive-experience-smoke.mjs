@@ -110,3 +110,6 @@ try{
   console.log(width+'px: direct image jump, 44px action, no interruption while editing, live canvas without remote assets, close returns focus.');
  }
 }finally{await browser.close();server.close();}
+
+// Also verify that opening the real tools dialog leaves the chart geometry intact.
+await import('.\/chart-drawer-motion-smoke.mjs');
