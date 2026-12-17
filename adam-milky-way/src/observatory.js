@@ -66,7 +66,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99440';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99441';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4121,6 +4121,7 @@ async function loadSnapshot() {
 }
 
 function renderSymbols() {
+  byId('workspace-symbol-launch') && refreshWorkspaceChrome();
   const selected = currentSymbol()[0];
   const pin = byId('pin-symbol');
   const pinned = watchlist.includes(selected);
@@ -4135,6 +4136,7 @@ function renderSymbols() {
 }
 
 function openMarketSearchMatch(instrument) {
+  if(byId('workspace-symbol-search')?.open)byId('workspace-symbol-search').close();
   selectInstrument(instrument);
   const target=byId('chart');
   target?.focus({preventScroll:true});
@@ -4179,6 +4181,7 @@ function renderSpiderDecision() {
 }
 
 function refreshLabels() {
+  refreshWorkspaceChrome();
   missionShell.localize(phrase);
   tradeDesk.refresh();
   updatePersonalWorkspace();
@@ -7025,6 +7028,66 @@ pairWorkspace=mountPairWorkspace({
 });
 // The header is the single visible analysis launcher; keep the sealed node for compatibility.
 byId('market-brief-open').setAttribute('data-redundant-launcher','');
+
+// Move the existing chart launchers; keep the original handlers, focus and gates.
+const workspacePlot = document.createElement('div');
+workspacePlot.className = 'workspace-plot';
+const workspaceRail = document.createElement('nav');
+workspaceRail.className = 'workspace-rail';
+workspaceRail.setAttribute('aria-label', phrase('Chart shortcuts', 'Grafik kısayolları'));
+stage.before(workspacePlot);
+workspacePlot.append(workspaceRail,stage);
+workspaceRail.append(byId('open-chart-drawer'),byId('open-pair-chart'));
+
+const symbolSearch = byId('market-search');
+const symbolResults = byId('market-results');
+const symbolSearchLabel = symbolSearch.closest('label') ?? document.querySelector('label[for=market-search]');
+const symbolLaunch = document.createElement('button');
+symbolLaunch.type = 'button';
+symbolLaunch.id = 'workspace-symbol-launch';
+symbolLaunch.setAttribute('aria-haspopup','dialog');
+symbolLaunch.setAttribute('aria-controls','workspace-symbol-search');
+const symbolDialog = document.createElement('dialog');
+symbolDialog.id = 'workspace-symbol-search';
+symbolDialog.setAttribute('aria-labelledby','workspace-symbol-title');
+const symbolHeader = document.createElement('header');
+const symbolTitle = document.createElement('h2');
+symbolTitle.id = 'workspace-symbol-title';
+const symbolClose = document.createElement('button');
+symbolClose.type = 'button';
+symbolHeader.append(symbolTitle,symbolClose);
+(symbolSearchLabel ?? symbolSearch).before(symbolLaunch);
+symbolDialog.append(symbolHeader);
+if(symbolSearchLabel && !symbolSearchLabel.contains(symbolSearch))symbolDialog.append(symbolSearchLabel);
+symbolDialog.append(symbolSearchLabel?.contains(symbolSearch)?symbolSearchLabel:symbolSearch,symbolResults);
+document.body.append(symbolDialog);
+function refreshWorkspaceChrome() {
+  workspaceRail.setAttribute('aria-label', phrase('Chart shortcuts', 'Grafik kısayolları'));
+  symbolLaunch.textContent=currentSymbol()[0];
+  symbolLaunch.setAttribute('aria-label',phrase('Find a symbol: ','Sembol ara: ')+currentSymbol()[0]);
+  symbolTitle.textContent=phrase('Find a symbol','Sembol ara');
+  symbolClose.textContent=phrase('Close','Kapat');
+}
+refreshWorkspaceChrome();
+symbolLaunch.addEventListener('click',()=>{
+  symbolDialog.showModal();
+  renderMarketSearch();
+  symbolSearch.focus();
+});
+symbolClose.addEventListener('click',()=>symbolDialog.close());
+symbolDialog.addEventListener('close',()=>{
+  symbolSearch.value='';
+  renderMarketSearch();
+  if(document.activeElement===document.body)symbolLaunch.focus({preventScroll:true});
+});
+document.addEventListener('fullscreenchange',()=>{
+  const root=document.fullscreenElement===chartPanel?chartPanel:document.body;
+  if(symbolDialog.parentElement!==root){
+    if(symbolDialog.open)symbolDialog.close();
+    root.append(symbolDialog);
+  }
+});
+
 byId('image-next-step').addEventListener('click', (event) => {
   const action = event.currentTarget.dataset.action;
   if (action === 'review') {

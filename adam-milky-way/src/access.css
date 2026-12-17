@@ -172,3 +172,28 @@ button:disabled{opacity:.58;cursor:default}
   .access-main{padding-block-start:5px}
   .access-panel h1{margin-block-end:.4rem}
 }
+
+/* A compact terminal entrance; the original password flow is unchanged. */
+:root {--base:#131517;--ink:#e8e9eb;--sub:#b2b6bd}
+.access-header {width:100%; min-height:51px; padding-inline:clamp(14px,4vw,52px); background:#131517; border-block-end:1px solid #2b2e33;}
+.access-main {padding-inline:0; justify-items:center; align-content:center; align-items:start;}
+.access-sky {opacity:.51;}
+.access-panel {width:min(100%,408px); padding:clamp(15px,4.5vw,30px); background:#181a1d; border:1px solid #383b41; border-radius:8px;}
+.access-panel h1 {font:700 clamp(2rem,6vw,3.4rem)/1.05 system-ui,sans-serif; letter-spacing:-.048em;}
+.access-panel h1 em {font:inherit; color:#d7e2ed;}
+.access-kicker {color:#b2b6bd; border-color:#6e7782; margin-block-end:.55rem;}
+.access-intro {margin-block:.6rem 1.15rem;}
+#access-form {width:100%;}
+.access-field,#access-language,#access-reveal,.access-release {background:#222428; border-color:#464a52; border-radius:5px;}
+#access-reveal {border-radius:0 4px 4px 0;}
+#access-submit {border-radius:5px; background:#e8e9eb; border-color:#e8e9eb; color:#141619;}
+#access-submit:hover:not(:disabled) {background:#fff;}
+@media(max-height:500px) {
+ .access-main {min-height:0; padding-block:12px 24px;}
+ .access-panel {display:block; min-height:0;}
+ .access-panel h1 {font-size:clamp(1.25rem,5vw,2rem);}
+ .access-capabilities {display:none;}
+}
+@media(forced-colors:active) {
+ .access-header,.access-panel {background:Canvas;color:CanvasText;border-color:CanvasText;}
+}

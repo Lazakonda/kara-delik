@@ -2244,3 +2244,73 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
     margin-block-end:auto;
   }
 }
+
+/* Workstation navigation uses real actions instead of decorative buttons. */
+:root.mission-shell .workspace-plot {
+  display:grid; grid-template-columns:minmax(0,1fr); min-inline-size:0;
+}
+:root.mission-shell .workspace-rail {
+  display:flex; flex-wrap:wrap; gap:4px; padding:3px 8px; align-content:start;
+  background:var(--work-base); border-block-end:1px solid var(--work-border);
+}
+:root.mission-shell .workspace-rail > button {
+  min-block-size:44px; padding:4px 8px; color:var(--work-ink);
+  border:1px solid transparent; border-radius:4px; background:transparent;
+  font:600 .72rem/1.2 system-ui,sans-serif;
+}
+:root.mission-shell .workspace-rail > button:hover {
+  background:var(--work-raised); border-color:var(--work-border);
+}
+@media(min-width:1100px) {
+  :root.mission-shell .workspace-plot {grid-template-columns:65px minmax(0,1fr);}
+  :root.mission-shell .workspace-rail {
+    flex-direction:column; flex-wrap:nowrap; padding:4px; border-block-end:0;
+    border-inline-end:1px solid var(--work-border);
+  }
+  :root.mission-shell .workspace-rail > button {width:100%; padding:4px 1px;}
+  :root.mission-shell #chart-panel:not(.custom-height):not(.chart-focus):not(:fullscreen) #stage:not(.capture-mode) {
+    height:clamp(370px,65dvh,850px);
+  }
+}
+:root.mission-shell #workspace-symbol-search {
+  width:min(690px,calc(100% - 24px)); max-height:min(620px,calc(100dvh - 24px));
+  border:1px solid var(--work-border); border-radius:8px; padding:12px;
+  background:var(--work-base); color:var(--work-ink); margin:auto;
+}
+:root.mission-shell #workspace-symbol-search::backdrop {background:#090a0bb0;}
+:root.mission-shell #workspace-symbol-search > header {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  margin-block-end:8px; padding-block-end:6px; border-block-end:1px solid var(--work-border);
+}
+:root.mission-shell #workspace-symbol-search h2 {color:var(--work-ink); font:650 .9rem/1.2 system-ui,sans-serif;}
+:root.mission-shell #workspace-symbol-search :is(button,input),
+:root.mission-shell #workspace-symbol-launch {min-block-size:44px;}
+:root.mission-shell #workspace-symbol-search label {display:grid; gap:4px; color:var(--work-muted);}
+:root.mission-shell #workspace-symbol-search #market-search {
+  inline-size:100%; min-inline-size:0; background:var(--work-plot);
+  color:var(--work-ink); border-color:var(--work-border); border-radius:5px;
+}
+:root.mission-shell #workspace-symbol-search #market-results:not([hidden]) {
+  display:grid; gap:2px; align-items:stretch; max-block-size:min(380px,50dvh);
+}
+:root.mission-shell #workspace-symbol-search #market-results button {
+  text-align:start; border-radius:4px; background:var(--work-bar); color:var(--work-ink);
+  border:1px solid var(--work-border);
+}
+:root.mission-shell #workspace-symbol-search #market-results button:hover {background:var(--work-raised);}
+:root.mission-shell #workspace-symbol-search #market-results button[aria-pressed=true] {border-inline-start-color:var(--work-ink);}
+:root.mission-shell :is(.workspace-rail,#workspace-symbol-search,#workspace-symbol-launch) :focus-visible,
+:root.mission-shell #workspace-symbol-launch:focus-visible {outline:2px solid #9abefa; outline-offset:2px;}
+
+:root.mission-shell :is(#atlas, .orbit-library, .workspace-disclosure, footer) {
+  --panel:var(--work-bar); --edge:var(--work-border); --ink:var(--work-ink); --muted:var(--work-muted);
+}
+:root.mission-shell :is(#chart-drawer,#terminal,.trade-desk) :is(.trade-desk-card,.scan-essential,.chart-ohlc,.chart-context,.foot,.replay) {
+  border-color:var(--work-border); background:var(--work-base);
+}
+:root.mission-shell :is(#chart-drawer,.trade-desk) :is(.trade-desk-card,.trade-desk-card dl div,.experience-panel-intro) {
+  border-radius:5px;
+}
+:root.mission-shell :is(.trade-desk-header,.drawer-header) h2 {
+  font:700 clamp(1.05rem,2vw,1.4rem)/1.2 system-ui,sans-serif;
+}
