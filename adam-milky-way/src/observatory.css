@@ -2117,3 +2117,130 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
   }
   .chart-reading-layout.reader-open.pair-workspace-open > .chart-reading-dock { grid-column: auto; }
 }
+
+/* Appearance pass: compact neutral workstation. No control or data behavior. */
+:root.mission-shell {
+  --work-plot:#151719; --work-base:#131517; --work-bar:#181a1d;
+  --work-border:#2b2e33; --work-raised:#222428; --work-ink:#e8e9eb; --work-muted:#a4a9b2;
+}
+:root.mission-shell body { background:var(--work-base); }
+:root.mission-shell .site-header { background:var(--work-base); border-color:var(--work-border); }
+:root.mission-shell main.mission-main { width:100%; max-width:none; }
+:root.mission-shell #terminal { margin-block-start:0; }
+:root.mission-shell #terminal .mission-dock {
+  gap:4px 9px; margin:0; padding:2px 9px;
+  border:0; border-block-end:1px solid var(--work-border); border-radius:0;
+  background:var(--work-base); color:var(--work-ink);
+}
+:root.mission-shell #terminal .mission-view-title {
+  font:650 .77rem/1.2 system-ui,sans-serif; letter-spacing:0; text-transform:none;
+  color:var(--work-ink);
+}
+:root.mission-shell #terminal .mission-dock .top-nav :is(a,summary) {
+  border-radius:4px; box-shadow:none; color:var(--work-muted);
+}
+:root.mission-shell #terminal .mission-dock .top-nav :is(a[aria-current="location"],.has-current > summary) {
+  color:var(--work-ink); background:var(--work-raised); box-shadow:inset 0 -1px var(--work-ink);
+}
+:root.mission-shell #terminal .mission-dock .trade-desk-launch {
+  background:var(--work-raised); color:var(--work-ink); border:1px solid var(--work-border); border-radius:5px;
+}
+:root.mission-shell #chart-panel {
+  border-radius:0; border-color:var(--work-border); background:var(--work-plot); box-shadow:none;
+  --panel:var(--work-bar); --edge:var(--work-border); --ink:var(--work-ink); --muted:var(--work-muted);
+}
+:root.mission-shell #chart-panel > .terminal-header {
+  margin:0; gap:5px 9px; padding:5px 9px;
+  border-color:var(--work-border); border-radius:0; background:var(--work-bar);
+}
+:root.mission-shell #chart-panel > .terminal-header h2 {
+  color:var(--work-ink); font:700 clamp(.87rem,1.1vw,1.02rem)/1.2 system-ui,sans-serif; letter-spacing:0;
+}
+:root.mission-shell #chart-panel :is(.chart-actions-main,.chart-types,.chart-navigation) :is(button,select) {
+  background:var(--work-bar); color:var(--work-ink); border-color:var(--work-border); border-radius:4px;
+}
+:root.mission-shell #chart-panel :is(.chart-actions-main,.chart-types,.chart-navigation) :is(button,select):hover {
+  background:var(--work-raised);
+}
+:root.mission-shell #chart-panel #market-search,
+:root.mission-shell #chart-panel #market-results {
+  background:var(--work-plot); color:var(--work-ink); border-color:var(--work-border); border-radius:5px;
+}
+:root.mission-shell #chart-panel #stage:not(.capture-mode) { background:var(--work-plot); }
+:root.mission-shell #chart-panel .chart-command,
+:root.mission-shell #chart-panel .chart-actions,
+:root.mission-shell #chart-panel .chart-meta {
+  background:var(--work-bar); color:var(--work-muted); border-color:var(--work-border);
+}
+:root.mission-shell #chart-panel .chart-context strong { color:var(--work-ink); }
+:root.mission-shell #chart-panel .chart-decision-summary { background:var(--work-plot); color:var(--work-ink); }
+/* Existing tools use the same neutral chrome. No extra fake tool panels. */
+:root.mission-shell :is(.chart-reading-dock,.pair-workspace,#chart-drawer[open],.trade-desk[open]) {
+  background:var(--work-plot); color:var(--work-ink); border-color:var(--work-border); box-shadow:none;
+}
+:root.mission-shell :is(.chart-reading-dock,.pair-workspace) {
+  border-radius:0; margin:0; --ink:var(--work-ink); --muted:var(--work-muted); --edge:var(--work-border);
+}
+:root.mission-shell :is(.chart-reading-dock,.pair-workspace) > header,
+:root.mission-shell #chart-drawer :is(.drawer-header,.drawer-nav) {
+  background:var(--work-bar); color:var(--work-ink); border-color:var(--work-border);
+}
+:root.mission-shell .chart-reading-dock > header { border-block-end:1px solid var(--work-border); }
+:root.mission-shell .chart-reading-dock :is(#question-input,#question-answer) {
+  background:var(--work-raised); color:var(--work-ink); border-color:var(--work-border);
+}
+:root.mission-shell #chart-drawer #drawer-nav button[aria-pressed="true"] {
+  background:#d5d8df; color:#141619; border-color:#d5d8df;
+}
+:root.mission-shell #chart-drawer .experience-panel-intro {
+  background:var(--work-plot); border-color:var(--work-border);
+}
+:root.mission-shell .chart-reading-layout.reader-open { gap:0; }
+@media (min-width:1100px) {
+  :root.mission-shell .site-header .top { min-height:35px; padding-block:0; }
+  :root.mission-shell .site-header :is(#language,#lock-terminal),
+  :root.mission-shell #terminal .mission-dock :is(.trade-desk-launch,.top-nav a,.top-nav summary) { min-height:32px; }
+  :root.mission-shell #terminal .chart-reading-layout.reader-open:not(.pair-workspace-open) {
+    grid-template-columns:minmax(0,1fr) clamp(320px,25vw,480px); align-items:stretch;
+  }
+  :root.mission-shell #terminal .chart-reading-layout.reader-open:not(.pair-workspace-open) > #chart-panel {
+    grid-column:1; grid-row:1;
+  }
+  :root.mission-shell #terminal .chart-reading-layout.reader-open:not(.pair-workspace-open) > .chart-reading-dock {
+    grid-column:2; grid-row:1;
+  }
+}
+@media (min-width:1400px) {
+  :root.mission-shell #terminal .chart-reading-layout.reader-open.pair-workspace-open {
+    grid-template-columns:minmax(0,1.9fr) minmax(245px,1fr) clamp(300px,24vw,460px);
+  }
+  :root.mission-shell #terminal .chart-reading-layout.reader-open.pair-workspace-open > #chart-panel { grid-column:1; grid-row:1; }
+  :root.mission-shell #terminal .chart-reading-layout.reader-open.pair-workspace-open > .chart-reading-dock { grid-column:3; grid-row:1; }
+  :root.mission-shell #terminal .chart-reading-layout.reader-open.pair-workspace-open > .pair-workspace { grid-column:2; grid-row:1; }
+}
+@media (forced-colors:active) {
+  :root.mission-shell :is(#terminal .mission-dock,#chart-panel,#chart-drawer[open],.chart-reading-dock,.pair-workspace,.trade-desk[open]) {
+    background:Canvas; color:CanvasText; border-color:CanvasText;
+  }
+  :root.mission-shell #chart-drawer #drawer-nav button[aria-pressed="true"] {
+    background:Highlight; color:HighlightText; border-color:Highlight;
+  }
+}
+:root.mission-shell #chart-panel .chart-actions-main label { min-inline-size:0; }
+:root.mission-shell #chart-panel .chart-actions-main #market-search {
+  min-inline-size:0; max-inline-size:100%;
+}
+@media (min-width:1100px) {
+  :root.mission-shell #terminal .chart-reading-dock:not([hidden]) {
+    display:flex; flex-direction:column; align-self:stretch;
+  }
+  :root.mission-shell #terminal .chart-reading-dock > header {
+    margin:-11px -12px 0; padding:6px 10px;
+  }
+  :root.mission-shell #terminal .chart-reading-dock:not(:has(#question-answer:not(:empty))) .chart-reading-context {
+    margin-block-start:auto;
+  }
+  :root.mission-shell #terminal .chart-reading-dock:not(:has(#question-answer:not(:empty))) #question-form {
+    margin-block-end:auto;
+  }
+}

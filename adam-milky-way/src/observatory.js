@@ -66,7 +66,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99439';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99440';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2755,10 +2755,10 @@ function draw() {
     const timeTicks = Array.from({ length: labelCount }, (_, index) =>
       Math.round(index * (visibleBars.length - 1) / Math.max(1, labelCount - 1)));
     const visibleTimeTicks = width < 510 ? [0, visibleBars.length - 1] : timeTicks;
-    context.fillStyle = '#0d1524';
+    context.fillStyle = '#151719';
     context.fillRect(right, 0, width - right, height);
     context.fillRect(0, bottom, width, height - bottom);
-    context.fillStyle = '#202c42';
+    context.fillStyle = '#2b2e33';
     context.fillRect(right, 0, 1, bottom);
     context.fillRect(0, bottom, width, 1);
     if (showLayer('sessions')) {
@@ -2821,7 +2821,7 @@ function draw() {
       });
     }
     for (const tick of visibleTimeTicks) {
-      context.fillStyle = '#1b2537';
+      context.fillStyle = '#24262a';
       context.fillRect(position(tick), 14, 1, bottom - 14);
     }
     const priceStep = priceTickStep(span, tickCount);
@@ -2830,9 +2830,9 @@ function draw() {
     for (let tick = firstTick; tick <= lastTick && tick - firstTick < 20; tick++) {
       const value = tick * priceStep;
       const vertical = priceY(value);
-      context.fillStyle = '#a8b5cb';
+      context.fillStyle = '#a4a9b2';
       context.fillText(priceText(value), right + 6, vertical + 4);
-      context.fillStyle = '#1b2537';
+      context.fillStyle = '#24262a';
       context.fillRect(10, vertical, right - 10, 1);
     }
     if (band.length) {
@@ -2899,7 +2899,7 @@ function draw() {
       const horizontal = position(index);
       const top = priceY(Math.max(open, close));
       const forming = openBar && index === visibleBars.length-1;
-      context.fillStyle = forming ? '#a3d6ff' : close >= open ? '#55dac0' : '#fa889e';
+      context.fillStyle = forming ? '#a3d6ff' : close >= open ? '#0ba994' : '#f34d5d';
       context.fillRect(horizontal - .5, priceY(highValue), 1, Math.max(1, priceY(lowValue) - priceY(highValue)));
       const bodyWidth = Math.max(1.25, Math.min(15, step * .68));
       const bodyHeight=Math.max(1.5,priceY(Math.min(open,close))-top);
@@ -2911,7 +2911,7 @@ function draw() {
     const last = visibleBars.at(-1);
     const linePrice=tick?.price??last[4];
     const lastY=priceY(linePrice);
-    const candleColor = tick || openBar ? '#a3d6ff' : last[4] >= last[1] ? '#55dac0' : '#fa889e';
+    const candleColor = tick || openBar ? '#a3d6ff' : last[4] >= last[1] ? '#0ba994' : '#f34d5d';
     context.strokeStyle = candleColor + '91';
     context.setLineDash([3, 4]);
     context.beginPath();
@@ -2921,7 +2921,7 @@ function draw() {
     context.setLineDash([]);
     context.fillStyle = candleColor;
     context.fillRect(right + 2, lastY - 9, width - right - 3, 18);
-    context.fillStyle = '#101827';
+    context.fillStyle = '#080a0c';
     context.fillText(priceText(linePrice), right + 6, lastY + 4);
     const timeLabels=[...new Set(visibleTimeTicks)].map(index=>{
       const label=axisTime[language].format(visibleBars[index][0]*1000);
@@ -2931,7 +2931,7 @@ function draw() {
     });
     const firstTime=timeLabels[0],lastTime=timeLabels.at(-1),timeGap=6;
     const paintTime=({label,left})=>context.fillText(label,left,height-9);
-    context.fillStyle='#9eafc7';
+    context.fillStyle='#a4a9b2';
     if(firstTime!==lastTime&&firstTime.end+timeGap<=lastTime.left&&lastTime.end<=right){
       // Keep the range endpoints, then use only intermediate labels with room.
       paintTime(firstTime);
