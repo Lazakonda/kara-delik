@@ -23,7 +23,7 @@ export function visibleOpenCandle(state, closed, minutes, now=Date.now()/1000) {
 }
 
 export function createLiveMarketView(load,onChange,{
-  delay=12000,timeout=9500,setTimer=setTimeout,cancelTimer=clearTimeout,now=Date.now,connect,loadStatus,
+  delay=12000,timeout=9500,setTimer=setTimeout,cancelTimer=clearTimeout,now=Date.now,connect,loadStatus,onQuoteSample,
 }={}){
   let target=null,timer=null,job=null,failures=0,empties=0,lastState={kind:'idle'};
   let endStream=null,reconnect=null,streamAt=null,streamFailures=0,quote=null,lastQuoteAt=null,suspended=false;
@@ -53,6 +53,7 @@ export function createLiveMarketView(load,onChange,{
     if(!target||suspended||!connect||endStream)return;
     const captured=target;
     const token={};
+    let observedAt=0;
     activeStream=token;
     endStream=connect(captured,bar=>{
       if(target!==captured||activeStream!==token)return;
@@ -75,7 +76,15 @@ export function createLiveMarketView(load,onChange,{
       quote=next;lastQuoteAt=next.timestamp;streamFailures=0;
       if(marketStatus?.kind==='closed')marketStatus=null;
       publish(lastState);
-    });
+    },onQuoteSample?next=>{
+      const time=now();
+      if(target!==captured||activeStream!==token||suspended||
+        !Number.isFinite(next?.price)||next.price<=0||
+        !Number.isSafeInteger(next?.timestamp)||next.timestamp<=observedAt||
+        next.timestamp>time||time-next.timestamp>15000)return;
+      observedAt=next.timestamp;
+      onQuoteSample(next,captured,token);
+    }:undefined);
   }
   async function refreshStatus(){
     if(!loadStatus||!target?.symbol||target.symbol[1]||statusJob||

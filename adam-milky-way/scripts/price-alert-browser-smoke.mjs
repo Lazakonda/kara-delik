@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const html=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/src/observatory.css"><main id="terminal"><section id="chart-context"></section></main>
+<script type=module>
+import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
+let clock=1800000000000;Date.now=()=>clock;
+let enabled=false,tones=0;
+const p=mountPriceAlertPanel(document.getElementById('chart-context'),{phrase:(_,tr)=>tr,
+  tone:{mute(){enabled=false;},enable(){enabled=true;return true;},play(){if(enabled)tones++;return enabled;}}});
+let ctx={key:'gold',source:'biquote',symbol:'XAU/USD',interval:'5',ready:true};
+window.refresh=(ready=true,different=false)=>{ctx={...ctx,ready,key:different?'other':'gold',symbol:different?'EUR/USD':'XAU/USD'};
+ p.update(ctx,{language:1});p.boundaries({roof:101,floor:95});};
+const token={};
+window.tick=(price,delay=100)=>{
+ clock+=delay;p.feed({...ctx,key:'gold',symbol:'XAU/USD',kind:'quote',verified:true,basis:'mid',price,at:clock},token);
+};
+window.moved=()=>p.boundaries({roof:105,floor:96});
+window.prepareClose=()=>{clock=Math.ceil(clock/300000)*300000+5000;
+ const prev=clock-5000,fields={...ctx,kind:'closed',basis:'provider-close',verified:true,accepted:true};
+ p.update({...ctx,baseline:{...fields,price:100,at:prev}},{language:1});
+ window.publishClose=()=>{clock=prev+300000+1200;p.feed({...fields,at:prev+300000,price:102});};
+};
+window.count=()=>tones;window.refresh();document.body.dataset.ready='yes';
+</script>`;
+const server=createServer(async(req,res)=>{
+ const pathname=new URL(req.url,'http://test').pathname;
+ if(pathname==='/'){res.writeHead(200,{'Content-Type':'text/html'}).end(html);return;}
+ if(!/^\/src\/[\w-]+\.(js|css)$/.test(pathname)){res.writeHead(404).end();return;}
+ res.writeHead(200,{'Content-Type':pathname.endsWith('.css')?'text/css':'text/javascript'})
+  .end(await readFile(new URL('..'+pathname,import.meta.url)));
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+ for(const width of [320,390,1440]){
+  const page=await browser.newPage({isMobile:width<500,hasTouch:width<500,viewport:{width,height:700}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.locator('body[data-ready=yes]').waitFor({timeout:8000});
+  const alarm=page.locator('.price-alert');
+  assert(!await alarm.locator('form').isVisible());
+  await alarm.locator('summary').click();
+  await alarm.getByRole('button',{name:/Çatıyı seç/}).click();
+  assert.equal(await alarm.getByLabel('Fiyat',{exact:true}).inputValue(),'101');
+  await alarm.getByLabel('Koşul').selectOption('touch');
+  await alarm.getByRole('button',{name:'Alarmı kur',exact:true}).click();
+  assert.match(await alarm.locator('output').textContent(),/Alarm kurulu:.*101/);
+  await page.evaluate(()=>{window.moved();window.tick(100);window.tick(101);window.tick(103);});
+  assert.equal(await page.evaluate(()=>window.count()),1);
+  assert.match(await alarm.locator('output').textContent(),/Alarm çaldı:.*101/);
+  await alarm.getByLabel('Ses çalsın').uncheck();
+  await alarm.getByRole('button',{name:'Yeniden kur'}).click();
+  await page.evaluate(()=>{window.tick(100);window.refresh(false);window.tick(101);});
+  assert.match(await alarm.locator('output').textContent(),/Alarm bekliyor/);
+  await page.evaluate(()=>{window.refresh();window.tick(102);});
+  assert.match(await alarm.locator('output').textContent(),/Alarm kurulu/);
+  await page.evaluate(()=>{window.tick(100);window.tick(101);});
+  assert.equal(await page.evaluate(()=>window.count()),1);
+  assert.match(await alarm.locator('output').textContent(),/yalnız görsel/);
+  await alarm.getByRole('button',{name:'Alarmı sil'}).click();
+  assert.equal(await alarm.locator('output').textContent(),'');
+  await page.evaluate(()=>window.prepareClose());
+  await alarm.getByLabel('Koşul').selectOption('close');
+  await alarm.getByRole('button',{name:'Alarmı kur',exact:true}).click();
+  await page.evaluate(()=>window.tick(102));
+  assert.match(await alarm.locator('output').textContent(),/Alarm kurulu/);
+  await page.evaluate(()=>window.publishClose());
+  assert.match(await alarm.locator('output').textContent(),/Alarm çaldı/);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.deepEqual(errors,[]);
+  console.log(width+' px: fixed boundary, one-shot sound opt-in, paused/offline, visual-only and delete.');
+  await page.close();
+ }
+}finally{await browser.close();await new Promise(r=>server.close(r));}

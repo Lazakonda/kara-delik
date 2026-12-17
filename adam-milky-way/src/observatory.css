@@ -2023,3 +2023,13 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .channel-watch__details{padding:0 .25rem .55rem;overflow-wrap:anywhere}
 .channel-watch__details:empty,.channel-watch__details :is(p,ol,ul):empty{display:none}
 .channel-watch__details :is(ol,ul){margin:.3rem 0;padding-inline-start:1.25rem}
+
+.price-alert{margin:.25rem 0;color:#aabbd2;max-width:100%;font-size:.78rem}
+.price-alert:not([hidden])>summary{cursor:pointer;min-height:44px;align-content:center}
+.price-alert form{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem}
+.price-alert label{display:flex;flex-direction:column;gap:.2rem;max-width:100%}
+.price-alert label:has([type=checkbox]){flex-direction:row;align-items:center;min-height:44px}
+.price-alert form :is(input:not([type=checkbox]),select,button){min-height:44px;max-width:100%}
+.price-alert input:not([type=checkbox]){width:9rem}
+.price-alert form :is(small,div){flex-basis:100%;overflow-wrap:anywhere}
+.price-alert output:not(:empty){display:block;margin-block:.35rem}

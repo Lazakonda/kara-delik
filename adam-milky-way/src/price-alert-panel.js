@@ -1,0 +1,107 @@
+import {armPriceAlert,resumePriceAlert,evaluatePriceAlert} from './price-alert-shadow.js?v=99434';
+import {createPriceAlertTone} from './price-alert-tone.js?v=99434';
+
+export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPriceAlertTone()}={}){
+  const doc=anchor.ownerDocument;
+  const make=(tag,parent)=>{const el=doc.createElement(tag);parent?.append(el);return el;};
+  const panel=make('details',anchor);panel.className='price-alert';panel.hidden=true;
+  const summary=make('summary',panel),form=make('form',panel);
+  const field=(tag)=>{const label=make('label',form),caption=make('span',label);return [make(tag,label),caption];};
+  const [level,levelCaption]=field('input'),[mode,modeCaption]=field('select'),[direction,dirCaption]=field('select');
+  level.type='text';level.inputMode='decimal';level.required=true;level.maxLength=32;
+  const option=(select,value)=>{const opt=make('option',select);opt.value=value;return opt;};
+  const close=option(mode,'close'),touch=option(mode,'touch'),up=option(direction,'up'),down=option(direction,'down');
+  const [sound,soundCaption]=field('input');sound.type='checkbox';sound.checked=true;
+  const bounds=make('div',form),roof=make('button',bounds),floor=make('button',bounds);
+  roof.type=floor.type='button';bounds.hidden=true;
+  const help=make('small',form),buttons=make('div',form),arm=make('button',buttons),remove=make('button',buttons);
+  arm.type='submit';remove.type='button';
+  const output=make('output',panel);output.setAttribute('aria-live','polite');
+  let chart=null,current=null, fired=null, unavailableTone=false, stream=null, locale=null,armVersion=0,band=null;
+  const set=(node,msg)=>{if(node.textContent!==msg)node.textContent=msg;};
+  const matching=()=>chart&&current&&['symbol','interval','source'].every(k=>chart[k]===current[k]);
+  function labels(){
+    set(summary,phrase('Price alarm','Fiyat alarmı'));
+    set(levelCaption,phrase('Price','Fiyat'));
+    set(modeCaption,phrase('Condition','Koşul'));
+    set(dirCaption,phrase('Direction','Yön'));
+    set(close,phrase('On candle close','Mum kapanışında öt'));
+    set(touch,phrase('On touch','Temasta öt'));
+    set(up,phrase('Upwards','Yukarı'));
+    set(down,phrase('Downwards','Aşağı'));
+    set(soundCaption,phrase('Play sound','Ses çalsın'));
+    set(remove,phrase('Delete alarm','Alarmı sil'));
+    set(help,phrase('One shot. Works only while this chart is open and active.','Tek seferlik. Yalnız bu grafik açık ve etkin kalırken çalışır.'));
+  }
+  function redraw(){
+    const permitted=Boolean(chart?.ready);
+    panel.hidden=!chart&&!current;
+    const touchEnabled=Boolean(chart?.source==='biquote');
+    touch.disabled=!touchEnabled;
+    if(!touchEnabled&&mode.value==='touch')mode.value='close';
+    arm.disabled=!permitted;remove.disabled=!current;
+    bounds.hidden=!permitted||!band;
+    if(band){
+      set(roof,phrase('Use roof','Çatıyı seç')+' · '+format(band.roof));
+      set(floor,phrase('Use floor','Zemini seç')+' · '+format(band.floor));
+    }
+    set(arm,current?phrase('Set again','Yeniden kur'):phrase('Set alarm','Alarmı kur'));
+    const where=current?current.symbol+' · '+current.interval+phrase('m',' dk')+' · '+format(current.level):'';
+    const message=!current?'':fired?
+      phrase('Alarm fired: ','Alarm çaldı: ')+where+(unavailableTone?phrase(' (visual only)',' (yalnız görsel)'):''):
+      !matching()||!permitted?phrase('Alarm paused: ','Alarm bekliyor: ')+where:phrase('Alarm set: ','Alarm kurulu: ')+where+
+        (unavailableTone?phrase(' (visual only)',' (yalnız görsel)'):'');
+    set(output,message);
+  }
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(!chart?.ready)return;
+    const raw=level.value.trim();
+    if(!/^\d+(?:[.,]\d+)?$/.test(raw)||!Number.isFinite(Number(raw.replace(',','.')))||Number(raw.replace(',','.'))<=0){
+      set(output,phrase('Enter one positive price without a thousands separator.','Binlik ayırıcı kullanmadan pozitif bir fiyat gir.'));
+      return;
+    }
+    const selected=mode.value, wantsSound=sound.checked;
+    if(selected==='touch'&&chart.source!=='biquote')return;
+    const candidate=armPriceAlert({symbol:chart.symbol,source:chart.source,interval:chart.interval,
+      basis:selected==='touch'?'mid':'provider-close',mode:selected,level:Number(raw.replace(',','.')),direction:direction.value},
+      Date.now(),selected==='close'?chart.baseline:null);
+    if(!candidate)return;
+    const version=++armVersion;current=candidate;fired=null;unavailableTone=!wantsSound;
+    tone.mute();
+    const permission=wantsSound?tone.enable():false;
+    redraw();
+    if(wantsSound&&!await permission&&version===armVersion){
+      unavailableTone=true;redraw();
+    }
+  });
+  remove.addEventListener('click',()=>{armVersion++;current=null;fired=null;tone.mute();redraw();});
+  function update(next,{language}={}){
+    const before=chart;chart=next;
+    if(!next?.ready||before?.key!==next.key)band=null;
+    if(locale!==language){locale=language;labels();}
+    if(current?.state==='armed'&&before?.ready&&(!chart?.ready||chart.key!==before.key)){
+      current=resumePriceAlert(current,Date.now());stream=null;
+    }
+    redraw();
+  }
+  function feed(sample,streamToken){
+    if(!chart?.ready||current?.state!=='armed'||!matching()||sample.key!==chart.key||sample.kind!==(current.mode==='touch'?'quote':'closed'))return;
+    if(sample.kind==='quote'){
+      if(stream&&stream!==streamToken)current=resumePriceAlert(current,sample.at-1);
+      stream=streamToken;
+    }
+    const result=evaluatePriceAlert(current,sample,Date.now());
+    current=result.alert;
+    if(result.event){fired=result.event;unavailableTone=!tone.play();redraw();}
+  }
+  function choose(price,side){
+    if(chart?.ready&&Number.isFinite(price)&&price>0){
+      level.value=String(price);direction.value=side;panel.open=true;level.focus();
+    }
+  }
+  roof.addEventListener('click',()=>choose(band?.roof,'up'));
+  floor.addEventListener('click',()=>choose(band?.floor,'down'));
+  return {update,feed,boundaries(value){band=chart?.ready&&value&&Number.isFinite(value.roof)&&
+    Number.isFinite(value.floor)&&value.roof>value.floor&&value.floor>0?value:null;redraw();}};
+}

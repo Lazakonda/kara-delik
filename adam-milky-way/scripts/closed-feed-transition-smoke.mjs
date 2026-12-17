@@ -43,6 +43,8 @@ const renderPairView=options=>{
  if(!pane.open||!pairChoice||options.catchUpTo!==bars.at(-1)[0])throw Error('unexpected companion request');
  customRefreshes++;
 };
+const alarmConnections=[];
+const syncPriceAlarm=()=>alarmConnections.push({online:navigator.onLine,calls});
 const updateNavigation=()=>{el('feed').textContent=feedWarning?feedIssue:'ready';};
 const refreshFrozenTradePanel=()=>{el('levels').textContent=feedWarning?'Giriş yok':'Entry 110 · TP 130 · SL 98';};
 const renderScenarioComparison=()=>{el('scenario').textContent=feedWarning?'Bekle':'Teyit';};
@@ -78,7 +80,7 @@ window.testBoundary=async()=>{
  forming=null;
  return {atSignal:atSignal-before,automatic,after:after-before,same:bars===initial};
 };
-window.snapshot=()=>({customRefreshes,calls,feed:el('feed').textContent,level:el('levels').textContent,same:bars===initial});
+window.snapshot=()=>({customRefreshes,calls,alarmConnections:alarmConnections.slice(),feed:el('feed').textContent,level:el('levels').textContent,same:bars===initial});
 window.check=async value=>{
  behavior=value;refreshDue=0;
  await followCandles();
@@ -113,6 +115,9 @@ try{
   await page.evaluate(()=>{network(false);behavior='held';network(true);});
   const holding=await page.evaluate(()=>snapshot());
   assert.equal(holding.calls,baseline.calls+1,'reconnect checks same market immediately');
+  assert.deepEqual(holding.alarmConnections.slice(baseline.alarmConnections.length),[
+   {online:false,calls:baseline.calls},{online:true,calls:baseline.calls},
+  ],'alarm observes offline then online before the next market request');
   assert.equal(holding.level,'Giriş yok','reconnect alone does not revive levels');
   assert.equal(holding.feed,'browser');assert.equal(holding.same,true);
   await page.evaluate(()=>resolveRead());

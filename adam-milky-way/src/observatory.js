@@ -7,6 +7,7 @@ import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99342';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99371';
+import {mountPriceAlertPanel} from './price-alert-panel.js?v=99434';
 import {createChannelChartReader,paintChannelWatch} from './channel-watch-chart.js?v=99433';
 import {mountChannelWatch} from './channel-watch-view.js?v=99433';
 import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99432';
@@ -47,9 +48,9 @@ import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
 import { installMissionShell } from './mission-shell.js?v=99303';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
-import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=73';
+import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99341';
-import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99188';
+import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99434';
 import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99341';
 import {appendJournalDecisionSnapshot,describeChartDecision,mountChartDecision} from './chart-decision-summary.js?v=99343';
 import { chartPriceOrigin, mountChartPriceOrigin } from './chart-price-origin.js?v=99173';
@@ -62,7 +63,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99433';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99434';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2763,8 +2764,10 @@ function draw() {
         context.fillRect(position(index) - step / 2, 14, step + .25, bottom - 14);
       });
     }
-    if(showLayer('channelWatch'))showSpiderChannel(context,closedBars,{left:16,right,top:14,bottom,position,step,priceY});
-    else spiderChannelPanel?.update(null);
+    const spiderBand=showLayer('channelWatch')?
+      showSpiderChannel(context,closedBars,{left:16,right,top:14,bottom,position,step,priceY}):null;
+    if(!showLayer('channelWatch'))spiderChannelPanel?.update(null);
+    priceAlarmPanel?.boundaries(spiderBand);
     const session=chartBreakoutContext?.session;
     if(showLayer('sessions')&&session&&!chartOffset&&replayEnd===null&&
         chartBreakoutContext.at===closedBars.at(-1)?.[0]+Number(loadedInterval)*60&&liveCandidateContext().kind==='ready'){
@@ -3673,7 +3676,21 @@ function currentLiveQuote() {
 }
 function liveScopeKey() { return [request,currentSymbol()[0],loadedInterval,source].join('|'); }
 
+let priceAlarmPanel=null;
+function syncPriceAlarm({closed=false}={}){
+  priceAlarmPanel??=mountPriceAlertPanel(byId('chart-context'),{phrase,format:priceText});
+  const supported=view==='bars'&&['biquote','Kraken'].includes(source)&&isLiveInterval(loadedInterval);
+  const ready=supported&&liveViewScope()&&!feedWarning&&!document.hidden&&navigator.onLine!==false&&
+    liveCandidateContext().kind==='ready';
+  const symbol=currentSymbol()[0],interval=loadedInterval,key=liveScopeKey(),span=Number(interval)*60;
+  const last=bars.at(-1),prior=bars.at(-2);
+  const reading=ready&&last?{key,symbol,source,interval,basis:'provider-close',kind:'closed',
+    price:last[4],at:(last[0]+span)*1000,accepted:true,verified:true,discontinuous:!prior||last[0]-prior[0]!==span}:null;
+  priceAlarmPanel.update(supported?{key,symbol,source,interval,ready,baseline:reading}:null,{language});
+  if(closed&&reading)priceAlarmPanel.feed(reading);
+}
 function syncLiveMarketView() {
+  syncPriceAlarm();
   const scope=liveViewScope()?{key:liveScopeKey(),symbol:currentSymbol(),interval:loadedInterval}:null;
   liveMarketView?.set(scope,{suspended:document.hidden||navigator.onLine===false});
 }
@@ -3752,6 +3769,7 @@ async function followCandles() {
       return;
     }
     bars = mergeFeedCandles(bars,result.series);
+    syncPriceAlarm({closed:true});
     marketRevision++;
     // Capture accepted revisions in the active source and instrument scope.
     void rememberPositionHistory(currentSymbol()[0],result.source,interval,result.series,{requestStartedAt});
@@ -7361,10 +7379,15 @@ liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketC
     livePaint=0;
     if(view==='bars'){ renderQuoteReadiness(); draw(); }
   });
-},{loadStatus:loadBiquoteMarketStatus,connect:(scope,onBar,onDisconnect,onQuote)=>{
+},{loadStatus:loadBiquoteMarketStatus,onQuoteSample:(sample,scope,streamToken)=>{
+  if(!priceAlarmPanel||source!=='biquote'||scope.key!==liveScopeKey()||!liveViewScope()||
+    document.hidden||navigator.onLine===false||feedWarning)return;
+  priceAlarmPanel.feed({key:scope.key,symbol:scope.symbol[0],source,interval:scope.interval,basis:'mid',
+    kind:'quote',price:sample.price,at:sample.timestamp,verified:true},streamToken);
+},connect:(scope,onBar,onDisconnect,onQuote,onSample)=>{
   if(scope.symbol[1])return subscribeKrakenCandles(scope,onBar,onDisconnect);
   const host=biquoteAlternate?'wss://api.biquote.io/hubs/tick':'wss://biquote.io/hubs/tick';
-  return subscribeBiquoteQuotes(scope,onQuote,()=>{biquoteAlternate=!biquoteAlternate;onDisconnect();},{host});
+  return subscribeBiquoteQuotes(scope,onQuote,()=>{biquoteAlternate=!biquoteAlternate;onDisconnect();},{host,onSample});
 }});
 document.addEventListener('visibilitychange',()=>{
   syncLiveMarketView();
@@ -7390,6 +7413,7 @@ window.addEventListener('storage',event=>{
   }
 });
 function updateConnectionDisplay() {
+  syncPriceAlarm();
   updateNavigation();
   if (view !== 'bars') return;
   renderPairView({refreshPeer:false});
