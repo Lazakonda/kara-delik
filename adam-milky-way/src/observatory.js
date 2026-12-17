@@ -1,3 +1,4 @@
+import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99437';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -65,7 +66,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99438';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99439';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -85,7 +86,7 @@ import { educationFor, nyWindow } from './education.js?v=99341';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99376';
-import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99375';
+import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99439';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99408';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99353';
@@ -273,6 +274,7 @@ let comparisonBars = [];
 let comparisonState = '';
 let comparisonScope='',comparisonSource='',comparisonRequest=0,comparisonLastStarted=0,comparisonController=null;
 let pairCharts = null;
+let pairWorkspace;
 let pairLoading = false;
 let pairError = false;
 let pairDataKey = '';
@@ -3448,7 +3450,10 @@ function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
   const lastMatched=data[0].at(-1).time;
   const chartCutoff=main.at(-1)[0];
   const matchedLag=lastMatched<chartCutoff?' · '+phrase('Last matched candle: ','Eşleşen son mum: ')+timeLabel(lastMatched):'';
-  status.textContent = matched + phrase(' matching candles · UTC · linked time axis', ' eşleşen mum · UTC · eş zaman ekseni')+' · '+loadedInterval+phrase('m',' dk')+sourceLabel+
+  const axis = panel.dataset.inlinePair?
+    phrase(' matching candles · UTC · pan independently',' eşleşen mum · UTC · kaydırma bağımsız'):
+    phrase(' matching candles · UTC · linked time axis',' eşleşen mum · UTC · eş zaman ekseni');
+  status.textContent = matched+axis+' · '+loadedInterval+phrase('m',' dk')+sourceLabel+
     (cutoffLabel?' · '+cutoffLabel+': '+timeLabel(chartCutoff):'')+matchedLag+
     (gaps?' · '+gaps+phrase(' gap(s) between shared candles; sessions may differ',' eşleşme boşluğu; işlem saatleri farklı olabilir'):'')+
     (!cutoffLabel&&mainUpdate?' · '+phrase(...mainUpdate):'')+
@@ -4190,6 +4195,7 @@ function refreshLabels() {
   document.documentElement.lang = language ? 'tr' : 'en';
   refreshChartQuickTools();
   chartReadingDock?.refresh();
+  pairWorkspace?.localize();
   // The active drawer title is derived from its localized tab.
   updateDrawerHeading();
   byId('csv-status').textContent = csvMessage?.[language] || '';
@@ -6935,6 +6941,7 @@ function activateDrawerPanel(id) {
 }
 
 function openChartDrawer(id = activeDrawer) {
+  if(id==='pair-compare'&&pairWorkspace?.isOpen()){closeChartDrawer();pairWorkspace.focus();return;}
   // Keep the replay cursor fixed while the user reads a different panel.
   stopReplay();
   activateDrawerPanel(id);
@@ -7011,6 +7018,10 @@ byId('style-range-toggle').addEventListener('click', () => {
   showStyleRange = !showStyleRange;
   render();
   closeChartDrawer();
+});
+pairWorkspace=mountPairWorkspace({
+  chart:byId('chart-panel'),pair:byId('pair-compare'),launcher:byId('open-pair-chart'),
+  phrase,closeDrawer:closeChartDrawer,refresh:renderPairView,
 });
 // The header is the single visible analysis launcher; keep the sealed node for compatibility.
 byId('market-brief-open').setAttribute('data-redundant-launcher','');

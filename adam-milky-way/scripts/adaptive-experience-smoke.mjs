@@ -115,3 +115,5 @@ try{
 await import('.\/chart-drawer-motion-smoke.mjs');
 
 await import('./chart-quick-tools-smoke.mjs');
+
+await import('./pair-workspace-browser-smoke.mjs');

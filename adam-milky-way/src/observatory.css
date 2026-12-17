@@ -2092,3 +2092,28 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
     margin: auto;
   }
 }
+
+/* One optional peer beside the existing chart; modal view still contains both. */
+.chart-reading-layout.pair-workspace-open { display: grid; gap: 10px; }
+.pair-workspace[hidden], .pair-workspace-pin[hidden] { display: none; }
+.pair-workspace {
+  min-inline-size: 0; overflow-wrap: anywhere; padding: 10px;
+  border: 1px solid var(--edge); border-radius: 10px; background: var(--panel, #111d30);
+}
+.pair-workspace > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.pair-workspace h2 { font-size: .96rem; margin: 0; }
+.pair-workspace :is(button, select), .pair-workspace-pin { min-block-size: 44px; }
+.pair-workspace :is(button, select, h2):focus-visible { outline: 2px solid #9abefa; outline-offset: 2px; }
+#pair-compare[data-inline-pair] .pair-grid { grid-template-columns: minmax(0, 1fr); }
+#pair-compare[data-inline-pair] > summary { display: none; }
+#pair-compare[data-inline-pair] .pair-grid > :has(#pair-left):not(:has(#pair-right)) { display: none; }
+@media (min-width: 1024px) {
+  .chart-reading-layout.pair-workspace-open { grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); align-items: start; }
+  .chart-reading-layout.pair-workspace-open > .chart-reading-dock { grid-column: 1 / -1; }
+}
+@media (min-width: 1400px) {
+  .chart-reading-layout.reader-open.pair-workspace-open {
+    grid-template-columns: minmax(220px, 245px) minmax(0, 3fr) minmax(280px, 2fr);
+  }
+  .chart-reading-layout.reader-open.pair-workspace-open > .chart-reading-dock { grid-column: auto; }
+}

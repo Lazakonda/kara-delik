@@ -107,8 +107,9 @@ export async function createPairCharts(elements, onCursor, library) {
       synchronizing = true;
       try {
         // A shared timestamp does not make a different market/feed the same view.
+        const active=elements[0].clientWidth===0&&elements[1].clientWidth>0?1:0;
         const range=scope===previousScope
-          ?translatePairRange(panes[0].candles,data[0],panes[0].chart.timeScale().getVisibleLogicalRange()):null;
+          ?translatePairRange(panes[active].candles,data[active],panes[active].chart.timeScale().getVisibleLogicalRange()):null;
         previousScope=scope;
         panes.forEach(({ chart, series }, index) => {
           const candles = data[index];

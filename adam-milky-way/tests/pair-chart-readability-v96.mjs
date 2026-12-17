@@ -38,7 +38,8 @@ const library={CandlestickSeries:Symbol('series'),createChart(el,options){
   mocks.push(log);
   return chart;
 }};
-const controller=await createPairCharts([{},{}],(...args)=>cursors.push(args),library);
+const elements=[{clientWidth:350},{clientWidth:350}];
+const controller=await createPairCharts(elements,(...args)=>cursors.push(args),library);
 const f1=x=>'USD '+x, f2=x=>'JPY '+x;
 controller.setData(data,[f1,f2]);
 for(const m of mocks){
@@ -81,6 +82,17 @@ controller.setData(fresh,[f1,f2],'BTC/USD|SOL/USD|Kraken');
 for(const m of mocks)assert.equal(m.fits,4,'a different companion resets even when timestamps overlap');
 controller.setData(fresh,[f1,f2],'BTC/USD|SOL/USD|different-provider');
 for(const m of mocks)assert.equal(m.fits,5,'a different provider resets even when candle values match');
+
+// The original main pane can be hidden while its peer is docked. Do not
+// read a collapsed virtual viewport or lose the peer's historical range.
+controller.setData(data,[f1,f2],one);
+elements[0].clientWidth=0;
+mocks[0].range=null;
+mocks[1].range={from:.25,to:2.25};
+const peerFits=mocks[1].fits;
+controller.setData(fresh,[f1,f2],one);
+assert.deepEqual(mocks[1].range,{from:-.75,to:1.25});
+assert.equal(mocks[1].fits,peerFits,'inline peer refresh preserves its range');
 
 console.log('Pair-chart readability: transparency, mobile touch gestures, exact aligned dual-price cursor, historical zoom preservation and reset verified.');
 
