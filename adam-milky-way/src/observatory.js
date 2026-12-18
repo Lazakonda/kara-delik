@@ -39,11 +39,11 @@ import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99454';
 import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99454';
-import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99553';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99554';
-import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99553';
-import {mountChartOrbit} from './chart-orbit-menu.js?v=99553';
-import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99553';
+import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99555';
+import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99555';
+import {mountChartOrbit} from './chart-orbit-menu.js?v=99555';
+import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99555';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99474';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99550';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
@@ -122,7 +122,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99554';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99555";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4396,7 +4396,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   if(chartQuestion.drawingObject){
     const {object,chosen}=chartQuestion.drawingObject;
     const name=phrase(object.en,object.tr);
-    present(chosen?name+phrase(' selected. Choose '+object.points+' point(s) on the chart.',
+    present(chosen&&object.id==='text'?phrase('Write the note, then choose its position on the chart.','Notunu yaz, ardından grafikte yerini seç.'):
+      chosen?name+phrase(' selected. Choose '+object.points+' point(s) on the chart.',
       ' seçildi. Grafikte '+object.points+' nokta seç.'):
       phrase('Open a loaded candle chart to use drawing tools.','Nesneleri kullanmak için mum grafiğini aç.'),chosen?'ready':'blocked');
     return;
@@ -5309,7 +5310,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const object=chartReadingDock?.isOpen()?readAdamChartObject(input):null;
   if(object){
     const chosen=Boolean(drawingTools&&view==='bars'&&state==='ready'&&marketDrawings.get().scope&&drawingTools.chooseMode(object.id,{focus:false}));
-    chartQuestion={drawingObject:{object,chosen},focusWhenReady:chosen};renderChartAnswer();return;
+    chartQuestion={drawingObject:{object,chosen},focusWhenReady:chosen&&object.id!=='text'};renderChartAnswer();return;
   }
   const fvgFollowup=chartReadingDock?.isOpen()?readAdamFvgFollowup(input):null;
   if(fvgFollowup){
@@ -9255,7 +9256,7 @@ indicatorToolbar=mountChartIndicatorToolbar({
   presets:byId('chart-presets'),types:byId('chart-types'),compare:byId('open-pair-chart'),
   fullscreen:byId('chart-fullscreen'),replay:byId('replay'),phrase,onOpen:stopReplay
 });
-drawingTools=mountMarketDrawingTools({canvas:chart,rail:workspaceRail,phrase,getFrame:()=>chartFrame,state:marketDrawings,redraw:draw});
+drawingTools=mountMarketDrawingTools({canvas:chart,rail:workspaceRail,phrase,getFrame:()=>chartFrame,state:marketDrawings,redraw:draw,onNoteReady:()=>{if(chartReadingDock?.isOpen())chartReadingDock.showChart();}});
 if(drawingTools)chartOrbit=mountChartOrbit({
   canvas:chart,lens:byId('lens'),phrase,
   canOpen:()=>view==='bars'&&state==='ready'&&Boolean(marketDrawings.get().scope)&&

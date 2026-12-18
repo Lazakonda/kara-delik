@@ -1,4 +1,4 @@
-import {chartObjects} from './chart-object-catalog.js?v=99553';
+import {chartObjects,normalizeChartNote} from './chart-object-catalog.js?v=99555';
 // Session-only chart marks. Never feed the analysis, watch, alerts or orders.
 export function marketDrawingPoint(frame,x,y){
   if(!frame||!Number.isFinite(x)||!Number.isFinite(y)||x<frame.left||x>=frame.right||
@@ -9,9 +9,12 @@ export function marketDrawingPoint(frame,x,y){
 }
 export function createMarketDrawingState(){
   const scopes=new Map();
-  let scope='',mode='',anchors=[],hidden=false;
-  function setScope(next){if(next!==scope){scope=next;mode='';anchors=[];}}
-  function select(next){mode=scope&&chartObjects.some(o=>o.id===next)?next:'';anchors=[];}
+  let scope='',mode='',anchors=[],hidden=false,note='';
+  function setScope(next){if(next!==scope){scope=next;mode='';anchors=[];note='';}}
+  function select(next,payload=''){
+    note=next==='text'?normalizeChartNote(payload):'';
+    mode=scope&&chartObjects.some(o=>o.id===next)&&(next!=='text'||note)?next:'';anchors=[];
+  }
   function point(point){
     if(!scope||!mode||!Number.isFinite(point?.price)||!Number.isFinite(point?.time))return false;
     const definition=chartObjects.find(o=>o.id===mode),first=anchors[0],previous=anchors.at(-1);
@@ -25,7 +28,7 @@ export function createMarketDrawingState(){
     anchors.push({...point});
     if(anchors.length<definition.points)return true;
     const item=mode==='horizontal'?{kind:mode,price:point.price}:
-      {kind:mode,...Object.fromEntries(anchors.map((value,index)=>['abcdef'[index],value]))};
+      {kind:mode,...(mode==='text'?{text:note}:{}),...Object.fromEntries(anchors.map((value,index)=>['abcdef'[index],value]))};
     const current=scopes.get(scope)??[];
     scopes.delete(scope);scopes.set(scope,[...current,item].slice(-24));
     if(scopes.size>12)scopes.delete(scopes.keys().next().value);
@@ -68,6 +71,7 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
     if(item.kind==='horizontal'){ctx.setLineDash([5,4]);horiz(priceY(item.price));continue;}
     const a=at(item.a);
     if(!a)continue;
+    if(item.kind==='text'){label(item.text,Math.max(frame.left+3,a[0]+5),Math.max(frame.top+12,a[1]-5));continue;}
     if(item.kind==='vertical'){ctx.setLineDash([5,4]);vert(a[0]);continue;}
     const b=at(item.b),c=item.c&&at(item.c);
     if(!b||(item.c&&!c))continue;
@@ -161,15 +165,44 @@ export function marketDrawingScope({kind,status,source,symbol,interval,broker,re
   if(kind!=='bars'||status!=='ready'||!source||!symbol||!interval)return '';
   return JSON.stringify([source,symbol,String(interval),source==='CSV'?broker??'':'',replayBoundary??null]);
 }
-export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redraw}){
+export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redraw,onNoteReady}){
   if(!canvas||!rail)return null;
   const doc=canvas.ownerDocument, entries=[];
   const live=doc.createElement('p');
   live.className='plot-drawing-help';live.setAttribute('role','status');live.hidden=true;
   rail.append(live);
   let cursor=null,down=null;
-  function chooseMode(id,{focus=true}={}){
-    state.select(id);cursor=null;down=null;refresh();redraw();
+  let noteDialog=null,noteInput=null,noteScope='';
+  function chooseMode(id,{focus=true,text=''}={}){
+    if(id==='text'&&!normalizeChartNote(text)){
+      if(!state.get().scope)return false;
+      if(!noteDialog){
+        noteDialog=doc.createElement('dialog');noteDialog.className='chart-note-dialog';
+        noteDialog.setAttribute('aria-labelledby','chart-note-title');
+        const form=doc.createElement('form'),label=doc.createElement('label'),title=doc.createElement('h2');
+        const submit=doc.createElement('button'),cancel=doc.createElement('button');
+        title.id='chart-note-title';noteInput=doc.createElement('input');noteInput.maxLength=100;noteInput.required=true;
+        label.append(title,noteInput);submit.type='submit';cancel.type='button';
+        form.append(label,submit,cancel);noteDialog.append(form);doc.body.append(noteDialog);
+        cancel.addEventListener('click',()=>noteDialog.close());
+        form.addEventListener('submit',event=>{
+          event.preventDefault();
+          if(state.get().scope!==noteScope||!normalizeChartNote(noteInput.value)){noteDialog.close();return;}
+          const value=noteInput.value;
+          noteDialog.close();onNoteReady?.();chooseMode('text',{text:value});noteInput.value='';
+        });
+        noteDialog.addEventListener('close',()=>canvas.focus({preventScroll:true}));
+        noteDialog.setLabels=()=>{
+          title.textContent=phrase('Add a chart note','Grafiğe not ekle');
+          noteInput.placeholder=phrase('Write a note…','Notunu yaz…');
+          submit.textContent=phrase('Choose chart position','Grafikte yerini seç');
+          cancel.textContent=phrase('Cancel','Vazgeç');
+        };
+      }
+      noteDialog.setLabels();noteScope=state.get().scope;noteInput.value='';
+      if(!noteDialog.open)noteDialog.showModal();noteInput.focus();return true;
+    }
+    state.select(id,text);cursor=null;down=null;refresh();redraw();
     if(focus)canvas.focus({preventScroll:true});
     return state.get().mode===id;
   }

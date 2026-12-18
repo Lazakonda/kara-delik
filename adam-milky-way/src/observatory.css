@@ -2902,3 +2902,9 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-reading-dock .adam-user-message{max-width:min(86%,34rem);margin-block:8px 5px;background:#242b37;border-color:#8794ae38;border-radius:12px 12px 4px 12px}
 .chart-reading-dock .adam-progress{gap:8px;max-width:min(88%,22rem);background:#1e2531;border-color:#7081ac4d;padding:6px 10px;border-radius:12px 12px 12px 4px}
 .chart-reading-dock .adam-progress-dots{border:0;background:transparent;padding:0 2px}
+
+.chart-note-dialog{width:min(350px,calc(100% - 24px));box-sizing:border-box;padding:14px;border:1px solid #596780;border-radius:12px;background:#181e29;color:#ebf2ff}
+.chart-note-dialog::backdrop{background:#0b0e17b3}
+.chart-note-dialog form,.chart-note-dialog label{display:grid;gap:8px}
+.chart-note-dialog h2{font:650 1rem system-ui,sans-serif;margin:0}
+.chart-note-dialog :is(input,button){min-width:0;min-height:42px;padding:7px 9px;border:1px solid #516179;border-radius:7px;background:#202a3a;color:inherit}

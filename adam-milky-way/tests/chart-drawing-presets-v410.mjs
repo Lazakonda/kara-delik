@@ -13,3 +13,7 @@ assert.deepEqual(createDrawingPresetStore(device).restore(x,'ICT çizgi',[60,120
 assert.equal(s.restore(x,'ICT çizgi',[60,120],points).added,0);
 assert.equal(createDrawingPresetStore({getItem:()=>null,setItem:()=>{throw Error('stored denied')}}).save(x,'ICT çizgi',points).kind,'unavailable');
 console.log('Named shapes round-trip, reject replay/wrong market, enforce exact anchors and avoid duplicate snapshots.');
+const notes=[{kind:'text',a:{time:60,price:410},text:'ICT teyit'}];
+assert.equal(s.save(x,'Not örneği',notes).kind,'saved');
+assert.deepEqual(s.restore(x,'Not örneği',[60]).objects,notes);
+assert.equal(s.save(x,'Geçersiz',[{...notes[0],text:'ilk\nson'}]).kind,'invalid');

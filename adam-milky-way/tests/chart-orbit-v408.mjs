@@ -11,13 +11,13 @@ const points=[{time:60,price:80},{time:120,price:110},{time:180,price:92},{time:
 s.setScope('XAU/USD · test · 5m');
 for(const object of chartObjects){
   assert.equal(readAdamChartObject('Grafiğe '+object.tr+' çiz.')?.id,object.id);
-  s.select(object.id);
+  s.select(object.id,'ICT çizgi');
   for(const point of points.slice(0,object.points))assert(s.point(point),object.id);
   assert.equal(s.get().mode,'');
   assert.equal(s.get().items.at(-1).kind,object.id);
   const start=seen.length;
   paintManualMarketDrawings(ctx,{frame,getBarIndex:t=>frame.times.indexOf(t),first:0,priceY:p=>200-p,position:i=>(i+1)*60},{...s.get(),items:s.get().items.slice(-1)});
-  assert(seen.slice(start).some(([name])=>['stroke','strokeRect'].includes(name)),object.id);
+  assert(seen.slice(start).some(([name])=>['stroke','strokeRect','fillText'].includes(name)),object.id);
 }
 assert.equal(readAdamChartObject('fib çiz')?.id,'fib');
 assert.equal(readAdamChartObject('fib çizme'),null);

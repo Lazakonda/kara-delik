@@ -1,4 +1,5 @@
 export const chartObjects=Object.freeze([
+  ['text','Notes','Text note','Metin',1],
   ['horizontal','Lines','Horizontal line','Yatay çizgi',1],
   ['vertical','Lines','Vertical line','Dikey çizgi',1],
   ['trend','Lines','Trend line','Trend çizgisi',2],
@@ -24,12 +25,15 @@ export const chartObjects=Object.freeze([
   ['datePrice','Measures','Price and time range','Fiyat ve zaman aralığı',2]
 ].map(([id,group,en,tr,points])=>Object.freeze({id,group,en,tr,points})));
 
+export function normalizeChartNote(value){
+  return typeof value==='string'&&!/[\p{Cc}\p{Cf}]/u.test(value)&&value.trim().length<=100?value.normalize('NFC').trim():'';
+}
 function normalizedCommand(text){
   return String(text??'').normalize('NFC').toLocaleLowerCase('tr').trim()
     .replace(/[.!]+$/u,'').replace(/\s+/gu,' ');
 }
 function findChartObject(name){
-  const alias={'çizgi':'trend', 'fib':'fib', 'fibonacci':'fib','fibo':'fib','yuvarlak':'circle','andrew':'andrews','fibonacci saat dilimleri':'fibtime','fibonacci genişlemesi':'fibextension','eş uzaklıklı kanal':'channel','oklu çizgi':'arrow','elliott':'elliott5','elliott dalgası':'elliott5'};
+  const alias={'çizgi':'trend', 'fib':'fib', 'fibonacci':'fib','fibo':'fib','yuvarlak':'circle','andrew':'andrews','fibonacci saat dilimleri':'fibtime','fibonacci genişlemesi':'fibextension','eş uzaklıklı kanal':'channel','oklu çizgi':'arrow','elliott':'elliott5','elliott dalgası':'elliott5','not':'text','metin notu':'text'};
   return chartObjects.find(o=>o.id===alias[name]||o.tr.toLocaleLowerCase('tr')===name||o.en.toLowerCase()===name)??null;
 }
 

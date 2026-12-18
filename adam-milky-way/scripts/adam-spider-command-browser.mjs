@@ -67,7 +67,7 @@ import {readAdamImageMarketAction,describeAdamImageMarketTarget} from '/src/adam
 import {observeChartOnlyPeriod} from '/src/adam-observe-period.js';
 import {isExtraChartPeriod} from '/src/chart-periods.js';
 import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from '/src/chart-object-catalog.js';
-import {createMarketDrawingState} from '/src/manual-market-drawings.js';
+import {createMarketDrawingState,mountMarketDrawingTools} from '/src/manual-market-drawings.js';
 import {isAdamResearchCompareSummary,compareSummaryRows} from '/src/adam-research-compare-summary.js';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from '/src/adam-research-compare-intent.js';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from '/src/adam-history-summary.js';
@@ -87,7 +87,8 @@ ${excerpt('function imageMatchScope()', 'function updateImageMarketAction()')}
 
 let chartQuestion,view='bars',state='ready',source='fixture',loadedInterval='60';
 const marketDrawings=createMarketDrawingState();marketDrawings.setScope('fixture');
-const drawingTools={chooseMode(id){marketDrawings.select(id);return marketDrawings.get().mode===id;}};
+const drawingTools=mountMarketDrawingTools({canvas:chart,rail:document.createElement('div'),phrase,
+ getFrame:()=>null,state:marketDrawings,redraw:()=>{},onNoteReady:()=>chartReadingDock.showChart()});
 const marketDrawingScope=()=>marketDrawings.get().scope;
 window.placeAdamFib=()=>{marketDrawings.select('fib');marketDrawings.point({time:1,price:2});marketDrawings.point({time:2,price:5});};
 window.drawingFixture=()=>marketDrawings.get();
@@ -377,6 +378,16 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/Bu grafikte kapanmış mum var/);
   assert.doesNotMatch(await page.locator('#question-answer').textContent(),/mum yok|TP \d/);
   await page.evaluate(()=>window.periodFixture(false));
+  await ask('Metin çiz');
+  let noteDialog=page.getByRole('dialog',{name:'Grafiğe not ekle'});
+  await noteDialog.getByRole('button',{name:'Vazgeç'}).click();
+  assert.equal(await page.evaluate(()=>window.drawingFixture().mode),'');
+  await ask('Metin çiz');
+  noteDialog=page.getByRole('dialog',{name:'Grafiğe not ekle'});
+  await noteDialog.getByRole('textbox').fill('ICT teyit');
+  await noteDialog.getByRole('button',{name:'Grafikte yerini seç'}).click();
+  await page.waitForFunction(()=>window.drawingFixture().mode==='text');
+  await reopen();
   await ask('Fibonacci çiz');
   await page.waitForFunction(()=>window.drawingFixture().mode==='fib');
   assert.equal(await page.evaluate(()=>window.drawingFixture().items.length),0);

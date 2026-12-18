@@ -54,7 +54,7 @@ try {
    await popup.locator('[data-orbit-interval="15"]').click();
    assert.equal(await page.locator('#lens').inputValue(),'15');assert.equal(await page.evaluate(()=>window.verify().changed),1);
    await page.locator("#chart").scrollIntoViewIfNeeded(); const freshY=(await page.locator("#chart").boundingBox()).y; await tap(44,freshY+78);await popup.locator('[data-orbit-objects]').click();
-   assert.equal(await popup.locator('[data-chart-object]').count(),23);
+   assert.equal(await popup.locator('[data-chart-object]').count(),24);
    await popup.locator('[data-chart-object=triangle]').click();await popup.waitFor({state:'hidden'});
    await tap(45,freshY+110);await tap(70,freshY+130);await tap(100,freshY+100);
    assert.equal(await page.evaluate(()=>window.verify().items[0]?.kind),'triangle');
@@ -70,6 +70,16 @@ try {
      assert.equal(await page.evaluate(()=>window.verify().items.at(-1)?.kind),tool);
    }
 
+   await tap(46,y+92);
+   await popup.locator('[data-orbit-objects]').click();
+   await popup.locator('[data-chart-object=text]').click();
+   const note=page.getByRole('dialog',{name:'Grafiğe not ekle'});
+   await note.getByRole('textbox').fill('ICT teyit');
+   await note.getByRole('button',{name:'Grafikte yerini seç'}).click();
+   await note.waitFor({state:'hidden'});
+   await tap(72,y+128);
+   let marked=await page.evaluate(()=>window.verify().items.at(-1));
+   assert.equal(marked.kind,'text');assert.equal(marked.text,'ICT teyit');
    await page.mouse.move(70,y+150);await page.mouse.down();await page.mouse.move(140,y+170);await page.mouse.up();
    assert.equal(await popup.isVisible(),false);
    await page.locator('#chart').focus();await page.keyboard.press('Shift+F10');await popup.waitFor({state:'visible'});
