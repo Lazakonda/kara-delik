@@ -1460,3 +1460,14 @@
  #chart-reading-dock :is(.adam-user-message,#question-answer,.adam-history-message,.adam-history-reply,.adam-progress),
  #chart-indicator-browser .mw-layer-actions button{color:CanvasText;border:1px solid Canvas;background:Canvas}
 }
+
+:root.mission-shell #chart-indicator-browser .mw-average-builder{background:var(--adam-face);border:1px solid var(--adam-edge);border-radius:7px;margin:6px 0;min-width:0}
+:root.mission-shell #chart-indicator-browser .mw-average-builder summary{padding:9px 10px;cursor:pointer;font:550 12px/1.45 system-ui}
+:root.mission-shell #chart-indicator-browser .mw-average-builder p{font:400 12px/1.5 system-ui;color:var(--adam-muted);padding:0 10px 7px;margin:0}
+:root.mission-shell #chart-indicator-browser .mw-average-builder div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 9px 10px}
+:root.mission-shell #chart-indicator-browser .mw-average-builder :is(select,input,button){margin:0;box-sizing:border-box;width:100%;min-width:0;padding:6px 8px;border:1px solid var(--adam-edge);background:var(--adam-control);border-radius:6px;color:var(--adam-fg);font:500 13px system-ui}
+:root.mission-shell #chart-indicator-browser .mw-average-builder button:enabled{background:#dfeae6;color:#181b1d}
+@media(max-width:490px),(pointer:coarse){
+ :root.mission-shell #chart-indicator-browser .mw-average-builder div{grid-template-columns:repeat(2,minmax(0,1fr))}
+ :root.mission-shell #chart-indicator-browser .mw-average-builder :is(input,button,select,summary){min-height:44px;box-sizing:border-box}
+}
