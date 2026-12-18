@@ -1,5 +1,5 @@
 import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples} from './adam-guided-plot.js?v=99559';
-import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99559';
+import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99560';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak,pinAdamFocusedBreak} from './adam-break-selection.js?v=99540';
@@ -54,7 +54,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99559';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99560';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -125,7 +125,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99559";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99560";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3016,7 +3016,7 @@ function draw() {
     const leftEdgeGap=firstVisible>0&&chartDiscontinuities(
       [data[firstVisible-1],visibleBars[0]],loadedInterval).length>0;
     const gapBeforeIndex=index=>index===0?leftEdgeGap:breaks.includes(index);
-    const tickCount = Math.max(4, Math.min(7, Math.floor(height / 75)));
+    const tickCount = Math.max(4, Math.min(14, Math.floor(height / 49)));
     const labelCount = Math.min(tickCount, visibleBars.length);
     const timeTicks = Array.from({ length: labelCount }, (_, index) =>
       Math.round(index * (visibleBars.length - 1) / Math.max(1, labelCount - 1)));
@@ -3100,6 +3100,14 @@ function draw() {
       context.fillText(priceText(value), right + 6, vertical + 4);
       context.fillStyle = '#24262a';
       context.fillRect(10, vertical, right - 10, 1);
+    }
+    if(width>400&&height>250){
+      context.save();context.textAlign='center';context.fillStyle='rgba(193,199,211,.044)';
+      context.font='650 '+Math.min(30,Math.max(18,Math.round(width/43)))+'px system-ui';
+      const minutes=Number(loadedInterval);
+      const period=minutes%60===0?minutes/60+'h':minutes+'m';
+      context.fillText(currentSymbol()[0]+' · '+period,right/2,bottom/2);
+      context.restore();
     }
     if (band.length) {
       context.save();
@@ -3194,7 +3202,7 @@ function draw() {
     const last = visibleBars.at(-1);
     const linePrice=tick?.price??last[4];
     const lastY=priceY(linePrice);
-    const candleColor = tick || openBar ? '#a3d6ff' : last[4] >= last[1] ? '#0ba994' : '#f34d5d';
+    const candleColor = linePrice >= last[1] ? '#077a69' : '#b83148';
     if(lastY>=23&&lastY<=bottom-10){
       context.strokeStyle = candleColor + '91';
       context.setLineDash([3, 4]);
@@ -3205,7 +3213,7 @@ function draw() {
       context.setLineDash([]);
       context.fillStyle = candleColor;
       context.fillRect(right + 2, lastY - 9, width - right - 3, 18);
-      context.fillStyle = '#080a0c';
+      context.fillStyle = '#ffffff';
       context.fillText(priceText(linePrice), right + 6, lastY + 4);
     }
     const timeLabels=[...new Set(visibleTimeTicks)].map(index=>{
@@ -5455,6 +5463,16 @@ byId('question-form').addEventListener('submit', (event) => {
     if(action){
       chartQuestion={workspaceReply:runAdamWorkspace(action)};
       renderChartAnswer();return;
+    }
+    if(chartReadingDock.workspace&&/^(?:bana |lutfen )?[a-z0-9]{2,15}(?:\s*\/\s*[a-z]{3,5})?(?: (?:grafigi|grafigini|paritesini))? (?:ac|goster)$/u.test(input.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'').trim())){
+      const choice=resolveChartQuestion(input,instruments);
+      if(choice.instrument&&replayEnd===null&&source!=='CSV'){
+        const next=choice.instrument;
+        chartQuestion={name:next.name,interval:byId('lens').value,intent:'summary',focusWhenReady:true};
+        if(next.name!==currentSymbol()[0]||state!=='ready')selectInstrument(next);
+        else renderChartAnswer();
+        return;
+      }
     }
     const remove=readAdamChartObjectRemoval(input);
     if(remove){
@@ -9671,7 +9689,12 @@ if(entry.drawer) {
       afterTerminalVisible(document,()=>{
         tradeDesk.beginAutoScan();
         if(entry.desk)workspaceRoute.openDesk();
-        else if(location.hash==='#terminal')focusChartEntry(document,byId('terminal'));
+        else if(location.hash==='#terminal'){
+          if(workbench&&window.matchMedia('(min-width:1180px)').matches&&!drawer.open&&!document.querySelector('dialog[open]')){
+            chartReadingDock.open({focus:false});
+          }
+          focusChartEntry(document,byId('terminal'));
+        }
       });
     }
   });

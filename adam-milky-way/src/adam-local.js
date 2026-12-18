@@ -82,16 +82,33 @@ export function mountLocalAdam({doc,form,phrase}){
       engine.postMessage({kind:'load'});
     }catch{fail();}
   }
-  pick.addEventListener('click',()=>{
-    if(mode!=='off'){disconnect();return;}
-    if(prompting){prompting=false;load();return;}
-    prompting=true;
-    display(phrase('Qwen3 · ~570 MB + runtime from Hugging Face and jsDelivr. WebGPU required. Click again to download for local request matching.',
-      'Qwen3 · Hugging Face ve jsDelivr üzerinden yaklaşık 570 MB + çalışma dosyaları. WebGPU gerekir. İstekleri cihazda eşleştirmek için tekrar dokun.'));
+  const menu=doc.createElement('div'),builtin=doc.createElement('button'),qwen=doc.createElement('button'),note=doc.createElement('small');
+  menu.className='adam-model-options';menu.hidden=true;
+  builtin.type=qwen.type='button';menu.id='adam-model-options';
+  menu.setAttribute('role','group');pick.setAttribute('aria-controls',menu.id);pick.setAttribute('aria-expanded','false');
+  function toggle(open){
+    prompting=open;menu.hidden=!open;pick.setAttribute('aria-expanded',String(open));
+    if(!open)return;
+    menu.setAttribute('aria-label',phrase('On-device model','Cihaz modeli'));
+    builtin.textContent=phrase('ADAM · Local tools','ADAM · Yerel araçlar');
+    qwen.textContent=mode==='ready'?'Qwen3 · 0.6B':phrase('Download Qwen3 · 0.6B','Qwen3 indir · 0.6B');
+    builtin.setAttribute('aria-pressed',String(mode!=='ready'));qwen.setAttribute('aria-pressed',String(mode==='ready'));
+    note.textContent=mode==='ready'?phrase('On-device tool matching','Cihazda araç eşleştirme'):
+      phrase('Optional · ~570 MB + runtime from Hugging Face and jsDelivr. Requires WebGPU. Matches messages to chart tools locally.',
+        'İsteğe bağlı · Hugging Face ve jsDelivr üzerinden yaklaşık 570 MB + çalışma dosyaları. WebGPU ile mesajı cihazında bir grafik aracıyla eşleştirir.');
+  }
+  menu.append(builtin,qwen,note);form.append(menu);
+  pick.addEventListener('click',()=>{if(mode==='loading'){disconnect();return;}toggle(!prompting);});
+  builtin.addEventListener('click',()=>{toggle(false);disconnect();pick.focus();});
+  qwen.addEventListener('click',()=>{toggle(false);if(mode==='off')load();pick.focus();});
+  form.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&prompting){e.preventDefault();e.stopPropagation();toggle(false);pick.focus();}
+    else if(e.target===pick&&e.key==='ArrowDown'&&mode!=='loading'){e.preventDefault();toggle(true);builtin.focus();}
   });
-  pick.addEventListener('blur',()=>{if(prompting){prompting=false;display();}});
+  doc.addEventListener('pointerdown',e=>{if(prompting&&e.target!==pick&&!menu.contains(e.target))toggle(false);});
+  form.addEventListener('focusout',e=>{if(prompting&&e.relatedTarget!==pick&&!menu.contains(e.relatedTarget))toggle(false);});
   form.before(status);form.querySelector('.adam-plus')?.after(pick);
-  if(!pick.parentNode)form.append(pick);
+  if(!pick.parentNode)form.append(pick);pick.after(menu);
   display();
   return {refresh:()=>{if(!prompting&&status.hidden)display();},enabled:()=>mode==='ready',
     cancel:()=>{if(pending)disconnect();},

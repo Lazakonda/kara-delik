@@ -1,4 +1,4 @@
-import {mountLocalAdam} from './adam-local.js?v=99559';
+import {mountLocalAdam} from './adam-local.js?v=99560';
 import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99499';
 import {mountAdamAnswerCopy} from './adam-answer-copy.js?v=99490';
 import {adamPlanEvidenceMatches} from './adam-plan-evidence.js?v=99472';
@@ -35,7 +35,11 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   contextRow.className='adam-context-row';
   imageReviewDraft.type='button';imageReviewDraft.className='adam-image-review-draft';imageReviewDraft.hidden=true;
   contextRow.append(context,imageReviewDraft);
-  toolbar.append(title,close);pane.append(toolbar,contextRow,scroll);
+  const chatTab=make('button'),historyTab=make('button');
+  chatTab.type=historyTab.type='button';
+  chatTab.className='adam-chat-tab';historyTab.className='adam-past-tab';close.className='adam-dismiss';
+  chatTab.setAttribute('aria-pressed','true');historyTab.setAttribute('aria-pressed','false');
+  toolbar.append(title,chatTab,historyTab,close);pane.append(toolbar,contextRow,scroll);
   const message=make('p'),status=make('div'),dots=make('span'),progress=make('span'),stop=make('button'),retry=make('button');
   message.className='adam-user-message';message.hidden=true;
   status.className='adam-progress';status.hidden=true;
@@ -55,7 +59,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const tracing=kind==='drawing';
     set(progressTitle,tracing?phrase('ADAM  /  Chart','ADAM  /  Grafik'):phrase('ADAM  /  Thinking…','ADAM  /  Düşünüyor…'));
     set(progressDetail,detail||phrase('Loading closed candles…','Kapanmış mumları yüklüyorum…'));
-    const words=tracing?detail:kind==='matching'?phrase('On this device','Bu cihazda'):getContext();
+    const words=tracing&&lastMessage.length<=28?lastMessage:kind==='matching'?phrase('On this device','Bu cihazda'):getContext();
     for(const part of field.children)set(part,words||'ADAM');
     if(clock===null){
       began=Date.now();
@@ -96,9 +100,32 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   let historyTurn=null;
   const historyView=mountAdamHistoryView({document:doc,list:()=>history.list(),activeId:()=>historyTurn,phrase,
     onClear:()=>{
-      history.clearPrevious(historyTurn);
+      history.clearPrevious(historyTurn);queueMicrotask(syncHistory);
     }});
   scroll.insertBefore(historyView.element,message);
+  function selectConversation(previous){
+    const visible=Boolean(previous&&!historyView.element.hidden);
+    historyView.element.open=visible;
+    chatTab.setAttribute('aria-pressed',String(!visible));
+    historyTab.setAttribute('aria-pressed',String(visible));
+    scroll.scrollTop=visible?0:scroll.scrollHeight;
+    if(!visible)input?.focus({preventScroll:true});
+  }
+  chatTab.addEventListener('click',()=>selectConversation(false));
+  historyTab.addEventListener('click',()=>selectConversation(true));
+  historyView.element.addEventListener('toggle',()=>{
+    const visible=historyView.element.open&&!historyView.element.hidden;
+    chatTab.setAttribute('aria-pressed',String(!visible));
+    historyTab.setAttribute('aria-pressed',String(visible));
+  });
+  function syncHistory(){
+    historyView.render();
+    historyTab.disabled=historyView.element.hidden;
+    if(historyTab.disabled){
+      chatTab.setAttribute('aria-pressed','true');
+      historyTab.setAttribute('aria-pressed','false');
+    }
+  }
   const sentFigure=make('figure'),sentPreview=make('img'),sentCaption=make('figcaption');
   let sentAttachment=null;
   sentFigure.className='adam-sent-attachment';
@@ -318,7 +345,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       const atBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
       settle('empty');cancelled=false;lastMessage=value;
       historyTurn=history.start({message:value,scope:getContext()});
-      historyView.render();
+      syncHistory();
       if(sentAttachment)urls.revokeObjectURL(sentAttachment.url);
       sentAttachment=attachment?.take()??null;
       refreshSentAttachment();tools?.resetDraft();
@@ -445,11 +472,13 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function refresh(){
     set(title,phrase('ADAM · Chart reading','ADAM · Grafik okuma'));
     set(launch,'ADAM');
-    set(close,phrase('Close','Kapat'));
+    set(chatTab,phrase('Chat','Sohbet'));set(historyTab,phrase('All chats','Tüm sohbetler'));
+    historyTab.title=phrase('Previous messages in this tab','Bu sekmedeki önceki mesajlar');
+    set(close,phrase('Close','Kapat'));close.setAttribute('aria-label',phrase('Close','Kapat'));
     set(stop,phrase('Stop','Durdur'));set(retry,phrase('Retry','Tekrar dene'));
-    if(input)input.placeholder=phrase('Write a message…','Mesajını yaz…');
-    if(submit)set(submit,phrase('Send','Gönder'));
-    set(prompt,phrase('What would you like to inspect?','Grafikte neyi inceleyelim?'));
+    if(input)input.placeholder=lastMessage?phrase('Reply to ADAM…','ADAM’a yanıt ver…'):phrase('Ask ADAM about the chart…','ADAM’a grafiği sor…');
+    if(submit){set(submit,phrase('Send','Gönder'));submit.setAttribute('aria-label',phrase('Send','Gönder'));}
+    set(prompt,phrase('What are we working on?','Ne üzerinde çalışıyoruz?'));
     const label=getContext();
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
 
@@ -460,13 +489,13 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     sync();
     refreshSentAttachment();
     refreshMemory();
-    historyView.render();
+    syncHistory();
     for(const opt of suggestions.children)set(opt,phrase(opt.dataset.en,opt.dataset.tr));
   }
   function open({focus=true}={}){
     if(!pane.hidden)return;
     if(singleDisclosure){originalHidden=singleDisclosure.hidden;singleDisclosure.hidden=true;}
-    scroll.append(answer,evidence,copyAnswer.element,retry);pane.append(form);
+    scroll.append(answer,evidence,copyAnswer.element,retry);pane.append(form,suggestions);
     pane.hidden=false;frame.classList.add('reader-open');launch.setAttribute('aria-expanded','true');
     refresh();sync();
     if(focus){title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});}

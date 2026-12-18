@@ -809,3 +809,143 @@
  #stage button.adam-clear-plot:not([hidden]){min-height:40px}
  #chart-reading-dock #question-form .adam-model-picker,#chart-reading-dock #question-form .adam-stop:not([hidden]){min-height:44px}
 }
+
+/* Graph and conversation share a neutral, edge-to-edge workspace. */
+:root.mw-focus #terminal .workbench-shell {
+ --mw-line:#2a2c30;--work-border:#2a2c30;--work-base:#141517;--mw-surface:#141517;--work-plot:#161719;
+ color-scheme:dark;font-family:Inter,system-ui,sans-serif
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock header{
+ gap:3px;margin-inline:-13px;padding:4px 5px;min-height:36px;box-sizing:border-box;
+ background:#161719;border-color:#292b2f;flex:none
+}
+:root.mw-focus #terminal #chart-reading-dock #chart-reading-title{
+ position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock header button{
+ display:flex;align-items:center;justify-content:center;min-width:0;min-height:27px;gap:6px;
+ color:#a9acb5;background:transparent;border:0;padding:4px 7px;border-radius:5px;flex:1;font:500 12px/1.35 system-ui
+}
+:root.mw-focus #terminal #chart-reading-dock header .adam-chat-tab::before{content:"✦";font-size:13px}
+:root.mw-focus #terminal #chart-reading-dock header .adam-past-tab::before{
+ content:"";width:10px;height:8px;border-radius:3px;border:1px solid currentColor;box-shadow:2px 2px #161719,3px 3px currentColor
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock header button[aria-pressed=true]{background:#2b2c2f;color:#f5f6f9}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock header button.adam-dismiss{flex:0 0 26px;font-size:0;gap:0}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock header .adam-dismiss::after{content:"×";font-size:17px;line-height:1}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock header button:enabled:hover{background:#303135;color:white}
+:root.mw-focus #terminal #chart-reading-dock .adam-context-row{flex:none;margin:0;justify-content:start}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock .chart-reading-context{margin:0;padding:8px 2px;color:#a5abb5;font-size:11px}
+:root.mw-focus #terminal #chart-reading-dock .mw-reading{scrollbar-width:thin;gap:10px;scrollbar-color:#393b40 transparent}
+:root.mw-focus #terminal #chart-reading-dock .adam-user-message,
+:root.mw-focus #terminal #chart-reading-dock .adam-history-message{
+ border:0;background:#242528;color:#f0f1f3;line-height:1.5;font-size:13px;border-radius:12px;padding:9px 12px
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-answer:not(:empty),
+:root.mw-focus #terminal #chart-reading-dock .adam-history-reply{
+ border:none;background:none;box-shadow:none;padding:2px 3px;border-radius:0;color:#e5e6e9;
+ font:400 13px/1.58 system-ui,sans-serif;white-space:pre-line;font-variant-numeric:tabular-nums;max-width:100%
+}
+:root.mw-focus #terminal #chart-reading-dock #question-answer:empty{display:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-history summary{font-size:11px}
+:root.mw-focus #terminal #chart-reading-dock .adam-history ol{padding-inline:2px;margin:0}
+:root.mw-focus #terminal #chart-reading-dock .adam-history li{gap:10px;padding-block:10px}
+:root.mw-focus #terminal #chart-reading-dock .adam-answer-evidence{border:none;background:none;padding:0 3px}
+:root.mw-focus #terminal #chart-reading-dock.adam-has-message :is(.mw-questions,.chart-reading-prompt){display:none}
+:root.mw-focus #terminal #chart-reading-dock .chart-reading-prompt{
+ font:540 clamp(18px,1.3vw,23px)/1.22 system-ui,sans-serif;letter-spacing:-.8px;color:#f4f4f5
+}
+:root.mw-focus #terminal #chart-reading-dock .chart-reading-prompt::before{
+ content:'';display:inline-block;width:1.22em;height:.95em;background:currentColor;vertical-align:-.08em;
+ margin-right:.45em;clip-path:polygon(0 100%,36% 0,53% 45%,72% 0,100% 100%,77% 100%,69% 53%,52% 93%,36% 53%,21% 100%)
+}
+:root.mw-focus #terminal #chart-reading-dock .mw-questions{
+ flex:none;gap:5px;max-width:362px;align-self:center;margin:12px 0 8px;align-items:center
+}
+:root.mw-focus #terminal #chart-reading-dock .mw-questions button{
+ color:#d1d3da;background:#18191b;font-size:11px;padding:6px 10px;min-height:30px;border-radius:16px
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form{
+ background:#1f2022;border-color:#34363b;border-radius:13px;margin:6px 0 12px;gap:3px 6px;
+ align-self:center;padding:7px;box-sizing:border-box;grid-template-columns:minmax(30px,auto) minmax(0,1fr) auto
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form:focus-within{border-color:#53575e}
+:root.mw-focus #terminal #chart-reading-dock #question-input{font:400 13px/1.52 system-ui;min-height:34px;resize:none}
+:root.mw-focus #terminal #chart-reading-dock #question-form .adam-plus>button{
+ background:#2b2d30;border:1px solid #393b40;color:#d1d3d9;font:400 17px system-ui
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form>button:not([type=button]){
+ font-size:0;padding:0;background:#f3f4f5;color:#17191c
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form>button:not([type=button])::after{content:"↑";font:650 18px/1 system-ui}
+:root.mw-focus #terminal #chart-reading-dock #question-form>button:not([type=button]):disabled{background:#323437;color:#9ba0ab;opacity:1}
+:root.mw-focus #terminal #chart-reading-dock #question-form .adam-plus-popover{
+ z-index:9;min-width:min(225px,90%);width:min(245px,100%);max-height:min(370px,48dvh);overflow-y:auto;
+ background:#1a1b1e;border-color:#34363b;border-radius:12px;padding:5px;box-shadow:0 12px 38px #0006
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-plus-group{padding:3px 0}
+:root.mw-focus #terminal #chart-reading-dock .adam-plus-heading{display:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-plus-group button{
+ border:0;background:none;display:flex;align-items:center;justify-content:space-between;padding:6px 9px;
+ border-radius:6px;font:500 12px/1.34 system-ui;color:#e6e8eb
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-plus-group button:disabled{opacity:.52}
+:root.mw-focus #terminal #chart-reading-dock .adam-plus-group button:hover{background:#2b2d31}
+:root.mw-focus #terminal #chart-reading-dock .adam-plus-group button[aria-pressed]::after{
+ content:'';width:23px;height:13px;border-radius:9px;background:radial-gradient(circle at 28% 50%,#9ca1a9 4px,transparent 5px),#34363c
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-plus-group button[aria-pressed=true]::after{
+ background:radial-gradient(circle at 72% 50%,white 4px,transparent 5px),#168c7a
+}
+@media(min-width:761px) and (min-height:630px){
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock:not(.adam-has-message):not(:has(.adam-chart-plan:not([hidden]),.adam-attachment:not([hidden]),.adam-draft-scope:not([hidden]),.adam-model-note:not([hidden]))) .mw-reading{flex:1 1 auto;justify-content:end;padding-bottom:13px}
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock:not(.adam-has-message):not(:has(.adam-chart-plan:not([hidden]),.adam-attachment:not([hidden]),.adam-draft-scope:not([hidden]),.adam-model-note:not([hidden]))) .mw-questions{margin:2px 0 max(12px,calc(44dvh - 140px))}
+}
+@media(min-width:761px) and (pointer:fine){
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form :is(.adam-plus>button,.adam-model-picker,.adam-stop),
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form>button:not([type=button]){
+   min-height:30px;min-block-size:30px;min-inline-size:30px;border-radius:7px
+ }
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock .adam-plus-group button{min-height:32px;min-block-size:32px}
+ :root.mw-focus #terminal .workbench-shell #chart-panel .terminal-header{background:#151618;min-height:35px}
+ :root.mw-focus #terminal .workbench-shell nav.workbench-rail button.chart-reading-launch[aria-expanded=true]:not([hidden]){
+  background:#30353e;color:#ecf7ff;box-shadow:inset 0 0 0 1px #3a424b
+ }
+}
+@media(max-width:760px){
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock header button{min-height:40px}
+ :root.mw-focus #terminal #chart-reading-dock .mw-questions button{min-height:44px}
+ :root.mw-focus #terminal #chart-reading-dock .mw-questions{max-height:104px;overflow:auto}
+ :root.mw-focus #terminal #chart-reading-dock #question-input{font-size:16px}
+ :root.mw-focus #terminal #chart-reading-dock:has(#question-input:focus) .mw-questions{display:none}
+}
+:root.mw-focus #terminal .workbench-shell :is(#chart-drawer,.workbench-utility,.workbench-instrument,.mw-saved-drawings),
+:root.mw-focus #workspace-symbol-search{background-color:#17181a;color:#edeef0;border-color:#303236;box-shadow:none}
+:root.mw-focus #terminal #chart-drawer :is(button,select,input,textarea):not(:disabled):focus-visible{outline:2px solid #94d8d5;outline-offset:2px}
+:root.mw-focus #terminal .workbench-shell #chart-drawer :is(h2,h3){letter-spacing:-.018em}
+:root.mw-focus #terminal .workbench-shell #chart-drawer table{font-variant-numeric:tabular-nums;font-size:12px}
+@media(prefers-reduced-motion:no-preference){
+ :root.mw-focus:not(.motion-paused) #terminal .workbench-shell :is(.adam-plus-popover,.adam-progress,.adam-user-message,#question-answer:not(:empty),.adam-clear-plot):not([hidden]){
+  animation:adam-arrive .16s ease-out
+ }
+ :root.mw-focus:not(.motion-paused) #terminal .workbench-shell button{transition:background-color .14s,color .14s}
+}
+@keyframes adam-arrive{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock .adam-context-row .chart-reading-context{margin-block:0!important}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock:not(.adam-has-message) .adam-context-row{justify-content:center}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock.adam-has-message .adam-context-row{justify-content:start}
+:root.mw-focus #terminal #chart-reading-dock .adam-model-options:not([hidden]){
+ position:absolute;bottom:calc(100% + 5px);left:0;z-index:11;width:min(100%,276px);max-height:min(48dvh,260px);
+ overflow:auto;box-sizing:border-box;padding:5px;background:#1b1c1f;border:1px solid #383a3f;border-radius:12px;
+ display:grid;gap:2px;box-shadow:0 12px 40px #0005
+}
+.adam-model-options[hidden]{display:none!important}
+:root.mw-focus #terminal #chart-reading-dock .adam-model-options button{
+ display:flex;justify-content:space-between;align-items:center;min-height:36px;padding:6px 10px;
+ background:transparent;border:0;text-align:left;color:#edeff4;font:550 12px/1.4 system-ui
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-model-options button:is([aria-pressed=true],:hover){background:#282a2f}
+:root.mw-focus #terminal #chart-reading-dock .adam-model-options button[aria-pressed=true]::after{content:'✓';color:#83e2db}
+:root.mw-focus #terminal #chart-reading-dock .adam-model-options small{padding:5px 10px;color:#b7bcc6;font:400 11px/1.5 system-ui;text-align:start}
+@media(max-width:760px){:root.mw-focus #terminal #chart-reading-dock .adam-model-options button{min-height:44px}}
