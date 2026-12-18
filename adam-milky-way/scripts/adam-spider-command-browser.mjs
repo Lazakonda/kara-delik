@@ -12,8 +12,10 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <link rel=stylesheet href="/src/observatory.css">
 <div id=chart-panel><header><button id=open-chart-drawer>Grafik araçları</button><button id=trace>Örümcekle çiz</button></header><canvas id=chart tabindex=0></canvas></div>
 <details class=market-question><form id=question-form><input id=question-input><button>Sor</button></form><p id=question-answer role=status></p></details>
+<div id=layers><button data-layer=fvg aria-pressed=false>FVG</button><button data-layer=sma aria-pressed=false>SMA</button></div><div id=chart-presets></div>
 <select id=lens><option value=60>1 sa</option></select>
 <script type=module>
+import {mountChartIndicatorToolbar} from '/src/chart-indicator-toolbar.js';
 import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
@@ -59,10 +61,12 @@ let bars=revealed(),tracePoints=[],currentScenarioWeave=null,showSpiderRange=fal
 window.sweeps=0;
 function draw(){if(showSpiderRange)tracePoints=[[1,2,3]];}
 function trace(options){if(options.scenarioReplay)window.sweeps++;}
+const indicators=mountChartIndicatorToolbar({chart:chartPanel,header:chartPanel.querySelector('header'),layerButtons:byId('layers'),presets:byId('chart-presets'),phrase});
+for(const button of byId('layers').querySelectorAll('button'))button.addEventListener('click',()=>button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true')));
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},onIndicatorFavorites:restore=>indicators.openFavorites(restore),getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -70,7 +74,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -396,6 +400,27 @@ try{
   await ask('CHoCH nerede?');
   assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Neden bu işaret/);
 
+  await reopen();
+  await tools.click();
+  await page.getByRole('button',{name:'İndikatör favorileri',exact:true}).click();
+  const indicators=page.getByRole('dialog',{name:'İndikatörler'});
+  await indicators.waitFor();
+  assert.match(await indicators.innerText(),/Henüz favori indikatör yok/);
+  await indicators.getByRole('combobox').selectOption('sma');
+  await indicators.getByRole('button',{name:'Favoriye ekle',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('adam-indicator-favorites-v1'))),['sma']);
+  const sma=indicators.getByRole('button',{name:'SMA',exact:true});
+  assert.equal(await sma.getAttribute('aria-pressed'),'false');
+  await sma.click();
+  assert.equal(await sma.getAttribute('aria-pressed'),'true');
+  await indicators.getByRole('button',{name:'Tümü',exact:true}).click();
+  assert.equal(await indicators.getByRole('button',{name:'SMA',exact:true}).getAttribute('aria-pressed'),'true');
+  await indicators.getByRole('button',{name:'Favoriler',exact:true}).click();
+  await indicators.getByRole('button',{name:'Favoriden çıkar: SMA',exact:true}).click();
+  assert.match(await indicators.innerText(),/Henüz favori indikatör yok/);
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('adam-indicator-favorites-v1'))),[]);
+  await indicators.getByRole('button',{name:'Favoriler',exact:true}).press('Escape');
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Ekler ve araçlar');
   assert.deepEqual(errors,[]);
   await page.close();
  }

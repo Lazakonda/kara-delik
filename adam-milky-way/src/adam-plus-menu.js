@@ -1,5 +1,5 @@
 // Menu and one truthful, implemented action; optional features are not stubbed.
-export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode,getTeachMode,onTeachMode}){
+export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode,getTeachMode,onTeachMode,onIndicatorFavorites}){
  const make=tag=>doc.createElement(tag);
  const root=make('div'),trigger=make('button'),panel=make('div'),capture=make('button');
  const preview=make('figure'),image=make('img'),caption=make('figcaption'),remove=make('button'),status=make('p');
@@ -13,7 +13,12 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
  if(plan){plan.type='button';plan.addEventListener('click',()=>{onPlanMode(!getPlanMode());refresh();});}
  const teach=getTeachMode&&onTeachMode?make('button'):null;
  if(teach){teach.type='button';teach.addEventListener('click',()=>{onTeachMode(!getTeachMode());refresh();});}
- panel.append(capture);if(plan)panel.append(plan);if(teach)panel.append(teach);preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
+ const favorites=onIndicatorFavorites?make('button'):null;
+ if(favorites){
+   favorites.type='button';
+   favorites.addEventListener('click',()=>{toggle(false);onIndicatorFavorites(trigger);});
+ }
+ panel.append(capture);if(plan)panel.append(plan);if(teach)panel.append(teach);if(favorites)panel.append(favorites);preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
  let busy=false,operation=0;
  function toggle(open,restore=false){
    panel.hidden=!open;trigger.setAttribute('aria-expanded',String(open));
@@ -31,6 +36,7 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
      teach.textContent=phrase('Teaching mode','Öğret modu');
      teach.setAttribute('aria-pressed',String(getTeachMode()));
    }
+   if(favorites)favorites.textContent=phrase('Indicator favorites','İndikatör favorileri');
    const eligible=available();
    capture.disabled=busy||!eligible;
    capture.title=eligible?'':phrase('Open an available candle chart first','Önce verisi hazır bir mum grafiği aç');

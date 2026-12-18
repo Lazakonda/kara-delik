@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createIndicatorFavorites} from '../src/adam-indicator-favorites.js';
+const known=['fvg','channelWatch','sma','<invalid>'];
+let raw=JSON.stringify(['unknown','fvg','<invalid>','fvg',1]);
+const storage={getItem:()=>raw,setItem:(_,value)=>{raw=value;}};
+const a=createIndicatorFavorites({known,storage});
+assert.deepEqual(a.list(),['fvg']);
+assert.equal(a.toggle('unknown'),null);
+assert.deepEqual(a.toggle('sma'),{id:'sma',added:true,saved:true});
+assert.equal(createIndicatorFavorites({known,storage}).has('sma'),true);
+assert.deepEqual(a.toggle('fvg'),{id:'fvg',added:false,saved:true});
+const b=createIndicatorFavorites({known,storage:{getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}}});
+assert.deepEqual(b.toggle('channelWatch'),{id:'channelWatch',added:true,saved:false});
+assert(b.has('channelWatch'));
+assert.deepEqual(createIndicatorFavorites({known,storage:{getItem:()=>'{bad'}}).list(),[]);
+console.log('Known indicator IDs only, local storage and in-tab fallback.');

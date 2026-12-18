@@ -1,3 +1,4 @@
+import {mountIndicatorFavoritePanel} from './adam-indicator-favorite-panel.js?v=99474';
 // A compact chart toolbar. Its controls and indicator buttons keep their original handlers.
 export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,types,compare,fullscreen,replay,phrase,onOpen}){
   if(!chart||!header||!layerButtons||!presets)return null;
@@ -14,7 +15,13 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   launch.setAttribute('aria-haspopup','dialog');
   launch.setAttribute('aria-controls',dlg.id);
   search.type='search';status.setAttribute('role','status');
-  bar.append(title,close);dlg.append(bar,search,body,status);
+  const tabs=make('div'),allTab=make('button'),favoritesTab=make('button');
+  [allTab,favoritesTab].forEach(tab=>{tab.type='button';});
+  tabs.className='indicator-favorite-tabs';tabs.append(allTab,favoritesTab);
+  let storage;try{storage=doc.defaultView.localStorage;}catch{}
+  const favorites=mountIndicatorFavoritePanel({document:doc,phrase,layerButtons,storage});
+  let showFavorites=false,restoreTo=null;
+  bar.append(title,close);dlg.append(bar,tabs,search,body,status,favorites.element);
   strip.append(launch);if(compare)strip.append(compare);
   const replayLaunch=replay?make('button'):null;
   if(replayLaunch){
@@ -42,6 +49,11 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   const holders=[layerButtons,presets].map(node=>{const home=doc.createComment('indicator control home');node.before(home);return {node,home};});
   const originallyHidden=new Map();
   function filter(){
+    allTab.setAttribute('aria-pressed',String(!showFavorites));
+    favoritesTab.setAttribute('aria-pressed',String(showFavorites));
+    search.hidden=body.hidden=showFavorites;
+    favorites.element.hidden=!showFavorites;
+    if(showFavorites){status.hidden=true;favorites.refresh();return;}
     const q=search.value.trim().toLocaleLowerCase(doc.documentElement.lang||'en');
     let shown=0;
     for(const button of layerButtons.querySelectorAll('button')){
@@ -55,6 +67,8 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   function refresh(){
     launch.textContent=title.textContent=phrase('Indicators','İndikatörler');
     close.textContent=phrase('Close','Kapat');
+    allTab.textContent=phrase('All indicators','Tümü');
+    favoritesTab.textContent=phrase('Favorites','Favoriler');
     search.placeholder=phrase('Search indicators','İndikatör ara');
     search.setAttribute('aria-label',search.placeholder);
     refreshReplay();
@@ -66,19 +80,25 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     for(const [button,hidden] of originallyHidden)button.hidden=hidden;
     originallyHidden.clear();
     for(const {home,node} of holders)home.after(node);
-    launch.focus({preventScroll:true});
+    (restoreTo?.isConnected?restoreTo:launch).focus({preventScroll:true});
+    restoreTo=null;showFavorites=false;
   }
-  launch.addEventListener('click',()=>{
+  function open(favoritesFirst=false,returnTo=null){
     if(dlg.open)return;
     // Move the layer controls, not the whole parent dialog or analysis state.
-    onOpen?.();
+    onOpen?.();showFavorites=favoritesFirst;restoreTo=returnTo;
     body.append(presets,layerButtons);
-    dlg.showModal();filter();search.focus();
-  });
+    dlg.showModal();filter();
+    if(showFavorites)favorites.focus();else search.focus();
+    return true;
+  }
+  launch.addEventListener('click',()=>open());
+  allTab.addEventListener('click',()=>{showFavorites=false;filter();});
+  favoritesTab.addEventListener('click',()=>{showFavorites=true;filter();});
   search.addEventListener('input',filter);
   close.addEventListener('click',()=>dlg.close());
   dlg.addEventListener('close',restore);
-  refresh();return {refresh};
+  refresh();return {refresh,openFavorites:restore=>open(true,restore)};
 }
 
 // Keep the candle canvas first while preserving every original data/status node.

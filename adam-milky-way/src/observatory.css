@@ -2813,3 +2813,10 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-reading-dock .adam-chart-plan p{margin:4px 0}
 .chart-reading-dock .adam-chart-plan button{margin:3px 5px 0 0;min-block-size:44px;font-size:.75rem}
 .chart-reading-dock .adam-plus-popover button[aria-pressed=true]{background:#274354;color:#f1f8ff}
+.indicator-favorite-tabs{display:flex;gap:4px;margin-block:5px}
+.indicator-favorite-tabs button[aria-pressed=true]{background:#274354;color:#f1f8ff}
+.adam-indicator-favorites select{max-inline-size:100%;min-block-size:44px}
+.adam-indicator-favorites ul{list-style:none;padding:0}
+.adam-indicator-favorites li{display:flex;gap:4px;margin-block:4px;flex-wrap:wrap}
+.adam-indicator-favorites :is(select,button):focus-visible{outline:2px solid #a9c8f4}
+.adam-indicator-favorites button{min-block-size:44px}
