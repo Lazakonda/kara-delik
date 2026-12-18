@@ -1013,7 +1013,7 @@ try{
   await page.evaluate(()=>window.changeAlertScopeFixture('5'));
   assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'');
   assert.equal(await undoAlarm.isVisible(),false);
-  assert.match(await page.locator('.price-alert small[role=status]').textContent(),/Grafik değiştiği için aktarılan ayarlar temizlendi/);
+  assert.match(await page.locator('.price-alert small[role=status]').first().textContent(),/Grafik değiştiği için aktarılan ayarlar temizlendi/);
   await reopen();
   await page.evaluate(()=>window.useAlertFixture());
   await ask('Fiyat 43800,25 altına temasta beni uyar');
@@ -1026,6 +1026,18 @@ try{
   assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'59');
   await page.evaluate(()=>window.changeAlertScopeFixture('5'));
   assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'59');
+  const oldOrigin=page.locator('.price-alert small[role=status]').last();
+  assert.match(await oldOrigin.textContent(),/Bu fiyat başka bir grafikte girildi.*60 dk/);
+  await page.evaluate(()=>{
+    const direction=document.querySelector('.price-alert select:last-of-type');
+    direction.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  assert(await oldOrigin.isVisible());
+  await page.evaluate(()=>{
+    const input=document.querySelector('.price-alert input[type=text]');
+    input.value='60';input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  assert.equal(await oldOrigin.isVisible(),false);
   await page.evaluate(()=>window.useAlertFixture());
 
   await reopen();

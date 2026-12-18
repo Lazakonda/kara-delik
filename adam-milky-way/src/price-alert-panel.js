@@ -1,4 +1,4 @@
-import {captureAlarmFormScope,staleUntouchedAlarmCopy} from './adam-alert-form-scope.js?v=99516';
+import {captureAlarmFormScope,differentAlarmFormScope,staleUntouchedAlarmCopy} from './adam-alert-form-scope.js?v=99517';
 import {summarizePriceAlertStatus} from './adam-alert-status.js?v=99512';
 import {armPriceAlert,resumePriceAlert,evaluatePriceAlert} from './price-alert-shadow.js?v=99434';
 import {createPriceAlertTone} from './price-alert-tone.js?v=99434';
@@ -17,12 +17,13 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
   const bounds=make('div',form),roof=make('button',bounds),floor=make('button',bounds);
   roof.type=floor.type='button';bounds.hidden=true;
   const help=make('small',form),buttons=make('div',form),arm=make('button',buttons),remove=make('button',buttons);
-  const undo=make('button',buttons),draftNotice=make('small',form);
+  const undo=make('button',buttons),draftNotice=make('small',form),originNotice=make('small',form);
   undo.type='button';undo.hidden=true;
   draftNotice.setAttribute('role','status');draftNotice.hidden=true;
+  originNotice.setAttribute('role','status');originNotice.hidden=true;
   arm.type='submit';remove.type='button';
   const output=make('output',panel);output.setAttribute('aria-live','polite');
-  let formDraftRevision=0,undoCopy=null,ownedCopy=null;
+  let formDraftRevision=0,undoCopy=null,ownedCopy=null,manualOrigin=null;
   let chart=null,current=null, fired=null, unavailableTone=false, stream=null, locale=null,armVersion=0,band=null;
   const set=(node,msg)=>{if(node.textContent!==msg)node.textContent=msg;};
   const matching=()=>chart&&current&&['symbol','interval','source'].every(k=>chart[k]===current[k]);
@@ -48,7 +49,15 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
   function clearDraftUndo(){
     undoCopy=null;undo.hidden=true;draftNotice.hidden=true;set(draftNotice,'');
   }
+  function renderFormOrigin(){
+    const stale=Boolean(level.value.trim()&&chart&&differentAlarmFormScope(manualOrigin,chart));
+    originNotice.hidden=!stale;
+    set(originNotice,stale?phrase('This price was entered on a different chart. Review it before setting the alarm.',
+      'Bu fiyat başka bir grafikte girildi. Alarmı kurmadan önce kontrol et.')+' · '+
+      [manualOrigin.symbol,manualOrigin.interval+phrase('m',' dk'),manualOrigin.source].join(' · '):'');
+  }
   function redraw(){
+    renderFormOrigin();
     if(!matchesUndo()&&undoCopy)clearDraftUndo();
     undo.hidden=!matchesUndo();
     const permitted=Boolean(chart?.ready);
@@ -97,7 +106,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
   undo.addEventListener('click',()=>{
     if(!matchesUndo()){clearDraftUndo();return;}
     level.value='';mode.value='close';direction.value='up';
-    formDraftRevision++;ownedCopy=null;clearDraftUndo();
+    formDraftRevision++;ownedCopy=null;manualOrigin=null;clearDraftUndo();renderFormOrigin();
     set(draftNotice,phrase('Copied settings cleared. No alarm was changed.','Aktarılan ayarlar geri alındı. Alarm değiştirilmedi.'));
     draftNotice.hidden=false;
     level.focus();
@@ -109,7 +118,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     if(!current&&staleUntouchedAlarmCopy(ownedCopy,next,{revision:formDraftRevision,price:level.value,
       mode:mode.value,direction:direction.value})){
       level.value='';mode.value='close';direction.value='up';
-      formDraftRevision++;ownedCopy=null;clearDraftUndo();
+      formDraftRevision++;ownedCopy=null;manualOrigin=null;clearDraftUndo();
       set(draftNotice,phrase('Copied settings were cleared because the chart changed. No alarm was changed.',
         'Grafik değiştiği için aktarılan ayarlar temizlendi. Alarm değiştirilmedi.'));
       draftNotice.hidden=false;
@@ -136,7 +145,13 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     return JSON.stringify([chart.key,formDraftRevision]);
   }
   for(const control of [level,mode,direction]){
-    for(const event of ['input','change'])control.addEventListener(event,()=>{formDraftRevision++;ownedCopy=null;clearDraftUndo();});
+    for(const event of ['input','change'])control.addEventListener(event,()=>{
+      const priceEdited=control===level&&event==='input';
+      if(!level.value.trim())manualOrigin=null;
+      else if(priceEdited||!manualOrigin)manualOrigin=priceEdited?
+        captureAlarmFormScope(chart):ownedCopy?.scope??captureAlarmFormScope(chart);
+      formDraftRevision++;ownedCopy=null;clearDraftUndo();renderFormOrigin();
+    });
   }
   function transferDraft(scope,token,preview){
     if(typeof token!=='string'||token!==draftSlot(scope)||!preview||
@@ -152,7 +167,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     const copied=level.value===preview.asInput&&mode.value===preview.mode&&direction.value===preview.direction;
     if(copied){
       undoCopy={key:chart.key,revision:formDraftRevision,price:level.value,mode:mode.value,direction:direction.value};
-      ownedCopy={...undoCopy,scope:captureAlarmFormScope(chart)};
+      ownedCopy={...undoCopy,scope:captureAlarmFormScope(chart)};manualOrigin=null;renderFormOrigin();
       draftNotice.hidden=true;set(draftNotice,'');undo.hidden=false;
     }
     return copied;
@@ -160,7 +175,8 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
   function choose(price,side){
     if(chart?.ready&&Number.isFinite(price)&&price>0){
       formDraftRevision++;ownedCopy=null;clearDraftUndo();
-      level.value=String(price);direction.value=side;panel.open=true;level.focus();
+      level.value=String(price);direction.value=side;manualOrigin=captureAlarmFormScope(chart);
+      renderFormOrigin();panel.open=true;level.focus();
     }
   }
   roof.addEventListener('click',()=>choose(band?.roof,'up'));
