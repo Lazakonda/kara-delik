@@ -28,6 +28,7 @@ import {adamBreakFilter,filterAdamBreakMarks} from '/src/adam-break-filter.js';
 import {describeBreakEvidence} from '/src/adam-break-evidence.js';
 import {previousAdamChartTopic,refersToAdamChartTopic} from '/src/adam-chart-reference.js';
 import {describeFvgEvidence,fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
+import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from '/src/adam-history-summary.js';
 import {guardedAdamIntent} from '/src/adam-intent-guard.js';
 import {createAdamLocalContext} from '/src/adam-local-context.js';
 const adamContext=createAdamLocalContext(localStorage);
@@ -37,7 +38,18 @@ const instruments=[{name:'XAU/USD',code:'XAUUSD',aliases:['altın']},{name:'EUR/
 let chartQuestion,view='bars',state='ready',source='fixture',loadedInterval='60';
 window.updateMark=()=>{analysis.marks[0][1]=4;chartReadingDock.refresh();};
 const analysis={marks:[['fvg',5,'FVG',0,3],['breaks',6,'BOS ↑',1,undefined,4]]};
-const priceText=String,timeLabel=String;
+const priceText=String,timeLabel=String,format=String,setupName=()=> 'Kırılım',reviewCostSummary=()=> 'Masraf girilmedi · 0 bp';
+let adamReviewSnapshot=null;
+let fixtureCost=0;
+const historicalSettings=()=>({specified:false,horizon:12,total:fixtureCost});
+window.fixtureCostTo=next=>{fixtureCost=next;renderChartAnswer();};
+window.enableReviewSummary=()=>{
+ analysis.direction=1;analysis.mode='breakout';
+ const costs=historicalSettings();
+ const stats=adamReviewStats({total:5,resolved:2,meanNet:0,counts:{target:1,stop:1,open:1,untriggered:1,ambiguous:1}});
+ adamReviewSnapshot={scope:adamReviewIdentity(revealed(),analysis,costs),stats,mode:analysis.mode,direction:analysis.direction,costs};
+};
+
 byId('chart').getContext('2d').fillRect(6,5,20,30);
 window.stateTo=next=>state=next;
 window.finish=next=>{state=next;renderChartAnswer();};
@@ -79,7 +91,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -433,6 +445,18 @@ try{
   assert.equal(await page.locator('#history-file').evaluate(node=>node===document.activeElement),true);
   assert.equal(await page.evaluate(()=>window.fileOpen()),0);
   assert.equal(await composer.inputValue(),'Kalacak taslak');
+  await page.evaluate(()=>window.enableReviewSummary());
+  await ask('Geçmiş test özeti');
+  assert.match(await page.locator('#question-answer').textContent(),/5 geçmiş örnek.*Hedef 1.*Geçersiz 1/);
+  assert.match(await page.locator('#question-answer').textContent(),/yeni test başlatılmadı/);
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/0R/);
+  await page.evaluate(()=>window.fixtureCostTo(5));
+  assert.match(await page.locator('#question-answer').textContent(),/güncel bir geçmiş test özeti yok/);
+  await page.evaluate(()=>window.enableReviewSummary());
+  await ask('Backtest özeti');
+  assert.match(await page.locator('#question-answer').textContent(),/5 geçmiş örnek/);
+  await page.evaluate(()=>window.feedTo('biquote'));
+  assert.match(await page.locator('#question-answer').textContent(),/güncel bir geçmiş test özeti yok/);
   assert.deepEqual(errors,[]);
   await page.close();
  }

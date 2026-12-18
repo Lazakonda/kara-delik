@@ -1,3 +1,4 @@
+import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=99476';
 import {explainAdamMark} from './adam-teach.js?v=99473';
 import {adamPlanEvidence} from './adam-plan-evidence.js?v=99472';
 import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
@@ -12,7 +13,7 @@ import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,pain
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99474';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
-import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99465';
+import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99476';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
@@ -84,7 +85,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99475';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99476';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -1260,7 +1261,9 @@ function renderReviewControls() {
   }
 }
 
+let adamReviewSnapshot=null;
 function renderReview(info, data) {
+  adamReviewSnapshot=null;
   const target = byId('validation-counts');
   const bar = byId('validation-bar');
   const summary = byId('validation-summary');
@@ -1273,7 +1276,11 @@ function renderReview(info, data) {
     return;
   }
   const costs = historicalSettings();
-  const { counts, total, resolved, meanNet } = reviewScenarios(data, info.direction, info.mode, costs.total, Number(loadedInterval) * 60, costs);
+  const result=reviewScenarios(data, info.direction, info.mode, costs.total, Number(loadedInterval) * 60, costs);
+  const { counts, total, resolved, meanNet }=result;
+  const scope=adamReviewIdentity(data,info,costs);
+  const stats=adamReviewStats(result);
+  if(scope&&stats)adamReviewSnapshot={scope,stats,mode:info.mode,direction:info.direction,costs};
   const labels = [
     ['target', 'Target', 'Hedef', '#73daba'], ['stop', 'Invalidated', 'Geçersiz', '#fa8aa5'],
     ['open', 'Unresolved', 'Sonuçlanmadı', '#a8a7e7'], ['untriggered', 'No trigger', 'Tetiklenmedi', '#64748b'],
@@ -3430,7 +3437,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.plot||chartQuestion?.study)renderChartAnswer();
+  if(chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -3953,6 +3960,15 @@ function activeAdamStudyMark(data=revealed()){
      (q.pinnedSource!==undefined&&q.pinnedSource!==source)||view!=='bars'||state!=='ready')return null;
   return pickAdamStudyMark(filterAdamBreakMarks(analysis?.marks,q.breakFilter),q.study,data);
 }
+function adamReviewIdentity(data,info,costs){
+  if(view!=='bars'||state!=='ready'||!loadedInterval||!source||!info?.direction||!data?.length)return null;
+  return JSON.stringify([currentSymbol()[0],String(loadedInterval),source,source==='CSV'?chartBroker:'',
+    replayEnd,data.length,data[0]?.[0],data.at(-1),info.direction,info.mode,costs]);
+}
+function currentAdamReview(){
+  const scope=adamReviewIdentity(revealed(),analysis,historicalSettings());
+  return scope&&adamReviewSnapshot?.scope===scope?adamReviewSnapshot:null;
+}
 function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
   const present=(text,kind='notice')=>{
@@ -3985,6 +4001,18 @@ function renderChartAnswer(decisionInput) {
     return;
   }
   const { name, interval, choices, unknown, plot } = chartQuestion;
+  if(chartQuestion.historySummary){
+    const report=currentAdamReview();
+    if(!report||report.scope!==chartQuestion.historyScope){
+      present(phrase('No current historical summary matches this chart. Ask again after the chart is ready.',
+        'Bu grafiğe uyan güncel bir geçmiş test özeti yok. Grafik hazır olduğunda tekrar sor.'));
+      return;
+    }
+    const show=formatAdamReviewSummary({stats:report.stats,context:[currentSymbol()[0],loadedInterval+phrase('m',' dk'),source].join(' · '),
+      costs:reviewCostSummary(report.costs),horizon:report.costs.horizon,mode:setupName(report.mode),
+      side:report.direction>0?phrase('Bullish','Yükseliş'):phrase('Bearish','Düşüş'),phrase,format});
+    present(show,'notice');return;
+  }
   if(chartQuestion.help){
     present(adamHelpLines(phrase).join('\n\n'),'notice');
     return;
@@ -4188,6 +4216,10 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
+  if(chartReadingDock?.isOpen()&&isAdamHistorySummary(input)){
+    chartQuestion={historySummary:true,historyScope:currentAdamReview()?.scope??null};
+    renderChartAnswer();return;
+  }
   const termExplanations=chartReadingDock?.isOpen()?adamTermExplanations(input):[];
   if(termExplanations.length){chartQuestion={termExplanations};renderChartAnswer();return;}
   const earlyGuard=chartReadingDock?.isOpen()&&guardedAdamIntent(input,{previousStudy:'skip-clarification'});
@@ -5642,6 +5674,7 @@ function updateReviewOptions() {
   if(byId('trade-desk')?.open)tradeDesk.refresh();
   const data = revealed();
   renderReview(view === 'bars' ? analysis : null, data);
+  if(chartQuestion?.historySummary)renderChartAnswer();
   renderBenchmark(data);
   renderScenarioComparison();
   renderPaperReplay(data);
