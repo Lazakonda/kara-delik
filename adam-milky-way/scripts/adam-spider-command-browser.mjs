@@ -27,6 +27,7 @@ import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from 
 import {readScopedAdamAlertDraft,readAdamAlertModeReply,finishAdamAlertMode,evaluateAdamAlertDraft,formatAdamAlertDraft} from '/src/adam-alert-preview.js';
 import {isAdamScopedMemoryRead,readAdamScopedMemory,formatAdamScopedMemory} from '/src/adam-scoped-memory-read.js';
 import {isAdamAlarmDiagnosis,alarmPauseReason,formatAlarmDiagnosis} from '/src/adam-alert-diagnosis.js';
+import {formatClosedAlarmReference} from '/src/adam-alert-preview-reference.js';
 import {isAdamAlertStatus,formatAdamAlertStatus} from '/src/adam-alert-status.js';
 import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
 import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from '/src/adam-sma-cross-reading.js';
@@ -174,7 +175,9 @@ const priceAlarmPanel=mountPriceAlertPanel(byId('chart-context'),{phrase,format:
 window.changeAlertScopeFixture=(interval)=>priceAlarmPanel.update({symbol:selected,interval,source,key:'other-alert-key',ready:true},{language:true});
 window.useAlertFixture=()=>{
  window.replayTo(null);window.feedTo('biquote');
- priceAlarmPanel.update({symbol:selected,interval:String(loadedInterval),source,key:'fixture-alert',ready:true},{language:true});
+ const chart={symbol:selected,interval:String(loadedInterval),source,key:'fixture-alert',ready:true};
+ priceAlarmPanel.update({...chart,baseline:{...chart,kind:'closed',basis:'provider-close',price:43801,
+   at:Date.now()-1000,accepted:true,verified:true,discontinuous:false}},{language:true});
  priceAlarmPanel.element.open=true;
 };
 const indicators=mountChartIndicatorToolbar({chart:chartPanel,header:chartPanel.querySelector('header'),layerButtons:byId('layers'),presets:byId('chart-presets'),phrase});
@@ -190,7 +193,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope|adam-alert-preview-reference)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -974,6 +977,8 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/Mum kapanışında mı, temasta mı/);
   await ask('mum kapanışında');
   assert.match(await page.locator('#question-answer').textContent(),/43800,25 · Yukarı · Mum kapanışında/);
+  assert.match(await page.locator('#question-answer').textContent(),/teyitli kapanış: eşiğin üstünde/);
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/43801/);
   assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'');
   await ask('Fiyat 43800,25 üstüne beni uyar');
   await ask('iptal');
@@ -1012,6 +1017,7 @@ try{
     panel.querySelector('input[type=checkbox]').checked=false;
   });
   await ask('Fiyat 43800,25 altına temasta beni uyar');
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/teyitli kapanış:/);
   await copyAlarm.click();
   assert.match(await page.locator('#question-answer').textContent(),/Ayarlar forma aktarıldı. Alarm kurulmadı/);
   assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'43800.25');

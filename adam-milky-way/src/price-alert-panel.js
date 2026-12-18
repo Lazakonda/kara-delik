@@ -1,3 +1,4 @@
+import {closedAlarmReference} from './adam-alert-preview-reference.js?v=99520';
 import {captureAlarmFormScope,differentAlarmFormScope,staleUntouchedAlarmCopy} from './adam-alert-form-scope.js?v=99517';
 import {summarizePriceAlertStatus} from './adam-alert-status.js?v=99512';
 import {armPriceAlert,resumePriceAlert,evaluatePriceAlert} from './price-alert-shadow.js?v=99434';
@@ -181,7 +182,10 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
   }
   roof.addEventListener('click',()=>choose(band?.roof,'up'));
   floor.addEventListener('click',()=>choose(band?.floor,'down'));
-  return {element:panel,update,feed,draftSlot,transferDraft,readStatus(scope,readable){
+  return {element:panel,update,feed,draftSlot,transferDraft,previewReference(scope,preview){
+    return chart?.ready&&scope&&['symbol','interval','source'].every(key=>scope[key]===chart[key])?
+      closedAlarmReference(scope,preview,chart.baseline,{now:Date.now()}):null;
+  },readStatus(scope,readable){
     return summarizePriceAlertStatus(chart,current,scope,{visualOnly:unavailableTone,readable});
   },boundaries(value){band=chart?.ready&&value&&Number.isFinite(value.roof)&&
     Number.isFinite(value.floor)&&value.roof>value.floor&&value.floor>0?value:null;redraw();}};
