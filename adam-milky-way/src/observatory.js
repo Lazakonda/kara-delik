@@ -1,4 +1,4 @@
-import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak} from './adam-break-selection.js?v=99522';
+import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation} from './adam-break-selection.js?v=99523';
 import {isAdamMultiBreakInventory,readAdamBreakInventory,verifiedAdamBreakInventory,formatAdamBreakInventory} from './adam-break-inventory.js?v=99521';
 import {formatClosedAlarmReference} from './adam-alert-preview-reference.js?v=99520';
 import {isAdamScopedMemoryRead,readAdamScopedMemory,formatAdamScopedMemory} from './adam-scoped-memory-read.js?v=99514';
@@ -112,7 +112,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99522';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99523';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3504,7 +3504,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
+  if(chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -4525,6 +4525,19 @@ function renderChartAnswer(decisionInput) {
         phrase('The chart focus could not be verified.','Grafik odağı doğrulanamadı.'));
     return;
   }
+  if(chartQuestion.breakExplanation){
+    const q=chartQuestion.breakExplanation;
+    chartReadingDock?.showResearchAction(null);
+    const current=q.request?currentAdamBreakInventory(q.request):null;
+    const row=currentPinnedAdamBreak(q.pin,current);
+    const lines=formatAdamBreakExplanation(row,{phrase,price:priceText,time:timeLabel});
+    if(!lines){
+      present(phrase('List the breaks again, then name a row to explain.',
+        'Kırılımları yeniden listele, sonra açıklanacak sırayı yaz.'),'blocked');return;
+    }
+    const header=[current.symbol+' · '+current.interval+phrase('m',' dk'),current.source,current.headline].filter(Boolean).join(' · ');
+    present([header,...lines].join('\n'),'ready');return;
+  }
   if(chartQuestion.breakPick){
     const q=chartQuestion.breakPick;
     chartReadingDock?.showResearchAction(null);
@@ -4852,7 +4865,7 @@ function getAdamPlanEvidence(input,study){
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
   const alarmModeReply=chartQuestion?.alertPreview?.result?.kind==='needs-mode'?readAdamAlertModeReply(input):null;
-  if((chartQuestion?.smaChoice&&readSmaChoice(input))||readAdamLayerCommand(input)||isAdamLayerInventory(input)||isAdamStatEvidence(input)||readScopedAdamStatistic(input,instruments)||isAdamClosedCandleReading(input)||isAdamAlertStatus(input)||isAdamAlarmDiagnosis(input)||isAdamScopedMemoryRead(input)||readScopedAdamAlertDraft(input,instruments)||(alarmModeReply&&alarmModeReply!=='cancel')||readAdamSmaQuestion(input)||readSmaCrossQuestion(input)||readAdamRsiAtrQuestion(input)||isAdamEntryDiagnosis(input)||readAdamChannelAttempts(input)||isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readFvgInventory(input)||readAdamBreakInventory(input)||readAdamBreakRow(input))return {needsChart:true,explicitMarket:null};
+  if((chartQuestion?.smaChoice&&readSmaChoice(input))||readAdamLayerCommand(input)||isAdamLayerInventory(input)||isAdamStatEvidence(input)||readScopedAdamStatistic(input,instruments)||isAdamClosedCandleReading(input)||isAdamAlertStatus(input)||isAdamAlarmDiagnosis(input)||isAdamScopedMemoryRead(input)||readScopedAdamAlertDraft(input,instruments)||(alarmModeReply&&alarmModeReply!=='cancel')||readAdamSmaQuestion(input)||readSmaCrossQuestion(input)||readAdamRsiAtrQuestion(input)||isAdamEntryDiagnosis(input)||readAdamChannelAttempts(input)||isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readFvgInventory(input)||readAdamBreakInventory(input)||readAdamBreakRow(input)||readAdamBreakExplanation(input))return {needsChart:true,explicitMarket:null};
   if(parseFvgRowSelection(input))return {needsChart:true,explicitMarket:null};
   if(isMultiFvgRequest(input)||isFvgRowWording(input)||isAdamMultiBreakInventory(input))return notAChartAction;
   if(isAdamHelp(input)||adamTermExplanations(input).length||guardedAdamIntent(input,{previousStudy:'defer-reference'}))return notAChartAction;
@@ -4965,6 +4978,16 @@ byId('question-form').addEventListener('submit', (event) => {
     chartQuestion={alertPreview:{request:finished,key:context.key,status:JSON.stringify(context.status),result,
       reference:priceAlarmPanel?.previewReference(context.scope,result)??null,
       formSlot:pendingAlarm.formSlot===currentSlot?currentSlot:null,original:input.trim()}};
+    renderChartAnswer();return;
+  }
+  const breakExplanation=chartReadingDock?.isOpen()?readAdamBreakExplanation(input):null;
+  if(breakExplanation){
+    const picked=chartQuestion?.breakPick??chartQuestion?.breakExplanation;
+    const prior=chartQuestion?.breakInventory??picked?.snapshot;
+    const current=prior?.request?currentAdamBreakInventory(prior.request):null;
+    const stable=current&&prior.scope===current.scope&&JSON.stringify(prior.result)===JSON.stringify(current.result);
+    const pin=stable?(breakExplanation.selected?picked?.pin:pinAdamBreakRow(prior,breakExplanation)):null;
+    chartQuestion={breakExplanation:{request:pin?prior.request:null,snapshot:pin?prior:null,pin}};
     renderChartAnswer();return;
   }
   const breakRow=chartReadingDock?.isOpen()?readAdamBreakRow(input):null;

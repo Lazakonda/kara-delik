@@ -23,3 +23,29 @@ export function currentPinnedAdamBreak(pin,snapshot){
  const matches=snapshot.result.rows.filter(row=>rowKey(row)===pin.key);
  return matches.length===1?matches[0]:null;
 }
+
+export function readAdamBreakExplanation(value){
+ const text=normalize(value);
+ if(/^(?:bu kirilim nasil teyit edildi|bu kirilimin kaniti ne|how was this break confirmed)$/.test(text))return {selected:true};
+ const match=/^(?:([1-3]) (kirilim|bos|choch) nasil teyit edildi|explain (break|bos|choch) ([1-3]))$/.exec(text);
+ if(!match)return null;
+ const kind=match[2]??match[3];
+ return {index:Number(match[1]??match[4]),kind:kind==='bos'?'BOS':kind==='choch'?'CHoCH':null};
+}
+export function formatAdamBreakExplanation(row,{phrase=en=>en,price=String,time=String}={}){
+ if(!rowKey(row))return null;
+ const up=row.side==='up';
+ if(up?(row.previousClose>row.level||row.close<=row.level):(row.previousClose<row.level||row.close>=row.level))return null;
+ return [
+  row.kind+' · '+(up?phrase('Up','Yukarı'):phrase('Down','Aşağı'))+' · '+time(row.closedAt),
+  phrase('Broken level: ','Kırılan seviye: ')+price(row.level),
+  phrase('Previous close: ','Önceki kapanış: ')+price(row.previousClose),
+  phrase('Confirming close: ','Teyit kapanışı: ')+price(row.close),
+  up?phrase('The previous close was at or below the level; the confirming candle closed above it.',
+   'Önceki kapanış seviyede veya altındaydı; teyit mumu seviyenin üstünde kapandı.'):
+   phrase('The previous close was at or above the level; the confirming candle closed below it.',
+   'Önceki kapanış seviyede veya üstündeydi; teyit mumu seviyenin altında kapandı.'),
+  phrase('A wick alone does not count. This is historical evidence, not a forecast.',
+   'Fitil tek başına teyit sayılmaz. Bu, geçmiş bir gözlemdir; tahmin değildir.')
+ ];
+}
