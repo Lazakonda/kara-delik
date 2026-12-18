@@ -22,6 +22,7 @@ import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
+import {isAdamClosedCandleReading,readAdamClosedCandle,formatAdamClosedCandle} from '/src/adam-closed-candle-reading.js';
 import {isAdamEntryDiagnosis,explainAdamEntryStatus} from '/src/adam-entry-diagnosis.js';
 import {describeChartDecision as actualChartDecision} from '/src/chart-decision-summary.js';
 import {readAdamChannelAttempts,adamChannelAttempts} from '/src/adam-channel-attempts.js';
@@ -144,7 +145,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -651,6 +652,16 @@ try{
   await ask('TP ve SL neden yok?');
   assert.match(await page.locator('#question-answer').textContent(),/Kaynak piyasayı kapalı bildiriyor/);
   assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Önce geri test/);
+  await ask('Son kapanmış mumu oku');
+  const ohlc=await page.locator('#question-answer').textContent();
+  assert.match(ohlc,/XAU\/USD.*biquote/s);
+  assert.match(ohlc,/Açılış: 9 · En yüksek: 11 · En düşük: 9 · Kapanış: 11/);
+  assert.match(ohlc,/canlı kotasyon değildir/);
+  await page.evaluate(()=>{window.replayTo(2);window.renderInventory();});
+  assert.match(await page.locator('#question-answer').textContent(),/Görünen mum değişti/);
+  await ask('Son mumun OHLC’si');
+  assert.match(await page.locator('#question-answer').textContent(),/Mum tekrarı/);
+  assert.match(await page.locator('#question-answer').textContent(),/Açılış: 2 · En yüksek: 7 · En düşük: 2 · Kapanış: 7/);
   assert.deepEqual(errors,[]);
   await page.close();
  }

@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {isAdamClosedCandleReading,readAdamClosedCandle,formatAdamClosedCandle} from '../src/adam-closed-candle-reading.js';
+const phrase=(_,tr)=>tr;
+for(const q of ['Son kapanmış mumu oku','Son mumun OHLC’si','Read the last closed candle'])assert(isAdamClosedCandleReading(q));
+assert(!isAdamClosedCandleReading('Son kapanmış mumu oku ve al'));
+const tuple=[300,4,6,3,5], context={interval:5,verifiedClosedAt:600,now:600};
+const candle=readAdamClosedCandle(tuple,context);
+assert.deepEqual(candle,{openedAt:300,closedAt:600,open:4,high:6,low:3,close:5});
+assert.match(formatAdamClosedCandle(candle,{phrase}).join(' '),/Açılış: 4 · En yüksek: 6 · En düşük: 3 · Kapanış: 5/);
+assert.equal(readAdamClosedCandle(tuple,{...context,now:599}),null);
+assert.equal(readAdamClosedCandle(tuple,{...context,verifiedClosedAt:900}),null);
+assert.equal(readAdamClosedCandle([300,4,4,3,5],context),null);
+assert.equal(readAdamClosedCandle([300,4,6,5,5],context),null);
+assert.equal(readAdamClosedCandle([300,4,6,3,NaN],context),null);
+assert.equal(readAdamClosedCandle([300,-4,-2,-5,-3],context)?.low,-5);
+console.log('Exact local OHLC: verified closed time, no future/open candle, valid high-low bounds.');
