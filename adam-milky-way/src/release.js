@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '99525';
-export const releaseLabel = '1.4.385';
+export const releaseVersion = '99527';
+export const releaseLabel = '1.4.387';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
@@ -26,7 +26,7 @@ html[data-adam-starting] #adam-entry-wait{overflow:auto;position:fixed!important
 #adam-entry-retry{justify-self:center;min-height:44px;padding:8px 18px;color:#f7eadb;background:#222637;border:1px solid #7a7087;border-radius:9px;font:inherit}
 </style>`;
 
-export function prepareTerminalBoot(html, { turkish = false, version = releaseVersion, timeout = 10000 } = {}) {
+export function prepareTerminalBoot(html, { turkish = false, version = releaseVersion, timeout = 90000, slowAfter = 10000 } = {}) {
   const shell = bustTerminalAssets(html, version).replace(
     /(<meta\b[^>]*\bname=["']viewport["'][^>]*\bcontent=["'])([^"']*)(["'])/i,
     (tag, open, content, close) => /interactive-widget\s*=/i.test(content) ? tag :
@@ -37,23 +37,45 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   const message = turkish ? 'Grafik açılıyor…' : 'Opening the chart…';
   const failed = turkish ? 'Grafik yüklenemedi. Tekrar deneyebilirsin.' : 'The chart could not load. You can try again.';
   const retry = turkish ? 'Giriş ekranına dön' : 'Return to sign-in';
-  const delay = Number.isFinite(timeout) ? Math.max(500, Math.min(20000, Math.round(timeout))) : 10000;
+  const delay = Number.isFinite(timeout) ? Math.max(500, Math.min(120000, Math.round(timeout))) : 90000;
+  const slowDelay = Math.min(delay, Number.isFinite(slowAfter) ? Math.max(200, Math.round(slowAfter)) : 10000);
+  const slow = turkish ? 'Grafik hâlâ yükleniyor. Bağlantı yavaşsa biraz daha sürebilir.' : 'The chart is still loading. On a slow connection this can take longer.';
+  const stalled = turkish ? 'Grafik zamanında açılmadı. Bekleyebilir veya tekrar deneyebilirsin.' : 'The chart took too long. You can keep waiting or retry.';
   // Every interpolated value is one of the fixed phrases above or a bounded number.
   const gate = `<div id="adam-entry-wait" lang="${turkish ? 'tr' : 'en'}"><span id="adam-entry-status" role="status">${message}</span><button id="adam-entry-retry" type="button" hidden>${retry}</button></div><script>
   (() => {
     const retry = document.getElementById('adam-entry-retry');
+    const status = document.getElementById('adam-entry-status');
     retry.addEventListener('click', () => location.reload());
-    const showRetry=()=>{
-      if(!document.documentElement.hasAttribute('data-adam-starting')||!retry.hidden)return;
-      document.getElementById('adam-entry-status').textContent = ${JSON.stringify(failed)};
+    let failed = false;
+    const loading=()=>document.documentElement.hasAttribute('data-adam-starting')&&status.isConnected;
+    const setStatus=(state,message)=>{
+      if(!loading())return false;
+      if(status.dataset.phase===state)return false;
+      status.dataset.phase=state;status.textContent=message;return true;
+    };
+    const showRetry=(state,message,focus=false)=>{
+      if(!setStatus(state,message))return;
       retry.hidden=false;
-      retry.focus();
+      if(focus&&(document.activeElement===document.body||document.activeElement===retry))retry.focus();
+    };
+    const terminalScript=src=>{
+      if(!src)return false;
+      const u=new URL(src,location.href);
+      return u.origin===location.origin&&u.pathname===new URL('src/observatory.js',location.href).pathname;
+    };
+    const loadError=()=>{
+      if(!loading())return;
+      failed=true;
+      showRetry('failed',${JSON.stringify(failed)},true);
     };
     document.addEventListener('error',event=>{
       const asset=event.target;
-      if(asset?.tagName==='SCRIPT'&&asset.src&&new URL(asset.src,location.href).pathname.endsWith('/src/observatory.js'))showRetry();
+      if(asset?.tagName==='SCRIPT'&&terminalScript(asset.src))loadError();
     },true);
-    setTimeout(() => { showRetry(); }, ${delay});
+    window.addEventListener('error',event=>{if(terminalScript(event.filename))loadError();});
+    setTimeout(() => { if(!failed&&loading())showRetry('slow',${JSON.stringify(slow)}); }, ${slowDelay});
+    setTimeout(() => { if(!failed&&loading())showRetry('stalled',${JSON.stringify(stalled)}); }, ${delay});
   })();
   </script>`;
   return shell

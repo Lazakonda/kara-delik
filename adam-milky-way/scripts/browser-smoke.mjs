@@ -207,6 +207,36 @@ try {
    await page.evaluate(()=>localStorage.removeItem('adam-language'));
  }
 
+ if(process.env.ADAM_CHECK_BOOT_SLOW==='1'){
+   const slowPage=await context.newPage();
+   const fixtureOrigin='http://127.0.0.1:'+server.address().port;
+   let started,release;
+   const requested=new Promise(resolve=>started=resolve);
+   const delayed=new Promise(resolve=>release=resolve);
+   await slowPage.route(/\/src\/observatory\.js\?v=/,async route=>{started();await delayed;await route.continue();});
+   await slowPage.goto(fixtureOrigin+'/');
+   await slowPage.getByRole('button',{name:'Türkçe'}).click();
+   await slowPage.getByLabel('Parola',{exact:true}).fill(password);
+   await slowPage.getByRole('button',{name:'Terminali aç'}).click();
+   await requested;
+   const status=slowPage.locator('#adam-entry-status');
+   await status.waitFor({timeout:3000});
+   await slowPage.clock.install();
+   await slowPage.clock.fastForward(12000);
+   await slowPage.locator('#adam-entry-status[data-phase=slow]').waitFor({timeout:17000});
+   assert.match(await status.textContent(),/Grafik hâlâ yükleniyor/);
+   assert.equal(await slowPage.locator('html').getAttribute('data-adam-starting'),'');
+   assert.equal(await slowPage.getByRole('button',{name:'Giriş ekranına dön'}).isVisible(),true);
+   release();
+   await slowPage.locator('body[data-fixture=ready]').waitFor({timeout:10000});
+   assert.equal(await slowPage.locator('html').getAttribute('data-adam-starting'),null);
+   assert.equal(await status.count(),0);
+   await slowPage.close();
+   await page.goto(fixtureOrigin+'/');
+   await page.evaluate(()=>localStorage.removeItem('adam-language'));
+   seen.length=0;
+   console.log('Slow mobile entry recovers without a new password; verified failed script still offers sign-in.');
+ }
  await page.addInitScript(()=>{ if(!window.location.hash) window.legacyAbortTimeout=AbortSignal.timeout; });
  await page.clock.setFixedTime(new Date((1700002800+314*300+1)*1000));
  const fixtureOrigin='http://127.0.0.1:'+server.address().port;
