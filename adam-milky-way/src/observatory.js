@@ -1,3 +1,4 @@
+import {readAdamSymbolSwitch,adamSymbolSwitchReceipt} from './adam-symbol-intent.js?v=99562';
 import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99561';
 import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99560';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
@@ -125,7 +126,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99561";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99562";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3676,7 +3677,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgFollowup||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.tradeProfile||chartQuestion?.imageMarket||chartQuestion?.imageMarketOrigin||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer(undefined,{afterDraw:true});
+  if(chartQuestion?.symbolSwitch||chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgFollowup||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.tradeProfile||chartQuestion?.imageMarket||chartQuestion?.imageMarketOrigin||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer(undefined,{afterDraw:true});
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -4531,6 +4532,17 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     return;
   }
   if(chartQuestion.guidedPending||chartQuestion.matchingLocal)return;
+  if(chartQuestion.symbolSwitch){
+    const plan=chartQuestion.symbolSwitch, current=adamSymbolSwitchContext();
+    const result=adamSymbolSwitchReceipt(plan,current);
+    if(result==='working'){present(phrase('Loading the selected chart…','Seçilen grafik yükleniyor…'),'working');return;}
+    if(result==='changed'){present(phrase('The chart context changed before I could verify the switch.','Geçişi doğrulamadan grafik bağlamı değişti.'));return;}
+    if(result!=='ready'){present(phrase('I selected '+plan.symbol+', but could not load its candles.',''+plan.symbol+' seçildi ama mumları yüklenemedi.'),'blocked');return;}
+    const selection=plan.before===plan.symbol?phrase('Already open: ','Zaten açık: '):phrase('Switched to ','Grafikte açıldı: ');
+    present(selection+plan.symbol+' · '+plan.interval+phrase(' min',' dk')+' · '+current.source+'.',
+      'ready',null,phrase('Candles loaded. Timeframe, chart type and indicators were preserved.','Mumlar yüklendi. Zaman dilimi, grafik türü ve indikatörler korundu.'));
+    return;
+  }
   if(chartQuestion.workspaceReply){present(chartQuestion.workspaceReply,'notice');return;}
   if(chartQuestion.removeDrawing){
     const {object,result}=chartQuestion.removeDrawing;
@@ -5427,9 +5439,21 @@ function getAdamPlanEvidence(input,study){
   return {note,summary:(note.kind==='fvg'?'FVG '+priceText(note.lower)+' – '+priceText(note.upper):
     note.label+' '+priceText(note.level))+' · '+phrase('Candle close: ','Mum kapanışı: ')+timeLabel(note.closedAt)};
 }
+function readAdamMarketSwitch(input){
+  return readAdamSymbolSwitch(input,target=>{
+    const shortcut={btc:'BTC/USD',xbt:'BTC/USD',eth:'ETH/USD',sol:'SOL/USD'}[target];
+    if(shortcut){const item=instrumentsByName.get(shortcut);return {instrument:item,choices:[{...item,aliases:[...item.aliases,target]}]};}
+    return resolveChartQuestion(target,instruments);
+  });
+}
+function adamSymbolSwitchContext(){
+  return {symbol:currentSymbol()[0],interval:String(loadedInterval),type:chartType,layerKey:JSON.stringify([...enabled].sort()),
+    view,replay:replayEnd,state,source,candles:bars.length};
+}
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
   if(readAdamImageMarketAction(input))return notAChartAction;
+  if(readAdamMarketSwitch(input))return notAChartAction;
   if(readAdamOverlayRemoval(input)||readAdamChartObjectRemoval(input)||readAdamChartClarification(input))return notAChartAction;
   if(readAdamChartObject(input))return {needsChart:true,explicitMarket:null};
   const style=readAdamTradeStyle(input);
@@ -5464,15 +5488,23 @@ byId('question-form').addEventListener('submit', (event) => {
       chartQuestion={workspaceReply:runAdamWorkspace(action)};
       renderChartAnswer();return;
     }
-    if(chartReadingDock.workspace&&/^(?:bana |lutfen )?[a-z0-9]{2,15}(?:\s*\/\s*[a-z]{3,5})?(?: (?:grafigi|grafigini|paritesini))? (?:ac|goster)$/u.test(input.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'').trim())){
-      const choice=resolveChartQuestion(input,instruments);
-      if(choice.instrument&&replayEnd===null&&source!=='CSV'){
-        const next=choice.instrument;
-        chartQuestion={name:next.name,interval:byId('lens').value,intent:'summary',focusWhenReady:true};
-        if(next.name!==currentSymbol()[0]||state!=='ready')selectInstrument(next);
-        else renderChartAnswer();
-        return;
+    const symbolSwitch=readAdamMarketSwitch(input);
+    if(symbolSwitch){
+      if(symbolSwitch.kind!=='resolved'){
+        chartQuestion=symbolSwitch.kind==='ambiguous'?{choices:symbolSwitch.choices}:{unknown:true};
+        renderChartAnswer();return;
       }
+      const chosen=symbolSwitch.instrument;
+      if(view!=='bars'||source==='CSV'||replayEnd!==null){
+        chartQuestion={workspaceReply:phrase('Close replay or return to a live chart before switching symbols.',
+          'Sembol değiştirmeden önce mum tekrarından çık veya canlı grafiğe dön.')};
+        renderChartAnswer();return;
+      }
+      const before=adamSymbolSwitchContext(),plan={...before,before:before.symbol,symbol:chosen.name,interval:String(byId('lens').value)};
+      chartQuestion={symbolSwitch:plan,focusWhenReady:true};
+      if(chosen.name===before.symbol&&before.state==='ready'&&before.interval===plan.interval)renderChartAnswer();
+      else selectInstrument(chosen);
+      return;
     }
     const overlayRemoval=readAdamOverlayRemoval(input);
     if(overlayRemoval){
