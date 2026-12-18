@@ -52,6 +52,7 @@ import {isAdamHelp,adamHelpLines} from '/src/adam-help.js';
 import {explainAdamMark} from '/src/adam-teach.js';
 import {adamPlanEvidence} from '/src/adam-plan-evidence.js';
 import {adamBreakFilter,filterAdamBreakMarks} from '/src/adam-break-filter.js';
+import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from '/src/adam-research-preflight.js';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak} from '/src/adam-break-selection.js';
 import {isAdamMultiBreakInventory,readAdamBreakInventory,verifiedAdamBreakInventory,formatAdamBreakInventory} from '/src/adam-break-inventory.js';
 import {describeBreakEvidence} from '/src/adam-break-evidence.js';
@@ -164,7 +165,7 @@ const openChartDrawer=id=>{const element=document.querySelector('[data-drawer-pa
 const researchControls={preview:byId('research-preview'),pair:{select:byId('research-second')}};
 let researchBusy=false,researchCancelled=false,researchError=false,researchSaved=null;
 const prepareResearch=()=>({valid:true,dataset:bars,size:{candles:160},key:[selected,loadedInterval,source,fixtureCost].join('|'),
- settings:{mode:'breakout',symbol:selected,interval:loadedInterval,source,horizon:12,cost:historicalSettings()}});
+ settings:{mode:'breakout',symbol:selected,interval:loadedInterval,source,horizon:12,cost:{...historicalSettings(),total:fixtureCost}}});
 const focusResearchControl=node=>node?.focus();
 const optionalWorkshopMode=(mode,primary)=>mode&&mode!==primary?'pullback':'';
 window.enableResearchComparison=()=>{
@@ -201,7 +202,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope|adam-alert-preview-reference|adam-break-inventory|adam-break-selection)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope|adam-alert-preview-reference|adam-break-inventory|adam-break-selection|adam-research-preflight)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -641,6 +642,7 @@ try{
   assert.equal(await page.locator('#research-second').inputValue(),'pullback');
   assert.equal(await page.evaluate(()=>window.researchStarts()),0);
   assert.match(await page.locator('#question-answer').textContent(),/Test başlatılmadı/);
+
   await ask('Kırılım ve geri çekilmeyi geçmişte karşılaştır');
   await page.evaluate(()=>window.feedTo('Kraken'));
   assert.equal(await prepare.isVisible(),false);
@@ -1139,6 +1141,13 @@ try{
   assert.equal(await breakComposer.inputValue(),'Son 3 kırılımı listele');
   await page.getByRole('button',{name:'Gönder',exact:true}).click();
   assert.match(await page.locator('#question-answer').textContent(),/Yapı kırılımları · 2\/3/);
+  const preflightStarts=await page.evaluate(()=>window.researchStarts());
+  await ask('Geçmiş test ön izlemesi');
+  assert.match(await page.locator('#question-answer').textContent(),/Örneklemdeki kapanmış mum: 160/);
+  assert.match(await page.locator('#question-answer').textContent(),/Test başlatılmadı/);
+  assert.equal(await page.evaluate(()=>window.researchStarts()),preflightStarts);
+  await page.evaluate(()=>window.fixtureCostTo(10));
+  assert.match(await page.locator('#question-answer').textContent(),/Test girdileri değişti/);
   await ask('Son 8 BOS’u göster');
   assert.match(await page.locator('#question-answer').textContent(),/En fazla 3 kırılım listeleyebilirim/);
   await ask('Son 2 BOS’u listele');
