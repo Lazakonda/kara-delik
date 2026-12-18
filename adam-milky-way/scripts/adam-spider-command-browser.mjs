@@ -24,6 +24,7 @@ import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 import {createAdamLocalStatReports} from '/src/adam-local-stat-reports.js';
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '/src/adam-rsi-atr-reading.js';
+import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from '/src/adam-sma-cross-reading.js';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from '/src/adam-sma-reading.js';
 import {closedSmaSeries,paintClosedSmaLine} from '/src/closed-sma-series.js';
 import {readAdamLayerCommand,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from '/src/adam-layer-command.js';
@@ -106,6 +107,7 @@ window.enableSelectionFixture=()=>{
 window.removeOldFvg=()=>{analysis.marks=analysis.marks.filter(mark=>mark[3]!==0);renderChartAnswer();};
 window.focusedClosure=()=>keyboardCandle;
 window.smaReadingFixture=(count)=>{replayEnd=null;chartOffset=0;bars=Array.from({length:count},(_,i)=>[(i+1)*3600,i+1,i+2,i,i+1]);};
+window.smaCrossFixture=()=>{replayEnd=null;chartOffset=0;bars=Array.from({length:95},(_,i)=>{const v=i<56?100-i:45+2*(i-55);return [(i+1)*3600,v,v+1,v-1,v];});};
 window.streakFixture=()=>{replayEnd=null;bars=[1,-1,-1,-1,1].map((d,i)=>[(i+1)*3600,10,12,8,10+d]);};
 
 const maximumOffset=()=>Math.max(0,revealed().length-chartWindow());
@@ -174,7 +176,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -928,6 +930,17 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/RSI\/ATR örneği değişti/);
   await ask('RSI14 kaç?');
   assert.match(await page.locator('#question-answer').textContent(),/RSI14: Yeterli geçerli ve ardışık kapanmış mum yok/);
+  assert.equal(await applyLayer.isVisible(),false);
+  await page.evaluate(()=>window.smaCrossFixture());
+  await ask('son SMA kesişimi');
+  assert.match(await page.locator('#question-answer').textContent(),/SMA20, SMA50’nin üzerine geçti/);
+  assert.match(await page.locator('#question-answer').textContent(),/doğrulanmış karşılaştırma/);
+  await ask('SMA20 SMA50’yi kesti mi?');
+  assert.match(await page.locator('#question-answer').textContent(),/Son görünür kapanmış mumda teyitli kesişim yok/);
+  await page.evaluate(()=>{window.replayTo(49);window.renderInventory();});
+  assert.match(await page.locator('#question-answer').textContent(),/SMA kesişimi örneği değişti/);
+  await ask('son SMA kesişimi');
+  assert.match(await page.locator('#question-answer').textContent(),/yeterli ardışık ve doğrulanmış veri yok/);
   assert.equal(await applyLayer.isVisible(),false);
   assert.deepEqual(errors,[]);
   await page.close();
