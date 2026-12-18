@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {isAdamAlarmDiagnosis as ask,alarmPauseReason as reason,formatAlarmDiagnosis as fmt} from '../src/adam-alert-diagnosis.js';
+const tr={phrase:(_,tr)=>tr};
+for(const q of ['Alarm neden bekliyor?','Fiyat alarmım neden çalışmıyor?','Why is my price alarm paused?'])assert(ask(q));
+for(const q of ['Alarm kur','Alarm durumu','Alarmı geri al'])assert.equal(ask(q),false);
+assert.equal(reason({online:false,replay:true}),'offline');
+assert.equal(reason({replay:true}),'replay');
+assert.equal(reason({historical:true}),'history');
+assert.equal(reason({state:'loading'}),'loading');
+assert.equal(reason({warning:true}),'feed');
+assert.equal(reason({state:'ready'}),null);
+assert.match(fmt({kind:'paused'},'replay',tr).join(' '),/Mum tekrarı açık olduğu için/);
+assert.match(fmt({kind:'paused'},null,tr).join(' '),/Kesin nedeni doğrulanamadı/);
+assert.match(fmt({kind:'armed',mode:'close',direction:'down',visualOnly:true},null,tr).join(' '),/kapanmış mumları.*aşağı yönde.*yalnız görsel/);
+assert.match(fmt({kind:'fired'},null,tr).join(' '),/zaten tetiklendi/);
+assert.doesNotMatch(fmt({kind:'other',level:43800},'offline',tr).join(' '),/43800|çevrimdışı/);
+console.log('ADAM alarm diagnosis: explicit conditions only, one-shot and privacy boundaries.');

@@ -25,6 +25,7 @@ import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-c
 import {createAdamLocalStatReports} from '/src/adam-local-stat-reports.js';
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '/src/adam-rsi-atr-reading.js';
 import {readAdamAlertDraft,evaluateAdamAlertDraft,formatAdamAlertDraft} from '/src/adam-alert-preview.js';
+import {isAdamAlarmDiagnosis,alarmPauseReason,formatAlarmDiagnosis} from '/src/adam-alert-diagnosis.js';
 import {isAdamAlertStatus,formatAdamAlertStatus} from '/src/adam-alert-status.js';
 import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
 import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from '/src/adam-sma-cross-reading.js';
@@ -186,7 +187,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -1030,6 +1031,14 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/Alarm kurulu · 53 · Mum kapanışında · Yukarı · Yalnız görsel/);
   await ask('Fiyat 43800,25 üstüne mum kapanışında beni uyar');
   assert.match(await page.locator('#question-answer').textContent(),/Bir alarm zaten var/);
+  await ask('Alarm durumu');
+  await ask('Alarm neden ötmedi?');
+  assert.match(await page.locator('#question-answer').textContent(),/Alarm yalnız kapanmış mumları kontrol ediyor/);
+  await page.evaluate(()=>{window.replayTo(1);window.renderInventory();});
+  assert.match(await page.locator('#question-answer').textContent(),/Grafik veya alarm değişti/);
+  await ask('Alarm neden bekliyor?');
+  assert.match(await page.locator('#question-answer').textContent(),/Mum tekrarı açık olduğu için alarm bekliyor/);
+  await page.evaluate(()=>window.replayTo(null));
   await ask('Alarm durumu');
   await page.evaluate(()=>window.feedTo('Kraken'));
   assert.match(await page.locator('#question-answer').textContent(),/Grafik veya alarm değişti/);
