@@ -1,5 +1,5 @@
 import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples} from './adam-guided-plot.js?v=99559';
-import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99559';
+import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99560';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak,pinAdamFocusedBreak} from './adam-break-selection.js?v=99540';
