@@ -68,7 +68,7 @@ export function createMarketDrawingState(){
 export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,position},state){
   if(!frame||!state?.scope||state.hidden||(!state.items.length&&!state.pending))return;
   ctx.save();ctx.beginPath();ctx.rect(frame.left,frame.top,frame.right-frame.left,frame.bottom-frame.top);ctx.clip();
-  ctx.strokeStyle='#94baf9';ctx.fillStyle='#94baf9';ctx.lineWidth=1.2;
+  ctx.strokeStyle='#bec9ca';ctx.fillStyle='#bec9ca';ctx.lineWidth=1.2;
   const at=point=>{const i=getBarIndex(point.time);return i>=0?[position(i-first),priceY(point.price)]:null;};
   const line=(a,b)=>{ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();};
   const horiz=(y)=>line([frame.left,y],[frame.right,y]);

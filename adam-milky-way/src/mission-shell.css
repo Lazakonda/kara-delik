@@ -1153,3 +1153,39 @@
 .price-alert .mw-alarm-scope,.price-alert .mw-alarm-row small,.mw-alarm-empty{color:#aeb6bf;line-height:1.35;font-size:11px}
 .mw-alarm-empty{margin:4px 0}
 @media(max-width:520px){.price-alert .mw-alarm-new,.price-alert .mw-alarm-tabs button{min-height:44px}}
+/* Real text in a compact row. A grid pseudo-label must not land in the 15px icon column. */
+:root #chart-indicator-browser #layers{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:3px
+}
+:root #chart-indicator-browser #layers > button[data-short-indicator]:not([hidden]){
+ display:flex;align-items:center;gap:8px;min-width:0;padding:5px 8px;
+ white-space:normal;overflow-wrap:anywhere;text-overflow:clip;
+ font:550 12px/1.24 system-ui,sans-serif;min-height:42px;background:#1d1e20;color:#e8eaed;border-color:#383b40
+}
+:root #chart-indicator-browser #layers > button[data-short-indicator]::after{content:none}
+:root #chart-indicator-browser #layers > button[data-short-indicator]::before{flex:none;margin:0}
+:root #chart-indicator-browser #layers > button[data-short-indicator][aria-pressed=true]{background:#283331;border-color:#78968c;color:#f1f6f3}
+:root #chart-indicator-browser :is(input,button,summary):focus-visible{outline:2px solid #d0d6d4;outline-offset:-2px}
+.mw-indicator-presets{margin:3px 0 6px;border:1px solid #383b40;border-radius:5px;padding:0 7px}
+.mw-indicator-presets>summary{cursor:pointer;min-height:36px;align-content:center;font:550 12px/1.2 system-ui}
+@media(max-width:520px){
+ :root #chart-indicator-browser #layers{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+ :root #chart-indicator-browser #layers > button[data-short-indicator]:not([hidden]),.mw-indicator-presets>summary{min-height:44px}
+}
+/* Keep drawing controls neutral; the chart retains its semantic market colors. */
+.chart-orbit.chart-orbit-objects{
+ grid-template-rows:auto auto minmax(0,1fr);border-color:#55595d;background:#181a1b;color:#e7eaed;
+ box-shadow:0 12px 25px #0009;height:min(312px,var(--orbit-max-height));border-radius:10px
+}
+.chart-orbit.chart-orbit-objects header{border-bottom-color:#383a3e}
+.chart-orbit.chart-orbit-objects button{background:#202224;border-color:#3c4042;color:#e8ebed}
+.chart-orbit.chart-orbit-objects button:is(:hover,[aria-pressed=true]){background:#30403c;border-color:#738d84}
+.chart-orbit.chart-orbit-objects button:focus-visible{outline-color:#cedbd7}
+.chart-orbit-categories{display:flex;gap:3px;overflow:auto;padding:3px 5px;scrollbar-width:thin;overscroll-behavior:contain}
+.chart-orbit-categories>button{flex:none;min-height:44px;border-radius:5px;padding:4px 7px;white-space:nowrap}
+.chart-orbit-catalog{padding:3px 6px 6px}
+.chart-orbit-catalog section[hidden]{display:none}
+.chart-orbit-catalog h3{margin:3px 0 0;color:#bfc6cb}
+.chart-orbit-catalog button{display:flex;min-width:0;gap:5px;align-items:center;text-align:start;border-radius:6px;white-space:normal;font-size:11px}
+.mw-orbit-icon{flex:0 0 15px;text-align:center;color:#bac9c7;font-size:14px}
+.mw-orbit-label{min-width:0;overflow-wrap:anywhere}

@@ -24,7 +24,8 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   header.append(strip);
   if(types)strip.append(types);
   const launch=make('button'),dlg=make('dialog'),bar=make('header'),title=make('h2'),close=make('button');
-  const search=make('input'),body=make('div'),status=make('p');
+  const search=make('input'),body=make('div'),status=make('p'),presetsBox=make('details'),presetsTitle=make('summary');
+  presetsBox.className='mw-indicator-presets';presetsBox.append(presetsTitle);
   launch.type=close.type='button';launch.className='workbench-indicator-launch';
   dlg.id='chart-indicator-browser';title.id='chart-indicator-title';
   dlg.setAttribute('aria-labelledby',title.id);
@@ -83,11 +84,13 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   }
   function refresh(){
     launch.textContent=title.textContent=phrase('Indicators','İndikatörler');
+    launch.setAttribute('aria-label',title.textContent);
     close.textContent=phrase('Close','Kapat');
     allTab.textContent=phrase('All indicators','Tümü');
     favoritesTab.textContent=phrase('Favorites','Favoriler');
     search.placeholder=phrase('Search indicators','İndikatör ara');
     search.setAttribute('aria-label',search.placeholder);
+    presetsTitle.textContent=phrase('Presets','Hazır görünümler');
     refreshReplay();
     if(dlg.open)filter();
   }
@@ -104,9 +107,11 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     if(dlg.open)return;
     // Move the layer controls, not the whole parent dialog or analysis state.
     onOpen?.();showFavorites=favoritesFirst;restoreTo=returnTo;
-    body.append(presets,layerButtons);
+    presetsBox.open=false;presetsBox.append(presets);body.append(presetsBox,layerButtons);
     dlg.showModal();filter();
-    if(showFavorites)favorites.focus();else search.focus();
+    if(showFavorites)favorites.focus();
+    else if(doc.defaultView.matchMedia('(pointer:coarse), (max-width:600px)').matches)close.focus({preventScroll:true});
+    else search.focus();
     return true;
   }
   launch.addEventListener('click',()=>open());

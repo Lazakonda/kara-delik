@@ -74,11 +74,12 @@ try {
    const tap=(x,y)=>width<500?page.touchscreen.tap(x,y):page.mouse.click(x,y);
    const y=(await page.locator('canvas').boundingBox()).y;
    const popup=page.locator('.chart-orbit');
+   const showAllObjects=async()=>{await popup.locator('[data-orbit-objects]').click();await popup.locator('[data-orbit-group=""]').click();};
    await tap(24,y+18);await popup.waitFor({state:'visible'});
    const box=await popup.boundingBox();assert(box.x>=0&&box.x+box.width<=width);
    await popup.locator('[data-orbit-interval="15"]').click();
    assert.equal(await page.locator('#lens').inputValue(),'15');assert.equal(await page.evaluate(()=>window.verify().changed),1);
-   await page.locator("#chart").scrollIntoViewIfNeeded(); const freshY=(await page.locator("#chart").boundingBox()).y; await tap(44,freshY+78);await popup.locator('[data-orbit-objects]').click();
+   await page.locator("#chart").scrollIntoViewIfNeeded(); const freshY=(await page.locator("#chart").boundingBox()).y; await tap(44,freshY+78);await showAllObjects();
    assert.equal(await popup.locator('[data-chart-object]').count(),30);
    await popup.locator('[data-chart-object=triangle]').click();await popup.waitFor({state:'hidden'});
    await tap(45,freshY+110);await tap(70,freshY+130);await tap(100,freshY+100);
@@ -87,7 +88,7 @@ try {
    for(const [tool,anchors] of [['fibtime',[[43,100],[67,125]]],['fibfan',[[45,108],[86,128]]],['fibarcs',[[47,110],[93,133]]],['gannline',[[47,108],[93,155]]],['gannfan',[[47,108],[93,155]]],['ganngrid',[[47,108],[93,155]]],['andrews',[[47,114],[75,102],[110,146]]],['elliott5',[[43,130],[65,100],[85,120],[107,80],[129,96],[151,68]]],['elliott3',[[44,100],[68,139],[89,120],[111,153]]],['cycle',[[45,100],[73,130]]],['fibchannel',[[48,110],[80,92],[112,130]]]]){
      const base=(await page.locator('#chart').boundingBox()).y;
      await tap(45,base+80);
-     await popup.locator('[data-orbit-objects]').click();
+     await showAllObjects();
      await popup.locator('[data-chart-object='+tool+']').click();
      await popup.waitFor({state:'hidden'});
      const plotWidth=(await page.locator('#chart').boundingBox()).width;
@@ -118,7 +119,7 @@ try {
      assert(slopes.some(p=>Math.abs(p-expected)<1e-8));
    }
    await tap(46,y+92);
-   await popup.locator('[data-orbit-objects]').click();
+   await showAllObjects();
    await popup.locator('[data-chart-object=text]').click();
    const note=page.getByRole('dialog',{name:'Grafiğe not ekle'});
    await note.getByRole('textbox').fill('ICT teyit');
@@ -130,14 +131,14 @@ try {
    const chartWidth=(await page.locator('#chart').boundingBox()).width;
    const channelX=(n)=>Math.round(Math.min(chartWidth-38,Math.max(20,chartWidth*n)));
    for(const tool of ['regression','stddev']){
-     await tap(46,y+92);await popup.locator('[data-orbit-objects]').click();
+     await tap(46,y+92);await showAllObjects();
      await popup.locator('[data-chart-object='+tool+']').click();
      await tap(channelX(.15),y+120);await tap(channelX(.55),y+143);
      const item=await page.evaluate(()=>window.verify().items.at(-1));
      assert.equal(item.kind,tool);assert(item.width>0);assert(item.b.time>item.a.time);
    }
    await page.evaluate(()=>window.toggleGap(true));
-   await tap(46,y+92);await popup.locator('[data-orbit-objects]').click();
+   await tap(46,y+92);await showAllObjects();
    await popup.locator('[data-chart-object=regression]').click();
    await tap(channelX(.15),y+120);await tap(channelX(.55),y+143);
    assert.equal(await page.evaluate(()=>window.verify().mode),'regression');

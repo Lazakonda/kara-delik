@@ -47,19 +47,37 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
     const back=button('‹',showRing,phrase('Back to orbit','Yörüngeye dön'));
     const title=doc.createElement('strong');title.textContent=phrase('Drawing objects','Nesneler');
     header.append(back,title,button('×',()=>close(true),phrase('Close drawing objects','Nesneleri kapat')));
+    const cats=doc.createElement('div');cats.className='chart-orbit-categories';
+    cats.setAttribute('role','group');cats.setAttribute('aria-label',phrase('Drawing categories','Çizim kategorileri'));
     const list=doc.createElement('div');list.className='chart-orbit-catalog';
-    for(const [group,tr] of Object.entries(groups)){
-      if(onlyGroup&&group!==onlyGroup)continue;
+    const sections=new Map(),filters=new Map();
+    function show(group){
+      for(const [key,node] of sections)node.hidden=Boolean(group&&key!==group);
+      for(const [key,node] of filters)node.setAttribute('aria-pressed',String(key===group));
+      list.scrollTop=0;
+    }
+    const order=[['Lines',groups.Lines],...Object.entries(groups).filter(([key])=>key!=='Lines')];
+    for(const [group,tr] of [['', 'Tümü'],...order]){
+      const name=phrase(group||'All',tr),b=button(name,()=>show(group));
+      b.dataset.orbitGroup=group;
+      filters.set(group,b);cats.append(b);
+    }
+    for(const [group,tr] of order){
       const section=doc.createElement('section');
       const h=doc.createElement('h3');h.textContent=phrase(group,tr);
       section.append(h);
       for(const item of chartObjects.filter(o=>o.group===group)){
-        const b=button(phrase(item.en,item.tr),()=>{close();if(!selectObject(item.id))canvas.focus({preventScroll:true});});
-        b.dataset.chartObject=item.id;section.append(b);
+        const label=phrase(item.en,item.tr),b=button(label,()=>{close();if(!selectObject(item.id))canvas.focus({preventScroll:true});});
+        const icon=doc.createElement('span'),caption=doc.createElement('span');
+        icon.className='mw-orbit-icon';icon.setAttribute('aria-hidden','true');
+        icon.textContent=({horizontal:'─',vertical:'│',trend:'╱',ray:'↗',extended:'⟷',cycle:'⋮'})[item.id]??'·';
+        caption.className='mw-orbit-label';caption.textContent=label;
+        b.replaceChildren(icon,caption);b.dataset.chartObject=item.id;section.append(b);
       }
-      list.append(section);
+      sections.set(group,section);list.append(section);
     }
-    panel.replaceChildren(header,list);back.focus({preventScroll:true});
+    panel.replaceChildren(header,cats,list);
+    show(onlyGroup||'Lines');back.focus({preventScroll:true});
   }
   function showRing(){
     panel.classList.remove('chart-orbit-objects');
