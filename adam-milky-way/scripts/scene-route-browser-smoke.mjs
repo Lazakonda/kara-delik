@@ -9,13 +9,15 @@ const fixture=`<!doctype html><html lang="tr"><meta name="viewport" content="wid
 *{box-sizing:border-box}body{margin:0;background:#0c1220;color:white}main{min-height:1750px}#chart-panel{margin-top:430px}
 </style><body><header class="site-header"><div class="top"></div></header>
 <main><section id="terminal"><nav><a href="#atlas">Samanyolu</a></nav><section id="chart-panel"><button id="chart-before">Grafik kontrolü</button></section></section>
-<section id="atlas"></section></main><script type="module">
+<section id="atlas"><button id="scene-motion">Motion</button></section></main><script type="module">
 import {installMissionShell} from '/src/mission-shell.js';
 import {terminalEntryRoute} from '/src/entry-route.js';
 const get=s=>document.querySelector(s);
-const install=installMissionShell({header:get('header'),terminal:get('#terminal'),atlas:get('#atlas'),nav:get('nav'),chartPanel:get('#chart-panel'),idleDelay:90000});
+const install=installMissionShell({header:get('header'),terminal:get('#terminal'),atlas:get('#atlas'),nav:get('nav'),chartPanel:get('#chart-panel'),motionControl:get('#scene-motion'),idleDelay:90000});
 install.localize((_,tr)=>tr);
 if(terminalEntryRoute(location.hash).atlas)install.openAtlas({focus:true});
+// Mirrors the original terminal's unconditional post-mount control lookup.
+get('#scene-motion').setAttribute('aria-pressed','false');
 window.ready=true;
 </script></body></html>`;
 const server=createServer(async(req,res)=>{
@@ -35,7 +37,8 @@ try {
       await page.waitForFunction(()=>window.ready);
       await page.locator('#chart-panel').waitFor();
       assert.equal(await page.locator('#terminal[hidden]').count(),0);
-      assert.equal(await page.locator('#mission-about').count(),0);
+      assert.equal(await page.locator('#mission-about').isVisible(),false);
+      assert.equal(await page.locator('#mission-about[hidden][inert] #scene-motion').count(),1);
       assert.equal(await page.locator('dialog[open]').count(),0);
       if(route.includes('#atlas')||route.includes('#mission-about'))assert.equal(new URL(page.url()).hash,'#terminal');
     }
@@ -45,7 +48,8 @@ try {
     await page.keyboard.press('Escape');
     await page.locator('dialog[open]').waitFor({state:'hidden'});
     assert.equal(await page.locator('#chart-panel').isVisible(),true);
-    assert.equal(await page.locator('#mission-about').count(),0);
+    assert.equal(await page.locator('#mission-about').isVisible(),false);
+      assert.equal(await page.locator('#mission-about[hidden][inert] #scene-motion').count(),1);
     console.log(width+'px: base URL, index.html, old scene bookmarks, and closing a manual scene preserve the chart.');
     await page.close();
   }

@@ -183,6 +183,11 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   if (brand) aboutBody.append(brand);
   aboutBody.append(note,preview,feedback,atlas);
   if (motionControl && !atlas.contains(motionControl)) aboutBody.append(motionControl);
+  // Legacy controls are still initialized by the terminal. Keep them in the
+  // document but outside the visible and interactive workspace.
+  about.hidden=true;
+  about.inert=true;
+  document.body.append(about);
   document.documentElement.classList.add('mission-shell');
   // Never swap out the chart. Old scene bookmarks return to the terminal;
   // the existing scene animation remains available only by an explicit click.

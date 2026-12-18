@@ -1,4 +1,4 @@
-import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99450';
+import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99451';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99444';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99447';
@@ -53,7 +53,7 @@ import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candl
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
-import { installMissionShell } from './mission-shell.js?v=99450';
+import { installMissionShell } from './mission-shell.js?v=99451';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99341';
@@ -70,7 +70,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99450';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99451';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -718,15 +718,17 @@ try{motionPaused=readMotionPreference(localStorage);}catch{}
 const motionAllowed = () => !motionPaused && !reduced.matches;
 function renderSceneMotion() {
   const button = byId('scene-motion');
-  if(reduced.matches&&document.activeElement===button){
+  if(button&&reduced.matches&&document.activeElement===button){
     const summary=button.closest('details')?.querySelector(':scope > summary');
     const target=summary??byId('atlas');
     if(target&&!summary&&!target.hasAttribute('tabindex'))target.tabIndex=-1;
     target?.focus({preventScroll:true});
   }
-  button.hidden = reduced.matches;
-  button.textContent = motionPaused ? phrase('Resume motion', 'Hareketi başlat') : phrase('Pause motion', 'Hareketi duraklat');
-  button.setAttribute('aria-pressed', String(motionPaused));
+  if(button){
+    button.hidden = reduced.matches;
+    button.textContent = motionPaused ? phrase('Resume motion', 'Hareketi başlat') : phrase('Pause motion', 'Hareketi duraklat');
+    button.setAttribute('aria-pressed', String(motionPaused));
+  }
   document.documentElement.classList.toggle('motion-paused', !motionAllowed());
   if (motionAllowed()) galaxy?.resume(); else galaxy?.pause();
 }
@@ -742,7 +744,7 @@ function updateMotionPreference(next) {
   if (motionPaused && view === 'image') trace();
   if(view==='bars')draw();
 }
-byId('scene-motion').addEventListener('click', () => {
+byId('scene-motion')?.addEventListener('click', () => {
   const next = !motionPaused;
   try{saveMotionPreference(localStorage,next);}catch{}
   updateMotionPreference(next);
