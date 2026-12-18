@@ -43,11 +43,11 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   const researchAction=make('button');
   researchAction.type='button';researchAction.hidden=true;researchAction.className='adam-retry adam-research-action';
   let prepareResearchAction=null;
-  function showResearchAction(action,original=''){
+  function showResearchAction(action,original='',label=phrase('Prepare in Workshop','Atölye’de hazırla')){
     const composing=input?.value.trim();
     prepareResearchAction=typeof action==='function'&&(!composing||composing===original)?action:null;
     researchAction.hidden=!prepareResearchAction;
-    set(researchAction,phrase('Prepare in Workshop','Atölye’de hazırla'));
+    set(researchAction,label);
   }
   researchAction.addEventListener('click',()=>{
     const action=prepareResearchAction;

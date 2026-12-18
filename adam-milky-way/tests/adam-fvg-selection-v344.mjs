@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {parseFvgRowSelection,pinFvgRow,currentPinnedFvgRow} from '../src/adam-fvg-selection.js';
+const row=(n,touch='partial')=>({lower:n,upper:n+2,closedAt:n+100,evidence:{side:'up',touch,complete:true,skipped:false}});
+const scope={symbol:'XAU/USD',interval:'5',feed:'biquote',replay:null,lastOpen:3000};
+const first=row(15),second=row(10),third=row(5);
+const pin=pinFvgRow({scope,rows:[first,second]},2);
+assert.equal(parseFvgRowSelection('2. FVG’yi grafikte göster'),2);
+assert.equal(parseFvgRowSelection('show FVG 1 on the chart'),1);
+assert.equal(parseFvgRowSelection('2. FVG’yi grafikte göster ve emir aç'),null);
+assert.equal(currentPinnedFvgRow(pin,{scope,rows:[first,third,second]}),second);
+assert.equal(currentPinnedFvgRow(pin,{scope,rows:[first,third]}),null);
+assert.equal(currentPinnedFvgRow(pin,{scope,rows:[first,row(10,'far-edge')]}),null);
+assert.equal(currentPinnedFvgRow(pin,{scope:{...scope,feed:'Kraken'},rows:[first,second]}),null);
+assert.equal(currentPinnedFvgRow(pin,{scope:{...scope,replay:1},rows:[first,second]}),null);
+assert.equal(currentPinnedFvgRow(pin,{scope,rows:[second,second]}),null);
+assert.equal(pinFvgRow({scope,rows:[first]},2),null);
+console.log('Pinned FVG selection draft: chart scope, exact evidence, no silent ordinal substitution.');
