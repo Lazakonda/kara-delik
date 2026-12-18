@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readAdamAlertDraft as ask,readAdamAlertModeReply as reply,finishAdamAlertMode as finish,evaluateAdamAlertDraft as show} from '../src/adam-alert-preview.js';
+const p=ask('Fiyat 43800,25 üstüne beni uyar');
+assert.deepEqual(p,{kind:'needs-mode',level:43800.25,asInput:'43800.25',direction:'up'});
+const scope={symbol:'XAU/USD',interval:'60',source:'biquote'};
+assert.equal(show(p,scope,{kind:'none'}).kind,'needs-mode');
+assert.equal(show(p,scope,{kind:'unavailable'}).kind,'unavailable');
+assert.equal(reply('Mum kapanışında.'),'close');
+assert.equal(reply('temasta'),'touch');
+assert.equal(reply('iptal'),'cancel');
+assert.equal(reply('tamam'),null);
+assert.equal(reply('temasta aç'),null);
+assert.equal(finish(p,'cancel'),null);
+assert.equal(finish({kind:'ambiguous-price'},'touch'),null);
+assert.equal(finish(p,'close').asInput,'43800.25');
+assert.equal(show(finish(p,'touch'),{...scope,source:'Kraken'},{kind:'none'}).kind,'touch-unsupported');
+console.log('ADAM alarm follow-up accepts an explicit condition or cancel, never acts alone.');
