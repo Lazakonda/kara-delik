@@ -23,6 +23,7 @@ import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 import {createAdamLocalStatReports} from '/src/adam-local-stat-reports.js';
+import {isAdamLayerInventory,chartLayerInventory} from '/src/adam-layer-inventory.js';
 import {isAdamStatEvidence,formatAdamStatEvidence} from '/src/adam-stat-evidence.js';
 import {readScopedAdamStatistic} from '/src/adam-scoped-statistics.js';
 import {readAdamStreakQuestion,studyClosedStreak,formatClosedStreak} from '/src/adam-streak-study.js';
@@ -104,6 +105,9 @@ window.streakFixture=()=>{replayEnd=null;bars=[1,-1,-1,-1,1].map((d,i)=>[(i+1)*3
 const maximumOffset=()=>Math.max(0,revealed().length-chartWindow());
 const currentSymbol=()=>[selected],chartWindow=()=>24;
 let tracked=false,spotlight=false;
+const layerNames={fvg:['FVG','FVG'],breaks:['BOS / CHoCH','BOS / CHoCH']};
+const enabled=new Set(['fvg']);
+window.indicatorFixture=(next)=>{spotlight=next;renderChartAnswer();};
 const liveCandidateContext=()=>({kind:'ready'});
 ${excerpt('function currentChannelReadiness()', 'function showSpiderChannel(')}
 const readSpiderChannel=({ready})=>ready?{
@@ -153,7 +157,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -823,6 +827,13 @@ try{
   assert(await reports.locator('summary').evaluate(node=>node===document.activeElement));
   assert.equal(await composer.inputValue(),'Taslak yerinde kalmalı');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('adam-local-stat-reports-v1')).length),0);
+  await ask('Grafikte hangi göstergeler açık?');
+  assert.match(await page.locator('#question-answer').textContent(),/Açık grafik katmanları: FVG/);
+  await page.evaluate(()=>window.indicatorFixture('breaks'));
+  assert.match(await page.locator('#question-answer').textContent(),/Grafik veya katmanlar değişti/);
+  await ask('Açık katmanlar');
+  assert.match(await page.locator('#question-answer').textContent(),/Geçici odak katmanı: BOS \/ CHoCH/);
+  assert.match(await page.locator('#question-answer').textContent(),/Odak dışında açık olanlar: FVG/);
   assert.deepEqual(errors,[]);
   await page.close();
  }
