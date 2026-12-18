@@ -183,12 +183,17 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   if (brand) aboutBody.append(brand);
   aboutBody.append(note,preview,feedback,atlas);
   if (motionControl && !atlas.contains(motionControl)) aboutBody.append(motionControl);
-  about.hidden=true;
-  terminal.after(about);
   document.documentElement.classList.add('mission-shell');
   const openAtlas = (options) => {
-    about.hidden=!['#atlas','#mission-about'].includes(location.hash);
-    if(about.hidden){about.open=false;return;}
+    const sceneRoute=['#atlas','#mission-about'].includes(location.hash);
+    terminal.hidden=sceneRoute;
+    if(!sceneRoute){
+      about.open=false;
+      about.remove();
+      return;
+    }
+    // Atlas is a separate view, not content appended below a visible chart.
+    if(!about.isConnected)terminal.after(about);
     about.open=true;
     if(options?.focus===true){
       const focus=()=>{
@@ -203,12 +208,6 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   };
   openAtlas();
   window.addEventListener('hashchange',openAtlas);
-  nav.querySelector('a[href="#atlas"]')?.addEventListener('click',event=>{
-    if(!isWorkspaceLinkActivation(event,event.currentTarget))return;
-    // Setting the disclosure open synchronously lets the browser scroll to the original anchor.
-    about.hidden=false;
-    about.open = true;
-  });
   if (parent) parent.classList.add('mission-main');
   function presentSceneNote(){
     note.textContent=idlePreference.blocked()?
