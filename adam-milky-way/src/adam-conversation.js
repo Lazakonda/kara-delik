@@ -6,7 +6,22 @@ export function normalizeAdam(value){
 }
 export function adamRequest(value){
   const t=normalizeAdam(value).replace(/^(?:adam |lutfen |bana )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
-  if(!t||/\b(?:degil|istemiyorum|silme\w*|kaldirma\w*|temizleme\w*|cizme\w*|yapma\w*|gosterme\w*|kapatma\w*|acma\w*|dokunma|sakin|not|dont|don t|without|alarm|uyari|pozisyon|hesap|emri|gonder|buy|sell|backtest|pine|python|javascript)\b/.test(t))return null;
+  if(!t||/\b(?:degil|istemiyorum|silme\w*|kaldirma\w*|temizleme\w*|cizme\w*|yapma\w*|gosterme\w*|kapatma\w*|acma\w*|kurma\w*|ekleme\w*|gizleme\w*|etme\w*|dokunma|sakin|not|dont|don t|without|alarm|uyari|pozisyon|hesap|emri|gonder|buy|sell|backtest|pine|python|javascript)\b/.test(t))return null;
+  const group=normalizeAdam(String(value).replace(/[,;+&]/g,' ve '))
+    .replace(/^(?:(?:adam|bana|grafikte|grafige|grafikten|lutfen) )+/,'')
+    .replace(/ (?:lutfen|misin|musun)$/,'').match(/^(.+) (kur|ac|ekle|kapat|gizle|kaldir|ciz|show|hide|add|remove)$/);
+  if(group&&/\b(?:ve|ile|and)\b/.test(group[1])&&!/\b(?:ema|kesisim\w*|custom|olustur|ict|smc|long|short|tp|sl)\b/.test(group[1])){
+    const parts=group[1].split(/ (?:ve|ile|and) /).map(p=>p.trim()).filter(Boolean);
+    if(parts.length>1&&parts.length<=19){
+      const enable=!['kapat','gizle','kaldir','hide','remove'].includes(group[2]);
+      const actions=parts.map(p=>indicatorEdit(p+(enable?' kur':' kapat')));
+      if(actions.every(a=>a?.kind==='toggle'&&a.id!=='levels')){
+        const ids=[...new Set(actions.map(a=>a.id))];
+        return {kind:'group',ids,enabled:enable};
+      }
+      if(actions.some(Boolean)&&!/^sma ?\d+ (ve|ile|and) \d+$/.test(group[1]))return {kind:'chooseGroup'};
+    }
+  }
   const edit=indicatorEdit(value);
   if(edit)return edit;
   const block=/\b(?:order ?block(?:u|unu|lar|lari|larini)?|emir blogu(?:nu)?|ob)\b/.test(t);

@@ -41,7 +41,36 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   const historyBar=make('div'),note=make('output'),actions=[];
   historyBar.className='mw-layer-actions';
   note.setAttribute('role','status');
+  const builder=make('details'),builderTitle=make('summary'),builderRow=make('div'),kindField=make('select');
+  const periodA=make('input'),periodB=make('input'),apply=make('button'),hint=make('p');
   if(indicatorChanges){
+    builder.className='mw-average-builder';
+    for(const value of ['EMA','SMA']){
+      const option=make('option');option.value=option.textContent=value;kindField.append(option);
+    }
+    for(const field of [periodA,periodB]){
+      field.type='number';field.min='2';field.max='200';field.inputMode='numeric';field.step='1';
+    }
+    periodA.value='9';periodA.required=true;periodB.value='21';apply.type='button';
+    builderRow.append(kindField,periodA,periodB,apply);
+    builder.append(builderTitle,hint,builderRow);
+    function readBuilder(){
+      if(!periodA.reportValidity()||!periodB.reportValidity())return;
+      const periods=[Number(periodA.value)];
+      if(periodB.value!=='')periods.push(Number(periodB.value));
+      const result=indicatorChanges.edit({kind:'custom',type:kindField.value,periods});
+      note.textContent=result.text;
+      if(result.changed){
+        const current=indicatorChanges.state().current;
+        if(current){periodA.value=String(current.periods[0]);periodB.value=String(current.periods[1]??'');}
+        builder.open=false;
+      }
+      syncChanges();
+    }
+    apply.addEventListener('click',readBuilder);
+    builderRow.addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&event.target.tagName==='INPUT'&&!event.isComposing&&!apply.disabled){event.preventDefault();readBuilder();}
+    });
     for(const [kind,en,tr] of [['all','Enable all','Tümünü kur'],['none','Hide all','Tümünü kapat'],['undo','↶ Undo','↶ Geri al'],['redo','↷ Redo','↷ Yinele']]){
       const btn=make('button');btn.type='button';btn.dataset.indicatorEdit=kind;
       btn.addEventListener('click',()=>{
@@ -50,13 +79,22 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
       });
       actions.push({btn,kind,en,tr});historyBar.append(btn);
     }
-    historyBar.append(note);body.append(historyBar);
+    historyBar.append(note);body.append(historyBar,builder);
     layerButtons.addEventListener('click',()=>{note.textContent='';syncChanges();});
     presets.addEventListener('click',()=>{note.textContent='';syncChanges();});
   }
   function syncChanges(){
     if(!indicatorChanges||!dlg.open)return;
     const state=indicatorChanges.state();
+    const label=state.current?state.current.type+' '+state.current.periods.join(' / '):'';
+    builderTitle.textContent=phrase('Custom indicator','Özel gösterge')+(label?' · '+label:'');
+    hint.textContent=phrase('Use 2–200 periods. Leave the second blank for one line. A new study replaces the custom layer.',
+      '2–200 dönem seç. Tek çizgi için ikinci alanı boş bırak. Yeni seçim özel katmanı değiştirir.');
+    kindField.setAttribute('aria-label',phrase('Average type','Ortalama türü'));
+    periodA.setAttribute('aria-label',phrase('First period','İlk dönem'));
+    periodB.setAttribute('aria-label',phrase('Second period, optional','İkinci dönem, isteğe bağlı'));
+    periodB.placeholder=phrase('Optional','İsteğe bağlı');
+    apply.textContent=phrase('Apply','Uygula');apply.disabled=!state.custom;
     for(const {btn,kind,en,tr} of actions){
       btn.textContent=phrase(en,tr);btn.disabled=!state[kind];
       btn.title=['all','none'].includes(kind)?phrase('All indicators except trade levels','İşlem seviyeleri hariç tüm göstergeler'):btn.textContent;
@@ -121,7 +159,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   }
   function restore(){
     if(dlg.open)return;
-    search.value='';note.textContent='';
+    search.value='';note.textContent='';builder.open=false;
     for(const [button,hidden] of originallyHidden)button.hidden=hidden;
     originallyHidden.clear();
     for(const {home,node} of holders)home.after(node);
@@ -145,7 +183,14 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   search.addEventListener('input',filter);
   close.addEventListener('click',()=>dlg.close());
   dlg.addEventListener('close',restore);
-  refresh();return {refresh,syncChanges,openCatalog:restore=>open(false,restore),openFavorites:restore=>open(true,restore)};
+  function openBuilder(restore){
+    if(!indicatorChanges||!open(false,restore))return;
+    builder.open=true;
+    const current=indicatorChanges.state().current;
+    if(current){kindField.value=current.type;periodA.value=String(current.periods[0]);periodB.value=String(current.periods[1]??'');}
+    builderTitle.focus();builder.scrollIntoView({block:'nearest'});
+  }
+  refresh();return {refresh,syncChanges,openBuilder,openCatalog:restore=>open(false,restore),openFavorites:restore=>open(true,restore)};
 }
 
 // Keep the candle canvas first while preserving every original data/status node.

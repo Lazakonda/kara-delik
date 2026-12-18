@@ -55,3 +55,12 @@ assert.deepEqual(hist.move('redo',one),two);
 assert(hist.record(two,one));
 assert.equal(hist.move('redo',one),null);
 console.log('All 19 controls and scoped multi-step undo and redo passed.');
+
+assert.deepEqual(ask('FVG, Fibonacci ve SMA 20 kur'),{kind:'group',ids:['fvg','fib','sma20'],enabled:true});
+assert.deepEqual(ask('Gann ile OB kapat'),{kind:'group',ids:['gann','ob'],enabled:false});
+assert.equal(ask('FVG ve bilinmeyen kur').kind,'chooseGroup');
+assert.equal(ask('FVG ve Fibonacci kurma'),null);
+assert.deepEqual(ask('SMA 20 ve 50 çiz').periods,[20,50]);
+assert.deepEqual(ask('EMA 9 ve 21 kur').periods,[9,21]);
+assert.equal(ask('ICT ve SMC çiz'),null);
+console.log('Grouped indicator requests require a complete match.');
