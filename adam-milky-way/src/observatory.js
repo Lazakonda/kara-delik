@@ -41,7 +41,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99512';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99512';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99515';
 import {createAdamLocalContext} from './adam-local-context.js?v=99491';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -109,7 +109,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99514';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99515';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4188,6 +4188,17 @@ function transferAdamAlertPreview(q){
   chartReadingDock.showChart();
   focusAdamPriceAlertForm();
 }
+function openAdamMemorySettings(q){
+  if(chartQuestion?.scopedMemoryRead!==q||!chartReadingDock?.isOpen())return;
+  const scope=adamStudyScope();
+  if(!scope||JSON.stringify(q.scope)!==JSON.stringify(scope)||
+     JSON.stringify(q.status)!==JSON.stringify(readAdamScopedMemory(scope,adamContext))){
+    chartQuestion={memorySettingsResult:'changed'};renderChartAnswer();return;
+  }
+  const opened=chartReadingDock.showChartMemory();
+  chartQuestion={memorySettingsResult:opened?'opened':'unavailable'};
+  renderChartAnswer();
+}
 function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
   const present=(text,kind='notice')=>{
@@ -4371,7 +4382,17 @@ function renderChartAnswer(decisionInput) {
     const rows=formatAlarmDiagnosis(q.status,q.reason,{phrase});
     present([feed&&symbol+' · '+interval+phrase('m',' dk')+' · '+feed,...rows].filter(Boolean).join('\n'),'ready');return;
   }
+  if(chartQuestion.memorySettingsResult){
+    chartReadingDock?.showResearchAction(null);
+    const result=chartQuestion.memorySettingsResult;
+    present(result==='opened'?phrase('Chart memory settings opened. Nothing was changed.',
+      'Grafik hafızası ayarları açıldı. Değişiklik yapılmadı.'):
+      result==='changed'?phrase('The chart or topic changed. Ask again.', 'Grafik veya konu değişti. Yeniden sor.'):
+      phrase('Chart memory settings could not be opened.','Grafik hafızası ayarları açılamadı.'));
+    return;
+  }
   if(chartQuestion.scopedMemoryRead){
+    chartReadingDock?.showResearchAction(null);
     const q=chartQuestion.scopedMemoryRead,scope=adamStudyScope();
     const current=readAdamScopedMemory(scope,adamContext);
     if(JSON.stringify(q.scope)!==JSON.stringify(scope)||JSON.stringify(q.status)!==JSON.stringify(current)){
@@ -4379,7 +4400,10 @@ function renderChartAnswer(decisionInput) {
         'Grafik veya kayıtlı konu değişti. Yeniden sor.'));return;
     }
     const title=scope?[scope.symbol,scope.interval+phrase('m',' dk'),scope.source].join(' · '):'';
-    present([title,...formatAdamScopedMemory(current,{phrase})].filter(Boolean).join('\n'),'ready');return;
+    present([title,...formatAdamScopedMemory(current,{phrase})].filter(Boolean).join('\n'),'ready');
+    if(scope)chartReadingDock?.showResearchAction(()=>openAdamMemorySettings(q),q.original,
+      phrase('View chart memory settings','Grafik hafızası ayarlarını gör'));
+    return;
   }
   if(chartQuestion.alertStatus){
     const q=chartQuestion.alertStatus;
@@ -4863,7 +4887,7 @@ byId('question-form').addEventListener('submit', (event) => {
   }
   if(chartReadingDock?.isOpen()&&isAdamScopedMemoryRead(input)){
     const scope=adamStudyScope();
-    chartQuestion={scopedMemoryRead:{scope,status:readAdamScopedMemory(scope,adamContext)}};
+    chartQuestion={scopedMemoryRead:{scope,status:readAdamScopedMemory(scope,adamContext),original:input.trim()}};
     renderChartAnswer();return;
   }
   if(chartReadingDock?.isOpen()&&isAdamAlertStatus(input)){

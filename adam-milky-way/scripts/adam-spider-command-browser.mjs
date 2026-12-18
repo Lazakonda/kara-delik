@@ -1050,6 +1050,15 @@ try{
   await page.evaluate(()=>window.fixtureRemember(null));
   await ask('Bu grafik için ne hatırlıyorsun?');
   assert.match(await page.locator('#question-answer').textContent(),/hafızası bu cihazda kapalı/);
+  const viewMemory=page.getByRole('button',{name:'Grafik hafızası ayarlarını gör',exact:true});
+  const memoryDetails=page.locator('.adam-memory');
+  await memoryDetails.evaluate(node=>node.open=false);
+  assert(await viewMemory.isVisible());
+  await viewMemory.click();
+  assert.equal(await memoryDetails.evaluate(node=>node.open),true);
+  assert.equal(await opt.isChecked(),false);
+  assert.match(await page.locator('#question-answer').textContent(),/Ayarları açıldı|ayarları açıldı/);
+  assert(await memoryDetails.locator('summary').evaluate(node=>node===node.ownerDocument.activeElement));
   await page.evaluate(()=>window.fixtureRemember('fvg'));
   const memoryBefore=await page.evaluate(()=>localStorage.getItem('adam-local-context-v1'));
   await ask('Bu grafik için ne hatırlıyorsun?');

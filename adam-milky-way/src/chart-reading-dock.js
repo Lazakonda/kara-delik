@@ -440,5 +440,13 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     canvas?.focus({preventScroll:true});
     canvas?.scrollIntoView({block:'nearest',behavior:'instant'});
   }
-  return {refresh,open,showChart,response,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  function showChartMemory(){
+    if(pane.hidden||!memory||!memoryBox.isConnected)return false;
+    refreshMemory();
+    memoryBox.open=true;
+    memoryTitle.focus({preventScroll:true});
+    memoryTitle.scrollIntoView({block:'nearest',behavior:'instant'});
+    return memoryBox.open;
+  }
+  return {refresh,open,showChart,showChartMemory,response,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }
