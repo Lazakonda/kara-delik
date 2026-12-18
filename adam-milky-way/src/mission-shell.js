@@ -1,5 +1,5 @@
 import {isWorkspaceLinkActivation} from './workspace-nav.js?v=99303';
-import {mountExperienceAtlas} from './experience-design.js?v=99179';
+import {mountExperienceAtlas} from './experience-design.js?v=99580';
 import {mountGalaxyScene} from './galaxy-scene.js?v=99186';
 import {idleFlightBudget} from './galaxy-flight.js?v=99172';
 import { mountIdlePreference } from './idle-preference.js?v=99244';

@@ -1322,3 +1322,15 @@
  .mw-contextual-menu.mw-contextual-chart:popover-open{inset:119px 7px auto auto}
 }
 :root.mw-focus #terminal .mw-contextual-layout .workbench-rail [data-workbench-tool=chart-settings]{display:none!important}
+
+/* A record/workshop panel has one heading; keep only a useful context line. */
+:root.mission-shell #chart-drawer .drawer-body .experience-panel-context{
+ min-width:0;margin:0 0 8px;padding:1px 0 7px;border:0;border-bottom:1px solid #3a3c3e;
+ background:transparent;color:#babdc0;border-radius:0;box-shadow:none;
+ font:450 .8rem/1.4 system-ui;letter-spacing:normal
+}
+:root.mission-shell #chart-drawer .drawer-body .experience-panel-context[hidden]{display:none!important}
+:root.mission-shell #chart-drawer .drawer-header h2{font:650 clamp(1.05rem,3.6vw,1.4rem)/1.25 system-ui;letter-spacing:-.012em}
+@media(forced-colors:active){
+ :root.mission-shell #chart-drawer .drawer-body .experience-panel-context{color:CanvasText;border-color:CanvasText}
+}

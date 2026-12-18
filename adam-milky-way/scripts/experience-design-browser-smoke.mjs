@@ -86,10 +86,14 @@ try{
   await page.locator('body[data-ready=yes]').waitFor();
   assert(await page.locator('#chart-context').getByText(/Güncel kapanmış mumlar/).isVisible());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'workspace fits viewport');
-  for(const [name,title] of [['Atölye','Aynı mumlarda kuralları karşılaştır'],['Arşiv','Mum geçmişini bir arada tut'],['Günlük','Kararı bağlamıyla gör']]){
+  for(const [name,note] of [['Atölye','İki kuralı aynı mumlar ve masraflarla test eder.'],['Arşiv','Kayıtlar sembol, periyot ve kaynağa göre ayrılır.'],['Günlük','']]){
    await page.getByRole('button',{name,exact:true}).click();
    const dial=page.getByRole('dialog',{name,exact:true});
-   await dial.getByRole('heading',{name:title,exact:true}).waitFor();
+   assert.equal(await dial.getByRole('heading',{level:2,name,exact:true}).count(),1);
+   if(note){await dial.getByText(note,{exact:true}).waitFor();assert.equal(await dial.locator('.experience-panel-intro h3').count(),0);}
+   else assert.equal(await dial.locator('.experience-panel-context').isVisible(),false);
+   if(name==='Arşiv')await dial.getByText('CSV içe aktar',{exact:true}).waitFor();
+   if(name==='Günlük')await dial.getByText(/Not anında:/).waitFor();
    assert(await dial.evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' fits viewport');
    if(captures&&(short||[390,1440].includes(width)))await page.screenshot({path:resolve(captures,name+'-'+width+'x'+height+'.png')});
    if(short){

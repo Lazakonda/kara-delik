@@ -8,15 +8,21 @@ const body={...node('div'),ownerDocument:doc};
 const existing=node('article');
 body.append(existing);
 const localize=mountExperiencePanel(body);
-for(const [key,title] of [
- ['analysis-panel','Piyasayı oku'],['validation','Aynı mumlarda kuralları karşılaştır'],
- ['pair-compare','İki piyasayı karşılaştır'],['imports','Veri dosyasını içe aktarmadan önce kontrol et'],
- ['chart-settings','Grafiğini düzenle'],['lab','Testin dayanağını incele'],['history','Mum geçmişini bir arada tut'],['journal','Kararı bağlamıyla gör']
+for(const [key,note] of [
+ ['analysis-panel','Son doğrulanmış kapanmış mumları kullanır.'],
+ ['validation','İki kuralı aynı mumlar ve masraflarla test eder.'],
+ ['pair-compare','Aynı zaman aralığındaki mumları karşılaştırır.'],
+ ['imports','İçe aktarmadan önce sembolü, periyodu ve kaynağı doğrula.'],
+ ['lab','Sonuçları kıyaslamadan önce örneklemi ve dönemi kontrol et.'],
+ ['history','Kayıtlar sembol, periyot ve kaynağa göre ayrılır.'],
+ ['chart-settings',''],['journal','']
 ]){
  localize(key,(_,tr)=>tr);
- assert.equal(body.children[0].children[1].textContent,title);
- assert.equal(body.children[0].hidden,false);
- assert.equal(body.children[0].dataset.panel,key);
+ assert.equal(body.children[0].tag,'p');
+ assert.equal(body.children[0].children.length,0,'no duplicate heading or decoration');
+ assert.equal(body.children[0].textContent,note);
+ assert.equal(body.children[0].hidden,!note);
+ assert.equal(body.children[0].dataset.panel,note?key:undefined);
  assert.equal(body.children[1],existing);
 }
 localize('unknown');
