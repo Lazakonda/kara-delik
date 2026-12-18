@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {isAdamImageReading,readAdamImageReading,formatAdamImageReading} from '../src/adam-image-reading.js';
+import {isAdamImageReading,readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from '../src/adam-image-reading.js';
 for(const text of ['Görseli açıkla','Bu görsel ne gösteriyor?','Bu grafik görseli oku','Describe the image'])assert(isAdamImageReading(text),text);
 for(const text of ['Dosyayı yükle','FVG nerede?','Grafiği çiz','Görselden emir ver'])assert(!isAdamImageReading(text),text);
 assert.deepEqual(readAdamImageReading(),{kind:'none'});
@@ -18,4 +18,14 @@ assert.match(formatAdamImageReading(sourced),/5 dk \(görselden okundu, doğrula
 const ambiguous=readAdamImageReading({active:true,bodies:12,wicks:5,identity:{symbol:'XAU/USD',interval:'5',symbolReading:'conflict',timeframeReading:'image'}});
 assert.match(formatAdamImageReading(ambiguous),/Sembol belirlenemedi[\s\S]*Zaman dilimi belirlenemedi/);
 assert.doesNotMatch(formatAdamImageReading(ambiguous),/XAU/);
+assert.equal(readAdamImageQuestion('Bu görselin sembolü ne?'),'symbol');
+assert.equal(readAdamImageQuestion('Görselin zaman dilimi ne?'),'interval');
+assert.equal(readAdamImageQuestion('What timeframe is in this image?'),'interval');
+assert.equal(readAdamImageQuestion('Canlı grafiğin sembolü ne?'),null);
+const symbolOnly=formatAdamImageReading(sourced,{focus:'symbol'});
+assert.match(symbolOnly,/^Sembol: XAU\/USD \(sen seçtin\)/);
+assert.doesNotMatch(symbolOnly,/Zaman dilimi:|mum gövdesi/);
+const intervalOnly=formatAdamImageReading(sourced,{focus:'interval'});
+assert.match(intervalOnly,/^Zaman dilimi: 5 dk/);
+assert.doesNotMatch(intervalOnly,/Sembol:|XAU/);
 console.log('ADAM local image reading: narrow intent, source/scaling disclosure, and no fabricated trade levels.');

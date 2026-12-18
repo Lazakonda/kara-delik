@@ -62,7 +62,7 @@ import {isAdamResearchCompareSummary,compareSummaryRows} from '/src/adam-researc
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from '/src/adam-research-compare-intent.js';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from '/src/adam-history-summary.js';
 import {guardedAdamIntent} from '/src/adam-intent-guard.js';
-import {isAdamImageReading,readAdamImageReading,formatAdamImageReading} from '/src/adam-image-reading.js';
+import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from '/src/adam-image-reading.js';
 import {screenshotTraceCounts} from '/src/auto-chart-reading.js';
 import {imageIdentityScope,imageIdentityEvidence} from '/src/image-identity.js';
 import {createAdamLocalContext} from '/src/adam-local-context.js';
@@ -1274,6 +1274,12 @@ try{
   assert.equal(await chooseImageIdentity.isVisible(),false);
   assert.match(await page.locator('#question-answer').textContent(),/Sembol: XAU\/USD \(görselden okundu, doğrulanmadı\)/);
   assert.match(await page.locator('#question-answer').textContent(),/Zaman dilimi: 5 dk \(görselden okundu, doğrulanmadı\)/);
+  await ask('Görselin zaman dilimi ne?');
+  assert.match(await page.locator('#question-answer').textContent(),/^Zaman dilimi: 5 dk \(görselden okundu, doğrulanmadı\)/);
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Sembol:|XAU|mum gövdesi/);
+  await ask('Bu görselin sembolü ne?');
+  assert.match(await page.locator('#question-answer').textContent(),/^Sembol: XAU\/USD \(görselden okundu, doğrulanmadı\)/);
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Zaman dilimi:|mum gövdesi/);
   assert.equal(await calibrateImage.isVisible(),false);
   await page.evaluate(()=>window.fixtureScaleTo(false));
   await ask('Görseli açıkla');

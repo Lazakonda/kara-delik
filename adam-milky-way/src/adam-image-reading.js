@@ -1,9 +1,13 @@
 const normalize=input=>input.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
  .replace(/[^a-z0-9]+/g,' ').trim();
-export function isAdamImageReading(input){
- return typeof input==='string'&&input.length<=100&&
- /^(?:(?:bu )?(?:grafik )?gorseli (?:acikla|oku|anlat)|bu gorsel(?:de ne var| ne gosteriyor)|(?:describe|read|explain) (?:the |this )?(?:chart )?image)$/.test(normalize(input));
+export function readAdamImageQuestion(input){
+ if(typeof input!=='string'||input.length>100)return null;
+ const text=normalize(input);
+ if(/^(?:(?:bu )?gorselin sembolu (?:ne|nedir|hangisi)|what (?:is the symbol in this image|symbol is in this image))$/.test(text))return 'symbol';
+ if(/^(?:(?:bu )?gorselin (?:zaman dilimi|periyodu) (?:ne|nedir|hangisi)|what (?:is the timeframe in this image|timeframe is in this image))$/.test(text))return 'interval';
+ return /^(?:(?:bu )?(?:grafik )?gorseli (?:acikla|oku|anlat)|bu gorsel(?:de ne var| ne gosteriyor)|(?:describe|read|explain) (?:the |this )?(?:chart )?image)$/.test(text)?'summary':null;
 }
+export const isAdamImageReading=input=>Boolean(readAdamImageQuestion(input));
 export function readAdamImageReading({active=false,busy=false,failed=false,bodies=0,wicks=0,structure=false,scale='none',cropped=false,identity=null}={}){
  if(busy)return {kind:'busy'};
  if(!active)return {kind:'none'};
@@ -16,7 +20,7 @@ export function readAdamImageReading({active=false,busy=false,failed=false,bodie
    symbol:symbolKnown?symbol:null,symbolOrigin:symbolKnown?identity.symbolReading:null,
    interval:periodKnown?interval:null,intervalOrigin:periodKnown?identity.timeframeReading:null};
 }
-export function formatAdamImageReading(facts,{phrase=(en,tr)=>tr}={}){
+export function formatAdamImageReading(facts,{phrase=(en,tr)=>tr,focus='summary'}={}){
  if(facts.kind==='busy')return phrase('The local image is still being inspected. Ask again when it finishes.','Görsel incelemesi sürüyor. Tamamlanınca tekrar sor.');
  if(facts.kind==='none')return phrase('No chart image is open. In ADAM, use + → Open chart image for local review.',
   'Açık bir grafik görseli yok. ADAM’da + → Grafik görselini yükle ve incele yolunu kullan.');
@@ -30,12 +34,13 @@ export function formatAdamImageReading(facts,{phrase=(en,tr)=>tr}={}){
  }[facts.scale];
  const provenance=origin=>origin==='manual'?phrase('selected by you','sen seçtin'):
   phrase('read from the image, not verified','görselden okundu, doğrulanmadı');
- const identity=[
-  facts.symbol?phrase('Symbol: ','Sembol: ')+facts.symbol+' ('+provenance(facts.symbolOrigin)+')':
-   phrase('The symbol could not be identified.','Sembol belirlenemedi.'),
-  facts.interval?phrase('Timeframe: ','Zaman dilimi: ')+facts.interval+phrase(' min',' dk')+' ('+provenance(facts.intervalOrigin)+')':
-   phrase('The timeframe could not be identified.','Zaman dilimi belirlenemedi.')
- ].join('\n');
+ const symbol=facts.symbol?phrase('Symbol: ','Sembol: ')+facts.symbol+' ('+provenance(facts.symbolOrigin)+')':
+   phrase('The symbol could not be identified.','Sembol belirlenemedi.');
+ const interval=facts.interval?phrase('Timeframe: ','Zaman dilimi: ')+facts.interval+phrase(' min',' dk')+' ('+provenance(facts.intervalOrigin)+')':
+   phrase('The timeframe could not be identified.','Zaman dilimi belirlenemedi.');
+ const disclosure=phrase('Local screenshot reading, not live market data.','Yerel ekran görüntüsü okuması; canlı piyasa verisi değil.');
+ if(focus==='symbol'||focus==='interval')return [focus==='symbol'?symbol:interval,disclosure].join('\n\n');
+ const identity=[symbol,interval].join('\n');
  return [
   facts.structure?phrase('I can distinguish a candle pattern in the image.','Görselde bir mum yapısı seçilebiliyor.'):
    phrase('Some candle traces are visible, but the structure is unclear.','Mum izleri seçiliyor ama genel yapı belirsiz.'),
@@ -43,6 +48,6 @@ export function formatAdamImageReading(facts,{phrase=(en,tr)=>tr}={}){
    phrase(' with visible wicks.',' tanesinde fitil izi var.'),
   scale,identity,
   facts.cropped?phrase('This reading uses only the selected crop.','Bu okuma yalnızca seçtiğin alana ait.'):'',
-  phrase('Local screenshot reading, not live market data.','Yerel ekran görüntüsü okuması; canlı piyasa verisi değil.')
+  disclosure
  ].filter(Boolean).join('\n\n');
 }
