@@ -1,4 +1,4 @@
-import {chartObjects} from './chart-object-catalog.js?v=99548';
+import {chartObjects} from './chart-object-catalog.js?v=99551';
 // Session-only chart marks. Never feed the analysis, watch, alerts or orders.
 export function marketDrawingPoint(frame,x,y){
   if(!frame||!Number.isFinite(x)||!Number.isFinite(y)||x<frame.left||x>=frame.right||
@@ -20,10 +20,13 @@ export function createMarketDrawingState(){
     if(definition.points>1&&!pending){pending={...point};return true;}
     if(pending&&(pending.time===point.time&&(pending.price===point.price||mode==='trend')))return false;
     if(definition.points===3&&!extra){
-      if((mode==='channel'&&point.time===pending.time)||(mode==='fibextension'&&point.price===pending.price))return false;
+      if((mode==='channel'&&point.time===pending.time)||(mode==='andrews'&&point.time<=pending.time)||(mode==='fibextension'&&point.price===pending.price))return false;
       extra={...point};return true;
     }
     if(extra&&extra.time===point.time&&extra.price===point.price)return false;
+    if(mode==='andrews'&&point.time<=pending.time)return false;
+    if((mode==='fibtime'||mode==='fibfan')&&point.time===pending.time)return false;
+    if(mode==='fibfan'&&point.price===pending.price)return false;
     if((mode==='fib'||mode==='priceRange')&&point.price===pending.price)return false;
     const current=scopes.get(scope)??[];
     const item=mode==='horizontal'?{kind:mode,price:point.price}:mode==='vertical'?{kind:mode,a:{...point}}:
@@ -66,7 +69,32 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
     const b=at(item.b),c=item.c&&at(item.c);
     if(!b||(item.c&&!c))continue;
     const dx=b[0]-a[0],dy=b[1]-a[1];
-    if(item.kind==='ray'||item.kind==='extended'||item.kind==='channel'){
+    if(item.kind==='andrews'){
+      const endX=(b[0]+c[0])/2,deltaX=endX-a[0],deltaPrice=(item.b.price+item.c.price)/2-item.a.price;
+      if(!(deltaX>0))continue;
+      for(const [p,anchor] of [[a,item.a],[b,item.b],[c,item.c]]){
+        const y=priceY(anchor.price+deltaPrice*(frame.right-p[0])/deltaX);
+        line(p,[frame.right,y]);
+      }
+    }else if(item.kind==='fibtime'){
+      const delta=b[0]-a[0];
+      if(!delta)continue;
+      ctx.setLineDash([4,4]);
+      for(const ratio of [0,1,2,3,5,8,13,21,34,55,89,144,233]){
+        const x=a[0]+delta*ratio;
+        if(x<frame.left||x>frame.right)continue;
+        vert(x);label(String(ratio),x+3,frame.top+13);
+      }
+    }else if(item.kind==='fibfan'){
+      if(!dx)continue;
+      const edge=dx>0?frame.right:frame.left;
+      ctx.setLineDash([5,3]);
+      for(const ratio of [.382,.5,.618,.786]){
+        const target=item.b.price-(item.b.price-item.a.price)*ratio;
+        line(a,[edge,priceY(item.a.price+(target-item.a.price)*(edge-a[0])/dx)]);
+        if(b[0]>=frame.left&&b[0]<=frame.right)label((ratio*100).toFixed(1)+'%',b[0]+3,priceY(target)-3);
+      }
+    }else if(item.kind==='ray'||item.kind==='extended'||item.kind==='channel'){
       const t=2+Math.max((frame.right-frame.left)/Math.max(Math.abs(dx),1),(frame.bottom-frame.top)/Math.max(Math.abs(dy),1));
       const end=[a[0]+t*dx,a[1]+t*dy];
       const start=item.kind==='ray'?a:[a[0]-t*dx,a[1]-t*dy];
