@@ -1,4 +1,4 @@
-import {isAdamImageReading,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99534';
+import {isAdamImageReading,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99537';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak} from './adam-break-selection.js?v=99524';
 import {isAdamMultiBreakInventory,readAdamBreakInventory,verifiedAdamBreakInventory,formatAdamBreakInventory} from './adam-break-inventory.js?v=99521';
@@ -114,7 +114,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99536';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99537';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4064,7 +4064,13 @@ function currentAdamImageReading(){
   const busy=uploadState==='reading'||(active&&scanPending);
   const counts=active&&!busy&&!scanError?screenshotTraceCounts(imageCandles):{};
   const scale=active&&!busy&&!scanError?effectivePriceScale():null;
-  const facts=readAdamImageReading({active,busy,failed:scanError,...counts,structure:Boolean(imageStructure),cropped:Boolean(focusArea),
+  const selectedSymbol=active?byId('image-match-symbol')?.value:'';
+  const selectedPeriod=active?byId('image-match-interval')?.value:'';
+  const identity=active&&!busy&&!scanError?{
+    ...imageIdentityScope(screenshotMarket,selectedSymbol,selectedPeriod),
+    ...imageIdentityEvidence(screenshotMarket,selectedSymbol,selectedPeriod)
+  }:null;
+  const facts=readAdamImageReading({active,busy,failed:scanError,...counts,structure:Boolean(imageStructure),cropped:Boolean(focusArea),identity,
     scale:scale&&scale!==automaticAxis?'manual':axisState==='reading'?'checking':scale?'auto':'none'});
   return {image:active?imageUrl:null,key:JSON.stringify(facts),facts};
 }

@@ -4,11 +4,17 @@ export function isAdamImageReading(input){
  return typeof input==='string'&&input.length<=100&&
  /^(?:(?:bu )?(?:grafik )?gorseli (?:acikla|oku|anlat)|bu gorsel(?:de ne var| ne gosteriyor)|(?:describe|read|explain) (?:the |this )?(?:chart )?image)$/.test(normalize(input));
 }
-export function readAdamImageReading({active=false,busy=false,failed=false,bodies=0,wicks=0,structure=false,scale='none',cropped=false}={}){
+export function readAdamImageReading({active=false,busy=false,failed=false,bodies=0,wicks=0,structure=false,scale='none',cropped=false,identity=null}={}){
  if(busy)return {kind:'busy'};
  if(!active)return {kind:'none'};
  if(failed||!Number.isSafeInteger(bodies)||bodies<=0||!Number.isSafeInteger(wicks)||wicks<0||wicks>bodies)return {kind:'unclear'};
- return {kind:'ready',bodies,wicks,structure:structure===true,scale:['manual','auto','checking'].includes(scale)?scale:'none',cropped:cropped===true};
+ const validSource=source=>source==='manual'||source==='image';
+ const symbol=identity?.symbol,interval=Number(identity?.interval);
+ const symbolKnown=typeof symbol==='string'&&/^[A-Z0-9][A-Z0-9 ./_-]{0,23}$/.test(symbol)&&validSource(identity.symbolReading);
+ const periodKnown=symbolKnown&&Number.isSafeInteger(interval)&&interval>=1&&interval<=43200&&validSource(identity.timeframeReading);
+ return {kind:'ready',bodies,wicks,structure:structure===true,scale:['manual','auto','checking'].includes(scale)?scale:'none',cropped:cropped===true,
+   symbol:symbolKnown?symbol:null,symbolOrigin:symbolKnown?identity.symbolReading:null,
+   interval:periodKnown?interval:null,intervalOrigin:periodKnown?identity.timeframeReading:null};
 }
 export function formatAdamImageReading(facts,{phrase=(en,tr)=>tr}={}){
  if(facts.kind==='busy')return phrase('The local image is still being inspected. Ask again when it finishes.','Görsel incelemesi sürüyor. Tamamlanınca tekrar sor.');
@@ -22,12 +28,20 @@ export function formatAdamImageReading(facts,{phrase=(en,tr)=>tr}={}){
   checking:phrase('The price scale is still being checked.','Fiyat ölçeği hâlâ kontrol ediliyor.'),
   none:phrase('The price scale is unclear, so I’m not giving a level.','Fiyat ölçeği belirsiz, bu yüzden seviye vermiyorum.'),
  }[facts.scale];
+ const provenance=origin=>origin==='manual'?phrase('selected by you','sen seçtin'):
+  phrase('read from the image, not verified','görselden okundu, doğrulanmadı');
+ const identity=[
+  facts.symbol?phrase('Symbol: ','Sembol: ')+facts.symbol+' ('+provenance(facts.symbolOrigin)+')':
+   phrase('The symbol could not be identified.','Sembol belirlenemedi.'),
+  facts.interval?phrase('Timeframe: ','Zaman dilimi: ')+facts.interval+phrase(' min',' dk')+' ('+provenance(facts.intervalOrigin)+')':
+   phrase('The timeframe could not be identified.','Zaman dilimi belirlenemedi.')
+ ].join('\n');
  return [
   facts.structure?phrase('I can distinguish a candle pattern in the image.','Görselde bir mum yapısı seçilebiliyor.'):
    phrase('Some candle traces are visible, but the structure is unclear.','Mum izleri seçiliyor ama genel yapı belirsiz.'),
   facts.bodies+phrase(' candle bodies detected, ', ' mum gövdesi tespit edildi, ')+facts.wicks+
    phrase(' with visible wicks.',' tanesinde fitil izi var.'),
-  scale,
+  scale,identity,
   facts.cropped?phrase('This reading uses only the selected crop.','Bu okuma yalnızca seçtiğin alana ait.'):'',
   phrase('Local screenshot reading, not live market data.','Yerel ekran görüntüsü okuması; canlı piyasa verisi değil.')
  ].filter(Boolean).join('\n\n');
