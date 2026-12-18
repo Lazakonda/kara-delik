@@ -2908,3 +2908,25 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-note-dialog form,.chart-note-dialog label{display:grid;gap:8px}
 .chart-note-dialog h2{font:650 1rem system-ui,sans-serif;margin:0}
 .chart-note-dialog :is(input,button){min-width:0;min-height:42px;padding:7px 9px;border:1px solid #516179;border-radius:7px;background:#202a3a;color:inherit}
+
+/* The image lookup never places a bitmap above the live candlesticks. */
+#terminal #chart-reading-dock .adam-image-route:not([hidden]){
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;flex:none;
+ margin:6px 10px;padding:9px 10px;background:#1c1d1f;border:1px solid #34363a;
+ color:#e5e6ea;border-radius:11px;font:12px/1.45 system-ui,sans-serif;overflow-wrap:anywhere
+}
+#terminal #chart-reading-dock .adam-image-route>div:not([hidden]){
+ grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px
+}
+#terminal #chart-reading-dock .adam-image-route :is(button,select,input){
+ font:500 12px system-ui;color:inherit;background:#27282b;border:1px solid #3c3e41;
+ border-radius:7px;padding:5px 7px;min-height:34px;min-width:0;width:auto;box-shadow:none
+}
+#terminal #chart-reading-dock .adam-image-route>button{font-size:17px;width:32px;background:none;border:none}
+#terminal #chart-reading-dock .adam-image-route>div button{color:#151618;background:#efeff1}
+#terminal #chart-reading-dock .adam-image-route :focus-visible{outline:2px solid #e5e6ea;outline-offset:1px}
+@media(max-width:560px){
+ #terminal #chart-reading-dock .adam-image-route :is(input,select){font-size:16px;min-height:42px}
+ #terminal #chart-reading-dock .adam-image-route>div:not([hidden]){grid-template-columns:minmax(0,1fr) auto}
+ #terminal #chart-reading-dock .adam-image-route>div button{grid-column:1/-1;min-height:40px}
+}

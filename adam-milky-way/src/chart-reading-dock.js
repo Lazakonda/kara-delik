@@ -8,7 +8,7 @@ import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
 import {adamSlashMatches} from './adam-slash-commands.js?v=99586';
 import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99586';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
-import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99530';
+import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99590';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99549';
 
 // Reuses the canonical local question form and answer. No model or network.
