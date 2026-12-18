@@ -25,11 +25,12 @@ const instruments=[{name:'XAU/USD',code:'XAUUSD',aliases:['altın']},{name:'EUR/
 let chartQuestion,view='bars',state='ready',source='fixture',loadedInterval='60';
 const analysis={marks:[['fvg',5,'FVG',0,3],['breaks',6,'BOS ↑',1,undefined,4]]};
 const priceText=String,timeLabel=String;
+byId('chart').getContext('2d').fillRect(6,5,20,30);
 window.stateTo=next=>state=next;
 window.finish=next=>{state=next;renderChartAnswer();};
 const describeChartDecision=()=>({data:'ready',entry:'checking',text:'Teyit yok'}),chartDecisionInput=()=>({}),frozenTradePlan=null;
 const chartEntryLine=()=> 'Teyit yok',quoteBasis=()=>'',adaptiveDisplayMessage=()=>'';
-window.feedTo=next=>{source=next;renderChartAnswer();};
+window.feedTo=next=>{source=next;renderChartAnswer();chartReadingDock.refresh();};
 const revealed=()=>Array.from({length:10},(_,i)=>[i*3600,1,2,0,1]);
 let chartOffset=0,manualPriceRange=null,hovered=null,keyboardCandle=null,selected='XAU/USD';
 const currentSymbol=()=>[selected],chartWindow=()=>24;
@@ -43,7 +44,7 @@ function trace(options){if(options.scenarioReplay)window.sweeps++;}
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary'}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -51,7 +52,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -153,6 +154,36 @@ try{
   assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-v1')),null);
   await opt.uncheck();
   assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-enabled-v1')),null);
+  await reopen();
+  const plus=page.getByRole('button',{name:'Ekler ve araçlar'});
+  const add=page.getByRole('button',{name:'Grafik ekran görüntüsü ekle'});
+  await plus.focus();await plus.press('Enter');
+  assert.equal(await add.evaluate(n=>n===document.activeElement),true);
+  await add.press('Escape');
+  assert.equal(await plus.getAttribute('aria-expanded'),'false');
+  await plus.click();await add.click();
+  await page.locator('.adam-attachment:not([hidden])').waitFor();
+  const image=page.locator('.adam-attachment img');
+  await image.evaluate(n=>n.decode());
+  assert.equal(await image.evaluate(n=>n.naturalWidth),300);
+  assert.match(await page.locator('.adam-attachment figcaption').innerText(),/XAU\/USD · 60 dk · Kraken/);
+  assert(await page.getByRole('button',{name:'Gönder',exact:true}).isDisabled());
+  await page.getByRole('button',{name:'Kaldır',exact:true}).click();
+  assert.equal(await image.isVisible(),false);
+  await plus.click();await add.click();
+  await image.waitFor({state:'visible'});
+  await page.evaluate(()=>window.feedTo('biquote'));
+  assert.equal(await image.isVisible(),false);
+  await plus.click();await add.click();
+  await image.waitFor({state:'visible'});
+  await ask('FVG nedir?');
+  const sent=page.locator('.adam-sent-attachment');
+  assert(await sent.isVisible());
+  assert.match(await sent.locator('figcaption').innerText(),/biquote · Yalnız görsel referans/);
+  assert.equal(await image.isVisible(),false);
+  await ask('SMA nedir?');
+  assert.equal(await sent.isVisible(),false);
+  assert.equal(await page.evaluate(()=>Object.values(localStorage).some(value=>value.includes('blob:'))),false);
   await reopen();
   await page.locator('#question-input').evaluate(n=>{
     n.value='Trend';

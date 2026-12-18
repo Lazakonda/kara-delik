@@ -1,0 +1,62 @@
+// Menu and one truthful, implemented action; optional features are not stubbed.
+export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase}){
+ const make=tag=>doc.createElement(tag);
+ const root=make('div'),trigger=make('button'),panel=make('div'),capture=make('button');
+ const preview=make('figure'),image=make('img'),caption=make('figcaption'),remove=make('button'),status=make('p');
+ root.className='adam-plus'; panel.className='adam-plus-popover';preview.className='adam-attachment';
+ panel.id='adam-plus-popover'; panel.hidden=preview.hidden=true;
+ trigger.type=capture.type=remove.type='button';
+ trigger.textContent='+';
+ trigger.setAttribute('aria-controls',panel.id);trigger.setAttribute('aria-expanded','false');
+ status.setAttribute('role','status');image.alt='';
+ panel.append(capture);preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
+ let busy=false,operation=0;
+ function toggle(open,restore=false){
+   panel.hidden=!open;trigger.setAttribute('aria-expanded',String(open));
+   if(open&&!capture.disabled)capture.focus({preventScroll:true});
+   else if(restore)trigger.focus({preventScroll:true});
+ }
+ function refresh(){
+   trigger.setAttribute('aria-label',phrase('Attachments and tools','Ekler ve araçlar'));
+   capture.textContent=phrase('Attach chart screenshot','Grafik ekran görüntüsü ekle');
+   const eligible=available();
+   capture.disabled=busy||!eligible;
+   capture.title=eligible?'':phrase('Open an available candle chart first','Önce verisi hazır bir mum grafiği aç');
+   remove.textContent=phrase('Remove','Kaldır');
+   const item=getPreview();
+   preview.hidden=!item;
+   if(!item){image.removeAttribute('src');caption.textContent='';return;}
+   if(image.getAttribute('src')!==item.url)image.src=item.url;
+   const {symbol,interval,source,replay}=item.scope;
+   caption.textContent=[symbol,interval+phrase('m',' dk'),source,...(replay?[phrase('Replay','Tekrar')]:[])].join(' · ');
+ }
+ trigger.addEventListener('click',()=>toggle(panel.hidden));
+ root.addEventListener('keydown',event=>{
+   if(event.key!=='Escape'||panel.hidden)return;
+   event.preventDefault();event.stopPropagation();toggle(false,true);
+ });
+ doc.addEventListener('pointerdown',event=>{if(!panel.hidden&&!root.contains(event.target))toggle(false);});
+ capture.addEventListener('click',async()=>{
+   if(busy||!available())return;
+   const revision=++operation;
+   busy=true;status.textContent=phrase('Capturing the active chart…','Aktif grafik görüntüsü alınıyor…');refresh();
+   let result;try{result=await onCapture();}catch{result={kind:'failed'};}
+   if(revision!==operation)return;
+   busy=false;refresh();
+   if(result?.kind==='ready'&&getPreview()){
+     status.textContent=phrase('Chart screenshot added to draft','Grafik görüntüsü taslağa eklendi');
+     toggle(false,true);
+   }else{
+     status.textContent=result?.kind==='obsolete'?phrase('Chart changed. Try again.','Grafik değişti. Tekrar dene.'):
+       phrase('Chart screenshot unavailable','Grafik görüntüsü alınamadı');
+     if(!capture.disabled&&!panel.hidden)capture.focus({preventScroll:true});
+   }
+ });
+ remove.addEventListener('click',()=>{
+   operation++;busy=false;onRemove();refresh();
+   status.textContent=phrase('Attachment removed','Ek kaldırıldı');
+   trigger.focus({preventScroll:true});
+ });
+ refresh();
+ return {element:root,refresh,close:()=>toggle(false),resetDraft:()=>{operation++;busy=false;status.textContent='';toggle(false);refresh();}};
+}

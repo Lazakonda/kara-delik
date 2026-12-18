@@ -1,8 +1,10 @@
 import {createAdamSessionHistory} from './adam-session-history.js?v=99461';
+import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
+import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99462';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
-export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,onStop,memory}){
+export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,onStop,memory}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
@@ -41,6 +43,25 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       history.clearPrevious(historyTurn);
     }});
   scroll.insertBefore(historyView.element,message);
+  const sentFigure=make('figure'),sentPreview=make('img'),sentCaption=make('figcaption');
+  let sentAttachment=null;
+  sentFigure.className='adam-sent-attachment';
+  sentFigure.hidden=true;sentPreview.alt='';sentFigure.append(sentPreview,sentCaption);
+  message.after(sentFigure);
+  const urls=doc.defaultView.URL,canvas=chart.querySelector('#chart');
+  const attachment=getScreenshotScope&&typeof canvas?.toBlob==='function'&&typeof urls?.createObjectURL==='function'?
+    createAdamChartAttachment({getScope:getScreenshotScope,makeURL:blob=>urls.createObjectURL(blob),revokeURL:url=>urls.revokeObjectURL(url)}):null;
+  const tools=attachment?mountAdamPlusMenu({document:doc,phrase,
+    available:()=>Boolean(getScreenshotScope()),getPreview:attachment.current,
+    onCapture:()=>attachment.capture(canvas),onRemove:attachment.remove}):null;
+  function refreshSentAttachment(){
+    sentFigure.hidden=!sentAttachment;
+    if(!sentAttachment){sentPreview.removeAttribute('src');sentCaption.textContent='';return;}
+    const {symbol,interval,source,replay}=sentAttachment.scope;
+    if(sentPreview.getAttribute('src')!==sentAttachment.url)sentPreview.src=sentAttachment.url;
+    set(sentCaption,[symbol,interval+phrase('m',' dk'),source,...(replay?[phrase('Replay','Tekrar')]:[]),
+      phrase('Visual reference only','Yalnız görsel referans')].join(' · '));
+  }
   const previousInput=form.querySelector('#question-input'),submit=form.querySelector('button:not([type=button])');
   let input=previousInput;
   if(previousInput?.tagName==='INPUT'){
@@ -48,6 +69,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     for(const attr of previousInput.attributes)if(!['type','value','size','pattern'].includes(attr.name))input.setAttribute(attr.name,attr.value);
     input.value=previousInput.value;input.rows=1;previousInput.replaceWith(input);
   }
+  if(tools&&submit)submit.before(tools.element);
   let pending=false,slowTimer=null,lastMessage='',cancelled=false,draftRevision=0;
   const sync=()=>{
     if(submit)submit.disabled=pending||!input?.value.trim();
@@ -107,6 +129,9 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       settle('empty');cancelled=false;lastMessage=value;
       historyTurn=history.start({message:value,scope:getContext()});
       historyView.render();
+      if(sentAttachment)urls.revokeObjectURL(sentAttachment.url);
+      sentAttachment=attachment?.take()??null;
+      refreshSentAttachment();tools?.resetDraft();
       answer.textContent='';message.hidden=false;pane.classList.add('adam-has-message');set(message,value);
       delete status.dataset.stopped;
       doc.defaultView.setTimeout(()=>{
@@ -173,6 +198,8 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const label=getContext();
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
     set(notice,phrase('Local analysis · Rule-based','Yerel analiz · Kural tabanlı'));
+    tools?.refresh();
+    refreshSentAttachment();
     refreshMemory();
     historyView.render();
     for(const opt of suggestions.children)set(opt,phrase(opt.dataset.en,opt.dataset.tr));
@@ -187,6 +214,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   function dismiss(returnFocus=true){
     if(pane.hidden)return;
+    tools?.close();
     formHome.after(form);answerHome.after(answer);
     if(singleDisclosure)singleDisclosure.hidden=originalHidden;
     pane.hidden=true;frame.classList.remove('reader-open');launch.setAttribute('aria-expanded','false');

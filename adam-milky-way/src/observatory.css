@@ -2781,3 +2781,16 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .adam-history-message,.adam-history-reply{white-space:pre-wrap}
 .adam-history-message{font-weight:600}
 .adam-history button{font-size:inherit}
+
+.chart-reading-dock .adam-plus{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:flex-start;gap:5px;min-inline-size:0;max-inline-size:100%;text-align:start}
+.chart-reading-dock .adam-plus>button{min-inline-size:44px;min-block-size:44px;padding:0;border-radius:8px;font-size:1.15rem}
+.chart-reading-dock .adam-plus-popover{flex:0 1 auto;min-inline-size:0;max-inline-size:100%;padding:2px 4px;border:1px solid #77829c70;border-radius:8px;background:#171c25}
+.chart-reading-dock .adam-plus-popover button{inline-size:100%;min-block-size:44px;text-align:start;font-size:.76rem}
+.chart-reading-dock .adam-attachment,.chart-reading-dock .adam-sent-attachment{
+  display:grid;grid-template-columns:minmax(58px,96px) minmax(0,1fr);align-items:center;gap:6px;
+  margin:5px 0;padding:5px;background:#192333;border-radius:8px;font-size:.71rem;overflow-wrap:anywhere}
+.chart-reading-dock .adam-sent-attachment{margin-inline-start:auto;max-inline-size:90%}
+.chart-reading-dock :is(.adam-attachment,.adam-sent-attachment) img{inline-size:100%;max-block-size:80px;object-fit:contain;border-radius:4px}
+.chart-reading-dock .adam-attachment button{grid-column:2;justify-self:start;padding:0 8px;font-size:.71rem}
+.chart-reading-dock .adam-plus-status{margin:4px 0;color:var(--muted);font-size:.71rem}
+.chart-reading-dock .adam-plus-status:empty{display:none}
