@@ -7,7 +7,7 @@ import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
 import {adamSlashMatches} from './adam-slash-commands.js?v=99525';
 import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99525';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
-import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99499';
+import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99529';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
@@ -42,8 +42,9 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   progress.append(progressTitle,progressDetail);
   status.append(dots,progress);
   stop.type=retry.type='button';stop.hidden=retry.hidden=true;stop.className='adam-stop';retry.className='adam-retry';
+  let activeUtility=null;
   const reports=reportStore&&reportTime?mountAdamLocalReportPanel({document:doc,store:reportStore,phrase,formatTime:reportTime}):null;
-  if(reports)pane.insertBefore(reports.element,notice);
+  if(reports)installUtility(reports.element);
   const copyAnswer=mountAdamAnswerCopy({document:doc,answer,phrase});
   const researchAction=make('button');
   researchAction.type='button';researchAction.hidden=true;researchAction.className='adam-retry adam-research-action';
@@ -85,13 +86,13 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function clearPlan(){
     plan.discard();planStale=false;planIssue=null;planEvidence=null;planEvidenceStale=false;
   }
-  const tools=attachment?mountAdamPlusMenu({document:doc,phrase,onLocalReports:reports?()=>reports.open():null,
-    available:()=>Boolean(getScreenshotScope()),getPreview:attachment.current,onIndicatorFavorites,onArchiveCsv,onResearchPanel,
+  const tools=(attachment||reports||memory)?mountAdamPlusMenu({document:doc,phrase,onLocalReports:reports?showReports:null,onChartMemory:memory?showChartMemory:null,
+    available:()=>Boolean(attachment&&getScreenshotScope?.()),getPreview:()=>attachment?.current(),onIndicatorFavorites,onArchiveCsv,onResearchPanel,
     getTeachMode:()=>teachMode,onTeachMode:enabled=>{teachMode=enabled;},
     ...(getPlanScope&&getDraftIntent?{
       getPlanMode:()=>planMode,onPlanMode:enabled=>{planMode=enabled;clearPlan();sync();}
     }:{}),
-    onCapture:()=>attachment.capture(canvas),onRemove:attachment.remove}):null;
+    onCapture:()=>attachment?.capture(canvas),onRemove:()=>attachment?.remove()}):null;
   function refreshSentAttachment(){
     sentFigure.hidden=!sentAttachment;
     if(!sentAttachment){sentPreview.removeAttribute('src');sentCaption.textContent='';return;}
@@ -305,7 +306,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   editLabel.append(editHint,topicSelect);editor.append(editTitle,editLabel,saveTopic,cancelTopic);
   memoryBox.append(memoryTitle,memoryHelp,memoryLabel,memoryList,editor,memoryClear,memoryStatus);
   let editDraft=null;
-  if(memory)pane.insertBefore(memoryBox,notice);
+  if(memory)installUtility(memoryBox);
   const memoryScopeKey=scope=>JSON.stringify(scope);
   function finishTopicEdit({focus=false}={}){
     const key=editDraft?.key;editDraft=null;editor.hidden=true;
@@ -422,7 +423,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   function dismiss(returnFocus=true){
     if(pane.hidden)return;
-    tools?.close();slash?.dismiss();clearPlan();refreshPlan();
+    tools?.close();slash?.dismiss();closeUtility(false);clearPlan();refreshPlan();
     formHome.after(form);answerHome.after(answer);
     if(singleDisclosure)singleDisclosure.hidden=originalHidden;
     pane.hidden=true;frame.classList.remove('reader-open');launch.setAttribute('aria-expanded','false');
@@ -431,7 +432,10 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   launch.addEventListener('click',()=>pane.hidden?open():dismiss());
   close.addEventListener('click',dismiss);
   pane.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();dismiss();}
+    if(event.key==='Escape'&&!event.isComposing){
+      event.preventDefault();event.stopPropagation();
+      if(activeUtility)closeUtility(true);else dismiss();
+    }
   });
   refresh();
   function showChart(){
@@ -440,8 +444,30 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     canvas?.focus({preventScroll:true});
     canvas?.scrollIntoView({block:'nearest',behavior:'instant'});
   }
+  function installUtility(element){
+    element.hidden=true;
+    pane.insertBefore(element,notice);
+    element.addEventListener('toggle',()=>{
+      if(activeUtility===element&&!element.open)closeUtility(true);
+    });
+  }
+  function closeUtility(restore){
+    if(!activeUtility)return;
+    const element=activeUtility;activeUtility=null;
+    element.open=false;element.hidden=true;
+    if(restore)(tools?.element.querySelector('button')??input)?.focus({preventScroll:true});
+  }
+  function revealUtility(element){
+    if(activeUtility!==element){closeUtility(false);activeUtility=element;}
+    element.hidden=false;
+  }
+  function showReports(){
+    if(pane.hidden||!reports)return;
+    revealUtility(reports.element);reports.open();
+  }
   function showChartMemory(){
     if(pane.hidden||!memory||!memoryBox.isConnected)return false;
+    revealUtility(memoryBox);
     refreshMemory();
     memoryBox.open=true;
     memoryTitle.focus({preventScroll:true});

@@ -18,7 +18,7 @@ const ctx=vm.createContext({chartReadingDock:null,
 });
 vm.runInContext(source.slice(source.indexOf('function renderChartAnswer('),source.indexOf("byId('question-form').addEventListener(")),ctx);
 const render=extra=>{decisionInput={...decisionInput,...extra};vm.runInContext('renderChartAnswer()',ctx);return answer.textContent;};
-assert.match(render(),/Entry 110 · TP 125 · SL 100/);
+assert.match(render(),/^Entry 110\nTP 125\nSL 100 .*emir değil/);
 for(const [readiness,label] of [['offline','Çevrimdışı'],['history','Geçmiş mumlar'],['replay','Geçmiş mumlar'],['closed','kapalı'],['stale','eski'],['paused','duraklatıldı']]){
  const result=render({readiness});
  assert.match(result,new RegExp(label,'i'));
@@ -26,7 +26,7 @@ for(const [readiness,label] of [['offline','Çevrimdışı'],['history','Geçmi�
 }
 assert.doesNotMatch(render({readiness:'latest',feedKind:'gap'}),/\bTP\b|777/);
 assert.doesNotMatch(render({readiness:'latest',feedKind:'ready',now:200}),/\bTP\b|777/);
-assert.match(render({now:199,decision:{kind:'adaptive',reason:'observed',trial:'active',levels:{entry:111,stop:95,target:134}}}),/111 · TP 134 · SL 95/);
+assert.match(render({now:199,decision:{kind:'adaptive',reason:'observed',trial:'active',levels:{entry:111,stop:95,target:134}}}),/111\nTP 134\nSL 95/);
 assert.doesNotMatch(render({validUntil:null}),/\bTP\b/);
 assert.match(render({decision:{kind:'adaptive',reason:'no-context',levels:null}}),/üst zaman dilimi/);
 assert.match(source,/updateChartDecision\(input,phrase\);\s*if\(chartQuestion\)renderChartAnswer\(input\);/);

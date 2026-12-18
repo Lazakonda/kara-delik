@@ -689,7 +689,14 @@
  position:absolute;inset-inline-start:0;inset-block-end:calc(100% + 4px);z-index:3;box-sizing:border-box;
  inline-size:min(100%,272px);max-block-size:min(16rem,32dvh);box-shadow:0 8px 24px #0006;
 }
-:root.mw-focus #terminal #chart-reading-dock :is(.adam-local-report-panel,.adam-memory) {margin-inline:0}
+/* These panels appear only when opened from + or a supported chat action. */
+:root.mw-focus #terminal #chart-reading-dock :is(.adam-local-report-panel,.adam-memory) {
+ margin-inline:0;max-block-size:min(270px,34dvh);overflow:auto;overscroll-behavior:contain;
+}
+:root.mw-focus #terminal #chart-reading-dock :is(.adam-local-report-panel,.adam-memory) > summary {
+ padding-block:7px;min-block-size:28px;
+}
+:root.mw-focus #terminal #chart-reading-dock #question-answer {line-height:1.55}
 :root.mw-focus #terminal #chart-reading-dock .chart-reading-note{font:500 11px/1.5 system-ui;color:#a4a9b2;text-align:center;margin:8px 0}
 :root.mw-focus #terminal #chart-reading-dock #question-answer{overflow-wrap:anywhere}
 @media(max-width:760px){

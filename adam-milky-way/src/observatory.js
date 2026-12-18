@@ -44,7 +44,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99525';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99525';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99529';
 import {createAdamLocalContext} from './adam-local-context.js?v=99491';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -112,7 +112,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99528';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99529';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4787,14 +4787,24 @@ function renderChartAnswer(decisionInput) {
     const cadence=Number(interval)*60;
     const verifiedBreak=fvg?null:describeBreakEvidence(mark,visible,cadence);
     const gapProof=fvg?describeFvgEvidence(mark,visible,cadence):null;
+    const level=priceText(mark[1]);
+    const headline=fvg?phrase(
+      'There is an FVG from '+priceText(mark[4])+' to '+level+'.',
+      'FVG '+priceText(mark[4])+' – '+level+' aralığında.'):
+      verifiedBreak?phrase(
+        'Price broke '+(verifiedBreak.side==='up'?'above ':'below ')+level+' ('+verifiedBreak.kind+').',
+        level+' seviyesinde '+(verifiedBreak.side==='up'?'yukarı':'aşağı')+' yönlü kırılım var ('+verifiedBreak.kind+').'):
+      chartQuestion.breakFilter?phrase('There is a possible '+title+' at '+level+'.',level+' seviyesinde olası '+title+' var.'):
+      phrase('There is a possible structure break at '+level+'.',
+        level+' seviyesinde olası bir yapı kırılımı var.');
     const evidence=fvg?fvgEvidenceLabels(gapProof,phrase):
-      verifiedBreak?[(chartQuestion.breakFilter?'':verifiedBreak.kind+' · ')+(verifiedBreak.side==='up'?phrase('Upward','Yukarı'):phrase('Downward','Aşağı')),
-        phrase('Closing price: ','Kapanış fiyatı: ')+priceText(verifiedBreak.close)]:
-        [phrase('Candidate mark: consecutive closes could not be verified.','Aday işaret: ardışık kapanış teyit edilemedi.')];
+      verifiedBreak?[phrase('Closing price: ','Kapanış fiyatı: ')+priceText(verifiedBreak.close)]:
+        [phrase('Consecutive closes could not be verified.','Ardışık kapanış teyit edilemedi.')];
     const teaching=chartReadingDock?.teachingEnabled()?
       explainAdamMark({study:chartQuestion.study,mark,fvg:gapProof,structure:verifiedBreak,phrase,priceText}):'';
-    present([name+' · '+interval+phrase('m',' dk'),source,title+' '+(fvg?priceText(mark[4])+' – ':'')+priceText(mark[1]),
-      phrase('Candle close: ','Mum kapanışı: ')+timeLabel(at),...evidence].join(' · ')+(teaching?'\n\n'+teaching:''),'ready');
+    const context=[name,interval+phrase('m',' dk'),source].join(' · ');
+    present([headline,[...evidence,(fvg||verifiedBreak?phrase('Candle close: ','Mum kapanışı: '):
+      phrase('Candidate candle close: ','Aday mumun kapanışı: '))+timeLabel(at)].join('\n'),teaching,context].filter(Boolean).join('\n\n'),'ready');
     return;
   }
   const input=decisionInput??chartDecisionInput();
@@ -4816,9 +4826,8 @@ function renderChartAnswer(decisionInput) {
   const direction = stats.highShift > threshold && stats.lowShift > threshold ? phrase('Highs and lows are rising.', 'Tepeler ve dipler yükseliyor.') :
     stats.highShift < -threshold && stats.lowShift < -threshold ? phrase('Highs and lows are falling.', 'Tepeler ve dipler düşüyor.') :
       phrase('Price structure is mixed.', 'Fiyat yapısı karışık.');
-  const parts = [
-    [name + ' · ' + interval + phrase('m', ' dk'), source, quoteBasis(name,source,phrase), phrase('Closed: ', 'Kapanış: ') + timeLabel(last[0]+Number(interval)*60)].filter(Boolean).join(' · '),
-  ];
+  const parts = [];
+  const context=[name+' · '+interval+phrase('m',' dk'),source,quoteBasis(name,source,phrase),phrase('Closed: ','Kapanış: ')+timeLabel(last[0]+Number(interval)*60)].filter(Boolean).join(' · ');
   if (chartQuestion.intent === 'pressure') {
     const bodies = visibleBars.slice(-12).map((bar) => bar[4] - bar[1]);
     const up = bodies.reduce((total, value) => total + Math.max(0, value), 0);
@@ -4846,8 +4855,10 @@ function renderChartAnswer(decisionInput) {
     const decision=raw?.levels&&!showLevels?
       {...raw,reason:raw.kind==='adaptive'&&blockedReason==='window'?raw.reason:blockedReason,
         decisionReason:blockedReason,levels:null}:raw;
-    parts.push(decision?.kind==='adaptive'?adaptiveDisplayMessage(decision,{phrase,price:priceText}):
-      chartEntryLine(decision,frozenTradePlan,{phrase,price:priceText}));
+    const levelsText=decision?.kind==='adaptive'?adaptiveDisplayMessage(decision,{phrase,price:priceText}):
+      chartEntryLine(decision,frozenTradePlan,{phrase,price:priceText});
+    // Put the requested levels or reason first. The shared chart engine still decides which levels are valid.
+    parts.unshift(decision?.levels?levelsText.replace(/ · (?=(?:TP|SL) )/g,'\n'):levelsText);
     if(plot){
       const roles=currentScenarioWeave?.roles??[];
       if(showLevels&&shown.entry!=='managed'&&['entry','stop','target'].every(role=>roles.includes(role))){
@@ -4862,7 +4873,7 @@ function renderChartAnswer(decisionInput) {
       }
     }
   }else if(shown.entry==='checking')parts.push(shown.text);
-  present(parts.join(' '),'ready');
+  present([...parts.filter(Boolean),context].join('\n\n'),'ready');
 }
 
 function isAdamChartPlot(key,tokens){

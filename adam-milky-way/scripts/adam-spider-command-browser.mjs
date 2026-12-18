@@ -229,6 +229,22 @@ try{
    assert.ok(!overflow && input.top>=outer.bottom && input.left<form.left+12 && input.right>form.right-12,'full-width input above actions at '+width);
    assert.ok(Math.abs(plus.top-send.top)<2 && plus.right<send.left && plus.height>=44 && send.height>=44,'aligned actions at '+width);
   };
+  const reportsPane=page.locator('.adam-local-report-panel'),memoryPane=page.locator('.adam-memory');
+  assert.equal(await reportsPane.isVisible(),false);
+  assert.equal(await memoryPane.isVisible(),false);
+  await plus.click();
+  await page.locator('#adam-plus-popover').getByRole('button',{name:'İstatistik raporları',exact:true}).click();
+  assert.equal(await reportsPane.isVisible(),true);
+  assert.equal(await memoryPane.isVisible(),false);
+  await plus.click();
+  await page.locator('#adam-plus-popover').getByRole('button',{name:'Grafik hafızası',exact:true}).click();
+  assert.equal(await memoryPane.isVisible(),true);
+  assert.equal(await reportsPane.isVisible(),false);
+  assert.equal(await memoryPane.getByRole('checkbox').isChecked(),false);
+  await page.keyboard.press('Escape');
+  assert.equal(await memoryPane.isVisible(),false);
+  assert.equal(await plus.evaluate(n=>document.activeElement===n),true);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-v1')),null);
   assert.equal(await send.isDisabled(),true);
   const empty=await measure();aligned(empty);
   await input.fill('Grafiği incele\n'.repeat(18));
@@ -266,6 +282,11 @@ try{
   const launcher=page.getByRole('button',{name:'ADAM',exact:true});
   await launcher.click();
   const reopen=async()=>{if(await launcher.getAttribute('aria-expanded')==='false')await launcher.click();};
+  const toolTrigger=page.getByRole('button',{name:'Ekler ve araçlar',exact:true});
+  const openUtility=async name=>{
+   if(await toolTrigger.getAttribute('aria-expanded')==='false')await toolTrigger.click();
+   await page.locator('#adam-plus-popover').getByRole('button',{name,exact:true}).click();
+  };
   const ask=async text=>{await page.locator('#question-input').fill(text);await page.getByRole('button',{name:'Gönder',exact:true}).click();};
   await ask('Örümcekle çiz');
   assert.match(await page.locator('#question-answer').textContent(),/Örümcek aktif grafikte çizdi: XAU\/USD · 60 dk/);
@@ -285,7 +306,7 @@ try{
   await reopen();await ask('Bu nerede?');
   assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
   await reopen();await ask('BOS');
-  assert.match(await page.locator('#question-answer').textContent(),/BOS 6/);
+  assert.match(await page.locator('#question-answer').textContent(),/^6 seviyesinde olası BOS var\.\n\nArdışık kapanış teyit edilemedi/);
   await reopen();await ask('FVG ve kırılım nerede?');
   assert.match(await page.locator('#question-answer').textContent(),/Hangisini işaretleyeyim/);
   await ask('EURUSD işlem önerisi ver grafikte çiz');
@@ -314,7 +335,7 @@ try{
   assert.equal(await page.locator('#chart').evaluate(n=>n===document.activeElement),true);
   assert.equal(await pending.isVisible(),false);
   await reopen();
-  await page.locator('.adam-memory summary').click();
+  await openUtility('Grafik hafızası');
   const opt=page.getByRole('checkbox',{name:'Grafik konularını bu cihazda hatırla'});
   assert.equal(await opt.isChecked(),false);
   assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-v1')),null);
@@ -348,7 +369,7 @@ try{
   assert.doesNotMatch(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
   await ask('FVG nerede?');
   await reopen();
-  await page.locator('.adam-memory summary').click();
+  await openUtility('Grafik hafızası');
   const editBiquote=page.getByRole('button',{name:'Düzelt: XAU/USD · 60 dk · biquote · FVG'});
   const forgetKraken=page.getByRole('button',{name:'Unut: XAU/USD · 60 dk · Kraken · FVG'});
   const beforeCorrection=await page.evaluate(()=>JSON.parse(localStorage.getItem('adam-local-context-v1')));
@@ -504,7 +525,7 @@ try{
   assert.equal(await composer.inputValue(),'FVG nerede?');
   assert.match(await page.locator('#question-answer').textContent(),/Komut taslağı için/);
   await composer.press('Enter');
-  assert.match(await page.locator('#question-answer').textContent(),/Kraken.*FVG 3 – 5/);
+  assert.match(await page.locator('#question-answer').textContent(),/^FVG 3 – 5[\s\S]*XAU\/USD · 60 dk · Kraken$/);
   await reopen();
   await page.evaluate(()=>window.feedTo('biquote'));
   await composer.fill('FVG nedir?');
@@ -515,10 +536,10 @@ try{
   await reopen();
   await page.evaluate(()=>window.enableFvgProof());
   await ask('FVG nerede?');
-  assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5.*Yükseliş FVG · Kısmi temas/);
+  assert.match(await page.locator('#question-answer').textContent(),/^FVG 3 – 5 aralığında\.\n\nYükseliş FVG\nKısmi temas/);
   await reopen();
   await ask('Bunu grafikte göster');
-  assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5.*Yükseliş FVG/);
+  assert.match(await page.locator('#question-answer').textContent(),/^FVG 3 – 5[\s\S]*Yükseliş FVG/);
   await reopen();
   await page.evaluate(()=>window.replayTo(4));
   await ask('Onu işaretle');
@@ -537,16 +558,16 @@ try{
   await ask('Onu işaretle');
   assert.match(await page.locator('#question-answer').textContent(),/neyi arayayım/);
   await page.evaluate(()=>window.enableBreakProof());
-  await ask('Kırılım nerede?');
-  assert.match(await page.locator('#question-answer').textContent(),/Yapı kırılımı 5.*CHoCH · Aşağı.*Kapanış fiyatı: 4/);
+  await ask('xauusd grafikte çiz kırılım');
+  assert.match(await page.locator('#question-answer').textContent(),/^5 seviyesinde aşağı yönlü kırılım var \(CHoCH\)\.\n\nKapanış fiyatı: 4\nMum kapanışı: /);
   await reopen();
   await ask('BOS nerede?');
   assert.match(await page.locator('#question-answer').textContent(),/eşleşen işaret yok: BOS/);
   await ask('CHoCH nerede?');
-  assert.match(await page.locator('#question-answer').textContent(),/CHoCH 5.*Aşağı · Kapanış fiyatı: 4/);
+  assert.match(await page.locator('#question-answer').textContent(),/^5 seviyesinde aşağı yönlü kırılım var \(CHoCH\)\.\n\nKapanış fiyatı: 4/);
   await reopen();
   await ask('Bunu grafikte göster');
-  assert.match(await page.locator('#question-answer').textContent(),/CHoCH 5/);
+  assert.match(await page.locator('#question-answer').textContent(),/5 seviyesinde aşağı yönlü kırılım var \(CHoCH\)/);
   await reopen();
   await ask('BOS ve CHoCH göster');
   assert.match(await page.locator('#question-answer').textContent(),/BOS mu, CHoCH mu/);
@@ -575,7 +596,7 @@ try{
   assert.equal(await card.isVisible(),false);
   await ask('CHoCH nerede?');
   await apply.press('Enter');
-  assert.match(await page.locator('#question-answer').textContent(),/CHoCH 5.*Kapanış fiyatı: 4/);
+  assert.match(await page.locator('#question-answer').textContent(),/^5 seviyesinde aşağı yönlü kırılım var \(CHoCH\)[\s\S]*Kapanış fiyatı: 4/);
   assert.equal(await card.isVisible(),false);
   await reopen();
   await ask('CHoCH nerede?');
@@ -621,12 +642,12 @@ try{
   await tools.click();
   const plusPanel=page.locator('#adam-plus-popover');
   assert.deepEqual(await plusPanel.getByRole('group').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),
-    ['Ekler ve veri','Grafik','Modlar','Atölye','Raporlar']);
+    ['Ekler ve veri','Grafik','Modlar','Atölye','Raporlar','Kişisel ayarlar']);
   const plusGroups=plusPanel.getByRole('group');
   assert(await plusGroups.nth(0).getByRole('button',{name:'CSV mum verisi aktar',exact:true}).isVisible());
   assert(await plusGroups.nth(2).getByRole('button',{name:'Öğret modu',exact:true}).isVisible());
   assert(await plusGroups.nth(3).getByRole('button',{name:'Geçmiş test ayarları',exact:true}).isVisible());
-  assert.equal(await plusPanel.getByRole('button').count(),7);
+  assert.equal(await plusPanel.getByRole('button').count(),8);
   assert(await plusPanel.evaluate(node=>node.scrollHeight>node.clientHeight));
   await page.keyboard.press('Tab');
   assert(await plusPanel.evaluate(node=>node.contains(document.activeElement)));
@@ -865,7 +886,7 @@ try{
   assert.equal(savedLocal[0].source,'Kraken');
   assert.equal(savedLocal[0].data,undefined);assert.equal(savedLocal[0].measure,undefined);
   const reports=page.locator('.adam-local-report-panel');
-  await reports.locator('summary').click();
+  await openUtility('İstatistik raporları');
   await reports.locator('li strong').filter({hasText:'Kırmızı dizi ölçümü'}).waitFor();
   const [downloaded]=await Promise.all([page.waitForEvent('download'),
     reports.getByRole('button',{name:/CSV indir:/}).click()]);
