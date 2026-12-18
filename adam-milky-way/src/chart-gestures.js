@@ -82,3 +82,60 @@ export function mountChartGestures(canvas,{getFrame,getWindow,getAnchor,onTime,o
     if(zone==='time'||zone==='price'){claim(event);onReset(zone);}
   },true);
 }
+
+// The plot keeps native vertical scrolling. Start the vertical price drag on
+// its own hit area so the browser does not claim it as a page-scroll gesture.
+export function mountTouchPriceAxis(canvas,{getFrame,onPrice,onReset,onClaim}){
+  const rail=canvas.ownerDocument.createElement('div');
+  rail.className='chart-touch-price-axis';
+  rail.setAttribute('aria-hidden','true');
+  rail.hidden=true;
+  canvas.after(rail);
+  let drag=null, lastTap=null;
+  const localY=event=>event.clientY-canvas.getBoundingClientRect().top;
+  rail.addEventListener('pointerdown',event=>{
+    const frame=getFrame();
+    if(!frame||event.button!==0||!event.isPrimary||drag)return;
+    event.preventDefault();
+    event.stopPropagation();
+    drag={id:event.pointerId,frame,y:localY(event),moved:false};
+    try{rail.setPointerCapture(event.pointerId);}catch{}
+    onClaim?.();
+  });
+  rail.addEventListener('pointermove',event=>{
+    if(drag?.id!==event.pointerId)return;
+    const delta=localY(event)-drag.y;
+    if(!drag.moved&&Math.abs(delta)<4)return;
+    event.preventDefault();
+    drag.moved=true;lastTap=null;
+    onPrice(scaleChartPrices(drag.frame,drag.y,Math.exp(delta/160)));
+  });
+  function finish(event){
+    if(drag?.id!==event.pointerId)return;
+    const cleanTap=event.type==='pointerup'&&!drag.moved;
+    drag=null;
+    if(!cleanTap){lastTap=null;return;}
+    const y=localY(event);
+    if(lastTap&&event.timeStamp-lastTap.at<350&&Math.abs(y-lastTap.y)<28){
+      lastTap=null;
+      onReset();
+    }else lastTap={at:event.timeStamp,y};
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])rail.addEventListener(type,finish);
+  rail.addEventListener('wheel',event=>{
+    const frame=getFrame();
+    if(!frame||!event.deltaY||event.altKey||event.metaKey)return;
+    event.preventDefault();
+    const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?180:1);
+    onPrice(scaleChartPrices(frame,localY(event),Math.exp(clamp(delta*.0018,-.45,.45))));
+  },{passive:false});
+  return {
+    sync(frame=getFrame()){
+      rail.hidden=!frame;
+      if(!frame){drag=null;lastTap=null;return;}
+      rail.style.left=frame.right+'px';
+      rail.style.top=frame.top+'px';
+      rail.style.height=(frame.bottom-frame.top)+'px';
+    },
+  };
+}

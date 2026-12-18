@@ -1,5 +1,5 @@
-import {mountChartGestures,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99452';
-import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99452';
+import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99453';
+import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99453';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99444';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99447';
@@ -54,7 +54,7 @@ import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candl
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
-import { installMissionShell } from './mission-shell.js?v=99452';
+import { installMissionShell } from './mission-shell.js?v=99453';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99341';
@@ -71,7 +71,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99452';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99453';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -354,6 +354,7 @@ let view = 'bars';
 let state = 'loading';
 let feedWarning = false;
 let feedIssue = null;
+let touchPriceAxis=null;
 let hovered = null, chartFrame=null, pendingHoverDraw=0, keyboardCandle=null;
 let animation = 0;
 let progress = 1;
@@ -3039,6 +3040,7 @@ function draw() {
     drawingTools?.paintCursor(context);
     showOHLC(displayedCandle,{forming:displayedCandle===openBar,gapBefore:gapBeforeIndex(displayedIndex)});
   }
+  touchPriceAxis?.sync();
   const weave=scenarioSpider.frame();
   const cursor = progress * tracePoints.length;
   const plotClip=screenshotClip||marketClip;
@@ -4913,6 +4915,12 @@ mountChartGestures(chart,{
     else{manualChartWindow=null;changeZoom();}
   },
 });
+touchPriceAxis=mountTouchPriceAxis(chart,{
+  getFrame:getGestureFrame,onPrice:setChartPriceRange,
+  onReset(){manualPriceRange=null;draw();},
+  onClaim(){chartDrag=null;hovered=null;chart.classList.remove('dragging');},
+});
+touchPriceAxis.sync();
 chart.addEventListener('wheel', (event) => {
   if (view === 'image' && event.ctrlKey && event.deltaY) {
     event.preventDefault();

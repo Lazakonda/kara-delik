@@ -296,9 +296,13 @@ body { isolation: isolate; }
 .journal-filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin: 10px 0; color: var(--muted); font-size: .78rem; }
 .journal-filters label { display: flex; align-items: center; gap: 6px; }
 @media (hover: none) { .chart-uploads .upload-shortcut { display: none; } }
-/* Keep single-finger horizontal chart panning while allowing native page magnification. */
+/* The main plot permits page scrolling; only the mobile price rail owns vertical dragging. */
 #chart.market-chart { cursor: crosshair; touch-action: pan-y; }
 #chart.dragging { cursor: grabbing; }
+.chart-touch-price-axis { display:none; position:absolute; right:0; z-index:2; touch-action:none; user-select:none; cursor:ns-resize; }
+@media (pointer:coarse) {
+  .chart-touch-price-axis:not([hidden]) { display:block; }
+}
 .setup-picker { display: flex; flex-wrap: wrap; gap: 5px 10px; justify-content: space-between; align-items: center; color: var(--muted); font-size: .78rem; }
 .setup-picker select { padding: .33rem .55rem; font-size: .77rem; }
 .history-form { display: flex; align-items: end; gap: 9px; flex-wrap: wrap; }
