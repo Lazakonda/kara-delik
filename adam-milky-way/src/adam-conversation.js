@@ -7,7 +7,7 @@ export function normalizeAdam(value){
 export function adamRequest(value){
   const t=normalizeAdam(value).replace(/^(?:adam |lutfen |bana )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
   if(!t||/\b(?:degil|istemiyorum|silme\w*|kaldirma\w*|temizleme\w*|cizme\w*|yapma\w*|gosterme\w*|kapatma\w*|acma\w*|dokunma|sakin|not|dont|don t|without|alarm|uyari|pozisyon|hesap|emri|gonder|buy|sell|backtest|pine|python|javascript)\b/.test(t))return null;
-  const block=/\b(?:order ?block(?:u|lar|lari)?|emir blogu|ob)\b/.test(t);
+  const block=/\b(?:order ?block(?:u|unu|lar|lari|larini)?|emir blogu(?:nu)?|ob)\b/.test(t);
   const erase=/\b(?:sil|siler|temizle|temizler|kaldir|kaldirir|remove|clear|delete)\b/.test(t);
   if(erase){
     if(/\b(?:benim|cizdigim|cizdiklerim|elle|manuel|manual|my|kayitli|gecmis|mesaj)\b/.test(t))return null;
