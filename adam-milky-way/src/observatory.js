@@ -1,3 +1,4 @@
+import {describeFvgEvidence,fvgEvidenceLabels} from './adam-fvg-evidence.js?v=99467';
 import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=99454';
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99454';
@@ -78,7 +79,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99466';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99467';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4057,8 +4058,9 @@ function renderChartAnswer(decisionInput) {
       if(scope&&adamContext.remember(scope,chartQuestion.study))chartReadingDock?.refresh();
     }
     const at=visible[fvg?mark[3]+2:mark[5]][0]+Number(interval)*60;
+    const evidence=fvg?fvgEvidenceLabels(describeFvgEvidence(mark,visible,Number(interval)*60),phrase):[];
     present([name+' · '+interval+phrase('m',' dk'),source,title+' '+(fvg?priceText(mark[4])+' – ':'')+priceText(mark[1]),
-      phrase('Candle close: ','Mum kapanışı: ')+timeLabel(at)].join(' · '),'ready');
+      phrase('Candle close: ','Mum kapanışı: ')+timeLabel(at),...evidence].join(' · '),'ready');
     return;
   }
   const input=decisionInput??chartDecisionInput();
