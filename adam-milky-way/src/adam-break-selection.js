@@ -49,3 +49,9 @@ export function formatAdamBreakExplanation(row,{phrase=en=>en,price=String,time=
    'Fitil tek başına teyit sayılmaz. Bu, geçmiş bir gözlemdir; tahmin değildir.')
  ];
 }
+
+export function recheckAdamFocusedBreak(pin,scope,rows){
+ if(!pin?.key||!pin.scope||pin.scope!==scope||!Array.isArray(rows))return null;
+ const matches=rows.filter(row=>rowKey(row)===pin.key);
+ return matches.length===1?matches[0]:null;
+}

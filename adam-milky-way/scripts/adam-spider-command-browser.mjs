@@ -52,7 +52,7 @@ import {isAdamHelp,adamHelpLines} from '/src/adam-help.js';
 import {explainAdamMark} from '/src/adam-teach.js';
 import {adamPlanEvidence} from '/src/adam-plan-evidence.js';
 import {adamBreakFilter,filterAdamBreakMarks} from '/src/adam-break-filter.js';
-import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation} from '/src/adam-break-selection.js';
+import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak} from '/src/adam-break-selection.js';
 import {isAdamMultiBreakInventory,readAdamBreakInventory,verifiedAdamBreakInventory,formatAdamBreakInventory} from '/src/adam-break-inventory.js';
 import {describeBreakEvidence} from '/src/adam-break-evidence.js';
 import {previousAdamChartTopic,refersToAdamChartTopic} from '/src/adam-chart-reference.js';
@@ -115,6 +115,7 @@ window.enableSelectionFixture=()=>{
 };
 window.removeOldFvg=()=>{analysis.marks=analysis.marks.filter(mark=>mark[3]!==0);renderChartAnswer();};
 window.focusedClosure=()=>keyboardCandle;
+window.simulateChartBlur=()=>{keyboardCandle=null;};
 window.breakInventoryFixture=()=>{
  replayEnd=null;chartOffset=0;
  bars=[[3600,10,12,9,11],[7200,11,12,10,11],[10800,11,14,11,13],[14400,13,13,8,9],[18000,9,12,9,11]];
@@ -1151,6 +1152,13 @@ try{
   assert.equal(await page.evaluate(()=>window.focusedClosure()),10800);
   assert.match(await page.locator('#question-answer').textContent(),/Teyitli kırılım mumu odaklandı/);
   await reopen();
+  await page.evaluate(()=>window.simulateChartBlur());
+  await ask('Bu kırılım nasıl teyit edildi?');
+  assert.match(await page.locator('#question-answer').textContent(),/Teyit kapanışı: 13/);
+  assert.equal(await page.evaluate(()=>window.focusedClosure()),null);
+  await page.evaluate(()=>{window.replayTo(3);window.renderInventory();});
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Teyit kapanışı: 13/);
+  await page.evaluate(()=>{window.replayTo(null);window.renderInventory();});
   await ask('Son 2 CHoCH’u göster');
   assert.match(await page.locator('#question-answer').textContent(),/CHoCH · Aşağı · Seviye: 10/);
   await page.evaluate(()=>{window.replayTo(3);window.renderInventory();});

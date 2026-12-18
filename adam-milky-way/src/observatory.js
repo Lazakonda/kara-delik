@@ -1,4 +1,4 @@
-import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation} from './adam-break-selection.js?v=99523';
+import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak} from './adam-break-selection.js?v=99524';
 import {isAdamMultiBreakInventory,readAdamBreakInventory,verifiedAdamBreakInventory,formatAdamBreakInventory} from './adam-break-inventory.js?v=99521';
 import {formatClosedAlarmReference} from './adam-alert-preview-reference.js?v=99520';
 import {isAdamScopedMemoryRead,readAdamScopedMemory,formatAdamScopedMemory} from './adam-scoped-memory-read.js?v=99514';
@@ -112,7 +112,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99523';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99524';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4081,6 +4081,24 @@ function currentFvgList(request) {
   return {scope:{symbol:currentSymbol()[0],interval,feed:source,replay:replayEnd,lastOpen:data.at(-1)?.[0]},
     rows:verifiedFvgInventory(analysis.marks,data,Number(interval)*60,request)};
 }
+function focusedBreakProofScope(openAt){
+  const end=visibleCandleEnd(),last=bars[end-1]?.[0],interval=String(loadedInterval);
+  const display=chartReadinessEvidence({last,minutes:Number(interval),showSource:true});
+  return view==='bars'&&state==='ready'&&['Kraken','biquote'].includes(source)&&display.lastClosed!==null&&
+    Number.isSafeInteger(openAt)?
+    JSON.stringify([currentSymbol()[0],interval,source,display.kind,replayEnd,chartOffset,last,openAt]):null;
+}
+function currentFocusedBreakProof(proof){
+  if(!proof)return null;
+  const scope=focusedBreakProofScope(proof.openAt);
+  if(!scope||scope!==proof.scope)return null;
+  const cadence=Number(loadedInterval)*60,end=visibleCandleEnd();
+  const index=bars.findIndex((bar,i)=>i<end&&bar?.[0]===proof.openAt);
+  if(index<0||proof.openAt+cadence>Date.now()/1000)return null;
+  const matches=(analysis?.marks??[]).filter(mark=>mark?.[0]==='breaks'&&mark[5]===index)
+    .map(mark=>describeBreakEvidence(mark,bars,cadence));
+  return recheckAdamFocusedBreak(proof,scope,matches);
+}
 function focusAdamBreakCandle(expected){
   if(chartQuestion?.breakPick!==expected||!chartReadingDock?.isOpen())return;
   const item=currentPinnedAdamBreak(expected.pin,currentAdamBreakInventory(expected.request)),end=visibleCandleEnd();
@@ -4093,6 +4111,10 @@ function focusAdamBreakCandle(expected){
   chartQuestion={breakFocus:'focused'};
   chartReadingDock.showChart();draw();
   if(document.activeElement!==chart||keyboardCandle!==bars[at][0])chartQuestion={breakFocus:'unavailable'};
+  else{
+    const openAt=bars[at][0],scope=focusedBreakProofScope(openAt);
+    if(scope)chartQuestion.focusedBreakProof={scope,openAt,key:expected.pin.key};
+  }
   renderChartAnswer();
 }
 function focusAdamFvgCandle(expected){
@@ -4529,13 +4551,14 @@ function renderChartAnswer(decisionInput) {
     const q=chartQuestion.breakExplanation;
     chartReadingDock?.showResearchAction(null);
     const current=q.request?currentAdamBreakInventory(q.request):null;
-    const row=currentPinnedAdamBreak(q.pin,current);
+    const row=q.focused?currentFocusedBreakProof(q.focused):currentPinnedAdamBreak(q.pin,current);
     const lines=formatAdamBreakExplanation(row,{phrase,price:priceText,time:timeLabel});
     if(!lines){
       present(phrase('List the breaks again, then name a row to explain.',
         'Kırılımları yeniden listele, sonra açıklanacak sırayı yaz.'),'blocked');return;
     }
-    const header=[current.symbol+' · '+current.interval+phrase('m',' dk'),current.source,current.headline].filter(Boolean).join(' · ');
+    const header=q.focused?[currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk'),source].join(' · '):
+      [current.symbol+' · '+current.interval+phrase('m',' dk'),current.source,current.headline].filter(Boolean).join(' · ');
     present([header,...lines].join('\n'),'ready');return;
   }
   if(chartQuestion.breakPick){
@@ -4982,6 +5005,10 @@ byId('question-form').addEventListener('submit', (event) => {
   }
   const breakExplanation=chartReadingDock?.isOpen()?readAdamBreakExplanation(input):null;
   if(breakExplanation){
+    const focused=breakExplanation.selected?(chartQuestion?.focusedBreakProof??chartQuestion?.breakExplanation?.focused):null;
+    if(focused){
+      chartQuestion={breakExplanation:{focused}};renderChartAnswer();return;
+    }
     const picked=chartQuestion?.breakPick??chartQuestion?.breakExplanation;
     const prior=chartQuestion?.breakInventory??picked?.snapshot;
     const current=prior?.request?currentAdamBreakInventory(prior.request):null;
