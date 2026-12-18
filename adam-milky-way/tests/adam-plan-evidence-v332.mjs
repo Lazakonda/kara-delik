@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {adamPlanEvidence,adamPlanEvidenceMatches} from '../src/adam-plan-evidence.js';
+const bars=[[0,1,3,1,3],[60,2,7,2,7],[120,5,8,5,8],[180,4,7,4,7]];
+const fvg=['fvg',5,'FVG',0,3],bos=['breaks',3,'BOS ↑',0,undefined,2];
+const a=adamPlanEvidence(fvg,bars,1);
+assert.deepEqual(a,{kind:'fvg',lower:3,upper:5,closedAt:180});
+assert.equal(adamPlanEvidence(fvg,bars.slice(0,2),1),null);
+assert.equal(adamPlanEvidence(fvg,bars,0),null);
+assert.deepEqual(adamPlanEvidence(bos,bars,1),{kind:'breaks',level:3,label:'BOS ↑',closedAt:180});
+assert.equal(adamPlanEvidence(['breaks',3,'other',0,undefined,2],bars,1),null);
+assert(adamPlanEvidenceMatches(a,adamPlanEvidence(fvg,bars,1)));
+assert(!adamPlanEvidenceMatches(a,adamPlanEvidence(fvg,bars,5)));
+assert(!adamPlanEvidenceMatches(a,adamPlanEvidence(['fvg',6,'FVG',0,3],bars,1)));
+assert(!adamPlanEvidenceMatches(a,null));
+console.log('ADAM plan display: exact marked band, close, replay cutoff and evidence change.');

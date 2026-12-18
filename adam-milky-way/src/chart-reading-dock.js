@@ -1,3 +1,4 @@
+import {adamPlanEvidenceMatches} from './adam-plan-evidence.js?v=99472';
 import {createAdamChartPreview} from './adam-chart-preview.js?v=99471';
 import {createAdamSessionHistory} from './adam-session-history.js?v=99461';
 import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
@@ -8,7 +9,7 @@ import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99471';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
-export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,onStop,memory}){
+export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onStop,memory}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
@@ -55,7 +56,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   const urls=doc.defaultView.URL,canvas=chart.querySelector('#chart');
   const attachment=getScreenshotScope&&typeof canvas?.toBlob==='function'&&typeof urls?.createObjectURL==='function'?
     createAdamChartAttachment({getScope:getScreenshotScope,makeURL:blob=>urls.createObjectURL(blob),revokeURL:url=>urls.revokeObjectURL(url)}):null;
-  let planMode=false,planPermit=null,planStale=false,planIssue=null;
+  let planMode=false,planPermit=null,planStale=false,planIssue=null,planEvidence=null,planEvidenceStale=false;
   const plan=createAdamChartPreview();
   const card=make('section'),cardTitle=make('strong'),cardSummary=make('p'),cardStatus=make('p');
   const cardApply=make('button'),cardCancel=make('button');
@@ -63,7 +64,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   cardStatus.setAttribute('role','status');cardApply.type=cardCancel.type='button';
   card.append(cardTitle,cardSummary,cardStatus,cardApply,cardCancel);scroll.append(card);
   function clearPlan(){
-    plan.discard();planStale=false;planIssue=null;
+    plan.discard();planStale=false;planIssue=null;planEvidence=null;planEvidenceStale=false;
   }
   const tools=attachment?mountAdamPlusMenu({document:doc,phrase,
     available:()=>Boolean(getScreenshotScope()),getPreview:attachment.current,
@@ -105,26 +106,31 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function refreshPlan(){
     const item=plan.inspect();
     if(item&&plan.status(getPlanScope?.())==='changed')planStale=true;
+    if(item&&planEvidence&&!planStale&&plan.status(getPlanScope?.())==='ready'&&
+       !adamPlanEvidenceMatches(planEvidence.note,getPlanEvidence?.(item.input,item.kind)?.note))planEvidenceStale=true;
     card.hidden=!planMode||(!item&&!planIssue);
     if(card.hidden)return;
     set(cardTitle,phrase('Chart plan · Not applied','Grafik planı · Uygulanmadı'));
     set(cardSummary,item?phrase('Find and show: ','Bul ve göster: ')+
       (item.kind==='fvg'?'FVG':phrase('Structure break','Yapı kırılımı'))+' · '+
-      scopeLabel({...item.scope,replay:item.scope.replayEnd!==null}):'');
+      scopeLabel({...item.scope,replay:item.scope.replayEnd!==null})+(planEvidence?' · '+planEvidence.summary:''):'');
     set(cardApply,phrase('Apply on chart','Grafikte uygula'));
     set(cardCancel,phrase('Cancel preview','Vazgeç'));
     cardApply.hidden=!item;
     const waiting=item&&plan.status(getPlanScope?.())==='waiting';
-    cardApply.disabled=pending||!item||planStale||Boolean(waiting);
+    cardApply.disabled=pending||!item||planStale||planEvidenceStale||Boolean(waiting);
     set(cardStatus,planStale?phrase('Chart changed. Send the draft again to prepare a new plan.',
       'Grafik değişti. Yeni plan için taslağı tekrar gönder.'):
+      planEvidenceStale?phrase('The chart mark changed. Send again to preview the current mark.','Grafikteki işaret değişti. Güncel plan için taslağı tekrar gönder.'):
+      planIssue==='no-match'?phrase('No matching mark in the loaded closed candles.','Yüklenen kapanmış mumlarda eşleşen işaret yok.'):
       planIssue==='market'?phrase('Open the requested symbol before planning.','Plan hazırlamak için istenen sembolü önce aç.'):
       planIssue==='interval'?phrase('Select the requested timeframe before planning.','Plan hazırlamak için istenen mum aralığını önce seç.'):
       planIssue||waiting?phrase('A ready candle chart is required.','Verisi hazır bir mum grafiği gerekiyor.'):'');
   }
   cardApply.addEventListener('click',()=>{
     const item=plan.inspect();
-    if(!item||pending||planStale||input?.value.trim()!==item.input||decidedDraft().kind!=='ok')return;
+    refreshPlan();
+    if(!item||pending||planStale||planEvidenceStale||input?.value.trim()!==item.input||decidedDraft().kind!=='ok')return;
     const result=plan.apply(item.id,getPlanScope?.());
     if(result.kind!=='ready'){if(result.kind==='changed')planStale=true;refreshPlan();return;}
     planPermit=result.command.input;
@@ -216,11 +222,16 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
         event.preventDefault();event.stopImmediatePropagation();
         const scope=getPlanScope?.();
         const item=plan.inspect();
-        if(!item||item.input!==value||planStale){
+        if(!item||item.input!==value||planStale||planEvidenceStale){
           clearPlan();
           if(intent.explicitMarket&&scope&&intent.explicitMarket!==scope.symbol)planIssue='market';
           else if(intent.explicitInterval&&scope&&intent.explicitInterval!==scope.interval)planIssue='interval';
-          else if(!plan.stage({input:value,kind:intent.planKind,scope}))planIssue='chart';
+          else if(!scope)planIssue='chart';
+          else{
+            planEvidence=getPlanEvidence?.(value,intent.planKind)??null;
+            if(getPlanEvidence&&!planEvidence)planIssue='no-match';
+            else if(!plan.stage({input:value,kind:intent.planKind,scope}))planIssue='chart';
+          }
         }
         refreshPlan();
         (cardApply.hidden||cardApply.disabled?cardCancel:cardApply).focus({preventScroll:true});

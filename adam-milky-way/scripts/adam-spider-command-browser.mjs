@@ -19,6 +19,7 @@ import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 import {isAdamHelp,adamHelpLines} from '/src/adam-help.js';
+import {adamPlanEvidence} from '/src/adam-plan-evidence.js';
 import {adamBreakFilter,filterAdamBreakMarks} from '/src/adam-break-filter.js';
 import {describeBreakEvidence} from '/src/adam-break-evidence.js';
 import {previousAdamChartTopic,refersToAdamChartTopic} from '/src/adam-chart-reference.js';
@@ -30,6 +31,7 @@ let replayEnd=null;
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,chartPanel=byId('chart-panel');
 const instruments=[{name:'XAU/USD',code:'XAUUSD',aliases:['altın']},{name:'EUR/USD',code:'EURUSD'}];
 let chartQuestion,view='bars',state='ready',source='fixture',loadedInterval='60';
+window.updateMark=()=>{analysis.marks[0][1]=4;chartReadingDock.refresh();};
 const analysis={marks:[['fvg',5,'FVG',0,3],['breaks',6,'BOS ↑',1,undefined,4]]};
 const priceText=String,timeLabel=String;
 byId('chart').getContext('2d').fillRect(6,5,20,30);
@@ -59,7 +61,7 @@ function trace(options){if(options.scenarioReplay)window.sweeps++;}
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getDraftIntent:getAdamDraftIntent,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -67,7 +69,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -339,6 +341,7 @@ try{
   const card=page.locator('.adam-chart-plan'),apply=page.getByRole('button',{name:'Grafikte uygula'});
   await ask('CHoCH nerede?');
   assert.match(await card.innerText(),/Uygulanmadı.*Yapı kırılımı/s);
+  assert.match(await card.innerText(),/CHoCH ↓ 5.*Mum kapanışı:/);
   assert.match(await page.locator('#question-answer').textContent(),/BOS mu, CHoCH mu/);
   assert(await apply.isEnabled());
   await page.evaluate(()=>window.replayTo(4));
@@ -366,6 +369,13 @@ try{
   await ask('EURUSD FVG');
   assert.match(await card.innerText(),/istenen sembolü önce aç/);
   assert.equal(await page.evaluate(()=>window.selected()),'XAU/USD');
+  await ask('BOS nerede?');
+  assert.match(await card.innerText(),/kapanmış mumlarda eşleşen işaret yok/);
+  assert.equal(await apply.isVisible(),false);
+  await ask('CHoCH nerede?');
+  await page.evaluate(()=>{window.updateMark();});
+  assert(await apply.isDisabled());
+  assert.match(await card.innerText(),/işaret değişti/);
   await ask('FVG çizme');
   assert.match(await page.locator('#question-answer').textContent(),/işaret eklemedim/);
   assert.equal(await card.isVisible(),false);
