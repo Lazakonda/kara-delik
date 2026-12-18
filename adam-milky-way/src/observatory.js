@@ -8,7 +8,8 @@ import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99459';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99458';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99460';
+import {createAdamLocalContext} from './adam-local-context.js?v=99460';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
@@ -75,7 +76,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99459';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99460';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -265,6 +266,9 @@ let snapshotKind = '';
 let snapshot = null, snapshotPhase = 'idle';
 let snapshotRequest = 0, snapshotController = null;
 let chartQuestion = null;
+let adamContextStore;
+try { adamContextStore=localStorage; } catch {}
+const adamContext=createAdamLocalContext(adamContextStore);
 let chartReadingDock,focusWorkspace;
 const watchKey = 'adam-milky-way-watchlist-v1';
 let watchlist = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
@@ -3931,6 +3935,10 @@ function selectInstrument(instrument) {
   refreshLabels();
 }
 
+function adamStudyScope(){
+  if(view!=='bars'||state!=='ready'||replayEnd!==null||!loadedInterval||!['Kraken','biquote'].includes(source))return null;
+  return {symbol:currentSymbol()[0],interval:String(loadedInterval),source};
+}
 function activeAdamStudyMark(data=revealed()){
   const q=chartQuestion;
   if(!q?.study||q.name!==currentSymbol()[0]||String(q.interval)!==String(loadedInterval)||
@@ -4023,6 +4031,11 @@ function renderChartAnswer(decisionInput) {
     const title=fvg?'FVG':phrase('Structure break','Yapı kırılımı');
     if(!mark){
       present(phrase('No matching mark in the loaded closed candles: ','Yüklenen kapanmış mumlarda eşleşen işaret yok: ')+title+'.','blocked');return;
+    }
+    if(chartQuestion.recordStudy){
+      chartQuestion.recordStudy=false;
+      const scope=adamStudyScope();
+      if(scope&&adamContext.remember(scope,chartQuestion.study))chartReadingDock?.refresh();
     }
     const at=visible[fvg?mark[3]+2:mark[5]][0]+Number(interval)*60;
     present([name+' · '+interval+phrase('m',' dk'),source,title+' '+(fvg?priceText(mark[4])+' – ':'')+priceText(mark[1]),
@@ -4122,7 +4135,9 @@ byId('question-form').addEventListener('submit', (event) => {
   const fromAdam=chartReadingDock?.isOpen();
   const priorStudy=chartQuestion?.name===currentSymbol()[0]&&String(chartQuestion.interval)===String(loadedInterval)&&
     chartQuestion.pinnedSource===source?chartQuestion.study:null;
-  const study=fromAdam&&adamChartStudy(input,priorStudy,instrument);
+  const compatibleScope=name===currentSymbol()[0]&&String(interval)===String(loadedInterval);
+  const remembered=fromAdam&&compatibleScope?adamContext.get(adamStudyScope()):null;
+  const study=fromAdam&&adamChartStudy(input,priorStudy??remembered,instrument);
   if(study==='ambiguous'){
     chartQuestion={studyAmbiguous:true};
     renderChartAnswer();return;
@@ -4133,7 +4148,7 @@ byId('question-form').addEventListener('submit', (event) => {
       chartQuestion={scopeNotice:true};renderChartAnswer();return;
     }
     const retrying=same&&state==='error'&&source!=='CSV';
-    chartQuestion={name,interval,study,...(same&&!retrying?{pinnedSource:source}:{})};
+    chartQuestion={name,interval,study,recordStudy:adamContext.enabled(),...(same&&!retrying?{pinnedSource:source}:{})};
     if(!same){chartQuestion.focusWhenReady=true;selectInstrument(instrument);return;}
     if(retrying){chartQuestion.focusWhenReady=true;loadMarket();return;}
     const mark=activeAdamStudyMark(),data=revealed();
@@ -7272,7 +7287,7 @@ chartQuickTools=mountChartQuickTools(
 
 chartReadingDock=mountChartReadingDock({
   chart:byId('chart-panel'),launcherAnchor:byId('open-chart-drawer'),form:byId('question-form'),
-  answer:byId('question-answer'),phrase,onStop:()=>{chartQuestion=null;},
+  answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},
   getContext:()=>view==='bars'&&state==='ready'&&loadedInterval&&source?
     [currentSymbol()[0],loadedInterval+phrase('m',' dk'),source].join(' · '):''
 });

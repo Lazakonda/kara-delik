@@ -1,5 +1,5 @@
 // Reuses the canonical local question form and answer. No model or network.
-export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,onStop}){
+export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,onStop,memory}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
@@ -109,6 +109,41 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   chart.before(frame);frame.append(pane,chart);launcherAnchor.after(launch);
   form.before(formHome);answer.before(answerHome);
   let originalHidden=false;
+  const memoryBox=make('details'),memoryTitle=make('summary'),memoryHelp=make('p'),memoryList=make('ul');
+  const memoryLabel=make('label'),memoryToggle=make('input'),memoryToggleText=make('span'),memoryClear=make('button'),memoryStatus=make('p');
+  memoryBox.className='adam-memory';memoryToggle.type='checkbox';memoryClear.type='button';
+  memoryStatus.setAttribute('role','status');
+  memoryLabel.append(memoryToggle,memoryToggleText);
+  memoryBox.append(memoryTitle,memoryHelp,memoryLabel,memoryList,memoryClear,memoryStatus);
+  if(memory)pane.insertBefore(memoryBox,notice);
+  function refreshMemory(){
+    if(!memory)return;
+    set(memoryTitle,phrase('Chart memory','Grafik hafızası'));
+    set(memoryHelp,phrase('Only the last chart topic for each market, interval and source. Available here for up to 7 days. No messages or prices.','Her sembol, zaman dilimi ve kaynak için yalnız son grafik konusu bu tarayıcıda en fazla 7 gün kullanılır. Mesajlar ve fiyatlar saklanmaz.'));
+    set(memoryToggleText,phrase('Remember chart topics on this device','Grafik konularını bu cihazda hatırla'));
+    set(memoryClear,phrase('Clear chart memory','Grafik hafızasını temizle'));
+    memoryToggle.checked=memory.enabled();
+    const rows=memory.entries();
+    memoryClear.disabled=!memoryToggle.checked;
+    const values=rows.map(({scope,study})=>[scope[0],scope[1]+phrase('m',' dk'),scope[2],study==='fvg'?'FVG':phrase('Structure break','Yapı kırılımı')].join(' · '));
+    if(memoryList.dataset.rows!==JSON.stringify(values)){
+      memoryList.dataset.rows=JSON.stringify(values);
+      memoryList.replaceChildren(...values.map(value=>{const row=make('li');row.textContent=value;return row;}));
+    }
+    memoryList.hidden=!values.length;
+  }
+  memoryToggle.addEventListener('change',()=>{
+    const next=memoryToggle.checked,ok=memory?.setEnabled(next);
+    set(memoryStatus,ok?(next?phrase('Chart memory on','Grafik hafızası açık'):phrase('Chart memory off and cleared','Grafik hafızası kapatıldı ve temizlendi')):
+      phrase('Browser storage unavailable','Tarayıcı depolaması kullanılamıyor'));
+    refreshMemory();
+  });
+  memoryClear.addEventListener('click',()=>{
+    set(memoryStatus,memory?.clear()?phrase('Chart memory cleared','Grafik hafızası temizlendi'):
+      phrase('Could not clear storage','Tarayıcı depolaması temizlenemedi'));
+    refreshMemory();
+  });
+  doc.defaultView.addEventListener('storage',event=>{if(event.key===null||event.key.startsWith('adam-local-context'))refreshMemory();});
   function refresh(){
     set(title,phrase('ADAM · Chart reading','ADAM · Grafik okuma'));
     set(launch,'ADAM');
@@ -120,6 +155,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const label=getContext();
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
     set(notice,phrase('Local analysis · Rule-based','Yerel analiz · Kural tabanlı'));
+    refreshMemory();
     for(const opt of suggestions.children)set(opt,phrase(opt.dataset.en,opt.dataset.tr));
   }
   function open({focus=true}={}){

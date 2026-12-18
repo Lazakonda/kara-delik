@@ -2764,3 +2764,10 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 @media(max-width:760px){.chart-reading-dock :is(.adam-stop,.adam-retry){min-height:44px}}
 .chart-reading-dock.adam-has-message :is(.chart-reading-prompt,.mw-questions){display:none}
 .chart-reading-dock #question-answer{white-space:pre-line}
+
+.adam-memory{flex:none;margin:.15rem .65rem .25rem;padding:.28rem .5rem;font-size:.76rem;border:1px solid #7775;border-radius:6px}
+.adam-memory summary{cursor:pointer}
+.adam-memory p{margin:.28rem 0}
+.adam-memory label{display:flex;gap:.36rem;align-items:center}
+.adam-memory ul{max-height:4.6rem;overflow:auto;margin:.24rem 0;padding-inline-start:1.2rem}
+.adam-memory button{font-size:inherit;margin-top:.25rem}

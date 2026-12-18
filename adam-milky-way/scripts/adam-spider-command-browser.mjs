@@ -18,6 +18,8 @@ import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
+import {createAdamLocalContext} from '/src/adam-local-context.js';
+const adamContext=createAdamLocalContext(localStorage),replayEnd=null;
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,chartPanel=byId('chart-panel');
 const instruments=[{name:'XAU/USD',code:'XAUUSD',aliases:['altın']},{name:'EUR/USD',code:'EURUSD'}];
 let chartQuestion,view='bars',state='ready',source='fixture',loadedInterval='60';
@@ -39,9 +41,9 @@ window.sweeps=0;
 function draw(){if(showSpiderRange)tracePoints=[[1,2,3]];}
 function trace(options){if(options.scenarioReplay)window.sweeps++;}
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
-${excerpt('function activeAdamStudyMark(','function marketButton(')}
+${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,onStop:()=>{chartQuestion=null;},getContext:()=> 'XAU/USD · 60 dk'});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getContext:()=> 'XAU/USD · 60 dk'});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -49,7 +51,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -113,6 +115,31 @@ try{
   await reopen();await ask('FVG');
   assert.equal(await page.locator('#chart').evaluate(n=>n===document.activeElement),true);
   assert.equal(await pending.isVisible(),false);
+  await reopen();
+  await page.locator('.adam-memory summary').click();
+  const opt=page.getByRole('checkbox',{name:'Grafik konularını bu cihazda hatırla'});
+  assert.equal(await opt.isChecked(),false);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-v1')),null);
+  await opt.check();
+  await page.evaluate(()=>window.feedTo('biquote'));
+  await ask('FVG nerede?');
+  const stored=await page.evaluate(()=>localStorage.getItem('adam-local-context-v1'));
+  assert.match(stored,/fvg/);assert.doesNotMatch(stored,/nerede|3 – 5/);
+  await page.reload();
+  await page.locator('body[data-ready=yes]').waitFor();
+  await reopen();
+  await page.evaluate(()=>window.feedTo('biquote'));
+  await ask('Bu nerede?');
+  assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
+  await reopen();
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  await ask('Bu nerede?');
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
+  await page.locator('.adam-memory summary').click();
+  await page.getByRole('button',{name:'Grafik hafızasını temizle'}).click();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-v1')),null);
+  await opt.uncheck();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-enabled-v1')),null);
   assert.deepEqual(errors,[]);
   await page.close();
  }
