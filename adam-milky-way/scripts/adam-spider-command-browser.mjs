@@ -22,6 +22,7 @@ import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
+import {isAdamStatEvidence,formatAdamStatEvidence} from '/src/adam-stat-evidence.js';
 import {readScopedAdamStatistic} from '/src/adam-scoped-statistics.js';
 import {readAdamStreakQuestion,studyClosedStreak,formatClosedStreak} from '/src/adam-streak-study.js';
 import {readCandleDirectionQuestion,candleDirectionStats,formatCandleDirectionStats} from '/src/adam-candle-statistics.js';
@@ -150,7 +151,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -743,6 +744,16 @@ try{
   await ask('Altın: Son 3 mumun yön dağılımı');
   assert.match(await page.locator('#question-answer').textContent(),/Sayılan kapanmış mum: 3 \/ 3/);
   assert.equal(await page.evaluate(()=>window.selected()),'XAU/USD');
+  await ask('Sayıma hangi mumlar girdi?');
+  assert.match(await page.locator('#question-answer').textContent(),/Görünür kapanmış mum örneklemi: 3/);
+  assert.match(await page.locator('#question-answer').textContent(),/İstenen üst sınır: 3/);
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  assert.match(await page.locator('#question-answer').textContent(),/Ölçülen örneklemin bağlamı değişti/);
+  await page.evaluate(()=>window.streakFixture());
+  await ask('3 kırmızı mumdan sonra yeşil kapanıyor mu?');
+  await ask('Bu istatistiği nasıl hesapladın?');
+  assert.match(await page.locator('#question-answer').textContent(),/Dizi eşiği: 3/);
+  assert.match(await page.locator('#question-answer').textContent(),/Sonraki kapanış gözlendi \/ doğrulanamadı: 1 \/ 0/);
   assert.deepEqual(errors,[]);
   await page.close();
  }

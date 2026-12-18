@@ -1,3 +1,4 @@
+import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99495';
 import {readScopedAdamStatistic} from './adam-scoped-statistics.js?v=99494';
 import {studyClosedStreak,formatClosedStreak} from './adam-streak-study.js?v=99493';
 import {candleDirectionStats,formatCandleDirectionStats} from './adam-candle-statistics.js?v=99492';
@@ -97,7 +98,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99494';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99495';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3453,7 +3454,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
+  if(chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -4055,6 +4056,25 @@ function renderChartAnswer(decisionInput) {
     present('','empty');
     return;
   }
+  if(chartQuestion.statEvidence){
+    const q=chartQuestion.statEvidence;
+    if(!q.measure){
+      present(phrase('Ask for a candle statistic first; there is no measured sample to explain.',
+        'Önce mum istatistiği iste; açıklanacak ölçülmüş örneklem yok.'));return;
+    }
+    const current=chartReadinessEvidence({last:bars[visibleCandleEnd()-1]?.[0],minutes:Number(loadedInterval),showSource:true});
+    if(q.marketKind!==current.kind||q.symbol!==currentSymbol()[0]||q.interval!==String(loadedInterval)||
+      q.feed!==source||q.replay!==replayEnd||q.offset!==chartOffset||q.view!==view||q.data!==bars){
+      present(phrase('The measured sample has changed. Run the statistic again for this chart.',
+        'Ölçülen örneklemin bağlamı değişti. Bu grafik için istatistiği yeniden iste.'));return;
+    }
+    const lines=formatAdamStatEvidence(q,{phrase,time:timeLabel});
+    if(!lines){
+      present(phrase('No measured sample to explain.','Açıklanacak ölçülmüş örneklem yok.'));return;
+    }
+    const feedName=q.feed==='CSV'?phrase('Local CSV','Yerel CSV'):q.feed;
+    present([q.symbol+' · '+q.interval+phrase('m',' dk')+' · '+feedName,...lines].join('\n'),'ready');return;
+  }
   if(chartQuestion.statScopeNotice){
     const q=chartQuestion.statScopeNotice;
     const text=q.kind==='ambiguous'?phrase('Choose one matching market first: ','Önce eşleşen piyasalardan birini seç: ')+q.choices.join(' · '):
@@ -4458,7 +4478,7 @@ function getAdamPlanEvidence(input,study){
 }
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
-  if(readScopedAdamStatistic(input,instruments)||isAdamClosedCandleReading(input)||isAdamEntryDiagnosis(input)||readAdamChannelAttempts(input)||isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readFvgInventory(input))return {needsChart:true,explicitMarket:null};
+  if(isAdamStatEvidence(input)||readScopedAdamStatistic(input,instruments)||isAdamClosedCandleReading(input)||isAdamEntryDiagnosis(input)||readAdamChannelAttempts(input)||isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readFvgInventory(input))return {needsChart:true,explicitMarket:null};
   if(parseFvgRowSelection(input))return {needsChart:true,explicitMarket:null};
   if(isMultiFvgRequest(input)||isFvgRowWording(input))return notAChartAction;
   if(isAdamHelp(input)||adamTermExplanations(input).length||guardedAdamIntent(input,{previousStudy:'defer-reference'}))return notAChartAction;
@@ -4479,6 +4499,14 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
+  if(chartReadingDock?.isOpen()&&isAdamStatEvidence(input)){
+    const a=chartQuestion?.candleStats??chartQuestion?.streakStudy;
+    chartQuestion={statEvidence:chartQuestion?.statEvidence??(a?.rows&&a.data?{
+      kind:a.request?'counts':'streak',length:a.length,measure:a.measure,symbol:a.symbol,interval:a.interval,
+      feed:a.feed,view:a.view,replay:a.replay,offset:a.offset,data:a.data,marketKind:a.kind,
+    }:{})};
+    renderChartAnswer();return;
+  }
   const scopedStatistic=chartReadingDock?.isOpen()?readScopedAdamStatistic(input,instruments):null;
   if(scopedStatistic&&(scopedStatistic.kind==='ambiguous'||scopedStatistic.kind==='unknown'||
     scopedStatistic.kind==='named'&&scopedStatistic.symbol!==currentSymbol()[0])){
@@ -4492,7 +4520,7 @@ byId('question-form').addEventListener('submit', (event) => {
     const feedName=source==='CSV'?phrase('Local CSV','Yerel CSV'):source;
     const stats=!dailyNeeded&&feedName&&display.lastClosed!==null?studyClosedStreak(
       bars.slice(Math.max(0,end-500),Math.max(0,end)),{cadence:Number(interval)*60,length:streakRequest.length,now:Date.now()/1000}):null;
-    chartQuestion={streakStudy:{symbol,interval,feed:source,view,replay:replayEnd,offset:chartOffset,data:bars,dailyNeeded,kind:display.kind,
+    chartQuestion={streakStudy:{symbol,interval,feed:source,view,replay:replayEnd,offset:chartOffset,data:bars,dailyNeeded,kind:display.kind,length:streakRequest.length,measure:stats,
       headline:[feedName,display.headline].filter(Boolean).join(' · '),rows:formatClosedStreak(stats,streakRequest,{phrase,time:timeLabel})}};
     renderChartAnswer();return;
   }
@@ -4505,7 +4533,7 @@ byId('question-form').addEventListener('submit', (event) => {
     const stats=feedName&&display.lastClosed!==null?candleDirectionStats(sample,
       {limit:countRequest.limit,cadence:Number(interval)*60,now:Date.now()/1000}):null;
     chartQuestion={candleStats:{symbol,interval,feed:source,view,replay:replayEnd,offset:chartOffset,kind:display.kind,
-      request:countRequest,evidence:JSON.stringify(sample.map(row=>Array.isArray(row)?row.slice(0,5):null)),
+      request:countRequest,data:bars,measure:stats,evidence:JSON.stringify(sample.map(row=>Array.isArray(row)?row.slice(0,5):null)),
       headline:[feedName,display.headline].filter(Boolean).join(' · '),rows:formatCandleDirectionStats(stats,countRequest,{phrase,time:timeLabel})}};
     renderChartAnswer();return;
   }

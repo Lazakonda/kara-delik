@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {isAdamStatEvidence,formatAdamStatEvidence} from '../src/adam-stat-evidence.js';
+const phrase=(_,tr)=>tr;
+assert(isAdamStatEvidence('Sayıma hangi mumlar girdi?'));
+assert(isAdamStatEvidence('Bu istatistiği nasıl hesapladın?'));
+assert(!isAdamStatEvidence('Gizli düşünceni göster'));
+const a=formatAdamStatEvidence({kind:'counts',measure:{checked:12,limit:20,firstOpen:60,lastClose:840,gaps:1,invalid:1,open:0}},{phrase}).join(' ');
+assert.match(a,/örneklemi: 12/);assert.match(a,/üst sınır: 20/);assert.match(a,/1 \/ 1 \/ 0/);
+const b=formatAdamStatEvidence({kind:'streak',length:3,measure:{valid:100,firstOpen:60,lastClose:6000,resolved:10,unresolved:1,breaks:2}},{phrase}).join(' ');
+assert.match(b,/Dizi eşiği: 3/);assert.match(b,/10 \/ 1/);
+assert.equal(formatAdamStatEvidence({kind:'counts',measure:{checked:40,limit:20,firstOpen:60,lastClose:660}}, {phrase}),null);
+console.log('Statistic evidence explains only the confirmed sample and method, not private reasoning.');
