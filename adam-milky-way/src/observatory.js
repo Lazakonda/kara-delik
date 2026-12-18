@@ -3429,11 +3429,11 @@ function draw() {
     context.fillText(label, labelX, labelY);
   }
   if (plotClip) context.restore();
-  guidedPaint?.();
   byId('trace').disabled = view === 'image' ? !capture.naturalWidth : bars.length === 0;
   if(currentScenarioWeave)byId('trace').title=phrase('Redraw the scenario with Spider','Örümcek ile senaryoyu yeniden çiz');
   else byId('trace').removeAttribute('title');
   byId('undo').disabled = !manualLines.length;
+  guidedPaint?.();
 }
 
 function trace({scenarioReplay=false}={}) {
