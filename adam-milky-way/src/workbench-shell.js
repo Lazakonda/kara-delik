@@ -1,6 +1,6 @@
 import {chartPresentations} from './chart-presentation.js?v=99568';
-// Reuse the terminal's original controls and working panels. No new data sources.
-export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,match}){
+// Reuse the terminal controls; data loading stays in each panel's adapter.
+export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,calendar,match}){
   const frame=chart?.parentElement;
   if(!frame?.classList.contains('chart-reading-layout')||!drawer?.parentElement||!reader)return null;
   const doc=chart.ownerDocument;
@@ -28,7 +28,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   utility.setAttribute('aria-labelledby',title.id);
   header.append(title,close);utility.append(header,body,status);doc.body.append(utility);
   let opener=null,utilityOpener=null,utilityKind='',moves=[],monitor=null;
-  let alertControl=null,listControl=null,initialAlarmOpen=false;
+  let alertControl=null,listControl=null,initialAlarmOpen=false,calendarPanel=null;
   const filtered=new Map();
   const syncSide=()=>{
     const open=drawer.parentNode===side||(utility.parentNode===side&&utility.open);
@@ -102,7 +102,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   }
   const statusForUtility=()=>{
     if(utilityKind==='tables'){paintTable();return;}
-    if(utilityKind==='details'){status.hidden=true;return;}
+    if(utilityKind==='details'||utilityKind==='calendar'){status.hidden=true;return;}
     if(utilityKind==='alerts'){
       const item=alertElement?.();
       status.textContent=!item||item.hidden?phrase('No alarm can be set for this chart yet.','Bu grafik için şu anda alarm kurulamaz.'):'';
@@ -117,6 +117,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     if(!utilityKind)return;
     if(utility.open)utility.close();
     monitor?.disconnect();monitor=null;
+    if(utilityKind==='calendar'){calendarPanel?.close();calendarPanel?.element.remove();}
     if(utilityKind==='alerts'){
       const alarm=alertElement?.();
       if(alarm&&moves.some(p=>p.node===alarm))alarm.open=initialAlarmOpen;
@@ -141,7 +142,10 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     let observed;
     if(kind==='details'){
       for(const node of chart.querySelectorAll(':scope > :is(.chart-level-note,.structure-context,.workbench-plot-details,.market-brief,.spider-indicators,.trade-follow,.trade-follow-adaptive,.chart-navigation,.chart-review-bar,.panel-bar.foot,button:not(#compact-chart-exit))'))move(node);
-    }else if(kind==='tables'){body.append(tableView);}else if(kind==='alerts'){
+    }else if(kind==='tables'){body.append(tableView);}else if(kind==='calendar'){
+      calendarPanel??=calendar?.();
+      if(calendarPanel?.element)body.append(calendarPanel.element);
+    }else if(kind==='alerts'){
       observed=alertElement?.();
       if(observed){initialAlarmOpen=observed.open;move(observed);observed.open=true;}
     }else{
@@ -155,6 +159,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     refresh();
     if(wide.matches){side.append(utility);utility.show();syncSide();}
     else utility.showModal();
+    if(kind==='calendar')calendarPanel?.open();
     title.focus({preventScroll:true});
   }
   filter.addEventListener('input',statusForUtility);
@@ -206,6 +211,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   if(symbolList&&symbolPin)listControl=button(rail,'watchlist','Watchlist','İzleme Listesi',c=>openInstrument('watchlist',c));
   alertControl=button(rail,'alerts','Alerts','Uyarılar',c=>alertElement?openInstrument('alerts',c):showAlert?.());
   const tables=button(rail,'tables','Tables','Tablolar',c=>openInstrument('tables',c));
+  const calendarControl=calendar?button(rail,'calendar','Calendar','Takvim',c=>openInstrument('calendar',c)):null;
   alertControl.setAttribute('aria-keyshortcuts','Alt+A');
   doc.addEventListener?.('keydown',event=>{
     if(!event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing||event.defaultPrevented||event.code!=='KeyA')return;
@@ -215,7 +221,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     alertControl.click();
     if(utilityKind==='alerts')body.querySelector('input:not([type=checkbox]):not(:disabled)')?.focus();
   });
-  for(const control of [listControl,alertControl,tables])if(control){
+  for(const control of [listControl,alertControl,tables,calendarControl])if(control){
     control.setAttribute('aria-controls',utility.id);control.setAttribute('aria-expanded','false');
   }
   const info=button(rail,'details','Chart details','Grafik ayrıntıları',c=>openInstrument('details',c));
@@ -307,10 +313,11 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     });
     reader.title=phrase('ADAM · Chart reading','ADAM · Grafik okuma');
     if(watch)watch.title=phrase('Tracked scenarios','Takipteki senaryolar');
-    title.textContent=utilityKind==='details'?phrase('Chart details','Grafik ayrıntıları'):utilityKind==='tables'?phrase('Tables','Tablolar'):utilityKind==='alerts'?phrase('Alerts','Uyarılar'):phrase('Watchlist','İzleme Listesi');
+    title.textContent=utilityKind==='details'?phrase('Chart details','Grafik ayrıntıları'):utilityKind==='tables'?phrase('Tables','Tablolar'):utilityKind==='calendar'?phrase('Economic calendar','Ekonomik takvim'):utilityKind==='alerts'?phrase('Alerts','Uyarılar'):phrase('Watchlist','İzleme Listesi');
     close.textContent=phrase('Close','Kapat');
     filter.placeholder=phrase('Search watched symbols','İzlenen sembolleri ara');
     filter.setAttribute('aria-label',filter.placeholder);
+    if(utilityKind==='calendar')calendarPanel?.refresh();
     if(utilityKind)statusForUtility();
   }
   refresh();
@@ -444,7 +451,7 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings,ad
   shortcut(one('#chart-fullscreen'),'Full screen','Tam ekran');
   shortcut(replayLaunch,'Candle replay','Mum tekrarı',workspaceGroup);
   shortcut(desk,'Market scanner','Piyasa tarayıcısı',workspaceGroup);
-  for(const id of ['details','watchlist','alerts','tables','analysis','history','journal','validation']){
+  for(const id of ['details','watchlist','alerts','calendar','tables','analysis','history','journal','validation']){
     const original=rail.querySelector('[data-workbench-tool="'+id+'"]');
     if(original){original.classList.add('mw-grouped-rail-control');
       if(adamOwnsPanels&&['details','analysis'].includes(id))original.hidden=true;
