@@ -47,6 +47,19 @@ for(const oil of ['Brent','WTI']){
  assert.equal(missing.kind,'no-context');assert.deepEqual(missing.coverage,{issue:'gaps',hours:21,required:24});
  assert.equal(check(roll,{...energy,nativeAdaptive:{...energy.nativeAdaptive,source:'Kraken'}}).kind,'no-context');
 }
+for(const symbol of ['GBP/USD','USD/JPY']){
+ const market={...withNative,symbol,nativeAdaptive:{...receipt,symbol}};
+ assert.equal(nativeAdaptiveInterval(market),'60');
+ assert.equal(nativeAdaptiveInterval({...market,interval:'60'}),null,'no unverified H4 expansion');
+ assert.equal(nativeAdaptiveInterval({...market,source:'Kraken'}),null);
+ assert.equal(check(roll,market).contextSource,'native-hourly');
+ assert.deepEqual(check(full,market),derived,'prefer complete lower candles, do not replace them');
+ assert.equal(check(roll.slice(-17*12),market).kind,'no-context','weak overlap remains rejected');
+ const bad=native.filter((_,i)=>i!==18);
+ assert.equal(check(roll,{...market,nativeAdaptive:{...market.nativeAdaptive,series:bad}}).kind,'no-context');
+ const conflicting=native.map(row=>[...row]);conflicting[3][2]+=1;
+ assert.equal(check(roll,{...market,nativeAdaptive:{...market.nativeAdaptive,series:conflicting}}).kind,'no-context');
+}
 const copperConflict=native.map(row=>[...row]);copperConflict[3][2]+=1;
 assert.equal(check(roll,{...copper,nativeAdaptive:{...copper.nativeAdaptive,series:copperConflict}}).kind,'no-context');
 assert.equal(check(roll,{...copper,nativeAdaptive:{...copper.nativeAdaptive,series:native.slice(1)}}).kind,'no-context');

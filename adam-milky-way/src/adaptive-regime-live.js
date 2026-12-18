@@ -3,14 +3,16 @@ import {inspectScenarioRegime,regimeFromClosedHigher} from './scenario-regime.js
 
 const required=24;
 const symbols=new Set(['EUR/USD','XAU/USD','XCU/USD']);
-const verifiedHourlyOnly=new Set(['COPPERUSDT','Brent','WTI']);
+// Biquote's short rolling M5 window can leave a partial first UTC hour.
+// This cohort can request native H1, but it still must pass exact OHLC overlap.
+const verifiedHourlyOnly=new Set(['COPPERUSDT','Brent','WTI','GBP/USD','USD/JPY']);
 const recipes={
   '5':{step:300,width:3600,interval:'60',kind:'native-hourly'},
   '60':{step:3600,width:14400,interval:'240',kind:'native-four-hour'},
 };
 const nativeRecipe=(scope)=> {
   const interval=String(scope?.interval);
-  // Same-source M5/H1 only for these instruments. All candle coverage and overlap checks still apply.
+  // Native data is limited by both instrument and cadence. All overlap checks still apply.
   const approved=symbols.has(scope?.symbol)||(verifiedHourlyOnly.has(scope?.symbol)&&interval==='5');
   return scope?.source==='biquote'&&approved&&Object.hasOwn(recipes,interval)?recipes[interval]:null;
 };
