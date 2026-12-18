@@ -6,10 +6,11 @@ import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,pain
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
+import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99465';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99464';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99459';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99463';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99465';
 import {createAdamLocalContext} from './adam-local-context.js?v=99460';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -77,7 +78,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99464';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99465';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3978,6 +3979,10 @@ function renderChartAnswer(decisionInput) {
     return;
   }
   const { name, interval, choices, unknown, plot } = chartQuestion;
+  if(chartQuestion.help){
+    present(adamHelpLines(phrase).join('\n\n'),'notice');
+    return;
+  }
   if(chartQuestion.intentGuard){
     const notices={
       'no-drawing':['No chart marks were added.','Grafiğe işaret eklemedim.'],
@@ -4129,6 +4134,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const input = byId('question-input').value;
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
+  if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
   const termExplanations=chartReadingDock?.isOpen()?adamTermExplanations(input):[];
   if(termExplanations.length){chartQuestion={termExplanations};renderChartAnswer();return;}
   const earlyGuard=chartReadingDock?.isOpen()&&guardedAdamIntent(input,{previousStudy:'skip-clarification'});

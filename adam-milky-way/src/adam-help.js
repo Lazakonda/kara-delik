@@ -1,0 +1,18 @@
+const norm=text=>text.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
+ .split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ');
+
+export function isAdamHelp(value){
+ if(typeof value!=='string'||value.length>140)return false;
+ const text=norm(value).replace(/^adam /,'');
+ return /^(?:yardim|komutlar|komutlari goster|ne(?:ler)? yapa(?:bilirsin|biliyorsun|rsin|r)|nasil kullanilir|help|commands|what can you do|show commands)$/.test(text);
+}
+
+export function adamHelpLines(phrase=(en,tr)=>tr){
+ return [
+  phrase('Read the active candle chart: “Trend” or “Buyers vs sellers”.','Aktif mum grafiğini oku: “Yönü incele” veya “Alıcı ve satıcı baskısı”.'),
+  phrase('Ask “What is FVG?” for an explanation or “Where is FVG?” to locate it.','Açıklama için “FVG nedir?”, grafikte aramak için “FVG nerede?” yaz.'),
+  phrase('Ask “Show the structure break” or “Draw with Spider” when you want a mark.','Bir işaret istediğinde “Kırılımı göster” ya da “Örümcekle çiz” yaz.'),
+  phrase('Type / to prepare a command. Use + to attach the active chart as a temporary visual reference.','Komut taslağı için / yaz. Açık grafiğin geçici görüntüsünü eklemek için + düğmesini kullan.'),
+  phrase('I do not place orders or upload images from this chat.','Bu sohbet emir göndermez veya görselleri dışarı yüklemez.'),
+ ];
+}

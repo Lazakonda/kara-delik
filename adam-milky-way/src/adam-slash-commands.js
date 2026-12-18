@@ -1,4 +1,5 @@
 const list=Object.freeze([
+  {id:'yardim',tr:'Komutları göster',en:'Show commands'},
   {id:'fvg',tr:'FVG nedir?',en:'What is FVG?'},
   {id:'fvg-goster',tr:'FVG nerede?',en:'Where is FVG?'},
   {id:'bos',tr:'BOS nedir?',en:'What is BOS?'},
