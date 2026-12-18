@@ -8,7 +8,7 @@ import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
 import {adamChartStudy,pickAdamStudyMark} from './adam-chart-action.js?v=99457';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99457';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99458';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
@@ -75,7 +75,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99457';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99458';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3940,8 +3940,16 @@ function activeAdamStudyMark(data=revealed()){
 function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
   const present=(text,kind='notice')=>{
+    const dock=chartReadingDock;
     if(answer.dataset.context!==kind)answer.dataset.context=kind;
-    if(answer.textContent!==text)answer.textContent=text;
+    const output=kind==='working'&&dock?.isOpen()?'':text;
+    if(answer.textContent!==output)answer.textContent=output;
+    dock?.response?.(kind);
+    if(kind==='ready'&&chartQuestion?.focusWhenReady){
+      chartQuestion.focusWhenReady=false;
+      const settled=chartQuestion;
+      queueMicrotask(()=>{if(chartQuestion===settled&&chartReadingDock?.isOpen())chartReadingDock.showChart();});
+    }
   };
   if (!chartQuestion) {
     present('','empty');
@@ -3986,8 +3994,8 @@ function renderChartAnswer(decisionInput) {
     present(phrase('Enter a known symbol such as EUR/JPY or XAU/USD.', 'EUR/JPY veya XAU/USD gibi listede yer alan bir sembol gir.'));
     return;
   }
-  if(plot&&name===currentSymbol()[0]&&view==='bars'&&state==='loading'){
-    present(phrase('Loading closed candles…','Kapanmış mumlar yükleniyor…'),'blocked');
+  if((plot||chartQuestion.study)&&name===currentSymbol()[0]&&view==='bars'&&state==='loading'){
+    present(phrase('Loading closed candles…','Kapanmış mumlar yükleniyor…'),'working');
     return;
   }
   if (name !== currentSymbol()[0] || interval !== loadedInterval || view !== 'bars' || (source === 'CSV' && state === 'ready')) {
@@ -4001,7 +4009,7 @@ function renderChartAnswer(decisionInput) {
     const label=state==='loading'?phrase('Loading closed candles…','Kapanmış mumlar yükleniyor…'):
       state==='error'?phrase('Market data unavailable.','Piyasa verisine ulaşılamadı.'):
         phrase('There are too few candles to assess this chart.','Bu grafiği değerlendirmek için yeterli mum yok.');
-    present(label,'blocked');
+    present(label,state==='loading'?'working':state==='error'?'error':'blocked');
     return;
   }
   if(chartQuestion.study){
@@ -4118,8 +4126,10 @@ byId('question-form').addEventListener('submit', (event) => {
     if(!same&&(!instrument||String(interval)!==String(byId('lens').value))){
       chartQuestion={scopeNotice:true};renderChartAnswer();return;
     }
-    chartQuestion={name,interval,study,...(same?{pinnedSource:source}:{})};
-    if(!same){selectInstrument(instrument);chartReadingDock.showChart();return;}
+    const retrying=same&&state==='error'&&source!=='CSV';
+    chartQuestion={name,interval,study,...(same&&!retrying?{pinnedSource:source}:{})};
+    if(!same){chartQuestion.focusWhenReady=true;selectInstrument(instrument);return;}
+    if(retrying){chartQuestion.focusWhenReady=true;loadMarket();return;}
     const mark=activeAdamStudyMark(),data=revealed();
     if(mark){
       const at=study==='fvg'?mark[3]+2:mark[5];
@@ -4149,13 +4159,16 @@ byId('question-form').addEventListener('submit', (event) => {
   if(chartReadingDock?.isOpen()&&plot&&instrument&&name!==currentSymbol()[0]&&String(interval)===String(byId('lens').value)){
     // An explicitly named asset and a drawing request may switch the active chart.
     // The normal feed loader clears old candles and draws only valid canonical decisions.
-    chartQuestion={name,interval,intent,plot};
+    chartQuestion={name,interval,intent,plot,focusWhenReady:true};
     selectInstrument(instrument);
-    chartReadingDock.showChart();
     return;
   }
   if(fromAdam){
     const scopeNotice=name!==currentSymbol()[0]||String(interval)!==String(loadedInterval);
+    if(!scopeNotice&&state==='error'&&source!=='CSV'){
+      chartQuestion={name,interval:loadedInterval,intent,plot,focusWhenReady:plot};
+      loadMarket();return;
+    }
     chartQuestion=scopeNotice?{scopeNotice:true}:{name,interval:loadedInterval,intent,plot,pinnedSource:source};
     if(plot&&!scopeNotice){
       if(chartOffset){chartOffset=0;hovered=null;keyboardCandle=null;}
@@ -4401,7 +4414,7 @@ function refreshLabels() {
   updateDrawerHeading();
   byId('csv-status').textContent = csvMessage?.[language] || '';
   byId('quick-image').title = phrase('You can also paste a screenshot or drop it on the chart.', 'Ekran görüntüsünü yapıştırabilir veya grafiğe sürükleyebilirsin.');
-  byId('question-input').placeholder = phrase('How is XAU/USD on 1h?', 'Altın 1 saatte nasıl?');
+  byId('question-input').placeholder = phrase('Write a message…','Mesajını yaz…');
   byId('language').textContent = language ? 'EN' : 'TR';
   byId('language').setAttribute('aria-label', language ? 'English' : 'Türkçe');
   const accessible = {
@@ -7253,7 +7266,7 @@ chartQuickTools=mountChartQuickTools(
 
 chartReadingDock=mountChartReadingDock({
   chart:byId('chart-panel'),launcherAnchor:byId('open-chart-drawer'),form:byId('question-form'),
-  answer:byId('question-answer'),phrase,
+  answer:byId('question-answer'),phrase,onStop:()=>{chartQuestion=null;},
   getContext:()=>view==='bars'&&state==='ready'&&loadedInterval&&source?
     [currentSymbol()[0],loadedInterval+phrase('m',' dk'),source].join(' · '):''
 });

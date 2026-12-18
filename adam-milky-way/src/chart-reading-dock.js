@@ -1,5 +1,5 @@
 // Reuses the canonical local question form and answer. No model or network.
-export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext}){
+export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,onStop}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
@@ -19,16 +19,89 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   const suggestions=make('div'),scroll=make('div');
   suggestions.className='mw-questions';scroll.className='mw-reading';
   toolbar.append(title,close);pane.append(toolbar,context,scroll,notice);
-  scroll.append(prompt,suggestions);
-  const input=form.querySelector('#question-input'),submit=form.querySelector('button:not([type=button])');
+  const message=make('p'),status=make('div'),dots=make('span'),progress=make('span'),stop=make('button'),retry=make('button');
+  message.className='adam-user-message';message.hidden=true;
+  status.className='adam-progress';status.hidden=true;
+  status.setAttribute('role','status');
+  dots.className='adam-progress-dots';dots.setAttribute('aria-hidden','true');
+  for(let i=0;i<3;i++)dots.append(make('i'));
+  progress.className='adam-progress-copy';
+  const progressTitle=make('strong'),progressDetail=make('span');
+  progress.append(progressTitle,progressDetail);
+  status.append(dots,progress);
+  stop.type=retry.type='button';stop.hidden=retry.hidden=true;stop.className='adam-stop';retry.className='adam-retry';
+  scroll.append(prompt,suggestions,message,status,stop);
+  const previousInput=form.querySelector('#question-input'),submit=form.querySelector('button:not([type=button])');
+  let input=previousInput;
+  if(previousInput?.tagName==='INPUT'){
+    input=make('textarea');
+    for(const attr of previousInput.attributes)if(!['type','value','size','pattern'].includes(attr.name))input.setAttribute(attr.name,attr.value);
+    input.value=previousInput.value;input.rows=1;previousInput.replaceWith(input);
+  }
+  let pending=false,slowTimer=null,lastMessage='',cancelled=false;
+  const sync=()=>{
+    if(submit)submit.disabled=pending||!input?.value.trim();
+    if(input){input.style.height='auto';input.style.height=Math.min(122,input.scrollHeight)+'px';}
+  };
+  function settle(kind){
+    if(slowTimer!==null){doc.defaultView.clearTimeout(slowTimer);slowTimer=null;}
+    pending=false;status.hidden=true;stop.hidden=true;
+    retry.hidden=kind!=='error'||!lastMessage;
+    sync();
+  }
+  function response(kind){
+    if(!lastMessage||cancelled)return;
+    if(kind!=='working'){settle(kind);return;}
+    pending=true;retry.hidden=true;stop.hidden=false;sync();
+    set(progressTitle,phrase('Thinking…','Düşünüyorum…'));
+    set(progressDetail,phrase('Loading closed candles…','Kapanmış mumları yüklüyorum…'));
+    if(status.hidden&&slowTimer===null)slowTimer=doc.defaultView.setTimeout(()=>{
+      slowTimer=null;if(pending)status.hidden=false;
+    },150);
+  }
+  function cancel(){
+    if(!pending)return;
+    settle('cancelled');cancelled=true;
+    onStop?.();
+    set(progressTitle,phrase('Response stopped','Yanıt durduruldu'));
+    set(progressDetail,'');status.hidden=false;
+    status.dataset.stopped='true';
+    input?.focus({preventScroll:true});
+  }
+  stop.addEventListener('click',cancel);
+  retry.addEventListener('click',()=>{
+    if(!input||pending||!lastMessage)return;
+    if(input.value.trim()&&input.value.trim()!==lastMessage){
+      input.focus();return; // Never overwrite a draft.
+    }
+    input.value=lastMessage;sync();form.requestSubmit();
+  });
   if(input){
-    const sync=()=>{if(submit)submit.disabled=!input.value.trim();};
     input.addEventListener('input',sync);sync();
+    input.addEventListener('keydown',event=>{
+      if(pane.hidden||event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;
+      event.preventDefault();
+      if(!pending&&input.value.trim())form.requestSubmit();
+    });
+    form.addEventListener('submit',event=>{
+      if(pane.hidden)return;
+      const raw=input.value,value=raw.trim();
+      if(pending||!value){event.preventDefault();event.stopImmediatePropagation();return;}
+      const atBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
+      settle('empty');cancelled=false;lastMessage=value;
+      answer.textContent='';message.hidden=false;pane.classList.add('adam-has-message');set(message,value);
+      delete status.dataset.stopped;
+      doc.defaultView.setTimeout(()=>{
+        if(input.value===raw){input.value='';sync();}
+        if(atBottom)scroll.scrollTop=scroll.scrollHeight;
+      });
+    },true);
+
     for(const [en,tr] of [['Trend','Yönü incele'],['Buyers vs sellers','Alıcı ve satıcı baskısı'],['Timeframes','Üst zaman dilimi'],['Entry, TP / SL','Giriş, TP / SL']]){
       const option=make('button');
       option.type='button';option.dataset.tr=tr;option.dataset.en=en;
       option.addEventListener('click',()=>{
-        input.value=phrase(en,tr);sync();form.requestSubmit();
+        if(pending)return;input.value=phrase(en,tr);sync();form.requestSubmit();
       });
       suggestions.append(option);
     }
@@ -40,6 +113,9 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(title,phrase('ADAM · Chart reading','ADAM · Grafik okuma'));
     set(launch,'ADAM');
     set(close,phrase('Close','Kapat'));
+    set(stop,phrase('Stop','Durdur'));set(retry,phrase('Retry','Tekrar dene'));
+    if(input)input.placeholder=phrase('Write a message…','Mesajını yaz…');
+    if(submit)set(submit,phrase('Send','Gönder'));
     set(prompt,phrase('What would you like to inspect?','Grafikte neyi inceleyelim?'));
     const label=getContext();
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
@@ -49,9 +125,9 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function open({focus=true}={}){
     if(!pane.hidden)return;
     if(singleDisclosure){originalHidden=singleDisclosure.hidden;singleDisclosure.hidden=true;}
-    scroll.append(answer);pane.insertBefore(form,notice);
+    scroll.append(answer,retry);pane.insertBefore(form,notice);
     pane.hidden=false;frame.classList.add('reader-open');launch.setAttribute('aria-expanded','true');
-    refresh();
+    refresh();sync();
     if(focus){title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});}
   }
   function dismiss(returnFocus=true){
@@ -73,5 +149,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     canvas?.focus({preventScroll:true});
     canvas?.scrollIntoView({block:'nearest',behavior:'instant'});
   }
-  return {refresh,open,showChart,isOpen:()=>!pane.hidden};
+  return {refresh,open,showChart,response,isOpen:()=>!pane.hidden};
 }

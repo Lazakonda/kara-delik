@@ -8,7 +8,7 @@ const source=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8
 const answer={dataset:{}};const plan={entry:110};
 let decisionInput={readiness:'latest',feedKind:'ready',decision:{kind:'standard',reason:'technical',levels:{entry:110,target:125,stop:100}},validUntil:200,now:199};
 const phrases=(_,tr)=>tr;
-const ctx=vm.createContext({
+const ctx=vm.createContext({chartReadingDock:null,
  chartQuestion:{name:'BTC/USD',interval:'5',intent:'levels'},byId:()=>answer,phrase:phrases,
  currentSymbol:()=>['BTC/USD'],loadedInterval:'5',view:'bars',source:'Kraken',state:'ready',
  analysis:{atr:2,low:100,high:115,highShift:1,lowShift:1,setup:true,entry:777},
