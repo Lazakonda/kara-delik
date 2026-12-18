@@ -2124,5 +2124,16 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   doc.defaultView?.addEventListener('pagehide',()=>{stopAutoSessions();if(backgroundJob)interruptScan('cancelled');clearTimeout(autoTimer);autoTimer=null;});
   doc.defaultView?.addEventListener('pageshow',()=>{if(autoTimer===null&&!job)queueAuto(2500);});
   refresh();
-  return {open,close:closeDesk,refresh,beginAutoScan,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
+  function adamScanSnapshot(){
+    const current=currentRows(),total=scanCatalog.length;
+    const coverage=scanCoverageBreakdown(current,total);
+    const {counts}=scanOverview(current);
+    const results=scanShortlist(current.filter(item=>scanResultStage(item)==='confirmed')).map(row=>{
+      const levels=row.confirmation?.levels;
+      return {symbol:row.symbol,entry:levels.entry,stop:levels.stop,target:levels.target};
+    });
+    return {total,interval:style?tradeProfiles[style].interval:null,coverage,
+      confirmed:counts.confirmed,waiting:counts.waiting,technical:counts.technical,results};
+  }
+  return {open,close:closeDesk,refresh,beginAutoScan,adamScanSnapshot,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
 }

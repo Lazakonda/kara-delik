@@ -316,7 +316,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
 }
 
 // Mount after the legacy toolbar and the scanner. All actions retain their original handlers.
-export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings}){
+export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings,adamOwnsPanels=false}){
   const doc=chart.ownerDocument;
   const root=doc.documentElement, one=sel=>doc.querySelector(sel);
   const head=chart.querySelector('.terminal-header'),top=one('.site-header .top');
@@ -331,7 +331,7 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings}){
   const dock=one('.mission-dock'),desk=dock?.querySelector('.trade-desk-launch');
   if(dock)content.prepend(dock);
   const scan=button('mw-scan');
-  if(desk){
+  if(desk&&!adamOwnsPanels){
     workspace.before(scan);
     scan.addEventListener('click',()=>{workspace.open=false;desk.click();});
     scan.setAttribute('aria-haspopup','dialog');
@@ -401,8 +401,8 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings}){
   }
   const viewGroup=group('Chart view','Grafik görünümü');
   const drawingGroup=group('Drawing controls','Çizim araçları');
-  const workspaceGroup=group('Workspace','Çalışma alanı');
-  const researchGroup=group('Analysis and records','Analiz ve kayıtlar');
+  const workspaceGroup=adamOwnsPanels?null:group('Workspace','Çalışma alanı');
+  const researchGroup=adamOwnsPanels?null:group('Analysis and records','Analiz ve kayıtlar');
   const savedOption=openSavedDrawings?button('mw-tool-option mw-saved-drawings-launch'):null;
   const savedDesktop=openSavedDrawings?button('mw-saved-drawings-workspace'):null;
   if(savedOption&&savedDesktop){
@@ -416,7 +416,7 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings}){
     savedDesktop.addEventListener('click',()=>openSaved(workspaceSummary));
   }
   function shortcut(target,en,tr,container=viewGroup){
-    if(!target)return;
+    if(!target||!container)return;
     const c=button('mw-tool-option');
     c.addEventListener('click',()=>{
       if(reader.getAttribute('aria-expanded')==='true')reader.click();
@@ -430,8 +430,8 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings}){
     if(reader.getAttribute('aria-expanded')==='true')reader.click();
     workspace.open=true;workspaceClose.focus({preventScroll:true});
   });
-  workspaceGroup.append(workspaceOption);
-  shortcut(one('#open-chart-drawer'),'Chart tools','Grafik araçları');
+  workspaceGroup?.append(workspaceOption);
+  if(!adamOwnsPanels)shortcut(one('#open-chart-drawer'),'Chart tools','Grafik araçları');
   for(const control of shell.querySelectorAll('.workspace-rail button[data-plot-drawing]'))shortcut(control,undefined,undefined,drawingGroup);
   shortcut(indicator,'Indicators','İndikatörler');
   shortcut(one('#open-pair-chart'),'Compare','Eş grafik');
@@ -444,7 +444,10 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings}){
   shortcut(desk,'Market scanner','Piyasa tarayıcısı',workspaceGroup);
   for(const id of ['details','watchlist','alerts','tables','analysis','history','journal','validation']){
     const original=rail.querySelector('[data-workbench-tool="'+id+'"]');
-    if(original){original.classList.add('mw-grouped-rail-control');shortcut(original,undefined,undefined,researchGroup);}
+    if(original){original.classList.add('mw-grouped-rail-control');
+      if(adamOwnsPanels&&['details','analysis'].includes(id))original.hidden=true;
+      else shortcut(original,undefined,undefined,researchGroup);
+    }
   }
 
   function syncNav(){
