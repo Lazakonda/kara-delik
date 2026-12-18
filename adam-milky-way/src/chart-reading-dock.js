@@ -563,6 +563,13 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(pane.hidden||!reports)return;
     revealUtility(reports.element);reports.open();
   }
+  function showWorkspacePanel(node){
+    if(pane.hidden||!node)return false;
+    if(node.parentNode!==pane)installUtility(node);
+    revealUtility(node);node.open=true;
+    node.querySelector('summary')?.focus({preventScroll:true});
+    return node.open&&!node.hidden;
+  }
   function showChartMemory(){
     if(pane.hidden||!memory||!memoryBox.isConnected)return false;
     revealUtility(memoryBox);
@@ -583,5 +590,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(!input||input.value.trim()||pending||pane.hidden)return;
     input.value=text;input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));form.requestSubmit();
   }
-  return {local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  return {local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,showWorkspacePanel,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }

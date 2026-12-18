@@ -223,5 +223,5 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     theater.setAttribute('aria-label',phrase('Idle scene · The Milky Way','Bekleme sahnesi · Samanyolu'));
     skip.textContent=phrase('Skip to chart','Grafiğe geç');
   };
-  return { localize,openAtlas };
+  return { localize,openAtlas,workspace };
 }

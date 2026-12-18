@@ -1,3 +1,5 @@
+import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
+import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=99565';
 import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99564';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99564';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt} from './adam-symbol-intent.js?v=99564';
@@ -51,13 +53,13 @@ import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarificatio
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99558';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99474';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99550';
-import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99565';
+import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99564';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99565';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -106,12 +108,12 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99255';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99342';
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99564';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99565';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99397';
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
-import { installMissionShell } from './mission-shell.js?v=99454';
+import { installMissionShell } from './mission-shell.js?v=99565';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99341';
@@ -128,7 +130,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99564";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99565";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -1683,7 +1685,7 @@ function renderResearchReport(target, report) {
 }
 
 function renderBenchmark(data) {
-  if(chartQuestion?.pairSummary||chartQuestion?.researchPreflight)renderChartAnswer();
+  if(chartQuestion?.marketCompare||chartQuestion?.pairSummary||chartQuestion?.researchPreflight)renderChartAnswer();
   renderReviewControls();
   if (!byId('validation').open) return;
   const target = byId('benchmark-periods');
@@ -3699,7 +3701,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.symbolSwitch||chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgFollowup||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.tradeProfile||chartQuestion?.imageMarket||chartQuestion?.imageMarketOrigin||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer(undefined,{afterDraw:true});
+  if(chartQuestion?.marketCompare||chartQuestion?.symbolSwitch||chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgFollowup||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.tradeProfile||chartQuestion?.imageMarket||chartQuestion?.imageMarketOrigin||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer(undefined,{afterDraw:true});
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -3844,7 +3846,7 @@ function getCustomPair(instrument,{refresh=true,catchUpTo=null}={}) {
     }).catch(()=>{
       if(customPair===entry&&!controller.signal.aborted)entry.state='error';
     }).finally(()=>{
-      if(customPair===entry&&!controller.signal.aborted)renderPairView();
+      if(customPair===entry&&!controller.signal.aborted){renderPairView();if(chartQuestion?.marketCompare)renderChartAnswer();}
     });
   return entry;
 }
@@ -4572,6 +4574,30 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       phrase('Candles loaded for the requested timeframe. Chart type and indicators were preserved.',
         'İstenen zaman diliminin mumları yüklendi. Grafik türü ve indikatörler korundu.'));
     return;
+  }
+  if(chartQuestion.marketCompare){
+    const q=chartQuestion.marketCompare;
+    if(q.scope!==JSON.stringify([currentSymbol()[0],loadedInterval,source,request,replayEnd,chartOffset])){
+      present(phrase('Chart context changed. Ask for a new comparison.','Grafik bağlamı değişti. Karşılaştırmayı yeniden iste.'),'blocked');return;
+    }
+    const other=getCustomPair(q.instrument,{refresh:false});
+    if(other.state==='loading'){
+      present(phrase('Checking matching closed candles…','Eşleşen kapanmış mumlar kontrol ediliyor…'),'working');return;
+    }
+    if(other.state!=='ready'||!other.source){
+      present(phrase('I could not load the second market from its source.','İkinci piyasanın verisine ulaşılamadı.'),other.state==='error'?'error':'blocked');return;
+    }
+    const [left,right]=alignedCandles(chartHistoryPrefix(revealed(),chartOffset),other.series);
+    const result=adamComparableReturns(left,right);
+    if(!result){present(phrase('At least 12 matching closed candles are needed.','En az 12 eşleşen kapanmış mum gerekli.'),'blocked');return;}
+    const pct=value=>new Intl.NumberFormat(language?'tr-TR':'en',{style:'percent',signDisplay:'exceptZero',maximumFractionDigits:2}).format(value/100);
+    present(q.active+' '+pct(result.left)+' · '+q.peer+' '+pct(result.right)+'\n'+
+      result.count+phrase(' matching closed candles',' eşleşen kapanmış mum')+' · '+loadedInterval+phrase(' min',' dk'),
+      'ready',null,[source+' / '+other.source,timeLabel(result.from)+' → '+timeLabel(result.to)].join(' · '));return;
+  }
+  if(chartQuestion.scanInChat){
+    const report=tradeDesk.adamScanSnapshot();
+    present(formatAdamScanSnapshot(report,{phrase,price:priceText}),report.total?'ready':'notice');return;
   }
   if(chartQuestion.workspaceReply){present(chartQuestion.workspaceReply,'notice');return;}
   if(chartQuestion.removeDrawing){
@@ -5526,7 +5552,7 @@ function readAdamPeriodSwitch(input){
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
   if(readAdamImageMarketAction(input))return notAChartAction;
-  if(readAdamPeriodSwitch(input)||readAdamMarketSwitch(input))return notAChartAction;
+  if(readAdamMarketCompare(input)||readAdamScanOrWorkspace(input)||readAdamPeriodSwitch(input)||readAdamMarketSwitch(input))return notAChartAction;
   if(readAdamOverlayRemoval(input)||readAdamChartObjectRemoval(input)||readAdamChartClarification(input))return notAChartAction;
   if(readAdamChartObject(input))return {needsChart:true,explicitMarket:null};
   const style=readAdamTradeStyle(input);
@@ -5556,6 +5582,47 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()){
+    const matchPair=readAdamMarketCompare(input);
+    if(matchPair){
+      const active=currentSymbol()[0];
+      const requested=matchPair.targets.map(target=>readAdamMarketSwitch(target+' ac'));
+      if(requested.some(x=>x?.kind!=='resolved')){
+        chartQuestion={workspaceReply:phrase('Which exact two symbols should I compare?','Hangi iki sembolü karşılaştırayım?')};
+        renderChartAnswer();return;
+      }
+      const names=requested.map(x=>x.instrument.name);
+      if(names.length&&(!names.includes(active)||names[0]===names[1])){
+        chartQuestion={workspaceReply:phrase('Open one of the two distinct symbols on the main chart first.',
+          'Önce iki farklı sembolden birini ana grafikte aç.')};
+        renderChartAnswer();return;
+      }
+      const peer=names.find(name=>name!==active)||pairChoice||peerSymbol()[0];
+      const instrument=instrumentsByName.get(peer);
+      if(!instrument||peer===active||view!=='bars'||source==='CSV'||replayEnd!==null||state!=='ready'){
+        chartQuestion={workspaceReply:phrase('A second market is not available on this chart.','Bu grafikte karşılaştırılabilir ikinci piyasa yok.')};
+        renderChartAnswer();return;
+      }
+      if(matchPair.kind==='chart'){
+        pairChoice=peer;byId('pair-choice').value=peer;
+        chartQuestion={workspaceReply:phrase('Opening the companion chart. Prices are checked when its data arrives.',
+          'Eş grafik açılıyor. Değerler, veri geldiğinde doğrulanacak.')};
+        renderChartAnswer();chartReadingDock.showChart({protectDraft:true});pairWorkspace?.open();return;
+      }
+      const q={active,peer,scope:JSON.stringify([active,loadedInterval,source,request,replayEnd,chartOffset]),instrument};
+      chartQuestion={marketCompare:q};getCustomPair(instrument);renderChartAnswer();return;
+    }
+    const chatTool=readAdamScanOrWorkspace(input);
+    if(chatTool==='scan'){
+      chartQuestion={scanInChat:true};renderChartAnswer();return;
+    }
+    if(chatTool==='workspace'){
+      chartQuestion={workspaceReply:phrase('Workspace options are here.','Çalışma alanı ayarları burada.')};
+      renderChartAnswer();chartReadingDock.showWorkspacePanel(missionShell.workspace);return;
+    }
+    if(chatTool==='analysis'){
+      chartQuestion={name:currentSymbol()[0],interval:String(loadedInterval),intent:'levels',plot:false};
+      renderChartAnswer();return;
+    }
     const action=chartReadingDock.workspace?.read(input);
     if(action){
       chartQuestion={workspaceReply:runAdamWorkspace(action)};
@@ -6164,10 +6231,21 @@ function renderMarketSearch() {
   const preview=byId('workspace-symbol-preview');
   const showPreview=item=>{
     if(!preview||!browsing)return;
-    const title=preview.querySelector('strong'),label=preview.querySelector('p');
+    const title=preview.querySelector('strong'),label=preview.querySelector('p'),detail=preview.querySelector('small');
     if(item)title.replaceChildren(symbolBadge(document,item.name,item.code),document.createTextNode(item.name));
     else title.textContent=phrase('No symbol','Sembol yok');
-    label.textContent=item?.category?.[language]??'';
+    if(!item){label.textContent='';detail.textContent='';return;}
+    const configured=markets[item.group].symbols[item.symbol][1]?'Kraken':'Biquote';
+    label.textContent=[item.code,item.category?.[language],configured].filter(Boolean).join(' · ');
+    const end=item.name===currentSymbol()[0]&&state==='ready'&&view==='bars'&&replayEnd===null&&source!=='CSV'?bars.at(-1):null;
+    const quote=configured==='Biquote'?readSnapshotQuote(snapshot?.[item.code],item.code):null;
+    if(end){
+      detail.textContent=phrase('Last closed candle: ','Son kapanış: ')+priceText(end[4],item.name)+
+        ' · '+timeLabel(end[0]+Number(loadedInterval)*60);
+    }else if(quote){
+      detail.textContent=phrase(quote.stale?'Older quote: ':'Quoted midpoint: ',quote.stale?'Eski kotasyon: ':'Kotasyon orta fiyatı: ')+
+        priceText(quote.mid,item.name)+' · '+timeLabel(quote.timestamp/1000);
+    }else detail.textContent=phrase('No verified price loaded here.','Burada doğrulanmış fiyat henüz yok.');
   };
   showPreview(matches.find(x=>x.name===(selected??currentSymbol()[0]))??matches[0]);
   let replacement=null;
@@ -9074,7 +9152,9 @@ function closeChartDrawer() {
 }
 drawer.addEventListener('cancel', event=>{event.preventDefault();closeChartDrawer();});
 
-byId('open-chart-drawer').addEventListener('click', () => openChartDrawer('analysis-panel'));
+byId('open-chart-drawer').addEventListener('click', () => {
+  chartReadingDock?.open();chartReadingDock?.ask(phrase('Chart analysis','Grafik analizi'));
+});
 function mountPairChartLauncher(anchor) {
   const button=anchor.ownerDocument.createElement('button');
   button.id='open-pair-chart';
@@ -9130,6 +9210,11 @@ byId('style-range-toggle').addEventListener('click', () => {
   render();
   closeChartDrawer();
 });
+byId('open-pair-chart').setAttribute('data-adam-pair-route','');
+byId('open-pair-chart').addEventListener('click',event=>{
+  event.stopImmediatePropagation();
+  chartReadingDock?.open();chartReadingDock?.ask(phrase('Paired chart','Eş grafik'));
+},true);
 pairWorkspace=mountPairWorkspace({
   chart:byId('chart-panel'),pair:byId('pair-compare'),launcher:byId('open-pair-chart'),
   phrase,closeDrawer:closeChartDrawer,refresh:renderPairView,
@@ -9181,7 +9266,7 @@ const symbolBody=document.createElement('div');
 symbolBody.className='workspace-symbol-body';
 const symbolPreview=document.createElement('div');
 symbolPreview.id='workspace-symbol-preview';
-symbolPreview.append(document.createElement('strong'),document.createElement('p'));
+symbolPreview.append(document.createElement('strong'),document.createElement('p'),document.createElement('small'));
 symbolBody.append(symbolResults,symbolPreview);
 symbolDialog.append(symbolCategories,symbolBody);
 
@@ -9580,6 +9665,17 @@ const tradeDesk = mountTradeDesk(document,{
     return {report,cost};
   },
 });
+const oldScanLaunch=document.querySelector('.trade-desk-launch');
+if(oldScanLaunch){
+  oldScanLaunch.hidden=true;
+  oldScanLaunch.addEventListener('click',event=>{
+    if(!chartReadingDock)return;
+    event.stopImmediatePropagation();
+    chartReadingDock.open({focus:false});
+    chartReadingDock.ask(phrase('Market scan results','Tarama sonuçları'));
+  },true);
+}
+if(missionShell.workspace)missionShell.workspace.hidden=true;
 const watchDialog = byId('trade-desk');
 journalControls.shortcuts.push(mountLocalBackupShortcut(watchDialog?.querySelector('.trade-desk-watch'), {
   phrase, open: () => { tradeDesk.close(); openDeviceBackup(); },
@@ -9641,7 +9737,7 @@ if(workbench&&drawingTools){
   });
 }
 if(workbench)focusWorkspace=mountChartWorkspace({
-  chart:chartPanel,phrase,openSavedDrawings:savedDrawings?button=>savedDrawings.open(button):null,
+  chart:chartPanel,phrase,adamOwnsPanels:true,openSavedDrawings:savedDrawings?button=>savedDrawings.open(button):null,
   getStatus(){
     const status=(mode,caption,hint=caption)=>({mode,caption,hint});
     const details=phrase('Chart details','Grafik ayrıntıları');

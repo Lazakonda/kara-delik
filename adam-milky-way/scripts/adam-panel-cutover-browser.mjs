@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const code=await readFile('src/observatory.js','utf8');
+const take=(a,b)=>{const i=code.indexOf(a),j=code.indexOf(b,i+1);assert(i>=0&&j>i);return code.slice(i,j);};
+const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<link rel=stylesheet href='/src/observatory.css'><link rel=stylesheet href='/src/mission-shell.css'>
+<header id=header><details id=mission-workspace hidden><summary>Çalışma alanı</summary><label>Gerçek ayar<input id=existing-setting type=checkbox></label></details></header>
+<div id=chart-panel><button id=anchor>Grafik</button><canvas id=chart tabindex=0></canvas></div>
+<details class=market-question><form id=question-form><label>Mesaj <input id=question-input></label><button>Sor</button></form><p id=question-answer role=status></p></details>
+<dialog id=old-panel><p>Eski pencere</p></dialog>
+<script type=module>
+import {mountChartReadingDock} from '/src/chart-reading-dock.js';
+import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from '/src/adam-scan-chat.js';
+const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,form=byId('question-form'),answer=byId('question-answer');
+const missionShell={workspace:byId('mission-workspace')};
+const existing=byId('existing-setting');
+const chartReadingDock=mountChartReadingDock({chart:byId('chart-panel'),launcherAnchor:byId('anchor'),form,answer,phrase,getContext:()=>'BTC/USD · 5 dk'});
+const tradeDesk={adamScanSnapshot:()=>({total:167,interval:'5',coverage:{assessed:30,issues:129,expiredAssessments:91,pending:0},confirmed:0,waiting:3,results:[]})};
+const currentSymbol=()=>['BTC/USD'],loadedInterval='5',priceText=String;
+let chartQuestion=null;
+const present=(text,kind)=>{answer.textContent=text;chartReadingDock.response(kind);};
+function renderChartAnswer(){
+ ${take('  if(chartQuestion.scanInChat){','  if(chartQuestion.workspaceReply)')}
+ if(chartQuestion.workspaceReply)present(chartQuestion.workspaceReply,'notice');
+ else if(chartQuestion.intent==='levels'&&!chartQuestion.plot)present('Teyitli giriş yok. Üst zaman dilimi doğrulanmalı.','ready');
+}
+chartReadingDock.open({focus:false});
+form.addEventListener('submit',e=>{e.preventDefault();const input=byId('question-input').value;
+ ${take('    const chatTool=readAdamScanOrWorkspace(input);','    const action=chartReadingDock.workspace')}
+});
+window.sameControl=()=>byId('existing-setting')===existing;
+document.body.dataset.ready='yes';
+</script>`;
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://fixture').pathname;if(path==='/')return res.setHeader('content-type','text/html; charset=utf8').end(html);
+ if(!/^\/src\/[a-z0-9.-]+\.(?:js|css)$/.test(path))return res.writeHead(404).end();
+ try{res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript').end(await readFile('.'+path));}catch{res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+ for(const width of [320,390,1440]){
+  const page=await browser.newPage({viewport:{width,height:750},hasTouch:width<500,isMobile:width<500});page.setDefaultTimeout(6000);
+  const issues=[];page.on('pageerror',error=>issues.push(error.message));
+  await page.goto('http://127.0.0.1:'+server.address().port);await page.locator('body[data-ready=yes]').waitFor();
+  const input=page.locator('#question-input'),answer=page.locator('#question-answer');
+  const ask=async (text,expected)=>{await input.fill(text);await input.press('Enter');assert.match(await answer.innerText(),expected);};
+  assert.equal(await page.locator('header#header #mission-workspace').isVisible(),false);
+  await ask('senaryo tara',/30\/167 piyasa değerlendirildi/);
+  assert.match(await answer.innerText(),/Teyitli: 0 · Tetik bekliyor: 3 · Veri sorunu: 129/);
+  await ask('grafik analizi',/Teyitli giriş yok/);
+  await ask('çalışma alanını aç',/ayarları burada/);
+  const node=page.locator('#chart-reading-dock #mission-workspace');
+  assert.equal(await node.isVisible(),true);assert.equal(await page.evaluate(()=>window.sameControl()),true);
+  await node.getByRole('checkbox',{name:'Gerçek ayar'}).check();assert.equal(await node.getByRole('checkbox').isChecked(),true);
+  assert.equal(await page.locator('dialog[open]').count(),0);assert.deepEqual(issues,[]);
+  await page.close();
+ }
+ console.log('ADAM cutover: actual composer and route, no legacy popup, scan counts preserved, workspace settings node reused at 320/390/1440.');
+}finally{await browser.close();await new Promise(r=>server.close(r));}

@@ -1004,3 +1004,21 @@
 @media (forced-colors:active){
  :root.mw-focus #terminal #chart-reading-dock #question-form textarea#question-input:focus-visible{outline:2px solid Highlight}
 }
+
+/* Feature routes moved into ADAM. Keep their existing controls and saved settings. */
+#mission-workspace[hidden],.trade-desk-launch[hidden]{display:none!important}
+#chart-reading-dock #mission-workspace{position:static;display:block;margin:0;background:#1b1c1f;border-color:#38393d}
+#chart-reading-dock #mission-workspace[hidden]{display:none!important}
+#chart-reading-dock #mission-workspace .mission-workspace-content{position:static;max-inline-size:100%;width:100%;padding:10px;background:#1b1c1f}
+#chart-reading-dock #mission-workspace .mission-dock{position:static;padding:0;background:none;border:0}
+/* Refine the existing two-panel catalog; mobile retains one list and native focus. */
+@media(min-width:760px){
+ :root.mission-shell #workspace-symbol-search{width:min(852px,calc(100vw - 32px));border-radius:12px;padding:12px 12px 0}
+ :root.mission-shell #workspace-symbol-search #market-search{min-height:44px;background:#1a1b1d;border-color:#3a3c40}
+ :root.mission-shell #workspace-symbol-search #market-results:not([hidden]){height:min(460px,calc(100dvh - 210px))}
+ :root.mission-shell #workspace-symbol-search #market-results button{min-height:45px;border:1px solid transparent;border-radius:7px}
+ :root.mission-shell #workspace-symbol-search #market-results button[aria-pressed=true]{border-color:#494c4d}
+ :root.mission-shell #workspace-symbol-search #workspace-symbol-preview{padding:18px 14px;color:#ebedf0}
+ :root.mission-shell #workspace-symbol-preview :is(p,small){display:block;color:#b4b7bc;font:400 12px/1.5 system-ui}
+ :root.mission-shell #workspace-symbol-preview small{padding-block-start:12px;border-block-start:1px solid #37393c}
+}
