@@ -7,11 +7,11 @@ const i=code.indexOf('const adamChartSymbolShortcuts='),j=code.indexOf('function
 const instruments=[
  {name:'EUR/USD',code:'EURUSD',aliases:[]},{name:'BTC/USD',code:'XBTUSD',aliases:[]},
  {name:'XAU/USD',code:'XAUUSD',aliases:['altın']},{name:'XAU/EUR',code:'XAUEUR',aliases:['altın']},
- {name:'ETH/USD',code:'ETHUSD',aliases:[]},{name:'SOL/USD',code:'SOLUSD',aliases:[]},
+ {name:'ETH/USD',code:'ETHUSD',aliases:[]},{name:'EUR/GBP',code:'EURGBP',aliases:[]},{name:'WTI',code:'WTI',aliases:[]},{name:'Brent',code:'BRENT',aliases:[]},{name:'SOL/USD',code:'SOLUSD',aliases:[]},
  {name:'COPPERUSDT',code:'COPPERUSDT',aliases:['bakır']},{name:'XCU/USD',code:'XCUUSD',aliases:['OTC bakır']}];
 const instrumentsByName=new Map(instruments.map(item=>[item.name,item]));
 const read=new Function('readAdamSymbolSwitch','resolveChartQuestion','instruments','instrumentsByName',code.slice(i,j)+'\nreturn readAdamMarketSwitch;')(readAdamSymbolSwitch,resolveChartQuestion,instruments,instrumentsByName);
-for(const [input,name] of [['EURUSD’ye geç','EUR/USD'],['EURUSDye geç','EUR/USD'],['bana grafikte BTC aç','BTC/USD'],['open BTC chart','BTC/USD'],['XAU/USD grafiğini aç','XAU/USD']])
+for(const [input,name] of [['EURUSD’ye geç','EUR/USD'],['EURUSDye geç','EUR/USD'],['bana grafikte BTC aç','BTC/USD'],['open BTC chart','BTC/USD'],['XAU/USD grafiğini aç','XAU/USD'],['ethereum grafiğine geç','ETH/USD'],['altına geç','XAU/USD'],['eurgbp','EUR/GBP'],['wtı geç','WTI'],['brent geç','Brent']])
  assert.equal(read(input)?.instrument?.name,name,input);
 assert.equal(read('altın grafiğini aç').instrument.name,'XAU/USD');
 assert.deepEqual(read('bakır grafiğini aç').choices,['COPPERUSDT','XCU/USD']);

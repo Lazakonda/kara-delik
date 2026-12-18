@@ -115,13 +115,14 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
   c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
   c.font='600 10px system-ui';c.textAlign='center';c.textBaseline='middle';c.setLineDash([]);
   const tags=[];
-  items.forEach(({x,end,y,base,title},i)=>{
+  items.forEach(({x,end,y,base,title,channelRole},i)=>{
     const a=frame.amountAt(i);if(!a)return;
-    const tip=mix(x,end,a),tint=p?['#a7b5bf','#ef5269','#22c997'][i]:title==='FVG'?'#b2a5ff':'#87dbed';
+    const boundary=channelRole==='roof'?'#dec9a3':channelRole==='floor'?'#b8cdc0':null;
+    const tip=mix(x,end,a),tint=boundary??(p?['#a7b5bf','#ef5269','#22c997'][i]:title==='FVG'?'#b2a5ff':'#87dbed');
     c.fillStyle=tint+'30';c.fillRect(x,y,tip-x,base-y);
     c.strokeStyle=tint;c.lineWidth=1.1;c.beginPath();c.moveTo(x,y);c.lineTo(tip,y);c.stroke();
     if(a<1)return;
-    let label=title,cy=y-11,color='#294351';
+    let label=title,cy=y-11,color=boundary?'#303332':'#294351';
     if(p){
       const long=p.target>p.entry,dir=long?1:-1;
       const ratio=(Math.abs(p.target-p.entry)/Math.abs(p.stop-p.entry)).toFixed(2);

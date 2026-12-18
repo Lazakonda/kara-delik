@@ -9,10 +9,10 @@ import {mountChartTabs} from './chart-tabs-view.js?v=99567';
 import {mountChartSelectPopover} from './chart-select-popover.js?v=99566';
 import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
 import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=99565';
-import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99564';
+import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99576';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99564';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt} from './adam-symbol-intent.js?v=99564';
-import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99564';
+import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99576';
 import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99560';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
@@ -140,7 +140,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99575";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99576";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2824,7 +2824,8 @@ async function suggestAdamTool(input){
   if(chartQuestion!==owner)return;
   const available=id&&scope===guidedIdentity()&&chartReadingDock.isOpen();
   chartQuestion={workspaceReply:available?phrase('Suggested tool · ','Önerilen araç · ')+phrase(...adamTools[id]):
-    phrase('No matching tool. Try “help”.','Bir araç eşleştiremedim. “Yardım” yazabilirsin.')};
+    phrase('Tell me what you want to see on the current chart. For example: “Draw the channel lines” or “Show the latest FVG”.',
+      'Bu grafikte neyi görmek istediğini yaz. Örneğin “kanalın çizgilerini çiz” veya “son FVG’yi göster”.')};
   renderChartAnswer();
   if(available)chartReadingDock.offerAction(()=>{
     if(scope!==guidedIdentity()){chartQuestion={scopeNotice:true};renderChartAnswer();return;}
@@ -3453,7 +3454,7 @@ function draw() {
     if(overlay){
       const {frame,plan,examples,watch}=overlay;
       const items=plan?['entry','stop','target'].map(k=>({x:candleRight,end:right,y:priceY(plan.levels[k]),base:priceY(plan.levels.entry)})):
-        watch?.channel?watch.channel.levels.map(({role,price})=>({x:16,end:right,y:priceY(price),base:priceY(price),
+        watch?.channel?watch.channel.levels.map(({role,price})=>({x:16,end:right,y:priceY(price),base:priceY(price),channelRole:role,
           title:(role==='roof'?phrase('Roof','Çatı'):phrase('Floor','Zemin'))+' · '+priceText(price)})):
         watch?[{x:16,end:right,y:priceY(watch.price),base:priceY(watch.price),title:phrase('Watch','İzleme')+' · '+priceText(watch.price)}]:
         examples.map(e=>({x:position(e.start-firstVisible),
@@ -5655,7 +5656,10 @@ const adamChartSymbolShortcuts=Object.freeze({btc:'BTC/USD',xbt:'BTC/USD',bitcoi
 function readAdamMarketSwitch(input){
   return readAdamSymbolSwitch(input,target=>{
     const shortcut=Object.hasOwn(adamChartSymbolShortcuts,target)?adamChartSymbolShortcuts[target]:null;
-    if(shortcut){const item=instrumentsByName.get(shortcut);return {instrument:item,choices:[{...item,aliases:[...item.aliases,target]}]};}
+    if(shortcut){
+      const item=instrumentsByName.get(shortcut);
+      return {instrument:item??null,choices:item?[{...item,aliases:[...(item.aliases??[]),target]}]:[]};
+    }
     if(/^(?:bakir|copper)$/.test(target)){
       const choices=['COPPERUSDT','XCU/USD'].map(name=>instrumentsByName.get(name)).filter(Boolean)
         .map(item=>({...item,aliases:[...item.aliases,target]}));
@@ -5677,7 +5681,7 @@ function getAdamDraftIntent(input){
   if(readAdamImageMarketAction(input))return notAChartAction;
   if(readAdamMarketCompare(input)||readAdamScanOrWorkspace(input)||readAdamPeriodSwitch(input)||readAdamMarketSwitch(input))return notAChartAction;
   if(readAdamOverlayRemoval(input)||readAdamChartObjectRemoval(input)||readAdamChartClarification(input))return notAChartAction;
-  if(readAdamChartObject(input))return {needsChart:true,explicitMarket:null};
+  if(readAdamWatchLevelIntent(input)||readAdamChartObject(input))return {needsChart:true,explicitMarket:null};
   const style=readAdamTradeStyle(input);
   if(style){
     const requests=resolveChartQuestion(input,instruments);
