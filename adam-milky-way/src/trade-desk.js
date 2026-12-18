@@ -11,7 +11,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99408';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99372';
 import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99342';
 import { freezeTradePlan } from './trade-follow.js?v=99342';
-import { mountTradeWatch } from './trade-watch.js?v=99564';
+import { mountTradeWatch } from './trade-watch.js?v=99579';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99408';
 import {scenarioFor} from './market.js?v=99341';
 
@@ -1395,7 +1395,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   function selectWatch(yes,{fromOpen=false}={}) {
     const changedTab=yes!==showingWatch;
     if(!fromOpen&&changedTab)saveDeskPosition();
-    showingWatch=yes;scanHost.hidden=yes;
+    showingWatch=yes;scanHost.hidden=yes;dial.dataset.deskView=yes?'watch':'results';
     // Do not poll the scheduler while parked on Watch. Returning to results
     // wakes it once; the normal due-time logic still decides what to read.
     if(automatic&&changedTab)queueAuto(yes?Infinity:750);

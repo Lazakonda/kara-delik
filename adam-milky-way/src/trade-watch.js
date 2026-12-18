@@ -370,9 +370,9 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   const tab=el('button','trade-watch-tab'), heading=el('p','trade-desk-meta');
   const refreshButton=el('button'), status=el('p','trade-desk-status');
   const list=el('div','trade-desk-results'), notice=el('p','trade-desk-note');
-  const emptyActions=el('div','trade-watch-actions'),pendingLink=el('button'),reviewLink=el('button');
-  pendingLink.type=reviewLink.type='button';
-  emptyActions.append(pendingLink,reviewLink);
+  const emptyActions=el('div','trade-watch-actions'),pendingLink=el('button'),reviewLink=el('button'),historyLink=el('button');
+  pendingLink.type=reviewLink.type=historyLink.type='button';
+  emptyActions.append(pendingLink,reviewLink,historyLink);
   const store=createTradeWatchStore();
   let readJob=null, timer=null,current=new Map(), completed=new Set(), shown=false, persistWarning=false, note='';
   tab.type=refreshButton.type='button';status.setAttribute('role','status');
@@ -407,6 +407,7 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
   const choose=value=>{filter.value=value;filter.focus({preventScroll:true});render();};
   pendingLink.addEventListener('click',()=>choose('pending'));
   reviewLink.addEventListener('click',()=>choose('review'));
+  historyLink.addEventListener('click',()=>choose('finished'));
   anchor.append(tab);host.hidden=true;
   function render(rows=store.read()){
     visibleOpenKeys=new Set(rows.filter(row=>!row.lastOutcome).map(row=>row.key));
@@ -434,19 +435,22 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     filters.forEach(([value,en,tr],i)=>{
       filter.options[i].textContent=phrase(en,tr)+' ('+counts[value]+')';
     });
-    emptyActions.hidden=filter.value!=='confirmed'||Boolean(visible.length)||!(counts.pending+counts.review);
-    pendingLink.hidden=!counts.pending;reviewLink.hidden=!counts.review;
+    emptyActions.hidden=filter.value!=='confirmed'||Boolean(visible.length)||!(counts.pending+counts.review+counts.finished);
+    pendingLink.hidden=!counts.pending;reviewLink.hidden=!counts.review;historyLink.hidden=!counts.finished;
     pendingLink.textContent=phrase('Pending','Bekleyenler')+' ('+counts.pending+')';
     reviewLink.textContent=phrase('Not currently eligible','Girişe uygun değil')+' ('+counts.review+')';
+    historyLink.textContent=phrase('History','Geçmiş')+' ('+counts.finished+')';
+    host.dataset.watchEmpty=String(!rows.length);
     filter.disabled=!rows.length;
-    heading.textContent=phrase('Current entries require the original fresh feed and sufficient reward after costs. A confirmation is not a fill.',
-      'Güncel giriş için asıl kaynağın yeni mumları ve masraf sonrası yeterli hedef mesafesi gerekir. Teyit, gerçekleşen işlem değildir.');
+    tools.hidden=!rows.length;
+    heading.hidden=!rows.length;
+    heading.textContent=phrase('A confirmed scenario is not an executed order.','Teyitli senaryo, gerçekleşmiş emir değildir.');
     refreshButton.textContent=phrase('Check statuses','Durumları güncelle');
     // Keep the focused control in the tab order while a read is pending.
     // Native disabling is only for the state with nothing left to refresh.
     refreshButton.disabled=!openCount;
     refreshButton.setAttribute('aria-disabled',String(!openCount||Boolean(readJob)));
-    status.textContent=!rows.length?phrase('No saved scenario. Use “Watch” on a candidate.','Kayıtlı senaryo yok. Aday kartından “Takibe al”ı seç.'):
+    status.textContent=!rows.length?phrase('No saved scenarios. Save one from Results.','Takip listesi boş. Sonuçlar’dan bir senaryoyu takibe alabilirsin.'):
       readJob?phrase('Checking saved scenarios…','Kayıtlı senaryolar kontrol ediliyor…'):note;
     notice.textContent=persistWarning?phrase('Changes may be session-only. Export a workspace backup before reloading.',
       'Bazı değişiklikler yalnız bu oturumda. Yenilemeden önce çalışma alanı yedeği al.'):'';

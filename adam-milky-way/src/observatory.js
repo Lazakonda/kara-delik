@@ -61,10 +61,10 @@ import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99554';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99574';
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99558';
-import {mountChartOrbit} from './chart-orbit-menu.js?v=99571';
+import {mountChartOrbit} from './chart-orbit-menu.js?v=99579';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
-import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99571';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99575';
+import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99579';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99579';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
@@ -114,12 +114,12 @@ import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart
 import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99408';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99341';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99408';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99564';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99579';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99255';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99342';
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99577';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99579';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99397';
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
@@ -137,11 +137,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav, isWorkspaceLinkActivation } from './workspace-nav.js?v=99303';
 import { mountWorkshopLab } from './workshop-lab.js?v=99376';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99564';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99579';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99578";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99579";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -162,7 +162,7 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, imageAxisTimeoutMs } from './image-axis.js?v=99376';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99439';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99564';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99579';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99353';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -9919,7 +9919,8 @@ function readChartAppearance(){
     status:[
       check('ohlc','OHLC values','OHLC değerleri'),
       check('candleChange','Candle change','Mum değişimi'),
-      check('smaLegend','SMA legend','SMA açıklaması')
+      check('smaLegend','SMA legend','SMA açıklaması'),
+      field('indicatorCatalog','action','Open indicators','İndikatörleri aç',{disabled:!indicatorToolbar})
     ],
     axis:[check('priceLine','Last price line','Son fiyat çizgisi'),check('priceLabel','Last price label','Son fiyat etiketi'),
       field('resetScale','action','Reset price scale','Fiyat ölçeğini sıfırla',{disabled:!candleView})],
@@ -9938,6 +9939,10 @@ function readChartAppearance(){
   };
 }
 function changeChartAppearance(id,value){
+  if(id==='indicatorCatalog'){
+    if(!indicatorToolbar||!workbench)return {kind:'invalid'};
+    workbench.dismissInstrument();indicatorToolbar.openCatalog(chart);return {kind:'unchanged'};
+  }
   if(id==='calendar'){
     if(!workbench?.openCalendar)return {kind:'invalid'};
     workbench.openCalendar();return {kind:'unchanged'};
@@ -9961,7 +9966,7 @@ function changeChartAppearance(id,value){
 workbench=mountWorkbench({
   chart:chartPanel,drawer,replay:byId('replay'),reader:chartPanel.querySelector('.chart-reading-launch'),
   watch:chartPanel.querySelector('.trade-watch-launch'),symbolList:byId('watchlist'),symbolPin:byId('pin-symbol'),refreshWatch:renderFavoriteWatch,calendar:()=>mountEconomicCalendar(document,{phrase}),dataWindow:()=>candleWindow??=makeCandleWindow(),
-  chartSettings:()=>mountChartAppearancePanel(document,{phrase,read:readChartAppearance,change:changeChartAppearance}),
+  contextualTools:true,chartSettings:()=>mountChartAppearancePanel(document,{phrase,read:readChartAppearance,change:changeChartAppearance}),
   objectTree:()=>objectTreePanel??=mountChartObjectTree(document,{phrase,read:objectTreeSnapshot,apply:applyObjectTreeVisibility}),
   alertElement:()=>priceAlarmPanel?.element,phrase,openDrawer:openChartDrawer,closeDrawer:closeChartDrawer,
   showAlert:()=>{
@@ -9977,7 +9982,7 @@ workbench=mountWorkbench({
 indicatorToolbar=mountChartIndicatorToolbar({
   chart:chartPanel,header:chartPanel.querySelector('.terminal-header'),layerButtons:byId('layers'),
   presets:byId('chart-presets'),types:byId('chart-types'),compare:byId('open-pair-chart'),
-  fullscreen:byId('chart-fullscreen'),replay:byId('replay'),phrase,onOpen:stopReplay
+  fullscreen:byId('chart-fullscreen'),replay:byId('replay'),phrase,onOpen:stopReplay,primaryLaunch:false
 });
 drawingTools=mountMarketDrawingTools({canvas:chart,rail:workspaceRail,phrase,getFrame:()=>chartFrame,state:marketDrawings,redraw:draw,channelEvidence:selection=>
   freezeRegressionSelection(revealed(),{...selection,interval:loadedInterval,cutoff:Date.now()/1000}),onNoteReady:()=>{if(chartReadingDock?.isOpen())chartReadingDock.showChart();}});
@@ -9986,8 +9991,7 @@ if(drawingTools)chartOrbit=mountChartOrbit({
   canOpen:()=>view==='bars'&&state==='ready'&&Boolean(marketDrawings.get().scope)&&
     !marketDrawings.get().mode&&!drawer.open&&!document.querySelector('dialog[open]'),
   selectObject:id=>drawingTools.chooseMode(id),
-  indicators:()=>chartPanel.querySelector('.workbench-indicator-launch')?.click(),
-  openTools:()=>openChartDrawer('analysis-panel')
+  openSaved:button=>savedDrawings?.open(button)
 });
 if(drawingTools&&chartOrbit)for(const [group,en,tr,glyph] of [
   ['Lines','Lines','Çizgiler','╱'],['Channels','Channels','Kanallar','∥'],['Fibonacci','Fibonacci','Fibonacci','≋'],
@@ -10028,7 +10032,7 @@ if(workbench&&drawingTools){
   });
 }
 if(workbench)focusWorkspace=mountChartWorkspace({
-  chart:chartPanel,phrase,adamOwnsPanels:true,openSavedDrawings:savedDrawings?button=>savedDrawings.open(button):null,
+  chart:chartPanel,phrase,adamOwnsPanels:true,contextualTools:true,openDrawingTools:chartOrbit?button=>chartOrbit.openObjectsAt(button.getBoundingClientRect(),'Lines'):null,openSavedDrawings:savedDrawings?button=>savedDrawings.open(button):null,
   getStatus(){
     const status=(mode,caption,hint=caption)=>({mode,caption,hint});
     const details=phrase('Chart details','Grafik ayrıntıları');

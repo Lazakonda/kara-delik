@@ -1,9 +1,10 @@
 import {chartPresentations} from './chart-presentation.js?v=99568';
 // Reuse the terminal controls; data loading stays in each panel's adapter.
-export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,calendar,dataWindow,objectTree,chartSettings,match}){
+export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,calendar,dataWindow,objectTree,chartSettings,contextualTools=false,match}){
   const frame=chart?.parentElement;
   if(!frame?.classList.contains('chart-reading-layout')||!drawer?.parentElement||!reader)return null;
   const doc=chart.ownerDocument;
+  contextualTools=contextualTools&&typeof doc.defaultView.HTMLElement.prototype.showPopover==='function';
   const wide=match??doc.defaultView.matchMedia('(min-width:1280px)');
   const shell=Object.assign(doc.createElement('div'),{className:'workbench-shell'});
   const rail=Object.assign(doc.createElement('nav'),{className:'workbench-rail'});
@@ -134,7 +135,8 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     doc.body.append(utility);
     syncSide();
     if(focus){
-      const returnTo=utilityOpener?.getClientRects().length?utilityOpener:mobile.querySelector('[data-workbench-tool=tools]');
+      const contextualFocus=utilityOpener?.dataset.workbenchTool==='chart-settings'?chart.querySelector('.mw-contextual-settings'):null;
+      const returnTo=utilityOpener?.getClientRects().length?utilityOpener:contextualFocus??mobile.querySelector('[data-workbench-tool=tools]');
       returnTo?.focus({preventScroll:true});
     }
     utilityOpener=null;
@@ -258,13 +260,14 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     canvas?.focus({preventScroll:true});canvas?.scrollIntoView({block:'nearest',behavior:'instant'});
   });
   button(mobile,'reader','Chat','Sohbet',()=>{if(utility.open)closeInstrument(false);if(drawer.open)closeDrawer();if(reader.getAttribute('aria-expanded')!=='true')reader.click();});
-  const toolsButton=button(mobile,'tools','Tools','Araçlar',()=>{
+  const toolsButton=button(mobile,'tools',contextualTools?'Panels':'Tools',contextualTools?'Paneller':'Araçlar',()=>{
+    if(contextualTools){chart.dispatchEvent(new doc.defaultView.Event('mw-panel-toggle'));return;}
     if(rail.hasAttribute('popover')){rail.togglePopover();return;}
     if(utility.open)closeInstrument(false);
     if(reader.getAttribute('aria-expanded')==='true')reader.click();
     openDrawer('analysis-panel');
   });
-  if(typeof rail.togglePopover==='function'){
+  if(!contextualTools&&typeof rail.togglePopover==='function'){
     const narrow=doc.defaultView.matchMedia('(max-width:760px)');
     const adapt=()=>{
       if(narrow.matches)rail.setAttribute('popover','auto');
@@ -349,8 +352,9 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
 }
 
 // Mount after the legacy toolbar and the scanner. All actions retain their original handlers.
-export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings,adamOwnsPanels=false}){
+export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings,openIndicators,openDrawingTools,contextualTools=false,adamOwnsPanels=false}){
   const doc=chart.ownerDocument;
+  contextualTools=contextualTools&&typeof doc.defaultView.HTMLElement.prototype.showPopover==='function';
   const root=doc.documentElement, one=sel=>doc.querySelector(sel);
   const head=chart.querySelector('.terminal-header'),top=one('.site-header .top');
   const shell=chart.closest('.workbench-shell'),workspace=one('#mission-workspace');
@@ -425,7 +429,7 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings,ad
   const mobileTools=nav.querySelector('[data-workbench-tool=tools]');
   const mobileExtra=make('div','mw-tool-options'),toolTitle=make('header','mw-tool-title');
   const toolText=make('strong',''),toolBack=button('mw-back');
-  toolTitle.append(toolText,toolBack);rail.prepend(toolTitle,mobileExtra);
+  toolTitle.append(toolText,toolBack);if(!contextualTools)rail.prepend(toolTitle,mobileExtra);
   const shortcuts=[],groups=[];
   function group(en,tr){
     const details=make('details','mw-tool-group'),summary=make('summary',''),content=make('div','mw-tool-group-items');
@@ -468,7 +472,16 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings,ad
   workspaceGroup?.append(workspaceOption);
   if(!adamOwnsPanels)shortcut(one('#open-chart-drawer'),'Chart tools','Grafik araçları');
   for(const control of shell.querySelectorAll('.workspace-rail button[data-plot-drawing]'))shortcut(control,undefined,undefined,drawingGroup);
-  shortcut(indicator,'Indicators','İndikatörler');
+  const indicatorOption=openIndicators&&!contextualTools?button('mw-tool-option'):null;
+  if(indicatorOption){
+    indicatorOption.setAttribute('aria-haspopup','dialog');
+    indicatorOption.setAttribute('aria-controls','chart-indicator-browser');
+    indicatorOption.addEventListener('click',()=>{
+      if(reader.getAttribute('aria-expanded')==='true')reader.click();
+      openIndicators(mobileTools);
+    });
+    viewGroup.append(indicatorOption);
+  }else shortcut(indicator,'Indicators','İndikatörler');
   shortcut(one('#open-pair-chart'),'Compare','Eş grafik');
   for(const control of one('#chart-types')?.querySelectorAll('button')||[]){
     const presentation=chartPresentations.find(([id])=>id===control.dataset.chartType);
@@ -485,8 +498,70 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings,ad
     }
   }
 
+  const compactMenus=[];
+  function compactMenu(id,labelEn,labelTr,trigger,items,placement){
+    const popup=make('section','mw-contextual-menu mw-contextual-'+placement);
+    popup.id=id;popup.setAttribute('popover','auto');popup.setAttribute('role','region');
+    trigger.setAttribute('aria-controls',id);
+    trigger.setAttribute('aria-expanded','false');
+    const choices=[];
+    for(const [target,en,tr,operation] of items){
+      if(!target&&!operation)continue;
+      const entry=button('mw-contextual-item');
+      entry.addEventListener('click',()=>{
+        if(popup.matches(':popover-open'))popup.hidePopover();
+        if(operation)operation(trigger);else if(!target.disabled)target.click();
+      });
+      popup.append(entry);choices.push({entry,target,en,tr,operation});
+    }
+    shell.append(popup);
+    popup.addEventListener('toggle',()=>{
+      const isOpen=popup.matches(':popover-open');trigger.setAttribute('aria-expanded',String(isOpen));
+      if(isOpen)choices.find(row=>!row.entry.hidden&&!row.entry.disabled)?.entry.focus({preventScroll:true});
+      syncNav();
+    });
+    popup.addEventListener('keydown',event=>{
+      if(event.key!=='Escape')return;
+      event.preventDefault();popup.hidePopover();trigger.focus({preventScroll:true});
+    });
+    function paint(){
+      popup.setAttribute('aria-label',phrase(labelEn,labelTr));
+      for(const {entry,target,en,tr} of choices){
+        entry.hidden=Boolean(target?.hidden);entry.disabled=Boolean(target?.disabled);
+        set(entry,en?phrase(en,tr):(target?.getAttribute('aria-label')||target?.textContent||''));
+      }
+    }
+    compactMenus.push({popup,paint});return popup;
+  }
+  let compactPanels=null, settingsTrigger=null, drawingTrigger=null;
+  if(contextualTools&&typeof doc.defaultView.HTMLElement.prototype.showPopover==='function'){
+    shell.classList.add('mw-contextual-layout');
+    const getRail=id=>rail.querySelector('[data-workbench-tool="'+id+'"]');
+    compactPanels=compactMenu('mw-contextual-panels','Panels','Paneller',mobileTools,[
+      [getRail('watchlist')],[getRail('alerts')],[getRail('calendar')],[getRail('objects')],[getRail('data-window')],
+      [rail.querySelector('.trade-watch-launch')],[getRail('tables')]
+    ],'panels');
+    chart.addEventListener('mw-panel-toggle',()=>compactPanels.togglePopover());
+    settingsTrigger=button('mw-contextual-trigger mw-contextual-settings');settingsTrigger.textContent='⚙';strip.append(settingsTrigger);
+    const appearance=compactMenu('mw-contextual-chart','Chart settings and controls','Grafik ayarları ve kontrolleri',settingsTrigger,[
+      [getRail('chart-settings')],[one('#open-pair-chart'),'Compare charts','Eş grafik'],
+      [one('#chart-fullscreen'),'Full screen','Tam ekran'],[replayLaunch,'Candle replay','Mum tekrarı']
+    ],'chart');
+    settingsTrigger.addEventListener('click',()=>appearance.togglePopover());
+    if(openDrawingTools){
+      drawingTrigger=button('mw-contextual-trigger mw-contextual-drawing');drawingTrigger.textContent='╱';strip.prepend(drawingTrigger);
+      drawingTrigger.addEventListener('click',()=>openDrawingTools(drawingTrigger));
+    }
+    for(const control of [mobileGraph,mobileChat])control.addEventListener('click',()=>{
+      if(compactPanels.matches(':popover-open'))compactPanels.hidePopover();
+    });
+    mobile.addEventListener('change',()=>{
+      if(!mobile.matches&&compactPanels.matches(':popover-open'))compactPanels.hidePopover();
+    });
+  }
+
   function syncNav(){
-    const toolsOpen=(rail.hasAttribute('popover')&&rail.matches(':popover-open'))||(mobile.matches&&workspace.open);
+    const toolsOpen=compactPanels?compactPanels.matches(':popover-open'):(rail.hasAttribute('popover')&&rail.matches(':popover-open'))||(mobile.matches&&workspace.open);
     const chat=reader.getAttribute('aria-expanded')==='true';
     for(const [control,selected] of [[mobileGraph,!toolsOpen&&!chat],[mobileChat,!toolsOpen&&chat],[mobileTools,toolsOpen]]){
       if(selected)control.setAttribute('aria-current','page');else control.removeAttribute('aria-current');
@@ -520,6 +595,10 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings,ad
     set(scan,phrase('Scanner','Tarayıcı'));
     set(toolText,phrase('Tools','Araçlar'));
     set(toolBack,phrase('Back','Geri'));
+    for(const menu of compactMenus)menu.paint();
+    if(settingsTrigger){const label=phrase('Chart controls','Grafik kontrolleri');settingsTrigger.setAttribute('aria-label',label);settingsTrigger.title=label;}
+    if(drawingTrigger){const label=phrase('Drawings','Çizimler');drawingTrigger.setAttribute('aria-label',label);drawingTrigger.title=label;}
+    if(indicatorOption)set(indicatorOption,phrase('Indicators','İndikatörler'));
     set(exit,phrase('Close','Kapat'));
     set(workspaceOption,phrase('Open workspace','Çalışma alanını aç'));
     for(const {summary,en,tr} of groups)set(summary,phrase(en,tr));

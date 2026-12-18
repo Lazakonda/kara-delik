@@ -58,7 +58,7 @@ const made=[],stopped=[];
 const automatic=true,autoArmed=true,autoPaused=false,doc={hidden:false},online=()=>true;
 const setTimeout=(cb,ms)=>{made.push(ms);return made.length;},clearTimeout=id=>stopped.push(id);
 const scanHost={},heading={},phrase=(_,tr)=>tr,scanButton={setAttribute(){}};
-const watch={show(){}},dial={open:true},saveDeskPosition=()=>{},refresh=()=>{},restoreDeskPosition=()=>{};
+const watch={show(){}},dial={open:true,dataset:{}},saveDeskPosition=()=>{},refresh=()=>{},restoreDeskPosition=()=>{};
 ${scheduler}
 ${tab}
 queueAuto(20000);selectWatch(true);queueAuto(50);

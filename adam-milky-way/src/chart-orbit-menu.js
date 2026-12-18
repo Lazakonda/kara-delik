@@ -12,7 +12,7 @@ export function orbitPosition(x,y,width,height,size,left=0,top=0){
   return {x:Math.max(left+pad+half,Math.min(left+width-pad-half,x)),
     y:Math.max(top+pad+half,Math.min(top+height-pad-half,y))};
 }
-export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicators,openTools}){
+export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicators,openTools,openSaved}){
   const doc=canvas.ownerDocument,win=doc.defaultView;
   const panel=doc.createElement('section');
   panel.className='chart-orbit';
@@ -76,6 +76,10 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
       }
       sections.set(group,section);list.append(section);
     }
+    if(openSaved){
+      const saved=button(phrase('Saved','Kayıtlı'),()=>{close();openSaved(canvas);},phrase('Saved drawings','Kayıtlı çizimler'));
+      saved.classList.add('mw-orbit-saved');header.insertBefore(saved,header.lastChild);
+    }
     panel.replaceChildren(header,cats,list);
     show(onlyGroup||'Lines');back.focus({preventScroll:true});
   }
@@ -98,8 +102,9 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
       return b;
     });
     const objects=button('◇',()=>showObjects(),phrase('Drawing objects','Nesneler'));objects.dataset.orbitObjects='';
-    const tools=[objects,button('ƒ',finish(indicators),phrase('Indicators','İndikatörler')),
-      button('⌘',finish(openTools),phrase('Chart tools','Grafik araçları'))];
+    const tools=[objects];
+    if(indicators)tools.push(button('ƒ',finish(indicators),phrase('Indicators','İndikatörler')));
+    if(openTools)tools.push(button('⌘',finish(openTools),phrase('Chart tools','Grafik araçları')));
     const slots=[...intervals,...tools];
     slots.forEach((b,i)=>{
       const theta=i*2*Math.PI/slots.length-Math.PI/2,r=size/2-28;

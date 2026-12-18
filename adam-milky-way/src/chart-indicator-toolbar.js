@@ -16,7 +16,7 @@ function decorateLayerControl(button,phrase){
  button.setAttribute('aria-label',full);button.title=full;
 }
 // A compact chart toolbar. Its controls and indicator buttons keep their original handlers.
-export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,types,compare,fullscreen,replay,phrase,onOpen}){
+export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,types,compare,fullscreen,replay,phrase,onOpen,primaryLaunch=true}){
   if(!chart||!header||!layerButtons||!presets)return null;
   const doc=chart.ownerDocument,make=tag=>doc.createElement(tag);
   const strip=make('div');
@@ -39,7 +39,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   const favorites=mountIndicatorFavoritePanel({document:doc,phrase,layerButtons,storage});
   let showFavorites=false,restoreTo=null;
   bar.append(title,close);dlg.append(bar,tabs,search,body,status,favorites.element);
-  strip.append(launch);if(compare)strip.append(compare);
+  if(primaryLaunch)strip.append(launch);if(compare)strip.append(compare);
   const replayLaunch=replay?make('button'):null;
   if(replayLaunch){
     replayLaunch.type='button';replayLaunch.className='workbench-replay-launch';
@@ -120,7 +120,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   search.addEventListener('input',filter);
   close.addEventListener('click',()=>dlg.close());
   dlg.addEventListener('close',restore);
-  refresh();return {refresh,openFavorites:restore=>open(true,restore)};
+  refresh();return {refresh,openCatalog:restore=>open(false,restore),openFavorites:restore=>open(true,restore)};
 }
 
 // Keep the candle canvas first while preserving every original data/status node.

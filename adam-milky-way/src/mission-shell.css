@@ -1244,3 +1244,81 @@
 #chart-panel.mw-appearance-no-ohlc #chart-ohlc > div:not(:has(#candle-change)):not(#candle-reading-context),
 #chart-panel.mw-appearance-no-change #chart-ohlc > div:has(#candle-change),
 #chart-panel.mw-appearance-no-sma .chart-sma-legend { display:none!important; }
+
+/* The saved-scenario panel uses the same neutral surfaces as the right rail. */
+:root.mission-shell .trade-desk[data-desk-view=watch]{
+ color-scheme:dark;max-inline-size:min(42rem,calc(100vw - 20px));background:#171819;
+ color:#e7e8ea;border-color:#3a3d41;scroll-padding-block-start:7rem
+}
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-desk-chrome{background:#171819;border-color:#343638}
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-desk-header h2{
+ font:650 clamp(1.15rem,4vw,1.45rem)/1.25 system-ui;
+}
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-auto-strip{display:none!important}
+:root.mission-shell .trade-desk[data-desk-view=watch] :is(button,select){
+ max-inline-size:100%;color:#ebebed;background:#222426;border-color:#414448;box-shadow:none
+}
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-desk-tabs button[aria-pressed=true]{
+ color:#f1f1f3;background:#333638;border-color:#84888b;box-shadow:none
+}
+:root.mission-shell .trade-desk[data-desk-view=watch] :is(button,select):focus-visible{outline-color:#e1e2e4}
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-watch-tools{
+ margin:0;padding:0;background:none;border:0;display:flex;gap:6px;
+}
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-watch-tools[hidden],
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-desk-meta[hidden]{display:none!important}
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-desk-status{
+ color:#d2d3d5;border:0;padding:0;margin:.7rem 0;overflow-wrap:anywhere;font-size:.88rem
+}
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-desk-results:empty,
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-desk-note:empty{display:none}
+:root.mission-shell .trade-desk[data-desk-view=watch] :is(.trade-desk-note,.trade-desk-meta){color:#b9bbbd}
+:root.mission-shell .trade-desk[data-desk-view=watch] .trade-desk-card{
+ background:#1c1e20;border-color:#46494b;
+}
+:root.mission-shell .trade-desk[data-desk-view=watch] .journal-backup-controls button{font-size:.8rem}
+@media(max-width:425px){
+ :root.mission-shell .trade-desk[data-desk-view=watch] .trade-desk-header{align-items:center;flex-direction:row}
+ :root.mission-shell .trade-desk[data-desk-view=watch] .trade-desk-header button{font-size:.8rem;padding-inline:8px}
+ :root.mission-shell .trade-desk[data-desk-view=watch] .trade-watch-tools select{flex:1 1 170px;min-width:0}
+}
+
+/* Scan results and Tracking share the same dialog shell; keep state colors semantic. */
+:root.mission-shell .trade-desk:is([data-desk-view=watch],[data-desk-view=results])::backdrop{background:#090a0bc2}
+:root.mission-shell .trade-desk[data-desk-view=results],
+:root.mission-shell .trade-desk[data-desk-view=results] .trade-desk-chrome{background:#171819;border-color:#3a3d41}
+:root.mission-shell .trade-desk[data-desk-view=results] :is(.trade-desk-hero,.trade-desk-card,.trade-desk-stat,.trade-auto-strip,.trade-desk-tabs button){
+ background:#212325;border-color:#484b4e;color:#e6e7e8;box-shadow:none
+}
+:root.mission-shell .trade-desk[data-desk-view=results] :is(.trade-desk-tabs button,.trade-desk-stat)[aria-pressed=true]{
+ background:#333638;border-color:#888b8e;color:#f2f2f2;box-shadow:none
+}
+:root.mission-shell .trade-desk[data-desk-view=results] .trade-desk-hero-title{
+ font:650 clamp(1.25rem,4.2vw,1.85rem)/1.22 system-ui
+}
+:root.mission-shell .trade-desk[data-desk-view=results] :is(.trade-desk-hero-help,.trade-desk-stat span){color:#c7c9cb}
+
+#chart-panel .mw-contextual-trigger{min-inline-size:38px;font-size:17px;line-height:1;padding:4px 8px}
+#chart-panel .mw-contextual-drawing{display:none}
+.mw-contextual-menu:popover-open{
+ position:fixed;inset:auto 12px 61px auto;margin:0;inline-size:min(250px,calc(100vw - 24px));
+ max-block-size:min(380px,calc(100dvh - 130px));overflow:auto;box-sizing:border-box;padding:5px;
+ background:#1b1c1e;color:#e7e8e9;border:1px solid #47494c;border-radius:10px;
+ box-shadow:0 10px 28px #0008
+}
+.mw-contextual-menu.mw-contextual-chart:popover-open{inset:95px 9px auto auto}
+.mw-contextual-menu .mw-contextual-item{
+ display:block;width:100%;padding:6px 9px;text-align:start;min-height:44px;
+ color:inherit;background:transparent;border:0;border-radius:5px;font:550 .84rem/1.3 system-ui
+}
+.mw-contextual-menu .mw-contextual-item:hover{background:#2b2d30}
+.mw-contextual-menu .mw-contextual-item:focus-visible{outline:2px solid #d0d3d5;outline-offset:-2px}
+.mw-contextual-menu .mw-contextual-item[hidden]{display:none!important}
+.chart-orbit .mw-orbit-saved{padding-inline:6px;font-size:11px;min-inline-size:47px}
+@media(max-width:760px){
+ :root.mw-focus #terminal #chart-panel .workbench-chart-strip .mw-contextual-drawing{display:inline-grid;place-items:center}
+ :root.mw-focus #terminal #chart-panel .workbench-chart-strip .mw-contextual-trigger{min-inline-size:34px;padding-inline:4px}
+ :root.mw-focus #terminal .mw-contextual-layout .workbench-rail:not(.workspace-rail){display:none!important}
+ .mw-contextual-menu.mw-contextual-chart:popover-open{inset:119px 7px auto auto}
+}
+:root.mw-focus #terminal .mw-contextual-layout .workbench-rail [data-workbench-tool=chart-settings]{display:none!important}

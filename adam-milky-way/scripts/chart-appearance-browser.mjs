@@ -16,16 +16,20 @@ const html=`<!doctype html><html lang=tr class="mission-shell mw-focus"><meta ch
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
 <header class=site-header><div class=top>Samanyolu</div><details id=mission-workspace hidden><summary>Çalışma alanı</summary><div class=mission-workspace-content></div></details></header>
 <section id=terminal><div class=chart-reading-layout><article id=chart-panel><header class=terminal-header><div class=workbench-chart-strip></div></header>
-<div id=stage><canvas id=chart width=440 height=350></canvas></div>
+<div id=stage><canvas id=chart width=440 height=350 tabindex=0></canvas></div>
+<div id=indicator-host hidden><div id=fixture-presets></div><div id=fixture-layers><button data-layer=fvg>FVG</button></div></div>
 <dl id=chart-ohlc><div><dt>Açılış</dt><dd id=candle-open>110</dd></div><div><dt>Değişim</dt><dd id=candle-change>10</dd></div></dl>
 <p class=chart-sma-legend>Test SMA</p><div id=chart-types></div></article></div></section>
 <dialog id=chart-drawer></dialog><button id=reader class=chart-reading-launch aria-expanded=false>ADAM</button>
 <script type=module>
 import {mountWorkbench,mountChartWorkspace} from '/src/workbench-shell.js';
+import {mountChartIndicatorToolbar} from '/src/chart-indicator-toolbar.js';
 import {mountChartAppearancePanel} from '/src/chart-appearance-panel.js';
 import {createAppearancePrefs,axisCandleLabel} from '/src/chart-appearance-prefs.js';
 import {chartPresentations,mountChartPresentations} from '/src/chart-presentation.js';
 const byId=id=>document.getElementById(id),chartPanel=byId('chart-panel'),phrase=(en,tr)=>tr,priceText=String;
+const chart=byId('chart');
+const indicatorToolbar=mountChartIndicatorToolbar({chart:chartPanel,header:chartPanel.querySelector('.terminal-header'),layerButtons:byId('fixture-layers'),presets:byId('fixture-presets'),phrase,primaryLaunch:false});
 const bars=[[Date.UTC(2026,11,18,12)/1000,110,126,109,120],[Date.UTC(2026,11,18,12,5)/1000,120,129,116,121]];
 const source='Kraken',revealed=()=>bars,loadedInterval='5',language=1;
 let chartType='candles',view='bars',manualPriceRange={min:90,max:132},workbench,record={};
@@ -47,9 +51,9 @@ function draw(){
 }
 mountChartPresentations(byId('chart-types'),type=>{chartType=type;draw()});
 workbench=mountWorkbench({chart:chartPanel,drawer:byId('chart-drawer'),reader:byId('reader'),phrase,openDrawer(){},closeDrawer(){},
- chartSettings:()=>mountChartAppearancePanel(document,{phrase,read:readChartAppearance,change:changeChartAppearance}),
+ contextualTools:true,chartSettings:()=>mountChartAppearancePanel(document,{phrase,read:readChartAppearance,change:changeChartAppearance}),
  calendar:()=>{const element=document.createElement('p');element.textContent='Gerçek takvim rotası';return {element,open(){},close(){},refresh(){}}}});
-mountChartWorkspace({chart:chartPanel,phrase,adamOwnsPanels:true,getStatus:()=>({mode:'live',caption:'Kraken'})});
+mountChartWorkspace({chart:chartPanel,phrase,adamOwnsPanels:true,contextualTools:true,openDrawingTools(){window.openedDrawing=true;},getStatus:()=>({mode:'live',caption:'Kraken'})});
 draw();window.fixture={record:()=>record,prices:()=>bars,view:v=>{view=v;workbench.refresh()}};
 </script></html>`;
 const server=createServer(async(req,res)=>{
@@ -67,7 +71,22 @@ try{
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>window.fixture);
   const read=()=>page.evaluate(()=>fixture.record()),prices=await page.evaluate(()=>fixture.prices());
-  const open=async()=>{if(width<500){await page.getByRole('button',{name:'Araçlar',exact:true}).tap();await page.locator('summary').filter({hasText:'Grafik görünümü'}).tap();}await page.getByRole('button',{name:'Grafik ayarları',exact:true})[width<500?'tap':'click']();};
+  assert.equal(await page.locator('.workbench-chart-strip .workbench-indicator-launch').count(),0);
+  if(width<500){
+   assert.equal(await page.getByRole('button',{name:'Araçlar',exact:true}).isVisible(),false);
+   const drawing=page.getByRole('button',{name:'Çizimler',exact:true});
+   await drawing.tap();assert.equal(await page.evaluate(()=>window.openedDrawing),true);
+   await page.getByRole('button',{name:'Paneller',exact:true}).tap();
+   const list=page.getByRole('region',{name:'Paneller',exact:true});
+   assert((await list.boundingBox()).height<400,'Panels should be a small popover, not a page');
+   assert.equal(await list.getByText('Grafik görünümü',{exact:true}).count(),0);
+   assert.equal(await list.getByText('Çizim araçları',{exact:true}).count(),0);
+   await page.keyboard.press('Escape');await list.waitFor({state:'hidden'});
+  }
+  const open=async()=>{
+   await page.getByRole('button',{name:'Grafik kontrolleri',exact:true})[width<500?'tap':'click']();
+   await page.getByRole('region',{name:'Grafik ayarları ve kontrolleri',exact:true}).getByRole('button',{name:'Grafik ayarları',exact:true})[width<500?'tap':'click']();
+  };
   await open();
   const dialog=page.getByRole('dialog',{name:'Grafik ayarları'}),tab=name=>dialog.getByRole('tab',{name,exact:true}),row=id=>dialog.locator('[data-preference='+id+']');
   const pick=async name=>{await tab(name)[width<500?'tap':'click']();};
@@ -98,12 +117,19 @@ try{
   await open();await pick('Gelişmiş');await row('resetAppearance').click();
   assert((await read()).labels.some(l=>l.includes('12:05')));assert((await read()).lastLabel[3]);
   assert.deepEqual(await page.evaluate(()=>fixture.prices()),prices);
+  {
+   await pick('Durum satırı');await row('indicatorCatalog').click();
+   const indicators=page.getByRole('dialog',{name:'İndikatörler'});
+   await indicators.getByRole('button',{name:'FVG',exact:true}).waitFor();
+   await indicators.getByRole('button',{name:'Kapat',exact:true}).click();
+   await indicators.waitFor({state:'hidden'});await open();
+  }
   await pick('Olaylar');await row('calendar').click();
   assert.match(await page.getByRole('dialog',{name:'Ekonomik takvim'}).innerText(),/Gerçek takvim rotası/);
   if(width<500){
    await page.getByRole('dialog',{name:'Ekonomik takvim'}).getByRole('button',{name:'Kapat',exact:true}).tap();
-   await page.getByRole('button',{name:'Araçlar',exact:true}).tap();await page.locator('summary').filter({hasText:'Yan paneller'}).tap();
-   await page.getByRole('button',{name:'Takvim',exact:true}).tap();
+   await page.getByRole('button',{name:'Paneller',exact:true}).tap();
+   await page.getByRole('region',{name:'Paneller',exact:true}).getByRole('button',{name:'Takvim',exact:true}).tap();
    await page.getByRole('dialog',{name:'Ekonomik takvim'}).waitFor();
   }
   assert.deepEqual(errors,[]);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.close();

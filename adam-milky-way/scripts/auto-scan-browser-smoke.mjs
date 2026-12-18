@@ -270,6 +270,14 @@ try{
     if(captures)await page.screenshot({path:resolve(captures,'senaryo-tara-'+width+'.png')});
     await page.locator('#trade-desk .trade-watch-tab').click();
     assert.match(await auto.textContent(),/Takiptekiler açık/);
+    assert.equal(await auto.isVisible(),false);
+    await activeDesk.getByText(/Takip listesi boş/).waitFor();
+    assert.equal(await activeDesk.getByRole('combobox',{name:'Takiptekileri filtrele'}).isVisible(),false);
+    assert.equal(await activeDesk.getByRole('button',{name:'Durumları güncelle'}).isVisible(),false);
+    const watchBg=await activeDesk.evaluate(el=>getComputedStyle(el).backgroundColor);
+    const tones=watchBg.match(/\d+/g)?.map(Number)??[];
+    assert.equal(tones.length,3);
+    assert(Math.max(...tones)-Math.min(...tones)<=6,'Tracking surfaces should read as neutral charcoal');
     await page.locator('#trade-desk .trade-desk-tabs').getByRole('button',{name:'Sonuçlar',exact:true}).click();
     const dataButton=page.locator('.trade-desk-stat[data-result-filter=data]');
     await dataButton.click();
