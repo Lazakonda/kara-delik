@@ -5,26 +5,41 @@ const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
 const take=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i+1);assert(i>=0&&j>i);return source.slice(i,j);};
 const html=`<!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
-<form><label>ADAM <input id=message></label><button>Gönder</button></form><p id=answer role=status></p>
+<form><label>ADAM <input id=message></label><button>Gönder</button></form><p id=answer role=status></p><canvas id=canvas width=180 height=100></canvas>
 <script type=module>
-import {createGuidedPlayback,readAdamOverlayRemoval} from '/src/adam-guided-plot.js';
+import {createGuidedPlayback,paintGuidedPlot,readAdamOverlayRemoval} from '/src/adam-guided-plot.js';
 import {readAdamLayerCommand} from '/src/adam-layer-command.js';
 import {createMarketDrawingState} from '/src/manual-market-drawings.js';
 const phrase=(en,tr)=>tr, el=id=>document.getElementById(id);
-let symbol='XAU/USD',chartQuestion=null,draws=0;
-const clearGuided={hidden:false},guided=createGuidedPlayback({paint(){},allowed:()=>false,schedule:()=>1,cancel(){}});
-const guidedIdentity=()=>JSON.stringify([symbol,'5','biquote','bars',null,'ready',300]);
+let symbol='XAU/USD',chartQuestion=null,draws=0,shown=0,frameCallback=null;
+const canvas=el('canvas').getContext('2d'),hiddenAdamRuns=new WeakSet();
+const chartReadingDock={showChart(){shown++;}};
+const clearGuided={hidden:false},guided=createGuidedPlayback({paint,allowed:()=>!matchMedia('(prefers-reduced-motion: reduce)').matches,
+ schedule:cb=>(frameCallback=cb,cb),cancel:()=>{frameCallback=null;}});
+${take('function clearAdamGuided(','function guidedIdentity()')}
+function paint(){
+ canvas.clearRect(0,0,180,100);
+ const active=guided.get();if(!active||active.identity!==guidedIdentity())return;
+ active.visible=paintGuidedPlot(canvas,{frame:active.frame,items:[{x:12,end:160,y:40,base:60,title:'FVG'}],
+   box:[0,0,180,100],phrase,animate:false});
+}
+const loadedInterval='5',source='biquote',view='bars',replayEnd=null,currentSymbol=()=>[symbol];
+const guidedIdentity=()=>JSON.stringify([symbol,loadedInterval,source,view,replayEnd,'ready',300]);
 const manual=createMarketDrawingState();manual.setScope('manual');manual.select('horizontal');manual.point({time:300,price:7});
-window.seed=(kind)=>guided.start({identity:guidedIdentity(),count:1,examples:kind==='ict'?[{label:'FVG'}]:null,plan:kind==='plan'?{ok:true}:null});
+window.seed=(kind)=>guided.start({identity:guidedIdentity(),count:1,finish(){},examples:kind==='ict'?[{label:'FVG'}]:null,plan:kind==='plan'?{ok:true}:null});
+window.tick=t=>{const cb=frameCallback;frameCallback=null;cb?.(t);};
+window.paintSeed=()=>{window.tick(0);window.tick(1400);};
+window.pixels=()=>[canvas.getImageData(30,55,1,1).data[3],canvas.getImageData(150,55,1,1).data[3]];
+window.shown=()=>shown;
 window.change=s=>{symbol=s;};
 window.state=()=>({overlay:Boolean(guided.get()),manual:manual.get().items.length,draws});
-function draw(){draws++;}
+function draw(){draws++;paint();}
 function renderChartAnswer(){el('answer').textContent=chartQuestion.workspaceReply;}
 document.querySelector('form').addEventListener('submit',e=>{
  e.preventDefault();const input=el('message').value;
  ${take('    const overlayRemoval=','    const remove=readAdamChartObjectRemoval')}
  const layer=readAdamLayerCommand(input);if(layer){el('answer').textContent=layer.id+' '+layer.enabled;return;}
- const fromAdam=true,instrument=null,intent='summary',key=input.toLowerCase(),tokens=input.split(' '),chartReadingDock={};
+ const fromAdam=true,instrument=null,intent='summary',key=input.toLowerCase(),tokens=input.split(' ');
  ${take("  if(fromAdam&&intent==='summary'&&!instrument&&","  const plot=intent==='levels'")}
  el('answer').textContent='Son fiyat bandı';
 });
@@ -40,8 +55,8 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
- for(const width of [320,390,1440]){
-  const page=await browser.newPage({viewport:{width,height:700},hasTouch:width<500,isMobile:width<500});
+ for(const [width,reducedMotion] of [[320,'reduce'],[390,'no-preference'],[1440,'no-preference']]){
+  const page=await browser.newPage({viewport:{width,height:700},hasTouch:width<500,isMobile:width<500,reducedMotion});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(5000);
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.locator('body[data-ready=yes]').waitFor();
@@ -62,6 +77,22 @@ try{
   assert.equal(await page.evaluate(()=>window.state().overlay),true);
   await ask('grafikten çizimleri sil',/son ADAM çizimini kaldırdım/);
   assert.equal(await page.evaluate(()=>window.state().overlay),false);
+  await page.evaluate(()=>{window.seed('ict');window.paintSeed();});
+  assert.deepEqual((await page.evaluate(()=>window.pixels())).map(Boolean),[true,true]);
+  if(reducedMotion==='reduce'){
+   await ask('çizgileri sil',/son ADAM çizimini kaldırdım/);
+   assert.equal(await page.evaluate(()=>window.shown()),0);
+  }else{
+   await ask('geri kaldır',/Çizimimi geri alıyorum/);
+   assert.equal(await page.evaluate(()=>window.shown()),1);
+   await page.evaluate(()=>{window.tick(1500);window.tick(1650);});
+   assert.deepEqual((await page.evaluate(()=>window.pixels())).map(Boolean),[true,false]);
+   await page.evaluate(()=>window.tick(2000));
+   assert.match(await page.locator('#answer').textContent(),/son ADAM çizimini kaldırdım/);
+  }
+  assert.equal(await page.evaluate(()=>window.state().overlay),false);
+  assert.equal(await page.evaluate(()=>window.state().manual),1);
+  assert.deepEqual(await page.evaluate(()=>window.pixels()),[0,0]);
   await ask('kanal geçişlerini çiz grafikte',/channelWatch true/);
   await ask('geri falan bir şey',/Bu isteği anlayamadım/);
   assert.deepEqual(errors,[]);

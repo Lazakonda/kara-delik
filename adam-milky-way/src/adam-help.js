@@ -11,7 +11,7 @@ export function adamHelpLines(phrase=(en,tr)=>tr){
  return [
   phrase('Read the active candle chart: “Trend” or “Buyers vs sellers”.','Aktif mum grafiğini oku: “Yönü incele” veya “Alıcı ve satıcı baskısı”.'),
   phrase('Ask “What is FVG?” for an explanation or “Where is FVG?” to locate it.','Açıklama için “FVG nedir?”, grafikte aramak için “FVG nerede?” yaz.'),
-  phrase('Ask “Show the structure break” or “Draw with Spider” when you want a mark.','Bir işaret istediğinde “Kırılımı göster” ya da “Örümcekle çiz” yaz.'),
+  phrase('Ask “Show the structure break” when you want a mark.','Bir işaret istediğinde “Kırılımı göster” yaz.'),
   phrase('Type / to prepare a command. Use + to attach the active chart as a temporary visual reference.','Komut taslağı için / yaz. Açık grafiğin geçici görüntüsünü eklemek için + düğmesini kullan.'),
   phrase('List verified zones with “List last 3 FVGs”. After the list, “Show FVG 2 on the chart” offers to focus its closed candle.',
     'Doğrulanan bölgeler için “Son 3 FVG’yi listele” yaz. Ardından “2. FVG’yi grafikte göster” ile teyit mumuna gitmeyi seçebilirsin.'),

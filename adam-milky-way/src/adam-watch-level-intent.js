@@ -4,6 +4,13 @@ const norm=input=>String(input??'').toLocaleLowerCase('tr').replaceAll('ı','i')
 export function readAdamWatchLevelIntent(input){
  const text=norm(input).replace(/^(?:adam |lutfen )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
  if(/\b(?:emir|islem|alarm|sil|kaldir|gosterme\w*|cizme\w*|nedir|ne demek|stop|giris|tp|sl)\b/.test(text))return null;
+ const short=/^(?:bu grafikte )?(cati(?: ve zemin| zemin)?|zemin(?: ve cati| cati)?|tetik(?: noktasi| seviyesi)?)(?: (?:ne|kac|kacta|seviyesi kac|seviyeleri ne))?$/.exec(text);
+ if(short){
+   const topic=short[1],trigger=topic.startsWith('tetik');
+   const roles=trigger||topic.includes('cati')&&topic.includes('zemin')?['roof','floor']:
+     topic.startsWith('cati')?['roof']:['floor'];
+   return {roles,trigger,wantsChart:false};
+ }
  if(!/\b(?:neresi|nerede|nerde|hangi|goster|gosterir|isaretle|ciz)\b/.test(text))return null;
  // This exact drawing shorthand means channel boundaries, never a trade plan.
  if(/^(?:(?:grafikte|grafige) )?(?:cizgilerini ciz|kanal(?:in)? cizgilerini (?:ciz|goster)|kanali (?:ciz|isaretle))$/.test(text))

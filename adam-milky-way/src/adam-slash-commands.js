@@ -7,7 +7,6 @@ const list=Object.freeze([
   {id:'yon',tr:'Yönü incele',en:'Trend'},
   {id:'baski',tr:'Alıcı ve satıcı baskısı',en:'Buyers vs sellers'},
   {id:'zaman',tr:'Üst zaman dilimi',en:'Timeframes'},
-  {id:'orümcek',tr:'Örümcekle çiz',en:'Draw with Spider'},
   {id:'kirilim-liste',tr:'Son 3 kırılımı listele',en:'List the last 3 structure breaks'},
   {id:'fvg-liste',tr:'Son 3 FVG’yi listele',en:'List last 3 FVGs'},
   {id:'kanal',tr:'Kanal geçişini özetle',en:'Summarize channel transition'},

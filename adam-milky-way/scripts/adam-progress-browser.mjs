@@ -13,6 +13,7 @@ let stops=0;
 const dock=mountChartReadingDock({chart:get('chart-panel'),launcherAnchor:get('anchor'),form,answer,phrase:(en,tr)=>tr,getContext:()=>'EUR/USD · 15 dk',onStop:()=>{stops++;}});
 dock.open({focus:false});
 form.addEventListener('submit',event=>{event.preventDefault();const text=get('question-input').value;
+ if(text==='hemen'){answer.textContent='Hızlı yanıt';dock.response('ready');return;}
  if(text==='belirsiz'){answer.textContent='Sembolü seç';dock.response('clarify');return;}
  dock.response('working','Seçilen grafik yükleniyor…');
 });
@@ -37,7 +38,19 @@ try{
   const input=page.locator('#question-input'),progress=page.locator('.adam-progress');
   const event=(kind,text)=>page.evaluate(([k,t])=>window.fixture.event(k,t),[kind,text]);
   const ask=async text=>{await input.fill(text);await page.getByRole('button',{name:'Gönder',exact:true}).click();};
+  await ask('hemen');
+  assert.equal(await page.locator('#question-answer').textContent(),'Hızlı yanıt');
+  assert.equal(await progress.isVisible(),false);
+  await input.fill('/');
+  await page.locator('[role=listbox]').waitFor();
+  assert.equal(await page.getByText('Örümcekle çiz',{exact:true}).count(),0);
+  await page.keyboard.press('Escape');
   await ask('EURUSD’ye geç');await progress.waitFor();
+  assert.equal(await progress.getByText('Düşünüyorum…',{exact:true}).isVisible(),true);
+  assert.equal(await progress.locator('.adam-progress-dots i').count(),3);
+  const size=await progress.evaluate(el=>({width:el.getBoundingClientRect().width,parent:el.parentElement.clientWidth,
+    height:el.getBoundingClientRect().height,radius:getComputedStyle(el).borderBottomLeftRadius}));
+  assert(size.width<size.parent&&size.width<=352&&size.height<66&&size.radius==='4px',JSON.stringify(size));
   assert.match(await progress.innerText(),/Seçilen grafik yükleniyor/);
   assert.equal(await progress.locator('[role=status]').getAttribute('aria-live'),'polite');
   assert.equal(await progress.locator('.adam-task-checks').isVisible(),false);

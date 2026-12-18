@@ -20,12 +20,13 @@ export function readAdamOverlayRemoval(input){
     .replace(/\p{M}/gu,'').replace(/[^a-z0-9 ]+/g,' ').trim().replace(/\s+/g,' ')
     .replace(/^(?:(?:adam|lutfen|simdi) )+/,'')
     .replace(/ (?:lutfen|misin|musun|bilir misin)$/,'');
-  const action='(?:sil|kaldir|geri al|siler|kaldirir)';
+  const action='(?:sil|kaldir|geri al|geri kaldir|siler|kaldirir)';
   const refine='(?:grafikten |grafikte |grafikteki )?';
   if(new RegExp('^'+refine+'(?:ict|smc)(?:yi|i| yi| i| isaretlerini| cizimlerini)? (?:grafikten )?'+action+'$').test(text))return 'structure';
   const drawings='(?:cizimi|(?:son |kendi |adam in )?(?:cizdiklerini|czidiklerini|cizdigin(?:i)?|cizdigini|cizimini|cizimi))';
   if(new RegExp('^'+refine+drawings+' (?:grafikten )?'+action+'$').test(text))return 'latest';
-  if(new RegExp('^(?:grafikten |grafikte |grafikteki )(?:cizgileri|cizimleri) '+action+'$').test(text))return 'latest';
+  if(new RegExp('^(?:(?:grafikten |grafikte |grafikteki )(?:cizgileri|cizimleri)|cizgileri) '+action+'$').test(text)||
+     /^(?:geri al|geri kaldir)$/.test(text))return 'latest';
   if(/^(?:geri sil(?: grafikteki nesneleri)?|(?:grafikteki |butun |tum )*(?:nesneleri|cizimleri) (?:sil|kaldir))$/.test(text)||
      new RegExp('^'+refine+drawings+' sik$').test(text))return 'clarify';
   return null;
@@ -159,12 +160,13 @@ export function createGuidedPlayback({paint,allowed,schedule,cancel}){
   }
   function start(request){
     stop();
-    const active=run={...request,running:true,start:null,frame:plotFrame(0,request.count)};
+    const active=run={...request,running:true,start:null,playhead:0,frame:plotFrame(0,request.count)};
     const tick=now=>{
       if(active!==run)return;
       raf=null;
       active.start??=now;
-      active.frame=plotFrame(allowed()?now-active.start:1e6,active.count);
+      active.playhead=Math.min(620+active.count*670,allowed()?now-active.start:1e6);
+      active.frame=plotFrame(active.playhead,active.count);
       active.visible=false;
       paint();
       if(active!==run)return;
@@ -177,10 +179,37 @@ export function createGuidedPlayback({paint,allowed,schedule,cancel}){
     };
     raf=schedule(tick);
   }
-  function clear(target,identity){
-    const result=adamOverlayRemovalResult(target,run,identity);
-    if(result==='removed')stop();
-    return result;
+  function clear(target,identity,{animate=false,finish}={}){
+    const active=run,result=adamOverlayRemovalResult(target,active,identity);
+    if(result!=='removed')return result;
+    if(active.reversing){
+      if(finish)active.finishRemoval=finish;
+      return 'reversing';
+    }
+    if(!animate||!allowed()||!active.visible||active.identity!==identity||active.playhead<=635){
+      stop();return result;
+    }
+    if(raf!==null)cancel(raf);
+    active.reversing=true;active.running=true;active.finishRemoval=finish;
+    const from=active.playhead,duration=Math.min(760,Math.max(260,from*.29));
+    let began=null;
+    const complete=()=>{
+      stop();paint();active.finishRemoval?.();
+    };
+    const tick=now=>{
+      if(active!==run)return;
+      raf=null;began??=now;
+      const t=(now-began)/duration;
+      if(t>=1||!allowed()){complete();return;}
+      // Reverse the same frames, including the pointer and each line's original origin.
+      active.frame=plotFrame(from*(1-t),active.count);
+      active.visible=false;paint();
+      if(active!==run)return;
+      if(!active.visible){complete();return;}
+      raf=schedule(tick);
+    };
+    raf=schedule(tick);
+    return 'reversing';
   }
   return {start,stop,clear,get:()=>run};
 }

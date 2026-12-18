@@ -11,10 +11,10 @@ import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare
 import {readScanSymbolCoverage,formatScanSymbolCoverage} from './adam-scan-symbol-coverage.js?v=99583';
 import {asksAdamScanCoverage,formatAdamScanCoverage} from './adam-scan-coverage.js?v=99577';
 import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=99565';
-import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99576';
+import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99586';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99564';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt} from './adam-symbol-intent.js?v=99564';
-import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99576';
+import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99586';
 import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99560';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
@@ -67,11 +67,11 @@ import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99579';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99579';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
-import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
+import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99565';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99586';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -142,7 +142,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99585";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99586";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2728,8 +2728,14 @@ function resetGuided(){
   guided.stop();clearGuided.hidden=true;
 }
 clearGuided.addEventListener('click',()=>{
-  resetGuided();draw();chart.focus({preventScroll:true});
+  const result=clearAdamGuided('latest');
+  if(result==='absent')resetGuided();
+  draw();chart.focus({preventScroll:true});
 });
+function clearAdamGuided(target,finish){
+  const active=guided.get();
+  return guided.clear(target,guidedIdentity(),{animate:active&&!hiddenAdamRuns.has(active),finish});
+}
 function guidedIdentity(){
   return JSON.stringify([currentSymbol()[0],loadedInterval,source,view,replayEnd,state,bars.at(-1)?.[0]]);
 }
@@ -3465,8 +3471,8 @@ function draw() {
       guidedPaint=()=>{
         const visible=paintGuidedPlot(context,{frame,plan,items,box:marketClip,priceText,phrase,animate:overlay.running&&motionAllowed()});
         overlay.visible=visible;
-        if(visible&&!overlay.running)clearGuided.hidden=false;
-        if(visible&&frame.done){
+        if(visible&&!overlay.running&&!overlay.reversing)clearGuided.hidden=false;
+        if(visible&&frame.done&&!overlay.reversing){
           clearGuided.hidden=false;
           clearGuided.textContent=phrase('Clear ADAM overlay ×','ADAM çizimini kaldır ×');
         }
@@ -5816,16 +5822,28 @@ byId('question-form').addEventListener('submit', (event) => {
     }
     const overlayRemoval=readAdamOverlayRemoval(input);
     if(overlayRemoval){
-      const result=guided.clear(overlayRemoval,guidedIdentity());
-      chartQuestion={workspaceReply:result==='removed'?
-        (overlayRemoval==='structure'?phrase('I removed my ICT/SMC marks from this chart.','Bu grafikteki ICT/SMC işaretlerimi kaldırdım.'):
-          phrase('I removed my last drawing from this chart.','Bu grafikteki son ADAM çizimini kaldırdım.')):
+      const removed=overlayRemoval==='structure'?phrase('I removed my ICT/SMC marks from this chart.','Bu grafikteki ICT/SMC işaretlerimi kaldırdım.'):
+        phrase('I removed my last drawing from this chart.','Bu grafikteki son ADAM çizimini kaldırdım.');
+      const owner={workspaceReply:''};
+      const scope=()=>JSON.stringify([currentSymbol()[0],loadedInterval,source,view,replayEnd]);
+      const originalScope=scope();
+      const result=clearAdamGuided(overlayRemoval,()=>{
+        if(chartQuestion!==owner)return;
+        owner.workspaceReply=scope()===originalScope?removed:phrase('The chart changed. I did not touch any other drawing.',
+          'Grafik değişti. Başka hiçbir çizime dokunmadım.');
+        renderChartAnswer();
+      });
+      owner.workspaceReply=result==='removed'?removed:
+        result==='reversing'?phrase('Undoing my drawing…','Çizimimi geri alıyorum…'):
         result==='clarify'?phrase('Did you mean my last drawing, or my ICT/SMC marks? I did not remove anything.',
           'Son ADAM çizimini mi, ICT/SMC işaretlerimi mi kaldırayım? Henüz hiçbir çizimi silmedim.'):
         (overlayRemoval==='structure'?phrase('I found no ICT/SMC overlay of mine to remove on this chart.','Bu grafikte kaldırabileceğim bir ADAM ICT/SMC çizimi yok.'):
-          phrase('I found no drawing of mine to remove on this chart.','Bu grafikte kaldırabileceğim bir ADAM çizimi yok.'))};
-      if(result==='removed'){clearGuided.hidden=true;draw();}
-      renderChartAnswer();return;
+          phrase('I found no drawing of mine to remove on this chart.','Bu grafikte kaldırabileceğim bir ADAM çizimi yok.'));
+      chartQuestion=owner;
+      if(result==='removed'||result==='reversing'){clearGuided.hidden=true;draw();}
+      renderChartAnswer();
+      if(result==='reversing')chartReadingDock.showChart({protectDraft:true});
+      return;
     }
     const remove=readAdamChartObjectRemoval(input);
     if(remove){

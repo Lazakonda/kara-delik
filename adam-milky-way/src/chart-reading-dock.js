@@ -5,8 +5,8 @@ import {adamPlanEvidenceMatches} from './adam-plan-evidence.js?v=99472';
 import {createAdamChartPreview} from './adam-chart-preview.js?v=99471';
 import {createAdamSessionHistory} from './adam-session-history.js?v=99461';
 import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
-import {adamSlashMatches} from './adam-slash-commands.js?v=99533';
-import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99533';
+import {adamSlashMatches} from './adam-slash-commands.js?v=99586';
+import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99586';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
 import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99530';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99549';
@@ -46,13 +46,12 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   dots.className='adam-progress-dots';dots.setAttribute('aria-hidden','true');
   for(let i=0;i<3;i++)dots.append(make('i'));
   const progressTitle=make('strong'),progressDetail=make('span');
-  const caption=make('div'),footer=make('div'),elapsed=make('small'),mark=make('span');
+  const caption=make('div'),progressCopy=make('div'),mark=make('span');
   const checks=make('details'),checksLabel=make('summary'),checksList=make('ul');
   checks.className='adam-task-checks';checks.hidden=true;checks.append(checksLabel,checksList);
   mark.className='adam-task-mark';mark.setAttribute('aria-hidden','true');mark.hidden=true;
-  caption.className='adam-task-caption';footer.className='adam-task-footer';
-  elapsed.setAttribute('aria-hidden','true');
-  caption.append(mark,progressTitle);footer.append(dots,progressDetail,elapsed);live.append(caption,footer);status.append(live,checks);
+  caption.className='adam-task-caption';progressCopy.className='adam-progress-copy';
+  caption.append(mark,progressTitle);progressCopy.append(caption,progressDetail);live.append(dots,progressCopy);status.append(live,checks);
   let verifiedChecks=[],acceptedActivityRevision=0;
   function recordVerified(label){
     if(!pending||typeof label!=='string'||!label.trim()||verifiedChecks.includes(label)||verifiedChecks.length>=4)return;
@@ -66,17 +65,12 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(checksLabel,phrase('Verified checks','Yapılan kontroller'));
     checksList.replaceChildren(...verifiedChecks.map(label=>{const item=make('li');set(item,label);return item;}));
   }
-  let clock=null,began=0;
   function activity(kind,detail){
     const tracing=kind==='drawing';
     status.dataset.phase='loading';mark.hidden=true;checks.hidden=true;
-    set(progressTitle,tracing?phrase('ADAM  /  Chart','ADAM  /  Grafik'):phrase('ADAM  /  Thinking…','ADAM  /  Düşünüyor…'));
+    set(progressTitle,tracing?phrase('Drawing on the chart…','Grafiğe çiziyorum…'):phrase('Thinking…','Düşünüyorum…'));
     set(progressDetail,detail||phrase('Working on your request…','İşlem sürüyor…'));
-    if(clock===null){
-      began=Date.now();
-      const tick=()=>set(elapsed,Math.floor((Date.now()-began)/1000)+phrase(' s',' sn'));
-      tick();clock=doc.defaultView.setInterval(tick,1000);
-    }
+
   }
   stop.type=retry.type='button';stop.hidden=retry.hidden=true;stop.className='adam-stop';retry.className='adam-retry';
   let activeUtility=null;
@@ -266,7 +260,6 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   });
   function settle(kind){
     if(slowTimer!==null){doc.defaultView.clearTimeout(slowTimer);slowTimer=null;}
-    if(clock!==null){doc.defaultView.clearInterval(clock);clock=null;}
     pending=false;status.hidden=true;stop.hidden=true;form.removeAttribute('data-adam-busy');
     retry.hidden=!['error','timeout'].includes(kind)||!lastMessage;
     copyAnswer.update(kind);
