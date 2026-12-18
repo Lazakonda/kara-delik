@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {compareSummaryRows,isAdamResearchCompareSummary} from '../src/adam-research-compare-summary.js';
+const later={candles:200,total:25,resolved:21,unresolved:2,meanNet:.25};
+const report={schema:'adam-workshop-comparison-1',first:{mode:'breakout',later},second:{mode:'pullback',later:{...later,resolved:18}},sharedResolvedLater:14};
+assert(isAdamResearchCompareSummary('ADAM, Karşılaştırma özeti'));
+assert(!isAdamResearchCompareSummary('Karşılaştırmayı başlat'));
+assert.equal(compareSummaryRows(report).first.meanNet,.25);
+assert.equal(compareSummaryRows(report).second.meanNet,null);
+assert.equal(compareSummaryRows(report).small,true);
+assert.equal(compareSummaryRows({...report,sharedResolvedLater:19}),null);
+assert.equal(compareSummaryRows({...report,second:{mode:'breakout',later}}),null);
+assert.equal(compareSummaryRows({first:report.first}),null);
+console.log('Existing pair report only; small samples and unmatched windows are never ranked.');

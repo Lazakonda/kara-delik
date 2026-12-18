@@ -1,3 +1,4 @@
+import {isAdamResearchCompareSummary,compareSummaryRows} from './adam-research-compare-summary.js?v=99479';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from './adam-research-compare-intent.js?v=99478';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=99476';
 import {explainAdamMark} from './adam-teach.js?v=99473';
@@ -86,7 +87,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99478';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99479';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -1639,6 +1640,7 @@ function renderResearchReport(target, report) {
 }
 
 function renderBenchmark(data) {
+  if(chartQuestion?.pairSummary)renderChartAnswer();
   renderReviewControls();
   if (!byId('validation').open) return;
   const target = byId('benchmark-periods');
@@ -3438,7 +3440,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare)renderChartAnswer();
+  if(chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -3991,6 +3993,16 @@ function applyAdamResearchPair(expected){
   focusResearchControl(selection);
   chartQuestion={researchCompare:'prepared'};renderChartAnswer();
 }
+function currentAdamComparisonReport(){
+  if(view!=='bars'||state!=='ready'||researchBusy||researchCancelled||researchError||
+     researchSaved?.imported||!researchSaved?.comparison)return null;
+  const job=prepareResearch(revealed());
+  const second=optionalWorkshopMode(researchControls?.pair.select.value,job.settings.mode);
+  if(!job.valid||researchSaved.key!==job.key||researchSaved.dataset!==job.dataset||!second||researchSaved.secondMode!==second)return null;
+  const report=researchSaved.comparison,rows=compareSummaryRows(report);
+  if(!rows||rows.first.mode!==job.settings.mode||rows.second.mode!==second)return null;
+  return {report,rows,settings:job.settings};
+}
 function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
   const present=(text,kind='notice')=>{
@@ -4023,6 +4035,27 @@ function renderChartAnswer(decisionInput) {
     return;
   }
   const { name, interval, choices, unknown, plot } = chartQuestion;
+  if(chartQuestion.pairSummary){
+    const data=currentAdamComparisonReport();
+    if(!data||data.report!==chartQuestion.pairReport){
+      present(researchBusy?phrase('The Workshop test is running; there is no finished comparison yet.',
+        'Atölye testi sürüyor; henüz tamamlanmış karşılaştırma yok.'):
+        researchCancelled?phrase('The last Workshop test was cancelled.','Son Atölye testi iptal edildi.'):
+        phrase('No completed comparison matches the current Workshop settings.','Mevcut Atölye ayarlarına uyan tamamlanmış bir karşılaştırma yok.'));
+      return;
+    }
+    const {rows,settings}=data;
+    const line=leg=>[setupName(leg.mode),leg.total+phrase(' cases',' örnek'),leg.resolved+phrase(' resolved',' sonuçlanan'),
+      !rows.small&&leg.meanNet!==null?phrase('Net mean: ','Net ortalama: ')+format(leg.meanNet)+'R':''].filter(Boolean).join(' · ');
+    present([phrase('Later independent period · Existing result','Sonraki bağımsız dönem · Mevcut sonuç'),
+      [settings.symbol,settings.source,settings.interval+phrase('m',' dk')].join(' · '),
+      reviewCostSummary(settings.cost),line(rows.first),line(rows.second),
+      phrase('Shared resolved windows: ','Ortak sonuçlanan pencere: ')+rows.shared,
+      rows.small?phrase('Small sample; no winner or net mean shown.','Örneklem küçük; üstün yöntem veya net ortalama gösterilmiyor.'):'',
+      phrase('R is measured against each setup’s initial stop distance, not account return. No new test was run.',
+        'R, hesap getirisi değil, kurulumun başlangıç stop mesafesine göre ölçülür. Yeni test başlatılmadı.')].filter(Boolean).join('\n'));
+    return;
+  }
   if(chartQuestion.researchCompare){
     const stored=chartQuestion.researchCompare;
     chartReadingDock?.showResearchAction(null);
@@ -4268,6 +4301,10 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
+  if(chartReadingDock?.isOpen()&&isAdamResearchCompareSummary(input)){
+    chartQuestion={pairSummary:true,pairReport:currentAdamComparisonReport()?.report??null};
+    renderChartAnswer();return;
+  }
   const compareRequest=chartReadingDock?.isOpen()?readResearchCompareIntent(input):null;
   if(compareRequest){
     chartQuestion={researchCompare:{request:compareRequest,original:input.trim(),plan:currentAdamResearchPair(compareRequest)}};

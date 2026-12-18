@@ -29,6 +29,7 @@ import {adamBreakFilter,filterAdamBreakMarks} from '/src/adam-break-filter.js';
 import {describeBreakEvidence} from '/src/adam-break-evidence.js';
 import {previousAdamChartTopic,refersToAdamChartTopic} from '/src/adam-chart-reference.js';
 import {describeFvgEvidence,fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
+import {isAdamResearchCompareSummary,compareSummaryRows} from '/src/adam-research-compare-summary.js';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from '/src/adam-research-compare-intent.js';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from '/src/adam-history-summary.js';
 import {guardedAdamIntent} from '/src/adam-intent-guard.js';
@@ -79,11 +80,19 @@ function trace(options){if(options.scenarioReplay)window.sweeps++;}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const openChartDrawer=id=>{const element=document.querySelector('[data-drawer-panel='+id+']');element.hidden=false;};
 const researchControls={preview:byId('research-preview'),pair:{select:byId('research-second')}};
-let researchBusy=false;
-const prepareResearch=()=>({valid:true,size:{candles:160},key:[selected,loadedInterval,source,fixtureCost].join('|'),
+let researchBusy=false,researchCancelled=false,researchError=false,researchSaved=null;
+const prepareResearch=()=>({valid:true,dataset:bars,size:{candles:160},key:[selected,loadedInterval,source,fixtureCost].join('|'),
  settings:{mode:'breakout',symbol:selected,interval:loadedInterval,source,horizon:12,cost:historicalSettings()}});
 const focusResearchControl=node=>node?.focus();
-const optionalWorkshopMode=(mode,primary)=>mode!==primary?'pullback':'';
+const optionalWorkshopMode=(mode,primary)=>mode&&mode!==primary?'pullback':'';
+window.enableResearchComparison=()=>{
+ const scope=prepareResearch();
+ const later={candles:160,total:9,resolved:4,unresolved:3,meanNet:.7};
+ researchSaved={key:scope.key,dataset:bars,secondMode:'pullback',comparison:{schema:'adam-workshop-comparison-1',
+   first:{mode:'breakout',later},second:{mode:'pullback',later},sharedResolvedLater:2}};
+};
+window.cancelResearchFixture=()=>{researchCancelled=true;renderChartAnswer();};
+
 let researchStarts=0;window.researchStarts=()=>researchStarts;byId('research-run').addEventListener('click',()=>researchStarts++);
 let fileOpen=0;window.fileOpen=()=>fileOpen;byId('history-file').addEventListener('click',()=>fileOpen++);
 ${excerpt('function openArchiveCsvPicker(', 'function revealActiveDrawerTab(')}
@@ -100,7 +109,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -486,6 +495,16 @@ try{
   await page.evaluate(()=>window.feedTo('Kraken'));
   assert.equal(await prepare.isVisible(),false);
   assert.match(await page.locator('#question-answer').textContent(),/bağlamı değişti/);
+  await ask('Karşılaştırma özeti');
+  assert.match(await page.locator('#question-answer').textContent(),/tamamlanmış bir karşılaştırma yok/);
+  await page.evaluate(()=>window.enableResearchComparison());
+  await ask('Karşılaştırma özeti');
+  const comparison=await page.locator('#question-answer').textContent();
+  assert.match(comparison,/Sonraki bağımsız dönem.*?Mevcut sonuç/);
+  assert.match(comparison,/Ortak sonuçlanan pencere: 2/);
+  assert.doesNotMatch(comparison,/0\.7R/);
+  await page.evaluate(()=>window.cancelResearchFixture());
+  assert.match(await page.locator('#question-answer').textContent(),/Son Atölye testi iptal edildi/);
   assert.deepEqual(errors,[]);
   await page.close();
  }

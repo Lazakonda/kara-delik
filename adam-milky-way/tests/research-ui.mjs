@@ -39,7 +39,7 @@ const bars = Array.from({ length: 720 }, (_, i) => {
 });
 const costs = { horizon:12, total:7, split:true, spread:2, fee:2, slippage:3 };
 const env = {
-  chartHistoryPrefix,chartOffset:0,
+  chartHistoryPrefix,chartOffset:0,chartQuestion:null,renderChartAnswer(){},
   AbortController,
   makePortableResearch,readPortableResearch,maxPortableBytes,runResearchReport:async(...args)=>research.buildResearchReport(...args),
   ...research,auditBreakoutFilters,appendBreakoutFilterAudit,appendBreakoutComparison,compareBreakoutContext,mountWorkshopContextCard,compareWorkshopReports,mountWorkshopPairControls,optionalWorkshopMode,renderWorkshopPair, formatAdamReport, formatWorkshopEvidence, minimumStabilityCases, periodStability, mountResearchCases(){}, timeLabel:date=>String(date), map, byId:id=>map.get(id), view:'bars', bars, replayEnd:null, loadedInterval:'1', source:'CSV', chartBroker:'Test broker',
