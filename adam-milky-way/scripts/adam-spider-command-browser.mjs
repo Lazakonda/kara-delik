@@ -1223,7 +1223,11 @@ try{
   const workshopHandoff=page.getByRole('button',{name:'Atölye ayarlarını aç',exact:true});
   const configuredPair=await page.locator('#research-second').inputValue();
   await page.locator('[data-drawer-panel=validation]').evaluate(node=>node.hidden=true);
-  await ask('Geçmiş test ön izlemesi');
+  await breakComposer.fill('/test-oni');
+  await page.getByRole('option',{name:/Geçmiş test ön izlemesi/}).click();
+  assert.equal(await breakComposer.inputValue(),'Geçmiş test ön izlemesi');
+  assert.equal(await workshopHandoff.isVisible(),false);
+  await page.getByRole('button',{name:'Gönder',exact:true}).click();
   assert.match(await page.locator('#question-answer').textContent(),/Örneklemdeki kapanmış mum: 160/);
   assert.match(await page.locator('#question-answer').textContent(),/Test başlatılmadı/);
   assert.equal(await page.evaluate(()=>window.researchStarts()),preflightStarts);

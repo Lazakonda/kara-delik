@@ -1,4 +1,4 @@
-import {adamSlashMatches} from './adam-slash-commands.js?v=99525';
+import {adamSlashMatches} from './adam-slash-commands.js?v=99533';
 // Selecting a preset only fills the draft. Existing Submit owns every action.
 export function mountAdamSlashMenu({input,phrase,isPending=()=>false}){
  const doc=input.ownerDocument,box=doc.createElement('div'),tip=doc.createElement('p');

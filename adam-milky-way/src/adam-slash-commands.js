@@ -13,6 +13,7 @@ const list=Object.freeze([
   {id:'kanal',tr:'Kanal geçişini özetle',en:'Summarize channel transition'},
   {id:'kaynak',tr:'Grafik verisi nereden geliyor?',en:'Where does this chart data come from?'},
   {id:'alarm-durumu',tr:'Fiyat alarmım kurulu mu?',en:'Price alarm status'},
+  {id:'test-onizle',tr:'Geçmiş test ön izlemesi',en:'Preview the backtest'},
   {id:'test-ozeti',tr:'Geçmiş test özeti',en:'Backtest summary'},
   {id:'karsilastirma-ozeti',tr:'Karşılaştırma özeti',en:'Comparison summary'},
 ]);

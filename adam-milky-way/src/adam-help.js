@@ -21,6 +21,8 @@ export function adamHelpLines(phrase=(en,tr)=>tr){
     'Aktif grafik için “Kanal geçişini özetle” veya “Grafik verisi nereden geliyor?” diye sor.'),
   phrase('Ask “Comparison summary” after completing a two-method Workshop comparison.',
     'Atölye’de iki yöntemli testi tamamladıktan sonra “Karşılaştırma özeti” yaz.'),
+  phrase('Use /test-onizle to preview Workshop inputs. Select the suggestion, then send it; no test starts.',
+    'Atölye girdilerini görmek için /test-onizle önerisini seçip gönder. Test başlamaz.'),
   phrase('Ask “Backtest summary” to read the existing historical simulation without starting a test.','Mevcut simülasyonu okumak için “Geçmiş test özeti” yaz. Yeni test başlatılmaz.'),
   phrase('Use /alarm-durumu to check the price alarm. An alarm preview or copying settings does not arm it.',
     'Fiyat alarmını okumak için /alarm-durumu yaz. Ön izleme veya forma aktarma alarmı kurmaz.'),
