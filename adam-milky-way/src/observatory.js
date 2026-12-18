@@ -1,3 +1,4 @@
+import {isAdamImageReading,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99534';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak} from './adam-break-selection.js?v=99524';
 import {isAdamMultiBreakInventory,readAdamBreakInventory,verifiedAdamBreakInventory,formatAdamBreakInventory} from './adam-break-inventory.js?v=99521';
@@ -41,7 +42,7 @@ import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,pain
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99474';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99530';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
-import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99533';
+import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
@@ -113,7 +114,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99533';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99534';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4058,6 +4059,16 @@ function applyAdamResearchPair(expected){
   focusResearchControl(selection);
   chartQuestion={researchCompare:'prepared'};renderChartAnswer();
 }
+function currentAdamImageReading(){
+  const active=view==='image'&&Boolean(imageUrl);
+  const busy=uploadState==='reading'||(active&&scanPending);
+  const counts=active&&!busy&&!scanError?screenshotTraceCounts(imageCandles):{};
+  const scale=active&&!busy&&!scanError?effectivePriceScale():null;
+  const facts=readAdamImageReading({active,busy,failed:scanError,...counts,structure:Boolean(imageStructure),cropped:Boolean(focusArea),
+    scale:scale&&scale!==automaticAxis?'manual':axisState==='reading'?'checking':scale?'auto':'none'});
+  return {image:active?imageUrl:null,key:JSON.stringify(facts),facts};
+}
+
 function currentAdamResearchPreflight(){
   const job=prepareResearch(revealed(),{syncControls:false});
   const otherMode=optionalWorkshopMode(researchControls?.pair.select.value,job.settings.mode);
@@ -4544,6 +4555,15 @@ function renderChartAnswer(decisionInput) {
       ...fvgEvidenceLabels(row.evidence,phrase),phrase('Only the confirmation candle will be focused.','Yalnızca teyit mumu odaklanacak.')].join(' · '),'ready');
     chartReadingDock?.showResearchAction(()=>focusAdamFvgCandle(q),q.original,phrase('Focus candle on chart','Grafikte muma git'));return;
   }
+  if(chartQuestion.imageReading){
+    const query=chartQuestion.imageReading,current=currentAdamImageReading();
+    if(query.image!==current.image||query.key!==current.key)query.stale=true;
+    if(query.stale){
+      present(phrase('The image or its reading changed. Ask again for the current image.',
+        'Görsel veya okuması değişti. Açık görseli yeniden sor.'),'blocked');return;
+    }
+    present(formatAdamImageReading(current.facts,{phrase}),current.facts.kind==='ready'?'ready':'notice');return;
+  }
   if(chartQuestion.researchPreflight){
     const q=chartQuestion.researchPreflight,current=currentAdamResearchPreflight();
     chartReadingDock?.showResearchAction(null);
@@ -4947,6 +4967,9 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
+  if(chartReadingDock?.isOpen()&&isAdamImageReading(input)){
+    chartQuestion={imageReading:currentAdamImageReading()};renderChartAnswer();return;
+  }
   if(chartReadingDock?.isOpen()&&isAdamResearchPreflight(input)){
     chartQuestion={researchPreflight:{...currentAdamResearchPreflight(),original:input}};renderChartAnswer();return;
   }
@@ -8372,7 +8395,7 @@ chartReadingDock=mountChartReadingDock({
     {symbol:currentSymbol()[0],interval:String(loadedInterval),source,replayEnd:replayEnd===null?null:bars[replayEnd-1]?.[0]}:null,
   getScreenshotScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source?
     {symbol:currentSymbol()[0],interval:String(loadedInterval),source,panel:'primary',replay:replayEnd!==null}:null,
-  getContext:()=>view==='bars'&&state==='ready'&&loadedInterval&&source?
+  getContext:()=>view==='image'&&imageUrl?phrase('Local chart image','Yerel grafik görseli'):view==='bars'&&state==='ready'&&loadedInterval&&source?
     [currentSymbol()[0],loadedInterval+phrase('m',' dk'),source].join(' · '):''
 });
 
@@ -8556,6 +8579,7 @@ function syncImageKeyboardHelp() {
 
 function renderScreenshotReview() {
   updateImageMarketAction();
+  if(chartQuestion?.imageReading)renderChartAnswer();
   const visible = view === 'image';
   chartPanel.classList.toggle('quiet-scan', visible);
   chartPanel.dataset.readingLayer = visible ? imageDisplayMode : '';

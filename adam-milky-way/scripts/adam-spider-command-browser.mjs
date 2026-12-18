@@ -62,6 +62,8 @@ import {isAdamResearchCompareSummary,compareSummaryRows} from '/src/adam-researc
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from '/src/adam-research-compare-intent.js';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from '/src/adam-history-summary.js';
 import {guardedAdamIntent} from '/src/adam-intent-guard.js';
+import {isAdamImageReading,readAdamImageReading,formatAdamImageReading} from '/src/adam-image-reading.js';
+import {screenshotTraceCounts} from '/src/auto-chart-reading.js';
 import {createAdamLocalContext} from '/src/adam-local-context.js';
 const adamContext=createAdamLocalContext(localStorage);
 const adamStatReports=createAdamLocalStatReports(localStorage);
@@ -70,6 +72,13 @@ const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,chartPanel=byId('c
 const instruments=[{name:'XAU/USD',code:'XAUUSD',aliases:['altın']},{name:'EUR/USD',code:'EURUSD'},{name:'BTC/USD',code:'BTCUSD',aliases:['Bitcoin']}];
 const chartBroker='';
 let chartQuestion,view='bars',state='ready',source='fixture',loadedInterval='60';
+let imageUrl='',uploadState='',scanPending=false,scanError=false,imageCandles=[],imageStructure=null,focusArea=null,automaticAxis=null,axisState='';
+const effectivePriceScale=()=>automaticAxis;
+window.imageReadingFixture=(image,scanning=false)=>{
+ view=image?'image':'bars';imageUrl=image||'';uploadState='';scanPending=scanning;
+ imageCandles=image?[{upper:0,lower:5,bodyTop:1,bodyBottom:4},{upper:1,lower:4,bodyTop:1,bodyBottom:4}]:[];
+ imageStructure=null;focusArea=null;renderChartAnswer();chartReadingDock.refresh();
+};
 window.updateMark=()=>{analysis.marks[0][1]=4;chartReadingDock.refresh();};
 const analysis={marks:[['fvg',5,'FVG',0,3],['breaks',6,'BOS ↑',1,undefined,4]]};
 const priceText=String,timeLabel=String,format=String,setupName=()=> 'Kırılım',reviewCostSummary=()=> 'Masraf girilmedi · 0 bp';
@@ -207,7 +216,7 @@ const server=createServer(async(req,res)=>{
    .replace('<script type=module>', '</div></main><script type=module>')
    .replace('<input id=question-input>', '<label for=question-input>Sembol, zaman dilimi, mum baskısı veya seviyeler</label><input id=question-input>'));
  if(p==='/src/observatory.css'||p==='/src/mission-shell.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope|adam-alert-preview-reference|adam-break-inventory|adam-break-selection|adam-research-preflight)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope|adam-alert-preview-reference|adam-break-inventory|adam-break-selection|adam-research-preflight|adam-image-reading|auto-chart-reading|screenshot-candles)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -1219,6 +1228,20 @@ try{
   assert.equal(await breakComposer.inputValue(),'Son 3 kırılımı listele');
   await page.getByRole('button',{name:'Gönder',exact:true}).click();
   assert.match(await page.locator('#question-answer').textContent(),/Yapı kırılımları · 2\/3/);
+  await ask('Görseli açıkla');
+  assert.match(await page.locator('#question-answer').textContent(),/Açık bir grafik görseli yok/);
+  await page.evaluate(()=>window.imageReadingFixture('fixture-image-one',true));
+  await ask('Görseli açıkla');
+  assert.match(await page.locator('#question-answer').textContent(),/Görsel incelemesi sürüyor/);
+  await page.evaluate(()=>window.imageReadingFixture('fixture-image-one'));
+  await ask('Bu görsel ne gösteriyor?');
+  const imageAnswer=await page.locator('#question-answer').textContent();
+  assert.match(imageAnswer,/2 mum gövdesi tespit edildi, 1 tanesinde fitil izi var/);
+  assert.match(imageAnswer,/canlı piyasa verisi değil/);
+  assert.doesNotMatch(imageAnswer,/fixture-image|XAU|TP|SL/);
+  await page.evaluate(()=>window.imageReadingFixture('fixture-image-two'));
+  assert.match(await page.locator('#question-answer').textContent(),/Görsel veya okuması değişti/);
+  await page.evaluate(()=>window.imageReadingFixture(null));
   const preflightStarts=await page.evaluate(()=>window.researchStarts());
   const workshopHandoff=page.getByRole('button',{name:'Atölye ayarlarını aç',exact:true});
   const configuredPair=await page.locator('#research-second').inputValue();

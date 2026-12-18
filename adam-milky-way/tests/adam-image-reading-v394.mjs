@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {isAdamImageReading,readAdamImageReading,formatAdamImageReading} from '../src/adam-image-reading.js';
+for(const text of ['Görseli açıkla','Bu görsel ne gösteriyor?','Bu grafik görseli oku','Describe the image'])assert(isAdamImageReading(text),text);
+for(const text of ['Dosyayı yükle','FVG nerede?','Grafiği çiz','Görselden emir ver'])assert(!isAdamImageReading(text),text);
+assert.deepEqual(readAdamImageReading(),{kind:'none'});
+assert.deepEqual(readAdamImageReading({active:true,busy:true,bodies:12,wicks:8}),{kind:'busy'});
+assert.deepEqual(readAdamImageReading({active:true,failed:true,bodies:12,wicks:8}),{kind:'unclear'});
+assert.deepEqual(readAdamImageReading({active:true,bodies:2,wicks:3}),{kind:'unclear'});
+const read=readAdamImageReading({active:true,bodies:18,wicks:12,cropped:true,scale:'none',structure:false});
+const text=formatAdamImageReading(read);
+assert.match(text,/18 mum gövdesi.*12 tanesinde fitil/);
+assert.match(text,/genel yapı belirsiz/);assert.match(text,/ölçeği belirsiz/);assert.match(text,/seçtiğin alana/);
+assert.doesNotMatch(text,/XAU|TP|SL|alım|satım/);
+assert.match(formatAdamImageReading(readAdamImageReading({active:true,bodies:1,wicks:1,scale:'manual'})),/elle ayarlandı/);
+console.log('ADAM local image reading: narrow intent, source/scaling disclosure, and no fabricated trade levels.');
