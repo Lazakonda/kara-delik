@@ -1,3 +1,5 @@
+import {createAppearancePrefs,axisCandleLabel} from './chart-appearance-prefs.js?v=99575';
+import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99575';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
 import {mountCandleDataView} from './candle-data-view.js?v=99573';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=99572';
@@ -49,7 +51,7 @@ import {adamBreakFilter,filterAdamBreakMarks} from './adam-break-filter.js?v=994
 import {previousAdamChartTopic,refersToAdamChartTopic} from './adam-chart-reference.js?v=99468';
 import {describeFvgEvidence,fvgEvidenceLabels} from './adam-fvg-evidence.js?v=99543';
 import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup,formatAdamFvgFirstTouch} from './adam-fvg-followup.js?v=99543';
-import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=99568';
+import {chartPresentations,mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=99568';
 import {paintPriceView,priceViewGeometry} from './chart-price-views.js?v=99568';
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99454';
@@ -61,7 +63,7 @@ import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChar
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99571';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99571';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99574';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99575';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
@@ -138,7 +140,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99574";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99575";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -199,6 +201,14 @@ chart.after(candleKeyboardGuide,candleKeyboardStatus);
 const universeSky = byId('universe-stars');
 const stage = byId('stage');
 const chartPanel = byId('chart-panel');
+const appearancePrefs=createAppearancePrefs((()=>{try{return localStorage;}catch{return null;}})());
+let chartAppearance=appearancePrefs.read();
+function applyAppearanceClasses(){
+  chartPanel.classList.toggle('mw-appearance-no-ohlc',!chartAppearance.ohlc);
+  chartPanel.classList.toggle('mw-appearance-no-change',!chartAppearance.candleChange);
+  chartPanel.classList.toggle('mw-appearance-no-sma',!chartAppearance.smaLegend);
+}
+applyAppearanceClasses();
 let capture = byId('capture');
 const spider = byId('spider');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -3108,9 +3118,12 @@ function draw() {
     const low = Math.min(tick?.price ?? Infinity,...band, ...visibleBars.map((bar) => bar[3]), ...priceBars.map(bar=>bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
     const scale=manualPriceRange??{min:low-span*.05,max:high+span*.05};
+    const axisFont=chartAppearance.axisLabelSize+'px ui-monospace, monospace';
+    context.font=axisFont;
     const axisWidth = Math.max(63, Math.ceil(Math.max(context.measureText(priceText(scale.min)).width,
       context.measureText(priceText(scale.max)).width)) + 14);
     const right = Math.max(96, width - axisWidth);
+    context.font='11px ui-monospace, monospace';
     marketClip=[10,14,right,bottom];
     const scaledSpan=scale.max-scale.min;
     const priceY = (value) => 14 + (scale.max-value)/scaledSpan * (bottom - 14);
@@ -3132,7 +3145,7 @@ function draw() {
     const timeTicks = Array.from({ length: labelCount }, (_, index) =>
       Math.round(index * (visibleBars.length - 1) / Math.max(1, labelCount - 1)));
     const visibleTimeTicks = width < 510 ? [0, visibleBars.length - 1] : timeTicks;
-    context.fillStyle = '#151719';
+    context.fillStyle = chartAppearance.axisBackground;
     context.fillRect(right, 0, width - right, height);
     context.fillRect(0, bottom, width, height - bottom);
     context.fillStyle = '#2b2e33';
@@ -3197,8 +3210,8 @@ function draw() {
         context.fillRect(10, from, (right - 10) * intensity, to - from);
       });
     }
-    for (const tick of visibleTimeTicks) {
-      context.fillStyle = '#24262a';
+    if(chartAppearance.verticalGrid)for (const tick of visibleTimeTicks) {
+      context.fillStyle = chartAppearance.gridColor;
       context.fillRect(position(tick), 14, 1, bottom - 14);
     }
     const priceStep = priceTickStep(scaledSpan, tickCount);
@@ -3207,12 +3220,17 @@ function draw() {
     for (let tick = firstTick; tick <= lastTick && tick - firstTick < 20; tick++) {
       const value = tick * priceStep;
       const vertical = priceY(value);
-      context.fillStyle = '#a4a9b2';
+      context.save();
+      context.font=axisFont;
+      context.fillStyle=chartAppearance.axisText;
       context.fillText(priceText(value), right + 6, vertical + 4);
-      context.fillStyle = '#24262a';
-      context.fillRect(10, vertical, right - 10, 1);
+      context.restore();
+      if(chartAppearance.horizontalGrid){
+        context.fillStyle=chartAppearance.gridColor;
+        context.fillRect(10, vertical, right - 10, 1);
+      }
     }
-    if(width>400&&height>250){
+    if(chartAppearance.watermark&&width>400&&height>250){
       context.save();context.textAlign='center';context.fillStyle='rgba(193,199,211,.044)';
       context.font='650 '+Math.min(30,Math.max(18,Math.round(width/43)))+'px system-ui';
       const minutes=Number(loadedInterval);
@@ -3322,7 +3340,7 @@ function draw() {
     const linePrice=tick?.price??last[4];
     const lastY=priceY(linePrice);
     const candleColor = linePrice >= last[1] ? '#077a69' : '#b83148';
-    if(lastY>=23&&lastY<=bottom-10){
+    if(chartAppearance.priceLine&&lastY>=23&&lastY<=bottom-10){
       context.strokeStyle = candleColor + '91';
       context.setLineDash([3, 4]);
       context.beginPath();
@@ -3330,20 +3348,25 @@ function draw() {
       context.lineTo(right, lastY);
       context.stroke();
       context.setLineDash([]);
+    }
+    if(chartAppearance.priceLabel&&lastY>=23&&lastY<=bottom-10){
+      context.save();context.font=axisFont;
       context.fillStyle = candleColor;
       context.fillRect(right + 2, lastY - 9, width - right - 3, 18);
       context.fillStyle = '#ffffff';
       context.fillText(priceText(linePrice), right + 6, lastY + 4);
+      context.restore();
     }
+    context.save();context.font=axisFont;
     const timeLabels=[...new Set(visibleTimeTicks)].map(index=>{
-      const label=axisTime[language].format(visibleBars[index][0]*1000);
+      const label=axisCandleLabel(visibleBars[index][0],language?'tr-TR':'en-GB',chartAppearance.zone);
       const width=context.measureText(label).width;
       const left=Math.max(10,Math.min(position(index)-width/2,right-width));
       return {label,left,end:left+width};
     });
     const firstTime=timeLabels[0],lastTime=timeLabels.at(-1),timeGap=6;
     const paintTime=({label,left})=>context.fillText(label,left,height-9);
-    context.fillStyle='#a4a9b2';
+    context.fillStyle=chartAppearance.axisText;
     if(firstTime!==lastTime&&firstTime.end+timeGap<=lastTime.left&&lastTime.end<=right){
       // Keep the range endpoints, then use only intermediate labels with room.
       paintTime(firstTime);
@@ -3357,6 +3380,7 @@ function draw() {
     }else if(lastTime&&lastTime.end<=right){
       paintTime(lastTime);
     }
+    context.restore();
     let displayedCandle=last,displayedIndex=visibleBars.length-1;
     const keyboardIndex=document.activeElement===chart&&keyboardCandle!==null?
       closedBars.findIndex(bar=>bar[0]===keyboardCandle):-1;
@@ -3407,7 +3431,7 @@ function draw() {
         context.fillStyle='#fff';
         context.fillText(priceText(price),right+6,marker+4);
       }
-      const hoverTime = axisTime[language].format(bar[0] * 1000);
+      const hoverTime = axisCandleLabel(bar[0],language?'tr-TR':'en-GB',chartAppearance.zone);
       const tagWidth = context.measureText(hoverTime).width + 12;
       const tagLeft = Math.max(1, Math.min(position(index) - tagWidth / 2, right - tagWidth));
       context.fillStyle = '#334863';
@@ -9867,9 +9891,69 @@ const watchDialog = byId('trade-desk');
 journalControls.shortcuts.push(mountLocalBackupShortcut(watchDialog?.querySelector('.trade-desk-watch'), {
   phrase, open: () => { tradeDesk.close(); openDeviceBackup(); },
 }));
+function readChartAppearance(){
+  const p=chartAppearance;
+  const field=(id,type,en,tr,extra={})=>({id,type,label:phrase(en,tr),value:p[id],...extra});
+  const candleView=view==='bars';
+  const check=(id,en,tr)=>field(id,'check',en,tr,{disabled:!candleView});
+  const color=(id,en,tr)=>field(id,'color',en,tr,{disabled:!candleView});
+  const note=(en,tr)=>field(null,'note',en,tr);
+  const calendarAvailable=Boolean(workbench?.openCalendar);
+  return {
+    symbol:[
+      field('type','select','Chart type','Grafik türü',{disabled:!candleView,value:chartType,options:chartPresentations.map(([value,en,tr])=>({value,text:phrase(en,tr)}))}),
+      field('zone','select','Time axis zone','Zaman ekseni saat dilimi',{disabled:!candleView,options:[
+        {value:'UTC',text:'UTC'},{value:'Europe/Istanbul',text:phrase('Istanbul','İstanbul')},
+        {value:'Europe/London',text:phrase('London','Londra')},{value:'America/New_York',text:phrase('New York','New York')}] }),
+      check('watermark','Symbol watermark','Sembol filigranı'),
+      note('Reports and the data window always use UTC.','Raporlar ve Veri Penceresi her zaman UTC kullanır.')
+    ],
+    status:[
+      check('ohlc','OHLC values','OHLC değerleri'),
+      check('candleChange','Candle change','Mum değişimi'),
+      check('smaLegend','SMA legend','SMA açıklaması')
+    ],
+    axis:[check('priceLine','Last price line','Son fiyat çizgisi'),check('priceLabel','Last price label','Son fiyat etiketi'),
+      field('resetScale','action','Reset price scale','Fiyat ölçeğini sıfırla',{disabled:!candleView})],
+    canvas:[check('horizontalGrid','Horizontal grid','Yatay ızgara'),check('verticalGrid','Vertical grid','Dikey ızgara'),
+      color('gridColor','Grid color','Izgara rengi'),color('axisText','Axis text color','Eksen metin rengi'),
+      color('axisBackground','Axis background','Eksen arka planı'),
+      field('axisLabelSize','number','Axis text size (px)','Eksen yazı boyutu (px)',{min:9,max:15,disabled:!candleView})],
+    events:[note('Economic events are listed in the calendar, not on this chart.','Ekonomik olaylar grafikte değil, takvimde listelenir.'),
+      field('calendar','action','Open economic calendar','Ekonomik takvimi aç',{disabled:!calendarAvailable})],
+    advanced:[
+      note(candleView&&bars.length?`${revealed().length} visible-scope loaded bars · ${source||'—'}`:'No candle data loaded.',
+        candleView&&bars.length?`Bu grafik kapsamında ${revealed().length} yüklü mum · ${source||'—'}`:'Yüklü mum verisi yok.'),
+      note('Available history depends on the provider. These settings do not request more data.','Geçmiş veri sınırını sağlayıcı belirler. Bu ayarlar ek veri istemez.'),
+      field('resetAppearance','action','Reset visual preferences','Görünüm tercihlerini sıfırla')
+    ]
+  };
+}
+function changeChartAppearance(id,value){
+  if(id==='calendar'){
+    if(!workbench?.openCalendar)return {kind:'invalid'};
+    workbench.openCalendar();return {kind:'unchanged'};
+  }
+  if(id==='type'){
+    const picker=byId('chart-types')?.querySelector('select');
+    if(view!=='bars'||!picker||!chartPresentations.some(([known])=>known===value))return {kind:'invalid'};
+    if(value===chartType)return {kind:'unchanged'};
+    picker.value=value;picker.dispatchEvent(new Event('change',{bubbles:true}));return {kind:'changed'};
+  }
+  if(id==='resetScale'){
+    if(view!=='bars')return {kind:'invalid'};
+    manualPriceRange=null;draw();return {kind:'changed'};
+  }
+  if(view!=='bars'&&id!=='resetAppearance')return {kind:'invalid'};
+  const result=id==='resetAppearance'?appearancePrefs.reset():appearancePrefs.set(id,value);
+  if(result.kind==='changed'){chartAppearance=result.settings;applyAppearanceClasses();draw();}
+  return result;
+}
+
 workbench=mountWorkbench({
   chart:chartPanel,drawer,replay:byId('replay'),reader:chartPanel.querySelector('.chart-reading-launch'),
   watch:chartPanel.querySelector('.trade-watch-launch'),symbolList:byId('watchlist'),symbolPin:byId('pin-symbol'),refreshWatch:renderFavoriteWatch,calendar:()=>mountEconomicCalendar(document,{phrase}),dataWindow:()=>candleWindow??=makeCandleWindow(),
+  chartSettings:()=>mountChartAppearancePanel(document,{phrase,read:readChartAppearance,change:changeChartAppearance}),
   objectTree:()=>objectTreePanel??=mountChartObjectTree(document,{phrase,read:objectTreeSnapshot,apply:applyObjectTreeVisibility}),
   alertElement:()=>priceAlarmPanel?.element,phrase,openDrawer:openChartDrawer,closeDrawer:closeChartDrawer,
   showAlert:()=>{

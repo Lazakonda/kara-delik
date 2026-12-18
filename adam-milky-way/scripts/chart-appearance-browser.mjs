@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const app=await readFile('src/observatory.js','utf8');
+function exact(start,end){
+ const a=app.indexOf(start),b=app.indexOf(end,a+1);
+ assert(a>=0&&b>a,start);
+ return app.slice(a,b);
+}
+const prefBridge=app.slice(app.indexOf('const appearancePrefs='),app.indexOf('applyAppearanceClasses();')+'applyAppearanceClasses();'.length);
+const logic=exact('function readChartAppearance(){','workbench=mountWorkbench({');
+const grid=exact('    if(chartAppearance.verticalGrid)for','    if (band.length) {').replace('currentSymbol()[0]',"'BTC/USD'");
+const latest=exact('    const last = visibleBars.at(-1);\n    const linePrice=', '    let displayedCandle=last,displayedIndex=');
+const html=`<!doctype html><html lang=tr class="mission-shell mw-focus"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
+<header class=site-header><div class=top>Samanyolu</div><details id=mission-workspace hidden><summary>Çalışma alanı</summary><div class=mission-workspace-content></div></details></header>
+<section id=terminal><div class=chart-reading-layout><article id=chart-panel><header class=terminal-header><div class=workbench-chart-strip></div></header>
+<div id=stage><canvas id=chart width=440 height=350></canvas></div>
+<dl id=chart-ohlc><div><dt>Açılış</dt><dd id=candle-open>110</dd></div><div><dt>Değişim</dt><dd id=candle-change>10</dd></div></dl>
+<p class=chart-sma-legend>Test SMA</p><div id=chart-types></div></article></div></section>
+<dialog id=chart-drawer></dialog><button id=reader class=chart-reading-launch aria-expanded=false>ADAM</button>
+<script type=module>
+import {mountWorkbench,mountChartWorkspace} from '/src/workbench-shell.js';
+import {mountChartAppearancePanel} from '/src/chart-appearance-panel.js';
+import {createAppearancePrefs,axisCandleLabel} from '/src/chart-appearance-prefs.js';
+import {chartPresentations,mountChartPresentations} from '/src/chart-presentation.js';
+const byId=id=>document.getElementById(id),chartPanel=byId('chart-panel'),phrase=(en,tr)=>tr,priceText=String;
+const bars=[[Date.UTC(2026,11,18,12)/1000,110,126,109,120],[Date.UTC(2026,11,18,12,5)/1000,120,129,116,121]];
+const source='Kraken',revealed=()=>bars,loadedInterval='5',language=1;
+let chartType='candles',view='bars',manualPriceRange={min:90,max:132},workbench,record={};
+${prefBridge}
+${logic}
+function draw(){
+ const canvas=byId('chart'),width=canvas.width,height=canvas.height,right=370,bottom=300;
+ const context=canvas.getContext('2d'),position=i=>20+i*290,priceY=v=>245-(v-100)*5,visibleBars=bars;
+ const visibleTimeTicks=[0,1],scale={min:100,max:140},tickCount=4,scaledSpan=40,axisFont=chartAppearance.axisLabelSize+'px ui-monospace, monospace',tick=null;
+ const priceTickStep=(span,count)=>span/count;
+ context.clearRect(0,0,width,height);
+ const old=context.fillText,labels=[];
+ context.fillText=(text,...rest)=>{labels.push(String(text));old.call(context,text,...rest)};
+ ${grid}
+ ${latest}
+ context.fillText=old;
+ const pix=(x,y)=>[...context.getImageData(x,y,1,1).data];
+ record={labels,vertical:pix(20,125),horizontal:pix(100,245),lastLine:pix(19,140),lastLabel:pix(405,148),range:manualPriceRange,chartType};
+}
+mountChartPresentations(byId('chart-types'),type=>{chartType=type;draw()});
+workbench=mountWorkbench({chart:chartPanel,drawer:byId('chart-drawer'),reader:byId('reader'),phrase,openDrawer(){},closeDrawer(){},
+ chartSettings:()=>mountChartAppearancePanel(document,{phrase,read:readChartAppearance,change:changeChartAppearance}),
+ calendar:()=>{const element=document.createElement('p');element.textContent='Gerçek takvim rotası';return {element,open(){},close(){},refresh(){}}}});
+mountChartWorkspace({chart:chartPanel,phrase,adamOwnsPanels:true,getStatus:()=>({mode:'live',caption:'Kraken'})});
+draw();window.fixture={record:()=>record,prices:()=>bars,view:v=>{view=v;workbench.refresh()}};
+</script></html>`;
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://fixture').pathname;
+ if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
+ if(!/^\/src\/[a-z0-9.-]+\.(?:css|js)$/.test(path))return res.writeHead(404).end();
+ try{res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript').end(await readFile('.'+path));}catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+ for(const width of [320,390,1440]){
+  const page=await browser.newPage({viewport:{width,height:740},isMobile:width<500,hasTouch:width<500});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(6500);
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.waitForFunction(()=>window.fixture);
+  const read=()=>page.evaluate(()=>fixture.record()),prices=await page.evaluate(()=>fixture.prices());
+  const open=async()=>{if(width<500){await page.getByRole('button',{name:'Araçlar',exact:true}).tap();await page.locator('summary').filter({hasText:'Grafik görünümü'}).tap();}await page.getByRole('button',{name:'Grafik ayarları',exact:true})[width<500?'tap':'click']();};
+  await open();
+  const dialog=page.getByRole('dialog',{name:'Grafik ayarları'}),tab=name=>dialog.getByRole('tab',{name,exact:true}),row=id=>dialog.locator('[data-preference='+id+']');
+  const pick=async name=>{await tab(name)[width<500?'tap':'click']();};
+  assert.equal(await dialog.getByRole('tab').count(),6);
+  await tab('Sembol').focus();await page.keyboard.press('ArrowRight');
+  assert.equal(await tab('Durum satırı').getAttribute('aria-selected'),'true');
+  await row('ohlc').uncheck();
+  assert.equal(await page.locator('#candle-open').isVisible(),false);
+  assert.equal(await page.locator('#candle-change').isVisible(),true);
+  await row('candleChange').uncheck();assert.equal(await page.locator('#candle-change').isVisible(),false);
+  await row('smaLegend').uncheck();assert.equal(await page.locator('.chart-sma-legend').isVisible(),false);
+  await pick('Sembol');await row('type').selectOption('heikin');
+  assert.equal((await read()).chartType,'heikin');
+  await row('zone').selectOption('Europe/Istanbul');assert((await read()).labels.some(l=>l.includes('15:05')));
+  const before=await read();assert(before.vertical[3]&&before.horizontal[3]&&before.lastLabel[3]);
+  await pick('Tuval');await row('verticalGrid').uncheck();assert.equal((await read()).vertical[3],0);
+  await row('horizontalGrid').uncheck();assert.equal((await read()).horizontal[3],0);
+  await row('verticalGrid').check();
+  await row('gridColor').evaluate(el=>{el.value='#887755';el.dispatchEvent(new Event('change',{bubbles:true}))});
+  assert.deepEqual((await read()).vertical,[136,119,85,255]);
+  await pick('Ölçekler ve çizgiler');await row('priceLine').uncheck();
+  assert.equal((await read()).lastLine[3],0);assert((await read()).lastLabel[3]);
+  await row('priceLabel').uncheck();assert.equal((await read()).lastLabel[3],0);
+  await row('resetScale').click();assert.equal((await read()).range,null);
+  await pick('Gelişmiş');assert.match(await dialog.innerText(),/2 yüklü mum · Kraken/);
+  await page.reload();await page.waitForFunction(()=>window.fixture);
+  assert((await read()).labels.some(l=>l.includes('15:05')));assert.equal((await read()).lastLabel[3],0);
+  await open();await pick('Gelişmiş');await row('resetAppearance').click();
+  assert((await read()).labels.some(l=>l.includes('12:05')));assert((await read()).lastLabel[3]);
+  assert.deepEqual(await page.evaluate(()=>fixture.prices()),prices);
+  await pick('Olaylar');await row('calendar').click();
+  assert.match(await page.getByRole('dialog',{name:'Ekonomik takvim'}).innerText(),/Gerçek takvim rotası/);
+  if(width<500){
+   await page.getByRole('dialog',{name:'Ekonomik takvim'}).getByRole('button',{name:'Kapat',exact:true}).tap();
+   await page.getByRole('button',{name:'Araçlar',exact:true}).tap();await page.locator('summary').filter({hasText:'Yan paneller'}).tap();
+   await page.getByRole('button',{name:'Takvim',exact:true}).tap();
+   await page.getByRole('dialog',{name:'Ekonomik takvim'}).waitFor();
+  }
+  assert.deepEqual(errors,[]);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.close();
+ }
+ console.log('Chart appearance: six tabs, real grid/label Canvas drawing, UTC/Istanbul, immutable prices, persistence/reset and calendar at 320/390/1440.');
+}finally{await browser.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

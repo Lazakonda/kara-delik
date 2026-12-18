@@ -12,13 +12,15 @@ try{
    const result=await page.evaluate(({width,language,code})=>{
      const height=540,right=width-63, real=document.createElement('canvas').getContext('2d'),labels=[];
      real.font='11px ui-monospace, monospace';
-     const context={measureText:v=>real.measureText(v),fillText:(label,x,y)=>labels.push([label,x,real.measureText(label).width,y])};
+     const context={restore(){},measureText:v=>real.measureText(v),fillText:(label,x,y)=>labels.push([label,x,real.measureText(label).width,y])};
      const axisTime=['en-GB','tr-TR'].map(locale=>new Intl.DateTimeFormat(locale,{timeZone:'UTC',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));
+     const chartAppearance={axisText:'#a4a9b2',zone:'UTC'};
+     const axisCandleLabel=(t,locale)=>axisTime[locale==='tr-TR'?1:0].format(t*1000);
      const visibleBars=Array.from({length:60},(_,i)=>[Date.UTC(2026,10,25,12,i*5)/1000]);
      const position=i=>16+(i+.5)*(right-16)/visibleBars.length;
      const visibleTimeTicks=width<510?[0,59]:[0,10,20,30,39,49,59];
-     new Function('context','axisTime','language','height','right','visibleBars','position','visibleTimeTicks',code)(
-       context,axisTime,language,height,right,visibleBars,position,visibleTimeTicks);
+     new Function('context','axisCandleLabel','chartAppearance','language','height','right','visibleBars','position','visibleTimeTicks',code)(
+       context,axisCandleLabel,chartAppearance,language,height,right,visibleBars,position,visibleTimeTicks);
      return {labels,right,first:axisTime[language].format(visibleBars[0][0]*1000),last:axisTime[language].format(visibleBars.at(-1)[0]*1000)};
    },{width,language,code:source.slice(from,to)});
    const {labels,right,first,last}=result;
