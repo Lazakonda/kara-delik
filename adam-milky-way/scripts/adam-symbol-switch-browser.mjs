@@ -19,6 +19,7 @@ let groupIndex=0,symbolIndex=0,chartQuestion=null,view='bars',replayEnd=null,sta
 const drawing=createMarketDrawingState();drawing.setScope('XAU/USD');drawing.select('horizontal');drawing.point({time:300,price:7});
 const currentSymbol=()=>[instruments[symbolIndex].name],refreshLabels=()=>{};
 function loadMarket(){loads++;state='loading';bars=[];renderChartAnswer();}
+const chartReadingDock={};let feedIssue=null;
 const present=(text,kind)=>{byId('answer').textContent=text;if(kind==='ready')chartShown++;};
 function renderChartAnswer(){
  ${take('  if(chartQuestion.symbolSwitch){','  if(chartQuestion.workspaceReply)')}

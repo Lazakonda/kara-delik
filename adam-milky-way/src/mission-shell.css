@@ -949,3 +949,18 @@
 :root.mw-focus #terminal #chart-reading-dock .adam-model-options button[aria-pressed=true]::after{content:'✓';color:#83e2db}
 :root.mw-focus #terminal #chart-reading-dock .adam-model-options small{padding:5px 10px;color:#b7bcc6;font:400 11px/1.5 system-ui;text-align:start}
 @media(max-width:760px){:root.mw-focus #terminal #chart-reading-dock .adam-model-options button{min-height:44px}}
+
+/* Only actual application work is animated; terminal status is static. */
+#chart-reading-dock .adam-progress[data-phase=loading] .adam-progress-dots{width:auto;height:auto;gap:3px;background:none;box-shadow:none}
+#chart-reading-dock .adam-progress[data-phase=loading] .adam-progress-dots i{display:block;background:#8ceaf5}
+#chart-reading-dock .adam-progress:not([data-phase=loading]) .adam-task-footer{display:none}
+#chart-reading-dock .adam-task-mark{color:#ffbb83;font-weight:700}
+#chart-reading-dock .adam-progress[data-phase=success] .adam-task-mark{color:#8ceaf5}
+@media (prefers-reduced-motion: no-preference){
+ #chart-reading-dock .adam-progress[data-phase=loading]:not([hidden]){animation:adam-status-appear 140ms ease-out}
+}
+@keyframes adam-status-appear{from{opacity:0}to{opacity:1}}
+
+#chart-reading-dock .adam-task-checks{padding:6px 10px;border-top:1px solid #2a2b30;color:#cfd3db}
+#chart-reading-dock .adam-task-checks[hidden]{display:none}
+#chart-reading-dock .adam-task-checks ul{margin:5px 0 0;padding-inline-start:16px}

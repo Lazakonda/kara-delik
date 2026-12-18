@@ -40,27 +40,39 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   chatTab.className='adam-chat-tab';historyTab.className='adam-past-tab';close.className='adam-dismiss';
   chatTab.setAttribute('aria-pressed','true');historyTab.setAttribute('aria-pressed','false');
   toolbar.append(title,chatTab,historyTab,close);pane.append(toolbar,contextRow,scroll);
-  const message=make('p'),status=make('div'),dots=make('span'),progress=make('span'),stop=make('button'),retry=make('button');
+  const message=make('p'),status=make('div'),live=make('div'),dots=make('span'),stop=make('button'),retry=make('button');
   message.className='adam-user-message';message.hidden=true;
   status.className='adam-progress';status.hidden=true;
-  status.setAttribute('role','status');
+  live.setAttribute('role','status');live.setAttribute('aria-live','polite');live.setAttribute('aria-atomic','true');
   dots.className='adam-progress-dots';dots.setAttribute('aria-hidden','true');
   for(let i=0;i<3;i++)dots.append(make('i'));
-  progress.className='adam-progress-copy';
   const progressTitle=make('strong'),progressDetail=make('span');
-  progress.append(progressTitle,progressDetail);
-  const caption=make('div'),field=make('div'),footer=make('div'),elapsed=make('small');
-  caption.className='adam-task-caption';field.className='adam-task-field';footer.className='adam-task-footer';
-  field.setAttribute('aria-hidden','true');elapsed.setAttribute('aria-hidden','true');
-  for(let i=0;i<5;i++)field.append(make('span'));
-  caption.append(progressTitle);footer.append(dots,progressDetail,elapsed);status.append(caption,field,footer);
+  const caption=make('div'),footer=make('div'),elapsed=make('small'),mark=make('span');
+  const checks=make('details'),checksLabel=make('summary'),checksList=make('ul');
+  checks.className='adam-task-checks';checks.hidden=true;checks.append(checksLabel,checksList);
+  mark.className='adam-task-mark';mark.setAttribute('aria-hidden','true');mark.hidden=true;
+  caption.className='adam-task-caption';footer.className='adam-task-footer';
+  elapsed.setAttribute('aria-hidden','true');
+  caption.append(mark,progressTitle);footer.append(dots,progressDetail,elapsed);live.append(caption,footer);status.append(live,checks);
+  let verifiedChecks=[];
+  function recordVerified(label){
+    if(!pending||typeof label!=='string'||!label.trim()||verifiedChecks.includes(label)||verifiedChecks.length>=4)return;
+    verifiedChecks.push(label);
+  }
+  function clearChecks(){
+    verifiedChecks=[];checks.hidden=true;checks.open=false;checksList.replaceChildren();
+  }
+  function showChecks(){
+    checks.hidden=verifiedChecks.length===0;
+    set(checksLabel,phrase('Verified checks','Yapılan kontroller'));
+    checksList.replaceChildren(...verifiedChecks.map(label=>{const item=make('li');set(item,label);return item;}));
+  }
   let clock=null,began=0;
   function activity(kind,detail){
     const tracing=kind==='drawing';
+    status.dataset.phase='loading';mark.hidden=true;checks.hidden=true;
     set(progressTitle,tracing?phrase('ADAM  /  Chart','ADAM  /  Grafik'):phrase('ADAM  /  Thinking…','ADAM  /  Düşünüyor…'));
-    set(progressDetail,detail||phrase('Loading closed candles…','Kapanmış mumları yüklüyorum…'));
-    const words=tracing&&lastMessage.length<=28?lastMessage:kind==='matching'?phrase('On this device','Bu cihazda'):getContext();
-    for(const part of field.children)set(part,words||'ADAM');
+    set(progressDetail,detail||phrase('Working on your request…','İşlem sürüyor…'));
     if(clock===null){
       began=Date.now();
       const tick=()=>set(elapsed,Math.floor((Date.now()-began)/1000)+phrase(' s',' sn'));
@@ -257,16 +269,28 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(slowTimer!==null){doc.defaultView.clearTimeout(slowTimer);slowTimer=null;}
     if(clock!==null){doc.defaultView.clearInterval(clock);clock=null;}
     pending=false;status.hidden=true;stop.hidden=true;form.removeAttribute('data-adam-busy');
-    retry.hidden=kind!=='error'||!lastMessage;
+    retry.hidden=!['error','timeout'].includes(kind)||!lastMessage;
     copyAnswer.update(kind);
     sync();
+  }
+  function terminalStatus(kind,text=''){
+    const labels={success:['Completed','Tamamlandı'],error:['Could not complete','İşlem tamamlanamadı'],
+      clarify:['More information needed','Ek bilgi gerekiyor'],cancelled:['Cancelled','İptal edildi'],timeout:['Timed out','İşlem zaman aşımına uğradı']};
+    status.dataset.phase=kind;status.hidden=false;mark.hidden=false;
+    set(mark,kind==='success'?'✓':kind==='cancelled'?'×':'!');
+    set(progressTitle,phrase(...labels[kind]));set(progressDetail,text);showChecks();
   }
   function response(kind,detail){
     if(!lastMessage||cancelled)return;
     if(!['working','drawing','matching'].includes(kind)){
+      if(!pending&&['success','error','timeout','clarify'].includes(status.dataset.phase))return;
       const follow=pending&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<60;
-      history.finish(historyTurn,{kind,answer:answer.textContent});
-      settle(kind);if(follow)scroll.scrollTop=scroll.scrollHeight;
+      history.finish(historyTurn,{kind:kind==='timeout'?'error':kind==='clarify'?'notice':kind,answer:answer.textContent});
+      const pendingBefore=pending;
+      settle(kind);
+      if(kind==='clarify'||pendingBefore&&['ready','error','blocked','timeout'].includes(kind))
+        terminalStatus(kind==='ready'?'success':kind==='blocked'?'error':kind);
+      if(follow)scroll.scrollTop=scroll.scrollHeight;
       return;
     }
     pending=true;copyAnswer.update('working');slash?.dismiss();retry.hidden=true;stop.hidden=false;sync();
@@ -282,9 +306,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     history.finish(historyTurn,{kind:'stopped'});
     settle('cancelled');cancelled=true;
     local.cancel();onStop?.();
-    set(progressTitle,phrase('Response stopped','Yanıt durduruldu'));
-    set(progressDetail,'');status.hidden=false;
-    status.dataset.stopped='true';
+    terminalStatus('cancelled');
     input?.focus({preventScroll:true});
   }
   stop.addEventListener('click',cancel);
@@ -350,7 +372,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       sentAttachment=attachment?.take()??null;
       refreshSentAttachment();tools?.resetDraft();
       answer.textContent='';showEvidence();message.hidden=false;pane.classList.add('adam-has-message');set(message,value);
-      delete status.dataset.stopped;
+      delete status.dataset.phase;clearChecks();
       doc.defaultView.setTimeout(()=>{
         if(draftRevision===acceptedRevision&&input.value===raw){input.value='';sync();}
         if(atBottom)scroll.scrollTop=scroll.scrollHeight;
@@ -475,7 +497,8 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(chatTab,phrase('Chat','Sohbet'));set(historyTab,phrase('All chats','Tüm sohbetler'));
     historyTab.title=phrase('Previous messages in this tab','Bu sekmedeki önceki mesajlar');
     set(close,phrase('Close','Kapat'));close.setAttribute('aria-label',phrase('Close','Kapat'));
-    set(stop,phrase('Stop','Durdur'));set(retry,phrase('Retry','Tekrar dene'));
+    set(stop,phrase('Stop','Durdur'));stop.setAttribute('aria-label',phrase('Stop','Durdur'));
+    set(retry,phrase('Retry','Tekrar dene'));
     if(input)input.placeholder=lastMessage?phrase('Reply to ADAM…','ADAM’a yanıt ver…'):phrase('Ask ADAM about the chart…','ADAM’a grafiği sor…');
     if(submit){set(submit,phrase('Send','Gönder'));submit.setAttribute('aria-label',phrase('Send','Gönder'));}
     set(prompt,phrase('What are we working on?','Ne üzerinde çalışıyoruz?'));
@@ -564,5 +587,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(!input||input.value.trim()||pending||pane.hidden)return;
     input.value=text;input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));form.requestSubmit();
   }
-  return {local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,response,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  return {local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }

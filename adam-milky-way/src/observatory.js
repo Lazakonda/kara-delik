@@ -55,7 +55,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99560';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99563';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -126,7 +126,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99562";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99563";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2648,6 +2648,7 @@ function startGuided({plan=null,examples=null,watch=null,label,verify}){
           'Çizim bu grafik görünümünde doğrulanamadı. Grafiği kontrol edip tekrar dene.')};
         draw();
       }
+      if(visible&&chartQuestion===owner)chartReadingDock.recordVerified?.(phrase('Drawing verified on the active chart.','Çizimin etkin grafikte göründüğü doğrulandı.'));
       renderChartAnswer(undefined,{afterDraw:true});
     }});
 }
@@ -4514,7 +4515,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     const output=kind==='working'&&dock?.isOpen()?'':text;
     if(answer.textContent!==output)answer.textContent=output;
     dock?.showEvidence?.(details);
-    dock?.response?.(kind);
+    dock?.response?.(kind,kind==='working'?text:undefined);
     if(chartQuestion?.focusWhenReady&&chartQuestion.plot&&afterDraw&&kind!=='working'&&verifyFocus===null)
       chartQuestion.focusWhenReady=false;
     if(kind==='ready'&&chartQuestion?.focusWhenReady&&(!chartQuestion.plot||afterDraw&&verifyFocus)){
@@ -4537,7 +4538,12 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     const result=adamSymbolSwitchReceipt(plan,current);
     if(result==='working'){present(phrase('Loading the selected chart…','Seçilen grafik yükleniyor…'),'working');return;}
     if(result==='changed'){present(phrase('The chart context changed before I could verify the switch.','Geçişi doğrulamadan grafik bağlamı değişti.'));return;}
-    if(result!=='ready'){present(phrase('I selected '+plan.symbol+', but could not load its candles.',''+plan.symbol+' seçildi ama mumları yüklenemedi.'),'blocked');return;}
+    if(result!=='ready'){
+      const timedOut=state==='error'&&feedIssue==='timeout';
+      if(timedOut){present(phrase('Market data did not arrive in time. Try again.','Piyasa verisi zamanında gelmedi. Tekrar dene.'),'timeout');return;}
+      present(phrase('I selected '+plan.symbol+', but could not load its candles.',plan.symbol+' seçildi ama mumları yüklenemedi.'),state==='error'?'error':'blocked');return;
+    }
+    chartReadingDock?.recordVerified?.(phrase('Closed candles verified for the selected symbol.','Seçilen sembolün kapanmış mumları doğrulandı.'));
     const selection=plan.before===plan.symbol?phrase('Already open: ','Zaten açık: '):phrase('Switched to ','Grafikte açıldı: ');
     present(selection+plan.symbol+' · '+plan.interval+phrase(' min',' dk')+' · '+current.source+'.',
       'ready',null,phrase('Candles loaded. Timeframe, chart type and indicators were preserved.','Mumlar yüklendi. Zaman dilimi, grafik türü ve indikatörler korundu.'));
@@ -5190,7 +5196,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     return;
   }
   if (choices?.length) {
-    present(phrase('Choose one symbol: ', 'Bir sembol seç: ') + choices.join(' · ') + '.');
+    present(phrase('Choose one symbol: ', 'Bir sembol seç: ') + choices.join(' · ') + '.','clarify');
     return;
   }
   if (unknown) {
@@ -5213,6 +5219,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     return;
   }
   if (state !== 'ready' || !analysis) {
+    if(state==='error'&&feedIssue==='timeout'){present(phrase('Market data did not arrive in time. Try again.','Piyasa verisi zamanında gelmedi. Tekrar dene.'),'timeout');return;}
     const label=state==='loading'?phrase('Loading closed candles…','Kapanmış mumlar yükleniyor…'):
       state==='error'?phrase('Market data unavailable.','Piyasa verisine ulaşılamadı.'):
         phrase('There are too few candles to assess this chart.','Bu grafiği değerlendirmek için yeterli mum yok.');
