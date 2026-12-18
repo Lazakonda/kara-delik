@@ -8,7 +8,7 @@ import {adamSlashMatches} from './adam-slash-commands.js?v=99533';
 import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99533';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
 import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99530';
-import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
+import {mountAdamHistoryView} from './adam-history-view.js?v=99549';
 
 // Reuses the canonical local question form and answer. No model or network.
 export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onArchiveCsv,onResearchPanel,imageUpload,getImageReviewDraft,onStop,memory,reportStore,reportTime}){
@@ -16,7 +16,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
   const frame=make('div'),pane=make('section'),toolbar=make('header'),title=make('h2');
-  const launch=make('button'),close=make('button'),context=make('p'),notice=make('p'),prompt=make('p');
+  const launch=make('button'),close=make('button'),context=make('p'),prompt=make('p');
   const formHome=doc.createComment('question-form home'),answerHome=doc.createComment('question-answer home');
   const disclosure=form.closest('details.market-question');
   const singleDisclosure=disclosure?.contains(answer)?disclosure:null;
@@ -26,7 +26,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   pane.hidden=true;pane.setAttribute('aria-labelledby',title.id);
   launch.type=close.type='button';launch.className='chart-reading-launch';
   launch.setAttribute('aria-controls',pane.id);launch.setAttribute('aria-expanded','false');
-  notice.className='chart-reading-note';context.className='chart-reading-context';
+  context.className='chart-reading-context';
   prompt.className='chart-reading-prompt';
   const suggestions=make('div'),scroll=make('div');
   suggestions.className='mw-questions';scroll.className='mw-reading';
@@ -34,7 +34,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   contextRow.className='adam-context-row';
   imageReviewDraft.type='button';imageReviewDraft.className='adam-image-review-draft';imageReviewDraft.hidden=true;
   contextRow.append(context,imageReviewDraft);
-  toolbar.append(title,close);pane.append(toolbar,contextRow,scroll,notice);
+  toolbar.append(title,close);pane.append(toolbar,contextRow,scroll);
   const message=make('p'),status=make('div'),dots=make('span'),progress=make('span'),stop=make('button'),retry=make('button');
   message.className='adam-user-message';message.hidden=true;
   status.className='adam-progress';status.hidden=true;
@@ -50,6 +50,15 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   const reports=reportStore&&reportTime?mountAdamLocalReportPanel({document:doc,store:reportStore,phrase,formatTime:reportTime}):null;
   if(reports)installUtility(reports.element);
   const copyAnswer=mountAdamAnswerCopy({document:doc,answer,phrase});
+  const evidence=make('details'),evidenceLabel=make('summary'),evidenceText=make('p');
+  evidence.className='adam-answer-evidence';evidence.hidden=true;
+  evidence.append(evidenceLabel,evidenceText);
+  function showEvidence(value=''){
+    if(evidenceText.textContent!==value){evidence.open=false;set(evidenceText,value);}
+    evidence.hidden=!value;
+    set(evidenceLabel,phrase('Chart details','Grafik ayrıntıları'));
+  }
+
   const researchAction=make('button');
   researchAction.type='button';researchAction.hidden=true;researchAction.className='adam-retry adam-research-action';
   let prepareResearchAction=null;
@@ -102,8 +111,9 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(!sentAttachment){sentPreview.removeAttribute('src');sentCaption.textContent='';return;}
     const {symbol,interval,source,replay}=sentAttachment.scope;
     if(sentPreview.getAttribute('src')!==sentAttachment.url)sentPreview.src=sentAttachment.url;
-    set(sentCaption,[symbol,interval+phrase('m',' dk'),source,...(replay?[phrase('Replay','Tekrar')]:[]),
-      phrase('Visual reference only','Yalnız görsel referans')].join(' · '));
+    set(sentCaption,symbol+' · '+interval+phrase('m',' dk'));
+    sentPreview.alt=phrase('Chart snapshot','Grafik görüntüsü');
+    sentFigure.title=[source,replay?phrase('Replay','Tekrar'):'',phrase('Visual reference only','Yalnız görsel referans')].filter(Boolean).join(' · ');
   }
   const previousInput=form.querySelector('#question-input'),submit=form.querySelector('button:not([type=button])');
   let input=previousInput;
@@ -287,7 +297,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       if(sentAttachment)urls.revokeObjectURL(sentAttachment.url);
       sentAttachment=attachment?.take()??null;
       refreshSentAttachment();tools?.resetDraft();
-      answer.textContent='';message.hidden=false;pane.classList.add('adam-has-message');set(message,value);
+      answer.textContent='';showEvidence();message.hidden=false;pane.classList.add('adam-has-message');set(message,value);
       delete status.dataset.stopped;
       doc.defaultView.setTimeout(()=>{
         if(draftRevision===acceptedRevision&&input.value===raw){input.value='';sync();}
@@ -417,7 +427,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(prompt,phrase('What would you like to inspect?','Grafikte neyi inceleyelim?'));
     const label=getContext();
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
-    set(notice,phrase('Local analysis · Rule-based','Yerel analiz · Kural tabanlı'));
+
     tools?.refresh();
     copyAnswer.refresh();
     reports?.refresh();
@@ -431,7 +441,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function open({focus=true}={}){
     if(!pane.hidden)return;
     if(singleDisclosure){originalHidden=singleDisclosure.hidden;singleDisclosure.hidden=true;}
-    scroll.append(answer,copyAnswer.element,retry);pane.insertBefore(form,notice);
+    scroll.append(answer,evidence,copyAnswer.element,retry);pane.append(form);
     pane.hidden=false;frame.classList.add('reader-open');launch.setAttribute('aria-expanded','true');
     refresh();sync();
     if(focus){title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});}
@@ -461,7 +471,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   function installUtility(element){
     element.hidden=true;
-    pane.insertBefore(element,notice);
+    pane.append(element);
     element.addEventListener('toggle',()=>{
       if(activeUtility===element&&!element.open)closeUtility(true);
     });
@@ -489,5 +499,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     memoryTitle.scrollIntoView({block:'nearest',behavior:'instant'});
     return memoryBox.open;
   }
-  return {refresh,open,showChart,showChartMemory,response,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  return {refresh,open,showChart,showChartMemory,response,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }

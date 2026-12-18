@@ -2882,3 +2882,23 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-orbit-catalog button{min-height:44px;border-radius:9px;padding:5px;line-height:1.2}
 @keyframes chart-orbit-enter{from{opacity:0;transform:scale(.88) rotate(-6deg)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.chart-orbit{animation:none}}
+
+/* A compact transcript, with visual attachments and evidence secondary to the reply. */
+.chart-reading-dock .adam-history{border:0;padding:0;margin:0 0 10px}
+.chart-reading-dock .adam-history summary{width:fit-content;padding:6px 2px;color:#b6becb;font-size:.75rem}
+.chart-reading-dock .adam-history>p{color:#b6becb;font-size:.71rem}
+.chart-reading-dock .adam-history li{display:grid;min-inline-size:0;gap:6px;border:0;padding:7px 0}
+.chart-reading-dock .adam-history li small{color:#aeb7c5;font-size:.69rem}
+.chart-reading-dock .adam-history :is(.adam-history-message,.adam-history-reply){width:fit-content;max-inline-size:90%;margin:0;padding:7px 10px;border:1px solid #8794ae2b;border-radius:12px;font:400 .82rem/1.45 system-ui,sans-serif}
+.chart-reading-dock .adam-history .adam-history-message{justify-self:end;background:#242b37;border-end-end-radius:4px}
+.chart-reading-dock .adam-history .adam-history-reply{justify-self:start;background:#1c2027;border-end-start-radius:4px}
+.chart-reading-dock .adam-history>button,.chart-reading-dock .adam-answer-evidence summary{color:#b6becb;font-size:.71rem}
+.chart-reading-dock .adam-sent-attachment{grid-template-columns:72px minmax(0,1fr);max-inline-size:min(76%,260px);padding:6px 9px;background:#222a37;border:1px solid #8794ae2b}
+.chart-reading-dock .adam-sent-attachment img{max-block-size:54px;object-fit:contain}
+:root.mw-focus #terminal #chart-reading-dock #question-answer:not(:empty){width:fit-content;max-width:100%;margin-block:8px 0;padding:9px 12px;background:#1c2027;border:1px solid #8794ae2b;border-radius:12px 12px 12px 4px;font-size:.85rem;line-height:1.48}
+.chart-reading-dock .adam-answer-evidence{max-width:100%;margin:2px 0 8px;padding:2px 0;white-space:pre-line;overflow-wrap:anywhere}
+.chart-reading-dock .adam-answer-evidence summary{width:fit-content;padding:5px 2px;cursor:pointer}
+.chart-reading-dock .adam-answer-evidence p{margin:5px 0;font-size:.74rem;line-height:1.45;color:#c6cedb}
+.chart-reading-dock .adam-user-message{max-width:min(86%,34rem);margin-block:8px 5px;background:#242b37;border-color:#8794ae38;border-radius:12px 12px 4px 12px}
+.chart-reading-dock .adam-progress{gap:8px;max-width:min(88%,22rem);background:#1e2531;border-color:#7081ac4d;padding:6px 10px;border-radius:12px 12px 12px 4px}
+.chart-reading-dock .adam-progress-dots{border:0;background:transparent;padding:0 2px}

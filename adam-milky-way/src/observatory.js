@@ -49,7 +49,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99535';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99549';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -120,7 +120,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99548';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99549';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4347,11 +4347,12 @@ function openAdamMemorySettings(q){
 }
 function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   const answer = byId('question-answer');
-  const present=(text,kind='notice',verifyFocus=null)=>{
+  const present=(text,kind='notice',verifyFocus=null,details='')=>{
     const dock=chartReadingDock;
     if(answer.dataset.context!==kind)answer.dataset.context=kind;
     const output=kind==='working'&&dock?.isOpen()?'':text;
     if(answer.textContent!==output)answer.textContent=output;
+    dock?.showEvidence?.(details);
     dock?.response?.(kind);
     if(chartQuestion?.focusWhenReady&&chartQuestion.plot&&afterDraw&&kind!=='working'&&verifyFocus===null)
       chartQuestion.focusWhenReady=false;
@@ -5109,7 +5110,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   } else {
     parts.push(direction, phrase('Recent band ', 'Son fiyat bandı ') + priceText(stats.low) + '–' + priceText(stats.high) + '.');
   }
-  let verifyPlotFocus=null;
+  let verifyPlotFocus=null,detailRows=[];
   if(chartQuestion.intent==='levels'){
     // The same expiry, costs and selected mode as the overlay; never reuse raw analysis targets.
     const raw=input.decision;
@@ -5120,8 +5121,18 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
         decisionReason:blockedReason,levels:null}:raw;
     const levelsText=decision?.kind==='adaptive'?adaptiveDisplayMessage(decision,{phrase,price:priceText}):
       chartEntryLine(decision,frozenTradePlan,{phrase,price:priceText});
-    // Put the requested levels or reason first. The shared chart engine still decides which levels are valid.
-    parts.unshift(decision?.levels?levelsText.replace(/ · (?=(?:TP|SL) )/g,'\n'):levelsText);
+    // The guard stays in the chart engine; only the chat presentation is shortened.
+    if(decision?.kind==='adaptive'){
+      detailRows.push(levelsText);
+      if(decision.levels){
+        const {entry,stop,target,management}=decision.levels;
+        const intro=management?phrase('Existing setup · confirmed entry','Mevcut plan · teyitli giriş'):phrase('Confirmed entry','Teyitli giriş');
+        parts.unshift(intro+' '+priceText(entry)+'\nTP '+priceText(target)+'\nSL '+priceText(stop)+'\n'+phrase('No order sent.','Emir gönderilmedi.'));
+      }else{
+        const reason=levelsText.replace(/^.*?:\s*/,'');
+        parts.unshift(phrase('No confirmed entry yet: ','Şu an teyitli giriş yok: ')+reason);
+      }
+    }else parts.unshift(decision?.levels?levelsText.replace(/ · (?=(?:TP|SL) )/g,'\n'):levelsText);
     if(plot){
       const scope=adamPlotScope(name,interval,source);
       const verdict=adamPlotVerdict({scope,status:shown.entry,levels:decision?.levels,projection:currentScenarioWeave});
@@ -5149,7 +5160,11 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   const profileContext=chartQuestion.tradeProfile?phrase(...chartQuestion.tradeProfile.labels):null;
   const originContext=chartQuestion.imageMarketOrigin?
     phrase('Checked on the market chart, not the screenshot.','Görselde değil, açılan piyasa grafiğinde kontrol edildi.'):null;
-  present([profileContext,...parts.filter(Boolean),context,originContext].filter(Boolean).join('\n\n'),'ready',verifyPlotFocus);
+  const useDetails=chartQuestion.intent==='levels'&&chartReadingDock?.isOpen();
+  if(useDetails)detailRows.unshift(context);
+  present([profileContext,...parts.filter(Boolean),useDetails?null:context,originContext].filter(Boolean).join(useDetails?'\n':'\n\n'),
+    'ready',verifyPlotFocus,detailRows.filter(Boolean).join('\n'));
+
 }
 
 function isAdamChartPlot(key,tokens){

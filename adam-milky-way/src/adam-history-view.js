@@ -20,6 +20,7 @@ export function mountAdamHistoryView({document:doc,list,activeId,phrase,onClear}
    const key=JSON.stringify([lang,turns]);
    if(shown===key)return;
    shown=key;
+   wrapper.hidden=!turns.length;
    summary.textContent=lang[0]+(turns.length?' · '+turns.length:'');
    hint.textContent=lang[1];
    clearButton.textContent=lang[2];
@@ -29,9 +30,11 @@ export function mountAdamHistoryView({document:doc,list,activeId,phrase,onClear}
      scope.textContent=turn.scope||'';
      scope.hidden=!turn.scope;
      body.className='adam-history-message';
-     body.textContent=lang[5]+': '+turn.message;
+     body.textContent=turn.message;
+     body.setAttribute('aria-label',lang[5]+': '+turn.message);
      answer.className='adam-history-reply';
-     answer.textContent='ADAM: '+(turn.answer||(turn.kind==='stopped'?lang[3]:lang[4]));
+     answer.textContent=turn.answer||(turn.kind==='stopped'?lang[3]:lang[4]);
+     answer.setAttribute('aria-label','ADAM: '+answer.textContent);
      row.append(scope,body,answer);
      return row;
    }));
