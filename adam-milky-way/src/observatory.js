@@ -2632,13 +2632,14 @@ function guidedIdentity(){
 }
 function startGuided({plan=null,examples=null,watch=null,label,verify}){
   const owner=chartQuestion,identity=guidedIdentity();
-  owner.focusWhenReady=false;owner.guidedOnce=true;
-  if(!chartReadingDock.isOpen())return;
+  owner.focusWhenReady=false;owner.guidedPending=true;
+  if(!chartReadingDock.isOpen()){owner.guidedPending=false;return;}
   scenarioSpider.stop();
   chartReadingDock.response('drawing',label);
   chartReadingDock.showChart();
   guided.start({plan,examples,watch,identity,owner,count:plan?3:examples?.length??1,
     finish:visible=>{
+      owner.guidedPending=false;
       if(owner!==chartQuestion){resetGuided();draw();return;}
       if(!visible||identity!==guidedIdentity()||!verify()){
         resetGuided();
@@ -4521,7 +4522,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     present('','empty');
     return;
   }
-  if(guided.get()?.running&&guided.get().owner===chartQuestion||chartQuestion.matchingLocal)return;
+  if(chartQuestion.guidedPending||chartQuestion.matchingLocal)return;
   if(chartQuestion.workspaceReply){present(chartQuestion.workspaceReply,'notice');return;}
   if(chartQuestion.removeDrawing){
     const {object,result}=chartQuestion.removeDrawing;
@@ -5364,14 +5365,14 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
             adamPlotScope(currentSymbol()[0],loadedInterval,source)===scope&&
             adamPlotVerdict({scope,status:status.entry,levels:latest.decision?.levels,projection:currentScenarioWeave})==='visible';
         };
-        if(afterDraw&&chartQuestion.focusWhenReady&&chartReadingDock?.isOpen()&&verifyPlotFocus()){
+        if(afterDraw&&chartQuestion.focusWhenReady&&chartReadingDock?.workspace&&chartReadingDock.isOpen()&&verifyPlotFocus()){
           const {key,levels}=currentScenarioWeave;
           const plan={scope,key,levels:{...levels}};
           const label=name+' · '+(levels.target>levels.entry?'LONG':'SHORT')+' · '+phrase('Entry, SL, TP','Giriş, SL, TP');
           startGuided({plan,label,verify:()=>sameSetup(plan,currentScenarioWeave)&&verifyPlotFocus()});return;
         }
       }else if(verdict==='watch-only'&&!showLevels){
-        if(afterDraw&&chartQuestion.focusWhenReady&&chartReadingDock?.isOpen()&&Number.isFinite(currentScenarioWeave.trigger)){
+        if(afterDraw&&chartQuestion.focusWhenReady&&chartReadingDock?.workspace&&chartReadingDock.isOpen()&&Number.isFinite(currentScenarioWeave.trigger)){
           const watch={key:currentScenarioWeave.key,price:currentScenarioWeave.trigger};
           startGuided({watch,label:name+phrase(' · Watch level only',' · Yalnızca izleme seviyesi'),
             verify:()=>currentScenarioWeave?.scope===scope&&currentScenarioWeave.key===watch.key&&
@@ -5422,7 +5423,7 @@ function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
   if(readAdamImageMarketAction(input))return notAChartAction;
   if(readAdamChartObjectRemoval(input)||readAdamChartClarification(input))return notAChartAction;
-  if(readAdamChartObject(input)||isAdamStructureRequest(input)||readWorkspaceAction(input))return {needsChart:true,explicitMarket:null};
+  if(readAdamChartObject(input))return {needsChart:true,explicitMarket:null};
   const style=readAdamTradeStyle(input);
   if(style){
     const requests=resolveChartQuestion(input,instruments);
@@ -5450,7 +5451,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()){
-    const action=readWorkspaceAction(input);
+    const action=chartReadingDock.workspace?.read(input);
     if(action){
       chartQuestion={workspaceReply:runAdamWorkspace(action)};
       renderChartAnswer();return;
@@ -5712,7 +5713,7 @@ byId('question-form').addEventListener('submit', (event) => {
   if(termExplanations.length){chartQuestion={termExplanations};renderChartAnswer();return;}
   const earlyGuard=chartReadingDock?.isOpen()&&guardedAdamIntent(input,{previousStudy:'skip-clarification'});
   if(earlyGuard){chartQuestion={intentGuard:earlyGuard};renderChartAnswer();return;}
-  const {instrument,choices,unknown}=resolveChartQuestion(input,instruments);
+  const {instrument,choices,unknown}=resolveChartQuestion(input.replace(/\bict\s*\/\s*smc\b/gi,'ICT SMC'),instruments);
   if(!instrument&&(unknown||choices.length)){
     chartQuestion={choices:choices.map(item=>item.name),unknown};
     renderChartAnswer();
@@ -5739,7 +5740,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const remembered=fromAdam&&compatibleScope?adamContext.get(adamStudyScope()):null;
   const guard=fromAdam&&guardedAdamIntent(input,{previousStudy:priorStudy??remembered});
   if(guard){chartQuestion={intentGuard:guard};renderChartAnswer();return;}
-  if(fromAdam&&isAdamStructureRequest(input)){
+  if(fromAdam&&chartReadingDock.workspace?.structure(input)){
     if(!compatibleScope){chartQuestion={scopeNotice:true};renderChartAnswer();return;}
     askStructure();return;
   }
@@ -5785,7 +5786,7 @@ byId('question-form').addEventListener('submit', (event) => {
     if(shown)chartReadingDock.showChart();
     return;
   }
-  if(fromAdam&&intent==='summary'&&chartReadingDock.local.enabled()&&!instrument&&
+  if(fromAdam&&intent==='summary'&&chartReadingDock.local?.enabled()&&!instrument&&
     !/yon|trend|ozet|analiz|sonmum|summary|incele|gosterge|piyasa/.test(key)){
     suggestAdamTool(input);return;
   }
@@ -8945,7 +8946,7 @@ chartReadingDock=mountChartReadingDock({
   onIndicatorFavorites:restore=>indicatorToolbar?.openFavorites(restore),
   onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,
   imageUpload:{accept:screenshotAccept,load:(file,onStatus)=>loadScreenshot(file,{onStatus,onReady:()=>chartReadingDock?.showChart()})},
-  getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,
+  getDraftIntent:input=>isAdamStructureRequest(input)||readWorkspaceAction(input)?{needsChart:true,explicitMarket:null}:getAdamDraftIntent(input),getPlanEvidence:getAdamPlanEvidence,
   getPlanScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source&&source!=='CSV'?
     {symbol:currentSymbol()[0],interval:String(loadedInterval),source,replayEnd:replayEnd===null?null:bars[replayEnd-1]?.[0]}:null,
   getScreenshotScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source?
@@ -8956,6 +8957,7 @@ chartReadingDock=mountChartReadingDock({
     [currentSymbol()[0],loadedInterval+phrase('m',' dk'),source].join(' · '):''
 });
 
+chartReadingDock.workspace={read:readWorkspaceAction,structure:isAdamStructureRequest};
 byId('style-range-toggle').addEventListener('click', () => {
   showStyleRange = !showStyleRange;
   render();
