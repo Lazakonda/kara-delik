@@ -1,5 +1,5 @@
-import {chartObjects,normalizeChartNote,gannChartObject} from './chart-object-catalog.js?v=99558';
-import {fibonacciArcFrame,calibrateGann,gannFanSegments,gannGridSegments} from './chart-object-geometry.js?v=99558';
+import {chartObjects,normalizeChartNote,gannChartObject} from './chart-object-catalog.js?v=99559';
+import {fibonacciArcFrame,calibrateGann,gannFanSegments,gannGridSegments} from './chart-object-geometry.js?v=99559';
 // Session-only chart marks. Never feed the analysis, watch, alerts or orders.
 export function marketDrawingPoint(frame,x,y){
   if(!frame||!Number.isFinite(x)||!Number.isFinite(y)||x<frame.left||x>=frame.right||

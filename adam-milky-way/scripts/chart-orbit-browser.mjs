@@ -75,6 +75,32 @@ try {
    const y=(await page.locator('canvas').boundingBox()).y;
    const popup=page.locator('.chart-orbit');
    await tap(24,y+18);await popup.waitFor({state:'visible'});
+   assert.equal(await popup.locator('.chart-orbit-art').getAttribute('aria-hidden'),'true');
+   assert.equal(await popup.locator('[aria-pressed=true]').textContent(),'5 dk');
+   assert.equal(await popup.locator('[data-orbit-tool] svg').count(),3);
+   assert.equal(await popup.getByRole('button',{name:'Kısayolları kapat'}).textContent(),'Yörünge');
+   const geometry=await popup.locator('button').evaluateAll(nodes=>nodes.map(node=>{const b=node.getBoundingClientRect();return [b.x,b.y,b.width,b.height];}));
+   assert(geometry.every(([x,y,w,h])=>x>=0&&y>=0&&x+w<=width&&y+h<=720&&w>=43&&h>=43));
+   assert.equal(await popup.evaluate(node=>getComputedStyle(node).animationName),'none');
+   if(process.env.ADAM_ORBIT_PREVIEW){
+     await page.evaluate(()=>{
+       document.documentElement.style.background='#0d1217';
+       const canvas=document.getElementById('chart');
+       const ctx=canvas.getContext('2d');canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;
+       ctx.fillStyle='#11171a';ctx.fillRect(0,0,canvas.width,canvas.height);
+       ctx.strokeStyle='#222e35';ctx.lineWidth=1;
+       for(let y=35;y<canvas.height;y+=52){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
+       for(let x=20;x<canvas.width;x+=56){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
+       for(let i=0;i<Math.floor((canvas.width-30)/13);i++){
+         const x=15+i*13,y=200+50*Math.sin(i*.22)+30*Math.sin(i*.9),open=y+(i%7-3)*4,close=y+(i%9-4)*3;
+         ctx.strokeStyle=ctx.fillStyle=open>close?'#2eaa9b':'#d46472';ctx.beginPath();ctx.moveTo(x,Math.min(open,close)-8);ctx.lineTo(x,Math.max(open,close)+10);ctx.stroke();
+         ctx.fillRect(x-3,Math.min(open,close),6,Math.max(2,Math.abs(close-open)));
+       }
+     });
+     await page.screenshot({path:process.env.ADAM_ORBIT_PREVIEW+'-'+width+'.png'});
+     await page.close();
+     continue;
+   }
    const box=await popup.boundingBox();assert(box.x>=0&&box.x+box.width<=width);
    await popup.locator('[data-orbit-interval="15"]').click();
    assert.equal(await page.locator('#lens').inputValue(),'15');assert.equal(await page.evaluate(()=>window.verify().changed),1);
@@ -90,8 +116,13 @@ try {
      await popup.locator('[data-orbit-objects]').click();
      await popup.locator('[data-chart-object='+tool+']').click();
      await popup.waitFor({state:'hidden'});
-     const plotWidth=(await page.locator('#chart').boundingBox()).width;
-     for(const [x,y] of anchors)await tap(tool.startsWith('elliott')?x*plotWidth/320:x,base+y);
+     const plot=await page.locator('#chart').boundingBox();
+     await page.waitForFunction(id=>window.verify().mode===id,tool);
+     for(const [x,y] of anchors){
+       const px=tool.startsWith('elliott')?x*plot.width/320:x,py=plot.y+y;
+       await page.waitForFunction(([x,y])=>document.elementFromPoint(x,y)?.id==='chart',[px,py]);
+       await tap(px,py);
+     }
      assert.equal(await page.evaluate(()=>window.verify().items.at(-1)?.kind),tool);
    }
 
