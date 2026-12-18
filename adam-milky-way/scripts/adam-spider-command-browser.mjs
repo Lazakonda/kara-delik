@@ -23,6 +23,7 @@ import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 import {createAdamLocalStatReports} from '/src/adam-local-stat-reports.js';
+import {readAdamLayerCommand,readLayerState,canApplyAdamLayer} from '/src/adam-layer-command.js';
 import {isAdamLayerInventory,chartLayerInventory} from '/src/adam-layer-inventory.js';
 import {isAdamStatEvidence,formatAdamStatEvidence} from '/src/adam-stat-evidence.js';
 import {readScopedAdamStatistic} from '/src/adam-scoped-statistics.js';
@@ -108,6 +109,7 @@ let tracked=false,spotlight=false;
 const layerNames={fvg:['FVG','FVG'],breaks:['BOS / CHoCH','BOS / CHoCH']};
 const enabled=new Set(['fvg']);
 window.indicatorFixture=(next)=>{spotlight=next;renderChartAnswer();};
+window.syncFixtureFvg=on=>{if(on)enabled.add('fvg');else enabled.delete('fvg');};
 const liveCandidateContext=()=>({kind:'ready'});
 ${excerpt('function currentChannelReadiness()', 'function showSpiderChannel(')}
 const readSpiderChannel=({ready})=>ready?{
@@ -157,7 +159,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -834,6 +836,32 @@ try{
   await ask('Açık katmanlar');
   assert.match(await page.locator('#question-answer').textContent(),/Geçici odak katmanı: BOS \/ CHoCH/);
   assert.match(await page.locator('#question-answer').textContent(),/Odak dışında açık olanlar: FVG/);
+  await page.evaluate(()=>{
+    window.indicatorFixture('');
+    const button=document.querySelector('#layers [data-layer=fvg]');
+    button.setAttribute('aria-pressed','true');
+    button.addEventListener('click',()=>{
+      window.syncFixtureFvg(button.getAttribute('aria-pressed')==='true');
+    });
+  });
+  await ask('FVG’yi kapat');
+  const applyLayer=page.getByRole('button',{name:'Katman değişikliğini uygula',exact:true});
+  assert(await applyLayer.isVisible());
+  assert.equal(await page.locator('#layers [data-layer=fvg]').getAttribute('aria-pressed'),'true');
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  assert.equal(await applyLayer.isVisible(),false);
+  assert.match(await page.locator('#question-answer').textContent(),/Değişiklik uygulanmadı/);
+  await ask('FVG’yi kapat');
+  await applyLayer.click();
+  assert.equal(await page.locator('#layers [data-layer=fvg]').getAttribute('aria-pressed'),'false');
+  assert.match(await page.locator('#question-answer').textContent(),/FVG kapatıldı/);
+  await ask('FVG’yi kapat');
+  assert.match(await page.locator('#question-answer').textContent(),/FVG zaten kapalı/);
+  assert.equal(await applyLayer.isVisible(),false);
+  await page.evaluate(()=>window.indicatorFixture('breaks'));
+  await ask('FVG’yi aç');
+  assert.match(await page.locator('#question-answer').textContent(),/geçici katman odağını kapat/);
+  assert.equal(await applyLayer.isVisible(),false);
   assert.deepEqual(errors,[]);
   await page.close();
  }
