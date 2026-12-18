@@ -1,10 +1,12 @@
+import {createTabAlarmEvents,priceAlarmCard} from './price-alarm-activity.js?v=99570';
+import {mountPriceAlarmDashboard} from './price-alarm-dashboard.js?v=99570';
 import {closedAlarmReference} from './adam-alert-preview-reference.js?v=99520';
 import {captureAlarmFormScope,differentAlarmFormScope,staleUntouchedAlarmCopy} from './adam-alert-form-scope.js?v=99517';
 import {summarizePriceAlertStatus} from './adam-alert-status.js?v=99512';
 import {armPriceAlert,resumePriceAlert,evaluatePriceAlert} from './price-alert-shadow.js?v=99434';
 import {createPriceAlertTone} from './price-alert-tone.js?v=99434';
 
-export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPriceAlertTone()}={}){
+export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=>new Date(at).toISOString(),tone=createPriceAlertTone()}={}){
   const doc=anchor.ownerDocument;
   const make=(tag,parent)=>{const el=doc.createElement(tag);parent?.append(el);return el;};
   const panel=make('details',anchor);panel.className='price-alert';panel.hidden=true;
@@ -27,6 +29,10 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
   let formDraftRevision=0,undoCopy=null,ownedCopy=null,manualOrigin=null;
   let chart=null,current=null, fired=null, unavailableTone=false, stream=null, locale=null,armVersion=0,band=null;
   const set=(node,msg)=>{if(node.textContent!==msg)node.textContent=msg;};
+  const alarmEvents=createTabAlarmEvents();
+  const dashboard=mountPriceAlarmDashboard(form,{phrase,format,formatTime,onNew(){
+    panel.open=true;level.focus({preventScroll:true});level.scrollIntoView({block:'nearest',behavior:'instant'});
+  }});
   const matching=()=>chart&&current&&['symbol','interval','source'].every(k=>chart[k]===current[k]);
   function labels(){
     set(summary,phrase('Price alarm','Fiyat alarmı'));
@@ -79,6 +85,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
       !matching()||!permitted?phrase('Alarm paused: ','Alarm bekliyor: ')+where:phrase('Alarm set: ','Alarm kurulu: ')+where+
         (unavailableTone?phrase(' (visual only)',' (yalnız görsel)'):'');
     set(output,message);
+    dashboard.update({ready:permitted,current:priceAlarmCard(current,chart,fired,{visualOnly:unavailableTone}),records:alarmEvents.read()});
   }
   form.addEventListener('submit',async event=>{
     event.preventDefault();
@@ -137,7 +144,11 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     }
     const result=evaluatePriceAlert(current,sample,Date.now());
     current=result.alert;
-    if(result.event){fired=result.event;unavailableTone=!tone.play();redraw();}
+    if(result.event){
+      fired=result.event;unavailableTone=!tone.play();
+      alarmEvents.record(priceAlarmCard(current,chart,fired,{visualOnly:unavailableTone}));
+      redraw();
+    }
   }
   function draftSlot(scope){
     if(!scope||!chart?.ready||panel.hidden||current||!chart.key||

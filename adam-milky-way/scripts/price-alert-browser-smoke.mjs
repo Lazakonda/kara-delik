@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const html=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="/src/observatory.css"><main id="terminal"><section id="chart-context"></section></main>
+<link rel="stylesheet" href="/src/observatory.css"><link rel="stylesheet" href="/src/mission-shell.css"><main id="terminal"><section id="chart-context"></section></main>
 <script type=module>
 import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
 let clock=1800000000000;Date.now=()=>clock;
@@ -43,18 +43,35 @@ try{
   const alarm=page.locator('.price-alert');
   assert(!await alarm.locator('form').isVisible());
   await alarm.locator('summary').click();
+  const dash=alarm.locator('.mw-alarm-dashboard');
+  const log=n=>dash.getByRole('button',{name:'Kayıt '+n,exact:true});
+  const active=n=>dash.getByRole('button',{name:'Aktif '+n,exact:true});
+  const fired=n=>dash.getByRole('button',{name:'Tetiklenen '+n,exact:true});
+  const waiting=n=>dash.getByRole('button',{name:'Bekleyen '+n,exact:true});
+  const rows=dash.locator('.mw-alarm-row');
+  await log(0).click();assert.equal(await rows.count(),0);
+  await dash.getByRole('button',{name:'Yeni alarm',exact:true})[width<500?'tap':'click']();
+  assert.equal(await alarm.getByLabel('Fiyat',{exact:true}).evaluate(e=>e===document.activeElement),true);
+  assert.equal(await active(0).getAttribute('aria-pressed'),'true');
+  assert.equal(await alarm.locator('output').textContent(),'','opening an alarm form must not arm it');
   await alarm.getByRole('button',{name:/Çatıyı seç/}).click();
   assert.equal(await alarm.getByLabel('Fiyat',{exact:true}).inputValue(),'101');
   await alarm.getByLabel('Koşul').selectOption('touch');
   await alarm.getByRole('button',{name:'Alarmı kur',exact:true}).click();
   assert.match(await alarm.locator('output').textContent(),/Alarm kurulu:.*101/);
+  await active(1).click();assert.match(await rows.first().innerText(),/XAU\/USD.*101/);
   await page.evaluate(()=>{window.moved();window.tick(100);window.tick(101);window.tick(103);});
   assert.equal(await page.evaluate(()=>window.count()),1);
   assert.match(await alarm.locator('output').textContent(),/Alarm çaldı:.*101/);
+  await fired(1).click();assert.match(await rows.first().innerText(),/biquote · Temas · Yukarı/);
+  await log(1).click();assert.equal(await rows.count(),1);
+  assert.match(await rows.first().innerText(),/180000000|2027-/);
   await alarm.getByLabel('Ses çalsın').uncheck();
   await alarm.getByRole('button',{name:'Yeniden kur'}).click();
   await page.evaluate(()=>{window.tick(100);window.refresh(false);window.tick(101);});
   assert.match(await alarm.locator('output').textContent(),/Alarm bekliyor/);
+  await waiting(1).click();assert.match(await rows.first().innerText(),/Doğrulanmış grafik verisi/);
+  assert.equal(await dash.getByRole('button',{name:'Yeni alarm',exact:true}).isDisabled(),true);
   await page.evaluate(()=>{window.refresh();window.tick(102);});
   assert.match(await alarm.locator('output').textContent(),/Alarm kurulu/);
   await page.evaluate(()=>{window.tick(100);window.tick(101);});
@@ -62,6 +79,7 @@ try{
   assert.match(await alarm.locator('output').textContent(),/yalnız görsel/);
   await alarm.getByRole('button',{name:'Alarmı sil'}).click();
   assert.equal(await alarm.locator('output').textContent(),'');
+  await log(2).click();assert.equal(await rows.count(),2);
   await page.evaluate(()=>window.prepareClose());
   await alarm.getByLabel('Koşul').selectOption('close');
   await alarm.getByRole('button',{name:'Alarmı kur',exact:true}).click();
@@ -69,9 +87,11 @@ try{
   assert.match(await alarm.locator('output').textContent(),/Alarm kurulu/);
   await page.evaluate(()=>window.publishClose());
   assert.match(await alarm.locator('output').textContent(),/Alarm çaldı/);
+  await log(3).click();assert.equal(await rows.count(),3);
+  assert.match(await rows.first().innerText(),/Mum kapanışı/);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
-  console.log(width+' px: fixed boundary, one-shot sound opt-in, paused/offline, visual-only and delete.');
+  console.log(width+' px: fixed boundary, one-shot, active/paused/fired tabs, real tab log, visual-only and delete.');
   await page.close();
  }
 }finally{await browser.close();await new Promise(r=>server.close(r));}
