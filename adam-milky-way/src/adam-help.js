@@ -15,6 +15,8 @@ export function adamHelpLines(phrase=(en,tr)=>tr){
   phrase('Type / to prepare a command. Use + to attach the active chart as a temporary visual reference.','Komut taslağı için / yaz. Açık grafiğin geçici görüntüsünü eklemek için + düğmesini kullan.'),
   phrase('List verified zones with “List last 3 FVGs”. After the list, “Show FVG 2 on the chart” offers to focus its closed candle.',
     'Doğrulanan bölgeler için “Son 3 FVG’yi listele” yaz. Ardından “2. FVG’yi grafikte göster” ile teyit mumuna gitmeyi seçebilirsin.'),
+  phrase('List confirmed breaks with /kirilim-liste. Then “Explain break 1” shows both closes; “Focus break 1” offers to move the chart to that candle.',
+    'Teyitli kırılımlar için /kirilim-liste yaz. Ardından “1. kırılım nasıl teyit edildi?” ile iki kapanışı oku veya “1. kırılım mumuna git” ile o muma gitmeyi seç.'),
   phrase('Ask “Summarize channel transition” or “Where does this chart data come from?” to check your chart context.',
     'Aktif grafik için “Kanal geçişini özetle” veya “Grafik verisi nereden geliyor?” diye sor.'),
   phrase('Ask “Comparison summary” after completing a two-method Workshop comparison.',

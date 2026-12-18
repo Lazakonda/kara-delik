@@ -419,6 +419,7 @@ try{
   assert.match(help,/FVG nedir/);
   assert.match(help,/Komut taslağı için \//);
   assert.match(help,/Bu sohbet emir göndermez/);
+  assert.match(help,/\/kirilim-liste/);
   const beforeHelp=await page.evaluate(()=>window.selected());
   await composer.fill('/yardım');await composer.press('Enter');
   assert.equal(await composer.inputValue(),'Komutları göster');
@@ -1130,6 +1131,14 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/Bu grafik için kayıtlı konu yok/);
   assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-v1')),memoryBefore);
   await page.evaluate(()=>window.breakInventoryFixture());
+  const breakComposer=page.locator('#question-input');
+  await breakComposer.fill('/kirilim-liste');
+  const breakOption=page.getByRole('option',{name:/Son 3 kırılımı listele/});
+  assert(await breakOption.isVisible());
+  await breakOption.click();
+  assert.equal(await breakComposer.inputValue(),'Son 3 kırılımı listele');
+  await page.getByRole('button',{name:'Gönder',exact:true}).click();
+  assert.match(await page.locator('#question-answer').textContent(),/Yapı kırılımları · 2\/3/);
   await ask('Son 8 BOS’u göster');
   assert.match(await page.locator('#question-answer').textContent(),/En fazla 3 kırılım listeleyebilirim/);
   await ask('Son 2 BOS’u listele');

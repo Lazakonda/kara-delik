@@ -11,7 +11,7 @@ assert.equal(adamSlashMatches('/ör')[0].id,'orumcek');
 assert.equal(adamSlashMatches('fiyatı /ör'),null);
 assert.equal(adamSlashMatches('/or '),null);
 assert.equal(adamSlashMatches('/bilinmeyen').length,0);
-assert.deepEqual(adamSlashMatches('/').map(x=>x.id),['yardim','fvg','fvg-goster','bos','kirilim','yon','baski','zaman','orumcek','fvg-liste','kanal','kaynak','alarm-durumu','test-ozeti','karsilastirma-ozeti']);
+assert.deepEqual(adamSlashMatches('/').map(x=>x.id),['yardim','fvg','fvg-goster','bos','kirilim','yon','baski','zaman','orumcek','kirilim-liste','fvg-liste','kanal','kaynak','alarm-durumu','test-ozeti','karsilastirma-ozeti']);
 assert.equal(adamSlashMatches('https://www.example.com'),null);
 for(const [id,matches] of Object.entries({'fvg-liste':readFvgInventory,kanal:isAdamChannelSummary,
   kaynak:isAdamChartDataQuestion,'test-ozeti':isAdamHistorySummary,'karsilastirma-ozeti':isAdamResearchCompareSummary})){
