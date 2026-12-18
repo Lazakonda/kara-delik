@@ -652,11 +652,44 @@
 :root.mw-focus #terminal #chart-reading-dock .mw-questions{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 :root.mw-focus #terminal #chart-reading-dock .mw-questions button {border:1px solid #323439;border-radius:8px;background:#1c1e21;color:#e3e5e9;padding:8px 10px;font:500 12px/1.4 system-ui;min-height:34px}
 :root.mw-focus #terminal #chart-reading-dock .mw-questions button:hover{border-color:#696e79}
-:root.mw-focus #terminal #chart-reading-dock #question-form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:8px;background:#1f2023;border:1px solid #36383f;border-radius:13px}
-:root.mw-focus #terminal #chart-reading-dock #question-form label{flex:1;min-width:0}
-:root.mw-focus #terminal #chart-reading-dock #question-input{flex:1;min-width:0;font-size:14px;background:transparent;border:0;color:#eee;padding:6px}
-:root.mw-focus #terminal #chart-reading-dock #question-form button{background:#e5e8ef;color:#16171a;padding:7px 10px;min-height:36px;border:0;border-radius:7px}
-:root.mw-focus #terminal #chart-reading-dock #question-form button:disabled{opacity:.45}
+/* Deliberate rows: hint and draft take the full width; tools and Send share one row. */
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 8px;
+ position:relative;flex:none;box-sizing:border-box;inline-size:100%;max-inline-size:100%;min-inline-size:0;
+ margin:8px 0 0;padding:6px;background:#1f2023;border:1px solid #36383f;border-radius:10px;
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form > :is(label,#question-input,.adam-slash-menu,.adam-draft-scope) {
+ grid-column:1 / -1;min-inline-size:0;
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form > label {
+ padding:2px 4px 0;font-size:.72rem;line-height:1.3;overflow-wrap:anywhere;
+}
+:root.mw-focus #terminal #chart-reading-dock #question-input {
+ inline-size:100%;font-size:14px;background:transparent;border:0;color:#eee;padding:4px;
+}
+:root.mw-focus #terminal #chart-reading-dock #question-input::placeholder {color:#a8adb7;opacity:1}
+:root.mw-focus #terminal #chart-reading-dock #question-form > .adam-plus {grid-column:1;order:1;display:grid;justify-items:start}
+:root.mw-focus #terminal #chart-reading-dock #question-form > button:not([type=button]) {
+ grid-column:2;order:1;justify-self:end;background:#dcebe8;color:#16211f;padding:0 12px;border:1px solid transparent;
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form .adam-plus > button,
+:root.mw-focus #terminal #chart-reading-dock #question-form > button:not([type=button]) {
+ min-block-size:44px;min-inline-size:44px;border-radius:7px;line-height:1.2;
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form .adam-plus > button {
+ background:#2a2d33;color:#e5e8ef;border:1px solid #393d46;
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form > button:disabled {
+ background:#292b30;color:#a6aab3;border-color:#353842;
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form :is(textarea,button):focus-visible {
+ outline:2px solid #a3cdc5;outline-offset:-2px;
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form .adam-plus-popover {
+ position:absolute;inset-inline-start:0;inset-block-end:calc(100% + 4px);z-index:3;box-sizing:border-box;
+ inline-size:min(100%,272px);max-block-size:min(16rem,32dvh);box-shadow:0 8px 24px #0006;
+}
+:root.mw-focus #terminal #chart-reading-dock :is(.adam-local-report-panel,.adam-memory) {margin-inline:0}
 :root.mw-focus #terminal #chart-reading-dock .chart-reading-note{font:500 11px/1.5 system-ui;color:#a4a9b2;text-align:center;margin:8px 0}
 :root.mw-focus #terminal #chart-reading-dock #question-answer{overflow-wrap:anywhere}
 @media(max-width:760px){

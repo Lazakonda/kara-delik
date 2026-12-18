@@ -200,7 +200,12 @@ document.body.dataset.ready='yes';
 const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
- if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
+ if(p==='/layout')return res.setHeader('content-type','text/html; charset=utf-8').end(html
+   .replace('<!doctype html>','<!doctype html><html class="mission-shell mw-focus">')
+   .replace('<div id=chart-panel>', '<link rel=stylesheet href="/src/mission-shell.css"><main id=terminal><div class=workbench-shell><div id=chart-panel>')
+   .replace('<script type=module>', '</div></main><script type=module>')
+   .replace('<input id=question-input>', '<label for=question-input>Sembol, zaman dilimi, mum baskısı veya seviyeler</label><input id=question-input>'));
+ if(p==='/src/observatory.css'||p==='/src/mission-shell.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
  if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope|adam-alert-preview-reference|adam-break-inventory|adam-break-selection)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
@@ -208,6 +213,49 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+ for(const width of [320,390,1440]){
+  const page=await browser.newPage({viewport:{width,height:width<600?760:900},isMobile:width<600,hasTouch:width<600,reducedMotion:'reduce'});
+  await page.goto('http://127.0.0.1:'+server.address().port+'/layout');
+  await page.locator('body[data-ready=yes]').waitFor();
+  await page.getByRole('button',{name:'ADAM',exact:true}).click();
+  const input=page.locator('#question-input'),plus=page.getByRole('button',{name:'Ekler ve araçlar'}),send=page.getByRole('button',{name:'Gönder',exact:true});
+  const measure=()=>page.locator('#question-form').evaluate(form=>{
+   const rect=selector=>{const r=form.querySelector(selector).getBoundingClientRect();
+    return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:r.height};};
+   return {outer:rect('#question-form label'),input:rect('#question-input'),plus:rect('.adam-plus > button'),
+    send:rect('button:not([type="button"])'),form:form.getBoundingClientRect().toJSON(),overflow:form.scrollWidth>form.clientWidth+1};
+  });
+  const aligned=({outer,input,plus,send,form,overflow})=>{
+   assert.ok(!overflow && input.top>=outer.bottom && input.left<form.left+12 && input.right>form.right-12,'full-width input above actions at '+width);
+   assert.ok(Math.abs(plus.top-send.top)<2 && plus.right<send.left && plus.height>=44 && send.height>=44,'aligned actions at '+width);
+  };
+  assert.equal(await send.isDisabled(),true);
+  const empty=await measure();aligned(empty);
+  await input.fill('Grafiği incele\n'.repeat(18));
+  const filled=await measure();aligned(filled);
+  assert.ok(filled.input.height>empty.input.height && filled.input.height<=122,'grows then scrolls');
+  assert.equal(await send.isEnabled(),true);
+  await plus.click();
+  const menu=page.locator('#adam-plus-popover');
+  assert.equal(await menu.isVisible(),true);
+  const menuBox=await menu.boundingBox();
+  const open=await measure();
+  assert.ok(menuBox.x>=open.form.left-1 && menuBox.x+menuBox.width<=open.form.right+1,'tools stay inside chat width at '+width);
+  aligned(open);
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.isVisible(),false);
+  assert.equal(await input.inputValue(),'Grafiği incele\n'.repeat(18));
+  await page.locator('#question-answer').evaluate(answer=>{answer.textContent='XAU/USD · 5 dk · Yapı kırılımı';});
+  aligned(await measure());
+  if(width<600){
+   await input.focus();
+   await page.setViewportSize({width,height:430});
+   const compact=await measure();aligned(compact);
+   assert.ok(compact.send.bottom<430,'send stays reachable in a reduced mobile viewport');
+  }
+  await page.close();
+ }
+ console.log('320/390/1440 mission shell: full-width draft, aligned buttons and keyboard-accessible tools.');
  for(const width of [320,360,1440]){
   const page=await browser.newPage({viewport:{width,height:640},isMobile:width<600,hasTouch:width<600,reducedMotion:width<600?'reduce':'no-preference'});
   page.setDefaultTimeout(5000);
