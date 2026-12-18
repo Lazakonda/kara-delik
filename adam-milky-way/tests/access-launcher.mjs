@@ -63,6 +63,6 @@ assert(written.includes('src/observatory.css?v='+version));
 assert.match(written, /^<!doctype html><html data-adam-starting>/);
 assert(written.indexOf('id="adam-entry-style"') < written.indexOf('observatory.css'));
 assert(written.indexOf('id="adam-entry-wait"') < written.indexOf('<h1>Fixture'));
-assert(written.includes('Grafik açılıyor…') && written.includes('Giriş ekranına dön'));
+assert(written.includes('Yükleniyor…') && written.includes('Giriş ekranına dön'));
 assert(!written.includes(password));
 console.log('Access launcher: restored Turkish UI, rejected bad fixture password, unlocked valid fixture and versioned both entry assets.');

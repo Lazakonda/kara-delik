@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '99563';
-export const releaseLabel = '1.4.423';
+export const releaseVersion = '99564';
+export const releaseLabel = '1.4.424';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
@@ -21,9 +21,19 @@ const startStyle = `<style id="adam-entry-style">
 html[data-adam-starting],html[data-adam-starting] body{background:#080b15!important;color-scheme:dark}
 html[data-adam-starting] body>:not(#adam-entry-wait){visibility:hidden!important;opacity:0!important;pointer-events:none!important}
 #adam-entry-wait{display:none}
-html[data-adam-starting] #adam-entry-wait{overflow:auto;position:fixed!important;inset:0!important;z-index:2147483647;display:grid;place-content:center;text-align:center;gap:14px;background:#080b15;color:#e7e4f2;font:400 15px/1.4 system-ui,sans-serif;padding:24px}
+html[data-adam-starting] #adam-entry-wait{overflow:auto;position:fixed!important;inset:0!important;z-index:2147483647;display:grid;place-content:center;text-align:center;gap:14px;background:#141516;color:#e6e7e9;font:400 15px/1.4 system-ui,sans-serif;padding:24px}
+#adam-entry-brand{display:flex;align-items:center;justify-content:center;gap:6px;min-height:34px;color:#9da1a6}
+#adam-entry-brand i{display:block;width:5px;height:13px;border:1px solid currentColor;border-radius:1px;position:relative}
+#adam-entry-brand i::before{content:'';position:absolute;inline-size:1px;block-size:22px;background:currentColor;inset-block-start:-5px;inset-inline-start:1px}
+#adam-entry-brand i:nth-child(2){translate:0 4px}#adam-entry-brand i:nth-child(3){translate:0 -4px}
+#adam-entry-brand b{padding-inline-start:12px;margin-inline-start:8px;border-inline-start:1px solid #45474b;font-weight:620;letter-spacing:.13em}
+@media(prefers-reduced-motion:no-preference){
+ #adam-entry-wait:not(:has(#adam-entry-status[data-phase])) #adam-entry-brand i{animation:adam-entry-tick 1.25s ease-in-out infinite alternate}
+ #adam-entry-brand i:nth-child(2){animation-delay:.16s}#adam-entry-brand i:nth-child(3){animation-delay:.31s}
+}
+@keyframes adam-entry-tick{from{opacity:.28}to{opacity:1}}
 #adam-entry-retry[hidden]{display:none!important}
-#adam-entry-retry{justify-self:center;min-height:44px;padding:8px 18px;color:#f7eadb;background:#222637;border:1px solid #7a7087;border-radius:9px;font:inherit}
+#adam-entry-retry{justify-self:center;min-height:44px;padding:8px 18px;color:#eceef0;background:#242528;border:1px solid #484a4d;border-radius:9px;font:inherit}
 </style>`;
 
 export function prepareTerminalBoot(html, { turkish = false, version = releaseVersion, timeout = 90000, slowAfter = 10000 } = {}) {
@@ -34,7 +44,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   if (/\sdata-adam-starting(?:\s|>)/i.test(shell)) return shell;
   if (!/<html\b[^>]*>/i.test(shell) || !/<head\b[^>]*>/i.test(shell) || !/<body\b[^>]*>/i.test(shell)) return shell;
   const missionCss = Number(version) >= 75 ? '<link rel="stylesheet" href="src/mission-shell.css?v=' + version + '">' : '';
-  const message = turkish ? 'Grafik açılıyor…' : 'Opening the chart…';
+  const message = turkish ? 'Yükleniyor…' : 'Loading…';
   const failed = turkish ? 'Grafik yüklenemedi. Tekrar deneyebilirsin.' : 'The chart could not load. You can try again.';
   const retry = turkish ? 'Giriş ekranına dön' : 'Return to sign-in';
   const delay = Number.isFinite(timeout) ? Math.max(500, Math.min(120000, Math.round(timeout))) : 90000;
@@ -42,7 +52,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   const slow = turkish ? 'Grafik hâlâ yükleniyor. Bağlantı yavaşsa biraz daha sürebilir.' : 'The chart is still loading. On a slow connection this can take longer.';
   const stalled = turkish ? 'Grafik zamanında açılmadı. Bekleyebilir veya tekrar deneyebilirsin.' : 'The chart took too long. You can keep waiting or retry.';
   // Every interpolated value is one of the fixed phrases above or a bounded number.
-  const gate = `<div id="adam-entry-wait" lang="${turkish ? 'tr' : 'en'}"><span id="adam-entry-status" role="status">${message}</span><button id="adam-entry-retry" type="button" hidden>${retry}</button></div><script>
+  const gate = `<div id="adam-entry-wait" lang="${turkish ? 'tr' : 'en'}"><div id="adam-entry-brand" aria-hidden="true"><i></i><i></i><i></i><b>ADAM</b></div><span id="adam-entry-status" role="status">${message}</span><button id="adam-entry-retry" type="button" hidden>${retry}</button></div><script>
   (() => {
     const retry = document.getElementById('adam-entry-retry');
     const status = document.getElementById('adam-entry-status');

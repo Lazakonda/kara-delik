@@ -7,7 +7,14 @@ export function readAdamSymbolSwitch(input,resolve){
   if(!text||/\b(?:islem|emir|pozisyon|alar[m]?|analiz|incele|kapat|gecme|acma|dont|not|al|sat|ve|veya|sonra)\b/.test(text))return null;
   const suffix=text.match(/^(?:(?:grafikte|grafige) )?(.+?)(?: (?:grafigi(?:ni|ne)?|paritesini|sembolune))? (?:gec(?:er)?|ac(?:ar)?|goster(?:ir)?)$/);
   const prefix=text.match(/^(?:open|switch to) (?:the chart for )?(.+?)(?: chart)?$/);
-  if(!suffix&&!prefix)return null;
+  if(!suffix&&!prefix){
+    // A bare registered FX pair is never inferred from a generic chat word.
+    if(!/^[a-z]{3} ?\/? ?[a-z]{3}$/.test(text))return null;
+    const key=normalized(text).replace(/[ /]/g,'');
+    const exact=(resolve(text).choices??[]).filter(item=>[item.name,item.code]
+      .filter(Boolean).some(v=>normalized(v).replace(/[ /]/g,'')===key));
+    return exact.length===1?{kind:'resolved',instrument:exact[0]}:null;
+  }
   let target=(suffix?.[1]??prefix[1]).replace(/ (?:ya|ye|a|e)$/,'').trim();
   if(!/^[a-z0-9]{2,16}(?:(?:\/| ?\/ ?| )[a-z0-9]{2,16}){0,2}$/.test(target))return null;
   if(/^(?:grafik|grafikte|grafigi|grafik turu|son mumlar|fvg|ict|smc|sma|rsi|atolye|raporlar|gunluk|yardim|ayarlar|fibonacci|takip listesi|alarm paneli)$/.test(target))return null;

@@ -25,6 +25,7 @@ export function readAdamOverlayRemoval(input){
   if(new RegExp('^'+refine+'(?:ict|smc)(?:yi|i| yi| i| isaretlerini| cizimlerini)? (?:grafikten )?'+action+'$').test(text))return 'structure';
   const drawings='(?:cizimi|(?:son |kendi |adam in )?(?:cizdiklerini|czidiklerini|cizdigin(?:i)?|cizdigini|cizimini|cizimi))';
   if(new RegExp('^'+refine+drawings+' (?:grafikten )?'+action+'$').test(text))return 'latest';
+  if(new RegExp('^(?:grafikten |grafikte |grafikteki )(?:cizgileri|cizimleri) '+action+'$').test(text))return 'latest';
   if(/^(?:geri sil(?: grafikteki nesneleri)?|(?:grafikteki |butun |tum )*(?:nesneleri|cizimleri) (?:sil|kaldir))$/.test(text)||
      new RegExp('^'+refine+drawings+' sik$').test(text))return 'clarify';
   return null;

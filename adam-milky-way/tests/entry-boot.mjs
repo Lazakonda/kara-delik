@@ -4,7 +4,7 @@ const html='<!doctype html><html lang="en"><head><title>App</title><script type=
 const boot=prepareTerminalBoot(html,{turkish:true,timeout:0});
 assert.match(boot,/^<!doctype html><html data-adam-starting lang="en"><head><style/);
 assert.match(boot,/#adam-entry-wait\)\{visibility:hidden!important;opacity:0!important/);
-assert(boot.includes('Grafik açılıyor…'));
+assert(boot.includes('Yükleniyor…'));
 assert(boot.includes('Grafik yüklenemedi'));
 assert(boot.includes('src/observatory.js?v='+releaseVersion));
 assert.match(boot,/\}, 500\);/);

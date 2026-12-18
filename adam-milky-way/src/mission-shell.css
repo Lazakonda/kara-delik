@@ -964,3 +964,43 @@
 #chart-reading-dock .adam-task-checks{padding:6px 10px;border-top:1px solid #2a2b30;color:#cfd3db}
 #chart-reading-dock .adam-task-checks[hidden]{display:none}
 #chart-reading-dock .adam-task-checks ul{margin:5px 0 0;padding-inline-start:16px}
+
+/* Side tools use the neutral chart palette without recoloring semantic chart marks. */
+@media (forced-colors:none){
+ :root.mission-shell #chart-drawer{
+  --mw-surface:#191a1c;--mw-raised:#222326;--mw-recess:#151618;--mw-stroke:#393b3f;
+  --panel:#191a1c;--edge:#393b3f;--ink:#edf0f3;--muted:#b9bbbf;
+ }
+ :root.mission-shell #chart-drawer :is(.drawer-body,.drawer-section,.drawer-header,.drawer-nav){border-color:#35363a}
+ :root.mission-shell #chart-drawer .drawer-body :is(.panel,.inspector,.review-period,.experience-panel-intro,
+ .market-brief,.scan-review-card,.archive-import-disclosure,.journal-backup-tools,.journal-filter-disclosure,.research-method,
+ .workshop-context-card,.workshop-context-grid>div,.workshop-pair-grid>article,.chart-decision-summary){
+  background:#1b1c1f;border-color:#36373b;box-shadow:none;
+ }
+ :root.mission-shell #chart-drawer :is(.drawer-header,.drawer-nav,.drawer-body) :is(button,select,input:not([type=checkbox]),textarea){
+  background:#222326;border-color:#3d3e42;color:#eceef2;box-shadow:none;
+ }
+ :root.mission-shell #chart-drawer :is(.drawer-header,.drawer-nav,.drawer-body) :is(button,select):not(:disabled):hover{
+  background:#2b2c30;border-color:#585a5f;
+ }
+ :root.mission-shell #chart-drawer .drawer-nav button[aria-pressed=true]{background:#dedfe2;color:#161719;border-color:#dedfe2}
+}
+
+/* One composer surface. Leave a visible keyboard focus ring around the whole control. */
+:root.mw-focus #terminal #chart-reading-dock #question-form > label:not(:has(#question-input)){
+ position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form{
+ position:relative;gap:4px 7px;padding:9px 10px;background:#202124;border:1px solid #36383c;border-radius:14px
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form:has(#question-input:focus-visible){
+ border-color:#b1b8bf;box-shadow:0 0 0 1px #b1b8bf77
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form textarea#question-input{
+ min-block-size:37px;padding:5px 2px;background:transparent;border:0;box-shadow:none;border-radius:3px;outline:none
+}
+:root.mw-focus #terminal #chart-reading-dock #question-form textarea#question-input:focus-visible{outline:none}
+:root.mw-focus #terminal #chart-reading-dock #question-form :is(.adam-plus,.adam-model-picker,button:not([type=button])){align-self:center}
+@media (forced-colors:active){
+ :root.mw-focus #terminal #chart-reading-dock #question-form textarea#question-input:focus-visible{outline:2px solid Highlight}
+}

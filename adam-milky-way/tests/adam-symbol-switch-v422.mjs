@@ -3,16 +3,18 @@ import {readFile} from 'node:fs/promises';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt} from '../src/adam-symbol-intent.js';
 import {resolveChartQuestion} from '../src/market-search.js';
 const code=await readFile(new URL('../src/observatory.js',import.meta.url),'utf8');
-const i=code.indexOf('function readAdamMarketSwitch('),j=code.indexOf('function adamSymbolSwitchContext(',i);
+const i=code.indexOf('const adamChartSymbolShortcuts='),j=code.indexOf('function adamSymbolSwitchContext(',i);
 const instruments=[
  {name:'EUR/USD',code:'EURUSD',aliases:[]},{name:'BTC/USD',code:'XBTUSD',aliases:[]},
  {name:'XAU/USD',code:'XAUUSD',aliases:['altın']},{name:'XAU/EUR',code:'XAUEUR',aliases:['altın']},
- {name:'ETH/USD',code:'ETHUSD',aliases:[]},{name:'SOL/USD',code:'SOLUSD',aliases:[]}];
+ {name:'ETH/USD',code:'ETHUSD',aliases:[]},{name:'SOL/USD',code:'SOLUSD',aliases:[]},
+ {name:'COPPERUSDT',code:'COPPERUSDT',aliases:['bakır']},{name:'XCU/USD',code:'XCUUSD',aliases:['OTC bakır']}];
 const instrumentsByName=new Map(instruments.map(item=>[item.name,item]));
 const read=new Function('readAdamSymbolSwitch','resolveChartQuestion','instruments','instrumentsByName',code.slice(i,j)+'\nreturn readAdamMarketSwitch;')(readAdamSymbolSwitch,resolveChartQuestion,instruments,instrumentsByName);
 for(const [input,name] of [['EURUSD’ye geç','EUR/USD'],['EURUSDye geç','EUR/USD'],['bana grafikte BTC aç','BTC/USD'],['open BTC chart','BTC/USD'],['XAU/USD grafiğini aç','XAU/USD']])
  assert.equal(read(input)?.instrument?.name,name,input);
-assert.equal(read('altın grafiğini aç').kind,'ambiguous');
+assert.equal(read('altın grafiğini aç').instrument.name,'XAU/USD');
+assert.deepEqual(read('bakır grafiğini aç').choices,['COPPERUSDT','XCU/USD']);
 assert.equal(read('ZZZUSD’ye geç').kind,'unknown');
 for(const x of ['EURUSD’ye geçme','BTC açma','BTC işlem aç','EURUSD aç ve BTC aç','FVG göster','Pine editörünü aç'])assert.equal(read(x),null,x);
 const plan={symbol:'EUR/USD',interval:'15',type:'line',layerKey:'["sessions","sma20"]'};

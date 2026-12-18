@@ -24,7 +24,7 @@ document.querySelector('form').addEventListener('submit',e=>{
  e.preventDefault();const input=el('message').value;
  ${take('    const overlayRemoval=','    const remove=readAdamChartObjectRemoval')}
  const layer=readAdamLayerCommand(input);if(layer){el('answer').textContent=layer.id+' '+layer.enabled;return;}
- const fromAdam=true,instrument=null,intent='summary',key=input.toLowerCase(),chartReadingDock={};
+ const fromAdam=true,instrument=null,intent='summary',key=input.toLowerCase(),tokens=input.split(' '),chartReadingDock={};
  ${take("  if(fromAdam&&intent==='summary'&&!instrument&&","  const plot=intent==='levels'")}
  el('answer').textContent='Son fiyat bandı';
 });
@@ -60,7 +60,7 @@ try{
   await page.evaluate(()=>window.seed('plan'));
   await ask('ıctyi sil',/ADAM ICT\/SMC çizimi yok/);
   assert.equal(await page.evaluate(()=>window.state().overlay),true);
-  await ask('Çzidiklerini sil',/son ADAM çizimini kaldırdım/);
+  await ask('grafikten çizimleri sil',/son ADAM çizimini kaldırdım/);
   assert.equal(await page.evaluate(()=>window.state().overlay),false);
   await ask('kanal geçişlerini çiz grafikte',/channelWatch true/);
   await ask('geri falan bir şey',/Bu isteği anlayamadım/);

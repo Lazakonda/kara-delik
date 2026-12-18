@@ -3,14 +3,15 @@ import {inspectScenarioRegime,regimeFromClosedHigher} from './scenario-regime.js
 
 const required=24;
 const symbols=new Set(['EUR/USD','XAU/USD','XCU/USD']);
+const verifiedHourlyOnly=new Set(['COPPERUSDT','Brent','WTI']);
 const recipes={
   '5':{step:300,width:3600,interval:'60',kind:'native-hourly'},
   '60':{step:3600,width:14400,interval:'240',kind:'native-four-hour'},
 };
 const nativeRecipe=(scope)=> {
   const interval=String(scope?.interval);
-  // The aggregate copper series is distinct from OTC and has verified M5/H1 overlap.
-  const approved=symbols.has(scope?.symbol)||(scope?.symbol==='COPPERUSDT'&&interval==='5');
+  // Same-source M5/H1 only for these instruments. All candle coverage and overlap checks still apply.
+  const approved=symbols.has(scope?.symbol)||(verifiedHourlyOnly.has(scope?.symbol)&&interval==='5');
   return scope?.source==='biquote'&&approved&&Object.hasOwn(recipes,interval)?recipes[interval]:null;
 };
 export const nativeAdaptiveInterval=(scope)=>nativeRecipe(scope)?.interval??null;

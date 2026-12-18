@@ -29,8 +29,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   launch.setAttribute('aria-controls',pane.id);launch.setAttribute('aria-expanded','false');
   context.className='chart-reading-context';
   prompt.className='chart-reading-prompt';
-  const suggestions=make('div'),scroll=make('div');
-  suggestions.className='mw-questions';scroll.className='mw-reading';
+  const scroll=make('div');scroll.className='mw-reading';
   const contextRow=make('div'),imageReviewDraft=make('button');
   contextRow.className='adam-context-row';
   imageReviewDraft.type='button';imageReviewDraft.className='adam-image-review-draft';imageReviewDraft.hidden=true;
@@ -54,7 +53,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   caption.className='adam-task-caption';footer.className='adam-task-footer';
   elapsed.setAttribute('aria-hidden','true');
   caption.append(mark,progressTitle);footer.append(dots,progressDetail,elapsed);live.append(caption,footer);status.append(live,checks);
-  let verifiedChecks=[];
+  let verifiedChecks=[],acceptedActivityRevision=0;
   function recordVerified(label){
     if(!pending||typeof label!=='string'||!label.trim()||verifiedChecks.includes(label)||verifiedChecks.length>=4)return;
     verifiedChecks.push(label);
@@ -107,7 +106,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     showResearchAction(null);
     action?.();
   });
-  scroll.append(prompt,suggestions,message,status,stop,researchAction);
+  scroll.append(prompt,message,status,stop,researchAction);
   const history=createAdamSessionHistory();
   let historyTurn=null;
   const historyView=mountAdamHistoryView({document:doc,list:()=>history.list(),activeId:()=>historyTurn,phrase,
@@ -361,7 +360,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       }
       clearPlan();
       showResearchAction(null);
-      const acceptedRevision=++draftRevision;
+      const acceptedRevision=++draftRevision;acceptedActivityRevision=acceptedRevision;
       lastScope=getScreenshotScope?.()??null;
       draftScope.clear();
       const atBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
@@ -379,14 +378,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       });
     },true);
 
-    for(const [en,tr] of [['Trend','Yönü incele'],['Buyers vs sellers','Alıcı ve satıcı baskısı'],['Timeframes','Üst zaman dilimi'],['Entry, TP / SL','Giriş, TP / SL']]){
-      const option=make('button');
-      option.type='button';option.dataset.tr=tr;option.dataset.en=en;
-      option.addEventListener('click',()=>{
-        if(pending)return;input.value=phrase(en,tr);sync();form.requestSubmit();
-      });
-      suggestions.append(option);
-    }
+
   }
   chart.before(frame);frame.append(pane,chart);launcherAnchor.after(launch);
   form.before(formHome);answer.before(answerHome);
@@ -499,7 +491,10 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(close,phrase('Close','Kapat'));close.setAttribute('aria-label',phrase('Close','Kapat'));
     set(stop,phrase('Stop','Durdur'));stop.setAttribute('aria-label',phrase('Stop','Durdur'));
     set(retry,phrase('Retry','Tekrar dene'));
-    if(input)input.placeholder=lastMessage?phrase('Reply to ADAM…','ADAM’a yanıt ver…'):phrase('Ask ADAM about the chart…','ADAM’a grafiği sor…');
+    if(input){
+      input.placeholder=lastMessage?phrase('Reply to ADAM…','ADAM’a yanıt ver…'):phrase('Message ADAM…','ADAM’a yaz…');
+      input.setAttribute('aria-label',phrase('Message to ADAM','ADAM’a gönderilecek mesaj'));
+    }
     if(submit){set(submit,phrase('Send','Gönder'));submit.setAttribute('aria-label',phrase('Send','Gönder'));}
     set(prompt,phrase('What are we working on?','Ne üzerinde çalışıyoruz?'));
     const label=getContext();
@@ -513,12 +508,11 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     refreshSentAttachment();
     refreshMemory();
     syncHistory();
-    for(const opt of suggestions.children)set(opt,phrase(opt.dataset.en,opt.dataset.tr));
   }
   function open({focus=true}={}){
     if(!pane.hidden)return;
     if(singleDisclosure){originalHidden=singleDisclosure.hidden;singleDisclosure.hidden=true;}
-    scroll.append(answer,evidence,copyAnswer.element,retry);pane.append(form,suggestions);
+    scroll.append(answer,evidence,copyAnswer.element,retry);pane.append(form);
     pane.hidden=false;frame.classList.add('reader-open');launch.setAttribute('aria-expanded','true');
     refresh();sync();
     if(focus){title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});}
@@ -540,11 +534,13 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     }
   });
   refresh();
-  function showChart(){
+  function showChart({protectDraft=false}={}){
+    if(protectDraft&&input?.value.trim()&&draftRevision!==acceptedActivityRevision)return false;
     if(doc.defaultView.matchMedia('(max-width:760px)').matches)dismiss(false);
     const canvas=chart.querySelector('#chart');
     canvas?.focus({preventScroll:true});
     canvas?.scrollIntoView({block:'nearest',behavior:'instant'});
+    return true;
   }
   function installUtility(element){
     element.hidden=true;

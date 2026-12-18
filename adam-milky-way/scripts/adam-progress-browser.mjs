@@ -17,7 +17,7 @@ form.addEventListener('submit',event=>{event.preventDefault();const text=get('qu
  dock.response('working','Seçilen grafik yükleniyor…');
 });
 window.fixture={event:(kind,text)=>{if(!['working','drawing'].includes(kind))answer.textContent=text||'';dock.response(kind,text);},
- check:(text)=>dock.recordVerified(text),stops:()=>stops};
+ check:(text)=>dock.recordVerified(text),stops:()=>stops,handoff:()=>dock.showChart({protectDraft:true})};
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async (req,res)=>{
@@ -57,6 +57,10 @@ try{
   assert.match(await progress.innerText(),/Ek bilgi gerekiyor/);
   assert.equal(await page.getByRole('button',{name:'Tekrar dene',exact:true}).isVisible(),false);
   await ask('grafiğe çiz');await progress.waitFor();
+  await input.fill('Sıradaki mesajım');
+  assert.equal(await page.evaluate(()=>window.fixture.handoff()),false);
+  assert.equal(await input.inputValue(),'Sıradaki mesajım');
+  assert.equal(await input.isVisible(),true);
   await event('drawing','İşaretler grafiğe çiziliyor…');
   assert.match(await progress.innerText(),/İşaretler grafiğe çiziliyor/);
   await page.getByRole('button',{name:'Durdur',exact:true}).first().click();

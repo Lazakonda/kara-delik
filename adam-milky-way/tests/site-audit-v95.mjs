@@ -20,7 +20,7 @@ test('S07 external URL is not silently rewritten',()=>assert.equal(bustTerminalA
 test('S08 malformed asset revision is rejected',()=>assert.throws(()=>bustTerminalAssets(shell,'../bad'),/invalid release version/));
 test('S09 invalid HTML remains unchanged instead of creating a partial shell',()=>assert.equal(prepareTerminalBoot(tiny),tiny));
 test('S10 translated loading shell is inserted once',()=>{
- const page=prepareTerminalBoot(shell,{turkish:true});assert.match(page,/Grafik açılıyor/);assert.equal(prepareTerminalBoot(page,{turkish:true}),page);
+ const page=prepareTerminalBoot(shell,{turkish:true});assert.match(page,/Yükleniyor/);assert.equal(prepareTerminalBoot(page,{turkish:true}),page);
 });
 test('S11 ordinary chart deep link never opens a blocking chooser',()=>assert.deepEqual(terminalEntryRoute('#terminal',['journal']),
  {desk:false,chart:true,drawer:null}));

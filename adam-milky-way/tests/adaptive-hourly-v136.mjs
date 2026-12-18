@@ -38,6 +38,15 @@ assert.equal(nativeAdaptiveInterval(copper),'60');
 assert.equal(nativeAdaptiveInterval({...copper,interval:'60'}),null);
 assert.equal(check(roll,copper).contextSource,'native-hourly');
 assert.equal(check(roll,{...copper,nativeAdaptive:{...copper.nativeAdaptive,symbol:'XCU/USD'}}).kind,'no-context');
+for(const oil of ['Brent','WTI']){
+ const energy={...withNative,symbol:oil,nativeAdaptive:{...receipt,symbol:oil}};
+ assert.equal(nativeAdaptiveInterval(energy),'60');
+ assert.equal(nativeAdaptiveInterval({...energy,interval:'60'}),null);
+ assert.equal(check(roll,energy).kind,'ready');
+ const missing=check(roll,{...energy,nativeAdaptive:{...energy.nativeAdaptive,series:native.slice(3)}});
+ assert.equal(missing.kind,'no-context');assert.deepEqual(missing.coverage,{issue:'gaps',hours:21,required:24});
+ assert.equal(check(roll,{...energy,nativeAdaptive:{...energy.nativeAdaptive,source:'Kraken'}}).kind,'no-context');
+}
 const copperConflict=native.map(row=>[...row]);copperConflict[3][2]+=1;
 assert.equal(check(roll,{...copper,nativeAdaptive:{...copper.nativeAdaptive,series:copperConflict}}).kind,'no-context');
 assert.equal(check(roll,{...copper,nativeAdaptive:{...copper.nativeAdaptive,series:native.slice(1)}}).kind,'no-context');
