@@ -1,4 +1,4 @@
-// Menu and one truthful, implemented action; optional features are not stubbed.
+// Group only tools that have an implemented action.
 export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode,getTeachMode,onTeachMode,onIndicatorFavorites,onArchiveCsv,onResearchPanel}){
  const make=tag=>doc.createElement(tag);
  const root=make('div'),trigger=make('button'),panel=make('div'),capture=make('button');
@@ -28,14 +28,34 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
    research.type='button';
    research.addEventListener('click',()=>{toggle(false);onResearchPanel();});
  }
- panel.append(capture);if(plan)panel.append(plan);if(teach)panel.append(teach);if(favorites)panel.append(favorites);if(csv)panel.append(csv);if(research)panel.append(research);preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
+ const groups=[];
+ function addGroup(english,turkish,...controls){
+   const actions=controls.filter(Boolean);
+   if(!actions.length)return;
+   const section=make('div'),heading=make('div');
+   section.className='adam-plus-group';section.setAttribute('role','group');
+   heading.className='adam-plus-heading';heading.setAttribute('aria-hidden','true');
+   section.append(heading,...actions);panel.append(section);
+   groups.push({section,heading,english,turkish,actions});
+ }
+ addGroup('Attachments and data','Ekler ve veri',capture,csv);
+ addGroup('Chart','Grafik',favorites);
+ addGroup('Modes','Modlar',plan,teach);
+ addGroup('Workshop','Atölye',research);
+ preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
  let busy=false,operation=0;
  function toggle(open,restore=false){
    panel.hidden=!open;trigger.setAttribute('aria-expanded',String(open));
-   if(open)(capture.disabled?(plan??teach??trigger):capture).focus({preventScroll:true});
-   else if(restore)trigger.focus({preventScroll:true});
+   if(open){
+     panel.scrollTop=0;
+     (groups.flatMap(group=>group.actions).find(action=>!action.disabled)??trigger).focus({preventScroll:true});
+   }else if(restore)trigger.focus({preventScroll:true});
  }
  function refresh(){
+   for(const {section,heading,english,turkish} of groups){
+     const label=phrase(english,turkish);
+     section.setAttribute('aria-label',label);heading.textContent=label;
+   }
    trigger.setAttribute('aria-label',phrase('Attachments and tools','Ekler ve araçlar'));
    capture.textContent=phrase('Attach chart screenshot','Grafik ekran görüntüsü ekle');
    if(plan){

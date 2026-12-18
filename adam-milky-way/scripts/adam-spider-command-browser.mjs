@@ -436,8 +436,25 @@ try{
   assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Neden bu işaret/);
 
   await reopen();
+  await composer.fill('Menüde kalan taslak');
   await tools.click();
-  await page.getByRole('button',{name:'İndikatör favorileri',exact:true}).click();
+  const plusPanel=page.locator('#adam-plus-popover');
+  assert.deepEqual(await plusPanel.getByRole('group').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),
+    ['Ekler ve veri','Grafik','Modlar','Atölye']);
+  const plusGroups=plusPanel.getByRole('group');
+  assert(await plusGroups.nth(0).getByRole('button',{name:'CSV mum verisi aktar',exact:true}).isVisible());
+  assert(await plusGroups.nth(2).getByRole('button',{name:'Öğret modu',exact:true}).isVisible());
+  assert(await plusGroups.nth(3).getByRole('button',{name:'Geçmiş test ayarları',exact:true}).isVisible());
+  assert.equal(await plusPanel.getByRole('button').count(),6);
+  assert(await plusPanel.evaluate(node=>node.scrollHeight>node.clientHeight));
+  await page.keyboard.press('Tab');
+  assert(await plusPanel.evaluate(node=>node.contains(document.activeElement)));
+  await page.keyboard.press('Escape');
+  assert.equal(await tools.getAttribute('aria-expanded'),'false');
+  assert.equal(await tools.evaluate(node=>node===document.activeElement),true);
+  assert.equal(await composer.inputValue(),'Menüde kalan taslak');
+  await tools.click();
+  await plusGroups.nth(1).getByRole('button',{name:'İndikatör favorileri',exact:true}).click();
   const indicators=page.getByRole('dialog',{name:'İndikatörler'});
   await indicators.waitFor();
   assert.match(await indicators.innerText(),/Henüz favori indikatör yok/);

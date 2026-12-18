@@ -2821,3 +2821,8 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .adam-indicator-favorites :is(select,button):focus-visible{outline:2px solid #a9c8f4}
 .adam-indicator-favorites button{min-block-size:44px}
 .chart-reading-dock .adam-plus-popover{max-block-size:min(16rem,40vh);overflow-y:auto;overscroll-behavior:contain}
+
+.chart-reading-dock .adam-plus-group{padding:4px 2px 3px}
+.chart-reading-dock .adam-plus-group+.adam-plus-group{border-block-start:1px solid #77829c55}
+.chart-reading-dock .adam-plus-heading{padding:2px 6px;color:#c5cedd;font-size:.67rem;font-weight:600;line-height:1.3}
+.chart-reading-dock .adam-plus-group button:focus-visible{outline:2px solid #a9c8f4;outline-offset:-2px}
