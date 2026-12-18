@@ -302,9 +302,27 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const rows=memory.entries();
     memoryClear.disabled=!memoryToggle.checked;
     const values=rows.map(({scope,study})=>[scope[0],scope[1]+phrase('m',' dk'),scope[2],study==='fvg'?'FVG':phrase('Structure break','Yapı kırılımı')].join(' · '));
-    if(memoryList.dataset.rows!==JSON.stringify(values)){
-      memoryList.dataset.rows=JSON.stringify(values);
-      memoryList.replaceChildren(...values.map(value=>{const row=make('li');row.textContent=value;return row;}));
+    const forgetLabel=phrase('Forget','Unut');
+    const renderedKey=JSON.stringify([forgetLabel,values]);
+    if(memoryList.dataset.rows!==renderedKey){
+      memoryList.dataset.rows=renderedKey;
+      memoryList.replaceChildren(...rows.map(({scope},index)=>{
+        const row=make('li'),text=make('span'),forget=make('button');
+        const [symbol,interval,source]=scope;
+        text.textContent=values[index];forget.type='button';forget.textContent=forgetLabel;
+        forget.setAttribute('aria-label',forgetLabel+': '+values[index]);
+        forget.addEventListener('click',()=>{
+          const ok=memory.forget({symbol,interval,source});
+          set(memoryStatus,ok?phrase('Chart topic forgotten','Grafik konusu unutuldu'):
+            phrase('Could not forget this topic','Bu grafik konusu silinemedi'));
+          if(!ok)return;
+          refreshMemory();
+          const buttons=memoryList.querySelectorAll('button');
+          (buttons[Math.min(index,buttons.length-1)]??memoryTitle).focus({preventScroll:true});
+        });
+        row.append(text,forget);
+        return row;
+      }));
     }
     memoryList.hidden=!values.length;
   }

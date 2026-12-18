@@ -211,7 +211,18 @@ try{
   await page.evaluate(()=>window.feedTo('Kraken'));
   await ask('Bu nerede?');
   assert.doesNotMatch(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
+  await ask('FVG nerede?');
+  await reopen();
   await page.locator('.adam-memory summary').click();
+  const forgetBiquote=page.getByRole('button',{name:'Unut: XAU/USD · 60 dk · biquote · FVG'});
+  const forgetKraken=page.getByRole('button',{name:'Unut: XAU/USD · 60 dk · Kraken · FVG'});
+  await forgetBiquote.click();
+  assert.equal(await forgetBiquote.count(),0);
+  assert.equal(await forgetKraken.evaluate(node=>node===document.activeElement),true);
+  assert(await opt.isChecked());
+  assert.match(await page.locator('.adam-memory [role=status]').textContent(),/Grafik konusu unutuldu/);
+  assert(!JSON.parse(await page.evaluate(()=>localStorage.getItem('adam-local-context-v1'))).some(row=>row.key.includes('biquote')));
+  assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
   await page.getByRole('button',{name:'Grafik hafızasını temizle'}).click();
   assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-v1')),null);
   await opt.uncheck();
