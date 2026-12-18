@@ -1,4 +1,4 @@
-import {chartPresentations} from './chart-presentation.js?v=99454';
+import {chartPresentations} from './chart-presentation.js?v=99568';
 // Reuse the terminal's original controls and working panels. No new data sources.
 export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,match}){
   const frame=chart?.parentElement;

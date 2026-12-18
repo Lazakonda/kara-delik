@@ -1,6 +1,8 @@
 export const chartPresentations=Object.freeze([
   ['candles','Candlesticks','Mum'],['line','Line','Çizgi'],['area','Area','Alan'],
+  ['markers','Line with markers','İşaretli çizgi'],['stepped','Step line','Basamaklı çizgi'],
   ['ohlc','OHLC bars','OHLC çubuk'],['hollow','Hollow candles','Boş mum'],['heikin','Heikin Ashi','Heikin Ashi'],
+  ['baseline','Baseline','Baz çizgisi'],['columns','Price columns','Fiyat sütunları'],
 ]);
 
 export function mountChartPresentations(container,onChange){

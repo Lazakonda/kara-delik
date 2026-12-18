@@ -30,8 +30,8 @@ try{
   await page.waitForFunction(()=>window.ready);
   const menu=page.getByRole('combobox',{name:'Grafik türü'});
   assert.equal(await menu.isVisible(),true);
-  assert.deepEqual(await menu.locator('option').allTextContents(),['Mum','Çizgi','Alan','OHLC çubuk','Boş mum','Heikin Ashi']);
-  for(const type of ['area','ohlc','hollow','heikin','line','candles']){
+  assert.deepEqual(await menu.locator('option').allTextContents(),['Mum','Çizgi','Alan','İşaretli çizgi','Basamaklı çizgi','OHLC çubuk','Boş mum','Heikin Ashi','Baz çizgisi','Fiyat sütunları']);
+  for(const type of ['area','ohlc','hollow','heikin','line','markers','stepped','baseline','columns','candles']){
    await menu.selectOption(type);
    assert.equal(await page.evaluate(()=>window.selected),type);
    assert.equal(await page.locator('[data-chart-type="'+type+'"]').getAttribute('aria-pressed'),'true');
@@ -41,7 +41,7 @@ try{
   assert.equal(await sym.locator('svg.market-symbol-chip[focusable=false]').count(),2);
   assert.equal(await sym.locator('.market-symbol-badge').getAttribute('aria-hidden'),'true');
   assert.deepEqual(await sym.locator('.market-symbol-chip circle:first-child').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('fill'))),['#2150a9','#f3e9e7']);
-  console.log(width+'px: readable six-type menu and accessible symbol icons.');
+  console.log(width+'px: readable ten-type menu and accessible symbol icons.');
   await page.close();
  }
 }finally{await browser.close();server.close();}
