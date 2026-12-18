@@ -1,3 +1,4 @@
+import {refersToAdamChartTopic} from './adam-chart-reference.js?v=99468';
 import {marketSearchKey} from './market-search.js?v=99445';
 
 const commandWords=input=>String(input??'').split(/[^\p{L}\p{N}]+/u).map(marketSearchKey).filter(Boolean);
@@ -35,7 +36,7 @@ export function adamChartStudy(input,previous=null,instrument=null){
  if(types.length&&!exact&&!locate.test(text))return null;
  if(types.length>1)return 'ambiguous';
  if(types.length)return types[0];
- return /^(?:(?:bu|o|bunun)\s+)?(?:nerede|nerde|hangi mumda)(?:\s+(?:olmus|olusmus))?$/.test(text)?previous:null;
+ return refersToAdamChartTopic(input)?previous:null;
 }
 export function pickAdamStudyMark(marks,study,bars){
  if(!['fvg','breaks'].includes(study)||!Array.isArray(marks)||!Array.isArray(bars))return null;

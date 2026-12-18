@@ -1,3 +1,4 @@
+import {previousAdamChartTopic} from './adam-chart-reference.js?v=99468';
 import {describeFvgEvidence,fvgEvidenceLabels} from './adam-fvg-evidence.js?v=99467';
 import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=99454';
 import {symbolBadge} from './symbol-badges.js?v=99455';
@@ -8,8 +9,8 @@ import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicato
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99465';
-import {guardedAdamIntent} from './adam-intent-guard.js?v=99464';
-import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99459';
+import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
+import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99468';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99466';
 import {createAdamLocalContext} from './adam-local-context.js?v=99460';
@@ -79,7 +80,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99467';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99468';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4052,6 +4053,9 @@ function renderChartAnswer(decisionInput) {
     if(!mark){
       present(phrase('No matching mark in the loaded closed candles: ','Yüklenen kapanmış mumlarda eşleşen işaret yok: ')+title+'.','blocked');return;
     }
+    if(chartQuestion.pinnedSource===undefined){
+      chartQuestion.pinnedSource=source;chartQuestion.pinnedReplay=replayEnd;
+    }
     if(chartQuestion.recordStudy){
       chartQuestion.recordStudy=false;
       const scope=adamStudyScope();
@@ -4175,8 +4179,9 @@ byId('question-form').addEventListener('submit', (event) => {
       /\b(?:h1|1\s*(?:h|sa|saat(?:te|lik)?)|day trade)\b/i.test(input) ? '60' : byId('lens').value;
   const name=instrument?.name || currentSymbol()[0];
   const fromAdam=chartReadingDock?.isOpen();
-  const priorStudy=chartQuestion?.name===currentSymbol()[0]&&String(chartQuestion.interval)===String(loadedInterval)&&
-    chartQuestion.pinnedSource===source?chartQuestion.study:null;
+  const priorStudy=state==='ready'?previousAdamChartTopic(chartQuestion,{
+    symbol:currentSymbol()[0],interval:loadedInterval,source,replayEnd,
+  }):null;
   const compatibleScope=name===currentSymbol()[0]&&String(interval)===String(loadedInterval);
   const remembered=fromAdam&&compatibleScope?adamContext.get(adamStudyScope()):null;
   const guard=fromAdam&&guardedAdamIntent(input,{previousStudy:priorStudy??remembered});
@@ -4192,7 +4197,7 @@ byId('question-form').addEventListener('submit', (event) => {
       chartQuestion={scopeNotice:true};renderChartAnswer();return;
     }
     const retrying=same&&state==='error'&&source!=='CSV';
-    chartQuestion={name,interval,study,recordStudy:adamContext.enabled(),...(same&&!retrying?{pinnedSource:source}:{})};
+    chartQuestion={name,interval,study,pinnedReplay:replayEnd,recordStudy:adamContext.enabled(),...(same&&!retrying?{pinnedSource:source}:{})};
     if(!same){chartQuestion.focusWhenReady=true;selectInstrument(instrument);return;}
     if(retrying){chartQuestion.focusWhenReady=true;loadMarket();return;}
     const mark=activeAdamStudyMark(),data=revealed();

@@ -1,3 +1,4 @@
+import {refersToAdamChartTopic} from './adam-chart-reference.js?v=99468';
 const normalize=text=>text.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
   .split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ');
 const definition=/\b(?:nedir|ne demek|acikla|anlat|define|explain|what is)\b/;
@@ -17,6 +18,6 @@ export function guardedAdamIntent(input,{previousStudy=null}={}){
  if(!definition.test(text)||/\bsesli anlat\b/.test(text)){
   for(const [kind,subject,action] of tooled)if(subject.test(text)&&action.test(text))return kind;
  }
- if(!previousStudy&&/^(?:(?:bu|o|bunun) )?(?:nerede|nerde|hangi mumda)(?: (?:olmus|olusmus))?$/.test(text))return 'clarify-study';
+ if(!previousStudy&&refersToAdamChartTopic(input))return 'clarify-study';
  return null;
 }

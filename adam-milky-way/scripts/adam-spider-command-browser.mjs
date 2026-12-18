@@ -19,10 +19,12 @@ import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 import {isAdamHelp,adamHelpLines} from '/src/adam-help.js';
+import {previousAdamChartTopic} from '/src/adam-chart-reference.js';
 import {describeFvgEvidence,fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
 import {guardedAdamIntent} from '/src/adam-intent-guard.js';
 import {createAdamLocalContext} from '/src/adam-local-context.js';
-const adamContext=createAdamLocalContext(localStorage),replayEnd=null;
+const adamContext=createAdamLocalContext(localStorage);
+let replayEnd=null;
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,chartPanel=byId('chart-panel');
 const instruments=[{name:'XAU/USD',code:'XAUUSD',aliases:['altın']},{name:'EUR/USD',code:'EURUSD'}];
 let chartQuestion,view='bars',state='ready',source='fixture',loadedInterval='60';
@@ -33,6 +35,7 @@ window.stateTo=next=>state=next;
 window.finish=next=>{state=next;renderChartAnswer();};
 const describeChartDecision=()=>({data:'ready',entry:'checking',text:'Teyit yok'}),chartDecisionInput=()=>({}),frozenTradePlan=null;
 const chartEntryLine=()=> 'Teyit yok',quoteBasis=()=>'',adaptiveDisplayMessage=()=>'';
+window.replayTo=next=>{replayEnd=next;chartReadingDock.refresh();};
 window.intervalTo=next=>{loadedInterval=next;chartReadingDock.refresh();};
 window.updateState=next=>{state=next;chartReadingDock.refresh();};
 window.feedTo=next=>{source=next;renderChartAnswer();chartReadingDock.refresh();};
@@ -50,7 +53,7 @@ function trace(options){if(options.scenarioReplay)window.sweeps++;}
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getDraftIntent:getAdamDraftIntent,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary'}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getDraftIntent:getAdamDraftIntent,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -58,7 +61,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -284,6 +287,26 @@ try{
   await page.evaluate(()=>window.enableFvgProof());
   await ask('FVG nerede?');
   assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5.*Yükseliş FVG · Kısmi temas/);
+  await reopen();
+  await ask('Bunu grafikte göster');
+  assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5.*Yükseliş FVG/);
+  await reopen();
+  await page.evaluate(()=>window.replayTo(4));
+  await ask('Onu işaretle');
+  assert.match(await page.locator('#question-answer').textContent(),/neyi arayayım/);
+  await ask('FVG nerede?');
+  await reopen();
+  await ask('Bunu grafikte göster');
+  assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
+  await reopen();
+  await page.evaluate(()=>window.replayTo(null));
+  await ask('Onu işaretle');
+  assert.match(await page.locator('#question-answer').textContent(),/neyi arayayım/);
+  await ask('FVG nerede?');
+  await reopen();
+  await page.evaluate(()=>window.feedTo('biquote'));
+  await ask('Onu işaretle');
+  assert.match(await page.locator('#question-answer').textContent(),/neyi arayayım/);
   assert.deepEqual(errors,[]);
   await page.close();
  }

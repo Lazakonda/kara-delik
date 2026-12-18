@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {previousAdamChartTopic,refersToAdamChartTopic} from '../src/adam-chart-reference.js';
+for(const input of ['Bunu grafikte göster','Onu işaretle.','Şunu grafiğe çiz','Bu grafikte göster','Adam, bunu grafikte gösterir misin?','Bu nerede?','hangi mumda olmuş?'])assert(refersToAdamChartTopic(input),input);
+for(const input of ['göster','bunu çizme','FVG nerede?','Bunu kaydet','emir gönder','grafik','Bu grafiği aç','bunu grafikte göster ve emir ver'])assert(!refersToAdamChartTopic(input),input);
+const scope={symbol:'XAU/USD',interval:'15',source:'biquote',replayEnd:null};
+const a={name:'XAU/USD',interval:15,pinnedSource:'biquote',pinnedReplay:null,study:'fvg'};
+assert.equal(previousAdamChartTopic(a,scope),'fvg');
+for(const next of [{symbol:'BTC/USD'},{interval:'5'},{source:'Kraken'},{replayEnd:40}])assert.equal(previousAdamChartTopic(a,{...scope,...next}),null);
+assert.equal(previousAdamChartTopic({...a,pinnedReplay:40},{...scope,replayEnd:41}),null);
+assert.equal(previousAdamChartTopic({...a,pinnedReplay:40},{...scope,replayEnd:40}),'fvg');
+assert.equal(previousAdamChartTopic({...a,study:'ambiguous'},scope),null);
+console.log('ADAM reference intents and topic safety.');
