@@ -244,3 +244,15 @@ button:disabled{opacity:.58;cursor:default}
   .access-terminal-frame {display:none;}
   .access-header,.access-panel {background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none;}
 }
+
+@media(forced-colors:none){
+ body{background:#141517}
+ .access-main .access-terminal-frame{background-color:#161719;border-color:#27292d;opacity:.8}
+ .access-main .access-panel{background:#191a1c;border-color:#34363a;box-shadow:0 16px 64px #05060842;border-radius:13px}
+ .access-header .access-brand i{width:20px;height:16px;clip-path:polygon(0 100%,36% 0,53% 45%,72% 0,100% 100%,77% 100%,69% 53%,52% 93%,36% 53%,21% 100%);border-radius:0;background:#e9ecef}
+ .access-main .access-panel .access-kicker{font-size:10px;color:#a4a8af;letter-spacing:.08em}
+ #access-form .access-field{background:#151618;border-color:#393c42;border-radius:8px}
+ #access-form .access-field:focus-within{border-color:#81bfb9}
+ #access-form #access-submit:enabled{background:#ebedef;border-radius:8px;color:#151618}
+ #access-form #access-submit:enabled:hover{background:#fff}
+}
