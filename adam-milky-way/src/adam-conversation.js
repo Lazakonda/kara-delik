@@ -1,0 +1,176 @@
+// Closed vocabulary for chart edits. Never pass user text to a code evaluator.
+export function normalizeAdam(value){
+  return String(value??'').toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD')
+    .replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,' ').trim()
+    .replace(/\b(?:czidiklerini|cizdiklerni|cizidklerini|cizdiklerimi degil seninkileri)\b/g,'cizdiklerini');
+}
+export function adamRequest(value){
+  const t=normalizeAdam(value).replace(/^(?:adam |lutfen |bana )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
+  if(!t||/\b(?:degil|istemiyorum|silme\w*|kaldirma\w*|temizleme\w*|cizme\w*|yapma\w*|gosterme\w*|kapatma\w*|acma\w*|dokunma|sakin|not|dont|don t|without|alarm|uyari|pozisyon|hesap|emri|gonder|buy|sell|backtest|pine|python|javascript)\b/.test(t))return null;
+  const edit=indicatorEdit(value);
+  if(edit)return edit;
+  const block=/\b(?:order ?block(?:u|unu|lar|lari|larini)?|emir blogu(?:nu)?|ob)\b/.test(t);
+  const erase=/\b(?:sil|siler|temizle|temizler|kaldir|kaldirir|remove|clear|delete)\b/.test(t);
+  if(/^(?:(?:ozel|yeni) (?:gostergeyi|indikatoru)|ema|ozel (?:gosterge|indikator)) (?:sil|kaldir|kapat)$/.test(t))return {kind:'clearCustom'};
+  if(erase){
+    if(/\b(?:benim|cizdigim|cizdiklerim|elle|manuel|manual|my|kayitli|gecmis|mesaj)\b/.test(t))return null;
+    if(/\b(?:ozel|olusturdugun|yeni)\s+(?:indikator\w*|gosterge\w*)\b/.test(t))return {kind:'clearCustom'};
+    if(/\b(?:ict|smc|order ?block|ob|emir blogu|cizdiklerini|cizdigini|cizimlerini|cizgilerini|cizimleri|cizgileri|isaretlerini|your drawings|your marks)\b/.test(t))
+      return {kind:'clear',target:block?'ob':/\bict\b/.test(t)?'ict':/\bsmc\b/.test(t)?'smc':null};
+    return null;
+  }
+  if(/^(?:son )?(?:degisikligi |katmanlari |indikatorleri )?(?:geri al|eski haline don|undo)$/.test(t))return {kind:'undo'};
+  if(/\b(?:nedir|ne demek|anlat|acikla|nasil|neden|what is|explain)\b/.test(t))return null;
+  const all=/\b(?:butun|tum|hepsini|all)\b/.test(t);
+  const indicator=/\b(?:indikator\w*|gosterge\w*|katman\w*|indicators?)\b/.test(t);
+  if(indicator&&all&&!/\b(?:haric|disinda|ama|sadece|kapat|kaldir|sil|except)\b/.test(t)&&/\b(?:ciz|ac|goster|ekle|show|draw|enable)\b/.test(t))return {kind:'all'};
+  const create=/\b(?:olustur|uret|tasarla|create|build|yaz)\b/.test(t);
+  const moving=/\b(?:ema|sma)\s*\d+/.test(t);
+  if((indicator&&create)||(moving&&/\b(?:ciz|kur|olustur|uret|ekle|kesisim\w*|draw|plot|create)\b/.test(t))){
+    const kinds=[...new Set(t.match(/\b(?:ema|sma)(?=\d|\b)/g)??[])];
+    const periods=[...t.matchAll(/\d+/g)].map(m=>Number(m[0]));
+    const unsupported=/\b(?:rsi|macd|atr|ict|smc|fvg|vwap|hacim|bollinger|adx|ob|istop|sinyal|strateji|orderblock|eksi|dakika|saat|hafta|dk)\b/.test(t)||
+      /[;=<>%]|\d[.,]\d|(?:^|\s)-\s*\d|(?:ema|sma)-\d/i.test(value);
+    if(unsupported||kinds.length!==1||periods.length<1||periods.length>2||
+       periods.some(n=>n<2||n>200)||new Set(periods).size!==periods.length||
+       (/kesisim/.test(t)&&periods.length!==2))return {kind:'chooseCustom'};
+    return {kind:'custom',type:kinds[0].toUpperCase(),periods:periods.sort((a,b)=>a-b)};
+  }
+  if(block&&(!/\b(?:islem|fvg|sma|ema|tp|sl)\b/.test(t))&&
+    (/^(?:ob|order ?block|emir blogu)$/.test(t)||/\b(?:nerde|nerede|neresi|neresinde|bul|goster|ciz|isaretle|var mi|where|draw|mark|show)\b/.test(t)))return {kind:'ob'};
+  return null;
+}
+
+export function wantsTradePlan(text){
+  const t=normalizeAdam(text);
+  return !/\b(?:acma|istemiyorum|acikla|nedir|nasil|degil|iptal|sil|verme|onerme|emir)\b/.test(t)&&
+    /\b(?:islem (?:oner\w*|fikri|plani|senaryosu|ver|firsati)|bir islem (?:bul|soyle)|long mu short mu|al mi sat mi|trade setup|trade idea|giris nerede|nereden (?:gireyim|girilir))\b/.test(t);
+}
+export function isChartSummary(text){
+  return /\b(?:yon\w*|trend\w*|ozet\w*|analiz\w*|yorumla\w*|incele\w*|son mum\w*|grafik nasil|piyasa nasil|durum ne|ne goruyorsun|summary|overview|analyze|analyse|review|price action|fiyat\w*|close|son kapanis\w*)\b/.test(normalizeAdam(text));
+}
+const valid=(b,cadence,now)=>Array.isArray(b)&&b.length>=5&&b.slice(0,5).every(Number.isFinite)&&
+  b[0]>0&&b[0]+cadence<=now&&b[2]>=Math.max(b[1],b[4])&&b[3]<=Math.min(b[1],b[4])&&b[3]>0;
+export function verifiedBlock(marks,bars,cadence,first,end,now){
+  if(!Array.isArray(marks)||!Array.isArray(bars)||!Number.isFinite(now)||!Number.isInteger(cadence)||cadence<=0)return null;
+  for(const m of marks){
+    if(!Array.isArray(m)||m[0]!=='ob')continue;
+    const [,price,,start,low]=m;
+    if(!Number.isInteger(start)||start<first||start+1>=end||!(price>low))continue;
+    const a=bars[start],b=bars[start+1];
+    if(!valid(a,cadence,now)||!valid(b,cadence,now)||b[0]-a[0]!==cadence||a[2]!==price||a[3]!==low||
+       (b[4]-b[1])*(a[4]-a[1])>=0)continue;
+    return {type:'ob',label:'OB?',side:b[4]>b[1]?'up':'down',start,at:start+1,price,low,time:b[0]+cadence,origin:a[0]};
+  }
+  return null;
+}
+
+export function averageSeries(bars,{period,type,cadence,now}){
+  if(!Array.isArray(bars)||!Number.isInteger(period)||period<2||period>200||
+    !['EMA','SMA'].includes(type)||!Number.isSafeInteger(cadence)||cadence<=0||!Number.isFinite(now))return [];
+  let last=null,sum=0,queue=[],avg=null;
+  return bars.map(bar=>{
+    const ok=valid(bar,cadence,now);
+    if(!ok||(last!==null&&bar[0]-last!==cadence)){last=null;queue=[];sum=0;avg=null;}
+    if(!ok)return null;
+    last=bar[0];queue.push(bar[4]);sum+=bar[4];
+    if(queue.length>period)sum-=queue.shift();
+    if(queue.length<period)return null;
+    avg=type==='EMA'&&avg!==null?avg+2/(period+1)*(bar[4]-avg):sum/period;
+    return Number.isFinite(avg)?avg:null;
+  });
+}
+export function crosses(a,b){
+  const found=[];
+  for(let i=1;i<a.length;i++){
+    if(![a[i-1],a[i],b[i-1],b[i]].every(Number.isFinite))continue;
+    if(a[i-1]<=b[i-1]&&a[i]>b[i])found.push([i,1]);
+    if(a[i-1]>=b[i-1]&&a[i]<b[i])found.push([i,-1]);
+  }
+  return found;
+}
+
+export function shortSetup({entry,decision,original,phrase,priceText}){
+  const labels={
+    'regime-mismatch':['The setup conflicts with the higher timeframe.','Üst zaman dilimi bu kurulumu desteklemiyor.'],
+    'range-style':['The higher timeframe is ranging.','Üst zaman dilimi yatay.'],
+    'no-context':['Higher timeframe data is incomplete.','Üst zaman dilimi verisi eksik.'],
+    transition:['Higher timeframe direction is unclear.','Üst zaman diliminin yönü netleşmedi.'],
+    'no-match':['No setup meets the rules.','Henüz kurallara uyan bir kurulum yok.'],
+    'no-scenario':['No confirmed setup.','Teyitli kurulum bulunamadı.'],
+    'waiting-retest':['Waiting for a retest followed by a closing candle.','Geri test ve ardından bir mum kapanışı gerekiyor.'],
+    waiting:['Waiting for a confirming close.','Teyit için mum kapanışı gerekiyor.'],
+    retested:['Retest seen. Waiting for a separate close.','Geri test görüldü. Yeni kapanış bekleniyor.'],
+    'cost-impossible':['Target does not cover risk after costs.','Hedef masraflardan sonra riski karşılamıyor.'],
+    window:['The previous setup expired.','Önceki planın giriş süresi doldu.'],
+    checking:['Checking for confirmation.','Kurulum teyidi henüz tamamlanmadı.']
+  };
+  if(decision?.levels&&['technical','supported','adaptive'].includes(entry)){
+    const {entry:p,stop,target}=decision.levels;
+    if([p,stop,target].every(v=>Number.isFinite(v)&&v>0)&&(stop<p&&p<target||target<p&&p<stop)){
+      const title=target>p?phrase('Long scenario','Yükseliş senaryosu'):phrase('Short scenario','Düşüş senaryosu');
+      return [title+(entry==='adaptive'?phrase(' · Experimental',' · Deneysel'):''),
+        phrase('Entry  ','Giriş  ')+priceText(p)+'   ·   TP  '+priceText(target)+'   ·   SL  '+priceText(stop),
+        phrase('Risk/reward  ','Risk/getiri  ')+'1:'+Math.abs((target-p)/(p-stop)).toFixed(2)+' · '+phrase('No order sent.','Emir gönderilmedi.')].join('\n');
+    }
+  }
+  if(entry==='managed'||decision?.levels)return original;
+  const reason=labels[entry];
+  if(!Array.isArray(reason))return original;
+  const lines=[phrase('Wait','Bekle')+' · '+phrase(...reason)];
+  if(['regime-mismatch','range-style','transition'].includes(entry))lines.push(phrase('Recheck the setup on the next higher-timeframe close.','Üst zaman dilimindeki bir sonraki kapanışta uyumu tekrar kontrol et.'));
+  if(['waiting','waiting-retest','retested'].includes(entry)&&Number.isFinite(decision?.trigger)&&decision.trigger>0)
+    lines.push(phrase('Watch level · ','İzleme seviyesi · ')+priceText(decision.trigger));
+  return lines.join('\n');
+}
+
+const layerAliases={
+ fib:'fib|fibonacci',fvg:'fvg|fair value gap',ob:'ob|emir blogu|order ?block',structure:'yapi|structure',
+ breaks:'bos|choch|bos choch|kirilimlar',liquidity:'likidite|liquidity',levels:'giris sl tp|giris tp sl|islem seviyeleri|levels',
+ smt:'smt',density:'temaslar|fiyat temaslari|price touches|yogunluk',channelWatch:'kanallar|kanal gecisleri|channels',
+ sma20:'sma ?20',sma50:'sma ?50',sweep:'sweep|sweeps|supurme|likidite supurmesi',mss:'mss|yapi degisimi',
+ gapLife:'fvg durumu|fvg status',ote:'ote|ote bolgesi',sessions:'seans|seanslar|seanslar ny|sessions',
+ gann:'gann|gann fani|gann fan',prior:'onceki ny araligi|ny araligi|prior ny range'
+};
+export function indicatorEdit(text){
+  const t=normalizeAdam(text).replace(/^(?:(?:adam|lutfen|simdi|grafikte|grafige|grafikten|bana) )+/,'')
+    .replace(/ (?:lutfen|misin|musun)$/,'');
+  const history=t.match(/^(?:(?:son |son yaptigin )?(?:indikatoru |katmani |degisikligi |gostergeyi |islemi |indikatorleri |katmanlari )?)?(geri al|undo|yeniden yap|yinele|tekrar yap|ileri al|redo)$/);
+  if(history)return {kind:['undo','geri al'].includes(history[1])?'undo':'redo',explicit:history[0]!==history[1]};
+  const suffix=t.match(/^(.+?) (?:grafikten |grafige |grafikte )?(kur|ekle|goster|etkinlestir|ac|kapat|kaldir|gizle|sil|devre disi birak|add|remove|hide|enable|disable)$/);
+  if(!suffix)return null;
+  const name=suffix[1].replace(/ (?:katmanini|indikatorunu|gostergesini|katmani|indikatoru|gostergesi|i|yi|ni|u|yu|nu)$/,'');
+  const enabled=/^(kur|ekle|goster|etkinlestir|ac|add|enable)$/.test(suffix[2]);
+  if(/^(?:(?:butun|tum|all) (?:katmanlar[i]?|indikatorler[i]?|gostergeler[i]?|indicators)|(?:indikatorlerin|katmanlarin|gostergelerin) hepsini)$/.test(name))return {kind:enabled?'all':'none'};
+  for(const [id,aliases] of Object.entries(layerAliases)){
+    if(!new RegExp('^(?:'+aliases+')(?:yi|yu|nu|ni|i|u)?$').test(name))continue;
+    if((suffix[2]==='goster'||suffix[2]==='sil'||suffix[2]==='kaldir')&&id==='ob'&&!/katman|indikator|gosterge/.test(t))return null;
+    if(suffix[2]==='goster'&&['fvg','breaks','structure','liquidity','channelWatch'].includes(id))return null;
+    return {kind:'toggle',id,enabled};
+  }
+  return null;
+}
+
+// Only presentation state. No alert, order, broker, storage or drawing data.
+export function createLayerHistory(limit=32){
+  const back=[],forward=[];
+  const same=(a,b)=>Boolean(a&&b&&a.key&&a.key===b.key&&JSON.stringify(a)===JSON.stringify(b));
+  const stack=kind=>kind==='undo'?back:forward;
+  function matches(kind,current){
+    const item=stack(kind).at(-1);
+    return !!item&&same(current,kind==='undo'?item.after:item.before);
+  }
+  function record(before,after){
+    if(!before?.key||before.key!==after?.key||same(before,after))return false;
+    if(!matches('undo',before))back.length=0;
+    back.push({before,after});if(back.length>limit)back.shift();
+    forward.length=0;return true;
+  }
+  function move(kind,current){
+    if(!['undo','redo'].includes(kind)||!matches(kind,current))return null;
+    const item=stack(kind).pop();
+    (kind==='undo'?forward:back).push(item);
+    return kind==='undo'?item.before:item.after;
+  }
+  return {record,matches,move};
+}

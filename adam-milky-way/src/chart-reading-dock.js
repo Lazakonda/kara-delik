@@ -52,6 +52,10 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   mark.className='adam-task-mark';mark.setAttribute('aria-hidden','true');mark.hidden=true;
   caption.className='adam-task-caption';progressCopy.className='adam-progress-copy';
   caption.append(mark,progressTitle);progressCopy.append(caption,progressDetail);live.append(dots,progressCopy);status.append(live,checks);
+  const field=make('div');
+  field.className='adam-task-field';field.setAttribute('aria-hidden','true');
+  for(let i=0;i<3;i++)field.append(make('span'));
+  live.after(field);
   let verifiedChecks=[],acceptedActivityRevision=0;
   function recordVerified(label){
     if(!pending||typeof label!=='string'||!label.trim()||verifiedChecks.includes(label)||verifiedChecks.length>=4)return;
@@ -68,8 +72,12 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function activity(kind,detail){
     const tracing=kind==='drawing';
     status.dataset.phase='loading';mark.hidden=true;checks.hidden=true;
-    set(progressTitle,tracing?phrase('Drawing on the chart…','Grafiğe çiziyorum…'):phrase('Thinking…','Düşünüyorum…'));
-    set(progressDetail,detail||phrase('Working on your request…','İşlem sürüyor…'));
+    set(progressTitle,tracing?phrase('ADAM · Drawing…','ADAM · Çiziyorum…'):phrase('ADAM · Thinking…','ADAM · Düşünüyor…'));
+    const context=String(lastScope?.symbol||'ADAM');
+    const interval=lastScope?.interval?lastScope.interval+phrase('m',' dk'):'';
+    const labels=[context,interval||'ADAM',lastScope?.source||'✦'];
+    Array.from(field.children).forEach((part,i)=>set(part,labels[i]));
+    set(progressDetail,kind==='preparing'?'':detail||phrase('Working on your request…','İşlem sürüyor…'));
 
   }
   stop.type=retry.type='button';stop.hidden=retry.hidden=true;stop.className='adam-stop';retry.className='adam-retry';
@@ -83,7 +91,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function showEvidence(value=''){
     if(evidenceText.textContent!==value){evidence.open=false;set(evidenceText,value);}
     evidence.hidden=!value;
-    set(evidenceLabel,phrase('Chart details','Grafik ayrıntıları'));
+    set(evidenceLabel,phrase('Details','Ayrıntılar'));
   }
 
   const researchAction=make('button');
@@ -177,7 +185,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   const modelNote=form.previousElementSibling;
   if(modelNote?.classList.contains('adam-model-note'))pane.append(modelNote);
   form.append(stop);
-  let pending=false,slowTimer=null,lastMessage='',lastScope=null,cancelled=false,draftRevision=0;
+  let preparing=false,pending=false,lastMessage='',lastScope=null,cancelled=false,draftRevision=0;
   const draftScope=createAdamDraftScope(),scopeSafety=make('div'),scopeNotice=make('p'),scopeUse=make('button');
   scopeSafety.className='adam-draft-scope';scopeSafety.hidden=true;scopeNotice.setAttribute('role','status');
   scopeUse.type='button';scopeSafety.append(scopeNotice,scopeUse);
@@ -258,8 +266,35 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));
     input.focus({preventScroll:true});
   });
+  function prepare(run){
+    if(pane.hidden||!lastMessage){run();return;}
+    const turn=historyTurn,scope=JSON.stringify(getScreenshotScope?.()??null);
+    const follow=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<56;
+    preparing=true;
+    response('preparing','');
+    if(follow)scroll.scrollTop=scroll.scrollHeight;
+    const ready=()=>{
+      if(turn!==historyTurn||cancelled||!preparing)return;
+      preparing=false;
+      if(pane.hidden||scope!==JSON.stringify(getScreenshotScope?.()??null)){
+        answer.textContent=phrase('The chart changed. Please ask again.','Grafik değişti. İsteğini yeniden gönder.');
+        response('notice');return;
+      }
+      try{run();}
+      catch(error){
+        console.error('ADAM could not complete the request',error);
+        if(input&&!input.value.trim()){input.value=lastMessage;sync();}
+        answer.textContent=phrase('Request failed. Please retry.','İsteği tamamlayamadım. Tekrar deneyebilirsin.');
+        response('error');
+      }
+    };
+    // Let the browser paint the request before potentially heavy synchronous work.
+    const enter=status.getAnimations?.().find(a=>a.animationName==='adam-bubble-in');
+    if(enter)enter.finished.then(ready,ready);
+    else doc.defaultView.requestAnimationFrame(()=>doc.defaultView.requestAnimationFrame(ready));
+  }
   function settle(kind){
-    if(slowTimer!==null){doc.defaultView.clearTimeout(slowTimer);slowTimer=null;}
+    preparing=false;
     pending=false;status.hidden=true;stop.hidden=true;form.removeAttribute('data-adam-busy');
     retry.hidden=!['error','timeout'].includes(kind)||!lastMessage;
     copyAnswer.update(kind);
@@ -269,12 +304,13 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const labels={success:['Completed','Tamamlandı'],error:['Could not complete','İşlem tamamlanamadı'],
       clarify:['More information needed','Ek bilgi gerekiyor'],cancelled:['Cancelled','İptal edildi'],timeout:['Timed out','İşlem zaman aşımına uğradı']};
     status.dataset.phase=kind;status.hidden=false;mark.hidden=false;
+    if(kind==='success'&&answer.textContent&&!verifiedChecks.length){status.hidden=true;return;}
     set(mark,kind==='success'?'✓':kind==='cancelled'?'×':'!');
     set(progressTitle,phrase(...labels[kind]));set(progressDetail,text);showChecks();
   }
   function response(kind,detail){
-    if(!lastMessage||cancelled)return;
-    if(!['working','drawing','matching'].includes(kind)){
+    if(!lastMessage||cancelled||(preparing&&kind!=='preparing'))return;
+    if(!['working','drawing','matching','preparing'].includes(kind)){
       if(!pending&&['success','error','timeout','clarify'].includes(status.dataset.phase))return;
       const follow=pending&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<60;
       history.finish(historyTurn,{kind:kind==='timeout'?'error':kind==='clarify'?'notice':kind,answer:answer.textContent});
@@ -282,22 +318,19 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       settle(kind);
       if(kind==='clarify'||pendingBefore&&['ready','error','blocked','timeout'].includes(kind))
         terminalStatus(kind==='ready'?'success':kind==='blocked'?'error':kind);
-      if(follow)scroll.scrollTop=scroll.scrollHeight;
+      if(follow&&!historyView.element.open)scroll.scrollTop=scroll.scrollHeight;
       return;
     }
     pending=true;copyAnswer.update('working');slash?.dismiss();retry.hidden=true;stop.hidden=false;sync();
     form.dataset.adamBusy='true';
-    activity(kind,detail);
-    if(kind!=='working')status.hidden=false;
-    if(status.hidden&&slowTimer===null)slowTimer=doc.defaultView.setTimeout(()=>{
-      slowTimer=null;if(pending)status.hidden=false;
-    },150);
+    status.hidden=false;
   }
   function cancel(){
     if(!pending)return;
+    const queued=preparing;
     history.finish(historyTurn,{kind:'stopped'});
     settle('cancelled');cancelled=true;
-    local.cancel();onStop?.();
+    if(!queued){local.cancel();onStop?.();}
     terminalStatus('cancelled');
     input?.focus({preventScroll:true});
   }
@@ -360,11 +393,13 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       settle('empty');cancelled=false;lastMessage=value;
       historyTurn=history.start({message:value,scope:getContext()});
       syncHistory();
+      if(atBottom&&historyView.element.open)historyView.element.open=false;
       if(sentAttachment)urls.revokeObjectURL(sentAttachment.url);
       sentAttachment=attachment?.take()??null;
       refreshSentAttachment();tools?.resetDraft();
       answer.textContent='';showEvidence();message.hidden=false;pane.classList.add('adam-has-message');set(message,value);
       delete status.dataset.phase;clearChecks();
+      input.placeholder=phrase('Reply to ADAM…','ADAM’a yanıt ver…');
       doc.defaultView.setTimeout(()=>{
         if(draftRevision===acceptedRevision&&input.value===raw){input.value='';sync();}
         if(atBottom)scroll.scrollTop=scroll.scrollHeight;
@@ -512,6 +547,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   function dismiss(returnFocus=true){
     if(pane.hidden)return;
+    if(preparing)cancel();
     tools?.close();slash?.dismiss();closeUtility(false);clearPlan();refreshPlan();
     formHome.after(form);answerHome.after(answer);
     if(singleDisclosure)singleDisclosure.hidden=originalHidden;
@@ -583,5 +619,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(!input||input.value.trim()||pending||pane.hidden)return;
     input.value=text;input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));form.requestSubmit();
   }
-  return {local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,showWorkspacePanel,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  return {prepare,isPreparing:()=>preparing,local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,showWorkspacePanel,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }
