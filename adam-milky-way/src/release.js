@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '99577';
-export const releaseLabel = '1.4.437';
+export const releaseVersion = '99578';
+export const releaseLabel = '1.4.438';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
@@ -45,47 +45,68 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   if (!/<html\b[^>]*>/i.test(shell) || !/<head\b[^>]*>/i.test(shell) || !/<body\b[^>]*>/i.test(shell)) return shell;
   const missionCss = Number(version) >= 75 ? '<link rel="stylesheet" href="src/mission-shell.css?v=' + version + '">' : '';
   const message = turkish ? 'Yükleniyor…' : 'Loading…';
-  const failed = turkish ? 'Grafik yüklenemedi. Tekrar deneyebilirsin.' : 'The chart could not load. You can try again.';
+  const failureCopy = turkish ? {
+    files:'Grafik yüklenemedi: açılış dosyalarından biri alınamadı (AÇ-01).',
+    startup:'Grafik açılırken uygulama hatası oluştu (AÇ-02).',
+    offline:'Bağlantı kesildi. Bağlantı gelirse açılış yeniden kontrol edilecek (AÇ-04).',
+    offlineFailed:'Bağlantı kesildi ve açılış dosyası alınamadı. Bağlantı geldikten sonra tekrar dene (AÇ-04).',
+  } : {
+    files:'The chart could not load: a startup file was unavailable (BOOT-01).',
+    startup:'The application encountered an error while starting the chart (BOOT-02).',
+    offline:'Connection lost. Startup will be checked again when you are back online (BOOT-04).',
+    offlineFailed:'Connection lost and a startup file did not load. Retry after reconnecting (BOOT-04).',
+  };
   const retry = turkish ? 'Giriş ekranına dön' : 'Return to sign-in';
   const delay = Number.isFinite(timeout) ? Math.max(500, Math.min(120000, Math.round(timeout))) : 90000;
   const slowDelay = Math.min(delay, Number.isFinite(slowAfter) ? Math.max(200, Math.round(slowAfter)) : 10000);
   const slow = turkish ? 'Grafik hâlâ yükleniyor. Bağlantı yavaşsa biraz daha sürebilir.' : 'The chart is still loading. On a slow connection this can take longer.';
-  const stalled = turkish ? 'Grafik zamanında açılmadı. Bekleyebilir veya tekrar deneyebilirsin.' : 'The chart took too long. You can keep waiting or retry.';
+  const stalled = turkish ? 'Grafik zamanında açılmadı. Bekleyebilir veya tekrar deneyebilirsin (AÇ-03).' : 'The chart took too long. You can keep waiting or retry (BOOT-03).';
   // Every interpolated value is one of the fixed phrases above or a bounded number.
   const gate = `<div id="adam-entry-wait" lang="${turkish ? 'tr' : 'en'}"><div id="adam-entry-brand" aria-hidden="true"><i></i><i></i><i></i><b>ADAM</b></div><span id="adam-entry-status" role="status">${message}</span><button id="adam-entry-retry" type="button" hidden>${retry}</button></div><script>
   (() => {
     const retry = document.getElementById('adam-entry-retry');
     const status = document.getElementById('adam-entry-status');
     retry.addEventListener('click', () => location.reload());
-    let failed = false;
+    const copy=${JSON.stringify(failureCopy)};
+    let failure='', elapsed='loading';
     const loading=()=>document.documentElement.hasAttribute('data-adam-starting')&&status.isConnected;
-    const setStatus=(state,message)=>{
-      if(!loading())return false;
-      if(status.dataset.phase===state)return false;
-      status.dataset.phase=state;status.textContent=message;return true;
-    };
-    const showRetry=(state,message,focus=false)=>{
-      if(!setStatus(state,message))return;
-      retry.hidden=false;
-      if(focus&&(document.activeElement===document.body||document.activeElement===retry))retry.focus();
-    };
-    const terminalScript=src=>{
-      if(!src)return false;
-      const u=new URL(src,location.href);
-      return u.origin===location.origin&&u.pathname===new URL('src/observatory.js',location.href).pathname;
-    };
-    const loadError=()=>{
+    const sync=(focus=false)=>{
       if(!loading())return;
-      failed=true;
-      showRetry('failed',${JSON.stringify(failed)},true);
+      const offline=navigator.onLine===false;
+      const phase=offline?(failure==='files'?'offline-failed':'offline'):failure||elapsed;
+      const messages={loading:${JSON.stringify(message)},slow:${JSON.stringify(slow)},stalled:${JSON.stringify(stalled)},
+        files:copy.files,startup:copy.startup,offline:copy.offline,'offline-failed':copy.offlineFailed};
+      if(status.dataset.phase===phase)return;
+      if(phase==='loading')delete status.dataset.phase;else status.dataset.phase=phase;
+      status.textContent=messages[phase];
+      retry.hidden=phase==='loading'||(phase==='offline'&&!failure);
+      if(focus&&!retry.hidden&&(document.activeElement===document.body||document.activeElement===retry))retry.focus();
+    };
+    const terminalScript=(src,allowDependency=false)=>{
+      if(typeof src!=='string'||!src)return false;
+      try{
+        const u=new URL(src,location.href);
+        const own=new URL('src/',location.href);
+        if(u.origin!==own.origin)return false;
+        if(!allowDependency)return u.pathname===own.pathname+'observatory.js';
+        const name=u.pathname.slice(own.pathname.length);
+        return u.pathname.startsWith(own.pathname)&&/^[a-z0-9.-]+[.]js$/i.test(name);
+      }catch{return false;}
+    };
+    const recordFailure=kind=>{
+      if(!loading())return;
+      if(failure!=='startup')failure=kind;
+      sync(true);
     };
     document.addEventListener('error',event=>{
       const asset=event.target;
-      if(asset?.tagName==='SCRIPT'&&terminalScript(asset.src))loadError();
+      if(asset?.tagName==='SCRIPT'&&terminalScript(asset.src))recordFailure('files');
     },true);
-    window.addEventListener('error',event=>{if(terminalScript(event.filename))loadError();});
-    setTimeout(() => { if(!failed&&loading())showRetry('slow',${JSON.stringify(slow)}); }, ${slowDelay});
-    setTimeout(() => { if(!failed&&loading())showRetry('stalled',${JSON.stringify(stalled)}); }, ${delay});
+    window.addEventListener('error',event=>{if(terminalScript(event.filename,true))recordFailure('startup');});
+    for(const event of ['offline','online'])window.addEventListener(event,()=>sync());
+    setTimeout(() => { elapsed='slow';sync(); }, ${slowDelay});
+    setTimeout(() => { elapsed='stalled';sync(); }, ${delay});
+    sync();
   })();
   </script>`;
   return shell
