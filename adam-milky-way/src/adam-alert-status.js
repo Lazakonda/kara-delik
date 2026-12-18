@@ -1,7 +1,7 @@
 const normalize=value=>String(value??'').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')
  .replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,' ').trim();
 const asks=new Set(['alarm durumu','fiyat alarmi durumu','fiyat alarmim kurulu mu','alarmim kurulu mu',
- 'bu grafikte alarm var mi','grafikte alarm var mi','alarmim aktif mi','fiyat alarmim aktif mi','alarm caldi mi']);
+ 'bu grafikte alarm var mi','grafikte alarm var mi','alarmim aktif mi','fiyat alarmim aktif mi','alarm caldi mi','price alarm status','is my price alarm set','is there an alarm on this chart']);
 export const isAdamAlertStatus=value=>asks.has(normalize(value));
 
 export function summarizePriceAlertStatus(chart,current,scope,{visualOnly=false,readable=true}={}){

@@ -953,6 +953,12 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/yeterli ardışık ve doğrulanmış veri yok/);
   assert.equal(await applyLayer.isVisible(),false);
   await page.evaluate(()=>window.useAlertFixture());
+  await composer.fill('/alarm');
+  await composer.press('Enter');
+  assert.equal(await composer.inputValue(),'Fiyat alarmım kurulu mu?');
+  assert.equal(await page.locator('.price-alert output').textContent(),'');
+  await page.getByRole('button',{name:'Gönder',exact:true}).click();
+  assert.match(await page.locator('#question-answer').textContent(),/Bu grafikte fiyat alarmı kurulu değil/);
   await ask('43.800 üzerine temasta alarm kur');
   assert.match(await page.locator('#question-answer').textContent(),/binlik ayırıcı olmadan/);
   await ask('Fiyat 43800,25 üstüne mum kapanışında beni uyar');

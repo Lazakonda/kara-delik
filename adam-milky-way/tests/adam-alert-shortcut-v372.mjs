@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {adamSlashMatches} from '../src/adam-slash-commands.js';
+import {adamHelpLines} from '../src/adam-help.js';
+import {isAdamAlertStatus} from '../src/adam-alert-status.js';
+const rows=adamSlashMatches('/alarm');
+assert.deepEqual(rows.map(r=>r.id),['alarm-durumu']);
+for(const language of ['tr','en'])assert.equal(isAdamAlertStatus(rows[0][language]),true);
+assert.equal(isAdamAlertStatus('Set price alarm'),false);
+assert.equal(isAdamAlertStatus('Fiyat alarmı kur'),false);
+assert.match(adamHelpLines().join(' '),/forma aktarma alarmı kurmaz/);
+console.log('ADAM alarm discoverability: slash drafts a translated read-only request and help states limits.');

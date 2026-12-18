@@ -11,6 +11,7 @@ const list=Object.freeze([
   {id:'fvg-liste',tr:'Son 3 FVG’yi listele',en:'List last 3 FVGs'},
   {id:'kanal',tr:'Kanal geçişini özetle',en:'Summarize channel transition'},
   {id:'kaynak',tr:'Grafik verisi nereden geliyor?',en:'Where does this chart data come from?'},
+  {id:'alarm-durumu',tr:'Fiyat alarmım kurulu mu?',en:'Price alarm status'},
   {id:'test-ozeti',tr:'Geçmiş test özeti',en:'Backtest summary'},
   {id:'karsilastirma-ozeti',tr:'Karşılaştırma özeti',en:'Comparison summary'},
 ]);

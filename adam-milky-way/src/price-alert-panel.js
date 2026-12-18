@@ -1,4 +1,4 @@
-import {summarizePriceAlertStatus} from './adam-alert-status.js?v=99508';
+import {summarizePriceAlertStatus} from './adam-alert-status.js?v=99512';
 import {armPriceAlert,resumePriceAlert,evaluatePriceAlert} from './price-alert-shadow.js?v=99434';
 import {createPriceAlertTone} from './price-alert-tone.js?v=99434';
 

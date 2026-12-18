@@ -20,6 +20,8 @@ export function adamHelpLines(phrase=(en,tr)=>tr){
   phrase('Ask “Comparison summary” after completing a two-method Workshop comparison.',
     'Atölye’de iki yöntemli testi tamamladıktan sonra “Karşılaştırma özeti” yaz.'),
   phrase('Ask “Backtest summary” to read the existing historical simulation without starting a test.','Mevcut simülasyonu okumak için “Geçmiş test özeti” yaz. Yeni test başlatılmaz.'),
+  phrase('Use /alarm-durumu to check the price alarm. An alarm preview or copying settings does not arm it.',
+    'Fiyat alarmını okumak için /alarm-durumu yaz. Ön izleme veya forma aktarma alarmı kurmaz.'),
   phrase('I do not place orders or upload images from this chat.','Bu sohbet emir göndermez veya görselleri dışarı yüklemez.'),
  ];
 }
