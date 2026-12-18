@@ -1,3 +1,5 @@
+import {renderWatchListCards} from './watch-list-cards.js?v=99569';
+import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=99569';
 import {mountChartTabs} from './chart-tabs-view.js?v=99567';
 import {mountChartSelectPopover} from './chart-select-popover.js?v=99566';
 import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
@@ -56,7 +58,7 @@ import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarificatio
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99566';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99566';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99568';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99569';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
@@ -133,7 +135,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99568";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99569";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -331,6 +333,7 @@ const adamContext=createAdamLocalContext(adamContextStore);
 let chartReadingDock,focusWorkspace;
 const watchKey = 'adam-milky-way-watchlist-v1';
 let watchlist = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
+let favoriteWatchKey='',favoriteQuoteExpiry=null;
 try {
   const saved = JSON.parse(localStorage.getItem(watchKey) || 'null');
   if (Array.isArray(saved)) watchlist = saved.filter((name) => instruments.some((instrument) => instrument.name === name));
@@ -3621,6 +3624,7 @@ function refreshFrozenTradePanel() {
 }
 
 function render() {
+  renderFavoriteWatch();
   chartTabs?.refresh();
   renderMacroSymbol();
   if(view==='bars')refreshMarketReference();
@@ -6203,7 +6207,46 @@ async function loadSnapshot() {
   } catch {
     if (selected === snapshotRequest)snapshotPhase='error';
   }
-  if (selected === snapshotRequest){snapshotController=null;renderSnapshot();}
+  if (selected === snapshotRequest){snapshotController=null;renderSnapshot();renderFavoriteWatch();}
+}
+
+function renderFavoriteWatch(){
+  const host=byId('watchlist');
+  if(!host)return;
+  const active=currentSymbol()[0],now=Date.now()/1000,liveContext=view==='bars'&&replayEnd===null;
+  const cadence=Number(loadedInterval)*60;
+  const eligible=liveContext&&state==='ready'&&['Kraken','biquote'].includes(source)&&cadence>0&&
+    String(byId('lens').value)===String(loadedInterval)&&!feedWarning;
+  let deadline=Infinity;
+  const rows=watchlist.flatMap(symbol=>{
+    const item=instrumentsByName.get(symbol);
+    if(!item)return [];
+    const provider=markets[item.group].symbols[item.symbol][1]?'Kraken':'biquote';
+    const inScope=eligible&&symbol===active&&provider===source;
+    const src=liveContext&&provider==='biquote'?snapshot?.[item.code]:null;
+    const quote=src?readSnapshotQuote(src,item.code,now*1000):null;
+    const last=inScope?bars.findLast(bar=>Number.isFinite(bar?.[0])&&bar[0]+cadence<=now):null;
+    const at=quote?.timestamp/1000;
+    const quoteState=quote?.closed?'closed':src?.marketState==='open'?'open':'unknown';
+    const saved=quote&&at<=now?{symbol,provider,at,mid:quote.mid,stale:quote.stale,state:quoteState,dayPercent:quote.change}:null;
+    const closed=last&&last[0]+cadence<=now?{symbol,provider,at:last[0]+cadence,close:last[4]}:null;
+    // Prefer a newer verified close over an old quote. The quote's day change isn't transferred.
+    const preferred=saved&&(!closed||saved.at>=closed.at)?saved:null;
+    const evidence=privateWatchSummary({symbol,provider,now,snapshot:preferred,closed});
+    if(evidence?.kind==='quote'&&!['closed','older'].includes(evidence.status)&&!quote?.stale&&Number.isFinite(at))deadline=Math.min(deadline,at+300.01);
+    if(evidence?.kind==='closed-candle'&&evidence.status!=='older')deadline=Math.min(deadline,evidence.at+300.01);
+    const sparkline=inScope?watchSparkline(bars.slice(-48).map(bar=>({time:bar[0],close:bar[4]})),{cutoff:now,step:cadence}):[];
+    return [{symbol,code:item.code,alias:item.aliases[language],category:item.category?.[language],item,evidence,sparkline}];
+  });
+  const key=JSON.stringify([active,language,rows.map(({symbol,evidence,sparkline})=>[symbol,evidence,sparkline])]);
+  if(key!==favoriteWatchKey){
+    favoriteWatchKey=key;
+    renderWatchListCards(host,{rows,active,phrase,locale:language?'tr-TR':'en',
+      formatPrice:(value,symbol)=>priceText(value,symbol),formatTime:seconds=>new Date(seconds*1000).toLocaleString(language?'tr-TR':'en',{dateStyle:'short',timeStyle:'short'}),
+      makeButton:row=>marketButton(row.item)});
+  }
+  if(favoriteQuoteExpiry!==null)clearTimeout(favoriteQuoteExpiry);
+  favoriteQuoteExpiry=Number.isFinite(deadline)&&deadline>now?setTimeout(renderFavoriteWatch,(deadline-now)*1000+20):null;
 }
 
 function renderSymbols() {
@@ -6213,10 +6256,7 @@ function renderSymbols() {
   const pinned = watchlist.includes(selected);
   pin.textContent = pinned ? phrase('Remove from watchlist', 'İzleme listesinden çıkar') : phrase('Pin to watchlist', 'İzleme listesine ekle');
   pin.setAttribute('aria-pressed', String(pinned));
-  byId('watchlist').replaceChildren(...watchlist.flatMap((name) => {
-    const instrument = instrumentsByName.get(name);
-    return instrument ? [marketButton(instrument)] : [];
-  }));
+  renderFavoriteWatch();
   renderMarketSearch();
   renderMarketCatalog();
 }
@@ -9747,7 +9787,7 @@ journalControls.shortcuts.push(mountLocalBackupShortcut(watchDialog?.querySelect
 }));
 workbench=mountWorkbench({
   chart:chartPanel,drawer,replay:byId('replay'),reader:chartPanel.querySelector('.chart-reading-launch'),
-  watch:chartPanel.querySelector('.trade-watch-launch'),symbolList:byId('watchlist'),symbolPin:byId('pin-symbol'),
+  watch:chartPanel.querySelector('.trade-watch-launch'),symbolList:byId('watchlist'),symbolPin:byId('pin-symbol'),refreshWatch:renderFavoriteWatch,
   alertElement:()=>priceAlarmPanel?.element,phrase,openDrawer:openChartDrawer,closeDrawer:closeChartDrawer,
   showAlert:()=>{
     const alarm=byId('chart-context').querySelector('details.price-alert');

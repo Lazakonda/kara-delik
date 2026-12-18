@@ -1,6 +1,6 @@
 import {chartPresentations} from './chart-presentation.js?v=99568';
 // Reuse the terminal's original controls and working panels. No new data sources.
-export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,match}){
+export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,match}){
   const frame=chart?.parentElement;
   if(!frame?.classList.contains('chart-reading-layout')||!drawer?.parentElement||!reader)return null;
   const doc=chart.ownerDocument;
@@ -93,10 +93,11 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
       if(!filtered.has(button))filtered.set(button,button.hidden);
       const wasHidden=filtered.get(button);
       if(!wasHidden)total++;
-      button.hidden=wasHidden||![button.textContent,button.title||''].some(v=>normalizeWatch(v).includes(want));
+      button.hidden=wasHidden||![button.textContent,button.title||'',button.dataset.watchSearch||''].some(v=>normalizeWatch(v).includes(want));
       if(!button.hidden)count++;
     }
     for(const button of filtered.keys())if(!button.isConnected)filtered.delete(button);
+    for(const section of symbolList?.querySelectorAll('[data-watch-group]')??[])section.hidden=!section.querySelector('button:not([hidden])');
     return {count,total};
   }
   const statusForUtility=()=>{
@@ -122,6 +123,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     }
     for(const {node,place} of moves)place.replaceWith(node);
     for(const [node,hidden] of filtered)node.hidden=hidden;
+    for(const section of symbolList?.querySelectorAll('[data-watch-group]')??[])section.hidden=false;
     filtered.clear();filter.value='';filter.remove();tableView.remove();
     moves=[];utilityKind='';
     utilityOpener?.setAttribute('aria-expanded','false');
@@ -143,7 +145,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
       observed=alertElement?.();
       if(observed){initialAlarmOpen=observed.open;move(observed);observed.open=true;}
     }else{
-      body.append(filter);move(symbolPin);move(symbolList);observed=symbolList;
+      refreshWatch?.();body.append(filter);move(symbolPin);move(symbolList);observed=symbolList;
     }
     if(observed&&doc.defaultView.MutationObserver){
       monitor=new doc.defaultView.MutationObserver(statusForUtility);

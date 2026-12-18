@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {privateWatchSummary,watchSparkline} from '../src/watchlist-evidence.js';
+const scope={symbol:'XAU/USD',provider:'biquote'},now=1200;
+const input={...scope,now,snapshot:{...scope,at:1130,mid:100,state:'open',dayPercent:0}};
+assert.equal(privateWatchSummary(input).change,0);
+assert.equal(privateWatchSummary({...input,snapshot:{...input.snapshot,state:'closed'}}).change,null);
+assert.equal(privateWatchSummary({...input,snapshot:{...input.snapshot,symbol:'BTC/USD'}}).value,null);
+assert.equal(privateWatchSummary({...input,now:1500}).change,null);
+assert.equal(privateWatchSummary({...scope,now,closed:{...scope,at:1195,close:102}}).kind,'closed-candle');
+assert.deepEqual(watchSparkline([{time:300,close:19},{time:600,close:20},{time:1200,close:31}],{cutoff:1200,step:300}),[[[300,19],[600,20]]]);
+console.log('Watchlist data keeps sources, stale changes, no-trade projection, and chart gaps separate.');

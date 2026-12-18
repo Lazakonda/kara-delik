@@ -1,0 +1,13 @@
+import {groupWatchEntries,watchLinePath,watchChangeBadge} from '../src/watch-evidence-ui.js';
+import assert from 'node:assert/strict';
+const rows=[{symbol:'XAU/USD',alias:'Altın',code:'XAUUSD',category:'Emtia'},{symbol:'BTC/USD',alias:'Bitcoin',category:'Kripto'},{symbol:'XAU/USD',category:'Döviz'}];
+assert.deepEqual(groupWatchEntries(rows,{query:'altin',active:'XAU/USD'}).map(group=>[group.category,group.entries[0].active]),[['Emtia',true]]);
+assert.deepEqual(groupWatchEntries(rows,{query:'btc / usd'}).map(x=>x.category),['Kripto']);
+assert.deepEqual(groupWatchEntries(rows).map(x=>x.entries.length),[1,1]);
+assert.deepEqual(watchLinePath([[[100,1],[200,2]],[[400,4],[500,5]]]),['M2.00 16.00 L15.00 12.50','M41.00 5.50 L54.00 2.00']);
+assert.deepEqual(watchLinePath([[[100,1],[50,2]]]),[]);
+assert.deepEqual(watchLinePath([[[100,1],[200,1]]]),['M2.00 9.00 L54.00 9.00']);
+assert.deepEqual(watchChangeBadge({change:null}),{text:'—',side:'missing'});
+assert.deepEqual(watchChangeBadge({change:0}),{text:'%0',side:'flat'});
+assert.equal(watchChangeBadge({change:-2}).side,'down');
+console.log('Favorite presentation: Turkish search, exact source labels, separated paths, unavailable distinct from zero.');
