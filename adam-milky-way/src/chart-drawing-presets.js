@@ -1,4 +1,4 @@
-import {chartObjects,normalizeChartNote} from './chart-object-catalog.js?v=99555';
+import {chartObjects,normalizeChartNote} from './chart-object-catalog.js?v=99556';
 const storageKey='samanyolu-drawing-presets-v1';
 const objects=new Map(chartObjects.map(o=>[o.id,o]));
 const validTime=t=>Number.isSafeInteger(t)&&t>=0&&t<=100000000000;
@@ -23,6 +23,10 @@ export function validatePresetObjects(raw){
     }else for(const key of ['a','b','c','d','e','f'].slice(0,def.points)){
       if(!validTime(o[key]?.time)||!validPrice(o[key]?.price))return null;
       item[key]={time:o[key].time,price:o[key].price};
+    }
+    if(['regression','stddev'].includes(def.id)){
+      if(!validPrice(o.width)||o.width<0||!(item.b.time>item.a.time))return null;
+      item.width=o.width;
     }
     if(def.id==='text'){item.text=normalizeChartNote(o.text);if(!item.text)return null;}
     if(item.a&&item.b&&item.a.time===item.b.time&&(item.a.price===item.b.price||['trend','channel'].includes(item.kind)))return null;

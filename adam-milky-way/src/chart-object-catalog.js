@@ -7,6 +7,8 @@ export const chartObjects=Object.freeze([
   ['extended','Lines','Extended line','Uzatılmış çizgi',2],
   ['cycle','Lines','Cycle lines','Döngü çizgileri',2],
   ['channel','Channels','Parallel channel','Paralel kanal',3],
+  ['regression','Channels','Regression channel','Regresyon kanalı',2],
+  ['stddev','Channels','Standard deviation channel','Standart sapma kanalı',2],
   ['andrews','Channels',"Andrews’ pitchfork",'Andrews yabası',3],
   ['arrow','Shapes','Arrow','Ok',2],
   ['rectangle','Shapes','Rectangle','Dikdörtgen',2],

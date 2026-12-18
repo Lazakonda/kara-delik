@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {freezeRegressionSelection as fit} from '../src/chart-object-geometry.js';
+const bars = [10,14,12,19,19].map((close,i)=>[60+60*i,close,close+1,close-1,close]);
+const scope = {start:60,end:300,interval:'1',cutoff:360,mode:'regression'};
+const reg=fit(bars,scope),standard=fit(bars,{...scope,mode:'stddev'});
+assert.equal(reg.a.time,60);assert.equal(reg.b.time,300);
+assert.ok(reg.b.price>reg.a.price);assert.ok(reg.width>0);assert.ok(standard.width>0);
+assert.equal(fit(bars,{...scope,cutoff:350}),null);
+assert.equal(fit(bars.filter((_,i)=>i!==2),scope),null);
+assert.equal(fit(bars,{...scope,start:120,end:300}).a.time,120);
+assert.equal(fit(bars,{...scope,start:120,end:180}),null);
+console.log('Regression and standard deviation use only a complete, contiguous, close-confirmed selected sample.');

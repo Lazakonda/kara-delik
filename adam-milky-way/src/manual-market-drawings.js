@@ -1,4 +1,4 @@
-import {chartObjects,normalizeChartNote} from './chart-object-catalog.js?v=99555';
+import {chartObjects,normalizeChartNote} from './chart-object-catalog.js?v=99556';
 // Session-only chart marks. Never feed the analysis, watch, alerts or orders.
 export function marketDrawingPoint(frame,x,y){
   if(!frame||!Number.isFinite(x)||!Number.isFinite(y)||x<frame.left||x>=frame.right||
@@ -15,7 +15,7 @@ export function createMarketDrawingState(){
     note=next==='text'?normalizeChartNote(payload):'';
     mode=scope&&chartObjects.some(o=>o.id===next)&&(next!=='text'||note)?next:'';anchors=[];
   }
-  function point(point){
+  function point(point,channelEvidence){
     if(!scope||!mode||!Number.isFinite(point?.price)||!Number.isFinite(point?.time))return false;
     const definition=chartObjects.find(o=>o.id===mode),first=anchors[0],previous=anchors.at(-1);
     if(previous&&previous.time===point.time&&previous.price===point.price)return false;
@@ -25,9 +25,14 @@ export function createMarketDrawingState(){
       mode==='fibextension'&&point.price===first.price))return false;
     if(first&&mode==='andrews'&&point.time<=first.time)return false;
     if(previous&&mode.startsWith('elliott')&&point.time<=previous.time)return false;
+    let fitted=null;
+    if((mode==='regression'||mode==='stddev')&&anchors.length===1){
+      fitted=channelEvidence?.({mode,start:anchors[0].time,end:point.time});
+      if(!fitted)return false;
+    }
     anchors.push({...point});
     if(anchors.length<definition.points)return true;
-    const item=mode==='horizontal'?{kind:mode,price:point.price}:
+    const item=fitted?{kind:mode,...fitted}:mode==='horizontal'?{kind:mode,price:point.price}:
       {kind:mode,...(mode==='text'?{text:note}:{}),...Object.fromEntries(anchors.map((value,index)=>['abcdef'[index],value]))};
     const current=scopes.get(scope)??[];
     scopes.delete(scope);scopes.set(scope,[...current,item].slice(-24));
@@ -76,7 +81,13 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
     const b=at(item.b),c=item.c&&at(item.c);
     if(!b||(item.c&&!c))continue;
     const dx=b[0]-a[0],dy=b[1]-a[1];
-    if(item.kind.startsWith('elliott')){
+    if(item.kind==='regression'||item.kind==='stddev'){
+      if(!Number.isFinite(item.width)||item.width<0)continue;
+      line(a,b);
+      ctx.setLineDash([5,4]);
+      if(item.width>0)for(const sign of [-1,1])line(
+        [a[0],priceY(item.a.price+sign*item.width)],[b[0],priceY(item.b.price+sign*item.width)]);
+    }else if(item.kind.startsWith('elliott')){
       const points=['a','b','c','d','e','f'].filter(key=>item[key]).map(key=>at(item[key]));
       if(points.some(p=>!p))continue;
       const labels=item.kind==='elliott5'?['0','1','2','3','4','5']:['0','A','B','C'];
@@ -165,7 +176,7 @@ export function marketDrawingScope({kind,status,source,symbol,interval,broker,re
   if(kind!=='bars'||status!=='ready'||!source||!symbol||!interval)return '';
   return JSON.stringify([source,symbol,String(interval),source==='CSV'?broker??'':'',replayBoundary??null]);
 }
-export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redraw,onNoteReady}){
+export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redraw,onNoteReady,channelEvidence}){
   if(!canvas||!rail)return null;
   const doc=canvas.ownerDocument, entries=[];
   const live=doc.createElement('p');
@@ -238,7 +249,14 @@ export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redra
   }
   function take(x,y){
     const p=marketDrawingPoint(getFrame(),x,y);
-    if(!p||!state.point(p))return false;
+    if(!p)return false;
+    const reading=state.get();
+    if(!state.point(p,channelEvidence)){
+      if(reading.pending&&['regression','stddev'].includes(reading.mode))
+        live.textContent=phrase('Choose an endpoint with a continuous run of at least 3 closed candles.',
+          'En az üç ardışık kapanmış mum içeren bir bitiş noktası seç.');
+      return false;
+    }
     refresh();redraw();return true;
   }
   canvas.addEventListener('pointerdown',e=>{

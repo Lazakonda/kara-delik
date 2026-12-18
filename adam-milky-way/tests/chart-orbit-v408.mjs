@@ -12,7 +12,7 @@ s.setScope('XAU/USD · test · 5m');
 for(const object of chartObjects){
   assert.equal(readAdamChartObject('Grafiğe '+object.tr+' çiz.')?.id,object.id);
   s.select(object.id,'ICT çizgi');
-  for(const point of points.slice(0,object.points))assert(s.point(point),object.id);
+  for(const point of points.slice(0,object.points))assert(s.point(point,()=>({a:points[0],b:points[1],width:10})),object.id);
   assert.equal(s.get().mode,'');
   assert.equal(s.get().items.at(-1).kind,object.id);
   const start=seen.length;
@@ -23,7 +23,7 @@ assert.equal(readAdamChartObject('fib çiz')?.id,'fib');
 assert.equal(readAdamChartObject('fib çizme'),null);
 assert.equal(readAdamChartObject('ok çiz ve emir ver'),null);
 s.setScope('different market');assert(!s.get().items.length);
-s.setScope('XAU/USD · test · 5m');assert.equal(s.get().items.length,chartObjects.length);
+s.setScope('XAU/USD · test · 5m');assert.equal(s.get().items.length,Math.min(24,chartObjects.length));
 assert.deepEqual(orbitPosition(2,350,320,400,260),{x:136,y:264});
 assert.deepEqual(orbitIntervals([{value:'5'},{value:'15',disabled:true},{value:'120'}],'120').map(o=>o.value),['5','120']);
 console.log('Orbit and ADAM share all released drawing definitions; scoped anchors, rendering, valid timeframes and narrow intent verified.');

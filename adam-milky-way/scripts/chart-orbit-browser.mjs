@@ -13,12 +13,16 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <canvas id=chart tabindex=0></canvas><nav id=rail></nav>
 <script type=module>
 import {mountChartOrbit} from '/src/chart-orbit-menu.js';
+import {freezeRegressionSelection} from '/src/chart-object-geometry.js';
 import {mountMarketDrawingTools,createMarketDrawingState} from '/src/manual-market-drawings.js';
 const chart=document.querySelector('canvas'), lens=document.querySelector('select');
 const byId=id=>document.getElementById(id), phrase=(en,tr)=>tr;
 const marketDrawings=createMarketDrawingState();marketDrawings.setScope('single');
 const chartFrame={left:2,right:chart.clientWidth-35,top:2,bottom:470,min:40,max:80,times:Array.from({length:24},(_,i)=>(i+1)*300)};
-const drawingTools=mountMarketDrawingTools({canvas:chart,rail:byId('rail'),phrase,getFrame:()=>chartFrame,state:marketDrawings,redraw:()=>{}});
+let cut=false;window.toggleGap=value=>{cut=value;};
+const candles=chartFrame.times.map((time,i)=>{const p=48+i*.2+(i%3)*.7;return [time,p,p+1,p-1,p+.15]});
+const drawingTools=mountMarketDrawingTools({canvas:chart,rail:byId('rail'),phrase,getFrame:()=>chartFrame,state:marketDrawings,redraw:()=>{},
+ channelEvidence:scope=>freezeRegressionSelection(cut?candles.filter((_,i)=>i!==8):candles,{...scope,interval:5,cutoff:8000})});
 let view='bars',bars=[1],chartDrag=null,viewportDrag=null,chartOffset=0,hovered=null;
 const candleIndexAt=(frame,x)=>x>=frame.left&&x<frame.right?Math.floor(x/frame.right*23):-1;
 const scheduleChartHover=()=>{};
@@ -54,7 +58,7 @@ try {
    await popup.locator('[data-orbit-interval="15"]').click();
    assert.equal(await page.locator('#lens').inputValue(),'15');assert.equal(await page.evaluate(()=>window.verify().changed),1);
    await page.locator("#chart").scrollIntoViewIfNeeded(); const freshY=(await page.locator("#chart").boundingBox()).y; await tap(44,freshY+78);await popup.locator('[data-orbit-objects]').click();
-   assert.equal(await popup.locator('[data-chart-object]').count(),24);
+   assert.equal(await popup.locator('[data-chart-object]').count(),26);
    await popup.locator('[data-chart-object=triangle]').click();await popup.waitFor({state:'hidden'});
    await tap(45,freshY+110);await tap(70,freshY+130);await tap(100,freshY+100);
    assert.equal(await page.evaluate(()=>window.verify().items[0]?.kind),'triangle');
@@ -80,6 +84,23 @@ try {
    await tap(72,y+128);
    let marked=await page.evaluate(()=>window.verify().items.at(-1));
    assert.equal(marked.kind,'text');assert.equal(marked.text,'ICT teyit');
+   const chartWidth=(await page.locator('#chart').boundingBox()).width;
+   const channelX=(n)=>Math.round(Math.min(chartWidth-38,Math.max(20,chartWidth*n)));
+   for(const tool of ['regression','stddev']){
+     await tap(46,y+92);await popup.locator('[data-orbit-objects]').click();
+     await popup.locator('[data-chart-object='+tool+']').click();
+     await tap(channelX(.15),y+120);await tap(channelX(.55),y+143);
+     const item=await page.evaluate(()=>window.verify().items.at(-1));
+     assert.equal(item.kind,tool);assert(item.width>0);assert(item.b.time>item.a.time);
+   }
+   await page.evaluate(()=>window.toggleGap(true));
+   await tap(46,y+92);await popup.locator('[data-orbit-objects]').click();
+   await popup.locator('[data-chart-object=regression]').click();
+   await tap(channelX(.15),y+120);await tap(channelX(.55),y+143);
+   assert.equal(await page.evaluate(()=>window.verify().mode),'regression');
+   assert.match(await page.locator('.plot-drawing-help').textContent(),/üç ardışık/);
+   await page.locator('#chart').press('Escape');
+   await page.evaluate(()=>window.toggleGap(false));
    await page.mouse.move(70,y+150);await page.mouse.down();await page.mouse.move(140,y+170);await page.mouse.up();
    assert.equal(await popup.isVisible(),false);
    await page.locator('#chart').focus();await page.keyboard.press('Shift+F10');await popup.waitFor({state:'visible'});
