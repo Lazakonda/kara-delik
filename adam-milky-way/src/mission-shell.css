@@ -949,3 +949,33 @@
 :root.mw-focus #terminal #chart-reading-dock .adam-model-options button[aria-pressed=true]::after{content:'✓';color:#83e2db}
 :root.mw-focus #terminal #chart-reading-dock .adam-model-options small{padding:5px 10px;color:#b7bcc6;font:400 11px/1.5 system-ui;text-align:start}
 @media(max-width:760px){:root.mw-focus #terminal #chart-reading-dock .adam-model-options button{min-height:44px}}
+
+/* Conversation view: one question and answer. History is opened from the tab above. */
+:root.mw-focus #terminal #chart-reading-dock .adam-history:not([open]){display:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-history[open]{margin:0 0 8px;padding:0;background:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-history[open] summary{font-weight:600;padding:7px 2px;color:#d5dae1}
+:root.mw-focus #terminal #chart-reading-dock .adam-history ol{list-style:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-history li{border-bottom:1px solid #ffffff0f}
+:root.mw-focus #terminal #chart-reading-dock .adam-history li small{color:#969ba3;font-size:10px}
+:root.mw-focus #terminal #chart-reading-dock .adam-history li .adam-history-message{font-weight:500}
+:root.mw-focus #terminal #chart-reading-dock.adam-has-message .mw-reading{gap:9px;padding:12px 2px 10px}
+:root.mw-focus #terminal #chart-reading-dock .adam-user-message{margin:6px 0 4px auto;border-radius:15px 15px 4px 15px;max-width:90%;background:#25262a}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-answer:not(:empty){line-height:1.6;margin:3px 0;padding:2px 1px;white-space:pre-line}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-answer:not(:empty)::first-line{font-weight:600;color:#f1f3f6}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress:not([hidden]){margin:6px 0;border-color:#313339}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=preparing]{animation:adam-arrive .32s ease-out}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=preparing] .adam-task-field,
+:root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=preparing] .adam-task-footer{display:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=preparing] .adam-task-caption::before{
+ content:"";height:7px;width:7px;background:#82e7f5;border-radius:50%;box-shadow:0 0 8px #42bace
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress .adam-task-field{height:60px}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress .adam-task-field span:nth-child(even){display:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress .adam-task-field span:first-child{top:5%;left:8%}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress .adam-task-field span:nth-child(3){top:35%;right:9%;left:auto}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress .adam-task-field span:nth-child(5){top:66%;left:22%}
+:root.mw-focus #terminal #chart-reading-dock .adam-research-action:not([hidden]){align-self:flex-start;color:#bcf3ed;background:#163130;border:1px solid #29514b;border-radius:9px;font-size:12px}
+:root.mw-focus #terminal #chart-reading-dock .adam-answer-evidence:not([open]) summary{font-size:11px;color:#a5adb8;padding-block:3px;cursor:pointer}
+:root.mw-focus #terminal #chart-reading-dock .adam-answer-evidence[open] p{font-size:12px;white-space:pre-line;line-height:1.5}
+@media(prefers-reduced-motion:reduce){:root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=preparing]{animation:none!important}}
+:root.motion-paused #terminal #chart-reading-dock .adam-progress[data-phase=preparing]{animation:none!important}
