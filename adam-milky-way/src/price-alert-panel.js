@@ -1,3 +1,4 @@
+import {captureAlarmFormScope,staleUntouchedAlarmCopy} from './adam-alert-form-scope.js?v=99516';
 import {summarizePriceAlertStatus} from './adam-alert-status.js?v=99512';
 import {armPriceAlert,resumePriceAlert,evaluatePriceAlert} from './price-alert-shadow.js?v=99434';
 import {createPriceAlertTone} from './price-alert-tone.js?v=99434';
@@ -21,7 +22,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
   draftNotice.setAttribute('role','status');draftNotice.hidden=true;
   arm.type='submit';remove.type='button';
   const output=make('output',panel);output.setAttribute('aria-live','polite');
-  let formDraftRevision=0,undoCopy=null;
+  let formDraftRevision=0,undoCopy=null,ownedCopy=null;
   let chart=null,current=null, fired=null, unavailableTone=false, stream=null, locale=null,armVersion=0,band=null;
   const set=(node,msg)=>{if(node.textContent!==msg)node.textContent=msg;};
   const matching=()=>chart&&current&&['symbol','interval','source'].every(k=>chart[k]===current[k]);
@@ -83,7 +84,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
       basis:selected==='touch'?'mid':'provider-close',mode:selected,level:Number(raw.replace(',','.')),direction:direction.value},
       Date.now(),selected==='close'?chart.baseline:null);
     if(!candidate)return;
-    clearDraftUndo();
+    ownedCopy=null;clearDraftUndo();
     const version=++armVersion;current=candidate;fired=null;unavailableTone=!wantsSound;
     tone.mute();
     const permission=wantsSound?tone.enable():false;
@@ -92,11 +93,11 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
       unavailableTone=true;redraw();
     }
   });
-  remove.addEventListener('click',()=>{clearDraftUndo();armVersion++;current=null;fired=null;tone.mute();redraw();});
+  remove.addEventListener('click',()=>{ownedCopy=null;clearDraftUndo();armVersion++;current=null;fired=null;tone.mute();redraw();});
   undo.addEventListener('click',()=>{
     if(!matchesUndo()){clearDraftUndo();return;}
     level.value='';mode.value='close';direction.value='up';
-    formDraftRevision++;clearDraftUndo();
+    formDraftRevision++;ownedCopy=null;clearDraftUndo();
     set(draftNotice,phrase('Copied settings cleared. No alarm was changed.','Aktarılan ayarlar geri alındı. Alarm değiştirilmedi.'));
     draftNotice.hidden=false;
     level.focus();
@@ -105,6 +106,14 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     const before=chart;chart=next;
     if(!next?.ready||before?.key!==next.key){band=null;clearDraftUndo();}
     if(locale!==language){locale=language;labels();}
+    if(!current&&staleUntouchedAlarmCopy(ownedCopy,next,{revision:formDraftRevision,price:level.value,
+      mode:mode.value,direction:direction.value})){
+      level.value='';mode.value='close';direction.value='up';
+      formDraftRevision++;ownedCopy=null;clearDraftUndo();
+      set(draftNotice,phrase('Copied settings were cleared because the chart changed. No alarm was changed.',
+        'Grafik değiştiği için aktarılan ayarlar temizlendi. Alarm değiştirilmedi.'));
+      draftNotice.hidden=false;
+    }
     if(current?.state==='armed'&&before?.ready&&(!chart?.ready||chart.key!==before.key)){
       current=resumePriceAlert(current,Date.now());stream=null;
     }
@@ -127,7 +136,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     return JSON.stringify([chart.key,formDraftRevision]);
   }
   for(const control of [level,mode,direction]){
-    for(const event of ['input','change'])control.addEventListener(event,()=>{formDraftRevision++;clearDraftUndo();});
+    for(const event of ['input','change'])control.addEventListener(event,()=>{formDraftRevision++;ownedCopy=null;clearDraftUndo();});
   }
   function transferDraft(scope,token,preview){
     if(typeof token!=='string'||token!==draftSlot(scope)||!preview||
@@ -143,13 +152,14 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     const copied=level.value===preview.asInput&&mode.value===preview.mode&&direction.value===preview.direction;
     if(copied){
       undoCopy={key:chart.key,revision:formDraftRevision,price:level.value,mode:mode.value,direction:direction.value};
+      ownedCopy={...undoCopy,scope:captureAlarmFormScope(chart)};
       draftNotice.hidden=true;set(draftNotice,'');undo.hidden=false;
     }
     return copied;
   }
   function choose(price,side){
     if(chart?.ready&&Number.isFinite(price)&&price>0){
-      formDraftRevision++;clearDraftUndo();
+      formDraftRevision++;ownedCopy=null;clearDraftUndo();
       level.value=String(price);direction.value=side;panel.open=true;level.focus();
     }
   }

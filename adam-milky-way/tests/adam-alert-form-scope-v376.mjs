@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {captureAlarmFormScope as capture,staleUntouchedAlarmCopy as stale} from '../src/adam-alert-form-scope.js';
+const a={symbol:'BTC/USD',interval:'60',source:'Kraken',key:'a',ready:true};
+const values={revision:1,price:'43800.25',mode:'close',direction:'up'};
+const copy={scope:capture(a),...values};
+assert.deepEqual(copy.scope,{symbol:'BTC/USD',interval:'60',source:'Kraken'});
+assert.equal(stale(copy,{...a,key:'other',ready:false},values),false);
+for(const change of [{symbol:'XAU/USD'},{interval:'5'},{source:'biquote'}])assert.equal(stale(copy,{...a,...change},values),true);
+assert.equal(stale(copy,null,values),true);
+assert.equal(stale(copy,null,{...values,revision:2}),false);
+assert.equal(stale(copy,null,{...values,price:'43800.26'}),false);
+assert.equal(stale(copy,null,{...values,mode:'touch'}),false);
+assert.equal(stale(copy,null,{...values,direction:'down'}),false);
+assert.equal(stale(null,a,values),false);
+console.log('Stale alert form transfer is cleared only while its scope and three fields remain machine-owned.');

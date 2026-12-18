@@ -171,6 +171,7 @@ let fileOpen=0;window.fileOpen=()=>fileOpen;byId('history-file').addEventListene
 ${excerpt('function openArchiveCsvPicker(', 'function revealActiveDrawerTab(')}
 const priceAlarmPanel=mountPriceAlertPanel(byId('chart-context'),{phrase,format:String,
  tone:{mute(){},enable:async()=>false,play:()=>false}});
+window.changeAlertScopeFixture=(interval)=>priceAlarmPanel.update({symbol:selected,interval,source,key:'other-alert-key',ready:true},{language:true});
 window.useAlertFixture=()=>{
  window.replayTo(null);window.feedTo('biquote');
  priceAlarmPanel.update({symbol:selected,interval:String(loadedInterval),source,key:'fixture-alert',ready:true},{language:true});
@@ -189,7 +190,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -1009,12 +1010,24 @@ try{
   await ask('Fiyat 43800,25 altına temasta beni uyar');
   await copyAlarm.click();
   assert(await undoAlarm.isVisible());
+  await page.evaluate(()=>window.changeAlertScopeFixture('5'));
+  assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'');
+  assert.equal(await undoAlarm.isVisible(),false);
+  assert.match(await page.locator('.price-alert small[role=status]').textContent(),/Grafik değiştiği için aktarılan ayarlar temizlendi/);
+  await reopen();
+  await page.evaluate(()=>window.useAlertFixture());
+  await ask('Fiyat 43800,25 altına temasta beni uyar');
+  await copyAlarm.click();
   await page.evaluate(()=>{
     const input=document.querySelector('.price-alert input[type=text]');
     input.value='59';input.dispatchEvent(new Event('input',{bubbles:true}));
   });
   assert.equal(await undoAlarm.isVisible(),false);
   assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'59');
+  await page.evaluate(()=>window.changeAlertScopeFixture('5'));
+  assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'59');
+  await page.evaluate(()=>window.useAlertFixture());
+
   await reopen();
   await page.evaluate(()=>{
     const panel=document.querySelector('.price-alert');
