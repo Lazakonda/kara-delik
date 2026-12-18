@@ -9,7 +9,9 @@ export function marketDrawingPoint(frame,x,y){
   return {time:frame.times[i],price:frame.max-(y-frame.top)/(frame.bottom-frame.top)*(frame.max-frame.min)};
 }
 export function createMarketDrawingState(){
-  const scopes=new Map();
+  const scopes=new Map(), identities=new WeakMap(), localHidden=new WeakSet();
+  let objectSerial=0;
+  const drawingId=item=>{if(!identities.has(item))identities.set(item,'drawing-'+(++objectSerial));return identities.get(item);};
   let scope='',mode='',anchors=[],hidden=false,note='';
   function setScope(next){if(next!==scope){scope=next;mode='';anchors=[];note='';}}
   function select(next,payload=''){
@@ -63,7 +65,20 @@ export function createMarketDrawingState(){
     if(scopes.size>12)scopes.delete(scopes.keys().next().value);
     mode='';anchors=[];hidden=false;return true;
   }
-  return {setScope,select,point,undo,removeLatest,restore,toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending:anchors[0]??null,extra:anchors[1]??null,anchors:[...anchors],items:scopes.get(scope)??[]};}};
+  function treeItems(expected){
+    if(!scope||scope!==expected)return [];
+    return (scopes.get(scope)??[]).map(item=>({id:drawingId(item),kind:item.kind,visible:!hidden&&!localHidden.has(item),locked:hidden}));
+  }
+  function setItemVisible(expected,id,visible){
+    if(!scope||scope!==expected||hidden||typeof visible!=='boolean')return false;
+    const item=(scopes.get(scope)??[]).find(value=>drawingId(value)===id);
+    if(!item||(!localHidden.has(item))===visible)return false;
+    if(visible)localHidden.delete(item);else localHidden.add(item);
+    return true;
+  }
+  return {setScope,select,point,undo,removeLatest,restore,treeItems,setItemVisible,
+    visibleItems(){return (scopes.get(scope)??[]).filter(item=>!localHidden.has(item));},
+    toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending:anchors[0]??null,extra:anchors[1]??null,anchors:[...anchors],items:scopes.get(scope)??[]};}};
 }
 export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,position},state){
   if(!frame||!state?.scope||state.hidden||(!state.items.length&&!state.pending))return;

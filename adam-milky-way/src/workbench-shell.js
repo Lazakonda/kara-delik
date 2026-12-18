@@ -1,6 +1,6 @@
 import {chartPresentations} from './chart-presentation.js?v=99568';
 // Reuse the terminal controls; data loading stays in each panel's adapter.
-export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,calendar,dataWindow,match}){
+export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,calendar,dataWindow,objectTree,match}){
   const frame=chart?.parentElement;
   if(!frame?.classList.contains('chart-reading-layout')||!drawer?.parentElement||!reader)return null;
   const doc=chart.ownerDocument;
@@ -28,7 +28,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   utility.setAttribute('aria-labelledby',title.id);
   header.append(title,close);utility.append(header,body,status);doc.body.append(utility);
   let opener=null,utilityOpener=null,utilityKind='',moves=[],monitor=null;
-  let alertControl=null,listControl=null,initialAlarmOpen=false,calendarPanel=null,candlePanel=null;
+  let alertControl=null,listControl=null,initialAlarmOpen=false,calendarPanel=null,candlePanel=null,objectsPanel=null;
   const filtered=new Map();
   const syncSide=()=>{
     const open=drawer.parentNode===side||(utility.parentNode===side&&utility.open);
@@ -102,7 +102,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   }
   const statusForUtility=()=>{
     if(utilityKind==='tables'){paintTable();return;}
-    if(utilityKind==='details'||utilityKind==='calendar'||utilityKind==='data-window'){status.hidden=true;return;}
+    if(utilityKind==='details'||utilityKind==='calendar'||utilityKind==='data-window'||utilityKind==='objects'){status.hidden=true;return;}
     if(utilityKind==='alerts'){
       const item=alertElement?.();
       status.textContent=!item||item.hidden?phrase('No alarm can be set for this chart yet.','Bu grafik için şu anda alarm kurulamaz.'):'';
@@ -119,6 +119,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     monitor?.disconnect();monitor=null;
     if(utilityKind==='calendar'){calendarPanel?.close();calendarPanel?.element.remove();}
     if(utilityKind==='data-window'){candlePanel?.close();candlePanel?.element.remove();}
+    if(utilityKind==='objects'){objectsPanel?.close();objectsPanel?.element.remove();}
     if(utilityKind==='alerts'){
       const alarm=alertElement?.();
       if(alarm&&moves.some(p=>p.node===alarm))alarm.open=initialAlarmOpen;
@@ -149,6 +150,9 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     }else if(kind==='data-window'){
       candlePanel??=dataWindow?.();
       if(candlePanel?.element)body.append(candlePanel.element);
+    }else if(kind==='objects'){
+      objectsPanel??=objectTree?.();
+      if(objectsPanel?.element)body.append(objectsPanel.element);
     }else if(kind==='alerts'){
       observed=alertElement?.();
       if(observed){initialAlarmOpen=observed.open;move(observed);observed.open=true;}
@@ -165,6 +169,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     else utility.showModal();
     if(kind==='calendar')calendarPanel?.open();
     if(kind==='data-window')candlePanel?.open();
+    if(kind==='objects')objectsPanel?.open();
     title.focus({preventScroll:true});
   }
   filter.addEventListener('input',statusForUtility);
@@ -218,6 +223,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   const tables=button(rail,'tables','Tables','Tablolar',c=>openInstrument('tables',c));
   const calendarControl=calendar?button(rail,'calendar','Calendar','Takvim',c=>openInstrument('calendar',c)):null;
   const dataWindowControl=dataWindow?button(rail,'data-window','Data window','Veri penceresi',c=>openInstrument('data-window',c)):null;
+  const objectTreeControl=objectTree?button(rail,'objects','Object tree','Nesne ağacı',c=>openInstrument('objects',c)):null;
   alertControl.setAttribute('aria-keyshortcuts','Alt+A');
   doc.addEventListener?.('keydown',event=>{
     if(!event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing||event.defaultPrevented||event.code!=='KeyA')return;
@@ -227,7 +233,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     alertControl.click();
     if(utilityKind==='alerts')body.querySelector('input:not([type=checkbox]):not(:disabled)')?.focus();
   });
-  for(const control of [listControl,alertControl,tables,calendarControl,dataWindowControl])if(control){
+  for(const control of [listControl,alertControl,tables,calendarControl,dataWindowControl,objectTreeControl])if(control){
     control.setAttribute('aria-controls',utility.id);control.setAttribute('aria-expanded','false');
   }
   const info=button(rail,'details','Chart details','Grafik ayrıntıları',c=>openInstrument('details',c));
@@ -319,12 +325,13 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     });
     reader.title=phrase('ADAM · Chart reading','ADAM · Grafik okuma');
     if(watch)watch.title=phrase('Tracked scenarios','Takipteki senaryolar');
-    title.textContent=utilityKind==='details'?phrase('Chart details','Grafik ayrıntıları'):utilityKind==='tables'?phrase('Tables','Tablolar'):utilityKind==='calendar'?phrase('Economic calendar','Ekonomik takvim'):utilityKind==='data-window'?phrase('Data window','Veri penceresi'):utilityKind==='alerts'?phrase('Alerts','Uyarılar'):phrase('Watchlist','İzleme Listesi');
+    title.textContent=utilityKind==='details'?phrase('Chart details','Grafik ayrıntıları'):utilityKind==='tables'?phrase('Tables','Tablolar'):utilityKind==='calendar'?phrase('Economic calendar','Ekonomik takvim'):utilityKind==='data-window'?phrase('Data window','Veri penceresi'):utilityKind==='objects'?phrase('Object tree','Nesne ağacı'):utilityKind==='alerts'?phrase('Alerts','Uyarılar'):phrase('Watchlist','İzleme Listesi');
     close.textContent=phrase('Close','Kapat');
     filter.placeholder=phrase('Search watched symbols','İzlenen sembolleri ara');
     filter.setAttribute('aria-label',filter.placeholder);
     if(utilityKind==='calendar')calendarPanel?.refresh();
     if(utilityKind==='data-window')candlePanel?.refresh();
+    if(utilityKind==='objects')objectsPanel?.refresh();
     if(utilityKind)statusForUtility();
   }
   refresh();
@@ -458,7 +465,7 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings,ad
   shortcut(one('#chart-fullscreen'),'Full screen','Tam ekran');
   shortcut(replayLaunch,'Candle replay','Mum tekrarı',workspaceGroup);
   shortcut(desk,'Market scanner','Piyasa tarayıcısı',workspaceGroup);
-  for(const id of ['details','watchlist','alerts','calendar','data-window','tables','analysis','history','journal','validation']){
+  for(const id of ['details','watchlist','alerts','calendar','data-window','objects','tables','analysis','history','journal','validation']){
     const original=rail.querySelector('[data-workbench-tool="'+id+'"]');
     if(original){original.classList.add('mw-grouped-rail-control');
       if(adamOwnsPanels&&['details','analysis'].includes(id))original.hidden=true;

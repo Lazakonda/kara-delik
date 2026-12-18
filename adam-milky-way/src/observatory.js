@@ -1,3 +1,4 @@
+import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
 import {mountCandleDataView} from './candle-data-view.js?v=99573';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=99572';
 import {renderWatchListCards} from './watch-list-cards.js?v=99569';
@@ -55,12 +56,12 @@ import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices
 import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99454';
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99554';
-import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99571';
-import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99558';
+import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99574';
+import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99558';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99571';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99571';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99573';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99574';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
@@ -137,7 +138,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99573";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99574";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2662,6 +2663,53 @@ const guided=createGuidedPlayback({
   paint:()=>draw(),allowed:()=>motionAllowed()&&!document.hidden&&!document.querySelector('dialog[open]'),
   schedule:cb=>requestAnimationFrame(cb),cancel:id=>cancelAnimationFrame(id)
 });
+let objectTreePanel=null,objectTreeAdamRun=null,objectTreeAdamSerial=0;
+const adamRunKeys=new WeakMap(),hiddenAdamRuns=new WeakSet(),objectTreeLayers=createScopedLayerMask();
+function objectTreeScope(){
+  if(view!=='bars'||state!=='ready'||replayEnd!==null||!bars.length||!loadedInterval||
+     String(byId('lens')?.value)!==String(loadedInterval))return '';
+  return marketDrawingScope({kind:view,status:state,source,symbol:currentSymbol()[0],interval:loadedInterval,broker:chartBroker});
+}
+function objectTreeCurrentKey(scope){
+  const tab=chartPanel.querySelector('[data-chart-tab][aria-selected=true]')?.dataset.chartTab||'primary';
+  return JSON.stringify([scope,request,tab]);
+}
+function objectTreeAdamKey(active){
+  if(!adamRunKeys.has(active))adamRunKeys.set(active,'adam-'+(++objectTreeAdamSerial));
+  return adamRunKeys.get(active);
+}
+function objectTreeSnapshot(){
+  const scope=objectTreeScope();
+  if(!scope)return null;
+  const key=objectTreeCurrentKey(scope),active=objectTreeAdamRun;
+  const manual=marketDrawings.treeItems(scope).flatMap(item=>{
+    const object=chartObjects.find(def=>def.id===item.kind);
+    return object?[{...item,label:phrase(object.en,object.tr)}]:[];
+  });
+  const adam=active&&active===guided.get()&&!active.running&&active.visible&&active.identity===guidedIdentity()?
+    [{id:objectTreeAdamKey(active),visible:!hiddenAdamRuns.has(active),label:active.plan?
+      phrase('ADAM scenario drawing','ADAM senaryo çizimi'):active.watch?
+      phrase('ADAM watched levels','ADAM izleme seviyeleri'):phrase('ADAM structure drawing','ADAM yapı çizimi')}]:[];
+  const indicator=Object.entries(layerNames).flatMap(([id,[en,tr]])=>enabled.has(id)&&(!spotlight||spotlight===id)?
+    [{id,visible:!objectTreeLayers.has(scope,id),locked:id==='levels',label:phrase(en,tr)}]:[]);
+  return {key,label:[currentSymbol()[0],loadedInterval+phrase('m',' dk'),source].join(' · '),
+    groups:[{kind:'manual',items:manual},{kind:'adam',items:adam},{kind:'indicator',items:indicator}]};
+}
+function applyObjectTreeVisibility(action,key){
+  const scope=objectTreeScope(),current=objectTreeSnapshot();
+  const row=current?.groups.find(item=>item.kind===action.kind)?.items.find(item=>item.id===action.id);
+  if(!scope||!current||current.key!==key||!row||row.locked||row.visible===action.visible)return false;
+  if(action.kind==='manual'){
+    if(!marketDrawings.setItemVisible(scope,action.id,action.visible))return false;
+  }else if(action.kind==='adam'){
+    const active=objectTreeAdamRun;
+    if(!active||active!==guided.get()||active.running||objectTreeAdamKey(active)!==action.id)return false;
+    if(action.visible)hiddenAdamRuns.delete(active);else hiddenAdamRuns.add(active);
+  }else if(action.kind==='indicator'){
+    if(!objectTreeLayers.set(scope,action.id,!action.visible))return false;
+  }else return false;
+  draw();return true;
+}
 const clearGuided=document.createElement('button');
 clearGuided.type='button';clearGuided.hidden=true;clearGuided.className='adam-clear-plot';stage.append(clearGuided);
 function resetGuided(){
@@ -2856,7 +2904,7 @@ function draw() {
   tracePoints = [];
   let screenshotClip = null, marketClip=null, guidedPaint=null;
   clearGuided.hidden=true;
-  chartFrame=null;
+  chartFrame=null;objectTreeAdamRun=null;
   marketDrawings.setScope(replayEnd===null&&bars.length?
     marketDrawingScope({kind:view,status:state,source,symbol:currentSymbol()[0],interval:loadedInterval,broker:chartBroker}):'');
   drawingTools?.refresh();
@@ -2997,7 +3045,8 @@ function draw() {
     const visibleBars = openBar ? [...closedBars, openBar] : closedBars;
     const priceBars=chartType==='heikin'?heikinAshiBars(openBar?[...data.slice(0,ending),openBar]:data.slice(0,ending),loadedInterval).slice(firstVisible):visibleBars;
     const bottom = height - 28;
-    const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key);
+    const layerScope=objectTreeScope();
+    const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key) && !objectTreeLayers.has(layerScope,key);
     const pin=matchingTradePlan(frozenTradePlan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,
       replay:replayEnd!==null})?frozenTradePlan:null;
     const pinDecision=pin&&!chartOffset?displayedChartLevels(pin):null;
@@ -3048,7 +3097,8 @@ function draw() {
         active.watch?!chartOffset&&currentScenarioWeave?.key===active.watch.key&&!approved&&
           model?.trigger===active.watch.price:
           active.examples.every(e=>data[e.start]?.[0]===e.origin&&data[e.at]?.[0]+Number(loadedInterval)*60===e.time&&e.start>=firstVisible&&e.at<ending));
-    const overlay=relevant?active:null;
+    if(relevant)objectTreeAdamRun=active;
+    const overlay=relevant&&!hiddenAdamRuns.has(active)?active:null;
     if(overlay?.examples){
       for(let i=visibleMarks.length-1;i>=0;i--)if(overlay.examples.some(e=>e.type===visibleMarks[i][0]&&
         e.price===visibleMarks[i][1]&&e.start===visibleMarks[i][3]))visibleMarks.splice(i,1);
@@ -3375,7 +3425,7 @@ function draw() {
         if(value<time)left=mid+1;else right=mid-1;
       }
       return -1;
-    }},marketDrawings.get());
+    }},{...marketDrawings.get(),items:marketDrawings.visibleItems()});
     if(overlay){
       const {frame,plan,examples,watch}=overlay;
       const items=plan?['entry','stop','target'].map(k=>({x:candleRight,end:right,y:priceY(plan.levels[k]),base:priceY(plan.levels.entry)})):
@@ -3513,6 +3563,7 @@ function draw() {
   else byId('trace').removeAttribute('title');
   byId('undo').disabled = !manualLines.length;
   guidedPaint?.();
+  objectTreePanel?.refresh();
 }
 
 function trace({scenarioReplay=false}={}) {
@@ -9819,6 +9870,7 @@ journalControls.shortcuts.push(mountLocalBackupShortcut(watchDialog?.querySelect
 workbench=mountWorkbench({
   chart:chartPanel,drawer,replay:byId('replay'),reader:chartPanel.querySelector('.chart-reading-launch'),
   watch:chartPanel.querySelector('.trade-watch-launch'),symbolList:byId('watchlist'),symbolPin:byId('pin-symbol'),refreshWatch:renderFavoriteWatch,calendar:()=>mountEconomicCalendar(document,{phrase}),dataWindow:()=>candleWindow??=makeCandleWindow(),
+  objectTree:()=>objectTreePanel??=mountChartObjectTree(document,{phrase,read:objectTreeSnapshot,apply:applyObjectTreeVisibility}),
   alertElement:()=>priceAlarmPanel?.element,phrase,openDrawer:openChartDrawer,closeDrawer:closeChartDrawer,
   showAlert:()=>{
     const alarm=byId('chart-context').querySelector('details.price-alert');

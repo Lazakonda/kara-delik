@@ -1214,3 +1214,13 @@
 .mw-candle-data-facts[hidden]{display:none}
 .mw-candle-data-facts dt,.mw-candle-data-facts dd{margin:0;font:550 12px/1.3 system-ui,sans-serif}
 .mw-candle-data-facts dd{text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.mw-object-tree{color:#dce3e7;padding:4px 1px}
+.mw-object-tree-scope,.mw-object-tree-status{color:#aab5be;font:500 11px/1.4 system-ui;margin:7px 0}
+.mw-object-tree h3{color:#aebcc4;font:650 11px/1.4 system-ui;margin:10px 0 3px}
+.mw-object-tree-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:2px 0;border-bottom:1px solid #383d41}
+.mw-object-tree-item span{overflow-wrap:anywhere;font:550 12px/1.35 system-ui}
+.mw-object-tree-item button{min-height:36px;min-width:58px;color:#e4e8ec;background:#232628;border:1px solid #454a4e;border-radius:5px;padding:3px 6px;font:550 10px/1.2 system-ui}
+.mw-object-tree-item button[aria-pressed=true]{background:#28332f;border-color:#586c63}
+.mw-object-tree-item button:focus-visible{outline:2px solid #b7cbc5;outline-offset:-2px}
+.mw-object-tree-item button:disabled{opacity:.65}
+@media(max-width:520px){.mw-object-tree-item button{min-height:44px}}
