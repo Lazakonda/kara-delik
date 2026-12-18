@@ -1,8 +1,10 @@
-import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99453';
-import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99453';
+import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=99454';
+import {symbolBadge} from './symbol-badges.js?v=99454';
+import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99454';
+import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99454';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99444';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99447';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99447';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
@@ -54,7 +56,7 @@ import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candl
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
-import { installMissionShell } from './mission-shell.js?v=99453';
+import { installMissionShell } from './mission-shell.js?v=99454';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99341';
@@ -71,7 +73,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99453';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99454';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2716,6 +2718,7 @@ function draw() {
     const openBar = !chartOffset && replayEnd===null ? currentOpenCandle() : null;
     const tick = !chartOffset && replayEnd===null ? currentLiveQuote() : null;
     const visibleBars = openBar ? [...closedBars, openBar] : closedBars;
+    const priceBars=chartType==='heikin'?heikinAshiBars(openBar?[...data.slice(0,ending),openBar]:data.slice(0,ending),loadedInterval).slice(firstVisible):visibleBars;
     const bottom = height - 28;
     const showLayer = (key) => enabled.has(key) && (!spotlight || spotlight === key);
     const pin=matchingTradePlan(frozenTradePlan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,
@@ -2747,8 +2750,8 @@ function draw() {
       ][index], tracked.position,undefined,undefined,undefined,!savedConfirmed&&index===0])) : chartAnalysisMarks(analysis?.marks||[],replayEnd!==null||source==='CSV');
     const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
     const band = !chartOffset && showStyleRange ? styleRange ?? [] : [];
-    const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
-    const low = Math.min(tick?.price ?? Infinity,...band, ...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
+    const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...priceBars.map(bar=>bar[2]), ...visibleMarks.map((mark) => mark[1]));
+    const low = Math.min(tick?.price ?? Infinity,...band, ...visibleBars.map((bar) => bar[3]), ...priceBars.map(bar=>bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
     const scale=manualPriceRange??{min:low-span*.05,max:high+span*.05};
     const axisWidth = Math.max(63, Math.ceil(Math.max(context.measureText(priceText(scale.min)).width,
@@ -2913,9 +2916,16 @@ function draw() {
       context.stroke();context.restore();
     }
     context.save();context.beginPath();context.rect(10,14,right-10,bottom-14);context.clip();
-    if (chartType === 'line') {
+    if (chartType==='area'){
       drawSegmentedClose(context,visibleBars,position,priceY,bottom,breaks);
-    } else visibleBars.forEach(([, open, highValue, lowValue, close], index) => {
+    }else if(chartType==='line'){
+      context.strokeStyle='#a8c5ff';context.lineWidth=1.8;context.beginPath();
+      visibleBars.forEach((bar,i)=>{
+        if(!i||breaks.includes(i))context.moveTo(position(i),priceY(bar[4]));
+        else context.lineTo(position(i),priceY(bar[4]));
+      });
+      context.stroke();
+    }else priceBars.forEach(([, open, highValue, lowValue, close], index) => {
       const horizontal = position(index);
       const top = priceY(Math.max(open, close));
       const forming = openBar && index === visibleBars.length-1;
@@ -2923,12 +2933,19 @@ function draw() {
       context.fillRect(horizontal - .5, priceY(highValue), 1, Math.max(1, priceY(lowValue) - priceY(highValue)));
       const bodyWidth = Math.max(1.25, Math.min(15, step * .68));
       const bodyHeight=Math.max(1.5,priceY(Math.min(open,close))-top);
-      if(forming){
-        context.strokeStyle='#a3d6ff';
+      if(chartType==='ohlc'){
+        context.fillRect(horizontal-bodyWidth/2,priceY(open),bodyWidth/2,1.4);
+        context.fillRect(horizontal,priceY(close),bodyWidth/2,1.4);
+      }else if(forming||chartType==='hollow'&&close>=open){
+        context.strokeStyle=context.fillStyle;
         context.strokeRect(horizontal-bodyWidth/2,top,bodyWidth,bodyHeight);
       } else context.fillRect(horizontal-bodyWidth/2,top,bodyWidth,bodyHeight);
     });
     context.restore();
+    if(chartType==='heikin'){
+      context.fillStyle='#c4cbd8';
+      context.fillText(phrase('Heikin Ashi · synthetic','Heikin Ashi · sentetik'),16,11);
+    }
     const last = visibleBars.at(-1);
     const linePrice=tick?.price??last[4];
     const lastY=priceY(linePrice);
@@ -4070,6 +4087,8 @@ function marketButton(instrument, select = selectInstrument) {
   button.type = 'button';
   button.textContent = instrument.name === copperReference ? phrase('Aggregate copper · COPPERUSDT','Bileşik bakır · COPPERUSDT') :
     instrument.name === 'XCU/USD' ? phrase('OTC copper · XCUUSD','OTC bakır · XCUUSD') : instrument.name;
+  button.classList.add('market-symbol-button');
+  button.prepend(symbolBadge(document,instrument.name,instrument.code));
   if (instrument.aliases.length) button.title = instrument.aliases[language];
   button.setAttribute('aria-pressed', String(instrument.name === currentSymbol()[0]));
   button.addEventListener('click', () => select(instrument));
@@ -4227,7 +4246,8 @@ function renderMarketSearch() {
   const showPreview=item=>{
     if(!preview||!browsing)return;
     const title=preview.querySelector('strong'),label=preview.querySelector('p');
-    title.textContent=item?.name??phrase('No symbol','Sembol yok');
+    if(item)title.replaceChildren(symbolBadge(document,item.name,item.code),document.createTextNode(item.name));
+    else title.textContent=phrase('No symbol','Sembol yok');
     label.textContent=item?.category?.[language]??'';
   };
   showPreview(matches.find(x=>x.name===(selected??currentSymbol()[0]))??matches[0]);
@@ -4278,6 +4298,7 @@ function refreshLabels() {
   });
   document.documentElement.lang = language ? 'tr' : 'en';
   byId('lens')?.setAttribute('aria-label',phrase('Timeframe','Mum aralığı'));
+  localizePresentations(phrase);
   refreshChartQuickTools();
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
@@ -4390,13 +4411,9 @@ byId('chart-presets').addEventListener('click', (event) => {
   renderLab(view === 'bars' ? analysis : null);
   draw();
 });
-byId('chart-types').addEventListener('click', (event) => {
-  const type = event.target.closest('button')?.dataset.chartType;
-  if (!type || type === chartType) return;
-  chartType = type;
-  byId('chart-types').querySelectorAll('button').forEach((button) =>
-    button.setAttribute('aria-pressed', String(button.dataset.chartType === type)));
-  draw();
+const localizePresentations=mountChartPresentations(byId('chart-types'),type=>{
+  if(type===chartType)return;
+  chartType=type;draw();
 });
 
 function showBrokerChart(data, label, interval, initialReplay=null) {
@@ -7222,7 +7239,11 @@ document.body.append(symbolDialog);
 function refreshWorkspaceChrome() {
   workbench?.refresh();
   workspaceRail.setAttribute('aria-label', phrase('Chart shortcuts', 'Grafik kısayolları'));
-  symbolLaunch.textContent=currentSymbol()[0];
+  const [marketName]=currentSymbol();
+  if(symbolLaunch.dataset.badgeSymbol!==marketName){
+    symbolLaunch.dataset.badgeSymbol=marketName;
+    symbolLaunch.replaceChildren(symbolBadge(document,marketName,symbolCode(currentSymbol())),document.createTextNode(marketName));
+  }
   symbolLaunch.setAttribute('aria-label',phrase('Find a symbol: ','Sembol ara: ')+currentSymbol()[0]);
   symbolTitle.textContent=phrase('Find a symbol','Sembol ara');
   symbolClose.textContent=phrase('Close','Kapat');

@@ -1,3 +1,4 @@
+import {chartPresentations} from './chart-presentation.js?v=99454';
 // Reuse the terminal's original controls and working panels. No new data sources.
 export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,match}){
   const frame=chart?.parentElement;
@@ -394,8 +395,8 @@ export function mountChartWorkspace({chart,phrase,getStatus}){
   shortcut(indicator,'Indicators','İndikatörler');
   shortcut(one('#open-pair-chart'),'Compare','Eş grafik');
   for(const control of one('#chart-types')?.querySelectorAll('button')||[]){
-    const line=control.dataset.chartType==='line';
-    shortcut(control,line?'Line chart':'Candlesticks',line?'Çizgi grafik':'Mum grafiği');
+    const presentation=chartPresentations.find(([id])=>id===control.dataset.chartType);
+    if(presentation)shortcut(control,presentation[1],presentation[2]);
   }
   shortcut(one('#chart-fullscreen'),'Full screen','Tam ekran');
   shortcut(upload,'Upload chart','Grafik yükle');
