@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readScopedAdamAlertDraft as ask,evaluateAdamAlertDraft as show,finishAdamAlertMode as end,formatAdamAlertDraft as text} from '../src/adam-alert-preview.js';
+const catalog=[{name:'BTC/USD',code:'BTCUSD',aliases:['Bitcoin']},{name:'BTC/USDT',code:'BTCUSDT',aliases:['Bitcoin']},{name:'XAU/USD',code:'XAUUSD',aliases:['altın']}];
+const context={symbol:'BTC/USD',interval:'60',source:'biquote'},none={kind:'none'};
+const command='için fiyat 43800 üstüne mum kapanışında alarm kur';
+assert.equal(ask('BTC/USD '+command,catalog).requestedSymbol,'BTC/USD');
+const other=show(ask('BTC/USDT '+command,catalog),context,none);
+assert.deepEqual(other,{kind:'symbol-mismatch',symbol:'BTC/USDT',active:'BTC/USD'});
+assert.match(text(other,{phrase:(_,tr)=>tr}).join(' '),/İstenen grafiği açıp yeniden sor/);
+assert.equal(ask('Bitcoin '+command,catalog).kind,'symbol-ambiguous');
+assert.equal(ask('Altın '+command,catalog).requestedSymbol,'XAU/USD');
+assert.equal(ask('Btc '+command,catalog).kind,'symbol-unknown');
+assert.equal(ask('BTC/USD '+command+'ma',catalog),null);
+assert.equal(end(ask('BTC/USD için fiyat 43800 üstüne alarm kur',catalog),'close').requestedSymbol,'BTC/USD');
+console.log('Named alarm context uses exact catalog pairs; mismatches never affect the current chart.');

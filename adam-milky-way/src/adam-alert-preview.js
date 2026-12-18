@@ -24,6 +24,23 @@ export function readAdamAlertDraft(input){
  return {kind:'draft',...known,mode:hit[3]==='temasta'?'touch':'close'};
 }
 
+const marketKey=value=>normal(value).replace(/[^a-z0-9]/g,'');
+export function readScopedAdamAlertDraft(input,instruments=[]){
+ const direct=readAdamAlertDraft(input);
+ if(direct)return direct;
+ const text=normal(input);
+ if(text.length>180)return null;
+ const match=/^([a-z0-9][a-z0-9 /.&-]{0,40}) icin (.+)$/.exec(text);
+ if(!match)return null;
+ const request=readAdamAlertDraft(match[2]);
+ if(!request)return null;
+ const key=marketKey(match[1]);
+ if(!key||!Array.isArray(instruments))return {kind:'symbol-unknown'};
+ const exact=instruments.filter(item=>[item?.name,item?.code].some(v=>v&&marketKey(v)===key));
+ const matches=exact.length?exact:instruments.filter(item=>Array.isArray(item?.aliases)&&item.aliases.some(v=>v&&marketKey(v)===key));
+ if(matches.length!==1||!matches[0].name)return {kind:matches.length?'symbol-ambiguous':'symbol-unknown'};
+ return {...request,requestedSymbol:matches[0].name};
+}
 export function readAdamAlertModeReply(input){
  const reply=normal(input).replace(/[.!?]+$/,'').trim().replace(/\s+/g,' ');
  if(['mum kapanisinda','mum kapanisi','kapanista','on candle close'].includes(reply))return 'close';
@@ -36,9 +53,11 @@ export function finishAdamAlertMode(pending,mode){
  const {level,asInput,direction}=pending;
  if(!Number.isFinite(level)||level<=0||typeof asInput!=='string'||Number(asInput)!==level||
     !['up','down'].includes(direction))return null;
- return {kind:'draft',level,asInput,direction,mode};
+ return {kind:'draft',level,asInput,direction,mode,...(pending.requestedSymbol?{requestedSymbol:pending.requestedSymbol}:{})};
 }
 export function evaluateAdamAlertDraft(draft,scope,status){
+ if(draft?.requestedSymbol&&draft.requestedSymbol!==scope?.symbol)return {
+   kind:'symbol-mismatch',symbol:draft.requestedSymbol,active:scope?.symbol??null};
  if(!draft||!['draft','needs-mode'].includes(draft.kind))return {kind:draft?.kind??'unavailable'};
  if(!scope?.symbol||!scope?.interval||!['biquote','Kraken'].includes(scope?.source)||
     !Number.isFinite(draft.level)||draft.level<=0||!['up','down'].includes(draft.direction)||
@@ -52,6 +71,8 @@ export function evaluateAdamAlertDraft(draft,scope,status){
 }
 export function formatAdamAlertDraft(result,{phrase=en=>en,price=String}={}){
  const lines={
+  'symbol-unknown':phrase('I could not verify that symbol. Use its full code.','Sembolü doğrulayamadım. Tam sembol koduyla yaz.'),
+  'symbol-ambiguous':phrase('The name matches more than one symbol. Use the full pair.','Ad birden fazla sembolle eşleşiyor. Tam parite kodunu yaz.'),
   'ambiguous-price':phrase('Use a price without a thousands separator, for example 43800 or 43800,25.','Fiyatı binlik ayırıcı olmadan yaz. Örneğin 43800 veya 43800,25.'),
   'invalid-price':phrase('Enter one positive price without thousands separators.','Binlik ayırıcı olmadan tek bir pozitif fiyat yaz.'),
   'needs-mode':phrase('Which trigger? Reply “on candle close” or “on touch”.','Mum kapanışında mı, temasta mı? Yalnız koşulu yazabilirsin.'),
@@ -60,6 +81,9 @@ export function formatAdamAlertDraft(result,{phrase=en=>en,price=String}={}){
   'unavailable':phrase('A price-alarm preview cannot be verified for this view.','Bu görünümde fiyat alarmı ön izlemesi doğrulanamadı.')
  };
  const notCreated=phrase('No alarm was created.','Alarm kurulmadı.');
+ if(result?.kind==='symbol-mismatch')return [
+   phrase('Requested chart: ','İstenen grafik: ')+result.symbol+(result.active?' · '+phrase('Active: ','Açık grafik: ')+result.active:''),
+   phrase('Open the requested chart and ask again.','İstenen grafiği açıp yeniden sor.'),notCreated];
  if(result?.kind!=='preview')return [lines[result?.kind]??lines.unavailable,notCreated];
  const mode=result.mode==='close'?phrase('On candle close','Mum kapanışında'):phrase('On touch','Temasta');
  const direction=result.direction==='up'?phrase('Upwards','Yukarı'):phrase('Downwards','Aşağı');
