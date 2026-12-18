@@ -112,7 +112,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     syncFlightPreference();
     return true;
   }
-  idle=mountIdleScene(document,{delay:idleDelay,enabled:!idlePreference.blocked(),blocked:()=>!['#atlas','#mission-about'].includes(location.hash)||sceneBlocked(),open:openScene});
+  idle=mountIdleScene(document,{delay:idleDelay,enabled:!idlePreference.blocked(),blocked:()=>true,open:openScene});
   preview.addEventListener('click',()=>{
     // Touch browsers do not necessarily focus a button before activating it.
     preview.focus({preventScroll:true});
@@ -184,30 +184,20 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
   aboutBody.append(note,preview,feedback,atlas);
   if (motionControl && !atlas.contains(motionControl)) aboutBody.append(motionControl);
   document.documentElement.classList.add('mission-shell');
-  const openAtlas = (options) => {
-    const sceneRoute=['#atlas','#mission-about'].includes(location.hash);
-    terminal.hidden=sceneRoute;
-    if(!sceneRoute){
-      about.open=false;
-      about.remove();
-      return;
-    }
-    // Atlas is a separate view, not content appended below a visible chart.
-    if(!about.isConnected)terminal.after(about);
-    about.open=true;
-    if(options?.focus===true){
-      const focus=()=>{
-        if(!['#atlas','#mission-about'].includes(location.hash)||!about.open)return;
-        aboutSummary.tabIndex=0;
-        about.scrollIntoView({block:'start',behavior:'instant'});
-        aboutSummary.focus({preventScroll:true});
-      };
-      if(document.readyState==='complete')focus();
-      else window.addEventListener('load',()=>requestAnimationFrame(focus),{once:true});
+  // Never swap out the chart. Old scene bookmarks return to the terminal;
+  // the existing scene animation remains available only by an explicit click.
+  const openAtlas = () => {
+    if(['#atlas','#mission-about'].includes(location.hash)){
+      window.history.replaceState(window.history.state,'','#terminal');
     }
   };
   openAtlas();
   window.addEventListener('hashchange',openAtlas);
+  nav.querySelector('a[href="#atlas"]')?.addEventListener('click',event=>{
+    if(!isWorkspaceLinkActivation(event,event.currentTarget))return;
+    event.preventDefault();
+    openScene();
+  });
   if (parent) parent.classList.add('mission-main');
   function presentSceneNote(){
     note.textContent=idlePreference.blocked()?

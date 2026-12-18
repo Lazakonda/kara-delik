@@ -20,7 +20,7 @@ window.ready=true;
 </script></body></html>`;
 const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://local').pathname;
-  if(path==='/'){res.writeHead(200,{'content-type':'text/html'}).end(fixture);return;}
+  if(path==='/'||path==='/index.html'){res.writeHead(200,{'content-type':'text/html'}).end(fixture);return;}
   if(!/^\/src\/[a-z-]+\.(?:css|js)$/.test(path)){res.writeHead(404).end();return;}
   try{res.writeHead(200,{'content-type':path.endsWith('.js')?'text/javascript':'text/css'}).end(await readFile('.'+path));}
   catch{res.end();}
@@ -30,25 +30,23 @@ try {
   const origin='http://127.0.0.1:'+server.address().port;
   for (const width of [390, 1920]) {
     const page=await browser.newPage({viewport:{width,height:800},reducedMotion:'reduce'});
-    for (const hash of ['', '#terminal', '#atlas', '#mission-about']) {
-      await page.goto(origin+'/'+hash);
+    for (const route of ['/', '/index.html', '/#terminal', '/index.html#atlas', '/index.html#mission-about']) {
+      await page.goto(origin+route);
       await page.waitForFunction(()=>window.ready);
-      const scene=hash==='#atlas'||hash==='#mission-about';
-      await page.waitForFunction(scene=>document.querySelector('#terminal').hidden===scene && Boolean(document.querySelector('#mission-about'))===scene,scene);
-      assert.equal(await page.locator('#chart-panel').isVisible(),!scene);
-      assert.equal(await page.locator('#mission-about').isVisible(),scene);
+      await page.locator('#chart-panel').waitFor();
+      assert.equal(await page.locator('#terminal[hidden]').count(),0);
+      assert.equal(await page.locator('#mission-about').count(),0);
       assert.equal(await page.locator('dialog[open]').count(),0);
+      if(route.includes('#atlas')||route.includes('#mission-about'))assert.equal(new URL(page.url()).hash,'#terminal');
     }
-    await page.getByRole('link',{name:'Samanyolu · Grafik'}).click();
-    await page.locator('#chart-panel').waitFor();
-    assert.equal(await page.locator('#mission-about').count(),0);
     await page.locator('a[href="#atlas"]').click();
-    await page.locator('#mission-about').waitFor();
-    assert.equal(await page.locator('#chart-panel').isVisible(),false);
-    await page.goBack();
-    await page.locator('#chart-panel').waitFor();
+    await page.locator('dialog[open]').waitFor();
+    assert.equal(await page.locator('#terminal[hidden]').count(),0);
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#chart-panel').isVisible(),true);
     assert.equal(await page.locator('#mission-about').count(),0);
-    console.log(width+'px: chart, Atlas, and Back never overlap.');
+    console.log(width+'px: base URL, index.html, old scene bookmarks, and closing a manual scene preserve the chart.');
     await page.close();
   }
 } finally {
