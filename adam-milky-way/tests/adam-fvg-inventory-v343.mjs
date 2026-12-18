@@ -3,6 +3,7 @@ import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from '../src/ad
 
 assert.deepEqual(readFvgInventory('Son 3 yükseliş FVG’yi listele'),{count:3,side:'up'});
 assert.deepEqual(readFvgInventory('List latest bearish FVGs'),{count:3,side:'down'});
+assert.deepEqual(readFvgInventory('List the last 3 FVGs'),{count:3,side:null});
 assert.deepEqual(readFvgInventory('Son 2 FVG göster'),{count:2,side:null});
 assert.deepEqual(readFvgInventory('Son FVG'),{count:1,side:null});
 assert.deepEqual(readFvgInventory('Son FVGleri listele'),{count:3,side:null});

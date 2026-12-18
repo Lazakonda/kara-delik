@@ -9,7 +9,7 @@ export function isMultiFvgRequest(value){
 export function readFvgInventory(value){
   const key=words(value);
   const tr=key.match(/^son (?:([1-3]) )?(?:(yukselis|dusus) )?fvg(?: ?yi| ?leri)?(?: (?:listele|goster))?$/);
-  const en=key.match(/^(?:list )?(?:last|latest) (?:([1-3]) )?(?:(bullish|bearish) )?fvgs?$/);
+  const en=key.match(/^(?:list )?(?:the )?(?:last|latest) (?:([1-3]) )?(?:(bullish|bearish) )?fvgs?$/);
   const match=tr??en;
   if(!match)return null;
   return {count:Number(match[1]??(/(?:listele|fvg ?leri|fvgs)$|^list /.test(key)?3:1)),side:['yukselis','bullish'].includes(match[2])?'up':

@@ -8,6 +8,11 @@ const list=Object.freeze([
   {id:'baski',tr:'Alıcı ve satıcı baskısı',en:'Buyers vs sellers'},
   {id:'zaman',tr:'Üst zaman dilimi',en:'Timeframes'},
   {id:'orümcek',tr:'Örümcekle çiz',en:'Draw with Spider'},
+  {id:'fvg-liste',tr:'Son 3 FVG’yi listele',en:'List last 3 FVGs'},
+  {id:'kanal',tr:'Kanal geçişini özetle',en:'Summarize channel transition'},
+  {id:'kaynak',tr:'Grafik verisi nereden geliyor?',en:'Where does this chart data come from?'},
+  {id:'test-ozeti',tr:'Geçmiş test özeti',en:'Backtest summary'},
+  {id:'karsilastirma-ozeti',tr:'Karşılaştırma özeti',en:'Comparison summary'},
 ]);
 const normalize=text=>text.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'');
 export function adamSlashMatches(input){
