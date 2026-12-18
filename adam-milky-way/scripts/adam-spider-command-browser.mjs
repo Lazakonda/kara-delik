@@ -12,6 +12,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <link rel=stylesheet href="/src/observatory.css">
 <div id=chart-panel><header><button id=open-chart-drawer>Grafik araçları</button><button id=trace>Örümcekle çiz</button></header><canvas id=chart tabindex=0></canvas></div>
 <details class=market-question><form id=question-form><input id=question-input><button>Sor</button></form><p id=question-answer role=status></p></details>
+<section data-drawer-panel=validation hidden><details id=validation><summary>Geçmiş Doğrulama</summary><p tabindex=-1 id=research-preview>Masraf ve sonuç penceresi</p><button id=research-run>Testi çalıştır</button></details></section>
 <section data-drawer-panel=archive hidden><details><summary>Veri</summary><input type=file id=history-file aria-label="Arşiv CSV dosyası"></details></section>
 <div id=layers><button data-layer=fvg aria-pressed=false>FVG</button><button data-layer=sma aria-pressed=false>SMA</button></div><div id=chart-presets></div>
 <select id=lens><option value=60>1 sa</option></select>
@@ -76,6 +77,8 @@ function draw(){if(showSpiderRange)tracePoints=[[1,2,3]];}
 function trace(options){if(options.scenarioReplay)window.sweeps++;}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const openChartDrawer=id=>{const element=document.querySelector('[data-drawer-panel='+id+']');element.hidden=false;};
+const researchControls={preview:byId('research-preview')};
+let researchStarts=0;window.researchStarts=()=>researchStarts;byId('research-run').addEventListener('click',()=>researchStarts++);
 let fileOpen=0;window.fileOpen=()=>fileOpen;byId('history-file').addEventListener('click',()=>fileOpen++);
 ${excerpt('function openArchiveCsvPicker(', 'function revealActiveDrawerTab(')}
 const indicators=mountChartIndicatorToolbar({chart:chartPanel,header:chartPanel.querySelector('header'),layerButtons:byId('layers'),presets:byId('chart-presets'),phrase});
@@ -83,7 +86,7 @@ for(const button of byId('layers').querySelectorAll('button'))button.addEventLis
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},onIndicatorFavorites:restore=>indicators.openFavorites(restore),onArchiveCsv:openArchiveCsvPicker,getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},onIndicatorFavorites:restore=>indicators.openFavorites(restore),onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -457,6 +460,13 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/5 geçmiş örnek/);
   await page.evaluate(()=>window.feedTo('biquote'));
   assert.match(await page.locator('#question-answer').textContent(),/güncel bir geçmiş test özeti yok/);
+  await composer.fill('Test için kalan taslak');
+  await tools.click();
+  await page.getByRole('button',{name:'Geçmiş test ayarları',exact:true}).click();
+  await page.locator('#research-preview').waitFor();
+  assert.equal(await page.locator('#research-preview').evaluate(node=>node===document.activeElement),true);
+  assert.equal(await page.evaluate(()=>window.researchStarts()),0);
+  assert.equal(await composer.inputValue(),'Test için kalan taslak');
   assert.deepEqual(errors,[]);
   await page.close();
  }

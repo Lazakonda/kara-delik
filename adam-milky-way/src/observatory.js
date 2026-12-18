@@ -17,7 +17,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99476';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99475';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99477';
 import {createAdamLocalContext} from './adam-local-context.js?v=99460';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -85,7 +85,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99476';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99477';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4023,7 +4023,8 @@ function renderChartAnswer(decisionInput) {
       'clarify-study':['What should I locate on this chart: a gap or a structure break?','Bu grafikte neyi arayayım: FVG mi, yapı kırılımı mı?'],
       execution:['Order actions are not available in this chat. No order was sent.','Bu sohbet emir işlemi yapmaz. Emir gönderilmedi.'],
       pine:['This chat cannot create or run Pine scripts.','Bu sohbet Pine kodu oluşturamaz veya çalıştıramaz.'],
-      backtest:['This chat cannot run a backtest.','Bu sohbetten geçmişe dönük test çalıştıramıyorum.'],
+      backtest:['This chat cannot start a new backtest. Use + → Historical test settings to open the real test controls.',
+        'Bu sohbetten geçmişe dönük yeni test çalıştıramıyorum. Gerçek test denetimleri için + → Geçmiş test ayarları’nı aç.'],
       file:['This chat cannot import files. You can attach the active chart screenshot with +.','Bu sohbet dosya aktaramaz. + ile açık grafiğin ekran görüntüsünü ekleyebilirsin.'],
       voice:['Voice is not available in this chat.','Bu sohbette ses özelliği yok.'],
     };
@@ -7359,6 +7360,17 @@ function openArchiveCsvPicker(){
   field.scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'});
 }
 
+function openAdamResearchPanel(){
+  const section=byId('validation');
+  const owner=section?.closest('[data-drawer-panel]');
+  if(!owner)return;
+  openChartDrawer(owner.dataset.drawerPanel);
+  section.open=true;
+  const target=researchControls?.preview??section.querySelector(':scope > summary');
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'});
+}
+
 function revealActiveDrawerTab(id) {
   if(drawerNav.hidden||drawerNav.scrollWidth<=drawerNav.clientWidth)return;
   const active=drawerButtons.find(button=>!button.hidden&&button.dataset.drawerTarget===id);
@@ -7412,7 +7424,7 @@ chartReadingDock=mountChartReadingDock({
   chart:byId('chart-panel'),launcherAnchor:byId('open-chart-drawer'),form:byId('question-form'),
   answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},
   onIndicatorFavorites:restore=>indicatorToolbar?.openFavorites(restore),
-  onArchiveCsv:openArchiveCsvPicker,
+  onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,
   getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,
   getPlanScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source&&source!=='CSV'?
     {symbol:currentSymbol()[0],interval:String(loadedInterval),source,replayEnd:replayEnd===null?null:bars[replayEnd-1]?.[0]}:null,

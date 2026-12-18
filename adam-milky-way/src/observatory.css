@@ -2820,3 +2820,4 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .adam-indicator-favorites li{display:flex;gap:4px;margin-block:4px;flex-wrap:wrap}
 .adam-indicator-favorites :is(select,button):focus-visible{outline:2px solid #a9c8f4}
 .adam-indicator-favorites button{min-block-size:44px}
+.chart-reading-dock .adam-plus-popover{max-block-size:min(16rem,40vh);overflow-y:auto;overscroll-behavior:contain}
