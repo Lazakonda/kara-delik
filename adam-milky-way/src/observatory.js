@@ -1,3 +1,4 @@
+import {isAdamChannelSummary,adamChannelSummary} from './adam-channel-summary.js?v=99485';
 import {isFvgRowWording,parseFvgRowSelection,pinFvgRow,currentPinnedFvgRow} from './adam-fvg-selection.js?v=99484';
 import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fvg-inventory.js?v=99483';
 import {isAdamChartDataQuestion,adamChartDataRows} from './adam-chart-data-question.js?v=99481';
@@ -90,7 +91,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99484';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99485';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2580,9 +2581,12 @@ const scenarioSpider=createScenarioSpider({
 });
 const readSpiderChannel=createChannelChartReader();
 let spiderChannelPanel;
-function showSpiderChannel(context,closedBars,{left,right,top,bottom,position,step,priceY}){
-  const ready=view==='bars'&&state==='ready'&&autoFollow&&!chartOffset&&replayEnd===null&&
+function currentChannelReadiness(){
+  return view==='bars'&&state==='ready'&&autoFollow&&!chartOffset&&replayEnd===null&&
     !feedWarning&&!tracked&&!spotlight&&navigator.onLine!==false&&liveCandidateContext().kind==='ready';
+}
+function showSpiderChannel(context,closedBars,{left,right,top,bottom,position,step,priceY}){
+  const ready=currentChannelReadiness();
   const channel=readSpiderChannel({bars,interval:loadedInterval,symbol:currentSymbol()[0],source,ready,now:Date.now()/1000});
   if(!ready){spiderChannelPanel?.update(null);return null;}
   spiderChannelPanel??=mountChannelWatch(byId('chart-context'),{onReveal:()=>draw()});
@@ -3443,7 +3447,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
+  if(chartQuestion?.channelSummary||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -4045,6 +4049,21 @@ function renderChartAnswer(decisionInput) {
     present('','empty');
     return;
   }
+  if(chartQuestion.channelSummary){
+    const q=chartQuestion.channelSummary;
+    if(q.symbol!==currentSymbol()[0]||q.interval!==String(loadedInterval)||q.feed!==source||
+      q.lastOpen!==bars.at(-1)?.[0]||(q.rows&&!currentChannelReadiness())){
+      present(phrase('Chart data context changed. Ask for the current channel again.',
+        'Grafik verisinin bağlamı değişti. Kanalı tekrar sor.'));return;
+    }
+    if(!q.rows){
+      present(q.ready?phrase('The current closed candles did not verify a channel.',
+        'Eldeki kapanmış mumlarla bir kanal doğrulanamadı.'):
+        phrase('No current channel could be verified. Use the latest closed candles on the live chart.',
+        'Güncel kanal doğrulanamadı. Canlı grafikte en son kapanmış mumlara dön.'),'blocked');return;
+    }
+    present([q.symbol+' · '+q.interval+phrase('m',' dk')+' · '+q.feed,...q.rows].join('\n'),'ready');return;
+  }
   if(chartQuestion.fvgFocus){
     const result=chartQuestion.fvgFocus;
     present(result==='focused'?phrase('Focused on the FVG confirmation candle. No drawing or order was added.',
@@ -4362,7 +4381,7 @@ function getAdamPlanEvidence(input,study){
 }
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
-  if(isAdamChartDataQuestion(input)||readFvgInventory(input))return {needsChart:true,explicitMarket:null};
+  if(isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readFvgInventory(input))return {needsChart:true,explicitMarket:null};
   if(parseFvgRowSelection(input))return {needsChart:true,explicitMarket:null};
   if(isMultiFvgRequest(input)||isFvgRowWording(input))return notAChartAction;
   if(isAdamHelp(input)||adamTermExplanations(input).length||guardedAdamIntent(input,{previousStudy:'defer-reference'}))return notAChartAction;
@@ -4383,6 +4402,14 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
+  if(chartReadingDock?.isOpen()&&isAdamChannelSummary(input)){
+    const symbol=currentSymbol()[0],interval=String(loadedInterval);
+    const ready=currentChannelReadiness();
+    const channel=ready?readSpiderChannel({bars,interval,symbol,source,ready,now:Date.now()/1000}):null;
+    chartQuestion={channelSummary:{symbol,interval,feed:source,ready,lastOpen:bars.at(-1)?.[0],
+      rows:adamChannelSummary(channel,{phrase,price:priceText,time:timeLabel})}};
+    renderChartAnswer();return;
+  }
   if(chartReadingDock?.isOpen()){
     const index=parseFvgRowSelection(input);
     if(index||isFvgRowWording(input)){
