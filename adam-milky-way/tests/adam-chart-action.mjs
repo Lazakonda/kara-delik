@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {adamChartStudy,pickAdamStudyMark} from '../src/adam-chart-action.js';
+assert.equal(adamChartStudy('FVG'),'fvg');
+assert.equal(adamChartStudy('kırılım'),'breaks');
+assert.equal(adamChartStudy('BOS nerede?'),'breaks');
+assert.equal(adamChartStudy('Bu nerede?','fvg'),'fvg');
+assert.equal(adamChartStudy('Bu nerede?'),null);
+assert.equal(adamChartStudy('FVG nedir?'),null);
+assert.equal(adamChartStudy('FVG çizme'),null);
+assert.equal(adamChartStudy('FVG ve BOS nerede?'),'ambiguous');
+const bars=Array.from({length:5},(_,i)=>[i,0,1,0,1]);
+const old=['breaks',5,'BOS',0,undefined,2],latest=['breaks',7,'BOS',1,undefined,4],future=['breaks',9,'BOS',3,undefined,5];
+assert.equal(pickAdamStudyMark([latest,old,future],'breaks',bars),latest);
+assert.equal(pickAdamStudyMark([latest,old,future],'breaks',bars.slice(0,4)),old);
+assert.equal(pickAdamStudyMark([['fvg',3,'FVG',4,2]],'fvg',bars),null);

@@ -54,12 +54,12 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     refresh();
     if(focus){title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});}
   }
-  function dismiss(){
+  function dismiss(returnFocus=true){
     if(pane.hidden)return;
     formHome.after(form);answerHome.after(answer);
     if(singleDisclosure)singleDisclosure.hidden=originalHidden;
     pane.hidden=true;frame.classList.remove('reader-open');launch.setAttribute('aria-expanded','false');
-    launch.focus({preventScroll:true});launch.scrollIntoView({block:'nearest',behavior:'instant'});
+    if(returnFocus){launch.focus({preventScroll:true});launch.scrollIntoView({block:'nearest',behavior:'instant'});}
   }
   launch.addEventListener('click',()=>pane.hidden?open():dismiss());
   close.addEventListener('click',dismiss);
@@ -67,5 +67,11 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();dismiss();}
   });
   refresh();
-  return {refresh,open,isOpen:()=>!pane.hidden};
+  function showChart(){
+    if(doc.defaultView.matchMedia('(max-width:760px)').matches)dismiss(false);
+    const canvas=chart.querySelector('#chart');
+    canvas?.focus({preventScroll:true});
+    canvas?.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
+  return {refresh,open,showChart,isOpen:()=>!pane.hidden};
 }

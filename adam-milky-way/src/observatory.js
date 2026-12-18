@@ -6,8 +6,9 @@ import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,pain
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
+import {adamChartStudy,pickAdamStudyMark} from './adam-chart-action.js?v=99457';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99447';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99457';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
@@ -74,7 +75,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99456';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99457';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2750,6 +2751,18 @@ function draw() {
         phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
       ][index], tracked.position,undefined,undefined,undefined,!savedConfirmed&&index===0])) : chartAnalysisMarks(analysis?.marks||[],replayEnd!==null||source==='CSV');
     const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
+    const queryMark=activeAdamStudyMark(data);
+    if(queryMark){
+      const [kind,value,label,start,low,end]=queryMark;
+      const at=kind==='breaks'?end:start+2;
+      if(at>=firstVisible&&at<ending){
+        // Keep the chart calm: replace the matching default layer with one requested marker.
+        for(let i=visibleMarks.length-1;i>=0;i--)if(visibleMarks[i][0]===kind)visibleMarks.splice(i,1);
+        visibleMarks.push(kind==='fvg'
+          ?[kind,value,label,start,low,Math.min(ending-1,start+12),'#9d8ee5']
+          :[kind,value,label,at,undefined,Math.min(ending-1,at+8),'#7bc7d8']);
+      }
+    }
     const band = !chartOffset && showStyleRange ? styleRange ?? [] : [];
     const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...priceBars.map(bar=>bar[2]), ...visibleMarks.map((mark) => mark[1]));
     const low = Math.min(tick?.price ?? Infinity,...band, ...visibleBars.map((bar) => bar[3]), ...priceBars.map(bar=>bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
@@ -3405,7 +3418,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.plot)renderChartAnswer();
+  if(chartQuestion?.plot||chartQuestion?.study)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -3918,6 +3931,12 @@ function selectInstrument(instrument) {
   refreshLabels();
 }
 
+function activeAdamStudyMark(data=revealed()){
+  const q=chartQuestion;
+  if(!q?.study||q.name!==currentSymbol()[0]||String(q.interval)!==String(loadedInterval)||
+     (q.pinnedSource!==undefined&&q.pinnedSource!==source)||view!=='bars'||state!=='ready')return null;
+  return pickAdamStudyMark(analysis?.marks,q.study,data);
+}
 function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
   const present=(text,kind='notice')=>{
@@ -3942,6 +3961,10 @@ function renderChartAnswer(decisionInput) {
     return;
   }
   const { name, interval, choices, unknown, plot } = chartQuestion;
+  if(chartQuestion.studyAmbiguous){
+    present(phrase('Which should I mark: the FVG or the structure break?','Hangisini işaretleyeyim: FVG’yi mi, yapı kırılımını mı?'));
+    return;
+  }
   if(chartQuestion.scopeNotice){
     present(phrase('This panel does not change charts. Select the requested symbol or timeframe on the chart first.',
       'Bu panel grafiği değiştirmez. Önce istediğin sembolü veya zaman dilimini grafikten seç.'));
@@ -3979,6 +4002,19 @@ function renderChartAnswer(decisionInput) {
       state==='error'?phrase('Market data unavailable.','Piyasa verisine ulaşılamadı.'):
         phrase('There are too few candles to assess this chart.','Bu grafiği değerlendirmek için yeterli mum yok.');
     present(label,'blocked');
+    return;
+  }
+  if(chartQuestion.study){
+    const visible=revealed();
+    const mark=activeAdamStudyMark(visible);
+    const fvg=chartQuestion.study==='fvg';
+    const title=fvg?'FVG':phrase('Structure break','Yapı kırılımı');
+    if(!mark){
+      present(phrase('No matching mark in the loaded closed candles: ','Yüklenen kapanmış mumlarda eşleşen işaret yok: ')+title+'.','blocked');return;
+    }
+    const at=visible[fvg?mark[3]+2:mark[5]][0]+Number(interval)*60;
+    present([name+' · '+interval+phrase('m',' dk'),source,title+' '+(fvg?priceText(mark[4])+' – ':'')+priceText(mark[1]),
+      phrase('Candle close: ','Mum kapanışı: ')+timeLabel(at)].join(' · '),'ready');
     return;
   }
   const input=decisionInput??chartDecisionInput();
@@ -4069,7 +4105,35 @@ byId('question-form').addEventListener('submit', (event) => {
     /\b(?:swing|h4|4\s*(?:h|sa|saat(?:te|lik)?))\b/i.test(input) ? '240' :
       /\b(?:h1|1\s*(?:h|sa|saat(?:te|lik)?)|day trade)\b/i.test(input) ? '60' : byId('lens').value;
   const name=instrument?.name || currentSymbol()[0];
-  if(chartReadingDock?.isOpen()&&isAdamSpiderDraw(input)){
+  const fromAdam=chartReadingDock?.isOpen();
+  const priorStudy=chartQuestion?.name===currentSymbol()[0]&&String(chartQuestion.interval)===String(loadedInterval)&&
+    chartQuestion.pinnedSource===source?chartQuestion.study:null;
+  const study=fromAdam&&adamChartStudy(input,priorStudy);
+  if(study==='ambiguous'){
+    chartQuestion={studyAmbiguous:true};
+    renderChartAnswer();return;
+  }
+  if(study){
+    const same=name===currentSymbol()[0]&&String(interval)===String(loadedInterval);
+    if(!same&&(!instrument||String(interval)!==String(byId('lens').value))){
+      chartQuestion={scopeNotice:true};renderChartAnswer();return;
+    }
+    chartQuestion={name,interval,study,...(same?{pinnedSource:source}:{})};
+    if(!same){selectInstrument(instrument);chartReadingDock.showChart();return;}
+    const mark=activeAdamStudyMark(),data=revealed();
+    if(mark){
+      const at=study==='fvg'?mark[3]+2:mark[5];
+      const end=data.length-chartOffset;
+      if(at>=end||at<end-chartWindow()){
+        chartOffset=Math.max(0,data.length-at-Math.max(3,Math.floor(chartWindow()/2)));
+      }
+      if(manualPriceRange&&(mark[1]>manualPriceRange.max||(mark[4]??mark[1])<manualPriceRange.min))manualPriceRange=null;
+      draw();
+      chartReadingDock.showChart();
+    }
+    renderChartAnswer();return;
+  }
+  if(fromAdam&&isAdamSpiderDraw(input)){
     const symbol=currentSymbol()[0],currentInterval=String(loadedInterval),feed=source;
     if(name!==symbol||(state==='ready'&&String(interval)!==currentInterval)){
       chartQuestion={scopeNotice:true};renderChartAnswer();return;
@@ -4077,6 +4141,7 @@ byId('question-form').addEventListener('submit', (event) => {
     const shown=view==='bars'&&state==='ready'&&revealed().length>0&&runSpiderDrawing();
     chartQuestion={spiderResult:{symbol,interval:currentInterval,feed,status:shown?'drawn':'unavailable'}};
     renderChartAnswer();
+    if(shown)chartReadingDock.showChart();
     return;
   }
   const plot=intent==='levels'&&(/grafi(?:kte|ge|gi)(?:\w{0,24})(?:ciz|isaretle)|plot(?:on)?(?:the)?chart|draw(?:on)?(?:the)?chart/.test(key)||
@@ -4086,12 +4151,17 @@ byId('question-form').addEventListener('submit', (event) => {
     // The normal feed loader clears old candles and draws only valid canonical decisions.
     chartQuestion={name,interval,intent,plot};
     selectInstrument(instrument);
+    chartReadingDock.showChart();
     return;
   }
-  if(chartReadingDock?.isOpen()){
+  if(fromAdam){
     const scopeNotice=name!==currentSymbol()[0]||String(interval)!==String(loadedInterval);
     chartQuestion=scopeNotice?{scopeNotice:true}:{name,interval:loadedInterval,intent,plot,pinnedSource:source};
-    if(plot&&!scopeNotice)draw();
+    if(plot&&!scopeNotice){
+      if(chartOffset){chartOffset=0;hovered=null;keyboardCandle=null;}
+      draw();
+      chartReadingDock.showChart();
+    }
     renderChartAnswer();
     return;
   }
