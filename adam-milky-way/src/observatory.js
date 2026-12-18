@@ -1,5 +1,6 @@
-import {readAdamStreakQuestion,studyClosedStreak,formatClosedStreak} from './adam-streak-study.js?v=99493';
-import {readCandleDirectionQuestion,candleDirectionStats,formatCandleDirectionStats} from './adam-candle-statistics.js?v=99492';
+import {readScopedAdamStatistic} from './adam-scoped-statistics.js?v=99494';
+import {studyClosedStreak,formatClosedStreak} from './adam-streak-study.js?v=99493';
+import {candleDirectionStats,formatCandleDirectionStats} from './adam-candle-statistics.js?v=99492';
 import {isAdamClosedCandleReading,readAdamClosedCandle,formatAdamClosedCandle} from './adam-closed-candle-reading.js?v=99489';
 import {isAdamEntryDiagnosis,explainAdamEntryStatus} from './adam-entry-diagnosis.js?v=99488';
 import {readAdamChannelAttempts,adamChannelAttempts} from './adam-channel-attempts.js?v=99487';
@@ -96,7 +97,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99493';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99494';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4054,9 +4055,19 @@ function renderChartAnswer(decisionInput) {
     present('','empty');
     return;
   }
+  if(chartQuestion.statScopeNotice){
+    const q=chartQuestion.statScopeNotice;
+    const text=q.kind==='ambiguous'?phrase('Choose one matching market first: ','Önce eşleşen piyasalardan birini seç: ')+q.choices.join(' · '):
+      q.kind==='unknown'?phrase('No exact catalog match for: ','Katalogda tam eşleşme yok: ')+q.prefix:
+      phrase('Select the requested chart first: ','Önce istenen grafiği aç: ')+q.symbol+
+      ' · '+phrase('Currently open: ','Açık grafik: ')+currentSymbol()[0];
+    present(text+' · '+phrase('No sample was measured and the chart stayed unchanged.',
+      'Örneklem hesaplanmadı ve grafik değiştirilmedi.'));return;
+  }
   if(chartQuestion.streakStudy){
     const q=chartQuestion.streakStudy;
-    if(q.symbol!==currentSymbol()[0]||q.interval!==String(loadedInterval)||q.feed!==source||
+    const current=chartReadinessEvidence({last:bars[visibleCandleEnd()-1]?.[0],minutes:Number(loadedInterval),showSource:true});
+    if(q.kind!==current.kind||q.symbol!==currentSymbol()[0]||q.interval!==String(loadedInterval)||q.feed!==source||
       q.replay!==replayEnd||q.offset!==chartOffset||q.view!==view||q.data!==bars){
       present(phrase('The candle sample changed. Ask again on this chart.',
         'Mum örneği değişti. Bu grafikte tekrar sor.'));return;
@@ -4447,7 +4458,7 @@ function getAdamPlanEvidence(input,study){
 }
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
-  if(readAdamStreakQuestion(input)||readCandleDirectionQuestion(input)||isAdamClosedCandleReading(input)||isAdamEntryDiagnosis(input)||readAdamChannelAttempts(input)||isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readFvgInventory(input))return {needsChart:true,explicitMarket:null};
+  if(readScopedAdamStatistic(input,instruments)||isAdamClosedCandleReading(input)||isAdamEntryDiagnosis(input)||readAdamChannelAttempts(input)||isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readFvgInventory(input))return {needsChart:true,explicitMarket:null};
   if(parseFvgRowSelection(input))return {needsChart:true,explicitMarket:null};
   if(isMultiFvgRequest(input)||isFvgRowWording(input))return notAChartAction;
   if(isAdamHelp(input)||adamTermExplanations(input).length||guardedAdamIntent(input,{previousStudy:'defer-reference'}))return notAChartAction;
@@ -4468,7 +4479,12 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
-  const streakRequest=chartReadingDock?.isOpen()?readAdamStreakQuestion(input):null;
+  const scopedStatistic=chartReadingDock?.isOpen()?readScopedAdamStatistic(input,instruments):null;
+  if(scopedStatistic&&(scopedStatistic.kind==='ambiguous'||scopedStatistic.kind==='unknown'||
+    scopedStatistic.kind==='named'&&scopedStatistic.symbol!==currentSymbol()[0])){
+    chartQuestion={statScopeNotice:scopedStatistic};renderChartAnswer();return;
+  }
+  const streakRequest=scopedStatistic?.streak;
   if(streakRequest){
     const symbol=currentSymbol()[0],interval=String(loadedInterval),end=visibleCandleEnd();
     const dailyNeeded=streakRequest.unit==='days'&&Number(interval)!==1440;
@@ -4476,11 +4492,11 @@ byId('question-form').addEventListener('submit', (event) => {
     const feedName=source==='CSV'?phrase('Local CSV','Yerel CSV'):source;
     const stats=!dailyNeeded&&feedName&&display.lastClosed!==null?studyClosedStreak(
       bars.slice(Math.max(0,end-500),Math.max(0,end)),{cadence:Number(interval)*60,length:streakRequest.length,now:Date.now()/1000}):null;
-    chartQuestion={streakStudy:{symbol,interval,feed:source,view,replay:replayEnd,offset:chartOffset,data:bars,dailyNeeded,
+    chartQuestion={streakStudy:{symbol,interval,feed:source,view,replay:replayEnd,offset:chartOffset,data:bars,dailyNeeded,kind:display.kind,
       headline:[feedName,display.headline].filter(Boolean).join(' · '),rows:formatClosedStreak(stats,streakRequest,{phrase,time:timeLabel})}};
     renderChartAnswer();return;
   }
-  const countRequest=chartReadingDock?.isOpen()?readCandleDirectionQuestion(input):null;
+  const countRequest=scopedStatistic?.count;
   if(countRequest){
     const symbol=currentSymbol()[0],interval=String(loadedInterval),end=visibleCandleEnd();
     const last=bars[end-1]?.[0],display=chartReadinessEvidence({last,minutes:Number(interval),showSource:true});
