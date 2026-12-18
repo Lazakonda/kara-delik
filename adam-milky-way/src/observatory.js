@@ -1,3 +1,4 @@
+import {isAdamMultiBreakInventory,readAdamBreakInventory,verifiedAdamBreakInventory,formatAdamBreakInventory} from './adam-break-inventory.js?v=99521';
 import {formatClosedAlarmReference} from './adam-alert-preview-reference.js?v=99520';
 import {isAdamScopedMemoryRead,readAdamScopedMemory,formatAdamScopedMemory} from './adam-scoped-memory-read.js?v=99514';
 import {isAdamAlarmDiagnosis,alarmPauseReason,formatAlarmDiagnosis} from './adam-alert-diagnosis.js?v=99513';
@@ -110,7 +111,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99520';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99521';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3502,7 +3503,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
+  if(chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -4065,6 +4066,14 @@ function currentAdamComparisonReport(){
   if(!rows||rows.first.mode!==job.settings.mode||rows.second.mode!==second)return null;
   return {report,rows,settings:job.settings};
 }
+function currentAdamBreakInventory(request){
+  const end=visibleCandleEnd(),interval=String(loadedInterval),symbol=currentSymbol()[0];
+  const display=chartReadinessEvidence({last:bars[end-1]?.[0],minutes:Number(interval),showSource:true});
+  const scope=JSON.stringify([symbol,interval,source,view,state,replayEnd,chartOffset,display.kind]);
+  const result=view==='bars'&&state==='ready'&&analysis&&['Kraken','biquote'].includes(source)&&display.lastClosed!==null?
+    verifiedAdamBreakInventory(analysis.marks,bars,{end,cadence:Number(interval)*60,now:Date.now()/1000,request}):null;
+  return {request,scope,symbol,interval,source,replay:replayEnd!==null,headline:display.headline,result};
+}
 function currentFvgList(request) {
   if(!request||view!=='bars'||state!=='ready'||!analysis||source==='CSV')return null;
   const data=revealed(),interval=String(loadedInterval);
@@ -4491,6 +4500,24 @@ function renderChartAnswer(decisionInput) {
       ...fvgEvidenceLabels(row.evidence,phrase),phrase('Only the confirmation candle will be focused.','Yalnızca teyit mumu odaklanacak.')].join(' · '),'ready');
     chartReadingDock?.showResearchAction(()=>focusAdamFvgCandle(q),q.original,phrase('Focus candle on chart','Grafikte muma git'));return;
   }
+  if(chartQuestion.breakInventory){
+    const q=chartQuestion.breakInventory;
+    if(q.unsupported){
+      present(phrase('Ask for 1 to 3 break rows. No marks were changed.',
+        'En fazla 3 kırılım listeleyebilirim. Grafikteki işaretler değiştirilmedi.'));return;
+    }
+    const current=currentAdamBreakInventory(q.request);
+    if(q.scope!==current.scope||JSON.stringify(q.result)!==JSON.stringify(current.result)){
+      present(phrase('The break sample changed. Ask again on this chart.',
+        'Kırılım örneği değişti. Bu grafikte tekrar sor.'));return;
+    }
+    const result=formatAdamBreakInventory(current.result,{phrase,price:priceText,time:timeLabel});
+    if(!result){
+      present(phrase('No verified closed candle chart is available here.','Bu görünümde doğrulanmış kapanmış mum grafiği yok.'),'blocked');return;
+    }
+    const header=[q.symbol+' · '+q.interval+phrase('m',' dk'),q.source,current.headline].filter(Boolean).join(' · ');
+    present([header,...result].join('\n'),'ready');return;
+  }
   if(chartQuestion.fvgInventory){
     const q=chartQuestion.fvgInventory;
     if(q.invalid){
@@ -4788,9 +4815,9 @@ function getAdamPlanEvidence(input,study){
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
   const alarmModeReply=chartQuestion?.alertPreview?.result?.kind==='needs-mode'?readAdamAlertModeReply(input):null;
-  if((chartQuestion?.smaChoice&&readSmaChoice(input))||readAdamLayerCommand(input)||isAdamLayerInventory(input)||isAdamStatEvidence(input)||readScopedAdamStatistic(input,instruments)||isAdamClosedCandleReading(input)||isAdamAlertStatus(input)||isAdamAlarmDiagnosis(input)||isAdamScopedMemoryRead(input)||readScopedAdamAlertDraft(input,instruments)||(alarmModeReply&&alarmModeReply!=='cancel')||readAdamSmaQuestion(input)||readSmaCrossQuestion(input)||readAdamRsiAtrQuestion(input)||isAdamEntryDiagnosis(input)||readAdamChannelAttempts(input)||isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readFvgInventory(input))return {needsChart:true,explicitMarket:null};
+  if((chartQuestion?.smaChoice&&readSmaChoice(input))||readAdamLayerCommand(input)||isAdamLayerInventory(input)||isAdamStatEvidence(input)||readScopedAdamStatistic(input,instruments)||isAdamClosedCandleReading(input)||isAdamAlertStatus(input)||isAdamAlarmDiagnosis(input)||isAdamScopedMemoryRead(input)||readScopedAdamAlertDraft(input,instruments)||(alarmModeReply&&alarmModeReply!=='cancel')||readAdamSmaQuestion(input)||readSmaCrossQuestion(input)||readAdamRsiAtrQuestion(input)||isAdamEntryDiagnosis(input)||readAdamChannelAttempts(input)||isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readFvgInventory(input)||readAdamBreakInventory(input))return {needsChart:true,explicitMarket:null};
   if(parseFvgRowSelection(input))return {needsChart:true,explicitMarket:null};
-  if(isMultiFvgRequest(input)||isFvgRowWording(input))return notAChartAction;
+  if(isMultiFvgRequest(input)||isFvgRowWording(input)||isAdamMultiBreakInventory(input))return notAChartAction;
   if(isAdamHelp(input)||adamTermExplanations(input).length||guardedAdamIntent(input,{previousStudy:'defer-reference'}))return notAChartAction;
   const {instrument,choices,unknown}=resolveChartQuestion(input,instruments);
   if(!instrument&&(unknown||choices.length))return notAChartAction;
@@ -4901,6 +4928,11 @@ byId('question-form').addEventListener('submit', (event) => {
     chartQuestion={alertPreview:{request:finished,key:context.key,status:JSON.stringify(context.status),result,
       reference:priceAlarmPanel?.previewReference(context.scope,result)??null,
       formSlot:pendingAlarm.formSlot===currentSlot?currentSlot:null,original:input.trim()}};
+    renderChartAnswer();return;
+  }
+  const breakList=chartReadingDock?.isOpen()?readAdamBreakInventory(input):null;
+  if(breakList||chartReadingDock?.isOpen()&&isAdamMultiBreakInventory(input)){
+    chartQuestion={breakInventory:breakList?currentAdamBreakInventory(breakList):{unsupported:true}};
     renderChartAnswer();return;
   }
   const alertDraft=chartReadingDock?.isOpen()?readScopedAdamAlertDraft(input,instruments):null;
