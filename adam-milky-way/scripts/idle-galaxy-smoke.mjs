@@ -8,7 +8,7 @@ const fixture=`<!doctype html><html lang="tr"><meta name="viewport" content="wid
 <link rel="stylesheet" href="/src/mission-shell.css"><style>
 *{box-sizing:border-box}body{margin:0;background:#0c1220;color:white}main{min-height:1750px}#chart-panel{margin-top:430px}
 </style><body><header class="site-header"><div class="top"></div></header>
-<main><section id="terminal"><nav></nav><section id="chart-panel"><button id="chart-before">Grafik kontrolü</button></section></section>
+<main><section id="terminal"><nav><a href="#atlas" id="scene-link">Samanyolu sahnesini aç</a></nav><section id="chart-panel"><button id="chart-before">Grafik kontrolü</button></section></section>
 <section id="atlas"></section></main><script type="module">
 import {installMissionShell} from '/src/mission-shell.js';
 import {terminalEntryRoute} from '/src/entry-route.js';
@@ -31,31 +31,27 @@ try {
   for(const hash of ['#atlas','#mission-about']){
     const direct=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce'});
     await direct.goto(origin+'/'+hash);await direct.waitForFunction(()=>window.ready);
-    assert.equal(await direct.evaluate(()=>location.hash),hash);
-    assert(await direct.locator('#mission-about').evaluate(el=>el.open));
-    await direct.waitForFunction(()=>document.activeElement===document.querySelector('#mission-about > summary'));
+    assert.equal(await direct.evaluate(()=>location.hash),'#terminal');
+    assert.equal(await direct.locator('#mission-about').isVisible(),false);
+    assert(await direct.locator('#mission-about').evaluate(el=>el.inert));
     assert.equal(await direct.locator('dialog[open]').count(),0);
     await direct.close();
   }
-  console.log('Samanyolu direct links preserve the URL, open the scene and focus the summary without a modal.');
+  console.log('Old Samanyolu bookmarks return to the chart without opening a modal.');
   const preview=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce',isMobile:true,hasTouch:true});
   await preview.goto(origin+'/#atlas');await preview.waitForFunction(()=>window.ready);
-  const stop=preview.getByRole('checkbox',{name:'Grafiği izlerken Samanyolu açılmasın'});
-  await stop.check();
-  await preview.getByText(/Otomatik açılış kapalı/).waitFor();
-  const launch=preview.getByRole('button',{name:'Samanyolu sahnesini aç'});
+  const launch=preview.locator('#scene-link');
   await launch.click();
   const manual=preview.getByRole('dialog',{name:'Bekleme sahnesi · Samanyolu'});
   await manual.waitFor();
   assert.equal(await manual.locator('.mission-theater-canvas').count(),1);
   await manual.getByRole('button',{name:'Sahneyi kapat'}).click();
   await manual.waitFor({state:'hidden'});
-  await preview.waitForFunction(()=>document.activeElement?.classList.contains('mission-scene-preview'));
-  assert(await stop.isChecked());
+  await preview.waitForFunction(()=>document.activeElement?.id==='scene-link');
   await preview.waitForTimeout(1600);
   assert.equal(await preview.locator('dialog[open]').count(),0);
   await preview.close();
-  console.log('Manual Sky Atlas preview works even when automatic opening is off and returns focus to the launcher.');
+  console.log('Manual Sky Atlas preview works and returns focus to the launcher, without reopening automatically.');
   const dynamic=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce',deviceScaleFactor:2});
   await dynamic.addInitScript(()=>{
     const data=new EventTarget();data.saveData=false;data.effectiveType='4g';
@@ -67,8 +63,7 @@ try {
 
   });
   await dynamic.goto(origin+'/#atlas');await dynamic.waitForFunction(()=>window.ready);
-  await dynamic.getByRole('checkbox',{name:'Grafiği izlerken Samanyolu açılmasın'}).check();
-  await dynamic.getByRole('button',{name:'Samanyolu sahnesini aç'}).click();
+  await dynamic.locator('#scene-link').click();
   const surface=dynamic.locator('.mission-theater-canvas');
   await surface.evaluate(node=>node.dataset.first='yes');
   await dynamic.evaluate(()=>saveMode(true));await dynamic.waitForFunction(()=>{
@@ -119,6 +114,7 @@ try {
     await page.evaluate(()=>window.scrollTo(0,340));
     await page.waitForFunction(()=>window.scrollY===340);
     const dlg=page.getByRole('dialog',{name:'Bekleme sahnesi · Samanyolu'});
+    await page.locator('#scene-link').dispatchEvent('click',{button:0});
     await dlg.waitFor({timeout:7000});
     const close=dlg.getByRole('button');
     const box=await close.boundingBox();
@@ -149,7 +145,8 @@ try {
     assert.equal(await page.locator('.mission-theater canvas').count(),0,label+' renderer is disposed on return');
     if(label==='phone'){
       const first=await page.evaluate(()=>window.atlasUploads);
-      assert.equal(first,1,'first idle opening creates one mobile disk atlas');
+      assert.equal(first,1,'first explicit opening creates one mobile disk atlas');
+      await page.locator('#scene-link').dispatchEvent('click',{button:0});
       await dlg.waitFor({timeout:7000});
       await page.waitForFunction(()=>[...document.querySelectorAll('.mission-theater canvas')].some(c=>c.width>300&&c.height>150));
       assert.equal(await page.evaluate(()=>window.atlasUploads),first,'reopening the renderer reuses the prepared disk atlas');

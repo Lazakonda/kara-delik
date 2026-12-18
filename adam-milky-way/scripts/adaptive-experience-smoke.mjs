@@ -50,17 +50,8 @@ try{
   assert(bounds.x>=0 && bounds.x+bounds.width<=width+1);
   await page.keyboard.press('Escape');
   assert.equal(await links.isVisible(),false);
-  await more.click();
-  await links.getByRole('link',{name:'Samanyolu'}).focus();
-  await page.keyboard.press('Enter');
-  assert.equal(await page.locator('#mission-about').evaluate(el=>el.open),true);
-  await page.waitForFunction(()=>document.activeElement.parentElement?.id==='mission-about');
-  await page.waitForFunction(()=>{
-    const r=document.activeElement.getBoundingClientRect(),header=document.querySelector('.site-header');
-    return r.top>=Math.max(0,header?.getBoundingClientRect().bottom??0)-1&&r.bottom<=innerHeight+1;
-  });
-  await page.locator('.top-nav-more.has-current').waitFor();
-  assert.equal(await links.getByRole('link',{name:'Samanyolu',includeHidden:true}).getAttribute('aria-current'),'location');
+  assert.equal(await page.locator('#mission-about').isVisible(),false);
+  assert(await page.locator('#mission-about').evaluate(el=>el.inert));
   const jump=page.getByRole('button',{name:'Görseli grafikte aç'});
   await jump.waitFor();
   assert((await jump.boundingBox()).height>=44);
@@ -92,22 +83,25 @@ try{
   await page.evaluate(()=>window.scrollTo({top:700,behavior:'instant'}));
   const priorScroll=await page.evaluate(()=>window.scrollY);
   const theater=page.locator('.mission-theater[open]');
-  await theater.waitFor({timeout:12000});
+  await page.waitForTimeout(3200);
+  assert.equal(await theater.count(),0,'the chart must not be replaced by an automatic scene');
+  assert.equal(await page.evaluate(()=>window.scrollY),priorScroll);
+  await more.click();
+  await links.getByRole('link',{name:'Samanyolu'}).focus();
+  await page.keyboard.press('Enter');
+  await theater.waitFor({timeout:7000});
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('.mission-theater[open] canvas'))
     .some(canvas=>canvas.getClientRects().length));
-  // WebGL may create a second visible canvas and its buffer need not persist.
-  // Compare the composited scene instead of assuming a single 2D canvas.
   const first=await theater.screenshot();
   await page.waitForTimeout(500);
   assert(!(await theater.screenshot()).equals(first),'the procedural scene renders different pixels without video');
   await page.getByRole('button',{name:'Sahneyi kapat',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('.mission-theater canvas'));
-  assert.equal(await page.evaluate(()=>window.scrollY),priorScroll);
-  assert.equal(await page.evaluate(()=>document.activeElement.id),'stage');
+  assert.equal(await page.locator('#chart-panel').isVisible(),true);
   assert.deepEqual(errors,[]);
   assert.deepEqual(remote,[]);
   await page.close();
-  console.log(width+'px: direct image jump, 44px action, no interruption while editing, live canvas without remote assets, close returns focus.');
+  console.log(width+'px: direct image jump, 44px action, no interruption while editing, live canvas without remote assets, chart preserved.');
  }
 }finally{await browser.close();server.close();}
 
