@@ -3181,7 +3181,7 @@ function draw() {
       const horizontal = position(index);
       const top = priceY(Math.max(open, close));
       const forming = openBar && index === visibleBars.length-1;
-      context.fillStyle = close >= open ? '#0ba68e' : '#ed4257';
+      context.fillStyle = forming ? '#a3d6ff' : close >= open ? '#0ba994' : '#f34d5d';
       context.fillRect(horizontal - .5, priceY(highValue), 1, Math.max(1, priceY(lowValue) - priceY(highValue)));
       const bodyWidth = Math.max(1.25, Math.min(15, step * .68));
       const bodyHeight=Math.max(1.5,priceY(Math.min(open,close))-top);
