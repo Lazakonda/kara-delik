@@ -5,6 +5,7 @@ export function normalizeAdam(value){
     .replace(/\b(?:czidiklerini|cizdiklerni|cizidklerini|cizdiklerimi degil seninkileri)\b/g,'cizdiklerini');
 }
 export function adamRequest(value){
+  const test=averageTestRequest(value);if(test)return test;
   const t=normalizeAdam(value).replace(/^(?:adam |lutfen |bana )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
   if(!t||/\b(?:degil|istemiyorum|silme\w*|kaldirma\w*|temizleme\w*|cizme\w*|yapma\w*|gosterme\w*|kapatma\w*|acma\w*|kurma\w*|ekleme\w*|gizleme\w*|etme\w*|dokunma|sakin|not|dont|don t|without|alarm|uyari|pozisyon|hesap|emri|gonder|buy|sell|backtest|pine|python|javascript)\b/.test(t))return null;
   const group=normalizeAdam(String(value).replace(/[,;+&]/g,' ve '))
@@ -189,4 +190,96 @@ export function createLayerHistory(limit=32){
     return kind==='undo'?item.before:item.after;
   }
   return {record,matches,move};
+}
+
+// Recognise only explicit historical tests of a moving average, never live orders.
+export function averageTestRequest(value){
+  const t=normalizeAdam(value).replace(/^(?:(?:adam|lutfen|bana) )+/,'');
+  if(!/\b(?:backtest|back test|gecmiste (?:test|dene|sina)|gecmis testi|test et)\b/.test(t))return null;
+  if(/\b(?:alarm|emir|ac|kapat|short|pozisyon|kur|sat|al|canli|gercek|uyari|yapma|istemiyorum|etme|edecek|calistirma|degil|sil|pine|javascript|dont|not|order|alert)\b/.test(t))return null;
+  const query=t.replace(/\b(?:back ?test|gecmiste (?:test|dene|sina)|gecmis testi|test et)\b/,' ')
+    .replace(/\b(?:bu|bunu|buna|bunun|onu|sunu|son|ozel|olusturdugun|gostergeyi|gosterge|gostergenin|indikator|indikatoru|indikatorun|kesisimini|kesisimi|icin|yap|yapar|et|eder|misin|calistir|uygula|run|this|it|indicator)\b/g,' ')
+    .replace(/\s+/g,' ').trim();
+  const raw=String(value);
+  if(/[%;=<>]|\d[,.]\d|[-−]\s*\d/.test(raw))return null;
+  const fee=query.match(/\b(\d{1,4}) (?:baz puan|bps|bp)(?: masrafla| maliyetle)?\b/);
+  const spec=query.replace(fee?.[0]??'','').trim(),bps=fee?Number(fee[1]):null;
+  if(bps!==null&&bps>500)return {kind:'testInput'};
+  if(!spec&&/\b(?:bunu|buna|bunun|onu|sunu|ozel|gosterge\w*|indikator\w*|this|it)\b/.test(t))
+    return {kind:'testAverage',bps};
+  const match=spec.match(/^(sma|ema) ?(\d{1,3})(?: (?:(?:ve|ile|and) )?(?:\1 ?)?(\d{1,3}))?$/);
+  if(!match)return null;
+  const periods=match.slice(2).filter(Boolean).map(Number).sort((a,b)=>a-b);
+  if(periods.some(n=>n<2||n>200)||new Set(periods).size!==periods.length)return {kind:'testInput'};
+  return {kind:'testAverage',type:match[1].toUpperCase(),periods,bps};
+}
+
+// Long / flat, next open after each closed-bar signal. Use only the latest
+// unbroken span. The last 30% starts flat, with causal indicator warmup.
+export function testAverage(bars,{type,periods,bps=null,cadence,now}){
+  if(!Array.isArray(bars)||!Number.isSafeInteger(cadence)||cadence<=0||!Number.isFinite(now)||
+     !['EMA','SMA'].includes(type)||!Array.isArray(periods)||![1,2].includes(periods.length)||
+     periods.some(n=>!Number.isInteger(n)||n<2||n>200)||periods[0]>=periods[1]||
+     bps!==null&&(!Number.isInteger(bps)||bps<0||bps>500))return null;
+  let end=bars.length;
+  if(bars[end-1]?.[0]<=now&&bars[end-1]?.[0]+cadence>now)end--;
+  if(!end||!valid(bars[end-1],cadence,now))return null;
+  let start=end-1;
+  while(start>0&&valid(bars[start-1],cadence,now)&&bars[start][0]-bars[start-1][0]===cadence)start--;
+  const data=bars.slice(start,end),split=Math.floor(data.length*.7);
+  if(split<periods.at(-1)+3||data.length-split<4)return null;
+  const lines=periods.map(period=>averageSeries(data,{type,period,cadence,now}));
+  const signals=crosses(...(lines.length===2?lines:[data.map(b=>b[4]),lines[0]]));
+  const fee=(bps??0)/10000;
+  function sample(from,to){
+    let position=null,gross=1,net=1,peak=1,drawdown=0;
+    const trades=[];
+    for(const [at,side] of signals){
+      const fill=at+1;
+      if(at<from||fill>=to)continue;
+      const [time,price]=data[fill];
+      if(side===1){
+        if(!position)position={entry:price,opened:time,signal:data[at][0]};
+      }else if(position){
+        const ratio=price/position.entry,afterCosts=ratio*(1-fee)/(1+fee);
+        gross*=ratio;net*=afterCosts;
+        if(!Number.isFinite(gross)||!Number.isFinite(net))return null;
+        peak=Math.max(peak,net);drawdown=Math.max(drawdown,1-net/peak);
+        trades.push({...position,exit:price,closed:time,change:afterCosts-1});
+        position=null;
+      }
+    }
+    return {trades,from:data[from][0],until:data[to-1][0]+cadence,open:!!position,
+      gross:gross-1,net:bps===null?null:net-1,drawdown};
+  }
+  const first=sample(0,split),last=sample(split,data.length);
+  return first&&last?{type,periods,bps,count:data.length,skipped:start,first,last}:null;
+}
+
+export function averageReport(result,{scope,phrase,priceText,timeLabel}){
+  if(!result)return {text:phrase('Too few consecutive closed candles to test.','Test için yeterli ardışık kapanmış mum yok.')};
+  const pct=n=>(n>0?'+':'')+(100*n).toFixed(2)+'%';
+  const title=result.type+' '+result.periods.join(' / ')+phrase(' · Historical test',' · Geçmiş test');
+  const first=phrase('First 70%','İlk %70'),last=phrase('Last 30%','Son %30');
+  const row=(name,r)=>name+' · '+(r.trades.length?r.trades.length+phrase(' trades',' işlem')+' · '+
+    phrase('gross ','brüt ')+pct(r.gross)+(r.net===null?'':phrase(' · net ',' · net ')+pct(r.net)):
+    phrase('no completed trades','kapanmış işlem yok'));
+  const text=[title,row(first,result.first),row(last,result.last),result.bps===null?
+    phrase('Costs excluded. Historical results only.','Masraflar hariç. Sonuçlar geçmişe aittir.'):
+    result.bps+phrase(' bps per side. Historical results only.',' baz puan / yön. Sonuçlar geçmişe aittir.')].join('\n');
+  const details=[scope+' · '+result.count+phrase(' closed bars',' kapanmış mum'),
+    phrase('Rule v1 · Long on an upward cross, flat on a downward cross. Fill at the next open. Each period starts flat. Full reinvestment, no leverage.',
+      'Kural v1 · Yukarı kesişimde al, aşağı kesişimde çık. Sonraki mum açılışı kullanılır. İki bölüm de pozisyonsuz başlar. Bileşik, kaldıraçsız hesap.'),
+    result.periods.length===1?phrase('Close vs average.','Kapanış ile ortalama karşılaştırılır.'):phrase('Fast vs slow average.','Hızlı ve yavaş ortalama karşılaştırılır.'),
+    result.bps===null?phrase('For assumed costs try “EMA 9 21 backtest 5 bps”.','Varsayımsal maliyet için “EMA 9 21 backtest 5 baz puan” yaz.'):
+      phrase('User cost estimate per fill covers spread, commission and slippage together.','Her alış ve satışta makas, komisyon ve kaymanın toplamı için girdiğin varsayım kullanıldı.'),
+    phrase('Unclosed positions excluded. No future performance guarantee.','Kapanmayan pozisyonlar hariç. Gelecekteki performansı garanti etmez.')];
+  if(result.skipped)details.push(result.skipped+phrase(' earlier bars excluded before the last continuous segment.',' eski mum kesintisiz aralığın dışında kaldı.'));
+  for(const [label,r] of [[first,result.first],[last,result.last]]){
+    details.push('',label+' · '+timeLabel(r.from)+' – '+timeLabel(r.until));
+    if(r.trades.length)details.push(phrase('Max drawdown at trade exits ','İşlem kapanışlarında en büyük düşüş ')+pct(r.drawdown));
+    for(const trade of r.trades)details.push(timeLabel(trade.opened)+' · '+priceText(trade.entry)+' → '+timeLabel(trade.closed)+' · '+priceText(trade.exit)+' · '+pct(trade.change));
+    if(r.open)details.push(phrase('1 open trade excluded.','1 açık işlem hesap dışı.'));
+  }
+  return {text,details:details.join('\n')};
 }

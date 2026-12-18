@@ -1,4 +1,4 @@
-import {createLayerHistory,normalizeAdam,adamRequest,wantsTradePlan,isChartSummary,verifiedBlock,averageSeries,crosses,shortSetup} from './adam-conversation.js?v=99588';
+import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,wantsTradePlan,isChartSummary,verifiedBlock,averageSeries,crosses,shortSetup} from './adam-conversation.js?v=99589';
 import {createAppearancePrefs,axisCandleLabel} from './chart-appearance-prefs.js?v=99575';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99575';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
@@ -65,14 +65,14 @@ import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,pain
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99558';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99579';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
-import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99588';
+import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99589';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99579';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99588';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99589';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -143,7 +143,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99588";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99589";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2988,6 +2988,10 @@ function applyAdamRequest(action){
     replyAdam(phrase('ADAM drawings removed. Manual drawings kept.','ADAM çizimi kaldırıldı. Kendi çizimlerin korundu.'));
     draw();return;
   }
+  if(kind==='testInput'){
+    replyAdam(phrase('Use distinct periods from 2 to 200 and costs of 0–500 bps per side.',
+      '2–200 arasında farklı dönemler ve yön başına 0–500 baz puan masraf kullan.'));return;
+  }
   if(kind==='chooseGroup'){
     replyAdam(phrase('Which indicators should I add together? Try “FVG and Fibonacci add”.',
       'Hangi göstergeleri birlikte kurayım? Örneğin “FVG ve Fibonacci kur” yaz.'));return;
@@ -3002,6 +3006,22 @@ function applyAdamRequest(action){
   const key=adamAverageKey();
   if(!key||!bars.length||String(byId('lens').value)!==String(loadedInterval)){
     replyAdam(phrase('Open a ready market chart first.','Önce verisi hazır bir piyasa grafiği aç.'));return;
+  }
+  if(kind==='testAverage'){
+    const settings=action.type?action:layerSnapshot().custom;
+    if(!settings){
+      replyAdam(phrase('Which indicator? Try “EMA 9 21 backtest”.',
+        'Hangi göstergeyi sınayalım? Örneğin “EMA 9 ve 21 backtest yap” yaz.'));return;
+    }
+    if(!adamStudyScope()){
+      replyAdam(phrase('A supported candle chart is required.','Bu test için desteklenen bir mum grafiği aç.'));return;
+    }
+    const scope=currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source;
+    const result=testAverage(bars,{type:settings.type,periods:settings.periods,bps:action.bps,
+      cadence:Number(loadedInterval)*60,now:Date.now()/1000});
+    const report=averageReport(result,{scope,phrase,priceText,timeLabel});
+    chartQuestion={workspaceReply:report.text,workspaceDetails:report.details,averageScope:key};
+    renderChartAnswer();return;
   }
   if(kind==='ob'){askStructure('ob');return;}
   if(kind==='clearCustom'){
@@ -3018,7 +3038,8 @@ function applyAdamRequest(action){
   }
   if(kind==='custom'){
     const result=changeIndicators(action);
-    replyAdam(result.text,result.details);
+    replyAdam(result.text,result.changed?result.details+'\n'+phrase('Ask “backtest this indicator” for a historical test.',
+      'Geçmiş test için “bunu test et” yaz.'):result.details);
     if(result.changed)suggestLayerUndo();
   }
 }
@@ -4943,6 +4964,9 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     }
     return;
   }
+  if(chartQuestion.averageScope&&chartQuestion.averageScope!==adamAverageKey()){
+    present(phrase('The chart changed. Repeat the test on this symbol.','Grafik değişti. Bu sembol için testi yeniden çalıştır.'));return;
+  }
   if(chartQuestion.workspaceReply){present(chartQuestion.workspaceReply,'notice',null,chartQuestion.workspaceDetails);return;}
   if(chartQuestion.removeDrawing){
     const {object,result}=chartQuestion.removeDrawing;
@@ -5561,8 +5585,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   }
   if(chartQuestion.help){
     if(chartReadingDock?.workspace?.compact){
-      present(phrase('ADAM 2.0 · Try these requests\n“Draw ICT and SMC” · “Where is the order block?”\n“Add EMA 9 / 21” · “Enable all indicators”\n“Undo” · “Redo” · “Trade setup”',
-        'ADAM 2.0 · Şunları deneyebilirsin\n“ICT ve SMC çiz” · “Orderblock nerede?”\n“EMA 9 ve 21 kur” · “Tüm indikatörleri kur”\n“Geri al” · “Yeniden yap” · “İşlem önerisi ver”'),
+      present(phrase('ADAM 2.0 · Try these requests\n“Draw ICT and SMC” · “Where is the order block?”\n“Add EMA 9 / 21” · “Enable all indicators”\n“Undo” · “Redo” · “Trade setup”\n“EMA 9 21 backtest”',
+        'ADAM 2.0 · Şunları deneyebilirsin\n“ICT ve SMC çiz” · “Orderblock nerede?”\n“EMA 9 ve 21 kur” · “Tüm indikatörleri kur”\n“Geri al” · “Yeniden yap” · “İşlem önerisi ver”\n“EMA 9 ve 21 backtest yap”'),
         'notice',null,adamHelpLines(phrase).join('\n\n'));return;
     }
     present([phrase('Try “draw ICT and SMC”, “zoom in”, “open journal”, or “use line chart”. After a confirmed setup, ask “grafikte çiz”.',
@@ -5576,8 +5600,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       'clarify-study':['What should I locate on this chart: a gap or a structure break?','Bu grafikte neyi arayayım: FVG mi, yapı kırılımı mı?'],
       execution:['Order actions are not available in this chat. No order was sent.','Bu sohbet emir işlemi yapmaz. Emir gönderilmedi.'],
       pine:['This chat cannot create or run Pine scripts.','Bu sohbet Pine kodu oluşturamaz veya çalıştıramaz.'],
-      backtest:['This chat cannot start a new backtest. Use + → Historical test settings to open the real test controls.',
-        'Bu sohbetten geçmişe dönük yeni test çalıştıramıyorum. Gerçek test denetimleri için + → Geçmiş test ayarları’nı aç.'],
+      backtest:['Try “EMA 9 21 backtest”. For other studies open + → Historical test settings.',
+        'Ortalama testi için “EMA 9 21 backtest” yaz. Diğer testler için + menüsünden geçmiş test ayarlarını aç.'],
       file:['Use + to attach the active chart or open a chart image for local review. Other files are not handled in chat.','+ menüsünden açık grafiğin görüntüsünü ekleyebilir ya da bir grafik görselini yerel incelemeye açabilirsin. Diğer dosyalar sohbetten işlenmez.'],
       voice:['Voice is not available in this chat.','Bu sohbette ses özelliği yok.'],
     };
