@@ -1,3 +1,4 @@
+import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
 import {readAdamLayerCommand,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99502';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99497';
@@ -101,7 +102,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99502';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99503';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -180,6 +181,8 @@ colors.smt = '#f8a6d3';
 layerNames.density = ['Price touches', 'Fiyat temasları'];
 Object.assign(layerNames, {
   channelWatch: ['Channel transitions', 'Kanal geçişleri'],
+  sma20:['SMA20 (closed candles)','SMA20 (kapanmış mumlar)'],
+  sma50:['SMA50 (closed candles)','SMA50 (kapanmış mumlar)'],
   sweep: ['Sweeps', 'Likidite süpürmesi'], mss: ['MSS', 'Yapı değişimi (MSS)'],
   gapLife: ['FVG status', 'FVG durumu'], ote: ['OTE zone', 'OTE bölgesi'],
   sessions: ['Sessions (NY)', 'Seanslar (NY)'], gann: ['Gann fan', 'Gann fanı'], prior: ['Prior NY range', 'Önceki NY aralığı'],
@@ -2620,6 +2623,35 @@ function showSpiderChannel(context,closedBars,{left,right,top,bottom,position,st
     attemptX:at=>indexes.has(at-interval)?position(indexes.get(at-interval)):NaN});
   return snapshot.active;
 }
+let closedSmaLegend=null;
+const closedSmaLayers=[
+  {id:'sma20',period:20,color:'#a9c8f4',dashed:false},
+  {id:'sma50',period:50,color:'#ffd28f',dashed:true},
+];
+function renderClosedSmaLegend(entries) {
+  if(!closedSmaLegend&&!entries.length)return;
+  if(!closedSmaLegend){
+    closedSmaLegend=document.createElement('p');closedSmaLegend.className='chart-sma-legend';
+    closedSmaLegend.setAttribute('role','status');byId('chart-context').after(closedSmaLegend);
+  }
+  closedSmaLegend.hidden=!entries.length;
+  const text=entries.map(({layer,painted})=>'SMA'+layer.period+' · '+(painted?
+    (layer.dashed?phrase('dashed','kesikli'):phrase('solid','düz')):
+    phrase('insufficient consecutive values','yeterli ardışık değer yok'))).join(' | ');
+  const label=text?text+' · '+phrase('Regular closed-candle prices','Normal mum kapanış fiyatları'):'';
+  if(closedSmaLegend.textContent!==label)closedSmaLegend.textContent=label;
+}
+function drawClosedSmaLayers(context,{data,firstVisible,ending,position,priceY,right,bottom,showLayer}){
+  const enabledLayers=closedSmaLayers.filter(layer=>showLayer(layer.id));
+  if(!enabledLayers.length){renderClosedSmaLegend([]);return;}
+  const from=Math.max(0,firstVisible-49),prefix=data.slice(from,ending);
+  renderClosedSmaLegend(enabledLayers.map(layer=>{
+    const values=closedSmaSeries(prefix,{period:layer.period,cadence:Number(loadedInterval)*60,now:Date.now()/1000})
+      .slice(firstVisible-from);
+    const painted=paintClosedSmaLine(context,values,{x:position,y:priceY,left:10,right,top:14,bottom,color:layer.color,dashed:layer.dashed});
+    return {layer,painted};
+  }));
+}
 function draw() {
   const { context, width, height } = surface(chart);
   tracePoints = [];
@@ -2630,6 +2662,7 @@ function draw() {
   drawingTools?.refresh();
   context.font = '11px ui-monospace, monospace';
   if (view !== 'bars' || !bars.length){
+    renderClosedSmaLegend([]);
     showOHLC(null);spiderChannelPanel?.update(null);updateScenarioTriggerStrip?.(null);updateScenarioTriggerMarker(null);currentScenarioWeave=null;scenarioSpider.stop();
   }
   if (view === 'image' && capture.naturalWidth) {
@@ -2998,6 +3031,7 @@ function draw() {
       } else context.fillRect(horizontal-bodyWidth/2,top,bodyWidth,bodyHeight);
     });
     context.restore();
+    drawClosedSmaLayers(context,{data,firstVisible,ending,position,priceY,right,bottom,showLayer});
     if(chartType==='heikin'){
       context.fillStyle='#c4cbd8';
       context.fillText(phrase('Heikin Ashi · synthetic','Heikin Ashi · sentetik'),16,11);

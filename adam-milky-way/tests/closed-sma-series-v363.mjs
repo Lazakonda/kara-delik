@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {closedSmaSeries,paintClosedSmaLine} from '../src/closed-sma-series.js';
+const row=(i,price=i)=>[(i+1)*60,price,price+1,price-1,price];
+const bars=Array.from({length:65},(_,i)=>row(i));
+const short=closedSmaSeries(bars,{period:20,cadence:60,now:9999});
+assert.equal(short[18],null);assert.equal(short[19],9.5);assert.equal(short[20],10.5);assert.equal(short[64],54.5);
+const long=closedSmaSeries(bars,{period:50,cadence:60,now:9999});
+assert.equal(long[48],null);assert.equal(long[49],24.5);
+assert.equal(closedSmaSeries(bars.slice(0,20),{period:20,cadence:60,now:1259})[19],null);
+const gapBars=bars.filter((_,i)=>i!==22);
+const gap=closedSmaSeries(gapBars,{period:20,cadence:60,now:9999});
+assert.equal(gap[22],null);assert.equal(gap[40],null);assert.equal(gap[41],32.5);
+const commands=[];
+const ctx={save(){},restore(){},beginPath(){},rect(){},clip(){},setLineDash(x){commands.push(x);},moveTo(...a){commands.push(['move',...a]);},lineTo(...a){commands.push(['line',...a]);},stroke(){commands.push('paint');}};
+assert(paintClosedSmaLine(ctx,[3,4,null,6,7],{x:n=>n,y:n=>n,left:0,right:10,top:0,bottom:10,color:'#ccddee',dashed:true}));
+assert.deepEqual(commands,[[5,4],['move',0,3],['line',1,4],['move',3,6],['line',4,7],'paint']);
+console.log('Closed SMA: exact windows, resets across gaps, no open candle, no connected stroke across gaps.');

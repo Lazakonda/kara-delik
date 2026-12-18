@@ -10,7 +10,7 @@ function excerpt(a,b){
 }
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <link rel=stylesheet href="/src/observatory.css">
-<div id=chart-panel><header><button id=open-chart-drawer>Grafik araçları</button><button id=trace>Örümcekle çiz</button></header><canvas id=chart tabindex=0></canvas></div>
+<div id=chart-panel><header><button id=open-chart-drawer>Grafik araçları</button><button id=trace>Örümcekle çiz</button></header><canvas id=chart tabindex=0></canvas><div id=chart-context></div></div>
 <details class=market-question><form id=question-form><input id=question-input><button>Sor</button></form><p id=question-answer role=status></p></details>
 <section data-drawer-panel=validation hidden><details id=validation><summary>Geçmiş Doğrulama</summary><p tabindex=-1 id=research-preview>Masraf ve sonuç penceresi</p><select id=research-second><option value=""></option><option value="pullback">Geri çekilme</option></select><button id=research-run>Testi çalıştır</button></details></section>
 <section data-drawer-panel=archive hidden><details><summary>Veri</summary><input type=file id=history-file aria-label="Arşiv CSV dosyası"></details></section>
@@ -23,6 +23,7 @@ import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 import {createAdamLocalStatReports} from '/src/adam-local-stat-reports.js';
+import {closedSmaSeries,paintClosedSmaLine} from '/src/closed-sma-series.js';
 import {readAdamLayerCommand,readLayerState,canApplyAdamLayer} from '/src/adam-layer-command.js';
 import {isAdamLayerInventory,chartLayerInventory} from '/src/adam-layer-inventory.js';
 import {isAdamStatEvidence,formatAdamStatEvidence} from '/src/adam-stat-evidence.js';
@@ -119,6 +120,15 @@ const readSpiderChannel=({ready})=>ready?{
 }:null;
 const currentLiveQuote=()=>null,liveViewActive=()=>false,visibleBiquoteMarketStatus=()=>null;
 const liveState={},marketFetchedAt=0,autoFollow=true,feedWarning=false;
+${excerpt('let closedSmaLegend=null;', 'function draw() {')}
+window.drawFixtureSma=(count,config)=>{
+ const canvas=byId('chart'),context=canvas.getContext('2d');
+ context.clearRect(0,0,canvas.width,canvas.height);
+ const data=Array.from({length:count},(_,i)=>[(i+1)*3600,10+i,11+i,9+i,10+i]);
+ drawClosedSmaLayers(context,{data,firstVisible:0,ending:data.length,position:i=>i*4+10,
+ priceY:p=>130-p,right:290,bottom:145,showLayer:id=>config.includes(id)});
+ return context.getImageData(0,0,canvas.width,canvas.height).data.some((n,i)=>i%4===3&&n>0);
+};
 ${excerpt('function visibleCandleEnd()', 'function renderQuoteReadiness(')}
 function loadMarket(){state='loading';renderChartAnswer();}
 function selectInstrument(item){selected=item.name;loadMarket();}
@@ -159,7 +169,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -862,6 +872,14 @@ try{
   await ask('FVG’yi aç');
   assert.match(await page.locator('#question-answer').textContent(),/geçici katman odağını kapat/);
   assert.equal(await applyLayer.isVisible(),false);
+  assert.equal(await page.evaluate(()=>window.drawFixtureSma(50,['sma20','sma50'])),true);
+  const legend=page.locator('.chart-sma-legend');
+  assert.match(await legend.textContent(),/SMA20 · düz/);
+  assert.match(await legend.textContent(),/SMA50 · yeterli ardışık değer yok/);
+  assert.equal(await page.evaluate(()=>window.drawFixtureSma(51,['sma50'])),true);
+  assert.match(await legend.textContent(),/SMA50 · kesikli/);
+  assert.equal(await page.evaluate(()=>window.drawFixtureSma(51,[])),false);
+  assert.equal(await legend.isVisible(),false);
   assert.deepEqual(errors,[]);
   await page.close();
  }
