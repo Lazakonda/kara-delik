@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {explainAdamMark} from '../src/adam-teach.js';
+const test={phrase:(_,tr)=>tr,priceText:String,mark:['fvg',5,'FVG',0,3]};
+assert.match(explainAdamMark({...test,study:'fvg',fvg:{side:'up'}}),/tepesi \(3\).*dibinin \(5\)/);
+assert.match(explainAdamMark({...test,study:'fvg',fvg:{side:'down'}}),/dibi \(5\).*tepesinin \(3\)/);
+assert.match(explainAdamMark({...test,study:'fvg',fvg:null}),/sınırlarını burada teyit edemedim/);
+assert.match(explainAdamMark({...test,study:'breaks',structure:{previousClose:5,close:4,level:5}}),/5 seviyesinden 4.*5 eşiğinin öte tarafında/);
+assert.match(explainAdamMark({...test,study:'breaks'}),/ardışık kapanışları doğrulayamadım/);
+assert.equal(explainAdamMark({...test,study:'other'}),'');
+console.log('Teaching copy uses only verified FVG boundaries and consecutive break closes.');

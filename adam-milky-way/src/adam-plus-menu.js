@@ -1,5 +1,5 @@
 // Menu and one truthful, implemented action; optional features are not stubbed.
-export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode}){
+export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode,getTeachMode,onTeachMode}){
  const make=tag=>doc.createElement(tag);
  const root=make('div'),trigger=make('button'),panel=make('div'),capture=make('button');
  const preview=make('figure'),image=make('img'),caption=make('figcaption'),remove=make('button'),status=make('p');
@@ -11,11 +11,13 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
  status.setAttribute('role','status');image.alt='';
  const plan=getPlanMode&&onPlanMode?make('button'):null;
  if(plan){plan.type='button';plan.addEventListener('click',()=>{onPlanMode(!getPlanMode());refresh();});}
- panel.append(capture);if(plan)panel.append(plan);preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
+ const teach=getTeachMode&&onTeachMode?make('button'):null;
+ if(teach){teach.type='button';teach.addEventListener('click',()=>{onTeachMode(!getTeachMode());refresh();});}
+ panel.append(capture);if(plan)panel.append(plan);if(teach)panel.append(teach);preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
  let busy=false,operation=0;
  function toggle(open,restore=false){
    panel.hidden=!open;trigger.setAttribute('aria-expanded',String(open));
-   if(open)(capture.disabled?(plan??trigger):capture).focus({preventScroll:true});
+   if(open)(capture.disabled?(plan??teach??trigger):capture).focus({preventScroll:true});
    else if(restore)trigger.focus({preventScroll:true});
  }
  function refresh(){
@@ -24,6 +26,10 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
    if(plan){
      plan.textContent=phrase('Plan mode (FVG / breaks)','Plan modu (FVG / kırılım)');
      plan.setAttribute('aria-pressed',String(getPlanMode()));
+   }
+   if(teach){
+     teach.textContent=phrase('Teaching mode','Öğret modu');
+     teach.setAttribute('aria-pressed',String(getTeachMode()));
    }
    const eligible=available();
    capture.disabled=busy||!eligible;
@@ -41,7 +47,7 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
    if(event.key!=='Escape'||panel.hidden)return;
    event.preventDefault();event.stopPropagation();toggle(false,true);
  });
- doc.addEventListener('pointerdown',event=>{if(!panel.hidden&&!root.contains(event.target))toggle(false);});
+ doc.addEventListener('click',event=>{if(!panel.hidden&&!root.contains(event.target))toggle(false);});
  capture.addEventListener('click',async()=>{
    if(busy||!available())return;
    const revision=++operation;

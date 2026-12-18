@@ -19,6 +19,7 @@ import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 import {isAdamHelp,adamHelpLines} from '/src/adam-help.js';
+import {explainAdamMark} from '/src/adam-teach.js';
 import {adamPlanEvidence} from '/src/adam-plan-evidence.js';
 import {adamBreakFilter,filterAdamBreakMarks} from '/src/adam-break-filter.js';
 import {describeBreakEvidence} from '/src/adam-break-evidence.js';
@@ -69,7 +70,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -379,6 +380,22 @@ try{
   await ask('FVG çizme');
   assert.match(await page.locator('#question-answer').textContent(),/işaret eklemedim/);
   assert.equal(await card.isVisible(),false);
+  await tools.click();
+  await mode.click(); // Teaching is tested independently of preview.
+  const teach=page.getByRole('button',{name:'Öğret modu',exact:true});
+  assert.equal(await teach.getAttribute('aria-pressed'),'false');
+  await teach.click();
+  assert.equal(await teach.getAttribute('aria-pressed'),'true');
+  await composer.press('Escape');
+  await reopen();
+  await page.evaluate(()=>window.enableBreakProof());
+  await ask('CHoCH nerede?');
+  assert.match(await page.locator('#question-answer').textContent(),/Neden bu işaret\?.*Fitil tek başına yeterli değil/);
+  await reopen();await tools.click();await teach.click();
+  assert.equal(await teach.getAttribute('aria-pressed'),'false');
+  await ask('CHoCH nerede?');
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Neden bu işaret/);
+
   assert.deepEqual(errors,[]);
   await page.close();
  }

@@ -5,7 +5,7 @@ import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
 import {adamSlashMatches} from './adam-slash-commands.js?v=99465';
 import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99465';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
-import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99471';
+import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99473';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
@@ -56,7 +56,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   const urls=doc.defaultView.URL,canvas=chart.querySelector('#chart');
   const attachment=getScreenshotScope&&typeof canvas?.toBlob==='function'&&typeof urls?.createObjectURL==='function'?
     createAdamChartAttachment({getScope:getScreenshotScope,makeURL:blob=>urls.createObjectURL(blob),revokeURL:url=>urls.revokeObjectURL(url)}):null;
-  let planMode=false,planPermit=null,planStale=false,planIssue=null,planEvidence=null,planEvidenceStale=false;
+  let teachMode=false,planMode=false,planPermit=null,planStale=false,planIssue=null,planEvidence=null,planEvidenceStale=false;
   const plan=createAdamChartPreview();
   const card=make('section'),cardTitle=make('strong'),cardSummary=make('p'),cardStatus=make('p');
   const cardApply=make('button'),cardCancel=make('button');
@@ -68,6 +68,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   const tools=attachment?mountAdamPlusMenu({document:doc,phrase,
     available:()=>Boolean(getScreenshotScope()),getPreview:attachment.current,
+    getTeachMode:()=>teachMode,onTeachMode:enabled=>{teachMode=enabled;},
     ...(getPlanScope&&getDraftIntent?{
       getPlanMode:()=>planMode,onPlanMode:enabled=>{planMode=enabled;clearPlan();sync();}
     }:{}),
@@ -350,5 +351,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     canvas?.focus({preventScroll:true});
     canvas?.scrollIntoView({block:'nearest',behavior:'instant'});
   }
-  return {refresh,open,showChart,response,isOpen:()=>!pane.hidden};
+  return {refresh,open,showChart,response,isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }

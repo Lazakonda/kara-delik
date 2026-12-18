@@ -1,3 +1,4 @@
+import {explainAdamMark} from './adam-teach.js?v=99473';
 import {adamPlanEvidence} from './adam-plan-evidence.js?v=99472';
 import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
 import {adamBreakFilter,filterAdamBreakMarks} from './adam-break-filter.js?v=99470';
@@ -15,7 +16,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99465';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99472';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99473';
 import {createAdamLocalContext} from './adam-local-context.js?v=99460';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -83,7 +84,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99472';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99473';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4068,12 +4069,15 @@ function renderChartAnswer(decisionInput) {
     const at=visible[fvg?mark[3]+2:mark[5]][0]+Number(interval)*60;
     const cadence=Number(interval)*60;
     const verifiedBreak=fvg?null:describeBreakEvidence(mark,visible,cadence);
-    const evidence=fvg?fvgEvidenceLabels(describeFvgEvidence(mark,visible,cadence),phrase):
+    const gapProof=fvg?describeFvgEvidence(mark,visible,cadence):null;
+    const evidence=fvg?fvgEvidenceLabels(gapProof,phrase):
       verifiedBreak?[(chartQuestion.breakFilter?'':verifiedBreak.kind+' · ')+(verifiedBreak.side==='up'?phrase('Upward','Yukarı'):phrase('Downward','Aşağı')),
         phrase('Closing price: ','Kapanış fiyatı: ')+priceText(verifiedBreak.close)]:
         [phrase('Candidate mark: consecutive closes could not be verified.','Aday işaret: ardışık kapanış teyit edilemedi.')];
+    const teaching=chartReadingDock?.teachingEnabled()?
+      explainAdamMark({study:chartQuestion.study,mark,fvg:gapProof,structure:verifiedBreak,phrase,priceText}):'';
     present([name+' · '+interval+phrase('m',' dk'),source,title+' '+(fvg?priceText(mark[4])+' – ':'')+priceText(mark[1]),
-      phrase('Candle close: ','Mum kapanışı: ')+timeLabel(at),...evidence].join(' · '),'ready');
+      phrase('Candle close: ','Mum kapanışı: ')+timeLabel(at),...evidence].join(' · ')+(teaching?'\n\n'+teaching:''),'ready');
     return;
   }
   const input=decisionInput??chartDecisionInput();
