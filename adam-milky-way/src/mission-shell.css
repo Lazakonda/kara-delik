@@ -931,3 +931,21 @@
  :root.mw-focus:not(.motion-paused) #terminal .workbench-shell button{transition:background-color .14s,color .14s}
 }
 @keyframes adam-arrive{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock .adam-context-row .chart-reading-context{margin-block:0!important}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock:not(.adam-has-message) .adam-context-row{justify-content:center}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock.adam-has-message .adam-context-row{justify-content:start}
+:root.mw-focus #terminal #chart-reading-dock .adam-model-options:not([hidden]){
+ position:absolute;bottom:calc(100% + 5px);left:0;z-index:11;width:min(100%,276px);max-height:min(48dvh,260px);
+ overflow:auto;box-sizing:border-box;padding:5px;background:#1b1c1f;border:1px solid #383a3f;border-radius:12px;
+ display:grid;gap:2px;box-shadow:0 12px 40px #0005
+}
+.adam-model-options[hidden]{display:none!important}
+:root.mw-focus #terminal #chart-reading-dock .adam-model-options button{
+ display:flex;justify-content:space-between;align-items:center;min-height:36px;padding:6px 10px;
+ background:transparent;border:0;text-align:left;color:#edeff4;font:550 12px/1.4 system-ui
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-model-options button:is([aria-pressed=true],:hover){background:#282a2f}
+:root.mw-focus #terminal #chart-reading-dock .adam-model-options button[aria-pressed=true]::after{content:'✓';color:#83e2db}
+:root.mw-focus #terminal #chart-reading-dock .adam-model-options small{padding:5px 10px;color:#b7bcc6;font:400 11px/1.5 system-ui;text-align:start}
+@media(max-width:760px){:root.mw-focus #terminal #chart-reading-dock .adam-model-options button{min-height:44px}}
