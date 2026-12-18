@@ -10,6 +10,9 @@ export const chartObjects=Object.freeze([
   ['regression','Channels','Regression channel','Regresyon kanalı',2],
   ['stddev','Channels','Standard deviation channel','Standart sapma kanalı',2],
   ['andrews','Channels',"Andrews’ pitchfork",'Andrews yabası',3],
+  ['gannline','Gann','Gann line','Gann çizgisi',2],
+  ['gannfan','Gann','Gann fan','Gann yelpazesi',2],
+  ['ganngrid','Gann','Gann grid','Gann ızgarası',2],
   ['arrow','Shapes','Arrow','Ok',2],
   ['rectangle','Shapes','Rectangle','Dikdörtgen',2],
   ['circle','Shapes','Circle','Daire',2],
@@ -27,6 +30,8 @@ export const chartObjects=Object.freeze([
   ['timeRange','Measures','Time range','Zaman aralığı',2],
   ['datePrice','Measures','Price and time range','Fiyat ve zaman aralığı',2]
 ].map(([id,group,en,tr,points])=>Object.freeze({id,group,en,tr,points})));
+
+export const gannChartObject=id=>id==='gannline'||id==='gannfan'||id==='ganngrid';
 
 export function normalizeChartNote(value){
   return typeof value==='string'&&!/[\p{Cc}\p{Cf}]/u.test(value)&&value.trim().length<=100?value.normalize('NFC').trim():'';

@@ -39,6 +39,18 @@ window.arcDraw=(priceScale,timeScale)=>{
  }finally{ctx.ellipse=previous;}
  return {found,item};
 };
+window.gannDraw=(kind,ys,xs)=>{
+ const item=marketDrawings.get().items.find(i=>i.kind===kind);
+ const ctx=chart.getContext('2d'), found=[];
+ const move=ctx.moveTo,line=ctx.lineTo;
+ let start;
+ ctx.moveTo=function(x,y){start=[x,y];return move.call(this,x,y);};
+ ctx.lineTo=function(x,y){found.push([start,[x,y]]);return line.call(this,x,y);};
+ try{
+   paintManualMarketDrawings(ctx,{frame:chartFrame,getBarIndex:t=>chartFrame.times.indexOf(t),first:0,position:i=>15+i*xs,priceY:p=>900-p*ys},{scope:'single',items:[item]});
+ }finally{ctx.moveTo=move;ctx.lineTo=line;}
+ return {found,item};
+};
 window.verify=()=>({changed,...marketDrawings.get()});
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -67,12 +79,12 @@ try {
    await popup.locator('[data-orbit-interval="15"]').click();
    assert.equal(await page.locator('#lens').inputValue(),'15');assert.equal(await page.evaluate(()=>window.verify().changed),1);
    await page.locator("#chart").scrollIntoViewIfNeeded(); const freshY=(await page.locator("#chart").boundingBox()).y; await tap(44,freshY+78);await popup.locator('[data-orbit-objects]').click();
-   assert.equal(await popup.locator('[data-chart-object]').count(),27);
+   assert.equal(await popup.locator('[data-chart-object]').count(),30);
    await popup.locator('[data-chart-object=triangle]').click();await popup.waitFor({state:'hidden'});
    await tap(45,freshY+110);await tap(70,freshY+130);await tap(100,freshY+100);
    assert.equal(await page.evaluate(()=>window.verify().items[0]?.kind),'triangle');
    await popup.waitFor({state:'hidden'});
-   for(const [tool,anchors] of [['fibtime',[[43,100],[67,125]]],['fibfan',[[45,108],[86,128]]],['fibarcs',[[47,110],[93,133]]],['andrews',[[47,114],[75,102],[110,146]]],['elliott5',[[43,130],[65,100],[85,120],[107,80],[129,96],[151,68]]],['elliott3',[[44,100],[68,139],[89,120],[111,153]]],['cycle',[[45,100],[73,130]]],['fibchannel',[[48,110],[80,92],[112,130]]]]){
+   for(const [tool,anchors] of [['fibtime',[[43,100],[67,125]]],['fibfan',[[45,108],[86,128]]],['fibarcs',[[47,110],[93,133]]],['gannline',[[47,108],[93,155]]],['gannfan',[[47,108],[93,155]]],['ganngrid',[[47,108],[93,155]]],['andrews',[[47,114],[75,102],[110,146]]],['elliott5',[[43,130],[65,100],[85,120],[107,80],[129,96],[151,68]]],['elliott3',[[44,100],[68,139],[89,120],[111,153]]],['cycle',[[45,100],[73,130]]],['fibchannel',[[48,110],[80,92],[112,130]]]]){
      const base=(await page.locator('#chart').boundingBox()).y;
      await tap(45,base+80);
      await popup.locator('[data-orbit-objects]').click();
@@ -91,6 +103,19 @@ try {
        assert(Math.abs(x+rx*Math.cos(phi)-(15+(item.b.time/300-1)*xs+(item.a.time-item.b.time)/300*xs*r))<1e-8);
        assert(Math.abs(y+ry*Math.sin(phi)-(900-item.b.price*ys+(item.b.price-item.a.price)*ys*r))<1e-8);
      }
+   }
+   for(const type of ['gannline','gannfan','ganngrid'])for(const [ys,xs] of [[10,18],[17,11]]){
+     const {found,item}=await page.evaluate(([type,ys,xs])=>window.gannDraw(type,ys,xs),[type,ys,xs]);
+     const expected=(item.b.price-item.a.price)/(item.b.time-item.a.time)*300;
+     const slopes=found.map(([[x1,y1],[x2,y2]])=>-(y2-y1)/(x2-x1)*xs/ys);
+     if(type==='gannline')assert.equal(slopes.length,1);
+     if(type==='gannfan')assert.equal(slopes.length,9);
+     if(type==='ganngrid'){
+       assert(slopes.length>1&&slopes.length<=24);
+       assert(slopes.some(p=>p>0)&&slopes.some(p=>p<0));
+       assert(slopes.every(p=>Math.abs(Math.abs(p)-Math.abs(expected))<1e-8));
+     }
+     assert(slopes.some(p=>Math.abs(p-expected)<1e-8));
    }
    await tap(46,y+92);
    await popup.locator('[data-orbit-objects]').click();

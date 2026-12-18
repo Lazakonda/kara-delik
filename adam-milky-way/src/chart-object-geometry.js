@@ -68,3 +68,39 @@ export function fibonacciArcFrame(dx,dy){
     ratio,rx:Math.SQRT2*Math.abs(dx)*ratio,ry:Math.SQRT2*Math.abs(dy)*ratio,bearing
   }));
 }
+const rates=[[1,8],[1,4],[1,3],[1,2],[1,1],[2,1],[3,1],[4,1],[8,1]];
+const finite=Number.isFinite;
+export function calibrateGann(a,b){
+  if(![a?.bar,a?.price,b?.bar,b?.price].every(finite)||a.bar===b.bar||a.price===b.price)return null;
+  const dx=b.bar-a.bar,dy=b.price-a.price;
+  const spacing=Math.abs(dx),step=Math.abs(dy);
+  return finite(step/spacing)?{a,b,dir:Math.sign(dx),spacing,step,pricePerBar:dy/dx}:null;
+}
+export function gannFanSegments(cal,toBar){
+  if(!cal||!finite(toBar)||(toBar-cal.a.bar)*cal.dir<=0)return [];
+  return rates.map(([p,q])=>{
+    const multiple=p/q,y=cal.a.price+(toBar-cal.a.bar)*cal.pricePerBar*multiple;
+    return {a:cal.a,b:{bar:toBar,price:y},multiple,label:p+'×'+q};
+  }).filter(line=>finite(line.b.price));
+}
+export function gannGridSegments(cal,view,cap=48){
+  if(!cal||![view?.left,view?.right,view?.min,view?.max].every(finite)||
+     view.left>=view.right||view.min>=view.max||!Number.isInteger(cap)||cap<2||cap>96)return [];
+  const [l,r]=[view.left,view.right].map(x=>(x-cal.a.bar)/cal.spacing);
+  const [lo,hi]=[view.min,view.max].map(y=>(y-cal.a.price)/cal.step);
+  if(![l,r,lo,hi].every(finite))return [];
+  const out=[];
+  for(const sign of [-1,1]){
+    const offsets=[lo-sign*l,hi-sign*l,lo-sign*r,hi-sign*r];
+    const min=Math.ceil(Math.min(...offsets)),max=Math.floor(Math.max(...offsets));
+    if(!Number.isSafeInteger(min)||!Number.isSafeInteger(max))continue;
+    const stride=Math.max(1,Math.ceil((max-min+1)/cap));
+    let k=Math.ceil(min/stride)*stride;
+    for(let i=0;i<cap&&k<=max;i++,k+=stride){
+      const points=[{bar:view.left,price:cal.a.price+(sign*l+k)*cal.step},
+        {bar:view.right,price:cal.a.price+(sign*r+k)*cal.step}];
+      if(points.every(p=>finite(p.price)))out.push({a:points[0],b:points[1],sign,offset:k});
+    }
+  }
+  return out;
+}

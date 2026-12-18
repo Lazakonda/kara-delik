@@ -1,5 +1,5 @@
-import {chartObjects,normalizeChartNote} from './chart-object-catalog.js?v=99557';
-import {fibonacciArcFrame} from './chart-object-geometry.js?v=99557';
+import {chartObjects,normalizeChartNote,gannChartObject} from './chart-object-catalog.js?v=99558';
+import {fibonacciArcFrame,calibrateGann,gannFanSegments,gannGridSegments} from './chart-object-geometry.js?v=99558';
 // Session-only chart marks. Never feed the analysis, watch, alerts or orders.
 export function marketDrawingPoint(frame,x,y){
   if(!frame||!Number.isFinite(x)||!Number.isFinite(y)||x<frame.left||x>=frame.right||
@@ -18,7 +18,9 @@ export function createMarketDrawingState(){
   }
   function point(point,channelEvidence){
     if(!scope||!mode||!Number.isFinite(point?.price)||!Number.isFinite(point?.time))return false;
+    const gann=gannChartObject(mode);
     const definition=chartObjects.find(o=>o.id===mode),first=anchors[0],previous=anchors.at(-1);
+    if(first&&gann&&(first.time===point.time||first.price===point.price))return false;
     if(previous&&previous.time===point.time&&previous.price===point.price)return false;
     if(first&&(mode==='trend'||mode==='fibtime'||mode==='fibarcs'||mode==='fibfan'||mode==='cycle')&&first.time===point.time)return false;
     if(first&&(mode==='fib'||mode==='priceRange'||mode==='fibarcs'||mode==='fibfan')&&point.price===first.price)return false;
@@ -115,6 +117,28 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
         if(x<frame.left||x>frame.right)continue;
         vert(x);label(String(ratio),x+3,frame.top+13);
       }
+    }else if(gannChartObject(item.kind)){
+      const calibration=calibrateGann({bar:getBarIndex(item.a.time),price:item.a.price},
+        {bar:getBarIndex(item.b.time),price:item.b.price});
+      const step=position(1)-position(0);
+      if(!calibration||!(step>0))continue;
+      const barAt=x=>first+(x-position(0))/step;
+      const toPoint=p=>[position(p.bar-first),priceY(p.price)];
+      if(item.kind==='ganngrid'){
+        const grid=gannGridSegments(calibration,{left:barAt(frame.left),right:barAt(frame.right),min:frame.min,max:frame.max},12);
+        ctx.save();ctx.globalAlpha*=.45;
+        for(const segment of grid)line(toPoint(segment.a),toPoint(segment.b));
+        ctx.restore();
+      }else if(item.kind==='gannline'){
+        line(a,b);
+      }else{
+        for(const segment of gannFanSegments(calibration,barAt(calibration.dir>0?frame.right:frame.left))){
+          ctx.setLineDash(segment.multiple===1?[]:[3,4]);
+          line(toPoint(segment.a),toPoint(segment.b));
+        }
+      }
+      if(b[0]>=frame.left&&b[0]<frame.right-70&&b[1]>frame.top+12&&b[1]<frame.bottom)
+        label('1×1 · '+Number(calibration.pricePerBar.toPrecision(5))+' / bar',b[0]+4,b[1]-4);
     }else if(item.kind==='fibarcs'){
       if(!dx||!dy)continue;
       line(a,b);ctx.setLineDash([5,3]);
@@ -254,7 +278,9 @@ export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redra
     }
     canvas.classList.toggle('drawing-cursor',Boolean(v.mode));
     const step=v.anchors.length+1,definition=chartObjects.find(o=>o.id===v.mode);
-    const hint=definition?phrase(definition.en+' · Choose point '+step,definition.tr+' · '+step+'. noktayı seç'):'';
+    const hint=definition?gannChartObject(v.mode)&&step===2?
+      phrase(definition.en+' · Choose another candle and price to set 1×1.',definition.tr+' · 1×1 ölçeği için başka bir mum ve fiyat seç.'):
+      phrase(definition.en+' · Choose point '+step,definition.tr+' · '+step+'. noktayı seç'):'';
     if(live.textContent!==hint)live.textContent=hint;
     live.hidden=!hint;
   }
@@ -266,6 +292,8 @@ export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redra
       if(reading.pending&&['regression','stddev'].includes(reading.mode))
         live.textContent=phrase('Choose an endpoint with a continuous run of at least 3 closed candles.',
           'En az üç ardışık kapanmış mum içeren bir bitiş noktası seç.');
+      if(reading.pending&&gannChartObject(reading.mode))
+        live.textContent=phrase('The second candle and price must both differ.','İkinci nokta farklı bir mumda ve farklı bir fiyatta olmalı.');
       return false;
     }
     refresh();redraw();return true;

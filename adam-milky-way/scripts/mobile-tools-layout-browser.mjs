@@ -23,9 +23,10 @@ document.querySelector('.workbench-replay-launch').onclick=()=>replay.open=!repl
 const line=document.querySelector('[data-plot-drawing]');
 line.onclick=()=>{line.setAttribute('aria-pressed','true');document.querySelector('.plot-drawing-help').hidden=false;get('chart').focus();window.placed=true;};
 const scope=JSON.stringify(['biquote','XAU/USD','5','',null]);
-let items=[{kind:'trend',a:{time:60,price:400},b:{time:120,price:402}}];
+let items=[{kind:'trend',a:{time:60,price:400},b:{time:120,price:402}},{kind:'gannfan',a:{time:120,price:402},b:{time:300,price:410}}];
+let completeHistory=false;window.loadFinalAnchor=()=>{completeHistory=true;};
 const saved=mountSavedDrawingsPanel({doc:document,phrase,storage:localStorage,
- getChart:()=>({scope,items,times:[60,120],label:'XAU/USD · 5 dk'}),
+ getChart:()=>({scope,items,times:completeHistory?[60,120,300]:[60,120],label:'XAU/USD · 5 dk'}),
  apply:(key,next)=>{if(key!==scope)return false;items=next;return true;},returnToChart:()=>get('chart').focus()});
 window.clearDrawings=()=>{items=[];};window.drawings=()=>items;
 mountChartWorkspace({chart,phrase,openSavedDrawings:button=>saved.open(button),getStatus:()=>({mode:'current',caption:'biquote',hint:'Kaynak'})});
@@ -71,8 +72,12 @@ try{
    await page.evaluate(()=>window.clearDrawings());
    await tools.click();await popup.getByRole('button',{name:'Kayıtlı Çizimler',exact:true}).click();
    saved=page.getByRole('dialog',{name:'Kayıtlı Çizimler'});
-   await saved.getByRole('button',{name:'ICT çizgi 1 nesne'}).click();
-   assert.deepEqual(await page.evaluate(()=>window.drawings()),[{kind:'trend',a:{time:60,price:400},b:{time:120,price:402}}]);
+   await saved.getByRole('button',{name:'ICT çizgi 2 nesne'}).click();
+   assert.match(await saved.getByRole('status').textContent(),/mumlar yüklü değil/);
+   assert.deepEqual(await page.evaluate(()=>window.drawings()),[]);
+   await page.evaluate(()=>window.loadFinalAnchor());
+   await saved.getByRole('button',{name:'ICT çizgi 2 nesne'}).click();
+   assert.deepEqual(await page.evaluate(()=>window.drawings()),[{kind:'trend',a:{time:60,price:400},b:{time:120,price:402}},{kind:'gannfan',a:{time:120,price:402},b:{time:300,price:410}}]);
    await page.waitForFunction(()=>document.activeElement===document.getElementById('chart'));
    await tools.click();await showGroup('Çalışma alanı');
    await popup.getByRole('button',{name:'Çalışma alanını aç',exact:true}).click();

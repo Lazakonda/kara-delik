@@ -388,6 +388,13 @@ try{
   await noteDialog.getByRole('button',{name:'Grafikte yerini seç'}).click();
   await page.waitForFunction(()=>window.drawingFixture().mode==='text');
   await reopen();
+  await ask('Gann yelpazesi çiz');
+  await page.waitForFunction(()=>window.drawingFixture().mode==='gannfan');
+  assert.match(await page.locator('#question-answer').textContent(),/Grafikte 2 nokta seç/);
+  await reopen();
+  await ask('Gann yelpazesi grafikten kaldır');
+  assert.match(await page.locator('#question-answer').textContent(),/tamamlanmamış çizim iptal edildi/);
+  assert.equal(await page.evaluate(()=>window.drawingFixture().mode),'');
   await ask('Fibonacci yayları çiz');
   await page.waitForFunction(()=>window.drawingFixture().mode==='fibarcs');
   assert.match(await page.locator('#question-answer').textContent(),/Grafikte 2 nokta seç/);
