@@ -102,3 +102,20 @@ assert.equal(scanAuditSnapshot(providerRows,{...auditOptions,catalog:coverageCat
 const {adamScanCoverageDataReasons}=await import('../src/trade-desk.js');
 const directReasons=adamScanCoverageDataReasons([...mixed,{symbol:'issue-0',kind:'none'},{symbol:'last',kind:'scan-expired',scanCheck:{state:'scenario'}},{symbol:'session',kind:'session-expired'}]);
 assert.deepEqual(directReasons,{candles:152},'Do not count recorded closure, expiry, deferred, or an old duplicate as actual data failure.');
+
+const {adamScanSymbolStatus}=await import('../src/trade-desk.js');
+assert.deepEqual(adamScanSymbolStatus([
+ {symbol:'BTC/USD',kind:'gap',source:'Kraken'},
+ {symbol:'XAU/USD',kind:'reopened-awaiting',source:'secret'},
+ {symbol:'BTC/USD',kind:'none',source:'Kraken'},
+ {symbol:'EUR/USD',kind:'adaptive-context',source:'biquote'},
+ {symbol:'NZD/USD',kind:'unavailable',issue:'limit-deferred'},
+ {symbol:'USD/JPY',kind:'scan-expired',scanCheck:{state:'scenario'}},
+],['BTC/USD','XAU/USD','EUR/USD','USD/JPY','NZD/USD','BRN']),[
+ {symbol:'BTC/USD',code:'checked',source:'Kraken'},
+ {symbol:'XAU/USD',code:'session-open'},
+ {symbol:'EUR/USD',code:'context',source:'biquote'},
+ {symbol:'USD/JPY',code:'expired'},
+ {symbol:'NZD/USD',code:'deferred'},
+ {symbol:'BRN',code:'not-started'},
+]);

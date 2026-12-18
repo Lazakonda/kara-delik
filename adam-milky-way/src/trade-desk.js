@@ -521,6 +521,20 @@ export function adamScanCoverageDataReasons(rows){
   return Object.fromEntries(scanDataBreakdown(unique.filter(row=>!scanRowDeferred(row)&&
     !verifiedSessionRow(row)&&row.kind!=='session-expired'&&!expiredAssessment(row))));
 }
+export function adamScanSymbolStatus(rows,catalog){
+  const newest=new Map(rows.map(row=>[row.symbol,row]));
+  const symbols=tradeScanUniverse(catalog);
+  return symbols.map(symbol=>{
+    const row=newest.get(symbol);
+    if(!row)return {symbol,code:'not-started'};
+    const code=scanRowDeferred(row)?'deferred':
+      expiredAssessment(row)?'expired':
+      row.kind==='session-expired'?'session-expired':
+      scanDataReason(row)||'checked';
+    const source=sourceOf(row);
+    return {symbol,code,...(source?{source}:{})};
+  });
+}
 export function scanResultHeadline({assessed,pending},{hasShortlist},phrase){
   if(hasShortlist)return pending?
     phrase('Provisional shortlist','Geçici kısa liste'):phrase('Current shortlist','Güncel kısa liste');
@@ -2140,7 +2154,7 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       return {symbol:row.symbol,entry:levels.entry,stop:levels.stop,target:levels.target};
     });
     return {total,interval:style?tradeProfiles[style].interval:null,coverage,
-      confirmed:counts.confirmed,waiting:counts.waiting,technical:counts.technical,results,dataReasons:adamScanCoverageDataReasons(current)};
+      confirmed:counts.confirmed,waiting:counts.waiting,technical:counts.technical,results,dataReasons:adamScanCoverageDataReasons(current),symbolStatus:adamScanSymbolStatus(current,scanCatalog)};
   }
   return {open,close:closeDesk,refresh,beginAutoScan,adamScanSnapshot,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
 }
