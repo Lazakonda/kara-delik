@@ -1,5 +1,6 @@
 import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
-import {previousAdamChartTopic} from './adam-chart-reference.js?v=99468';
+import {adamBreakFilter,filterAdamBreakMarks} from './adam-break-filter.js?v=99470';
+import {previousAdamChartTopic,refersToAdamChartTopic} from './adam-chart-reference.js?v=99468';
 import {describeFvgEvidence,fvgEvidenceLabels} from './adam-fvg-evidence.js?v=99467';
 import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=99454';
 import {symbolBadge} from './symbol-badges.js?v=99455';
@@ -11,7 +12,7 @@ import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99465';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
-import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99468';
+import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99466';
 import {createAdamLocalContext} from './adam-local-context.js?v=99460';
@@ -81,7 +82,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99469';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99470';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3948,7 +3949,7 @@ function activeAdamStudyMark(data=revealed()){
   const q=chartQuestion;
   if(!q?.study||q.name!==currentSymbol()[0]||String(q.interval)!==String(loadedInterval)||
      (q.pinnedSource!==undefined&&q.pinnedSource!==source)||view!=='bars'||state!=='ready')return null;
-  return pickAdamStudyMark(analysis?.marks,q.study,data);
+  return pickAdamStudyMark(filterAdamBreakMarks(analysis?.marks,q.breakFilter),q.study,data);
 }
 function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
@@ -4003,6 +4004,7 @@ function renderChartAnswer(decisionInput) {
     present(chartQuestion.termExplanations.map(({name,tr,en})=>name+': '+phrase(en,tr)).join('\n\n'),'ready');
     return;
   }
+  if(chartQuestion.breakChoice){present(phrase('Which should I mark: BOS or CHoCH?','Hangisini işaretleyeyim: BOS mu, CHoCH mu?'));return;}
   if(chartQuestion.studyAmbiguous){
     present(phrase('Which should I mark: the FVG or the structure break?','Hangisini işaretleyeyim: FVG’yi mi, yapı kırılımını mı?'));
     return;
@@ -4050,7 +4052,7 @@ function renderChartAnswer(decisionInput) {
     const visible=revealed();
     const mark=activeAdamStudyMark(visible);
     const fvg=chartQuestion.study==='fvg';
-    const title=fvg?'FVG':phrase('Structure break','Yapı kırılımı');
+    const title=fvg?'FVG':chartQuestion.breakFilter??phrase('Structure break','Yapı kırılımı');
     if(!mark){
       present(phrase('No matching mark in the loaded closed candles: ','Yüklenen kapanmış mumlarda eşleşen işaret yok: ')+title+'.','blocked');return;
     }
@@ -4066,7 +4068,7 @@ function renderChartAnswer(decisionInput) {
     const cadence=Number(interval)*60;
     const verifiedBreak=fvg?null:describeBreakEvidence(mark,visible,cadence);
     const evidence=fvg?fvgEvidenceLabels(describeFvgEvidence(mark,visible,cadence),phrase):
-      verifiedBreak?[verifiedBreak.kind+' · '+(verifiedBreak.side==='up'?phrase('Upward','Yukarı'):phrase('Downward','Aşağı')),
+      verifiedBreak?[(chartQuestion.breakFilter?'':verifiedBreak.kind+' · ')+(verifiedBreak.side==='up'?phrase('Upward','Yukarı'):phrase('Downward','Aşağı')),
         phrase('Closing price: ','Kapanış fiyatı: ')+priceText(verifiedBreak.close)]:
         [phrase('Candidate mark: consecutive closes could not be verified.','Aday işaret: ardışık kapanış teyit edilemedi.')];
     present([name+' · '+interval+phrase('m',' dk'),source,title+' '+(fvg?priceText(mark[4])+' – ':'')+priceText(mark[1]),
@@ -4198,12 +4200,16 @@ byId('question-form').addEventListener('submit', (event) => {
     renderChartAnswer();return;
   }
   if(study){
+    const requested=study==='breaks'?adamBreakFilter(input):null;
+    const breakFilter=requested??(study==='breaks'&&priorStudy==='breaks'&&refersToAdamChartTopic(input)
+      ?chartQuestion?.breakFilter:null);
+    if(breakFilter==='choose'){chartQuestion={breakChoice:true};renderChartAnswer();return;}
     const same=name===currentSymbol()[0]&&String(interval)===String(loadedInterval);
     if(!same&&(!instrument||String(interval)!==String(byId('lens').value))){
       chartQuestion={scopeNotice:true};renderChartAnswer();return;
     }
     const retrying=same&&state==='error'&&source!=='CSV';
-    chartQuestion={name,interval,study,pinnedReplay:replayEnd,recordStudy:adamContext.enabled(),...(same&&!retrying?{pinnedSource:source}:{})};
+    chartQuestion={name,interval,study,breakFilter,pinnedReplay:replayEnd,recordStudy:adamContext.enabled(),...(same&&!retrying?{pinnedSource:source}:{})};
     if(!same){chartQuestion.focusWhenReady=true;selectInstrument(instrument);return;}
     if(retrying){chartQuestion.focusWhenReady=true;loadMarket();return;}
     const mark=activeAdamStudyMark(),data=revealed();

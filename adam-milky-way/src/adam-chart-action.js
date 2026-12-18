@@ -1,3 +1,4 @@
+import {adamBreakFilter} from './adam-break-filter.js?v=99470';
 import {refersToAdamChartTopic} from './adam-chart-reference.js?v=99468';
 import {marketSearchKey} from './market-search.js?v=99445';
 
@@ -5,7 +6,7 @@ const commandWords=input=>String(input??'').split(/[^\p{L}\p{N}]+/u).map(marketS
 const normalized=input=>commandWords(input).join(' ');
 const definition=/\b(?:nedir|ne demek|anlat|acikla|ne anlama gelir|whats|what is|define|explain)\b/;
 const fvgTerms=/\b(?:fvg|fvg yi|fair value gap)\b/;
-const breakTerms=/\b(?:kirilim|kirilma|kirilm|kirlim|breakout|structure break|bos|choch)\b/;
+const breakTerms=/\b(?:kirilim|kirilma|kirilm|kirlim|breakout|structure break)\b/;
 const locate=/\b(?:ner(e)?de|neresinde|hangi mum(?:da)?|bul|goster|gosterir|ciz|cizer|isaretle|isaretler|where|find|show|draw|plot|mark)\b/;
 const negated=/\b(?:degil|istemiyorum|isteme|olmasin|dont|do not|without|asla|kapat|sil|temizle|cizme\w*|gosterme\w*|isaretleme\w*|yapma\w*)\b/;
 const glossary=[
@@ -31,8 +32,8 @@ export function adamChartStudy(input,previous=null,instrument=null){
  const naked=symbolNames.reduce((value,symbol)=>value.startsWith(symbol+' ')?value.slice(symbol.length+1):
    value.endsWith(' '+symbol)?value.slice(0,-symbol.length-1):value,text);
  if(negated.test(text)||definition.test(text)||/\b(?:sormustum|demistim|yazmistim|bahsetmistim)\b/.test(text))return null;
- const types=[fvgTerms.test(text)?'fvg':null,breakTerms.test(text)?'breaks':null].filter(Boolean);
- const exact=/^(?:fvg|fair value gap|bos|choch|kirilim|kirilma|kirilm|kirlim|breakout|structure break)$/.test(naked);
+ const types=[fvgTerms.test(text)?'fvg':null,(breakTerms.test(text)||adamBreakFilter(input))?'breaks':null].filter(Boolean);
+ const exact=/^(?:fvg|fair value gap|bos|choch|kirilim|kirilma|kirilm|kirlim|breakout|structure break|break of structure|change of character)$/.test(naked);
  if(types.length&&!exact&&!locate.test(text))return null;
  if(types.length>1)return 'ambiguous';
  if(types.length)return types[0];

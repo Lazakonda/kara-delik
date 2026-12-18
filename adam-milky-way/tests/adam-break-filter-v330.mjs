@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {adamBreakFilter,filterAdamBreakMarks} from '../src/adam-break-filter.js';
+assert.equal(adamBreakFilter('BOS nerede?'),'BOS');
+assert.equal(adamBreakFilter('ChOCh göster'),'CHoCH');
+assert.equal(adamBreakFilter('Change of Character'),'CHoCH');
+assert.equal(adamBreakFilter('BOS ve CHoCH göster'),'choose');
+assert.equal(adamBreakFilter('kırılım nerede?'),null);
+assert.equal(adamBreakFilter('boş chochex'),null);
+const a=['breaks',6,'BOS ↑',1,undefined,4], b=['breaks',3,'CHoCH ↓',3,undefined,6], c=['fvg',6,'FVG',1,4];
+assert.deepEqual(filterAdamBreakMarks([a,b,c],'BOS'),[a]);
+assert.deepEqual(filterAdamBreakMarks([a,b,c],'CHoCH'),[b]);
+assert.deepEqual(filterAdamBreakMarks([b],'BOS'),[]);
+assert.deepEqual(filterAdamBreakMarks([a,b,c],null),[a,b,c]);
+console.log('Exact BOS and CHoCH intent, no opposite-mark fallback.');
