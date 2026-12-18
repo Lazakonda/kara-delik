@@ -1,4 +1,4 @@
-import {chartObjects} from './chart-object-catalog.js?v=99551';
+import {chartObjects} from './chart-object-catalog.js?v=99552';
 // Session-only chart marks. Never feed the analysis, watch, alerts or orders.
 export function marketDrawingPoint(frame,x,y){
   if(!frame||!Number.isFinite(x)||!Number.isFinite(y)||x<frame.left||x>=frame.right||
@@ -9,47 +9,41 @@ export function marketDrawingPoint(frame,x,y){
 }
 export function createMarketDrawingState(){
   const scopes=new Map();
-  let scope='',mode='',pending=null,extra=null,hidden=false;
-  function setScope(next){
-    if(next!==scope){scope=next;mode='';pending=null;extra=null;}
-  }
-  function select(next){mode=scope&&chartObjects.some(o=>o.id===next)?next:'';pending=null;extra=null;}
+  let scope='',mode='',anchors=[],hidden=false;
+  function setScope(next){if(next!==scope){scope=next;mode='';anchors=[];}}
+  function select(next){mode=scope&&chartObjects.some(o=>o.id===next)?next:'';anchors=[];}
   function point(point){
     if(!scope||!mode||!Number.isFinite(point?.price)||!Number.isFinite(point?.time))return false;
-    const definition=chartObjects.find(o=>o.id===mode);
-    if(definition.points>1&&!pending){pending={...point};return true;}
-    if(pending&&(pending.time===point.time&&(pending.price===point.price||mode==='trend')))return false;
-    if(definition.points===3&&!extra){
-      if((mode==='channel'&&point.time===pending.time)||(mode==='andrews'&&point.time<=pending.time)||(mode==='fibextension'&&point.price===pending.price))return false;
-      extra={...point};return true;
-    }
-    if(extra&&extra.time===point.time&&extra.price===point.price)return false;
-    if(mode==='andrews'&&point.time<=pending.time)return false;
-    if((mode==='fibtime'||mode==='fibfan')&&point.time===pending.time)return false;
-    if(mode==='fibfan'&&point.price===pending.price)return false;
-    if((mode==='fib'||mode==='priceRange')&&point.price===pending.price)return false;
+    const definition=chartObjects.find(o=>o.id===mode),first=anchors[0],previous=anchors.at(-1);
+    if(previous&&previous.time===point.time&&previous.price===point.price)return false;
+    if(first&&(mode==='trend'||mode==='fibtime'||mode==='fibfan'||mode==='cycle')&&first.time===point.time)return false;
+    if(first&&(mode==='fib'||mode==='priceRange'||mode==='fibfan')&&point.price===first.price)return false;
+    if(anchors.length===1&&(['channel','fibchannel'].includes(mode)&&point.time===first.time||
+      mode==='fibextension'&&point.price===first.price))return false;
+    if(first&&mode==='andrews'&&point.time<=first.time)return false;
+    if(previous&&mode.startsWith('elliott')&&point.time<=previous.time)return false;
+    anchors.push({...point});
+    if(anchors.length<definition.points)return true;
+    const item=mode==='horizontal'?{kind:mode,price:point.price}:
+      {kind:mode,...Object.fromEntries(anchors.map((value,index)=>['abcdef'[index],value]))};
     const current=scopes.get(scope)??[];
-    const item=mode==='horizontal'?{kind:mode,price:point.price}:mode==='vertical'?{kind:mode,a:{...point}}:
-      extra?{kind:mode,a:pending,b:extra,c:{...point}}:{kind:mode,a:pending,b:{...point}};
     scopes.delete(scope);scopes.set(scope,[...current,item].slice(-24));
     if(scopes.size>12)scopes.delete(scopes.keys().next().value);
-    mode='';pending=null;extra=null;hidden=false;
+    mode='';anchors=[];hidden=false;
     return true;
   }
   function undo(){
-    if(extra){extra=null;return;}
-    if(pending){pending=null;return;}
-    const list=scopes.get(scope);
-    if(list?.length)list.pop();
-    mode='';pending=null;extra=null;
+    if(anchors.length){anchors.pop();return;}
+    const list=scopes.get(scope);if(list?.length)list.pop();
+    mode='';anchors=[];
   }
   function restore(expected,items){
     if(!scope||scope!==expected||!Array.isArray(items)||items.length>24)return false;
     scopes.delete(scope);scopes.set(scope,items.map(item=>structuredClone(item)));
     if(scopes.size>12)scopes.delete(scopes.keys().next().value);
-    mode='';pending=null;extra=null;hidden=false;return true;
+    mode='';anchors=[];hidden=false;return true;
   }
-  return {setScope,select,point,undo,restore,toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending,extra,items:scopes.get(scope)??[]};}};
+  return {setScope,select,point,undo,restore,toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending:anchors[0]??null,extra:anchors[1]??null,anchors:[...anchors],items:scopes.get(scope)??[]};}};
 }
 export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,position},state){
   if(!frame||!state?.scope||state.hidden||(!state.items.length&&!state.pending))return;
@@ -69,18 +63,29 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
     const b=at(item.b),c=item.c&&at(item.c);
     if(!b||(item.c&&!c))continue;
     const dx=b[0]-a[0],dy=b[1]-a[1];
-    if(item.kind==='andrews'){
+    if(item.kind.startsWith('elliott')){
+      const points=['a','b','c','d','e','f'].filter(key=>item[key]).map(key=>at(item[key]));
+      if(points.some(p=>!p))continue;
+      const labels=item.kind==='elliott5'?['0','1','2','3','4','5']:['0','A','B','C'];
+      points.forEach((p,i)=>{
+        if(i)line(points[i-1],p);
+        label(labels[i],Math.max(frame.left+2,p[0]+3),Math.max(frame.top+12,p[1]-6));
+      });
+    }else if(item.kind==='andrews'){
       const endX=(b[0]+c[0])/2,deltaX=endX-a[0],deltaPrice=(item.b.price+item.c.price)/2-item.a.price;
       if(!(deltaX>0))continue;
       for(const [p,anchor] of [[a,item.a],[b,item.b],[c,item.c]]){
         const y=priceY(anchor.price+deltaPrice*(frame.right-p[0])/deltaX);
         line(p,[frame.right,y]);
       }
-    }else if(item.kind==='fibtime'){
+    }else if(item.kind==='fibtime'||item.kind==='cycle'){
       const delta=b[0]-a[0];
       if(!delta)continue;
       ctx.setLineDash([4,4]);
-      for(const ratio of [0,1,2,3,5,8,13,21,34,55,89,144,233]){
+      const lower=Math.floor(Math.min((frame.left-a[0])/delta,(frame.right-a[0])/delta));
+      const upper=Math.ceil(Math.max((frame.left-a[0])/delta,(frame.right-a[0])/delta));
+      const ratios=item.kind==='cycle'?Array.from({length:Math.min(160,upper-lower+1)},(_,i)=>i+lower):[0,1,2,3,5,8,13,21,34,55,89,144,233];
+      for(const ratio of ratios){
         const x=a[0]+delta*ratio;
         if(x<frame.left||x>frame.right)continue;
         vert(x);label(String(ratio),x+3,frame.top+13);
@@ -94,12 +99,15 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
         line(a,[edge,priceY(item.a.price+(target-item.a.price)*(edge-a[0])/dx)]);
         if(b[0]>=frame.left&&b[0]<=frame.right)label((ratio*100).toFixed(1)+'%',b[0]+3,priceY(target)-3);
       }
-    }else if(item.kind==='ray'||item.kind==='extended'||item.kind==='channel'){
+    }else if(item.kind==='ray'||item.kind==='extended'||item.kind==='channel'||item.kind==='fibchannel'){
       const t=2+Math.max((frame.right-frame.left)/Math.max(Math.abs(dx),1),(frame.bottom-frame.top)/Math.max(Math.abs(dy),1));
       const end=[a[0]+t*dx,a[1]+t*dy];
       const start=item.kind==='ray'?a:[a[0]-t*dx,a[1]-t*dy];
       line(start,end);
-      if(c){const d=c[1]-(a[1]+(c[0]-a[0])*dy/dx);line([start[0],start[1]+d],[end[0],end[1]+d]);}
+      if(c){
+        const d=c[1]-(a[1]+(c[0]-a[0])*dy/dx);
+        for(const ratio of item.kind==='fibchannel'?[.618,1,1.618,2.618,4.236]:[1])line([start[0],start[1]+d*ratio],[end[0],end[1]+d*ratio]);
+      }
     }else if(item.kind==='arrow'){
       line(a,b);const angle=Math.atan2(dy,dx);
       for(const turn of [-.55,.55])line(b,[b[0]-11*Math.cos(angle+turn),b[1]-11*Math.sin(angle+turn)]);
@@ -126,7 +134,7 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
     }else{line(a,b);}
   }
   ctx.setLineDash([]);
-  for(const point of [state.pending,state.extra]){
+  for(const point of state.anchors??[state.pending,state.extra]){
     const p=point&&at(point);
     if(p){ctx.beginPath();ctx.arc(...p,3,0,Math.PI*2);ctx.fill();}
   }
@@ -181,7 +189,7 @@ export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redra
         button.setAttribute('aria-pressed',String(id==='visibility'?v.hidden:v.mode===id));
     }
     canvas.classList.toggle('drawing-cursor',Boolean(v.mode));
-    const step=v.extra?3:v.pending?2:1,definition=chartObjects.find(o=>o.id===v.mode);
+    const step=v.anchors.length+1,definition=chartObjects.find(o=>o.id===v.mode);
     const hint=definition?phrase(definition.en+' · Choose point '+step,definition.tr+' · '+step+'. noktayı seç'):'';
     if(live.textContent!==hint)live.textContent=hint;
     live.hidden=!hint;

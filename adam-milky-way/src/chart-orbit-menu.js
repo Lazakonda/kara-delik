@@ -1,6 +1,6 @@
-import {chartObjects} from './chart-object-catalog.js?v=99551';
+import {chartObjects} from './chart-object-catalog.js?v=99552';
 
-const groups={Lines:'Çizgiler',Channels:'Kanallar',Shapes:'Şekiller',Fibonacci:'Fibonacci',Measures:'Ölçümler'};
+const groups={Lines:'Çizgiler',Channels:'Kanallar',Shapes:'Şekiller',Fibonacci:'Fibonacci',Elliott:'Elliott',Measures:'Ölçümler'};
 const preferred=['1','5','15','30','60','240','1440','10080'];
 export function orbitIntervals(options,value){
   const eligible=options.filter(o=>!o.disabled&&!o.hidden&&/^\d+$/u.test(o.value));

@@ -73,7 +73,7 @@ try{
    saved=page.getByRole('dialog',{name:'Kayıtlı Çizimler'});
    await saved.getByRole('button',{name:'ICT çizgi 1 nesne'}).click();
    assert.deepEqual(await page.evaluate(()=>window.drawings()),[{kind:'trend',a:{time:60,price:400},b:{time:120,price:402}}]);
-   assert(await chart.evaluate(n=>document.activeElement===n));
+   await page.waitForFunction(()=>document.activeElement===document.getElementById('chart'));
    await tools.click();await showGroup('Çalışma alanı');
    await popup.getByRole('button',{name:'Çalışma alanını aç',exact:true}).click();
    assert(await workspace.isVisible());
@@ -98,7 +98,7 @@ try{
    await showGroup('Çizim araçları');
    await popup.getByRole('button',{name:'Yatay çizgi',exact:true}).click();
    assert(await page.evaluate(()=>window.placed));
-   assert(await chart.evaluate(n=>document.activeElement===n));
+   await page.waitForFunction(()=>document.activeElement===document.getElementById('chart'));
    assert.equal(await chartRail.locator('[data-plot-drawing]').isVisible(),false);
    const newChart=await chart.boundingBox();
    assert(Math.abs(oldChart.height-newChart.height)<2,'overlay hint must not change chart geometry');

@@ -4,6 +4,7 @@ export const chartObjects=Object.freeze([
   ['trend','Lines','Trend line','Trend çizgisi',2],
   ['ray','Lines','Ray','Işın',2],
   ['extended','Lines','Extended line','Uzatılmış çizgi',2],
+  ['cycle','Lines','Cycle lines','Döngü çizgileri',2],
   ['channel','Channels','Parallel channel','Paralel kanal',3],
   ['andrews','Channels',"Andrews’ pitchfork",'Andrews yabası',3],
   ['arrow','Shapes','Arrow','Ok',2],
@@ -15,6 +16,9 @@ export const chartObjects=Object.freeze([
   ['fibextension','Fibonacci','Fibonacci extension','Fibonacci uzatması',3],
   ['fibtime','Fibonacci','Fibonacci time zones','Fibonacci zaman dilimleri',2],
   ['fibfan','Fibonacci','Fibonacci fan','Fibonacci yelpazesi',2],
+  ['fibchannel','Fibonacci','Fibonacci channel','Fibonacci kanalı',3],
+  ['elliott5','Elliott','Elliott impulse wave','İtici Elliott dalgası',6],
+  ['elliott3','Elliott','Elliott corrective wave','Düzeltici Elliott dalgası',4],
   ['priceRange','Measures','Price range','Fiyat aralığı',2],
   ['timeRange','Measures','Time range','Zaman aralığı',2],
   ['datePrice','Measures','Price and time range','Fiyat ve zaman aralığı',2]
@@ -25,6 +29,6 @@ export function readAdamChartObject(text){
     .replace(/[.!]+$/u,'').replace(/\s+/gu,' ');
   const match=/^(?:grafikte |grafiğe )?(.+?) (?:çiz|aracını aç)$/u.exec(normalized);
   if(!match)return null;
-  const alias={'çizgi':'trend', 'fib':'fib', 'fibonacci':'fib','fibo':'fib','yuvarlak':'circle','andrew':'andrews','fibonacci saat dilimleri':'fibtime','fibonacci genişlemesi':'fibextension','eş uzaklıklı kanal':'channel','oklu çizgi':'arrow'};
+  const alias={'çizgi':'trend', 'fib':'fib', 'fibonacci':'fib','fibo':'fib','yuvarlak':'circle','andrew':'andrews','fibonacci saat dilimleri':'fibtime','fibonacci genişlemesi':'fibextension','eş uzaklıklı kanal':'channel','oklu çizgi':'arrow','elliott':'elliott5','elliott dalgası':'elliott5'};
   return chartObjects.find(o=>o.id===alias[match[1]]||o.tr.toLocaleLowerCase('tr')===match[1]||o.en.toLowerCase()===match[1])??null;
 }

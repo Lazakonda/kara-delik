@@ -4,10 +4,10 @@ import {createMarketDrawingState,paintManualMarketDrawings} from '../src/manual-
 import {orbitIntervals,orbitPosition} from '../src/chart-orbit-menu.js';
 
 const s=createMarketDrawingState();
-const frame={left:0,top:0,right:300,bottom:200,times:[60,120,180],max:200,min:0};
+const frame={left:0,top:0,right:300,bottom:200,times:[60,120,180,240,300,360],max:200,min:0};
 const seen=[];
 const ctx=new Proxy({}, {get:(_,name)=>(...args)=>seen.push([name,...args])});
-const points=[{time:60,price:80},{time:120,price:110},{time:180,price:92}];
+const points=[{time:60,price:80},{time:120,price:110},{time:180,price:92},{time:240,price:122},{time:300,price:101},{time:360,price:128}];
 s.setScope('XAU/USD · test · 5m');
 for(const object of chartObjects){
   assert.equal(readAdamChartObject('Grafiğe '+object.tr+' çiz.')?.id,object.id);

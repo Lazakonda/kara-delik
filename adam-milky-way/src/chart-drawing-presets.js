@@ -1,4 +1,4 @@
-import {chartObjects} from './chart-object-catalog.js?v=99551';
+import {chartObjects} from './chart-object-catalog.js?v=99552';
 const storageKey='samanyolu-drawing-presets-v1';
 const objects=new Map(chartObjects.map(o=>[o.id,o]));
 const validTime=t=>Number.isSafeInteger(t)&&t>=0&&t<=100000000000;
