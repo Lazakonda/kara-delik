@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {describeBreakEvidence} from '../src/adam-break-evidence.js';
+const up=[[0,2,5,1,4],[60,3,4,2,4],[120,4,5,2,5],[180,5,7,4,6]];
+const mark=['breaks',5,'BOS ↑',0,undefined,3];
+assert.deepEqual(describeBreakEvidence(mark,up,60),{kind:'BOS',side:'up',level:5,previousClose:5,close:6,closedAt:240});
+assert.equal(describeBreakEvidence(mark,[...up.slice(0,3),[180,4,7,3,5]],60),null);
+assert.equal(describeBreakEvidence(mark,[...up.slice(0,3),[240,5,7,4,6]],60),null);
+assert.equal(describeBreakEvidence(mark,up.slice(0,3),60),null);
+assert.equal(describeBreakEvidence(['breaks',5,'BOS ↑',1,undefined,3],up,60),null);
+const down=[[0,4,8,3,7],[60,5,7,4,5],[120,4,5,3,3],[180,3,4,1,2]];
+assert.equal(describeBreakEvidence(['breaks',3,'CHoCH ↓',0,undefined,3],down,60).close,2);
+console.log('BOS/CHoCH evidence: confirmed side, previous close, adjacency and replay.');

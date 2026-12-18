@@ -19,6 +19,7 @@ import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 import {isAdamHelp,adamHelpLines} from '/src/adam-help.js';
+import {describeBreakEvidence} from '/src/adam-break-evidence.js';
 import {previousAdamChartTopic} from '/src/adam-chart-reference.js';
 import {describeFvgEvidence,fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
 import {guardedAdamIntent} from '/src/adam-intent-guard.js';
@@ -39,8 +40,12 @@ window.replayTo=next=>{replayEnd=next;chartReadingDock.refresh();};
 window.intervalTo=next=>{loadedInterval=next;chartReadingDock.refresh();};
 window.updateState=next=>{state=next;chartReadingDock.refresh();};
 window.feedTo=next=>{source=next;renderChartAnswer();chartReadingDock.refresh();};
-let proofFixture=false;window.enableFvgProof=()=>{proofFixture=true;};
-const revealed=()=>proofFixture?[[0,1,3,1,3],[3600,2,7,2,7],[7200,5,8,5,8],[10800,4,7,4,7]]:Array.from({length:10},(_,i)=>[i*3600,1,2,0,1]);
+let proofFixture=false,breakFixture=false;window.enableFvgProof=()=>{proofFixture=true;};
+window.enableBreakProof=()=>{
+ breakFixture=true;
+ analysis.marks.splice(0,analysis.marks.length,['breaks',5,'CHoCH ↓',0,undefined,3]);
+};
+const revealed=()=>breakFixture?[[0,7,8,5,7],[3600,6,8,6,7],[7200,6,7,5,5],[10800,5,5,3,4]]:proofFixture?[[0,1,3,1,3],[3600,2,7,2,7],[7200,5,8,5,8],[10800,4,7,4,7]]:Array.from({length:10},(_,i)=>[i*3600,1,2,0,1]);
 let chartOffset=0,manualPriceRange=null,hovered=null,keyboardCandle=null,selected='XAU/USD';
 const currentSymbol=()=>[selected],chartWindow=()=>24;
 function loadMarket(){state='loading';renderChartAnswer();}
@@ -61,7 +66,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -307,6 +312,9 @@ try{
   await page.evaluate(()=>window.feedTo('biquote'));
   await ask('Onu işaretle');
   assert.match(await page.locator('#question-answer').textContent(),/neyi arayayım/);
+  await page.evaluate(()=>window.enableBreakProof());
+  await ask('Kırılım nerede?');
+  assert.match(await page.locator('#question-answer').textContent(),/Yapı kırılımı 5.*CHoCH · Aşağı.*Kapanış fiyatı: 4/);
   assert.deepEqual(errors,[]);
   await page.close();
  }
