@@ -14,7 +14,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <details class=market-question><form id=question-form><input id=question-input><button>Sor</button></form><p id=question-answer role=status></p></details>
 <section data-drawer-panel=validation hidden><details id=validation><summary>Geçmiş Doğrulama</summary><p tabindex=-1 id=research-preview>Masraf ve sonuç penceresi</p><select id=research-second><option value=""></option><option value="pullback">Geri çekilme</option></select><button id=research-run>Testi çalıştır</button></details></section>
 <section data-drawer-panel=archive hidden><details><summary>Veri</summary><input type=file id=history-file aria-label="Arşiv CSV dosyası"></details></section>
-<div id=layers><button data-layer=fvg aria-pressed=false>FVG</button><button data-layer=sma aria-pressed=false>SMA</button></div><div id=chart-presets></div>
+<div id=layers><button data-layer=fvg aria-pressed=false>FVG</button><button data-layer=sma aria-pressed=false>SMA</button><button data-layer=sma20 aria-pressed=false>SMA20</button><button data-layer=sma50 aria-pressed=false>SMA50</button></div><div id=chart-presets></div>
 <select id=lens><option value=60>1 sa</option></select>
 <script type=module>
 import {mountChartIndicatorToolbar} from '/src/chart-indicator-toolbar.js';
@@ -24,7 +24,7 @@ import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 import {createAdamLocalStatReports} from '/src/adam-local-stat-reports.js';
 import {closedSmaSeries,paintClosedSmaLine} from '/src/closed-sma-series.js';
-import {readAdamLayerCommand,readLayerState,canApplyAdamLayer} from '/src/adam-layer-command.js';
+import {readAdamLayerCommand,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from '/src/adam-layer-command.js';
 import {isAdamLayerInventory,chartLayerInventory} from '/src/adam-layer-inventory.js';
 import {isAdamStatEvidence,formatAdamStatEvidence} from '/src/adam-stat-evidence.js';
 import {readScopedAdamStatistic} from '/src/adam-scoped-statistics.js';
@@ -107,10 +107,11 @@ window.streakFixture=()=>{replayEnd=null;bars=[1,-1,-1,-1,1].map((d,i)=>[(i+1)*3
 const maximumOffset=()=>Math.max(0,revealed().length-chartWindow());
 const currentSymbol=()=>[selected],chartWindow=()=>24;
 let tracked=false,spotlight=false;
-const layerNames={fvg:['FVG','FVG'],breaks:['BOS / CHoCH','BOS / CHoCH']};
+const layerNames={fvg:['FVG','FVG'],breaks:['BOS / CHoCH','BOS / CHoCH'],sma20:['SMA20','SMA20'],sma50:['SMA50','SMA50']};
 const enabled=new Set(['fvg']);
 window.indicatorFixture=(next)=>{spotlight=next;renderChartAnswer();};
 window.syncFixtureFvg=on=>{if(on)enabled.add('fvg');else enabled.delete('fvg');};
+window.syncFixtureSma=(id,on)=>{if(on)enabled.add(id);else enabled.delete(id);};
 const liveCandidateContext=()=>({kind:'ready'});
 ${excerpt('function currentChannelReadiness()', 'function showSpiderChannel(')}
 const readSpiderChannel=({ready})=>ready?{
@@ -880,6 +881,27 @@ try{
   assert.match(await legend.textContent(),/SMA50 · kesikli/);
   assert.equal(await page.evaluate(()=>window.drawFixtureSma(51,[])),false);
   assert.equal(await legend.isVisible(),false);
+  await page.evaluate(()=>{
+    window.indicatorFixture('');
+    for(const id of ['sma20','sma50']){
+      const button=document.querySelector('#layers [data-layer='+id+']');
+      button.addEventListener('click',()=>window.syncFixtureSma(id,button.getAttribute('aria-pressed')==='true'));
+    }
+  });
+  await ask('SMA’yı aç');
+  assert.match(await page.locator('#question-answer').textContent(),/SMA20 mi SMA50 mi/);
+  assert.equal(await applyLayer.isVisible(),false);
+  await ask('20');
+  assert.match(await page.locator('#question-answer').textContent(),/SMA20 · Açılacak/);
+  assert.equal(await page.locator('#layers [data-layer=sma20]').getAttribute('aria-pressed'),'false');
+  await applyLayer.click();
+  assert.match(await page.locator('#question-answer').textContent(),/SMA20 açıldı/);
+  assert.equal(await page.locator('#layers [data-layer=sma20]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#layers [data-layer=sma50]').getAttribute('aria-pressed'),'false');
+  await ask('SMA50’yi aç');
+  await page.evaluate(()=>window.feedTo('biquote'));
+  assert.equal(await applyLayer.isVisible(),false);
+  assert.equal(await page.locator('#layers [data-layer=sma50]').getAttribute('aria-pressed'),'false');
   assert.deepEqual(errors,[]);
   await page.close();
  }
