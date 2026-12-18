@@ -16,9 +16,12 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
   const bounds=make('div',form),roof=make('button',bounds),floor=make('button',bounds);
   roof.type=floor.type='button';bounds.hidden=true;
   const help=make('small',form),buttons=make('div',form),arm=make('button',buttons),remove=make('button',buttons);
+  const undo=make('button',buttons),draftNotice=make('small',form);
+  undo.type='button';undo.hidden=true;
+  draftNotice.setAttribute('role','status');draftNotice.hidden=true;
   arm.type='submit';remove.type='button';
   const output=make('output',panel);output.setAttribute('aria-live','polite');
-  let formDraftRevision=0;
+  let formDraftRevision=0,undoCopy=null;
   let chart=null,current=null, fired=null, unavailableTone=false, stream=null, locale=null,armVersion=0,band=null;
   const set=(node,msg)=>{if(node.textContent!==msg)node.textContent=msg;};
   const matching=()=>chart&&current&&['symbol','interval','source'].every(k=>chart[k]===current[k]);
@@ -33,9 +36,20 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     set(down,phrase('Downwards','Aşağı'));
     set(soundCaption,phrase('Play sound','Ses çalsın'));
     set(remove,phrase('Delete alarm','Alarmı sil'));
+    set(undo,phrase('Undo copied settings','Aktarımı geri al'));
     set(help,phrase('One shot. Works only while this chart is open and active.','Tek seferlik. Yalnız bu grafik açık ve etkin kalırken çalışır.'));
   }
+  function matchesUndo(){
+    return Boolean(undoCopy&&chart?.ready&&!current&&chart.key===undoCopy.key&&
+      formDraftRevision===undoCopy.revision&&level.value===undoCopy.price&&
+      mode.value===undoCopy.mode&&direction.value===undoCopy.direction);
+  }
+  function clearDraftUndo(){
+    undoCopy=null;undo.hidden=true;draftNotice.hidden=true;set(draftNotice,'');
+  }
   function redraw(){
+    if(!matchesUndo()&&undoCopy)clearDraftUndo();
+    undo.hidden=!matchesUndo();
     const permitted=Boolean(chart?.ready);
     panel.hidden=!chart&&!current;
     const touchEnabled=Boolean(chart?.source==='biquote');
@@ -69,6 +83,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
       basis:selected==='touch'?'mid':'provider-close',mode:selected,level:Number(raw.replace(',','.')),direction:direction.value},
       Date.now(),selected==='close'?chart.baseline:null);
     if(!candidate)return;
+    clearDraftUndo();
     const version=++armVersion;current=candidate;fired=null;unavailableTone=!wantsSound;
     tone.mute();
     const permission=wantsSound?tone.enable():false;
@@ -77,10 +92,18 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
       unavailableTone=true;redraw();
     }
   });
-  remove.addEventListener('click',()=>{armVersion++;current=null;fired=null;tone.mute();redraw();});
+  remove.addEventListener('click',()=>{clearDraftUndo();armVersion++;current=null;fired=null;tone.mute();redraw();});
+  undo.addEventListener('click',()=>{
+    if(!matchesUndo()){clearDraftUndo();return;}
+    level.value='';mode.value='close';direction.value='up';
+    formDraftRevision++;clearDraftUndo();
+    set(draftNotice,phrase('Copied settings cleared. No alarm was changed.','Aktarılan ayarlar geri alındı. Alarm değiştirilmedi.'));
+    draftNotice.hidden=false;
+    level.focus();
+  });
   function update(next,{language}={}){
     const before=chart;chart=next;
-    if(!next?.ready||before?.key!==next.key)band=null;
+    if(!next?.ready||before?.key!==next.key){band=null;clearDraftUndo();}
     if(locale!==language){locale=language;labels();}
     if(current?.state==='armed'&&before?.ready&&(!chart?.ready||chart.key!==before.key)){
       current=resumePriceAlert(current,Date.now());stream=null;
@@ -104,7 +127,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     return JSON.stringify([chart.key,formDraftRevision]);
   }
   for(const control of [level,mode,direction]){
-    for(const event of ['input','change'])control.addEventListener(event,()=>{formDraftRevision++;});
+    for(const event of ['input','change'])control.addEventListener(event,()=>{formDraftRevision++;clearDraftUndo();});
   }
   function transferDraft(scope,token,preview){
     if(typeof token!=='string'||token!==draftSlot(scope)||!preview||
@@ -117,11 +140,16 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     direction.value=preview.direction;
     formDraftRevision++;
     panel.open=true;
-    return level.value===preview.asInput&&mode.value===preview.mode&&direction.value===preview.direction;
+    const copied=level.value===preview.asInput&&mode.value===preview.mode&&direction.value===preview.direction;
+    if(copied){
+      undoCopy={key:chart.key,revision:formDraftRevision,price:level.value,mode:mode.value,direction:direction.value};
+      draftNotice.hidden=true;set(draftNotice,'');undo.hidden=false;
+    }
+    return copied;
   }
   function choose(price,side){
     if(chart?.ready&&Number.isFinite(price)&&price>0){
-      formDraftRevision++;
+      formDraftRevision++;clearDraftUndo();
       level.value=String(price);direction.value=side;panel.open=true;level.focus();
     }
   }

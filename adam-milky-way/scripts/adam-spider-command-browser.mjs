@@ -988,6 +988,24 @@ try{
   assert.equal(await page.locator('.price-alert input[type=checkbox]').isChecked(),false);
   assert.equal(await page.locator('.price-alert output').textContent(),'');
   assert.equal(await copyAlarm.isVisible(),false);
+  const undoAlarm=page.getByRole('button',{name:'Aktarımı geri al',exact:true});
+  assert(await undoAlarm.isVisible());
+  await undoAlarm.click();
+  assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'');
+  assert.deepEqual(await page.locator('.price-alert select').evaluateAll(xs=>xs.map(x=>x.value)),['close','up']);
+  assert.equal(await page.locator('.price-alert input[type=checkbox]').isChecked(),false);
+  assert.equal(await page.locator('.price-alert output').textContent(),'');
+  assert.equal(await undoAlarm.isVisible(),false);
+  await reopen();
+  await ask('Fiyat 43800,25 altına temasta beni uyar');
+  await copyAlarm.click();
+  assert(await undoAlarm.isVisible());
+  await page.evaluate(()=>{
+    const input=document.querySelector('.price-alert input[type=text]');
+    input.value='59';input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  assert.equal(await undoAlarm.isVisible(),false);
+  assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'59');
   await reopen();
   await page.evaluate(()=>{
     const panel=document.querySelector('.price-alert');
