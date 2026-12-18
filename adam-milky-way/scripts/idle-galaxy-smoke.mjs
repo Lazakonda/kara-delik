@@ -88,6 +88,26 @@ try {
   assert.equal(await surface.count(),0,'closed theater cannot remount on connection changes');
   await dynamic.close();
   console.log('Open Samanyolu applies a changed data saver budget once, retains the same tier, and does not remount after close.');
+  // Chart and Atlas now have distinct idle policies. Exercise both on the same page.
+  for(const hash of ['', '#terminal']){
+    const chart=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce'});
+    await chart.goto(origin+'/'+hash);
+    await chart.waitForFunction(()=>window.ready);
+    const about=chart.locator('#mission-about');
+    assert.equal(await about.count(),1);
+    assert.equal(await about.isVisible(),false,'scene controls stay out of the default chart');
+    await chart.locator('#chart-before').focus();
+    await chart.waitForTimeout(2100); // Longer than the 1500ms fixture idle delay.
+    assert.equal(await chart.locator('dialog[open]').count(),0,'idle chart must not launch the scene');
+    assert.equal(await chart.locator('.mission-theater canvas').count(),0);
+    await chart.goto(origin+'/#atlas');
+    await about.waitFor({state:'visible'});
+    await chart.goto(origin+'/#terminal');
+    await about.waitFor({state:'hidden'});
+    assert.equal(await about.evaluate(el=>el.open),false);
+    await chart.close();
+  }
+  console.log('Chart stays clear on entry, while idle and after returning from Atlas.');
   const examples=[
     {label:'touch landscape',viewport:{width:844,height:390},deviceScaleFactor:3,hasTouch:true,maxDpr:1.5,maxPixels:1100000},
     {label:'phone',viewport:{width:390,height:760},deviceScaleFactor:3,hasTouch:true,maxDpr:1.5,maxPixels:1100000},
@@ -109,7 +129,8 @@ try {
     const page=await context.newPage(),errors=[],remote=[];
     page.on('pageerror',e=>errors.push(String(e)));
     page.on('request',r=>{if(!r.url().startsWith(origin+'/'))remote.push(r.url());});
-    await page.goto(origin);await page.waitForFunction(()=>window.ready);
+    await page.goto(origin+'/#atlas');await page.waitForFunction(()=>window.ready);
+    await page.waitForFunction(()=>document.activeElement===document.querySelector('#mission-about > summary'));
     await page.locator('#chart-before').focus();
     await page.evaluate(()=>window.scrollTo(0,340));
     await page.waitForFunction(()=>window.scrollY===340);
