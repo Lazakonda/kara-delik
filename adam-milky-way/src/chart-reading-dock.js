@@ -40,7 +40,21 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   progress.append(progressTitle,progressDetail);
   status.append(dots,progress);
   stop.type=retry.type='button';stop.hidden=retry.hidden=true;stop.className='adam-stop';retry.className='adam-retry';
-  scroll.append(prompt,suggestions,message,status,stop);
+  const researchAction=make('button');
+  researchAction.type='button';researchAction.hidden=true;researchAction.className='adam-retry adam-research-action';
+  let prepareResearchAction=null;
+  function showResearchAction(action,original=''){
+    const composing=input?.value.trim();
+    prepareResearchAction=typeof action==='function'&&(!composing||composing===original)?action:null;
+    researchAction.hidden=!prepareResearchAction;
+    set(researchAction,phrase('Prepare in Workshop','Atölye’de hazırla'));
+  }
+  researchAction.addEventListener('click',()=>{
+    const action=prepareResearchAction;
+    showResearchAction(null);
+    action?.();
+  });
+  scroll.append(prompt,suggestions,message,status,stop,researchAction);
   const history=createAdamSessionHistory();
   let historyTurn=null;
   const historyView=mountAdamHistoryView({document:doc,list:()=>history.list(),activeId:()=>historyTurn,phrase,
@@ -205,6 +219,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   if(input){
     input.addEventListener('input',()=>{
       draftRevision++;
+      showResearchAction(null);
       clearPlan();
       draftScope.update({hasDraft:Boolean(input.value.trim()),scope:getScreenshotScope?.()});
       sync();
@@ -239,6 +254,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
         return;
       }
       clearPlan();
+      showResearchAction(null);
       const acceptedRevision=++draftRevision;
       lastScope=getScreenshotScope?.()??null;
       draftScope.clear();
@@ -351,5 +367,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     canvas?.focus({preventScroll:true});
     canvas?.scrollIntoView({block:'nearest',behavior:'instant'});
   }
-  return {refresh,open,showChart,response,isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  return {refresh,open,showChart,response,showResearchAction,isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }

@@ -1,3 +1,4 @@
+import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from './adam-research-compare-intent.js?v=99478';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=99476';
 import {explainAdamMark} from './adam-teach.js?v=99473';
 import {adamPlanEvidence} from './adam-plan-evidence.js?v=99472';
@@ -17,7 +18,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99476';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99477';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99478';
 import {createAdamLocalContext} from './adam-local-context.js?v=99460';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -85,7 +86,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99477';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99478';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3437,7 +3438,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary)renderChartAnswer();
+  if(chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -3969,6 +3970,27 @@ function currentAdamReview(){
   const scope=adamReviewIdentity(revealed(),analysis,historicalSettings());
   return scope&&adamReviewSnapshot?.scope===scope?adamReviewSnapshot:null;
 }
+function currentAdamResearchPair(request){
+  if(view!=='bars'||state!=='ready')return {kind:'unavailable'};
+  const job=prepareResearch(revealed());
+  return prepareAdamResearchPair(request,{key:job.key,ready:job.valid,primary:job.settings.mode,researchBusy});
+}
+function applyAdamResearchPair(expected){
+  const request=expected.request;
+  if(!sameResearchPreview(expected.plan,currentAdamResearchPair(request))){
+    chartQuestion={researchCompare:'changed'};renderChartAnswer();return;
+  }
+  openAdamResearchPanel();
+  const selection=researchControls?.pair.select;
+  if(!sameResearchPreview(expected.plan,currentAdamResearchPair(request))||!selection||selection.disabled||
+     ![...selection.options].some(option=>option.value===expected.plan.secondary)){
+    chartQuestion={researchCompare:'changed'};renderChartAnswer();return;
+  }
+  selection.value=expected.plan.secondary;
+  selection.dispatchEvent(new Event('change',{bubbles:true}));
+  focusResearchControl(selection);
+  chartQuestion={researchCompare:'prepared'};renderChartAnswer();
+}
 function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
   const present=(text,kind='notice')=>{
@@ -4001,6 +4023,35 @@ function renderChartAnswer(decisionInput) {
     return;
   }
   const { name, interval, choices, unknown, plot } = chartQuestion;
+  if(chartQuestion.researchCompare){
+    const stored=chartQuestion.researchCompare;
+    chartReadingDock?.showResearchAction(null);
+    if(stored==='prepared'){
+      present(phrase('Comparison prepared in Workshop. No test has been started.','Karşılaştırma Atölye’de hazırlandı. Test başlatılmadı.'));return;
+    }
+    if(stored==='changed'){
+      present(phrase('The comparison context changed. Request it again.','Karşılaştırmanın bağlamı değişti. İsteği tekrar gönder.'));return;
+    }
+    const current=currentAdamResearchPair(stored.request);
+    if(!sameResearchPreview(stored.plan,current)){
+      const code=stored.plan.kind;
+      present(code==='primary-needed'?
+        phrase('Select one of the requested methods as the active chart scenario first.','Önce istediğin iki yöntemden birini aktif grafik senaryosu olarak seç.'):
+        code==='busy'?phrase('A Workshop test is already running.','Atölye’de başka bir test sürüyor.'):
+        code==='unsupported'?phrase('Use two different methods supported by Workshop.','Atölye’nin desteklediği iki farklı yöntem seç.'):
+        stored.plan.kind==='preview'?phrase('The comparison context changed. Request it again.','Karşılaştırmanın bağlamı değişti. İsteği tekrar gönder.'):
+        phrase('No prepared historical sample matches this chart.','Bu grafiğe uygun hazırlanmış geçmiş mum örneği yok.'));
+      return;
+    }
+    const job=prepareResearch(revealed());
+    present([phrase('Two methods, same candles','İki yöntem, aynı mumlar'),
+      setupName(current.primary)+' / '+setupName(current.secondary),
+      [job.settings.symbol,job.settings.interval+phrase('m',' dk'),job.settings.source].join(' · '),
+      Number.isSafeInteger(job.size?.candles)?job.size.candles+phrase(' candles',' mum')+' · '+job.settings.horizon+phrase(' candle outcome window',' mum sonuç penceresi'):'',
+      reviewCostSummary(job.settings.cost),
+      phrase('This only prepares the comparison; you start it separately.','Bu işlem karşılaştırmayı hazırlar; testi ayrıca sen başlatırsın.')].filter(Boolean).join('\n'));
+    chartReadingDock?.showResearchAction(()=>applyAdamResearchPair(stored),stored.original);return;
+  }
   if(chartQuestion.historySummary){
     const report=currentAdamReview();
     if(!report||report.scope!==chartQuestion.historyScope){
@@ -4217,6 +4268,11 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
+  const compareRequest=chartReadingDock?.isOpen()?readResearchCompareIntent(input):null;
+  if(compareRequest){
+    chartQuestion={researchCompare:{request:compareRequest,original:input.trim(),plan:currentAdamResearchPair(compareRequest)}};
+    renderChartAnswer();return;
+  }
   if(chartReadingDock?.isOpen()&&isAdamHistorySummary(input)){
     chartQuestion={historySummary:true,historyScope:currentAdamReview()?.scope??null};
     renderChartAnswer();return;

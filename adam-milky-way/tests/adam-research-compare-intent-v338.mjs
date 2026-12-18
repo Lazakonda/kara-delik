@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readResearchCompareIntent} from '../src/adam-research-compare-intent.js';
+assert.deepEqual(readResearchCompareIntent('ADAM, Kırılım ve Geri Çekilmeyi geçmişte karşılaştır'),{kind:'pair',first:'breakout',second:'pullback'});
+assert.deepEqual(readResearchCompareIntent('Yukarı bant ile aşağı bant aynı mumlarda karşılaştır'),{kind:'pair',first:'range-up',second:'range-down'});
+assert.deepEqual(readResearchCompareIntent('Kırılım ve breakout geçmişte karşılaştır'),{kind:'same'});
+assert.deepEqual(readResearchCompareIntent('BOS ve CHoCH geçmişte karşılaştır'),{kind:'unsupported'});
+assert.equal(readResearchCompareIntent('Geri çekilmede işlem önerisi ver'),null);
+console.log('Verified research modes; no arbitrary comparison execution.');
+const {prepareAdamResearchPair,sameResearchPreview}=await import('../src/adam-research-compare-intent.js');
+const req={kind:'pair',first:'breakout',second:'pullback'};
+const active={ready:true,key:'scope-v1',primary:'pullback'};
+const plan=prepareAdamResearchPair(req,active);
+assert.deepEqual(plan,{kind:'preview',key:'scope-v1',primary:'pullback',secondary:'breakout'});
+assert.equal(prepareAdamResearchPair(req,{...active,primary:'range-up'}).kind,'primary-needed');
+assert.equal(prepareAdamResearchPair(req,{...active,researchBusy:true}).kind,'busy');
+assert.equal(prepareAdamResearchPair(req,{...active,ready:false}).kind,'unavailable');
+assert(sameResearchPreview(plan,prepareAdamResearchPair(req,active)));
+assert(!sameResearchPreview(plan,prepareAdamResearchPair(req,{...active,key:'scope-v2'})));

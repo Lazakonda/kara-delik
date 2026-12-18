@@ -12,7 +12,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <link rel=stylesheet href="/src/observatory.css">
 <div id=chart-panel><header><button id=open-chart-drawer>Grafik araçları</button><button id=trace>Örümcekle çiz</button></header><canvas id=chart tabindex=0></canvas></div>
 <details class=market-question><form id=question-form><input id=question-input><button>Sor</button></form><p id=question-answer role=status></p></details>
-<section data-drawer-panel=validation hidden><details id=validation><summary>Geçmiş Doğrulama</summary><p tabindex=-1 id=research-preview>Masraf ve sonuç penceresi</p><button id=research-run>Testi çalıştır</button></details></section>
+<section data-drawer-panel=validation hidden><details id=validation><summary>Geçmiş Doğrulama</summary><p tabindex=-1 id=research-preview>Masraf ve sonuç penceresi</p><select id=research-second><option value=""></option><option value="pullback">Geri çekilme</option></select><button id=research-run>Testi çalıştır</button></details></section>
 <section data-drawer-panel=archive hidden><details><summary>Veri</summary><input type=file id=history-file aria-label="Arşiv CSV dosyası"></details></section>
 <div id=layers><button data-layer=fvg aria-pressed=false>FVG</button><button data-layer=sma aria-pressed=false>SMA</button></div><div id=chart-presets></div>
 <select id=lens><option value=60>1 sa</option></select>
@@ -29,6 +29,7 @@ import {adamBreakFilter,filterAdamBreakMarks} from '/src/adam-break-filter.js';
 import {describeBreakEvidence} from '/src/adam-break-evidence.js';
 import {previousAdamChartTopic,refersToAdamChartTopic} from '/src/adam-chart-reference.js';
 import {describeFvgEvidence,fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
+import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from '/src/adam-research-compare-intent.js';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from '/src/adam-history-summary.js';
 import {guardedAdamIntent} from '/src/adam-intent-guard.js';
 import {createAdamLocalContext} from '/src/adam-local-context.js';
@@ -77,7 +78,12 @@ function draw(){if(showSpiderRange)tracePoints=[[1,2,3]];}
 function trace(options){if(options.scenarioReplay)window.sweeps++;}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const openChartDrawer=id=>{const element=document.querySelector('[data-drawer-panel='+id+']');element.hidden=false;};
-const researchControls={preview:byId('research-preview')};
+const researchControls={preview:byId('research-preview'),pair:{select:byId('research-second')}};
+let researchBusy=false;
+const prepareResearch=()=>({valid:true,size:{candles:160},key:[selected,loadedInterval,source,fixtureCost].join('|'),
+ settings:{mode:'breakout',symbol:selected,interval:loadedInterval,source,horizon:12,cost:historicalSettings()}});
+const focusResearchControl=node=>node?.focus();
+const optionalWorkshopMode=(mode,primary)=>mode!==primary?'pullback':'';
 let researchStarts=0;window.researchStarts=()=>researchStarts;byId('research-run').addEventListener('click',()=>researchStarts++);
 let fileOpen=0;window.fileOpen=()=>fileOpen;byId('history-file').addEventListener('click',()=>fileOpen++);
 ${excerpt('function openArchiveCsvPicker(', 'function revealActiveDrawerTab(')}
@@ -94,7 +100,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -467,6 +473,19 @@ try{
   assert.equal(await page.locator('#research-preview').evaluate(node=>node===document.activeElement),true);
   assert.equal(await page.evaluate(()=>window.researchStarts()),0);
   assert.equal(await composer.inputValue(),'Test için kalan taslak');
+  await ask('Kırılım ve geri çekilmeyi geçmişte karşılaştır');
+  const prepare=page.getByRole('button',{name:'Atölye’de hazırla',exact:true});
+  assert(await prepare.isVisible());
+  assert.match(await page.locator('#question-answer').textContent(),/160 mum.*12 mum sonuç penceresi/);
+  assert.equal(await page.locator('#research-second').inputValue(),'');
+  await prepare.click();
+  assert.equal(await page.locator('#research-second').inputValue(),'pullback');
+  assert.equal(await page.evaluate(()=>window.researchStarts()),0);
+  assert.match(await page.locator('#question-answer').textContent(),/Test başlatılmadı/);
+  await ask('Kırılım ve geri çekilmeyi geçmişte karşılaştır');
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  assert.equal(await prepare.isVisible(),false);
+  assert.match(await page.locator('#question-answer').textContent(),/bağlamı değişti/);
   assert.deepEqual(errors,[]);
   await page.close();
  }
