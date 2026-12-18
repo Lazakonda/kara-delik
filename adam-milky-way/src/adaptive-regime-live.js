@@ -5,7 +5,7 @@ const required=24;
 const symbols=new Set(['EUR/USD','XAU/USD','XCU/USD']);
 // Biquote's short rolling M5 window can leave a partial first UTC hour.
 // This cohort can request native H1, but it still must pass exact OHLC overlap.
-const verifiedHourlyOnly=new Set(['COPPERUSDT','Brent','WTI','GBP/USD','USD/JPY']);
+const verifiedHourlyOnly=new Set(['COPPERUSDT','Brent','WTI','GBP/USD','USD/JPY','AUD/USD','USD/CAD','USD/CHF','NZD/USD']);
 const recipes={
   '5':{step:300,width:3600,interval:'60',kind:'native-hourly'},
   '60':{step:3600,width:14400,interval:'240',kind:'native-four-hour'},

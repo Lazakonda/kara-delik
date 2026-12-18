@@ -47,7 +47,7 @@ for(const oil of ['Brent','WTI']){
  assert.equal(missing.kind,'no-context');assert.deepEqual(missing.coverage,{issue:'gaps',hours:21,required:24});
  assert.equal(check(roll,{...energy,nativeAdaptive:{...energy.nativeAdaptive,source:'Kraken'}}).kind,'no-context');
 }
-for(const symbol of ['GBP/USD','USD/JPY']){
+for(const symbol of ['GBP/USD','USD/JPY','AUD/USD','USD/CAD','USD/CHF','NZD/USD']){
  const market={...withNative,symbol,nativeAdaptive:{...receipt,symbol}};
  assert.equal(nativeAdaptiveInterval(market),'60');
  assert.equal(nativeAdaptiveInterval({...market,interval:'60'}),null,'no unverified H4 expansion');
