@@ -115,7 +115,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99543';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99544';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4169,19 +4169,28 @@ function focusAdamFvgCandle(expected){
   if(document.activeElement!==chart||keyboardCandle!==visible[at][0])chartQuestion={fvgFocus:'unavailable'};
   renderChartAnswer();
 }
-function focusAdamFvgFollowup(q){
+function adamFvgContactCandle(evidence,data,cadence){
+  const closedAt=evidence?.firstTouch?.closedAt;
+  if(!Number.isSafeInteger(closedAt))return null;
+  const at=closedAt-cadence;
+  const row=data.find(bar=>bar?.[0]===at);
+  return row?{at,key:JSON.stringify(row.slice(0,5))}:null;
+}
+function focusAdamFvgFollowup(q,expectedContact=null){
   if(chartQuestion?.fvgFollowup!==q||q.focusInvalidated||!chartReadingDock?.isOpen())return;
   const data=revealed(),cadence=Number(loadedInterval)*60;
-  const evidence=recheckAdamFvgFollowup(q.pin,adamFvgFollowupScope(data),data,cadence);
-  const at=evidence?data.findIndex(bar=>bar?.[0]===q.pin.third):-1;
+  const evidence=recheckAdamFvgFollowup(q.pin,adamFvgFollowupScope(data),data,cadence,{timeline:Boolean(expectedContact)});
+  const contact=expectedContact?adamFvgContactCandle(evidence,data,cadence):null;
+  const openAt=expectedContact?(contact?.key===expectedContact.key?contact.at:null):q.pin.third;
+  const at=evidence&&openAt!==null?data.findIndex(bar=>bar?.[0]===openAt):-1;
   if(at<0){q.focusInvalidated=true;renderChartAnswer();return;}
   const old={offset:chartOffset,hovered,keyboardCandle};
   chartOffset=Math.min(maximumOffset(),Math.max(0,data.length-chartWindow()-at));
-  hovered=null;keyboardCandle=q.pin.third;
-  chartQuestion={fvgFocus:'focused'};
+  hovered=null;keyboardCandle=openAt;
+  chartQuestion={fvgFocus:expectedContact?'contact':'focused'};
   chartReadingDock.showChart();draw();
   const end=data.length-chartOffset;
-  if(document.activeElement!==chart||keyboardCandle!==q.pin.third||at<Math.max(0,end-chartWindow())||at>=end){
+  if(document.activeElement!==chart||keyboardCandle!==openAt||at<Math.max(0,end-chartWindow())||at>=end){
     chartOffset=old.offset;hovered=old.hovered;keyboardCandle=old.keyboardCandle;
     chartQuestion={fvgFocus:'unavailable'};draw();
   }
@@ -4573,7 +4582,9 @@ function renderChartAnswer(decisionInput) {
   }
   if(chartQuestion.fvgFocus){
     const result=chartQuestion.fvgFocus;
-    present(result==='focused'?phrase('Focused on the FVG confirmation candle. No drawing or order was added.',
+    present(result==='contact'?phrase('Focused on the FVG contact candle. No drawing or order was added.',
+      'FVG temas mumu grafikte odaklandı. Çizim veya emir eklenmedi.'):
+      result==='focused'?phrase('Focused on the FVG confirmation candle. No drawing or order was added.',
       'FVG teyit mumu grafikte odaklandı. Çizim veya emir eklenmedi.'):
       result==='changed'?phrase('The selected FVG changed. List the zones again.','Seçilen FVG değişti. Bölgeleri tekrar listele.'):
       phrase('The selected candle could not be focused.','Seçilen muma odaklanılamadı.'));
@@ -4722,7 +4733,14 @@ function renderChartAnswer(decisionInput) {
       phrase('Formed: ','Oluşum: ')+timeLabel(pin.third+cadence),
       fvgEvidenceLabels(evidence,phrase).join(' · '),
       phrase('Last checked candle close: ','Kontrol edilen son mum kapanışı: ')+timeLabel(data.at(-1)[0]+cadence)].join('\n'),'ready');
-    if(kind!=='first-touch'&&!q.focusInvalidated)chartReadingDock?.showResearchAction(()=>focusAdamFvgFollowup(q),q.original,
+    if(kind==='first-touch'){
+      const contact=adamFvgContactCandle(evidence,data,cadence);
+      if(!Object.hasOwn(q,'contactKey'))q.contactKey=contact?.key??null;
+      if(!q.focusInvalidated&&contact&&contact.key===q.contactKey)
+        chartReadingDock?.showResearchAction(()=>focusAdamFvgFollowup(q,contact),q.original,
+          phrase('Focus contact candle','Temas mumuna git'));
+      else{q.focusInvalidated=true;chartReadingDock?.showResearchAction(null);}
+    }else if(!q.focusInvalidated)chartReadingDock?.showResearchAction(()=>focusAdamFvgFollowup(q),q.original,
       phrase('Focus candle on chart','Grafikte muma git'));
     else chartReadingDock?.showResearchAction(null);
     return;

@@ -149,6 +149,10 @@ window.reviseFvgFormation=()=>{
  followupBars=fixtureBars().map((bar,index)=>index===1?[bar[0],bar[1],bar[2]+1,bar[3],bar[4]]:bar);
  bars=revealed();renderChartAnswer();
 };
+window.reviseFvgContactQuietly=()=>{
+ followupBars=fixtureBars().map((bar,index)=>index===3?[bar[0],bar[1],bar[2]+1,bar[3],bar[4]]:bar);
+ bars=revealed();
+};
 window.focusedClosure=()=>keyboardCandle;
 window.simulateChartBlur=()=>{keyboardCandle=null;};
 window.breakInventoryFixture=()=>{
@@ -589,6 +593,24 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/^İlk temas mumunun kapanışı: 14400\nOluşumdan sonraki kapanmış mum sayısı: 1[\s\S]*FVG 3 – 5/);
   const fvgFollowupJump=page.getByRole('button',{name:'Grafikte muma git',exact:true});
   assert.equal(await fvgFollowupJump.isVisible(),false,'the formation action must not masquerade as a contact-candle action');
+  const fvgContactJump=page.getByRole('button',{name:'Temas mumuna git',exact:true});
+  assert(await fvgContactJump.isVisible());
+  await fvgContactJump.focus();await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'chart');
+  assert.equal(await page.evaluate(()=>window.focusedClosure()),10800);
+  assert.match(await page.locator('#question-answer').textContent(),/FVG temas mumu grafikte odaklandı/);
+  await reopen();
+  await page.evaluate(()=>window.resetFvgFollowup());
+  await ask('FVG nerede?');await reopen();
+  await ask('Bu FVG’ye ilk ne zaman dokundu?');
+  assert(await fvgContactJump.isVisible());
+  await page.evaluate(()=>window.reviseFvgContactQuietly());
+  await fvgContactJump.click();
+  assert.notEqual(await page.evaluate(()=>document.activeElement.id),'chart');
+  assert.equal(await page.evaluate(()=>window.focusedClosure()),null);
+  assert.equal(await fvgContactJump.isVisible(),false);
+  await page.evaluate(()=>window.resetFvgFollowup());
+  await ask('FVG nerede?');await reopen();
   await ask('Bu FVG doldu mu?');
   assert(await fvgFollowupJump.isVisible());
   await page.evaluate(()=>window.extendFvgFollowup());
