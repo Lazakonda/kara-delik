@@ -738,3 +738,27 @@
 @media(prefers-reduced-motion:reduce){
  :root.mw-focus .workbench-shell *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+@media(max-width:760px){
+ :root.mw-focus #terminal .workbench-shell nav.workbench-rail:popover-open .mw-tool-options{display:grid;gap:7px;padding-block:9px}
+ :root.mw-focus #terminal .workbench-shell .mw-tool-group{border:1px solid #3b424c;border-radius:9px;padding-inline:9px}
+ :root.mw-focus #terminal .workbench-shell .mw-tool-group>summary{cursor:pointer;min-height:44px;align-content:center;color:#e2e7ee;font:600 14px/1.2 system-ui,sans-serif}
+ :root.mw-focus #terminal .workbench-shell .mw-tool-group-items{display:grid;gap:0;padding-block-end:5px}
+ :root.mw-focus #terminal .workbench-shell nav.workbench-rail:popover-open .mw-saved-drawings-launch{border:1px solid #3b424c;border-radius:9px}
+}
+.mw-saved-drawings{width:min(390px,calc(100% - 22px));box-sizing:border-box;max-block-size:76dvh;overflow:auto;background:#181b22;color:#e9edf5;border:1px solid #454e60;border-radius:13px;padding:13px}
+.mw-saved-drawings::backdrop{background:#070a11b8}
+.mw-saved-drawings header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #454e6055;padding-bottom:8px;gap:10px}
+.mw-saved-drawings h2{font:650 1rem system-ui,sans-serif;margin:0}
+.mw-saved-drawings p{margin:7px 0;color:#bcc7d9;font-size:.79rem}
+.mw-saved-drawings form,.mw-saved-drawings label,.mw-saved-drawings ul{display:grid;gap:6px}
+.mw-saved-drawings label{font-size:.8rem}
+.mw-saved-drawings ul{list-style:none;padding:0;margin:9px 0}
+.mw-saved-drawings li button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:9px;overflow-wrap:anywhere;text-align:start}
+.mw-saved-drawings small{flex:none;color:#b9c6dc}
+.mw-saved-drawings :is(input,button){background:#222936;color:inherit;border:1px solid #546480;border-radius:8px;min-height:42px;padding:5px 10px}
+.mw-saved-drawings [hidden]{display:none!important}
+.mw-saved-drawings button:disabled{opacity:.53}
+@media(max-width:760px){
+ :root.mw-focus #terminal .workbench-shell nav.workbench-rail:popover-open .mw-grouped-rail-control{display:none!important}
+}

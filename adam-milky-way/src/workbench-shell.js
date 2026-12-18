@@ -316,7 +316,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
 }
 
 // Mount after the legacy toolbar and the scanner. All actions retain their original handlers.
-export function mountChartWorkspace({chart,phrase,getStatus}){
+export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings}){
   const doc=chart.ownerDocument;
   const root=doc.documentElement, one=sel=>doc.querySelector(sel);
   const head=chart.querySelector('.terminal-header'),top=one('.site-header .top');
@@ -393,15 +393,36 @@ export function mountChartWorkspace({chart,phrase,getStatus}){
   const mobileExtra=make('div','mw-tool-options'),toolTitle=make('header','mw-tool-title');
   const toolText=make('strong',''),toolBack=button('mw-back');
   toolTitle.append(toolText,toolBack);rail.prepend(toolTitle,mobileExtra);
-  const shortcuts=[];
-  function shortcut(target,en,tr){
+  const shortcuts=[],groups=[];
+  function group(en,tr){
+    const details=make('details','mw-tool-group'),summary=make('summary',''),content=make('div','mw-tool-group-items');
+    details.append(summary,content);mobileExtra.append(details);
+    groups.push({details,summary,content,en,tr});return content;
+  }
+  const viewGroup=group('Chart view','Grafik görünümü');
+  const drawingGroup=group('Drawing controls','Çizim araçları');
+  const workspaceGroup=group('Workspace','Çalışma alanı');
+  const researchGroup=group('Analysis and records','Analiz ve kayıtlar');
+  const savedOption=openSavedDrawings?button('mw-tool-option mw-saved-drawings-launch'):null;
+  const savedDesktop=openSavedDrawings?button('mw-saved-drawings-workspace'):null;
+  if(savedOption&&savedDesktop){
+    mobileExtra.prepend(savedOption);content.append(savedDesktop);
+    function openSaved(returnFocus){
+      if(rail.matches(':popover-open'))rail.hidePopover();
+      closeWorkspace();
+      openSavedDrawings(returnFocus);
+    }
+    savedOption.addEventListener('click',()=>openSaved(mobileTools));
+    savedDesktop.addEventListener('click',()=>openSaved(workspaceSummary));
+  }
+  function shortcut(target,en,tr,container=viewGroup){
     if(!target)return;
     const c=button('mw-tool-option');
     c.addEventListener('click',()=>{
       if(reader.getAttribute('aria-expanded')==='true')reader.click();
       if(!target.disabled)target.click();
     });
-    mobileExtra.append(c);shortcuts.push({target,en,tr,c});
+    container.append(c);shortcuts.push({target,en,tr,c});
   }
   const workspaceOption=button('mw-tool-option');
   workspaceOption.setAttribute('aria-controls','mission-workspace');
@@ -409,9 +430,9 @@ export function mountChartWorkspace({chart,phrase,getStatus}){
     if(reader.getAttribute('aria-expanded')==='true')reader.click();
     workspace.open=true;workspaceClose.focus({preventScroll:true});
   });
-  mobileExtra.append(workspaceOption);
+  workspaceGroup.append(workspaceOption);
   shortcut(one('#open-chart-drawer'),'Chart tools','Grafik araçları');
-  for(const control of shell.querySelectorAll('.workspace-rail button[data-plot-drawing]'))shortcut(control);
+  for(const control of shell.querySelectorAll('.workspace-rail button[data-plot-drawing]'))shortcut(control,undefined,undefined,drawingGroup);
   shortcut(indicator,'Indicators','İndikatörler');
   shortcut(one('#open-pair-chart'),'Compare','Eş grafik');
   for(const control of one('#chart-types')?.querySelectorAll('button')||[]){
@@ -419,8 +440,13 @@ export function mountChartWorkspace({chart,phrase,getStatus}){
     if(presentation)shortcut(control,presentation[1],presentation[2]);
   }
   shortcut(one('#chart-fullscreen'),'Full screen','Tam ekran');
-  shortcut(replayLaunch,'Candle replay','Mum tekrarı');
-  shortcut(desk,'Market scanner','Piyasa tarayıcısı');
+  shortcut(replayLaunch,'Candle replay','Mum tekrarı',workspaceGroup);
+  shortcut(desk,'Market scanner','Piyasa tarayıcısı',workspaceGroup);
+  for(const id of ['details','watchlist','alerts','tables','analysis','history','journal','validation']){
+    const original=rail.querySelector('[data-workbench-tool="'+id+'"]');
+    if(original){original.classList.add('mw-grouped-rail-control');shortcut(original,undefined,undefined,researchGroup);}
+  }
+
   function syncNav(){
     const toolsOpen=(rail.hasAttribute('popover')&&rail.matches(':popover-open'))||(mobile.matches&&workspace.open);
     const chat=reader.getAttribute('aria-expanded')==='true';
@@ -457,7 +483,12 @@ export function mountChartWorkspace({chart,phrase,getStatus}){
     set(toolText,phrase('Tools','Araçlar'));
     set(toolBack,phrase('Back','Geri'));
     set(exit,phrase('Close','Kapat'));
-    set(workspaceOption,phrase('Workspace','Çalışma alanı'));
+    set(workspaceOption,phrase('Open workspace','Çalışma alanını aç'));
+    for(const {summary,en,tr} of groups)set(summary,phrase(en,tr));
+    if(savedOption&&savedDesktop){
+      const label=phrase('Saved drawings','Kayıtlı Çizimler');
+      set(savedOption,label);set(savedDesktop,label);
+    }
     set(workspaceClose,phrase('Close workspace','Çalışma alanını kapat'));
     if(lens)set(time,({'1':'1m','5':'5m','60':'1h','240':'4h'})[lens.value]||lens.value+'m');
     const {mode,caption,hint}=getStatus();

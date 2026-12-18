@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {createDrawingPresetStore} from '../src/chart-drawing-presets.js';
+const storage=new Map(),device={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
+const s=createDrawingPresetStore(device);
+const x=JSON.stringify(['biquote','XAU/USD','5','',null]),other=JSON.stringify(['biquote','EUR/USD','5','',null]),replay=JSON.stringify(['biquote','XAU/USD','5','',900]);
+const points=[{kind:'trend',a:{time:60,price:400},b:{time:120,price:402}}];
+assert.equal(s.save(x,'ICT çizgi',points).kind,'saved');
+assert.equal(s.save(x,'ICT çizgi',points).kind,'duplicate');
+assert.equal(s.save(replay,'Geriye bak',points).kind,'invalid');
+assert.equal(s.restore(other,'ICT çizgi',[60,120]).kind,'missing');
+assert.equal(s.restore(x,'ICT çizgi',[60]).kind,'history');
+assert.deepEqual(createDrawingPresetStore(device).restore(x,'ICT çizgi',[60,120]),{kind:'restore',added:1,objects:points});
+assert.equal(s.restore(x,'ICT çizgi',[60,120],points).added,0);
+assert.equal(createDrawingPresetStore({getItem:()=>null,setItem:()=>{throw Error('stored denied')}}).save(x,'ICT çizgi',points).kind,'unavailable');
+console.log('Named shapes round-trip, reject replay/wrong market, enforce exact anchors and avoid duplicate snapshots.');

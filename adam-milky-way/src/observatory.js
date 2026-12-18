@@ -39,11 +39,12 @@ import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99454';
 import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99454';
-import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99548';
+import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99550';
 import {readAdamChartObject} from './chart-object-catalog.js?v=99548';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99548';
+import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99550';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99474';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99530';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99550';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
@@ -120,7 +121,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99549';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99550';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9180,8 +9181,30 @@ plotDetails=mountChartPlotDetails({plot:workspacePlot,context:byId('chart-contex
 if(chartLevelNote&&workspacePlot.contains(chartLevelNote))workspacePlot.after(chartLevelNote,chartLevelToggle);
 
 
+let savedDrawings=null;
+if(workbench&&drawingTools){
+  let drawingStorage;
+  try{drawingStorage=localStorage;}catch{}
+  savedDrawings=mountSavedDrawingsPanel({
+    doc:document,phrase,storage:drawingStorage,
+    getChart(){
+      const value=marketDrawings.get();
+      return view==='bars'&&state==='ready'&&replayEnd===null&&value.scope?{scope:value.scope,items:value.items,
+        times:bars.map(bar=>bar[0]),label:[currentSymbol()[0],loadedInterval+phrase('m',' dk'),source].join(' · ')}:null;
+    },
+    apply(scope,items){
+      if(view!=='bars'||state!=='ready'||replayEnd!==null||!marketDrawings.restore(scope,items))return false;
+      drawingTools.refresh();draw();return true;
+    },
+    returnToChart(){
+      const reader=chartReadingDock;
+      if(reader?.isOpen())reader.showChart();
+      chart.focus({preventScroll:true});
+    }
+  });
+}
 if(workbench)focusWorkspace=mountChartWorkspace({
-  chart:chartPanel,phrase,
+  chart:chartPanel,phrase,openSavedDrawings:savedDrawings?button=>savedDrawings.open(button):null,
   getStatus(){
     const status=(mode,caption,hint=caption)=>({mode,caption,hint});
     const details=phrase('Chart details','Grafik ayrıntıları');

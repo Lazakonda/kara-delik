@@ -14,6 +14,7 @@ const html=`<!doctype html><html class="mission-shell"><meta name="viewport" con
 <dialog id=drawer><p>Grafik araçları açık</p></dialog></main>
 <script type=module>
 import {mountWorkbench,mountChartWorkspace} from '/src/workbench-shell.js';
+import {mountSavedDrawingsPanel} from '/src/saved-drawings-panel.js';
 const get=id=>document.getElementById(id),chart=get('chart-panel'),drawer=get('drawer'),replay=get('replay'),reader=document.querySelector('.chart-reading-launch');
 const phrase=(_,tr)=>tr;
 const work=mountWorkbench({chart,drawer,reader,replay,phrase,openDrawer:()=>drawer.showModal(),closeDrawer:()=>drawer.close()});
@@ -21,7 +22,13 @@ get('open-chart-drawer').onclick=()=>drawer.showModal();
 document.querySelector('.workbench-replay-launch').onclick=()=>replay.open=!replay.open;
 const line=document.querySelector('[data-plot-drawing]');
 line.onclick=()=>{line.setAttribute('aria-pressed','true');document.querySelector('.plot-drawing-help').hidden=false;get('chart').focus();window.placed=true;};
-mountChartWorkspace({chart,phrase,getStatus:()=>({mode:'current',caption:'biquote',hint:'Kaynak'})});
+const scope=JSON.stringify(['biquote','XAU/USD','5','',null]);
+let items=[{kind:'trend',a:{time:60,price:400},b:{time:120,price:402}}];
+const saved=mountSavedDrawingsPanel({doc:document,phrase,storage:localStorage,
+ getChart:()=>({scope,items,times:[60,120],label:'XAU/USD · 5 dk'}),
+ apply:(key,next)=>{if(key!==scope)return false;items=next;return true;},returnToChart:()=>get('chart').focus()});
+window.clearDrawings=()=>{items=[];};window.drawings=()=>items;
+mountChartWorkspace({chart,phrase,openSavedDrawings:button=>saved.open(button),getStatus:()=>({mode:'current',caption:'biquote',hint:'Kaynak'})});
 document.body.dataset.ready='yes';
 </script></html>`;
 const server=createServer(async(req,res)=>{
@@ -45,11 +52,30 @@ try{
   assert(await chart.isVisible());
   assert.equal(await page.locator('#quick-image').isVisible(),false);
   assert.equal(await page.locator('.workbench-replay-launch').isVisible(),false);
+  const showGroup=async title=>{
+   const summary=popup.locator('.mw-tool-group > summary').filter({hasText:title});
+   if(!await summary.evaluate(n=>n.parentNode.open))await summary.click();
+  };
   if(width<600){
    assert.equal(await workspace.isVisible(),false);
    assert.equal(await chartRail.isVisible(),false);
    await tools.click();
-   await popup.getByRole('button',{name:'Çalışma alanı',exact:true}).click();
+   assert(await popup.getByRole('button',{name:'Kayıtlı Çizimler',exact:true}).isVisible());
+   assert.equal(await popup.locator('.mw-tool-group[open]').count(),0);
+   await popup.getByRole('button',{name:'Kayıtlı Çizimler',exact:true}).click();
+   let saved=page.getByRole('dialog',{name:'Kayıtlı Çizimler'});
+   await saved.getByRole('textbox',{name:'Çizim setinin adı'}).fill('ICT çizgi');
+   await saved.getByRole('button',{name:'Çizimleri kaydet'}).click();
+   assert.match(await saved.getByRole('status').textContent(),/kaydedildi/i);
+   await page.reload();await page.locator('body[data-ready=yes]').waitFor();
+   await page.evaluate(()=>window.clearDrawings());
+   await tools.click();await popup.getByRole('button',{name:'Kayıtlı Çizimler',exact:true}).click();
+   saved=page.getByRole('dialog',{name:'Kayıtlı Çizimler'});
+   await saved.getByRole('button',{name:'ICT çizgi 1 nesne'}).click();
+   assert.deepEqual(await page.evaluate(()=>window.drawings()),[{kind:'trend',a:{time:60,price:400},b:{time:120,price:402}}]);
+   assert(await chart.evaluate(n=>document.activeElement===n));
+   await tools.click();await showGroup('Çalışma alanı');
+   await popup.getByRole('button',{name:'Çalışma alanını aç',exact:true}).click();
    assert(await workspace.isVisible());
    assert(await workspace.getByText('Çalışma alanı ayarları').isVisible());
    assert.equal(await workspace.locator('summary').isVisible(),false);
@@ -57,16 +83,19 @@ try{
    assert.equal(await workspace.isVisible(),false);
    assert(await tools.evaluate(n=>document.activeElement===n));
    await tools.click();
+   await showGroup('Grafik görünümü');
    await popup.getByRole('button',{name:'Grafik araçları',exact:true}).click();
    assert(await page.getByText('Grafik araçları açık').isVisible());
    await page.keyboard.press('Escape');
    await tools.click();
+   await showGroup('Çalışma alanı');
    await popup.getByRole('button',{name:'Mum tekrarı',exact:true}).click();
    assert.equal(await page.locator('#replay').evaluate(n=>n.open),true);
    await page.locator('.mw-end-playback').click();
    assert.equal(await page.locator('#replay').evaluate(n=>n.open),false);
    const oldChart=await chart.boundingBox();
    await tools.click();
+   await showGroup('Çizim araçları');
    await popup.getByRole('button',{name:'Yatay çizgi',exact:true}).click();
    assert(await page.evaluate(()=>window.placed));
    assert(await chart.evaluate(n=>document.activeElement===n));

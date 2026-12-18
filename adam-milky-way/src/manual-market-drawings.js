@@ -40,7 +40,13 @@ export function createMarketDrawingState(){
     if(list?.length)list.pop();
     mode='';pending=null;extra=null;
   }
-  return {setScope,select,point,undo,toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending,extra,items:scopes.get(scope)??[]};}};
+  function restore(expected,items){
+    if(!scope||scope!==expected||!Array.isArray(items)||items.length>24)return false;
+    scopes.delete(scope);scopes.set(scope,items.map(item=>structuredClone(item)));
+    if(scopes.size>12)scopes.delete(scopes.keys().next().value);
+    mode='';pending=null;extra=null;hidden=false;return true;
+  }
+  return {setScope,select,point,undo,restore,toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending,extra,items:scopes.get(scope)??[]};}};
 }
 export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,position},state){
   if(!frame||!state?.scope||state.hidden||(!state.items.length&&!state.pending))return;
