@@ -1,0 +1,143 @@
+// Only presentation. Callers own the decision, candle evidence and feed checks.
+import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
+import {describeFvgEvidence} from './adam-fvg-evidence.js?v=99543';
+
+const unit=x=>Math.max(0,Math.min(1,x));
+const ease=x=>{const t=unit(x);return t*t*(3-2*t);};
+const mix=(a,b,t)=>a+(b-a)*t;
+const roles=['entry','stop','target'];
+
+export function isAdamStructureRequest(input){
+  const text=String(input).toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
+    .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  return /\b(?:ict|smc)\b/.test(text)&&/\b(?:ciz|cizer|goster|gosterir|isaretle|isaretler|draw|plot|mark|show)\b/.test(text)&&
+    !/\b(?:degil|istemiyorum|yapma|sil|kaldir|cizme\w*|gosterme\w*|isaretleme\w*|sadece|soru|acikla|nedir|dont|don t|do not|without|remove|only|emir|pozisyon|alarm|uyari|order|position|alert|stop|tp|sl|fvg|bos|choch)\b/.test(text);
+}
+
+// Pick one visible, independently verified example of each type, not an inferred trade.
+export function structureExamples(marks,bars,cadence,first,end,now){
+  if(!Array.isArray(marks)||!Array.isArray(bars)||!Number.isFinite(now)||!Number.isFinite(cadence)||cadence<=0)return [];
+  const found=new Map();
+  for(const mark of marks){
+    if(!Array.isArray(mark))continue;
+    const [type,price,,start,low,last]=mark;
+    if(type!=='fvg'&&type!=='breaks')continue;
+    const at=type==='fvg'?start+2:last;
+    if(!Number.isInteger(start)||!Number.isInteger(at)||start<first||at>=end||!(bars[at]?.[0]+cadence<=now))continue;
+    const proof=type==='fvg'?describeFvgEvidence(mark,bars,cadence):describeBreakEvidence(mark,bars,cadence);
+    if(!proof)continue;
+    const label=proof.kind||'FVG';
+    if(found.has(label)&&found.get(label).at>=at)continue;
+    found.set(label,{type,label,side:proof.side,start,at,price,low:type==='fvg'?low:null,
+      time:bars[at][0]+cadence,origin:bars[start][0]});
+  }
+  return [...found.values()].sort((a,b)=>a.at-b.at);
+}
+
+export function sameSetup(plan,weave){
+  return Boolean(plan?.key&&plan.key===weave?.key&&plan.scope&&plan.scope===weave.scope&&
+    roles.every(k=>Number.isFinite(plan.levels?.[k])&&plan.levels[k]>0&&plan.levels[k]===weave.levels?.[k])&&
+    (plan.levels.stop<plan.levels.entry&&plan.levels.entry<plan.levels.target||
+     plan.levels.stop>plan.levels.entry&&plan.levels.entry>plan.levels.target));
+}
+
+export function plotFrame(ms,count){
+  const index=Math.min(count-1,Math.max(0,Math.floor((ms-420)/670)));
+  const local=ms-420-index*670;
+  return {space:ease(ms/420),index,travel:ease(local/215),amount:ease((local-215)/455),
+    amountAt:i=>ease((ms-635-i*670)/455),done:ms>=620+count*670};
+}
+
+export function plotSpace(right,frame){
+  return Math.min(155,(right-16)*.31)*frame.space;
+}
+
+function pointer(c,x,y,box){
+  const [left,top,right,bottom]=box;
+  if(x<left||x>right||y<top||y>bottom)return;
+  c.save();c.translate(x,y);c.shadowColor='#48e4f6';c.shadowBlur=12;c.fillStyle='#c9fdff';
+  c.beginPath();c.moveTo(0,0);c.lineTo(12,5);c.lineTo(7,7);c.lineTo(5,12);c.closePath();c.fill();
+  const dx=x+55>right?-44:10,dy=y+25>bottom?-20:9;
+  c.beginPath();c.roundRect(dx,dy,36,14,7);c.fillStyle='#92effa';c.fill();
+  c.shadowBlur=0;c.fillStyle='#102b33';c.font='bold 9px system-ui';c.textAlign='center';
+  c.textBaseline='middle';c.fillText('ADAM',dx+18,dy+7);c.restore();
+}
+function tag(c,text,x,y,color,anchor){
+  const w=Math.ceil(c.measureText(text).width)+10;
+  c.fillStyle=color;c.beginPath();c.roundRect(x-w/2,y-8,w,16,3);c.fill();
+  c.fillStyle='#f8fbff';c.fillText(text,x,y+.5);
+  if(Math.abs(y-anchor)>8){c.fillStyle=color;c.fillRect(x-1,Math.min(y,anchor),2,Math.abs(y-anchor));}
+}
+
+// Draw in CSS pixels on the existing chart surface so export, DPI, pan and zoom agree.
+export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate}){
+  if(!items.length||!box||!items.every(i=>[i.x,i.end,i.y,i.base].every(Number.isFinite)))return false;
+  const [left,top,right,bottom]=box;
+  if(right-left<90||bottom-top<60||items.some(i=>i.y<top||i.y>bottom||i.base<top||i.base>bottom||i.x<left||i.end>right+1||i.end<i.x))return false;
+  const p=plan?.levels;
+  c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
+  c.font='600 10px system-ui';c.textAlign='center';c.textBaseline='middle';c.setLineDash([]);
+  const tags=[];
+  items.forEach(({x,end,y,base,title},i)=>{
+    const a=frame.amountAt(i);if(!a)return;
+    const tip=mix(x,end,a),tint=p?['#a7b5bf','#ef5269','#22c997'][i]:title==='FVG'?'#b2a5ff':'#87dbed';
+    c.fillStyle=tint+'30';c.fillRect(x,y,tip-x,base-y);
+    c.strokeStyle=tint;c.lineWidth=1.1;c.beginPath();c.moveTo(x,y);c.lineTo(tip,y);c.stroke();
+    if(a<1)return;
+    let label=title,cy=y-11,color='#294351';
+    if(p){
+      const long=p.target>p.entry,dir=long?1:-1;
+      const ratio=(Math.abs(p.target-p.entry)/Math.abs(p.stop-p.entry)).toFixed(2);
+      const name=i===0?(long?'LONG':'SHORT'):i===1?'SL':'TP';
+      const value=priceText(p[roles[i]]);
+      label=name+'  '+value;
+      if(!i&&c.measureText(label+' · 1:'+ratio).width+12<=end-x)label+=' · 1:'+ratio;
+      if(c.measureText(label).width+10>end-x&&i===0)label=phrase('Entry','Giriş')+' '+value;
+      color=['#424852','#873144','#11634c'][i];
+      cy=i===0?y:i===1?y+dir*10:y-dir*10;
+    }
+    const w=c.measureText(label).width+10;
+    const cx=Math.max(left+w/2+1,Math.min(right-w/2-1,(x+end)/2));
+    const limit=v=>Math.max(top+9,Math.min(bottom-9,v));
+    const seq=[0,-18,18,-36,36,-54,54].map(d=>limit(cy+d));
+    const ty=seq.find(v=>tags.every(t=>Math.abs(v-t.y)>=17||Math.abs(cx-t.x)>(w+t.w)/2));
+    if(ty!==undefined)tags.push({label,x:cx,y:ty,color,anchor:y,w});
+  });
+  for(const t of tags)tag(c,t.label,t.x,t.y,t.color,t.anchor);
+  if(animate&&frame.space===1&&!frame.done){
+    const item=items[frame.index],prev=items[frame.index-1];
+    const x=frame.travel<1?mix(prev?.end??item.x-20,item.x,frame.travel):mix(item.x,item.end,frame.amount);
+    const y=mix(prev?.y??item.y-12,item.y,frame.travel);
+    pointer(c,x,y,box);
+  }
+  c.restore();return true;
+}
+
+export function createGuidedPlayback({paint,allowed,schedule,cancel}){
+  let run=null,raf=null;
+  function stop(){
+    if(raf!==null)cancel(raf);
+    raf=null;run=null;
+  }
+  function start(request){
+    stop();
+    const active=run={...request,running:true,start:null,frame:plotFrame(0,request.count)};
+    const tick=now=>{
+      if(active!==run)return;
+      raf=null;
+      active.start??=now;
+      active.frame=plotFrame(allowed()?now-active.start:1e6,active.count);
+      active.visible=false;
+      paint();
+      if(active!==run)return;
+      if(!active.visible||active.frame.done){
+        active.running=false;
+        if(!active.visible)stop();
+        active.finish(active.visible);return;
+      }
+      raf=schedule(tick);
+    };
+    raf=schedule(tick);
+  }
+  return {start,stop,get:()=>run};
+}

@@ -1,3 +1,4 @@
+import {mountLocalAdam} from './adam-local.js?v=99559';
 import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99499';
 import {mountAdamAnswerCopy} from './adam-answer-copy.js?v=99490';
 import {adamPlanEvidenceMatches} from './adam-plan-evidence.js?v=99472';
@@ -44,7 +45,24 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   progress.className='adam-progress-copy';
   const progressTitle=make('strong'),progressDetail=make('span');
   progress.append(progressTitle,progressDetail);
-  status.append(dots,progress);
+  const caption=make('div'),field=make('div'),footer=make('div'),elapsed=make('small');
+  caption.className='adam-task-caption';field.className='adam-task-field';footer.className='adam-task-footer';
+  field.setAttribute('aria-hidden','true');elapsed.setAttribute('aria-hidden','true');
+  for(let i=0;i<5;i++)field.append(make('span'));
+  caption.append(progressTitle);footer.append(dots,progressDetail,elapsed);status.append(caption,field,footer);
+  let clock=null,began=0;
+  function activity(kind,detail){
+    const tracing=kind==='drawing';
+    set(progressTitle,tracing?phrase('ADAM  /  Chart','ADAM  /  Grafik'):phrase('ADAM  /  Thinking…','ADAM  /  Düşünüyor…'));
+    set(progressDetail,detail||phrase('Loading closed candles…','Kapanmış mumları yüklüyorum…'));
+    const words=tracing?detail:kind==='matching'?phrase('On this device','Bu cihazda'):getContext();
+    for(const part of field.children)set(part,words||'ADAM');
+    if(clock===null){
+      began=Date.now();
+      const tick=()=>set(elapsed,Math.floor((Date.now()-began)/1000)+phrase(' s',' sn'));
+      tick();clock=doc.defaultView.setInterval(tick,1000);
+    }
+  }
   stop.type=retry.type='button';stop.hidden=retry.hidden=true;stop.className='adam-stop';retry.className='adam-retry';
   let activeUtility=null;
   const reports=reportStore&&reportTime?mountAdamLocalReportPanel({document:doc,store:reportStore,phrase,formatTime:reportTime}):null;
@@ -123,6 +141,10 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     input.value=previousInput.value;input.rows=1;previousInput.replaceWith(input);
   }
   if(tools&&submit)submit.before(tools.element);
+  const local=mountLocalAdam({doc,form,phrase});
+  const modelNote=form.previousElementSibling;
+  if(modelNote?.classList.contains('adam-model-note'))pane.append(modelNote);
+  form.append(stop);
   let pending=false,slowTimer=null,lastMessage='',lastScope=null,cancelled=false,draftRevision=0;
   const draftScope=createAdamDraftScope(),scopeSafety=make('div'),scopeNotice=make('p'),scopeUse=make('button');
   scopeSafety.className='adam-draft-scope';scopeSafety.hidden=true;scopeNotice.setAttribute('role','status');
@@ -206,21 +228,24 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   });
   function settle(kind){
     if(slowTimer!==null){doc.defaultView.clearTimeout(slowTimer);slowTimer=null;}
-    pending=false;status.hidden=true;stop.hidden=true;
+    if(clock!==null){doc.defaultView.clearInterval(clock);clock=null;}
+    pending=false;status.hidden=true;stop.hidden=true;form.removeAttribute('data-adam-busy');
     retry.hidden=kind!=='error'||!lastMessage;
     copyAnswer.update(kind);
     sync();
   }
-  function response(kind){
+  function response(kind,detail){
     if(!lastMessage||cancelled)return;
-    if(kind!=='working'){
+    if(!['working','drawing','matching'].includes(kind)){
+      const follow=pending&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<60;
       history.finish(historyTurn,{kind,answer:answer.textContent});
-      settle(kind);
+      settle(kind);if(follow)scroll.scrollTop=scroll.scrollHeight;
       return;
     }
     pending=true;copyAnswer.update('working');slash?.dismiss();retry.hidden=true;stop.hidden=false;sync();
-    set(progressTitle,phrase('Thinking…','Düşünüyorum…'));
-    set(progressDetail,phrase('Loading closed candles…','Kapanmış mumları yüklüyorum…'));
+    form.dataset.adamBusy='true';
+    activity(kind,detail);
+    if(kind!=='working')status.hidden=false;
     if(status.hidden&&slowTimer===null)slowTimer=doc.defaultView.setTimeout(()=>{
       slowTimer=null;if(pending)status.hidden=false;
     },150);
@@ -229,7 +254,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(!pending)return;
     history.finish(historyTurn,{kind:'stopped'});
     settle('cancelled');cancelled=true;
-    onStop?.();
+    local.cancel();onStop?.();
     set(progressTitle,phrase('Response stopped','Yanıt durduruldu'));
     set(progressDetail,'');status.hidden=false;
     status.dataset.stopped='true';
@@ -428,7 +453,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const label=getContext();
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
 
-    tools?.refresh();
+    local.refresh();tools?.refresh();
     copyAnswer.refresh();
     reports?.refresh();
     slash?.refresh();
@@ -499,5 +524,16 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     memoryTitle.scrollIntoView({block:'nearest',behavior:'instant'});
     return memoryBox.open;
   }
-  return {refresh,open,showChart,showChartMemory,response,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  function offerAction(run,label){
+    const accepted=historyTurn;
+    queueMicrotask(()=>{
+      if(pane.hidden||accepted!==historyTurn||cancelled)return;
+      showResearchAction(()=>{if(!pending&&!input?.value.trim()&&accepted===historyTurn)run();},lastMessage,label);
+    });
+  }
+  function ask(text){
+    if(!input||input.value.trim()||pending||pane.hidden)return;
+    input.value=text;input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));form.requestSubmit();
+  }
+  return {local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,response,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }
