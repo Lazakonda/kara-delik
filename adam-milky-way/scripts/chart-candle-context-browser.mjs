@@ -15,6 +15,8 @@ try{
   ${['open','high','low','close','change'].map(k=>'<div><dt>'+k+'</dt><dd id=candle-'+k+'></dd></div>').join('')}
   </dl></section><script>
   const byId=id=>document.getElementById(id),priceText=String,timeLabel=t=>t+' UTC';
+  // The inline OHLC fixture has no eligible market scope or open Data Window.
+  const view='image',replayEnd=null;
   let language=true;const phrase=(en,tr)=>language?tr:en;
   ${app.slice(from,to)}
   window.paint=(bar,options,tr=true)=>{language=tr;showOHLC(bar,options);};

@@ -1,3 +1,4 @@
+import {mountCandleDataView} from './candle-data-view.js?v=99573';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=99572';
 import {renderWatchListCards} from './watch-list-cards.js?v=99569';
 import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=99569';
@@ -59,7 +60,7 @@ import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarificatio
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99571';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99571';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99572';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99573';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
@@ -136,7 +137,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99572";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99573";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2572,8 +2573,37 @@ function ensureImageMarketHandoff(){
 let tracePoints = [];
 let showSpiderRange = false;
 const ohlcFields = ['candle-open', 'candle-high', 'candle-low', 'candle-close'];
+let candleWindowReading=null,candleWindow=null;
+
+function candleWindowScope(){
+  if(view!=='bars'||state!=='ready'||!['Kraken','biquote','CSV'].includes(source)||
+     !loadedInterval||String(byId('lens')?.value)!==String(loadedInterval))return null;
+  return {view,source,interval:String(loadedInterval),symbol:currentSymbol()[0]};
+}
+function saveCandleWindowReading(bar,forming){
+  const scope=bar?candleWindowScope():null;
+  const period=scope?Number(scope.interval)*60:0;
+  const cutoff=replayEnd===null?Date.now()/1000:(revealed().at(-1)?.[0]??0)+period;
+  candleWindowReading=scope&&period>0&&cutoff>0?{...scope,request,replayEnd,
+    cutoff,closed:!forming,ohlc:bar.slice(0,5)}:null;
+  candleWindow?.refresh();
+}
+function makeCandleWindow(){
+  const date=(seconds,options)=>new Intl.DateTimeFormat(language?'tr-TR':'en-GB',{...options,timeZone:'UTC'}).format(seconds*1000);
+  const item=mountCandleDataView(document,{phrase,formatPrice:(n,symbol)=>priceText(n,symbol),
+    formatDate:seconds=>date(seconds,{dateStyle:'short'}),formatTime:seconds=>date(seconds,{timeStyle:'short'})+' UTC'});
+  let open=false;
+  function refresh(){
+    if(!open)return;
+    const scope=candleWindowScope();
+    const same=candleWindowReading?.request===request&&candleWindowReading?.replayEnd===replayEnd;
+    item.update(scope,same?candleWindowReading:null);
+  }
+  return {element:item.element,refresh,open(){open=true;refresh();},close(){open=false;}};
+}
 
 function showOHLC(bar,{forming=false,gapBefore=false}={}) {
+  saveCandleWindowReading(bar,forming);
   const container = byId('chart-ohlc');
   container.hidden = !bar;
   if (!bar) return;
@@ -9788,7 +9818,7 @@ journalControls.shortcuts.push(mountLocalBackupShortcut(watchDialog?.querySelect
 }));
 workbench=mountWorkbench({
   chart:chartPanel,drawer,replay:byId('replay'),reader:chartPanel.querySelector('.chart-reading-launch'),
-  watch:chartPanel.querySelector('.trade-watch-launch'),symbolList:byId('watchlist'),symbolPin:byId('pin-symbol'),refreshWatch:renderFavoriteWatch,calendar:()=>mountEconomicCalendar(document,{phrase}),
+  watch:chartPanel.querySelector('.trade-watch-launch'),symbolList:byId('watchlist'),symbolPin:byId('pin-symbol'),refreshWatch:renderFavoriteWatch,calendar:()=>mountEconomicCalendar(document,{phrase}),dataWindow:()=>candleWindow??=makeCandleWindow(),
   alertElement:()=>priceAlarmPanel?.element,phrase,openDrawer:openChartDrawer,closeDrawer:closeChartDrawer,
   showAlert:()=>{
     const alarm=byId('chart-context').querySelector('details.price-alert');

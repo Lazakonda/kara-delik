@@ -1208,3 +1208,9 @@
 .mw-calendar-values dd{margin:1px 0 0;font-size:12px;overflow-wrap:anywhere}
 .mw-calendar-source{display:block;margin-top:9px}
 @media(max-width:520px){.mw-economic-calendar :is(button,input,select){min-height:44px}}
+.mw-candle-data-view{padding:3px 0;color:#dce2e6}
+.mw-candle-data-status,.mw-candle-data-source{margin:4px 0;color:#acb5bd;font-size:11px}
+.mw-candle-data-facts{margin:8px 0;display:grid;grid-template-columns:minmax(86px,1fr) minmax(70px,auto);gap:7px;border-block:1px solid #41464a;padding:7px 0}
+.mw-candle-data-facts[hidden]{display:none}
+.mw-candle-data-facts dt,.mw-candle-data-facts dd{margin:0;font:550 12px/1.3 system-ui,sans-serif}
+.mw-candle-data-facts dd{text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

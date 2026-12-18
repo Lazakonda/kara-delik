@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {chartDataWindow} from '../src/chart-data-window.js';
+const scope={symbol:'XAU/USD',source:'biquote',interval:'5',view:'bars'};
+const candle={...scope,ohlc:[300,30,35,29,32],cutoff:900,closed:true};
+assert.equal(chartDataWindow(scope,candle).close,32);
+assert.equal(chartDataWindow(scope,candle).closed,true);
+assert.equal(chartDataWindow(scope,{...candle,cutoff:597}).closed,false);
+assert.equal(chartDataWindow(scope,candle).volume,null);
+assert.equal(chartDataWindow(scope,{...candle,verifiedVolume:0}).volume,0);
+assert.equal(chartDataWindow(scope,{...candle,source:'Kraken'}),null);
+assert.equal(chartDataWindow(scope,{...candle,ohlc:[300,30,31,29,32]}),null);
+console.log('Data window: same price-source, open/closed candle, absent volume is null, invalid OHLC is refused.');
