@@ -53,7 +53,7 @@ import {explainAdamMark} from '/src/adam-teach.js';
 import {adamPlanEvidence} from '/src/adam-plan-evidence.js';
 import {adamBreakFilter,filterAdamBreakMarks} from '/src/adam-break-filter.js';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from '/src/adam-research-preflight.js';
-import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak} from '/src/adam-break-selection.js';
+import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak,pinAdamFocusedBreak} from '/src/adam-break-selection.js';
 import {isAdamMultiBreakInventory,readAdamBreakInventory,verifiedAdamBreakInventory,formatAdamBreakInventory} from '/src/adam-break-inventory.js';
 import {describeBreakEvidence} from '/src/adam-break-evidence.js';
 import {previousAdamChartTopic,refersToAdamChartTopic} from '/src/adam-chart-reference.js';
@@ -116,6 +116,7 @@ let proofFixture=false,breakFixture=false,inventoryFixture=false,pairFvgFixture=
 window.enableBreakProof=()=>{
  breakFixture=true;
  analysis.marks.splice(0,analysis.marks.length,['breaks',5,'CHoCH ↓',0,undefined,3]);
+ bars=revealed();
 };
 const fixtureBars=()=>pairFvgFixture?[[0,1,3,1,3],[3600,2,7,2,7],[7200,5,8,5,8],[10800,6,8,6,7],[14400,8,10,8,9],[18000,9,11,9,11]]:breakFixture?[[0,7,8,5,7],[3600,6,8,6,7],[7200,6,7,5,5],[10800,5,5,3,4]]:proofFixture?[[0,1,3,1,3],[3600,2,7,2,7],[7200,5,8,5,8],[10800,4,7,4,7]]:Array.from({length:10},(_,i)=>[i*3600,1,2,0,1]);
 const revealed=()=>inventoryFixture&&replayEnd!==null?fixtureBars().slice(0,replayEnd):fixtureBars();
@@ -586,6 +587,13 @@ try{
   await ask('xauusd grafikte çiz kırılım');
   assert.match(await page.locator('#question-answer').textContent(),/^5 seviyesinde aşağı yönlü kırılım var \(CHoCH\)\.\n\nKapanış fiyatı: 4\nMum kapanışı: /);
   await reopen();
+  await ask('Bu kırılım hangi mumda oldu?');
+  assert.match(await page.locator('#question-answer').textContent(),/CHoCH · Aşağı · 14400/);
+  assert.match(await page.locator('#question-answer').textContent(),/Önceki kapanış: 5/);
+  assert.match(await page.locator('#question-answer').textContent(),/Teyit kapanışı: 4/);
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Teyit kapanışı: 4/);
+  await page.evaluate(()=>window.feedTo('biquote'));
   await ask('BOS nerede?');
   assert.match(await page.locator('#question-answer').textContent(),/eşleşen işaret yok: BOS/);
   await ask('CHoCH nerede?');

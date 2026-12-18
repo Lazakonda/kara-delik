@@ -18,6 +18,11 @@ export function pinAdamBreakRow(snapshot,pick){
  if(!key||pick.kind&&pick.kind!==row.kind)return null;
  return Object.freeze({scope:snapshot.scope,cutoff:snapshot.result.cutoff,key});
 }
+export function pinAdamFocusedBreak(scope,openAt,row){
+ const key=rowKey(row);
+ if(typeof scope!=='string'||!scope||!Number.isSafeInteger(openAt)||openAt<0||!key||openAt>=row.closedAt)return null;
+ return Object.freeze({scope,openAt,key});
+}
 export function currentPinnedAdamBreak(pin,snapshot){
  if(!pin?.scope||!pin.key||pin.scope!==snapshot?.scope||pin.cutoff!==snapshot.result?.cutoff||!Array.isArray(snapshot.result?.rows))return null;
  const matches=snapshot.result.rows.filter(row=>rowKey(row)===pin.key);
@@ -26,7 +31,7 @@ export function currentPinnedAdamBreak(pin,snapshot){
 
 export function readAdamBreakExplanation(value){
  const text=normalize(value);
- if(/^(?:bu kirilim nasil teyit edildi|bu kirilimin kaniti ne|how was this break confirmed)$/.test(text))return {selected:true};
+ if(/^(?:bu kirilim nasil teyit edildi|bu kirilimin kaniti ne|bu kirilim hangi mumda(?: oldu)?|which candle confirmed this break|how was this break confirmed)$/.test(text))return {selected:true};
  const match=/^(?:([1-3]) (kirilim|bos|choch) nasil teyit edildi|explain (break|bos|choch) ([1-3]))$/.exec(text);
  if(!match)return null;
  const kind=match[2]??match[3];
