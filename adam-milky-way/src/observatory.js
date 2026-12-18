@@ -6,6 +6,7 @@ import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,pain
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
+import {guardedAdamIntent} from './adam-intent-guard.js?v=99464';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99459';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99463';
@@ -76,7 +77,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99463';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99464';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3977,6 +3978,19 @@ function renderChartAnswer(decisionInput) {
     return;
   }
   const { name, interval, choices, unknown, plot } = chartQuestion;
+  if(chartQuestion.intentGuard){
+    const notices={
+      'no-drawing':['No chart marks were added.','Grafiğe işaret eklemedim.'],
+      'clarify-study':['What should I locate on this chart: a gap or a structure break?','Bu grafikte neyi arayayım: FVG mi, yapı kırılımı mı?'],
+      execution:['Order actions are not available in this chat. No order was sent.','Bu sohbet emir işlemi yapmaz. Emir gönderilmedi.'],
+      pine:['This chat cannot create or run Pine scripts.','Bu sohbet Pine kodu oluşturamaz veya çalıştıramaz.'],
+      backtest:['This chat cannot run a backtest.','Bu sohbetten geçmişe dönük test çalıştıramıyorum.'],
+      file:['This chat cannot import files. You can attach the active chart screenshot with +.','Bu sohbet dosya aktaramaz. + ile açık grafiğin ekran görüntüsünü ekleyebilirsin.'],
+      voice:['Voice is not available in this chat.','Bu sohbette ses özelliği yok.'],
+    };
+    const notice=notices[chartQuestion.intentGuard];
+    if(notice){present(phrase(...notice),'notice');return;}
+  }
   if(chartQuestion.termExplanations?.length){
     present(chartQuestion.termExplanations.map(({name,tr,en})=>name+': '+phrase(en,tr)).join('\n\n'),'ready');
     return;
@@ -4117,6 +4131,8 @@ byId('question-form').addEventListener('submit', (event) => {
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   const termExplanations=chartReadingDock?.isOpen()?adamTermExplanations(input):[];
   if(termExplanations.length){chartQuestion={termExplanations};renderChartAnswer();return;}
+  const earlyGuard=chartReadingDock?.isOpen()&&guardedAdamIntent(input,{previousStudy:'skip-clarification'});
+  if(earlyGuard){chartQuestion={intentGuard:earlyGuard};renderChartAnswer();return;}
   const {instrument,choices,unknown}=resolveChartQuestion(input,instruments);
   if(!instrument&&(unknown||choices.length)){
     chartQuestion={choices:choices.map(item=>item.name),unknown};
@@ -4137,6 +4153,8 @@ byId('question-form').addEventListener('submit', (event) => {
     chartQuestion.pinnedSource===source?chartQuestion.study:null;
   const compatibleScope=name===currentSymbol()[0]&&String(interval)===String(loadedInterval);
   const remembered=fromAdam&&compatibleScope?adamContext.get(adamStudyScope()):null;
+  const guard=fromAdam&&guardedAdamIntent(input,{previousStudy:priorStudy??remembered});
+  if(guard){chartQuestion={intentGuard:guard};renderChartAnswer();return;}
   const study=fromAdam&&adamChartStudy(input,priorStudy??remembered,instrument);
   if(study==='ambiguous'){
     chartQuestion={studyAmbiguous:true};

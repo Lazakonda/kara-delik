@@ -18,6 +18,7 @@ import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
+import {guardedAdamIntent} from '/src/adam-intent-guard.js';
 import {createAdamLocalContext} from '/src/adam-local-context.js';
 const adamContext=createAdamLocalContext(localStorage),replayEnd=null;
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,chartPanel=byId('chart-panel');
@@ -52,7 +53,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -215,6 +216,16 @@ try{
   assert.equal(await composer.inputValue(),'/bilinmeyen');
   await composer.fill('Grafik / işaret');
   assert.equal(await options.isVisible(),false);
+  const sweeps=await page.evaluate(()=>window.sweeps);
+  await ask('FVG çizme');
+  assert.match(await page.locator('#question-answer').textContent(),/işaret eklemedim/);
+  await ask('Bu nerede?');
+  assert.match(await page.locator('#question-answer').textContent(),/FVG mi, yapı kırılımı mı/);
+  await ask('Pine kodu yaz');
+  assert.match(await page.locator('#question-answer').textContent(),/Pine kodu oluşturamaz/);
+  await ask('Emir gönder');
+  assert.match(await page.locator('#question-answer').textContent(),/Emir gönderilmedi/);
+  assert.equal(await page.evaluate(()=>window.sweeps),sweeps);
   assert.deepEqual(errors,[]);
   await page.close();
  }
