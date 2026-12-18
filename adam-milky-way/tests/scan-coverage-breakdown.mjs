@@ -98,3 +98,7 @@ assert.deepEqual(providerAudit.coverageBySource,{
 assert.deepEqual(providerAudit.coverage,scanAuditSnapshot(providerRows,{total:6}).coverage);
 assert.equal(providerAudit.items.some(r=>r.symbol==='COPPER'||r.symbol==='UNMAPPED'),false);
 assert.equal(scanAuditSnapshot(providerRows,{...auditOptions,catalog:coverageCatalog.slice(0,5)}).coverageBySource,undefined);
+
+const {adamScanCoverageDataReasons}=await import('../src/trade-desk.js');
+const directReasons=adamScanCoverageDataReasons([...mixed,{symbol:'issue-0',kind:'none'},{symbol:'last',kind:'scan-expired',scanCheck:{state:'scenario'}},{symbol:'session',kind:'session-expired'}]);
+assert.deepEqual(directReasons,{candles:152},'Do not count recorded closure, expiry, deferred, or an old duplicate as actual data failure.');

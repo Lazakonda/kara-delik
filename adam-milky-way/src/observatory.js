@@ -8,6 +8,7 @@ import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=9956
 import {mountChartTabs} from './chart-tabs-view.js?v=99567';
 import {mountChartSelectPopover} from './chart-select-popover.js?v=99566';
 import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
+import {asksAdamScanCoverage,formatAdamScanCoverage} from './adam-scan-coverage.js?v=99577';
 import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=99565';
 import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99576';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99564';
@@ -118,7 +119,7 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99255';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99342';
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99565';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99577';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99397';
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
@@ -140,7 +141,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99576";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99577";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4721,7 +4722,9 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   }
   if(chartQuestion.scanInChat){
     const report=tradeDesk.adamScanSnapshot();
-    present(formatAdamScanSnapshot(report,{phrase,price:priceText}),report.total?'ready':'notice');return;
+    const summary=chartQuestion.scanInChat==='coverage'?formatAdamScanCoverage(report,phrase):
+      formatAdamScanSnapshot(report,{phrase,price:priceText});
+    present(summary,report.coverage.checked?'ready':'notice');return;
   }
   if(chartQuestion.workspaceReply){present(chartQuestion.workspaceReply,'notice');return;}
   if(chartQuestion.removeDrawing){
@@ -5679,7 +5682,7 @@ function readAdamPeriodSwitch(input){
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
   if(readAdamImageMarketAction(input))return notAChartAction;
-  if(readAdamMarketCompare(input)||readAdamScanOrWorkspace(input)||readAdamPeriodSwitch(input)||readAdamMarketSwitch(input))return notAChartAction;
+  if(asksAdamScanCoverage(input)||readAdamMarketCompare(input)||readAdamScanOrWorkspace(input)||readAdamPeriodSwitch(input)||readAdamMarketSwitch(input))return notAChartAction;
   if(readAdamOverlayRemoval(input)||readAdamChartObjectRemoval(input)||readAdamChartClarification(input))return notAChartAction;
   if(readAdamWatchLevelIntent(input)||readAdamChartObject(input))return {needsChart:true,explicitMarket:null};
   const style=readAdamTradeStyle(input);
@@ -5738,9 +5741,10 @@ byId('question-form').addEventListener('submit', (event) => {
       const q={active,peer,scope:JSON.stringify([active,loadedInterval,source,request,replayEnd,chartOffset]),instrument};
       chartQuestion={marketCompare:q};getCustomPair(instrument);renderChartAnswer();return;
     }
+    const coverageQuestion=asksAdamScanCoverage(input);
     const chatTool=readAdamScanOrWorkspace(input);
-    if(chatTool==='scan'){
-      chartQuestion={scanInChat:true};renderChartAnswer();return;
+    if(coverageQuestion||chatTool==='scan'){
+      chartQuestion={scanInChat:coverageQuestion?'coverage':'scenarios'};renderChartAnswer();return;
     }
     if(chatTool==='workspace'){
       chartQuestion={workspaceReply:phrase('Workspace options are here.','Çalışma alanı ayarları burada.')};

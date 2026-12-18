@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {asksAdamScanCoverage as ask,formatAdamScanCoverage as format} from '../src/adam-scan-coverage.js';
+for(const s of ['neden 30/167','Neden sadece 4 / 167 sembol değerlendirildi?','tarama kapsamı','taramada neden eksik piyasa var','why only 30/167 markets'])assert(ask(s),s);
+for(const s of ['tetik neden yok','işlem önerisi ver','30/167','neden 30/167 tp ver','tarama iptal et','senaryo tara','neden alarm çalmadı'])assert(!ask(s),s);
+const tr=(_en,tr)=>tr;
+assert.match(format(null,tr),/Henüz açıklanacak/);
+const report={total:167,coverage:{checked:167,assessed:30,pending:0,issues:38,expiredAssessments:91,expiredSessions:8},dataReasons:{refresh:91,context:34,stale:4,closed:5,unknown:0}};
+const text=format(report,tr);
+assert.match(text,/30\/167 piyasa değerlendirildi, 167 kontrol edildi/);
+assert.match(text,/91 eski değerlendirme · 8 seans yeniden doğrulanacak/);
+assert.match(text,/38 veri sorunu: Üst zaman dilimi eksik 34 · Güncel olmayan mumlar 4/);
+assert(!text.includes('Ayar değişti'));assert(!text.includes('TP'));
+assert.match(text,/Değerlendirilemeyen piyasa/);
+console.log('ADAM scan coverage questions and separate reasons (pending, stale, source, session) pass.');

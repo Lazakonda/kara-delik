@@ -12,12 +12,13 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <dialog id=old-panel><p>Eski pencere</p></dialog>
 <script type=module>
 import {mountChartReadingDock} from '/src/chart-reading-dock.js';
+import {asksAdamScanCoverage,formatAdamScanCoverage} from '/src/adam-scan-coverage.js';
 import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from '/src/adam-scan-chat.js';
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,form=byId('question-form'),answer=byId('question-answer');
 const missionShell={workspace:byId('mission-workspace')};
 const existing=byId('existing-setting');
 const chartReadingDock=mountChartReadingDock({chart:byId('chart-panel'),launcherAnchor:byId('anchor'),form,answer,phrase,getContext:()=>'BTC/USD · 5 dk'});
-const tradeDesk={adamScanSnapshot:()=>({total:167,interval:'5',coverage:{assessed:30,issues:129,expiredAssessments:91,pending:0},confirmed:0,waiting:3,results:[]})};
+const tradeDesk={adamScanSnapshot:()=>({total:167,interval:'5',coverage:{checked:167,assessed:30,issues:46,expiredAssessments:91,pending:0},dataReasons:{context:34,candles:8,stale:4},confirmed:0,waiting:3,results:[]})};
 const currentSymbol=()=>['BTC/USD'],loadedInterval='5',priceText=String;
 let chartQuestion=null;
 const present=(text,kind)=>{answer.textContent=text;chartReadingDock.response(kind);};
@@ -28,7 +29,7 @@ function renderChartAnswer(){
 }
 chartReadingDock.open({focus:false});
 form.addEventListener('submit',e=>{e.preventDefault();const input=byId('question-input').value;
- ${take('    const chatTool=readAdamScanOrWorkspace(input);','    const action=chartReadingDock.workspace')}
+ ${take('    const coverageQuestion=asksAdamScanCoverage(input);','    const action=chartReadingDock.workspace')}
 });
 window.sameControl=()=>byId('existing-setting')===existing;
 document.body.dataset.ready='yes';
@@ -49,7 +50,10 @@ try{
   const ask=async (text,expected)=>{await input.fill(text);await input.press('Enter');assert.match(await answer.innerText(),expected);};
   assert.equal(await page.locator('header#header #mission-workspace').isVisible(),false);
   await ask('senaryo tara',/30\/167 piyasa değerlendirildi/);
-  assert.match(await answer.innerText(),/Teyitli: 0 · Tetik bekliyor: 3 · Veri sorunu: 129/);
+  assert.match(await answer.innerText(),/Teyitli: 0 · Tetik bekliyor: 3 · Veri sorunu: 46/);
+  await ask('neden 30/167',/30\/167 piyasa değerlendirildi, 167 kontrol edildi/);
+  assert.match(await answer.innerText(),/46 veri sorunu: Üst zaman dilimi eksik 34 · Eksik veya kesintili mumlar 8 · Güncel olmayan mumlar 4/);
+  assert.doesNotMatch(await answer.innerText(),/TP|SL/);
   await ask('grafik analizi',/Teyitli giriş yok/);
   await ask('çalışma alanını aç',/ayarları burada/);
   const node=page.locator('#chart-reading-dock #mission-workspace');
