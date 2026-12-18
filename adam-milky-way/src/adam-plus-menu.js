@@ -1,5 +1,5 @@
 // Group only tools that have an implemented action.
-export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode,getTeachMode,onTeachMode,onIndicatorFavorites,onArchiveCsv,onResearchPanel}){
+export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode,getTeachMode,onTeachMode,onIndicatorFavorites,onArchiveCsv,onResearchPanel,onLocalReports}){
  const make=tag=>doc.createElement(tag);
  const root=make('div'),trigger=make('button'),panel=make('div'),capture=make('button');
  const preview=make('figure'),image=make('img'),caption=make('figcaption'),remove=make('button'),status=make('p');
@@ -28,6 +28,11 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
    research.type='button';
    research.addEventListener('click',()=>{toggle(false);onResearchPanel();});
  }
+ const reports=onLocalReports?make('button'):null;
+ if(reports){
+   reports.type='button';
+   reports.addEventListener('click',()=>{toggle(false);onLocalReports();});
+ }
  const groups=[];
  function addGroup(english,turkish,...controls){
    const actions=controls.filter(Boolean);
@@ -42,6 +47,7 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
  addGroup('Chart','Grafik',favorites);
  addGroup('Modes','Modlar',plan,teach);
  addGroup('Workshop','Atölye',research);
+ addGroup('Reports','Raporlar',reports);
  preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
  let busy=false,operation=0;
  function toggle(open,restore=false){
@@ -66,6 +72,7 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
      teach.textContent=phrase('Teaching mode','Öğret modu');
      teach.setAttribute('aria-pressed',String(getTeachMode()));
    }
+   if(reports)reports.textContent=phrase('Statistic reports','İstatistik raporları');
    if(research)research.textContent=phrase('Historical test settings','Geçmiş test ayarları');
    if(csv)csv.textContent=phrase('Import candle CSV','CSV mum verisi aktar');
    if(favorites)favorites.textContent=phrase('Indicator favorites','İndikatör favorileri');

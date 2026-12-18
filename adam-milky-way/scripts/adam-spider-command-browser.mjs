@@ -524,12 +524,12 @@ try{
   await tools.click();
   const plusPanel=page.locator('#adam-plus-popover');
   assert.deepEqual(await plusPanel.getByRole('group').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),
-    ['Ekler ve veri','Grafik','Modlar','Atölye']);
+    ['Ekler ve veri','Grafik','Modlar','Atölye','Raporlar']);
   const plusGroups=plusPanel.getByRole('group');
   assert(await plusGroups.nth(0).getByRole('button',{name:'CSV mum verisi aktar',exact:true}).isVisible());
   assert(await plusGroups.nth(2).getByRole('button',{name:'Öğret modu',exact:true}).isVisible());
   assert(await plusGroups.nth(3).getByRole('button',{name:'Geçmiş test ayarları',exact:true}).isVisible());
-  assert.equal(await plusPanel.getByRole('button').count(),6);
+  assert.equal(await plusPanel.getByRole('button').count(),7);
   assert(await plusPanel.evaluate(node=>node.scrollHeight>node.clientHeight));
   await page.keyboard.press('Tab');
   assert(await plusPanel.evaluate(node=>node.contains(document.activeElement)));
@@ -800,6 +800,14 @@ try{
   assert(await saveReport.isVisible());
   await page.evaluate(()=>window.feedTo('biquote'));
   assert.equal(await saveReport.isVisible(),false);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('adam-local-stat-reports-v1')).length),0);
+  if(await reports.evaluate(node=>node.open))await reports.locator('summary').click();
+  await composer.fill('Taslak yerinde kalmalı');
+  await tools.click();
+  await page.getByRole('group',{name:'Raporlar',exact:true}).getByRole('button',{name:'İstatistik raporları',exact:true}).click();
+  assert(await reports.evaluate(node=>node.open));
+  assert(await reports.locator('summary').evaluate(node=>node===document.activeElement));
+  assert.equal(await composer.inputValue(),'Taslak yerinde kalmalı');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('adam-local-stat-reports-v1')).length),0);
   assert.deepEqual(errors,[]);
   await page.close();

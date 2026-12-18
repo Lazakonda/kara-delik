@@ -1,4 +1,4 @@
-import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99498';
+import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99499';
 import {mountAdamAnswerCopy} from './adam-answer-copy.js?v=99490';
 import {adamPlanEvidenceMatches} from './adam-plan-evidence.js?v=99472';
 import {createAdamChartPreview} from './adam-chart-preview.js?v=99471';
@@ -7,7 +7,7 @@ import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
 import {adamSlashMatches} from './adam-slash-commands.js?v=99486';
 import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99486';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
-import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99480';
+import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99499';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
@@ -85,7 +85,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function clearPlan(){
     plan.discard();planStale=false;planIssue=null;planEvidence=null;planEvidenceStale=false;
   }
-  const tools=attachment?mountAdamPlusMenu({document:doc,phrase,
+  const tools=attachment?mountAdamPlusMenu({document:doc,phrase,onLocalReports:reports?()=>reports.open():null,
     available:()=>Boolean(getScreenshotScope()),getPreview:attachment.current,onIndicatorFavorites,onArchiveCsv,onResearchPanel,
     getTeachMode:()=>teachMode,onTeachMode:enabled=>{teachMode=enabled;},
     ...(getPlanScope&&getDraftIntent?{

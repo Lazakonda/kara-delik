@@ -90,5 +90,9 @@ export function mountAdamLocalReportPanel({document:doc,store,phrase,formatTime}
   reset.addEventListener('click',()=>{search.value='';type.value='all';changeFilter();search.focus({preventScroll:true});});
   root.addEventListener('toggle',()=>{if(!root.open)pending=null;refresh();});
   refresh();
-  return {element:root,refresh};
+  function open(){
+    root.open=true;refresh();title.focus({preventScroll:true});
+    title.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
+  return {element:root,refresh,open};
 }
