@@ -2723,16 +2723,16 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
  :root.mission-shell #terminal .workbench-shell .workbench-plot-details > summary {min-height:44px;}
 }
 
-/* Symbol artwork is local, decorative, and leaves the full symbol readable. */
-.market-symbol-badge {display:inline-flex;gap:0;align-items:center;flex:none;vertical-align:middle;pointer-events:none}
-.market-symbol-chip {display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#344052;color:#f6f7fb;font:750 9px/1 system-ui}
-.market-symbol-chip + .market-symbol-chip {margin-inline-start:-5px;box-shadow:-1px 0 0 1px #17191c}
-.market-symbol-chip[data-tone=amber] {background:#a45509}.market-symbol-chip[data-tone=gold] {background:#765a13}
-.market-symbol-chip[data-tone=silver] {background:#515d6c}.market-symbol-chip[data-tone=copper] {background:#894b31}
-.market-symbol-chip[data-tone=red] {background:#8b3746}.market-symbol-chip[data-tone=blue] {background:#325990}
-.market-symbol-chip[data-tone=violet] {background:#594889}.market-symbol-chip[data-tone=teal] {background:#245d5b}
-.market-symbol-button,#workspace-symbol-preview strong {display:inline-flex;align-items:center;gap:7px}
-#workspace-symbol-launch .market-symbol-chip {width:17px;height:17px;font-size:8px}
+/* Vector instrument icons: fixed footprint across search and watchlist rows. */
+.market-symbol-badge {display:inline-flex;align-items:center;justify-content:center;width:26px;height:22px;flex:none;vertical-align:middle;pointer-events:none}
+.market-symbol-chip {display:block;flex:none;width:21px;height:21px;border-radius:50%;overflow:hidden}
+.market-symbol-badge--pair .market-symbol-chip {width:16px;height:16px}
+.market-symbol-badge--pair .market-symbol-chip + .market-symbol-chip {margin-inline-start:-5px;box-shadow:0 0 0 1.5px #17191c;z-index:1}
+.market-symbol-button,#workspace-symbol-preview strong {display:inline-flex;align-items:center;gap:6px}
+#workspace-symbol-launch .market-symbol-badge {width:22px;height:18px}
+#workspace-symbol-launch .market-symbol-chip {width:17px;height:17px}
+#workspace-symbol-launch .market-symbol-badge--pair .market-symbol-chip {width:13px;height:13px;margin-inline-start:0}
+#workspace-symbol-launch .market-symbol-badge--pair .market-symbol-chip + .market-symbol-chip {margin-inline-start:-4px}
 #chart-types .chart-presentation-shortcut {display:none}
 #chart-types .chart-presentation-picker {font:650 12px/1.2 system-ui;color:#f3f4f6;background:#1d1e21;color-scheme:dark;min-width:74px;max-width:118px}
 #chart-types .chart-presentation-picker option {color:#f3f4f6;background:#1d1e21}
