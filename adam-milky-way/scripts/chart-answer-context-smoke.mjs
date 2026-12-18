@@ -57,7 +57,8 @@ try{
   await page.evaluate(()=>window.roles(['entry','stop','target']));
   for(const feed of ['offline','paused','history','stale','closed']){
    await page.evaluate(readiness=>window.feed({readiness}),feed);
-   assert.equal(await answer.textContent(),await page.locator('#chart-feed').textContent());
+   const dataReason=(await page.locator('#chart-feed').textContent()).split(' · ')[0];
+   assert.ok((await answer.textContent()).includes(dataReason));
    assert.doesNotMatch(await answer.textContent(),/\bTP\b|777|yükseliyor/);
   }
   await page.evaluate(()=>window.feed({readiness:'latest',now:51}));

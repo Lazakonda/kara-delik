@@ -1,4 +1,4 @@
-import {chartObjects} from './chart-object-catalog.js?v=99552';
+import {chartObjects} from './chart-object-catalog.js?v=99553';
 // Session-only chart marks. Never feed the analysis, watch, alerts or orders.
 export function marketDrawingPoint(frame,x,y){
   if(!frame||!Number.isFinite(x)||!Number.isFinite(y)||x<frame.left||x>=frame.right||
@@ -32,6 +32,15 @@ export function createMarketDrawingState(){
     mode='';anchors=[];hidden=false;
     return true;
   }
+  function removeLatest(kind,expected=scope){
+    if(!expected||!chartObjects.some(item=>item.id===kind))return 'unavailable';
+    if(expected===scope&&mode===kind){mode='';anchors=[];return 'cancelled';}
+    const list=scopes.get(expected);
+    if(!list)return 'absent';
+    const index=list.findLastIndex(item=>item.kind===kind);
+    if(index<0)return 'absent';
+    list.splice(index,1);return 'removed';
+  }
   function undo(){
     if(anchors.length){anchors.pop();return;}
     const list=scopes.get(scope);if(list?.length)list.pop();
@@ -43,7 +52,7 @@ export function createMarketDrawingState(){
     if(scopes.size>12)scopes.delete(scopes.keys().next().value);
     mode='';anchors=[];hidden=false;return true;
   }
-  return {setScope,select,point,undo,restore,toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending:anchors[0]??null,extra:anchors[1]??null,anchors:[...anchors],items:scopes.get(scope)??[]};}};
+  return {setScope,select,point,undo,removeLatest,restore,toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending:anchors[0]??null,extra:anchors[1]??null,anchors:[...anchors],items:scopes.get(scope)??[]};}};
 }
 export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,position},state){
   if(!frame||!state?.scope||state.hidden||(!state.items.length&&!state.pending))return;

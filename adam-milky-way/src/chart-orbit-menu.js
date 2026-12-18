@@ -1,4 +1,4 @@
-import {chartObjects} from './chart-object-catalog.js?v=99552';
+import {chartObjects} from './chart-object-catalog.js?v=99553';
 
 const groups={Lines:'Çizgiler',Channels:'Kanallar',Shapes:'Şekiller',Fibonacci:'Fibonacci',Elliott:'Elliott',Measures:'Ölçümler'};
 const preferred=['1','5','15','30','60','240','1440','10080'];

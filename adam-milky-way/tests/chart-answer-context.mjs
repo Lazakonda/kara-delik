@@ -29,5 +29,10 @@ assert.doesNotMatch(render({readiness:'latest',feedKind:'ready',now:200}),/\bTP\
 assert.match(render({now:199,decision:{kind:'adaptive',reason:'observed',trial:'active',levels:{entry:111,stop:95,target:134}}}),/111\nTP 134\nSL 95/);
 assert.doesNotMatch(render({validUntil:null}),/\bTP\b/);
 assert.match(render({decision:{kind:'adaptive',reason:'no-context',levels:null}}),/üst zaman dilimi/);
+assert.match(render({readiness:'latest',feedKind:'empty'}),/^Bu grafikte giriş, hedef ve zarar durdurma seviyelerini doğrulayamıyorum/);
+ctx.chartQuestion.intent='timeframes';
+assert.match(render({readiness:'latest',feedKind:'empty'}),/^Bu grafiği üst zaman dilimiyle henüz karşılaştıramıyorum/);
+assert.doesNotMatch(answer.textContent,/Giriş seviyesi/);
+ctx.chartQuestion.intent='levels';
 assert.match(source,/updateChartDecision\(input,phrase\);\s*if\(chartQuestion\)renderChartAnswer\(input\);/);
 console.log('ADAM answers share the chart’s data, decision mode, levels and expiry; offline/replay/stale suppress live interpretations.');

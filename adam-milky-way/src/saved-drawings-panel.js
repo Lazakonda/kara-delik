@@ -1,5 +1,5 @@
 // Only mounted from the existing Tools surface. No automatic restores.
-import {createDrawingPresetStore} from './chart-drawing-presets.js?v=99552';
+import {createDrawingPresetStore} from './chart-drawing-presets.js?v=99553';
 export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,returnToChart}){
   const make=tag=>doc.createElement(tag);
   const store=createDrawingPresetStore(storage),dialog=make('dialog');

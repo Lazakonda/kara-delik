@@ -39,10 +39,10 @@ import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99454';
 import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99454';
-import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99552';
-import {readAdamChartObject} from './chart-object-catalog.js?v=99552';
-import {mountChartOrbit} from './chart-orbit-menu.js?v=99552';
-import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99552';
+import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99553';
+import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99553';
+import {mountChartOrbit} from './chart-orbit-menu.js?v=99553';
+import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99553';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99474';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99550';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
@@ -121,7 +121,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99552';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99553';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4371,6 +4371,27 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     present('','empty');
     return;
   }
+  if(chartQuestion.removeDrawing){
+    const {object,result}=chartQuestion.removeDrawing;
+    const label=phrase(object.en,object.tr);
+    const messages={
+      removed:label+phrase(': last drawing of this type removed.',': bu türün son çizimi kaldırıldı.'),
+      cancelled:label+phrase(': drawing in progress cancelled.',': henüz tamamlanmamış çizim iptal edildi.'),
+      absent:label+phrase(': no drawing of this type in this chart.',': bu grafikte kaldırılacak çizim yok.'),
+      unavailable:phrase('Open the matching chart to remove its drawing.','Çizimi kaldırmak için ait olduğu grafiği aç.'),
+    };
+    present(messages[result],result==='removed'||result==='cancelled'?'ready':'notice');return;
+  }
+  if(chartQuestion.chartClarification){
+    const {kind,afterPlan}=chartQuestion.chartClarification;
+    present(kind==='obp'?phrase(
+      'What do you mean by OBP? If you mean order block, tell me whether you want an explanation or a chart study.',
+      'OBP ile neyi kastediyorsun? Order block ise açıklama mı, grafikte incelememi mi istiyorsun?'):
+      afterPlan?phrase('There is no verified trade plan to draw. Name a tool if you want a manual drawing, e.g. “draw Fibonacci”.',
+        'Grafiğe çizebileceğim teyitli bir işlem planı yok. Elle çizmek istiyorsan aracı yaz: örneğin «fib çiz».'):
+        phrase('What should I draw? For example, “draw Fibonacci” or “show FVG”.','Neyi çizmemi istiyorsun? Örneğin «fib çiz» veya «FVG göster».'));
+    return;
+  }
   if(chartQuestion.drawingObject){
     const {object,chosen}=chartQuestion.drawingObject;
     const name=phrase(object.en,object.tr);
@@ -5028,7 +5049,14 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     const fvg=chartQuestion.study==='fvg';
     const title=fvg?'FVG':chartQuestion.breakFilter??phrase('Structure break','Yapı kırılımı');
     if(!mark){
-      present(phrase('No matching mark in the loaded closed candles: ','Yüklenen kapanmış mumlarda eşleşen işaret yok: ')+title+'.','blocked');return;
+      const step=Number(interval)*60;
+      const hasFvgWindow=step>0&&visible.some((bar,i)=>i>=2&&bar[0]-visible[i-1][0]===step&&visible[i-1][0]-visible[i-2][0]===step);
+      if(fvg&&!hasFvgWindow){
+        present(phrase('FVG requires at least three consecutive closed candles. This chart doesn’t have that data right now.',
+          'FVG’yi kontrol etmek için en az üç ardışık kapanmış mum gerekiyor. Grafikte şu an bu veri yok.'),'blocked');return;
+      }
+      present(fvg?phrase('I didn’t find an FVG in the loaded closed candles.','Yüklenen kapanmış mumlarda FVG bulamadım.'):
+        phrase('No matching mark in the loaded closed candles: ','Yüklenen kapanmış mumlarda eşleşen işaret yok: ')+title+'.','blocked');return;
     }
     if(chartQuestion.pinnedSource===undefined){
       chartQuestion.pinnedSource=source;chartQuestion.pinnedReplay=replayEnd;
@@ -5074,8 +5102,14 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   const input=decisionInput??chartDecisionInput();
   const shown=describeChartDecision(input,phrase);
   if(!shown||shown.data!=='ready'){
-    const label=shown?.text??phrase('Current chart data is unavailable.','Güncel grafik verisi kullanılamıyor.');
-    present(label,'blocked');
+    const reason=shown?.text?.split(' · ')[0]??phrase('Current chart data is unavailable.','Güncel grafik verisi kullanılamıyor.');
+    const label=chartQuestion.intent==='levels'?phrase(
+      'I can’t verify entry, target or stop on this chart. ',
+      'Bu grafikte giriş, hedef ve zarar durdurma seviyelerini doğrulayamıyorum. '):
+      chartQuestion.intent==='timeframes'?phrase(
+        'I can’t compare this chart with the higher timeframe yet. ',
+        'Bu grafiği üst zaman dilimiyle henüz karşılaştıramıyorum. '):'';
+    present(label+reason,'blocked');
     return;
   }
   const visibleBars=revealed();
@@ -5191,6 +5225,7 @@ function getAdamPlanEvidence(input,study){
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
   if(readAdamImageMarketAction(input))return notAChartAction;
+  if(readAdamChartObjectRemoval(input)||readAdamChartClarification(input))return notAChartAction;
   if(readAdamChartObject(input))return {needsChart:true,explicitMarket:null};
   const style=readAdamTradeStyle(input);
   if(style){
@@ -5218,6 +5253,29 @@ byId('question-form').addEventListener('submit', (event) => {
   const input = byId('question-input').value;
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
+  if(chartReadingDock?.isOpen()){
+    const remove=readAdamChartObjectRemoval(input);
+    if(remove){
+      const drawingScope=marketDrawings.get().scope;
+      const fallback=state!=='loading'&&String(byId('lens').value)===String(loadedInterval)?
+        marketDrawingScope({kind:view,status:'ready',source,symbol:currentSymbol()[0],interval:loadedInterval,broker:chartBroker}):'';
+      const scope=replayEnd===null&&view==='bars'?(drawingScope||fallback):'';
+      const result=scope?marketDrawings.removeLatest(remove.id,scope):'unavailable';
+      chartQuestion={removeDrawing:{object:remove,result}};
+      if(result==='removed'||result==='cancelled')draw();
+      renderChartAnswer();return;
+    }
+    const clarification=readAdamChartClarification(input);
+    if(clarification==='obp'||clarification==='draw'&&
+      !(chartQuestion?.intent==='levels'&&byId('question-answer')?.dataset.context==='ready'&&
+        chartQuestion.name===currentSymbol()[0]&&String(chartQuestion.interval)===String(loadedInterval)&&chartQuestion.pinnedSource===source)){
+      chartQuestion={chartClarification:{kind:clarification,afterPlan:chartQuestion?.intent==='levels'}};
+      renderChartAnswer();return;
+    }
+    if(clarification==='draw'&&chartQuestion?.intent==='levels'){
+      chartQuestion={...chartQuestion,plot:true,focusWhenReady:true};draw();renderChartAnswer(undefined,{afterDraw:true});return;
+    }
+  }
   const object=chartReadingDock?.isOpen()?readAdamChartObject(input):null;
   if(object){
     const chosen=Boolean(drawingTools&&view==='bars'&&state==='ready'&&marketDrawings.get().scope&&drawingTools.chooseMode(object.id,{focus:false}));

@@ -24,11 +24,29 @@ export const chartObjects=Object.freeze([
   ['datePrice','Measures','Price and time range','Fiyat ve zaman aralığı',2]
 ].map(([id,group,en,tr,points])=>Object.freeze({id,group,en,tr,points})));
 
-export function readAdamChartObject(text){
-  const normalized=String(text??'').normalize('NFC').toLocaleLowerCase('tr').trim()
+function normalizedCommand(text){
+  return String(text??'').normalize('NFC').toLocaleLowerCase('tr').trim()
     .replace(/[.!]+$/u,'').replace(/\s+/gu,' ');
-  const match=/^(?:grafikte |grafiğe )?(.+?) (?:çiz|aracını aç)$/u.exec(normalized);
-  if(!match)return null;
+}
+function findChartObject(name){
   const alias={'çizgi':'trend', 'fib':'fib', 'fibonacci':'fib','fibo':'fib','yuvarlak':'circle','andrew':'andrews','fibonacci saat dilimleri':'fibtime','fibonacci genişlemesi':'fibextension','eş uzaklıklı kanal':'channel','oklu çizgi':'arrow','elliott':'elliott5','elliott dalgası':'elliott5'};
-  return chartObjects.find(o=>o.id===alias[match[1]]||o.tr.toLocaleLowerCase('tr')===match[1]||o.en.toLowerCase()===match[1])??null;
+  return chartObjects.find(o=>o.id===alias[name]||o.tr.toLocaleLowerCase('tr')===name||o.en.toLowerCase()===name)??null;
+}
+
+export function readAdamChartObject(text){
+  const match=/^(?:grafikte |grafiğe )?(.+?) (?:çiz|aracını aç)$/u.exec(normalizedCommand(text));
+  return match?findChartObject(match[1]):null;
+}
+export function readAdamChartObjectRemoval(text){
+  const value=normalizedCommand(text);
+  const match=/^(?:grafikten )?(.+?)(?: grafikten)? (?:kaldır|kaldir|sil|remove)$/u.exec(value)||
+    /^remove (.+?)(?: from (?:the )?chart)?$/u.exec(value);
+  const name=match?.[1]?.replace(/ (?:çizimini|çizgilerini|nesnesini)$/u,'');
+  return name?findChartObject(name):null;
+}
+export function readAdamChartClarification(text){
+  const value=normalizedCommand(text);
+  if(/^(?:grafikte|grafiğe) (?:çiz|ciz|işaretle)$/u.test(value))return 'draw';
+  if(value==='obp')return 'obp';
+  return null;
 }

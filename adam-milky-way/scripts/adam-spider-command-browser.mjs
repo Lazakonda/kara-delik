@@ -64,7 +64,7 @@ import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup,formatAdam
 import {adamPlotScope,adamPlotVerdict} from '/src/adam-plot-contract.js';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from '/src/adam-trade-style.js';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from '/src/adam-image-market-action.js';
-import {readAdamChartObject} from '/src/chart-object-catalog.js';
+import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from '/src/chart-object-catalog.js';
 import {createMarketDrawingState} from '/src/manual-market-drawings.js';
 import {isAdamResearchCompareSummary,compareSummaryRows} from '/src/adam-research-compare-summary.js';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from '/src/adam-research-compare-intent.js';
@@ -86,6 +86,8 @@ ${excerpt('function imageMatchScope()', 'function updateImageMarketAction()')}
 let chartQuestion,view='bars',state='ready',source='fixture',loadedInterval='60';
 const marketDrawings=createMarketDrawingState();marketDrawings.setScope('fixture');
 const drawingTools={chooseMode(id){marketDrawings.select(id);return marketDrawings.get().mode===id;}};
+const marketDrawingScope=()=>marketDrawings.get().scope;
+window.placeAdamFib=()=>{marketDrawings.select('fib');marketDrawings.point({time:1,price:2});marketDrawings.point({time:2,price:5});};
 window.drawingFixture=()=>marketDrawings.get();
 let imageUrl='',uploadState='',scanPending=false,scanError=false,imageCandles=[],imageStructure=null,focusArea=null,automaticAxis=null,axisState='',screenshotMarket=null;
 const effectivePriceScale=()=>automaticAxis;
@@ -364,6 +366,19 @@ try{
   assert.equal(await page.evaluate(()=>window.drawingFixture().items.length),0);
   assert.match(await page.locator('#question-answer').textContent(),/Grafikte 2 nokta seç/);
   await reopen();
+  await ask('fib grafikten kaldır');
+  assert.match(await page.locator('#question-answer').textContent(),/tamamlanmamış çizim iptal edildi/);
+  await page.evaluate(()=>{window.placeAdamFib();window.stateTo('loading');});
+  await ask('fib grafikten kaldır');
+  assert.match(await page.locator('#question-answer').textContent(),/son çizimi kaldırıldı/);
+  assert.equal(await page.evaluate(()=>window.drawingFixture().items.length),0);
+  await ask('fib grafikten kaldır');
+  assert.match(await page.locator('#question-answer').textContent(),/kaldırılacak çizim yok/);
+  await ask('obp');
+  assert.match(await page.locator('#question-answer').textContent(),/OBP ile neyi kastediyorsun/);
+  await ask('grafikte çiz');
+  assert.match(await page.locator('#question-answer').textContent(),/Neyi çizmemi istiyorsun/);
+  await page.evaluate(()=>window.finish('ready'));
   await ask('Örümcekle çiz');
   assert.match(await page.locator('#question-answer').textContent(),/Örümcek aktif grafikte çizdi: XAU\/USD · 60 dk/);
   assert.equal(await page.evaluate(()=>window.sweeps),1);
