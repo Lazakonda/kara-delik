@@ -34,6 +34,7 @@ import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
 import {adamBreakFilter,filterAdamBreakMarks} from './adam-break-filter.js?v=99470';
 import {previousAdamChartTopic,refersToAdamChartTopic} from './adam-chart-reference.js?v=99468';
 import {describeFvgEvidence,fvgEvidenceLabels} from './adam-fvg-evidence.js?v=99467';
+import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup} from './adam-fvg-followup.js?v=99541';
 import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=99454';
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99454';
@@ -114,7 +115,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99540';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99541';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3506,7 +3507,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
+  if(chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgFollowup||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -4027,6 +4028,12 @@ function activeAdamStudyMark(data=revealed()){
   const q=chartQuestion;
   if(!q?.study||q.name!==currentSymbol()[0]||String(q.interval)!==String(loadedInterval)||
      (q.pinnedSource!==undefined&&q.pinnedSource!==source)||view!=='bars'||state!=='ready')return null;
+  if(q.study==='fvg'&&q.focusedFvg){
+    const pin=q.focusedFvg,cadence=Number(loadedInterval)*60;
+    const index=data.findIndex(bar=>bar?.[0]===pin.first);
+    return recheckAdamFvgFollowup(pin,adamFvgFollowupScope(data),data,cadence)?
+      ['fvg',pin.upper,'FVG',index,pin.lower]:null;
+  }
   return pickAdamStudyMark(filterAdamBreakMarks(analysis?.marks,q.breakFilter),q.study,data);
 }
 function adamReviewIdentity(data,info,costs){
@@ -4104,6 +4111,12 @@ function currentFvgList(request) {
   const data=revealed(),interval=String(loadedInterval);
   return {scope:{symbol:currentSymbol()[0],interval,feed:source,replay:replayEnd,lastOpen:data.at(-1)?.[0]},
     rows:verifiedFvgInventory(analysis.marks,data,Number(interval)*60,request)};
+}
+function adamFvgFollowupScope(data){
+  const last=data.at(-1)?.[0],interval=String(loadedInterval),cadence=Number(interval)*60;
+  if(view!=='bars'||state!=='ready'||chartOffset!==0||!['Kraken','biquote'].includes(source)||
+    !Number.isSafeInteger(last)||!Number.isSafeInteger(cadence)||cadence<=0||last+cadence>Date.now()/1000)return null;
+  return JSON.stringify([currentSymbol()[0],interval,source,replayEnd,chartOffset]);
 }
 function focusedBreakProofScope(openAt){
   const end=visibleCandleEnd(),last=bars[end-1]?.[0],interval=String(loadedInterval);
@@ -4665,6 +4678,26 @@ function renderChartAnswer(decisionInput) {
     const header=[q.symbol+' · '+q.interval+phrase('m',' dk'),q.source,current.headline].filter(Boolean).join(' · ');
     present([header,...result].join('\n'),'ready');return;
   }
+  if(chartQuestion.fvgFollowup){
+    const {pin,kind}=chartQuestion.fvgFollowup,data=revealed(),cadence=Number(loadedInterval)*60;
+    if(!pin){present(phrase('First ask “Where is the FVG?” on this chart.',
+      'Önce bu grafikte “FVG nerede?” diye sor.'),'blocked');return;}
+    const evidence=recheckAdamFvgFollowup(pin,adamFvgFollowupScope(data),data,cadence);
+    if(!evidence){present(phrase('I could not verify the same FVG on this chart. Ask me to locate it again.',
+      'Aynı FVG’yi bu grafikte doğrulayamadım. Bölgeyi yeniden bulmamı iste.'),'blocked');return;}
+    const text=kind==='contact'&&['partial','near-edge','far-edge'].includes(evidence.touch)?
+      phrase('Yes, a wick touched this FVG.','Evet, fitil bu FVG’ye temas etti.'):
+      evidence.touch==='far-edge'?phrase('The wick reached the far edge of this FVG.','Fitil bu FVG’nin uzak sınırına ulaştı.'):
+      ['partial','near-edge'].includes(evidence.touch)?phrase('The wick touched the zone; the far edge was not verified.',
+        'Fitil bölgeye temas etti; uzak sınıra ulaştığı doğrulanmadı.'):
+      evidence.touch==='no-touch'?phrase('No wick touched this FVG in the checked candles.',
+        'Kontrol edilen mumlarda bu FVG’ye fitil teması yok.'):
+      phrase('Contact could not be verified for this FVG.','Bu FVG için temas doğrulanamadı.');
+    present([text,'FVG '+priceText(pin.lower)+' – '+priceText(pin.upper)+' · '+
+      phrase('Formed: ','Oluşum: ')+timeLabel(pin.third+cadence),
+      fvgEvidenceLabels(evidence,phrase).join(' · '),
+      phrase('Last checked candle close: ','Kontrol edilen son mum kapanışı: ')+timeLabel(data.at(-1)[0]+cadence)].join('\n'),'ready');return;
+  }
   if(chartQuestion.fvgInventory){
     const q=chartQuestion.fvgInventory;
     if(q.invalid){
@@ -4867,6 +4900,9 @@ function renderChartAnswer(decisionInput) {
       chartQuestion.focusedBreakProof=currentFocusedBreakProof(pin)?pin:null;
     }
     const gapProof=fvg?describeFvgEvidence(mark,visible,cadence):null;
+    if(fvg&&!Object.hasOwn(chartQuestion,'focusedFvg')){
+      chartQuestion.focusedFvg=gapProof?pinAdamFvgFollowup(adamFvgFollowupScope(visible),mark,visible,cadence):null;
+    }
     const level=priceText(mark[1]);
     const headline=fvg?phrase(
       'There is an FVG from '+priceText(mark[4])+' to '+level+'.',
@@ -4979,7 +5015,7 @@ function getAdamPlanEvidence(input,study){
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
   const alarmModeReply=chartQuestion?.alertPreview?.result?.kind==='needs-mode'?readAdamAlertModeReply(input):null;
-  if((chartQuestion?.smaChoice&&readSmaChoice(input))||readAdamLayerCommand(input)||isAdamLayerInventory(input)||isAdamStatEvidence(input)||readScopedAdamStatistic(input,instruments)||isAdamClosedCandleReading(input)||isAdamAlertStatus(input)||isAdamAlarmDiagnosis(input)||isAdamScopedMemoryRead(input)||readScopedAdamAlertDraft(input,instruments)||(alarmModeReply&&alarmModeReply!=='cancel')||readAdamSmaQuestion(input)||readSmaCrossQuestion(input)||readAdamRsiAtrQuestion(input)||isAdamEntryDiagnosis(input)||readAdamChannelAttempts(input)||isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readFvgInventory(input)||readAdamBreakInventory(input)||readAdamBreakRow(input)||readAdamBreakExplanation(input)||isAdamResearchPreflight(input))return {needsChart:true,explicitMarket:null};
+  if((chartQuestion?.smaChoice&&readSmaChoice(input))||readAdamLayerCommand(input)||isAdamLayerInventory(input)||isAdamStatEvidence(input)||readScopedAdamStatistic(input,instruments)||isAdamClosedCandleReading(input)||isAdamAlertStatus(input)||isAdamAlarmDiagnosis(input)||isAdamScopedMemoryRead(input)||readScopedAdamAlertDraft(input,instruments)||(alarmModeReply&&alarmModeReply!=='cancel')||readAdamSmaQuestion(input)||readSmaCrossQuestion(input)||readAdamRsiAtrQuestion(input)||isAdamEntryDiagnosis(input)||readAdamChannelAttempts(input)||isAdamChannelSummary(input)||isAdamChartDataQuestion(input)||readAdamFvgFollowup(input)||readFvgInventory(input)||readAdamBreakInventory(input)||readAdamBreakRow(input)||readAdamBreakExplanation(input)||isAdamResearchPreflight(input))return {needsChart:true,explicitMarket:null};
   if(parseFvgRowSelection(input))return {needsChart:true,explicitMarket:null};
   if(isMultiFvgRequest(input)||isFvgRowWording(input)||isAdamMultiBreakInventory(input))return notAChartAction;
   if(isAdamHelp(input)||adamTermExplanations(input).length||guardedAdamIntent(input,{previousStudy:'defer-reference'}))return notAChartAction;
@@ -4999,6 +5035,11 @@ byId('question-form').addEventListener('submit', (event) => {
   const input = byId('question-input').value;
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
+  const fvgFollowup=chartReadingDock?.isOpen()?readAdamFvgFollowup(input):null;
+  if(fvgFollowup){
+    const pin=chartQuestion?.focusedFvg??chartQuestion?.fvgFollowup?.pin??null;
+    chartQuestion={fvgFollowup:{kind:fvgFollowup,pin}};renderChartAnswer();return;
+  }
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
   const imageFocus=chartReadingDock?.isOpen()?readAdamImageQuestion(input):null;
   if(imageFocus){
