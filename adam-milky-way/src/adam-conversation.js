@@ -11,7 +11,8 @@ export function adamRequest(value){
   if(edit)return edit;
   const block=/\b(?:order ?block(?:u|unu|lar|lari|larini)?|emir blogu(?:nu)?|ob)\b/.test(t);
   const erase=/\b(?:sil|siler|temizle|temizler|kaldir|kaldirir|remove|clear|delete)\b/.test(t);
-  if(/^(?:(?:ozel|yeni) (?:gostergeyi|indikatoru)|ema|ozel (?:gosterge|indikator)) (?:sil|kaldir|kapat)$/.test(t))return {kind:'clearCustom'};
+  if(/^ema (?:sil|kaldir|kapat)$/.test(t))return {kind:'clearCustom',type:'EMA'};
+  if(/^(?:(?:ozel|yeni) (?:gostergeyi|indikatoru)|ozel (?:gosterge|indikator)) (?:sil|kaldir|kapat)$/.test(t))return {kind:'clearCustom'};
   if(erase){
     if(/\b(?:benim|cizdigim|cizdiklerim|elle|manuel|manual|my|kayitli|gecmis|mesaj)\b/.test(t))return null;
     if(/\b(?:ozel|olusturdugun|yeni)\s+(?:indikator\w*|gosterge\w*)\b/.test(t))return {kind:'clearCustom'};
@@ -135,7 +136,7 @@ const layerAliases={
 export function indicatorEdit(text){
   const t=normalizeAdam(text).replace(/^(?:(?:adam|lutfen|simdi|grafikte|grafige|grafikten|bana) )+/,'')
     .replace(/ (?:lutfen|misin|musun)$/,'');
-  const history=t.match(/^(?:(?:son |son yaptigin )?(?:indikatoru |katmani |degisikligi |gostergeyi |islemi |indikatorleri |katmanlari )?)?(geri al|undo|yeniden yap|yinele|tekrar yap|ileri al|redo)$/);
+  const history=t.match(/^(?:(?:son |son yaptigin )?(?:indikatoru |katmani |degisikligi |gostergeyi |indikatorleri |katmanlari )?)?(geri al|undo|yeniden yap|yinele|tekrar yap|ileri al|redo)$/);
   if(history)return {kind:['undo','geri al'].includes(history[1])?'undo':'redo',explicit:history[0]!==history[1]};
   const suffix=t.match(/^(.+?) (?:grafikten |grafige |grafikte )?(kur|ekle|goster|etkinlestir|ac|kapat|kaldir|gizle|sil|devre disi birak|add|remove|hide|enable|disable)$/);
   if(!suffix)return null;

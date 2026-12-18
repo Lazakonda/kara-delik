@@ -963,7 +963,7 @@ function renderLab(info) {
   });
   document.querySelectorAll('#layers button').forEach((button) => button.setAttribute('aria-pressed', String(enabled.has(button.dataset.layer))));
   byId('chart-presets').querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(!spotlight && button.dataset.preset === activePreset)));
-  const count = spotlight ? 1 : enabled.size;
+  const count = spotlight ? 1 : enabled.size+(adamAverage&&adamAverage.key===adamAverageKey()?1:0);
   byId('chart-layer-count').textContent = view === 'bars' ? count + phrase(count === 1 ? ' active layer' : ' active layers', ' aktif katman') : '';
   const stamp = (index) => timeLabel(revealed()[data.offset + index][0]);
   const checklist = [
@@ -2845,6 +2845,11 @@ function layerSnapshot(){
 }
 function trackIndicatorEdit(before){
   if(layerHistory.record(before,layerSnapshot()))layerMostRecent=true;
+  const counter=byId('chart-layer-count');
+  if(counter&&view==='bars'){
+    const count=spotlight?1:enabled.size+(layerSnapshot().custom?1:0);
+    counter.textContent=count+phrase(count===1?' active layer':' active layers',' aktif katman');
+  }
   indicatorToolbar?.syncChanges?.();
 }
 function indicatorEditState(){
@@ -2967,7 +2972,7 @@ function applyAdamRequest(action){
   }
   if(kind==='ob'){askStructure('ob');return;}
   if(kind==='clearCustom'){
-    const active=adamAverage?.key===key,before=layerSnapshot();
+    const active=adamAverage?.key===key&&(!action.type||action.type===adamAverage.type),before=layerSnapshot();
     if(active){adamAverage=null;draw();trackIndicatorEdit(before);}
     replyAdam(active?phrase('Custom indicator removed.','Özel gösterge kaldırıldı.'):phrase('No custom indicator here.','Bu grafikte özel gösterge yok.'));if(active)suggestLayerUndo();return;
   }
@@ -5532,6 +5537,11 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     present(show,'notice');return;
   }
   if(chartQuestion.help){
+    if(chartReadingDock?.workspace?.compact){
+      present(phrase('ADAM 2.0 · Try these requests\n“Draw ICT and SMC” · “Where is the order block?”\n“Add EMA 9 / 21” · “Enable all indicators”\n“Undo” · “Redo” · “Trade setup”',
+        'ADAM 2.0 · Şunları deneyebilirsin\n“ICT ve SMC çiz” · “Orderblock nerede?”\n“EMA 9 ve 21 kur” · “Tüm indikatörleri kur”\n“Geri al” · “Yeniden yap” · “İşlem önerisi ver”'),
+        'notice',null,adamHelpLines(phrase).join('\n\n'));return;
+    }
     present([phrase('Try “draw ICT and SMC”, “zoom in”, “open journal”, or “use line chart”. After a confirmed setup, ask “grafikte çiz”.',
       '“ICT ve SMC çiz”, “grafiği yakınlaştır”, “günlüğü aç” veya “çizgi grafiğe geç” yazabilirsin. Teyitli planı gördüğünde “grafikte çiz” de.'),
       ...adamHelpLines(phrase)].join('\n\n'),'notice');
@@ -5966,7 +5976,7 @@ byId('question-form').addEventListener('submit', (event) => {
     const preferOverlay=readAdamOverlayRemoval(input);
     const bulkUndo=request?.kind==='undo'&&(request.explicit||layerMostRecent&&indicatorEditState().undo||!guided.get());
     if(request&&(!preferOverlay||bulkUndo)&&!(request.kind==='toggle'&&readAdamLayerCommand(input))){
-      const target=resolveChartQuestion(input,instruments);
+      const target=resolveChartQuestion(input.replace(/\b(?:SL\s*\/\s*TP|BOS\s*\/\s*CHoCH)\b/gi,' '),instruments);
       const period=adamExplicitInterval(input);
       if((target.instrument&&target.instrument.name!==currentSymbol()[0])||target.unknown||
          (!target.instrument&&target.choices.length)||period&&String(period)!==String(loadedInterval)&&request.kind!=='custom'){
@@ -6325,7 +6335,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const intent = profile||fromAdam&&chartReadingDock.workspace?.plan?.(input)?'levels':/baski|alici|satici|pressure|buyers|sellers/.test(key) ? 'pressure' :
     /scalp.*swing|swing.*scalp|timeframes|zamandilimi|ustzaman/.test(key) ? 'timeframes' :
       (/islemoner|tradeidea|tradeplan|hedef|giris|target|entry|stop|takeprofit|zarardurdur/.test(key)||tokens.some(part=>part==='tp'||part==='sl')) ? 'levels' : 'summary';
-  if (!key) return;
+  if (!key) {if(fromAdam)replyAdam(phrase('What would you like to see on the chart?','Grafikte ne görmek istersin?'));return;}
   const interval = profile?.interval??(intent==='timeframes'?byId('lens').value:adamExplicitInterval(input)??byId('lens').value);
   const name=instrument?.name || currentSymbol()[0];
   const priorStudy=state==='ready'?previousAdamChartTopic(chartQuestion,{
@@ -6337,7 +6347,7 @@ byId('question-form').addEventListener('submit', (event) => {
   if(guard){chartQuestion={intentGuard:guard};renderChartAnswer();return;}
   if(fromAdam&&chartReadingDock.workspace?.structure(input)){
     if(!compatibleScope){chartQuestion={scopeNotice:true};renderChartAnswer();return;}
-    const normalized=normalizeAdam(input);
+    const normalized=chartReadingDock.workspace?.compact?normalizeAdam(input):'ict';
     askStructure(normalized.includes('smc')?(normalized.includes('ict')?'both':'smc'):'ict');return;
   }
   const study=fromAdam&&adamChartStudy(input,priorStudy??remembered,instrument);
@@ -6384,7 +6394,7 @@ byId('question-form').addEventListener('submit', (event) => {
     return;
   }
   if(fromAdam&&intent==='summary'&&!instrument&&
-    !/yon|trend|ozet|analiz|sonmum|summary|incele|gosterge|piyasa/.test(key)){
+    !/yon|trend|ozet|analiz|sonmum|summary|incele|gosterge|piyasa/.test(key)&&!(chartReadingDock.workspace?.compact&&isChartSummary(input))){
     if(tokens.length>1&&chartReadingDock.local?.enabled()){suggestAdamTool(input);return;}
     chartQuestion={workspaceReply:phrase(
       'I did not recognize that request. What would you like me to do on this chart?',

@@ -283,7 +283,6 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       try{run();}
       catch(error){
         console.error('ADAM could not complete the request',error);
-        if(input&&!input.value.trim()){input.value=lastMessage;sync();}
         answer.textContent=phrase('Request failed. Please retry.','İsteği tamamlayamadım. Tekrar deneyebilirsin.');
         response('error');
       }
@@ -315,6 +314,12 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       const follow=pending&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<60;
       history.finish(historyTurn,{kind:kind==='timeout'?'error':kind==='clarify'?'notice':kind,answer:answer.textContent});
       const pendingBefore=pending;
+      if((kind==='error'||kind==='timeout')&&input&&draftRevision===acceptedActivityRevision&&
+         (!input.value.trim()||input.value.trim()===lastMessage)){
+        draftRevision++;
+        input.value=lastMessage;
+        draftScope.update({hasDraft:true,scope:lastScope});
+      }
       settle(kind);
       if(kind==='clarify'||pendingBefore&&['ready','error','blocked','timeout'].includes(kind))
         terminalStatus(kind==='ready'?'success':kind==='blocked'?'error':kind);
@@ -323,6 +328,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     }
     pending=true;copyAnswer.update('working');slash?.dismiss();retry.hidden=true;stop.hidden=false;sync();
     form.dataset.adamBusy='true';
+    activity(kind,detail);
     status.hidden=false;
   }
   function cancel(){
