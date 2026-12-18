@@ -114,7 +114,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99535';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99536';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4557,12 +4557,25 @@ function renderChartAnswer(decisionInput) {
   }
   if(chartQuestion.imageReading){
     const query=chartQuestion.imageReading,current=currentAdamImageReading();
+    chartReadingDock?.showResearchAction(null);
     if(query.image!==current.image||query.key!==current.key)query.stale=true;
     if(query.stale){
       present(phrase('The image or its reading changed. Ask again for the current image.',
         'Görsel veya okuması değişti. Açık görseli yeniden sor.'),'blocked');return;
     }
-    present(formatAdamImageReading(current.facts,{phrase}),current.facts.kind==='ready'?'ready':'notice');return;
+    const canCalibrate=facts=>facts.kind==='ready'&&facts.scale==='none';
+    present(formatAdamImageReading(current.facts,{phrase}),current.facts.kind==='ready'?'ready':'notice');
+    if(!query.opened&&canCalibrate(current.facts))chartReadingDock?.showResearchAction(()=>{
+      if(chartQuestion?.imageReading!==query||query.stale||query.opened)return;
+      const latest=currentAdamImageReading();
+      if(latest.image!==query.image||latest.key!==query.key||!canCalibrate(latest.facts)){
+        query.stale=true;renderChartAnswer();return;
+      }
+      query.opened=true;
+      chartReadingDock?.showChart();
+      runScanReviewAction('calibrate');
+    },query.original,phrase('Set the price scale manually','Fiyat ölçeğini elle ayarla'));
+    return;
   }
   if(chartQuestion.researchPreflight){
     const q=chartQuestion.researchPreflight,current=currentAdamResearchPreflight();
@@ -4968,7 +4981,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
   if(chartReadingDock?.isOpen()&&isAdamImageReading(input)){
-    chartQuestion={imageReading:currentAdamImageReading()};renderChartAnswer();return;
+    chartQuestion={imageReading:{...currentAdamImageReading(),original:input}};renderChartAnswer();return;
   }
   if(chartReadingDock?.isOpen()&&isAdamResearchPreflight(input)){
     chartQuestion={researchPreflight:{...currentAdamResearchPreflight(),original:input}};renderChartAnswer();return;
