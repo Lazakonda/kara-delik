@@ -959,6 +959,41 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/43800,25 · Yukarı · Mum kapanışında/);
   assert.match(await page.locator('#question-answer').textContent(),/Alarm kurulmadı/);
   assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'');
+  const copyAlarm=page.getByRole('button',{name:'Ayarları forma aktar',exact:true});
+  assert(await copyAlarm.isVisible());
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  assert.match(await page.locator('#question-answer').textContent(),/Grafik veya alarm değişti/);
+  assert.equal(await copyAlarm.isVisible(),false);
+  assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'');
+  await page.evaluate(()=>window.useAlertFixture());
+  await ask('Fiyat 43800,25 üstüne mum kapanışında beni uyar');
+  assert(await copyAlarm.isVisible());
+  await page.evaluate(()=>{
+    const input=document.querySelector('.price-alert input[type=text]');
+    input.value='51';input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await copyAlarm.click();
+  assert.match(await page.locator('#question-answer').textContent(),/Ayarlar aktarılmadı/);
+  assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'');
+  await page.evaluate(()=>{
+    const panel=document.querySelector('.price-alert');
+    panel.querySelector('input[type=checkbox]').checked=false;
+  });
+  await ask('Fiyat 43800,25 altına temasta beni uyar');
+  await copyAlarm.click();
+  assert.match(await page.locator('#question-answer').textContent(),/Ayarlar forma aktarıldı. Alarm kurulmadı/);
+  assert.equal(await page.locator('.price-alert input[type=text]').inputValue(),'43800.25');
+  assert.deepEqual(await page.locator('.price-alert select').evaluateAll(xs=>xs.map(x=>x.value)),['touch','down']);
+  assert.equal(await page.locator('.price-alert input[type=checkbox]').isChecked(),false);
+  assert.equal(await page.locator('.price-alert output').textContent(),'');
+  assert.equal(await copyAlarm.isVisible(),false);
+  await reopen();
+  await page.evaluate(()=>{
+    const panel=document.querySelector('.price-alert');
+    panel.querySelectorAll('select')[0].value='close';
+    panel.querySelectorAll('select')[1].value='up';
+  });
   await ask('Fiyat alarmım kurulu mu?');
   assert.match(await page.locator('#question-answer').textContent(),/Bu grafikte fiyat alarmı kurulu değil/);
   await page.evaluate(()=>{

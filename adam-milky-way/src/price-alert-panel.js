@@ -18,6 +18,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
   const help=make('small',form),buttons=make('div',form),arm=make('button',buttons),remove=make('button',buttons);
   arm.type='submit';remove.type='button';
   const output=make('output',panel);output.setAttribute('aria-live','polite');
+  let formDraftRevision=0;
   let chart=null,current=null, fired=null, unavailableTone=false, stream=null, locale=null,armVersion=0,band=null;
   const set=(node,msg)=>{if(node.textContent!==msg)node.textContent=msg;};
   const matching=()=>chart&&current&&['symbol','interval','source'].every(k=>chart[k]===current[k]);
@@ -96,14 +97,37 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,tone=createPri
     current=result.alert;
     if(result.event){fired=result.event;unavailableTone=!tone.play();redraw();}
   }
+  function draftSlot(scope){
+    if(!scope||!chart?.ready||panel.hidden||current||!chart.key||
+      ['symbol','interval','source'].some(key=>chart[key]!==scope[key])||
+      level.value!==''||mode.value!=='close'||direction.value!=='up')return null;
+    return JSON.stringify([chart.key,formDraftRevision]);
+  }
+  for(const control of [level,mode,direction]){
+    for(const event of ['input','change'])control.addEventListener(event,()=>{formDraftRevision++;});
+  }
+  function transferDraft(scope,token,preview){
+    if(typeof token!=='string'||token!==draftSlot(scope)||!preview||
+      !['touch','close'].includes(preview.mode)||!['up','down'].includes(preview.direction)||
+      preview.mode==='touch'&&chart?.source!=='biquote'||
+      typeof preview.asInput!=='string'||!/^\d{1,12}(?:\.\d{1,8})?$/.test(preview.asInput)||
+      !Number.isFinite(preview.level)||preview.level<=0||Number(preview.asInput)!==preview.level)return false;
+    level.value=preview.asInput;
+    mode.value=preview.mode;
+    direction.value=preview.direction;
+    formDraftRevision++;
+    panel.open=true;
+    return level.value===preview.asInput&&mode.value===preview.mode&&direction.value===preview.direction;
+  }
   function choose(price,side){
     if(chart?.ready&&Number.isFinite(price)&&price>0){
+      formDraftRevision++;
       level.value=String(price);direction.value=side;panel.open=true;level.focus();
     }
   }
   roof.addEventListener('click',()=>choose(band?.roof,'up'));
   floor.addEventListener('click',()=>choose(band?.floor,'down'));
-  return {element:panel,update,feed,readStatus(scope,readable){
+  return {element:panel,update,feed,draftSlot,transferDraft,readStatus(scope,readable){
     return summarizePriceAlertStatus(chart,current,scope,{visualOnly:unavailableTone,readable});
   },boundaries(value){band=chart?.ready&&value&&Number.isFinite(value.roof)&&
     Number.isFinite(value.floor)&&value.roof>value.floor&&value.floor>0?value:null;redraw();}};

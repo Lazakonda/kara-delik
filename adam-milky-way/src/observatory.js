@@ -51,7 +51,7 @@ import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99342';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99371';
-import {mountPriceAlertPanel} from './price-alert-panel.js?v=99508';
+import {mountPriceAlertPanel} from './price-alert-panel.js?v=99510';
 import {createChannelChartReader,paintChannelWatch} from './channel-watch-chart.js?v=99433';
 import {mountChannelWatch} from './channel-watch-view.js?v=99433';
 import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99432';
@@ -107,7 +107,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99509';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99510';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4161,6 +4161,29 @@ function currentAdamAlertStatus(){
   return {scope,key:JSON.stringify([scope,view,replayEnd,chartOffset]),
     status:priceAlarmPanel?.readStatus(scope,readable)??{kind:'unavailable'}};
 }
+function focusAdamPriceAlertForm(){
+  const panel=priceAlarmPanel?.element;
+  if(!panel||panel.hidden||!panel.open)return;
+  for(let node=panel;node&&node!==byId('chart-panel');node=node.parentElement){
+    if(node.tagName==='DETAILS')node.open=true;
+  }
+  const input=panel.querySelector('input[type=text]');
+  input?.focus({preventScroll:true});
+  panel.scrollIntoView({block:'nearest',behavior:'instant'});
+}
+function transferAdamAlertPreview(q){
+  if(chartQuestion?.alertPreview!==q||!chartReadingDock?.isOpen())return;
+  const c=currentAdamAlertStatus(),result=evaluateAdamAlertDraft(q.request,c.scope,c.status);
+  if(q.key!==c.key||result.kind!=='preview'||JSON.stringify(q.result)!==JSON.stringify(result)||
+      !priceAlarmPanel?.transferDraft(c.scope,q.formSlot,{...result,asInput:q.request.asInput})){
+    chartQuestion={alertTransfer:'unchanged'};
+    renderChartAnswer();return;
+  }
+  chartQuestion={alertTransfer:'transferred'};
+  renderChartAnswer();
+  chartReadingDock.showChart();
+  focusAdamPriceAlertForm();
+}
 function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
   const present=(text,kind='notice')=>{
@@ -4310,7 +4333,15 @@ function renderChartAnswer(decisionInput) {
     }
     present([q.symbol+' · '+q.interval+phrase('m',' dk'),current.headline,...current.rows].filter(Boolean).join('\n'),'ready');return;
   }
+  if(chartQuestion.alertTransfer){
+    chartReadingDock?.showResearchAction(null);
+    present(chartQuestion.alertTransfer==='transferred'?
+      phrase('Settings copied to the form. No alarm was created.','Ayarlar forma aktarıldı. Alarm kurulmadı.'):
+      phrase('The chart, alarm or form changed. Nothing was copied.','Grafik, alarm veya form değişti. Ayarlar aktarılmadı.'));
+    return;
+  }
   if(chartQuestion.alertPreview){
+    chartReadingDock?.showResearchAction(null);
     const q=chartQuestion.alertPreview,c=currentAdamAlertStatus();
     const current=evaluateAdamAlertDraft(q.request,c.scope,c.status);
     if(q.key!==c.key||JSON.stringify(q.result)!==JSON.stringify(current)){
@@ -4318,7 +4349,12 @@ function renderChartAnswer(decisionInput) {
         'Grafik veya alarm değişti. Yeni bir ön izleme iste.'));return;
     }
     const price=value=>value.toLocaleString(phrase('en-US','tr-TR'),{useGrouping:false,maximumFractionDigits:8});
-    present(formatAdamAlertDraft(current,{phrase,price}).join('\n'),current.kind==='preview'?'ready':'notice');return;
+    present(formatAdamAlertDraft(current,{phrase,price}).join('\n'),current.kind==='preview'?'ready':'notice');
+    if(current.kind==='preview'&&q.formSlot&&q.formSlot===priceAlarmPanel?.draftSlot(c.scope)){
+      chartReadingDock?.showResearchAction(()=>transferAdamAlertPreview(q),q.original,
+        phrase('Copy settings to form','Ayarları forma aktar'));
+    }
+    return;
   }
   if(chartQuestion.alertStatus){
     const q=chartQuestion.alertStatus;
@@ -4792,7 +4828,8 @@ byId('question-form').addEventListener('submit', (event) => {
   if(alertDraft){
     const context=currentAdamAlertStatus();
     chartQuestion={alertPreview:{request:alertDraft,key:context.key,
-      result:evaluateAdamAlertDraft(alertDraft,context.scope,context.status)}};
+      result:evaluateAdamAlertDraft(alertDraft,context.scope,context.status),
+      formSlot:priceAlarmPanel?.draftSlot(context.scope)??null,original:input.trim()}};
     renderChartAnswer();return;
   }
   if(chartReadingDock?.isOpen()&&isAdamAlertStatus(input)){
