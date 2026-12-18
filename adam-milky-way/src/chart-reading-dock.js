@@ -1,4 +1,4 @@
-import {mountLocalAdam} from './adam-local.js?v=99559';
+import {mountLocalAdam} from './adam-local.js?v=99560';
 import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99499';
 import {mountAdamAnswerCopy} from './adam-answer-copy.js?v=99490';
 import {adamPlanEvidenceMatches} from './adam-plan-evidence.js?v=99472';
