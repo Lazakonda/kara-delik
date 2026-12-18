@@ -11,7 +11,7 @@ import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99530';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
-export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onArchiveCsv,onResearchPanel,imageUpload,onStop,memory,reportStore,reportTime}){
+export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onArchiveCsv,onResearchPanel,imageUpload,getImageReviewDraft,onStop,memory,reportStore,reportTime}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
@@ -30,7 +30,11 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   prompt.className='chart-reading-prompt';
   const suggestions=make('div'),scroll=make('div');
   suggestions.className='mw-questions';scroll.className='mw-reading';
-  toolbar.append(title,close);pane.append(toolbar,context,scroll,notice);
+  const contextRow=make('div'),imageReviewDraft=make('button');
+  contextRow.className='adam-context-row';
+  imageReviewDraft.type='button';imageReviewDraft.className='adam-image-review-draft';imageReviewDraft.hidden=true;
+  contextRow.append(context,imageReviewDraft);
+  toolbar.append(title,close);pane.append(toolbar,contextRow,scroll,notice);
   const message=make('p'),status=make('div'),dots=make('span'),progress=make('span'),stop=make('button'),retry=make('button');
   message.className='adam-user-message';message.hidden=true;
   status.className='adam-progress';status.hidden=true;
@@ -178,7 +182,18 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const scopeKind=refreshDraftScope();refreshPlan();
     if(submit)submit.disabled=pending||scopeKind!=='ok'||!input?.value.trim()||adamSlashMatches(input.value)!==null;
     if(input){input.style.height='auto';input.style.height=Math.min(122,input.scrollHeight)+'px';}
+    const imagePrompt=getImageReviewDraft?.();
+    imageReviewDraft.hidden=!input||!imagePrompt;
+    imageReviewDraft.disabled=pending||Boolean(input?.value.trim());
+    if(imagePrompt)set(imageReviewDraft,imagePrompt);
   };
+  imageReviewDraft.addEventListener('click',()=>{
+    const imagePrompt=getImageReviewDraft?.();
+    if(!input||!imagePrompt||pending||input.value.trim())return;
+    input.value=imagePrompt;
+    input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));
+    input.focus({preventScroll:true});
+  });
   function settle(kind){
     if(slowTimer!==null){doc.defaultView.clearTimeout(slowTimer);slowTimer=null;}
     pending=false;status.hidden=true;stop.hidden=true;

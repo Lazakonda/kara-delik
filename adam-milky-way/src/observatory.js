@@ -46,7 +46,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99533';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99535';
 import {createAdamLocalContext} from './adam-local-context.js?v=99491';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -114,7 +114,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99534';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99535';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8395,6 +8395,8 @@ chartReadingDock=mountChartReadingDock({
     {symbol:currentSymbol()[0],interval:String(loadedInterval),source,replayEnd:replayEnd===null?null:bars[replayEnd-1]?.[0]}:null,
   getScreenshotScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source?
     {symbol:currentSymbol()[0],interval:String(loadedInterval),source,panel:'primary',replay:replayEnd!==null}:null,
+  getImageReviewDraft:()=>view==='image'&&imageUrl&&!scanPending&&uploadState!=='reading'?
+    phrase('Describe the image','Görseli açıkla'):null,
   getContext:()=>view==='image'&&imageUrl?phrase('Local chart image','Yerel grafik görseli'):view==='bars'&&state==='ready'&&loadedInterval&&source?
     [currentSymbol()[0],loadedInterval+phrase('m',' dk'),source].join(' · '):''
 });

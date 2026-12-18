@@ -203,7 +203,7 @@ for(const button of byId('layers').querySelectorAll('button'))button.addEventLis
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,imageUpload:{accept:'image/png',load:(file,report)=>{window.imagePicked=file.name;report('Yerel görsel inceleme hazır');}},reportStore:adamStatReports,reportTime:timeLabel,onStop:()=>{chartQuestion=null;},onIndicatorFavorites:restore=>indicators.openFavorites(restore),onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,imageUpload:{accept:'image/png',load:(file,report)=>{window.imagePicked=file.name;report('Yerel görsel inceleme hazır');}},reportStore:adamStatReports,reportTime:timeLabel,onStop:()=>{chartQuestion=null;},onIndicatorFavorites:restore=>indicators.openFavorites(restore),onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,getImageReviewDraft:()=>view==='image'&&imageUrl&&!scanPending?'Görseli açıkla':null,getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -1233,8 +1233,17 @@ try{
   await page.evaluate(()=>window.imageReadingFixture('fixture-image-one',true));
   await ask('Görseli açıkla');
   assert.match(await page.locator('#question-answer').textContent(),/Görsel incelemesi sürüyor/);
+  const imageDraft=page.getByRole('button',{name:'Görseli açıkla',exact:true});
+  assert.equal(await imageDraft.isVisible(),false);
   await page.evaluate(()=>window.imageReadingFixture('fixture-image-one'));
-  await ask('Bu görsel ne gösteriyor?');
+  assert(await imageDraft.isVisible());
+  await breakComposer.fill('Korunan taslak');
+  assert(await imageDraft.isDisabled());
+  await breakComposer.fill('');
+  await imageDraft.click();
+  assert.equal(await breakComposer.inputValue(),'Görseli açıkla');
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/mum gövdesi tespit edildi/);
+  await breakComposer.press('Enter');
   const imageAnswer=await page.locator('#question-answer').textContent();
   assert.match(imageAnswer,/2 mum gövdesi tespit edildi, 1 tanesinde fitil izi var/);
   assert.match(imageAnswer,/canlı piyasa verisi değil/);
@@ -1242,6 +1251,7 @@ try{
   await page.evaluate(()=>window.imageReadingFixture('fixture-image-two'));
   assert.match(await page.locator('#question-answer').textContent(),/Görsel veya okuması değişti/);
   await page.evaluate(()=>window.imageReadingFixture(null));
+  assert.equal(await imageDraft.isVisible(),false);
   const preflightStarts=await page.evaluate(()=>window.researchStarts());
   const workshopHandoff=page.getByRole('button',{name:'Atölye ayarlarını aç',exact:true});
   const configuredPair=await page.locator('#research-second').inputValue();
