@@ -6,6 +6,7 @@ import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,pain
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
+import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99447';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -73,7 +74,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99455';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99456';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3927,6 +3928,19 @@ function renderChartAnswer(decisionInput) {
     present('','empty');
     return;
   }
+  if(chartQuestion.spiderResult){
+    const {symbol,interval,feed,status}=chartQuestion.spiderResult;
+    if(symbol!==currentSymbol()[0]||interval!==String(loadedInterval)||feed!==source){
+      present(phrase('Chart context changed. Ask again on this chart.','Grafik bağlamı değişti. Bu grafikte tekrar iste.'));
+    }else if(status==='drawn'){
+      present(phrase('Spider drew on the active chart: ','Örümcek aktif grafikte çizdi: ') +
+        symbol+' · '+interval+phrase('m.',' dk.'),'ready');
+    }else{
+      present(phrase('Spider did not draw: open a candle chart with closed candles and try again.',
+        'Örümcek çizmedi. Kapanmış mumları olan bir piyasa grafiği açıp tekrar dene.'),'blocked');
+    }
+    return;
+  }
   const { name, interval, choices, unknown, plot } = chartQuestion;
   if(chartQuestion.scopeNotice){
     present(phrase('This panel does not change charts. Select the requested symbol or timeframe on the chart first.',
@@ -4055,6 +4069,16 @@ byId('question-form').addEventListener('submit', (event) => {
     /\b(?:swing|h4|4\s*(?:h|sa|saat(?:te|lik)?))\b/i.test(input) ? '240' :
       /\b(?:h1|1\s*(?:h|sa|saat(?:te|lik)?)|day trade)\b/i.test(input) ? '60' : byId('lens').value;
   const name=instrument?.name || currentSymbol()[0];
+  if(chartReadingDock?.isOpen()&&isAdamSpiderDraw(input)){
+    const symbol=currentSymbol()[0],currentInterval=String(loadedInterval),feed=source;
+    if(name!==symbol||(state==='ready'&&String(interval)!==currentInterval)){
+      chartQuestion={scopeNotice:true};renderChartAnswer();return;
+    }
+    const shown=view==='bars'&&state==='ready'&&revealed().length>0&&runSpiderDrawing();
+    chartQuestion={spiderResult:{symbol,interval:currentInterval,feed,status:shown?'drawn':'unavailable'}};
+    renderChartAnswer();
+    return;
+  }
   const plot=intent==='levels'&&(/grafi(?:kte|ge|gi)(?:\w{0,24})(?:ciz|isaretle)|plot(?:on)?(?:the)?chart|draw(?:on)?(?:the)?chart/.test(key)||
     (tokens.some(part=>part==='grafikte'||part==='grafige')&&tokens.some(part=>part.startsWith('ciz')||part.startsWith('isaretle'))));
   if(chartReadingDock?.isOpen()&&plot&&instrument&&name!==currentSymbol()[0]&&String(interval)===String(byId('lens').value)){
@@ -5109,14 +5133,16 @@ chart.addEventListener('blur', () => {
     draw();
   }
 });
-byId('trace').addEventListener('click', () => {
+function runSpiderDrawing() {
   if (view === 'image' && imageDisplayMode !== 'estimated') chooseScreenshotLayer('estimated');
   if (view === 'bars' && bars.length && !tracePoints.length) {
     showSpiderRange = true;
     draw();
   }
+  if(view==='bars'&&!tracePoints.length&&!currentScenarioWeave)return false;
   trace({scenarioReplay:true});
-});
+  return true;
+}
 byId('image-scenario-controls').addEventListener('click', (event) => {
   const side = event.target.closest('button')?.dataset.imageSide;
   if (!imageScenarios || !side || side === imageSide) return;
@@ -7183,8 +7209,9 @@ workspaceRail.setAttribute('aria-label', phrase('Chart shortcuts', 'Grafik kısa
 stage.before(workspacePlot);
 workspacePlot.append(workspaceRail,stage);
 workspaceRail.append(byId('open-chart-drawer'),byId('open-pair-chart'));
+// Keep the sealed legacy node for chart state, but remove the direct launcher.
 const traceControl=byId('trace');
-if(traceControl&&chartPanel.contains(traceControl))workspaceRail.prepend(traceControl);
+if(traceControl){traceControl.hidden=true;traceControl.inert=true;traceControl.style.display='none';}
 
 const symbolSearch = byId('market-search');
 const symbolResults = byId('market-results');
