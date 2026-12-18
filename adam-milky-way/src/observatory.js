@@ -113,7 +113,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99531';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99532';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4547,12 +4547,21 @@ function renderChartAnswer(decisionInput) {
   if(chartQuestion.researchPreflight){
     const q=chartQuestion.researchPreflight,current=currentAdamResearchPreflight();
     chartReadingDock?.showResearchAction(null);
-    if(current.key!==q.key){
+    if(current.key!==q.key)q.stale=true;
+    if(q.stale){
       present(phrase('The test inputs changed. Ask for a fresh preview.',
         'Test girdileri değişti. Yeniden ön izleme iste.'),'blocked');return;
     }
     const lines=formatAdamResearchPreflight(current.facts,{phrase,name:setupName,number:value=>String(value),time:timeLabel});
-    present(lines.join('\n'),current.facts.kind==='ready'?'ready':'blocked');
+    const ready=current.facts.kind==='ready';
+    present(lines.join('\n'),ready?'ready':'blocked');
+    if(ready&&!q.opened)chartReadingDock?.showResearchAction(()=>{
+      if(chartQuestion?.researchPreflight!==q||q.opened||q.stale)return;
+      const latest=currentAdamResearchPreflight();
+      if(latest.key!==q.key||latest.facts.kind!=='ready'){q.stale=true;renderChartAnswer();return;}
+      q.opened=true;
+      openAdamResearchPanel();
+    },q.original,phrase('Open Workshop settings','Atölye ayarlarını aç'));
     return;
   }
   if(chartQuestion.breakFocus){
@@ -4939,7 +4948,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
   if(chartReadingDock?.isOpen()&&isAdamResearchPreflight(input)){
-    chartQuestion={researchPreflight:currentAdamResearchPreflight()};renderChartAnswer();return;
+    chartQuestion={researchPreflight:{...currentAdamResearchPreflight(),original:input}};renderChartAnswer();return;
   }
   const smaDirection=chartReadingDock?.isOpen()?unspecifiedSmaDirection(input):null;
   if(smaDirection!==null){
