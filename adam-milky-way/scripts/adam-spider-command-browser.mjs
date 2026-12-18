@@ -59,6 +59,7 @@ import {describeBreakEvidence} from '/src/adam-break-evidence.js';
 import {previousAdamChartTopic,refersToAdamChartTopic} from '/src/adam-chart-reference.js';
 import {describeFvgEvidence,fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
 import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup,formatAdamFvgFirstTouch} from '/src/adam-fvg-followup.js';
+import {adamPlotScope,adamPlotVerdict} from '/src/adam-plot-contract.js';
 import {isAdamResearchCompareSummary,compareSummaryRows} from '/src/adam-research-compare-summary.js';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from '/src/adam-research-compare-intent.js';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from '/src/adam-history-summary.js';
@@ -195,6 +196,14 @@ function loadMarket(){state='loading';renderChartAnswer();}
 function selectInstrument(item){selected=item.name;loadMarket();}
 window.selected=()=>selected;
 let bars=revealed(),tracePoints=[],currentScenarioWeave=null,showSpiderRange=false;
+window.adamPlotFixture=(entry,projectedRoles)=>{
+ state='ready';view='bars';replayEnd=null;chartOffset=0;source='biquote';selected='XAU/USD';
+ const levels=entry?{entry:110,target:125,stop:100}:null;
+ diagnosisFixture={readiness:'latest',feedKind:'ready',now:50,validUntil:51,
+   decision:entry?{kind:'standard',reason:'technical',levels}:{kind:'standard',reason:'waiting-retest',levels:null}};
+ currentScenarioWeave={scope:adamPlotScope(selected,loadedInterval,source),levels,projectedRoles};
+ chartReadingDock.refresh();
+};
 window.sweeps=0;
 function draw(){if(showSpiderRange)tracePoints=[[1,2,3]];}
 function trace(options){if(options.scenarioReplay)window.sweeps++;}
@@ -245,7 +254,7 @@ const server=createServer(async(req,res)=>{
    .replace('<script type=module>', '</div></main><script type=module>')
    .replace('<input id=question-input>', '<label for=question-input>Sembol, zaman dilimi, mum baskısı veya seviyeler</label><input id=question-input>'));
  if(p==='/src/observatory.css'||p==='/src/mission-shell.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-fvg-followup|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope|adam-alert-preview-reference|adam-break-inventory|adam-break-selection|adam-research-preflight|adam-image-reading|auto-chart-reading|screenshot-candles|image-identity)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-fvg-followup|adam-plot-contract|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope|adam-alert-preview-reference|adam-break-inventory|adam-break-selection|adam-research-preflight|adam-image-reading|auto-chart-reading|screenshot-candles|image-identity)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -1442,6 +1451,20 @@ try{
   await ask('Son 2 CHoCH’u listele');
   assert.match(await page.locator('#question-answer').textContent(),/Bu pencerede|Bu görünümde doğrulanmış eşleşen kırılım yok/);
   assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Seviye: 10/);
+  const request='XAUUSD işlem önerisi ver grafikte çiz';
+  await page.evaluate(()=>window.adamPlotFixture(false,['trigger']));
+  await ask(request);
+  assert(await page.locator('#question-answer').isVisible());
+  assert.match(await page.locator('#question-answer').textContent(),/yalnız Çatı\/Zemin izleme seviyesi/);
+  assert.notEqual(await page.evaluate(()=>document.activeElement.id),'chart');
+  await page.evaluate(()=>window.adamPlotFixture(true,['entry','stop']));
+  await ask(request);
+  assert(await page.locator('#question-answer').isVisible());
+  assert.match(await page.locator('#question-answer').textContent(),/Tam planın çizildiği doğrulanmadı/);
+  await page.evaluate(()=>window.adamPlotFixture(true,['entry','stop','target']));
+  await ask(request);
+  assert.match(await page.locator('#question-answer').textContent(),/Giriş, TP ve SL grafikte işaretli/);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'chart');
   assert.deepEqual(errors,[]);
   await page.close();
  }

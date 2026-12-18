@@ -48,6 +48,7 @@ import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99535';
+import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {createAdamLocalContext} from './adam-local-context.js?v=99491';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -115,7 +116,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99544';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99545';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2824,6 +2825,9 @@ function draw() {
     currentScenarioWeave=guides.length?{
       key:frozenKey(pin)+'|'+(model.experimental?'adaptive':'standard')+'|'+(approved?'confirmed':'pending'),
       roles:guides.map(guide=>guide.kind),
+      scope:adamPlotScope(currentSymbol()[0],loadedInterval,source),
+      levels:approved?{entry:approved.entry,stop:approved.stop,target:approved.target}:null,
+      projectedRoles:[],
     }:null;
     scenarioSpider.present(currentScenarioWeave);
     const fixed=pin&&!chartOffset?(approved?[approved.entry,approved.stop,approved.target]:[]):null;
@@ -3161,6 +3165,7 @@ function draw() {
     showOHLC(displayedCandle,{forming:displayedCandle===openBar,gapBefore:gapBeforeIndex(displayedIndex)});
   }
   touchPriceAxis?.sync();
+  if(currentScenarioWeave)currentScenarioWeave.projectedRoles=adamProjectedRoles(tracePoints,marketClip);
   const weave=scenarioSpider.frame();
   const cursor = progress * tracePoints.length;
   const plotClip=screenshotClip||marketClip;
@@ -3507,7 +3512,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgFollowup||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
+  if(chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgFollowup||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer(undefined,{afterDraw:true});
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -4310,18 +4315,22 @@ function openAdamMemorySettings(q){
   chartQuestion={memorySettingsResult:opened?'opened':'unavailable'};
   renderChartAnswer();
 }
-function renderChartAnswer(decisionInput) {
+function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   const answer = byId('question-answer');
-  const present=(text,kind='notice')=>{
+  const present=(text,kind='notice',verifyFocus=null)=>{
     const dock=chartReadingDock;
     if(answer.dataset.context!==kind)answer.dataset.context=kind;
     const output=kind==='working'&&dock?.isOpen()?'':text;
     if(answer.textContent!==output)answer.textContent=output;
     dock?.response?.(kind);
-    if(kind==='ready'&&chartQuestion?.focusWhenReady){
+    if(chartQuestion?.focusWhenReady&&chartQuestion.plot&&afterDraw&&kind!=='working'&&verifyFocus===null)
+      chartQuestion.focusWhenReady=false;
+    if(kind==='ready'&&chartQuestion?.focusWhenReady&&(!chartQuestion.plot||afterDraw&&verifyFocus)){
       chartQuestion.focusWhenReady=false;
       const settled=chartQuestion;
-      queueMicrotask(()=>{if(chartQuestion===settled&&chartReadingDock?.isOpen())chartReadingDock.showChart();});
+      queueMicrotask(()=>{
+        if(chartQuestion===settled&&chartReadingDock?.isOpen()&&(!verifyFocus||verifyFocus()))chartReadingDock.showChart();
+      });
     }
   };
   if (!chartQuestion) {
@@ -5010,6 +5019,7 @@ function renderChartAnswer(decisionInput) {
   } else {
     parts.push(direction, phrase('Recent band ', 'Son fiyat bandı ') + priceText(stats.low) + '–' + priceText(stats.high) + '.');
   }
+  let verifyPlotFocus=null;
   if(chartQuestion.intent==='levels'){
     // The same expiry, costs and selected mode as the overlay; never reuse raw analysis targets.
     const raw=input.decision;
@@ -5023,20 +5033,30 @@ function renderChartAnswer(decisionInput) {
     // Put the requested levels or reason first. The shared chart engine still decides which levels are valid.
     parts.unshift(decision?.levels?levelsText.replace(/ · (?=(?:TP|SL) )/g,'\n'):levelsText);
     if(plot){
-      const roles=currentScenarioWeave?.roles??[];
-      if(showLevels&&shown.entry!=='managed'&&['entry','stop','target'].every(role=>roles.includes(role))){
+      const scope=adamPlotScope(name,interval,source);
+      const verdict=adamPlotVerdict({scope,status:shown.entry,levels:decision?.levels,projection:currentScenarioWeave});
+      if(verdict==='visible'){
         parts.push(phrase('Entry, TP and SL are marked on the chart. No order was sent.',
           'Giriş, TP ve SL grafikte işaretli. Emir gönderilmedi.'));
-      }else if(roles.includes('trigger')&&!showLevels){
+        verifyPlotFocus=()=>{
+          const latest=chartDecisionInput(),status=describeChartDecision(latest,phrase);
+          return view==='bars'&&state==='ready'&&replayEnd===null&&status?.data==='ready'&&
+            adamPlotScope(currentSymbol()[0],loadedInterval,source)===scope&&
+            adamPlotVerdict({scope,status:status.entry,levels:latest.decision?.levels,projection:currentScenarioWeave})==='visible';
+        };
+      }else if(verdict==='watch-only'&&!showLevels){
         parts.push(phrase('Only the watch level is marked while confirmation is pending.',
           'Teyit beklenirken grafikte yalnız Çatı/Zemin izleme seviyesi işaretli.'));
+      }else if(verdict==='outside'){
+        parts.push(phrase('Some levels are outside the current chart view. No complete setup was drawn in view.',
+          'Bazı seviyeler mevcut grafik ölçeğinin dışında. Tam planın çizildiği doğrulanmadı.'));
       }else{
         parts.push(phrase('No complete setup was drawn.',
           'Grafiğe tam işlem planı çizilmedi.'));
       }
     }
   }else if(shown.entry==='checking')parts.push(shown.text);
-  present([...parts.filter(Boolean),context].join('\n\n'),'ready');
+  present([...parts.filter(Boolean),context].join('\n\n'),'ready',verifyPlotFocus);
 }
 
 function isAdamChartPlot(key,tokens){
@@ -5381,13 +5401,12 @@ byId('question-form').addEventListener('submit', (event) => {
       chartQuestion={name,interval:loadedInterval,intent,plot,focusWhenReady:plot};
       loadMarket();return;
     }
-    chartQuestion=scopeNotice?{scopeNotice:true}:{name,interval:loadedInterval,intent,plot,pinnedSource:source};
+    chartQuestion=scopeNotice?{scopeNotice:true}:{name,interval:loadedInterval,intent,plot,pinnedSource:source,focusWhenReady:plot};
     if(plot&&!scopeNotice){
-      if(chartOffset){chartOffset=0;hovered=null;keyboardCandle=null;}
+      if(chartOffset){chartOffset=0;hovered=null;keyboardCandle=null;render();return;}
       draw();
-      chartReadingDock.showChart();
     }
-    renderChartAnswer();
+    renderChartAnswer(undefined,{afterDraw:plot&&!scopeNotice});
     return;
   }
   chartQuestion = { name, interval, intent, plot };

@@ -9,13 +9,16 @@ const template=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=view
 <script type=module>
 import {describeChartDecision} from '/src/chart-decision-summary.js';
 import {chartEntryLine} from '/src/chart-entry-status.js';
+import {adamPlotScope,adamPlotVerdict} from '/src/adam-plot-contract.js';
 import {adaptiveDisplayMessage,adaptiveReferenceDisplay} from '/src/chart-level-display.js';
+const chartReadingDock=null;
 const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr,view='bars',state='ready',source='Kraken',loadedInterval='5';
 const currentSymbol=()=>['BTC/USD'],analysis={atr:2,highShift:4,lowShift:4,low:100,high:119,setup:true,entry:777};
 const revealed=()=>[[1700000000,100,119,99,110]],timeLabel=String,priceText=String,quoteBasis=()=>'spot';
 const chartQuestion={name:'BTC/USD',interval:'5',intent:'levels',plot:true}, frozenTradePlan={entry:110};
-let currentScenarioWeave={roles:['entry','stop','target']};
-window.roles=roles=>{currentScenarioWeave={roles};renderChartAnswer();};
+let currentScenarioWeave={scope:adamPlotScope('BTC/USD','5','Kraken'),
+ levels:{entry:110,target:125,stop:100},projectedRoles:['entry','stop','target']};
+window.roles=roles=>{currentScenarioWeave={...currentScenarioWeave,projectedRoles:roles};renderChartAnswer();};
 const scenarioReason=()=>'', eligibleFrozenLevels=()=>({entry:777,target:888,stop:666});
 let input={readiness:'latest',feedKind:'ready',now:50,validUntil:51,decision:{kind:'adaptive',reason:'observed',trial:'active',levels:{entry:110,target:125,stop:100}}};
 const chartDecisionInput=()=>input;
@@ -41,14 +44,15 @@ try{
  browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
  for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:740},isMobile:width<500,hasTouch:width<500});
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
+  page.on('requestfailed',r=>console.error('request failed',r.url(),r.failure()?.errorText));
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.locator('body[data-ready=yes]').waitFor({timeout:5000});
   const answer=page.locator('#question-answer');
-  assert.match(await answer.textContent(),/110 · TP 125 · SL 100/);
+  assert.match(await answer.textContent(),/110\nTP 125\nSL 100/);
   assert.match(await answer.textContent(),/grafikte işaretli/);
   await page.evaluate(()=>window.roles(['trigger']));
-  assert.match(await answer.textContent(),/işlem planı çizilmedi/);
+  assert.match(await answer.textContent(),/Tam planın çizildiği doğrulanmadı/);
   assert.doesNotMatch(await answer.textContent(),/Giriş, TP ve SL grafikte işaretli/);
   await page.evaluate(()=>window.roles(['entry','stop','target']));
   for(const feed of ['offline','paused','history','stale','closed']){
@@ -59,7 +63,7 @@ try{
   await page.evaluate(()=>window.feed({readiness:'latest',now:51}));
   assert.doesNotMatch(await answer.textContent(),/\bTP\b|777/);
   await page.evaluate(()=>window.feed({now:50}));
-  assert.match(await answer.textContent(),/110 · TP 125 · SL 100/);
+  assert.match(await answer.textContent(),/110\nTP 125\nSL 100/);
   for(const trial of ['waiting','retested']){
     await page.evaluate(trial=>window.feed({decision:window.expensive(trial)}),trial);
     assert.match(await page.locator('#chart-feed').textContent(),/Masraf sonrası hedef riski karşılamıyor/);
