@@ -1,4 +1,5 @@
-import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99451';
+import {mountChartGestures,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99452';
+import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99452';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99444';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99447';
@@ -53,7 +54,7 @@ import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candl
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
-import { installMissionShell } from './mission-shell.js?v=99451';
+import { installMissionShell } from './mission-shell.js?v=99452';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99341';
@@ -70,7 +71,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99451';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99452';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -596,7 +597,8 @@ const axisTime = ['en-GB', 'tr-TR'].map((locale) => new Intl.DateTimeFormat(loca
   timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 }));
 const revealed = () => replayEnd === null ? bars : bars.slice(0, replayEnd);
-const chartWindow = () => Number(byId('zoom').value);
+let manualChartWindow=null,manualPriceRange=null,chartGestureMarket='';
+const chartWindow = () => manualChartWindow??Number(byId('zoom').value);
 const maximumOffset = () => Math.max(0, (replayEnd ?? bars.length) - chartWindow());
 const setupMode = () => byId('setup-model').value;
 const setupLabels = {
@@ -2747,18 +2749,20 @@ function draw() {
     const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...visibleMarks.map((mark) => mark[1]));
     const low = Math.min(tick?.price ?? Infinity,...band, ...visibleBars.map((bar) => bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
-    const axisWidth = Math.max(63, Math.ceil(Math.max(context.measureText(priceText(low)).width,
-      context.measureText(priceText(high)).width)) + 14);
+    const scale=manualPriceRange??{min:low-span*.05,max:high+span*.05};
+    const axisWidth = Math.max(63, Math.ceil(Math.max(context.measureText(priceText(scale.min)).width,
+      context.measureText(priceText(scale.max)).width)) + 14);
     const right = Math.max(96, width - axisWidth);
     marketClip=[10,14,right,bottom];
-    const priceY = (value) => 14 + ((high + span * .05 - value) / (span * 1.1)) * (bottom - 14);
+    const scaledSpan=scale.max-scale.min;
+    const priceY = (value) => 14 + (scale.max-value)/scaledSpan * (bottom - 14);
     updateScenarioTriggerMarker(model&&Number.isFinite(model.trigger)?{model,...updateScenarioTriggerStrip.markerState(),
       top:Math.max(23,Math.min(bottom-23,priceY(model.trigger)))}:null,phrase,n=>priceText(n,pin?.symbol,n));
     const step = (right - 16) / visibleBars.length;
     chartStep = step;
     const position = (index) => 16 + (index + .5) * step;
     chartFrame={first:firstVisible,closedCount:closedBars.length,count:visibleBars.length,
-      left:16,right,top:14,bottom,max:high+span*.05,min:low-span*.05,times:visibleBars.map(bar=>bar[0])};
+      left:16,right,top:14,bottom,max:scale.max,min:scale.min,times:visibleBars.map(bar=>bar[0])};
     const breaks=chartDiscontinuities(visibleBars,loadedInterval);
     // A candle's reading retains its known preceding gap even when zoom hides that predecessor.
     const leftEdgeGap=firstVisible>0&&chartDiscontinuities(
@@ -2838,9 +2842,9 @@ function draw() {
       context.fillStyle = '#24262a';
       context.fillRect(position(tick), 14, 1, bottom - 14);
     }
-    const priceStep = priceTickStep(span, tickCount);
-    const firstTick = Math.ceil(low / priceStep);
-    const lastTick = Math.floor(high / priceStep);
+    const priceStep = priceTickStep(scaledSpan, tickCount);
+    const firstTick = Math.ceil(scale.min / priceStep);
+    const lastTick = Math.floor(scale.max / priceStep);
     for (let tick = firstTick; tick <= lastTick && tick - firstTick < 20; tick++) {
       const value = tick * priceStep;
       const vertical = priceY(value);
@@ -2907,6 +2911,7 @@ function draw() {
       for(const index of breaks){const x=position(index)-step*.5;context.moveTo(x,14);context.lineTo(x,bottom);}
       context.stroke();context.restore();
     }
+    context.save();context.beginPath();context.rect(10,14,right-10,bottom-14);context.clip();
     if (chartType === 'line') {
       drawSegmentedClose(context,visibleBars,position,priceY,bottom,breaks);
     } else visibleBars.forEach(([, open, highValue, lowValue, close], index) => {
@@ -2922,21 +2927,24 @@ function draw() {
         context.strokeRect(horizontal-bodyWidth/2,top,bodyWidth,bodyHeight);
       } else context.fillRect(horizontal-bodyWidth/2,top,bodyWidth,bodyHeight);
     });
+    context.restore();
     const last = visibleBars.at(-1);
     const linePrice=tick?.price??last[4];
     const lastY=priceY(linePrice);
     const candleColor = tick || openBar ? '#a3d6ff' : last[4] >= last[1] ? '#0ba994' : '#f34d5d';
-    context.strokeStyle = candleColor + '91';
-    context.setLineDash([3, 4]);
-    context.beginPath();
-    context.moveTo(10, lastY);
-    context.lineTo(right, lastY);
-    context.stroke();
-    context.setLineDash([]);
-    context.fillStyle = candleColor;
-    context.fillRect(right + 2, lastY - 9, width - right - 3, 18);
-    context.fillStyle = '#080a0c';
-    context.fillText(priceText(linePrice), right + 6, lastY + 4);
+    if(lastY>=23&&lastY<=bottom-10){
+      context.strokeStyle = candleColor + '91';
+      context.setLineDash([3, 4]);
+      context.beginPath();
+      context.moveTo(10, lastY);
+      context.lineTo(right, lastY);
+      context.stroke();
+      context.setLineDash([]);
+      context.fillStyle = candleColor;
+      context.fillRect(right + 2, lastY - 9, width - right - 3, 18);
+      context.fillStyle = '#080a0c';
+      context.fillText(priceText(linePrice), right + 6, lastY + 4);
+    }
     const timeLabels=[...new Set(visibleTimeTicks)].map(index=>{
       const label=axisTime[language].format(visibleBars[index][0]*1000);
       const width=context.measureText(label).width;
@@ -3632,6 +3640,8 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
   if(frozenTradePlan&&(frozenTradePlan.symbol!==name||String(frozenTradePlan.interval)!==String(interval))){
     frozenTradePlan=null;frozenReport=null;chartLevelOrigin=null;autoPin=false;dismissedConfirmation='';
   }
+  const gestureMarket=name+'|'+interval;
+  if(chartGestureMarket!==gestureMarket){manualPriceRange=null;chartGestureMarket=gestureMarket;}
   loadedInterval = interval;
   chartBroker = '';
   const key = archiveKey();
@@ -4870,24 +4880,57 @@ chart.addEventListener('pointerup',event=>{
 });
 chart.addEventListener('pointercancel', endChartDrag);
 chart.addEventListener('lostpointercapture', endChartDrag);
+function getGestureFrame(){
+  return view==='bars'&&bars.length&&!marketDrawings.get().mode?chartFrame:null;
+}
+function zoomVisibleCandles(target,anchor,x){
+  const frame=getGestureFrame(),total=replayEnd??bars.length;
+  if(!frame||!Number.isFinite(target))return;
+  const next=Math.max(Math.min(10,total),Math.min(total,Math.round(target)));
+  if(next===chartWindow()&&x===undefined)return;
+  const previous=chartWindow();
+  manualChartWindow=next;
+  const focus=anchor&&Number.isFinite(x)?{...anchor,fraction:(x-frame.left)/(frame.right-frame.left)}:anchor;
+  const offset=anchoredChartOffset(focus,total,next,{mayShowOpen:Boolean(currentOpenCandle())})??chartOffset;
+  if(next!==previous||offset!==chartOffset)moveChart(offset,{force:true});
+}
+function setChartPriceRange(range){
+  if(!range)return;
+  const prior=manualPriceRange??chartFrame;
+  const base=prior.max-prior.min;
+  const next=range.max-range.min;
+  const center=(range.max+range.min)/2;
+  if(next<Math.max(Math.abs(center)*1e-8,1e-10)||next>Math.max(base*5,Math.abs(center)*20))return;
+  manualPriceRange=range;hovered=null;draw();
+}
+mountChartGestures(chart,{
+  getFrame:getGestureFrame,getWindow:chartWindow,
+  getAnchor:(x,y)=>candleZoomAnchor(getGestureFrame(),x,y),
+  onTime:zoomVisibleCandles,onPrice:setChartPriceRange,
+  onClaim(){chartDrag=null;hovered=null;chart.classList.remove('dragging');},
+  onReset(zone){
+    if(zone==='price'){manualPriceRange=null;draw();}
+    else{manualChartWindow=null;changeZoom();}
+  },
+});
 chart.addEventListener('wheel', (event) => {
   if (view === 'image' && event.ctrlKey && event.deltaY) {
     event.preventDefault();
     changeScreenshotViewport(event.deltaY < 0 ? 'in' : 'out');
     return;
   }
-  if (view !== 'bars' || !bars.length || !event.ctrlKey || !event.deltaY) return;
+  const frame=getGestureFrame();
+  if(!frame||!event.deltaY||event.altKey||event.metaKey)return;
+  const rect=chart.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
+  const zone=chartGestureZone(frame,x,y);
+  if(!zone)return;
   event.preventDefault();
-  const zoom = byId('zoom');
-  const next = Math.min(zoom.options.length - 1, Math.max(0, zoom.selectedIndex + Math.sign(event.deltaY)));
-  if (zoom.selectedIndex !== next) {
-    const rect=chart.getBoundingClientRect();
-    const focus=candleZoomAnchor(chartFrame,event.clientX-rect.left,event.clientY-rect.top);
-    const opened=Boolean(currentOpenCandle());
-    zoom.selectedIndex=next;
-    if(focus)chartOffset=anchoredChartOffset(focus,replayEnd??bars.length,chartWindow(),{mayShowOpen:opened})??chartOffset;
-    changeZoom();
-  }
+  const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?180:1);
+  const factor=Math.exp(Math.max(-.45,Math.min(.45,delta*.0018)));
+  if(zone==='price'){setChartPriceRange(scaleChartPrices(frame,y,factor));return;}
+  const target=chartWindow()*factor;
+  const step=Math.max(1,Math.round(Math.abs(target-chartWindow())));
+  zoomVisibleCandles(chartWindow()+Math.sign(delta)*step,candleZoomAnchor(frame,x,Math.min(y,frame.bottom-1)));
 }, { passive: false });
 
 function scheduleChartHover(){
@@ -5157,7 +5200,7 @@ document.addEventListener('visibilitychange', () => {
 function changeZoom() {
   if(view==='bars'&&bars.length)moveChart(chartOffset,{force:true});
 }
-byId('zoom').addEventListener('change', changeZoom);
+byId('zoom').addEventListener('change',()=>{manualChartWindow=null;changeZoom();});
 byId('scenario-compare').addEventListener('toggle', renderScenarioComparison);
 byId('scenario-list').addEventListener('click', (event) => {
   const mode = event.target.closest('button')?.dataset.mode;

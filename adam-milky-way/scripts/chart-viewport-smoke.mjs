@@ -9,11 +9,13 @@ const server=createServer(async(req,res)=>{
  if(req.url==='/price-origin.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-price-origin.js'));return;}
  if(req.url==='/observatory.css'){res.writeHead(200,{'content-type':'text/css'}).end(await readFile('src/observatory.css'));return;}
  if(req.url==='/chart.css'){res.writeHead(200,{'content-type':'text/css'}).end(await readFile('src/observatory.css'));return;}
+ if(req.url==='/gestures.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-gestures.js'));return;}
  if(req.url==='/viewport.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-viewport.js'));return;}
  res.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><link rel="stylesheet" href="/observatory.css"><style>
  body{margin:0;background:#09111c;color:#fff;font:14px system-ui}#chart.market-chart{display:block;width:100vw;height:300px}
  </style><div class="chart-context"></div><canvas id="chart" class="market-chart" aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
  import * as chartTools from '/viewport.js';
+ import {mountChartGestures} from '/gestures.js';
  import {chartPriceOrigin,mountChartPriceOrigin} from '/price-origin.js';
  import {mountChartDecision} from '/decision-summary.js';
  const tr=(_,t)=>t, paint=mountChartPriceOrigin(document.querySelector('.chart-context'));
@@ -42,6 +44,10 @@ const server=createServer(async(req,res)=>{
   if(!a)return;
   windowSize=18;offset=chartTools.anchoredChartOffset(a,bars.length,windowSize);draw();
  },{passive:false});
+ mountChartGestures(line,{getFrame:()=>frame,getWindow:()=>windowSize,
+  getAnchor:(x,y)=>chartTools.candleZoomAnchor(frame,x,y),
+  onTime:(target,anchor)=>{windowSize=Math.max(8,Math.round(target));offset=chartTools.anchoredChartOffset(anchor,bars.length,windowSize)??offset;draw();},
+  onPrice:()=>{},onReset:()=>{}});
  line.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];});
  line.addEventListener('pointermove',e=>{
   if(!drag)return;
@@ -107,20 +113,20 @@ try{
   if(width<500){
    const action=await canvas.evaluate(el=>getComputedStyle(el).touchAction.split(' '));
    assert(action.includes('pan-y'),'market chart preserves native page scrolling');
-   // Real browser touch input, not a synthetic DOM pointer event. Scale the page
-   // with both fingers starting on the market chart, not outside it.
+   // A pinch that starts on the market chart zooms candles, not the browser.
    const cdp=await page.context().newCDPSession(page);
    const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,
       touchPoints:x===null?[]:[{id:1,x:195-x,y:135},{id:2,x:195+x,y:135}]});
    const initial=await page.evaluate(()=>visualViewport.scale);
+   const initialCount=await page.evaluate(()=>JSON.parse(document.querySelector('output').value).frame.count);
    try{
     await touch('touchStart',45);
     for(const x of [63,81,98,113,129,145])await touch('touchMove',x);
    }finally{await touch('touchEnd',null);}
-   await page.waitForFunction(initial=>visualViewport.scale>initial*1.1,initial,{timeout:5000});
-   assert(action.includes('pinch-zoom'),'market chart allows native browser magnification');
+   await page.waitForFunction(n=>JSON.parse(document.querySelector('output').value).frame.count<n,initialCount,{timeout:5000});
+   assert.equal(await page.evaluate(()=>visualViewport.scale),initial);
   }
   assert.deepEqual(errors,[]);
-  await page.close();console.log(width+'px: real canvas gap, anchored zoom, touch intent'+(width<500?', native chart-started page pinch zoom.':'.'));
+  await page.close();console.log(width+'px: real canvas gap, anchored zoom, touch intent'+(width<500?', chart-only pinch zoom.':'.'));
  }
 }finally{await browser.close();server.close();}
