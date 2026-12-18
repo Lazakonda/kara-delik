@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from '../src/adam-research-preflight.js';
+for(const command of ['Geçmiş test ön izlemesi','Geçmiş test hazır mı?','Backtest ön izle','Preview the backtest'])assert(isAdamResearchPreflight(command));
+for(const command of ['Backtest çalıştır','XAUUSD geçmiş test ön izle','Geçmiş test özeti','backtest ve emir aç'])assert(!isAdamResearchPreflight(command));
+const base={valid:true,size:{candles:160},settings:{mode:'breakout',symbol:'BTC/USD',source:'Kraken',interval:'60',horizon:12,cost:{total:0,specified:false},cutoff:3600}};
+const r=readAdamResearchPreflight(base,{otherMode:'pullback'}), tr={phrase:(_,tr)=>tr};
+assert.equal(r.candles,160);assert.equal(r.costBps,null);
+assert.match(formatAdamResearchPreflight(r,tr).join('\n'),/Maliyet girilmemiş/);
+assert.match(formatAdamResearchPreflight(r,tr).join('\n'),/Geçmiş veri sınırı \(mum açılışı\): 3600/);
+assert.equal(readAdamResearchPreflight(base,{busy:true}).kind,'busy');
+assert.equal(readAdamResearchPreflight({...base,archiveMissing:true}).kind,'archive-missing');
+assert.equal(readAdamResearchPreflight({...base,size:{candles:0}}).kind,'not-ready');
+const specified=readAdamResearchPreflight({...base,settings:{...base.settings,cost:{total:0,specified:true}}});
+assert.match(formatAdamResearchPreflight(specified,tr).join('\n'),/toplam maliyet: 0 bp/);
+console.log('Read-only historical test preflight: exact candle sample, as-of cutoff, zero vs unset costs, no job start.');
