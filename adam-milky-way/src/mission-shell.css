@@ -762,3 +762,50 @@
 @media(max-width:760px){
  :root.mw-focus #terminal .workbench-shell nav.workbench-rail:popover-open .mw-grouped-rail-control{display:none!important}
 }
+
+/* ADAM activity and chart controls. Use the chart's existing pixel coordinate system. */
+#chart-reading-dock .adam-progress:not([hidden]){
+ display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:none;box-sizing:border-box;
+ margin:2px 0;gap:0;overflow:hidden;border:1px solid #34363b;background:#17181a;border-radius:9px;
+ color:#eee;font:12px/1.45 system-ui,sans-serif;padding:0;text-align:start
+}
+#chart-reading-dock .adam-task-caption,#chart-reading-dock .adam-task-footer{
+ display:flex;align-items:center;gap:7px;background:#1c1d20;padding:7px 10px
+}
+#chart-reading-dock .adam-task-caption strong{font-weight:550;color:#e2e4e9}
+#chart-reading-dock .adam-task-field{position:relative;height:102px;overflow:hidden;border-block:1px solid #2a2b30}
+#chart-reading-dock .adam-task-field span{
+ position:absolute;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:79%;font-size:11px;
+ color:#e6e8ec;opacity:.4;animation:adam-float 4.2s ease-in-out infinite alternate
+}
+#chart-reading-dock .adam-task-field span:nth-child(1){top:12%;left:11%;animation-delay:-2s}
+#chart-reading-dock .adam-task-field span:nth-child(2){top:31%;right:6%;animation-delay:-1s}
+#chart-reading-dock .adam-task-field span:nth-child(3){top:47%;left:5%;animation-delay:-3.2s}
+#chart-reading-dock .adam-task-field span:nth-child(4){top:63%;right:8%;animation-delay:-2.5s}
+#chart-reading-dock .adam-task-field span:nth-child(5){top:79%;left:13%;animation-delay:-.6s}
+#chart-reading-dock .adam-task-footer{color:#b2f4fa;font-size:11px}
+#chart-reading-dock .adam-task-footer small{margin-inline-start:auto;color:#c3c6ce;font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#chart-reading-dock .adam-progress-dots{width:6px;height:6px;padding:0;background:#8ceaf5;box-shadow:0 0 8px #4bd2f8;border:0;border-radius:50%}
+#chart-reading-dock .adam-progress-dots i,#chart-reading-dock .adam-progress[data-stopped] :is(.adam-task-footer,.adam-task-field){display:none}
+#chart-reading-dock .adam-model-note{display:block;flex:none;font-size:12px;line-height:1.45;color:#d3dce6;text-align:start;padding:6px 1px}
+#chart-reading-dock .adam-model-note[hidden],#chart-reading-dock .adam-progress[hidden],#question-form .adam-stop[hidden],#stage .adam-clear-plot[hidden],#question-form .adam-model-picker{display:none}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form{grid-template-columns:auto minmax(0,1fr) auto;gap:4px}
+:root.mw-focus #terminal #chart-reading-dock #question-form > button:not([type=button]),
+:root.mw-focus #terminal #chart-reading-dock #question-form > .adam-stop{grid-column:3;order:1}
+:root.mw-focus #terminal #chart-reading-dock #question-form[data-adam-busy] > button:not([type=button]){display:none}
+#chart-reading-dock #question-form .adam-model-picker{display:block;grid-column:2;order:1;align-self:center;justify-self:start;background:transparent;color:#e3e8ef;font:550 12px system-ui;min-height:40px;padding:4px 6px;border:0}
+#chart-reading-dock #question-form .adam-model-picker:hover{background:#303338}
+#chart-reading-dock #question-form .adam-model-picker[aria-pressed=true]{color:#92effa}
+#chart-reading-dock #question-form .adam-stop:not([hidden]){margin:0;align-self:center;color:#15171a;border:0;background:#ebeff4;min-height:36px;border-radius:8px}
+#chart-reading-dock #question-form .adam-stop::before{content:"■ ";font-size:10px}
+#stage button.adam-clear-plot:not([hidden]){position:absolute;inset:8px 12px auto auto;z-index:6;display:inline-flex;align-items:center;
+ font:550 11px/1.35 system-ui;gap:6px;color:#f2f5fa;background:#17181bed;border:1px solid #393c42;
+ border-radius:20px;min-height:27px;padding:4px 10px;max-width:70%}
+#stage .adam-clear-plot::before{content:'';background:#83ebfa;width:5px;height:5px;border-radius:50%;box-shadow:0 0 6px #55dde9}
+@keyframes adam-float{from{opacity:.13;transform:translateX(-5px);filter:blur(.65px)}to{opacity:.71;transform:translateX(5px);filter:none}}
+@media(prefers-reduced-motion:reduce){#chart-reading-dock .adam-task-field span{animation:none}}
+.motion-paused #chart-reading-dock .adam-task-field span{animation:none}
+@media(max-width:760px){
+ #stage button.adam-clear-plot:not([hidden]){min-height:40px}
+ #chart-reading-dock #question-form .adam-model-picker,#chart-reading-dock #question-form .adam-stop:not([hidden]){min-height:44px}
+}
