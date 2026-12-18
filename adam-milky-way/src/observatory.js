@@ -1,3 +1,4 @@
+import {isAdamChartDataQuestion,adamChartDataRows} from './adam-chart-data-question.js?v=99481';
 import {isAdamResearchCompareSummary,compareSummaryRows} from './adam-research-compare-summary.js?v=99479';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from './adam-research-compare-intent.js?v=99478';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=99476';
@@ -87,7 +88,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99480';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99481';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3440,7 +3441,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
+  if(chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.historySummary||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer();
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -4021,6 +4022,14 @@ function renderChartAnswer(decisionInput) {
     present('','empty');
     return;
   }
+  if(chartQuestion.chartDataAnswer){
+    const {symbol,interval,feed,viewAt,replayAt,offset,rows}=chartQuestion.chartDataAnswer;
+    const same=symbol===currentSymbol()[0]&&interval===String(loadedInterval)&&feed===source&&
+      viewAt===view&&replayAt===replayEnd&&offset===chartOffset;
+    present(same?rows.join(' · '):phrase('Chart context changed. Ask again on this chart.',
+      'Grafik bağlamı değişti. Bu grafikte tekrar iste.'),same?'ready':'notice');
+    return;
+  }
   if(chartQuestion.spiderResult){
     const {symbol,interval,feed,status}=chartQuestion.spiderResult;
     if(symbol!==currentSymbol()[0]||interval!==String(loadedInterval)||feed!==source){
@@ -4283,6 +4292,7 @@ function getAdamPlanEvidence(input,study){
 }
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
+  if(isAdamChartDataQuestion(input))return {needsChart:true,explicitMarket:null};
   if(isAdamHelp(input)||adamTermExplanations(input).length||guardedAdamIntent(input,{previousStudy:'defer-reference'}))return notAChartAction;
   const {instrument,choices,unknown}=resolveChartQuestion(input,instruments);
   if(!instrument&&(unknown||choices.length))return notAChartAction;
@@ -4301,6 +4311,14 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()&&isAdamHelp(input)){chartQuestion={help:true};renderChartAnswer();return;}
+  if(chartReadingDock?.isOpen()&&isAdamChartDataQuestion(input)){
+    const symbol=currentSymbol()[0],interval=String(loadedInterval);
+    const tick=currentLiveQuote();
+    const readiness=chartReadinessEvidence({last:bars[visibleCandleEnd()-1]?.[0],minutes:Number(interval),showSource:true,tick});
+    chartQuestion={chartDataAnswer:{symbol,interval,feed:source,viewAt:view,replayAt:replayEnd,offset:chartOffset,
+      rows:adamChartDataRows({symbol,interval,readiness,streaming:Boolean(tick),checkedAt:timeLabel(Date.now()/1000)},phrase)}};
+    renderChartAnswer();return;
+  }
   if(chartReadingDock?.isOpen()&&isAdamResearchCompareSummary(input)){
     chartQuestion={pairSummary:true,pairReport:currentAdamComparisonReport()?.report??null};
     renderChartAnswer();return;
@@ -5089,6 +5107,14 @@ function restingQuote() {
 
 function visibleCandleEnd() { return bars.length ? (replayEnd??bars.length)-chartOffset : 0; }
 
+function chartReadinessEvidence({last,minutes,showSource,tick=currentLiveQuote()}) {
+  const status=source==='biquote'&&liveViewActive()&&!tick?visibleBiquoteMarketStatus(liveState):null;
+  return describeMarketReadiness({source,showSource,marketState:status?.kind,
+    archived:source==='CSV',sessionCheckedAt:status?.checkedAt/1000,interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
+    state,view,replay:replayEnd!==null,panned:chartOffset!==0,online:navigator.onLine,refreshFailed:feedWarning,paused:!autoFollow},
+    phrase,{timeLabel});
+}
+
 function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterval),last=bars[end-1]?.[0]) {
   const strip=byId('chart-context');
   strip.hidden=view!=='bars';
@@ -5100,11 +5126,7 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
   const ago=ageHours ? phrase(ageHours+' h '+ageMinutes%60+' min ago',ageHours+' sa. '+ageMinutes%60+' dk. önce') :
     ageMinutes ? phrase(ageMinutes+' min ago',ageMinutes+' dk. önce') : phrase('<1 min ago','<1 dk. önce');
   const previousTick=lastTick?phrase('Last stream quote: ','Akıştaki son kotasyon: ')+timeLabel(lastTick.timestamp/1000)+' ('+ago+')':'';
-  const status=source==='biquote'&&liveViewActive()&&!tick?visibleBiquoteMarketStatus(liveState):null;
-  const display=describeMarketReadiness({source,showSource:!Number.isFinite(last),marketState:status?.kind,
-    archived:source==='CSV',sessionCheckedAt:status?.checkedAt/1000,interval:minutes,lastOpen:last,fetchedAt:marketFetchedAt,now:Date.now()/1000,
-    state,view,replay:replayEnd!==null,panned:chartOffset!==0,online:navigator.onLine,refreshFailed:feedWarning,paused:!autoFollow},
-    phrase,{timeLabel});
+  const display=chartReadinessEvidence({last,minutes,showSource:!Number.isFinite(last),tick});
   const headline=byId('chart-feed');
   const bar=bars[end-1];
   const visibleClose = display.lastClosed !== null && Number.isFinite(bar?.[4]) ? priceText(bar[4]) : '';
