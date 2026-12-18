@@ -1153,3 +1153,22 @@
 .price-alert .mw-alarm-scope,.price-alert .mw-alarm-row small,.mw-alarm-empty{color:#aeb6bf;line-height:1.35;font-size:11px}
 .mw-alarm-empty{margin:4px 0}
 @media(max-width:520px){.price-alert .mw-alarm-new,.price-alert .mw-alarm-tabs button{min-height:44px}}
+.mw-economic-calendar{min-width:0;color:#e4e8ed}
+.mw-calendar-date,.mw-calendar-controls,.mw-calendar-label{display:flex;gap:6px;align-items:center;min-width:0}
+.mw-calendar-date,.mw-calendar-controls{flex-wrap:wrap;margin:0 0 7px}
+.mw-economic-calendar :is(button,input,select){min-height:36px;max-width:100%;border:1px solid #45494f;border-radius:5px;background:#202226;color:#e3e7ed;padding:4px 6px}
+.mw-calendar-date input{color-scheme:dark;flex:1;min-width:105px}
+.mw-calendar-controls select{flex:1}
+.mw-economic-calendar :is(button,input,select):focus-visible{outline:2px solid #bdccc9;outline-offset:-2px}
+.mw-calendar-events{min-width:0}
+.mw-calendar-event{padding:8px 0;border-bottom:1px solid #3d4148}
+.mw-calendar-time,.mw-calendar-country,.mw-calendar-high{font:550 10px/1.3 system-ui;color:#b7c0ca;flex:none}
+.mw-calendar-country,.mw-calendar-high{background:#30353a;border-radius:5px;padding:1px 3px}
+.mw-calendar-high{color:#f1d399}
+.mw-calendar-label{flex-wrap:wrap}
+.mw-calendar-label strong{min-width:80px;flex:1;font:600 12px/1.4 system-ui;overflow-wrap:anywhere}
+.mw-calendar-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0 0}
+.mw-calendar-values dt,.mw-calendar-source,.mw-calendar-status{color:#aab2bd;font-size:10px}
+.mw-calendar-values dd{margin:1px 0 0;font-size:12px;overflow-wrap:anywhere}
+.mw-calendar-source{display:block;margin-top:9px}
+@media(max-width:520px){.mw-economic-calendar :is(button,input,select){min-height:44px}}

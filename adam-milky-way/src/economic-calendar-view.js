@@ -1,0 +1,80 @@
+import {calendarLocalDay} from './economic-calendar.js?v=99571';
+import {shiftCalendarDate} from './calendar-istanbul-range.js?v=99571';
+import {mountCalendarRequest,fetchCalendarDay} from './calendar-data-client.js?v=99571';
+
+export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date.now}={}){
+ const root=doc.createElement('section');root.className='mw-economic-calendar';
+ const make=(type,css)=>{const node=doc.createElement(type);if(css)node.className=css;return node;};
+ const button=()=>{const node=make('button');node.type='button';return node;};
+ const controls=make('div','mw-calendar-date'),prev=button(),next=button(),today=button(),refreshButton=button();
+ const day=make('input');day.type='date';
+ const selectors=make('div','mw-calendar-controls'),importance=make('select');
+ const status=make('p','mw-calendar-status'),list=make('div','mw-calendar-events'),source=make('small','mw-calendar-source');
+ status.setAttribute('role','status');
+ controls.append(prev,day,next,today);selectors.append(importance,refreshButton);
+ root.append(controls,selectors,status,list,source);
+ let picked=calendarLocalDay(now()),rendered=null,visible=false,previousSig=null;
+ const translation={all:['All importance','Tüm önem düzeyleri'],high:['High','Yüksek'],medium:['Medium','Orta'],low:['Low','Düşük']};
+ for(const id of Object.keys(translation)){
+  const option=make('option');option.value=id;importance.append(option);
+ }
+ const text=(en,tr)=>phrase(en,tr);
+ const fmt=(value,unit)=>{
+  if(!Number.isFinite(value))return '—';
+  const n=new Intl.NumberFormat(text('en','tr-TR'),{maximumFractionDigits:6}).format(value);
+  return unit==='%'?text(n+'%','%'+n):[n,unit].filter(Boolean).join(' ');
+ };
+ function paint(nextState){rendered=nextState;draw();}
+ const request=mountCalendarRequest({load:(key,signal)=>load(key,{signal,now}),paint,now});
+ function show(key){
+  if(!visible||!shiftCalendarDate(key,0))return false;
+  picked=key;day.value=key;void request.show(key);return true;
+ }
+ function labels(){
+  prev.textContent='‹';prev.setAttribute('aria-label',text('Previous day','Önceki gün'));
+  next.textContent='›';next.setAttribute('aria-label',text('Next day','Sonraki gün'));
+  today.textContent=text('Today','Bugün');refreshButton.textContent=text('Refresh','Yenile');
+  day.setAttribute('aria-label',text('Istanbul calendar date','İstanbul takvim tarihi'));
+  importance.setAttribute('aria-label',text('Importance','Önem düzeyi'));
+  for(const option of importance.options)option.textContent=text(...translation[option.value]);
+  source.textContent=text('Economic events · Biquote · Istanbul time','Ekonomik olaylar · Biquote · İstanbul saati');
+ }
+ function draw(){
+  labels();
+  const state=rendered?.day===picked?rendered:null;
+  const evidence=state?.status==='ready'?state:state?.previous;
+  const sig=JSON.stringify([picked,importance.value,state,text('Calendar','Takvim')]);
+  if(sig===previousSig)return;previousSig=sig;
+  const rows=evidence?.day===picked?(evidence.rows??[]).filter(row=>importance.value==='all'||row.importance===importance.value):[];
+  list.replaceChildren(...rows.map(row=>{
+   const article=make('article','mw-calendar-event'),header=make('div','mw-calendar-label'),time=make('span','mw-calendar-time'),
+         country=make('span','mw-calendar-country'),name=make('strong'),data=make('dl','mw-calendar-values');
+   time.textContent=row.clock??text('Time TBD','Saat belirsiz');
+   country.textContent=row.country;name.textContent=row.name;
+   header.append(time,country,name);
+   if(row.importance==='high'){
+    const high=make('span','mw-calendar-high');high.textContent=text('High','Yüksek');header.append(high);
+   }
+   for(const [key,en,tr] of [['actual','Actual','Gerçekleşen'],['forecast','Forecast','Beklenti'],['previous','Previous','Önceki']]){
+    const box=make('div'),term=make('dt'),value=make('dd');
+    term.textContent=text(en,tr);value.textContent=key==='actual'&&row.actual===null&&row.phase==='awaiting'?
+      text('Awaiting','Bekleniyor'):fmt(row[key],row.unit);box.append(term,value);data.append(box);
+   }
+   article.append(header,data);return article;
+  }));
+  refreshButton.disabled=state?.status==='loading';
+  if(!state)status.textContent='';
+  else if(state.status==='loading')status.textContent=evidence?text('Refreshing. Previous check shown.','Yenileniyor. Önceki çekim gösteriliyor.'):text('Loading economic events…','Ekonomik olaylar yükleniyor…');
+  else if(state.status==='failed')status.textContent=evidence?text('Refresh failed. Previous check shown.','Yenileme olmadı. Önceki çekim gösteriliyor.'):text('Calendar unavailable. Try Refresh.','Takvime ulaşılamadı. Yenile’yi dene.');
+  else if(!rows.length)status.textContent=text('No events returned for this filter.','Bu filtrede olay bulunamadı.')+(evidence?.capped?text(' Provider results are partial.',' Kaynak sonuçları sınırlı.'):'');
+  else status.textContent=rows.length+text(' events',' olay')+(evidence?.capped?text(' · Partial provider results',' · Kaynak sonuçları sınırlı'):'');
+ }
+ day.addEventListener('change',()=>{if(!show(day.value))day.value=picked;});
+ prev.addEventListener('click',()=>show(shiftCalendarDate(picked,-1)));
+ next.addEventListener('click',()=>show(shiftCalendarDate(picked,1)));
+ today.addEventListener('click',()=>show(calendarLocalDay(now())));
+ refreshButton.addEventListener('click',()=>show(picked));
+ importance.addEventListener('change',draw);
+ day.value=picked;draw();
+ return {element:root,open(){if(!visible){visible=true;show(picked);}},close(){visible=false;request.cancel();},refresh:draw};
+}

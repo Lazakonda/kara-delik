@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {economicRows,calendarLocalDay} from '../src/economic-calendar.js';
+const now=Date.parse('2026-12-18T15:30:00Z');
+assert.equal(calendarLocalDay(Date.parse('2026-12-17T21:00:00Z')),'2026-12-18');
+const sample={id:'a:1',name:'Verified release',time:'2026-12-18T15:15:00Z',countryCode:'US',forecast:2,actual:0,previous:1,timeMode:'exact'};
+const rules={now,dayKey:'2026-12-18'};
+const row=economicRows([sample],rules)[0];assert.equal(row.actual,0);assert.equal(row.clock,'18:15');assert.equal(row.phase,'released');
+assert.equal(economicRows([{...sample,actual:null}],rules)[0].phase,'awaiting');
+assert.equal(economicRows([{...sample,time:'2026-12-18T15:45:00Z'}],rules)[0].actual,null);
+assert.equal(economicRows([{...sample,timeMode:'tentative'}],rules)[0].clock,null);
+assert.deepEqual(economicRows([sample,{...sample,name:'Conflicting duplicate'}],rules),[]);
+assert.deepEqual(economicRows([{...sample,time:'2026-12-18T22:00:00Z'}],rules),[]);
+console.log('Calendar preserves null vs zero, Istanbul market day, time precision, and deduplication.');
