@@ -22,6 +22,7 @@ import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
+import {readAdamStreakQuestion,studyClosedStreak,formatClosedStreak} from '/src/adam-streak-study.js';
 import {readCandleDirectionQuestion,candleDirectionStats,formatCandleDirectionStats} from '/src/adam-candle-statistics.js';
 import {isAdamClosedCandleReading,readAdamClosedCandle,formatAdamClosedCandle} from '/src/adam-closed-candle-reading.js';
 import {isAdamEntryDiagnosis,explainAdamEntryStatus} from '/src/adam-entry-diagnosis.js';
@@ -94,6 +95,8 @@ window.enableSelectionFixture=()=>{
 };
 window.removeOldFvg=()=>{analysis.marks=analysis.marks.filter(mark=>mark[3]!==0);renderChartAnswer();};
 window.focusedClosure=()=>keyboardCandle;
+window.streakFixture=()=>{replayEnd=null;bars=[1,-1,-1,-1,1].map((d,i)=>[(i+1)*3600,10,12,8,10+d]);};
+
 const maximumOffset=()=>Math.max(0,revealed().length-chartWindow());
 const currentSymbol=()=>[selected],chartWindow=()=>24;
 let tracked=false,spotlight=false;
@@ -146,7 +149,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -717,6 +720,18 @@ try{
   assert.deepEqual(await page.evaluate(()=>window.copied),[visibleAnswer,visibleAnswer,visibleAnswer]);
   await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});window.renderInventory();});
   assert.equal(await copy.isVisible(),false);
+  await ask('3 kırmızı günden sonra ne sıklıkla yeşil kapanıyor?');
+  assert.match(await page.locator('#question-answer').textContent(),/günlük \(1G\) grafiği aç/);
+  await page.evaluate(()=>window.streakFixture());
+  await ask('3 kırmızı mumdan sonra ne sıklıkla yeşil kapanıyor?');
+  const streak=await page.locator('#question-answer').textContent();
+  assert.match(streak,/Sonraki kapanış yeşil: 1 \/ 1/);
+  assert.match(streak,/örneklem küçük/);
+  await page.evaluate(()=>{window.replayTo(4);window.renderInventory();});
+  assert.match(await page.locator('#question-answer').textContent(),/Mum örneği değişti/);
+  await ask('3 kırmızı mumdan sonra ne sıklıkla yeşil kapanıyor?');
+  assert.match(await page.locator('#question-answer').textContent(),/Sonraki kapanışı doğrulanamayan dizi: 1/);
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Sonraki kapanış yeşil: 1/);
   assert.deepEqual(errors,[]);
   await page.close();
  }
