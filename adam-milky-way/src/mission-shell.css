@@ -480,7 +480,7 @@
 :root.mw-focus #terminal .workbench-shell #chart-panel {min-width:0;min-height:0;margin:0;padding:0;background:#161719;border-radius:0;overflow:visible}
 :root.mw-focus #terminal .workbench-shell #chart-panel:not(.chart-focus):not(:fullscreen) {position:relative}
 :root.mw-focus #terminal .workbench-shell #chart-panel:not(.chart-focus):not(:fullscreen):not(.mw-sized) #stage:not(.capture-mode) {
-  height:max(260px,calc(100dvh - var(--mw-edge) - var(--mw-inset) - 2px));min-height:0;max-height:none
+  height:max(260px,calc(100dvh - var(--mw-edge) - var(--mw-inset) - var(--mw-tabs-height,0px) - 2px));min-height:0;max-height:none
 }
 :root.mw-focus #terminal .workbench-shell #chart-panel > .terminal-header {
   display:flex;position:relative;inset:auto;flex-wrap:nowrap;align-items:center;justify-content:flex-start;
@@ -1099,3 +1099,22 @@
  :root.mw-focus #terminal #chart-panel .workbench-chart-strip #chart-types .mw-chart-select{max-inline-size:92px}
  :root.mw-focus #terminal #chart-panel .workbench-chart-strip #chart-types .mw-chart-select span:first-child{overflow:hidden;text-overflow:ellipsis}
 }
+.mw-chart-tabs{display:flex;align-items:center;gap:5px;min-inline-size:0;padding:3px 8px 0;border-block-end:1px solid #323437;background:#151618}
+.mw-chart-tabs-list{display:flex;gap:4px;overflow:auto;min-width:0;scrollbar-width:thin;align-items:stretch}
+.mw-chart-tab-wrap{display:flex;flex:none;align-items:center;gap:2px;border-radius:7px 7px 0 0;border:1px solid transparent}
+.mw-chart-tab-wrap:has([aria-selected=true]){background:#222326;border-color:#35373b;border-bottom-color:transparent}
+.mw-chart-tabs button{min-block-size:30px;flex:none;border:0;background:transparent;border-radius:5px;color:#c4c7cc;padding-inline:7px;font:600 12px system-ui}
+.mw-chart-tabs button[aria-selected=true]{color:#f0f2f5}
+.mw-chart-tabs button:focus-visible{outline:2px solid #c9cecd;outline-offset:-2px}
+.mw-chart-tabs button:not(:disabled):hover{background:#2c2e30}
+.mw-chart-tabs .mw-chart-tab-close:disabled{display:none}
+@media(max-width:760px){.mw-chart-tabs button{min-block-size:44px}}
+.mw-chart-tabs{min-block-size:36px;position:relative;z-index:2}
+.mw-chart-tabs-list{max-inline-size:100%;flex:none;max-width:calc(100% - 36px)}
+.mw-chart-tab-status{margin:0 0 0 auto;color:#d5d8dd;font:500 11px/1.2 system-ui;text-align:end;min-width:0;overflow-wrap:anywhere}
+.mw-chart-tab-status:empty{display:none}
+.mw-chart-tabs:has(.mw-chart-tab-status:not(:empty)) .mw-chart-tabs-list{flex:0 1 auto}
+.mw-chart-tabs button:disabled{opacity:.46;cursor:default}
+@media(max-width:760px){.mw-chart-tabs{min-block-size:44px;flex-wrap:wrap}.mw-chart-tab-status{flex-basis:100%;min-block-size:18px}}
+
+:root.mw-focus #terminal #chart-panel:is(.chart-focus,:fullscreen):has(>.mw-chart-tabs) .chart-stage{height:max(380px,calc(100dvh - 150px - var(--mw-tabs-height,0px)))}

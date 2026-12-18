@@ -1,3 +1,4 @@
+import {mountChartTabs} from './chart-tabs-view.js?v=99567';
 import {mountChartSelectPopover} from './chart-select-popover.js?v=99566';
 import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
 import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=99565';
@@ -131,7 +132,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99566";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99567";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -358,6 +359,7 @@ let chartOffset = 0;
 let chartDrag = null;
 let chartStep = 1;
 let chartType = 'candles';
+let chartTabs=null, chartTabSearch=null;
 let focusArea = null;
 let focusCorner = null;
 let focusCursor = null;
@@ -3610,6 +3612,7 @@ function refreshFrozenTradePanel() {
 }
 
 function render() {
+  chartTabs?.refresh();
   renderMacroSymbol();
   if(view==='bars')refreshMarketReference();
   const local=source==='CSV' && view==='bars' && state==='ready' && replayEnd===null && chartOffset===0 && bars.length;
@@ -3935,7 +3938,7 @@ async function updateDefaultComparison(interval,selected,signal){
   if(current()&&bars.length)render();
 }
 
-async function loadMarket({ keepCurrent = false, remember = true, retry = false } = {}) {
+async function loadMarket({ keepCurrent = false, remember = true, retry = false, verifiedTabBars = null } = {}) {
   feedIssue=null;
   const retained = keepCurrent && state === 'ready' && source !== 'CSV' && bars.length ? bars : null;
   stopReplay();stopHistorySearch();
@@ -3986,12 +3989,12 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
     return;
   }
   state = 'loading';
-  render();
+  if(!verifiedTabBars)render();
   const {signal} = marketRequest;
   void updateDefaultComparison(interval,selected,signal);
   try {
     const requestStartedAt=Date.now();
-    const result = await withinRequestBudget([signal],12000,active=>fetchBars(symbol,interval,active));
+    const result = verifiedTabBars??await withinRequestBudget([signal],12000,active=>fetchBars(symbol,interval,active));
     if (selected !== request) return;
     const revision = retained ? compareFeedRevision(retained,result.series) : 'new';
     if(retained&&source!==result.source)throw Error('Market response identity mismatch');
@@ -6210,7 +6213,9 @@ function renderSymbols() {
 }
 
 function openMarketSearchMatch(instrument) {
+  const add=chartTabSearch;chartTabSearch=null;
   if(byId('workspace-symbol-search')?.open)byId('workspace-symbol-search').close();
+  if(add){void add(instrument.name);return;}
   selectInstrument(instrument);
   const target=byId('chart');
   target?.focus({preventScroll:true});
@@ -6412,7 +6417,7 @@ byId('chart-presets').addEventListener('click', (event) => {
 let periodPicker=null,typePicker=null;
 const localizePresentations=mountChartPresentations(byId('chart-types'),type=>{
   if(type===chartType)return;
-  chartType=type;typePicker?.refresh();draw();
+  chartType=type;typePicker?.refresh();chartTabs?.refresh();draw();
 });
 
 function showBrokerChart(data, label, interval, initialReplay=null) {
@@ -9290,7 +9295,7 @@ for(const [id,[en,tr]] of [['',['All','Tümü']],...symbolGroups]){
 }
 document.body.append(symbolDialog);
 function refreshWorkspaceChrome() {
-  workbench?.refresh();periodPicker?.refresh();typePicker?.refresh();
+  workbench?.refresh();periodPicker?.refresh();typePicker?.refresh();chartTabs?.refresh();
   workspaceRail.setAttribute('aria-label', phrase('Chart shortcuts', 'Grafik kısayolları'));
   const [marketName]=currentSymbol();
   if(symbolLaunch.dataset.badgeSymbol!==marketName){
@@ -9303,15 +9308,18 @@ function refreshWorkspaceChrome() {
   symbolPills.forEach(([pill,en,tr])=>pill.textContent=phrase(en,tr));
 }
 refreshWorkspaceChrome();
-symbolLaunch.addEventListener('click',()=>{
+function openWorkspaceSymbolSearch(add=null){
+  chartTabSearch=add;
   symbolDialog.dataset.category='';
   symbolPills.forEach(([pill],i)=>pill.setAttribute('aria-pressed',String(i===0)));
   symbolDialog.showModal();
   renderMarketSearch();
   symbolSearch.focus();
-});
+}
+symbolLaunch.addEventListener('click',()=>openWorkspaceSymbolSearch());
 symbolClose.addEventListener('click',()=>symbolDialog.close());
 symbolDialog.addEventListener('close',()=>{
+  if(!symbolDialog.open)chartTabSearch=null;
   symbolSearch.value='';
   renderMarketSearch();
   if(document.activeElement===document.body)symbolLaunch.focus({preventScroll:true});
@@ -9323,6 +9331,50 @@ document.addEventListener('fullscreenchange',()=>{
     root.append(symbolDialog);
   }
 });
+
+function currentChartTabScope(){
+  return {symbol:currentSymbol()[0],interval:String(byId('lens').value),type:chartType};
+}
+function canUseChartTabs(){
+  return view==='bars'&&state==='ready'&&replayEnd===null&&uploadState!=='reading'&&
+    !pairWorkspace?.isOpen?.()&&!feedWarning&&bars.length>0&&['Kraken','biquote'].includes(source)&&
+    String(loadedInterval)===String(byId('lens').value);
+}
+function chartTabOwner(){
+  const here=currentChartTabScope();
+  return JSON.stringify([request,chartUpload,view,replayEnd,here.symbol,here.interval,here.type]);
+}
+function chartTabTarget(scope){
+  const instrument=instrumentsByName.get(scope.symbol);
+  const lens=byId('lens'),picker=byId('chart-types').querySelector('select');
+  if(!instrument||!isChartMarketPeriod(scope.interval)||![...lens.options].some(o=>o.value===scope.interval&&!o.disabled)||
+     !picker||![...picker.options].some(o=>o.value===scope.type&&!o.disabled))return null;
+  return {instrument,lens,picker,symbol:markets[instrument.group].symbols[instrument.symbol]};
+}
+async function readChartTab(scope,signal){
+  const target=chartTabTarget(scope);
+  if(!target)return {kind:'unavailable'};
+  const result=await withinRequestBudget([signal],10000,active=>fetchBars(target.symbol,scope.interval,active));
+  const expected=target.symbol[1]?'Kraken':'biquote';
+  return result?.source===expected&&result.series?.length?
+    {kind:'ready',scope,bars:result.series,result}:{kind:'unavailable'};
+}
+function installChartTab(packet,scope){
+  const target=chartTabTarget(scope);
+  if(!canUseChartTabs()||!target||packet.result?.series!==packet.bars||!packet.bars?.length||
+     packet.result.source!==(target.symbol[1]?'Kraken':'biquote'))return false;
+  groupIndex=target.instrument.group;symbolIndex=target.instrument.symbol;
+  target.lens.value=scope.interval;
+  chartType=scope.type;target.picker.value=scope.type;
+  // The existing change listener updates type toggles. chartType is already set, so it won't draw the previous scope.
+  target.picker.dispatchEvent(new Event('change',{bubbles:true}));
+  byId('market-search').value='';
+  void loadMarket({verifiedTabBars:packet.result});
+  refreshLabels();
+  return state==='ready'&&currentSymbol()[0]===scope.symbol&&String(loadedInterval)===scope.interval&&chartType===scope.type;
+}
+chartTabs=mountChartTabs({before:chartPanel.querySelector('.terminal-header'),phrase,getScope:currentChartTabScope,
+  allowed:canUseChartTabs,owner:chartTabOwner,read:readChartTab,install:installChartTab,openSearch:openWorkspaceSymbolSearch});
 
 byId('image-next-step').addEventListener('click', (event) => {
   const action = event.currentTarget.dataset.action;

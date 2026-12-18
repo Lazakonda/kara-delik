@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const code=await readFile('src/observatory.js','utf8');
+const take=(a,b)=>{const i=code.indexOf(a),j=code.indexOf(b,i+1);assert(i>=0&&j>i);return code.slice(i,j);};
+const html=`<!doctype html><html class=mw-focus lang=tr><meta name=viewport content="width=device-width, initial-scale=1"><meta charset=utf-8>
+<link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
+<section id=terminal><div class=workbench-shell><div id=chart-panel><header class=terminal-header>
+<button id=workspace-symbol-launch>Sembol ara</button><select id=lens><option value=5>5 dk</option><option value=15>15 dk</option><option disabled value=1>1 dk</option></select><div id=chart-types><select><option value=candles>Mum</option><option value=line>Çizgi</option></select></div>
+</header><canvas id=chart tabindex=0></canvas></div></div></section>
+<dialog id=workspace-symbol-search><input id=market-search><button data-market=0>BTC/USD</button><button data-market=1>ETH/USD</button><button data-market=2>XAU/USD</button><button data-market=3>WTI</button><button id=symbol-close>Kapat</button></dialog>
+<script type=module>
+import {mountChartTabs} from '/src/chart-tabs-view.js';
+const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,chartPanel=byId('chart-panel');
+const symbolLaunch=byId('workspace-symbol-launch'),symbolDialog=byId('workspace-symbol-search'),symbolSearch=byId('market-search'),
+symbolClose=byId('symbol-close'),symbolPills=[];
+const markets=[{symbols:[['BTC/USD','XBTUSD'],['ETH/USD','ETHUSD'],['XAU/USD',''],['WTI','']]}],instrumentsByName=new Map(markets[0].symbols.map(([name],symbol)=>[name,{name,group:0,symbol}]));
+let groupIndex=0,symbolIndex=0,view='bars',state='ready',replayEnd=null,uploadState='',chartTabs=null,chartType='candles',
+ chartTabSearch=null,feedWarning=false,bars=[[300,1,3,1,2]],source='Kraken',request=1,chartUpload=0,
+ loadedInterval='5',pairWorkspace=null,resumeRead=null;
+const currentSymbol=()=>markets[groupIndex].symbols[symbolIndex];
+const withinRequestBudget=([signal],ms,action)=>action(signal),isChartMarketPeriod=x=>['5','15'].includes(String(x));
+const seen=[],applied=[];
+let delayed=false,failed=false,foreign=false;
+const fetchBars=(symbol,interval,signal)=>{
+ const name=symbol[0],run={name,interval,signal};seen.push(run);
+ const result={series:[[300,1,3,1,2]],source:foreign?'bad':symbol[1]?'Kraken':'biquote'};
+ if(failed)return Promise.reject(new Error('Fixture provider failed'));
+ if(delayed)return new Promise(resolve=>{resumeRead=()=>resolve(result);});
+ return Promise.resolve(result);
+};
+function loadMarket({verifiedTabBars}={}){
+ request++;chartUpload++;loadedInterval=byId('lens').value;state='ready';
+ if(verifiedTabBars){bars=verifiedTabBars.series;source=verifiedTabBars.source;applied.push(currentSymbol()[0]);}
+ chartTabs?.refresh();
+}
+const refreshLabels=()=>chartTabs?.refresh(),renderMarketSearch=()=>{};
+function selectInstrument(row){groupIndex=row.group;symbolIndex=row.symbol;loadMarket();}
+${take('function openMarketSearchMatch(instrument) {','function renderMarketSearch() {')}
+${take('function openWorkspaceSymbolSearch(add=null){','document.addEventListener(\'fullscreenchange\',()=>{\n  const root=document.fullscreenElement===chartPanel?chartPanel:document.body;')}
+${take('function currentChartTabScope(){',"byId('image-next-step').addEventListener('click', (event) => {")}
+for(const button of symbolDialog.querySelectorAll('[data-market]'))
+ button.addEventListener('click',()=>openMarketSearchMatch([...instrumentsByName.values()][Number(button.dataset.market)]));
+byId('lens').addEventListener('change',()=>loadMarket());
+byId('chart-types').addEventListener('change',event=>{chartType=event.target.value;chartTabs.refresh();});
+window.fixture={
+ get:()=>({scope:currentChartTabScope(),seen:seen.map(({name,interval})=>[name,interval]),applied,source}),
+ set:(mode)=>{delayed=mode==='delay';failed=mode==='failure';foreign=mode==='foreign';},
+ release:()=>resumeRead?.(),
+ manual:(symbol)=>selectInstrument(instrumentsByName.get(symbol)),
+ blocked:(reason)=>{view=reason==='image'?'image':'bars';replayEnd=reason==='replay'?10:null;source=reason==='CSV'?'CSV':reason?'Kraken':source;chartTabs.refresh();}
+};
+</script></html>`;
+const service=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://test').pathname;
+ if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
+ if(!/^\/src\/[\w.-]+\.(?:css|js)$/.test(path))return res.writeHead(404).end();
+ try{res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript').end(await readFile('.'+path));}catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>service.listen(0,'127.0.0.1',resolve));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+ for(const width of [320,390,1440]){
+  const page=await browser.newPage({viewport:{width,height:750},hasTouch:width<500,isMobile:width<500});
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(4500);
+  await page.goto('http://127.0.0.1:'+service.address().port);await page.waitForFunction(()=>window.fixture);
+  const tabs=page.getByRole('tab'),plus=page.getByRole('button',{name:'Yeni grafik sekmesi'}),active=page.getByRole('tab',{selected:true}),
+        status=page.locator('.mw-chart-tab-status'),dialog=page.locator('#workspace-symbol-search');
+  const assertActive=async re=>assert.match(await active.innerText(),re), set=mode=>page.evaluate(mode=>window.fixture.set(mode),mode);
+  const get=()=>page.evaluate(()=>window.fixture.get());
+  const pick=async name=>{await plus[width<500?'tap':'click']();await dialog.getByRole('button',{name,exact:true}).click();};
+  assert.equal(await tabs.count(),1);await assertActive(/BTC\/USD · 5 dk/);
+  const reserved=await page.locator('#chart-panel').evaluate(n=>parseFloat(n.style.getPropertyValue('--mw-tabs-height')));assert(reserved>30);
+  await plus.click();await dialog.getByRole('button',{name:'Kapat'}).click();await dialog.waitFor({state:'hidden'});
+  assert.equal(await tabs.count(),1);
+  await set('failure');await pick('ETH/USD');await page.getByText('Mum bulunamadı. Grafik değişmedi.').waitFor();
+  assert.equal(await tabs.count(),1);await assertActive(/BTC/);assert.equal((await get()).applied.length,0);
+  await set('foreign');await pick('ETH/USD');await page.getByText('Mum bulunamadı. Grafik değişmedi.').waitFor();assert.equal((await get()).applied.length,0);
+  await set('delay');await pick('ETH/USD');await page.getByText('Yükleniyor: ETH/USD').waitFor();await assertActive(/BTC/);
+  await page.evaluate(()=>window.fixture.release());await active.filter({hasText:'ETH/USD'}).waitFor();
+  assert.equal(await tabs.count(),2);assert.equal((await get()).scope.symbol,'ETH/USD');
+  await page.locator('#lens').selectOption('15');await page.locator('#chart-types select').selectOption('line');
+  await assertActive(/ETH\/USD · 15 dk/);
+  await set('normal');await active.press('Home');await active.filter({hasText:'BTC/USD'}).waitFor();
+  assert.deepEqual((await get()).scope,{symbol:'BTC/USD',interval:'5',type:'candles'});
+  await active.press('End');await active.filter({hasText:'ETH/USD'}).waitFor();
+  assert.deepEqual((await get()).scope,{symbol:'ETH/USD',interval:'15',type:'line'});
+  assert.deepEqual((await get()).seen.slice(-2),[['BTC/USD','5'],['ETH/USD','15']]);
+  await set('delay');await pick('XAU/USD');await status.filter({hasText:'Yükleniyor'}).waitFor();
+  await page.evaluate(()=>{window.fixture.manual('WTI');window.fixture.release();});
+  await status.filter({hasText:'Grafik bağlamı değişti.'}).waitFor();
+  assert.equal(await tabs.count(),2);await assertActive(/WTI/);
+  for(const reason of ['CSV','replay','image']){
+   await page.evaluate(reason=>window.fixture.blocked(reason),reason);assert.equal(await plus.isDisabled(),true);
+  }
+  await page.evaluate(()=>window.fixture.blocked(''));
+  await set('failure');
+  await page.getByRole('button',{name:/Sekmeyi kapat: WTI/}).click();
+  await status.filter({hasText:'Grafik değişmedi'}).waitFor();assert.equal(await tabs.count(),2);
+  await set('normal');await page.getByRole('button',{name:/Sekmeyi kapat: WTI/}).click();
+  await active.filter({hasText:'BTC/USD'}).waitFor();assert.equal(await tabs.count(),1);
+  const reads=(await get()).seen.length;
+  await page.getByRole('button',{name:'Sembol ara',exact:true}).click();await dialog.getByRole('button',{name:'ETH/USD',exact:true}).click();
+  await active.filter({hasText:'ETH/USD'}).waitFor();
+  assert.equal(await tabs.count(),1);assert.equal((await get()).seen.length,reads);
+  assert.equal(await page.locator('#chart').evaluate(node=>node===document.activeElement),true);
+  const bar=await page.locator('.mw-chart-tabs').boundingBox();
+  assert(bar.x>=0&&bar.x+bar.width<=width);assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('Chart tabs: actual search and scope adapter, cancel, wrong-source, fetch error, isolation, stale request, protected archive/replay, keyboard and touch at 320/390/1440.');
+}finally{await browser.close();await new Promise(resolve=>service.close(resolve));}
