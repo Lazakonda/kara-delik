@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readAdamBreakRow as read,pinAdamBreakRow as pin,currentPinnedAdamBreak as resolve} from '../src/adam-break-selection.js';
+import {readAdamBreakRow as read,readAdamBreakExplanation,pinAdamBreakRow as pin,currentPinnedAdamBreak as resolve} from '../src/adam-break-selection.js';
 const a={kind:'BOS',side:'up',level:10,closedAt:300,previousClose:9,close:11};
 const b={kind:'CHoCH',side:'down',level:9,closedAt:600,previousClose:11,close:8};
 const snapshot={scope:'chart-a',result:{cutoff:900,rows:[b,a]}};
@@ -15,3 +15,11 @@ assert.equal(resolve(selected,{...snapshot,result:{cutoff:1200,rows:[b,a]}}),nul
 assert.equal(resolve(selected,{...snapshot,result:{cutoff:900,rows:[b,{...a,close:12}]}}),null);
 assert.equal(resolve(selected,{...snapshot,result:{cutoff:900,rows:[a,a]}}),null);
 console.log('Break focus: exact listed evidence and original closed cutoff, no ordinal substitution.');
+for(const q of ['Peki hangi mumda oldu?', 'Fitil mi, kapanış mı?', 'kapanis teyitli mi?']){
+ assert.deepEqual(readAdamBreakExplanation(q,{hasFocus:true}),{selected:true},q);
+ assert.equal(readAdamBreakExplanation(q),null,q);
+}
+for(const q of ['Bu BOS fitil mi kapanış mı?', 'o kırılım kapanış teyitli mi?'])
+ assert.deepEqual(readAdamBreakExplanation(q),{selected:true},q);
+for(const q of ['BTC BOS fitil mi kapanış mı?', 'kapanış teyitli mi ve emir aç', 'temas etti mi?'])
+ assert.equal(readAdamBreakExplanation(q,{hasFocus:true}),null,q);

@@ -29,8 +29,11 @@ export function currentPinnedAdamBreak(pin,snapshot){
  return matches.length===1?matches[0]:null;
 }
 
-export function readAdamBreakExplanation(value){
- const text=normalize(value);
+export function readAdamBreakExplanation(value,{hasFocus=false}={}){
+ const text=normalize(value).replace(/^(?:peki ya|peki|ya) /,'');
+ const named=/^(?:(?:bu|o) )?(?:kirilim|bos|choch) (.+)$/.exec(text);
+ const followup=/^(?:nasil teyit edildi|kaniti ne|hangi mumda(?: oldu)?|fitil mi kapanis mi|kapanis teyitli mi|mum kapanisi var mi|teyit var mi)$/;
+ if((named&&followup.test(named[1]))||(hasFocus&&followup.test(text)))return {selected:true};
  if(/^(?:bu kirilim nasil teyit edildi|bu kirilimin kaniti ne|bu kirilim hangi mumda(?: oldu)?|which candle confirmed this break|how was this break confirmed)$/.test(text))return {selected:true};
  const match=/^(?:([1-3]) (kirilim|bos|choch) nasil teyit edildi|explain (break|bos|choch) ([1-3]))$/.exec(text);
  if(!match)return null;

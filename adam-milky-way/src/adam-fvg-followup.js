@@ -1,16 +1,31 @@
 import {describeFvgEvidence,describeFvgTimeline} from './adam-fvg-evidence.js?v=99543';
 
-const filled=new Set(['bu fvg doldu mu','bu fvg dolmuş mu','o fvg doldu mu','fvg doldu mu',
-  'did this fvg fill','has this fvg filled','is this fvg filled']);
-const contact=new Set(['bu fvg ye temas oldu mu','bu fvg temas aldı mı','bu fvg ye dokundu mu',
-  'fiyat bu fvg ye dokundu mu','did price touch this fvg','was this fvg touched']);
-const first=new Set(['bu fvg ye ilk ne zaman dokundu','bu fvg ye ilk temas ne zaman','bu fvg ilk temas',
+const filledPhrases=['bu fvg doldu mu','bu fvg dolmuş mu','o fvg doldu mu','fvg doldu mu',
+  'did this fvg fill','has this fvg filled','is this fvg filled'];
+const contactPhrases=['bu fvg ye temas oldu mu','bu fvg temas aldı mı','bu fvg ye dokundu mu',
+  'fiyat bu fvg ye dokundu mu','did price touch this fvg','was this fvg touched'];
+const firstPhrases=['bu fvg ye ilk ne zaman dokundu','bu fvg ye ilk temas ne zaman','bu fvg ilk temas',
   'fvg ilk temas ne zaman','bu fvg ye kaç mum sonra dokundu','fvg ye kaç mum sonra temas oldu',
-  'when was this fvg first touched','when did price first touch this fvg','how many candles until this fvg was touched']);
-export function readAdamFvgFollowup(input){
-  const text=String(input??'').toLocaleLowerCase('tr-TR').normalize('NFC')
-    .replace(/['’]/gu,' ').replace(/[?!.,]+$/u,'').trim().replace(/\s+/gu,' ');
-  return filled.has(text)?'filled':contact.has(text)?'contact':first.has(text)?'first-touch':null;
+  'when was this fvg first touched','when did price first touch this fvg','how many candles until this fvg was touched'];
+const normalize=value=>String(value??'').trim().toLocaleLowerCase('tr-TR').replace(/ı/g,'i')
+  .normalize('NFD').replace(/\p{M}/gu,'').replace(/['’‘]/gu,' ')
+  .replace(/^[¿¡]+|[?!.,…]+$/gu,'').replace(/\s+/gu,' ').trim();
+const [filled,contact,first]=[filledPhrases,contactPhrases,firstPhrases].map(list=>new Set(list.map(normalize)));
+const natural={
+  filled:/^(?:(?:tam|tamamen) )?(?:doldu mu|dolmus mu|kapandi mi|kapanmis mi)$/,
+  contact:/^(?:fiyat )?(?:temas etti mi|temas oldu mu|temas var mi|temas aldi mi|dokundu mu|degdi mi)$/,
+  'first-touch':/^(?:ilk temas (?:ne zaman|hangi mumda)(?: oldu)?|(?:ilk )?(?:ne zaman|hangi mumda) (?:dokundu|degdi|temas etti)|kac mum sonra (?:dokundu|degdi|temas etti|temas oldu))$/
+};
+export function readAdamFvgFollowup(input,{hasFocus=false}={}){
+  const text=normalize(input).replace(/^(?:peki ya|peki|ya) *,? +/u,'');
+  if(filled.has(text))return 'filled';
+  if(contact.has(text))return 'contact';
+  if(first.has(text))return 'first-touch';
+  const named=/^(?:(?:bu|o) )?fvg(?: ?(?:ye|yi))? (.+)$/.exec(text);
+  const rest=named?.[1]??(hasFocus?text.replace(/^(?:buna|ona|bu bolgeye|o bolgeye) /,''):null);
+  if(!rest)return null;
+  for(const [kind,pattern] of Object.entries(natural))if(pattern.test(rest))return kind;
+  return null;
 }
 
 const signature=(bars,index)=>JSON.stringify(bars.slice(index,index+3).map(bar=>bar?.slice(0,5)));

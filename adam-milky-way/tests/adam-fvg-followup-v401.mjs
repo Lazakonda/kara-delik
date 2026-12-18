@@ -28,3 +28,16 @@ assert.equal(checked(up.slice(1)),null);
 assert.equal(checked([up[0],bar(60,2,9),up[2]]),null);
 assert.equal(recheckAdamFvgFollowup(null,scope,up,60),null);
 console.log('Verified same FVG formation across appended closed candles, no replacement or overclaim.');
+const focus={hasFocus:true};
+for(const [q,expected] of [
+ ['Peki, doldu mu?', 'filled'],['O FVG KAPANDI MI?', 'filled'],
+ ['bu fvg tamamen dolmus mu?', 'filled'],['FVGYE dokundu mu?', 'contact'],
+ ['Peki buna değdi mi?', 'contact'],['temas etti mi?', 'contact'],
+ ['ilk temas hangi mumda oldu?', 'first-touch'],['kaç mum sonra değdi?', 'first-touch'],
+ ['Bu FVG’ye hangi mumda dokundu?', 'first-touch']
+])assert.equal(readAdamFvgFollowup(q,focus),expected,q);
+for(const q of ['Peki, doldu mu?','buna değdi mi?','hangi mumda dokundu?'])
+ assert.equal(readAdamFvgFollowup(q),null,q);
+for(const q of ['son FVG doldu mu?','EURUSD FVG doldu mu?','doldu mu? çiz','dolmadı mı?',
+ 'ne zaman doldu?','bu FVG temas etti mi ve emir aç','kapanış teyitli mi?'])
+ assert.equal(readAdamFvgFollowup(q,focus),null,q);
