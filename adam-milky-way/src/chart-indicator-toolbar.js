@@ -16,7 +16,7 @@ function decorateLayerControl(button,phrase){
  button.setAttribute('aria-label',full);button.title=full;
 }
 // A compact chart toolbar. Its controls and indicator buttons keep their original handlers.
-export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,types,compare,fullscreen,replay,phrase,onOpen,primaryLaunch=true}){
+export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,types,compare,fullscreen,replay,phrase,onOpen,primaryLaunch=true,indicatorChanges}){
   if(!chart||!header||!layerButtons||!presets)return null;
   const doc=chart.ownerDocument,make=tag=>doc.createElement(tag);
   const strip=make('div');
@@ -38,6 +38,30 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   let storage;try{storage=doc.defaultView.localStorage;}catch{}
   const favorites=mountIndicatorFavoritePanel({document:doc,phrase,layerButtons,storage});
   let showFavorites=false,restoreTo=null;
+  const historyBar=make('div'),note=make('output'),actions=[];
+  historyBar.className='mw-layer-actions';
+  note.setAttribute('role','status');
+  if(indicatorChanges){
+    for(const [kind,en,tr] of [['all','Enable all','Tümünü kur'],['none','Hide all','Tümünü kapat'],['undo','↶ Undo','↶ Geri al'],['redo','↷ Redo','↷ Yinele']]){
+      const btn=make('button');btn.type='button';btn.dataset.indicatorEdit=kind;
+      btn.addEventListener('click',()=>{
+        note.textContent=indicatorChanges.edit({kind}).text;
+        syncChanges();
+      });
+      actions.push({btn,kind,en,tr});historyBar.append(btn);
+    }
+    historyBar.append(note);body.append(historyBar);
+    layerButtons.addEventListener('click',()=>{note.textContent='';syncChanges();});
+    presets.addEventListener('click',()=>{note.textContent='';syncChanges();});
+  }
+  function syncChanges(){
+    if(!indicatorChanges||!dlg.open)return;
+    const state=indicatorChanges.state();
+    for(const {btn,kind,en,tr} of actions){
+      btn.textContent=phrase(en,tr);btn.disabled=!state[kind];
+      btn.title=['all','none'].includes(kind)?phrase('All indicators except trade levels','İşlem seviyeleri hariç tüm göstergeler'):btn.textContent;
+    }
+  }
   bar.append(title,close);dlg.append(bar,tabs,search,body,status,favorites.element);
   if(primaryLaunch)strip.append(launch);if(compare)strip.append(compare);
   const replayLaunch=replay?make('button'):null;
@@ -66,6 +90,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   const holders=[layerButtons,presets].map(node=>{const home=doc.createComment('indicator control home');node.before(home);return {node,home};});
   const originallyHidden=new Map();
   function filter(){
+    syncChanges();
     allTab.setAttribute('aria-pressed',String(!showFavorites));
     favoritesTab.setAttribute('aria-pressed',String(showFavorites));
     search.hidden=body.hidden=showFavorites;
@@ -96,7 +121,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   }
   function restore(){
     if(dlg.open)return;
-    search.value='';
+    search.value='';note.textContent='';
     for(const [button,hidden] of originallyHidden)button.hidden=hidden;
     originallyHidden.clear();
     for(const {home,node} of holders)home.after(node);
@@ -120,7 +145,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   search.addEventListener('input',filter);
   close.addEventListener('click',()=>dlg.close());
   dlg.addEventListener('close',restore);
-  refresh();return {refresh,openCatalog:restore=>open(false,restore),openFavorites:restore=>open(true,restore)};
+  refresh();return {refresh,syncChanges,openCatalog:restore=>open(false,restore),openFavorites:restore=>open(true,restore)};
 }
 
 // Keep the candle canvas first while preserving every original data/status node.

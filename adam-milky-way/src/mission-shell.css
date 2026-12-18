@@ -1334,3 +1334,129 @@
 @media(forced-colors:active){
  :root.mission-shell #chart-drawer .drawer-body .experience-panel-context{color:CanvasText;border-color:CanvasText}
 }
+
+/* ADAM 2.0 · shared conversation and secondary surfaces */
+:root.mission-shell{
+ --adam-base:#151618;--adam-face:#1c1d20;--adam-control:#252629;--adam-edge:#35373b;
+ --adam-fg:#eceef1;--adam-muted:#afb2ba;--adam-active:#9ce5d7
+}
+:root.mw-focus #terminal #chart-reading-dock .mw-reading{gap:9px;overscroll-behavior:contain;padding-inline:2px}
+:root.mw-focus #terminal #chart-reading-dock .adam-history:not([open]),
+:root.mw-focus #terminal #chart-reading-dock .mw-reading:has(.adam-history[open])>:not(.adam-history){display:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-history{margin:0;border:0;padding:0}
+:root.mw-focus #terminal #chart-reading-dock .adam-history li{display:grid;gap:8px;margin:0;padding-block:10px;list-style:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-history li small{
+ text-align:center;font:500 10px/1.45 system-ui;letter-spacing:.012em;color:var(--adam-muted);opacity:1
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-history>p{font-size:11px;color:var(--adam-muted);line-height:1.45}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(.adam-user-message,.adam-history-message),
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(#question-answer:not(:empty),.adam-history-reply){
+ box-sizing:border-box;min-inline-size:0;width:fit-content;max-inline-size:94%;margin:0;
+ font:420 13px/1.58 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+ padding:10px 13px;overflow-wrap:anywhere;white-space:pre-wrap;text-align:start;
+ border:1px solid var(--adam-edge);border-radius:15px 15px 15px 4px;
+ background:var(--adam-face);color:var(--adam-fg);align-self:flex-start;justify-self:start;box-shadow:none
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(.adam-user-message,.adam-history-message){
+ align-self:flex-end;justify-self:end;max-inline-size:86%;margin-inline-start:auto;
+ border-radius:15px 15px 4px 15px;padding:8px 13px;background:#2c2e32;border-color:#34363b;color:#fafafa
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(#question-answer:not(:empty),.adam-history-reply)::before{
+ content:"✦  ADAM";display:block;color:var(--adam-active);font:650 10px/1.4 system-ui;letter-spacing:.055em;margin-bottom:4px
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=loading]:not([hidden]){
+ background:var(--adam-face);border-color:#393b41;border-radius:15px 15px 15px 4px;
+ margin:0;inline-size:min(224px,91%);color:var(--adam-fg);overflow:hidden;align-self:flex-start
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress>[role=status]{padding:9px 12px}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-caption strong{font:580 12px/1.5 system-ui;color:#e8ebee}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress-dots i{background:var(--adam-active)}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field{height:42px;border:0;background:linear-gradient(to top,#22262a,transparent)}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field span{font:500 11px/1.3 system-ui;max-width:49%;overflow:hidden;text-overflow:ellipsis;animation-duration:2.4s}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(1){left:7%;top:10%}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(2){left:43%;top:53%}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(3){right:8%;left:auto;top:9%}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress:not([data-phase=loading]) .adam-task-field{display:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=success]:not([hidden]){
+ margin:0;border:0;background:transparent;display:flex;gap:6px;flex-wrap:wrap;align-items:center
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=success] :is([role=status],.adam-task-checks){
+ padding:1px 3px;border:0;font:450 11px/1.5 system-ui;color:var(--adam-muted)
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=success] strong{font-size:11px;color:var(--adam-muted)}
+:root.mw-focus #terminal #chart-reading-dock .adam-answer-evidence summary{font-size:11px;color:var(--adam-muted);padding:2px 0;cursor:pointer}
+:root.mw-focus #terminal #chart-reading-dock .adam-answer-evidence[open] p{margin:6px 0;font-size:12px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}
+:root.mw-focus #terminal #chart-reading-dock :is(.adam-retry,.adam-history>button,.adam-answer-copy button){
+ width:fit-content;max-width:100%;padding:5px 9px;background:var(--adam-face);border:1px solid var(--adam-edge);border-radius:7px;
+ color:#c9cbd1;font:500 11px/1.4 system-ui;align-self:flex-start
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-research-action:not([hidden]){background:#1d302e;color:#baf4e8;border-color:#35534c;order:1}
+:root.mw-focus #terminal #chart-reading-dock .adam-answer-copy{margin:0}
+:root.mw-focus #terminal #chart-reading-dock :is(.adam-retry,.adam-history>button):hover{background:#303235;color:white}
+@media(prefers-reduced-motion:no-preference){
+ :root.mw-focus:not(.motion-paused) #terminal .workbench-shell #chart-reading-dock .adam-progress[data-phase=loading]:not([hidden]){
+  animation:adam-bubble-in .34s ease-out both
+ }
+}
+@keyframes adam-bubble-in{0%{opacity:.5;transform:translateY(3px)}40%,100%{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+ #chart-reading-dock :is(.adam-progress,.adam-progress-dots i,.adam-task-field span){animation:none!important;transition:none!important}
+ #chart-reading-dock .adam-task-field{display:none}
+}
+.motion-paused #chart-reading-dock .adam-task-field{display:none}
+:root.mission-shell #chart-indicator-browser .mw-layer-actions{
+ display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:1px 0 8px;margin-block-end:6px;border-bottom:1px solid var(--adam-edge)
+}
+:root.mission-shell #chart-indicator-browser .mw-layer-actions button{
+ flex:auto;min-height:31px;border:1px solid var(--adam-edge);border-radius:6px;background:var(--adam-control);
+ font:520 12px/1.4 system-ui;padding:5px 8px;color:var(--adam-fg)
+}
+:root.mission-shell #chart-indicator-browser .mw-layer-actions button:enabled:hover{background:#34373a}
+:root.mission-shell #chart-indicator-browser .mw-layer-actions button:disabled{color:#a1a4ab;background:transparent;opacity:.72;cursor:default}
+:root.mission-shell #chart-indicator-browser .mw-layer-actions output{flex-basis:100%;font-size:12px;color:var(--adam-active)}
+:root.mission-shell #chart-indicator-browser .mw-layer-actions output:empty{display:none}
+@media(max-width:760px),(pointer:coarse){
+ :root.mission-shell #chart-indicator-browser .mw-layer-actions button{min-height:44px;flex:1 1 42%}
+ :root.mw-focus #terminal #chart-reading-dock :is(.adam-retry,.adam-history>button,.adam-answer-copy button,.adam-answer-evidence summary){min-height:40px;font-size:13px}
+ :root.mw-focus #terminal #chart-reading-dock .adam-answer-evidence summary{line-height:40px}
+ :root.mw-focus #terminal #chart-reading-dock #question-input{font-size:16px}
+}
+@media(forced-colors:none){
+ :root.mission-shell :is(#chart-drawer,#mission-workspace,#chart-reading-dock,.trade-desk,#chart-indicator-browser,.workbench-utility){
+  --panel:var(--adam-face);--edge:var(--adam-edge);--ink:var(--adam-fg);--muted:var(--adam-muted);
+  --mw-raised:var(--adam-control);--mw-surface:var(--adam-face);--mw-stroke:var(--adam-edge);--mw-recess:var(--adam-base);
+  color-scheme:dark;font-family:system-ui,sans-serif
+ }
+ :root.mission-shell #terminal #chart-panel:is(:fullscreen,.chart-focus),
+ :root.mission-shell #terminal #chart-panel #stage.capture-mode,
+ :root.mission-shell #terminal #chart-panel :is(.terminal-header,.chart-meta,.chart-command,.chart-actions),
+ :root.mission-shell :is(#mission-workspace,#mission-workspace .workspace-shortcuts,.mission-skip,#chart-drawer,.trade-desk,.trade-desk-chrome){
+   background:var(--adam-base);border-color:var(--adam-edge);color:var(--adam-fg);box-shadow:none
+ }
+ :root.mission-shell #terminal :is(.spider-indicators,.spider-indicator-metrics div,.trade-desk-card,.trade-desk-card dl div,
+ .market-brief,.scan-review-card,.chart-decision-summary,.workbench-plot-details[open],.mission-disclosure),
+ :root.mission-shell #chart-reading-dock :is(.adam-memory,.adam-memory-edit,.adam-chart-plan,.adam-attachment,.adam-sent-attachment,
+ .adam-draft-scope,.adam-slash-menu,.adam-model-options,.adam-plus-popover,.mission-disclosure,.workspace-shortcuts),
+ :root.mission-shell #chart-drawer .drawer-body :is(fieldset,details,.journal-backup-controls,.review-period,.research-method,
+ .workshop-context-card,.workshop-context-grid>div,.research-evidence-brief,.workshop-pair-grid>article,.journal-filter-disclosure){
+   background:var(--adam-face);border-color:var(--adam-edge);border-radius:9px;box-shadow:none;color:var(--adam-fg)
+ }
+ :root.mission-shell #chart-reading-dock :is(.adam-memory,.adam-chart-plan,.workspace-shortcuts,.adam-draft-scope,.adam-attachment) :is(button,select,input:not([type=checkbox])),
+ :root.mission-shell #chart-drawer .drawer-body :is(input:not([type=checkbox],[type=radio],[type=range]),select,textarea,button:not([aria-pressed=true],[data-danger])),
+ :root.mission-shell #chart-indicator-browser :is(input,button:not([aria-pressed=true],[data-layer],[data-indicator-edit])){
+   background:var(--adam-control);color:var(--adam-fg);border-color:#3b3d42;box-shadow:none;border-radius:6px
+ }
+ :root.mission-shell #chart-reading-dock .adam-slash-menu [aria-selected=true],
+ :root.mission-shell #chart-drawer .drawer-body button[aria-pressed=true]{
+   background:#2a3635;border-color:#63877d;color:#d7faf1
+ }
+ :root.mission-shell #chart-reading-dock .adam-slash-menu [role=option]{border-radius:6px;gap:8px}
+ :root.mission-shell #chart-drawer .drawer-body :is(table,th,td,summary){border-color:var(--adam-edge);font-variant-numeric:tabular-nums}
+ :root.mission-shell #chart-drawer .drawer-body th{background:var(--adam-control);color:#e5e6eb}
+ :root.mission-shell #chart-drawer .drawer-body :is(input,select,button,textarea):focus-visible,
+ :root.mission-shell #chart-reading-dock :is(button,summary,select):focus-visible{outline:2px solid #b6d9d3;outline-offset:-2px}
+}
+@media(forced-colors:active){
+ #chart-reading-dock :is(.adam-user-message,#question-answer,.adam-history-message,.adam-history-reply,.adam-progress),
+ #chart-indicator-browser .mw-layer-actions button{color:CanvasText;border:1px solid Canvas;background:Canvas}
+}
