@@ -12,6 +12,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <link rel=stylesheet href="/src/observatory.css">
 <div id=chart-panel><header><button id=open-chart-drawer>Grafik araçları</button><button id=trace>Örümcekle çiz</button></header><canvas id=chart tabindex=0></canvas></div>
 <details class=market-question><form id=question-form><input id=question-input><button>Sor</button></form><p id=question-answer role=status></p></details>
+<section data-drawer-panel=archive hidden><details><summary>Veri</summary><input type=file id=history-file aria-label="Arşiv CSV dosyası"></details></section>
 <div id=layers><button data-layer=fvg aria-pressed=false>FVG</button><button data-layer=sma aria-pressed=false>SMA</button></div><div id=chart-presets></div>
 <select id=lens><option value=60>1 sa</option></select>
 <script type=module>
@@ -61,12 +62,16 @@ let bars=revealed(),tracePoints=[],currentScenarioWeave=null,showSpiderRange=fal
 window.sweeps=0;
 function draw(){if(showSpiderRange)tracePoints=[[1,2,3]];}
 function trace(options){if(options.scenarioReplay)window.sweeps++;}
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const openChartDrawer=id=>{const element=document.querySelector('[data-drawer-panel='+id+']');element.hidden=false;};
+let fileOpen=0;window.fileOpen=()=>fileOpen;byId('history-file').addEventListener('click',()=>fileOpen++);
+${excerpt('function openArchiveCsvPicker(', 'function revealActiveDrawerTab(')}
 const indicators=mountChartIndicatorToolbar({chart:chartPanel,header:chartPanel.querySelector('header'),layerButtons:byId('layers'),presets:byId('chart-presets'),phrase});
 for(const button of byId('layers').querySelectorAll('button'))button.addEventListener('click',()=>button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true')));
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},onIndicatorFavorites:restore=>indicators.openFavorites(restore),getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},onIndicatorFavorites:restore=>indicators.openFavorites(restore),onArchiveCsv:openArchiveCsvPicker,getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -421,6 +426,13 @@ try{
   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('adam-indicator-favorites-v1'))),[]);
   await indicators.getByRole('button',{name:'Favoriler',exact:true}).press('Escape');
   await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Ekler ve araçlar');
+  await composer.fill('Kalacak taslak');
+  await tools.click();
+  await page.getByRole('button',{name:'CSV mum verisi aktar',exact:true}).click();
+  assert(await page.locator('#history-file').isVisible());
+  assert.equal(await page.locator('#history-file').evaluate(node=>node===document.activeElement),true);
+  assert.equal(await page.evaluate(()=>window.fileOpen()),0);
+  assert.equal(await composer.inputValue(),'Kalacak taslak');
   assert.deepEqual(errors,[]);
   await page.close();
  }

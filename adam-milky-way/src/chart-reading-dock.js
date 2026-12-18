@@ -5,11 +5,11 @@ import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
 import {adamSlashMatches} from './adam-slash-commands.js?v=99465';
 import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99465';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
-import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99474';
+import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99475';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
-export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onStop,memory}){
+export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onArchiveCsv,onStop,memory}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
@@ -67,7 +67,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     plan.discard();planStale=false;planIssue=null;planEvidence=null;planEvidenceStale=false;
   }
   const tools=attachment?mountAdamPlusMenu({document:doc,phrase,
-    available:()=>Boolean(getScreenshotScope()),getPreview:attachment.current,onIndicatorFavorites,
+    available:()=>Boolean(getScreenshotScope()),getPreview:attachment.current,onIndicatorFavorites,onArchiveCsv,
     getTeachMode:()=>teachMode,onTeachMode:enabled=>{teachMode=enabled;},
     ...(getPlanScope&&getDraftIntent?{
       getPlanMode:()=>planMode,onPlanMode:enabled=>{planMode=enabled;clearPlan();sync();}

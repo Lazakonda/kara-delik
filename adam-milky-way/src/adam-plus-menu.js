@@ -1,5 +1,5 @@
 // Menu and one truthful, implemented action; optional features are not stubbed.
-export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode,getTeachMode,onTeachMode,onIndicatorFavorites}){
+export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode,getTeachMode,onTeachMode,onIndicatorFavorites,onArchiveCsv}){
  const make=tag=>doc.createElement(tag);
  const root=make('div'),trigger=make('button'),panel=make('div'),capture=make('button');
  const preview=make('figure'),image=make('img'),caption=make('figcaption'),remove=make('button'),status=make('p');
@@ -18,7 +18,12 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
    favorites.type='button';
    favorites.addEventListener('click',()=>{toggle(false);onIndicatorFavorites(trigger);});
  }
- panel.append(capture);if(plan)panel.append(plan);if(teach)panel.append(teach);if(favorites)panel.append(favorites);preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
+ const csv=onArchiveCsv?make('button'):null;
+ if(csv){
+   csv.type='button';
+   csv.addEventListener('click',()=>{toggle(false);onArchiveCsv();});
+ }
+ panel.append(capture);if(plan)panel.append(plan);if(teach)panel.append(teach);if(favorites)panel.append(favorites);if(csv)panel.append(csv);preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
  let busy=false,operation=0;
  function toggle(open,restore=false){
    panel.hidden=!open;trigger.setAttribute('aria-expanded',String(open));
@@ -36,6 +41,7 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
      teach.textContent=phrase('Teaching mode','Öğret modu');
      teach.setAttribute('aria-pressed',String(getTeachMode()));
    }
+   if(csv)csv.textContent=phrase('Import candle CSV','CSV mum verisi aktar');
    if(favorites)favorites.textContent=phrase('Indicator favorites','İndikatör favorileri');
    const eligible=available();
    capture.disabled=busy||!eligible;
