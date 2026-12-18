@@ -1,3 +1,4 @@
+import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99450';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99444';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99447';
@@ -52,7 +53,7 @@ import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candl
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
-import { installMissionShell } from './mission-shell.js?v=99449';
+import { installMissionShell } from './mission-shell.js?v=99450';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99341';
@@ -69,7 +70,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99449';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99450';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -105,7 +106,8 @@ import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance }
 
 import { maxResearchCandles, minResearchStabilityCandles, researchSampleCeiling, researchSampleRange } from './research-review.js?v=99341';
 
-const fetchBars = (symbol, interval, signal) => isLiveInterval(interval) ?
+const isChartMarketPeriod=interval=>isLiveInterval(interval)||isExtraChartPeriod(interval);
+const fetchBars = (symbol, interval, signal) => isExtraChartPeriod(interval)?fetchExtraChartBars(symbol,interval,signal):isLiveInterval(interval) ?
   fetchPublicBars(symbol, interval, signal) : Promise.reject(new Error('archive-only'));
 
 import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
@@ -3645,7 +3647,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false 
   replayEnd = null;
   chartOffset = 0;
   hovered = null;keyboardCandle=null;
-  if (!isLiveInterval(interval)) {
+  if (!isChartMarketPeriod(interval)) {
     state = 'archive-only';
     comparisonState = 'error';
     render();
@@ -3693,7 +3695,7 @@ function canFollow() {
 }
 
 function canRetryMarket() {
-  return view==='bars' && state==='error' && isLiveInterval(loadedInterval) &&
+  return view==='bars' && state==='error' && isChartMarketPeriod(loadedInterval) &&
     !document.hidden && navigator.onLine!==false && uploadState!=='reading';
 }
 
@@ -4261,6 +4263,7 @@ function refreshLabels() {
     element.textContent = language ? element.dataset.tr : element.dataset.en;
   });
   document.documentElement.lang = language ? 'tr' : 'en';
+  byId('lens')?.setAttribute('aria-label',phrase('Timeframe','Mum aralığı'));
   refreshChartQuickTools();
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
@@ -7132,6 +7135,7 @@ symbolClose.type = 'button';
 symbolHeader.append(symbolTitle,symbolClose);
 (symbolSearchLabel ?? symbolSearch).before(symbolLaunch);
 const timeLens=byId('lens');
+mountChartPeriods(timeLens);
 const timeLensLabel=timeLens?.closest('label');
 if(timeLensLabel&&chartPanel.contains(timeLensLabel)){timeLensLabel.classList.add('workbench-timeframe');symbolLaunch.after(timeLensLabel);}
 symbolDialog.append(symbolHeader);

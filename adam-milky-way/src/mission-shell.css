@@ -499,8 +499,14 @@
 }
 :root.mw-focus #terminal #chart-panel .workbench-timeframe > :not(select,.mw-period) {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
 :root.mw-focus #terminal #chart-panel label.workbench-timeframe select {
-  position:absolute;inset:0;height:100%;min-width:0;min-height:0;width:100%;opacity:0;cursor:pointer
+  position:static;inset:auto;width:auto;height:100%;min-width:52px;min-height:0;max-width:100%;
+  opacity:1;cursor:pointer;appearance:auto;color:var(--mw-text);background:#1d1e21;
+  border:0;padding:0 3px;font:650 12px/1.2 system-ui;color-scheme:dark;
 }
+:root.mw-focus #terminal #chart-panel label.workbench-timeframe select option {
+  font-size:13px;color:#f3f4f6;background:#1d1e21;
+}
+:root.mw-focus #terminal #chart-panel .workbench-timeframe > .mw-period {display:none}
 :root.mw-focus #terminal #chart-panel .workbench-timeframe:focus-within {outline:2px solid var(--mw-accent)}
 :root.mw-focus #terminal .mw-period {font:650 12px/1 system-ui;color:var(--mw-text);pointer-events:none}
 :root.mw-focus #terminal .mw-period::after {content:'⌄';margin-left:6px;color:var(--mw-secondary)}
