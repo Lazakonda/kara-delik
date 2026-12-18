@@ -58,7 +58,7 @@ import {isAdamMultiBreakInventory,readAdamBreakInventory,verifiedAdamBreakInvent
 import {describeBreakEvidence} from '/src/adam-break-evidence.js';
 import {previousAdamChartTopic,refersToAdamChartTopic} from '/src/adam-chart-reference.js';
 import {describeFvgEvidence,fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
-import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup} from '/src/adam-fvg-followup.js';
+import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup,formatAdamFvgFirstTouch} from '/src/adam-fvg-followup.js';
 import {isAdamResearchCompareSummary,compareSummaryRows} from '/src/adam-research-compare-summary.js';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from '/src/adam-research-compare-intent.js';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from '/src/adam-history-summary.js';
@@ -585,7 +585,11 @@ try{
   await reopen();
   await ask('Bu FVG doldu mu?');
   assert.match(await page.locator('#question-answer').textContent(),/Fitil bölgeye temas etti; uzak sınıra ulaştığı doğrulanmadı[\s\S]*FVG 3 – 5/);
+  await ask('Bu FVG’ye ilk ne zaman dokundu?');
+  assert.match(await page.locator('#question-answer').textContent(),/^İlk temas mumunun kapanışı: 14400\nOluşumdan sonraki kapanmış mum sayısı: 1[\s\S]*FVG 3 – 5/);
   const fvgFollowupJump=page.getByRole('button',{name:'Grafikte muma git',exact:true});
+  assert.equal(await fvgFollowupJump.isVisible(),false,'the formation action must not masquerade as a contact-candle action');
+  await ask('Bu FVG doldu mu?');
   assert(await fvgFollowupJump.isVisible());
   await page.evaluate(()=>window.extendFvgFollowup());
   assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);

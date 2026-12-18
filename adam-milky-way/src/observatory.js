@@ -23,7 +23,7 @@ import {isAdamEntryDiagnosis,explainAdamEntryStatus} from './adam-entry-diagnosi
 import {readAdamChannelAttempts,adamChannelAttempts} from './adam-channel-attempts.js?v=99487';
 import {isAdamChannelSummary,adamChannelSummary} from './adam-channel-summary.js?v=99485';
 import {isFvgRowWording,parseFvgRowSelection,pinFvgRow,currentPinnedFvgRow} from './adam-fvg-selection.js?v=99484';
-import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fvg-inventory.js?v=99486';
+import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fvg-inventory.js?v=99543';
 import {isAdamChartDataQuestion,adamChartDataRows} from './adam-chart-data-question.js?v=99481';
 import {isAdamResearchCompareSummary,compareSummaryRows} from './adam-research-compare-summary.js?v=99479';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from './adam-research-compare-intent.js?v=99478';
@@ -33,8 +33,8 @@ import {adamPlanEvidence} from './adam-plan-evidence.js?v=99472';
 import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
 import {adamBreakFilter,filterAdamBreakMarks} from './adam-break-filter.js?v=99470';
 import {previousAdamChartTopic,refersToAdamChartTopic} from './adam-chart-reference.js?v=99468';
-import {describeFvgEvidence,fvgEvidenceLabels} from './adam-fvg-evidence.js?v=99467';
-import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup} from './adam-fvg-followup.js?v=99541';
+import {describeFvgEvidence,fvgEvidenceLabels} from './adam-fvg-evidence.js?v=99543';
+import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup,formatAdamFvgFirstTouch} from './adam-fvg-followup.js?v=99543';
 import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=99454';
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99454';
@@ -115,7 +115,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99542';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99543';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4703,13 +4703,14 @@ function renderChartAnswer(decisionInput) {
       present(phrase('First ask “Where is the FVG?” on this chart.',
         'Önce bu grafikte “FVG nerede?” diye sor.'),'blocked');return;
     }
-    const evidence=recheckAdamFvgFollowup(pin,adamFvgFollowupScope(data),data,cadence);
+    const evidence=recheckAdamFvgFollowup(pin,adamFvgFollowupScope(data),data,cadence,{timeline:kind==='first-touch'});
     if(!evidence){
       q.focusInvalidated=true;chartReadingDock?.showResearchAction(null);
       present(phrase('I could not verify the same FVG on this chart. Ask me to locate it again.',
         'Aynı FVG’yi bu grafikte doğrulayamadım. Bölgeyi yeniden bulmamı iste.'),'blocked');return;
     }
-    const text=kind==='contact'&&['partial','near-edge','far-edge'].includes(evidence.touch)?
+    const text=kind==='first-touch'?formatAdamFvgFirstTouch(evidence,{phrase,time:timeLabel}):
+      kind==='contact'&&['partial','near-edge','far-edge'].includes(evidence.touch)?
       phrase('Yes, a wick touched this FVG.','Evet, fitil bu FVG’ye temas etti.'):
       evidence.touch==='far-edge'?phrase('The wick reached the far edge of this FVG.','Fitil bu FVG’nin uzak sınırına ulaştı.'):
       ['partial','near-edge'].includes(evidence.touch)?phrase('The wick touched the zone; the far edge was not verified.',
@@ -4721,7 +4722,7 @@ function renderChartAnswer(decisionInput) {
       phrase('Formed: ','Oluşum: ')+timeLabel(pin.third+cadence),
       fvgEvidenceLabels(evidence,phrase).join(' · '),
       phrase('Last checked candle close: ','Kontrol edilen son mum kapanışı: ')+timeLabel(data.at(-1)[0]+cadence)].join('\n'),'ready');
-    if(!q.focusInvalidated)chartReadingDock?.showResearchAction(()=>focusAdamFvgFollowup(q),q.original,
+    if(kind!=='first-touch'&&!q.focusInvalidated)chartReadingDock?.showResearchAction(()=>focusAdamFvgFollowup(q),q.original,
       phrase('Focus candle on chart','Grafikte muma git'));
     else chartReadingDock?.showResearchAction(null);
     return;

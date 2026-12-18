@@ -1,4 +1,4 @@
-import {describeFvgEvidence} from './adam-fvg-evidence.js?v=99467';
+import {describeFvgEvidence} from './adam-fvg-evidence.js?v=99543';
 
 const words=value=>String(value??'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i')
     .replace(/[^a-z0-9 ]/g,' ').trim().replace(/\s+/g,' ');
