@@ -23,6 +23,7 @@ import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 import {createAdamLocalStatReports} from '/src/adam-local-stat-reports.js';
+import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from '/src/adam-sma-reading.js';
 import {closedSmaSeries,paintClosedSmaLine} from '/src/closed-sma-series.js';
 import {readAdamLayerCommand,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from '/src/adam-layer-command.js';
 import {isAdamLayerInventory,chartLayerInventory} from '/src/adam-layer-inventory.js';
@@ -56,6 +57,7 @@ const adamStatReports=createAdamLocalStatReports(localStorage);
 let replayEnd=null;
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,chartPanel=byId('chart-panel'),chart=byId('chart');
 const instruments=[{name:'XAU/USD',code:'XAUUSD',aliases:['altın']},{name:'EUR/USD',code:'EURUSD'},{name:'BTC/USD',code:'BTCUSD',aliases:['Bitcoin']}];
+const chartBroker='';
 let chartQuestion,view='bars',state='ready',source='fixture',loadedInterval='60';
 window.updateMark=()=>{analysis.marks[0][1]=4;chartReadingDock.refresh();};
 const analysis={marks:[['fvg',5,'FVG',0,3],['breaks',6,'BOS ↑',1,undefined,4]]};
@@ -102,6 +104,7 @@ window.enableSelectionFixture=()=>{
 };
 window.removeOldFvg=()=>{analysis.marks=analysis.marks.filter(mark=>mark[3]!==0);renderChartAnswer();};
 window.focusedClosure=()=>keyboardCandle;
+window.smaReadingFixture=(count)=>{replayEnd=null;chartOffset=0;bars=Array.from({length:count},(_,i)=>[(i+1)*3600,i+1,i+2,i,i+1]);};
 window.streakFixture=()=>{replayEnd=null;bars=[1,-1,-1,-1,1].map((d,i)=>[(i+1)*3600,10,12,8,10+d]);};
 
 const maximumOffset=()=>Math.max(0,revealed().length-chartWindow());
@@ -170,7 +173,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -902,6 +905,20 @@ try{
   await page.evaluate(()=>window.feedTo('biquote'));
   assert.equal(await applyLayer.isVisible(),false);
   assert.equal(await page.locator('#layers [data-layer=sma50]').getAttribute('aria-pressed'),'false');
+  await page.evaluate(()=>window.smaReadingFixture(25));
+  await ask('SMA20 ve SMA50’yi karşılaştır');
+  assert.match(await page.locator('#question-answer').textContent(),/SMA20: 15.5/);
+  assert.match(await page.locator('#question-answer').textContent(),/SMA50: Yeterli ardışık kapanmış mum yok/);
+  assert.equal(await applyLayer.isVisible(),false);
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  assert.match(await page.locator('#question-answer').textContent(),/SMA örneği değişti/);
+  await page.evaluate(()=>window.smaReadingFixture(55));
+  await ask('SMA50 kaç?');
+  assert.match(await page.locator('#question-answer').textContent(),/SMA50: 30.5/);
+  await page.evaluate(()=>window.replayTo(25));
+  await ask('SMA20 kaç?');
+  assert.match(await page.locator('#question-answer').textContent(),/Mum tekrarı · güncel değil/);
+  assert.match(await page.locator('#question-answer').textContent(),/SMA20: 15.5/);
   assert.deepEqual(errors,[]);
   await page.close();
  }
