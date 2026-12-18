@@ -38,7 +38,7 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
     panel.style.setProperty('--orbit-size',size+'px');
     panel.style.setProperty('--orbit-max-height',Math.max(80,h-20)+'px');
   }
-  function showObjects(){
+  function showObjects(onlyGroup=null){
     panel.classList.add('chart-orbit-objects');
     panel.setAttribute('aria-label',phrase('Drawing objects','Nesneler'));
     const size=Math.min(336,viewport().w-20);
@@ -49,6 +49,7 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
     header.append(back,title,button('×',()=>close(true),phrase('Close drawing objects','Nesneleri kapat')));
     const list=doc.createElement('div');list.className='chart-orbit-catalog';
     for(const [group,tr] of Object.entries(groups)){
+      if(onlyGroup&&group!==onlyGroup)continue;
       const section=doc.createElement('section');
       const h=doc.createElement('h3');h.textContent=phrase(group,tr);
       section.append(h);
@@ -78,7 +79,7 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
       b.setAttribute('aria-pressed',String(option.value===lens.value));
       return b;
     });
-    const objects=button('◇',showObjects,phrase('Drawing objects','Nesneler'));objects.dataset.orbitObjects='';
+    const objects=button('◇',()=>showObjects(),phrase('Drawing objects','Nesneler'));objects.dataset.orbitObjects='';
     const tools=[objects,button('ƒ',finish(indicators),phrase('Indicators','İndikatörler')),
       button('⌘',finish(openTools),phrase('Chart tools','Grafik araçları'))];
     const slots=[...intervals,...tools];
@@ -115,5 +116,12 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
   });
   win.addEventListener('resize',()=>close());
   win.visualViewport?.addEventListener('resize',()=>close());
-  return {open,close};
+  function openObjectsAt(rect,group){
+    if(!rect||!canOpen()||!Object.hasOwn(groups,group))return false;
+    const vp=viewport();
+    origin=[Math.min(rect.left+rect.width+142,vp.l+vp.w-10),rect.top+rect.height/2];
+    openingClick=false;panel.hidden=false;showObjects(group);
+    return true;
+  }
+  return {open,close,openObjectsAt};
 }

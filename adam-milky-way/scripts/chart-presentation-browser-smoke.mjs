@@ -38,7 +38,9 @@ try{
   }
   const sym=page.getByRole('button',{name:'EUR/USD',exact:true});
   assert.equal(await sym.isVisible(),true);
-  assert.deepEqual(await sym.locator('.market-symbol-chip').allTextContents(),['€','$']);
+  assert.equal(await sym.locator('svg.market-symbol-chip[focusable=false]').count(),2);
+  assert.equal(await sym.locator('.market-symbol-badge').getAttribute('aria-hidden'),'true');
+  assert.deepEqual(await sym.locator('.market-symbol-chip circle:first-child').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('fill'))),['#2150a9','#f3e9e7']);
   console.log(width+'px: readable six-type menu and accessible symbol icons.');
   await page.close();
  }

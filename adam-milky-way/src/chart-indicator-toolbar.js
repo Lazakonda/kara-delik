@@ -1,4 +1,20 @@
 import {mountIndicatorFavoritePanel} from './adam-indicator-favorite-panel.js?v=99474';
+// Distinct glyph families; the existing full label remains the search/a11y name.
+const indicatorCards=Object.freeze({
+ fib:['Fibonacci','Fibonacci','fib'],fvg:['FVG','FVG','zone'],ob:['Order block','Emir bloğu','zone'],
+ structure:['Structure','Yapı','trend'],breaks:['BOS / CHoCH','BOS / CHoCH','break'],liquidity:['Liquidity','Likidite','dots'],
+ levels:['Entry / SL / TP','Giriş / SL / TP','target'],smt:['SMT','SMT','trend'],density:['Touches','Temaslar','dots'],
+ channelWatch:['Channels','Kanallar','parallel'],sma20:['SMA 20','SMA 20','trend'],sma50:['SMA 50','SMA 50','trend'],
+ sweep:['Sweep','Süpürme','break'],mss:['MSS','MSS','break'],gapLife:['FVG status','FVG durumu','zone'],
+ ote:['OTE','OTE','target'],sessions:['Sessions','Seanslar','clock'],gann:['Gann fan','Gann fanı','fib'],prior:['NY range','NY aralığı','clock']
+});
+function decorateLayerControl(button,phrase){
+ const full=button.textContent.trim();
+ const layer=button.dataset.layer,known=Object.hasOwn(indicatorCards,layer)?indicatorCards[layer]:null;
+ if(!known||!full)return;
+ button.dataset.shortIndicator=phrase(known[0],known[1]);button.dataset.indicatorIcon=known[2];
+ button.setAttribute('aria-label',full);button.title=full;
+}
 // A compact chart toolbar. Its controls and indicator buttons keep their original handlers.
 export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,types,compare,fullscreen,replay,phrase,onOpen}){
   if(!chart||!header||!layerButtons||!presets)return null;
@@ -57,6 +73,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     const q=search.value.trim().toLocaleLowerCase(doc.documentElement.lang||'en');
     let shown=0;
     for(const button of layerButtons.querySelectorAll('button')){
+      decorateLayerControl(button,phrase);
       if(!originallyHidden.has(button))originallyHidden.set(button,button.hidden);
       button.hidden=originallyHidden.get(button)||Boolean(q&&!button.textContent.toLocaleLowerCase(doc.documentElement.lang||'en').includes(q));
       if(!button.hidden)shown++;

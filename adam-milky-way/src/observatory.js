@@ -1,3 +1,4 @@
+import {mountChartSelectPopover} from './chart-select-popover.js?v=99566';
 import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
 import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=99565';
 import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99564';
@@ -50,9 +51,9 @@ import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99554';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99558';
 import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99558';
-import {mountChartOrbit} from './chart-orbit-menu.js?v=99558';
+import {mountChartOrbit} from './chart-orbit-menu.js?v=99566';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
-import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99474';
+import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99566';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99565';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99534';
@@ -130,7 +131,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99565";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99566";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6408,9 +6409,10 @@ byId('chart-presets').addEventListener('click', (event) => {
   renderLab(view === 'bars' ? analysis : null);
   draw();
 });
+let periodPicker=null,typePicker=null;
 const localizePresentations=mountChartPresentations(byId('chart-types'),type=>{
   if(type===chartType)return;
-  chartType=type;draw();
+  chartType=type;typePicker?.refresh();draw();
 });
 
 function showBrokerChart(data, label, interval, initialReplay=null) {
@@ -9255,6 +9257,8 @@ symbolHeader.append(symbolTitle,symbolClose);
 (symbolSearchLabel ?? symbolSearch).before(symbolLaunch);
 const timeLens=byId('lens');
 mountChartPeriods(timeLens);
+periodPicker=mountChartSelectPopover(timeLens,{label:()=>phrase('Timeframe','Zaman dilimi')});
+typePicker=mountChartSelectPopover(byId('chart-types').querySelector('select'),{label:()=>phrase('Chart type','Grafik türü')});
 const timeLensLabel=timeLens?.closest('label');
 if(timeLensLabel&&chartPanel.contains(timeLensLabel)){timeLensLabel.classList.add('workbench-timeframe');symbolLaunch.after(timeLensLabel);}
 symbolDialog.append(symbolHeader);
@@ -9286,7 +9290,7 @@ for(const [id,[en,tr]] of [['',['All','Tümü']],...symbolGroups]){
 }
 document.body.append(symbolDialog);
 function refreshWorkspaceChrome() {
-  workbench?.refresh();
+  workbench?.refresh();periodPicker?.refresh();typePicker?.refresh();
   workspaceRail.setAttribute('aria-label', phrase('Chart shortcuts', 'Grafik kısayolları'));
   const [marketName]=currentSymbol();
   if(symbolLaunch.dataset.badgeSymbol!==marketName){
@@ -9709,6 +9713,17 @@ if(drawingTools)chartOrbit=mountChartOrbit({
   indicators:()=>chartPanel.querySelector('.workbench-indicator-launch')?.click(),
   openTools:()=>openChartDrawer('analysis-panel')
 });
+if(drawingTools&&chartOrbit)for(const [group,en,tr,glyph] of [
+  ['Lines','Lines','Çizgiler','╱'],['Channels','Channels','Kanallar','∥'],['Fibonacci','Fibonacci','Fibonacci','≋'],
+  ['Shapes','Shapes','Şekiller','◇'],['Notes','Notes','Notlar','T'],['Measures','Measures','Ölçümler','↥']]){
+  const button=document.createElement('button');button.type='button';button.className='mw-drawing-group';
+  button.dataset.drawingGroup=group;
+  const label=phrase(en,tr);button.title=label;button.setAttribute('aria-label',label);
+  const mark=document.createElement('span');mark.textContent=glyph;mark.setAttribute('aria-hidden','true');button.append(mark);
+  button.addEventListener('click',()=>chartOrbit.openObjectsAt(button.getBoundingClientRect(),group));
+  workspaceRail.append(button);
+}
+
 plotDetails=mountChartPlotDetails({plot:workspacePlot,context:byId('chart-context'),ohlc:byId('chart-ohlc'),
   upload:byId('image-upload-status'),provenance:importUI.source,phrase});
 if(chartLevelNote&&workspacePlot.contains(chartLevelNote))workspacePlot.after(chartLevelNote,chartLevelToggle);
