@@ -1,0 +1,104 @@
+// Reversible workspace controls only. Analysis, alert and plan requests use the original form.
+export const tools=Object.freeze({
+  candles:['Candlesticks','Mum grafiği'],hollow:['Hollow candles','Boş mumlar'],line:['Line chart','Çizgi grafik'],
+  heikin:['Heikin Ashi','Heikin Ashi'],area:['Area chart','Alan grafiği'],ohlc:['OHLC bars','OHLC çubukları'],
+  closer:['Zoom in','Yakınlaştır'],wider:['Zoom out','Uzaklaştır'],latest:['Latest candles','Son mumlara dön'],
+  reset:['Reset chart view','Grafik görünümünü sıfırla'],history:['Archive','Arşiv'],journal:['Journal','Günlük'],
+  validation:['Workshop','Atölye'],compare:['Compare symbols','Sembol karşılaştırma'],alerts:['Alerts panel','Alarm paneli'],
+  watch:['Watchlist','İzleme listesi'],reports:['Reports','Raporlar'],symbol:['Find symbol','Sembol ara'],
+  indicators:['Indicator favorites','İndikatör favorileri'],analysis:['Chart analysis panel','Grafik analizi paneli'],
+  study:['ICT and SMC structure','ICT ve SMC çiz'],trend:['Trend analysis','Yönü incele'],
+  pressure:['Buyers vs sellers','Alıcı ve satıcı baskısı'],higher:['Higher timeframe analysis','Üst zaman dilimi'],
+  levels:['Entry, target and stop analysis','Giriş, TP / SL'],gap:['Locate fair value gap','FVG göster'],
+  breaks:['Locate structure break','Kırılımı göster'],rsi:['RSI reading','RSI kaç'],sma:['Moving averages','SMA 20 kaç'],
+  stats:['Chart data','Grafik verisi'],help:['Show capabilities','Yardım']
+});
+export const queries=new Set(['study','trend','pressure','higher','levels','gap','breaks','sma','rsi','stats','help']);
+const normalize=t=>String(t).toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
+  .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const types={heikin:'heikin (?:ashi|asi)',hollow:'bos mum(?:lar)?',candles:'mum(?:lar)?|candlestick(?:s)?',line:'cizgi|line',area:'alan|area',ohlc:'ohlc(?: cubuk)?'};
+const panels={journal:'gunluk|islem gunlugu|journal',history:'arsiv|gecmis|archive',validation:'atolye|gecmis test ayarlari|workshop',
+  compare:'(?:sembol|parite) karsilastirma|karsilastir|compare',analysis:'(?:grafik )?analiz',reports:'raporlar|rapor|reports',
+  watch:'(?:izleme|takip) listesi|watchlist',alerts:'alarm(?:lar)?|uyari(?:lar)?|alerts',symbol:'sembol arama|sembol secimi|symbol search',
+  indicators:'indikator favorileri|favori indikatorler|indicator favorites'};
+export function readWorkspaceAction(input){
+  const text=normalize(input).replace(/^(?:(?:adam|bana|lutfen|please|simdi|biraz|su|bu|bir) )+/,'')
+    .replace(/ (?:misin|musun|lutfen|please)$/,'');
+  if(/\b(?:emir|pozisyon|ekle|kur|olustur|sil|acma|istemiyorum|degil|nasil|neden|ne|yapma|kapat|cancel|dont|not|buy|sell)\b/.test(text))return null;
+  if(/^(?:sembol ara|parite ara|sembol sec|search symbol)$/.test(text))return {id:'symbol'};
+  if(/^(?:son mum(?:lar)?a (?:don|git|gel)|en sona (?:don|git)|latest candles)$/.test(text))return {id:'latest'};
+  if(/^(?:grafik|grafigi|gorunumu|grafik gorunumunu) (?:sifirla|varsayilana don)$|^reset chart$/.test(text))return {id:'reset'};
+  if(/^(?:(?:grafigi|grafikte|mumlari) )?(?:biraz |daha )?(?:yakinlastir|buyut|zoom in)$/.test(text))return {id:'closer'};
+  if(/^(?:(?:grafigi|grafikte|mumlari) )?(?:biraz |daha )?(?:uzaklastir|kucult|zoom out)$/.test(text))return {id:'wider'};
+  const count=/^(?:grafikte )?(?:son )?(\d{1,4}) mum(?:u|luk)? (?:goster|ac|yap)$/.exec(text);
+  if(count&&+count[1]>=10)return {id:'count',count:+count[1]};
+  const interval=/^(?:grafigi |zaman dilimini )?(?:(\d+) (?:dk|min|dakika|dakikalik|dakikaya|dakikaliga|saat|saatlik|saate|saatlige)|([hm])(\d+)|(\d+)([mh]))(?: grafik| grafigi)? (?:gec|ac|al|yap|goster|cevir)$/.exec(text);
+  if(interval)return {id:'period',interval:String(Number(interval[1]||interval[3]||interval[4])*(/saat/.test(text)||[interval[2],interval[5]].includes('h')?60:1))};
+  for(const [id,type] of Object.entries(types)){
+    if(new RegExp('^(?:grafigi |grafik turunu |switch to |show )?(?:'+type+')(?: grafik| grafigi| grafigine| grafigini| chart| gorunumu| gorunumune| ye| e)?(?: ac| yap| goster| gec| degistir| cevir| al| kullan| acar| yapar| gosterir)?$').test(text)&&
+      /grafik|grafig|chart| ac| kullan| yap| gec| cevir| al$|show |switch |goster|heikin|ohlc/.test(text))return {id};
+  }
+  for(const [id,name] of Object.entries(panels)){
+    if(new RegExp('^(?:open |show )?(?:'+name+')(?:i|u|a|e|nu|ni|ne|na|umu|imi|mu|mi|im|m|mi|um|yi|yu|umu|mu)?(?: paneli(?:ni)?| ekranini| sayfasini| panel)?(?: ac| acar| git| goster| gosterir| getir| gec)?$').test(text)&&
+      /^(?:open|show) | (?:ac|acar|git|goster|gosterir|getir|gec)$/.test(text))return {id};
+  }
+  return null;
+}
+
+export function mountLocalAdam({doc,form,phrase}){
+  const pick=doc.createElement('button'),status=doc.createElement('span');
+  pick.type='button';pick.className='adam-model-picker';
+  status.className='adam-model-note';status.setAttribute('role','status');status.hidden=true;
+  const view=doc.defaultView;
+  let mode='off',worker=null,turn=0,pending=null,timer=null,prompting=false;
+  function display(note=''){
+    pick.textContent=mode==='ready'?'Qwen3 ▾':mode==='loading'?phrase('Cancel','Vazgeç'):phrase('Local ▾','Yerel ▾');
+    pick.setAttribute('aria-pressed',String(mode==='ready'));
+    pick.title=mode==='ready'?phrase('Disable on-device model','Cihaz modelini kapat'):phrase('On-device model options','Cihaz modeli seçenekleri');
+    status.textContent=note;status.hidden=!note;
+  }
+  function disconnect(note=''){
+    view.clearTimeout(timer);worker?.terminate();worker=null;mode='off';
+    const resolve=pending;pending=null;turn++;display(note);resolve?.(null);
+  }
+  const fail=()=>disconnect(phrase('Model unavailable. Local controls still work.','Model açılamadı. Yerel araçlar çalışıyor.'));
+  function load(){
+    if(!view.navigator.gpu||!view.Worker){fail();return;}
+    mode='loading';display(phrase('Downloading Qwen3…','Qwen3 indiriliyor…'));
+    try{
+      const engine=worker=new view.Worker(new URL('./adam-device-worker.js?v=99559',import.meta.url),{type:'module'});
+      timer=view.setTimeout(fail,600000);
+      engine.onerror=()=>{if(worker===engine)fail();};
+      engine.onmessage=({data})=>{
+        if(worker!==engine)return;
+        if(data.kind==='load')display('Qwen3 · %'+data.percent);
+        if(data.kind==='ready'){view.clearTimeout(timer);mode='ready';display();}
+        if(data.kind==='failed')fail();
+        if(data.kind==='choice'&&pending&&data.turn===turn){
+          view.clearTimeout(timer);const resolve=pending;pending=null;
+          resolve(Object.hasOwn(tools,data.id)?data.id:null);
+        }
+      };
+      engine.postMessage({kind:'load'});
+    }catch{fail();}
+  }
+  pick.addEventListener('click',()=>{
+    if(mode!=='off'){disconnect();return;}
+    if(prompting){prompting=false;load();return;}
+    prompting=true;
+    display(phrase('Qwen3 · ~570 MB + runtime from Hugging Face and jsDelivr. WebGPU required. Click again to download for local request matching.',
+      'Qwen3 · Hugging Face ve jsDelivr üzerinden yaklaşık 570 MB + çalışma dosyaları. WebGPU gerekir. İstekleri cihazda eşleştirmek için tekrar dokun.'));
+  });
+  pick.addEventListener('blur',()=>{if(prompting){prompting=false;display();}});
+  form.before(status);form.querySelector('.adam-plus')?.after(pick);
+  if(!pick.parentNode)form.append(pick);
+  display();
+  return {refresh:()=>{if(!prompting&&status.hidden)display();},enabled:()=>mode==='ready',
+    cancel:()=>{if(pending)disconnect();},
+    match:message=>new Promise(resolve=>{
+      if(mode!=='ready'||pending){resolve(null);return;}
+      pending=resolve;
+      timer=view.setTimeout(fail,35000);
+      worker.postMessage({kind:'classify',turn:++turn,message,options:Object.entries(tools).map(([id,labels])=>id+' = '+labels.join(' / ')).join('\n')});
+    })};
+}
