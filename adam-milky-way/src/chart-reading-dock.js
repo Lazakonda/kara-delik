@@ -1,4 +1,6 @@
 import {createAdamSessionHistory} from './adam-session-history.js?v=99461';
+import {adamSlashMatches} from './adam-slash-commands.js?v=99463';
+import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99463';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
 import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99462';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
@@ -71,8 +73,9 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   if(tools&&submit)submit.before(tools.element);
   let pending=false,slowTimer=null,lastMessage='',cancelled=false,draftRevision=0;
+  const slash=input?mountAdamSlashMenu({input,phrase,isPending:()=>pending}):null;
   const sync=()=>{
-    if(submit)submit.disabled=pending||!input?.value.trim();
+    if(submit)submit.disabled=pending||!input?.value.trim()||adamSlashMatches(input.value)!==null;
     if(input){input.style.height='auto';input.style.height=Math.min(122,input.scrollHeight)+'px';}
   };
   function settle(kind){
@@ -88,7 +91,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       settle(kind);
       return;
     }
-    pending=true;retry.hidden=true;stop.hidden=false;sync();
+    pending=true;slash?.dismiss();retry.hidden=true;stop.hidden=false;sync();
     set(progressTitle,phrase('Thinking…','Düşünüyorum…'));
     set(progressDetail,phrase('Loading closed candles…','Kapanmış mumları yüklüyorum…'));
     if(status.hidden&&slowTimer===null)slowTimer=doc.defaultView.setTimeout(()=>{
@@ -118,12 +121,12 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     input.addEventListener('keydown',event=>{
       if(pane.hidden||event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;
       event.preventDefault();
-      if(!pending&&input.value.trim())form.requestSubmit();
+      if(!pending&&input.value.trim()&&adamSlashMatches(input.value)===null)form.requestSubmit();
     });
     form.addEventListener('submit',event=>{
       if(pane.hidden)return;
       const raw=input.value,value=raw.trim();
-      if(pending||!value){event.preventDefault();event.stopImmediatePropagation();return;}
+      if(pending||!value||adamSlashMatches(raw)!==null){event.preventDefault();event.stopImmediatePropagation();return;}
       const acceptedRevision=++draftRevision;
       const atBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
       settle('empty');cancelled=false;lastMessage=value;
@@ -199,6 +202,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
     set(notice,phrase('Local analysis · Rule-based','Yerel analiz · Kural tabanlı'));
     tools?.refresh();
+    slash?.refresh();
     refreshSentAttachment();
     refreshMemory();
     historyView.render();
@@ -214,7 +218,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   function dismiss(returnFocus=true){
     if(pane.hidden)return;
-    tools?.close();
+    tools?.close();slash?.dismiss();
     formHome.after(form);answerHome.after(answer);
     if(singleDisclosure)singleDisclosure.hidden=originalHidden;
     pane.hidden=true;frame.classList.remove('reader-open');launch.setAttribute('aria-expanded','false');

@@ -52,7 +52,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -194,6 +194,27 @@ try{
   });
   await page.waitForTimeout(40);
   assert.equal(await page.locator('#question-input').inputValue(),'Trend');
+  const composer=page.locator('#question-input');
+  const options=page.getByRole('listbox');
+  await composer.fill('/FVG');
+  assert.equal(await options.getByRole('option').count(),2);
+  assert(await page.getByRole('button',{name:'Gönder',exact:true}).isDisabled());
+  await composer.press('ArrowDown');await composer.press('Enter');
+  assert.equal(await composer.inputValue(),'FVG nerede?');
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
+  await composer.press('Enter');
+  assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
+  await reopen();
+  await composer.fill('/kır');await composer.press('Escape');
+  assert.equal(await options.isVisible(),false);
+  assert.equal(await composer.inputValue(),'/kır');
+  assert.equal(await launcher.getAttribute('aria-expanded'),'true');
+  await composer.fill('/bilinmeyen');
+  assert.match(await options.innerText(),/Komut bulunamadı/);
+  await composer.press('Enter');
+  assert.equal(await composer.inputValue(),'/bilinmeyen');
+  await composer.fill('Grafik / işaret');
+  assert.equal(await options.isVisible(),false);
   assert.deepEqual(errors,[]);
   await page.close();
  }

@@ -2794,3 +2794,12 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-reading-dock .adam-attachment button{grid-column:2;justify-self:start;padding:0 8px;font-size:.71rem}
 .chart-reading-dock .adam-plus-status{margin:4px 0;color:var(--muted);font-size:.71rem}
 .chart-reading-dock .adam-plus-status:empty{display:none}
+
+.chart-reading-dock .adam-slash-menu{flex:1 0 100%;min-inline-size:0;max-block-size:156px;overflow:auto;
+  text-align:start;background:#171d28;border:1px solid #66748c80;border-radius:8px;padding:4px}
+.chart-reading-dock .adam-slash-menu [role=option]{padding:8px;min-block-size:40px;display:flex;align-items:center;
+  border:1px solid transparent;border-radius:5px;font-size:.76rem;cursor:pointer;overflow-wrap:anywhere}
+.chart-reading-dock .adam-slash-menu [aria-selected=true]{border-color:#8cadf2;background:#263756}
+.chart-reading-dock .adam-slash-menu p{margin:4px;font-size:.74rem}
+.chart-reading-dock .adam-slash-menu:has([role=option]) p{
+  position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

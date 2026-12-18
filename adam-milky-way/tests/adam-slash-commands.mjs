@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {adamSlashMatches} from '../src/adam-slash-commands.js';
+assert.deepEqual(adamSlashMatches('/FVG').map(x=>x.id),['fvg','fvg-goster']);
+assert.equal(adamSlashMatches('/kır')[0].id,'kirilim');
+assert.equal(adamSlashMatches('/ör')[0].id,'orumcek');
+assert.equal(adamSlashMatches('fiyatı /ör'),null);
+assert.equal(adamSlashMatches('/or '),null);
+assert.equal(adamSlashMatches('/bilinmeyen').length,0);
+assert.equal(adamSlashMatches('/').length,8);
+assert.equal(adamSlashMatches('https://www.example.com'),null);
+console.log('Slash menu: existing commands only; no accidental URL or inline trigger.');
