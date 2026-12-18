@@ -14,7 +14,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99465';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99466';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99471';
 import {createAdamLocalContext} from './adam-local-context.js?v=99460';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -82,7 +82,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99470';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99471';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4149,6 +4149,11 @@ function isAdamChartPlot(key,tokens){
   return levels&&(/grafi(?:kte|ge|gi)(?:\w{0,24})(?:ciz|isaretle)|plot(?:on)?(?:the)?chart|draw(?:on)?(?:the)?chart/.test(key)||
     (tokens.some(part=>part==='grafikte'||part==='grafige')&&tokens.some(part=>part.startsWith('ciz')||part.startsWith('isaretle'))));
 }
+function adamExplicitInterval(input){
+  return /\b(?:scalp|m5|5\s*(?:m|dk|min|dakika(?:da|l[ıi]k)?))\b/i.test(input) ? '5' :
+    /\b(?:swing|h4|4\s*(?:h|sa|saat(?:te|lik)?))\b/i.test(input) ? '240' :
+      /\b(?:h1|1\s*(?:h|sa|saat(?:te|lik)?)|day trade)\b/i.test(input) ? '60' : null;
+}
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
   if(isAdamHelp(input)||adamTermExplanations(input).length||guardedAdamIntent(input,{previousStudy:'defer-reference'}))return notAChartAction;
@@ -4156,9 +4161,11 @@ function getAdamDraftIntent(input){
   if(!instrument&&(unknown||choices.length))return notAChartAction;
   const named=instrument&&!unknown&&choices.length===1?instrument.name:null;
   const marks=adamChartStudy(input,'fvg',instrument);
+  const explicitStudy=adamChartStudy(input,null,instrument);
+  const planKind=explicitStudy==='fvg'||(explicitStudy==='breaks'&&adamBreakFilter(input)!=='choose')?explicitStudy:null;
   const key=marketSearchKey(input),tokens=input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   const planDrawing=!/cizme|donot|dont|isaretleme/.test(key)&&isAdamChartPlot(key,tokens);
-  return {explicitMarket:named,needsChart:marks==='fvg'||marks==='breaks'||isAdamSpiderDraw(input)||planDrawing};
+  return {explicitMarket:named,planKind,explicitInterval:planKind?adamExplicitInterval(input):null,needsChart:marks==='fvg'||marks==='breaks'||isAdamSpiderDraw(input)||planDrawing};
 }
 
 byId('question-form').addEventListener('submit', (event) => {
@@ -4181,10 +4188,7 @@ byId('question-form').addEventListener('submit', (event) => {
     /scalp.*swing|swing.*scalp|timeframes|zamandilimi|ustzaman/.test(key) ? 'timeframes' :
       (/islemoner|tradeidea|tradeplan|hedef|giris|target|entry|stop|takeprofit|zarardurdur/.test(key)||tokens.some(part=>part==='tp'||part==='sl')) ? 'levels' : 'summary';
   if (!key) return;
-  const interval = intent === 'timeframes' ? byId('lens').value :
-    /\b(?:scalp|m5|5\s*(?:m|dk|min|dakika(?:da|l[ıi]k)?))\b/i.test(input) ? '5' :
-    /\b(?:swing|h4|4\s*(?:h|sa|saat(?:te|lik)?))\b/i.test(input) ? '240' :
-      /\b(?:h1|1\s*(?:h|sa|saat(?:te|lik)?)|day trade)\b/i.test(input) ? '60' : byId('lens').value;
+  const interval = intent === 'timeframes' ? byId('lens').value : adamExplicitInterval(input)??byId('lens').value;
   const name=instrument?.name || currentSymbol()[0];
   const fromAdam=chartReadingDock?.isOpen();
   const priorStudy=state==='ready'?previousAdamChartTopic(chartQuestion,{
@@ -7349,6 +7353,8 @@ chartReadingDock=mountChartReadingDock({
   chart:byId('chart-panel'),launcherAnchor:byId('open-chart-drawer'),form:byId('question-form'),
   answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},
   getDraftIntent:getAdamDraftIntent,
+  getPlanScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source&&source!=='CSV'?
+    {symbol:currentSymbol()[0],interval:String(loadedInterval),source,replayEnd:replayEnd===null?null:bars[replayEnd-1]?.[0]}:null,
   getScreenshotScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source?
     {symbol:currentSymbol()[0],interval:String(loadedInterval),source,panel:'primary',replay:replayEnd!==null}:null,
   getContext:()=>view==='bars'&&state==='ready'&&loadedInterval&&source?

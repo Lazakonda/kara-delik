@@ -59,7 +59,7 @@ function trace(options){if(options.scenarioReplay)window.sweeps++;}
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getDraftIntent:getAdamDraftIntent,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getDraftIntent:getAdamDraftIntent,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -67,7 +67,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -328,6 +328,47 @@ try{
   await ask('BOS ve CHoCH göster');
   assert.match(await page.locator('#question-answer').textContent(),/BOS mu, CHoCH mu/);
 
+  const tools=page.getByRole('button',{name:'Ekler ve araçlar'});
+  await tools.click();
+  const mode=page.getByRole('button',{name:'Plan modu (FVG / kırılım)'});
+  assert.equal(await mode.getAttribute('aria-pressed'),'false');
+  await mode.click();
+  assert.equal(await mode.getAttribute('aria-pressed'),'true');
+  await composer.press('Escape');
+  await reopen();
+  const card=page.locator('.adam-chart-plan'),apply=page.getByRole('button',{name:'Grafikte uygula'});
+  await ask('CHoCH nerede?');
+  assert.match(await card.innerText(),/Uygulanmadı.*Yapı kırılımı/s);
+  assert.match(await page.locator('#question-answer').textContent(),/BOS mu, CHoCH mu/);
+  assert(await apply.isEnabled());
+  await page.evaluate(()=>window.replayTo(4));
+  assert(await apply.isDisabled());
+  assert.match(await card.innerText(),/Grafik değişti/);
+  await page.evaluate(()=>window.replayTo(null));
+  assert(await apply.isDisabled());
+  await page.getByRole('button',{name:'Vazgeç',exact:true}).click();
+  assert.equal(await composer.inputValue(),'CHoCH nerede?');
+  assert.equal(await card.isVisible(),false);
+  await ask('CHoCH nerede?');
+  await apply.press('Enter');
+  assert.match(await page.locator('#question-answer').textContent(),/CHoCH 5.*Kapanış fiyatı: 4/);
+  assert.equal(await card.isVisible(),false);
+  await reopen();
+  await ask('CHoCH nerede?');
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  assert(await apply.isDisabled());
+  assert.match(await card.innerText(),/Grafik değişti/);
+  await page.getByRole('button',{name:'Vazgeç',exact:true}).click();
+  await composer.fill('');
+  await ask('CHoCH 5 dk nerede?');
+  assert.match(await card.innerText(),/istenen mum aralığını önce seç/);
+  assert.equal(await apply.isVisible(),false);
+  await ask('EURUSD FVG');
+  assert.match(await card.innerText(),/istenen sembolü önce aç/);
+  assert.equal(await page.evaluate(()=>window.selected()),'XAU/USD');
+  await ask('FVG çizme');
+  assert.match(await page.locator('#question-answer').textContent(),/işaret eklemedim/);
+  assert.equal(await card.isVisible(),false);
   assert.deepEqual(errors,[]);
   await page.close();
  }

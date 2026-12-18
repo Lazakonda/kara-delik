@@ -1,5 +1,5 @@
 // Menu and one truthful, implemented action; optional features are not stubbed.
-export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase}){
+export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode}){
  const make=tag=>doc.createElement(tag);
  const root=make('div'),trigger=make('button'),panel=make('div'),capture=make('button');
  const preview=make('figure'),image=make('img'),caption=make('figcaption'),remove=make('button'),status=make('p');
@@ -9,16 +9,22 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
  trigger.textContent='+';
  trigger.setAttribute('aria-controls',panel.id);trigger.setAttribute('aria-expanded','false');
  status.setAttribute('role','status');image.alt='';
- panel.append(capture);preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
+ const plan=getPlanMode&&onPlanMode?make('button'):null;
+ if(plan){plan.type='button';plan.addEventListener('click',()=>{onPlanMode(!getPlanMode());refresh();});}
+ panel.append(capture);if(plan)panel.append(plan);preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
  let busy=false,operation=0;
  function toggle(open,restore=false){
    panel.hidden=!open;trigger.setAttribute('aria-expanded',String(open));
-   if(open&&!capture.disabled)capture.focus({preventScroll:true});
+   if(open)(capture.disabled?(plan??trigger):capture).focus({preventScroll:true});
    else if(restore)trigger.focus({preventScroll:true});
  }
  function refresh(){
    trigger.setAttribute('aria-label',phrase('Attachments and tools','Ekler ve araçlar'));
    capture.textContent=phrase('Attach chart screenshot','Grafik ekran görüntüsü ekle');
+   if(plan){
+     plan.textContent=phrase('Plan mode (FVG / breaks)','Plan modu (FVG / kırılım)');
+     plan.setAttribute('aria-pressed',String(getPlanMode()));
+   }
    const eligible=available();
    capture.disabled=busy||!eligible;
    capture.title=eligible?'':phrase('Open an available candle chart first','Önce verisi hazır bir mum grafiği aç');

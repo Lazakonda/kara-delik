@@ -1,13 +1,14 @@
+import {createAdamChartPreview} from './adam-chart-preview.js?v=99471';
 import {createAdamSessionHistory} from './adam-session-history.js?v=99461';
 import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
 import {adamSlashMatches} from './adam-slash-commands.js?v=99465';
 import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99465';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
-import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99462';
+import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99471';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
-export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,onStop,memory}){
+export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,onStop,memory}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
@@ -54,8 +55,21 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   const urls=doc.defaultView.URL,canvas=chart.querySelector('#chart');
   const attachment=getScreenshotScope&&typeof canvas?.toBlob==='function'&&typeof urls?.createObjectURL==='function'?
     createAdamChartAttachment({getScope:getScreenshotScope,makeURL:blob=>urls.createObjectURL(blob),revokeURL:url=>urls.revokeObjectURL(url)}):null;
+  let planMode=false,planPermit=null,planStale=false,planIssue=null;
+  const plan=createAdamChartPreview();
+  const card=make('section'),cardTitle=make('strong'),cardSummary=make('p'),cardStatus=make('p');
+  const cardApply=make('button'),cardCancel=make('button');
+  card.className='adam-chart-plan';card.hidden=true;
+  cardStatus.setAttribute('role','status');cardApply.type=cardCancel.type='button';
+  card.append(cardTitle,cardSummary,cardStatus,cardApply,cardCancel);scroll.append(card);
+  function clearPlan(){
+    plan.discard();planStale=false;planIssue=null;
+  }
   const tools=attachment?mountAdamPlusMenu({document:doc,phrase,
     available:()=>Boolean(getScreenshotScope()),getPreview:attachment.current,
+    ...(getPlanScope&&getDraftIntent?{
+      getPlanMode:()=>planMode,onPlanMode:enabled=>{planMode=enabled;clearPlan();sync();}
+    }:{}),
     onCapture:()=>attachment.capture(canvas),onRemove:attachment.remove}):null;
   function refreshSentAttachment(){
     sentFigure.hidden=!sentAttachment;
@@ -79,12 +93,46 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   scopeUse.type='button';scopeSafety.append(scopeNotice,scopeUse);
   if(input&&getDraftIntent&&submit)submit.before(scopeSafety);
   let checkedText=null,checkedIntent=null;
-  function decidedDraft(){
-    if(!getDraftIntent||!input?.value.trim())return {kind:'ok'};
+  function draftIntent(){
+    if(!getDraftIntent||!input?.value.trim())return null;
     if(checkedText!==input.value){checkedText=input.value;checkedIntent=getDraftIntent(checkedText);}
-    return draftScope.check(getScreenshotScope?.(),checkedIntent);
+    return checkedIntent;
+  }
+  function decidedDraft(){
+    return draftScope.check(getScreenshotScope?.(),draftIntent()??{});
   }
   const scopeLabel=scope=>[scope.symbol,scope.interval+phrase('m',' dk'),scope.source,...(scope.replay?[phrase('Replay','Tekrar')]:[])].join(' · ');
+  function refreshPlan(){
+    const item=plan.inspect();
+    if(item&&plan.status(getPlanScope?.())==='changed')planStale=true;
+    card.hidden=!planMode||(!item&&!planIssue);
+    if(card.hidden)return;
+    set(cardTitle,phrase('Chart plan · Not applied','Grafik planı · Uygulanmadı'));
+    set(cardSummary,item?phrase('Find and show: ','Bul ve göster: ')+
+      (item.kind==='fvg'?'FVG':phrase('Structure break','Yapı kırılımı'))+' · '+
+      scopeLabel({...item.scope,replay:item.scope.replayEnd!==null}):'');
+    set(cardApply,phrase('Apply on chart','Grafikte uygula'));
+    set(cardCancel,phrase('Cancel preview','Vazgeç'));
+    cardApply.hidden=!item;
+    const waiting=item&&plan.status(getPlanScope?.())==='waiting';
+    cardApply.disabled=pending||!item||planStale||Boolean(waiting);
+    set(cardStatus,planStale?phrase('Chart changed. Send the draft again to prepare a new plan.',
+      'Grafik değişti. Yeni plan için taslağı tekrar gönder.'):
+      planIssue==='market'?phrase('Open the requested symbol before planning.','Plan hazırlamak için istenen sembolü önce aç.'):
+      planIssue==='interval'?phrase('Select the requested timeframe before planning.','Plan hazırlamak için istenen mum aralığını önce seç.'):
+      planIssue||waiting?phrase('A ready candle chart is required.','Verisi hazır bir mum grafiği gerekiyor.'):'');
+  }
+  cardApply.addEventListener('click',()=>{
+    const item=plan.inspect();
+    if(!item||pending||planStale||input?.value.trim()!==item.input||decidedDraft().kind!=='ok')return;
+    const result=plan.apply(item.id,getPlanScope?.());
+    if(result.kind!=='ready'){if(result.kind==='changed')planStale=true;refreshPlan();return;}
+    planPermit=result.command.input;
+    try{form.requestSubmit();}finally{planPermit=null;sync();}
+  });
+  cardCancel.addEventListener('click',()=>{
+    clearPlan();sync();input?.focus({preventScroll:true});
+  });
   function refreshDraftScope(){
     const decision=decidedDraft();
     scopeSafety.hidden=decision.kind==='ok';scopeUse.hidden=decision.kind!=='changed';
@@ -100,7 +148,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   });
   const slash=input?mountAdamSlashMenu({input,phrase,isPending:()=>pending}):null;
   const sync=()=>{
-    const scopeKind=refreshDraftScope();
+    const scopeKind=refreshDraftScope();refreshPlan();
     if(submit)submit.disabled=pending||scopeKind!=='ok'||!input?.value.trim()||adamSlashMatches(input.value)!==null;
     if(input){input.style.height='auto';input.style.height=Math.min(122,input.scrollHeight)+'px';}
   };
@@ -150,6 +198,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   if(input){
     input.addEventListener('input',()=>{
       draftRevision++;
+      clearPlan();
       draftScope.update({hasDraft:Boolean(input.value.trim()),scope:getScreenshotScope?.()});
       sync();
     });sync();
@@ -162,6 +211,22 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       if(pane.hidden)return;
       const raw=input.value,value=raw.trim();
       if(pending||!value||adamSlashMatches(raw)!==null||decidedDraft().kind!=='ok'){event.preventDefault();event.stopImmediatePropagation();return;}
+      const intent=planMode&&draftIntent();
+      if(intent?.planKind&&planPermit!==value){
+        event.preventDefault();event.stopImmediatePropagation();
+        const scope=getPlanScope?.();
+        const item=plan.inspect();
+        if(!item||item.input!==value||planStale){
+          clearPlan();
+          if(intent.explicitMarket&&scope&&intent.explicitMarket!==scope.symbol)planIssue='market';
+          else if(intent.explicitInterval&&scope&&intent.explicitInterval!==scope.interval)planIssue='interval';
+          else if(!plan.stage({input:value,kind:intent.planKind,scope}))planIssue='chart';
+        }
+        refreshPlan();
+        (cardApply.hidden||cardApply.disabled?cardCancel:cardApply).focus({preventScroll:true});
+        return;
+      }
+      clearPlan();
       const acceptedRevision=++draftRevision;
       lastScope=getScreenshotScope?.()??null;
       draftScope.clear();
@@ -256,7 +321,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   function dismiss(returnFocus=true){
     if(pane.hidden)return;
-    tools?.close();slash?.dismiss();
+    tools?.close();slash?.dismiss();clearPlan();refreshPlan();
     formHome.after(form);answerHome.after(answer);
     if(singleDisclosure)singleDisclosure.hidden=originalHidden;
     pane.hidden=true;frame.classList.remove('reader-open');launch.setAttribute('aria-expanded','false');
