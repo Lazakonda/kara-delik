@@ -145,7 +145,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -662,6 +662,35 @@ try{
   await ask('Son mumun OHLC’si');
   assert.match(await page.locator('#question-answer').textContent(),/Mum tekrarı/);
   assert.match(await page.locator('#question-answer').textContent(),/Açılış: 2 · En yüksek: 7 · En düşük: 2 · Kapanış: 7/);
+  await page.evaluate(()=>{
+    window.copied=[];
+    window.copyMode='ok';
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(value){
+      window.copied.push(value);
+      if(window.copyMode==='reject')return Promise.reject(new Error('denied'));
+      if(window.copyMode==='wait')return new Promise(resolve=>{window.finishCopy=resolve;});
+      return Promise.resolve();
+    }}});
+    window.renderInventory();
+  });
+  const copy=page.getByRole('button',{name:'Yanıtı kopyala',exact:true});
+  await copy.waitFor();
+  const visibleAnswer=(await page.locator('#question-answer').textContent()).trim();
+  await copy.click();
+  assert.deepEqual(await page.evaluate(()=>window.copied),[visibleAnswer]);
+  await page.getByText('Yanıt kopyalandı',{exact:true}).waitFor();
+  await page.evaluate(()=>window.copyMode='reject');
+  await copy.click();
+  await page.getByText('Kopyalanamadı; yanıt metnini seçebilirsin.',{exact:true}).waitFor();
+  await page.evaluate(()=>window.copyMode='wait');
+  await copy.click();
+  await ask('FVG nedir?');
+  assert.match(await page.locator('#question-answer').textContent(),/Üç mumlu fiyat dengesizliği/);
+  await page.evaluate(()=>window.finishCopy());
+  assert.equal(await page.getByText('Yanıt kopyalandı',{exact:true}).isVisible(),false);
+  assert.deepEqual(await page.evaluate(()=>window.copied),[visibleAnswer,visibleAnswer,visibleAnswer]);
+  await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});window.renderInventory();});
+  assert.equal(await copy.isVisible(),false);
   assert.deepEqual(errors,[]);
   await page.close();
  }

@@ -2832,3 +2832,7 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .adam-memory li span{min-inline-size:0;overflow-wrap:anywhere}
 .adam-memory li button{min-inline-size:44px;min-block-size:44px;margin:0;flex:none}
 .adam-memory li button:focus-visible{outline:2px solid #a9c8f4;outline-offset:-2px}
+
+.chart-reading-dock .adam-answer-copy:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chart-reading-dock .adam-answer-copy span{font-size:.72rem;color:#c5cedd}
+.chart-reading-dock .adam-answer-copy button:focus-visible{outline:2px solid #a9c8f4;outline-offset:1px}

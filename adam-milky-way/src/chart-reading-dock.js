@@ -1,3 +1,4 @@
+import {mountAdamAnswerCopy} from './adam-answer-copy.js?v=99490';
 import {adamPlanEvidenceMatches} from './adam-plan-evidence.js?v=99472';
 import {createAdamChartPreview} from './adam-chart-preview.js?v=99471';
 import {createAdamSessionHistory} from './adam-session-history.js?v=99461';
@@ -40,6 +41,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   progress.append(progressTitle,progressDetail);
   status.append(dots,progress);
   stop.type=retry.type='button';stop.hidden=retry.hidden=true;stop.className='adam-stop';retry.className='adam-retry';
+  const copyAnswer=mountAdamAnswerCopy({document:doc,answer,phrase});
   const researchAction=make('button');
   researchAction.type='button';researchAction.hidden=true;researchAction.className='adam-retry adam-research-action';
   let prepareResearchAction=null;
@@ -177,6 +179,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(slowTimer!==null){doc.defaultView.clearTimeout(slowTimer);slowTimer=null;}
     pending=false;status.hidden=true;stop.hidden=true;
     retry.hidden=kind!=='error'||!lastMessage;
+    copyAnswer.update(kind);
     sync();
   }
   function response(kind){
@@ -186,7 +189,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       settle(kind);
       return;
     }
-    pending=true;slash?.dismiss();retry.hidden=true;stop.hidden=false;sync();
+    pending=true;copyAnswer.update('working');slash?.dismiss();retry.hidden=true;stop.hidden=false;sync();
     set(progressTitle,phrase('Thinking…','Düşünüyorum…'));
     set(progressDetail,phrase('Loading closed candles…','Kapanmış mumları yüklüyorum…'));
     if(status.hidden&&slowTimer===null)slowTimer=doc.defaultView.setTimeout(()=>{
@@ -350,6 +353,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
     set(notice,phrase('Local analysis · Rule-based','Yerel analiz · Kural tabanlı'));
     tools?.refresh();
+    copyAnswer.refresh();
     slash?.refresh();
     sync();
     refreshSentAttachment();
@@ -360,7 +364,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function open({focus=true}={}){
     if(!pane.hidden)return;
     if(singleDisclosure){originalHidden=singleDisclosure.hidden;singleDisclosure.hidden=true;}
-    scroll.append(answer,retry);pane.insertBefore(form,notice);
+    scroll.append(answer,copyAnswer.element,retry);pane.insertBefore(form,notice);
     pane.hidden=false;frame.classList.add('reader-open');launch.setAttribute('aria-expanded','true');
     refresh();sync();
     if(focus){title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});}
