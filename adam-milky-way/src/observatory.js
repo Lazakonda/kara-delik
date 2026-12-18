@@ -6,7 +6,7 @@ import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,pain
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99444';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
-import {adamChartStudy,pickAdamStudyMark} from './adam-chart-action.js?v=99457';
+import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99459';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99458';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
@@ -75,7 +75,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99458';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99459';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3969,6 +3969,10 @@ function renderChartAnswer(decisionInput) {
     return;
   }
   const { name, interval, choices, unknown, plot } = chartQuestion;
+  if(chartQuestion.termExplanations?.length){
+    present(chartQuestion.termExplanations.map(({name,tr,en})=>name+': '+phrase(en,tr)).join('\n\n'),'ready');
+    return;
+  }
   if(chartQuestion.studyAmbiguous){
     present(phrase('Which should I mark: the FVG or the structure break?','Hangisini işaretleyeyim: FVG’yi mi, yapı kırılımını mı?'));
     return;
@@ -4098,6 +4102,8 @@ byId('question-form').addEventListener('submit', (event) => {
   const input = byId('question-input').value;
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
+  const termExplanations=chartReadingDock?.isOpen()?adamTermExplanations(input):[];
+  if(termExplanations.length){chartQuestion={termExplanations};renderChartAnswer();return;}
   const {instrument,choices,unknown}=resolveChartQuestion(input,instruments);
   if(!instrument&&(unknown||choices.length)){
     chartQuestion={choices:choices.map(item=>item.name),unknown};
@@ -4116,7 +4122,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const fromAdam=chartReadingDock?.isOpen();
   const priorStudy=chartQuestion?.name===currentSymbol()[0]&&String(chartQuestion.interval)===String(loadedInterval)&&
     chartQuestion.pinnedSource===source?chartQuestion.study:null;
-  const study=fromAdam&&adamChartStudy(input,priorStudy);
+  const study=fromAdam&&adamChartStudy(input,priorStudy,instrument);
   if(study==='ambiguous'){
     chartQuestion={studyAmbiguous:true};
     renderChartAnswer();return;

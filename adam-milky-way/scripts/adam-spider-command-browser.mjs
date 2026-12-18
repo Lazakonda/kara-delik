@@ -17,7 +17,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
-import {adamChartStudy,pickAdamStudyMark} from '/src/adam-chart-action.js';
+import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,chartPanel=byId('chart-panel');
 const instruments=[{name:'XAU/USD',code:'XAUUSD',aliases:['altın']},{name:'EUR/USD',code:'EURUSD'}];
 let chartQuestion,view='bars',state='ready',source='fixture',loadedInterval='60';

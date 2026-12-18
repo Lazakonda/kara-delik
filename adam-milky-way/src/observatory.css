@@ -2763,3 +2763,4 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 @media(prefers-reduced-motion:reduce){.adam-progress-dots i{animation:none}}
 @media(max-width:760px){.chart-reading-dock :is(.adam-stop,.adam-retry){min-height:44px}}
 .chart-reading-dock.adam-has-message :is(.chart-reading-prompt,.mw-questions){display:none}
+.chart-reading-dock #question-answer{white-space:pre-line}

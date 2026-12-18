@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {adamChartStudy,pickAdamStudyMark} from '../src/adam-chart-action.js';
+import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '../src/adam-chart-action.js';
 assert.equal(adamChartStudy('FVG'),'fvg');
 assert.equal(adamChartStudy('kırılım'),'breaks');
 assert.equal(adamChartStudy('BOS nerede?'),'breaks');
@@ -13,3 +13,13 @@ const old=['breaks',5,'BOS',0,undefined,2],latest=['breaks',7,'BOS',1,undefined,
 assert.equal(pickAdamStudyMark([latest,old,future],'breaks',bars),latest);
 assert.equal(pickAdamStudyMark([latest,old,future],'breaks',bars.slice(0,4)),old);
 assert.equal(pickAdamStudyMark([['fvg',3,'FVG',4,2]],'fvg',bars),null);
+assert.equal(adamChartStudy('kırlım nerde'),'breaks');
+assert.equal(adamChartStudy('O hangi mumda?','fvg'),'fvg');
+assert.equal(adamChartStudy('FVG daha önce sormuştum'),null);
+assert.equal(adamChartStudy('FVG çizmeni istemiyorum'),null);
+assert.equal(adamChartStudy('FVG seviyorum'),null);
+assert.deepEqual(adamTermExplanations('FVG ve CHoCH nedir?').map(x=>x.name),['FVG','CHoCH']);
+assert.deepEqual(adamTermExplanations('SMA ne demek?').map(x=>x.name),['SMA']);
+assert.deepEqual(adamTermExplanations('FVG nerede?'),[]);
+assert.equal(adamChartStudy('XAUUSD FVG',null,{name:'XAU/USD',code:'XAUUSD'}),'fvg');
+assert.equal(adamChartStudy('XAUUSD FVG seviyorum',null,{name:'XAU/USD',code:'XAUUSD'}),null);
