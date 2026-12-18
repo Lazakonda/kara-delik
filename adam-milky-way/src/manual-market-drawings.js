@@ -1,3 +1,4 @@
+import {chartObjects} from './chart-object-catalog.js?v=99548';
 // Session-only chart marks. Never feed the analysis, watch, alerts or orders.
 export function marketDrawingPoint(frame,x,y){
   if(!frame||!Number.isFinite(x)||!Number.isFinite(y)||x<frame.left||x>=frame.right||
@@ -8,47 +9,102 @@ export function marketDrawingPoint(frame,x,y){
 }
 export function createMarketDrawingState(){
   const scopes=new Map();
-  let scope='',mode='',pending=null,hidden=false;
+  let scope='',mode='',pending=null,extra=null,hidden=false;
   function setScope(next){
-    if(next!==scope){scope=next;mode='';pending=null;}
+    if(next!==scope){scope=next;mode='';pending=null;extra=null;}
   }
-  function select(next){mode=scope&&['horizontal','trend'].includes(next)?next:'';pending=null;}
+  function select(next){mode=scope&&chartObjects.some(o=>o.id===next)?next:'';pending=null;extra=null;}
   function point(point){
     if(!scope||!mode||!Number.isFinite(point?.price)||!Number.isFinite(point?.time))return false;
-    if(mode==='trend'&&!pending){pending=point;return true;}
-    if(mode==='trend'&&pending.time===point.time)return false;
+    const definition=chartObjects.find(o=>o.id===mode);
+    if(definition.points>1&&!pending){pending={...point};return true;}
+    if(pending&&(pending.time===point.time&&(pending.price===point.price||mode==='trend')))return false;
+    if(definition.points===3&&!extra){
+      if((mode==='channel'&&point.time===pending.time)||(mode==='fibextension'&&point.price===pending.price))return false;
+      extra={...point};return true;
+    }
+    if(extra&&extra.time===point.time&&extra.price===point.price)return false;
+    if((mode==='fib'||mode==='priceRange')&&point.price===pending.price)return false;
     const current=scopes.get(scope)??[];
-    const item=mode==='horizontal'?{kind:mode,price:point.price}:{kind:mode,a:pending,b:point};
+    const item=mode==='horizontal'?{kind:mode,price:point.price}:mode==='vertical'?{kind:mode,a:{...point}}:
+      extra?{kind:mode,a:pending,b:extra,c:{...point}}:{kind:mode,a:pending,b:{...point}};
     scopes.delete(scope);scopes.set(scope,[...current,item].slice(-24));
     if(scopes.size>12)scopes.delete(scopes.keys().next().value);
-    mode='';pending=null;hidden=false;
+    mode='';pending=null;extra=null;hidden=false;
     return true;
   }
   function undo(){
+    if(extra){extra=null;return;}
     if(pending){pending=null;return;}
     const list=scopes.get(scope);
     if(list?.length)list.pop();
-    mode='';pending=null;
+    mode='';pending=null;extra=null;
   }
-  return {setScope,select,point,undo,toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending,items:scopes.get(scope)??[]};}};
+  return {setScope,select,point,undo,toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending,extra,items:scopes.get(scope)??[]};}};
 }
 export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,position},state){
   if(!frame||!state?.scope||state.hidden||(!state.items.length&&!state.pending))return;
   ctx.save();ctx.beginPath();ctx.rect(frame.left,frame.top,frame.right-frame.left,frame.bottom-frame.top);ctx.clip();
   ctx.strokeStyle='#94baf9';ctx.fillStyle='#94baf9';ctx.lineWidth=1.2;
   const at=point=>{const i=getBarIndex(point.time);return i>=0?[position(i-first),priceY(point.price)]:null;};
+  const line=(a,b)=>{ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();};
+  const horiz=(y)=>line([frame.left,y],[frame.right,y]);
+  const vert=(x)=>line([x,frame.top],[x,frame.bottom]);
+  const label=(text,x,y)=>{ctx.font='11px system-ui';ctx.fillText(text,x,y,Math.max(10,frame.right-x-3));};
   for(const item of state.items){
-    if(item.kind==='horizontal'){
-      const y=priceY(item.price);ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(frame.left,y);ctx.lineTo(frame.right,y);ctx.stroke();
-    }else{
-      const a=at(item.a),b=at(item.b);
-      if(!a||!b)continue;
-      ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
-    }
+    ctx.setLineDash([]);
+    if(item.kind==='horizontal'){ctx.setLineDash([5,4]);horiz(priceY(item.price));continue;}
+    const a=at(item.a);
+    if(!a)continue;
+    if(item.kind==='vertical'){ctx.setLineDash([5,4]);vert(a[0]);continue;}
+    const b=at(item.b),c=item.c&&at(item.c);
+    if(!b||(item.c&&!c))continue;
+    const dx=b[0]-a[0],dy=b[1]-a[1];
+    if(item.kind==='ray'||item.kind==='extended'||item.kind==='channel'){
+      const t=2+Math.max((frame.right-frame.left)/Math.max(Math.abs(dx),1),(frame.bottom-frame.top)/Math.max(Math.abs(dy),1));
+      const end=[a[0]+t*dx,a[1]+t*dy];
+      const start=item.kind==='ray'?a:[a[0]-t*dx,a[1]-t*dy];
+      line(start,end);
+      if(c){const d=c[1]-(a[1]+(c[0]-a[0])*dy/dx);line([start[0],start[1]+d],[end[0],end[1]+d]);}
+    }else if(item.kind==='arrow'){
+      line(a,b);const angle=Math.atan2(dy,dx);
+      for(const turn of [-.55,.55])line(b,[b[0]-11*Math.cos(angle+turn),b[1]-11*Math.sin(angle+turn)]);
+    }else if(item.kind==='triangle'){
+      ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.lineTo(...c);ctx.closePath();ctx.stroke();
+    }else if(item.kind==='circle'||item.kind==='ellipse'){
+      ctx.beginPath();
+      if(item.kind==='circle')ctx.arc(...a,Math.hypot(dx,dy),0,Math.PI*2);
+      else ctx.ellipse((a[0]+b[0])/2,(a[1]+b[1])/2,Math.max(1,Math.abs(dx)/2),Math.max(1,Math.abs(dy)/2),0,0,Math.PI*2);
+      ctx.stroke();
+    }else if(item.kind==='rectangle'||item.kind==='datePrice'){
+      ctx.strokeRect(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(dx),Math.abs(dy));
+      if(item.kind==='datePrice')label(formatPriceRange(item)+' · '+formatTimeRange(item),Math.max(frame.left+3,Math.min(a[0],b[0])),Math.max(frame.top+12,Math.min(a[1],b[1])-4));
+    }else if(item.kind==='fib'||item.kind==='fibextension'){
+      ctx.setLineDash([5,3]);
+      const ratios=c?[0,.618,1,1.272,1.618,2,2.618]:[0,.236,.382,.5,.618,.786,1];
+      for(const ratio of ratios){
+        const y=c?c[1]+dy*ratio:b[1]-dy*ratio;
+        horiz(y);label((ratio*100).toFixed(1)+'%',frame.left+5,y-3);
+      }
+    }else if(item.kind==='priceRange'||item.kind==='timeRange'){
+      const price=item.kind==='priceRange',end=price?[a[0],b[1]]:[b[0],a[1]];
+      line(a,end);label(price?formatPriceRange(item):formatTimeRange(item),Math.max(frame.left+3,Math.min(a[0],end[0])+4),Math.max(frame.top+12,Math.min(a[1],end[1])-4));
+    }else{line(a,b);}
   }
-  const p=state.pending&&at(state.pending);
-  if(p){ctx.beginPath();ctx.arc(...p,3,0,Math.PI*2);ctx.fill();}
+  ctx.setLineDash([]);
+  for(const point of [state.pending,state.extra]){
+    const p=point&&at(point);
+    if(p){ctx.beginPath();ctx.arc(...p,3,0,Math.PI*2);ctx.fill();}
+  }
   ctx.restore();
+}
+function formatPriceRange({a,b}){
+  const delta=b.price-a.price;
+  return String(+delta.toPrecision(6))+(a.price?' ('+(100*delta/a.price).toFixed(2)+'%)':'');
+}
+function formatTimeRange({a,b}){
+  const minutes=Math.round(Math.abs(b.time-a.time)/60);
+  return minutes>=60?Math.floor(minutes/60)+'h '+(minutes%60)+'m':minutes+'m';
 }
 export function marketDrawingScope({kind,status,source,symbol,interval,broker,replayBoundary}){
   if(kind!=='bars'||status!=='ready'||!source||!symbol||!interval)return '';
@@ -61,6 +117,11 @@ export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redra
   live.className='plot-drawing-help';live.setAttribute('role','status');live.hidden=true;
   rail.append(live);
   let cursor=null,down=null;
+  function chooseMode(id,{focus=true}={}){
+    state.select(id);cursor=null;down=null;refresh();redraw();
+    if(focus)canvas.focus({preventScroll:true});
+    return state.get().mode===id;
+  }
   function add(id,en,tr,act){
     const button=doc.createElement('button');button.type='button';button.dataset.plotDrawing=id;
     button.addEventListener('click',()=>{
@@ -86,9 +147,8 @@ export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redra
         button.setAttribute('aria-pressed',String(id==='visibility'?v.hidden:v.mode===id));
     }
     canvas.classList.toggle('drawing-cursor',Boolean(v.mode));
-    const hint=!v.mode?'':v.pending?phrase('Choose a second candle','İkinci mumu seç'):
-      v.mode==='trend'?phrase('Choose the first trend point','İlk trend noktasını seç'):
-      phrase('Choose a price level','Bir fiyat seviyesi seç');
+    const step=v.extra?3:v.pending?2:1,definition=chartObjects.find(o=>o.id===v.mode);
+    const hint=definition?phrase(definition.en+' · Choose point '+step,definition.tr+' · '+step+'. noktayı seç'):'';
     if(live.textContent!==hint)live.textContent=hint;
     live.hidden=!hint;
   }
@@ -132,5 +192,5 @@ export function mountMarketDrawingTools({canvas,rail,phrase,getFrame,state,redra
     ctx.save();ctx.strokeStyle='#c3d4f7';ctx.lineWidth=1;ctx.beginPath();
     ctx.moveTo(x-6,y);ctx.lineTo(x+6,y);ctx.moveTo(x,y-6);ctx.lineTo(x,y+6);ctx.stroke();ctx.restore();
   }
-  refresh();return {refresh,paintCursor};
+  refresh();return {refresh,paintCursor,chooseMode};
 }

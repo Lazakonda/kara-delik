@@ -2858,3 +2858,27 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .adam-report-filters input{inline-size:min(100%,14rem)}
 
 .chart-sma-legend{margin:3px 8px;color:#c5cedd;font-size:.71rem;line-height:1.35}
+
+/* Transient Samanyolu orbit; never occupies space in the chart layout. */
+.chart-orbit[hidden]{display:none!important}
+.chart-orbit{position:fixed;z-index:38;translate:-50% -50%;width:var(--orbit-size);height:var(--orbit-size);border-radius:50%;isolation:isolate;color:#f3f5ff;
+  background:radial-gradient(ellipse at 61% 28%,#273453 0%,#171d31 30%,#111523 58%,#171c2a 80%);
+  border:1px solid #7586b37d;box-shadow:0 14px 40px #01030a99,inset 0 0 18px #b6c7ff1c;
+  animation:chart-orbit-enter .16s ease-out both}
+.chart-orbit:not(.chart-orbit-objects)::before,.chart-orbit:not(.chart-orbit-objects)::after{content:'';position:absolute;inset:19%;z-index:-1;border:1px solid #9bb0ed45;border-radius:50%;transform:rotate(-29deg) scaleY(.68);pointer-events:none}
+.chart-orbit:not(.chart-orbit-objects)::after{transform:rotate(24deg) scaleY(.81);inset:15%;border-color:#9bb0ed29}
+.chart-orbit button{border:1px solid #64749765;color:inherit;background:#1a2235;cursor:pointer;font:600 12px/1 system-ui,sans-serif}
+.chart-orbit button:hover,.chart-orbit button[aria-pressed=true]{background:#294268;border-color:#89a5da}
+.chart-orbit button:focus-visible{outline:2px solid #bed5ff;outline-offset:2px}
+.chart-orbit .chart-orbit-slot,.chart-orbit .chart-orbit-core{position:absolute;translate:-50% -50%;width:44px;height:44px;padding:2px;border-radius:50%}
+.chart-orbit .chart-orbit-core{left:50%;top:50%;font-size:22px;background:#232c46}
+.chart-orbit [data-orbit-objects]{font-size:21px}
+.chart-orbit.chart-orbit-objects{height:min(346px,var(--orbit-max-height));width:var(--orbit-size);border-radius:15px;display:grid;grid-template-rows:auto minmax(0,1fr);background:#151a27;overflow:hidden}
+.chart-orbit-objects header{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;padding:4px;gap:5px;border-bottom:1px solid #788bb444}
+.chart-orbit-objects header button{font-size:20px;min-height:42px;border-radius:8px}
+.chart-orbit-catalog{overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:5px 10px 10px}
+.chart-orbit-catalog section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.chart-orbit-catalog h3{grid-column:1/-1;margin:9px 0 1px;color:#bcc9e6;font:600 12px system-ui,sans-serif}
+.chart-orbit-catalog button{min-height:44px;border-radius:9px;padding:5px;line-height:1.2}
+@keyframes chart-orbit-enter{from{opacity:0;transform:scale(.88) rotate(-6deg)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.chart-orbit{animation:none}}

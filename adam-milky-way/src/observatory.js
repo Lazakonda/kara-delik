@@ -39,7 +39,9 @@ import {mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99454';
 import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99454';
-import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99444';
+import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99548';
+import {readAdamChartObject} from './chart-object-catalog.js?v=99548';
+import {mountChartOrbit} from './chart-orbit-menu.js?v=99548';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99474';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99530';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
@@ -118,7 +120,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99547';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99548';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -401,7 +403,7 @@ let scanFraction = 1;
 let evidenceFraction = 1;
 let manualLines = [];
 const marketDrawings=createMarketDrawingState();
-let drawingTools,indicatorToolbar,plotDetails;
+let drawingTools,indicatorToolbar,plotDetails,chartOrbit;
 let view = 'bars';
 let state = 'loading';
 let feedWarning = false;
@@ -4367,6 +4369,14 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     present('','empty');
     return;
   }
+  if(chartQuestion.drawingObject){
+    const {object,chosen}=chartQuestion.drawingObject;
+    const name=phrase(object.en,object.tr);
+    present(chosen?name+phrase(' selected. Choose '+object.points+' point(s) on the chart.',
+      ' seçildi. Grafikte '+object.points+' nokta seç.'):
+      phrase('Open a loaded candle chart to use drawing tools.','Nesneleri kullanmak için mum grafiğini aç.'),chosen?'ready':'blocked');
+    return;
+  }
   if(chartQuestion.smaChoice){
     present(phrase('Which layer: SMA20 or SMA50? Nothing was changed.',
       'Hangi katman: SMA20 mi SMA50 mi? Grafik değiştirilmedi.'));return;
@@ -5165,6 +5175,7 @@ function getAdamPlanEvidence(input,study){
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
   if(readAdamImageMarketAction(input))return notAChartAction;
+  if(readAdamChartObject(input))return {needsChart:true,explicitMarket:null};
   const style=readAdamTradeStyle(input);
   if(style){
     const requests=resolveChartQuestion(input,instruments);
@@ -5191,6 +5202,11 @@ byId('question-form').addEventListener('submit', (event) => {
   const input = byId('question-input').value;
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
+  const object=chartReadingDock?.isOpen()?readAdamChartObject(input):null;
+  if(object){
+    const chosen=Boolean(drawingTools&&view==='bars'&&state==='ready'&&marketDrawings.get().scope&&drawingTools.chooseMode(object.id,{focus:false}));
+    chartQuestion={drawingObject:{object,chosen},focusWhenReady:chosen};renderChartAnswer();return;
+  }
   const fvgFollowup=chartReadingDock?.isOpen()?readAdamFvgFollowup(input):null;
   if(fvgFollowup){
     const pin=chartQuestion?.focusedFvg??chartQuestion?.fvgFollowup?.pin??null;
@@ -6345,14 +6361,15 @@ function endChartDrag(event) {
 chart.addEventListener('pointerup',event=>{
   const gesture=chartDrag?.id===event.pointerId?chartDrag:null;
   endChartDrag(event);
-  if(gesture?.touch&&!gesture.moved&&view==='bars'&&bars.length&&
+  if(gesture&&!gesture.moved&&view==='bars'&&bars.length&&chartFrame&&
       Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)<8){
     const rect=chart.getBoundingClientRect();
     const x=event.clientX-rect.left,y=event.clientY-rect.top;
     const index=candleIndexAt(chartFrame,x);
     const time=index>=0&&y>=chartFrame.top&&y<=chartFrame.bottom?chartFrame.times[index]:undefined;
     // A tap outside the plot dismisses the old touch readout; scrolling and panning do not count as taps.
-    if(time!==undefined||hovered){hovered=time!==undefined?{time}:null;scheduleChartHover();}
+    if(gesture.touch&&(time!==undefined||hovered)){hovered=time!==undefined?{time}:null;scheduleChartHover();}
+    if(time!==undefined)chartOrbit?.open(event.clientX,event.clientY,event.pointerId);
   }
 });
 chart.addEventListener('pointercancel', endChartDrag);
@@ -9135,6 +9152,14 @@ indicatorToolbar=mountChartIndicatorToolbar({
   fullscreen:byId('chart-fullscreen'),replay:byId('replay'),phrase,onOpen:stopReplay
 });
 drawingTools=mountMarketDrawingTools({canvas:chart,rail:workspaceRail,phrase,getFrame:()=>chartFrame,state:marketDrawings,redraw:draw});
+if(drawingTools)chartOrbit=mountChartOrbit({
+  canvas:chart,lens:byId('lens'),phrase,
+  canOpen:()=>view==='bars'&&state==='ready'&&Boolean(marketDrawings.get().scope)&&
+    !marketDrawings.get().mode&&!drawer.open&&!document.querySelector('dialog[open]'),
+  selectObject:id=>drawingTools.chooseMode(id),
+  indicators:()=>chartPanel.querySelector('.workbench-indicator-launch')?.click(),
+  openTools:()=>openChartDrawer('analysis-panel')
+});
 plotDetails=mountChartPlotDetails({plot:workspacePlot,context:byId('chart-context'),ohlc:byId('chart-ohlc'),
   upload:byId('image-upload-status'),provenance:importUI.source,phrase});
 if(chartLevelNote&&workspacePlot.contains(chartLevelNote))workspacePlot.after(chartLevelNote,chartLevelToggle);

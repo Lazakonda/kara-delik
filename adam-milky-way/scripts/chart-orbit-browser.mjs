@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const source=await readFile('src/observatory.js','utf8');
+const range=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)+1));
+const handlers=range("chart.addEventListener('pointerdown', (event) => {\n  if (view === 'image'","function getGestureFrame()");
+assert(handlers.includes('chartOrbit?.open'));
+const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<link rel=stylesheet href=/src/observatory.css>
+<style>canvas{width:100%;height:480px;display:block;touch-action:none}</style>
+<select id=lens><option value=1>1 dk</option><option value=5 selected>5 dk</option><option value=15>15 dk</option><option value=30>30 dk</option><option value=60>1 sa</option><option value=240>4 sa</option><option value=1440>1 gün</option><option value=10080>1 hf</option></select>
+<canvas id=chart tabindex=0></canvas><nav id=rail></nav>
+<script type=module>
+import {mountChartOrbit} from '/src/chart-orbit-menu.js';
+import {mountMarketDrawingTools,createMarketDrawingState} from '/src/manual-market-drawings.js';
+const chart=document.querySelector('canvas'), lens=document.querySelector('select');
+const byId=id=>document.getElementById(id), phrase=(en,tr)=>tr;
+const marketDrawings=createMarketDrawingState();marketDrawings.setScope('single');
+const chartFrame={left:2,right:chart.clientWidth-35,top:2,bottom:470,min:40,max:80,times:Array.from({length:24},(_,i)=>(i+1)*300)};
+const drawingTools=mountMarketDrawingTools({canvas:chart,rail:byId('rail'),phrase,getFrame:()=>chartFrame,state:marketDrawings,redraw:()=>{}});
+let view='bars',bars=[1],chartDrag=null,viewportDrag=null,chartOffset=0,hovered=null;
+const candleIndexAt=(frame,x)=>x>=frame.left&&x<frame.right?Math.floor(x/frame.right*23):-1;
+const scheduleChartHover=()=>{};
+let changed=0;
+lens.addEventListener('change',()=>changed++);
+const chartOrbit=mountChartOrbit({canvas:chart,lens,phrase,canOpen:()=>!marketDrawings.get().mode,selectObject:id=>drawingTools.chooseMode(id),indicators:()=>{},openTools:()=>{}});
+${handlers}
+window.verify=()=>({changed,...marketDrawings.get()});
+</script>`;
+const server=createServer(async(req,res)=>{
+ try{
+   const name=new URL(req.url,'http://localhost').pathname;
+   if(name==='/'){res.setHeader('Content-Type','text/html');res.end(html);return;}
+   if(!/^\/src\/[a-z0-9.-]+\.(js|css)$/i.test(name)){res.writeHead(404).end();return;}
+   res.setHeader('Content-Type',name.endsWith('.css')?'text/css':'text/javascript');
+   res.end(await readFile('.'+name));
+ }catch{res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+try {
+ for(const width of [320,390,1440]){
+   const page=await browser.newPage({viewport:{width,height:720},hasTouch:width<500,isMobile:width<500,reducedMotion:'reduce'});
+   const errors=[]; page.on('pageerror',e=>errors.push(e.message));
+   page.setDefaultTimeout(4500);
+   await page.goto('http://127.0.0.1:'+server.address().port);
+   await page.waitForFunction(()=>Boolean(window.verify));
+   const tap=(x,y)=>width<500?page.touchscreen.tap(x,y):page.mouse.click(x,y);
+   const y=(await page.locator('canvas').boundingBox()).y;
+   const popup=page.locator('.chart-orbit');
+   await tap(24,y+18);await popup.waitFor({state:'visible'});
+   const box=await popup.boundingBox();assert(box.x>=0&&box.x+box.width<=width);
+   await popup.locator('[data-orbit-interval="15"]').click();
+   assert.equal(await page.locator('#lens').inputValue(),'15');assert.equal(await page.evaluate(()=>window.verify().changed),1);
+   await page.locator("#chart").scrollIntoViewIfNeeded(); const freshY=(await page.locator("#chart").boundingBox()).y; await tap(44,freshY+78);await popup.locator('[data-orbit-objects]').click();
+   assert.equal(await popup.locator('[data-chart-object]').count(),16);
+   await popup.locator('[data-chart-object=triangle]').click();await popup.waitFor({state:'hidden'});
+   await tap(45,freshY+110);await tap(70,freshY+130);await tap(100,freshY+100);
+   assert.equal(await page.evaluate(()=>window.verify().items[0]?.kind),'triangle');
+   await popup.waitFor({state:'hidden'});
+   await page.mouse.move(70,y+150);await page.mouse.down();await page.mouse.move(140,y+170);await page.mouse.up();
+   assert.equal(await popup.isVisible(),false);
+   await page.locator('#chart').focus();await page.keyboard.press('Shift+F10');await popup.waitFor({state:'visible'});
+   await page.keyboard.press('Escape');await popup.waitFor({state:'hidden'});
+   assert.deepEqual(errors,[]);
+   await page.close();
+ }
+ console.log('Orbital shortcuts and three-point tools passed on 320/390/1440 Chromium, with touch, mouse, keyboard and drag isolation.');
+}finally{await browser.close();await new Promise(r=>server.close(r));}
