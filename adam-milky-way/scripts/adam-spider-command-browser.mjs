@@ -22,6 +22,8 @@ import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {resolveChartQuestion,marketSearchKey} from '/src/market-search.js';
 import {isAdamSpiderDraw} from '/src/adam-spider-command.js';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '/src/adam-chart-action.js';
+import {isAdamEntryDiagnosis,explainAdamEntryStatus} from '/src/adam-entry-diagnosis.js';
+import {describeChartDecision as actualChartDecision} from '/src/chart-decision-summary.js';
 import {readAdamChannelAttempts,adamChannelAttempts} from '/src/adam-channel-attempts.js';
 import {isAdamChannelSummary,adamChannelSummary} from '/src/adam-channel-summary.js';
 import {isFvgRowWording,parseFvgRowSelection,pinFvgRow,currentPinnedFvgRow} from '/src/adam-fvg-selection.js';
@@ -62,7 +64,11 @@ window.enableReviewSummary=()=>{
 byId('chart').getContext('2d').fillRect(6,5,20,30);
 window.stateTo=next=>state=next;
 window.finish=next=>{state=next;renderChartAnswer();};
-const describeChartDecision=()=>({data:'ready',entry:'checking',text:'Teyit yok'}),chartDecisionInput=()=>({}),frozenTradePlan=null;
+let diagnosisFixture=null;
+const describeChartDecision=(input,formatter)=>diagnosisFixture?actualChartDecision(input,formatter):{data:'ready',entry:'checking',text:'Teyit yok'};
+const chartDecisionInput=()=>diagnosisFixture??{},frozenTradePlan=null;
+const chartDiagnosisKey=()=>[selected,loadedInterval,source,replayEnd].join('|');
+window.setEntryDiagnosis=(next)=>{diagnosisFixture=next;renderChartAnswer();};
 const chartEntryLine=()=> 'Teyit yok',quoteBasis=()=>'',adaptiveDisplayMessage=()=>'';
 window.replayTo=next=>{replayEnd=next;chartReadingDock.refresh();};
 window.intervalTo=next=>{loadedInterval=next;chartReadingDock.refresh();};
@@ -138,7 +144,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -634,6 +640,17 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/bağlamı değişti/);
   await ask('Kanal özeti');
   assert.match(await page.locator('#question-answer').textContent(),/Güncel kanal doğrulanamadı/);
+  await page.evaluate(()=>{window.replayTo(null);
+    window.setEntryDiagnosis({readiness:'latest',feedKind:'ready',decision:{reason:'waiting'},planMode:'pullback'});
+  });
+  await ask('Giriş neden bekliyor?');
+  assert.match(await page.locator('#question-answer').textContent(),/Önce geri test, ardından ayrı bir teyit kapanışı/);
+  assert.match(await page.locator('#question-answer').textContent(),/seviye veya emir eklenmedi/);
+  await page.evaluate(()=>window.setEntryDiagnosis({readiness:'closed',feedKind:'closed'}));
+  assert.match(await page.locator('#question-answer').textContent(),/Grafik kararı değişti/);
+  await ask('TP ve SL neden yok?');
+  assert.match(await page.locator('#question-answer').textContent(),/Kaynak piyasayı kapalı bildiriyor/);
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/Önce geri test/);
   assert.deepEqual(errors,[]);
   await page.close();
  }
