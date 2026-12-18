@@ -521,6 +521,14 @@ export function adamScanCoverageDataReasons(rows){
   return Object.fromEntries(scanDataBreakdown(unique.filter(row=>!scanRowDeferred(row)&&
     !verifiedSessionRow(row)&&row.kind!=='session-expired'&&!expiredAssessment(row))));
 }
+function scanContextDetail(row){
+  if(row.kind!=='adaptive-context')return null;
+  if((row.issue==='limited'&&row.limitStage==='context')||row.contextIssue==='context-limit-deferred')return 'provider-limit';
+  if(row.contextIssue==='wrong-source'||row.adaptiveCoverage?.issue==='conflict')return 'conflict';
+  if(row.adaptiveCoverage?.issue==='overlap')return 'overlap';
+  if(row.adaptiveCoverage?.issue==='gaps')return 'gaps';
+  return ['network','timeout','browser'].includes(row.contextIssue)?'connection':null;
+}
 export function adamScanSymbolStatus(rows,catalog){
   const newest=new Map(rows.map(row=>[row.symbol,row]));
   const symbols=tradeScanUniverse(catalog);
@@ -532,7 +540,8 @@ export function adamScanSymbolStatus(rows,catalog){
       row.kind==='session-expired'?'session-expired':
       scanDataReason(row)||'checked';
     const source=sourceOf(row);
-    return {symbol,code,...(source?{source}:{})};
+    const contextDetail=scanContextDetail(row);
+    return {symbol,code,...(source?{source}:{}),...(contextDetail?{contextDetail}:{})};
   });
 }
 export function scanResultHeadline({assessed,pending},{hasShortlist},phrase){
@@ -834,6 +843,7 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,catalog,sourceFo
     symbol:row.symbol,source:sourceOf(row)||null,
     status:scanResultStage(row),reason:scanDataReason(row),state:row.kind,
     issue:row.issue??row.contextIssue??null,
+    ...(scanContextDetail(row)?{contextDetail:scanContextDetail(row)}:{}),
     ...(row.finishRefreshIssue?{finishRefreshIssue:row.finishRefreshIssue}:{}),
     ...(row.finishRefreshCheck?{finishRefreshCheck:check(row.finishRefreshCheck)}:{}),
     lastCandleClose:iso(row.closedAt*1000),lastQuote:iso(row.quoteAt),
@@ -1076,14 +1086,17 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
   auditSave.type='button';
   auditDetails.hidden=true;
   auditDetails.append(auditTitle,auditHint,auditSave);
-  auditSave.addEventListener('click',()=>{
-    if(phase!=='ready'||!rows.length)return;
+  const scanAuditAvailable=()=>phase==='ready'&&rows.length>0;
+  function saveScanAudit(){
+    if(!scanAuditAvailable())return false;
     const snapshot=scanAuditSnapshot(currentRows(),{style,total:scanCatalog.length,catalog:scanCatalog,sourceFor,now:autoClock(),biquoteNotBefore:biquoteCandleDue});
     const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'});
     const href=URL.createObjectURL(blob), link=element(doc,'a');
     link.href=href;link.download='adam-tarama-kaydi.json';link.click();
     setTimeout(()=>URL.revokeObjectURL(href),1000);
-  });
+    return true;
+  }
+  auditSave.addEventListener('click',saveScanAudit);
   const foot=element(doc,'p','trade-desk-note');
   const tabs=element(doc,'div','trade-desk-tabs'), scanButton=element(doc,'button');scanButton.type='button';
   const scanHost=element(doc,'section','trade-desk-scan'),watchHost=element(doc,'section','trade-desk-watch');
@@ -2153,8 +2166,8 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
       const levels=row.confirmation?.levels;
       return {symbol:row.symbol,entry:levels.entry,stop:levels.stop,target:levels.target};
     });
-    return {total,interval:style?tradeProfiles[style].interval:null,coverage,
+    return {total,interval:style?tradeProfiles[style].interval:null,coverage,canExportAudit:scanAuditAvailable(),
       confirmed:counts.confirmed,waiting:counts.waiting,technical:counts.technical,results,dataReasons:adamScanCoverageDataReasons(current),symbolStatus:adamScanSymbolStatus(current,scanCatalog)};
   }
-  return {open,close:closeDesk,refresh,beginAutoScan,adamScanSnapshot,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
+  return {open,close:closeDesk,refresh,beginAutoScan,adamScanSnapshot,saveScanAudit,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
 }

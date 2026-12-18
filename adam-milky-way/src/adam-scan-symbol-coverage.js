@@ -18,6 +18,13 @@ const limits=Object.freeze({
  deferred:['check is deferred','kontrol ertelendi'],
  'not-started':['no check started in this scan','bu taramada kontrol başlamadı'],
 });
+const contextDetails=Object.freeze({
+ 'provider-limit':['provider rate limit','sağlayıcı sorgu sınırı'],
+ conflict:['the candle records did not match','mum kayıtları uyuşmadı'],
+ overlap:['too few matching candles','eşleşen mum sayısı yetersiz'],
+ gaps:['higher timeframe history has gaps','üst zaman dilimi geçmişi kesintili'],
+ connection:['the request did not complete','üst zaman dilimi isteği tamamlanamadı'],
+});
 export function readScanSymbolCoverage(input){
  const t=norm(input).replace(/^(?:(?:adam|lutfen|bana) )+/,'');
  if(/\b(?:emir|alarm|islem|al|sat|sil|iptal|acma|kapat|tp|sl)\b/.test(t))return null;
@@ -36,7 +43,8 @@ export function formatScanSymbolCoverage(request,report,phrase=(en)=>en){
    phrase('That symbol is not in the scope of this scan.','Bu sembol bu taramanın kapsamında değil.');
   const row=matching[0];
   const origin=row.source==='Kraken'||row.source==='biquote'?row.source:'';
-  return [row.symbol,origin,label(row.code,phrase)].filter(Boolean).join(' · ');
+  const detail=row.code==='context'&&Object.hasOwn(contextDetails,row.contextDetail)?phrase(...contextDetails[row.contextDetail]):'';
+  return [row.symbol,origin,label(row.code,phrase),detail].filter(Boolean).join(' · ');
  }
  const issues=rows.filter(row=>['context','candles','stale','provider','connection','integrity','refresh','unknown'].includes(row.code));
  if(!issues.length)return phrase('No recorded data failures in this scan. Unchecked markets are not counted.','Bu taramada kayda geçmiş veri sorunu yok. Henüz kontrol edilmeyenler buna dahil değil.');

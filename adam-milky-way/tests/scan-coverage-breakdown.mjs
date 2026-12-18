@@ -119,3 +119,16 @@ assert.deepEqual(adamScanSymbolStatus([
  {symbol:'NZD/USD',code:'deferred'},
  {symbol:'BRN',code:'not-started'},
 ]);
+
+const contextRows=adamScanSymbolStatus([
+ {symbol:'EUR/USD',kind:'adaptive-context',source:'biquote',contextIssue:'context-limit-deferred'},
+ {symbol:'XAU/USD',kind:'adaptive-context',source:'biquote',adaptiveCoverage:{issue:'overlap'}},
+ {symbol:'USD/JPY',kind:'adaptive-context',source:'biquote',adaptiveCoverage:{issue:'conflict'}},
+ {symbol:'GBP/USD',kind:'adaptive-context',source:'biquote',contextIssue:'timeout'},
+],['EUR/USD','XAU/USD','USD/JPY','GBP/USD']);
+assert.deepEqual(contextRows.map(row=>row.contextDetail),['provider-limit','overlap','conflict','connection']);
+const contextReceipt=scanAuditSnapshot([{symbol:'EUR/USD',source:'biquote',kind:'adaptive-context',
+ contextIssue:'context-limit-deferred', series:[[1,11,12,10,11]],unexpected:'sensitive'}],{style:'fast',catalog:['EUR/USD','XAU/USD'],total:2});
+assert.equal(contextReceipt.items[0].contextDetail,'provider-limit');
+assert.deepEqual(contextReceipt.notStartedSymbols.map(row=>row.symbol),['XAU/USD']);
+assert.doesNotMatch(JSON.stringify(contextReceipt),/sensitive|series|"target"|"entry"/);
