@@ -114,7 +114,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99537';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99538';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4569,18 +4569,24 @@ function renderChartAnswer(decisionInput) {
       present(phrase('The image or its reading changed. Ask again for the current image.',
         'Görsel veya okuması değişti. Açık görseli yeniden sor.'),'blocked');return;
     }
-    const canCalibrate=facts=>facts.kind==='ready'&&facts.scale==='none';
+    const nextAction=facts=>{
+      if(facts.kind!=='ready'||facts.scale==='checking')return null;
+      if(facts.scale==='none')return 'calibrate';
+      return !facts.symbol||!facts.interval?'identity':null;
+    };
+    const action=nextAction(current.facts);
     present(formatAdamImageReading(current.facts,{phrase}),current.facts.kind==='ready'?'ready':'notice');
-    if(!query.opened&&canCalibrate(current.facts))chartReadingDock?.showResearchAction(()=>{
+    if(!query.opened&&action)chartReadingDock?.showResearchAction(()=>{
       if(chartQuestion?.imageReading!==query||query.stale||query.opened)return;
       const latest=currentAdamImageReading();
-      if(latest.image!==query.image||latest.key!==query.key||!canCalibrate(latest.facts)){
+      if(latest.image!==query.image||latest.key!==query.key||nextAction(latest.facts)!==action){
         query.stale=true;renderChartAnswer();return;
       }
       query.opened=true;
       chartReadingDock?.showChart();
-      runScanReviewAction('calibrate');
-    },query.original,phrase('Set the price scale manually','Fiyat ölçeğini elle ayarla'));
+      runScanReviewAction(action);
+    },query.original,action==='calibrate'?phrase('Set the price scale manually','Fiyat ölçeğini elle ayarla'):
+      phrase('Choose symbol and timeframe','Sembol ve zaman dilimini seç'));
     return;
   }
   if(chartQuestion.researchPreflight){
