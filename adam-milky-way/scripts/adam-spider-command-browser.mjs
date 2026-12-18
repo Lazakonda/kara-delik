@@ -32,6 +32,8 @@ window.stateTo=next=>state=next;
 window.finish=next=>{state=next;renderChartAnswer();};
 const describeChartDecision=()=>({data:'ready',entry:'checking',text:'Teyit yok'}),chartDecisionInput=()=>({}),frozenTradePlan=null;
 const chartEntryLine=()=> 'Teyit yok',quoteBasis=()=>'',adaptiveDisplayMessage=()=>'';
+window.intervalTo=next=>{loadedInterval=next;chartReadingDock.refresh();};
+window.updateState=next=>{state=next;chartReadingDock.refresh();};
 window.feedTo=next=>{source=next;renderChartAnswer();chartReadingDock.refresh();};
 const revealed=()=>Array.from({length:10},(_,i)=>[i*3600,1,2,0,1]);
 let chartOffset=0,manualPriceRange=null,hovered=null,keyboardCandle=null,selected='XAU/USD';
@@ -46,7 +48,7 @@ function trace(options){if(options.scenarioReplay)window.sweeps++;}
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary'}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getDraftIntent:getAdamDraftIntent,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary'}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -54,15 +56,15 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
- for(const width of [360,1440]){
-  const page=await browser.newPage({viewport:{width,height:640},isMobile:width===360,hasTouch:width===360,reducedMotion:width===360?'reduce':'no-preference'});
+ for(const width of [320,360,1440]){
+  const page=await browser.newPage({viewport:{width,height:640},isMobile:width<600,hasTouch:width<600,reducedMotion:width<600?'reduce':'no-preference'});
   page.setDefaultTimeout(5000);
   const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
   await page.goto('http://127.0.0.1:'+server.address().port);
@@ -86,7 +88,7 @@ try{
   await ask('FVG');
   assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
   assert.equal(await page.locator('#chart').evaluate(n=>n===document.activeElement),true);
-  assert.equal(await launcher.getAttribute('aria-expanded'),width===360?'false':'true');
+  assert.equal(await launcher.getAttribute('aria-expanded'),width<600?'false':'true');
   await reopen();await ask('Bu nerede?');
   assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
   await reopen();await ask('BOS');
@@ -99,7 +101,7 @@ try{
   await pending.waitFor({state:'visible'});
   assert.match(await pending.innerText(),/Düşünüyorum….*Kapanmış mumları yüklüyorum…/s);
   assert.equal(await page.locator('.adam-user-message').innerText(),'EURUSD işlem önerisi ver grafikte çiz');
-  assert.equal(await pending.locator('i').first().evaluate(n=>getComputedStyle(n).animationName),width===360?'none':'adam-dot-breathe');
+  assert.equal(await pending.locator('i').first().evaluate(n=>getComputedStyle(n).animationName),width<600?'none':'adam-dot-breathe');
   assert(await page.getByRole('button',{name:'Gönder',exact:true}).isDisabled());
   await page.getByRole('button',{name:'Durdur',exact:true}).click();
   assert.match(await pending.innerText(),/Yanıt durduruldu/);
@@ -240,8 +242,44 @@ try{
   assert.match(await page.locator('#question-answer').textContent(),/Komut taslağı için/);
   assert.equal(await page.evaluate(()=>window.selected()),beforeHelp);
   assert.equal(await page.evaluate(()=>window.sweeps),sweeps);
+  await composer.fill('FVG nerede?');
+  await page.evaluate(()=>window.updateState('loading'));
+  assert.match(await page.locator('.adam-draft-scope p').innerText(),/yüklenmesini bekle/);
+  assert(await page.getByRole('button',{name:'Gönder',exact:true}).isDisabled());
+  await page.evaluate(()=>window.updateState('ready'));
+  assert(await page.getByRole('button',{name:'Gönder',exact:true}).isEnabled());
+  await page.evaluate(()=>window.intervalTo('15'));
+  assert.match(await page.locator('.adam-draft-scope p').innerText(),/60 dk.*15 dk/);
+  await page.evaluate(()=>window.intervalTo('60'));
+  await composer.fill('EURUSD FVG');
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  assert(await page.getByRole('button',{name:'Gönder',exact:true}).isEnabled());
+  await composer.fill('XAUUSD FVG');
+  assert(await page.getByRole('button',{name:'Gönder',exact:true}).isDisabled());
+  await composer.fill('FVG nerede?');
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  assert(await page.getByRole('button',{name:'Gönder',exact:true}).isDisabled());
+  const rebind=page.getByRole('button',{name:'Bu grafikle devam et'});
+  assert(await rebind.isVisible());
+  assert.match(await page.locator('.adam-draft-scope p').innerText(),/biquote.*Kraken/);
+  await composer.press('Enter');
+  assert.equal(await composer.inputValue(),'FVG nerede?');
+  assert.match(await page.locator('#question-answer').textContent(),/Komut taslağı için/);
+  await rebind.click();
+  assert.equal(await rebind.isVisible(),false);
+  assert.equal(await composer.inputValue(),'FVG nerede?');
+  assert.match(await page.locator('#question-answer').textContent(),/Komut taslağı için/);
+  await composer.press('Enter');
+  assert.match(await page.locator('#question-answer').textContent(),/Kraken.*FVG 3 – 5/);
+  await reopen();
+  await page.evaluate(()=>window.feedTo('biquote'));
+  await composer.fill('FVG nedir?');
+  await page.evaluate(()=>window.feedTo('Kraken'));
+  assert(await page.getByRole('button',{name:'Gönder',exact:true}).isEnabled());
+  await composer.press('Enter');
+  assert.match(await page.locator('#question-answer').textContent(),/Üç mumlu/);
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('360/1440 browser: direct drawing, real pending bubble, reduced motion, stop/late result, retry and final chart focus.');
+ console.log('320/360/1440 browser: drawing, pending and retry; draft chart time/feed changes require explicit rebinding.');
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

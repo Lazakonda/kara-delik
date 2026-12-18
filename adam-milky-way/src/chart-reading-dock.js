@@ -1,4 +1,5 @@
 import {createAdamSessionHistory} from './adam-session-history.js?v=99461';
+import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
 import {adamSlashMatches} from './adam-slash-commands.js?v=99465';
 import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99465';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
@@ -6,7 +7,7 @@ import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99462';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
-export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,onStop,memory}){
+export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,onStop,memory}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
@@ -72,10 +73,35 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     input.value=previousInput.value;input.rows=1;previousInput.replaceWith(input);
   }
   if(tools&&submit)submit.before(tools.element);
-  let pending=false,slowTimer=null,lastMessage='',cancelled=false,draftRevision=0;
+  let pending=false,slowTimer=null,lastMessage='',lastScope=null,cancelled=false,draftRevision=0;
+  const draftScope=createAdamDraftScope(),scopeSafety=make('div'),scopeNotice=make('p'),scopeUse=make('button');
+  scopeSafety.className='adam-draft-scope';scopeSafety.hidden=true;scopeNotice.setAttribute('role','status');
+  scopeUse.type='button';scopeSafety.append(scopeNotice,scopeUse);
+  if(input&&getDraftIntent&&submit)submit.before(scopeSafety);
+  let checkedText=null,checkedIntent=null;
+  function decidedDraft(){
+    if(!getDraftIntent||!input?.value.trim())return {kind:'ok'};
+    if(checkedText!==input.value){checkedText=input.value;checkedIntent=getDraftIntent(checkedText);}
+    return draftScope.check(getScreenshotScope?.(),checkedIntent);
+  }
+  const scopeLabel=scope=>[scope.symbol,scope.interval+phrase('m',' dk'),scope.source,...(scope.replay?[phrase('Replay','Tekrar')]:[])].join(' · ');
+  function refreshDraftScope(){
+    const decision=decidedDraft();
+    scopeSafety.hidden=decision.kind==='ok';scopeUse.hidden=decision.kind!=='changed';
+    set(scopeUse,phrase('Use this chart','Bu grafikle devam et'));
+    if(decision.kind==='changed')set(scopeNotice,phrase('Draft chart: ','Taslak grafiği: ')+scopeLabel(decision.original)+
+      phrase('. Now open: ','. Şu an açık: ')+scopeLabel(decision.current)+'.');
+    else if(decision.kind==='waiting')set(scopeNotice,phrase('Wait for the current chart before sending this drawing request.','Bu çizim isteğini göndermeden önce grafiğin yüklenmesini bekle.'));
+    else set(scopeNotice,'');
+    return decision.kind;
+  }
+  scopeUse.addEventListener('click',()=>{
+    if(decidedDraft().kind==='changed'&&draftScope.accept(getScreenshotScope?.())){sync();input?.focus({preventScroll:true});}
+  });
   const slash=input?mountAdamSlashMenu({input,phrase,isPending:()=>pending}):null;
   const sync=()=>{
-    if(submit)submit.disabled=pending||!input?.value.trim()||adamSlashMatches(input.value)!==null;
+    const scopeKind=refreshDraftScope();
+    if(submit)submit.disabled=pending||scopeKind!=='ok'||!input?.value.trim()||adamSlashMatches(input.value)!==null;
     if(input){input.style.height='auto';input.style.height=Math.min(122,input.scrollHeight)+'px';}
   };
   function settle(kind){
@@ -114,20 +140,31 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(input.value.trim()&&input.value.trim()!==lastMessage){
       input.focus();return; // Never overwrite a draft.
     }
-    input.value=lastMessage;sync();form.requestSubmit();
+    if(!input.value.trim()){
+      input.value=lastMessage;
+      draftScope.update({hasDraft:true,scope:lastScope});
+    }
+    if(decidedDraft().kind==='ok')form.requestSubmit();else input.focus({preventScroll:true});
+    sync();
   });
   if(input){
-    input.addEventListener('input',()=>{draftRevision++;sync();});sync();
+    input.addEventListener('input',()=>{
+      draftRevision++;
+      draftScope.update({hasDraft:Boolean(input.value.trim()),scope:getScreenshotScope?.()});
+      sync();
+    });sync();
     input.addEventListener('keydown',event=>{
       if(pane.hidden||event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;
       event.preventDefault();
-      if(!pending&&input.value.trim()&&adamSlashMatches(input.value)===null)form.requestSubmit();
+      if(!pending&&decidedDraft().kind==='ok'&&input.value.trim()&&adamSlashMatches(input.value)===null)form.requestSubmit();
     });
     form.addEventListener('submit',event=>{
       if(pane.hidden)return;
       const raw=input.value,value=raw.trim();
-      if(pending||!value||adamSlashMatches(raw)!==null){event.preventDefault();event.stopImmediatePropagation();return;}
+      if(pending||!value||adamSlashMatches(raw)!==null||decidedDraft().kind!=='ok'){event.preventDefault();event.stopImmediatePropagation();return;}
       const acceptedRevision=++draftRevision;
+      lastScope=getScreenshotScope?.()??null;
+      draftScope.clear();
       const atBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
       settle('empty');cancelled=false;lastMessage=value;
       historyTurn=history.start({message:value,scope:getContext()});
@@ -203,6 +240,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(notice,phrase('Local analysis · Rule-based','Yerel analiz · Kural tabanlı'));
     tools?.refresh();
     slash?.refresh();
+    sync();
     refreshSentAttachment();
     refreshMemory();
     historyView.render();

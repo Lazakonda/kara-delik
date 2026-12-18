@@ -2803,3 +2803,8 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-reading-dock .adam-slash-menu p{margin:4px;font-size:.74rem}
 .chart-reading-dock .adam-slash-menu:has([role=option]) p{
   position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+.chart-reading-dock .adam-draft-scope{flex:1 0 100%;max-inline-size:100%;padding:6px;border:1px solid #9a764980;
+  border-radius:8px;background:#292318;color:#f5e4cb;font-size:.77rem;overflow-wrap:anywhere}
+.chart-reading-dock .adam-draft-scope p{margin:0 0 4px}
+.chart-reading-dock .adam-draft-scope button{padding-inline:.65rem;font-size:.73rem}

@@ -10,7 +10,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99465';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99464';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99459';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99465';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99466';
 import {createAdamLocalContext} from './adam-local-context.js?v=99460';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -78,7 +78,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99465';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99466';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4129,6 +4129,24 @@ function renderChartAnswer(decisionInput) {
   present(parts.join(' '),'ready');
 }
 
+function isAdamChartPlot(key,tokens){
+  const levels=/islemoner|tradeidea|tradeplan|hedef|giris|target|entry|stop|takeprofit|zarardurdur/.test(key)||
+    tokens.some(part=>part==='tp'||part==='sl');
+  return levels&&(/grafi(?:kte|ge|gi)(?:\w{0,24})(?:ciz|isaretle)|plot(?:on)?(?:the)?chart|draw(?:on)?(?:the)?chart/.test(key)||
+    (tokens.some(part=>part==='grafikte'||part==='grafige')&&tokens.some(part=>part.startsWith('ciz')||part.startsWith('isaretle'))));
+}
+function getAdamDraftIntent(input){
+  const notAChartAction={needsChart:false,explicitMarket:null};
+  if(isAdamHelp(input)||adamTermExplanations(input).length||guardedAdamIntent(input,{previousStudy:'defer-reference'}))return notAChartAction;
+  const {instrument,choices,unknown}=resolveChartQuestion(input,instruments);
+  if(!instrument&&(unknown||choices.length))return notAChartAction;
+  const named=instrument&&!unknown&&choices.length===1?instrument.name:null;
+  const marks=adamChartStudy(input,'fvg',instrument);
+  const key=marketSearchKey(input),tokens=input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
+  const planDrawing=!/cizme|donot|dont|isaretleme/.test(key)&&isAdamChartPlot(key,tokens);
+  return {explicitMarket:named,needsChart:marks==='fvg'||marks==='breaks'||isAdamSpiderDraw(input)||planDrawing};
+}
+
 byId('question-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const input = byId('question-input').value;
@@ -4199,8 +4217,7 @@ byId('question-form').addEventListener('submit', (event) => {
     if(shown)chartReadingDock.showChart();
     return;
   }
-  const plot=intent==='levels'&&(/grafi(?:kte|ge|gi)(?:\w{0,24})(?:ciz|isaretle)|plot(?:on)?(?:the)?chart|draw(?:on)?(?:the)?chart/.test(key)||
-    (tokens.some(part=>part==='grafikte'||part==='grafige')&&tokens.some(part=>part.startsWith('ciz')||part.startsWith('isaretle'))));
+  const plot=intent==='levels'&&isAdamChartPlot(key,tokens);
   if(chartReadingDock?.isOpen()&&plot&&instrument&&name!==currentSymbol()[0]&&String(interval)===String(byId('lens').value)){
     // An explicitly named asset and a drawing request may switch the active chart.
     // The normal feed loader clears old candles and draws only valid canonical decisions.
@@ -7312,6 +7329,7 @@ chartQuickTools=mountChartQuickTools(
 chartReadingDock=mountChartReadingDock({
   chart:byId('chart-panel'),launcherAnchor:byId('open-chart-drawer'),form:byId('question-form'),
   answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},
+  getDraftIntent:getAdamDraftIntent,
   getScreenshotScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source?
     {symbol:currentSymbol()[0],interval:String(loadedInterval),source,panel:'primary',replay:replayEnd!==null}:null,
   getContext:()=>view==='bars'&&state==='ready'&&loadedInterval&&source?
