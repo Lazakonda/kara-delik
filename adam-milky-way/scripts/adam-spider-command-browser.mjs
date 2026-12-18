@@ -193,7 +193,7 @@ for(const button of byId('layers').querySelectorAll('button'))button.addEventLis
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,reportStore:adamStatReports,reportTime:timeLabel,onStop:()=>{chartQuestion=null;},onIndicatorFavorites:restore=>indicators.openFavorites(restore),onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,imageUpload:{accept:'image/png',load:(file,report)=>{window.imagePicked=file.name;report('Yerel görsel inceleme hazır');}},reportStore:adamStatReports,reportTime:timeLabel,onStop:()=>{chartQuestion=null;},onIndicatorFavorites:restore=>indicators.openFavorites(restore),onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,getPlanScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,replayEnd:replayEnd===null?null:revealed()[replayEnd-1]?.[0]}:null,getScreenshotScope:()=>state==='ready'?{symbol:selected,interval:loadedInterval,source,panel:'primary',replay:replayEnd!==null}:null,getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -254,6 +254,16 @@ try{
   await plus.click();
   const menu=page.locator('#adam-plus-popover');
   assert.equal(await menu.isVisible(),true);
+  // No file is selected until the user opens ADAM's picker; the existing local analyzer owns the selected file.
+  const choose=page.waitForEvent('filechooser');
+  await menu.getByRole('button',{name:'Grafik görselini yükle ve incele',exact:true}).click();
+  const picker=await choose;
+  await picker.setFiles({name:'grafik.png',mimeType:'image/png',buffer:Buffer.from([1,2,3])});
+  assert.equal(await page.evaluate(()=>window.imagePicked),'grafik.png');
+  assert.equal(await input.inputValue(),'Grafiği incele\n'.repeat(18));
+  await plus.click();
+
+  await page.locator('.adam-plus-status').evaluate(node=>node.textContent='');
   const menuBox=await menu.boundingBox();
   const open=await measure();
   assert.ok(menuBox.x>=open.form.left-1 && menuBox.x+menuBox.width<=open.form.right+1,'tools stay inside chat width at '+width);
@@ -647,7 +657,7 @@ try{
   assert(await plusGroups.nth(0).getByRole('button',{name:'CSV mum verisi aktar',exact:true}).isVisible());
   assert(await plusGroups.nth(2).getByRole('button',{name:'Öğret modu',exact:true}).isVisible());
   assert(await plusGroups.nth(3).getByRole('button',{name:'Geçmiş test ayarları',exact:true}).isVisible());
-  assert.equal(await plusPanel.getByRole('button').count(),8);
+  assert.equal(await plusPanel.getByRole('button').count(),9);
   assert(await plusPanel.evaluate(node=>node.scrollHeight>node.clientHeight));
   await page.keyboard.press('Tab');
   assert(await plusPanel.evaluate(node=>node.contains(document.activeElement)));

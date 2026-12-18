@@ -465,6 +465,8 @@
 :root.mw-focus .site-header .top .mw-scan {display:flex;gap:6px;align-items:center}
 :root.mw-focus .site-header .top .mw-scan::before {content:"";width:14px;height:14px;display:inline-block;background:linear-gradient(currentColor,currentColor) left bottom/3px 7px no-repeat,linear-gradient(currentColor,currentColor) center bottom/3px 13px no-repeat,linear-gradient(currentColor,currentColor) right bottom/3px 10px no-repeat}
 :root.mw-focus .site-header .top > #mission-workspace {position:static}
+:root.mw-focus .mw-workspace-close {display:none}
+:root.mw-focus #quick-image[hidden] {display:none!important}
 :root.mw-focus .site-header #mission-workspace .mission-workspace-content {right:6px;top:calc(100% + 3px);padding:10px;background:#191a1d;box-shadow:0 12px 36px #0006;border-radius:9px}
 :root.mw-focus .site-header #mission-workspace .mission-dock {position:static;display:flex;flex-wrap:wrap;align-items:center;gap:7px;background:none;padding:0 0 9px;border:0;border-bottom:1px solid var(--mw-line)}
 :root.mw-focus .site-header .mission-dock .top-nav {position:static;display:flex;flex-wrap:wrap;gap:4px}
@@ -585,19 +587,22 @@
  :root.mw-focus #terminal #chart-panel .workbench-chart-strip {justify-content:flex-end;gap:0}
  :root.mw-focus #terminal #chart-panel .workbench-chart-strip #chart-fullscreen {margin-left:0}
  :root.mw-focus #terminal #chart-panel .chart-actions-main label.workbench-timeframe{height:36px;min-width:43px;padding:0 5px}
- :root.mw-focus #terminal .workbench-shell .workspace-plot{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto}
+ :root.mw-focus #terminal .workbench-shell .workspace-plot{position:relative;grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
  :root.mw-focus #terminal .workbench-shell .workspace-plot > #stage {grid-row:1;grid-column:1}
  :root.mw-focus #terminal .workbench-shell .workspace-plot > nav.workspace-rail{
-  grid-row:2;grid-column:1;display:flex;align-items:center;flex-wrap:nowrap;gap:5px;overflow-x:auto;
-  overflow-y:hidden;scrollbar-width:none;height:46px;min-height:0;padding:2px 7px;margin:0;
-  border-block:1px solid var(--mw-line);background:#17181b
+  display:none;position:absolute;inset:auto 8px 30px;pointer-events:none;z-index:2;
+  padding:0;border:0;background:transparent
  }
- :root.mw-focus #terminal .workbench-shell .workspace-plot > nav.workspace-rail > button:not([hidden]) {
-  height:40px;min-height:40px;width:auto;flex:none;margin:0;min-width:40px;border-color:transparent;white-space:nowrap
+ :root.mw-focus #terminal .workbench-shell .workspace-plot > nav.workspace-rail:has(.plot-drawing-help:not([hidden])){display:block}
+ :root.mw-focus #terminal .workbench-shell .workspace-plot > nav.workspace-rail > button{display:none}
+ :root.mw-focus .site-header .top > #mission-workspace{
+  display:none;position:absolute;inset:0 auto auto 0;inline-size:100%;block-size:100%;margin:0;pointer-events:none
  }
- :root.mw-focus #terminal .workbench-shell .workspace-plot > nav.workspace-rail > button:is(#trace,#open-chart-drawer) {
-  font:550 11px system-ui;padding:3px 6px
- }
+ :root.mw-focus .site-header .top > #mission-workspace[open]{display:block}
+ :root.mw-focus .site-header .top > #mission-workspace > summary{display:none}
+ :root.mw-focus .site-header .top > #mission-workspace > .mission-workspace-content {pointer-events:auto;max-block-size:calc(100dvh - 104px)}
+ :root.mw-focus .site-header .top > #mission-workspace .mw-workspace-close{display:block;inline-size:100%;min-block-size:44px;text-align:start}
+ :root.mw-focus .site-header .top > #mission-workspace .workbench-replay-launch{display:none!important}
  :root.mw-focus #terminal .workbench-shell .workbench-mobile {position:fixed;bottom:0;inset-inline:0;z-index:30;display:grid;
   grid-template-columns:repeat(3,1fr);padding:4px 5px calc(4px + env(safe-area-inset-bottom));
   gap:2px;min-height:53px;background:#111214;border-top:1px solid var(--mw-line)}
@@ -627,9 +632,6 @@
  :root.mw-focus #terminal #chart-panel .workbench-chart-strip #chart-fullscreen {display:none}
 }
 @media(max-width:420px){
- :root.mw-focus .site-header .top #mission-workspace>summary{font-size:0;display:grid;place-content:center;width:43px}
- :root.mw-focus .site-header .top #mission-workspace>summary:before{content:"☰";font:19px/1 system-ui}
- :root.mw-focus .site-header .top #mission-workspace>summary::marker{content:""}
  :root.mw-focus #terminal #chart-panel .workbench-chart-strip .workbench-indicator-launch {font-size:0;width:42px}
  :root.mw-focus #terminal #chart-panel .workbench-chart-strip .workbench-indicator-launch:before{content:'ƒx';font:italic 17px Georgia}
 }

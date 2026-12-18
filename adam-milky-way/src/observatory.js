@@ -38,13 +38,13 @@ import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices
 import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99454';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99444';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99474';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99454';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99530';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99439';
-import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99525';
+import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99530';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99529';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99530';
 import {createAdamLocalContext} from './adam-local-context.js?v=99491';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
@@ -112,7 +112,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99529';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99530';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4713,7 +4713,7 @@ function renderChartAnswer(decisionInput) {
       pine:['This chat cannot create or run Pine scripts.','Bu sohbet Pine kodu oluşturamaz veya çalıştıramaz.'],
       backtest:['This chat cannot start a new backtest. Use + → Historical test settings to open the real test controls.',
         'Bu sohbetten geçmişe dönük yeni test çalıştıramıyorum. Gerçek test denetimleri için + → Geçmiş test ayarları’nı aç.'],
-      file:['This chat cannot import files. You can attach the active chart screenshot with +.','Bu sohbet dosya aktaramaz. + ile açık grafiğin ekran görüntüsünü ekleyebilirsin.'],
+      file:['Use + to attach the active chart or open a chart image for local review. Other files are not handled in chat.','+ menüsünden açık grafiğin görüntüsünü ekleyebilir ya da bir grafik görselini yerel incelemeye açabilirsin. Diğer dosyalar sohbetten işlenmez.'],
       voice:['Voice is not available in this chat.','Bu sohbette ses özelliği yok.'],
     };
     const notice=notices[chartQuestion.intentGuard];
@@ -5757,7 +5757,8 @@ function showUploadStatus(message) {
   renderScreenshotReview();
 }
 
-async function loadScreenshot(file) {
+async function loadScreenshot(file,{onStatus,onReady}={}) {
+  const status=message=>{showUploadStatus(message);onStatus?.(message?.[language]??'');};
   const selected = ++screenshotUpload;
   const issues = {
     empty: ['The image file is empty.', 'Görsel dosyası boş.'],
@@ -5777,7 +5778,7 @@ async function loadScreenshot(file) {
   screenshotRequest = job;
   const current = () => selected === screenshotUpload && screenshotRequest === job && !job.signal.aborted;
   uploadState = 'reading';
-  showUploadStatus(['Spider is opening the image…', 'Örümcek görseli açıyor…']);
+  status(['Spider is opening the image…', 'Örümcek görseli açıyor…']);
   let url;
   let failure = checkScreenshotFile(file);
   try {
@@ -5794,7 +5795,7 @@ async function loadScreenshot(file) {
     failure = checkScreenshotDimensions(preview.naturalWidth, preview.naturalHeight);
     if (failure) throw new Error(failure);
     failure = 'scan';
-    showUploadStatus(['Spider is reading candle traces…', 'Örümcek mum izlerini okuyor…']);
+    status(['Spider is reading candle traces…', 'Örümcek mum izlerini okuyor…']);
     const {result,palette} = await readChartAutomatically(preview,{signal:job.signal});
     if (!current()) return;
     // An accepted image replaces the chart; an unsuccessful attempt never does.
@@ -5831,7 +5832,7 @@ async function loadScreenshot(file) {
     log('Screenshot inspected on this device', 'Ekran görüntüsü bu cihazda incelendi');
     stage.classList.remove('incoming');
     uploadState = '';
-    showUploadStatus(null);
+    status(null);
     const animate = motionAllowed() && imageDisplayMode === 'estimated';
     progress = animate ? 0 : 1;
     evidenceFraction = animate ? 0 : 1;
@@ -5839,6 +5840,7 @@ async function loadScreenshot(file) {
     closeChartDrawer();
     render();
     readScreenshotAxis();
+    onReady?.();
     (byId('scan-review-title') ?? stage).scrollIntoView({ block: 'start', behavior: reduced.matches ? 'instant' : 'smooth' });
     if (animate) {
       stage.classList.add('incoming');
@@ -5853,7 +5855,7 @@ async function loadScreenshot(file) {
     if (current()) {
       // Keep the old image, buttons and overlays usable after a failed replacement.
       uploadState = view === 'image' ? '' : 'error';
-      showUploadStatus(issues[failure] ?? issues.decode);
+      status(issues[failure] ?? issues.decode);
       if (view === 'image') draw();
     }
   } finally {
@@ -8334,6 +8336,7 @@ chartReadingDock=mountChartReadingDock({
   answer:byId('question-answer'),phrase,memory:adamContext,reportStore:adamStatReports,reportTime:timeLabel,onStop:()=>{chartQuestion=null;},
   onIndicatorFavorites:restore=>indicatorToolbar?.openFavorites(restore),
   onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,
+  imageUpload:{accept:screenshotAccept,load:(file,onStatus)=>loadScreenshot(file,{onStatus,onReady:()=>chartReadingDock?.showChart()})},
   getDraftIntent:getAdamDraftIntent,getPlanEvidence:getAdamPlanEvidence,
   getPlanScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source&&source!=='CSV'?
     {symbol:currentSymbol()[0],interval:String(loadedInterval),source,replayEnd:replayEnd===null?null:bars[replayEnd-1]?.[0]}:null,

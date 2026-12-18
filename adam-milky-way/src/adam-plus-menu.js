@@ -1,5 +1,5 @@
 // Group only tools that have an implemented action.
-export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode,getTeachMode,onTeachMode,onIndicatorFavorites,onArchiveCsv,onResearchPanel,onLocalReports,onChartMemory}){
+export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,available,phrase,getPlanMode,onPlanMode,getTeachMode,onTeachMode,onIndicatorFavorites,onArchiveCsv,onResearchPanel,onLocalReports,onChartMemory,imageUpload}){
  const make=tag=>doc.createElement(tag);
  const root=make('div'),trigger=make('button'),panel=make('div'),capture=make('button');
  const preview=make('figure'),image=make('img'),caption=make('figcaption'),remove=make('button'),status=make('p');
@@ -38,6 +38,16 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
    chartMemory.type='button';
    chartMemory.addEventListener('click',()=>{toggle(false);onChartMemory();});
  }
+ const localImage=imageUpload?.load?make('button'):null;
+ if(localImage){
+   const picker=make('input');picker.type='file';picker.hidden=true;picker.accept=imageUpload.accept;
+   localImage.type='button';root.append(picker);
+   localImage.addEventListener('click',()=>{toggle(false,true);picker.click();});
+   picker.addEventListener('change',()=>{
+     const file=picker.files[0];picker.value='';
+     if(file)imageUpload.load(file,message=>{status.textContent=message;});
+   });
+ }
  const groups=[];
  function addGroup(english,turkish,...controls){
    const actions=controls.filter(Boolean);
@@ -48,7 +58,7 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
    section.append(heading,...actions);panel.append(section);
    groups.push({section,heading,english,turkish,actions});
  }
- addGroup('Attachments and data','Ekler ve veri',capture,csv);
+ addGroup('Attachments and data','Ekler ve veri',capture,localImage,csv);
  addGroup('Chart','Grafik',favorites);
  addGroup('Modes','Modlar',plan,teach);
  addGroup('Workshop','Atölye',research);
@@ -70,6 +80,10 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
    }
    trigger.setAttribute('aria-label',phrase('Attachments and tools','Ekler ve araçlar'));
    capture.textContent=phrase('Attach chart screenshot','Grafik ekran görüntüsü ekle');
+   if(localImage){
+     localImage.textContent=phrase('Open chart image for local review','Grafik görselini yükle ve incele');
+     localImage.title=phrase('Opens image review on this device','Görseli bu cihazda grafik incelemesinde açar');
+   }
    if(plan){
      plan.textContent=phrase('Plan mode (FVG / breaks)','Plan modu (FVG / kırılım)');
      plan.setAttribute('aria-pressed',String(getPlanMode()));

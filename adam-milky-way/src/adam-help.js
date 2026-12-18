@@ -24,6 +24,7 @@ export function adamHelpLines(phrase=(en,tr)=>tr){
   phrase('Ask “Backtest summary” to read the existing historical simulation without starting a test.','Mevcut simülasyonu okumak için “Geçmiş test özeti” yaz. Yeni test başlatılmaz.'),
   phrase('Use /alarm-durumu to check the price alarm. An alarm preview or copying settings does not arm it.',
     'Fiyat alarmını okumak için /alarm-durumu yaz. Ön izleme veya forma aktarma alarmı kurmaz.'),
-  phrase('I do not place orders or upload images from this chat.','Bu sohbet emir göndermez veya görselleri dışarı yüklemez.'),
+  phrase('Use + to open a chart image for local review. ADAM does not send images to an external service or place orders.',
+    '+ menüsünden grafik görselini bu cihazda incelemeye açabilirsin. Bu sohbet emir göndermez ve görselleri dışarı yüklemez.'),
  ];
 }

@@ -7,11 +7,11 @@ import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
 import {adamSlashMatches} from './adam-slash-commands.js?v=99525';
 import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99525';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
-import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99529';
+import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99530';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
-export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onArchiveCsv,onResearchPanel,onStop,memory,reportStore,reportTime}){
+export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onArchiveCsv,onResearchPanel,imageUpload,onStop,memory,reportStore,reportTime}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
@@ -86,7 +86,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function clearPlan(){
     plan.discard();planStale=false;planIssue=null;planEvidence=null;planEvidenceStale=false;
   }
-  const tools=(attachment||reports||memory)?mountAdamPlusMenu({document:doc,phrase,onLocalReports:reports?showReports:null,onChartMemory:memory?showChartMemory:null,
+  const tools=(attachment||reports||memory||imageUpload)?mountAdamPlusMenu({document:doc,phrase,imageUpload,onLocalReports:reports?showReports:null,onChartMemory:memory?showChartMemory:null,
     available:()=>Boolean(attachment&&getScreenshotScope?.()),getPreview:()=>attachment?.current(),onIndicatorFavorites,onArchiveCsv,onResearchPanel,
     getTeachMode:()=>teachMode,onTeachMode:enabled=>{teachMode=enabled;},
     ...(getPlanScope&&getDraftIntent?{
