@@ -1,3 +1,6 @@
+import {createAdamSessionHistory} from './adam-session-history.js?v=99461';
+import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
+
 // Reuses the canonical local question form and answer. No model or network.
 export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,onStop,memory}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
@@ -31,6 +34,13 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   status.append(dots,progress);
   stop.type=retry.type='button';stop.hidden=retry.hidden=true;stop.className='adam-stop';retry.className='adam-retry';
   scroll.append(prompt,suggestions,message,status,stop);
+  const history=createAdamSessionHistory();
+  let historyTurn=null;
+  const historyView=mountAdamHistoryView({document:doc,list:()=>history.list(),activeId:()=>historyTurn,phrase,
+    onClear:()=>{
+      history.clearPrevious(historyTurn);
+    }});
+  scroll.insertBefore(historyView.element,message);
   const previousInput=form.querySelector('#question-input'),submit=form.querySelector('button:not([type=button])');
   let input=previousInput;
   if(previousInput?.tagName==='INPUT'){
@@ -38,7 +48,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     for(const attr of previousInput.attributes)if(!['type','value','size','pattern'].includes(attr.name))input.setAttribute(attr.name,attr.value);
     input.value=previousInput.value;input.rows=1;previousInput.replaceWith(input);
   }
-  let pending=false,slowTimer=null,lastMessage='',cancelled=false;
+  let pending=false,slowTimer=null,lastMessage='',cancelled=false,draftRevision=0;
   const sync=()=>{
     if(submit)submit.disabled=pending||!input?.value.trim();
     if(input){input.style.height='auto';input.style.height=Math.min(122,input.scrollHeight)+'px';}
@@ -51,7 +61,11 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   function response(kind){
     if(!lastMessage||cancelled)return;
-    if(kind!=='working'){settle(kind);return;}
+    if(kind!=='working'){
+      history.finish(historyTurn,{kind,answer:answer.textContent});
+      settle(kind);
+      return;
+    }
     pending=true;retry.hidden=true;stop.hidden=false;sync();
     set(progressTitle,phrase('Thinking…','Düşünüyorum…'));
     set(progressDetail,phrase('Loading closed candles…','Kapanmış mumları yüklüyorum…'));
@@ -61,6 +75,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   function cancel(){
     if(!pending)return;
+    history.finish(historyTurn,{kind:'stopped'});
     settle('cancelled');cancelled=true;
     onStop?.();
     set(progressTitle,phrase('Response stopped','Yanıt durduruldu'));
@@ -77,7 +92,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     input.value=lastMessage;sync();form.requestSubmit();
   });
   if(input){
-    input.addEventListener('input',sync);sync();
+    input.addEventListener('input',()=>{draftRevision++;sync();});sync();
     input.addEventListener('keydown',event=>{
       if(pane.hidden||event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;
       event.preventDefault();
@@ -87,12 +102,15 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       if(pane.hidden)return;
       const raw=input.value,value=raw.trim();
       if(pending||!value){event.preventDefault();event.stopImmediatePropagation();return;}
+      const acceptedRevision=++draftRevision;
       const atBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
       settle('empty');cancelled=false;lastMessage=value;
+      historyTurn=history.start({message:value,scope:getContext()});
+      historyView.render();
       answer.textContent='';message.hidden=false;pane.classList.add('adam-has-message');set(message,value);
       delete status.dataset.stopped;
       doc.defaultView.setTimeout(()=>{
-        if(input.value===raw){input.value='';sync();}
+        if(draftRevision===acceptedRevision&&input.value===raw){input.value='';sync();}
         if(atBottom)scroll.scrollTop=scroll.scrollHeight;
       });
     },true);
@@ -156,6 +174,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(context,label||phrase('No matching candle chart','Eşleşen mum grafiği yok'));
     set(notice,phrase('Local analysis · Rule-based','Yerel analiz · Kural tabanlı'));
     refreshMemory();
+    historyView.render();
     for(const opt of suggestions.children)set(opt,phrase(opt.dataset.en,opt.dataset.tr));
   }
   function open({focus=true}={}){

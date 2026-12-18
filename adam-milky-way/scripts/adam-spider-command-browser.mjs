@@ -43,7 +43,7 @@ function trace(options){if(options.scenarioReplay)window.sweeps++;}
 ${excerpt('function runSpiderDrawing()','byId(\'image-scenario-controls\').addEventListener')}
 ${excerpt('function adamStudyScope(','function marketButton(')}
 const chartReadingDock=mountChartReadingDock({chart:chartPanel,launcherAnchor:byId('open-chart-drawer'),
- form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getContext:()=> 'XAU/USD · 60 dk'});
+ form:byId('question-form'),answer:byId('question-answer'),phrase,memory:adamContext,onStop:()=>{chartQuestion=null;},getContext:()=>[selected,loadedInterval+' dk',source].join(' · ')});
 ${excerpt('const traceControl=byId(\'trace\');','const symbolSearch =')}
 document.body.dataset.ready='yes';
 </script>`;
@@ -51,7 +51,7 @@ const server=createServer(async(req,res)=>{
  const p=new URL(req.url,'http://local').pathname;
  if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(p==='/src/observatory.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -123,6 +123,19 @@ try{
   await opt.check();
   await page.evaluate(()=>window.feedTo('biquote'));
   await ask('FVG nerede?');
+  await reopen();
+  const history=page.locator('.adam-history');
+  await history.locator('summary').click();
+  await history.getByText('Sen: Örümcekle çiz',{exact:true}).first().waitFor();
+  await history.getByText('Sen: EURUSD işlem önerisi ver grafikte çiz',{exact:true}).waitFor();
+  assert.equal(await history.getByText('ADAM: Yanıt durduruldu',{exact:true}).count(),1);
+  const earlierGold=history.locator('li').filter({hasText:'Sen: Örümcekle çiz'}).first();
+  assert.match(await earlierGold.locator('small').textContent(),/^XAU\/USD · 60 dk · fixture$/);
+  const fromEuro=history.locator('li').filter({hasText:'Sen: XAUUSD FVG'}).first();
+  assert.match(await fromEuro.locator('small').textContent(),/^EUR\/USD · 60 dk · other$/);
+  await history.getByRole('button',{name:'Önceki mesajları temizle'}).click();
+  assert.equal(await history.locator('li').count(),0);
+  assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
   const stored=await page.evaluate(()=>localStorage.getItem('adam-local-context-v1'));
   assert.match(stored,/fvg/);assert.doesNotMatch(stored,/nerede|3 – 5/);
   await page.reload();
@@ -140,6 +153,16 @@ try{
   assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-v1')),null);
   await opt.uncheck();
   assert.equal(await page.evaluate(()=>localStorage.getItem('adam-local-context-enabled-v1')),null);
+  await reopen();
+  await page.locator('#question-input').evaluate(n=>{
+    n.value='Trend';
+    n.dispatchEvent(new Event('input',{bubbles:true}));
+    n.form.requestSubmit();
+    n.value='Trend';
+    n.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await page.waitForTimeout(40);
+  assert.equal(await page.locator('#question-input').inputValue(),'Trend');
   assert.deepEqual(errors,[]);
   await page.close();
  }
