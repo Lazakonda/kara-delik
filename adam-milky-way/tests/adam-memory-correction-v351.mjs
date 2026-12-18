@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {createAdamLocalContext} from '../src/adam-local-context.js';
+const map=new Map();
+let now=1000,fail=false;
+const storage={getItem:key=>map.get(key)??null,removeItem:key=>map.delete(key),
+  setItem(key,value){if(fail)throw new Error('blocked');map.set(key,value);}};
+const ctx=createAdamLocalContext(storage,{now:()=>now});
+const gold={symbol:'XAU/USD',interval:60,source:'biquote'};
+const bitcoin={symbol:'BTC/USD',interval:5,source:'Kraken'};
+assert.equal(ctx.correct(gold,{study:'fvg',time:1000},'breaks').kind,'unavailable');
+ctx.setEnabled(true);ctx.remember(gold,'fvg');now=1010;ctx.remember(bitcoin,'breaks');
+assert.equal(ctx.correct(gold,{study:'fvg',time:999},'breaks').kind,'changed');
+fail=true;assert.equal(ctx.correct(gold,{study:'fvg',time:1000},'breaks').kind,'unavailable');
+assert.equal(ctx.get(gold),'fvg');fail=false;
+assert.equal(ctx.correct(gold,{study:'fvg',time:1000},'breaks').kind,'saved');
+assert.equal(ctx.get(gold),'breaks');assert.equal(ctx.get(bitcoin),'breaks');
+assert.equal(ctx.entries().find(row=>row.scope[0]==='XAU/USD').time,1000);
+now=1000+7*86400000+1;
+assert.equal(ctx.get(gold),null);assert.equal(ctx.get(bitcoin),'breaks');
+console.log('Opt-in local correction preserves original TTL and unrelated rows, reports blocked storage.');

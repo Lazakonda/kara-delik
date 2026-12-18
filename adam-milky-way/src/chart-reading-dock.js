@@ -293,8 +293,39 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   memoryBox.className='adam-memory';memoryToggle.type='checkbox';memoryClear.type='button';
   memoryStatus.setAttribute('role','status');
   memoryLabel.append(memoryToggle,memoryToggleText);
-  memoryBox.append(memoryTitle,memoryHelp,memoryLabel,memoryList,memoryClear,memoryStatus);
+  const editor=make('fieldset'),editTitle=make('legend'),editLabel=make('label'),editHint=make('span');
+  const topicSelect=make('select'),saveTopic=make('button'),cancelTopic=make('button');
+  const fvgOption=make('option'),breakOption=make('option');
+  editor.className='adam-memory-edit';editor.hidden=true;saveTopic.type=cancelTopic.type='button';
+  fvgOption.value='fvg';breakOption.value='breaks';topicSelect.append(fvgOption,breakOption);
+  editHint.id='adam-memory-topic-label';topicSelect.setAttribute('aria-labelledby',editHint.id);
+  editLabel.append(editHint,topicSelect);editor.append(editTitle,editLabel,saveTopic,cancelTopic);
+  memoryBox.append(memoryTitle,memoryHelp,memoryLabel,memoryList,editor,memoryClear,memoryStatus);
+  let editDraft=null;
   if(memory)pane.insertBefore(memoryBox,notice);
+  const memoryScopeKey=scope=>JSON.stringify(scope);
+  function finishTopicEdit({focus=false}={}){
+    const key=editDraft?.key;editDraft=null;editor.hidden=true;
+    if(focus){
+      const button=[...memoryList.querySelectorAll('button[data-edit-scope]')].find(node=>node.dataset.editScope===key);
+      (button??memoryTitle).focus({preventScroll:true});
+    }
+  }
+  topicSelect.addEventListener('change',()=>{saveTopic.disabled=!editDraft||topicSelect.value===editDraft.expected.study;});
+  cancelTopic.addEventListener('click',()=>finishTopicEdit({focus:true}));
+  saveTopic.addEventListener('click',()=>{
+    if(!editDraft||saveTopic.disabled)return;
+    const result=memory?.correct(editDraft.scope,editDraft.expected,topicSelect.value)?.kind;
+    if(result==='saved'){
+      set(memoryStatus,phrase('Chart topic corrected','Grafik konusu düzeltildi'));
+    }else{
+      set(memoryStatus,result==='changed'?phrase('The chart topic changed. Open it again.','Grafik konusu değişti. Yeniden aç.'):
+        phrase('Browser storage unavailable','Tarayıcı depolaması kullanılamıyor'));
+    }
+    const key=editDraft.key;finishTopicEdit();refreshMemory();
+    const button=[...memoryList.querySelectorAll('button[data-edit-scope]')].find(node=>node.dataset.editScope===key);
+    (button??memoryTitle).focus({preventScroll:true});
+  });
   function refreshMemory(){
     if(!memory)return;
     set(memoryTitle,phrase('Chart memory','Grafik hafızası'));
@@ -303,14 +334,22 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(memoryClear,phrase('Clear chart memory','Grafik hafızasını temizle'));
     memoryToggle.checked=memory.enabled();
     const rows=memory.entries();
+    set(editHint,phrase('Chart topic','Grafik konusu'));
+    set(fvgOption,'FVG');set(breakOption,phrase('Structure break','Yapı kırılımı'));
+    set(saveTopic,phrase('Apply topic','Konuyu uygula'));set(cancelTopic,phrase('Cancel','Vazgeç'));
+    if(editDraft&&!rows.some(row=>memoryScopeKey(row.scope)===editDraft.key&&row.study===editDraft.expected.study&&
+      row.time===editDraft.expected.time)){
+      finishTopicEdit();set(memoryStatus,phrase('The chart topic changed. Open it again.','Grafik konusu değişti. Yeniden aç.'));
+    }
     memoryClear.disabled=!memoryToggle.checked;
     const values=rows.map(({scope,study})=>[scope[0],scope[1]+phrase('m',' dk'),scope[2],study==='fvg'?'FVG':phrase('Structure break','Yapı kırılımı')].join(' · '));
     const forgetLabel=phrase('Forget','Unut');
-    const renderedKey=JSON.stringify([forgetLabel,values]);
+    const editText=phrase('Correct','Düzelt');
+    const renderedKey=JSON.stringify([forgetLabel,editText,values,rows.map(row=>row.time)]);
     if(memoryList.dataset.rows!==renderedKey){
       memoryList.dataset.rows=renderedKey;
-      memoryList.replaceChildren(...rows.map(({scope},index)=>{
-        const row=make('li'),text=make('span'),forget=make('button');
+      memoryList.replaceChildren(...rows.map(({scope,study,time},index)=>{
+        const row=make('li'),text=make('span'),forget=make('button'),edit=make('button'),actions=make('div');
         const [symbol,interval,source]=scope;
         text.textContent=values[index];forget.type='button';forget.textContent=forgetLabel;
         forget.setAttribute('aria-label',forgetLabel+': '+values[index]);
@@ -320,10 +359,18 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
             phrase('Could not forget this topic','Bu grafik konusu silinemedi'));
           if(!ok)return;
           refreshMemory();
-          const buttons=memoryList.querySelectorAll('button');
+          const buttons=memoryList.querySelectorAll('button:not([data-edit-scope])');
           (buttons[Math.min(index,buttons.length-1)]??memoryTitle).focus({preventScroll:true});
         });
-        row.append(text,forget);
+        edit.type='button';edit.textContent=editText;edit.dataset.editScope=memoryScopeKey(scope);
+        edit.setAttribute('aria-label',editText+': '+values[index]);
+        edit.addEventListener('click',()=>{
+          editDraft={scope:{symbol,interval,source},key:edit.dataset.editScope,expected:{study,time}};
+          set(editTitle,phrase('Correct: ','Düzelt: ')+[symbol,interval+phrase('m',' dk'),source].join(' · '));
+          topicSelect.value=study;saveTopic.disabled=true;editor.hidden=false;set(memoryStatus,'');
+          topicSelect.focus({preventScroll:true});
+        });
+        actions.className='adam-memory-actions';actions.append(forget,edit);row.append(text,actions);
         return row;
       }));
     }

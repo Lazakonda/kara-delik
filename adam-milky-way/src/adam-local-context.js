@@ -1,3 +1,4 @@
+import {checkedMemoryCorrection} from './checked-memory-correction.js?v=99491';
 // On-device context only. Never stores chat text, market prices, or account identifiers.
 const enabledKey='adam-local-context-enabled-v1',contextKey='adam-local-context-v1';
 const maxRows=24,ttl=7*86400000,validStudy=new Set(['fvg','breaks']);
@@ -34,6 +35,13 @@ export function createAdamLocalContext(storage,{now=Date.now}={}){
    return set(contextKey,JSON.stringify([{key,study,time:now()},...rows().filter(r=>r.key!==key)].slice(0,maxRows)));
   },
   entries(){return enabled()?rows().map(r=>({scope:JSON.parse(r.key),study:r.study,time:r.time})):[];},
+  correct(scope,expected,study){
+   const key=safeScope(scope);
+   if(!enabled()||!key)return {kind:'unavailable'};
+   const updated=checkedMemoryCorrection({rows:rows(),key,expected,study,validStudy});
+   if(!updated)return {kind:'changed'};
+   return {kind:set(contextKey,JSON.stringify(updated))?'saved':'unavailable'};
+  },
   forget(scope){const key=safeScope(scope);if(!enabled()||!key)return false;return set(contextKey,JSON.stringify(rows().filter(r=>r.key!==key)));},
  };
 }

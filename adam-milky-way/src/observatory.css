@@ -2836,3 +2836,10 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
 .chart-reading-dock .adam-answer-copy:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .chart-reading-dock .adam-answer-copy span{font-size:.72rem;color:#c5cedd}
 .chart-reading-dock .adam-answer-copy button:focus-visible{outline:2px solid #a9c8f4;outline-offset:1px}
+
+.adam-memory-actions{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.adam-memory-edit{min-inline-size:0;margin:6px 0;padding:6px;border:1px solid #77829c70;border-radius:6px}
+.adam-memory-edit legend{overflow-wrap:anywhere}
+.adam-memory-edit label{flex-wrap:wrap}
+.adam-memory-edit :is(select,button){min-height:44px}
+.adam-memory-edit button+button{margin-inline-start:5px}
