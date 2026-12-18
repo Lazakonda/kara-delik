@@ -1,3 +1,4 @@
+import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99496';
 import {mountAdamAnswerCopy} from './adam-answer-copy.js?v=99490';
 import {adamPlanEvidenceMatches} from './adam-plan-evidence.js?v=99472';
 import {createAdamChartPreview} from './adam-chart-preview.js?v=99471';
@@ -10,7 +11,7 @@ import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99480';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99461';
 
 // Reuses the canonical local question form and answer. No model or network.
-export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onArchiveCsv,onResearchPanel,onStop,memory}){
+export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onArchiveCsv,onResearchPanel,onStop,memory,reportStore,reportTime}){
   if(!chart?.parentNode||!launcherAnchor?.parentNode||!form?.parentNode||!answer?.parentNode||
     !chart.contains(launcherAnchor))return null;
   const doc=chart.ownerDocument, make=tag=>doc.createElement(tag);
@@ -41,6 +42,8 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   progress.append(progressTitle,progressDetail);
   status.append(dots,progress);
   stop.type=retry.type='button';stop.hidden=retry.hidden=true;stop.className='adam-stop';retry.className='adam-retry';
+  const reports=reportStore&&reportTime?mountAdamLocalReportPanel({document:doc,store:reportStore,phrase,formatTime:reportTime}):null;
+  if(reports)pane.insertBefore(reports.element,notice);
   const copyAnswer=mountAdamAnswerCopy({document:doc,answer,phrase});
   const researchAction=make('button');
   researchAction.type='button';researchAction.hidden=true;researchAction.className='adam-retry adam-research-action';
@@ -401,6 +404,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     set(notice,phrase('Local analysis · Rule-based','Yerel analiz · Kural tabanlı'));
     tools?.refresh();
     copyAnswer.refresh();
+    reports?.refresh();
     slash?.refresh();
     sync();
     refreshSentAttachment();
@@ -436,5 +440,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     canvas?.focus({preventScroll:true});
     canvas?.scrollIntoView({block:'nearest',behavior:'instant'});
   }
-  return {refresh,open,showChart,response,showResearchAction,isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  return {refresh,open,showChart,response,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }
