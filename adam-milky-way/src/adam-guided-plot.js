@@ -14,6 +14,42 @@ export function isAdamStructureRequest(input){
     !/\b(?:degil|istemiyorum|yapma|sil|kaldir|cizme\w*|gosterme\w*|isaretleme\w*|sadece|soru|acikla|nedir|dont|don t|do not|without|remove|only|emir|pozisyon|alarm|uyari|order|position|alert|stop|tp|sl|fvg|bos|choch)\b/.test(text);
 }
 
+// Only recognize removal of this assistant's transient chart overlay.
+export function readAdamOverlayRemoval(input){
+  const text=String(input??'').toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD')
+    .replace(/\p{M}/gu,'').replace(/[^a-z0-9 ]+/g,' ').trim().replace(/\s+/g,' ')
+    .replace(/^(?:(?:adam|lutfen|simdi) )+/,'')
+    .replace(/ (?:lutfen|misin|musun|bilir misin)$/,'');
+  const action='(?:sil|kaldir|geri al|siler|kaldirir)';
+  const refine='(?:grafikten |grafikte |grafikteki )?';
+  if(new RegExp('^'+refine+'(?:ict|smc)(?:yi|i| yi| i| isaretlerini| cizimlerini)? (?:grafikten )?'+action+'$').test(text))return 'structure';
+  const drawings='(?:cizimi|(?:son |kendi |adam in )?(?:cizdiklerini|czidiklerini|cizdigin(?:i)?|cizdigini|cizimini|cizimi))';
+  if(new RegExp('^'+refine+drawings+' (?:grafikten )?'+action+'$').test(text))return 'latest';
+  if(/^(?:geri sil(?: grafikteki nesneleri)?|(?:grafikteki |butun |tum )*(?:nesneleri|cizimleri) (?:sil|kaldir))$/.test(text)||
+     new RegExp('^'+refine+drawings+' sik$').test(text))return 'clarify';
+  return null;
+}
+
+// Last two parts describe data freshness, not ownership. The axis, source,
+// symbol and replay context must still match to remove an owned overlay.
+function overlayScope(identity){
+  try{
+    const parts=JSON.parse(identity);
+    if(!Array.isArray(parts)||parts.length!==7||!parts[0]||!parts[1]||!parts[2]||parts[3]!=='bars'||parts[4]!==null)return null;
+    return JSON.stringify(parts.slice(0,5));
+  }catch{return null;}
+}
+
+export function adamOverlayRemovalResult(target,overlay,identity){
+  if(target==='clarify')return 'clarify';
+  if(target!=='latest'&&target!=='structure')return 'absent';
+  const scope=overlayScope(identity);
+  if(!scope||!overlay||scope!==overlayScope(overlay.identity))return 'absent';
+  if(target==='structure'&&!overlay.examples?.length)return 'absent';
+  if(!overlay.plan&&!overlay.watch&&!overlay.examples?.length)return 'absent';
+  return 'removed';
+}
+
 // Pick one visible, independently verified example of each type, not an inferred trade.
 export function structureExamples(marks,bars,cadence,first,end,now){
   if(!Array.isArray(marks)||!Array.isArray(bars)||!Number.isFinite(now)||!Number.isFinite(cadence)||cadence<=0)return [];
@@ -139,5 +175,10 @@ export function createGuidedPlayback({paint,allowed,schedule,cancel}){
     };
     raf=schedule(tick);
   }
-  return {start,stop,get:()=>run};
+  function clear(target,identity){
+    const result=adamOverlayRemovalResult(target,run,identity);
+    if(result==='removed')stop();
+    return result;
+  }
+  return {start,stop,clear,get:()=>run};
 }

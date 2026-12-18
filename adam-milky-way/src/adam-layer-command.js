@@ -6,6 +6,10 @@ const supported={
 };
 export function readAdamLayerCommand(value){
  const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1');
+ const channel='kanal gecisleri(?:ni| ni)?';
+ const show='(?:ciz|goster|isaretle|cizer misin|gosterir misin)';
+ if(new RegExp('^(?:lutfen )?(?:grafikte |grafige )?'+channel+' (?:grafikte |grafige )?'+show+'(?: grafikte| grafige)?$').test(text))
+   return {id:'channelWatch',enabled:true};
  const tr=text.match(/^(sma20|sma50|fvg|yapi|likidite|kanal gecisleri)(?: yi| i| ni| katmanini)? (ac|kapat)$/);
  const en=text.match(/^turn (on|off) (?:the )?(sma20|sma50|fvg|fair value gap|structure|liquidity|channel transitions)(?: layer)?$/);
  if(tr)return {id:supported[tr[1]],enabled:tr[2]==='ac'};
