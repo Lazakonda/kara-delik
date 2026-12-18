@@ -20,7 +20,7 @@ function normalizeReport(input){
   if(!length||length<2||!valid||[resolved,green,unresolved].includes(null)||green>resolved||resolved+unresolved>valid)return null;
   return {...core,length,valid,green,resolved,unresolved};
 }
-function fromStored(raw){
+export function checkedAdamStoredReport(raw){
   if(!raw||typeof raw!=='object')return null;
   const measure=raw.kind==='counts'?{...raw,counts:{up:raw.up,down:raw.down,flat:raw.flat}}:raw;
   const item=normalizeReport({...raw,measure});
@@ -36,7 +36,7 @@ export function createAdamLocalStatReports(storage,{now=()=>Math.floor(Date.now(
       if(raw===null)return [];
       if(typeof raw!=='string'||raw.length>maxBytes)return null;
       const rows=JSON.parse(raw);if(!Array.isArray(rows)||rows.length>maxReports)return null;
-      const decoded=rows.map(fromStored);
+      const decoded=rows.map(checkedAdamStoredReport);
       return decoded.every(row=>row&&row.savedAt<=now())&&new Set(decoded.map(identity)).size===decoded.length?decoded:null;
     }catch{return null;}
   }
