@@ -40,6 +40,7 @@ import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from './chart-gestures.js?v=99454';
 import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-periods.js?v=99454';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99553';
+import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99554';
 import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99553';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99553';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99553';
@@ -121,7 +122,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99553';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99554';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -5100,6 +5101,35 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     return;
   }
   const input=decisionInput??chartDecisionInput();
+  const chartOnly=chartReadingDock?.isOpen()&&isExtraChartPeriod(interval)?
+    observeChartOnlyPeriod({bars:revealed(),interval}):null;
+  if(chartOnly?.kind==='ready'||chartOnly?.kind==='stale'){
+    const periodLabel=Number(interval)%60===0?Number(interval)/60+phrase('h',' sa'):interval+phrase('m',' dk');
+    const context=[name,periodLabel,source,phrase('Closed: ','Kapanış: ')+timeLabel(chartOnly.lastClose)].filter(Boolean).join(' · ');
+    const past=chartOnly.kind==='stale'||input.readiness!=='latest';
+    if(chartQuestion.intent==='levels'){
+      present(phrase(
+        'This timeframe has candles, but entry/target/stop analysis supports 5m, 1h and 4h. Select one of those periods on the chart.',
+        'Bu grafikte kapanmış mum var. Giriş, hedef ve zarar durdurma hesabı 5 dk, 1 sa ve 4 sa dilimlerinde destekleniyor. Grafikte bu dilimlerden birini seç.'),
+        'notice',null,context);return;
+    }
+    if(chartQuestion.intent==='timeframes'){
+      const intervalName=chartOnly.period?(chartOnly.period/60)+phrase('h',' sa'):null;
+      const line=!intervalName?phrase('A higher timeframe comparison is not configured for this chart.','Bu grafik için üst zaman dilimi karşılaştırması tanımlı değil.'):
+        chartOnly.direction===null?phrase('I need three consecutive completed '+intervalName+' candles to compare.',
+          'Karşılaştırmak için ardışık üç kapanmış '+intervalName+' mumu gerekiyor.'):
+        intervalName+phrase(' candles: the last three closes are ',' mumunda son üç kapanış ')+
+        (chartOnly.direction==='up'?phrase('rising','yükseliyor'):
+          chartOnly.direction==='down'?phrase('falling','düşüyor'):phrase('mixed','karışık'))+'.';
+      present(line+(past?phrase(' This is a past-data reading.',' Bu, eldeki geçmiş verinin özeti.'):''),'ready',null,
+        [context,chartOnly.upperClose?phrase('Higher close: ','Üst dilim kapanışı: ')+timeLabel(chartOnly.upperClose):''].filter(Boolean).join(' · '));
+      return;
+    }
+    if(chartQuestion.intent==='summary'){
+      present(phrase('Last closed price: ','Son kapanış: ')+priceText(chartOnly.last[4])+'.'+
+        (past?phrase(' This is a past-data reading.',' Bu, eldeki geçmiş verinin özeti.'):''),'ready',null,context);return;
+    }
+  }
   const shown=describeChartDecision(input,phrase);
   if(!shown||shown.data!=='ready'){
     const reason=shown?.text?.split(' · ')[0]??phrase('Current chart data is unavailable.','Güncel grafik verisi kullanılamıyor.');

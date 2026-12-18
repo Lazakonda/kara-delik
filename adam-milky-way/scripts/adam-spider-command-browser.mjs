@@ -64,6 +64,8 @@ import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup,formatAdam
 import {adamPlotScope,adamPlotVerdict} from '/src/adam-plot-contract.js';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from '/src/adam-trade-style.js';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from '/src/adam-image-market-action.js';
+import {observeChartOnlyPeriod} from '/src/adam-observe-period.js';
+import {isExtraChartPeriod} from '/src/chart-periods.js';
 import {readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from '/src/chart-object-catalog.js';
 import {createMarketDrawingState} from '/src/manual-market-drawings.js';
 import {isAdamResearchCompareSummary,compareSummaryRows} from '/src/adam-research-compare-summary.js';
@@ -137,6 +139,13 @@ window.enableBreakProof=()=>{
 let followupBars=null;
 const fixtureBars=()=>followupBars??(pairFvgFixture?[[0,1,3,1,3],[3600,2,7,2,7],[7200,5,8,5,8],[10800,6,8,6,7],[14400,8,10,8,9],[18000,9,11,9,11]]:breakFixture?[[0,7,8,5,7],[3600,6,8,6,7],[7200,6,7,5,5],[10800,5,5,3,4]]:proofFixture?[[0,1,3,1,3],[3600,2,7,2,7],[7200,5,8,5,8],[10800,4,7,4,7]]:Array.from({length:10},(_,i)=>[i*3600,1,2,0,1]));
 const revealed=()=>inventoryFixture&&replayEnd!==null?fixtureBars().slice(0,replayEnd):fixtureBars();
+window.periodFixture=active=>{
+ if(active){const end=Math.floor(Date.now()/3600000)*3600;
+  followupBars=Array.from({length:12},(_,i)=>[end-(12-i)*900,10+i,12+i,9+i,11+i]);
+  loadedInterval='15';byId('lens').add(new Option('15 dk','15'));byId('lens').value='15';
+ }else{loadedInterval='60';byId('lens').value='60';followupBars=null;}
+};
+
 let chartOffset=0,manualPriceRange=null,hovered=null,keyboardCandle=null,selected='XAU/USD';
 window.enableInventoryFixture=()=>{
  inventoryFixture=true;breakFixture=false;proofFixture=true;analysis.marks=[['fvg',5,'FVG',0,3]];bars=revealed();
@@ -269,7 +278,7 @@ const server=createServer(async(req,res)=>{
    .replace('<script type=module>', '</div></main><script type=module>')
    .replace('<input id=question-input>', '<label for=question-input>Sembol, zaman dilimi, mum baskısı veya seviyeler</label><input id=question-input>'));
  if(p==='/src/observatory.css'||p==='/src/mission-shell.css')return res.setHeader('content-type','text/css').end(await readFile('.'+p));
- if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-fvg-followup|adam-plot-contract|adam-trade-style|adam-image-market-action|chart-object-catalog|manual-market-drawings|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope|adam-alert-preview-reference|adam-break-inventory|adam-break-selection|adam-research-preflight|adam-image-reading|auto-chart-reading|screenshot-candles|image-identity)\.js$/.test(p))return res.writeHead(404).end();
+ if(!/^\/src\/(?:adam-chart-action|adam-spider-command|market-search|chart-reading-dock|adam-local-context|adam-session-history|adam-history-view|adam-chart-attachment|adam-plus-menu|adam-slash-menu|adam-slash-commands|adam-intent-guard|adam-help|adam-draft-scope|adam-fvg-evidence|adam-fvg-followup|adam-plot-contract|adam-trade-style|adam-image-market-action|chart-object-catalog|manual-market-drawings|adam-observe-period|chart-periods|market|scenario-structures|scenario-levels|quote-integrity|request-budget|adam-chart-reference|adam-break-evidence|adam-break-filter|adam-chart-preview|adam-plan-evidence|adam-teach|chart-indicator-toolbar|adam-indicator-favorite-panel|adam-indicator-favorites|adam-history-summary|adam-research-compare-intent|adam-research-compare-summary|adam-chart-data-question|market-readiness|adam-fvg-inventory|adam-fvg-selection|adam-channel-summary|adam-channel-attempts|channel-watch-view|adam-entry-diagnosis|chart-decision-summary|adam-closed-candle-reading|adam-answer-copy|checked-memory-correction|adam-candle-statistics|adam-streak-study|adam-scoped-statistics|adam-stat-evidence|adam-local-stat-reports|adam-local-report-panel|adam-report-csv|adam-report-filter|adam-layer-inventory|adam-layer-command|closed-sma-series|adam-sma-reading|adam-rsi-atr-reading|spider-indicators|adam-sma-cross-reading|adam-alert-status|price-alert-panel|price-alert-shadow|price-alert-tone|adam-alert-preview|adam-alert-diagnosis|adam-scoped-memory-read|adam-alert-form-scope|adam-alert-preview-reference|adam-break-inventory|adam-break-selection|adam-research-preflight|adam-image-reading|auto-chart-reading|screenshot-candles|image-identity)\.js$/.test(p))return res.writeHead(404).end();
  res.setHeader('content-type','text/javascript').end(await readFile('.'+p));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -361,6 +370,13 @@ try{
    await page.locator('#adam-plus-popover').getByRole('button',{name,exact:true}).click();
   };
   const ask=async text=>{await page.locator('#question-input').fill(text);await page.getByRole('button',{name:'Gönder',exact:true}).click();};
+  await page.evaluate(()=>window.periodFixture(true));
+  await ask('Üst zaman dilimi');
+  assert.match(await page.locator('#question-answer').textContent(),/1 sa mumunda son üç kapanış yükseliyor/);
+  await ask('Giriş, TP / SL');
+  assert.match(await page.locator('#question-answer').textContent(),/Bu grafikte kapanmış mum var/);
+  assert.doesNotMatch(await page.locator('#question-answer').textContent(),/mum yok|TP \d/);
+  await page.evaluate(()=>window.periodFixture(false));
   await ask('Fibonacci çiz');
   await page.waitForFunction(()=>window.drawingFixture().mode==='fib');
   assert.equal(await page.evaluate(()=>window.drawingFixture().items.length),0);

@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {observeChartOnlyPeriod as read} from '../src/adam-observe-period.js';
+import {describeTradeFeedContext} from '../src/trade-feed-context.js';
+const start=1700002800,cadence=900;
+const bars=Array.from({length:12},(_,i)=>[start+i*cadence,10+i,12+i,9+i,11+i]);
+const now=start+12*cadence+40;
+const state=read({bars,interval:'15',now});
+assert.equal(state.kind,'ready');assert.equal(state.period,60);assert.equal(state.direction,'up');assert.equal(state.higherCandles,3);
+assert.equal(read({bars:bars.filter((_,i)=>i!==5),interval:'15',now}).direction,null);
+assert.equal(read({bars:[...bars,[start+12*cadence,1,4,0,2]],interval:'15',now}).lastClose,start+12*cadence);
+assert.equal(read({bars,interval:'15',now:now+1200}).kind,'stale');
+assert.equal(read({bars,interval:'5',now}),null);
+assert.equal(describeTradeFeedContext({bars,interval:'15',source:'biquote',now}).hasUsableWindow,false);
+console.log('15-minute observations use real completed candles; higher timeframe needs three contiguous complete periods and never grants entry eligibility.');
