@@ -119,7 +119,8 @@ window.enableBreakProof=()=>{
  analysis.marks.splice(0,analysis.marks.length,['breaks',5,'CHoCH ↓',0,undefined,3]);
  bars=revealed();
 };
-const fixtureBars=()=>pairFvgFixture?[[0,1,3,1,3],[3600,2,7,2,7],[7200,5,8,5,8],[10800,6,8,6,7],[14400,8,10,8,9],[18000,9,11,9,11]]:breakFixture?[[0,7,8,5,7],[3600,6,8,6,7],[7200,6,7,5,5],[10800,5,5,3,4]]:proofFixture?[[0,1,3,1,3],[3600,2,7,2,7],[7200,5,8,5,8],[10800,4,7,4,7]]:Array.from({length:10},(_,i)=>[i*3600,1,2,0,1]);
+let followupBars=null;
+const fixtureBars=()=>followupBars??(pairFvgFixture?[[0,1,3,1,3],[3600,2,7,2,7],[7200,5,8,5,8],[10800,6,8,6,7],[14400,8,10,8,9],[18000,9,11,9,11]]:breakFixture?[[0,7,8,5,7],[3600,6,8,6,7],[7200,6,7,5,5],[10800,5,5,3,4]]:proofFixture?[[0,1,3,1,3],[3600,2,7,2,7],[7200,5,8,5,8],[10800,4,7,4,7]]:Array.from({length:10},(_,i)=>[i*3600,1,2,0,1]));
 const revealed=()=>inventoryFixture&&replayEnd!==null?fixtureBars().slice(0,replayEnd):fixtureBars();
 let chartOffset=0,manualPriceRange=null,hovered=null,keyboardCandle=null,selected='XAU/USD';
 window.enableInventoryFixture=()=>{
@@ -131,6 +132,23 @@ window.enableSelectionFixture=()=>{
  analysis.marks.push(['fvg',9,'FVG',3,8]);bars=revealed();
 };
 window.removeOldFvg=()=>{analysis.marks=analysis.marks.filter(mark=>mark[3]!==0);renderChartAnswer();};
+window.extendFvgFollowup=()=>{
+ const prior=fixtureBars();
+ followupBars=prior.concat(Array.from({length:30},(_,i)=>{
+   const price=i===0?7:i===1?8:10;
+   return [(prior.length+i)*3600,price,price+1,price,price+1];
+ }));
+ analysis.marks.push(['fvg',10,'FVG',prior.length,8]);
+ bars=revealed();renderChartAnswer();
+};
+window.resetFvgFollowup=()=>{
+ followupBars=null;analysis.marks=[["fvg",5,"FVG",0,3]];chartOffset=0;keyboardCandle=null;bars=revealed();
+};
+window.fvgFollowupReplayLimit=limit=>{inventoryFixture=limit!==null;replayEnd=limit;};
+window.reviseFvgFormation=()=>{
+ followupBars=fixtureBars().map((bar,index)=>index===1?[bar[0],bar[1],bar[2]+1,bar[3],bar[4]]:bar);
+ bars=revealed();renderChartAnswer();
+};
 window.focusedClosure=()=>keyboardCandle;
 window.simulateChartBlur=()=>{keyboardCandle=null;};
 window.breakInventoryFixture=()=>{
@@ -567,9 +585,39 @@ try{
   await reopen();
   await ask('Bu FVG doldu mu?');
   assert.match(await page.locator('#question-answer').textContent(),/Fitil bölgeye temas etti; uzak sınıra ulaştığı doğrulanmadı[\s\S]*FVG 3 – 5/);
+  const fvgFollowupJump=page.getByRole('button',{name:'Grafikte muma git',exact:true});
+  assert(await fvgFollowupJump.isVisible());
+  await page.evaluate(()=>window.extendFvgFollowup());
+  assert.match(await page.locator('#question-answer').textContent(),/FVG 3 – 5/);
+  await fvgFollowupJump.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'chart');
+  assert.equal(await page.evaluate(()=>window.focusedClosure()),7200);
+  assert.match(await page.locator('#question-answer').textContent(),/teyit mumu grafikte odaklandı/);
+  await reopen();
+  await page.evaluate(()=>window.resetFvgFollowup());
+  await ask('FVG nerede?');await reopen();
+  await ask('Bu FVG doldu mu?');
+  assert(await fvgFollowupJump.isVisible());
   await page.evaluate(()=>window.feedTo('biquote'));
   assert.match(await page.locator('#question-answer').textContent(),/Aynı FVG’yi bu grafikte doğrulayamadım/);
+  assert.equal(await fvgFollowupJump.isVisible(),false);
   await page.evaluate(()=>window.feedTo('Kraken'));
+  assert.equal(await fvgFollowupJump.isVisible(),false);
+  await ask('FVG nerede?');await reopen();
+  await ask('Bu FVG doldu mu?');
+  assert(await fvgFollowupJump.isVisible());
+  await page.evaluate(()=>window.reviseFvgFormation());
+  assert.equal(await fvgFollowupJump.isVisible(),false);
+  await page.evaluate(()=>window.resetFvgFollowup());
+  await ask('FVG nerede?');await reopen();
+  await ask('Bu FVG doldu mu?');
+  await page.evaluate(()=>window.fvgFollowupReplayLimit(2));
+  // Scope changes before the response re-renders: stale action must recheck on click.
+  await fvgFollowupJump.click();
+  assert.notEqual(await page.evaluate(()=>document.activeElement.id),'chart');
+  assert.equal(await fvgFollowupJump.isVisible(),false);
+  await page.evaluate(()=>window.fvgFollowupReplayLimit(null));
   await ask('FVG nerede?');
   await reopen();
   await ask('Bunu grafikte göster');
