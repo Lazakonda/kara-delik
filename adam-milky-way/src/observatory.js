@@ -99,7 +99,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99499';
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from './release.js?v=99500';
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4049,12 +4049,34 @@ function currentAdamStatEvidence(q) {
     q.feed!==source||q.replay!==replayEnd||q.offset!==chartOffset||q.view!==view||q.data!==bars)return null;
   return formatAdamStatEvidence(q,{phrase,time:timeLabel});
 }
-function saveAdamStatReport(expected) {
-  if(chartQuestion?.statEvidence!==expected||!chartReadingDock?.isOpen())return;
-  const result=currentAdamStatEvidence(expected)?adamStatReports.save({...expected,source:expected.feed}).kind:'changed';
-  chartQuestion={statSave:result};
-  chartReadingDock.refreshReports();
-  renderChartAnswer();
+function reportSaveNotice(status) {
+  const labels={
+    saved:phrase('Report saved on this device.','Rapor bu cihazda saklandı.'),
+    exists:phrase('That report is already saved here.','Bu rapor zaten cihazda kayıtlı.'),
+    full:phrase('The local report list is full. Remove a report first.','Yerel rapor listesi dolu. Önce bir rapor kaldır.'),
+    changed:phrase('The measured sample changed. No report was saved.','Ölçülen örneklem değişti. Rapor saklanmadı.'),
+    invalid:phrase('This sample could not be saved as a report.','Bu örneklem rapor olarak saklanamadı.'),
+    unavailable:phrase('Browser storage unavailable. The report was not saved.','Tarayıcı depolaması kullanılamıyor. Rapor saklanmadı.'),
+  };
+  return labels[status]??'';
+}
+function reportEvidenceFor(q) {
+  if(!q.measureKind)return q;
+  return {...q,kind:q.measureKind,marketKind:q.kind};
+}
+function offerAdamStatSave(q,slot) {
+  const dock=chartReadingDock;
+  if(!dock)return;
+  if(['saved','exists','changed'].includes(q.saveResult)||!currentAdamStatEvidence(reportEvidenceFor(q))){
+    dock.showResearchAction(null);return;
+  }
+  dock.showResearchAction(()=>{
+    if(chartQuestion?.[slot]!==q||!dock.isOpen())return;
+    const memo=reportEvidenceFor(q);
+    q.saveResult=currentAdamStatEvidence(memo)?adamStatReports.save({...memo,source:memo.feed}).kind:'changed';
+    dock.refreshReports();
+    renderChartAnswer();
+  },q.original,phrase('Save report on this device','Raporu bu cihazda sakla'));
 }
 function renderChartAnswer(decisionInput) {
   const answer = byId('question-answer');
@@ -4074,32 +4096,21 @@ function renderChartAnswer(decisionInput) {
     present('','empty');
     return;
   }
-  if(chartQuestion.statSave){
-    const labels={
-      saved:phrase('Report saved on this device.','Rapor bu cihazda saklandı.'),
-      exists:phrase('That report is already saved here.','Bu rapor zaten cihazda kayıtlı.'),
-      full:phrase('The local report list is full. Remove a report first.','Yerel rapor listesi dolu. Önce bir rapor kaldır.'),
-      changed:phrase('The measured sample changed. No report was saved.','Ölçülen örneklem değişti. Rapor saklanmadı.'),
-      invalid:phrase('This sample could not be saved as a report.','Bu örneklem rapor olarak saklanamadı.'),
-      unavailable:phrase('Browser storage unavailable. The report was not saved.','Tarayıcı depolaması kullanılamıyor. Rapor saklanmadı.'),
-    };
-    present(labels[chartQuestion.statSave]??labels.unavailable);return;
-  }
   if(chartQuestion.statEvidence){
     const q=chartQuestion.statEvidence;
     if(!q.measure){
       present(phrase('Ask for a candle statistic first; there is no measured sample to explain.',
         'Önce mum istatistiği iste; açıklanacak ölçülmüş örneklem yok.'));return;
     }
-    chartReadingDock?.showResearchAction(null);
     const lines=currentAdamStatEvidence(q);
     if(!lines){
+      chartReadingDock?.showResearchAction(null);
       present(phrase('The measured sample has changed. Run the statistic again for this chart.',
         'Ölçülen örneklemin bağlamı değişti. Bu grafik için istatistiği yeniden iste.'));return;
     }
     const feedName=q.feed==='CSV'?phrase('Local CSV','Yerel CSV'):q.feed;
-    present([q.symbol+' · '+q.interval+phrase('m',' dk')+' · '+feedName,...lines].join('\n'),'ready');
-    chartReadingDock?.showResearchAction(()=>saveAdamStatReport(q),q.original,phrase('Save report on this device','Raporu bu cihazda sakla'));
+    present([q.symbol+' · '+q.interval+phrase('m',' dk')+' · '+feedName,...lines,reportSaveNotice(q.saveResult)].filter(Boolean).join('\n'),'ready');
+    offerAdamStatSave(q,'statEvidence');
     return;
   }
   if(chartQuestion.statScopeNotice){
@@ -4116,18 +4127,22 @@ function renderChartAnswer(decisionInput) {
     const current=chartReadinessEvidence({last:bars[visibleCandleEnd()-1]?.[0],minutes:Number(loadedInterval),showSource:true});
     if(q.kind!==current.kind||q.symbol!==currentSymbol()[0]||q.interval!==String(loadedInterval)||q.feed!==source||
       q.replay!==replayEnd||q.offset!==chartOffset||q.view!==view||q.data!==bars){
+      chartReadingDock?.showResearchAction(null);
       present(phrase('The candle sample changed. Ask again on this chart.',
         'Mum örneği değişti. Bu grafikte tekrar sor.'));return;
     }
     if(q.dailyNeeded){
+      chartReadingDock?.showResearchAction(null);
       present(phrase('Open the daily (1D) chart for a question about days. The timeframe was not changed.',
         'Günleri ölçmek için günlük (1G) grafiği aç. Zaman aralığı değiştirilmedi.'));return;
     }
     if(!q.rows){
+      chartReadingDock?.showResearchAction(null);
       present(phrase('No verified closed candles are available for that study.',
         'Bu ölçüm için doğrulanmış kapanmış mum yok.'),'blocked');return;
     }
-    present([q.symbol+' · '+q.interval+phrase('m',' dk')+' · '+q.headline,...q.rows].join('\n'),'ready');return;
+    present([q.symbol+' · '+q.interval+phrase('m',' dk')+' · '+q.headline,...q.rows,reportSaveNotice(q.saveResult)].filter(Boolean).join('\n'),'ready');
+    offerAdamStatSave(q,'streakStudy');return;
   }
   if(chartQuestion.candleStats){
     const q=chartQuestion.candleStats;
@@ -4136,13 +4151,16 @@ function renderChartAnswer(decisionInput) {
     if(q.kind!==current.kind||q.symbol!==currentSymbol()[0]||q.interval!==String(loadedInterval)||
       q.feed!==source||q.replay!==replayEnd||q.offset!==chartOffset||q.view!==view||
       q.evidence!==JSON.stringify(currentRows.map(row=>Array.isArray(row)?row.slice(0,5):null))){
+      chartReadingDock?.showResearchAction(null);
       present(phrase('The candle sample changed. Ask again on this chart.',
         'Mum örneği değişti. Bu grafikte tekrar sor.'));return;
     }
     if(!q.rows){
+      chartReadingDock?.showResearchAction(null);
       present(phrase('There are no verified closed candles for this count.','Bu sayım için doğrulanmış kapanmış mum yok.'),'blocked');return;
     }
-    present([q.symbol+' · '+q.interval+phrase('m',' dk')+' · '+q.headline,...q.rows].join('\n'),'ready');return;
+    present([q.symbol+' · '+q.interval+phrase('m',' dk')+' · '+q.headline,...q.rows,reportSaveNotice(q.saveResult)].filter(Boolean).join('\n'),'ready');
+    offerAdamStatSave(q,'candleStats');return;
   }
   if(chartQuestion.closedCandleReading){
     const q=chartQuestion.closedCandleReading;
@@ -4530,7 +4548,7 @@ byId('question-form').addEventListener('submit', (event) => {
     const a=chartQuestion?.candleStats??chartQuestion?.streakStudy;
     chartQuestion={statEvidence:chartQuestion?.statEvidence??(a?.rows&&a.data?{
       kind:a.request?'counts':'streak',length:a.length,measure:a.measure,symbol:a.symbol,interval:a.interval,
-      feed:a.feed,view:a.view,replay:a.replay,offset:a.offset,data:a.data,marketKind:a.kind,original:input.trim(),
+      feed:a.feed,view:a.view,replay:a.replay,offset:a.offset,data:a.data,marketKind:a.kind,original:input.trim(),saveResult:a.saveResult,
     }:{})};
     renderChartAnswer();return;
   }
@@ -4547,7 +4565,7 @@ byId('question-form').addEventListener('submit', (event) => {
     const feedName=source==='CSV'?phrase('Local CSV','Yerel CSV'):source;
     const stats=!dailyNeeded&&feedName&&display.lastClosed!==null?studyClosedStreak(
       bars.slice(Math.max(0,end-500),Math.max(0,end)),{cadence:Number(interval)*60,length:streakRequest.length,now:Date.now()/1000}):null;
-    chartQuestion={streakStudy:{symbol,interval,feed:source,view,replay:replayEnd,offset:chartOffset,data:bars,dailyNeeded,kind:display.kind,length:streakRequest.length,measure:stats,
+    chartQuestion={streakStudy:{symbol,interval,feed:source,view,replay:replayEnd,offset:chartOffset,data:bars,dailyNeeded,kind:display.kind,length:streakRequest.length,measure:stats,measureKind:'streak',original:input.trim(),
       headline:[feedName,display.headline].filter(Boolean).join(' · '),rows:formatClosedStreak(stats,streakRequest,{phrase,time:timeLabel})}};
     renderChartAnswer();return;
   }
@@ -4560,7 +4578,7 @@ byId('question-form').addEventListener('submit', (event) => {
     const stats=feedName&&display.lastClosed!==null?candleDirectionStats(sample,
       {limit:countRequest.limit,cadence:Number(interval)*60,now:Date.now()/1000}):null;
     chartQuestion={candleStats:{symbol,interval,feed:source,view,replay:replayEnd,offset:chartOffset,kind:display.kind,
-      request:countRequest,data:bars,measure:stats,evidence:JSON.stringify(sample.map(row=>Array.isArray(row)?row.slice(0,5):null)),
+      request:countRequest,data:bars,measure:stats,measureKind:'counts',original:input.trim(),evidence:JSON.stringify(sample.map(row=>Array.isArray(row)?row.slice(0,5):null)),
       headline:[feedName,display.headline].filter(Boolean).join(' · '),rows:formatCandleDirectionStats(stats,countRequest,{phrase,time:timeLabel})}};
     renderChartAnswer();return;
   }
