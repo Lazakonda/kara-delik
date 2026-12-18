@@ -18,6 +18,7 @@ export const chartObjects=Object.freeze([
   ['fib','Fibonacci','Fibonacci retracement','Fibonacci düzeltmesi',2],
   ['fibextension','Fibonacci','Fibonacci extension','Fibonacci uzatması',3],
   ['fibtime','Fibonacci','Fibonacci time zones','Fibonacci zaman dilimleri',2],
+  ['fibarcs','Fibonacci','Fibonacci arcs','Fibonacci yayları',2],
   ['fibfan','Fibonacci','Fibonacci fan','Fibonacci yelpazesi',2],
   ['fibchannel','Fibonacci','Fibonacci channel','Fibonacci kanalı',3],
   ['elliott5','Elliott','Elliott impulse wave','İtici Elliott dalgası',6],
@@ -35,7 +36,7 @@ function normalizedCommand(text){
     .replace(/[.!]+$/u,'').replace(/\s+/gu,' ');
 }
 function findChartObject(name){
-  const alias={'çizgi':'trend', 'fib':'fib', 'fibonacci':'fib','fibo':'fib','yuvarlak':'circle','andrew':'andrews','fibonacci saat dilimleri':'fibtime','fibonacci genişlemesi':'fibextension','eş uzaklıklı kanal':'channel','oklu çizgi':'arrow','elliott':'elliott5','elliott dalgası':'elliott5','not':'text','metin notu':'text'};
+  const alias={'çizgi':'trend', 'fib':'fib', 'fibonacci':'fib','fibo':'fib','yuvarlak':'circle','andrew':'andrews','fibonacci saat dilimleri':'fibtime','fib yayı':'fibarcs','fib yayları':'fibarcs','fibonacci yayı':'fibarcs','fibonacci genişlemesi':'fibextension','eş uzaklıklı kanal':'channel','oklu çizgi':'arrow','elliott':'elliott5','elliott dalgası':'elliott5','not':'text','metin notu':'text'};
   return chartObjects.find(o=>o.id===alias[name]||o.tr.toLocaleLowerCase('tr')===name||o.en.toLowerCase()===name)??null;
 }
 

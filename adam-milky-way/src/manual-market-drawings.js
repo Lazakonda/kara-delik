@@ -1,4 +1,5 @@
-import {chartObjects,normalizeChartNote} from './chart-object-catalog.js?v=99556';
+import {chartObjects,normalizeChartNote} from './chart-object-catalog.js?v=99557';
+import {fibonacciArcFrame} from './chart-object-geometry.js?v=99557';
 // Session-only chart marks. Never feed the analysis, watch, alerts or orders.
 export function marketDrawingPoint(frame,x,y){
   if(!frame||!Number.isFinite(x)||!Number.isFinite(y)||x<frame.left||x>=frame.right||
@@ -19,8 +20,8 @@ export function createMarketDrawingState(){
     if(!scope||!mode||!Number.isFinite(point?.price)||!Number.isFinite(point?.time))return false;
     const definition=chartObjects.find(o=>o.id===mode),first=anchors[0],previous=anchors.at(-1);
     if(previous&&previous.time===point.time&&previous.price===point.price)return false;
-    if(first&&(mode==='trend'||mode==='fibtime'||mode==='fibfan'||mode==='cycle')&&first.time===point.time)return false;
-    if(first&&(mode==='fib'||mode==='priceRange'||mode==='fibfan')&&point.price===first.price)return false;
+    if(first&&(mode==='trend'||mode==='fibtime'||mode==='fibarcs'||mode==='fibfan'||mode==='cycle')&&first.time===point.time)return false;
+    if(first&&(mode==='fib'||mode==='priceRange'||mode==='fibarcs'||mode==='fibfan')&&point.price===first.price)return false;
     if(anchors.length===1&&(['channel','fibchannel'].includes(mode)&&point.time===first.time||
       mode==='fibextension'&&point.price===first.price))return false;
     if(first&&mode==='andrews'&&point.time<=first.time)return false;
@@ -113,6 +114,16 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
         const x=a[0]+delta*ratio;
         if(x<frame.left||x>frame.right)continue;
         vert(x);label(String(ratio),x+3,frame.top+13);
+      }
+    }else if(item.kind==='fibarcs'){
+      if(!dx||!dy)continue;
+      line(a,b);ctx.setLineDash([5,3]);
+      for(const {ratio,rx,ry,bearing} of fibonacciArcFrame(-dx,-dy)){
+        ctx.beginPath();
+        ctx.ellipse(b[0],b[1],rx,ry,0,bearing-Math.PI/2,bearing+Math.PI/2);
+        ctx.stroke();
+        const x=b[0]-dx*ratio,y=b[1]-dy*ratio;
+        if(x>=frame.left&&x<=frame.right&&y>=frame.top+12&&y<=frame.bottom)label((ratio*100).toFixed(1)+'%',x+3,y-4);
       }
     }else if(item.kind==='fibfan'){
       if(!dx)continue;

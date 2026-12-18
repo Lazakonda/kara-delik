@@ -1,4 +1,4 @@
-import {chartObjects,normalizeChartNote} from './chart-object-catalog.js?v=99556';
+import {chartObjects,normalizeChartNote} from './chart-object-catalog.js?v=99557';
 const storageKey='samanyolu-drawing-presets-v1';
 const objects=new Map(chartObjects.map(o=>[o.id,o]));
 const validTime=t=>Number.isSafeInteger(t)&&t>=0&&t<=100000000000;
@@ -29,6 +29,7 @@ export function validatePresetObjects(raw){
       item.width=o.width;
     }
     if(def.id==='text'){item.text=normalizeChartNote(o.text);if(!item.text)return null;}
+    if(item.kind==='fibarcs'&&(item.a.time===item.b.time||item.a.price===item.b.price))return null;
     if(item.a&&item.b&&item.a.time===item.b.time&&(item.a.price===item.b.price||['trend','channel'].includes(item.kind)))return null;
     result.push(item);
   }

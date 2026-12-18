@@ -14,7 +14,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {mountChartOrbit} from '/src/chart-orbit-menu.js';
 import {freezeRegressionSelection} from '/src/chart-object-geometry.js';
-import {mountMarketDrawingTools,createMarketDrawingState} from '/src/manual-market-drawings.js';
+import {mountMarketDrawingTools,createMarketDrawingState,paintManualMarketDrawings} from '/src/manual-market-drawings.js';
 const chart=document.querySelector('canvas'), lens=document.querySelector('select');
 const byId=id=>document.getElementById(id), phrase=(en,tr)=>tr;
 const marketDrawings=createMarketDrawingState();marketDrawings.setScope('single');
@@ -30,6 +30,15 @@ let changed=0;
 lens.addEventListener('change',()=>changed++);
 const chartOrbit=mountChartOrbit({canvas:chart,lens,phrase,canOpen:()=>!marketDrawings.get().mode,selectObject:id=>drawingTools.chooseMode(id),indicators:()=>{},openTools:()=>{}});
 ${handlers}
+window.arcDraw=(priceScale,timeScale)=>{
+ const item=marketDrawings.get().items.find(i=>i.kind==='fibarcs');
+ const ctx=chart.getContext('2d'), found=[], previous=ctx.ellipse;
+ ctx.ellipse=function(...p){found.push(p);return previous.apply(this,p);};
+ try{
+   paintManualMarketDrawings(ctx,{frame:chartFrame,getBarIndex:t=>chartFrame.times.indexOf(t),first:0,position:i=>15+i*timeScale,priceY:p=>900-p*priceScale},{scope:'single',items:[item]});
+ }finally{ctx.ellipse=previous;}
+ return {found,item};
+};
 window.verify=()=>({changed,...marketDrawings.get()});
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -58,12 +67,12 @@ try {
    await popup.locator('[data-orbit-interval="15"]').click();
    assert.equal(await page.locator('#lens').inputValue(),'15');assert.equal(await page.evaluate(()=>window.verify().changed),1);
    await page.locator("#chart").scrollIntoViewIfNeeded(); const freshY=(await page.locator("#chart").boundingBox()).y; await tap(44,freshY+78);await popup.locator('[data-orbit-objects]').click();
-   assert.equal(await popup.locator('[data-chart-object]').count(),26);
+   assert.equal(await popup.locator('[data-chart-object]').count(),27);
    await popup.locator('[data-chart-object=triangle]').click();await popup.waitFor({state:'hidden'});
    await tap(45,freshY+110);await tap(70,freshY+130);await tap(100,freshY+100);
    assert.equal(await page.evaluate(()=>window.verify().items[0]?.kind),'triangle');
    await popup.waitFor({state:'hidden'});
-   for(const [tool,anchors] of [['fibtime',[[43,100],[67,125]]],['fibfan',[[45,108],[86,128]]],['andrews',[[47,114],[75,102],[110,146]]],['elliott5',[[43,130],[65,100],[85,120],[107,80],[129,96],[151,68]]],['elliott3',[[44,100],[68,139],[89,120],[111,153]]],['cycle',[[45,100],[73,130]]],['fibchannel',[[48,110],[80,92],[112,130]]]]){
+   for(const [tool,anchors] of [['fibtime',[[43,100],[67,125]]],['fibfan',[[45,108],[86,128]]],['fibarcs',[[47,110],[93,133]]],['andrews',[[47,114],[75,102],[110,146]]],['elliott5',[[43,130],[65,100],[85,120],[107,80],[129,96],[151,68]]],['elliott3',[[44,100],[68,139],[89,120],[111,153]]],['cycle',[[45,100],[73,130]]],['fibchannel',[[48,110],[80,92],[112,130]]]]){
      const base=(await page.locator('#chart').boundingBox()).y;
      await tap(45,base+80);
      await popup.locator('[data-orbit-objects]').click();
@@ -74,6 +83,15 @@ try {
      assert.equal(await page.evaluate(()=>window.verify().items.at(-1)?.kind),tool);
    }
 
+   for(const [ys,xs] of [[10,18],[17,11]]){
+     const {found,item}=await page.evaluate(([ys,xs])=>window.arcDraw(ys,xs),[ys,xs]);
+     assert.equal(found.length,3,'real Canvas received three arcs');
+     for(const [i,shape] of found.entries()){
+       const [x,y,rx,ry,,begin]=shape, r=[.382,.5,.618][i],phi=begin+Math.PI/2;
+       assert(Math.abs(x+rx*Math.cos(phi)-(15+(item.b.time/300-1)*xs+(item.a.time-item.b.time)/300*xs*r))<1e-8);
+       assert(Math.abs(y+ry*Math.sin(phi)-(900-item.b.price*ys+(item.b.price-item.a.price)*ys*r))<1e-8);
+     }
+   }
    await tap(46,y+92);
    await popup.locator('[data-orbit-objects]').click();
    await popup.locator('[data-chart-object=text]').click();

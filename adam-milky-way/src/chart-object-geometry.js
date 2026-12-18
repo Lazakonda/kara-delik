@@ -55,3 +55,16 @@ export function freezeRegressionSelection(rows,{start,end,interval,cutoff,mode})
   if(!reading)return null;
   return {...reading.out[0],width:reading.distance};
 }
+
+/** Project a data-calibrated semicircle through each baseline subdivision.
+ * dx/dy describe the vector from the second anchor back to the first in
+ * the current chart transform. One normalized unit is the absolute span
+ * on that axis, so the draw remains anchored across independent scaling.
+ */
+export function fibonacciArcFrame(dx,dy){
+  if(!Number.isFinite(dx)||!Number.isFinite(dy)||!dx||!dy)return [];
+  const bearing=Math.atan2(Math.sign(dy),Math.sign(dx));
+  return [.382,.5,.618].map(ratio=>({
+    ratio,rx:Math.SQRT2*Math.abs(dx)*ratio,ry:Math.SQRT2*Math.abs(dy)*ratio,bearing
+  }));
+}
