@@ -23,3 +23,25 @@ assert.deepEqual(adamTermExplanations('SMA ne demek?').map(x=>x.name),['SMA']);
 assert.deepEqual(adamTermExplanations('FVG nerede?'),[]);
 assert.equal(adamChartStudy('XAUUSD FVG',null,{name:'XAU/USD',code:'XAUUSD'}),'fvg');
 assert.equal(adamChartStudy('XAUUSD FVG seviyorum',null,{name:'XAU/USD',code:'XAUUSD'}),null);
+
+const paraphrases=[
+ ['Fiyat dengesizliği tam olarak ne?', 'FVG'], ['Üst bant neye denir?', 'Çatı / Zemin'],
+ ['Karakter değişimi ne anlatıyor?', 'CHoCH'], ['Mum gölgesi nasıl okunur?', 'Mum fitili'],
+ ['Yeniden test ne işe yarar?', 'Geri test'], ['Emir bloğunu basitçe tarif et', 'Order block'],
+ ['EMA21 nasıl okunur?', 'EMA'], ['Göreceli güç endeksi ne işe yarar?', 'RSI'],
+ ['ATR ne anlama geliyor?', 'ATR'], ['OHLC neye denir?', 'OHLC'],
+ ['Fiyat makası tam olarak ne?', 'Spread'], ['R/R tam olarak ne?', 'Risk / getiri'],
+ ['Sahte kırılım neye denir?', 'Banda dönüş'], ['Tetik seviyesi tam olarak ne?', 'Tetik']
+];
+for(const [query,name] of paraphrases){
+ assert.equal(adamTermExplanations(query)[0]?.name,name,query);
+ assert.equal(adamChartStudy(query),null,query);
+}
+for(const query of ['Çatıyı grafikte çiz','üst bant nerede','bu mum ne gösteriyor','tekrar test başlat'])
+ assert.deepEqual(adamTermExplanations(query),[],query);
+
+assert.deepEqual(adamTermExplanations('EMA ve SMA arasındaki fark ne?').map(x=>x.name),['SMA','EMA']);
+for(const [query,name] of [
+ ['Kırlım nedr?', 'Kırılım'], ['Mum gölegsi nasl okunur?', 'Mum fitili'],
+ ['Zemni ne demek?', 'Çatı / Zemin'], ['Kırlım grafiğe çiz', null]
+])assert.equal(adamTermExplanations(query)[0]?.name??null,name,query);

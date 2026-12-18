@@ -39,6 +39,8 @@ import {candleDirectionStats,formatCandleDirectionStats} from './adam-candle-sta
 import {isAdamClosedCandleReading,readAdamClosedCandle,formatAdamClosedCandle} from './adam-closed-candle-reading.js?v=99489';
 import {isAdamEntryDiagnosis,explainAdamEntryStatus} from './adam-entry-diagnosis.js?v=99488';
 import {readAdamChannelAttempts,adamChannelAttempts} from './adam-channel-attempts.js?v=99487';
+import {readAdamSiteGuide,formatAdamSiteGuide} from './adam-site-guide.js?v=99587';
+import {readAdamConditionalQuestion,hasUnsupportedAdamConditionalQuestion,adamConditionalLevelRequest,formatAdamConditionalQuestion} from './adam-conditional-reading.js?v=99587';
 import {isAdamChannelSummary,adamChannelSummary} from './adam-channel-summary.js?v=99485';
 import {isFvgRowWording,parseFvgRowSelection,pinFvgRow,currentPinnedFvgRow} from './adam-fvg-selection.js?v=99484';
 import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fvg-inventory.js?v=99543';
@@ -69,7 +71,7 @@ import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99579';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
-import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
+import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99587';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=99586';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
@@ -142,7 +144,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99586";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99587";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3833,7 +3835,7 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
-  if(chartQuestion?.marketCompare||chartQuestion?.symbolSwitch||chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgFollowup||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.tradeProfile||chartQuestion?.imageMarket||chartQuestion?.imageMarketOrigin||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer(undefined,{afterDraw:true});
+  if(chartQuestion?.marketCompare||chartQuestion?.symbolSwitch||chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.conditionalReading||chartQuestion?.channelSummary||chartQuestion?.fvgFollowup||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.tradeProfile||chartQuestion?.imageMarket||chartQuestion?.imageMarketOrigin||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer(undefined,{afterDraw:true});
 }
 
 function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
@@ -5029,6 +5031,14 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     if(!q.started)chartReadingDock?.showResearchAction(()=>openAdamActiveWatch(q),q.original,phrase('Show on chart','Grafikte göster'));
     return;
   }
+  if(chartQuestion.conditionalReading){
+    const {kind,request,proof}=chartQuestion.conditionalReading;
+    const current=request&&proof?readAdamActiveWatch(request):null;
+    const reference=current?.key===proof?.key?current:null;
+    const rows=formatAdamConditionalQuestion(kind,reference,{phrase,price:priceText,time:timeLabel});
+    if(rows)present(rows.join('\n'));
+    return;
+  }
   if(chartQuestion.channelSummary){
     const q=chartQuestion.channelSummary;
     if(q.symbol!==currentSymbol()[0]||q.interval!==String(loadedInterval)||q.feed!==source||
@@ -5705,7 +5715,7 @@ function hasAdamBreakReference(){
 }
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
-  if(readAdamImageMarketAction(input))return notAChartAction;
+  if(readAdamImageMarketAction(input)||readAdamSiteGuide(input)||readAdamConditionalQuestion(input)||hasUnsupportedAdamConditionalQuestion(input))return notAChartAction;
   if(readScanSymbolCoverage(input)||asksAdamScanCoverage(input)||readAdamMarketCompare(input)||readAdamScanOrWorkspace(input)||readAdamPeriodSwitch(input)||readAdamMarketSwitch(input))return notAChartAction;
   if(readAdamOverlayRemoval(input)||readAdamChartObjectRemoval(input)||readAdamChartClarification(input))return notAChartAction;
   if(readAdamWatchLevelIntent(input)||readAdamChartObject(input))return {needsChart:true,explicitMarket:null};
@@ -5736,6 +5746,22 @@ byId('question-form').addEventListener('submit', (event) => {
   const key = marketSearchKey(input);
   const tokens = input.split(/[^\p{L}\p{N}]+/u).map(marketSearchKey);
   if(chartReadingDock?.isOpen()){
+    const siteGuide=readAdamSiteGuide(input);
+    if(siteGuide){
+      chartQuestion={workspaceReply:formatAdamSiteGuide(siteGuide,phrase).join('\n')};
+      renderChartAnswer();return;
+    }
+    const conditional=readAdamConditionalQuestion(input);
+    if(conditional){
+      const request=adamConditionalLevelRequest(conditional);
+      chartQuestion={conditionalReading:{kind:conditional,request,proof:request?readAdamActiveWatch(request):null}};
+      renderChartAnswer();return;
+    }
+    if(hasUnsupportedAdamConditionalQuestion(input)){
+      chartQuestion={workspaceReply:phrase('Ask the conditional question by itself. I added no drawing, alert, or order.',
+        'Koşul sorusunu tek başına yaz. Çizim, alarm veya emir eklemedim.')};
+      renderChartAnswer();return;
+    }
     const matchPair=readAdamMarketCompare(input);
     if(matchPair){
       const active=currentSymbol()[0];

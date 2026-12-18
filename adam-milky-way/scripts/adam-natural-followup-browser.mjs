@@ -12,6 +12,7 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 <script type=module>
 import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup,formatAdamFvgFirstTouch} from '/src/adam-fvg-followup.js';
 import {readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak,pinAdamFocusedBreak} from '/src/adam-break-selection.js';
+import {adamTermExplanations} from '/src/adam-chart-action.js';
 const phrase=(_,tr)=>tr,priceText=String,timeLabel=String;
 const answer=document.getElementById('answer'),present=(text,state)=>{answer.textContent=text;answer.dataset.state=state;};
 const chartReadingDock={isOpen:()=>true,showResearchAction(){}};
@@ -30,6 +31,7 @@ window.seed=kind=>{symbol='XAU/USD';chartQuestion=kind==='fvg'?
 window.changeMarket=()=>{symbol='EUR/USD';};
 ${take('function currentAdamFvgReference(){','function getAdamDraftIntent(input){')}
 function renderChartAnswer(){
+ ${take('  if(chartQuestion.termExplanations?.length){','  if(chartQuestion.breakChoice){')}
  ${take('  if(chartQuestion.breakExplanation){','  if(chartQuestion.breakPick){')}
  ${take('  if(chartQuestion.fvgFollowup){','  if(chartQuestion.fvgInventory){')}
 }
@@ -38,6 +40,7 @@ document.querySelector('form').addEventListener('submit',event=>{
  const input=document.getElementById('message').value;
  ${take('  const fvgFollowup=','  if(chartReadingDock?.isOpen()&&isAdamHelp(input))')}
  ${take('  const breakExplanation=','  const breakRow=')}
+ ${take('  const termExplanations=','  const earlyGuard=')}
  chartQuestion=null;present('Bu bağlam için özel takip sorusu yok.','unmatched');
 });
 document.body.dataset.ready='yes';
@@ -76,8 +79,11 @@ try{
   await page.evaluate(()=>window.changeMarket());
   await ask('Kapanış teyitli mi?',/Kırılımları yeniden listele/,'blocked');
   await page.evaluate(()=>window.seed('fvg'));
+  await ask('Mum gölgesi nasıl okunur?',/Mum fitili:.*en yüksek veya en düşük/);
+  await ask('Üst bant neye denir?',/Çatı \/ Zemin: Kanalın üst ve alt sınırları/);
+  await ask('Yeniden test ne işe yarar?',/Geri test: Fiyatın kırılan seviyeye yeniden dönüp/);
   await ask('FVG doldu mu ve emir aç',/özel takip sorusu yok/,'unmatched');
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('ADAM natural FVG and break follow-ups: real submit and answer handlers, 320/390/1440, pinned scope and missing context verified.');
+ console.log('ADAM glossary and natural FVG/break follow-ups: real submit and answer handlers, 320/390/1440, pinned scope and missing context verified.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
