@@ -18,17 +18,27 @@ export function marketSearchMatches(input, instruments) {
 }
 
 export function resolveChartQuestion(input,instruments) {
-  // Recognize only whole codes or adjacent three-letter currency components.
-  const tokens=words(input), explicit=new Set(tokens), pairTokens=[];
-  for(let i=0;i+1<tokens.length;i++){
-    if(tokens[i].length>=3&&tokens[i].length<=10&&tokens[i+1].length>=3&&tokens[i+1].length<=4)pairTokens.push(tokens[i]+tokens[i+1]);
+  // Consume each pair once. In “bana EUR/USD” the EUR belongs to USD, not to the preceding word.
+  const tokens=words(input),explicit=new Set(tokens),known=new Set(instruments.flatMap(keys));
+  const quote=/^(?:usd|usdt|usdc|eur|gbp|jpy|chf|cad|aud|nzd|try)$/;
+  const prefix=/^(?:for|the|and|with|from|please|show|analyze|analyse|check|give|open|compare|explain|goster|incele|analiz|trade|bana|benim|icin|olan|ile|den|dan|islem|adam|lutfen|parite|grafikte|simdi|bugun|sadece|bir)$/;
+  const writtenPairs=new Set();
+  for(const m of input.matchAll(/\b([a-z]{3,10})\s*\/\s*([a-z]{3}|usdt|usdc)\b/gi)){
+    if(/^(?:boschoch|ictsmc|smcict|smaema|emasma)$/.test(marketSearchKey(m[1]+m[2])))continue;
+    writtenPairs.add(marketSearchKey(m[1]+m[2]));
   }
-  for(const pair of pairTokens)if(instruments.some(item=>keys(item).includes(pair)))explicit.add(pair);
+  for(let i=0;i<tokens.length;i++){
+    const base=tokens[i],tail=tokens[i+1],pair=base+tail;
+    if(known.has(base))continue;
+    if(/^[a-z]{3,10}(?:usd|usdt|usdc|eur|gbp|jpy|chf|cad|aud|nzd)$/.test(base))
+      writtenPairs.add(base);
+    if(!tail||!/^[a-z]{3,10}$/.test(base))continue;
+    if(known.has(pair)){explicit.add(pair);i++;continue;}
+    if(!quote.test(tail)||prefix.test(base)||known.has(tail+tokens[i+2])||quote.test(tokens[i+2]))continue;
+    writtenPairs.add(pair);
+  }
+  if([...writtenPairs].some(pair=>!known.has(pair)))return {instrument:null,choices:[],unknown:true};
   const exact=instruments.filter(item=>keys(item).some(key=>explicit.has(key)));
-  const writtenPairs=[...input.matchAll(/\b([a-z]{3,10})\s*\/\s*([a-z]{3}|usdt|usdc)\b/gi)].map(m=>marketSearchKey(m[1]+m[2]));
-  writtenPairs.push(...[...input.matchAll(/\b([a-z]{3,10})\s+(usd|usdt|usdc|eur|gbp|jpy|chf|cad|aud|nzd|try)\b(?!\s+(?:usd|usdt|usdc|eur|gbp|jpy|chf|cad|aud|nzd|try)\b)/gi)].map(m=>marketSearchKey(m[1]+m[2])));
-  for(let i=0;i+1<tokens.length;i++){if(/^[a-z]{3,10}$/.test(tokens[i])&&/^(?:usdt|usdc|usd|eur|gbp|jpy|chf|cad|aud|nzd|try)$/.test(tokens[i+1])&&!['for','the','and','with','from','please','show','analyze','analyse','check','give','open','compare','explain','goster','incele','analiz','trade','bana','benim','icin','olan','ile','den','dan','islem'].includes(tokens[i]))writtenPairs.push(tokens[i]+tokens[i+1]);}
-  if(writtenPairs.some(pair=>!instruments.some(item=>keys(item).includes(pair))))return {instrument:null,choices:[],unknown:true};
   if(exact.length)return {instrument:exact.length===1?exact[0]:null, choices:exact};
   // Turkish “altında [işlem]” is an asset request here, not a generic alias for “below”.
   if(tokens[0]==='altinda'&&tokens.slice(1,5).some(token=>['islem','long','short','alis','satis','pozisyon'].includes(token))){

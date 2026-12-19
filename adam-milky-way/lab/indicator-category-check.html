@@ -4,7 +4,7 @@
 <div id="chart"><header id="header"></header><div id="layers"><button data-layer="sma20">SMA 20</button><button data-layer="structure">Structure</button><button data-layer="fib">Fibonacci</button><button data-layer="extra">Extra</button><button data-layer="sma50" hidden>Hidden SMA</button></div><div id="presets"></div></div>
 <pre id="result">Running...</pre>
 <script type="module">
-import {mountChartIndicatorToolbar} from '../src/chart-indicator-toolbar.js?v=99600';
+import {mountChartIndicatorToolbar} from '../src/chart-indicator-toolbar.js?v=99631';
 const chart=document.querySelector('#chart'), header=document.querySelector('#header'), layerButtons=document.querySelector('#layers'), presets=document.querySelector('#presets'), result=document.querySelector('#result');
 const buttons=Object.fromEntries([...layerButtons.querySelectorAll('button')].map(b=>[b.dataset.layer,b]));
 const check=(condition,message)=>{if(!condition)throw new Error(message)};
@@ -25,7 +25,7 @@ select('tools');check(!buttons.fib.hidden && buttons.structure.hidden,'tools fil
 select('other');check(!buttons.extra.hidden && buttons.sma20.hidden && buttons.fib.hidden,'other filter');
 select('all');search.value='zz-no-match';search.dispatchEvent(new Event('input'));
 check(Object.values(buttons).every(b=>b.hidden),'no-match search');
+dlg.addEventListener('close',()=>{try{check(!buttons.sma20.hidden && !buttons.structure.hidden && !buttons.fib.hidden && !buttons.extra.hidden && buttons.sma50.hidden,'restore on close');check(category.value==='all','reset category');result.textContent='PASS: categories, search, original hidden state, close/reset';}catch(e){result.textContent='FAIL: '+e.message}},{once:true});
 dlg.close();
-setTimeout(()=>{try{check(!buttons.sma20.hidden && !buttons.structure.hidden && !buttons.fib.hidden && !buttons.extra.hidden && buttons.sma50.hidden,'restore on close');check(category.value==='all','reset category');result.textContent='PASS: categories, search, original hidden state, close/reset';}catch(e){result.textContent='FAIL: '+e.message}},0);
 } catch(e) {result.textContent='FAIL: '+e.message;console.error(e)}
 </script>

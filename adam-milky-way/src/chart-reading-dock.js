@@ -66,14 +66,14 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   function showChecks(){
     checks.hidden=verifiedChecks.length===0;
-    set(checksLabel,phrase('Verified checks','Yapılan kontroller'));
+    set(checksLabel,phrase('Verified checks','Yapılan kontroller')+' · '+verifiedChecks.length);
     checksList.replaceChildren(...verifiedChecks.map(label=>{const item=make('li');set(item,label);return item;}));
   }
   function activity(kind,detail){
     const tracing=kind==='drawing';
     status.dataset.phase='loading';mark.hidden=true;checks.hidden=true;
     set(progressTitle,tracing?phrase('ADAM · Drawing…','ADAM · Çiziyorum…'):phrase('ADAM · Thinking…','ADAM · Düşünüyor…'));
-    const context=lastScope?.symbol?phrase('Start: ','İlk: ')+String(lastScope.symbol):'ADAM';
+    const context=lastScope?.symbol?phrase('Start · ','Başlangıç · ')+String(lastScope.symbol):'ADAM';
     const interval=lastScope?.interval?lastScope.interval+phrase('m',' dk'):'';
     const labels=[context,interval||'ADAM',lastScope?.source||'✦'];
     Array.from(field.children).forEach((part,i)=>set(part,labels[i]));
@@ -305,7 +305,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     status.dataset.phase=kind;status.hidden=false;mark.hidden=false;
     const elapsed=startedAt?Math.max(0,(Date.now()-startedAt)/1000).toFixed(1):null;
     set(mark,kind==='success'?'✓':kind==='cancelled'?'×':'!');
-    set(progressTitle,kind==='success'&&elapsed!==null?phrase('Completed · ','Tamamlandı · ')+elapsed+phrase(' sec',' sn'):phrase(...labels[kind]));set(progressDetail,text);showChecks();if(kind==='success'&&!checks.hidden)checks.open=true;
+    set(progressTitle,kind==='success'&&elapsed!==null?phrase('Completed · ','Tamamlandı · ')+elapsed+phrase(' sec',' sn'):phrase(...labels[kind]));set(progressDetail,text);showChecks();checks.open=false;
   }
   function response(kind,detail){
     if(!lastMessage||cancelled||(preparing&&kind!=='preparing'))return;

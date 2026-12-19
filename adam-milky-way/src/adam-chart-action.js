@@ -1,6 +1,6 @@
 import {adamBreakFilter} from './adam-break-filter.js?v=99470';
 import {refersToAdamChartTopic} from './adam-chart-reference.js?v=99468';
-import {marketSearchKey} from './market-search.js?v=99630';
+import {marketSearchKey} from './market-search.js?v=99631';
 
 const commandWords=input=>String(input??'').split(/[^\p{L}\p{N}]+/u).map(marketSearchKey).filter(Boolean);
 const normalized=input=>commandWords(input).join(' ');
