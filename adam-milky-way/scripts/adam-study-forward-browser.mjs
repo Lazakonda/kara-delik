@@ -9,6 +9,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <p id=answer role=status></p><canvas width=180 height=100></canvas>
 <script type=module>
 import {createGuidedPlayback,paintGuidedPlot,structureExamples} from '/src/adam-guided-plot.js';
+import {describeFvgEvidence} from '/src/adam-fvg-evidence.js';
 import {readAdamChartClarification} from '/src/chart-object-catalog.js';
 import {readFive} from '/src/adam-five.js';
 const phrase=(en,tr)=>tr,priceText=String;
@@ -36,8 +37,8 @@ function draw(){
 ${take('function startGuided(','function runAdamWorkspace(')}
 function renderChartAnswer(){
  if(chartQuestion.guidedPending)return;
- const visible=revealed();
- ${take("    if(chartQuestion.studyDrawing==='requested'){","    const level=priceText(mark[1]);")}
+ const visible=revealed(),fvg=true,gapProof=describeFvgEvidence(mark,visible,cadence);
+ ${take("    if(chartQuestion.verifiedStudyOnly&&(fvg?!gapProof:!verifiedBreak)){","    const level=priceText(mark[1]);")}
  present(chartQuestion.study?'FVG':'Kapsam değişti');
 }
 form.addEventListener('submit',e=>{
@@ -55,6 +56,7 @@ window.fixture={
  reset(){guided.stop();draw();chartQuestion={study:'fvg'};},
  replay(){replayEnd=1;},
  noEvidence(){replayEnd=null;evidence=false;},
+ verifyOnly(){chartQuestion.verifiedStudyOnly=true;},
  canvas
 };
 document.body.dataset.ready='yes';
@@ -101,6 +103,10 @@ try{
   await ask('grafikte çiz');
   assert.match(await page.locator('#answer').textContent(),/teyitli bir işaret bulunamadı/);
   assert.equal((await page.evaluate(()=>window.fixture.state())).shown,1);
+  await page.evaluate(()=>{window.fixture.reset();window.fixture.verifyOnly();});
+  await ask('grafikte çiz');
+  assert.match(await page.locator('#answer').textContent(),/İşareti teyit edemedim/);
+  assert.equal((await page.evaluate(()=>window.fixture.state())).frames,false);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Forward drawing: real legacy/ADAM 5 submit routing, guided callbacks, and progressive canvas pixels at 320/390/1440.');

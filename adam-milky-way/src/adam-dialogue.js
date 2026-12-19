@@ -1,14 +1,19 @@
 // Chat-only interpretation. Keep raw messages for history. No free-form code or trade execution.
-import {normalizeAdam,adamRequest,testAverage} from './adam-conversation.js?v=99639';
+import {isAdamClosedCandleReading} from './adam-closed-candle-reading.js?v=99489';
+import {normalizeAdam,adamRequest,testAverage} from './adam-conversation.js?v=99640';
 
-const vocabulary=('grafik grafikte grafikten grafige grafigi grafikteki cizdiklerini cizgileri cizimlerini '+
+const vocabulary=[...new Set(('grafik grafikte grafikten grafige grafigi grafikteki cizdiklerini cizgileri cizimlerini '+
   'gosterge gostergeleri indikator indikatorleri indikatorlerin orderblock fibonacci islem onerisi '+
-  'plani senaryo kesisim kesisimi gecmiste backtest likidite kanal seanslar').split(' ');
+  'plani senaryo kesisim kesisimi gecmiste backtest likidite kanal seanslar bollinger').split(' '))];
 const fixes=new Map(Object.entries({
   czidiklerini:'cizdiklerini',czdiklerini:'cizdiklerini',cizdiklerni:'cizdiklerini',cizdiklernii:'cizdiklerini',
   grefik:'grafik',grafkte:'grafikte',grafigte:'grafikte',indaktor:'indikator',indaktorleri:'indikatorleri',
   indkatorleri:'indikatorleri',indikatroleri:'indikatorleri',orderblok:'orderblock',orderblcok:'orderblock',
-  islemn:'islem',islemnerisi:'islem onerisi',btuun:'butun',hepsni:'hepsini',nerde:'nerede'
+  islemn:'islem',islemnerisi:'islem onerisi',islemonerisi:'islem onerisi',btuun:'butun',hepsni:'hepsini',nerde:'nerede',
+  kirlim:'kirilim',kirilm:'kirilim',kirlma:'kirilma',kapans:'kapanis',kapanms:'kapanmis',
+  gostergee:'gosterge',gostergelri:'gostergeleri',likdite:'likidite',fibonnaci:'fibonacci',
+  bolinger:'bollinger',chohc:'choch',fvgiyi:'fvg yi',cizgler:'cizgiler',cizgleri:'cizgileri',cizgilerii:'cizgileri',
+  czi:'ciz',cziim:'cizim',isaretlee:'isaretle',acarmisin:'acar misin',cizermisin:'cizer misin'
 }));
 function near(a,b){
   if(Math.abs(a.length-b.length)>1)return false;
@@ -18,19 +23,40 @@ function near(a,b){
     (a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2));
   return a.length>b.length?a.slice(i+1)===b.slice(i):b.slice(i+1)===a.slice(i);
 }
-const protectedRequest=/\b(?:emir(?! blogu)|emri|alarm\w*|uyari\w*|izleme|takip|pozisyon\w*|hesap|gonder|satin|al|sat|buy|sell|order(?! block)|alert|pine|script|javascript|python)\b/;
-const negative=/\b(?:degil|olmasin|istemiyorum|silme\w*|kaldirma\w*|temizleme\w*|cizme\w*|yapma\w*|gosterme\w*|kapatma\w*|acma\w*|gecme\w*|kurma\w*|ekleme\w*|gizleme\w*|etme\w*|dokunma|sakin|haric|disinda|except|not|dont|don t|without)\b/;
+const protectedRequest=/\b(?:emir(?! blogu)|emri|alarm\w*|uyari\w*|izleme|takip|pozisyon\w*|hesap|gonder|satin|al|sat|buy|sell|order(?! block)|alert|pine|script|javascript|python|kod)\b/;
+const negative=/\b(?:degil|olmasin|istemiyorum|silme\w*|kaldirma\w*|temizleme\w*|cizme\w*|yapma\w*|gosterme\w*|kapatma\w*|acma\w*|gecme\w*|kurma\w*|ekleme\w*|gizleme\w*|etme\w*|dokunma|elleme|sakin|asla|isteme|haric|disinda|except|not|dont|don t|without)\b/;
+// Closed, whole-question aliases: these canonical forms already have validated readers.
+const questionAliases=[
+  [/^(?:son (?:kapanan|bitmis) mum(?:u)? (?:oku|goster)|(?:son |en son )?(?:kapanan|kapanmis) mumun (?:ohlc|acilis yuksek dusuk kapanis)(?: degerleri| nedir)?)$/, 'son kapanmış mumu oku'],
+  [/^(?:son|en son) mum(?:un)? (?:saat kacta kapandi|hangi saatte kapandi|kapanis saati(?: ne| nedir)?)$/, 'son mum ne zaman kapandı'],
+  [/^(?:bu )?(?:grafigin|mumlarin|fiyatin) (?:veri kaynagi(?: ne| nedir)?|kaynak(?:i)? ne|verisi nereden geliyor)$/, 'grafik veri kaynağı nedir'],
+  [/^(?:bu )?(?:fiyat(?:lar)?|mumlar|veri) (?:canli|guncel) mi$/, 'grafik güncel mi'],
+  [/^(?:cati(?:yi)? (?:ve|ile) zemini|kanal gecislerini) (?:anlat|ozetle|acikla|goster)$/, 'kanal geçişini özetle'],
+  [/^(?:hazir (?:gostergeler|indikatorler)|grafikteki (?:gostergeler|indikatorler)|(?:hangi )?(?:gosterge|indikator)ler devrede)(?: hangileri| neler| hangisi)?$/, 'aktif göstergeleri listele'],
+  [/^(?:neden|niye) (?:giris|giris sinyali|giris seviyesi) yok$/, 'giriş neden yok'],
+  [/^(?:kurulum icin|isleme girmek icin) ne(?:yi)? bekliyoruz$/, 'kurulum neyi bekliyor'],
+  [/^(?:bu |su )?(?:grafigi|piyasayi) (?:kisaca ozetle|kisa ozetle|bir gozden gecir)$/, 'grafiği analiz et'],
+  [/^(?:alis satis baskisi|alici satici baskisi|alici ve satici baskisi) (?:nasil|ne durumda|kimde)$/, 'alıcı ve satıcı baskısı'],
+];
+function aliasQuestion(text){
+  const t=normalizeAdam(text).replace(/^(?:(?:adam|lutfen|bana|benim icin) )+/,'').replace(/ (?:lutfen|rica etsem)$/,'');
+  return questionAliases.find(([pattern])=>pattern.test(t))?.[1]??text;
+}
 export function correctChartText(raw){
   const text=String(raw??'');
-  if(protectedRequest.test(normalizeAdam(text))||negative.test(normalizeAdam(text)))return text;
-  return text.replace(/[\p{L}\p{N}_]+/gu,word=>{
+  if(text.length>700||protectedRequest.test(normalizeAdam(text))||negative.test(normalizeAdam(text)))return text;
+  const alias=aliasQuestion(text);
+  if(alias!==text)return alias;
+  const corrected=text.replace(/[\p{L}\p{N}_]+/gu,word=>{
     if(/\d|_/.test(word))return word;
     const t=normalizeAdam(word);
+    if(word.toUpperCase()===word&&!(t==='chohc'))return word;
     if(fixes.has(t))return fixes.get(t);
-    if(t.length<5||t.length>17||vocabulary.includes(t)||word.toUpperCase()===word)return word;
+    if(t.length<5||t.length>17||vocabulary.includes(t))return word;
     const hits=vocabulary.filter(candidate=>near(t,candidate));
     return hits.length===1?hits[0]:word;
   });
+  return aliasQuestion(corrected);
 }
 
 
@@ -121,13 +147,18 @@ function followup(t,context){
 
 // A sequence has at most one chart switch, one reversible layer edit and one final query.
 function step(raw){
-  const t=normalizeAdam(raw).replace(/^(?:(?:adam|bana|lutfen|simdi|grafikte|grafige) )+/,'');
+  const t=normalizeAdam(raw).replace(/^(?:(?:adam|bana|lutfen|simdi|grafikte|grafige) )+/,'')
+    .replace(/ (bul|ciz|isaretle|goster|oku)(?:ar|er|r|ir|ur) (?:misin|musun)$/,' $1');
   if(/^(?:(?:bunu|onu) )?(?:gecmiste )?(?:test et|backtest(?: yap)?|dene|sina)$/.test(t))
     return {kind:'testAverage',bps:null};
   if(/^(?:gecmiste )?(?:test et|backtest(?: yap)?) \d+ (?:baz puan|bps)(?: masrafla| maliyetle)?$|^\d+ (?:baz puan|bps)(?: masrafla| maliyetle)? (?:test et|backtest(?: yap)?)$/.test(t)){
     const fee=adamRequest('bunu '+raw);
     return fee?.kind==='testAverage'?fee:null;
   }
+  if(isAdamClosedCandleReading(aliasQuestion(t)))return {kind:'closedCandle'};
+  const study=t.match(/^(?:(?:son|en son) )?(fvg|fair value gap|bos|choch|kirilim|yapi kirilimi)(?: yi| i| u)? (nerede|bul|goster|ciz|isaretle)$/);
+  if(study)return {kind:'chartStudy',study:['fvg','fair value gap'].includes(study[1])?'fvg':'breaks',
+    breakFilter:study[1]==='bos'?'BOS':study[1]==='choch'?'CHoCH':null,draw:/^(?:ciz|isaretle)$/.test(study[2])};
   const a=adamRequest(raw);
   if(a?.kind==='testAverage')return a;
   if(['toggle','group'].includes(a?.kind)&&a.id!=='levels')return a;
@@ -155,7 +186,9 @@ export function interpretDialogue(raw,context={},resolveMarket=()=>null){
       return {text};
     }
     const polite=t.replace(/^(?:(?:adam|lutfen|simdi|bana|benim icin) )+/,'').replace(/ (?:lutfen|rica etsem)$/,'')
-      .replace(/ (kur|kaldir|ekle|ciz|sil|goster|ac|kapat|yap|ver|oner|olustur|kiyasla|karsilastir)(?:ar|er|r|ir|ur) (?:misin|musun)$/,' $1');
+      .replace(/ (kur|kaldir|ekle|ciz|sil|goster|ac|kapat|yap|ver|oner|olustur|kiyasla|karsilastir|bul|isaretle|oku)(?:ar|er|r|ir|ur) (?:misin|musun)$/,' $1');
+    const exact=step(polite);
+    if(exact?.kind==='chartStudy'||exact?.kind==='closedCandle')return {text:aliasQuestion(polite)};
     const follow=followup(polite,context);
     if(follow)return follow;
     if(/^(?:bu |su )?(?:grafigi|grafik|piyasayi) (?:oku|bir yorumla|yorumlar misin|incele|analiz et|ozetle)$/.test(polite))return {text:'grafiği analiz et'};

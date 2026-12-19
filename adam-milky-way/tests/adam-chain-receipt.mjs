@@ -24,6 +24,8 @@ const fixture=new Function(`
   const chartTabOwner=()=>JSON.stringify([request,symbol,lens,chartType]);
   const applyAdamRequest=(step,receipt)=>effects.push({step,receipt,symbol,source});
   const replyAdam=text=>published.push(text);
+  const adamContext={enabled:()=>false},replayEnd=null,renderChartAnswer=()=>{};
+  const answerAdamClosedCandle=receipt=>effects.push({receipt,symbol,kind:'closedCandle'});
   let prepare;
   const readChartTab=()=>new Promise(resolve=>{prepare=resolve;});
   function installChartTab(packet,scope){
@@ -46,7 +48,7 @@ const fixture=new Function(`
   },setMode:mode=>installMode=mode, setPaint:value=>painted=value,close:()=>open=false,
   cancel:()=>{chartQuestion.dialogueJob.abort();chartQuestion=null;},change:()=>{symbol='EUR/USD';request++;},
   beforeAction:()=>{verifyHook=()=>request++;},future:()=>{bars=[[Math.floor(Date.now()/1000),1,3,.5,2]];},
-  state:()=>({symbol,effects,published,lines})};
+  state:()=>({symbol,effects,published,lines,chartQuestion})};
 `);
 const plan=interpretDialogue('EUR/USD 5 dk aç ve EMA 9 ve 21 kur sonra bunu test et',{},part=>
   part.toLowerCase().includes('eur')?{kind:'resolved',instrument:{name:'EUR/USD'},interval:'5'}:null);
@@ -83,3 +85,16 @@ for(const action of ['cancel','close','beforeAction']){
   assert.equal(f.state().symbol,'XAU/USD');assert.equal(f.state().effects.length,0);
 }
 console.log('ADAM chains: only the verified chart and fully painted indicator can continue; cancelled, stale-context and failed loads stop.');
+
+const typed=raw=>interpretDialogue(raw,{},()=>({kind:'resolved',instrument:{name:'EUR/USD'},interval:'5'}));
+{
+  const f=fixture();f.run(typed('EUR/USD 5 dk aç ve CHoCH czi'));f.finish();await settle();
+  const q=f.state().chartQuestion;
+  assert.equal(q.name,'EUR/USD');assert.equal(q.pinnedSource,'biquote');
+  assert.equal(q.breakFilter,'CHoCH');assert.equal(q.studyDrawing,'requested');assert.equal(q.verifiedStudyOnly,true);
+  assert.match(q.actionReceipt,/EUR\/USD · 5 dk · biquote/);
+}
+{
+  const f=fixture();f.run(typed('EUR/USD 5 dk aç ve son kapanan mumu oku'));f.finish();await settle();
+  assert.deepEqual(f.state().effects,[{receipt:'EUR/USD · 5 dk · biquote',symbol:'EUR/USD',kind:'closedCandle'}]);
+}

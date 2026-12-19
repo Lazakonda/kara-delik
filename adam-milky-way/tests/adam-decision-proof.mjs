@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {adamScenarioProof,adamScenarioProofResult} from '../src/adam-decision-proof.js';
 
+import {correctChartText} from '../src/adam-dialogue.js';
+import {normalizeAdam} from '../src/adam-conversation.js';
+
 const context={scope:'XAU/USD:5:fixture',status:{data:'ready',entry:'supported'},
   decision:{levels:{entry:100,stop:96,target:109}},closedBar:[600,98,102,96,100],validUntil:900,now:700};
 const proof=adamScenarioProof(context);
@@ -27,10 +30,10 @@ const source=await readFile(new URL('../src/observatory.js',import.meta.url),'ut
 const start=source.indexOf('function liveAdamScenarioProof(');
 const end=source.indexOf("byId('question-form').addEventListener('submit', (event) => {",start);
 assert(start>=0&&end>start);
-const bind=new Function('adamScenarioProof','adamScenarioProofResult',`
+const bind=new Function('adamScenarioProof','adamScenarioProofResult','correctChartText','normalizeAdam',`
   ${source.slice(start,end)}
   const phrase=(_,tr)=>tr,chartReadingDock={isOpen:()=>true};
-  const normalizeAdam=s=>s,readAdamChartClarification=s=>s==='grafikte ciz'?'draw':null;
+  const readAdamChartClarification=s=>normalizeAdam(s)==='grafikte ciz'?'draw':null;
   let view='bars',state='ready',source='fixture',replayEnd=null,chartOffset=0,loadedInterval='5',chartBroker='fixture';
   let symbol='XAU/USD',now=700,closedBar=[600,98,102,96,100],entryStatus='supported';
   const currentSymbol=()=>[symbol],currentChartLevelMode=()=>'standard',revealed=()=>[closedBar];
@@ -43,15 +46,15 @@ const bind=new Function('adamScenarioProof','adamScenarioProofResult',`
    changed:()=>{closedBar=[900,101,102,100,101]},expire:()=>{now=900},pan:()=>{chartOffset=1},
    otherSymbol:()=>{symbol='EUR/USD'},wait:()=>{entryStatus='waiting'},scenario:()=>chartQuestion};
 `);
-for(const text of ['grafikte ciz','bunu grafikte ciz','aynisini tekrar grafige ciz']){
-  const f=bind(adamScenarioProof,adamScenarioProofResult);f.pin();
+for(const text of ['grafikte ciz','grafkte czi','bunu grafikte ciz','aynisini tekrar grafige ciz']){
+  const f=bind(adamScenarioProof,adamScenarioProofResult,correctChartText,normalizeAdam);f.pin();
   assert(f.draw(text));assert.equal(f.draws(),1);assert(f.scenario().reuseScenario);
 }
 for(const action of ['changed','expire','pan','otherSymbol','wait']){
-  const f=bind(adamScenarioProof,adamScenarioProofResult);f.pin();f[action]();
+  const f=bind(adamScenarioProof,adamScenarioProofResult,correctChartText,normalizeAdam);f.pin();f[action]();
   assert(f.draw('grafikte ciz'));assert.equal(f.draws(),0);assert.match(f.reply(),/bir şey çizmedim/);
 }
-const noPlan=bind(adamScenarioProof,adamScenarioProofResult);
+const noPlan=bind(adamScenarioProof,adamScenarioProofResult,correctChartText,normalizeAdam);
 noPlan.wait();noPlan.pin();assert(noPlan.draw('grafikte ciz'));assert.equal(noPlan.draws(),0);
 assert.equal(noPlan.draw('grafikte cizme'),false);
 assert(source.indexOf('if(adamSameScenarioDrawing(submitted))return;')<source.indexOf('const dialogue=chartReadingDock?.isOpen()?chartReadingDock.workspace?.interpret?.(submitted)'));
