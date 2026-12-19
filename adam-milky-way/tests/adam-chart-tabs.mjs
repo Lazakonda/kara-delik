@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readAdamChartTab} from '../src/adam-chart-tabs.js';
+import {normalizeAdam} from '../src/adam-conversation.js';
+const read=s=>readAdamChartTab(s,normalizeAdam);
+assert.deepEqual(read('Grafik sekmelerini listele'),{kind:'list'});
+assert.deepEqual(read('Yeni sekmede XAU/USD 5 dk aç'),{kind:'add',query:'xau usd 5 dk ac'});
+assert.deepEqual(read('2. sekmeye geç'),{kind:'select',index:2});
+assert.deepEqual(read('1. sekmeyi kapat'),{kind:'close',index:1});
+assert.deepEqual(read('-1. sekmeyi kapat'),{kind:'invalid'});
+assert.deepEqual(read('9. sekmeye geç'),{kind:'invalid'});
+for(const s of ['Yeni sekmede XAU/USD 5 dk açma','Son sekmeyi kapat','Hepsini kapat','2. sekmeyi kapat ve 1. sekmeyi aç','2. pozisyonu kapat'])assert.equal(read(s),null);
+console.log('ADAM chart tabs: precise commands with no unrelated or compound close.');
