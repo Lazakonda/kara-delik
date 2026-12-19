@@ -18,6 +18,9 @@ for(const [text,expected] of [
  ['yatay ızgarayı kapat',{id:'appearance',key:'horizontalGrid',value:false}],
  ['ızgarayı açar mısın',{id:'appearance-grid',value:true}],
  ['saat dilimini İstanbul’a al',{id:'appearance',key:'zone',value:'Europe/Istanbul'}],
+ ['Eksen yazı boyutunu 12 yap',{id:'appearance',key:'axisLabelSize',value:12}],
+ ['Fiyat ekseninin yazı boyutu 9 piksel olsun',{id:'appearance',key:'axisLabelSize',value:9}],
+ ['set axis text size to 15 px',{id:'appearance',key:'axisLabelSize',value:15}],
  ['fiyat eksenini sıfırla',{id:'scale-reset'}],
  ['bu sembolü izleme listesine ekle',{id:'pin-current',value:true}],
  ['açık sembolü izleme listesinden çıkar',{id:'pin-current',value:false}],
@@ -26,6 +29,7 @@ for(const [text,expected] of [
  ['canlıya dön',{id:'replay',op:'live'}]
 ])assert.deepEqual(readWorkspaceAction(text),expected,text);
 for(const text of ['filigranı kapatma','takvimi açma','bu sembolü izleme listesine ekleme','fiyat etiketini kapat ve alarm kur',
+ 'eksen yazı boyutunu 16 yap','eksen yazı boyutunu 8 yap','eksen yazı boyutunu -12 yap','eksen yazı boyutunu 12.5 yap','eksen yazı boyutunu 12 yapma','eksen yazı boyutunu 12 yap ve emir aç',
  'EUR/USD fiyat çizgisini kapat','nesne ağacını nasıl açarım','Footprint aç','TPO aç','bütün çizimleri sil','gerçek emir aç'])
  assert.equal(readWorkspaceAction(text),null,text);
 const resolve=text=>text==='XAU/USD aç'?{kind:'resolved',instrument:{name:'XAU/USD'}}:null;

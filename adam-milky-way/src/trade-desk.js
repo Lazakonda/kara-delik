@@ -246,7 +246,7 @@ async function evaluateAdaptiveScan(row,assessed,symbol,style,load,signal,option
   let context={symbol,source:row.source,interval,state:'ready',view:'bars'};
   let result=readAdaptiveScan(row.series,context,{...options,modes});
   const nativeInterval=nativeAdaptiveInterval(context);
-  let contextIssue,contextLimit;
+  let contextIssue=result.kind==='no-context'&&!nativeInterval&&interval==='5'&&row.source==='biquote'?'native-hourly-not-configured':undefined,contextLimit;
   if(result.kind==='no-context'&&nativeInterval){
     // One request, with room for both same-provider hosts (3.8s + 5s).
     const deadline=scanDeadline(signal,9000);
@@ -523,6 +523,7 @@ export function adamScanCoverageDataReasons(rows){
 }
 function scanContextDetail(row){
   if(row.kind!=='adaptive-context')return null;
+  if(row.contextIssue==='native-hourly-not-configured')return 'not-configured';
   if((row.issue==='limited'&&row.limitStage==='context')||row.contextIssue==='context-limit-deferred')return 'provider-limit';
   if(row.contextIssue==='wrong-source'||row.adaptiveCoverage?.issue==='conflict')return 'conflict';
   if(row.adaptiveCoverage?.issue==='overlap')return 'overlap';
@@ -950,6 +951,7 @@ const scanIssueCopy={
   cancelled:['This market was not read before the scan stopped.','Tarama durdurulmadan önce bu piyasa okunmadı.'],
   'connection-deferred':['Not checked: the connection went offline.','Kontrol edilmedi: bağlantı kesildi.'],
   'limit-deferred':['Not checked because of a provider request limit. Other sources can continue.','Kaynağın istek sınırı nedeniyle kontrol edilmedi. Diğer kaynaklar devam edebilir.'],
+  'native-hourly-not-configured':['A complete H1 window could not be built from 5m candles; direct H1 is not configured for this market.','5 dk mumlardan tam H1 penceresi oluşmadı; bu sembolde doğrudan H1 okuması yapılandırılmamış.'],
   'context-limit-deferred':['Higher-timeframe candles were not requested because of a provider limit.','Kaynak sınırı nedeniyle üst zaman dilimi mumları istenmedi.'],
   limited:['The provider is temporarily limiting requests. Try later.','Veri kaynağı isteklere geçici sınır koydu. Bir süre sonra dene.'],
   forbidden:['The provider did not permit this browser request.','Veri kaynağı bu tarayıcı isteğine izin vermedi.'],

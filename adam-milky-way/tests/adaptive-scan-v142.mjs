@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {scanTradeDesk,scanTradeDeskFresh,scanAuditSnapshot,readAdaptiveScan,refreshScanResult,scanResultStage,tradeProfiles} from '../src/trade-desk.js';
+import {scanTradeDesk,scanTradeDeskFresh,scanAuditSnapshot,adamScanSymbolStatus,readAdaptiveScan,refreshScanResult,scanResultStage,tradeProfiles} from '../src/trade-desk.js';
 import {inspectAdaptiveLiveSearch} from '../src/adaptive-live-search.js';
 import {adaptiveObservation} from '../src/adaptive-observer.js';
 import {pinnedTradeView} from '../src/trade-follow.js';
@@ -54,6 +54,15 @@ const euro=async (source)=> (await scanTradeDesk('fast',['EUR/USD'],async (symbo
 assert.equal((await euro('biquote')).adaptiveRead.contextSource,'native-hourly');
 assert.deepEqual(calls.splice(0),[['EUR/USD','5'],['EUR/USD','60']]);
 assert.equal((await euro('Kraken')).kind,'adaptive-context');
+const silverCalls=[];
+const silver=(await scanTradeDesk('fast',['XAG/USD'],async(symbol,interval)=>{
+  silverCalls.push([symbol,interval]);return {series:full.slice(-288),source:'biquote'};
+},undefined,{now:()=>start+1802,costBps:0,levelMode:'adaptive'}))[0];
+assert.equal(silver.kind,'adaptive-context');
+assert.equal(silver.contextIssue,'native-hourly-not-configured');
+assert.equal(silver.closedAt,full.at(-1)[0]+step);
+assert.deepEqual(silverCalls,[['XAG/USD','5']],'missing route must not be logged as a provider request');
+assert.equal(adamScanSymbolStatus([silver],['XAG/USD'])[0].contextDetail,'not-configured');
 console.log('Adaptive scan/chart parity: original anchor, same adjusted levels, missing context, source verification, stale/cost/offline guards and no false evidence.');
 
 // While the second market's 5m read is pending, its sibling may get 429.

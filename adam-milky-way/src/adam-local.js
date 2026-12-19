@@ -47,6 +47,11 @@ const appearanceControls=[
 ];
 const zones={utc:'UTC',istanbul:'Europe/Istanbul',londra:'Europe/London',london:'Europe/London','new york':'America/New_York'};
 function explicitTool(text){
+  const size=/^(?:(?:fiyat )?eksen(?:in(?:in)?)? (?:yazi|metin) boyutu(?:nu)? (\d{1,2})(?: (?:px|piksel))? (?:yap|ayarla|olsun)|(?:set )?axis text size (?:to )?(\d{1,2})(?: px)?)$/.exec(text);
+  if(size){
+    const value=Number(size[1]??size[2]);
+    return value>=9&&value<=15?{id:'appearance',key:'axisLabelSize',value}:null;
+  }
   const zone=/^(?:grafik )?saat dilimini (utc|istanbul|londra|london|new york)(?: a| e| ya| ye)? (?:yap|al|cevir|ayarla)$/.exec(text);
   if(zone)return {id:'appearance',key:'zone',value:zones[zone[1]]};
   for(const [key,pattern] of appearanceControls){
@@ -66,6 +71,7 @@ function explicitTool(text){
   return null;
 }
 export function readWorkspaceAction(input){
+  if(/(?:^|[\s:])[-−+]\s*\d|\d[.,]\d/.test(String(input))&&/eksen|axis/i.test(String(input)))return null;
   const text=normalize(input).replace(/^(?:(?:adam|bana|lutfen|please|simdi|biraz|su|bu|bir) )+/,'')
     .replace(/ (ac|goster|kapat|ciz|gizle|ekle|kaldir|baslat|durdur|yap|cevir)(?:ar|er|r|ir|ur) (?:misin|musun)$/,' $1')
     .replace(/ (?:misin|musun|lutfen|please)$/,'');
