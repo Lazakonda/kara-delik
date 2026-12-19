@@ -18,6 +18,34 @@ const sourceReasons=Object.freeze({
  refresh:['Settings or scan changed','Ayar değişti veya yeniden tarama gerekiyor'],
  unknown:['Other data issues','Diğer veri sorunları']
 });
+const contextReasons=Object.freeze({
+ 'not-configured':['direct H1 not configured','doğrudan H1 yapılandırılmamış'],
+ 'provider-limit':['provider limit','kaynak sınırı'],
+ conflict:['records disagree','mum kayıtları uyuşmuyor'],
+ overlap:['too few matching candles','eşleşen mum yetersiz'],
+ gaps:['gaps in higher-timeframe data','üst dilim geçmişi kesintili'],
+ connection:['request did not complete','üst dilim isteği tamamlanmadı'],
+ unknown:['details not recorded','ayrıntı kayıtlı değil']
+});
+function formatContextReasons(rows,expected,phrase){
+ if(!expected||!Array.isArray(rows))return null;
+ const current=new Map();
+ for(const row of rows)if(typeof row?.symbol==='string'&&row.symbol.trim())
+  current.set(row.symbol.trim().toUpperCase(),row);
+ const context=[...current.values()].filter(row=>row.code==='context');
+ // Only break down a complete, internally consistent report. Older reports
+ // may not have per-symbol records, and an unknown detail is not a diagnosis.
+ if(context.length!==expected)return null;
+ const counts=new Map();
+ for(const row of context){
+  const detail=Object.hasOwn(contextReasons,row.contextDetail)?row.contextDetail:'unknown';
+  counts.set(detail,(counts.get(detail)??0)+1);
+ }
+ if(counts.size===1&&counts.has('unknown'))return null;
+ return phrase('Higher timeframe detail: ','Üst zaman dilimi ayrıntısı: ')+
+  Object.entries(contextReasons).filter(([key])=>counts.has(key))
+   .map(([key,label])=>phrase(...label)+' '+counts.get(key)).join(' · ');
+}
 const count=n=>Number.isSafeInteger(n)&&n>=0?n:0;
 export function formatAdamScanCoverage(report,phrase=(en)=>en){
  const c=report?.coverage;
@@ -37,6 +65,7 @@ export function formatAdamScanCoverage(report,phrase=(en)=>en){
   phrase(done+'/'+total+' markets evaluated; '+count(c.checked)+' checked.',done+'/'+total+' piyasa değerlendirildi, '+count(c.checked)+' kontrol edildi.'),
   status.length?status.join(' · '):null,
   issues?phrase(issues+' data issues',issues+' veri sorunu')+(reasons.length?': '+reasons.map(([id,n])=>phrase(...sourceReasons[id])+' '+n).join(' · '):'.'):null,
+  formatContextReasons(report.symbolStatus,count(report.dataReasons?.context)<=issues?count(report.dataReasons?.context):0,phrase),
   total>done?phrase('An unevaluated market is not counted as “no setup”.','Değerlendirilemeyen piyasa “kurulum yok” sayılmaz.'):null
  ].filter(Boolean).join('\n');
 }

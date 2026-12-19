@@ -12,3 +12,25 @@ assert.match(text,/38 veri sorunu: Üst zaman dilimi eksik 34 · Güncel olmayan
 assert(!text.includes('Ayar değişti'));assert(!text.includes('TP'));
 assert.match(text,/Değerlendirilemeyen piyasa/);
 console.log('ADAM scan coverage questions and separate reasons (pending, stale, source, session) pass.');
+
+const splitContext={total:8,coverage:{checked:7,assessed:1,issues:4,pending:1,closed:1,awaitingClose:1},
+ dataReasons:{context:4},symbolStatus:[
+  {symbol:'EUR/USD',code:'context',contextDetail:'not-configured'},
+  {symbol:'USD/JPY',code:'context',contextDetail:'gaps'},
+  {symbol:'GBP/USD',code:'context',contextDetail:'provider-limit'},
+  {symbol:'XAG/USD',code:'context',contextDetail:'unknown-future-enum'},
+  {symbol:'XAU/USD',code:'closed',contextDetail:'gaps'},
+  {symbol:'BTC/USD',code:'deferred',contextDetail:'provider-limit'},
+  {symbol:'ETH/USD',code:'checked'}
+ ]};
+const grouped='Üst zaman dilimi ayrıntısı: doğrudan H1 yapılandırılmamış 1 · kaynak sınırı 1 · üst dilim geçmişi kesintili 1 · ayrıntı kayıtlı değil 1';
+assert.ok(format(splitContext,tr).includes(grouped));
+assert.ok(format(splitContext).includes('Higher timeframe detail: direct H1 not configured 1'));
+assert.ok(format({...splitContext,symbolStatus:[{symbol:'eur/usd',code:'context',contextDetail:'gaps'},...splitContext.symbolStatus]},tr).includes(grouped));
+for(const report of [
+ {...splitContext,symbolStatus:null},
+ {...splitContext,dataReasons:{context:3}},
+ {...splitContext,dataReasons:{context:5}},
+ {...splitContext,symbolStatus:splitContext.symbolStatus.map(row=>({...row,contextDetail:null}))},
+ {...splitContext,symbolStatus:[...splitContext.symbolStatus,{symbol:'EUR/USD',code:'checked'}]}
+])assert.ok(!format(report,tr).includes('Üst zaman dilimi ayrıntısı:'));

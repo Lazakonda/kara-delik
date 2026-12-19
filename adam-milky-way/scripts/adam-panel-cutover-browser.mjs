@@ -19,7 +19,7 @@ const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,form=byId('questio
 const missionShell={workspace:byId('mission-workspace')};
 const existing=byId('existing-setting');
 const chartReadingDock=mountChartReadingDock({chart:byId('chart-panel'),launcherAnchor:byId('anchor'),form,answer,phrase,getContext:()=>'BTC/USD · 5 dk'});
-const tradeDesk={saveScanAudit:()=>{window.scanAuditSaved=true;return true;},adamScanSnapshot:()=>({total:167,interval:'5',canExportAudit:true,coverage:{checked:167,assessed:30,issues:46,expiredAssessments:91,pending:0},dataReasons:{context:34,candles:8,stale:4},confirmed:0,waiting:3,results:[],symbolStatus:[{symbol:'EUR/USD',source:'biquote',code:'context',contextDetail:'provider-limit'},{symbol:'BTC/USD',source:'Kraken',code:'checked'},{symbol:'XAU/USD',code:'not-started'}]})};
+const tradeDesk={saveScanAudit:()=>{window.scanAuditSaved=true;return true;},adamScanSnapshot:()=>({total:167,interval:'5',canExportAudit:true,coverage:{checked:167,assessed:30,issues:46,expiredAssessments:91,pending:0},dataReasons:{context:34,candles:8,stale:4},confirmed:0,waiting:3,results:[],symbolStatus:[{symbol:'EUR/USD',source:'biquote',code:'context',contextDetail:'provider-limit'},{symbol:'BTC/USD',source:'Kraken',code:'checked'},{symbol:'XAU/USD',code:'not-started'},...Array.from({length:33},(_,i)=>({symbol:'FIXTURE-'+i,code:'context',contextDetail:i<20?'not-configured':'gaps'}))]})};
 const currentSymbol=()=>['BTC/USD'],loadedInterval='5',priceText=String;
 let chartQuestion=null;
 const present=(text,kind)=>{answer.textContent=text;chartReadingDock.response(kind);};
@@ -54,6 +54,7 @@ try{
   assert.match(await answer.innerText(),/Teyitli: 0 · Tetik bekliyor: 3 · Veri sorunu: 46/);
   await ask('neden 30/167',/30\/167 piyasa değerlendirildi, 167 kontrol edildi/);
   assert.match(await answer.innerText(),/46 veri sorunu: Üst zaman dilimi eksik 34 · Eksik veya kesintili mumlar 8 · Güncel olmayan mumlar 4/);
+  assert.match(await answer.innerText(),/Üst zaman dilimi ayrıntısı: doğrudan H1 yapılandırılmamış 20 · kaynak sınırı 1 · üst dilim geçmişi kesintili 13/);
   assert.doesNotMatch(await answer.innerText(),/TP|SL/);
   await page.getByRole('button',{name:'Tüm tarama kaydını indir',exact:true}).click();
   assert.equal(await page.evaluate(()=>window.scanAuditSaved),true);
