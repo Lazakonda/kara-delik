@@ -1,5 +1,5 @@
 // Chat-only interpretation. Keep raw messages for history. No free-form code or trade execution.
-import {normalizeAdam,adamRequest} from './adam-conversation.js?v=99590';
+import {normalizeAdam,adamRequest,testAverage} from './adam-conversation.js?v=99590';
 
 const vocabulary=('grafik grafikte grafikten grafige grafigi grafikteki cizdiklerini cizgileri cizimlerini '+
   'gosterge gostergeleri indikator indikatorleri indikatorlerin orderblock fibonacci islem onerisi '+
@@ -33,7 +33,66 @@ export function correctChartText(raw){
   });
 }
 
+
+// Never select or enable a strategy on the user's behalf. Compare identical samples.
+export function averageComparison(bars,{periods,cadence,now,bps=null,scope,phrase,timeLabel}){
+  const results=['EMA','SMA'].map(type=>testAverage(bars,{type,periods,cadence,now,bps}));
+  if(results.some(r=>!r))return {text:phrase('Too few consecutive closed candles for both tests.',
+    'İki testi de yapmaya yetecek kadar ardışık kapanmış mum yok.')};
+  const [a,b]=results;
+  const pct=x=>(x>0?'+':'')+(x*100).toFixed(2)+'%';
+  const row=(type,s)=>type+'  '+(s.trades.length?pct(s.net??s.gross)+' · '+s.trades.length+phrase(' trades',' işlem'):
+    phrase('No closed trades','Kapanmış işlem yok'));
+  const title=periods.join(' / ')+phrase(' · Last 30%',' · Son %30')+(bps===null?phrase(' · gross',' · brüt'):phrase(' · net',' · net'));
+  const detail=[scope+' · '+a.count+phrase(' closed candles',' kapanmış mum'),
+    periods.length===1?phrase('Close versus moving average.','Kapanış ile ortalama karşılaştırıldı.'):
+      phrase('Fast versus slow moving average.','Hızlı ve yavaş ortalama karşılaştırıldı.'),
+    phrase('Long after an upward cross, flat after a downward cross. Next-open fills. Each sample starts flat.',
+      'Yukarı kesişimde alış, aşağı kesişimde çıkış. Sonraki açılış fiyatı kullanıldı. İki bölüm de pozisyonsuz başlar.'),
+    phrase('Open trades excluded. Compounded returns without leverage.','Açık işlemler hariç. Getiri bileşik ve kaldıraçsız.'),
+    bps===null?phrase('Costs excluded.','Masraflar hariç.'):bps+phrase(' bps per side.',' baz puan / yön.')];
+  for(const key of ['first','last']){
+    detail.push('',(key==='first'?phrase('First 70%','İlk %70'):phrase('Last 30%','Son %30'))+' · '+timeLabel(a[key].from)+' – '+timeLabel(a[key].until));
+    for(const r of results){
+      const sample=r[key];
+      const drawdown=sample.trades.length?phrase(' · Drawdown at exits ',' · İşlem kapanışlarında en büyük düşüş ')+pct(sample.drawdown):'';
+      detail.push(row(r.type,sample)+drawdown+(sample.open?phrase(' · One open trade excluded',' · Bir açık işlem hariç'):''));
+    }
+  }
+  detail.push('',phrase('Ask for another cost or choose “EMA draw” or “SMA draw”.',
+    '“5 baz puanla tekrar hesapla”, “EMA çiz” veya “SMA çiz” yazabilirsin.'));
+  const sparse=Math.min(a.last.trades.length,b.last.trades.length)<3;
+  const conclusion=sparse?phrase('Too few closed trades to rank.','Karşılaştırma için kapanan işlem az.'):
+    phrase('Historical results only.','Geçmiş sonuçlar geleceği garanti etmez.');
+  return {text:[title,row('EMA',a.last),row('SMA',b.last),conclusion].join('\n'),details:detail.join('\n'),
+    comparison:{periods:periods.slice(),bps}};
+}
+function compareRequest(t,context){
+  if(!/\bema\b/.test(t)||!/\bsma\b/.test(t)||!/\b(?:karsilastir|kiyasla|hangisi|daha iyi|mi|vs|test et)\b/.test(t))return null;
+  const query=t.replace(/^(?:(?:adam|bana|lutfen|grafikte) )+/,'');
+  const fee=query.match(/\b(\d+) (?:baz puan|bps)(?: masrafla)?\b/);
+  const bps=fee?Number(fee[1]):null;
+  const spec=query.replace(fee?.[0]??'','').replace(/\b(?:karsilastir|kiyasla|hangisi|daha iyi|geri test|gecmiste|backtest|yap|test et|daha basarili|birlikte|ayni donemlerde|icin|yi|mi|ile|ve|vs)\b/g,' ').replace(/\s+/g,' ').trim();
+  const matched=spec.match(/^(ema|sma)(?: (\d{1,3})(?: (\d{1,3}))?)? (ema|sma)(?: (\d{1,3})(?: (\d{1,3}))?)?$/);
+  if(!matched||matched[1]===matched[4]||bps>500)return {issue:'compare'};
+  const values=items=>items.filter(Boolean).map(Number).sort((x,y)=>x-y);
+  const left=values(matched.slice(2,4)),right=values(matched.slice(5));
+  if(left.length&&right.length&&String(left)!==String(right))return {issue:'compare'};
+  const periods=left.length?left:right.length?right:context.comparison?.periods??context.custom?.periods;
+  if(!periods?.length||periods.some(n=>n<2||n>200)||new Set(periods).size!==periods.length)return {issue:'compare'};
+  return {steps:[{kind:'compareAverage',periods,bps}]};
+}
+
 function followup(t,context){
+  const compare=compareRequest(t,context);
+  if(compare)return compare;
+  if(context.comparison){
+    const fee=t.match(/^(?:bunu |ikisini )?(\d+) (?:baz puan(?:la)?|bps)(?: masrafla| maliyetle)? (?:tekrar |yeniden )?(?:hesapla|dene|test et|karsilastir|kiyasla)$/);
+    if(fee)return Number(fee[1])>500?{issue:'compare'}:{steps:[{kind:'compareAverage',periods:context.comparison.periods,bps:Number(fee[1])}]};
+    const pick=t.match(/^(ema|sma)(?: yi)? (?:kur|ciz|ekle|goster)$/);
+    if(pick)return {action:{kind:'custom',type:pick[1].toUpperCase(),periods:context.comparison.periods}};
+    if(/^(?:onu|bunu|ikisini|daha iyi olani) (?:kur|ciz|test et|kaldir|sil)$/.test(t))return {issue:'context'};
+  }
   const {custom,overlay,lastEdit,plan}=context;
   if(plan&&/^(?:neden|neden bekle|niye bekle|neden bekliyoruz|neyi bekliyoruz|neden giris yok|neden islem yok|teyit ne zaman|neden teyit yok)$/.test(t))return {steps:[{kind:'levels',explain:true}]};
   if(/^(?:bunu|onu|sonuncuyu|son ekledigini)(?: grafikten)? (?:sil|kaldir|kapat|temizle)$/.test(t)){
@@ -65,6 +124,10 @@ function step(raw){
   const t=normalizeAdam(raw).replace(/^(?:(?:adam|bana|lutfen|simdi|grafikte|grafige) )+/,'');
   if(/^(?:(?:bunu|onu) )?(?:gecmiste )?(?:test et|backtest(?: yap)?|dene|sina)$/.test(t))
     return {kind:'testAverage',bps:null};
+  if(/^(?:gecmiste )?(?:test et|backtest(?: yap)?) \d+ (?:baz puan|bps)(?: masrafla| maliyetle)?$|^\d+ (?:baz puan|bps)(?: masrafla| maliyetle)? (?:test et|backtest(?: yap)?)$/.test(t)){
+    const fee=adamRequest('bunu '+raw);
+    return fee?.kind==='testAverage'?fee:null;
+  }
   const a=adamRequest(raw);
   if(a?.kind==='testAverage')return a;
   if(['toggle','group'].includes(a?.kind)&&a.id!=='levels')return a;
@@ -86,8 +149,22 @@ export function interpretDialogue(raw,context={},resolveMarket=()=>null){
   });
   const pieces=chainText.split(/(?<=\b(?:kur|ekle|aç|ac|geç|gec|çiz|ciz|kapat|kaldır|kaldir|göster|goster|yap|oluştur|olustur|ver|et|sil|bul))\s*(?:[,;]\s*(?:(?:ve|sonra|ardından|ardindan|daha sonra)\s+)?|\s+(?:ve sonra|ve ardından|ve ardindan|ve|sonra|ardından|ardindan|daha sonra)\s+)/iu);
   if(pieces.length===1){
-    if(protectedRequest.test(t)||negative.test(t)||/[;=%<>+-]|\d[.,]\d/.test(text))return {text};
-    return followup(t,context)??{text};
+    if(protectedRequest.test(t)||negative.test(t))return {text};
+    if(/[;=%<>+−-]|\d[.,]\d/.test(text)){
+      if(/\bema\b/.test(t)&&/\bsma\b/.test(t)&&/\b(?:karsilastir|kiyasla|hangisi|vs|daha iyi)\b/.test(t))return {issue:'compare'};
+      return {text};
+    }
+    const polite=t.replace(/^(?:(?:adam|lutfen|simdi|bana|benim icin) )+/,'').replace(/ (?:lutfen|rica etsem)$/,'')
+      .replace(/ (kur|kaldir|ekle|ciz|sil|goster|ac|kapat|yap|ver|oner|olustur|kiyasla|karsilastir)(?:ar|er|r|ir|ur) (?:misin|musun)$/,' $1');
+    const follow=followup(polite,context);
+    if(follow)return follow;
+    if(/^(?:bu |su )?(?:grafigi|grafik|piyasayi) (?:oku|bir yorumla|yorumlar misin|incele|analiz et|ozetle)$/.test(polite))return {text:'grafiği analiz et'};
+    if(/^(?:(?:bu |su )?(?:grafikte|grafik icin|piyasada) )?(?:islem yonu ne|islem yonu nedir|islem fikri ver|islem oner|bir islem oner|islem plani hazirla|isleme nereden girilir|giris neresi|nereden girilir|tp sl ver|giris tp sl ver)$/.test(polite))
+      return {text:'işlem önerisi ver'};
+    const reverse=polite.match(/^(?:grafige |grafikte )?(\d{1,3})(?: (?:ve |ile )?(\d{1,3}))? (ema|sma)(?: yi)? (kur|ciz|ekle|olustur)$/);
+    if(reverse)return {text:[reverse[3],reverse[1],reverse[2],reverse[4]].filter(Boolean).join(' ')};
+    if(polite!==t&&(adamRequest(polite)||/^(?:ict|smc|order ?block) (?:ciz|goster)$/.test(polite)))return {text:polite};
+    return {text};
   }
   if(pieces.length>3||protectedRequest.test(t)||negative.test(t)||/[=%<>]|\d[.,]\d|[-−]\s*\d/.test(text))return {issue:'chain'};
   if(pieces.length>1&&/^(?:bunu )?(?:grafikte |grafige )?(?:ciz|isaretle)$/.test(normalizeAdam(pieces.at(-1)))&&

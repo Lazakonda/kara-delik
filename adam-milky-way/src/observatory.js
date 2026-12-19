@@ -137,7 +137,7 @@ import { chartPriceOrigin, mountChartPriceOrigin } from './chart-price-origin.js
 import { mountBrokerPriceCompare } from './broker-price-compare.js?v=99173';
 import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, readSnapshotQuote, requestBiquoteJson, retryDelay } from './quote-integrity.js?v=99188';
 import { simplifyWorkspaceNav, isWorkspaceLinkActivation } from './workspace-nav.js?v=99303';
-import { mountWorkshopLab } from './workshop-lab.js?v=99376';
+import { mountWorkshopLab } from './workshop-lab.js?v=99590';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
 import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99584';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
@@ -163,7 +163,7 @@ import { educationFor, nyWindow } from './education.js?v=99341';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
-import {interpretDialogue} from './adam-dialogue.js?v=99590';
+import {interpretDialogue,averageComparison} from './adam-dialogue.js?v=99590';
 import {mountImageRoute} from './adam-image-route.js?v=99590';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99439';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99584';
@@ -4829,7 +4829,11 @@ function applyAdamLayerCommand(expected){
   chartQuestion={layerCommandResult:{kind:changed.before===expected.enabled&&changed.actual===expected.enabled?'applied':'unknown',
     name:expected.name,enabled:expected.enabled}};
   renderChartAnswer();
-  if(chartQuestion?.layerCommandResult?.kind==='applied')suggestLayerUndo();
+  if(chartQuestion?.layerCommandResult?.kind==='applied'){
+    if(expected.enabled&&typeof layerSnapshot==='function')lastAdamEdit={snapshot:JSON.stringify(layerSnapshot()),
+      action:{kind:'toggle',id:expected.id,enabled:true}};
+    suggestLayerUndo();
+  }
 }
 function currentAdamIndicatorReading(request,kind) {
   const end=visibleCandleEnd(),interval=String(loadedInterval),symbol=currentSymbol()[0];
@@ -5997,12 +6001,15 @@ function readAdamDialogue(raw){
   const plan=Boolean(snap.key&&chartQuestion?.intent==='levels'&&chartQuestion.name===currentSymbol()[0]&&
     String(chartQuestion.interval)===String(loadedInterval)&&chartQuestion.pinnedSource===source);
   const lastEdit=snap.key&&layerMostRecent&&lastAdamEdit?.snapshot===JSON.stringify(snap)?lastAdamEdit.action:null;
-  return interpretDialogue(raw,{custom:snap.custom,overlay,lastEdit,plan},
+  const comparison=snap.key&&chartQuestion?.averageScope===snap.key?chartQuestion?.comparison:null;
+  return interpretDialogue(raw,{custom:snap.custom,overlay,lastEdit,plan,comparison},
     part=>readAdamPeriodSwitch(part)??readAdamMarketSwitch(part));
 }
 function runAdamDialogue(dialogue){
   if(dialogue.issue){
     const notes={
+      compare:phrase('Which periods should I compare? Try “EMA 9 21 vs SMA 9 21”.',
+        'Hangi dönemleri kıyaslayayım? Örneğin “EMA 9 21 ile SMA 9 21 karşılaştır” yaz.'),
       context:phrase('Which indicator or drawing do you mean?','Hangi göstergeyi veya çizimi kastettin?'),
       period:phrase('Use distinct periods from 2 to 200.','2 ile 200 arasında farklı dönemler seç.'),
       market:phrase('Specify a single listed symbol and period first.','Önce bir sembol ve süre belirt. Örneğin “BTC/USD 5 dk aç ve ICT çiz”.'),
@@ -6026,6 +6033,12 @@ function runAdamDialogue(dialogue){
         String(custom.periods)===String(first.periods)&&adamAverage?.painted?.every(Boolean)&&!spotlight;
       if(!result.changed&&!exists){replyAdam(result.text,result.details);return;}
       receipt=[receipt,result.text].filter(Boolean).join('\n');
+    }
+    if(final.kind==='compareAverage'){
+      const scope=currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source;
+      const result=averageComparison(bars,{...final,cadence:Number(loadedInterval)*60,now:Date.now()/1000,scope,phrase,timeLabel});
+      chartQuestion={workspaceReply:result.text,workspaceDetails:result.details,averageScope:adamAverageKey(),comparison:result.comparison};
+      renderChartAnswer();return;
     }
     if(final.kind==='structure'){askStructure(final.mode,receipt);return;}
     if(['summary','levels'].includes(final.kind)){

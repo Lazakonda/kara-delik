@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {interpretDialogue} from '../src/adam-dialogue.js';
+import {interpretDialogue,averageComparison} from '../src/adam-dialogue.js';
 import {adamRequest,wantsTradePlan} from '../src/adam-conversation.js';
 import {readAdamExplicitChartPeriod} from '../src/adam-explicit-chart-period.js';
 import {readAdamSymbolSwitch} from '../src/adam-symbol-intent.js';
@@ -56,3 +56,30 @@ for(const title of ['BTC/USD','M5','BTCUSD\nM5','BTCUSD M5\nXAUUSD H1','BTCUSD M
 assert.equal(chartFromHeading('BTC/USD M5',markets,['60']).auto,false);
 await assert.rejects(readLocalHeading({size:12000001,type:'image/png'},null,()=>assert.fail()),/file/);
 console.log('ADAM chart dialogue, reversible edits, strict sequences and screenshot evidence passed.');
+
+assert.deepEqual(ask('Grafiğe 9 ve 21 EMA ekler misin?'),custom);
+assert.equal(ask('ADAM bana fibonacci kurar mısın?').id,'fib');
+assert.equal(read('Bir işlem önerir misin?').text,'işlem önerisi ver');
+assert.equal(read('EMA 9 ve 21 kurup 5 baz puan maliyetle test et').steps.at(-1).bps,5);
+const comparison={periods:[9,21],bps:5};
+const compareStep={kind:'compareAverage',...comparison};
+assert.deepEqual(read('EMA 9 ve 21 ile SMA 9 ve 21 karşılaştır 5 baz puan').steps,[compareStep]);
+assert.equal(read('EMA mı SMA mı daha iyi?').issue,'compare');
+assert.deepEqual(read('EMA mı SMA mı daha iyi?',{custom}).steps,[{...compareStep,bps:null}]);
+assert.deepEqual(read('5 baz puanla tekrar hesapla',{comparison}).steps,[compareStep]);
+assert.deepEqual(read('EMA çiz',{comparison}).action,custom);
+for(const text of ['EMA 9 ile SMA 50 karşılaştır','EMA 9 vs SMA 9 -4 baz puan','EMA 9 vs SMA 9 501 baz puan',
+  'EMA 9 ile SMA 9 ve RSI karşılaştır','EMA 9 vs SMA 9 1.5 baz puan'])assert.equal(read(text).issue,'compare',text);
+for(const text of ['EMA ve SMA karşılaştırma','EMA 9 kurma','bunu kaldırma','SMA çizme','EMA çizme lütfen'])
+  assert.ok(!read(text,{comparison}).steps&&!read(text,{comparison}).action,text);
+const bars=Array.from({length:401},(_,i)=>[300+i*300,110+9*Math.sin((i-1)/6),122,98,110+9*Math.sin(i/6)]);
+const settings={...comparison,cadence:300,now:120301,scope:'TEST',phrase:(_,tr)=>tr,timeLabel:String};
+const report=averageComparison(bars,settings);
+assert.deepEqual(report.comparison,comparison);
+assert.match(report.text,/Son %30 · net\nEMA .+\nSMA /);
+assert.match(report.details,/400 kapanmış mum/);
+assert.match(report.details,/5 baz puan/);
+assert.equal(averageComparison(bars.slice(-8),settings).comparison,undefined);
+bars.at(-1)[4]=200;
+assert.deepEqual(averageComparison(bars,settings),report);
+console.log('Matched EMA/SMA experiments, follow-ups, fees and closed-only evidence passed.');
