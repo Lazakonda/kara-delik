@@ -1,4 +1,4 @@
-import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,wantsTradePlan,isChartSummary,verifiedBlock,averageSeries,crosses,shortSetup} from './adam-conversation.js?v=99590';
+import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,wantsTradePlan,isChartSummary,verifiedBlock,averageSeries,crosses,shortSetup} from './adam-conversation.js?v=99638';
 import {createAppearancePrefs,axisCandleLabel} from './chart-appearance-prefs.js?v=99575';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99575';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
@@ -62,7 +62,8 @@ import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99554';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99574';
-import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.js?v=99637';
+import {adamLayerTransaction} from './adam-layer-transaction.js?v=99638';
+import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.js?v=99638';
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99558';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99579';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
@@ -73,7 +74,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99631';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99637';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99638';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -144,7 +145,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99637";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99638";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -164,10 +165,10 @@ import { educationFor, nyWindow } from './education.js?v=99341';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
-import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99631';
-import {readFive} from './adam-five.js?v=99633';
-import {technicalReport,bandSeries} from './adam-technical.js?v=99632';
-import {interpretDialogue,averageComparison} from './adam-dialogue.js?v=99590';
+import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99638';
+import {readFive} from './adam-five.js?v=99638';
+import {technicalReport,bandSeries} from './adam-technical.js?v=99638';
+import {interpretDialogue,averageComparison} from './adam-dialogue.js?v=99638';
 import {mountImageRoute} from './adam-image-route.js?v=99590';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99439';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99584';
@@ -2930,6 +2931,28 @@ function paintAdamBands(ctx,spec,items,{firstVisible,position,priceY,right,botto
   ctx.fillStyle=colors[0];ctx.fillText('Bollinger '+period+'  ·  ±2σ',15,31);ctx.restore();
 }
 
+function guardedLayerCommit(before,expected,desiredAverage,ids,requirePaint=false){
+  const originalAverage=adamAverage;
+  const read=()=>{
+    const snap=layerSnapshot();
+    const controls=ids.every(id=>{
+      const control=activeAdamLayerControl(id);
+      return Boolean(control.button)&&control.actual===snap.ids.includes(id);
+    });
+    return {...snap,controls,painted:!!adamAverage?.painted?.length&&adamAverage.painted.every(Boolean)};
+  };
+  return adamLayerTransaction({before,expected,read,requirePaint,
+    apply:()=>{adamAverage=desiredAverage;syncAdamLayers(expected.ids,expected.preset);},
+    restore:()=>{adamAverage=originalAverage;syncAdamLayers(before.ids,before.preset);}});
+}
+function layerCommitFailure(result){
+  return {text:result==='restored'?phrase('I could not verify the change. I restored the previous layers.',
+    'Değişikliği doğrulayamadım. Önceki katmanları geri yükledim.'):
+    result==='changed'?phrase('The chart changed. I stopped without applying anything to the new chart.',
+    'Grafik değişti. Yeni grafiğe dokunmadan durdum.'):
+    phrase('I could not verify the layer state. Check the chart before retrying.',
+      'Katmanların son durumunu doğrulayamadım. Tekrar denemeden grafiği kontrol et.')};
+}
 function changeIndicators(action){
   const before=layerSnapshot(),kind=action.kind;
   const unchanged=phrase('No change on this chart.','Bu grafikte değişiklik yapılmadı.');
@@ -2958,11 +2981,15 @@ function changeIndicators(action){
       details:phrase('Only closed candles. The custom layer lasts for this session.','Sadece kapanmış mumlar. Özel katman bu oturumda geçerlidir.')};
   }
   if(kind==='undo'||kind==='redo'){
-    const target=layerHistory.move(kind,before);
+    const target=layerHistory.peek(kind,before);
     if(!target)return {text:phrase('No matching indicator change here.','Bu grafikte uygun bir gösterge değişikliği yok.')};
-    adamAverage=target.custom?{...target.custom,key:before.key,painted:[]}:null;
-    syncAdamLayers(target.ids,target.preset);
+    const ids=[...new Set([...before.ids,...target.ids])];
+    const restoredCustom=target.custom?{...target.custom,key:before.key,painted:[]}:null;
+    const outcome=guardedLayerCommit(before,target,restoredCustom,ids,Boolean(target.custom));
+    if(outcome!=='applied')return layerCommitFailure(outcome);
+    layerHistory.move(kind,before);
     layerMostRecent=true;
+    chartReadingDock?.recordVerified?.(phrase('Layer restoration verified.','Katmanların geri yüklenmesi doğrulandı.'));
     return {text:kind==='undo'?phrase('Indicator change undone.','Gösterge değişikliğini geri aldım.'):
       phrase('Indicator change redone.','Gösterge değişikliğini yeniden uyguladım.'),changed:true};
   }
@@ -2979,13 +3006,14 @@ function changeIndicators(action){
   const removeCustom=kind==='none'&&!!before.custom;
   if(!changed.length&&!removeCustom)return {text:kind==='toggle'&&activeAdamLayerControl(action.id).actual===enable?
     phrase(...layerNames[action.id])+(enable?phrase(' is already on.',' zaten açık.'):phrase(' is already off.',' zaten kapalı.')):unchanged};
-  if(removeCustom)adamAverage=null;
   const next=new Set(before.ids);
   for(const id of changed)if(enable)next.add(id);else next.delete(id);
-  syncAdamLayers(next,'');
+  const expected={key:before.key,ids:[...next].sort(),preset:'',custom:removeCustom?null:before.custom};
+  const outcome=guardedLayerCommit(before,expected,removeCustom?null:adamAverage,changed);
+  if(outcome!=='applied')return layerCommitFailure(outcome);
   trackIndicatorEdit(before);
-  const applied=changed.filter(id=>activeAdamLayerControl(id).actual===enable);
-  if(!applied.length&&!removeCustom)return {text:unchanged};
+  chartReadingDock?.recordVerified?.(phrase('Layer state verified.','Grafikteki katmanlar kontrol edildi.'));
+  const applied=changed;
   if(enable&&applied.length&&kind!=='all')lastAdamEdit={snapshot:JSON.stringify(layerSnapshot()),
     action:{kind:'group',ids:applied.slice(),enabled:true}};
   const names=applied.map(id=>phrase(...layerNames[id]));
