@@ -56,7 +56,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   field.className='adam-task-field';field.setAttribute('aria-hidden','true');
   for(let i=0;i<3;i++)field.append(make('span'));
   live.after(field);
-  let verifiedChecks=[],acceptedActivityRevision=0;
+  let verifiedChecks=[],acceptedActivityRevision=0,startedAt=0;
   function recordVerified(label){
     if(!pending||typeof label!=='string'||!label.trim()||verifiedChecks.includes(label)||verifiedChecks.length>=4)return;
     verifiedChecks.push(label);
@@ -303,9 +303,9 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const labels={success:['Completed','Tamamlandı'],error:['Could not complete','İşlem tamamlanamadı'],
       clarify:['More information needed','Ek bilgi gerekiyor'],cancelled:['Cancelled','İptal edildi'],timeout:['Timed out','İşlem zaman aşımına uğradı']};
     status.dataset.phase=kind;status.hidden=false;mark.hidden=false;
-    if(kind==='success'&&answer.textContent&&!verifiedChecks.length){status.hidden=true;return;}
+    const elapsed=startedAt?Math.max(0,(Date.now()-startedAt)/1000).toFixed(1):null;
     set(mark,kind==='success'?'✓':kind==='cancelled'?'×':'!');
-    set(progressTitle,phrase(...labels[kind]));set(progressDetail,text);showChecks();
+    set(progressTitle,kind==='success'&&elapsed!==null?phrase('Completed · ','Tamamlandı · ')+elapsed+phrase(' sec',' sn'):phrase(...labels[kind]));set(progressDetail,text);showChecks();if(kind==='success'&&!checks.hidden)checks.open=true;
   }
   function response(kind,detail){
     if(!lastMessage||cancelled||(preparing&&kind!=='preparing'))return;
@@ -404,7 +404,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       sentAttachment=attachment?.take()??null;
       refreshSentAttachment();tools?.resetDraft();
       answer.textContent='';showEvidence();message.hidden=false;pane.classList.add('adam-has-message');set(message,value);
-      delete status.dataset.phase;clearChecks();
+      delete status.dataset.phase;clearChecks();startedAt=Date.now();
       input.placeholder=phrase('Reply to ADAM…','ADAM’a yanıt ver…');
       doc.defaultView.setTimeout(()=>{
         if(draftRevision===acceptedRevision&&input.value===raw){input.value='';sync();}

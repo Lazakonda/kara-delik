@@ -72,7 +72,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99590';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99610';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -5784,7 +5784,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     present(label,'blocked');
     return;
   }
-  const stats = analysis;
+  const stats = analysis;chartReadingDock?.recordVerified?.(phrase('Chart candle data read.','Grafikteki mum verisi okundu.'));
   const threshold = stats.atr * .25;
   const direction = stats.highShift > threshold && stats.lowShift > threshold ? phrase('Highs and lows are rising.', 'Tepeler ve dipler yükseliyor.') :
     stats.highShift < -threshold && stats.lowShift < -threshold ? phrase('Highs and lows are falling.', 'Tepeler ve dipler düşüyor.') :
