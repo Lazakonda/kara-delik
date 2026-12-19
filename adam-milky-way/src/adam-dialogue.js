@@ -1,6 +1,7 @@
+import {readConditionalBreak} from './adam-conditional-break.js?v=99641';
 // Chat-only interpretation. Keep raw messages for history. No free-form code or trade execution.
 import {isAdamClosedCandleReading} from './adam-closed-candle-reading.js?v=99489';
-import {normalizeAdam,adamRequest,testAverage} from './adam-conversation.js?v=99640';
+import {normalizeAdam,adamRequest,testAverage} from './adam-conversation.js?v=99641';
 
 const vocabulary=[...new Set(('grafik grafikte grafikten grafige grafigi grafikteki cizdiklerini cizgileri cizimlerini '+
   'gosterge gostergeleri indikator indikatorleri indikatorlerin orderblock fibonacci islem onerisi '+
@@ -174,6 +175,8 @@ function step(raw){
 export function interpretDialogue(raw,context={},resolveMarket=()=>null){
   const text=correctChartText(raw).trim(),t=normalizeAdam(text);
   if(!t||text.length>700)return {text};
+  const conditional=readConditionalBreak(text,normalizeAdam,resolveMarket);
+  if(conditional)return conditional;
   const chainText=text.replace(/(^|\s)(?:açıp|acip|kurup|ekleyip|çizip|cizip)(?=\s)/giu,(_,space,offset,original)=>{
     const token=normalizeAdam(original.slice(offset).trim().split(/\s+/)[0]);
     return space+({acip:'ac',kurup:'kur',ekleyip:'ekle',cizip:'ciz'}[token]??token)+' sonra';

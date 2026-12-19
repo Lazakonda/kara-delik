@@ -2,6 +2,15 @@
 export const tools=Object.freeze({
   candles:['Candlesticks','Mum grafiği'],hollow:['Hollow candles','Boş mumlar'],line:['Line chart','Çizgi grafik'],
   heikin:['Heikin Ashi','Heikin Ashi'],area:['Area chart','Alan grafiği'],ohlc:['OHLC bars','OHLC çubukları'],
+  markers:['Line with markers','İşaretli çizgi'],stepped:['Step line','Basamaklı çizgi'],
+  baseline:['Baseline','Taban çizgisi'],columns:['Price columns','Fiyat sütunları'],
+  calendar:['Economic calendar opened.','Ekonomik takvimi açtım.'],
+  'data-window':['Data window opened.','Veri penceresini açtım.'],
+  objects:['Object tree opened.','Nesne ağacını açtım.'],
+  tables:['Tables opened.','Tabloları açtım.'],
+  'chart-settings':['Chart settings opened.','Grafik ayarlarını açtım.'],
+  'indicator-catalog':['Indicator list opened.','İndikatör listesini açtım.'],
+  tracked:['Tracked scenarios opened.','Takipteki senaryoları açtım.'],
   closer:['Zoom in','Yakınlaştır'],wider:['Zoom out','Uzaklaştır'],latest:['Latest candles','Son mumlara dön'],
   reset:['Reset chart view','Grafik görünümünü sıfırla'],history:['Archive','Arşiv'],journal:['Journal','Günlük'],
   validation:['Workshop','Atölye'],compare:['Compare symbols','Sembol karşılaştırma'],alerts:['Alerts panel','Alarm paneli'],
@@ -16,14 +25,51 @@ export const tools=Object.freeze({
 export const queries=new Set(['study','trend','pressure','higher','levels','gap','breaks','sma','rsi','stats','help']);
 const normalize=t=>String(t).toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
   .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-const types={heikin:'heikin (?:ashi|asi)',hollow:'bos mum(?:lar)?',candles:'mum(?:lar)?|candlestick(?:s)?',line:'cizgi|line',area:'alan|area',ohlc:'ohlc(?: cubuk)?'};
+const types={heikin:'heikin (?:ashi|asi)',hollow:'bos mum(?:lar)?',candles:'mum(?:lar)?|candlestick(?:s)?',line:'cizgi|line',area:'alan|area',ohlc:'ohlc(?: cubuk)?|cubuk(?:lara|lar)?',markers:'isaretli cizgi|line with markers',
+  stepped:'basamakli cizgi|step line',baseline:'(?:baz|taban) cizgisi|baseline',columns:'(?:fiyat )?sutun(?:lara|larina|lari|lar)?|price columns'};
 const panels={journal:'gunluk|gunlug|islem gunlugu|journal',history:'arsiv|gecmis|archive',validation:'atolye|gecmis test ayarlari|workshop',
   compare:'(?:sembol|parite) karsilastirma|karsilastir|compare',analysis:'(?:grafik )?analiz',reports:'raporlar|rapor|reports',
   watch:'(?:izleme|takip) listesi|watchlist',alerts:'alarm(?:lar)?|uyari(?:lar)?|alerts',symbol:'sembol arama|sembol secimi|symbol search',
+  calendar:'(?:ekonomik )?takvim(?:i)?|economic calendar','data-window':'veri penceresi(?:ni)?|data window',
+  objects:'nesne agaci(?:ni)?|object tree',tables:'tablolar(?:i)?|tables','chart-settings':'grafik ayarlari(?:ni)?|chart settings',
+  'indicator-catalog':'indikatorler(?:i)?|indikator listesi(?:ni)?|gosterge listesi(?:ni)?|indicator catalog',
+  tracked:'takiptekiler(?:i)?|takipteki senaryolar(?:i)?|tracked scenarios',
   indicators:'indikator favorileri|favori indikatorler|indicator favorites'};
+const appearanceControls=[
+  ['horizontalGrid','yatay (?:izgara(?:yi| cizgileri(?:ni)?)|grid)|horizontal grid'],
+  ['verticalGrid','dikey (?:izgara(?:yi| cizgileri(?:ni)?)|grid)|vertical grid'],
+  ['watermark','(?:grafik )?filigran(?:i)?|watermark'],
+  ['ohlc','ohlc(?: degerleri(?:ni)?)?|ohlc values'],
+  ['candleChange','mum degisim(?:i|ini| degerleri(?:ni)?)|candle change'],
+  ['smaLegend','sma (?:etiketi(?:ni)?|durum satiri(?:ni)?)|sma legend'],
+  ['priceLine','(?:son )?fiyat cizgisi(?:ni)?|price line'],
+  ['priceLabel','(?:son )?fiyat etiketi(?:ni)?|price label']
+];
+const zones={utc:'UTC',istanbul:'Europe/Istanbul',londra:'Europe/London',london:'Europe/London','new york':'America/New_York'};
+function explicitTool(text){
+  const zone=/^(?:grafik )?saat dilimini (utc|istanbul|londra|london|new york)(?: a| e| ya| ye)? (?:yap|al|cevir|ayarla)$/.exec(text);
+  if(zone)return {id:'appearance',key:'zone',value:zones[zone[1]]};
+  for(const [key,pattern] of appearanceControls){
+    const match=new RegExp('^(?:grafigin |grafikte )?(?:'+pattern+') (ac|goster|kapat|gizle)$').exec(text);
+    if(match)return {id:'appearance',key,value:['ac','goster'].includes(match[1])};
+  }
+  const both=/^(?:grafikte )?izgarayi? (ac|goster|kapat|gizle)$/.exec(text);
+  if(both)return {id:'appearance-grid',value:['ac','goster'].includes(both[1])};
+  if(/^(?:fiyat olcegini|fiyat eksenini) sifirla$/.test(text))return {id:'scale-reset'};
+  if(/^(?:(?:bu|acik|aktif|mevcut) )?(?:sembolu|pariteyi|grafigi) izleme listesine ekle$/.test(text))return {id:'pin-current',value:true};
+  if(/^(?:(?:bu|acik|aktif|mevcut) )?(?:sembolu|pariteyi|grafigi) izleme listesinden (?:cikar|kaldir)$/.test(text))return {id:'pin-current',value:false};
+  if(/^(?:mum tekrari(?:ni)?|replay) (?:ac|goster)$/.test(text))return {id:'replay',op:'open'};
+  if(/^(?:mum tekrarini|replay) (?:baslat|oynat|devam ettir)$/.test(text))return {id:'replay',op:'play'};
+  if(/^(?:mum tekrarini|replay) (?:duraklat|durdur)$/.test(text))return {id:'replay',op:'pause'};
+  if(/^(?:mum tekrarinda|tekrarda) (?:bir )?mum (ileri|geri)(?: git| al)?$/.test(text))return {id:'replay',op:text.endsWith('ileri')||/ ileri /.test(text)?'forward':'back'};
+  if(/^(?:mum tekrarini (?:kapat|bitir)|(?:canli grafige|canliya) don)$/.test(text))return {id:'replay',op:'live'};
+  return null;
+}
 export function readWorkspaceAction(input){
   const text=normalize(input).replace(/^(?:(?:adam|bana|lutfen|please|simdi|biraz|su|bu|bir) )+/,'')
+    .replace(/ (ac|goster|kapat|ciz|gizle|ekle|kaldir|baslat|durdur|yap|cevir)(?:ar|er|r|ir|ur) (?:misin|musun)$/,' $1')
     .replace(/ (?:misin|musun|lutfen|please)$/,'');
+  const explicit=explicitTool(text);if(explicit)return explicit;
   if(/\b(?:emir|pozisyon|ekle|kur|olustur|sil|acma|istemiyorum|degil|nasil|neden|ne|yapma|kapat|cancel|dont|not|buy|sell)\b/.test(text))return null;
   if(/^(?:sembol ara|parite ara|sembol sec|search symbol)$/.test(text))return {id:'symbol'};
   if(/^(?:son mum(?:lar)?a (?:don|git|gel)|en sona (?:don|git)|latest candles)$/.test(text))return {id:'latest'};
@@ -35,7 +81,7 @@ export function readWorkspaceAction(input){
   const interval=/^(?:grafigi |zaman dilimini )?(?:(\d+) (?:dk|min|dakika|dakikalik|dakikaya|dakikaliga|saat|saatlik|saate|saatlige)|([hm])(\d+)|(\d+)([mh]))(?: grafik| grafigi)? (?:gec|ac|al|yap|goster|cevir)$/.exec(text);
   if(interval)return {id:'period',interval:String(Number(interval[1]||interval[3]||interval[4])*(/saat/.test(text)||[interval[2],interval[5]].includes('h')?60:1))};
   for(const [id,type] of Object.entries(types)){
-    if(new RegExp('^(?:grafigi |grafik turunu |switch to |show )?(?:'+type+')(?: grafik| grafige| grafigi| grafigine| grafigini| chart| gorunumu| gorunumune| ye| e)?(?: ac| yap| goster| gec| degistir| cevir| al| kullan| acar| yapar| gosterir)?$').test(text)&&
+    if(new RegExp('^(?:grafigi |grafik turunu |switch to |show )?(?:'+type+')(?:(?:ya|ye|na|ne))?(?: grafik| grafige| grafigi| grafigine| grafigini| chart| gorunumu| gorunumune| ye| e)?(?: ac| yap| goster| gec| degistir| cevir| al| kullan| acar| yapar| gosterir)?$').test(text)&&
       /grafik|grafig|chart| ac| kullan| yap| gec| cevir| al$|show |switch |goster|heikin|ohlc/.test(text))return {id};
   }
   for(const [id,name] of Object.entries(panels)){

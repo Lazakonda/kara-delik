@@ -348,7 +348,18 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     if(utilityKind)statusForUtility();
   }
   refresh();
-  return {isDocked:()=>drawer.parentNode===side,refresh,openCalendar:()=>calendarControl?.click(),dismissInstrument:()=>closeInstrument(false)};
+  const instruments={watchlist:listControl,alerts:alertControl,tables,calendar:calendarControl,
+    'data-window':dataWindowControl,objects:objectTreeControl,'chart-settings':appearanceControl};
+  function showInstrument(kind){
+    if(!Object.hasOwn(instruments,kind))return false;
+    const control=instruments[kind];
+    if(!control||control.disabled||kind==='alerts'&&!alertElement?.())return false;
+    if(utilityKind===kind&&utility.open){title.focus({preventScroll:true});return true;}
+    openInstrument(kind,control);
+    return utilityKind===kind&&utility.open;
+  }
+  return {isDocked:()=>drawer.parentNode===side,refresh,showInstrument,openCalendar:()=>showInstrument('calendar'),
+    dismissInstrument:()=>closeInstrument(false)};
 }
 
 // Mount after the legacy toolbar and the scanner. All actions retain their original handlers.

@@ -68,6 +68,7 @@ jobs:
           node scripts/chart-viewport-smoke.mjs
           node scripts/adam-progress-browser.mjs
           node scripts/adam-study-forward-browser.mjs
+          node scripts/adam-workspace-actions-browser.mjs
           node scripts/adam-image-entrypoints-browser.mjs
           node scripts/adaptive-experience-smoke.mjs
           node scripts/entry-motion-browser-smoke.mjs
