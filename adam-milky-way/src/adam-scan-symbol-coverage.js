@@ -19,6 +19,7 @@ const limits=Object.freeze({
  'not-started':['no check started in this scan','bu taramada kontrol başlamadı'],
 });
 const contextDetails=Object.freeze({
+ 'not-configured':['direct H1 is not configured for this market','bu sembolde doğrudan H1 okuması yapılandırılmamış'],
  'provider-limit':['provider rate limit','sağlayıcı sorgu sınırı'],
  conflict:['the candle records did not match','mum kayıtları uyuşmadı'],
  overlap:['too few matching candles','eşleşen mum sayısı yetersiz'],

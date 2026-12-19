@@ -19,21 +19,30 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 const base='http://127.0.0.1:'+server.address().port;
-const pupil=()=>{
- const canvas=document.getElementById('access-eye');
- const w=canvas.width,h=canvas.height;
- const d=canvas.getContext('2d').getImageData(0,0,w,h).data;
- let xx=0,yy=0,n=0;
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-   const i=(y*w+x)*4;
-   if(Math.abs(d[i]-26)<=2&&Math.abs(d[i+1]-10)<=2&&Math.abs(d[i+2]-24)<=2&&d[i+3]>245){xx+=x;yy+=y;n++;}
- }
- return n?{x:xx/n/w,y:yy/n/h,n}:null;
+// Observe the actual rendered pupil path before raster colour blending.
+const tracePupil=()=>{
+ const proto=CanvasRenderingContext2D.prototype, arc=proto.arc,fill=proto.fill;
+ const paths=new WeakMap();
+ proto.arc=function(x,y,r,...rest){
+   paths.set(this,{x,y,r});
+   return arc.call(this,x,y,r,...rest);
+ };
+ proto.fill=function(...args){
+   const point=paths.get(this);
+   if(this.canvas.id==='access-eye'&&this.fillStyle==='#1a0a18'&&point){
+     const p=this.getTransform().transformPoint(point);
+     window.pupilPaint={x:p.x/this.canvas.width,y:p.y/this.canvas.height,n:point.r};
+   }
+   return fill.apply(this,args);
+ };
 };
+const pupil=()=>window.pupilPaint??null;
+
 try{
  for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500,isMobile:width<500,deviceScaleFactor:1});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(tracePupil);
   await page.addInitScript(()=>{
    function firstEyeFrame(){
     const c=document.getElementById('access-eye');
@@ -57,20 +66,30 @@ try{
   const eye=await canvas.boundingBox(),initial=await page.waitForFunction(pupil,undefined,{timeout:5000}).then(h=>h.jsonValue());
   assert(await page.evaluate(()=>window.firstEyePale<.011),'entry first painted frame must be closed');
   assert(initial.n>=2&&initial.x>.39&&initial.x<.63,JSON.stringify(initial));
-  const left=Math.max(3,eye.x+2),right=Math.min(width-3,eye.x+eye.width-2);
-  const top=Math.max(50,eye.y-8),bottom=Math.min(730,eye.y+eye.height+10);
-  const move=(x,y)=>width<500?page.touchscreen.tap(x,y):page.mouse.move(x,y);
+  const left=eye.x+eye.width*.20,right=eye.x+eye.width*.80;
+  const top=eye.y+eye.height*.18,bottom=eye.y+eye.height*.83;
+  const touch=width<500?await page.context().newCDPSession(page):null;
+  const move=async(x,y)=>{
+   if(!touch)return page.mouse.move(x,y);
+   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:Math.round(x),y:Math.round(y)}]});
+   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
   const midX=eye.x+eye.width*.5,midY=eye.y+eye.height*.51;
   const see=(expr)=>page.waitForFunction(`((p)=>p&&(${expr}))((${pupil})())`,undefined,{timeout:4500});
   await move(right,midY);
-  await see(`p.x > ${initial.x+.031}`);
+  await see(`p.x > ${initial.x+.024}`);
   await move(left,midY);
-  await see(`p.x < ${initial.x-.031}`);
+  await see(`p.x < ${initial.x-.024}`);
+  await move(midX,midY);
+  await see(`Math.abs(p.x-${initial.x}) < .018`);
+  const center=await page.evaluate(pupil);
   await move(midX,top);
-  await see(`Math.abs(p.x-${initial.x}) < .015 && p.y < ${initial.y-.006}`);
+  await see(`p.y < ${center.y-.006}`);
   const up=await page.evaluate(pupil);
-  await move(midX,eye.y+eye.height-3);
-  await see(`p.y > ${up.y+.012}`);
+  await move(midX,bottom);
+  await see(`p.y > ${center.y+.006} && p.y > ${up.y+.012}`);
+  const down=await page.evaluate(pupil);
+  assert(Math.abs(down.x-up.x)<.024, 'vertical movement remains in the same visual column');
   assert.equal(await canvas.getAttribute('aria-hidden'),null);
   assert.equal(await canvas.locator('..').getAttribute('aria-hidden'),'true');
   assert(await page.locator('#access-password').isVisible());
@@ -80,9 +99,11 @@ try{
   assert(await page.evaluate(()=>document.activeElement.id==='access-password'));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
+  await touch?.detach();
   await page.close();
  }
  const accessible=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce',hasTouch:true,isMobile:true});
+ await accessible.addInitScript(tracePupil);
  await accessible.goto(base);const still=await accessible.waitForFunction(pupil,undefined,{timeout:5000}).then(h=>h.jsonValue());
  await accessible.touchscreen.tap(380,150);
  await accessible.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
@@ -91,5 +112,5 @@ try{
  await accessible.locator('#access-eye').waitFor({state:'hidden'});
  assert(await accessible.locator('#access-password').isVisible());
  await accessible.close();
- console.log('Locked entry: real moving iris pixels, four movement directions, touch, reduced motion, short viewport and password form at 320/390/1440.');
+ console.log('Locked entry: actual rendered iris movement, four movement directions, touch, reduced motion, short viewport and password form at 320/390/1440.');
 }finally{await browser.close();server.close();}

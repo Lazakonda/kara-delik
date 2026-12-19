@@ -11,4 +11,6 @@ assert.equal(format(read('EURUSD tarama durumu'),report,tr),'EUR/USD · biquote 
 assert.match(format(read('XAUUSD neden taranmadı'),report,tr),/kontrol başlamadı/);
 assert.equal(format(read('taramada hangi semboller elendi'),report,tr),'Bu taramadan örnekler · 1 kayıtlı veri sorunu\nEUR/USD · üst zaman dilimi eksik');
 assert.match(format(read('SOLUSD tarama durumu'),report,tr),/kapsamında değil/);
+const routeReport={symbolStatus:[{symbol:'XAG/USD',source:'biquote',code:'context',contextDetail:'not-configured'}]};
+assert.match(format(read('XAGUSD tarama durumu'),routeReport,tr),/doğrudan H1 okuması yapılandırılmamış/);
 console.log('Scan symbol status: only real scan candidates, checked and closed are not errors, exact symbol aliases.');
