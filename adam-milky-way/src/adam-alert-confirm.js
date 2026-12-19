@@ -1,9 +1,15 @@
 // An explicit, local confirmation, never a generic affirmative or a trade order.
-export function isAdamAlertConfirmation(value){
+function alertWords(value){
  const raw=String(value??'').trim();
- if(raw.length>75)return false;
- const words=raw.normalize('NFKC').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')
+ if(raw.length>75)return '';
+ return raw.normalize('NFKC').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')
    .replace(/\p{M}/gu,'').replace(/[.!?]+$/,'').trim().replace(/\s+/g,' ');
+}
+export function isAdamAlertRemoval(value){
+ return /^(?:(?:bu|acik|aktif|mevcut) (?:fiyat )?alarmi(?:ni)? (?:sil|kaldir|iptal et)|(?:remove|delete|cancel) (?:this|the current) (?:price )?alarm)$/.test(alertWords(value));
+}
+export function isAdamAlertConfirmation(value){
+ const words=alertWords(value);
  return /^(?:bu (?:fiyat )?alarmi(?:ni)? (?:onayla(?: ve kur)?|kur)|confirm (?:this|the) (?:price )?alarm)$/.test(words);
 }
 

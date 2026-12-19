@@ -27,7 +27,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   arm.type='submit';remove.type='button';
   const output=make('output',panel);output.setAttribute('aria-live','polite');
   let formDraftRevision=0,undoCopy=null,ownedCopy=null,manualOrigin=null;
-  let confirmation=null,lastQuote=null;
+  let confirmation=null,removal=null,lastQuote=null;
   let chart=null,current=null, fired=null, unavailableTone=false, stream=null, locale=null,armVersion=0,band=null;
   const set=(node,msg)=>{if(node.textContent!==msg)node.textContent=msg;};
   const alarmEvents=createTabAlarmEvents();
@@ -112,7 +112,11 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     event.preventDefault();
     void activate(level.value.trim(),mode.value,direction.value,sound.checked);
   });
-  remove.addEventListener('click',()=>{ownedCopy=null;clearDraftUndo();armVersion++;current=null;fired=null;tone.mute();redraw();});
+  function removeCurrent(){
+    confirmation=null;removal=null;ownedCopy=null;clearDraftUndo();
+    armVersion++;current=null;fired=null;tone.mute();redraw();
+  }
+  remove.addEventListener('click',removeCurrent);
   undo.addEventListener('click',()=>{
     if(!matchesUndo()){clearDraftUndo();return;}
     level.value='';mode.value='close';direction.value='up';
@@ -123,7 +127,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   });
   function update(next,{language}={}){
     const before=chart;chart=next;
-    if(!next?.ready||before?.key!==next.key){band=null;confirmation=null;lastQuote=null;clearDraftUndo();}
+    if(!next?.ready||before?.key!==next.key){band=null;confirmation=null;removal=null;lastQuote=null;clearDraftUndo();}
     if(locale!==language){locale=language;labels();}
     if(!current&&staleUntouchedAlarmCopy(ownedCopy,next,{revision:formDraftRevision,price:level.value,
       mode:mode.value,direction:direction.value})){
@@ -223,6 +227,30 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     formDraftRevision++;manualOrigin=captureAlarmFormScope(chart);renderFormOrigin();
     return {kind:'armed',status:verified,scope};
   }
+  function removalStatus(scope){
+    if(!scope||!chart?.key||!chart.ready||panel.hidden||remove.disabled||!matching()||
+       ['symbol','interval','source'].some(key=>chart[key]!==scope[key]))return null;
+    const status=summarizePriceAlertStatus(chart,current,scope,{visualOnly:unavailableTone});
+    return status.kind==='armed'?status:null;
+  }
+  const removeIdentity=status=>JSON.stringify([status.level,status.mode,status.direction]);
+  function prepareRemoval(scope){
+    removal=null;
+    const status=removalStatus(scope);
+    if(!status)return null;
+    const ticket={};
+    removal={ticket,key:chart.key,version:armVersion,identity:removeIdentity(status),at:Date.now()};
+    return {ticket,status};
+  }
+  function confirmRemoval(scope,ticket){
+    const saved=removal;
+    removal=null;
+    const now=Date.now(),status=removalStatus(scope);
+    if(!ticket||ticket!==saved?.ticket||!status||chart.key!==saved.key||armVersion!==saved.version||
+       removeIdentity(status)!==saved.identity||now<saved.at||now-saved.at>90000)return false;
+    removeCurrent();
+    return current===null&&remove.disabled;
+  }
   function validDraft(preview){
     return preview&&['touch','close'].includes(preview.mode)&&['up','down'].includes(preview.direction)&&
       (preview.mode!=='touch'||chart?.source==='biquote')&&typeof preview.asInput==='string'&&
@@ -254,7 +282,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   }
   roof.addEventListener('click',()=>choose(band?.roof,'up'));
   floor.addEventListener('click',()=>choose(band?.floor,'down'));
-  return {element:panel,update,feed,draftSlot,transferDraft,prepareConfirmation,confirmPreview,previewReference(scope,preview){
+  return {element:panel,update,feed,draftSlot,transferDraft,prepareConfirmation,confirmPreview,prepareRemoval,confirmRemoval,previewReference(scope,preview){
     return chart?.ready&&scope&&['symbol','interval','source'].every(key=>scope[key]===chart[key])?
       closedAlarmReference(scope,preview,chart.baseline,{now:Date.now()}):null;
   },readStatus(scope,readable){

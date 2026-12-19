@@ -32,7 +32,7 @@ import {isAdamMultiBreakInventory,readAdamBreakInventory,verifiedAdamBreakInvent
 import {formatClosedAlarmReference} from './adam-alert-preview-reference.js?v=99520';
 import {isAdamScopedMemoryRead,readAdamScopedMemory,formatAdamScopedMemory} from './adam-scoped-memory-read.js?v=99514';
 import {isAdamAlarmDiagnosis,alarmPauseReason,formatAlarmDiagnosis} from './adam-alert-diagnosis.js?v=99513';
-import {isAdamAlertConfirmation,confirmAdamAlert} from './adam-alert-confirm.js?v=99645';
+import {isAdamAlertConfirmation,isAdamAlertRemoval,confirmAdamAlert} from './adam-alert-confirm.js?v=99661';
 import {readScopedAdamAlertDraft,readAdamAlertModeReply,finishAdamAlertMode,evaluateAdamAlertDraft,formatAdamAlertDraft} from './adam-alert-preview.js?v=99519';
 import {isAdamAlertStatus,formatAdamAlertStatus} from './adam-alert-status.js?v=99512';
 import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './adam-sma-cross-reading.js?v=99507';
@@ -98,7 +98,7 @@ import {withinRequestBudget} from './request-budget.js?v=99188';
 import {measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {retainAdaptiveChartPlan,retainStandardChartPlan,standardPendingChartPlan} from './chart-automatic-scenario.js?v=99342';
 import {createScenarioSpider,scenarioSpiderLocation} from './scenario-spider.js?v=99371';
-import {mountPriceAlertPanel} from './price-alert-panel.js?v=99645';
+import {mountPriceAlertPanel} from './price-alert-panel.js?v=99661';
 import {createChannelChartReader,paintChannelWatch} from './channel-watch-chart.js?v=99433';
 import {mountChannelWatch,channelWatchView} from './channel-watch-view.js?v=99433';
 import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisplay,scenarioTriggerGuides,scenarioTriggerLabel} from './scenario-trigger-display.js?v=99432';
@@ -154,7 +154,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99660";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99661";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -5346,6 +5346,29 @@ function currentAdamAlertStatus(){
     reason:alarmPauseReason({online:navigator.onLine,replay:replayEnd!==null,historical:chartOffset!==0,
       hidden:document.hidden,state,warning:feedWarning})};
 }
+function runAdamAlertRemoval(original){
+  const before=currentAdamAlertStatus();
+  const noChange=phrase('The chart or alarm changed. Nothing was removed.','Grafik veya alarm değişti. Hiçbir alarm kaldırılmadı.');
+  const available=()=>!pairWorkspace?.isOpen()&&state==='ready'&&view==='bars'&&replayEnd===null&&chartOffset===0&&
+    String(byId('lens').value)===String(loadedInterval);
+  const preview=available()&&before.status.kind==='armed'?priceAlarmPanel?.prepareRemoval(before.scope):null;
+  if(!preview){
+    replyAdam(phrase('No active price alarm to remove on this chart.','Bu grafikte kaldırabileceğim etkin bir fiyat alarmı yok.'));return;
+  }
+  const {symbol,interval,source}=before.scope;
+  const side=preview.status.direction==='up'?phrase('above','üstü'):phrase('below','altı');
+  const mode=preview.status.mode==='touch'?phrase('touch','temas'):phrase('candle close','mum kapanışı');
+  const detail=symbol+' · '+interval+phrase(' min',' dk')+' · '+source+' · '+priceText(preview.status.level)+' '+side+' · '+mode;
+  replyAdam(phrase('Confirm removal of this price alarm within 90 seconds.','Bu fiyat alarmını kaldırmak için 90 saniye içinde onayla.'),detail);
+  const owner=chartQuestion;
+  chartReadingDock.showResearchAction(()=>{
+    if(chartQuestion!==owner||!chartReadingDock.isOpen())return;
+    const current=currentAdamAlertStatus();
+    if(!available()||current.key!==before.key||current.status.kind!=='armed'||
+       !priceAlarmPanel?.confirmRemoval(current.scope,preview.ticket)){replyAdam(noChange);return;}
+    replyAdam(phrase('Price alarm removed. Past alerts were kept.','Fiyat alarmı kaldırıldı. Önceki alarm kayıtları korundu.'),detail);
+  },original,phrase('Confirm alarm removal','Alarmı kaldırmayı onayla'));
+}
 function focusAdamPriceAlertForm(){
   const panel=priceAlarmPanel?.element;
   if(!panel||panel.hidden||!panel.open)return;
@@ -6815,6 +6838,9 @@ byId('question-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const submitted = byId('question-input').value;
   const execute=()=>{
+  if(chartReadingDock?.isOpen()&&isAdamAlertRemoval(submitted)){
+    runAdamAlertRemoval(submitted);return;
+  }
   if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){
     const q=chartQuestion?.alertPreview,context=currentAdamAlertStatus();
     const result=q?evaluateAdamAlertDraft(q.request,context.scope,context.status):null;

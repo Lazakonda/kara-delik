@@ -9,14 +9,20 @@ const excerpt=(from,to)=>{
  return production.slice(a,b);
 };
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<form id=chat><label>ADAM <input id=message></label><button>Sor</button></form><output id=reply></output><div id=panel></div>
+<form id=chat><label>ADAM <input id=message></label><button>Sor</button></form><output id=reply></output><p id=detail></p><button id=confirm-removal hidden></button><div id=panel></div>
 <script type=module>
 import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
-import {isAdamAlertConfirmation,confirmAdamAlert} from '/src/adam-alert-confirm.js';
+import {isAdamAlertConfirmation,isAdamAlertRemoval,confirmAdamAlert} from '/src/adam-alert-confirm.js';
 import {readScopedAdamAlertDraft,evaluateAdamAlertDraft,formatAdamAlertDraft} from '/src/adam-alert-preview.js';
 import {formatAdamAlertStatus} from '/src/adam-alert-status.js';
 const phrase=(_,tr)=>tr,priceText=String,timeLabel=String,formatClosedAlarmReference=()=>[];
-const chartReadingDock={isOpen:()=>true,showResearchAction(){}},pairWorkspace={isOpen:()=>false};
+const byId=id=>id==='lens'?lens:document.getElementById(id);
+let paired=false,state='ready',view='bars',replayEnd=null,chartOffset=0,loadedInterval='5';
+const lens={value:'5'};
+const chartReadingDock={isOpen:()=>true,showResearchAction(callback,original,label){
+ const button=byId('confirm-removal');button.hidden=!callback;button.textContent=label??'';button.onclick=callback;
+}},pairWorkspace={isOpen:()=>paired};
+
 const priceAlarmPanel=mountPriceAlertPanel(document.querySelector('#panel'),{phrase,tone:{
  mute(){},enable(){return true;},play(){return true;}
 }});
@@ -29,12 +35,19 @@ const baseline=()=>({key,...scope(),price:closedPrice,kind:'closed',basis:'provi
 const refresh=(ready=true)=>priceAlarmPanel.update({key,...scope(),ready,baseline:baseline()},{language:'tr'});
 const currentAdamAlertStatus=()=>({key,scope:scope(),status:priceAlarmPanel.readStatus(scope(),true)});
 const present=text=>{document.querySelector('#reply').textContent=text;};
+function replyAdam(text,detail=''){
+ chartQuestion={workspaceReply:text};
+ present(text);byId('detail').textContent=detail;chartReadingDock.showResearchAction(null);
+}
+${excerpt('function runAdamAlertRemoval(original){','function focusAdamPriceAlertForm(){')}
 function renderChartAnswer(){
 ${excerpt('  if(chartQuestion.alertConfirmation){','  if(chartQuestion.alertTransfer){')}
 ${excerpt('  if(chartQuestion.alertPreview){','  if(chartQuestion.alarmDiagnosis){')}
 }
 document.querySelector('#chat').addEventListener('submit',e=>{
  e.preventDefault();const submitted=document.querySelector('#message').value;
+ chartReadingDock.showResearchAction(null);
+${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertRemoval(submitted)){","  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){")}
 ${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){","  }\n")}
  }
  const input=submitted,instruments=[];
@@ -43,6 +56,12 @@ ${excerpt("  const alertDraft=chartReadingDock?.isOpen()?readScopedAdamAlertDraf
 });
 const quote=(price)=>{clock++;priceAlarmPanel.feed({key,...scope(),kind:'quote',verified:true,basis:'mid',at:clock,price},'stream');};
 window.fixture={quote,
+ nextClose(price){closedPrice=price;clock=Math.floor(clock/300000)*300000+301000;refresh();priceAlarmPanel.feed(baseline());},
+ pair(value){paired=value;},
+ nativeArm(price){const el=document.querySelector('.price-alert');el.open=true;
+   el.querySelector('input[type=text]').value=String(price);el.querySelector('select').value='close';
+   el.querySelector('form').requestSubmit();},
+ status(){return priceAlarmPanel.readStatus(scope(),true);},
  advance(ms){clock+=ms;},
  remove(){document.querySelector('.price-alert button[type=submit]').parentElement.querySelector('button[type=button]').click();},
  close(price){closedPrice=price;clock+=300000;refresh();priceAlarmPanel.feed(baseline());},
@@ -93,7 +112,33 @@ try{
   await action('quote',102);await action('quote',100);await ask(confirm);assert.equal(await alarm.textContent(),'');
   await ask(touch);await action('quote',100.5);await ask(confirm);assert.match(await alarm.textContent(),/Alarm kurulu.*101/);
   await action('quote',101);assert.match(await alarm.textContent(),/Alarm çaldı.*101/);
+  const remove='Bu alarmı kaldır',approve=page.getByRole('button',{name:'Alarmı kaldırmayı onayla',exact:true});
+  const status=()=>action('status');
+  await ask(remove);assert.match(await reply.textContent(),/etkin bir fiyat alarmı yok/);assert.equal(await approve.isVisible(),false);
+  await action('nativeArm',120);await ask(remove);
+  assert.match(await page.locator('#detail').textContent(),/XAU\/USD.*5 dk.*biquote.*120.*mum kapanışı/);
+  assert.equal((await status()).level,120);
+  await ask('evet');assert.equal((await status()).kind,'armed');assert.equal(await approve.isVisible(),false);
+  await ask('alarmı silme');assert.equal((await status()).kind,'armed');assert.equal(await approve.isVisible(),false);
+  await ask(remove);await action('advance',91000);await approve.click();
+  assert.match(await reply.textContent(),/Hiçbir alarm kaldırılmadı/);assert.equal((await status()).level,120);
+  await ask(remove);await action('switchBack');await approve.click();
+  assert.match(await reply.textContent(),/Hiçbir alarm kaldırılmadı/);assert.equal((await status()).level,120);
+  await ask(remove);await action('nextClose',125);await action('nativeArm',130);await approve.click();
+  assert.match(await reply.textContent(),/Hiçbir alarm kaldırılmadı/);assert.equal((await status()).level,130);
+  await ask(remove);await action('pair',true);await approve.click();
+  assert.match(await reply.textContent(),/Hiçbir alarm kaldırılmadı/);assert.equal((await status()).level,130);
+  await action('pair',false);await ask(remove);await action('nextClose',131);await approve.click();
+  assert.match(await reply.textContent(),/Hiçbir alarm kaldırılmadı/);assert.equal((await status()).kind,'fired');
+  await action('nativeArm',140);
+  await ask(remove);await approve.click();
+  assert.match(await reply.textContent(),/Fiyat alarmı kaldırıldı.*kayıtları korundu/);
+  assert.equal((await status()).kind,'none');
+  assert.equal(await page.getByLabel('Fiyat',{exact:true}).inputValue(),'140');
+  const records=page.locator('.price-alert').getByRole('button',{name:/Kayıt/});
+  await records.click();
+  assert.match(await page.locator('.price-alert').innerText(),/130/);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('ADAM alarm confirmation: exact preview, stale/modified/wrong scope/expired refusal, close and touch in Chromium 320/390/1440.');
+ console.log('ADAM alarm confirmation: exact preview, stale/modified/wrong scope/expired refusal, close and touch in Chromium 320/390/1440; scoped removal preserves fired history and form values.');
 }finally{await browser.close();server.close();}
