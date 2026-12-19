@@ -1,7 +1,7 @@
-import {readConditionalBreak} from './adam-conditional-break.js?v=99643';
+import {readConditionalBreak} from './adam-conditional-break.js?v=99644';
 // Chat-only interpretation. Keep raw messages for history. No free-form code or trade execution.
 import {isAdamClosedCandleReading} from './adam-closed-candle-reading.js?v=99489';
-import {normalizeAdam,adamRequest,testAverage} from './adam-conversation.js?v=99643';
+import {normalizeAdam,adamRequest,testAverage} from './adam-conversation.js?v=99644';
 
 const vocabulary=[...new Set(('grafik grafikte grafikten grafige grafigi grafikteki cizdiklerini cizgileri cizimlerini '+
   'gosterge gostergeleri indikator indikatorleri indikatorlerin orderblock fibonacci islem onerisi '+

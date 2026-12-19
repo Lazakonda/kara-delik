@@ -69,6 +69,7 @@ jobs:
           node scripts/adam-progress-browser.mjs
           node scripts/adam-study-forward-browser.mjs
           node scripts/adam-anchor-browser.mjs
+          node scripts/adam-candle-csv-browser.mjs
           node scripts/adam-workspace-actions-browser.mjs
           node scripts/adam-image-entrypoints-browser.mjs
           node scripts/adaptive-experience-smoke.mjs

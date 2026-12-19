@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {normalizeAdam} from '../src/adam-conversation.js';
+import {readAdamCandleCsvIntent,buildAdamCandleCsv} from '../src/adam-candle-csv.js';
+const req=text=>readAdamCandleCsvIntent(text,normalizeAdam);
+assert.deepEqual(req('Bu grafiğin son 50 kapanmış mumunu CSV indir.'),{kind:'candles',limit:50});
+assert.deepEqual(req('Mumları CSV olarak kaydet'),{kind:'candles',limit:null});
+assert.equal(req('CSV indir').kind,'choose');
+assert.equal(req('son 5001 kapanan mumunu CSV indir').kind,'limit');
+assert.equal(req('son -10 kapanan mumunu CSV indir').kind,'limit');
+for(const text of ['CSV indirme','XAU/USD son 50 mumu CSV indir','mumları CSV indir ve yaz','başka hesaba CSV gönder'])
+ assert.equal(req(text),null,text);
+const t=1704067200,rows=[[t,2,5,1,3],[t+300,3,7,2,4],[t+900,4,6,3,5],[t+1200,5,7,3,6]];
+const scope={now:t+1300,interval:5,source:'biquote',symbol:'XAU/USD'};
+const result=buildAdamCandleCsv(rows,scope);
+assert.equal(result.count,3);assert.equal(result.gaps,1);
+assert.match(result.csv,/2024-01-01T00:15:00.000Z,4,6,3,5,XAU\/USD,biquote,5/);
+assert.doesNotMatch(result.csv,/00:20:00/);
+assert.equal(result.filename,'samanyolu-xau-usd-5dk-2024-01-01.csv');
+assert.equal(buildAdamCandleCsv(rows,{...scope,limit:1}).count,1);
+assert.equal(buildAdamCandleCsv(rows,{...scope,symbol:'=SUM(4)'}),null);
+assert.equal(buildAdamCandleCsv(rows,{...scope,source:'private'}),null);
+assert.equal(buildAdamCandleCsv([rows[0],rows[0]],scope),null);
+assert.equal(buildAdamCandleCsv([rows[0],[t+300,4,3,2,4]],scope),null);
+assert.equal(buildAdamCandleCsv(rows,{...scope,now:t+10}),null);
+console.log('ADAM candle CSV chooses the explicit scope and exports verified OHLC, in UTC, without open candles.');

@@ -1,7 +1,9 @@
-import {readAdamAnchorDrawing,proveAdamAnchorDrawing,anchorDrawingItem} from './adam-anchor-drawing.js?v=99643';
-import {readAdamSavedDrawingIntent} from './adam-saved-drawing-intent.js?v=99643';
-import {evaluateConditionalBreak} from './adam-conditional-break.js?v=99643';
-import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,wantsTradePlan,isChartSummary,verifiedBlock,averageSeries,crosses,shortSetup} from './adam-conversation.js?v=99643';
+import {readAdamCandleCsvIntent,buildAdamCandleCsv} from './adam-candle-csv.js?v=99644';
+import {downloadAdamCsv} from './adam-report-csv.js?v=99644';
+import {readAdamAnchorDrawing,proveAdamAnchorDrawing,anchorDrawingItem} from './adam-anchor-drawing.js?v=99644';
+import {readAdamSavedDrawingIntent} from './adam-saved-drawing-intent.js?v=99644';
+import {evaluateConditionalBreak} from './adam-conditional-break.js?v=99644';
+import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,wantsTradePlan,isChartSummary,verifiedBlock,averageSeries,crosses,shortSetup} from './adam-conversation.js?v=99644';
 import {createAppearancePrefs,axisCandleLabel} from './chart-appearance-prefs.js?v=99575';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99575';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
@@ -18,8 +20,8 @@ import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.j
 import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99586';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99564';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt} from './adam-symbol-intent.js?v=99564';
-import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99643';
-import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99643';
+import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99644';
+import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99644';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak,pinAdamFocusedBreak} from './adam-break-selection.js?v=99585';
@@ -65,19 +67,19 @@ import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99554';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99574';
-import {adamLayerTransaction} from './adam-layer-transaction.js?v=99643';
-import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.js?v=99643';
+import {adamLayerTransaction} from './adam-layer-transaction.js?v=99644';
+import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.js?v=99644';
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99558';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99579';
-import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99643';
+import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99644';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99632';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99643';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99644';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99631';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99643';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99644';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -148,7 +150,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99643";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99644";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -168,10 +170,10 @@ import { educationFor, nyWindow } from './education.js?v=99341';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
-import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99643';
-import {readFive} from './adam-five.js?v=99643';
-import {technicalReport,bandSeries} from './adam-technical.js?v=99643';
-import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99643';
+import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99644';
+import {readFive} from './adam-five.js?v=99644';
+import {technicalReport,bandSeries} from './adam-technical.js?v=99644';
+import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99644';
 import {mountImageRoute} from './adam-image-route.js?v=99590';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99439';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99584';
@@ -2774,6 +2776,31 @@ function startGuided({plan=null,examples=null,watch=null,anchor=null,label,verif
       if(visible&&chartQuestion===owner)chartReadingDock.recordVerified?.(phrase('Drawing verified on the active chart.','Çizimin etkin grafikte göründüğü doğrulandı.'));
       renderChartAnswer(undefined,{afterDraw:true});
     }});
+}
+
+function runAdamCandleCsv(action){
+  if(action.kind==='choose'){
+    replyAdam(phrase('Which CSV? For the active chart try “Download the last 50 closed candles as CSV”.',
+      'Hangi CSV? Açık grafik için “Bu grafiğin son 50 kapanmış mumunu CSV indir” yazabilirsin.'));return;
+  }
+  if(action.kind==='limit'){
+    replyAdam(phrase('Choose between 1 and 5,000 candles.','1 ile 5.000 arasında mum sayısı seç.'));return;
+  }
+  const symbol=currentSymbol()[0],period=String(loadedInterval);
+  if(view!=='bars'||state!=='ready'||replayEnd!==null||chartOffset||pairWorkspace?.isOpen()||
+    String(byId('lens')?.value)!==period){
+    replyAdam(phrase('Return to the latest candles on a single chart. No file was created.',
+      'Tek grafikte son mumlara dön. Dosya oluşturmadım.'));return;
+  }
+  const file=buildAdamCandleCsv(bars,{limit:action.limit,interval:period,source,symbol,now:Date.now()/1000});
+  if(!file||!downloadAdamCsv(document,file)){
+    replyAdam(phrase('I couldn’t start the CSV download for this chart.','Bu grafik için CSV indirmesini başlatamadım.'));return;
+  }
+  const partial=action.limit!==null&&file.count<action.limit?phrase(' · fewer candles loaded',' · daha az mum yüklü'):'';
+  const gaps=file.gaps?phrase(' · time gaps preserved',' · zaman boşlukları korundu'):'';
+  replyAdam(symbol+' · '+period+phrase('m',' dk')+' · '+source+'\n'+
+    phrase('CSV download started: ','CSV indirmesini başlattım: ')+file.count+
+    phrase(' closed candles (UTC)',' kapanmış mum (UTC)')+partial+gaps+'.');
 }
 
 function runAdamAnchorDrawing(action){
@@ -6297,7 +6324,7 @@ function hasAdamBreakReference(){
 }
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
-  if(readAdamImageMarketAction(input)||readAdamSavedDrawingIntent(input,normalizeAdam)||readAdamAnchorDrawing(input))return notAChartAction;
+  if(readAdamImageMarketAction(input)||readAdamSavedDrawingIntent(input,normalizeAdam)||readAdamAnchorDrawing(input)||readAdamCandleCsvIntent(input,normalizeAdam))return notAChartAction;
   if(readScanSymbolCoverage(input)||asksAdamScanCoverage(input)||readAdamMarketCompare(input)||readAdamScanOrWorkspace(input)||readAdamPeriodSwitch(input)||readAdamMarketSwitch(input))return notAChartAction;
   if(readAdamOverlayRemoval(input)||readAdamChartObjectRemoval(input)||readAdamChartClarification(input))return notAChartAction;
   if(readAdamWatchLevelIntent(input)||readAdamChartObject(input))return {needsChart:true,explicitMarket:null};
@@ -6563,6 +6590,8 @@ byId('question-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const submitted = byId('question-input').value;
   const execute=()=>{
+  const csv=chartReadingDock?.isOpen()?readAdamCandleCsvIntent(submitted,normalizeAdam):null;
+  if(csv){runAdamCandleCsv(csv);return;}
   const anchor=chartReadingDock?.isOpen()?readAdamAnchorDrawing(submitted):null;
   if(anchor){runAdamAnchorDrawing(anchor);return;}
   if(adamSameScenarioDrawing(submitted))return;

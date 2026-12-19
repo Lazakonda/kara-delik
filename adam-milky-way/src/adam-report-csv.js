@@ -19,7 +19,10 @@ export function adamReportCsv(input){
   return {filename,csv:'\uFEFF'+Object.keys(data).map(csvCell).join(',')+'\r\n'+Object.values(data).map(csvCell).join(',')+'\r\n'};
 }
 export function downloadAdamStatReport(doc,row){
-  const payload=adamReportCsv(row),bg=doc.defaultView;
+  return downloadAdamCsv(doc,adamReportCsv(row));
+}
+export function downloadAdamCsv(doc,payload){
+  const bg=doc.defaultView;
   if(!payload||typeof bg?.URL?.createObjectURL!=='function'||typeof bg.URL.revokeObjectURL!=='function'||
     typeof bg.Blob!=='function')return false;
   let url=null,anchor=null;

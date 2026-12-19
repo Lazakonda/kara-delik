@@ -1,5 +1,5 @@
 import {filterAdamLocalReports} from './adam-report-filter.js?v=99498';
-import {downloadAdamStatReport} from './adam-report-csv.js?v=99497';
+import {downloadAdamStatReport} from './adam-report-csv.js?v=99644';
 // Local UI only. All storage writes are initiated by clicked controls.
 export function mountAdamLocalReportPanel({document:doc,store,phrase,formatTime}){
   const el=tag=>doc.createElement(tag);
