@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {isAdamChartDataQuestion,adamChartDataRows} from '../src/adam-chart-data-question.js';
+import {adamPreviousUtcRanges as ranges} from '../src/adam-chart-data-question.js';
 const tr=(_,label)=>label;
 for(const question of [
   'Bu grafik canlı mı?', 'GRAFİK VERİSİ NEREDEN GELİYOR?', 'Bu mum verisi ne kadar güncel?',
@@ -23,3 +24,23 @@ assert.match(adamChartDataRows({...base,readiness:{visible:false}},tr).join(' ')
 const loading=adamChartDataRows({...base,readiness:{visible:true,kind:'loading',headline:'Yükleniyor',lastClosed:null}},tr).join(' ');
 assert.doesNotMatch(loading,/biquote|kotasyon|UTC/);
 console.log('ADAM chart data draft: narrow intent, real readiness rows, no false live status.');
+const t=s=>Date.parse(s+'T00:00:00Z')/1000;
+const start=t('2026-12-07'),current=t('2026-12-16');
+const bars=Array.from({length:(current-start)/3600+13},(_,i)=>[start+i*3600,100,110,90,100]);
+const w=(t('2026-12-08')-start)/3600,d=(t('2026-12-15')-start)/3600+8;
+bars[w][2]=140;bars[w][3]=80;bars[d][2]=150;bars[d][3]=70;
+const r=ranges(bars,60),missing=bars.filter((_,i)=>i!==d);
+const duplicate=bars.slice();duplicate.splice(d,0,bars[d]);
+const bad=bars.map(b=>[...b]);bad[d][2]=NaN;
+const replay=bars.filter(b=>b[0]<=t('2026-12-14')+12*3600);
+const tests=[
+['day range',r.day?.start===t('2026-12-15')&&r.day.high===150&&r.day.low===70],
+['week range',r.week?.start===t('2026-12-07')&&r.week.high===140&&r.week.low===80],
+['missing candle',ranges(missing,60).day===null&&ranges(missing,60).week?.high===140],
+['duplicate candle',ranges(duplicate,60).day===null],
+['invalid price',ranges(bad,60).day===null],
+['replay cutoff',ranges(replay,60).day?.start===t('2026-12-13')&&ranges(replay,60).day?.high===110],
+['missing week',ranges(bars.slice(d),60).week===null],
+['unsupported step',ranges(bars,7).day===null&&ranges([],60).week===null]
+];
+for(const [name,ok] of tests) assert.ok(ok,name);

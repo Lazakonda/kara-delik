@@ -43,7 +43,7 @@ import {readAdamChannelAttempts,adamChannelAttempts} from './adam-channel-attemp
 import {isAdamChannelSummary,adamChannelSummary} from './adam-channel-summary.js?v=99485';
 import {isFvgRowWording,parseFvgRowSelection,pinFvgRow,currentPinnedFvgRow} from './adam-fvg-selection.js?v=99484';
 import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fvg-inventory.js?v=99543';
-import {isAdamChartDataQuestion,adamChartDataRows} from './adam-chart-data-question.js?v=99481';
+import {isAdamChartDataQuestion,adamChartDataRows,adamPreviousUtcRanges} from './adam-chart-data-question.js?v=99620';
 import {isAdamResearchCompareSummary,compareSummaryRows} from './adam-research-compare-summary.js?v=99479';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from './adam-research-compare-intent.js?v=99478';
 import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=99476';
@@ -5810,6 +5810,13 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   } else {
     parts.push(direction, phrase('Recent band ', 'Son fiyat bandı ') + priceText(stats.low) + '–' + priceText(stats.high) + '.');
 	if (chartQuestion.intent === 'summary') parts.push(context, phrase('Basis: the latest ' + stats.count + ' closed candles; highs and lows in the older and newer halves are compared using an ATR threshold. The band is the window extremes, not confirmed support or resistance. This is a snapshot, not a forecast; news, order book and other timeframes are not included.', 'Dayanak: son ' + stats.count + ' kapanmış mumun eski ve yeni yarılarındaki en yüksek ve en düşük değerler ATR eşiğiyle karşılaştırılır. Bant, bu pencerenin uçlarıdır; doğrulanmış destek veya direnç değildir. Bu bir anlık okumadır, öngörü değildir; haber, emir defteri ve diğer zaman dilimleri bu okumaya dahil değildir.'));
+	if(chartQuestion.intent==='summary'){
+			const ranges=adamPreviousUtcRanges(visibleBars,interval);
+			const rangeText=(range,title)=>range?title+' ('+new Date(range.start*1000).toISOString().slice(0,10)+' UTC): '+priceText(range.low)+' - '+priceText(range.high)+'.':title+phrase(': complete history unavailable.',': tam mum geçmişi yok.');
+			parts.push(rangeText(ranges.day,phrase('Previous UTC day','Önceki UTC günü')),rangeText(ranges.week,phrase('Previous UTC week','Önceki UTC haftası')));
+			parts.push(phrase('Historical bounds are not guaranteed support or resistance.','Geçmiş sınırlar kesin destek veya direnç değildir.'));
+	}
+
   }
   let verifyPlotFocus=null,detailRows=[];
   if(chartQuestion.intent==='levels'){
