@@ -6483,7 +6483,7 @@ byId('question-form').addEventListener('submit', (event) => {
   if(profile&&replayEnd!==null){chartQuestion={tradeStyleReplay:true};renderChartAnswer();return;}
   const intent = profile||fromAdam&&chartReadingDock.workspace?.plan?.(input)?'levels':/baski|alici|satici|pressure|buyers|sellers/.test(key) ? 'pressure' :
     /scalp.*swing|swing.*scalp|timeframes|zamandilimi|ustzaman/.test(key) ? 'timeframes' :
-      (/islemoner|tradeidea|tradeplan|hedef|giris|target|entry|stop|takeprofit|zarardurdur/.test(key)||tokens.some(part=>part==='tp'||part==='sl')) ? 'levels' : 'summary';
+      (/islemoner|islemsenaryo|tradescenario|tradeidea|tradeplan|hedef|giris|target|entry|stop|takeprofit|zarardurdur/.test(key)||tokens.some(part=>part==='tp'||part==='sl')) ? 'levels' : 'summary';
   if (!key) {if(fromAdam)replyAdam(phrase('What would you like to see on the chart?','Grafikte ne görmek istersin?'));return;}
   const interval = profile?.interval??(intent==='timeframes'?byId('lens').value:adamExplicitInterval(input)??byId('lens').value);
   const name=instrument?.name || currentSymbol()[0];
