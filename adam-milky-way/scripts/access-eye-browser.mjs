@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {shadowEyeFrame} from '../src/access-eye.js';
+assert(shadowEyeFrame(0).opening<.04);
+assert(shadowEyeFrame(520).opening>.9);
+assert(shadowEyeFrame(720).light>.9);
+assert(shadowEyeFrame(780).sweep>shadowEyeFrame(500).sweep);
+assert.deepEqual(shadowEyeFrame(1480),{opening:1,irisScale:1,sweep:1,light:0,ring:0});
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const server=createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://fixture').pathname;
@@ -28,10 +34,27 @@ try{
  for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500,isMobile:width<500,deviceScaleFactor:1});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+   function firstEyeFrame(){
+    const c=document.getElementById('access-eye');
+    if(c?.width&&c.height){
+     const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+     let filled=0,pale=0;
+     for(let i=0;i<d.length;i+=4)if(d[i+3]>180){
+      filled++;
+      if(d[i]>235&&d[i+1]>200&&d[i+2]>180)pale++;
+     }
+     if(filled>20){window.firstEyePale=pale/(d.length/4);return;}
+    }
+    requestAnimationFrame(firstEyeFrame);
+   }
+   requestAnimationFrame(firstEyeFrame);
+  });
   await page.goto(base);
   const canvas=page.locator('#access-eye');
   await canvas.waitFor({state:'visible'});
   const eye=await canvas.boundingBox(),initial=await page.waitForFunction(glint,undefined,{timeout:5000}).then(h=>h.jsonValue());
+  assert(await page.evaluate(()=>window.firstEyePale<.011),'entry first painted frame must be closed');
   assert(initial.n>=2&&initial.x>.39&&initial.x<.63,JSON.stringify(initial));
   const left=Math.max(3,eye.x+2),right=Math.min(width-3,eye.x+eye.width-2);
   const top=Math.max(50,eye.y-8),bottom=Math.min(730,eye.y+eye.height+10);
@@ -50,12 +73,12 @@ try{
   assert.equal(await canvas.getAttribute('aria-hidden'),null);
   assert.equal(await canvas.locator('..').getAttribute('aria-hidden'),'true');
   assert(await page.locator('#access-password').isVisible());
+  if(process.env.ADAM_EYE_PREVIEW)await page.screenshot({path:process.env.ADAM_EYE_PREVIEW+'-'+width+'.png'});
   await page.locator('#access-password').fill('sample-not-a-real-password');
   assert.equal(await page.locator('#access-password').getAttribute('type'),'password');
   assert(await page.evaluate(()=>document.activeElement.id==='access-password'));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
-  if(process.env.ADAM_EYE_PREVIEW)await page.screenshot({path:process.env.ADAM_EYE_PREVIEW+'-'+width+'.png'});
   await page.close();
  }
  const accessible=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce',hasTouch:true,isMobile:true});
