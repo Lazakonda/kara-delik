@@ -55,7 +55,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   caption.append(mark,progressTitle);progressCopy.append(caption,progressDetail);live.append(dots,progressCopy);status.append(live,checks);
   const field=make('div');
   field.className='adam-task-field';field.setAttribute('aria-hidden','true');field.hidden=true;
-  for(let i=0;i<5;i++)field.append(make('span'));
+  const wordRibbon=make('div');wordRibbon.className='adam-word-ribbon';field.append(wordRibbon);
   live.after(field);
   let verifiedChecks=[],acceptedActivityRevision=0,startedAt=0;
   function recordVerified(label){
@@ -73,15 +73,17 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function activity(kind,detail){
     const tracing=kind==='drawing';
     status.dataset.phase='loading';mark.hidden=true;checks.hidden=true;
-    set(progressTitle,tracing?phrase('ADAM · Drawing…','ADAM · Çiziyorum…'):phrase('ADAM · Thinking…','ADAM · Düşünüyor…'));
-    // The floating labels are copied from the accepted message, never from the draft or a model.
-    const words=[];
-    for(const [word] of lastMessage.matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[/’'][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu)){
-      if(Array.from(word).length<=24&&!words.includes(word))words.push(word);
-      if(words.length===field.childElementCount)break;
+    set(progressTitle,tracing?phrase('ADAM · Drawing…','ADAM · Çiziyorum…'):phrase('Thinking…','Düşünüyorum…'));
+    // This is a visual echo of the sent text, not invented reasoning or a draft.
+    if(kind==='preparing'||!wordRibbon.childElementCount){
+      const words=lastMessage.split(/\s+/u).slice(0,24);
+      wordRibbon.replaceChildren(...words.map((word,i)=>{
+        const part=make('span');set(part,Array.from(word).slice(0,30).join(''));
+        part.style.setProperty('--adam-word-order',String(i));
+        return part;
+      }));
     }
-    field.hidden=!words.length;
-    Array.from(field.children).forEach((part,i)=>{set(part,words[i]??'');part.hidden=!words[i];});
+    field.hidden=!wordRibbon.childElementCount;
     set(progressDetail,kind==='preparing'?'':detail||phrase('Working on your request…','İşlem sürüyor…'));
 
   }
@@ -295,16 +297,17 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
         response('error');
       }
     };
-    // Let the browser paint the request before potentially heavy synchronous work.
-    const enter=status.getAnimations?.().find(a=>a.animationName==='adam-bubble-in');
-    if(enter)enter.finished.then(ready,ready);
-    else doc.defaultView.requestAnimationFrame(()=>doc.defaultView.requestAnimationFrame(ready));
+    // Give the submitted text a readable first paint, even for fast local replies.
+    // This bounded preparation window is cancellable and does not depend on CSS animations.
+    doc.defaultView.requestAnimationFrame(()=>{
+      doc.defaultView.setTimeout(ready,540);
+    });
   }
   function settle(kind){
     preparing=false;
     pending=false;status.hidden=true;stop.hidden=true;form.removeAttribute('data-adam-busy');
     field.hidden=true;
-    for(const part of field.children){set(part,'');part.hidden=true;}
+    wordRibbon.replaceChildren();
     retry.hidden=!['error','timeout'].includes(kind)||!lastMessage;
     copyAnswer.update(kind);
     sync();

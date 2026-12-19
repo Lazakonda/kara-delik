@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const source=await readFile('src/observatory.js','utf8');
+const dispatch=source.split('\n').find(line=>line.includes('chartReadingDock.prepare(execute)'));
+assert(dispatch,'Production ADAM submit dispatch must be tested');
 const html=`<!doctype html><html class=mw-focus><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
 <main id=terminal><div class=workbench-shell><div id=chart-panel><header><button id=anchor>Grafik</button></header><canvas id=chart tabindex=0></canvas></div>
@@ -12,8 +15,15 @@ const get=id=>document.getElementById(id),answer=get('question-answer'),form=get
 let stops=0;
 const dock=mountChartReadingDock({chart:get('chart-panel'),launcherAnchor:get('anchor'),form,answer,phrase:(en,tr)=>tr,getContext:()=>'EUR/USD · 15 dk',onStop:()=>{stops++;}});
 dock.open({focus:false});
+const chartReadingDock=dock;dock.workspace={};
 form.addEventListener('submit',event=>{event.preventDefault();const text=get('question-input').value;
  if(text==='Hızlı kapatılan istek'){dock.prepare(()=>dock.response('working','Hızlı işlem hazırlanıyor'));return;}
+ if(text==='XAU/USD grafiğini beş dakikalık aç ve kapanışa bak'){
+   const execute=()=>{answer.textContent='Yerel yanıt hazır';dock.response('ready');};
+   ${dispatch}
+   else execute();
+   return;
+ }
  if(text==='hemen'){answer.textContent='Hızlı yanıt';dock.response('ready');return;}
  if(text==='belirsiz'){answer.textContent='Sembolü seç';dock.response('clarify');return;}
  dock.response('working','Seçilen grafik yükleniyor…');
@@ -46,6 +56,22 @@ try{
   await page.locator('[role=listbox]').waitFor();
   assert.equal(await page.getByText('Örümcekle çiz',{exact:true}).count(),0);
   await page.keyboard.press('Escape');
+  const quickText='XAU/USD grafiğini beş dakikalık aç ve kapanışa bak';
+  await input.fill(quickText);await input.press('Enter');
+  await progress.getByText('Düşünüyorum…',{exact:true}).waitFor();
+  await page.waitForTimeout(180);
+  const ribbon=progress.locator('.adam-word-ribbon');
+  assert.deepEqual(await ribbon.locator('span').allTextContents(),quickText.split(' '));
+  const visible=await ribbon.evaluate(el=>{
+    const r=el.getBoundingClientRect(),first=el.firstElementChild.getBoundingClientRect();
+    const scroll=el.closest('.mw-reading').getBoundingClientRect();
+    const row=el.closest('.adam-progress').getBoundingClientRect();
+    return r.width>100&&first.width>0&&row.top>=scroll.top-1&&r.bottom<=Math.min(scroll.bottom,innerHeight)+1;
+  });
+  assert.equal(visible,true,'Message words are inside the visible chat viewport');
+  assert.equal(await page.locator('#question-answer').textContent(),'');
+  await page.waitForFunction(()=>document.getElementById('question-answer').textContent==='Yerel yanıt hazır');
+  assert.equal(await ribbon.locator('span').count(),0);
   await ask('Hızlı kapatılan istek');
   const phase=progress.locator('.adam-task-field');
   assert.equal(await phase.isVisible(),true);
@@ -56,8 +82,8 @@ try{
   assert.equal(await phase.isVisible(),false);
   assert.equal((await phase.textContent()).trim(),'');
   await ask('EURUSD’ye geç ve grafikte çiz şimdi');await progress.waitFor();
-  assert.match(await progress.locator('strong').innerText(),/Düşünüyor…/);
-  assert.deepEqual(await phase.locator('span:not([hidden])').allTextContents(),['EURUSD’ye','geç','ve','grafikte','çiz']);
+  assert.match(await progress.locator('strong').innerText(),/Düşünüyorum…/);
+  assert.deepEqual(await phase.locator('span:not([hidden])').allTextContents(),['EURUSD’ye','geç','ve','grafikte','çiz','şimdi']);
   assert.equal(await phase.locator('span').first().evaluate(el=>getComputedStyle(el).animationName),
     reducedMotion==='reduce'?'none':'adam-float');
   assert.equal(await progress.locator('.adam-progress-dots i').count(),3);
