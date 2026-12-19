@@ -45,7 +45,7 @@ const replyAdam=text=>answer.textContent=text;
 ${take('function runAdamSavedDrawing(','function runAdamWorkspace(')}
 byId('pin-symbol').addEventListener('click',()=>{watchlist=watchlist.length?[]:['XAU/USD'];localStorage.setItem(watchKey,JSON.stringify(watchlist));});
 const appearancePrefs=createAppearancePrefs(localStorage,'fixtureAppearance');
-const changeChartAppearance=(key,value)=>appearancePrefs.set(key,value);
+const changeChartAppearance=(key,value)=>key==='resetAppearance'?appearancePrefs.reset():appearancePrefs.set(key,value);
 const paperCursorHigh=new WeakMap();let paperReplayComplete;
 const renderPaperReplay=()=>{},resetTrace=()=>{},render=()=>{};
 const revealed=()=>bars.slice(0,replayEnd??bars.length);
@@ -101,6 +101,30 @@ try{
   assert.equal(await page.evaluate(()=>window.fixture.prefs().axisLabelSize),13);
   await ask('Eksen yazı boyutunu 16 yap');
   assert.equal(await page.evaluate(()=>window.fixture.prefs().axisLabelSize),13);
+  await ask('Izgara rengini #31343A yap');
+  await ask('Eksen yazı rengini #d2d6db ayarla');
+  await ask('Eksen arka planı #17191b olsun');
+  let colors=await page.evaluate(()=>window.fixture.prefs());
+  assert.equal(colors.gridColor,'#31343a');
+  assert.equal(colors.axisText,'#d2d6db');
+  assert.equal(colors.axisBackground,'#17191b');
+  await ask('Eksen arka planı #ffffff yapma');
+  assert.deepEqual(await page.evaluate(()=>window.fixture.prefs()),colors);
+  await ask('Görünüm tercihlerini sıfırlamayı onayla');
+  assert.match(await answer(),/önizlemesi yok/);
+  assert.deepEqual(await page.evaluate(()=>window.fixture.prefs()),colors);
+  await ask('Görünüm tercihlerini sıfırla');
+  assert.match(await answer(),/Henüz değişiklik yapmadım/);
+  assert.deepEqual(await page.evaluate(()=>window.fixture.prefs()),colors);
+  await page.evaluate(()=>window.fixture.changeSymbol('EUR/USD'));
+  await ask('Görünüm tercihlerini sıfırlamayı onayla');
+  assert.match(await answer(),/önizlemesi yok/);
+  await page.evaluate(()=>window.fixture.changeSymbol('XAU/USD'));
+  await ask('Görünüm tercihlerini sıfırla');
+  await ask('Görünüm tercihlerini sıfırlamayı onayla');
+  assert.match(await answer(),/tercihlerini sıfırladım/);
+  assert.equal((await page.evaluate(()=>window.fixture.prefs())).gridColor,'#24262a');
+
   await ask('bu sembolü izleme listesine ekle');assert.deepEqual(await page.evaluate(()=>window.fixture.scope()),['XAU/USD']);
   await ask('bu sembolü izleme listesine ekle');assert.match(await answer(),/Zaten/);
   await ask('nesne ağacını aç');await page.getByRole('dialog',{name:'Nesne ağacı'}).waitFor();
@@ -134,3 +158,7 @@ try{
  }
  console.log('ADAM workspace browser controls passed at 320, 390 and 1440 CSS px.');
 }finally{await browser.close();server.close();}
+
+// Keep catalog parity in the existing browser release checks.
+await import("./adam-catalog-controls-browser.mjs");
+await import("./adam-drawing-tools-chat-browser.mjs");

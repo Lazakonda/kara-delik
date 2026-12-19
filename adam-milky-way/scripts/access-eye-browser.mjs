@@ -69,15 +69,21 @@ try{
   const left=eye.x+eye.width*.20,right=eye.x+eye.width*.80;
   const top=eye.y+eye.height*.18,bottom=eye.y+eye.height*.83;
   const touch=width<500?await page.context().newCDPSession(page):null;
-  const move=async(x,y)=>{
+  const nativeMove=async(x,y)=>{
    if(!touch)return page.mouse.move(x,y);
    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:Math.round(x),y:Math.round(y)}]});
    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   };
   const midX=eye.x+eye.width*.5,midY=eye.y+eye.height*.51;
   const see=(expr)=>page.waitForFunction(`((p)=>p&&(${expr}))((${pupil})())`,undefined,{timeout:4500});
-  await move(right,midY);
+  // Check the browser's actual tap/mouse path once. Then inject individual
+  // pointer samples for directional geometry so successive synthetic mobile
+  // taps do not depend on Chromium's gesture recognition and tap timing.
+  await nativeMove(right,midY);
   await see(`p.x > ${initial.x+.024}`);
+  const move=(x,y)=>page.evaluate(({x,y,touch})=>{
+   document.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:touch?'touch':'mouse',bubbles:true}));
+  },{x,y,touch:Boolean(touch)});
   await move(left,midY);
   await see(`p.x < ${initial.x-.024}`);
   await move(midX,midY);
