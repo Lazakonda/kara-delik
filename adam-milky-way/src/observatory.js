@@ -1,3 +1,4 @@
+import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
 import {readAdamCandleCsvIntent,buildAdamCandleCsv} from './adam-candle-csv.js?v=99644';
@@ -153,7 +154,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99648";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99649";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6701,6 +6702,8 @@ byId('question-form').addEventListener('submit', (event) => {
     chartQuestion={alertConfirmation:pairWorkspace?.isOpen()?{kind:'changed'}:confirmAdamAlert(q,context,priceAlarmPanel,result)};
     renderChartAnswer();return;
   }
+  const journalAccess=chartReadingDock?.isOpen()?readAdamJournalAccess(submitted,normalizeAdam):null;
+  if(journalAccess){runAdamJournalAccess(journalAccess);return;}
   const workshopRun=chartReadingDock?.isOpen()?readAdamWorkshopRun(submitted,normalizeAdam):null;
   if(workshopRun){void runAdamWorkshop(workshopRun,submitted);return;}
   const tabCommand=chartReadingDock?.isOpen()?readAdamChartTab(submitted,normalizeAdam):null;
@@ -9901,30 +9904,82 @@ byId('journal').addEventListener('toggle', () => {
   else cancelJournalArchiveRequest();
 });
 
-byId('journal-export').addEventListener('click', () => {
-  try { ensureCurrentJournal(); } catch(error) {
-    setJournalBackupStatus(error.message==='journal-changed'?journalExportChanged:journalExportUnavailable);
-    return;
+function downloadLocalJournal(){
+  try{
+    ensureCurrentJournal();
+    const paper=readPaperDecisions(localStorage);
+    const backup=makeJournalBackup(journal,allJournalOutcomes(),new Date().toISOString(),paper,journalPaperOutcomes);
+    if(!backup.entries.length&&!backup.paper.length)return {kind:'empty'};
+    const json=JSON.stringify(backup);
+    const blob=new Blob([json],{type:'application/json'});
+    if(blob.size>maxJournalBytes)return {kind:'size'};
+    // Refuse a malformed backup before handing a file to the browser.
+    parseJournalBackup(json);
+    const url=URL.createObjectURL(blob);
+    const anchor=document.createElement('a');
+    anchor.href=url;anchor.download='adam-milky-way-journal.json';
+    try{anchor.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    journalControls?.safety?.recordDownload('journal');
+    return {kind:'download',entries:backup.entries.length,paper:backup.paper.length};
+  }catch(error){return {kind:error?.message==='journal-changed'?'changed':'unavailable'};}
+}
+function journalDownloadMessage(result){
+  switch(result.kind){
+    case 'download':return ['JSON backup download requested. Keep the file for restoration.',
+      'JSON yedeği indirmeye gönderildi. Geri yüklemek için dosyayı sakla.'];
+    case 'empty':return ['There are no local journal records to back up.','Yedeklenecek yerel günlük kaydı yok.'];
+    case 'size':return ['The journal is larger than the supported 2 MB backup size.',
+      'Günlük desteklenen 2 MB yedek sınırını aşıyor.'];
+    case 'changed':return journalExportChanged;
+    default:return journalExportUnavailable;
   }
-  const backup = makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
-    readPaperDecisions(localStorage), journalPaperOutcomes);
-  const json = JSON.stringify(backup);
-  const blob = new Blob([json], { type: 'application/json' });
-  if (blob.size > maxJournalBytes) {
-    setJournalBackupStatus(['The journal is larger than the supported 2 MB backup size.',
-      'Günlük desteklenen 2 MB yedek sınırını aşıyor.']);
-    return;
+}
+byId('journal-export').addEventListener('click',()=>setJournalBackupStatus(journalDownloadMessage(downloadLocalJournal())));
+
+function runAdamJournalAccess(request){
+  const say=(en,tr)=>replyAdam(phrase(en,tr));
+  if(request.kind==='clarify'){
+    say('This backup includes all local journal symbols and paper decisions. To download it, type “Back up the entire local journal”.',
+      'Bu yedek tüm sembollerin yerel günlük kayıtlarını ve deneme kararlarını içerir. İndirmek için “Tüm yerel günlüğü yedekle” yaz.');return;
   }
-  const url = URL.createObjectURL(blob);
-  const download = document.createElement('a');
-  download.href = url;
-  download.download = 'adam-milky-way-journal.json';
-  download.click();
-  journalControls?.safety?.recordDownload('journal');
-  setJournalBackupStatus(['JSON backup prepared. Keep the downloaded file to restore it later.',
-    'JSON yedeği hazırlandı. Geri yüklemek için indirilen dosyayı sakla.']);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
+  if(request.kind==='backup'){
+    const result=downloadLocalJournal(),message=journalDownloadMessage(result);
+    const total=result.kind==='download'?phrase(' Local scenarios: ',' Yerel senaryo: ')+result.entries+
+      phrase(' · Paper decisions: ',' · Deneme kararı: ')+result.paper+'.':'';
+    replyAdam(phrase(...message)+total);return;
+  }
+  if(request.kind==='limit'){
+    say('Ask for 1–20 journal records.','1–20 arasında günlük kaydı iste.');return;
+  }
+  if(view!=='bars'||!currentSymbol()[0]){
+    say('Open a symbol chart first.','Önce bir sembol grafiği aç.');return;
+  }
+  let result;
+  const symbol=currentSymbol()[0];
+  try{
+    ensureCurrentJournal();
+    result=adamJournalRows(journal,readPaperDecisions(localStorage),symbol,request.limit);
+  }catch(error){
+    if(error?.message==='journal-changed'){
+      say('The journal changed in another tab. Refresh to see the latest entries.',
+        'Günlük başka bir sekmede değişti. Son kayıtları görmek için sayfayı yenile.');return;
+    }
+  }
+  if(!result){
+    say('The local journal could not be verified.','Yerel günlük doğrulanamadı.');return;
+  }
+  if(!result.total){
+    replyAdam(symbol+' · '+phrase('No local journal records.','Yerel günlük kaydı yok.'));return;
+  }
+  const label=row=>row.kind==='image'?phrase('Screenshot reading','Görsel okuması'):
+    row.kind==='paper'?phrase('Paper decision','Deneme kararı')+' · '+
+      (row.decision==='accept'?phrase('accepted','kabul'):phrase('skipped','pas')):
+    phrase('Scenario','Senaryo')+' · '+(row.side===1?phrase('up','yukarı'):row.side===-1?phrase('down','aşağı'):phrase('wait','bekle'));
+  const rows=result.rows.map(row=>[timeLabel(row.time),row.interval?.replace(/m$/,phrase(' min',' dk')),
+    label(row),row.mode?setupName(row.mode):null].filter(Boolean).join(' · '));
+  replyAdam([symbol+' · '+phrase('Local journal','Yerel günlük')+' ('+result.rows.length+'/'+result.total+')',
+    ...rows].join('\n'));
+}
 
 const restoreTimeoutMessage=['Reading the backup took too long. Nothing was restored. Try opening it again.',
   'Yedek zamanında okunamadı. Hiçbir kayıt geri yüklenmedi. Dosyayı yeniden açmayı dene.'];
