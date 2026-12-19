@@ -62,3 +62,8 @@ assert.equal(readFive('tersini hesapla',{previous:streak}).steps[0].after,-1);
 assert.equal(readFive('peki 5 mum',{previous:streak}).steps[0].length,5);
 assert.equal(readFive('tersini hesapla'),null);
 console.log('ADAM 5 · closed studies, grouped requests, scope, streaks and safeguards passed.');
+const animated=readFive('Bollinger 20 kur ve işlem önerisi ver ve grafikte çiz');
+assert.deepEqual(animated?.steps,[{kind:'custom',type:'BB',periods:[20]},{kind:'levels',plot:true}]);
+const animatedShow=readFive('Bollinger 20 kur ve giriş TP SL göster ve grafiğe işaretle');
+assert.deepEqual(animatedShow?.steps.at(-1),{kind:'levels',plot:true});
+assert.notEqual(readFive('Bollinger 20 kur ve giriş TP SL göster ve grafiğe çizme')?.steps?.at(-1)?.plot,true);

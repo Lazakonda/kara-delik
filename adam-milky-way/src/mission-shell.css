@@ -1371,12 +1371,17 @@
 :root.mw-focus #terminal #chart-reading-dock .adam-progress>[role=status]{padding:9px 12px}
 :root.mw-focus #terminal #chart-reading-dock .adam-task-caption strong{font:580 12px/1.5 system-ui;color:#e8ebee}
 :root.mw-focus #terminal #chart-reading-dock .adam-progress-dots i{background:var(--adam-active)}
-:root.mw-focus #terminal #chart-reading-dock .adam-task-field{height:42px;border:0;background:linear-gradient(to top,#22262a,transparent)}
-:root.mw-focus #terminal #chart-reading-dock .adam-task-field span{font:500 11px/1.3 system-ui;max-width:49%;overflow:hidden;text-overflow:ellipsis;animation-duration:2.4s}
-:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(1){left:7%;top:10%}
-:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(2){left:43%;top:53%}
-:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(3){right:8%;left:auto;top:9%}
-:root.mw-focus #terminal #chart-reading-dock .adam-progress:not([data-phase=loading]) .adam-task-field{display:none}
+#chart-reading-dock .adam-task-field[hidden],#chart-reading-dock .adam-task-field span[hidden],
+#chart-reading-dock .adam-progress:not([data-phase=loading]) .adam-task-field{display:none}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field{
+ height:66px;border:0;background:linear-gradient(to top,#242629,transparent)}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field span{
+ font:500 11px/1.3 system-ui;max-width:43%;overflow:hidden;text-overflow:ellipsis;animation-duration:2.4s}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(1){left:8%;top:7%}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(2){right:8%;left:auto;top:7%}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(3){left:33%;top:37%}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(4){left:8%;top:68%}
+:root.mw-focus #terminal #chart-reading-dock .adam-task-field span:nth-child(5){right:8%;left:auto;top:68%}
 :root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=success]:not([hidden]){
  margin:0;border:0;background:transparent;display:flex;gap:6px;flex-wrap:wrap;align-items:center
 }
@@ -1401,9 +1406,9 @@
 @keyframes adam-bubble-in{0%{opacity:.5;transform:translateY(3px)}40%,100%{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){
  #chart-reading-dock :is(.adam-progress,.adam-progress-dots i,.adam-task-field span){animation:none!important;transition:none!important}
- #chart-reading-dock .adam-task-field{display:none}
+ #chart-reading-dock .adam-task-field span{opacity:.8}
 }
-.motion-paused #chart-reading-dock .adam-task-field{display:none}
+.motion-paused #chart-reading-dock .adam-task-field span{opacity:.8}
 :root.mission-shell #chart-indicator-browser .mw-layer-actions{
  display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:1px 0 8px;margin-block-end:6px;border-bottom:1px solid var(--adam-edge)
 }

@@ -113,13 +113,16 @@ export function readFive(raw,{resolveMarket,previous,canUndo=false}={}){
     const part=parseEdit(s);
     if(part?.issue)return part;
     if(part){edits.push(...part);continue;}
-    if(last){
-      const study=readStudy(s);
+    if(last&&final?.kind==='levels'&&/^(?:ciz|isaretle)$/.test(s)){
+      final={...final,plot:true};continue;
+    }
+    if(last||i===chunks.length-2&&/^(?:ciz|isaretle)$/.test(chunks.at(-1))){
+      const study=last?readStudy(s):null;
       if(study?.issue)return study;
       if(study){final=study;continue;}
       if(/^(?:analiz et|grafigi oku|grafigi yorumla|ozetle)$/.test(s)){final={kind:'summary'};continue;}
-      if(/^(?:islem (?:onerisi|senaryosu|plani|fikri)|giris tp sl)(?: ver| sun| goster| ciz)?$/.test(s)){
-        final={kind:'levels',plot:s.endsWith(' ciz')};continue;
+      if(/^(?:islem (?:onerisi|senaryosu|plani|fikri)|giris tp sl)(?: ver| sun| goster| ciz| (?:ver|sun|goster) ve (?:grafikte |grafige )?(?:ciz|isaretle))?$/.test(s)){
+        final={kind:'levels',plot:/ (?:ciz|isaretle)$/.test(s)};continue;
       }
       if(/^(?:bunu )?(?:test et|backtest yap|backtest)$/.test(s)){final={kind:'testAverage',bps:null};continue;}
     }

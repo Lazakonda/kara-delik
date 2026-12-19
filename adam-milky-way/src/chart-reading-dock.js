@@ -54,8 +54,8 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   caption.className='adam-task-caption';progressCopy.className='adam-progress-copy';
   caption.append(mark,progressTitle);progressCopy.append(caption,progressDetail);live.append(dots,progressCopy);status.append(live,checks);
   const field=make('div');
-  field.className='adam-task-field';field.setAttribute('aria-hidden','true');
-  for(let i=0;i<3;i++)field.append(make('span'));
+  field.className='adam-task-field';field.setAttribute('aria-hidden','true');field.hidden=true;
+  for(let i=0;i<5;i++)field.append(make('span'));
   live.after(field);
   let verifiedChecks=[],acceptedActivityRevision=0,startedAt=0;
   function recordVerified(label){
@@ -74,10 +74,14 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const tracing=kind==='drawing';
     status.dataset.phase='loading';mark.hidden=true;checks.hidden=true;
     set(progressTitle,tracing?phrase('ADAM · Drawing…','ADAM · Çiziyorum…'):phrase('ADAM · Thinking…','ADAM · Düşünüyor…'));
-    const context=lastScope?.symbol?phrase('Start · ','Başlangıç · ')+String(lastScope.symbol):'ADAM';
-    const interval=lastScope?.interval?lastScope.interval+phrase('m',' dk'):'';
-    const labels=[context,interval||'ADAM',lastScope?.source||'✦'];
-    Array.from(field.children).forEach((part,i)=>set(part,labels[i]));
+    // The floating labels are copied from the accepted message, never from the draft or a model.
+    const words=[];
+    for(const [word] of lastMessage.matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[/’'][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu)){
+      if(Array.from(word).length<=24&&!words.includes(word))words.push(word);
+      if(words.length===field.childElementCount)break;
+    }
+    field.hidden=!words.length;
+    Array.from(field.children).forEach((part,i)=>{set(part,words[i]??'');part.hidden=!words[i];});
     set(progressDetail,kind==='preparing'?'':detail||phrase('Working on your request…','İşlem sürüyor…'));
 
   }
@@ -299,6 +303,8 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function settle(kind){
     preparing=false;
     pending=false;status.hidden=true;stop.hidden=true;form.removeAttribute('data-adam-busy');
+    field.hidden=true;
+    for(const part of field.children){set(part,'');part.hidden=true;}
     retry.hidden=!['error','timeout'].includes(kind)||!lastMessage;
     copyAnswer.update(kind);
     sync();

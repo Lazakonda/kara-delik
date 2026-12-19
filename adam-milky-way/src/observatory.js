@@ -72,7 +72,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99631';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99632';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99633';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -143,7 +143,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99632";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99633";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -164,7 +164,7 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
 import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99631';
-import {readFive} from './adam-five.js?v=99632';
+import {readFive} from './adam-five.js?v=99633';
 import {technicalReport,bandSeries} from './adam-technical.js?v=99632';
 import {interpretDialogue,averageComparison} from './adam-dialogue.js?v=99590';
 import {mountImageRoute} from './adam-image-route.js?v=99590';
@@ -3414,7 +3414,7 @@ function draw() {
         phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
       ][index], tracked.position,undefined,undefined,undefined,!savedConfirmed&&index===0])) : chartAnalysisMarks(analysis?.marks||[],replayEnd!==null||source==='CSV');
     const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
-    const queryMark=activeAdamStudyMark(data);
+    const queryMark=chartQuestion?.studyDrawing?null:activeAdamStudyMark(data);
     if(queryMark){
       const [kind,value,label,start,low,end]=queryMark;
       const at=kind==='breaks'?end:start+2;
@@ -4674,6 +4674,7 @@ function activeAdamStudyMark(data=revealed()){
   const q=chartQuestion;
   if(!q?.study||q.name!==currentSymbol()[0]||String(q.interval)!==String(loadedInterval)||
      (q.pinnedSource!==undefined&&q.pinnedSource!==source)||view!=='bars'||state!=='ready')return null;
+  if(q.studyDrawing==='drawn'&&q.drawnStudyIdentity===guidedIdentity())return q.drawnStudyMark;
   if(q.study==='fvg'&&q.focusedFvg){
     const pin=q.focusedFvg,cadence=Number(loadedInterval)*60;
     const index=data.findIndex(bar=>bar?.[0]===pin.first);
@@ -5819,6 +5820,27 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     if(fvg&&!Object.hasOwn(chartQuestion,'focusedFvg')){
       chartQuestion.focusedFvg=gapProof?pinAdamFvgFollowup(adamFvgFollowupScope(visible),mark,visible,cadence):null;
     }
+    if(chartQuestion.studyDrawing==='requested'){
+      const q=chartQuestion;
+      const asExample=(current,data)=>structureExamples([current],data,cadence,0,data.length,Date.now()/1000)[0];
+      const example=asExample(mark,visible);
+      if(!example||replayEnd!==null||source==='CSV'||!chartReadingDock?.isOpen()){
+        q.studyDrawing=null;
+        present(phrase('No verified mark was available for drawing on this chart.','Bu grafikte çizilecek teyitli bir işaret bulunamadı.'),'blocked');
+        return;
+      }
+      q.studyDrawing='drawn';
+      const end=visible.length-chartOffset;
+      if(example.at>=end||example.start<end-chartWindow()){
+        chartOffset=Math.max(0,visible.length-example.at-Math.max(3,Math.floor(chartWindow()/2)));
+      }
+      if(manualPriceRange&&(example.price>manualPriceRange.max||(example.low??example.price)<manualPriceRange.min))manualPriceRange=null;
+      const stamp=JSON.stringify(example);
+      q.drawnStudyMark=mark.slice();q.drawnStudyIdentity=guidedIdentity();
+      startGuided({examples:[example],label:name+' · '+example.label,verify:()=>
+        JSON.stringify(asExample(q.drawnStudyMark,revealed()))===stamp});
+      return;
+    }
     const level=priceText(mark[1]);
     const headline=fvg?phrase(
       'There is an FVG from '+priceText(mark[4])+' to '+level+'.',
@@ -6391,6 +6413,14 @@ byId('question-form').addEventListener('submit', (event) => {
       renderChartAnswer();return;
     }
     const clarification=readAdamChartClarification(input);
+    if(clarification==='draw'&&chartQuestion?.study&&activeAdamStudyMark()){
+      chartQuestion={...chartQuestion,studyDrawing:'requested'};
+      renderChartAnswer();return;
+    }
+    const owned=guided.get();
+    if(clarification==='draw'&&owned?.owner===chartQuestion&&owned.identity===guidedIdentity()&&owned.owner?.studyOverlay){
+      askStructure(owned.owner.studyOverlay);return;
+    }
     if(clarification==='obp'||clarification==='draw'&&
       !(chartQuestion?.intent==='levels'&&byId('question-answer')?.dataset.context==='ready'&&
         chartQuestion.name===currentSymbol()[0]&&String(chartQuestion.interval)===String(loadedInterval)&&chartQuestion.pinnedSource===source)){
@@ -6692,20 +6722,9 @@ byId('question-form').addEventListener('submit', (event) => {
       chartQuestion={scopeNotice:true};renderChartAnswer();return;
     }
     const retrying=same&&state==='error'&&source!=='CSV';
-    chartQuestion={name,interval,study,breakFilter,pinnedReplay:replayEnd,recordStudy:adamContext.enabled(),...(same&&!retrying?{pinnedSource:source}:{})};
+    chartQuestion={name,interval,study,breakFilter,pinnedReplay:replayEnd,studyDrawing:wantsChart?'requested':null,recordStudy:adamContext.enabled(),...(same&&!retrying?{pinnedSource:source}:{})};
     if(!same){chartQuestion.focusWhenReady=wantsChart;selectInstrument(instrument);return;}
     if(retrying){chartQuestion.focusWhenReady=wantsChart;loadMarket();return;}
-    const mark=activeAdamStudyMark(),data=revealed();
-    if(mark&&wantsChart){
-      const at=study==='fvg'?mark[3]+2:mark[5];
-      const end=data.length-chartOffset;
-      if(at>=end||at<end-chartWindow()){
-        chartOffset=Math.max(0,data.length-at-Math.max(3,Math.floor(chartWindow()/2)));
-      }
-      if(manualPriceRange&&(mark[1]>manualPriceRange.max||(mark[4]??mark[1])<manualPriceRange.min))manualPriceRange=null;
-      draw();
-      chartReadingDock.showChart({protectDraft:true});
-    }
     renderChartAnswer();return;
   }
   if(fromAdam&&isAdamSpiderDraw(input)){

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
-const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+const html=`<!doctype html><html class=mw-focus><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
-<div id=chart-panel><header><button id=anchor>Grafik</button></header><canvas id=chart tabindex=0></canvas></div>
-<details class=market-question open><form id=question-form><label>Mesaj <input id=question-input></label><button>Sor</button></form><p id=question-answer role=status></p></details>
+<main id=terminal><div class=workbench-shell><div id=chart-panel><header><button id=anchor>Grafik</button></header><canvas id=chart tabindex=0></canvas></div>
+<details class=market-question open><form id=question-form><label>Mesaj <input id=question-input></label><button>Sor</button></form><p id=question-answer role=status></p></details></div></main>
 <script type=module>
 import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 const get=id=>document.getElementById(id),answer=get('question-answer'),form=get('question-form');
@@ -13,6 +13,7 @@ let stops=0;
 const dock=mountChartReadingDock({chart:get('chart-panel'),launcherAnchor:get('anchor'),form,answer,phrase:(en,tr)=>tr,getContext:()=>'EUR/USD · 15 dk',onStop:()=>{stops++;}});
 dock.open({focus:false});
 form.addEventListener('submit',event=>{event.preventDefault();const text=get('question-input').value;
+ if(text==='Hızlı kapatılan istek'){dock.prepare(()=>dock.response('working','Hızlı işlem hazırlanıyor'));return;}
  if(text==='hemen'){answer.textContent='Hızlı yanıt';dock.response('ready');return;}
  if(text==='belirsiz'){answer.textContent='Sembolü seç';dock.response('clarify');return;}
  dock.response('working','Seçilen grafik yükleniyor…');
@@ -45,12 +46,24 @@ try{
   await page.locator('[role=listbox]').waitFor();
   assert.equal(await page.getByText('Örümcekle çiz',{exact:true}).count(),0);
   await page.keyboard.press('Escape');
-  await ask('EURUSD’ye geç');await progress.waitFor();
-  assert.equal(await progress.getByText('Düşünüyorum…',{exact:true}).isVisible(),true);
+  await ask('Hızlı kapatılan istek');
+  const phase=progress.locator('.adam-task-field');
+  assert.equal(await phase.isVisible(),true);
+  assert.deepEqual(await phase.locator('span:not([hidden])').allTextContents(),['Hızlı','kapatılan','istek']);
+  await page.waitForFunction(()=>document.querySelector('.adam-progress').innerText.includes('Hızlı işlem hazırlanıyor'));
+  await event('ready','Hızlı işlem');
+  await page.waitForFunction(()=>document.getElementById('question-answer').textContent==='Hızlı işlem');
+  assert.equal(await phase.isVisible(),false);
+  assert.equal((await phase.textContent()).trim(),'');
+  await ask('EURUSD’ye geç ve grafikte çiz şimdi');await progress.waitFor();
+  assert.match(await progress.locator('strong').innerText(),/Düşünüyor…/);
+  assert.deepEqual(await phase.locator('span:not([hidden])').allTextContents(),['EURUSD’ye','geç','ve','grafikte','çiz']);
+  assert.equal(await phase.locator('span').first().evaluate(el=>getComputedStyle(el).animationName),
+    reducedMotion==='reduce'?'none':'adam-float');
   assert.equal(await progress.locator('.adam-progress-dots i').count(),3);
   const size=await progress.evaluate(el=>({width:el.getBoundingClientRect().width,parent:el.parentElement.clientWidth,
     height:el.getBoundingClientRect().height,radius:getComputedStyle(el).borderBottomLeftRadius}));
-  assert(size.width<size.parent&&size.width<=352&&size.height<66&&size.radius==='4px',JSON.stringify(size));
+  assert(size.width<size.parent&&size.width<=352&&size.height<145&&size.radius==='4px',JSON.stringify(size));
   assert.match(await progress.innerText(),/Seçilen grafik yükleniyor/);
   assert.equal(await progress.locator('[role=status]').getAttribute('aria-live'),'polite');
   assert.equal(await progress.locator('.adam-task-checks').isVisible(),false);
@@ -61,7 +74,7 @@ try{
   assert.equal(await progress.getAttribute('data-phase'),'success');
   assert.match(await progress.innerText(),/Tamamlandı/);
   assert.equal(await progress.locator('.adam-progress-dots').isVisible(),false);
-  await progress.getByText('Yapılan kontroller').click();assert.match(await progress.innerText(),/Kapanmış mumlar doğrulandı/);
+  await progress.getByText(/Yapılan kontroller/).click();assert.match(await progress.innerText(),/Kapanmış mumlar doğrulandı/);
   await ask('yeniden grafik aç');await progress.waitFor();
   await event('timeout','Piyasa verisi zamanında gelmedi.');
   assert.equal(await progress.getAttribute('data-phase'),'timeout');
@@ -71,6 +84,7 @@ try{
   assert.equal(await page.getByRole('button',{name:'Tekrar dene',exact:true}).isVisible(),false);
   await ask('grafiğe çiz');await progress.waitFor();
   await input.fill('Sıradaki mesajım');
+  assert.deepEqual(await phase.locator('span:not([hidden])').allTextContents(),['grafiğe','çiz']);
   assert.equal(await page.evaluate(()=>window.fixture.handoff()),false);
   assert.equal(await input.inputValue(),'Sıradaki mesajım');
   assert.equal(await input.isVisible(),true);
@@ -81,6 +95,8 @@ try{
   await event('ready','Geç kalan sonuç');
   assert.equal(await progress.getAttribute('data-phase'),'cancelled');
   assert.match(await progress.innerText(),/İptal edildi/);
+  assert.equal(await phase.isVisible(),false);
+  assert.equal((await phase.textContent()).trim(),'');
   assert.deepEqual(errors,[]);
   await page.close();
  }
