@@ -256,3 +256,17 @@ button:disabled{opacity:.58;cursor:default}
  #access-form #access-submit:enabled{background:#ebedef;border-radius:8px;color:#151618}
  #access-form #access-submit:enabled:hover{background:#fff}
 }
+
+/* Decorative, keyboard-safe artwork. No pointer interception or form changes. */
+.access-art{display:none;position:relative;pointer-events:none;min-inline-size:0}
+#access-eye{display:block;width:100%;height:100%;pointer-events:none}
+@media(min-width:860px) and (min-height:501px) and (forced-colors:none){
+ .access-main{grid-template-columns:minmax(0,390px) minmax(0,560px);justify-content:center;
+   gap:clamp(24px,5.6vw,90px);padding-inline:clamp(25px,6vw,85px);align-items:center}
+ .access-panel{grid-column:1;grid-row:1}
+ .access-art{display:block;grid-column:2;grid-row:1;width:100%;height:clamp(175px,24vw,285px)}
+}
+@media(max-width:859px) and (min-height:535px) and (forced-colors:none){
+ .access-main{row-gap:clamp(4px,2.7svh,22px)}
+ .access-art{display:block;width:min(100%,400px);height:clamp(125px,32vw,174px)}
+}

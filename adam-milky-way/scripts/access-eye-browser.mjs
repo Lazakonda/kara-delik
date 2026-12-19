@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const server=createServer(async(req,res)=>{
+ const pathname=new URL(req.url,'http://fixture').pathname;
+ const file=pathname==='/'?'index.html':/^\/src\/[\w.-]+\.(?:css|js)$/.test(pathname)?pathname.slice(1):null;
+ if(!file)return res.writeHead(404).end();
+ const type=file==='index.html'?'text/html':file.endsWith('.css')?'text/css':'text/javascript';
+ try{return res.setHeader('Content-Type',type+'; charset=utf-8').end(await readFile(file));}
+ catch{return res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+const base='http://127.0.0.1:'+server.address().port;
+const glint=()=>{
+ const canvas=document.getElementById('access-eye');
+ const w=canvas.width,h=canvas.height;
+ const d=canvas.getContext('2d').getImageData(0,0,w,h).data;
+ let xx=0,yy=0,n=0;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const i=(y*w+x)*4;
+   if(d[i]>235&&d[i+1]>145&&d[i+2]>130&&d[i+3]>85){xx+=x;yy+=y;n++;}
+ }
+ return n?{x:xx/n/w,y:yy/n/h,n}:null;
+};
+try{
+ for(const width of [320,390,1440]){
+  const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500,isMobile:width<500,deviceScaleFactor:1});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base);
+  const canvas=page.locator('#access-eye');
+  await canvas.waitFor({state:'visible'});
+  const eye=await canvas.boundingBox(),initial=await page.waitForFunction(glint).then(h=>h.jsonValue());
+  assert(initial.n>=2&&initial.x>.39&&initial.x<.63,JSON.stringify(initial));
+  const left=Math.max(3,eye.x+2),right=Math.min(width-3,eye.x+eye.width-2);
+  const top=Math.max(50,eye.y-8),bottom=Math.min(730,eye.y+eye.height+10);
+  const move=(x,y)=>width<500?page.touchscreen.tap(x,y):page.mouse.move(x,y);
+  await move(right,top);
+  const isRight=page.waitForFunction(`(${glint})()?.x > ${initial.x+.035}`,{},{timeout:4000});
+  await isRight;
+  const r=await page.evaluate(glint);
+  await move(left,bottom);
+  await page.waitForFunction(`((p)=>p?.x < ${initial.x-.035} && p?.y > ${r.y+.025})((${glint})())`,{},{timeout:4000});
+  assert.equal(await canvas.getAttribute('aria-hidden'),null);
+  assert.equal(await canvas.locator('..').getAttribute('aria-hidden'),'true');
+  assert(await page.locator('#access-password').isVisible());
+  await page.locator('#access-password').fill('sample-not-a-real-password');
+  assert.equal(await page.locator('#access-password').getAttribute('type'),'password');
+  assert(await page.evaluate(()=>document.activeElement.id==='access-password'));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.deepEqual(errors,[]);
+  if(process.env.ADAM_EYE_PREVIEW)await page.screenshot({path:process.env.ADAM_EYE_PREVIEW+'-'+width+'.png'});
+  await page.close();
+ }
+ const accessible=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce',hasTouch:true,isMobile:true});
+ await accessible.goto(base);const still=await accessible.waitForFunction(glint).then(h=>h.jsonValue());
+ await accessible.touchscreen.tap(380,150);
+ await accessible.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+ assert.deepEqual(await accessible.evaluate(glint),still);
+ await accessible.setViewportSize({width:390,height:420});
+ await accessible.locator('#access-eye').waitFor({state:'hidden'});
+ assert(await accessible.locator('#access-password').isVisible());
+ await accessible.close();
+ console.log('Locked entry: real moving iris pixels, four movement directions, touch, reduced motion, short viewport and password form at 320/390/1440.');
+}finally{await browser.close();server.close();}

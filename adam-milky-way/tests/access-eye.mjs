@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {accessEyeGaze} from '../src/access-eye.js';
+const r={left:40,top:60,width:500,height:240},x=290,y=182.4;
+assert.ok(Math.abs(accessEyeGaze(x,y,r).y)<1e-8);
+assert.ok(accessEyeGaze(60,y,r).x<-.8);
+assert.ok(accessEyeGaze(520,y,r).x>.8);
+assert.ok(accessEyeGaze(x,60,r).y<-.55);
+assert.ok(accessEyeGaze(x,300,r).y>.55);
+const far=accessEyeGaze(1e6,1e6,r);
+assert.ok(Math.abs(Math.hypot(far.x,far.y)-1)<1e-8);
+assert.deepEqual(accessEyeGaze(1,1,{...r,width:0}),{x:0,y:0});
+assert.deepEqual(accessEyeGaze(NaN,1,r),{x:0,y:0});
+console.log('Lock-screen eye: local pointer geometry is bounded and directionally correct.');
