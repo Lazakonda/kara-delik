@@ -1,4 +1,4 @@
-import {mountAccessEye,drawOrbitEye} from './access-eye.js?v=99651';
+import {mountAccessEye,drawOrbitEye} from './access-eye.js?v=99652';
 import {chartObjects} from './chart-object-catalog.js?v=99558';
 
 const groups={Notes:'Notlar',Lines:'Çizgiler',Channels:'Kanallar',Gann:'Gann',Shapes:'Şekiller',Fibonacci:'Fibonacci',Elliott:'Elliott',Measures:'Ölçümler'};
@@ -119,7 +119,7 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
     const eye=doc.createElement('canvas');
     eye.className='chart-orbit-eye';eye.setAttribute('aria-hidden','true');
     core.append(eye);panel.replaceChildren(...slots,core);
-    eyeMotion=mountAccessEye(eye,(gaze,rect,ratio)=>drawOrbitEye(eye,gaze,rect,ratio),{touchDrag:true});
+    eyeMotion=mountAccessEye(eye,(gaze,rect,ratio,elapsed)=>drawOrbitEye(eye,gaze,rect,ratio,elapsed),{touchDrag:true});
     objects.focus({preventScroll:true});
   }
   function open(x,y,id){

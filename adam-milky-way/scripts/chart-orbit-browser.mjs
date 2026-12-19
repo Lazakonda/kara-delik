@@ -151,17 +151,36 @@ try {
    await page.keyboard.press('Escape');await popup.waitFor({state:'hidden'});
    // Open via the real keyboard entry, then use physical pointer/touch input on the ring.
    await page.emulateMedia({reducedMotion:'no-preference'});
+   await page.evaluate(()=>{
+    function firstRingFrame(){
+     const c=document.querySelector('.chart-orbit:not([hidden]) .chart-orbit-eye');
+     if(c?.width&&c.height){
+      const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      let filled=0,pale=0;
+      for(let i=0;i<d.length;i+=4)if(d[i+3]>180){
+       filled++;
+       if(d[i]>235&&d[i+1]>200&&d[i+2]>180)pale++;
+      }
+      if(filled>5){window.firstRingPale=pale/(d.length/4);window.firstRingEyeAt=performance.now();return;}
+     }
+     requestAnimationFrame(firstRingFrame);
+    }
+    requestAnimationFrame(firstRingFrame);
+   });
+
    await page.locator('#chart').focus();await page.keyboard.press('Shift+F10');await popup.waitFor({state:'visible'});
    const iris=()=>{
-     const c=document.querySelector('.chart-orbit-eye');
+     const c=document.querySelector('.chart-orbit:not([hidden]) .chart-orbit-eye');
      if(!c)return null;
      const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data;
      let x=0,n=0;
-     for(let i=0;i<d.length;i+=4)if(d[i]>246&&d[i+1]>192&&d[i+1]<223&&
-       d[i+2]>133&&d[i+2]<175&&d[i+3]>180){x+=i/4%w;n++;}
+     for(let i=0;i<d.length;i+=4)if(d[i]>246&&d[i+1]>192&&d[i+1]<223&&d[i+2]>133&&d[i+2]<175&&d[i+3]>180){x+=i/4%w;n++;}
      return n?x/n/w:null;
    };
+   await page.waitForFunction(()=>performance.now()-window.firstRingEyeAt>1520);
    const start=await page.waitForFunction(`(${iris})() !== null`,undefined,{timeout:3500}).then(()=>page.evaluate(iris));
+   const firstPale=await page.evaluate(()=>window.firstRingPale);
+   assert(firstPale<.018,'a reopened ring must start closed: '+firstPale);
    const eye=popup.locator('.chart-orbit-eye');assert(await eye.isVisible());
    assert.equal(await eye.getAttribute('aria-hidden'),'true');
    const eyeBox=await popup.boundingBox(),cy=Math.round(eyeBox.y+eyeBox.height*.43);
