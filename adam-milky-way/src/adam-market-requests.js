@@ -1,4 +1,4 @@
-import {normalizeAdam} from './adam-conversation.js?v=99641';
+import {normalizeAdam} from './adam-conversation.js?v=99642';
 import {adamPreviousUtcRanges} from './adam-chart-data-question.js?v=99631';
 
 const unsafe=/\b(?:emir\w*|pozisyon\w*|alarm\w*|uyari\w*|izleme|takip|satin|gonder|sil|kaldir|gizle|kapat|iptal|degistirme\w*|gecme\w*|acma\w*|cizme\w*|kurma\w*|istemiyorum|verme\w*|onerme\w*|gosterme\w*|etme\w*|yapma\w*|yok|degil|olmasin|sakin|not|don t|dont|without|order|alert|buy|sell)\b/;

@@ -21,6 +21,9 @@ import {readWorkspaceAction,tools as adamTools} from '/src/adam-local.js';
 import {interpretDialogue,correctChartText} from '/src/adam-dialogue.js';
 import {evaluateConditionalBreak} from '/src/adam-conditional-break.js';
 import {mountWorkbench} from '/src/workbench-shell.js';
+import {mountSavedDrawingsPanel} from '/src/saved-drawings-panel.js';
+import {readAdamSavedDrawingIntent} from '/src/adam-saved-drawing-intent.js';
+import {normalizeAdam} from '/src/adam-conversation.js';
 import {mountChartPresentations} from '/src/chart-presentation.js';
 import {createAppearancePrefs} from '/src/chart-appearance-prefs.js';
 import {practiceStart} from '/src/research-practice.js';
@@ -32,7 +35,14 @@ function panel(text){const element=document.createElement('section');element.tex
 let view='bars',state='ready',source='biquote',chartType='candles',watchlist=[],replayEnd=null,replayTimer=null,chartOffset=0,hovered=null;
 const anchor=Math.floor(Date.now()/1000/300)*300;
 let bars=Array.from({length:42},(_,i)=>[anchor-(42-i)*300,9,10,7,9]);
-const currentSymbol=()=>['XAU/USD'],watchKey='watchFixture',marketDrawings={get:()=>({mode:false})},pairWorkspace={isOpen:()=>false};
+let symbol='XAU/USD',loadedInterval='5',items=[],replayActive=false;
+const currentSymbol=()=>[symbol],watchKey='watchFixture',marketDrawings={get:()=>({mode:false,scope:objectTreeScope()})},pairWorkspace={isOpen:()=>false};
+const objectTreeScope=()=>state==='ready'&&replayEnd===null&&!replayActive?JSON.stringify([source,symbol,loadedInterval,'',null]):'';
+const savedDrawings=mountSavedDrawingsPanel({doc:document,phrase,storage:localStorage,returnToChart(){},
+ getChart:()=>objectTreeScope()?{scope:objectTreeScope(),items,times:bars.map(row=>row[0]),label:symbol}:null,
+ apply:(scope,result)=>{if(scope!==objectTreeScope())return false;items=result;return true;}});
+const replyAdam=text=>answer.textContent=text;
+${take('function runAdamSavedDrawing(','function runAdamWorkspace(')}
 byId('pin-symbol').addEventListener('click',()=>{watchlist=watchlist.length?[]:['XAU/USD'];localStorage.setItem(watchKey,JSON.stringify(watchlist));});
 const appearancePrefs=createAppearancePrefs(localStorage,'fixtureAppearance');
 const changeChartAppearance=(key,value)=>appearancePrefs.set(key,value);
@@ -47,6 +57,8 @@ const answer=byId('answer');
 document.querySelector('form').addEventListener('submit',event=>{
  event.preventDefault();
  const input=byId('question-input').value;
+ const saved=readAdamSavedDrawingIntent(input,normalizeAdam);
+ if(saved){runAdamSavedDrawing(saved);return;}
  const parsed=readWorkspaceAction(correctChartText(input));
  if(parsed){answer.textContent=runAdamWorkspace(parsed);return;}
  const step=interpretDialogue(input).steps?.[0];
@@ -56,7 +68,9 @@ document.querySelector('form').addEventListener('submit',event=>{
  if(result.kind==='confirmed')chart.dataset.marker='break';
  answer.textContent=result.kind;
 });
-window.fixture={prefs:()=>appearancePrefs.read(),cursor:()=>replayEnd,scope:()=>watchlist,
+window.fixture={seed(){items=[{kind:'horizontal',price:10},{kind:'trend',a:{time:bars[0][0],price:8},b:{time:bars[1][0],price:9}}];},
+ wipe(){items=[{kind:'horizontal',price:11}];},objects:()=>items,changeSymbol:value=>{symbol=value;},
+ replayActive(value){replayActive=value;},prefs:()=>appearancePrefs.read(),cursor:()=>replayEnd,scope:()=>watchlist,
  breakClose(value){bars.at(-1)[2]=12;bars.at(-1)[4]=value;},
  setLoading(){state='loading';}};
 document.body.dataset.ready='yes';
@@ -96,6 +110,20 @@ try{
   assert.equal(await answer(),'not-confirmed');assert.equal(await page.locator('canvas').getAttribute('data-marker'),null);
   await page.evaluate(()=>window.fixture.breakClose(11));await ask('kırdıysa çiz, kırmadıysa neden beklediğini söyle');
   assert.equal(await answer(),'confirmed');assert.equal(await page.locator('canvas').getAttribute('data-marker'),'break');
+  await page.evaluate(()=>window.fixture.seed());
+  await ask('çizimlerimi “ICT çizgi” adıyla kaydet');assert.match(await answer(),/kaydettim/);
+  await ask('çizimlerimi “ICT çizgi” adıyla kaydet');assert.match(await answer(),/Üzerine yazmadım/);
+  await page.evaluate(()=>window.fixture.wipe());
+  await ask('kayıtlı çizimleri listele');assert.match(await answer(),/ICT çizgi \(2\)/);
+  await page.evaluate(()=>window.fixture.changeSymbol('EUR/USD'));
+  await ask('kayıtlı çizim “ICT çizgi” yükle');assert.match(await answer(),/kayıt yok/);
+  assert.equal((await page.evaluate(()=>window.fixture.objects())).length,1);
+  await page.evaluate(()=>{window.fixture.changeSymbol('XAU/USD');window.fixture.replayActive(true);});
+  await ask('kayıtlı çizim “ICT çizgi” yükle');assert.match(await answer(),/zaman dilimini aç/);
+  await page.evaluate(()=>window.fixture.replayActive(false));
+  await ask('kayıtlı çizim “ICT çizgi” yükle');assert.match(await answer(),/2 çizimi/);
+  assert.deepEqual((await page.evaluate(()=>window.fixture.objects())).map(o=>o.kind),['horizontal','horizontal','trend']);
+  await ask('kayıtlı çizim “ICT çizgi” yükle');assert.match(await answer(),/zaten/);
   await page.evaluate(()=>window.fixture.setLoading());await ask('fiyat sütunlarına geç');
   assert.equal(await page.locator('canvas').getAttribute('data-type'),'stepped');
   assert.deepEqual(errors,[]);await page.close();

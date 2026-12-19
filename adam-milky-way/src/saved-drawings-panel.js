@@ -14,6 +14,16 @@ export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,retur
   feedback.setAttribute('role','status');feedback.className='mw-saved-drawings-feedback';
   dialog.append(header,context,form,list,feedback);doc.body.append(dialog);
   let bound=null,trigger=null,focusChartOnClose=false;
+  function execute(action,expectedScope=null){
+    const now=getChart();
+    if(!now?.scope||expectedScope!==null&&now.scope!==expectedScope)return {kind:'scope'};
+    if(action.kind==='list')return store.list(now.scope);
+    if(action.kind==='save')return store.save(now.scope,action.name,now.items);
+    if(action.kind!=='restore')return {kind:'invalid'};
+    const result=store.restore(now.scope,action.name,now.times,now.items);
+    if(result.kind!=='restore'||!result.added)return result;
+    return apply(now.scope,result.objects)?result:{kind:'scope'};
+  }
   function update({keepStatus=false}={}){
     const chart=getChart(),exact=bound&&chart?.scope===bound;
     title.textContent=phrase('Saved drawings','Kayıtlı Çizimler');
@@ -35,8 +45,8 @@ export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,retur
       load.addEventListener('click',()=>{
         const now=getChart();
         if(now?.scope!==bound){update();return;}
-        const result=store.restore(bound,set.name,now.times,now.items);
-        if(result.kind==='restore'&&apply(bound,result.objects)){
+        const result=execute({kind:'restore',name:set.name},bound);
+        if(result.kind==='restore'){
           focusChartOnClose=true;dialog.close();return;
         }
         feedback.textContent=result.kind==='history'?phrase('The candles for these drawings are not loaded.','Çizimin bağlı olduğu mumlar yüklü değil.'):
@@ -64,7 +74,7 @@ export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,retur
     e.preventDefault();
     const chart=getChart();
     if(!bound||chart?.scope!==bound){update();return;}
-    const result=store.save(bound,name.value,chart.items);
+    const result=execute({kind:'save',name:name.value},bound);
     if(result.kind==='saved'){name.value='';update({keepStatus:true});}
     feedback.textContent=({
       saved:phrase('Drawings saved in this browser.','Çizimler bu tarayıcıya kaydedildi.'),
@@ -73,5 +83,5 @@ export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,retur
       unavailable:phrase('This browser could not save the drawings.','Tarayıcı çizimleri kaydedemedi.')
     })[result.kind]??phrase('Draw at least one object and enter a name.','Bir çizim yap ve sete ad ver.');
   });
-  return {open,refresh:()=>{if(dialog.open&&getChart()?.scope!==bound)update();}};
+  return {open,execute,refresh:()=>{if(dialog.open&&getChart()?.scope!==bound)update();}};
 }
