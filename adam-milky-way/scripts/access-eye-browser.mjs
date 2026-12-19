@@ -58,7 +58,7 @@ try{
   assert(await page.evaluate(()=>window.firstEyePale<.011),'entry first painted frame must be closed');
   assert(initial.n>=2&&initial.x>.39&&initial.x<.63,JSON.stringify(initial));
   const left=Math.max(3,eye.x+2),right=Math.min(width-3,eye.x+eye.width-2);
-  const top=Math.max(50,eye.y-8),bottom=Math.min(730,eye.y+eye.height+10);
+  const top=eye.y+eye.height*.18,bottom=eye.y+eye.height*.83;
   const move=(x,y)=>width<500?page.touchscreen.tap(x,y):page.mouse.move(x,y);
   const midX=eye.x+eye.width*.5,midY=eye.y+eye.height*.51;
   const see=(expr)=>page.waitForFunction(`((p)=>p&&(${expr}))((${pupil})())`,undefined,{timeout:4500});
@@ -66,11 +66,16 @@ try{
   await see(`p.x > ${initial.x+.031}`);
   await move(left,midY);
   await see(`p.x < ${initial.x-.031}`);
+  await move(midX,midY);
+  await see(`Math.abs(p.x-${initial.x}) < .018`);
+  const center=await page.evaluate(pupil);
   await move(midX,top);
-  await see(`Math.abs(p.x-${initial.x}) < .015 && p.y < ${initial.y-.006}`);
+  await see(`p.y < ${center.y-.006}`);
   const up=await page.evaluate(pupil);
-  await move(midX,eye.y+eye.height-3);
-  await see(`p.y > ${up.y+.012}`);
+  await move(midX,bottom);
+  await see(`p.y > ${center.y+.006} && p.y > ${up.y+.012}`);
+  const down=await page.evaluate(pupil);
+  assert(Math.abs(down.x-up.x)<.024, 'vertical movement remains in the same visual column');
   assert.equal(await canvas.getAttribute('aria-hidden'),null);
   assert.equal(await canvas.locator('..').getAttribute('aria-hidden'),'true');
   assert(await page.locator('#access-password').isVisible());

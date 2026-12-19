@@ -97,6 +97,10 @@ try{
   await ask('ızgarayı kapat');let prefs=await page.evaluate(()=>window.fixture.prefs());
   assert(!prefs.horizontalGrid&&!prefs.verticalGrid);
   await ask('ızgarayı açma');assert.deepEqual(await page.evaluate(()=>window.fixture.prefs()),prefs);
+  await ask('Eksen yazı boyutunu 13 yap');
+  assert.equal(await page.evaluate(()=>window.fixture.prefs().axisLabelSize),13);
+  await ask('Eksen yazı boyutunu 16 yap');
+  assert.equal(await page.evaluate(()=>window.fixture.prefs().axisLabelSize),13);
   await ask('bu sembolü izleme listesine ekle');assert.deepEqual(await page.evaluate(()=>window.fixture.scope()),['XAU/USD']);
   await ask('bu sembolü izleme listesine ekle');assert.match(await answer(),/Zaten/);
   await ask('nesne ağacını aç');await page.getByRole('dialog',{name:'Nesne ağacı'}).waitFor();

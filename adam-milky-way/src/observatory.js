@@ -17,14 +17,14 @@ import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=9956
 import {mountChartTabs} from './chart-tabs-view.js?v=99647';
 import {mountChartSelectPopover} from './chart-select-popover.js?v=99566';
 import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
-import {readScanSymbolCoverage,formatScanSymbolCoverage} from './adam-scan-symbol-coverage.js?v=99583';
+import {readScanSymbolCoverage,formatScanSymbolCoverage} from './adam-scan-symbol-coverage.js?v=99654';
 import {asksAdamScanCoverage,formatAdamScanCoverage} from './adam-scan-coverage.js?v=99577';
 import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=99565';
 import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99586';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99564';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt} from './adam-symbol-intent.js?v=99564';
 import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99644';
-import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99644';
+import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99654';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,formatAdamBreakExplanation,recheckAdamFocusedBreak,pinAdamFocusedBreak} from './adam-break-selection.js?v=99585';
@@ -83,7 +83,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99631';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99644';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99654';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -132,7 +132,7 @@ import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99255';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99342';
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99584';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99654';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99397';
 import { mountStructureContext } from './structure-context-view.js?v=99341';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
@@ -154,7 +154,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99653";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99654";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2905,7 +2905,7 @@ function runAdamWorkspace(action){
     if(view!=='bars'||state!=='ready'||!bars.length||marketDrawings.get().mode||pairWorkspace?.isOpen()||!show())return no();
     if(id==='appearance'||id==='appearance-grid'){
       const keys=id==='appearance-grid'?['horizontalGrid','verticalGrid']:[action.key];
-      if(keys.some(key=>!['horizontalGrid','verticalGrid','watermark','ohlc','candleChange','smaLegend','priceLine','priceLabel','zone'].includes(key)))return no();
+      if(keys.some(key=>!['horizontalGrid','verticalGrid','watermark','ohlc','candleChange','smaLegend','priceLine','priceLabel','zone','axisLabelSize'].includes(key)))return no();
       let changed=false,persisted=true;
       for(const key of keys){
         const result=changeChartAppearance(key,action.value);

@@ -130,3 +130,6 @@ try{
   await page.close();console.log(width+'px: real canvas gap, anchored zoom, touch intent'+(width<500?', chart-only pinch zoom.':'.'));
  }
 }finally{await browser.close();server.close();}
+
+// Exercise the dedicated price rail against the same Chromium entry in CI.
+await import("./chart-market-gestures-smoke.mjs");
