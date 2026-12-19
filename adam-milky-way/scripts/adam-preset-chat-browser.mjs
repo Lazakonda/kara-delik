@@ -1,22 +1,26 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
-import {readAdamIndicatorPreset} from '../src/adam-layer-command.js';
+import {readAdamIndicatorPreset,readAdamCustomPeriods} from '../src/adam-layer-command.js';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const src=await readFile('src/observatory.js','utf8');
 const take=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert(i>=0&&j>i);return src.slice(i,j);};
 for(const input of ['Fibonacci aç','ICT çiz','ICT setini açma','ICT setini uygula ve FVG kapat','trend seti aç'])
  assert.equal(readAdamIndicatorPreset(input),null,input);
 assert.equal(readAdamIndicatorPreset('Apply the Gann and Fibonacci preset'),'gann');
+assert.deepEqual(readAdamCustomPeriods('Özel göstergenin dönemlerini 9 ve 21 yap'),[9,21]);
+assert.deepEqual(readAdamCustomPeriods('Set the custom indicator period to 34.'),[34]);
+for(const input of ['Özel göstergenin dönemini -9 yap','Özel göstergenin dönemini +9 yap','Özel göstergenin dönemini 9.5 yap','Özel göstergenin dönemini 9 yapma','SMA20 aç'])
+ assert.equal(readAdamCustomPeriods(input),null,input);
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main>
 <form><label>Mesaj <input></label></form><button id=apply hidden></button><button id=undo hidden></button>
 <p id=answer></p><pre id=details></pre><div id=layers></div><div id=chart-presets></div><input id=lens value=5>
 <span id=chart-layer-count></span></main><script type=module>
-import {readAdamIndicatorPreset,readLayerState} from '/src/adam-layer-command.js';
+import {readAdamIndicatorPreset,readAdamCustomPeriods,readLayerState} from '/src/adam-layer-command.js';
 import {adamLayerTransaction} from '/src/adam-layer-transaction.js';
 import {createLayerHistory} from '/src/adam-conversation.js';
 const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr,currentSymbol=()=>['BTC/USD'];
-let source='Kraken',loadedInterval=5,chartBroker='',view='bars',state='ready',replayEnd=null,chartOffset=0,spotlight='',pair=false,chartQuestion=null,disturb=false;
+let source='Kraken',loadedInterval=5,chartBroker='',view='bars',state='ready',replayEnd=null,chartOffset=0,spotlight='',pair=false,chartQuestion=null,disturb=false,blockDraw=false;
 const pairWorkspace={isOpen:()=>pair},analysis=null,indicatorToolbar=null;
 const names={basic:'Sade',structure:'Yapı ve likidite',ict:'ICT inceleme',gann:'Gann & Fibonacci'};
 ${take('const layerNames =','const majorCurrencies =')}
@@ -34,7 +38,7 @@ const chartReadingDock={isOpen:()=>true,showResearchAction(fn,_,label){const b=b
  offerAction(fn,label){const b=byId('undo');b.textContent=label;b.hidden=false;b.onclick=fn;},recordVerified(){}};
 function applyAdamRequest(request){const result=changeIndicators(request);replyAdam(result.text,result.details);}
 function resetTrace(){}
-function draw(){if(adamAverage)adamAverage.painted=adamAverage.periods.map(()=>true);}
+function draw(){if(adamAverage)adamAverage.painted=adamAverage.periods.map(()=>!blockDraw||!adamAverage.periods.includes(200));}
 function renderLab(){
  for(const b of byId('chart-presets').children)b.setAttribute('aria-pressed',String(b.dataset.preset===activePreset));
  if(disturb&&activePreset==='ict')byId('chart-presets').querySelector('[data-preset=ict]').setAttribute('aria-pressed','false');
@@ -47,11 +51,12 @@ renderLab();
 adamAverage={key:adamAverageKey(),type:'EMA',periods:[20],painted:[true]};
 function ask(submitted){
  byId('apply').hidden=true;
+ ${take('  const customPeriods=chartReadingDock?.isOpen()?', '  const indicatorPreset=chartReadingDock?.isOpen()?')}
  ${take('  const indicatorPreset=chartReadingDock?.isOpen()?', '  const indicatorFavorite=chartReadingDock?.isOpen()?')}
  replyAdam('Başka komut');
 }
 document.querySelector('form').onsubmit=e=>{e.preventDefault();ask(document.querySelector('form input').value);};
-window.fixture={setPair:v=>pair=v,setOffset:v=>chartOffset=v,setDisturb:v=>disturb=v,getState:layerSnapshot,catalog:chartPresets};
+window.fixture={setPair:v=>pair=v,setOffset:v=>chartOffset=v,setDisturb:v=>disturb=v,setBlockDraw:v=>blockDraw=v,setType:type=>{adamAverage=type?{key:adamAverageKey(),type,periods:[20],painted:[true]}:null;},getState:layerSnapshot,catalog:chartPresets};
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -97,7 +102,37 @@ try{
   assert.match(await answer.textContent(),/uygulanmadı/);
   await page.evaluate(()=>window.fixture.setDisturb(true));await ask('ICT setini uygula');await apply.click();
   await matched('basic');assert.match(await answer.textContent(),/geri yükledim/);
+  await page.evaluate(()=>{window.fixture.setDisturb(false);window.fixture.setOffset(0);});
+  await ask('Yapı ve likidite setini uygula');await apply.click();
+  const original=await state();
+  await ask('Özel göstergenin dönemlerini 9 ve 21 yap');
+  assert.match(await answer.textContent(),/onayını bekliyor/);
+  assert.match(await page.locator('#details').textContent(),/EMA 20 → 9 \/ 21/);
+  assert.deepEqual(await state(),original);
+  await apply.click();assert.match(await answer.textContent(),/dönemi güncellendi/);
+  assert.deepEqual(await state(),{...original,custom:{type:'EMA',periods:[9,21]}});
+  await undo.click();assert.deepEqual(await state(),original);
+  for(const text of ['Özel göstergenin dönemini 1 yap','Özel göstergenin dönemlerini 34 ve 34 yap']){
+   await ask(text);assert.match(await answer.textContent(),/2 ile 200/);assert.equal(await apply.isVisible(),false);
+  }
+  await ask('Özel göstergenin dönemini 34 yap');await page.evaluate(()=>window.fixture.setOffset(1));await apply.click();
+  assert.match(await answer.textContent(),/uygulanmadı/);assert.deepEqual(await state(),original);
+  await page.evaluate(()=>{window.fixture.setOffset(0);window.fixture.setBlockDraw(true);});
+  await ask('Özel göstergenin dönemini 200 yap');await apply.click();assert.match(await answer.textContent(),/geri yükledim/);
+  assert.deepEqual(await state(),original);
+  await page.evaluate(()=>{window.fixture.setBlockDraw(false);window.fixture.setType('SMA');});
+  await ask('Set the custom indicator period to 34');await apply.click();
+  assert.deepEqual((await state()).custom,{type:'SMA',periods:[34]});
+  await page.evaluate(()=>window.fixture.setType('BB'));
+  await ask('Özel göstergenin dönemlerini 8 ve 21 yap');
+  assert.match(await answer.textContent(),/tek dönem/);assert.equal(await apply.isVisible(),false);
+  await ask('Özel göstergenin dönemini 34 yap');await apply.click();
+  assert.deepEqual((await state()).custom,{type:'BB',periods:[34]});
+  await page.evaluate(()=>window.fixture.setType(null));
+  await ask('Özel göstergenin dönemini 34 yap');
+  assert.match(await answer.textContent(),/özel EMA, SMA veya Bollinger yok/);assert.equal(await apply.isVisible(),false);
+  assert.equal((await state()).custom,null);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Four existing indicator presets via real ADAM routing and guarded transaction; preview, DOM controls, custom preservation, undo and rollback at 390/1440.');
+ console.log('Four existing indicator presets via real ADAM routing and guarded transaction; preview, DOM controls, custom preservation, undo and rollback at 390/1440; custom EMA/SMA/BB period edits preserve presets and reject invalid/stale requests.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

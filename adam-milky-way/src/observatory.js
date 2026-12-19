@@ -39,7 +39,7 @@ import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './ad
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99506';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99505';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
-import {readAdamLayerCommand,readAdamIndicatorFavorite,readAdamIndicatorPreset,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99659';
+import {readAdamLayerCommand,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99660';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99497';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99495';
@@ -154,7 +154,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99659";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99660";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3205,6 +3205,46 @@ function runAdamIndicatorPreset(id,original){
     replyAdam(name+phrase(' preset applied.',' seti uygulandı.'),details);
     suggestLayerUndo();
   },original,phrase('Apply preset','Seti uygula'));
+}
+function runAdamCustomPeriods(requested,original){
+  const before=layerSnapshot(),scope=adamLayerScope();
+  const ready=()=>Boolean(layerSnapshot().key&&!spotlight&&!pairWorkspace?.isOpen()&&
+    String(byId('lens').value)===String(loadedInterval)&&adamPresetControlsMatch(activePreset));
+  if(!ready()){
+    replyAdam(phrase('Open a single ready market chart to change periods.','Dönemi değiştirmek için hazır bir tekli piyasa grafiği aç.'));return;
+  }
+  if(!before.custom){
+    replyAdam(phrase('This chart has no custom EMA, SMA or Bollinger indicator.','Bu grafikte dönemini değiştirebileceğim özel EMA, SMA veya Bollinger yok.'));return;
+  }
+  const {type,periods:old}=before.custom;
+  if(!requested.every(n=>Number.isInteger(n)&&n>=2&&n<=200)||new Set(requested).size!==requested.length){
+    replyAdam(phrase('Use different whole periods from 2 to 200.','2 ile 200 arasında farklı tam sayı dönemler seç.'));return;
+  }
+  if(type==='BB'&&requested.length!==1){
+    replyAdam(phrase('Bollinger uses one period.','Bollinger için tek dönem seç.'));return;
+  }
+  const periods=requested.slice().sort((a,b)=>a-b);
+  if(String(periods)===String(old)){
+    replyAdam(phrase('The periods are already set: ','Dönem zaten ayarlı: ')+type+' '+old.join(' / '));return;
+  }
+  const label=type==='BB'?'Bollinger':type;
+  const detail=label+' '+old.join(' / ')+' → '+periods.join(' / ');
+  replyAdam(phrase('Period change is ready to apply.','Dönem değişikliği onayını bekliyor.')+' · '+currentSymbol()[0]+' · '+loadedInterval+
+    phrase(' min',' dk'),detail);
+  const owner=chartQuestion;
+  chartReadingDock.showResearchAction(()=>{
+    if(chartQuestion!==owner||!chartReadingDock.isOpen())return;
+    if(!ready()||adamLayerScope()!==scope||JSON.stringify(layerSnapshot())!==JSON.stringify(before)){
+      replyAdam(phrase('The chart or indicator changed. Nothing applied.','Grafik veya gösterge değişti. Yeni dönem uygulanmadı.'));return;
+    }
+    const expected={...before,custom:{type,periods}};
+    const spec={key:before.key,type,periods,painted:[]};
+    const outcome=guardedLayerCommit(before,expected,spec,Object.keys(layerNames),true,true);
+    if(outcome!=='applied'){replyAdam(layerCommitFailure(outcome).text);return;}
+    trackIndicatorEdit(before);
+    replyAdam(label+phrase(' periods updated.',' dönemi güncellendi.'),detail);
+    suggestLayerUndo();
+  },original,phrase('Apply period change','Dönemi uygula'));
 }
 function runAdamIndicatorFavorite(action){
   const unavailable=phrase('Indicator favorites are unavailable.','Gösterge favorileri kullanılamıyor.');
@@ -6796,6 +6836,8 @@ byId('question-form').addEventListener('submit', (event) => {
   if(adamSameScenarioDrawing(submitted))return;
   const saved=chartReadingDock?.isOpen()?readAdamSavedDrawingIntent(submitted,normalizeAdam):null;
   if(saved){runAdamSavedDrawing(saved);return;}
+  const customPeriods=chartReadingDock?.isOpen()?readAdamCustomPeriods(submitted):null;
+  if(customPeriods){runAdamCustomPeriods(customPeriods,submitted);return;}
   const indicatorPreset=chartReadingDock?.isOpen()?readAdamIndicatorPreset(submitted):null;
   if(indicatorPreset){runAdamIndicatorPreset(indicatorPreset,submitted);return;}
   const indicatorFavorite=chartReadingDock?.isOpen()?readAdamIndicatorFavorite(submitted):null;

@@ -43,6 +43,15 @@ export function readAdamIndicatorPreset(value){
  const en=/^(?:apply|select) (?:the )?(.+?) (?:indicator )?(?:preset|set)$/.exec(text);
  return presetAliases.get((tr??en)?.[1])??null;
 }
+export function readAdamCustomPeriods(value){
+ const raw=String(value??'').trim();
+ if(!/^[\p{L}\p{M}0-9 \t]+[.!?]?$/u.test(raw))return null;
+ const text=key(raw.replace(/\t/g,' ')).replace(/^(?:(?:adam|lutfen) )+/,'');
+ const tr=/^(?:mevcut )?ozel (?:gostergenin|gosterge|indikatorun|indikator) (?:donemini|donemlerini|donem) (\d+)(?: ve (\d+))? yap$/.exec(text);
+ const en=/^set (?:the )?(?:current )?custom indicator periods? to (\d+)(?: and (\d+))?$/.exec(text);
+ const match=tr??en;
+ return match?[Number(match[1]),...(match[2]?[Number(match[2])]:[])]:null;
+}
 export function readAdamLayerCommand(value){
  const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1').replace(/^(?:(?:adam|lutfen) )+/,'');
  const channel='kanal gecisleri(?:ni| ni)?';
