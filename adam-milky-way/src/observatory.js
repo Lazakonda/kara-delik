@@ -65,7 +65,7 @@ import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,pain
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99558';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99579';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
-import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99590';
+import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99600';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99579';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
@@ -5809,6 +5809,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       phrase('Too few complete higher-timeframe candles.', 'Üst zaman dilimi için yeterli kapanmış mum yok.'));
   } else {
     parts.push(direction, phrase('Recent band ', 'Son fiyat bandı ') + priceText(stats.low) + '–' + priceText(stats.high) + '.');
+	if (chartQuestion.intent === 'summary') parts.push(context, phrase('Basis: the latest ' + stats.count + ' closed candles; highs and lows in the older and newer halves are compared using an ATR threshold. The band is the window extremes, not confirmed support or resistance. This is a snapshot, not a forecast; news, order book and other timeframes are not included.', 'Dayanak: son ' + stats.count + ' kapanmış mumun eski ve yeni yarılarındaki en yüksek ve en düşük değerler ATR eşiğiyle karşılaştırılır. Bant, bu pencerenin uçlarıdır; doğrulanmış destek veya direnç değildir. Bu bir anlık okumadır, öngörü değildir; haber, emir defteri ve diğer zaman dilimleri bu okumaya dahil değildir.'));
   }
   let verifyPlotFocus=null,detailRows=[];
   if(chartQuestion.intent==='levels'){
@@ -5889,7 +5890,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   }
   const useDetails=Boolean(compact)||chartQuestion.intent==='levels'&&chartReadingDock?.isOpen();
   if(useDetails)detailRows.unshift(context);
-  present([profileContext,...parts.filter(Boolean),useDetails?null:context,originContext].filter(Boolean).join(useDetails?'\n':'\n\n'),
+  present([profileContext,...parts.filter(Boolean),useDetails||chartQuestion.intent==='summary'?null:context,originContext].filter(Boolean).join(useDetails?'\n':'\n\n'),
     'ready',verifyPlotFocus,detailRows.filter(Boolean).join('\n'));
 
 }

@@ -100,7 +100,8 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
       btn.title=['all','none'].includes(kind)?phrase('All indicators except trade levels','İşlem seviyeleri hariç tüm göstergeler'):btn.textContent;
     }
   }
-  bar.append(title,close);dlg.append(bar,tabs,search,body,status,favorites.element);
+  const groups=[['all','All categories','Tüm kategoriler',[]],['trend','Trend','Trend',['sma20','sma50','channelWatch']],['structure','Structure','Yapı',['structure','breaks','liquidity','sweep','mss','ob','fvg','gapLife','ote']],['tools','Levels and tools','Seviyeler ve araçlar',['fib','levels','smt','density','sessions','gann','prior']],['other','Other','Diğer',[]]],category=make('select');category.className='workbench-indicator-category';for(const [id,en,tr] of groups){const option=make('option');option.value=id;option.textContent=phrase(en,tr);category.append(option);}category.setAttribute('aria-label',phrase('Indicator category','İndikatör kategorisi'));category.addEventListener('change',filter);
+  bar.append(title,close);dlg.append(bar,tabs,search,category,body,status,favorites.element);
   if(primaryLaunch)strip.append(launch);if(compare)strip.append(compare);
   const replayLaunch=replay?make('button'):null;
   if(replayLaunch){
@@ -131,7 +132,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     syncChanges();
     allTab.setAttribute('aria-pressed',String(!showFavorites));
     favoritesTab.setAttribute('aria-pressed',String(showFavorites));
-    search.hidden=body.hidden=showFavorites;
+    search.hidden=category.hidden=body.hidden=showFavorites;
     favorites.element.hidden=!showFavorites;
     if(showFavorites){status.hidden=true;favorites.refresh();return;}
     const q=search.value.trim().toLocaleLowerCase(doc.documentElement.lang||'en');
@@ -139,7 +140,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     for(const button of layerButtons.querySelectorAll('button')){
       decorateLayerControl(button,phrase);
       if(!originallyHidden.has(button))originallyHidden.set(button,button.hidden);
-      button.hidden=originallyHidden.get(button)||Boolean(q&&!button.textContent.toLocaleLowerCase(doc.documentElement.lang||'en').includes(q));
+      const key=button.dataset.layer,selected=groups.find(([id])=>id===category.value),listed=groups.some(([id,,,keys])=>id!=='all'&&id!=='other'&&keys.includes(key));button.hidden=originallyHidden.get(button)||Boolean(category.value!=='all'&&(category.value==='other'?listed:!selected?.[3]?.includes(key)))||Boolean(q&&!button.textContent.toLocaleLowerCase(doc.documentElement.lang||'en').includes(q));
       if(!button.hidden)shown++;
     }
     status.textContent=shown?'':phrase('No matching indicators','Eşleşen indikatör yok');
@@ -152,14 +153,14 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     allTab.textContent=phrase('All indicators','Tümü');
     favoritesTab.textContent=phrase('Favorites','Favoriler');
     search.placeholder=phrase('Search indicators','İndikatör ara');
-    search.setAttribute('aria-label',search.placeholder);
+    search.setAttribute('aria-label',search.placeholder);category.setAttribute('aria-label',phrase('Indicator category','İndikatör kategorisi'));groups.forEach(([,en,tr],i)=>{category.options[i].textContent=phrase(en,tr);});
     presetsTitle.textContent=phrase('Presets','Hazır görünümler');
     refreshReplay();
     if(dlg.open)filter();
   }
   function restore(){
     if(dlg.open)return;
-    search.value='';note.textContent='';builder.open=false;
+    search.value='';note.textContent='';builder.open=false;category.value='all';
     for(const [button,hidden] of originallyHidden)button.hidden=hidden;
     originallyHidden.clear();
     for(const {home,node} of holders)home.after(node);
@@ -180,7 +181,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   launch.addEventListener('click',()=>open());
   allTab.addEventListener('click',()=>{showFavorites=false;filter();});
   favoritesTab.addEventListener('click',()=>{showFavorites=true;filter();});
-  search.addEventListener('input',filter);
+    search.addEventListener('input',filter);
   close.addEventListener('click',()=>dlg.close());
   dlg.addEventListener('close',restore);
   function openBuilder(restore){
