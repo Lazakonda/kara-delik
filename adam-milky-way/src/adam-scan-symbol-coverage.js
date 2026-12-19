@@ -34,6 +34,14 @@ export function readScanSymbolCoverage(input){
  const target=t.match(/^(?:taramada (?:neden )?)?([a-z0-9/._-]{2,18}) (?:taramada )?(?:(?:neden )?(?:degerlendirilemedi|taranmadi|atlandi|elendi)|tarama (?:durumu|sebebi))$/)?.[1];
  return target?{kind:'symbol',target}:null;
 }
+function numericContext(row,phrase){
+ const e=row.contextEvidence;
+ const matches=row.contextDetail==='overlap',required=matches?18:24;
+ if(row.code!=='context'||(!matches&&row.contextDetail!=='gaps')||!['H1','H4'].includes(e?.interval)||
+   e.required!==required||!Number.isSafeInteger(e.observed)||e.observed<0||e.observed>=required)return '';
+ const count=e.interval+': '+e.observed+'/'+required+' ';
+ return count+(matches?phrase('exact candle matches','birebir mum eşleşmesi'):phrase('closed candles in window','penceredeki kapanmış mum'));
+}
 const label=(code,phrase)=>Object.hasOwn(limits,code)?phrase(...limits[code]):'';
 export function formatScanSymbolCoverage(request,report,phrase=(en)=>en){
  if(!request||!Array.isArray(report?.symbolStatus)||!report.symbolStatus.length)return phrase('There is no scan record to examine yet.','Henüz incelenebilecek tarama kaydı yok.');
@@ -45,7 +53,7 @@ export function formatScanSymbolCoverage(request,report,phrase=(en)=>en){
   const row=matching[0];
   const origin=row.source==='Kraken'||row.source==='biquote'?row.source:'';
   const detail=row.code==='context'&&Object.hasOwn(contextDetails,row.contextDetail)?phrase(...contextDetails[row.contextDetail]):'';
-  return [row.symbol,origin,label(row.code,phrase),detail].filter(Boolean).join(' · ');
+  return [row.symbol,origin,label(row.code,phrase),detail,numericContext(row,phrase)].filter(Boolean).join(' · ');
  }
  const issues=rows.filter(row=>['context','candles','stale','provider','connection','integrity','refresh','unknown'].includes(row.code));
  if(!issues.length)return phrase('No recorded data failures in this scan. Unchecked markets are not counted.','Bu taramada kayda geçmiş veri sorunu yok. Henüz kontrol edilmeyenler buna dahil değil.');

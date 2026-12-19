@@ -19,7 +19,7 @@ const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,form=byId('questio
 const missionShell={workspace:byId('mission-workspace')};
 const existing=byId('existing-setting');
 const chartReadingDock=mountChartReadingDock({chart:byId('chart-panel'),launcherAnchor:byId('anchor'),form,answer,phrase,getContext:()=>'BTC/USD · 5 dk'});
-const tradeDesk={saveScanAudit:()=>{window.scanAuditSaved=true;return true;},adamScanSnapshot:()=>({total:167,interval:'5',canExportAudit:true,coverage:{checked:167,assessed:30,issues:46,expiredAssessments:91,pending:0},dataReasons:{context:34,candles:8,stale:4},confirmed:0,waiting:3,results:[],symbolStatus:[{symbol:'EUR/USD',source:'biquote',code:'context',contextDetail:'provider-limit'},{symbol:'BTC/USD',source:'Kraken',code:'checked'},{symbol:'XAU/USD',code:'not-started'},...Array.from({length:33},(_,i)=>({symbol:'FIXTURE-'+i,code:'context',contextDetail:i<20?'not-configured':'gaps'}))]})};
+const tradeDesk={saveScanAudit:()=>{window.scanAuditSaved=true;return true;},adamScanSnapshot:()=>({total:167,interval:'5',canExportAudit:true,coverage:{checked:167,assessed:30,issues:46,expiredAssessments:91,pending:0},dataReasons:{context:34,candles:8,stale:4},confirmed:0,waiting:3,results:[],symbolStatus:[{symbol:'EUR/USD',source:'biquote',code:'context',contextDetail:'provider-limit'},{symbol:'BTC/USD',source:'Kraken',code:'checked'},{symbol:'XAU/USD',code:'not-started'},...Array.from({length:33},(_,i)=>({symbol:i===32?'XAG/USD':'FIXTURE-'+i,code:'context',contextDetail:i<20?'not-configured':'gaps',...(i===32?{contextEvidence:{interval:'H1',observed:23,required:24}}:{})}))]})};
 const currentSymbol=()=>['BTC/USD'],loadedInterval='5',priceText=String;
 let chartQuestion=null;
 const present=(text,kind)=>{answer.textContent=text;chartReadingDock.response(kind);};
@@ -61,6 +61,7 @@ try{
   await ask('EURUSD tarama durumu',/EUR\/USD · biquote · üst zaman dilimi eksik · sağlayıcı sorgu sınırı/);
   await ask('taramada hangi semboller değerlendirilemedi',/EUR\/USD · üst zaman dilimi eksik/);
   assert.doesNotMatch(await answer.innerText(),/BTC|XAU|TP|SL/);
+  await ask('XAGUSD tarama durumu',/H1: 23\/24 penceredeki kapanmış mum/);
   await ask('XAUUSD neden taranmadı',/XAU\/USD · bu taramada kontrol başlamadı/);
   await ask('BTCUSD tarama durumu',/BTC\/USD · Kraken · değerlendirildi/);
   await ask('grafik analizi',/Teyitli giriş yok/);

@@ -167,3 +167,16 @@ for(const [symbol,issue] of [['EUR/USD','limited'],['XAU/USD','context-limit-def
   assert.equal(item.finishRefreshCheck.closedWindow.consecutiveCount,24);
   assert.equal(item.finishRefreshCheck.rateLimit?.stage,issue==='limited'?'context':undefined);
 }
+
+const gapRow={symbol:'EUR/USD',source:'biquote',kind:'adaptive-context',interval:'5',
+ adaptiveCoverage:{issue:'gaps',hours:23,required:24}};
+const overlapRow={symbol:'XAU/USD',source:'biquote',kind:'adaptive-context',interval:'60',
+ adaptiveCoverage:{issue:'overlap',interval:'240',matches:17,required:18}};
+for(const [x,e] of [[gapRow,{interval:'H1',observed:23,required:24}],[overlapRow,{interval:'H4',observed:17,required:18}]]){
+ assert.deepEqual(adamScanSymbolStatus([x],[x.symbol])[0].contextEvidence,e);
+ assert.deepEqual(scanAuditSnapshot([x],{style:'fast',now:options.now*1000}).items[0].contextEvidence,e);
+}
+for(const x of [{...gapRow,issue:'limited',limitStage:'context'},{...gapRow,interval:'240'},
+ {...gapRow,adaptiveCoverage:{...gapRow.adaptiveCoverage,hours:24}},
+ {...overlapRow,adaptiveCoverage:{...overlapRow.adaptiveCoverage,interval:'60'}}
+])assert.equal(scanAuditSnapshot([x],{style:'fast',now:options.now*1000}).items[0].contextEvidence,undefined);

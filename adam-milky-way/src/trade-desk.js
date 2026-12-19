@@ -530,6 +530,16 @@ function scanContextDetail(row){
   if(row.adaptiveCoverage?.issue==='gaps')return 'gaps';
   return ['network','timeout','browser'].includes(row.contextIssue)?'connection':null;
 }
+// Optional count evidence comes only from a verified native context check.
+function scanContextEvidence(row,detail){
+  const coverage=row.adaptiveCoverage;
+  if((detail!=='gaps'&&detail!=='overlap')||coverage?.issue!==detail)return null;
+  const interval=String(row.interval)==='5'&&coverage.interval==null?'H1':
+    String(row.interval)==='60'&&coverage.interval==='240'?'H4':null;
+  const required=detail==='gaps'?24:18,observed=detail==='gaps'?coverage.hours:coverage.matches;
+  return interval&&coverage.required===required&&Number.isSafeInteger(observed)&&observed>=0&&observed<required?
+    {interval,observed,required}:null;
+}
 export function adamScanSymbolStatus(rows,catalog){
   const newest=new Map(rows.map(row=>[row.symbol,row]));
   const symbols=tradeScanUniverse(catalog);
@@ -542,7 +552,8 @@ export function adamScanSymbolStatus(rows,catalog){
       scanDataReason(row)||'checked';
     const source=sourceOf(row);
     const contextDetail=scanContextDetail(row);
-    return {symbol,code,...(source?{source}:{}),...(contextDetail?{contextDetail}:{})};
+    const contextEvidence=code==='context'?scanContextEvidence(row,contextDetail):null;
+    return {symbol,code,...(source?{source}:{}),...(contextDetail?{contextDetail}:{}),...(contextEvidence?{contextEvidence}:{})};
   });
 }
 export function scanResultHeadline({assessed,pending},{hasShortlist},phrase){
@@ -840,11 +851,13 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,catalog,sourceFo
   };
   const latest=[...new Map(rows.map(row=>[row.symbol,row])).values()];
   const groups=scanCoverageBreakdown(latest,total);
-  const items=latest.map(row=>({
+  const items=latest.map(row=>{
+    const contextDetail=scanContextDetail(row),contextEvidence=scanContextEvidence(row,contextDetail);
+    return {
     symbol:row.symbol,source:sourceOf(row)||null,
     status:scanResultStage(row),reason:scanDataReason(row),state:row.kind,
     issue:row.issue??row.contextIssue??null,
-    ...(scanContextDetail(row)?{contextDetail:scanContextDetail(row)}:{}),
+    ...(contextDetail?{contextDetail}:{}),...(contextEvidence?{contextEvidence}:{}),
     ...(row.finishRefreshIssue?{finishRefreshIssue:row.finishRefreshIssue}:{}),
     ...(row.finishRefreshCheck?{finishRefreshCheck:check(row.finishRefreshCheck)}:{}),
     lastCandleClose:iso(row.closedAt*1000),lastQuote:iso(row.quoteAt),
@@ -857,7 +870,8 @@ export function scanAuditSnapshot(rows,{style,total=rows.length,catalog,sourceFo
     }}:{}),
     ...(row.kind==='stale'&&row.openSession?{sessionObservation:{state:'open',checkedAt:iso(row.openSession.checkedAt),quoteAt:iso(row.openSession.quoteAt)}}:{}),
     firstCheck:check(row.firstScanCheck??row.scanCheck),latestRecordedCheck:check(row.scanCheck),
-  }));
+    };
+  });
   // This is the scheduler's effective hold, not a guarantee the provider
   // will accept traffic at that time. Never present an expired hold as active.
   const activeWait=biquoteNotBefore>now?iso(biquoteNotBefore):null;
