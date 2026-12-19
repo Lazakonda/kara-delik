@@ -151,7 +151,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99645";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99646";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -166,7 +166,8 @@ import { makeImageEvidenceReport } from './image-evidence-report.js?v=99354';
 import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99341';
 import { aggregateClosed } from './history.js?v=99341';
-import { parseCsvFile } from './csv-import.js?v=99341';
+import {readAdamArchiveCsv,checkAdamArchivePlan} from './adam-archive-csv.js?v=99646';
+import { parseCsvFile } from './csv-import.js?v=99646';
 import { educationFor, nyWindow } from './education.js?v=99341';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
@@ -715,6 +716,8 @@ function brokerFields(role) {
   return [byId('broker-' + role + '-name').value.trim(), byId('broker-' + role + '-offset').value.trim()];
 }
 const brokerImportIssue = (error) => ({
+  'csv-identity':['The CSV symbol, source or UTC timeframe does not match the selected archive.',
+    'CSV’deki sembol, kaynak, zaman dilimi veya UTC ayarı seçili arşivle uyuşmuyor.'],
   encoding: ['Use UTF-8 or UTF-16 with a byte-order mark.', 'UTF-8 ya da BOM işaretli UTF-16 biçiminde dışa aktar.'],
   'interval-grid': ['Candle opens are not aligned to the selected timeframe. No data was changed.', 'Mum açılış saatleri seçilen zaman dilimine uymuyor. Veri değiştirilmedi.'],
   quotes: ['Check the quotes around values on CSV row ', 'CSV satırındaki tırnakları kontrol et: '],
@@ -5456,6 +5459,11 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     }
     present([q.symbol+' · '+q.interval+phrase('m',' dk'),current.headline,...current.rows].filter(Boolean).join('\n'),'ready');return;
   }
+  if(chartQuestion.archiveCsv){
+    chartReadingDock?.showResearchAction(null);
+    const q=chartQuestion.archiveCsv;
+    present(q.text,q.kind);return;
+  }
   if(chartQuestion.alertConfirmation){
     chartReadingDock?.showResearchAction(null);
     const receipt=chartQuestion.alertConfirmation;
@@ -6622,6 +6630,8 @@ byId('question-form').addEventListener('submit', (event) => {
     chartQuestion={alertConfirmation:pairWorkspace?.isOpen()?{kind:'changed'}:confirmAdamAlert(q,context,priceAlarmPanel,result)};
     renderChartAnswer();return;
   }
+  const archiveCommand=chartReadingDock?.isOpen()?readAdamArchiveCsv(submitted,normalizeAdam):null;
+  if(archiveCommand){void runAdamArchiveCsv(archiveCommand);return;}
   const csv=chartReadingDock?.isOpen()?readAdamCandleCsvIntent(submitted,normalizeAdam):null;
   if(csv){runAdamCandleCsv(csv);return;}
   const anchor=chartReadingDock?.isOpen()?readAdamAnchorDrawing(submitted):null;
@@ -8907,13 +8917,17 @@ archiveFile.addEventListener('change', (event) => {
   archivePreviewButton.disabled = false;
   labelArchivePicker();
 });
-archivePreviewButton.addEventListener('click', async () => {
+archivePreviewButton.addEventListener('click',previewArchiveFiles);
+async function previewArchiveFiles({fromAdam=false,signal}={}){
+
   const selection=archiveFilesToPreview;
   if(!sameArchiveFileScope(selection)){labelArchivePicker();return;}
-  if(archivePreviewJob)return;
+  if(archivePreviewJob||pendingImports.archive?.busy||signal?.aborted)return;
   const files=selection.files;
   const inputs = brokerFields('archive');
   const job={controller:new AbortController(),done:0,inputs};
+  const abort=()=>{if(archivePreviewJob===job){stopArchivePreview();archivePreviewCancelled=true;labelArchivePicker();}};
+  signal?.addEventListener('abort',abort,{once:true});
   archivePreviewJob=job;archivePreviewCancelled=false;archivePreviewTimedOut=false;archivePreviewOffsetChanged=false;
   const version = ++archiveRead;
   pendingImports.archive = null;
@@ -8926,7 +8940,7 @@ archivePreviewButton.addEventListener('click', async () => {
     if (files.reduce((size, file) => size + file.size, 0) > 20000000) throw new Error('size');
     const parsed = [];
     for (const file of files) {
-      const incoming = await parseCsvFile(file, interval, inputs, true, job.controller.signal);
+      const incoming = await parseCsvFile(file, interval, inputs, true, job.controller.signal,fromAdam?selection.symbol:undefined);
       if (!current()) return;
       parsed.push(incoming);job.done++;labelArchivePicker();
     }
@@ -8938,8 +8952,12 @@ archivePreviewButton.addEventListener('click', async () => {
       return archives.get(key)?.series ?? [];
     });
     if (!current()) return;
+    if(fromAdam){
+      const sources=new Set(parsed.map(x=>x.identity?.source??null));
+      if(sources.size>1)throw Error('csv-identity');
+    }
     const plan = planArchiveImport(before, parsed, interval);
-    pendingImports.archive = { key, interval, inputs, version, before, prior: archives.get(key),
+    pendingImports.archive = { fromAdam,identity:parsed[0]?.identity??null,key, interval, inputs, version, before, prior: archives.get(key),
       zone: inputs[1] || 'UTC', label: inputs[0], memoryOnly, plan, symbol: selection.symbol };
     renderDataImports();
   } catch (error) {
@@ -8957,6 +8975,7 @@ archivePreviewButton.addEventListener('click', async () => {
     };
     historyMessage = brokerImportIssue(error) || errors[error.message] || ['Check CSV dates, duplicates and OHLC columns.', 'CSV tarihlerini, tekrarları ve OHLC sütunlarını kontrol et.'];
   } finally {
+    signal?.removeEventListener('abort',abort);
     if(archivePreviewJob===job){
       const restoreFocus=archivePreviewTimedOut&&document.activeElement===byId('archive-preview-cancel');
       archivePreviewJob=null;labelArchivePicker();
@@ -8964,7 +8983,100 @@ archivePreviewButton.addEventListener('click', async () => {
     }
   }
   renderHistory();
-});
+}
+
+function adamArchiveScope(){
+  if(view!=='bars'||state!=='ready'||replayEnd!==null||chartOffset!==0||pairWorkspace?.isOpen()||
+    String(byId('lens').value)!==String(loadedInterval))return null;
+  return JSON.stringify([chartTabOwner(),archiveKey(),brokerFields('archive')]);
+}
+async function runAdamArchiveCsv(command){
+  const scope=adamArchiveScope();
+  const say=(en,tr,kind='notice',extra={})=>{
+    chartQuestion={archiveCsv:{text:phrase(en,tr),kind,...extra}};
+    renderChartAnswer();
+  };
+  if(!scope){say('Open a single ready candle chart first. No archive changed.',
+    'Önce tek bir hazır mum grafiği aç. Arşiv değişmedi.');return;}
+  if(command==='select'){
+    const opened=openArchiveCsvPicker();
+    say(opened?'Choose a CSV for this chart, return to chat, then say “Preview CSV”. Saving requires a separate confirmation.':
+      'The file selector is unavailable.',opened?'Bu grafik için CSV’yi seç, sohbete dön ve “CSV önizle” yaz. Kaydetmek ayrı onay ister.':
+      'Dosya seçici kullanılamıyor.');
+    return;
+  }
+  if(command==='cancel'){
+    const record=dataImportControls('archive').pending;
+    if(!record?.fromAdam||record.busy){
+      say('No chat CSV preview to cancel.','Sohbetten oluşturulmuş iptal edilebilir CSV önizlemesi yok.');return;
+    }
+    cancelDataImport('archive');
+    say('CSV preview cancelled. Your file selection is kept.','CSV önizlemesi iptal edildi. Dosya seçimin duruyor.');return;
+  }
+  if(command==='preview'){
+    const selection=archiveFilesToPreview;
+    if(!sameArchiveFileScope(selection)){
+      say('No matching file selected. First ask “Import CSV” and choose the file.',
+        'Bu grafik için dosya seçilmedi. Önce “CSV içe aktar” yaz ve dosyayı seç.');return;
+    }
+    if(archivePreviewJob||pendingImports.archive?.busy||pendingImports.archive&&!pendingImports.archive.fromAdam){
+      say('Finish or close the existing archive preview first. Nothing was changed.',
+        'Önce açık arşiv önizlemesini tamamla veya kapat. Veri değişmedi.');return;
+    }
+    const controller=new AbortController();
+    say('Checking the selected CSV…','Seçtiğin CSV kontrol ediliyor…','working');
+    const turn=chartQuestion;turn.dialogueJob=controller;
+    await previewArchiveFiles({fromAdam:true,signal:controller.signal});
+    if(chartQuestion!==turn||controller.signal.aborted)return;
+    const record=dataImportControls('archive').pending;
+    if(scope!==adamArchiveScope()||selection!==archiveFilesToPreview){
+      say('The chart or selection changed. Preview again.','Grafik veya dosya seçimi değişti. Yeniden önizle.');return;
+    }
+    if(!record){
+      const issue=Array.isArray(historyMessage)?historyMessage[language]:null;
+      say(issue||'No valid archive preview could be prepared.',issue||'Geçerli bir arşiv önizlemesi hazırlanamadı.');return;
+    }
+    const label=[record.symbol,record.interval+phrase('m',' dk'),record.label||phrase('local archive','yerel arşiv'),record.zone].join(' · ');
+    const files=selection.files.length,adds=record.plan.newBars;
+    const eligibility=checkAdamArchivePlan(record,Date.now());
+    const rows=[label,phrase(files+' file(s) · '+adds+' new candles',files+' dosya · '+adds+' yeni mum')];
+    if(record.identity)rows.push(phrase('CSV source: ','CSV kaynağı: ')+record.identity.source);
+    else rows.push(phrase('The file does not identify its symbol; check the chart above.',
+      'Dosyada sembol bilgisi yok; yukarıdaki grafiği kontrol et.'));
+    if(eligibility==='conflict')rows.push(phrase('Existing candles conflict. I will not overwrite them.',
+      'Mumlar çelişiyor. Mevcut verilerin üzerine yazmayacağım.'));
+    else if(eligibility==='unchanged')rows.push(phrase('There are no new candles to add.','Eklenecek yeni mum yok.'));
+    else rows.push(phrase('To save, type “Confirm CSV import” within 3 minutes.',
+      'Kaydetmek için 3 dakika içinde “CSV aktarımını onayla” yaz.'));
+    rows.push(phrase('No archive data was saved.','Henüz arşive veri kaydedilmedi.'));
+    const message=rows.join('\n');
+    if(eligibility!=='ready')cancelDataImport('archive');
+    say(message,message,'ready',eligibility==='ready'?{scope,record,selection,at:Date.now()}:{});
+    return;
+  }
+  const q=chartQuestion?.archiveCsv;
+  const record=dataImportControls('archive').pending;
+  if(!q?.record||q.record!==record||q.selection!==archiveFilesToPreview||q.scope!==scope||
+     checkAdamArchivePlan(record,Date.now(),q.at)!=='ready'){
+    say('There is no matching, current preview. No archive data was saved.',
+      'Bu grafik için geçerli ve güncel önizleme yok. Arşive veri kaydedilmedi.');return;
+  }
+  say('Saving this verified archive preview…','Doğrulanan arşiv önizlemesi kaydediliyor…','working');
+  const turn=chartQuestion;
+  await applyDataImport('archive');
+  if(chartQuestion!==turn)return;
+  const saved=lastArchiveImport?.plan===record.plan&&lastArchiveImport.key===record.key&&
+    archives.get(record.key)?.series===record.plan.series;
+  if(!saved){
+    say('Archive save was not verified. Check the archive before retrying.',
+      'Arşiv kaydı doğrulanmadı. Yeniden denemeden önce arşivi kontrol et.');return;
+  }
+  const label=record.symbol+' · '+record.interval+phrase('m',' dk')+' · '+record.plan.newBars+
+    phrase(' new candles',' yeni mum');
+  const detail=record.memoryOnly?phrase('Saved for this tab session only.','Yalnız bu sekmenin oturumuna kaydedildi.'):
+    phrase('Archive saved on this device.','Arşiv bu cihaza kaydedildi.');
+  say(label+'\n'+detail,label+'\n'+detail,'ready');
+}
 
 function currentImportScope(record, role) {
   return record.symbol === currentSymbol()[0] && record.interval === Number(byId('lens').value) &&
@@ -10246,7 +10358,7 @@ function openChartDrawer(id = activeDrawer) {
 
 function openArchiveCsvPicker(){
   const field=byId('history-file');
-  if(!field)return;
+  if(!field)return false;
   const owner=field.closest('[data-drawer-panel]');
   if(owner)openChartDrawer(owner.dataset.drawerPanel);
   for(let parent=field;parent;parent=parent.parentElement){
@@ -10254,6 +10366,7 @@ function openArchiveCsvPicker(){
   }
   field.focus({preventScroll:true});
   field.scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'});
+  return document.activeElement===field;
 }
 
 function openAdamResearchPanel(){

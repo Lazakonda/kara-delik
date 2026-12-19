@@ -1,10 +1,16 @@
+import {readAdamCsvIdentity} from './adam-csv-identity.js?v=99646';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 import { csvHasBrokerDates, readCsvBytes } from './csv-input.js?v=50';
 import { parseBrokerCsv, parseBrokerOffset } from './broker-data.js?v=50';
 import { parseArchive, parseCandleCsv } from './history.js?v=99341';
 
-export function parseImportedCsv(buffer, interval, [label, zone], archive) {
+export function parseImportedCsv(buffer, interval, [label, zone], archive, expectedSymbol) {
   const text = readCsvBytes(buffer);
+  const identity=expectedSymbol?readAdamCsvIdentity(text,interval,expectedSymbol):null;
+  if(identity){
+    if(label&&label!==identity.source||zone&&!['UTC','+00:00','-00:00'].includes(zone))throw Error('csv-identity');
+    return {series:archive?parseArchive(text,interval):parseCandleCsv(text,interval),identity};
+  }
   if ((csvHasBrokerDates(text) || zone) && !label) throw new Error('broker');
   if (label && !zone) throw new Error('timezone');
   if (label) {
@@ -15,15 +21,15 @@ export function parseImportedCsv(buffer, interval, [label, zone], archive) {
 }
 
 // Transfer the bytes instead of duplicating them on the UI thread.
-export async function parseCsvFile(file, interval, inputs, archive, signal) {
+export async function parseCsvFile(file, interval, inputs, archive, signal, expectedSymbol) {
   const buffer = await withinRequestBudget([signal],25000,()=>file.arrayBuffer()).catch(error=>{
     if(error?.name==='TimeoutError')throw Error('timedout');
     throw error;
   });
   signal?.throwIfAborted();
   let worker;
-  try { worker = new Worker(new URL('./csv-worker.js?v=99341', import.meta.url), { type:'module' }); }
-  catch { return parseImportedCsv(buffer, interval, inputs, archive); }
+  try { worker = new Worker(new URL('./csv-worker.js?v=99646', import.meta.url), { type:'module' }); }
+  catch { return parseImportedCsv(buffer, interval, inputs, archive, expectedSymbol); }
   return new Promise((resolve,reject) => {
     let settled=false;
     const finish = (value,error) => {
@@ -43,7 +49,7 @@ export async function parseCsvFile(file, interval, inputs, archive, signal) {
       finish(null,Object.assign(new Error(data.code || 'row'),{row:data.row}));
     worker.onerror = () => finish(null,new Error('read'));
     worker.onmessageerror = worker.onerror;
-    try { worker.postMessage({buffer,interval,inputs,archive},[buffer]); }
+    try { worker.postMessage({buffer,interval,inputs,archive,expectedSymbol},[buffer]); }
     catch (error) { finish(null,error); }
   });
 }
