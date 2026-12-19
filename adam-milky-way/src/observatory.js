@@ -72,7 +72,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99470';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99456';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99610';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99630';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -80,7 +80,7 @@ import {createAdamLocalContext} from './adam-local-context.js?v=99491';
 import {mountChartQuickTools} from './chart-quick-tools.js?v=99436';
 import {auditBreakoutFilters,appendBreakoutFilterAudit} from './breakout-filter-audit.js?v=99341';
 import {compareBreakoutContext,appendBreakoutComparison} from './breakout-context.js?v=99214';
-import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99445';
+import { marketSearchKey, marketSearchMatches, resolveChartQuestion } from './market-search.js?v=99630';
 import {mountWorkshopContextCard} from './workshop-context-card.js?v=99333';
 import {journalArchiveReplay} from './journal-archive-replay.js?v=99192';
 import {withinRequestBudget} from './request-budget.js?v=99188';
@@ -5640,8 +5640,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       'Mum tekrarı açık. Güncel kurulum için önce tekrardan çık; grafik değiştirilmedi.'));return;
   }
   if(chartQuestion.scopeNotice){
-    present(phrase('This panel does not change charts. Select the requested symbol or timeframe on the chart first.',
-      'Bu panel grafiği değiştirmez. Önce istediğin sembolü veya zaman dilimini grafikten seç.'));
+    present(phrase('The chart was not changed for this request. Select the requested symbol or timeframe on the chart first.',
+      'Bu istekte grafik değiştirilmedi. Önce istediğin sembolü veya zaman dilimini grafikten seç.'));
     return;
   }
   if(chartQuestion.pinnedSource!==undefined&&chartQuestion.pinnedSource!==source){
@@ -6575,10 +6575,10 @@ byId('question-form').addEventListener('submit', (event) => {
     else loadMarket();
     return;
   }
-  if(chartReadingDock?.isOpen()&&plot&&instrument&&name!==currentSymbol()[0]&&String(interval)===String(byId('lens').value)){
-    // An explicitly named asset and a drawing request may switch the active chart.
+  if(chartReadingDock?.isOpen()&&(plot||(intent==='levels'&&/islemoner|islemsenaryo|tradescenario|tradeidea|tradeplan/.test(key)))&&!/degistirme|gecme|donotswitch|dontswitch|donotchange|dontchange/.test(key)&&instrument&&name!==currentSymbol()[0]&&String(interval)===String(byId('lens').value)){
+    // An explicitly named asset and a drawing or trade-idea request may switch the active chart.
     // The normal feed loader clears old candles and draws only valid canonical decisions.
-    chartQuestion={name,interval,intent,plot,focusWhenReady:true};
+    chartQuestion={name,interval,intent,plot,focusWhenReady:plot};
     selectInstrument(instrument);
     return;
   }

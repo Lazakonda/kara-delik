@@ -73,7 +73,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const tracing=kind==='drawing';
     status.dataset.phase='loading';mark.hidden=true;checks.hidden=true;
     set(progressTitle,tracing?phrase('ADAM · Drawing…','ADAM · Çiziyorum…'):phrase('ADAM · Thinking…','ADAM · Düşünüyor…'));
-    const context=String(lastScope?.symbol||'ADAM');
+    const context=lastScope?.symbol?phrase('Start: ','İlk: ')+String(lastScope.symbol):'ADAM';
     const interval=lastScope?.interval?lastScope.interval+phrase('m',' dk'):'';
     const labels=[context,interval||'ADAM',lastScope?.source||'✦'];
     Array.from(field.children).forEach((part,i)=>set(part,labels[i]));

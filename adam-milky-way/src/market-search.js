@@ -21,11 +21,13 @@ export function resolveChartQuestion(input,instruments) {
   // Recognize only whole codes or adjacent three-letter currency components.
   const tokens=words(input), explicit=new Set(tokens), pairTokens=[];
   for(let i=0;i+1<tokens.length;i++){
-    if(tokens[i].length===3&&tokens[i+1].length===3)pairTokens.push(tokens[i]+tokens[i+1]);
+    if(tokens[i].length>=3&&tokens[i].length<=10&&tokens[i+1].length>=3&&tokens[i+1].length<=4)pairTokens.push(tokens[i]+tokens[i+1]);
   }
   for(const pair of pairTokens)if(instruments.some(item=>keys(item).includes(pair)))explicit.add(pair);
   const exact=instruments.filter(item=>keys(item).some(key=>explicit.has(key)));
-  const writtenPairs=[...input.matchAll(/\b([a-z]{3})\s*\/\s*([a-z]{3})\b/gi)].map(m=>marketSearchKey(m[1]+m[2]));
+  const writtenPairs=[...input.matchAll(/\b([a-z]{3,10})\s*\/\s*([a-z]{3}|usdt|usdc)\b/gi)].map(m=>marketSearchKey(m[1]+m[2]));
+  writtenPairs.push(...[...input.matchAll(/\b([a-z]{3,10})\s+(usd|usdt|usdc|eur|gbp|jpy|chf|cad|aud|nzd|try)\b(?!\s+(?:usd|usdt|usdc|eur|gbp|jpy|chf|cad|aud|nzd|try)\b)/gi)].map(m=>marketSearchKey(m[1]+m[2])));
+  for(let i=0;i+1<tokens.length;i++){if(/^[a-z]{3,10}$/.test(tokens[i])&&/^(?:usdt|usdc|usd|eur|gbp|jpy|chf|cad|aud|nzd|try)$/.test(tokens[i+1])&&!['for','the','and','with','from','please','show','analyze','analyse','check','give','open','compare','explain','goster','incele','analiz','trade','bana','benim','icin','olan','ile','den','dan','islem'].includes(tokens[i]))writtenPairs.push(tokens[i]+tokens[i+1]);}
   if(writtenPairs.some(pair=>!instruments.some(item=>keys(item).includes(pair))))return {instrument:null,choices:[],unknown:true};
   if(exact.length)return {instrument:exact.length===1?exact[0]:null, choices:exact};
   // Turkish “altında [işlem]” is an asset request here, not a generic alias for “below”.
