@@ -35,7 +35,8 @@ ${excerpt('  if(chartQuestion.alertPreview){','  if(chartQuestion.alarmDiagnosis
 }
 document.querySelector('#chat').addEventListener('submit',e=>{
  e.preventDefault();const submitted=document.querySelector('#message').value;
-${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){","  const csv=")}
+${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){","  }\n")}
+ }
  const input=submitted,instruments=[];
 ${excerpt("  const alertDraft=chartReadingDock?.isOpen()?readScopedAdamAlertDraft(input,instruments):null;","  if(chartReadingDock?.isOpen()&&isAdamAlarmDiagnosis(input))")}
  chartQuestion=null;
