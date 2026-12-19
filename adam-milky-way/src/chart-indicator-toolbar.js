@@ -17,8 +17,10 @@ const normalizeSearch=value=>String(value).toLocaleLowerCase('tr').replaceAll('�
 export function matchesCatalog(id,label,category,query){
   const group=categories.find(([,,,keys])=>keys.includes(id))?.[0]??'other';
   if(category!=='all'&&group!==category)return false;
-  const words=normalizeSearch([id,label,...(indicatorCards[id]?.slice?.(0,2)??[]),synonyms[id]??''].join(' '));
-  return normalizeSearch(query).split(' ').every(token=>words.includes(token)||words.replaceAll(' ','').includes(token));
+  const names=[id,label,...(indicatorCards[id]?.slice?.(0,2)??[])].map(normalizeSearch);
+  const words=[...names,normalizeSearch(synonyms[id]??'')].join(' ');
+  // Compact named labels only; joining all keywords made ‘MSS market’ match SMA.
+  return normalizeSearch(query).split(' ').every(token=>words.includes(token)||names.some(name=>name.replaceAll(' ','').includes(token)));
 }
 const indicatorCards=Object.freeze({
  fib:['Fibonacci','Fibonacci','fib'],fvg:['FVG','FVG','zone'],ob:['Order block','Emir bloğu','zone'],
@@ -260,6 +262,19 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   search.addEventListener('input',()=>{note.textContent='';filter();});
   close.addEventListener('click',()=>dlg.close());
   dlg.addEventListener('close',restore);
+  function filterCatalog(request,restore){
+    if(!request||!['search','category','reset'].includes(request.kind)||
+       request.kind==='search'&&(typeof request.query!=='string'||!request.query.trim()||request.query.length>50)||
+       request.kind==='category'&&!categories.some(([id])=>id===request.category))return null;
+    if(request.kind==='reset'&&!dlg.open)return {cleared:true};
+    if(!dlg.open&&!open(false,restore))return null;
+    showFavorites=false;
+    if(request.kind==='search')search.value=request.query;
+    else if(request.kind==='category')category.value=request.category;
+    else{search.value='';category.value='all';}
+    note.textContent='';filter();
+    return dlg.open&&!body.hidden?{count:visibleButtons().length,cleared:request.kind==='reset'}:null;
+  }
   function openBuilder(restore){
     if(!indicatorChanges||!open(false,restore))return;
     builder.open=true;
@@ -267,7 +282,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     if(current){kindField.value=current.type;periodA.value=String(current.periods[0]);periodB.value=String(current.periods[1]??'');}
     builderTitle.focus();builder.scrollIntoView({block:'nearest'});
   }
-  refresh();return {refresh,syncChanges,openBuilder,listFavorites:favorites.list,editFavorite:favorites.edit,openCatalog:restore=>open(false,restore),openFavorites:restore=>open(true,restore)};
+  refresh();return {refresh,syncChanges,openBuilder,filterCatalog,listFavorites:favorites.list,editFavorite:favorites.edit,openCatalog:restore=>open(false,restore),openFavorites:restore=>open(true,restore)};
 }
 
 // Keep the candle canvas first while preserving every original data/status node.

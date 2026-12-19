@@ -52,6 +52,28 @@ export function readAdamCustomPeriods(value){
  const match=tr??en;
  return match?[Number(match[1]),...(match[2]?[Number(match[2])]:[])]:null;
 }
+const catalogCategoryAliases=new Map([
+ ['tum','all'],['tum kategoriler','all'],['all','all'],['trend','trend'],['yapi','structure'],
+ ['structure','structure'],['seviyeler ve araclar','tools'],['levels and tools','tools'],
+ ['diger','other'],['other','other']
+]);
+export function readAdamCatalogFilter(value){
+ const raw=String(value??'').trim();
+ if(raw.length>120||!/^[\p{L}\p{M}0-9 \t]+[.!?]?$/u.test(raw))return null;
+ const text=key(raw.replace(/\t/g,' ')).replace(/^(?:(?:adam|lutfen) )+/,'');
+ if(/^(?:(?:gosterge|indikator) (?:katalog )?filtrelerini temizle|clear indicator (?:catalog )?filters)$/.test(text))
+   return {kind:'reset'};
+ const trChoose=/^(?:gosterge|indikator) katalogunu (.+?) kategorisine filtrele$/.exec(text);
+ const enChoose=/^filter (?:the )?indicator catalog (?:to|by) (.+)$/.exec(text);
+ if(trChoose||enChoose){
+   const category=catalogCategoryAliases.get((trChoose??enChoose)[1]);
+   return category?{kind:'category',category}:null;
+ }
+ const trSearch=/^(?:gosterge|indikator) katalogunda (.{1,50}) ara$/.exec(text);
+ const enSearch=/^search (?:the )?indicator catalog for (.{1,50})$/.exec(text);
+ const query=(trSearch??enSearch)?.[1];
+ return query&&!/\b(?:ve|ardindan|sonra|then|and) (?:ac|kapat|uygula|sil|enable|disable|open|close)\b/.test(query)?{kind:'search',query}:null;
+}
 export function readAdamLayerCommand(value){
  const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1').replace(/^(?:(?:adam|lutfen) )+/,'');
  const channel='kanal gecisleri(?:ni| ni)?';

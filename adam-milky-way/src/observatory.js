@@ -39,7 +39,7 @@ import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './ad
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99506';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99505';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
-import {readAdamLayerCommand,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99660';
+import {readAdamLayerCommand,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,readAdamCatalogFilter,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99662';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99497';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99495';
@@ -76,7 +76,7 @@ import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.j
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99657';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99657';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99657';
-import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99658';
+import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99662';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99644';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
@@ -154,7 +154,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99661";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99662";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3245,6 +3245,17 @@ function runAdamCustomPeriods(requested,original){
     replyAdam(label+phrase(' periods updated.',' dönemi güncellendi.'),detail);
     suggestLayerUndo();
   },original,phrase('Apply period change','Dönemi uygula'));
+}
+function runAdamCatalogFilter(action){
+  if(!indicatorToolbar||pairWorkspace?.isOpen()||view!=='bars'||replayEnd!==null||
+     document.querySelector('dialog[open]:not(#chart-indicator-browser)')){
+    return phrase('Return to the single chart to filter indicators.','Göstergeleri filtrelemek için tekli grafiğe dön.');
+  }
+  const result=indicatorToolbar.filterCatalog(action,byId('question-input'));
+  if(!result)return phrase('I could not filter the indicator catalog.','Gösterge kataloğunu filtreleyemedim.');
+  if(result.cleared)return phrase('Indicator filters are clear.','Gösterge filtreleri temiz.');
+  return result.count?result.count+phrase(' matching indicators. The chart was not changed.',' gösterge eşleşti. Grafik değişmedi.'):
+    phrase('No matching indicators. The chart was not changed.','Eşleşen gösterge yok. Grafik değişmedi.');
 }
 function runAdamIndicatorFavorite(action){
   const unavailable=phrase('Indicator favorites are unavailable.','Gösterge favorileri kullanılamıyor.');
@@ -6866,6 +6877,11 @@ byId('question-form').addEventListener('submit', (event) => {
   if(customPeriods){runAdamCustomPeriods(customPeriods,submitted);return;}
   const indicatorPreset=chartReadingDock?.isOpen()?readAdamIndicatorPreset(submitted):null;
   if(indicatorPreset){runAdamIndicatorPreset(indicatorPreset,submitted);return;}
+  const catalogFilter=chartReadingDock?.isOpen()?readAdamCatalogFilter(submitted):null;
+  if(catalogFilter){
+    chartQuestion={workspaceReply:runAdamCatalogFilter(catalogFilter)};
+    renderChartAnswer();return;
+  }
   const indicatorFavorite=chartReadingDock?.isOpen()?readAdamIndicatorFavorite(submitted):null;
   if(indicatorFavorite){
     chartQuestion={workspaceReply:runAdamIndicatorFavorite(indicatorFavorite)};
