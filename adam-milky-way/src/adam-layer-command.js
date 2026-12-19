@@ -31,6 +31,18 @@ export function readAdamIndicatorFavorite(value){
  const id=indicatorId(name);
  return id?{kind:'edit',id,enabled:Boolean(tr||en?.[1]==='add')}:null;
 }
+const presetAliases=new Map([
+ ['sade','basic'],['basic','basic'],['yapi ve likidite','structure'],['yapi','structure'],
+ ['structure and liquidity','structure'],['structure','structure'],['ict inceleme','ict'],['ict','ict'],
+ ['ict review','ict'],['gann fibonacci','gann'],['gann ve fibonacci','gann'],
+ ['gann and fibonacci','gann'],['gann','gann']
+]);
+export function readAdamIndicatorPreset(value){
+ const text=key(value).replace(/^(?:(?:adam|lutfen) )+/,'');
+ const tr=/^(.+?) (?:gosterge |indikator )?set(?:ini|i)? (?:uygula|ac|sec)$/.exec(text);
+ const en=/^(?:apply|select) (?:the )?(.+?) (?:indicator )?(?:preset|set)$/.exec(text);
+ return presetAliases.get((tr??en)?.[1])??null;
+}
 export function readAdamLayerCommand(value){
  const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1').replace(/^(?:(?:adam|lutfen) )+/,'');
  const channel='kanal gecisleri(?:ni| ni)?';

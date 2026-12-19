@@ -39,7 +39,7 @@ import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './ad
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99506';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99505';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
-import {readAdamLayerCommand,readAdamIndicatorFavorite,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99658';
+import {readAdamLayerCommand,readAdamIndicatorFavorite,readAdamIndicatorPreset,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99659';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99497';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99495';
@@ -154,7 +154,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99658";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99659";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3131,7 +3131,7 @@ function paintAdamBands(ctx,spec,items,{firstVisible,position,priceY,right,botto
   ctx.fillStyle=colors[0];ctx.fillText('Bollinger '+period+'  ·  ±2σ',15,31);ctx.restore();
 }
 
-function guardedLayerCommit(before,expected,desiredAverage,ids,requirePaint=false){
+function guardedLayerCommit(before,expected,desiredAverage,ids,requirePaint=false,verifyPreset=false){
   const originalAverage=adamAverage;
   const read=()=>{
     const snap=layerSnapshot();
@@ -3139,7 +3139,7 @@ function guardedLayerCommit(before,expected,desiredAverage,ids,requirePaint=fals
       const control=activeAdamLayerControl(id);
       return Boolean(control.button)&&control.actual===snap.ids.includes(id);
     });
-    return {...snap,controls,painted:!!snap.custom&&adamCustomIsVisible(snap.custom)};
+    return {...snap,controls:controls&&(!verifyPreset||adamPresetControlsMatch(snap.preset)),painted:!!snap.custom&&adamCustomIsVisible(snap.custom)};
   };
   return adamLayerTransaction({before,expected,read,requirePaint,
     apply:()=>{adamAverage=desiredAverage;syncAdamLayers(expected.ids,expected.preset);},
@@ -3161,6 +3161,50 @@ function adamCustomIsVisible({type,periods}){
     String(custom.periods)===String(periods.slice().sort((a,b)=>a-b))&&
     Array.isArray(painted)&&painted.length===expected&&
     periods.length>0&&Array.from(painted).every(value=>value===true));
+}
+function adamPresetControlsMatch(active){
+  const buttons=[...byId('chart-presets').querySelectorAll('button[data-preset]')];
+  return buttons.length===Object.keys(chartPresets).length&&
+    Object.keys(chartPresets).every(id=>{
+      const matches=buttons.filter(button=>button.dataset.preset===id);
+      return matches.length===1&&readLayerState(matches[0])===(active===id);
+    });
+}
+function runAdamIndicatorPreset(id,original){
+  const before=layerSnapshot(),scope=adamLayerScope();
+  const button=byId('chart-presets').querySelector('button[data-preset="'+id+'"]');
+  const ready=()=>Boolean(layerSnapshot().key&&!spotlight&&!pairWorkspace?.isOpen()&&
+    String(byId('lens').value)===String(loadedInterval)&&button?.isConnected&&!button.disabled&&
+    adamPresetControlsMatch(activePreset));
+  if(!ready()){
+    replyAdam(phrase('Open a single ready market chart to apply a preset.','Seti uygulamak için hazır bir tekli piyasa grafiği aç.'));return;
+  }
+  const name=button.textContent.trim();
+  const ids=chartPresets[id].slice().sort();
+  if(before.preset===id&&JSON.stringify(before.ids)===JSON.stringify(ids)){
+    replyAdam(name+phrase(' preset is already active.',' seti zaten açık.'));return;
+  }
+  const added=ids.filter(layer=>!before.ids.includes(layer));
+  const removed=before.ids.filter(layer=>!ids.includes(layer));
+  const labels=list=>list.map(layer=>phrase(...layerNames[layer])).join(' · ')||phrase('none','yok');
+  const details=phrase('Enable: ','Açılacak: ')+labels(added)+'\n'+phrase('Hide: ','Kapanacak: ')+labels(removed)+
+    (before.custom?'\n'+phrase('The existing custom indicator is kept.','Mevcut özel gösterge korunur.'):'');
+  replyAdam(name+phrase(' preset is ready to apply.',' seti onayını bekliyor.')+' · '+currentSymbol()[0]+' · '+loadedInterval+
+    phrase(' min',' dk'),details);
+  const owner=chartQuestion;
+  chartReadingDock.showResearchAction(()=>{
+    if(chartQuestion!==owner||!chartReadingDock.isOpen())return;
+    if(!ready()||adamLayerScope()!==scope||JSON.stringify(layerSnapshot())!==JSON.stringify(before)){
+      replyAdam(phrase('The chart or layers changed. Nothing applied.','Grafik veya göstergeler değişti. Set uygulanmadı.'));return;
+    }
+    const expected={...before,preset:id,ids};
+    const painted=Boolean(before.custom&&adamCustomIsVisible(before.custom));
+    const outcome=guardedLayerCommit(before,expected,adamAverage,Object.keys(layerNames),painted,true);
+    if(outcome!=='applied'){replyAdam(layerCommitFailure(outcome).text);return;}
+    trackIndicatorEdit(before);
+    replyAdam(name+phrase(' preset applied.',' seti uygulandı.'),details);
+    suggestLayerUndo();
+  },original,phrase('Apply preset','Seti uygula'));
 }
 function runAdamIndicatorFavorite(action){
   const unavailable=phrase('Indicator favorites are unavailable.','Gösterge favorileri kullanılamıyor.');
@@ -6752,6 +6796,8 @@ byId('question-form').addEventListener('submit', (event) => {
   if(adamSameScenarioDrawing(submitted))return;
   const saved=chartReadingDock?.isOpen()?readAdamSavedDrawingIntent(submitted,normalizeAdam):null;
   if(saved){runAdamSavedDrawing(saved);return;}
+  const indicatorPreset=chartReadingDock?.isOpen()?readAdamIndicatorPreset(submitted):null;
+  if(indicatorPreset){runAdamIndicatorPreset(indicatorPreset,submitted);return;}
   const indicatorFavorite=chartReadingDock?.isOpen()?readAdamIndicatorFavorite(submitted):null;
   if(indicatorFavorite){
     chartQuestion={workspaceReply:runAdamIndicatorFavorite(indicatorFavorite)};

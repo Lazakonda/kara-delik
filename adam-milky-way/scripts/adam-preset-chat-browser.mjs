@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {readAdamIndicatorPreset} from '../src/adam-layer-command.js';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const src=await readFile('src/observatory.js','utf8');
+const take=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert(i>=0&&j>i);return src.slice(i,j);};
+for(const input of ['Fibonacci aç','ICT çiz','ICT setini açma','ICT setini uygula ve FVG kapat','trend seti aç'])
+ assert.equal(readAdamIndicatorPreset(input),null,input);
+assert.equal(readAdamIndicatorPreset('Apply the Gann and Fibonacci preset'),'gann');
+const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main>
+<form><label>Mesaj <input></label></form><button id=apply hidden></button><button id=undo hidden></button>
+<p id=answer></p><pre id=details></pre><div id=layers></div><div id=chart-presets></div><input id=lens value=5>
+<span id=chart-layer-count></span></main><script type=module>
+import {readAdamIndicatorPreset,readLayerState} from '/src/adam-layer-command.js';
+import {adamLayerTransaction} from '/src/adam-layer-transaction.js';
+import {createLayerHistory} from '/src/adam-conversation.js';
+const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr,currentSymbol=()=>['BTC/USD'];
+let source='Kraken',loadedInterval=5,chartBroker='',view='bars',state='ready',replayEnd=null,chartOffset=0,spotlight='',pair=false,chartQuestion=null,disturb=false;
+const pairWorkspace={isOpen:()=>pair},analysis=null,indicatorToolbar=null;
+const names={basic:'Sade',structure:'Yapı ve likidite',ict:'ICT inceleme',gann:'Gann & Fibonacci'};
+${take('const layerNames =','const majorCurrencies =')}
+${take('let adamAverage=null;','function indicatorEditState()')}
+${take('function guardedLayerCommit(', 'function runAdamIndicatorFavorite(')}
+${take('function changeIndicators(', 'function drawAdamAverage(')}
+${take('function replyAdam(', 'function applyAdamRequest(')}
+${take('function adamLayerScope()', 'function applyAdamLayerCommand(')}
+const renderChartAnswer=()=>{
+ byId('answer').textContent=chartQuestion.workspaceReply;
+ byId('details').textContent=chartQuestion.workspaceDetails??'';
+ byId('apply').hidden=byId('undo').hidden=true;
+};
+const chartReadingDock={isOpen:()=>true,showResearchAction(fn,_,label){const b=byId('apply');b.textContent=label;b.hidden=false;b.onclick=fn;},
+ offerAction(fn,label){const b=byId('undo');b.textContent=label;b.hidden=false;b.onclick=fn;},recordVerified(){}};
+function applyAdamRequest(request){const result=changeIndicators(request);replyAdam(result.text,result.details);}
+function resetTrace(){}
+function draw(){if(adamAverage)adamAverage.painted=adamAverage.periods.map(()=>true);}
+function renderLab(){
+ for(const b of byId('chart-presets').children)b.setAttribute('aria-pressed',String(b.dataset.preset===activePreset));
+ if(disturb&&activePreset==='ict')byId('chart-presets').querySelector('[data-preset=ict]').setAttribute('aria-pressed','false');
+}
+for(const [id,[,tr]] of Object.entries(layerNames)){
+ const b=document.createElement('button');b.textContent=tr;b.dataset.layer=id;b.setAttribute('aria-pressed',String(enabled.has(id)));byId('layers').append(b);
+}
+for(const [id,name] of Object.entries(names)){const b=document.createElement('button');b.textContent=name;b.dataset.preset=id;byId('chart-presets').append(b);}
+renderLab();
+adamAverage={key:adamAverageKey(),type:'EMA',periods:[20],painted:[true]};
+function ask(submitted){
+ byId('apply').hidden=true;
+ ${take('  const indicatorPreset=chartReadingDock?.isOpen()?', '  const indicatorFavorite=chartReadingDock?.isOpen()?')}
+ replyAdam('Başka komut');
+}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();ask(document.querySelector('form input').value);};
+window.fixture={setPair:v=>pair=v,setOffset:v=>chartOffset=v,setDisturb:v=>disturb=v,getState:layerSnapshot,catalog:chartPresets};
+document.body.dataset.ready='yes';
+</script>`;
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://fixture').pathname;
+ if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
+ if(!/^\/src\/[a-z0-9-]+\.js$/.test(path))return res.writeHead(404).end();
+ try{return res.setHeader('content-type','text/javascript').end(await readFile('.'+path));}
+ catch{return res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+ for(const width of [390,1440]){
+  const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500,isMobile:width<500});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.locator('body[data-ready=yes]').waitFor({timeout:5000});
+  const input=page.getByLabel('Mesaj'),apply=page.locator('#apply'),undo=page.locator('#undo'),answer=page.locator('#answer');
+  const ask=async text=>{await input.fill(text);await input.press('Enter');};
+  const state=()=>page.evaluate(()=>window.fixture.getState());
+  const matched=async id=>{
+   const s=await state();assert.equal(s.preset,id);
+   assert.deepEqual(s.ids,await page.evaluate(id=>window.fixture.catalog[id].slice().sort(),id));
+   assert.equal(await page.locator('[data-preset='+id+']').getAttribute('aria-pressed'),'true');
+   assert.deepEqual(await page.locator('[data-layer][aria-pressed=true]').evaluateAll(bs=>bs.map(b=>b.dataset.layer).sort()),s.ids);
+   assert.deepEqual(s.custom,{type:'EMA',periods:[20]});
+  };
+  for(const [id,command] of [['ict','ICT setini uygula'],['structure','Yapı ve likidite gösterge setini aç'],['gann','Gann & Fibonacci setini seç'],['basic','Sade setini uygula']]){
+   const before=await state();await ask(command);
+   assert.match(await answer.textContent(),/onayını bekliyor/);
+   assert.match(await page.locator('#details').textContent(),/Açılacak:.*\nKapanacak:.*\nMevcut özel/);
+   assert.deepEqual(await state(),before);
+   await apply.click();await matched(id);
+   assert.match(await answer.textContent(),/seti uygulandı/);
+   await undo.click();await matched(before.preset);
+   await ask(command);await apply.click();await matched(id);
+   await ask(command);assert.match(await answer.textContent(),/zaten açık/);assert.equal(await apply.isVisible(),false);
+  }
+  await ask('ICT setini uygula');await page.evaluate(()=>window.fixture.setPair(true));await apply.click();
+  await matched('basic');assert.match(await answer.textContent(),/uygulanmadı/);
+  await page.evaluate(()=>window.fixture.setPair(false));await ask('ICT setini uygula');
+  await page.evaluate(()=>window.fixture.setOffset(1));await apply.click();await matched('basic');
+  assert.match(await answer.textContent(),/uygulanmadı/);
+  await page.evaluate(()=>window.fixture.setDisturb(true));await ask('ICT setini uygula');await apply.click();
+  await matched('basic');assert.match(await answer.textContent(),/geri yükledim/);
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('Four existing indicator presets via real ADAM routing and guarded transaction; preview, DOM controls, custom preservation, undo and rollback at 390/1440.');
+}finally{await browser.close();await new Promise(r=>server.close(r));}

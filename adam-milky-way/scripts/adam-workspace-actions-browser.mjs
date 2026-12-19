@@ -164,3 +164,5 @@ await import("./adam-catalog-controls-browser.mjs");
 await import("./adam-drawing-tools-chat-browser.mjs");
 
 await import("./adam-favorite-chat-browser.mjs");
+
+await import("./adam-preset-chat-browser.mjs");
