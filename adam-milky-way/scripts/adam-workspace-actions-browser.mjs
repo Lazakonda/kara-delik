@@ -162,3 +162,5 @@ try{
 // Keep catalog parity in the existing browser release checks.
 await import("./adam-catalog-controls-browser.mjs");
 await import("./adam-drawing-tools-chat-browser.mjs");
+
+await import("./adam-favorite-chat-browser.mjs");

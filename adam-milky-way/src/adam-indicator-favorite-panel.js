@@ -12,6 +12,12 @@ export function mountIndicatorFavoritePanel({document:doc,phrase,layerButtons,st
  element.className='adam-indicator-favorites';
  status.setAttribute('role','status');add.type='button';form.append(select,add);element.append(form,list,status);
  let result=null;
+ function edit(id,enabled){
+   if(typeof enabled!=='boolean'||!labels().some(([known])=>known===id))return null;
+   if(model.has(id)===enabled)return {changed:false};
+   result=model.toggle(id);refresh();
+   return {changed:true,saved:result.saved};
+ }
  function refresh({restore=null}={}){
    const previous=select.value;
    select.setAttribute('aria-label',phrase('Choose an indicator','Favoriye eklemek için indikatör seç'));
@@ -32,14 +38,14 @@ export function mountIndicatorFavoritePanel({document:doc,phrase,layerButtons,st
      remove.textContent=phrase('Remove','Çıkar');
      remove.setAttribute('aria-label',phrase('Remove from favorites: ','Favoriden çıkar: ')+button.textContent.trim());
      use.addEventListener('click',()=>{button.click();refresh({restore:id});});
-     remove.addEventListener('click',()=>{result=model.toggle(id);refresh();select.focus({preventScroll:true});});
+     remove.addEventListener('click',()=>{edit(id,false);select.focus({preventScroll:true});});
      row.append(use,remove);list.append(row);
      if(id===restore)use.focus({preventScroll:true});
    }
    status.textContent=result&&!result.saved?phrase('This change is only available in this tab.','Değişiklik yalnız bu sekmede geçerli.'):
       model.list().length?'':phrase('No favorite indicators yet.','Henüz favori indikatör yok.');
  }
- add.addEventListener('click',()=>{result=model.toggle(select.value);refresh();});
+ add.addEventListener('click',()=>edit(select.value,true));
  refresh();
- return {element,refresh,focus:()=>select.focus({preventScroll:true})};
+ return {element,refresh,list:()=>model.list(),edit,focus:()=>select.focus({preventScroll:true})};
 }
