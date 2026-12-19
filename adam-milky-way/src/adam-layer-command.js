@@ -14,6 +14,23 @@ export const adamCatalogIndicatorAliases=Object.freeze({
  gann:['gann fani','gann fan'],prior:['onceki ny araligi','ny araligi','prior ny range','ny range']
 });
 const aliases=new Map(Object.entries(adamCatalogIndicatorAliases).flatMap(([id,list])=>list.map(name=>[name,id])));
+function indicatorId(name){
+ const endings=[' katmanini',' katmani',' yi',' i',' ni','yi','ni','nu','ri','i','u'];
+ return [name,...endings.filter(x=>name.endsWith(x)).map(x=>name.slice(0,-x.length))]
+  .map(x=>aliases.get(x)).find(Boolean);
+}
+export function readAdamIndicatorFavorite(value){
+ const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1').replace(/^(?:(?:adam|lutfen) )+/,'');
+ if(/^(?:(?:favori (?:gostergeleri|indikatorleri)|gosterge favorilerini|indikator favorilerini) (?:goster|listele)|list favorite indicators)$/.test(text))
+   return {kind:'list'};
+ const tr=/^(.+?) favori(?:ye|lere|lerime) ekle$/.exec(text);
+ const remove=/^(.+?) favori(?:den|lerden|lerimden) cikar$/.exec(text);
+ const en=/^(add|remove) (.+?) (to|from) (?:my )?(?:indicator )?favorites$/.exec(text);
+ const name=(tr??remove)?.[1]??(en&&(en[1]==='add')===(en[3]==='to')?en[2]:null);
+ if(!name)return null;
+ const id=indicatorId(name);
+ return id?{kind:'edit',id,enabled:Boolean(tr||en?.[1]==='add')}:null;
+}
 export function readAdamLayerCommand(value){
  const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1').replace(/^(?:(?:adam|lutfen) )+/,'');
  const channel='kanal gecisleri(?:ni| ni)?';
@@ -23,9 +40,7 @@ export function readAdamLayerCommand(value){
  const tr=/^(?:grafikte )?(.+?) (ac|kapat)$/.exec(text);
  const en=/^turn (on|off) (?:the )?(.+)$/.exec(text);
  if(tr){
-   const name=tr[1];
-   const candidates=[name,...[' katmanini',' katmani',' yi',' i',' ni','yi','ni','nu','ri','i','u'].filter(x=>name.endsWith(x)).map(x=>name.slice(0,-x.length))];
-   const id=candidates.map(x=>aliases.get(x)).find(Boolean);
+   const id=indicatorId(tr[1]);
    if(id)return {id,enabled:tr[2]==='ac'};
  }
  if(en){

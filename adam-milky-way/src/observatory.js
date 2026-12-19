@@ -39,7 +39,7 @@ import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './ad
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99506';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99505';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
-import {readAdamLayerCommand,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99657';
+import {readAdamLayerCommand,readAdamIndicatorFavorite,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99658';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99497';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99495';
@@ -76,7 +76,7 @@ import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.j
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99657';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99657';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99657';
-import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99632';
+import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99658';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99644';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
@@ -154,7 +154,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99657";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99658";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3161,6 +3161,23 @@ function adamCustomIsVisible({type,periods}){
     String(custom.periods)===String(periods.slice().sort((a,b)=>a-b))&&
     Array.isArray(painted)&&painted.length===expected&&
     periods.length>0&&Array.from(painted).every(value=>value===true));
+}
+function runAdamIndicatorFavorite(action){
+  const unavailable=phrase('Indicator favorites are unavailable.','Gösterge favorileri kullanılamıyor.');
+  if(!indicatorToolbar)return unavailable;
+  if(action.kind==='list'){
+    const labels=indicatorToolbar.listFavorites().filter(id=>Object.hasOwn(layerNames,id)).map(id=>phrase(...layerNames[id]));
+    return labels.length?phrase('Favorite indicators: ','Favori göstergeler: ')+labels.join(' · '):
+      phrase('No favorite indicators yet.','Henüz favori gösterge yok.');
+  }
+  const result=indicatorToolbar.editFavorite(action.id,action.enabled);
+  if(!result)return unavailable;
+  const label=phrase(...layerNames[action.id]);
+  if(!result.changed)return label+(action.enabled?phrase(' is already a favorite.',' zaten favorilerde.'):
+    phrase(' is not a favorite.',' favorilerde değil.'));
+  return label+(action.enabled?phrase(' added to favorites.',' favorilere eklendi.'):
+    phrase(' removed from favorites.',' favorilerden çıkarıldı.'))+(result.saved?'':phrase(
+      ' This change is only available in this tab.',' Değişiklik yalnız bu sekmede geçerli.'));
 }
 function changeIndicators(action){
   const before=layerSnapshot(),kind=action.kind;
@@ -6735,6 +6752,11 @@ byId('question-form').addEventListener('submit', (event) => {
   if(adamSameScenarioDrawing(submitted))return;
   const saved=chartReadingDock?.isOpen()?readAdamSavedDrawingIntent(submitted,normalizeAdam):null;
   if(saved){runAdamSavedDrawing(saved);return;}
+  const indicatorFavorite=chartReadingDock?.isOpen()?readAdamIndicatorFavorite(submitted):null;
+  if(indicatorFavorite){
+    chartQuestion={workspaceReply:runAdamIndicatorFavorite(indicatorFavorite)};
+    renderChartAnswer();return;
+  }
   const drawingTool=chartReadingDock?.isOpen()?readAdamChartObject(submitted):null;
   if(drawingTool){
     const before=marketDrawings.get();

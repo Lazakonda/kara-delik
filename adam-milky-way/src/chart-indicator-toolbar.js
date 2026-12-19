@@ -1,4 +1,4 @@
-import {mountIndicatorFavoritePanel} from './adam-indicator-favorite-panel.js?v=99474';
+import {mountIndicatorFavoritePanel} from './adam-indicator-favorite-panel.js?v=99658';
 // Distinct glyph families; the existing full label remains the search/a11y name.
 const categories=[
   ['all','All categories','Tüm kategoriler',[]],
@@ -267,7 +267,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     if(current){kindField.value=current.type;periodA.value=String(current.periods[0]);periodB.value=String(current.periods[1]??'');}
     builderTitle.focus();builder.scrollIntoView({block:'nearest'});
   }
-  refresh();return {refresh,syncChanges,openBuilder,openCatalog:restore=>open(false,restore),openFavorites:restore=>open(true,restore)};
+  refresh();return {refresh,syncChanges,openBuilder,listFavorites:favorites.list,editFavorite:favorites.edit,openCatalog:restore=>open(false,restore),openFavorites:restore=>open(true,restore)};
 }
 
 // Keep the candle canvas first while preserving every original data/status node.
