@@ -20,7 +20,7 @@ const glint=()=>{
  let xx=0,yy=0,n=0;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const i=(y*w+x)*4;
-   if(d[i]>235&&d[i+1]>145&&d[i+2]>130&&d[i+3]>85){xx+=x;yy+=y;n++;}
+   if(d[i]>246&&d[i+1]>190&&d[i+1]<222&&d[i+2]>133&&d[i+2]<175&&d[i+3]>175){xx+=x;yy+=y;n++;}
  }
  return n?{x:xx/n/w,y:yy/n/h,n}:null;
 };
@@ -31,17 +31,22 @@ try{
   await page.goto(base);
   const canvas=page.locator('#access-eye');
   await canvas.waitFor({state:'visible'});
-  const eye=await canvas.boundingBox(),initial=await page.waitForFunction(glint).then(h=>h.jsonValue());
+  const eye=await canvas.boundingBox(),initial=await page.waitForFunction(glint,undefined,{timeout:5000}).then(h=>h.jsonValue());
   assert(initial.n>=2&&initial.x>.39&&initial.x<.63,JSON.stringify(initial));
   const left=Math.max(3,eye.x+2),right=Math.min(width-3,eye.x+eye.width-2);
   const top=Math.max(50,eye.y-8),bottom=Math.min(730,eye.y+eye.height+10);
   const move=(x,y)=>width<500?page.touchscreen.tap(x,y):page.mouse.move(x,y);
-  await move(right,top);
-  const isRight=page.waitForFunction(`(${glint})()?.x > ${initial.x+.035}`,{},{timeout:4000});
-  await isRight;
-  const r=await page.evaluate(glint);
-  await move(left,bottom);
-  await page.waitForFunction(`((p)=>p?.x < ${initial.x-.035} && p?.y > ${r.y+.025})((${glint})())`,{},{timeout:4000});
+  const midX=eye.x+eye.width*.5,midY=eye.y+eye.height*.51;
+  const see=(expr)=>page.waitForFunction(`((p)=>p&&(${expr}))((${glint})())`,undefined,{timeout:4500});
+  await move(right,midY);
+  await see(`p.x > ${initial.x+.031}`);
+  await move(left,midY);
+  await see(`p.x < ${initial.x-.031}`);
+  await move(midX,top);
+  await see(`Math.abs(p.x-${initial.x}) < .015 && p.y < ${initial.y-.006}`);
+  const up=await page.evaluate(glint);
+  await move(midX,eye.y+eye.height-3);
+  await see(`p.y > ${up.y+.012}`);
   assert.equal(await canvas.getAttribute('aria-hidden'),null);
   assert.equal(await canvas.locator('..').getAttribute('aria-hidden'),'true');
   assert(await page.locator('#access-password').isVisible());
@@ -54,7 +59,7 @@ try{
   await page.close();
  }
  const accessible=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce',hasTouch:true,isMobile:true});
- await accessible.goto(base);const still=await accessible.waitForFunction(glint).then(h=>h.jsonValue());
+ await accessible.goto(base);const still=await accessible.waitForFunction(glint,undefined,{timeout:5000}).then(h=>h.jsonValue());
  await accessible.touchscreen.tap(380,150);
  await accessible.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
  assert.deepEqual(await accessible.evaluate(glint),still);

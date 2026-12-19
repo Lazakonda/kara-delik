@@ -3001,3 +3001,16 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
  }
 }
 @keyframes adam-five-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+.chart-orbit:not(.chart-orbit-objects){touch-action:none}
+.chart-orbit .chart-orbit-core:has(.chart-orbit-eye){
+ width:69px;height:69px;padding:0;display:grid;place-items:center;font-size:0;
+ background:#1a1a23;overflow:hidden;
+}
+.chart-orbit .chart-orbit-core .chart-orbit-eye{
+ position:absolute;inset:0;margin:auto;display:block;width:64px;height:40px;pointer-events:none;
+}
+@media(forced-colors:active){
+ .chart-orbit .chart-orbit-core:has(.chart-orbit-eye){font-size:22px}
+ .chart-orbit .chart-orbit-core .chart-orbit-eye{display:none}
+}

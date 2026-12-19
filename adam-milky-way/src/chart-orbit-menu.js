@@ -1,3 +1,4 @@
+import {mountAccessEye,drawOrbitEye} from './access-eye.js?v=99651';
 import {chartObjects} from './chart-object-catalog.js?v=99558';
 
 const groups={Notes:'Notlar',Lines:'Çizgiler',Channels:'Kanallar',Gann:'Gann',Shapes:'Şekiller',Fibonacci:'Fibonacci',Elliott:'Elliott',Measures:'Ölçümler'};
@@ -18,9 +19,10 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
   panel.className='chart-orbit';
   panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','false');
   doc.body.append(panel);
-  let origin=null,blockedPointer=null,openingClick=false;
+  let origin=null,blockedPointer=null,openingClick=false,eyeMotion=null;
+  const stopEye=()=>{eyeMotion?.destroy();eyeMotion=null;};
   function close(focus=false){
-    panel.hidden=true;
+    stopEye();panel.hidden=true;
     if(focus&&canvas.isConnected)canvas.focus({preventScroll:true});
   }
   function button(text,action,full=text){
@@ -39,7 +41,7 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
     panel.style.setProperty('--orbit-max-height',Math.max(80,h-20)+'px');
   }
   function showObjects(onlyGroup=null){
-    panel.classList.add('chart-orbit-objects');
+    stopEye();panel.classList.add('chart-orbit-objects');
     panel.setAttribute('aria-label',phrase('Drawing objects','Nesneler'));
     const size=Math.min(336,viewport().w-20);
     place(size);
@@ -84,7 +86,7 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
     show(onlyGroup||'Lines');back.focus({preventScroll:true});
   }
   function showRing(){
-    panel.classList.remove('chart-orbit-objects');
+    stopEye();panel.classList.remove('chart-orbit-objects');
     panel.setAttribute('aria-label',phrase('Galaxy chart shortcuts','Samanyolu grafik kısayolları'));
     const vp=viewport();
     const size=Math.min(292,vp.w-16,vp.h-16);
@@ -114,7 +116,11 @@ export function mountChartOrbit({canvas,lens,phrase,canOpen,selectObject,indicat
     });
     const core=button('✦',()=>close(true),phrase('Close shortcuts','Kısayolları kapat'));
     core.className='chart-orbit-core';
-    panel.replaceChildren(...slots,core);objects.focus({preventScroll:true});
+    const eye=doc.createElement('canvas');
+    eye.className='chart-orbit-eye';eye.setAttribute('aria-hidden','true');
+    core.append(eye);panel.replaceChildren(...slots,core);
+    eyeMotion=mountAccessEye(eye,(gaze,rect,ratio)=>drawOrbitEye(eye,gaze,rect,ratio),{touchDrag:true});
+    objects.focus({preventScroll:true});
   }
   function open(x,y,id){
     if(!panel.hidden||id!=null&&id===blockedPointer||!canOpen())return;
