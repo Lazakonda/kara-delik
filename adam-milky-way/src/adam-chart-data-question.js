@@ -30,14 +30,15 @@ export function adamPreviousUtcRanges(bars,interval){
 		const step=Number(interval)*60,day=86400,week=7*day;
 		if(!Array.isArray(bars)||!bars.length||!Number.isInteger(step)||step<=0||day%step) return {day:null,week:null};
 		const at=bars.at(-1)?.[0];
-		if(!Number.isFinite(at)) return {day:null,week:null};
+		if(!Number.isSafeInteger(at)||at%step!==0) return {day:null,week:null};
 		const find=(start,end)=>{
 				const group=bars.filter(bar=>Array.isArray(bar)&&bar[0]>=start&&bar[0]<end);
 				if(group.length!==(end-start)/step) return null;
 				let high=-Infinity,low=Infinity;
 				for(let i=0;i<group.length;i++){
 						const bar=group[i],time=bar[0],h=bar[2],l=bar[3];
-						if(time!==start+i*step||!Number.isFinite(h)||!Number.isFinite(l)||h<l) return null;
+						if(time!==start+i*step||![bar[1],h,l,bar[4]].every(Number.isFinite)||
+              !(l>0)||h<Math.max(bar[1],bar[4])||l>Math.min(bar[1],bar[4])) return null;
 						high=Math.max(high,h);low=Math.min(low,l);
 				}
 				return {start,end,high,low};

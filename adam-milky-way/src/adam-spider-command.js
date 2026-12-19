@@ -1,4 +1,4 @@
-import {marketSearchKey} from './market-search.js?v=99630';
+import {marketSearchKey} from './market-search.js?v=99631';
 
 // Explicit affirmative drawing commands only: questions and negations do not draw.
 export function isAdamSpiderDraw(input) {

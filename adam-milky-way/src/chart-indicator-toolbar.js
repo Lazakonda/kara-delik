@@ -1,5 +1,25 @@
 import {mountIndicatorFavoritePanel} from './adam-indicator-favorite-panel.js?v=99474';
 // Distinct glyph families; the existing full label remains the search/a11y name.
+const categories=[
+  ['all','All categories','Tüm kategoriler',[]],
+  ['trend','Trend','Trend',['sma20','sma50','channelWatch']],
+  ['structure','Structure','Yapı',['structure','breaks','liquidity','sweep','mss','ob','fvg','gapLife','ote']],
+  ['tools','Levels and tools','Seviyeler ve araçlar',['fib','levels','smt','density','sessions','gann','prior']],
+  ['other','Other','Diğer',[]],
+];
+const synonyms={fib:'fibo retracement',ob:'orderblock emir blogu',fvg:'fair value gap adil deger boslugu',
+  breaks:'break of structure karakter degisimi kirilim',liquidity:'likidite',channelWatch:'cati zemin kanal',
+  gapLife:'fair value gap',sma20:'basit hareketli ortalama simple moving average',sma50:'basit hareketli ortalama simple moving average',
+  sessions:'seans oturum',prior:'new york',sweep:'likidite liquidity sweep',mss:'market structure shift',
+  ote:'optimal trade entry',levels:'entry stop loss take profit hedef giris'};
+const normalizeSearch=value=>String(value).toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD')
+  .replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,' ').trim();
+export function matchesCatalog(id,label,category,query){
+  const group=categories.find(([,,,keys])=>keys.includes(id))?.[0]??'other';
+  if(category!=='all'&&group!==category)return false;
+  const words=normalizeSearch([id,label,...(indicatorCards[id]?.slice?.(0,2)??[]),synonyms[id]??''].join(' '));
+  return normalizeSearch(query).split(' ').every(token=>words.includes(token)||words.replaceAll(' ','').includes(token));
+}
 const indicatorCards=Object.freeze({
  fib:['Fibonacci','Fibonacci','fib'],fvg:['FVG','FVG','zone'],ob:['Order block','Emir bloğu','zone'],
  structure:['Structure','Yapı','trend'],breaks:['BOS / CHoCH','BOS / CHoCH','break'],liquidity:['Liquidity','Likidite','dots'],
@@ -74,7 +94,11 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     for(const [kind,en,tr] of [['all','Enable all','Tümünü kur'],['none','Hide all','Tümünü kapat'],['undo','↶ Undo','↶ Geri al'],['redo','↷ Redo','↷ Yinele']]){
       const btn=make('button');btn.type='button';btn.dataset.indicatorEdit=kind;
       btn.addEventListener('click',()=>{
-        note.textContent=indicatorChanges.edit({kind}).text;
+        const filtered=category.value!=='all'||search.value.trim();
+        const batch=filtered&&['all','none'].includes(kind);
+        const ids=batch?visibleIds():[];
+        if(batch&&!ids.length)return;
+        note.textContent=indicatorChanges.edit(batch?{kind:'group',ids,enabled:kind==='all'}:{kind}).text;
         syncChanges();
       });
       actions.push({btn,kind,en,tr});historyBar.append(btn);
@@ -83,7 +107,21 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     layerButtons.addEventListener('click',()=>{note.textContent='';syncChanges();});
     presets.addEventListener('click',()=>{note.textContent='';syncChanges();});
   }
+  function visibleButtons(){
+    return [...layerButtons.querySelectorAll('button[data-layer]')].filter(b=>!b.hidden);
+  }
+  function visibleIds(){
+    return visibleButtons().filter(b=>!b.disabled&&b.dataset.layer!=='levels'&&
+      Object.hasOwn(indicatorCards,b.dataset.layer)).map(b=>b.dataset.layer);
+  }
+  function updateCount(){
+    const visible=visibleButtons();
+    count.textContent=visible.length+phrase(' results · ',' sonuç · ')+
+      visible.filter(b=>b.getAttribute('aria-pressed')==='true').length+phrase(' active',' açık');
+    reset.hidden=category.value==='all'&&!search.value.trim();
+  }
   function syncChanges(){
+    if(dlg.open)updateCount();
     if(!indicatorChanges||!dlg.open)return;
     const state=indicatorChanges.state();
     const label=state.current?state.current.type+' '+state.current.periods.join(' / '):'';
@@ -97,11 +135,30 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     apply.textContent=phrase('Apply','Uygula');apply.disabled=!state.custom;
     for(const {btn,kind,en,tr} of actions){
       btn.textContent=phrase(en,tr);btn.disabled=!state[kind];
+      if(['all','none'].includes(kind)&&(category.value!=='all'||search.value.trim())){
+        const enable=kind==='all',ids=visibleIds();
+        btn.textContent=enable?phrase('Enable results','Sonuçları kur'):phrase('Hide results','Sonuçları kapat');
+        btn.disabled=!state.custom||!visibleButtons().some(b=>ids.includes(b.dataset.layer)&&
+          (b.getAttribute('aria-pressed')==='true')!==enable);
+        btn.title=phrase('Only filtered indicators. Trade levels stay unchanged.',
+          'Yalnızca eşleşen göstergeler. İşlem seviyeleri korunur.');
+        continue;
+      }
       btn.title=['all','none'].includes(kind)?phrase('All indicators except trade levels','İşlem seviyeleri hariç tüm göstergeler'):btn.textContent;
     }
   }
-  const groups=[['all','All categories','Tüm kategoriler',[]],['trend','Trend','Trend',['sma20','sma50','channelWatch']],['structure','Structure','Yapı',['structure','breaks','liquidity','sweep','mss','ob','fvg','gapLife','ote']],['tools','Levels and tools','Seviyeler ve araçlar',['fib','levels','smt','density','sessions','gann','prior']],['other','Other','Diğer',[]]],category=make('select');category.className='workbench-indicator-category';for(const [id,en,tr] of groups){const option=make('option');option.value=id;option.textContent=phrase(en,tr);category.append(option);}category.setAttribute('aria-label',phrase('Indicator category','İndikatör kategorisi'));category.addEventListener('change',filter);
-  bar.append(title,close);dlg.append(bar,tabs,search,category,body,status,favorites.element);
+  const filters=make('div'),category=make('select'),count=make('span'),reset=make('button');
+  filters.className='mw-indicator-filters';category.className='workbench-indicator-category';
+  count.setAttribute('role','status');count.setAttribute('aria-atomic','true');reset.type='button';
+  for(const [id] of categories){
+    const option=make('option');option.value=id;category.append(option);
+  }
+  category.addEventListener('change',()=>{note.textContent='';filter();});
+  reset.addEventListener('click',()=>{
+    search.value='';category.value='all';note.textContent='';filter();search.focus();
+  });
+  filters.append(search,category,count,reset);
+  bar.append(title,close);dlg.append(bar,tabs,filters,body,status,favorites.element);
   if(primaryLaunch)strip.append(launch);if(compare)strip.append(compare);
   const replayLaunch=replay?make('button'):null;
   if(replayLaunch){
@@ -129,10 +186,9 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   const holders=[layerButtons,presets].map(node=>{const home=doc.createComment('indicator control home');node.before(home);return {node,home};});
   const originallyHidden=new Map();
   function filter(){
-    syncChanges();
     allTab.setAttribute('aria-pressed',String(!showFavorites));
     favoritesTab.setAttribute('aria-pressed',String(showFavorites));
-    search.hidden=category.hidden=body.hidden=showFavorites;
+    filters.hidden=search.hidden=category.hidden=body.hidden=showFavorites;
     favorites.element.hidden=!showFavorites;
     if(showFavorites){status.hidden=true;favorites.refresh();return;}
     const q=search.value.trim().toLocaleLowerCase(doc.documentElement.lang||'en');
@@ -140,9 +196,10 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     for(const button of layerButtons.querySelectorAll('button')){
       decorateLayerControl(button,phrase);
       if(!originallyHidden.has(button))originallyHidden.set(button,button.hidden);
-      const key=button.dataset.layer,selected=groups.find(([id])=>id===category.value),listed=groups.some(([id,,,keys])=>id!=='all'&&id!=='other'&&keys.includes(key));button.hidden=originallyHidden.get(button)||Boolean(category.value!=='all'&&(category.value==='other'?listed:!selected?.[3]?.includes(key)))||Boolean(q&&!button.textContent.toLocaleLowerCase(doc.documentElement.lang||'en').includes(q));
+      button.hidden=originallyHidden.get(button)||!matchesCatalog(button.dataset.layer,button.textContent,category.value,q);
       if(!button.hidden)shown++;
     }
+    if(indicatorChanges)syncChanges();else updateCount();
     status.textContent=shown?'':phrase('No matching indicators','Eşleşen indikatör yok');
     status.hidden=Boolean(shown);
   }
@@ -152,8 +209,9 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     close.textContent=phrase('Close','Kapat');
     allTab.textContent=phrase('All indicators','Tümü');
     favoritesTab.textContent=phrase('Favorites','Favoriler');
+    reset.textContent=phrase('Reset filters','Filtreleri temizle');
     search.placeholder=phrase('Search indicators','İndikatör ara');
-    search.setAttribute('aria-label',search.placeholder);category.setAttribute('aria-label',phrase('Indicator category','İndikatör kategorisi'));groups.forEach(([,en,tr],i)=>{category.options[i].textContent=phrase(en,tr);});
+    search.setAttribute('aria-label',search.placeholder);category.setAttribute('aria-label',phrase('Indicator category','İndikatör kategorisi'));categories.forEach(([,en,tr],i)=>{category.options[i].textContent=phrase(en,tr);});
     presetsTitle.textContent=phrase('Presets','Hazır görünümler');
     refreshReplay();
     if(dlg.open)filter();
@@ -163,6 +221,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     search.value='';note.textContent='';builder.open=false;category.value='all';
     for(const [button,hidden] of originallyHidden)button.hidden=hidden;
     originallyHidden.clear();
+    if(dlg.parentNode!==chart)chart.append(dlg);
     for(const {home,node} of holders)home.after(node);
     (restoreTo?.isConnected?restoreTo:launch).focus({preventScroll:true});
     restoreTo=null;showFavorites=false;
@@ -172,6 +231,10 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     // Move the layer controls, not the whole parent dialog or analysis state.
     onOpen?.();showFavorites=favoritesFirst;restoreTo=returnTo;
     presetsBox.open=false;presetsBox.append(presets);body.append(presetsBox,layerButtons);
+    // On a phone, the active conversation hides the entire chart. A modal
+    // inside that hidden subtree can capture focus without being visible.
+    if(chart.closest('.reader-open')&&doc.defaultView.matchMedia('(max-width:760px)').matches)
+      (chart.closest('.workbench-shell')??doc.body).append(dlg);
     dlg.showModal();filter();
     if(showFavorites)favorites.focus();
     else if(doc.defaultView.matchMedia('(pointer:coarse), (max-width:600px)').matches)close.focus({preventScroll:true});
@@ -181,7 +244,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   launch.addEventListener('click',()=>open());
   allTab.addEventListener('click',()=>{showFavorites=false;filter();});
   favoritesTab.addEventListener('click',()=>{showFavorites=true;filter();});
-    search.addEventListener('input',filter);
+  search.addEventListener('input',()=>{note.textContent='';filter();});
   close.addEventListener('click',()=>dlg.close());
   dlg.addEventListener('close',restore);
   function openBuilder(restore){
