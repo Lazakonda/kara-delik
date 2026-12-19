@@ -183,13 +183,18 @@ export function createLayerHistory(limit=32){
     back.push({before,after});if(back.length>limit)back.shift();
     forward.length=0;return true;
   }
-  function move(kind,current){
+  function peek(kind,current){
     if(!['undo','redo'].includes(kind)||!matches(kind,current))return null;
+    const item=stack(kind).at(-1),target=kind==='undo'?item.before:item.after;
+    return {...target,ids:target.ids.slice(),...(target.custom?{custom:{...target.custom,periods:target.custom.periods.slice()}}:{})};
+  }
+  function move(kind,current){
+    if(!peek(kind,current))return null;
     const item=stack(kind).pop();
     (kind==='undo'?forward:back).push(item);
     return kind==='undo'?item.before:item.after;
   }
-  return {record,matches,move};
+  return {record,matches,peek,move};
 }
 
 // Recognise only explicit historical tests of a moving average, never live orders.
