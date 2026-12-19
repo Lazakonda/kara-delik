@@ -27,6 +27,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   arm.type='submit';remove.type='button';
   const output=make('output',panel);output.setAttribute('aria-live','polite');
   let formDraftRevision=0,undoCopy=null,ownedCopy=null,manualOrigin=null;
+  let confirmation=null,lastQuote=null;
   let chart=null,current=null, fired=null, unavailableTone=false, stream=null, locale=null,armVersion=0,band=null;
   const set=(node,msg)=>{if(node.textContent!==msg)node.textContent=msg;};
   const alarmEvents=createTabAlarmEvents();
@@ -87,21 +88,18 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     set(output,message);
     dashboard.update({ready:permitted,current:priceAlarmCard(current,chart,fired,{visualOnly:unavailableTone}),records:alarmEvents.read()});
   }
-  form.addEventListener('submit',async event=>{
-    event.preventDefault();
-    if(!chart?.ready)return;
-    const raw=level.value.trim();
+  async function activate(raw,selected,side,wantsSound,baseline=selected==='close'?chart?.baseline:null){
+    if(!chart?.ready)return null;
     if(!/^\d+(?:[.,]\d+)?$/.test(raw)||!Number.isFinite(Number(raw.replace(',','.')))||Number(raw.replace(',','.'))<=0){
       set(output,phrase('Enter one positive price without a thousands separator.','Binlik ayırıcı kullanmadan pozitif bir fiyat gir.'));
       return;
     }
-    const selected=mode.value, wantsSound=sound.checked;
     if(selected==='touch'&&chart.source!=='biquote')return;
     const candidate=armPriceAlert({symbol:chart.symbol,source:chart.source,interval:chart.interval,
-      basis:selected==='touch'?'mid':'provider-close',mode:selected,level:Number(raw.replace(',','.')),direction:direction.value},
-      Date.now(),selected==='close'?chart.baseline:null);
+      basis:selected==='touch'?'mid':'provider-close',mode:selected,level:Number(raw.replace(',','.')),direction:side},
+      Date.now(),baseline);
     if(!candidate)return;
-    ownedCopy=null;clearDraftUndo();
+    confirmation=null;ownedCopy=null;clearDraftUndo();
     const version=++armVersion;current=candidate;fired=null;unavailableTone=!wantsSound;
     tone.mute();
     const permission=wantsSound?tone.enable():false;
@@ -109,6 +107,10 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     if(wantsSound&&!await permission&&version===armVersion){
       unavailableTone=true;redraw();
     }
+  }
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    void activate(level.value.trim(),mode.value,direction.value,sound.checked);
   });
   remove.addEventListener('click',()=>{ownedCopy=null;clearDraftUndo();armVersion++;current=null;fired=null;tone.mute();redraw();});
   undo.addEventListener('click',()=>{
@@ -121,7 +123,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   });
   function update(next,{language}={}){
     const before=chart;chart=next;
-    if(!next?.ready||before?.key!==next.key){band=null;clearDraftUndo();}
+    if(!next?.ready||before?.key!==next.key){band=null;confirmation=null;lastQuote=null;clearDraftUndo();}
     if(locale!==language){locale=language;labels();}
     if(!current&&staleUntouchedAlarmCopy(ownedCopy,next,{revision:formDraftRevision,price:level.value,
       mode:mode.value,direction:direction.value})){
@@ -137,6 +139,13 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     redraw();
   }
   function feed(sample,streamToken){
+    if(chart?.ready&&sample?.key===chart.key&&sample?.kind==='quote'&&sample?.verified===true&&
+       sample.online!==false&&!sample.replay&&sample.basis==='mid'&&sample.symbol===chart.symbol&&
+       sample.source===chart.source&&sample.interval===chart.interval&&Number.isSafeInteger(sample.at)&&
+       Number.isFinite(sample.price)&&sample.price>0){
+      if(!lastQuote||sample.at>=lastQuote.at)lastQuote=sample;
+      if(confirmation?.mode==='touch'&&sample.at>=confirmation.baselineAt&&!eligibleSide(sample,confirmation))confirmation=null;
+    }
     if(!chart?.ready||current?.state!=='armed'||!matching()||sample.key!==chart.key||sample.kind!==(current.mode==='touch'?'quote':'closed'))return;
     if(sample.kind==='quote'){
       if(stream&&stream!==streamToken)current=resumePriceAlert(current,sample.at-1);
@@ -165,12 +174,64 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
       formDraftRevision++;ownedCopy=null;clearDraftUndo();renderFormOrigin();
     });
   }
+  sound.addEventListener('change',()=>{confirmation=null;formDraftRevision++;});
+  function freshAlarmBaseline(preview,now){
+    const sample=preview.mode==='close'?chart?.baseline:lastQuote;
+    const span=Number(chart?.interval)*60000;
+    if(!sample||!Number.isSafeInteger(sample.at)||sample.at<=0||sample.at>now||
+       !Number.isFinite(sample.price)||sample.price<=0||
+       (preview.mode==='close'?sample.kind!=='closed'||sample.basis!=='provider-close'||
+       sample.accepted!==true||sample.verified!==true||sample.discontinuous!==false||sample.at%span!==0||
+       now-sample.at>span+75000:now-sample.at>15000))return null;
+    if(sample.key!==chart.key||sample.symbol!==chart.symbol||sample.interval!==chart.interval||
+       sample.source!==chart.source)return null;
+    return sample;
+  }
+  const eligibleSide=(sample,preview)=>preview.direction==='up'?sample.price<preview.level:sample.price>preview.level;
+  const alarmSignature=(preview)=>JSON.stringify([preview.symbol,preview.source,preview.interval,
+    preview.mode,preview.direction,preview.level,preview.asInput]);
+  function prepareConfirmation(scope,slot,preview){
+    confirmation=null;
+    if(!slot||draftSlot(scope)!==slot||!validDraft(preview))return null;
+    const now=Date.now(),reference=freshAlarmBaseline(preview,now);
+    if(!reference||!eligibleSide(reference,preview))return null;
+    const ticket={};confirmation={ticket,slot,signature:alarmSignature(preview),at:now,
+      baselineAt:reference.at,baselinePrice:reference.price,sound:sound.checked,armVersion,
+      mode:preview.mode,direction:preview.direction,level:preview.level};
+    return ticket;
+  }
+  function confirmPreview(scope,ticket,preview){
+    const saved=confirmation;
+    confirmation=null;
+    const now=Date.now();
+    if(!ticket||ticket!==saved?.ticket||now<saved.at||now-saved.at>90000||saved.armVersion!==armVersion||
+       sound.checked!==saved.sound||draftSlot(scope)!==saved.slot||!validDraft(preview)||
+       alarmSignature(preview)!==saved.signature)return {kind:'changed'};
+    const reference=freshAlarmBaseline(preview,now);
+    if(!reference||reference.at!==saved.baselineAt||reference.price!==saved.baselinePrice){
+      // New same-side quotes are routine; a changed close requires a new preview.
+      if(preview.mode!=='touch'||!reference||reference.at<saved.baselineAt||!eligibleSide(reference,preview))
+        return {kind:'reference-changed'};
+    }
+    if(!eligibleSide(reference,preview))return {kind:'reference-changed'};
+    const before=armVersion;
+    void activate(preview.asInput,preview.mode,preview.direction,saved.sound,reference);
+    const verified=summarizePriceAlertStatus(chart,current,scope,{visualOnly:unavailableTone});
+    if(armVersion!==before+1||verified.kind!=='armed'||verified.level!==preview.level||
+       verified.mode!==preview.mode||verified.direction!==preview.direction)return {kind:'changed'};
+    level.value=preview.asInput;mode.value=preview.mode;direction.value=preview.direction;
+    formDraftRevision++;manualOrigin=captureAlarmFormScope(chart);renderFormOrigin();
+    return {kind:'armed',status:verified,scope};
+  }
+  function validDraft(preview){
+    return preview&&['touch','close'].includes(preview.mode)&&['up','down'].includes(preview.direction)&&
+      (preview.mode!=='touch'||chart?.source==='biquote')&&typeof preview.asInput==='string'&&
+      /^\d{1,12}(?:\.\d{1,8})?$/.test(preview.asInput)&&Number.isFinite(preview.level)&&
+      preview.level>0&&Number(preview.asInput)===preview.level;
+  }
   function transferDraft(scope,token,preview){
-    if(typeof token!=='string'||token!==draftSlot(scope)||!preview||
-      !['touch','close'].includes(preview.mode)||!['up','down'].includes(preview.direction)||
-      preview.mode==='touch'&&chart?.source!=='biquote'||
-      typeof preview.asInput!=='string'||!/^\d{1,12}(?:\.\d{1,8})?$/.test(preview.asInput)||
-      !Number.isFinite(preview.level)||preview.level<=0||Number(preview.asInput)!==preview.level)return false;
+    if(typeof token!=='string'||token!==draftSlot(scope)||!validDraft(preview))return false;
+    confirmation=null;
     level.value=preview.asInput;
     mode.value=preview.mode;
     direction.value=preview.direction;
@@ -193,7 +254,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   }
   roof.addEventListener('click',()=>choose(band?.roof,'up'));
   floor.addEventListener('click',()=>choose(band?.floor,'down'));
-  return {element:panel,update,feed,draftSlot,transferDraft,previewReference(scope,preview){
+  return {element:panel,update,feed,draftSlot,transferDraft,prepareConfirmation,confirmPreview,previewReference(scope,preview){
     return chart?.ready&&scope&&['symbol','interval','source'].every(key=>scope[key]===chart[key])?
       closedAlarmReference(scope,preview,chart.baseline,{now:Date.now()}):null;
   },readStatus(scope,readable){
