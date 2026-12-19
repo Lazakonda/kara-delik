@@ -1,6 +1,6 @@
 import {readCandleDirectionQuestion} from './adam-candle-statistics.js?v=99492';
 import {readAdamStreakQuestion} from './adam-streak-study.js?v=99493';
-import {marketSearchKey} from './market-search.js?v=99445';
+import {marketSearchKey} from './market-search.js?v=99630';
 function command(text){
   const count=readCandleDirectionQuestion(text);
   if(count)return {count,streak:null};
