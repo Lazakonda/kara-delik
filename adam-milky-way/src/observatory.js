@@ -1,3 +1,4 @@
+import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
 import {readAdamCandleCsvIntent,buildAdamCandleCsv} from './adam-candle-csv.js?v=99644';
 import {downloadAdamCsv} from './adam-report-csv.js?v=99644';
@@ -152,7 +153,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99647";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99648";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -1494,14 +1495,17 @@ function focusResearchControl(target) {
   if(target?.isConnected&&!target.disabled&&target.getClientRects().length)target.focus();
 }
 
-async function runResearchFromChart() {
-  if (researchBusy) return;
-  const job = prepareResearch(revealed());
-  if (!job.valid) return;
+async function runResearchFromChart(_event,owned){
+  if(researchBusy)return {kind:'busy'};
+  const job=prepareResearch(revealed());
+  if(!job.valid)return {kind:'unavailable'};
+  if(owned&&adamWorkshopRunGate(owned.preview,currentAdamResearchPreflight(),Date.now())!=='ready')
+    return {kind:'changed'};
+  if(owned?.controller.signal.aborted)return {kind:'cancelled'};
   const focusCancel = researchControls?.load && document.activeElement === researchControls.load;
   const secondMode=optionalWorkshopMode(researchControls?.pair.select.value,job.settings.mode);
   researchBusy = true;
-  const jobController = researchJob = new AbortController();
+  const jobController = researchJob = owned?.controller??new AbortController();
   researchRunning={settings:job.settings,candles:job.size.candles,modes:[job.settings.mode,secondMode].filter(Boolean)};
   portableResearchTimedOut = portableResearchError = researchError = researchCancelled = false;
   renderBenchmark(revealed());
@@ -1522,9 +1526,11 @@ async function runResearchFromChart() {
       if(!comparison)throw Error('comparison-input');
     }
     researchSaved = { key: job.key, dataset: job.dataset, report, candles,comparison,secondMode,portable:makePortableResearch(report,candles,{secondMode}) };
+    return {kind:'ready',record:researchSaved};
   } catch {
     researchCancelled = jobController.signal.aborted;
     researchError = !researchCancelled;
+    return {kind:researchCancelled?'cancelled':'error'};
   } finally {
     const restoreFocus = document.activeElement === researchControls?.cancel;
     researchJob = null;
@@ -4975,7 +4981,57 @@ function currentAdamResearchPreflight(){
   const job=prepareResearch(revealed(),{syncControls:false});
   const otherMode=optionalWorkshopMode(researchControls?.pair.select.value,job.settings.mode);
   const facts=readAdamResearchPreflight(job,{busy:researchBusy,otherMode});
-  return {facts,key:JSON.stringify([job.key,facts])};
+  return {facts,key:JSON.stringify([job.key,facts]),dataset:job.dataset,
+    owner:JSON.stringify([chartTabOwner(),source,chartBroker,chartOffset,pairWorkspace?.isOpen()??false])};
+}
+async function runAdamWorkshop(command,original){
+  const current=currentAdamResearchPreflight();
+  const say=(en,tr,kind='notice')=>{
+    chartQuestion={workshopRun:{text:phrase(en,tr),kind}};
+    renderChartAnswer();return chartQuestion;
+  };
+  if(command==='prepare'){
+    chartQuestion={researchPreflight:{...current,original}};
+    renderChartAnswer();return;
+  }
+  const prior=chartQuestion?.researchPreflight;
+  const gate=adamWorkshopRunGate(prior,current,Date.now());
+  if(gate!=='ready'||pairWorkspace?.isOpen()||!chartReadingDock?.isOpen()||
+      view!=='bars'||state!=='ready'||!source||
+      String(byId('lens').value)!==String(loadedInterval)){
+    say(gate==='busy'?'A historical test is already running.':'No usable matching preview. Ask for a new test preview.',
+      gate==='busy'?'Zaten bir geçmiş test çalışıyor.':'Bu grafik için güncel test önizlemesi yok. Yeniden “Geçmiş testi başlat” yaz.');return;
+  }
+  const controller=new AbortController();
+  const turn=say('Running the verified historical simulation…','Doğrulanan geçmiş test çalışıyor…','working');
+  turn.dialogueJob=controller;
+  const result=await runResearchFromChart(null,{preview:prior,controller});
+  if(chartQuestion!==turn||controller.signal.aborted)return;
+  const now=currentAdamResearchPreflight();
+  const report=result?.record?.report;
+  if(result?.kind!=='ready'||result.record!==researchSaved||!report||
+     now.owner!==prior.owner||now.key!==prior.key||now.dataset!==prior.dataset||!chartReadingDock?.isOpen()||
+     report.source?.symbol!==prior.facts.symbol||String(report.source.intervalMinutes)!==prior.facts.interval||
+     report.source.provider!==prior.facts.source||report.input?.candles!==prior.facts.candles||
+     report.settings?.mode!==prior.facts.mode){
+    say(result?.kind==='changed'?'The test inputs changed before running. No test started.':
+      'Could not verify the result in this chat. Check the Workshop before retrying.',
+      result?.kind==='changed'?'Test girdileri değişti. Test başlamadı.':
+      'Sonuç bu sohbette doğrulanamadı. Tekrar denemeden önce Atölye’yi kontrol et.');return;
+  }
+  const evidence=formatWorkshopEvidence(report,language?'tr-TR':'en-GB');
+  const label=[prior.facts.symbol,prior.facts.interval+phrase('m',' dk'),
+    prior.facts.source==='CSV archive'?phrase('Local CSV archive','Yerel CSV arşivi'):prior.facts.source].join(' · ');
+  const methods=[prior.facts.mode,prior.facts.otherMode].filter(Boolean).map(setupName).join(' / ');
+  const lines=[label,phrase('Method: ','Yöntem: ')+methods,
+    evidence?.headline??phrase('No verified resolved outcome was available.','Doğrulanmış sonuçlanan örnek yok.'),
+    evidence?.compact?phrase('Resolved setups: ','Sonuçlanan örnek: ')+evidence.compact.sampleCount:null,
+    evidence?.compact?phrase('Average after costs: ','Maliyet sonrası ortalama: ')+evidence.compact.afterCosts:null,
+    result.record.comparison?phrase('Both methods ran. Ask “Comparison summary”.',
+      'İki yöntem de çalıştı. “Karşılaştırma özeti” diye sor.'):null,
+    phrase('Historical simulation only; no order was placed.','Bu bir geçmiş simülasyonu; emir açılmadı.')].filter(Boolean);
+  const summary=lines.join('\n');
+  say(summary,summary,'ready');
 }
 function currentAdamComparisonReport(){
   if(view!=='bars'||state!=='ready'||researchBusy||researchCancelled||researchError||
@@ -5460,6 +5516,11 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     }
     present([q.symbol+' · '+q.interval+phrase('m',' dk'),current.headline,...current.rows].filter(Boolean).join('\n'),'ready');return;
   }
+  if(chartQuestion.workshopRun){
+    const q=chartQuestion.workshopRun;
+    chartReadingDock?.showResearchAction(null);
+    present(q.text,q.kind);return;
+  }
   if(chartQuestion.chartTabAction){
     const q=chartQuestion.chartTabAction;present(q.text,q.kind);return;
   }
@@ -5727,13 +5788,19 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   if(chartQuestion.researchPreflight){
     const q=chartQuestion.researchPreflight,current=currentAdamResearchPreflight();
     chartReadingDock?.showResearchAction(null);
-    if(current.key!==q.key)q.stale=true;
+    if(current.key!==q.key||current.owner!==q.owner||q.facts.kind==='ready'&&current.dataset!==q.dataset)q.stale=true;
     if(q.stale){
       present(phrase('The test inputs changed. Ask for a fresh preview.',
         'Test girdileri değişti. Yeniden ön izleme iste.'),'blocked');return;
     }
     const lines=formatAdamResearchPreflight(current.facts,{phrase,name:setupName,number:value=>String(value),time:timeLabel});
     const ready=current.facts.kind==='ready';
+    if(ready&&!pairWorkspace?.isOpen()&&view==='bars'&&state==='ready'&&source&&
+       String(byId('lens').value)===String(loadedInterval)){
+      if(!q.shown){q.shown=true;q.shownAt=Date.now();}
+      lines.push(phrase('To run this simulation, type “Confirm backtest” within 3 minutes.',
+        'Bu simülasyonu çalıştırmak için 3 dakika içinde “Geçmiş testi onayla” yaz.'));
+    }
     present(lines.join('\n'),ready?'ready':'blocked');
     if(ready&&!q.opened)chartReadingDock?.showResearchAction(()=>{
       if(chartQuestion?.researchPreflight!==q||q.opened||q.stale)return;
@@ -6634,6 +6701,8 @@ byId('question-form').addEventListener('submit', (event) => {
     chartQuestion={alertConfirmation:pairWorkspace?.isOpen()?{kind:'changed'}:confirmAdamAlert(q,context,priceAlarmPanel,result)};
     renderChartAnswer();return;
   }
+  const workshopRun=chartReadingDock?.isOpen()?readAdamWorkshopRun(submitted,normalizeAdam):null;
+  if(workshopRun){void runAdamWorkshop(workshopRun,submitted);return;}
   const tabCommand=chartReadingDock?.isOpen()?readAdamChartTab(submitted,normalizeAdam):null;
   if(tabCommand){void runAdamChartTab(tabCommand);return;}
   const archiveCommand=chartReadingDock?.isOpen()?readAdamArchiveCsv(submitted,normalizeAdam):null;
