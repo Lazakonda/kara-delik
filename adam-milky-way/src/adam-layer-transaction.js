@@ -1,6 +1,8 @@
 // An ADAM layer change is not complete until the same chart reports the expected state.
 export function adamLayerTransaction({before,expected,read,apply,restore,requirePaint=false}){
-  if(!before?.key||before.key!==expected?.key||read()?.key!==before.key)return 'changed';
+  if(!before?.key||before.key!==expected?.key)return 'changed';
+  const original=read();
+  if(original?.key!==before.key)return 'changed';
   const sameState=(a,b)=>a?.key===b.key&&a.preset===b.preset&&
     JSON.stringify(a.ids)===JSON.stringify(b.ids)&&JSON.stringify(a.custom)===JSON.stringify(b.custom);
   let applied=true;
@@ -12,5 +14,6 @@ export function adamLayerTransaction({before,expected,read,apply,restore,require
   try{restore();}catch{restored=false;}
   current=read();
   if(current?.key!==before.key)return 'changed';
-  return restored&&sameState(current,before)&&current.controls===true?'restored':'unknown';
+  return restored&&sameState(current,before)&&current.controls===true&&
+    (!original.painted||current.painted===true)?'restored':'unknown';
 }
