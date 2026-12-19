@@ -62,6 +62,7 @@ import {fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods} from './chart-
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99554';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99574';
+import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.js?v=99637';
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99558';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99579';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
@@ -72,7 +73,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99631';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99636';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99637';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -143,7 +144,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99636";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99637";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -5948,6 +5949,13 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
         'Son '+stats.count+' kapanmış mum ikiye ayrıldı. Tepeler ve dipler 0,25 ATR eşiğiyle karşılaştırıldı. Geçmiş aralıklar destek veya direnç garantisi vermez.'));
     }
   }
+  if(chartQuestion.intent==='levels'&&!Object.hasOwn(chartQuestion,'spokenScenario')&&
+     chartReadingDock?.workspace&&chartReadingDock.isOpen()){
+    chartQuestion.spokenScenario=liveAdamScenarioProof(input,shown);
+    if(chartQuestion.spokenScenario)chartReadingDock.recordVerified?.(phrase(
+      'The chart scope, closed candle and level order were checked.',
+      'Grafik bağlamı, kapanmış mum ve seviyelerin sırası kontrol edildi.'));
+  }
   let verifyPlotFocus=null,detailRows=summaryDetails;
   if(chartQuestion.intent==='levels'){
     // The same expiry, costs and selected mode as the overlay; never reuse raw analysis targets.
@@ -5981,9 +5989,11 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       if(verdict==='visible'){
         parts.push(phrase('Entry, TP and SL are marked on the chart. No order was sent.',
           'Giriş, TP ve SL grafikte işaretli. Emir gönderilmedi.'));
+        const followupProof=chartQuestion.reuseScenario?chartQuestion.spokenScenario:null;
         verifyPlotFocus=()=>{
           const latest=chartDecisionInput(),status=describeChartDecision(latest,phrase);
-          return view==='bars'&&state==='ready'&&replayEnd===null&&status?.data==='ready'&&
+          return (!followupProof||adamScenarioProofResult(followupProof,liveAdamScenarioProof(latest,status))==='same')&&
+            view==='bars'&&state==='ready'&&replayEnd===null&&status?.data==='ready'&&
             adamPlotScope(currentSymbol()[0],loadedInterval,source)===scope&&
             adamPlotVerdict({scope,status:status.entry,levels:latest.decision?.levels,projection:currentScenarioWeave})==='visible';
         };
@@ -6266,10 +6276,35 @@ function runAdamDialogue(dialogue){
   });
 }
 
+function liveAdamScenarioProof(input=chartDecisionInput(),status=describeChartDecision(input,phrase)){
+  if(view!=='bars'||state!=='ready'||source==='CSV'||replayEnd!==null||chartOffset)return null;
+  const scope=JSON.stringify([currentSymbol()[0],String(loadedInterval),source,chartBroker,currentChartLevelMode(),input.planMode]);
+  return adamScenarioProof({scope,status,decision:input.decision,closedBar:revealed().at(-1),
+    validUntil:input.validUntil,now:input.now});
+}
+function adamSameScenarioDrawing(text){
+  if(!chartReadingDock?.isOpen()||chartQuestion?.intent!=='levels')return false;
+  const normalized=normalizeAdam(text);
+  if(readAdamChartClarification(text)!=='draw'&&
+    !/^(?:bunu|onu|aynisini|bu senaryoyu|bu plani)(?: tekrar| yeniden)?(?: grafikte| grafige)? (?:ciz|isaretle|goster|ekle)$/.test(normalized))return false;
+  const result=adamScenarioProofResult(chartQuestion.spokenScenario,liveAdamScenarioProof());
+  if(result!=='same'){
+    const reason=result==='missing'?phrase('No confirmed scenario was shared to draw.',
+      'Çizilecek teyitli bir senaryo paylaşılmadı.'):phrase('The previous scenario is no longer verified on this chart.',
+      'Önceki senaryo bu grafikte artık doğrulanmıyor.');
+    replyAdam(reason+' '+phrase('Ask for a fresh check; nothing was drawn.',
+      'Yeniden analiz iste. Grafiğe bir şey çizmedim.'));
+    return true;
+  }
+  chartQuestion={...chartQuestion,plot:true,focusWhenReady:true,reuseScenario:true};
+  draw();renderChartAnswer(undefined,{afterDraw:true});return true;
+}
+
 byId('question-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const submitted = byId('question-input').value;
   const execute=()=>{
+  if(adamSameScenarioDrawing(submitted))return;
   const dialogue=chartReadingDock?.isOpen()?chartReadingDock.workspace?.interpret?.(submitted):null;
   if(dialogue&&(dialogue.steps||dialogue.action||dialogue.issue)){runAdamDialogue(dialogue);return;}
   const input=dialogue?.text??submitted;
@@ -6421,14 +6456,9 @@ byId('question-form').addEventListener('submit', (event) => {
     if(clarification==='draw'&&owned?.owner===chartQuestion&&owned.identity===guidedIdentity()&&owned.owner?.studyOverlay){
       askStructure(owned.owner.studyOverlay);return;
     }
-    if(clarification==='obp'||clarification==='draw'&&
-      !(chartQuestion?.intent==='levels'&&byId('question-answer')?.dataset.context==='ready'&&
-        chartQuestion.name===currentSymbol()[0]&&String(chartQuestion.interval)===String(loadedInterval)&&chartQuestion.pinnedSource===source)){
-      chartQuestion={chartClarification:{kind:clarification,afterPlan:chartQuestion?.intent==='levels'}};
+    if(clarification==='obp'||clarification==='draw'){
+      chartQuestion={chartClarification:{kind:clarification,afterPlan:false}};
       renderChartAnswer();return;
-    }
-    if(clarification==='draw'&&chartQuestion?.intent==='levels'){
-      chartQuestion={...chartQuestion,plot:true,focusWhenReady:true};draw();renderChartAnswer(undefined,{afterDraw:true});return;
     }
   }
   const object=chartReadingDock?.isOpen()?readAdamChartObject(input):null;
