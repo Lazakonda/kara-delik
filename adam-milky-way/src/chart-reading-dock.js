@@ -53,14 +53,43 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   mark.className='adam-task-mark';mark.setAttribute('aria-hidden','true');mark.hidden=true;
   caption.className='adam-task-caption';progressCopy.className='adam-progress-copy';
   caption.append(mark,progressTitle);progressCopy.append(caption,progressDetail);live.append(dots,progressCopy);status.append(live,checks);
-  const field=make('div');
+  // Display actual work as a compact activity card above the answer.
+  const activityHead=make('div'),activityIcon=make('span'),activityName=make('span'),activityMode=make('small');
+  const activityBody=make('div'),activitySteps=make('ol'),field=make('div'),activityClock=make('time');
+  activityHead.className='adam-activity-head';activityIcon.className='adam-activity-icon';
+  activityIcon.setAttribute('aria-hidden','true');
+  activityHead.append(activityIcon,activityName,activityMode);
+  activityBody.className='adam-activity-body';activitySteps.className='adam-activity-steps';
   field.className='adam-task-field';field.setAttribute('aria-hidden','true');field.hidden=true;
-  const wordRibbon=make('div');wordRibbon.className='adam-word-ribbon';field.append(wordRibbon);
-  live.after(field);
-  let verifiedChecks=[],acceptedActivityRevision=0,startedAt=0;
+  activityClock.className='adam-activity-clock';activityClock.setAttribute('aria-hidden','true');
+  for(let i=0;i<5;i++)field.append(make('span'));
+  activityBody.append(field,activitySteps);
+  status.prepend(activityHead,activityBody);live.append(activityClock);
+  let verifiedChecks=[],acceptedActivityRevision=0,startedAt=0,activityKind='',activityRows=[],clock=null;
+  function clockTick(){
+    const seconds=Math.max(0,Math.floor((Date.now()-startedAt)/1000));
+    set(activityClock,seconds+phrase(' s',' sn'));
+    activityClock.dateTime='PT'+seconds+'S';
+  }
+  function stopClock(){
+    if(clock!==null){doc.defaultView.clearInterval(clock);clock=null;}
+  }
+  function paintActivityRows(){
+    activitySteps.replaceChildren(...activityRows.slice(-3).map(({text,checked})=>{
+      const row=make('li'),icon=make('span'),label=make('span');
+      icon.setAttribute('aria-hidden','true');
+      if(checked)row.dataset.verified='true';
+      set(icon,checked?'✓':'›');set(label,text);row.append(icon,label);return row;
+    }));
+  }
+  function addActivityRow(text,checked=false){
+    if(!text||activityRows.some(row=>row.text===text&&row.checked===checked))return;
+    activityRows=[...activityRows.slice(-3),{text,checked}];paintActivityRows();
+  }
   function recordVerified(label){
     if(!pending||typeof label!=='string'||!label.trim()||verifiedChecks.includes(label)||verifiedChecks.length>=4)return;
     verifiedChecks.push(label);
+    addActivityRow(label,true);
   }
   function clearChecks(){
     verifiedChecks=[];checks.hidden=true;checks.open=false;checksList.replaceChildren();
@@ -72,20 +101,23 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   }
   function activity(kind,detail){
     const tracing=kind==='drawing';
-    status.dataset.phase='loading';mark.hidden=true;checks.hidden=true;
-    set(progressTitle,tracing?phrase('ADAM · Drawing…','ADAM · Çiziyorum…'):phrase('Thinking…','Düşünüyorum…'));
-    // This is a visual echo of the sent text, not invented reasoning or a draft.
-    if(kind==='preparing'||!wordRibbon.childElementCount){
-      const words=lastMessage.split(/\s+/u).slice(0,24);
-      wordRibbon.replaceChildren(...words.map((word,i)=>{
-        const part=make('span');set(part,Array.from(word).slice(0,30).join(''));
-        part.style.setProperty('--adam-word-order',String(i));
-        return part;
-      }));
+    status.dataset.phase='loading';status.dataset.activity=kind;mark.hidden=true;checks.hidden=true;
+    set(activityIcon,tracing?'⌁':'✧');
+    set(activityName,tracing?phrase('Chart','Grafik'):'ADAM');
+    set(activityMode,tracing?'':phrase('Plan','Plan'));
+    activityMode.hidden=tracing;
+    set(progressTitle,tracing?phrase('Drawing on the chart','Grafiğe çiziliyor'):phrase('Thinking','Düşünüyor'));
+    // The faint background is the accepted prompt, never unsent text or hidden reasoning.
+    if(!activityKind){
+      const echo=Array.from(lastMessage.replace(/\s+/gu,' ')).slice(0,80).join('');
+      for(const part of field.children)set(part,echo);
+      clockTick();clock=doc.defaultView.setInterval(clockTick,1000);
     }
-    field.hidden=!wordRibbon.childElementCount;
-    set(progressDetail,kind==='preparing'?'':detail||phrase('Working on your request…','İşlem sürüyor…'));
-
+    if(tracing&&activityKind!==kind){activityRows=[];paintActivityRows();}
+    activityKind=kind;
+    field.hidden=tracing;
+    addActivityRow(detail||(kind==='preparing'?phrase('Reading your request','İsteğini okuyorum'):''));
+    set(progressDetail,'');
   }
   stop.type=retry.type='button';stop.hidden=retry.hidden=true;stop.className='adam-stop';retry.className='adam-retry';
   let activeUtility=null;
@@ -297,17 +329,14 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
         response('error');
       }
     };
-    // Give the submitted text a readable first paint, even for fast local replies.
-    // This bounded preparation window is cancellable and does not depend on CSS animations.
-    doc.defaultView.requestAnimationFrame(()=>{
-      doc.defaultView.setTimeout(ready,540);
-    });
+    // Let the work card paint; do not hold a fast reply for an animation.
+    doc.defaultView.requestAnimationFrame(()=>doc.defaultView.requestAnimationFrame(ready));
   }
   function settle(kind){
     preparing=false;
     pending=false;status.hidden=true;stop.hidden=true;form.removeAttribute('data-adam-busy');
-    field.hidden=true;
-    wordRibbon.replaceChildren();
+    stopClock();activityKind='';activityRows=[];paintActivityRows();
+    field.hidden=true;for(const part of field.children)set(part,'');
     retry.hidden=!['error','timeout'].includes(kind)||!lastMessage;
     copyAnswer.update(kind);
     sync();
@@ -339,10 +368,12 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       if(follow&&!historyView.element.open)scroll.scrollTop=scroll.scrollHeight;
       return;
     }
+    const follow=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<60;
     pending=true;copyAnswer.update('working');slash?.dismiss();retry.hidden=true;stop.hidden=false;sync();
     form.dataset.adamBusy='true';
     activity(kind,detail);
     status.hidden=false;
+    if(follow&&!historyView.element.open)scroll.scrollTop=scroll.scrollHeight;
   }
   function cancel(){
     if(!pending)return;

@@ -16,7 +16,9 @@ const form=document.querySelector('form'),answer=document.querySelector('#answer
 const currentSymbol=()=>['XAU/USD'],name='XAU/USD',cadence=300,
  visible=[[0,2,3,1,2],[300,4,5,3,4],[600,7,8,6,7]],mark=['fvg',6,'FVG',0,3];
 let chartQuestion={study:'fvg'},source='biquote',replayEnd=null,chartOffset=0,manualPriceRange=null;
-let frame=null,shown=0,layerMostRecent=false,chain=null;
+let frame=null,shown=0,layerMostRecent=false,chain=null,pointerAt=null;
+const fillText=canvas.fillText.bind(canvas);
+canvas.fillText=(text,x,y)=>{if(text==='ADAM')pointerAt=canvas.getTransform().transformPoint({x,y}).x;fillText(text,x,y);};
 let evidence=true;
 const pendingText=[];
 const chartWindow=()=>30, guidedIdentity=()=>JSON.stringify(['XAU/USD','5',source,'bars',replayEnd,'ready',600]);
@@ -26,10 +28,10 @@ const guided=createGuidedPlayback({paint:draw,allowed:()=>!matchMedia('(prefers-
  schedule:fn=>(frame=fn,fn),cancel:()=>{frame=null;}});
 function resetGuided(){guided.stop();}
 function draw(){
- canvas.clearRect(0,0,180,100);
+ pointerAt=null;canvas.clearRect(0,0,180,100);
  const active=guided.get();if(!active||active.identity!==guidedIdentity())return;
  active.visible=paintGuidedPlot(canvas,{frame:active.frame,items:[{x:12,end:160,y:40,base:60,title:'FVG'}],
-  box:[0,0,180,100],phrase,animate:false});
+  box:[0,0,180,100],phrase,animate:true});
 }
 ${take('function startGuided(','function runAdamWorkspace(')}
 function renderChartAnswer(){
@@ -48,6 +50,7 @@ form.addEventListener('submit',e=>{
 window.fixture={
  tick(time){const f=frame;frame=null;f?.(time);},
  pixels(){return [30,150].map(x=>canvas.getImageData(x,55,1,1).data[3]>0);},
+ pointer(){return pointerAt;},
  state(){return {pendingText,shown,chain,frames:Boolean(frame)};},
  reset(){guided.stop();draw();chartQuestion={study:'fvg'};},
  replay(){replayEnd=1;},
@@ -75,11 +78,15 @@ try{
   await ask('grafikte çiz');
   assert.deepEqual(await page.evaluate(()=>window.fixture.pixels()),[false,false]);
   await page.evaluate(()=>window.fixture.tick(0));
-  if(reducedMotion==='reduce')assert.deepEqual(await page.evaluate(()=>window.fixture.pixels()),[true,true]);else{
+  if(reducedMotion==='reduce'){assert.deepEqual(await page.evaluate(()=>window.fixture.pixels()),[true,true]);assert.equal(await page.evaluate(()=>window.fixture.pointer()),null);}else{
    assert.deepEqual(await page.evaluate(()=>window.fixture.pixels()),[false,false]);
+   await page.evaluate(()=>window.fixture.tick(580));
+   const a=await page.evaluate(()=>window.fixture.pointer());assert(Number.isFinite(a));
    await page.evaluate(()=>window.fixture.tick(800));
+   const b=await page.evaluate(()=>window.fixture.pointer());assert(Number.isFinite(b)&&b>a);
    assert.deepEqual(await page.evaluate(()=>window.fixture.pixels()),[true,false]);
    await page.evaluate(()=>window.fixture.tick(1400));
+   assert.equal(await page.evaluate(()=>window.fixture.pointer()),null);
    assert.deepEqual(await page.evaluate(()=>window.fixture.pixels()),[true,true]);
   }
   const recorded=await page.evaluate(()=>window.fixture.state());assert.match(recorded.pendingText[0],/drawing XAU\/USD · FVG/);

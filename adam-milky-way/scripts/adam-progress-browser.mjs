@@ -5,7 +5,7 @@ const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
 const dispatch=source.split('\n').find(line=>line.includes('chartReadingDock.prepare(execute)'));
 assert(dispatch,'Production ADAM submit dispatch must be tested');
-const html=`<!doctype html><html class=mw-focus><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+const html=`<!doctype html><html class="mw-focus mission-shell"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
 <main id=terminal><div class=workbench-shell><div id=chart-panel><header><button id=anchor>Grafik</button></header><canvas id=chart tabindex=0></canvas></div>
 <details class=market-question open><form id=question-form><label>Mesaj <input id=question-input></label><button>Sor</button></form><p id=question-answer role=status></p></details></div></main>
@@ -19,7 +19,7 @@ const chartReadingDock=dock;dock.workspace={};
 form.addEventListener('submit',event=>{event.preventDefault();const text=get('question-input').value;
  if(text==='Hızlı kapatılan istek'){dock.prepare(()=>dock.response('working','Hızlı işlem hazırlanıyor'));return;}
  if(text==='XAU/USD grafiğini beş dakikalık aç ve kapanışa bak'){
-   const execute=()=>{answer.textContent='Yerel yanıt hazır';dock.response('ready');};
+   const execute=()=>dock.response('working','Seçilen grafiğin mumları kontrol ediliyor…');
    ${dispatch}
    else execute();
    return;
@@ -58,44 +58,48 @@ try{
   await page.keyboard.press('Escape');
   const quickText='XAU/USD grafiğini beş dakikalık aç ve kapanışa bak';
   await input.fill(quickText);await input.press('Enter');
-  await progress.getByText('Düşünüyorum…',{exact:true}).waitFor();
-  await page.waitForTimeout(180);
-  const ribbon=progress.locator('.adam-word-ribbon');
-  assert.deepEqual(await ribbon.locator('span').allTextContents(),quickText.split(' '));
-  const visible=await ribbon.evaluate(el=>{
-    const r=el.getBoundingClientRect(),first=el.firstElementChild.getBoundingClientRect();
+  await progress.getByText('Düşünüyor',{exact:true}).waitFor();
+  const head=progress.locator('.adam-activity-head'),phase=progress.locator('.adam-task-field');
+  const clock=progress.locator('.adam-activity-clock');
+  assert.match(await head.innerText(),/ADAM.*Plan/s);
+  assert.equal(await phase.locator('span').first().textContent(),quickText);
+  assert.equal(await progress.locator('.adam-word-ribbon').count(),0);
+  const visible=await progress.evaluate(el=>{
+    const r=el.getBoundingClientRect();
     const scroll=el.closest('.mw-reading').getBoundingClientRect();
-    const row=el.closest('.adam-progress').getBoundingClientRect();
-    return r.width>100&&first.width>0&&row.top>=scroll.top-1&&r.bottom<=Math.min(scroll.bottom,innerHeight)+1;
+    return r.width>100&&r.height>=125&&r.top>=scroll.top-1&&r.bottom<=Math.min(scroll.bottom,innerHeight)+1;
   });
-  assert.equal(visible,true,'Message words are inside the visible chat viewport');
+  assert.equal(visible,true,'The full activity card is in the visible chat viewport');
   assert.equal(await page.locator('#question-answer').textContent(),'');
-  await page.waitForFunction(()=>document.getElementById('question-answer').textContent==='Yerel yanıt hazır');
-  assert.equal(await ribbon.locator('span').count(),0);
+  await page.waitForFunction(()=>Number(document.querySelector('.adam-activity-clock').textContent.split(' ')[0])>=1);
+  await event('ready','Yerel yanıt hazır');
+  assert.equal(await page.locator('#question-answer').textContent(),'Yerel yanıt hazır');
+  assert.equal(await phase.isVisible(),false);
+  assert.equal(await clock.isVisible(),false);
   await ask('Hızlı kapatılan istek');
-  const phase=progress.locator('.adam-task-field');
   assert.equal(await phase.isVisible(),true);
-  assert.deepEqual(await phase.locator('span:not([hidden])').allTextContents(),['Hızlı','kapatılan','istek']);
+  assert.equal(await phase.locator('span').first().textContent(),'Hızlı kapatılan istek');
   await page.waitForFunction(()=>document.querySelector('.adam-progress').innerText.includes('Hızlı işlem hazırlanıyor'));
   await event('ready','Hızlı işlem');
   await page.waitForFunction(()=>document.getElementById('question-answer').textContent==='Hızlı işlem');
   assert.equal(await phase.isVisible(),false);
   assert.equal((await phase.textContent()).trim(),'');
   await ask('EURUSD’ye geç ve grafikte çiz şimdi');await progress.waitFor();
-  assert.match(await progress.locator('strong').innerText(),/Düşünüyorum…/);
-  assert.deepEqual(await phase.locator('span:not([hidden])').allTextContents(),['EURUSD’ye','geç','ve','grafikte','çiz','şimdi']);
+  assert.match(await progress.locator('strong').innerText(),/Düşünüyor/);
+  assert.equal(await phase.locator('span').first().textContent(),'EURUSD’ye geç ve grafikte çiz şimdi');
   assert.equal(await phase.locator('span').first().evaluate(el=>getComputedStyle(el).animationName),
     reducedMotion==='reduce'?'none':'adam-float');
-  assert.equal(await progress.locator('.adam-progress-dots i').count(),3);
+  assert.equal(await progress.locator('.adam-progress-dots i:visible').count(),1);
   const size=await progress.evaluate(el=>({width:el.getBoundingClientRect().width,parent:el.parentElement.clientWidth,
     height:el.getBoundingClientRect().height,radius:getComputedStyle(el).borderBottomLeftRadius}));
-  assert(size.width<size.parent&&size.width<=352&&size.height<145&&size.radius==='4px',JSON.stringify(size));
+  assert(size.width<=size.parent&&size.height<180&&size.radius==='8px',JSON.stringify(size));
   assert.match(await progress.innerText(),/Seçilen grafik yükleniyor/);
   assert.equal(await progress.locator('[role=status]').getAttribute('aria-live'),'polite');
   assert.equal(await progress.locator('.adam-task-checks').isVisible(),false);
   const animated=await progress.locator('.adam-progress-dots i').first().evaluate(el=>getComputedStyle(el).animationName);
   assert.equal(animated,reducedMotion==='reduce'?'none':'adam-dot-breathe');
   await page.evaluate(()=>window.fixture.check('Kapanmış mumlar doğrulandı.'));
+  assert.match(await progress.locator('.adam-activity-steps [data-verified]').innerText(),/Kapanmış mumlar doğrulandı/);
   await event('ready','EUR/USD açıldı.');
   assert.equal(await progress.getAttribute('data-phase'),'success');
   assert.match(await progress.innerText(),/Tamamlandı/);
@@ -110,11 +114,14 @@ try{
   assert.equal(await page.getByRole('button',{name:'Tekrar dene',exact:true}).isVisible(),false);
   await ask('grafiğe çiz');await progress.waitFor();
   await input.fill('Sıradaki mesajım');
-  assert.deepEqual(await phase.locator('span:not([hidden])').allTextContents(),['grafiğe','çiz']);
+  assert.equal(await phase.locator('span').first().textContent(),'grafiğe çiz');
   assert.equal(await page.evaluate(()=>window.fixture.handoff()),false);
   assert.equal(await input.inputValue(),'Sıradaki mesajım');
   assert.equal(await input.isVisible(),true);
   await event('drawing','İşaretler grafiğe çiziliyor…');
+  assert.match(await head.innerText(),/Grafik/);
+  assert.equal(await progress.locator('strong').innerText(),'Grafiğe çiziliyor');
+  assert.equal(await phase.isVisible(),false);
   assert.match(await progress.innerText(),/İşaretler grafiğe çiziliyor/);
   await page.getByRole('button',{name:'Durdur',exact:true}).first().click();
   assert.equal(await page.evaluate(()=>window.fixture.stops()),1);
