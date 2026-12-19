@@ -386,7 +386,14 @@ export function withRecognitionAbort(signal, run) {
   });
 }
 
-async function recognizeChart(image, preference, region, signal) {
+// Read the identity only. A market lookup must never create an image workspace.
+export function detectChartHeading(image,signal){
+  const task=recognitionQueue.then(()=>withRecognitionAbort(signal,()=>recognizeChart(image,'auto',null,signal,true)));
+  recognitionQueue=task.catch(()=>{});
+  return withRecognitionAbort(signal,()=>task);
+}
+
+async function recognizeChart(image, preference, region, signal, headerOnly = false) {
   signal?.throwIfAborted();
   const worker=await openPinnedOcr(signal);
   let stopped = false;
@@ -407,6 +414,7 @@ async function recognizeChart(image, preference, region, signal) {
       const compact = await readChartHeader(worker, PSM.SPARSE_TEXT, image, plotTop, true).catch(() => '');
       if (compact) heading += '\n' + compact;
     }
+    if(headerOnly){signal?.throwIfAborted();return heading;}
     const threeDecimals = plotTop !== null && /\b(?:XAU\s*USD\s*M?|GOLD\s+VS\s+US\s+DOLLAR)\b/i.test(heading);
     const output = await readImageAxisSides(preference,(side,minimum)=>{
       const lightAxis = plotTop !== null && side === 'right';

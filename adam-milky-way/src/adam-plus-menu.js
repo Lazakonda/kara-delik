@@ -81,8 +81,8 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
    trigger.setAttribute('aria-label',phrase('Attachments and tools','Ekler ve araçlar'));
    capture.textContent=phrase('Attach chart screenshot','Grafik ekran görüntüsü ekle');
    if(localImage){
-     localImage.textContent=phrase('Open chart image for local review','Grafik görselini yükle ve incele');
-     localImage.title=phrase('Opens image review on this device','Görseli bu cihazda grafik incelemesinde açar');
+     localImage.textContent=imageUpload.market?phrase('Open chart from image','Görselden grafiği aç'):phrase('Open chart image for local review','Grafik görselini yükle ve incele');
+     localImage.title=imageUpload.market?phrase('Read symbol and interval on this device','Sembol ve süreyi bu cihazda oku'):phrase('Opens image review on this device','Görseli bu cihazda grafik incelemesinde açar');
    }
    if(plan){
      plan.textContent=phrase('Plan mode (FVG / breaks)','Plan modu (FVG / kırılım)');
