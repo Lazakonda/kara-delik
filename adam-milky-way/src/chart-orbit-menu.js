@@ -1,4 +1,4 @@
-import {mountAccessEye,drawOrbitEye} from './access-eye.js?v=99652';
+import {mountAccessEye,drawOrbitEye} from './access-eye.js?v=99653';
 import {chartObjects} from './chart-object-catalog.js?v=99558';
 
 const groups={Notes:'Notlar',Lines:'Çizgiler',Channels:'Kanallar',Gann:'Gann',Shapes:'Şekiller',Fibonacci:'Fibonacci',Elliott:'Elliott',Measures:'Ölçümler'};
