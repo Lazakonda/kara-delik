@@ -56,38 +56,65 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
    close.textContent='×';close.className='mw-chart-tab-close';close.disabled=rows.length<2||!can;
    close.setAttribute('aria-label',text('Close tab: ','Sekmeyi kapat: ')+button.textContent);
    button.addEventListener('click',()=>void select(row.id));
-   close.addEventListener('click',()=>{
-    if(row.active){const next=rows.find(other=>other.id!==row.id);if(next)void select(next.id,row.id);}
-    else {transition.cancel();operation=null;if(tabs.close(row.id))refresh();focusActive();}
-   });
+   close.addEventListener('click',()=>void closeTab(row.id));
+
    frame.append(button,close);return frame;
   }));
   if(focus)buttonFor(focus)?.focus({preventScroll:true});
   if(!observer)reserve();
  }
  function focusActive(){list.querySelector('[aria-selected=true]')?.focus({preventScroll:true});}
- async function select(id,remove){
-  if(!allowed())return;
+ async function select(id,remove,{focus=true,signal}={}){
+  const done=()=>{if(focus)focusActive();};
+  if(!allowed()||signal?.aborted)return {kind:'unavailable'};
   const from=getScope();const pending=transition.pending(),job=operation;
-  if(pending&&job?.move?.to===id&&job.remove===remove)return;
+  if(pending&&job?.move?.to===id&&job.remove===remove)return {kind:'already-loading'};
   transition.cancel();tabs.sync(from);
   const move=tabs.stage(id);
-  if(!move||move.to===move.from){focusActive();return;}
+  if(!move)return {kind:'unavailable'};
+  if(move.to===move.from){done();return {kind:'ready',id};}
   if(['symbol','interval','type'].every(k=>String(from[k])===String(move.view[k]))){
-   if(tabs.commit(move,from)&&remove)tabs.close(remove);
-   refresh();focusActive();return;
+   const committed=tabs.commit(move,from);
+   const removed=!remove||committed&&tabs.close(remove);
+   refresh();done();
+   return {kind:committed&&removed?'ready':'unavailable',id};
   }
   const ticket={move,remove};operation=ticket;
-  const result=await transition.activate(move.view);
-  if(operation===ticket){operation=null;if(result.kind!=='obsolete')focusActive();}
+  const result=await withTabSignal(ticket,move.view,signal);
+  if(result.kind!=='obsolete')done();
+  return {...result,id};
  }
- async function add(symbol){
-  if(!allowed()||tabs.list().length>=8||!symbol)return;
-  transition.cancel();const from=getScope(),scope={...from,symbol};
-  if(symbol===from.symbol){if(tabs.add(from))refresh();focusActive();return;}
+ async function withTabSignal(ticket,scope,signal){
+   const abort=()=>{if(operation===ticket){transition.cancel();operation=null;}};
+   signal?.addEventListener('abort',abort,{once:true});
+   try{return await transition.activate(scope);}
+   finally{signal?.removeEventListener('abort',abort);if(operation===ticket)operation=null;}
+ }
+ async function add(symbol,{interval,focus=true,signal}={}){
+  const done=()=>{if(focus)focusActive();};
+  if(!allowed()||tabs.list().length>=8||!symbol||signal?.aborted)return {kind:'unavailable'};
+  transition.cancel();const from=getScope(),scope={...from,symbol,interval:String(interval??from.interval)};
+  if(symbol===from.symbol&&scope.interval===String(from.interval)){
+   const id=tabs.add(from);
+   if(id)refresh();done();return {kind:id?'ready':'unavailable',id};
+  }
   const ticket={add:true,from};operation=ticket;
-  const result=await transition.activate(scope);
-  if(operation===ticket){operation=null;if(result.kind!=='obsolete')focusActive();}
+  const result=await withTabSignal(ticket,scope,signal);
+  if(result.kind!=='obsolete')done();
+  return {...result,id:result.kind==='ready'?tabs.list().find(x=>x.active)?.id:null};
+ }
+ async function closeTab(id,options={}){
+  const {signal,focus=true}=options;
+  const rows=tabs.list(),row=rows.find(x=>x.id===id);
+  if(!allowed()||!row||rows.length<2||signal?.aborted)return {kind:'unavailable'};
+  if(row.active){
+    const next=rows.find(other=>other.id!==id);
+    return select(next.id,id,options);
+  }
+  transition.cancel();operation=null;
+  const closed=tabs.close(id);
+  if(closed)refresh();if(focus)focusActive();
+  return {kind:closed?'ready':'unavailable'};
  }
  plus.addEventListener('click',()=>{if(allowed()&&tabs.list().length<8)openSearch(add);});
  list.addEventListener('keydown',event=>{
@@ -98,5 +125,5 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
  });
  wrap.addEventListener('keydown',e=>{if(e.key==='Escape'&&transition.cancel()){e.stopPropagation();focusActive();}});
  refresh();
- return {refresh};
+ return {refresh,list:tabs.list,add,select,close:closeTab};
 }

@@ -9,16 +9,27 @@ const html=`<!doctype html><html class=mw-focus lang=tr><meta name=viewport cont
 <section id=terminal><div class=workbench-shell><div id=chart-panel><header class=terminal-header>
 <button id=workspace-symbol-launch>Sembol ara</button><select id=lens><option value=5>5 dk</option><option value=15>15 dk</option><option disabled value=1>1 dk</option></select><div id=chart-types><select><option value=candles>Mum</option><option value=line>Çizgi</option></select></div>
 </header><canvas id=chart tabindex=0></canvas></div></div></section>
+<form id=adam-tab-test><label>ADAM <input id=prompt></label><button>Sor</button><output></output></form>
 <dialog id=workspace-symbol-search><input id=market-search><button data-market=0>BTC/USD</button><button data-market=1>ETH/USD</button><button data-market=2>XAU/USD</button><button data-market=3>WTI</button><button id=symbol-close>Kapat</button></dialog>
 <script type=module>
 import {mountChartTabs} from '/src/chart-tabs-view.js';
+import {readAdamChartTab} from '/src/adam-chart-tabs.js';
+import {readAdamExplicitChartPeriod} from '/src/adam-explicit-chart-period.js';
+import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
+import {normalizeAdam} from '/src/adam-conversation.js';
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,chartPanel=byId('chart-panel');
 const symbolLaunch=byId('workspace-symbol-launch'),symbolDialog=byId('workspace-symbol-search'),symbolSearch=byId('market-search'),
 symbolClose=byId('symbol-close'),symbolPills=[];
 const markets=[{symbols:[['BTC/USD','XBTUSD'],['ETH/USD','ETHUSD'],['XAU/USD',''],['WTI','']]}],instrumentsByName=new Map(markets[0].symbols.map(([name],symbol)=>[name,{name,group:0,symbol}]));
 let groupIndex=0,symbolIndex=0,view='bars',state='ready',replayEnd=null,uploadState='',chartTabs=null,chartType='candles',
  chartTabSearch=null,feedWarning=false,bars=[[300,1,3,1,2]],source='Kraken',request=1,chartUpload=0,
- loadedInterval='5',pairWorkspace=null,resumeRead=null;
+ loadedInterval='5',pairWorkspace=null,resumeRead=null,chartOffset=0,chartQuestion=null;
+const readAdamMarketSwitch=text=>readAdamSymbolSwitch(text,target=>{
+ const instrument=[...instrumentsByName.values()].find(row=>normalizeAdam(row.name)===normalizeAdam(target));
+ return {instrument,choices:instrument?[instrument]:[]};
+});
+const readAdamPeriodSwitch=text=>readAdamExplicitChartPeriod(text,{resolveSymbol:readAdamMarketSwitch,liveIntervals:['5','15']});
+const renderChartAnswer=()=>{byId('adam-tab-test').querySelector('output').textContent=chartQuestion.chartTabAction.text;};
 const currentSymbol=()=>markets[groupIndex].symbols[symbolIndex];
 const withinRequestBudget=([signal],ms,action)=>action(signal),isChartMarketPeriod=x=>['5','15'].includes(String(x));
 const seen=[],applied=[];
@@ -39,11 +50,17 @@ const refreshLabels=()=>chartTabs?.refresh(),renderMarketSearch=()=>{};
 function selectInstrument(row){groupIndex=row.group;symbolIndex=row.symbol;loadMarket();}
 ${take('function openMarketSearchMatch(instrument) {','function renderMarketSearch() {')}
 ${take('function openWorkspaceSymbolSearch(add=null){','document.addEventListener(\'fullscreenchange\',()=>{\n  const root=document.fullscreenElement===chartPanel?chartPanel:document.body;')}
+${take('async function runAdamChartTab(command){','function currentChartTabScope(){')}
 ${take('function currentChartTabScope(){',"byId('image-next-step').addEventListener('click', (event) => {")}
 for(const button of symbolDialog.querySelectorAll('[data-market]'))
  button.addEventListener('click',()=>openMarketSearchMatch([...instrumentsByName.values()][Number(button.dataset.market)]));
 byId('lens').addEventListener('change',()=>loadMarket());
 byId('chart-types').addEventListener('change',event=>{chartType=event.target.value;chartTabs.refresh();});
+byId('adam-tab-test').addEventListener('submit',e=>{
+ e.preventDefault();
+ const intent=readAdamChartTab(byId('prompt').value,normalizeAdam);
+ if(intent)void runAdamChartTab(intent);
+});
 window.fixture={
  get:()=>({scope:currentChartTabScope(),seen:seen.map(({name,interval})=>[name,interval]),applied,source}),
  set:(mode)=>{delayed=mode==='delay';failed=mode==='failure';foreign=mode==='foreign';},
@@ -105,6 +122,20 @@ try{
   await active.filter({hasText:'ETH/USD'}).waitFor();
   assert.equal(await tabs.count(),1);assert.equal((await get()).seen.length,reads);
   assert.equal(await page.locator('#chart').evaluate(node=>node===document.activeElement),true);
+  const ask=async(v,reply)=>{
+   await page.getByLabel('ADAM',{exact:true}).fill(v);await page.getByRole('button',{name:'Sor'}).click();
+   await page.locator('#adam-tab-test output').filter({hasText:reply}).waitFor();
+  };
+  await ask('grafik sekmelerini listele','1. ETH/USD');
+  await ask('1. sekmeyi kapat','Son sekme kapatılamaz');
+  await ask('yeni sekmede XAU/USD 1 dk aç','Tam sembol');
+  await set('failure');await ask('yeni sekmede XAU/USD 15 dk aç','doğrulanamadı');
+  assert.equal(await tabs.count(),1);
+  await set('normal');await ask('yeni sekmede XAU/USD 15 dk aç','XAU/USD · 15 dk yeni sekmede açıldı');
+  assert.equal(await tabs.count(),2);await assertActive(/XAU/);
+  await ask('1. sekmeye geç','ETH/USD · 5 dk sekmesine geçildi');
+  await ask('2. sekmeyi kapat','XAU/USD · 15 dk sekmesi kapandı');
+  assert.equal(await tabs.count(),1);await assertActive(/ETH/);
   const bar=await page.locator('.mw-chart-tabs').boundingBox();
   assert(bar.x>=0&&bar.x+bar.width<=width);assert.deepEqual(errors,[]);await page.close();
  }

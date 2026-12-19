@@ -72,6 +72,7 @@ jobs:
           node scripts/adam-candle-csv-browser.mjs
           node scripts/adam-alert-confirm-browser.mjs
           node scripts/adam-archive-csv-browser.mjs
+          node scripts/chart-tabs-browser.mjs
           node scripts/price-alert-browser-smoke.mjs
           node scripts/adam-workspace-actions-browser.mjs
           node scripts/adam-image-entrypoints-browser.mjs

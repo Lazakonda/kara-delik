@@ -1,3 +1,4 @@
+import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
 import {readAdamCandleCsvIntent,buildAdamCandleCsv} from './adam-candle-csv.js?v=99644';
 import {downloadAdamCsv} from './adam-report-csv.js?v=99644';
 import {readAdamAnchorDrawing,proveAdamAnchorDrawing,anchorDrawingItem} from './adam-anchor-drawing.js?v=99644';
@@ -11,7 +12,7 @@ import {mountCandleDataView} from './candle-data-view.js?v=99573';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=99572';
 import {renderWatchListCards} from './watch-list-cards.js?v=99569';
 import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=99569';
-import {mountChartTabs} from './chart-tabs-view.js?v=99567';
+import {mountChartTabs} from './chart-tabs-view.js?v=99647';
 import {mountChartSelectPopover} from './chart-select-popover.js?v=99566';
 import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
 import {readScanSymbolCoverage,formatScanSymbolCoverage} from './adam-scan-symbol-coverage.js?v=99583';
@@ -151,7 +152,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99646";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99647";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -5459,6 +5460,9 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     }
     present([q.symbol+' · '+q.interval+phrase('m',' dk'),current.headline,...current.rows].filter(Boolean).join('\n'),'ready');return;
   }
+  if(chartQuestion.chartTabAction){
+    const q=chartQuestion.chartTabAction;present(q.text,q.kind);return;
+  }
   if(chartQuestion.archiveCsv){
     chartReadingDock?.showResearchAction(null);
     const q=chartQuestion.archiveCsv;
@@ -6630,6 +6634,8 @@ byId('question-form').addEventListener('submit', (event) => {
     chartQuestion={alertConfirmation:pairWorkspace?.isOpen()?{kind:'changed'}:confirmAdamAlert(q,context,priceAlarmPanel,result)};
     renderChartAnswer();return;
   }
+  const tabCommand=chartReadingDock?.isOpen()?readAdamChartTab(submitted,normalizeAdam):null;
+  if(tabCommand){void runAdamChartTab(tabCommand);return;}
   const archiveCommand=chartReadingDock?.isOpen()?readAdamArchiveCsv(submitted,normalizeAdam):null;
   if(archiveCommand){void runAdamArchiveCsv(archiveCommand);return;}
   const csv=chartReadingDock?.isOpen()?readAdamCandleCsvIntent(submitted,normalizeAdam):null;
@@ -10586,6 +10592,57 @@ document.addEventListener('fullscreenchange',()=>{
     root.append(symbolDialog);
   }
 });
+
+async function runAdamChartTab(command){
+ const rows=()=>chartTabs?.list()??[];
+ const label=row=>row.symbol+' · '+row.interval+phrase('m',' dk');
+ const say=(text,kind='notice')=>{
+   chartQuestion={chartTabAction:{text,kind}};
+   renderChartAnswer();return chartQuestion;
+ };
+ if(command.kind==='list'){
+   const open=rows();
+   say(open.length?open.map((row,i)=>(i+1)+'. '+label(row)+(row.active?phrase(' · active',' · açık'):'')).join('\n'):
+     phrase('No chart tabs are available.','Kullanılabilir grafik sekmesi yok.'),'ready');return;
+ }
+ if(!chartTabs||!canUseChartTabs()||chartOffset!==0){
+   say(phrase('This view cannot change chart tabs.','Bu görünümde grafik sekmeleri değiştirilemez.'));return;
+ }
+ const before=rows(),row=command.index?before[command.index-1]:null;
+ let target=command.kind==='add'?(readAdamPeriodSwitch(command.query)??readAdamMarketSwitch(command.query)):null;
+ if(command.kind==='add'){
+   if(!target?.instrument||!['resolved','period'].includes(target.kind)){
+     say(phrase('Use an exact market symbol and a supported period, e.g. XAU/USD 5m.',
+       'Tam sembol ve desteklenen bir süre yaz. Örnek: “Yeni sekmede XAU/USD 5 dk aç”.'));return;
+   }
+   if(before.length>=8){say(phrase('Eight chart tabs are already open.','Sekiz grafik sekmesi zaten açık.'));return;}
+ }else if(!row||command.kind==='close'&&before.length<2){
+   say(phrase('Choose an existing tab; the last tab cannot be closed.',
+     'Açık bir sekme numarası seç. Son sekme kapatılamaz.'));return;
+ }
+ const controller=new AbortController();
+ const turn=say(phrase('Checking the chart tab…','Grafik sekmesi kontrol ediliyor…'),'working');
+ turn.dialogueJob=controller;
+ const options={focus:false,signal:controller.signal};
+ const symbol=target?.instrument?.name??row?.symbol;
+ const interval=String(target?.interval??row?.interval??loadedInterval);
+ const result=command.kind==='add'?await chartTabs.add(symbol,{...options,interval}):
+   command.kind==='close'?await chartTabs.close(row.id,options):await chartTabs.select(row.id,undefined,options);
+ if(chartQuestion!==turn||controller.signal.aborted)return;
+ const after=rows(),active=after.find(t=>t.active);
+ const closed=command.kind==='close'&&after.length===before.length-1&&!after.some(t=>t.id===row.id);
+ const opened=command.kind==='add'&&after.length===before.length+1&&!before.some(t=>t.id===active?.id);
+ const verified=active&&active.symbol===currentSymbol()[0]&&active.interval===String(loadedInterval)&&active.type===chartType;
+ if(result?.kind!=='ready'||!verified||
+    (command.kind==='close'?!closed:active.symbol!==symbol||active.interval!==interval||
+      (command.kind==='add'?!opened:active.id!==row.id))){
+    say(phrase('The requested tab change was not verified. Check the tabs before retrying.',
+      'Sekme işlemi doğrulanamadı. Yeniden denemeden önce sekmeleri kontrol et.'));return;
+ }
+ say(command.kind==='close'?label(row)+phrase(' tab closed.',' sekmesi kapandı.'):
+   label(active)+phrase(command.kind==='add'?' opened in a new tab.':' is now active.',
+     command.kind==='add'?' yeni sekmede açıldı.':' sekmesine geçildi.'),'ready');
+}
 
 function currentChartTabScope(){
   return {symbol:currentSymbol()[0],interval:String(byId('lens').value),type:chartType};
