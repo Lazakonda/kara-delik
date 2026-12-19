@@ -1,7 +1,7 @@
 import {openPinnedOcr,pinnedPSM} from '../src/pinned-ocr.js?v=99174';
 import {ocrCancellation} from '../src/ocr-cancellation.js?v=99174';
 import { maxReportBytes, summarizeAdamReport } from './report-summary.js?v=99148';
-import { detectImageAxis } from '../src/image-axis.js?v=99376';
+import { detectImageAxis } from '../src/image-axis.js?v=99590';
 import { mountOcrComparison } from './ocr-compare.js?v=99187';
 import { parseArchive } from '../src/history.js?v=99341';
 
