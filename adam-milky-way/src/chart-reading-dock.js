@@ -1,3 +1,4 @@
+import {mountStudyView} from './adam-study-view.js?v=99632';
 import {mountLocalAdam} from './adam-local.js?v=99560';
 import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99499';
 import {mountAdamAnswerCopy} from './adam-answer-copy.js?v=99490';
@@ -117,6 +118,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     }});
   scroll.insertBefore(historyView.element,message);
   function selectConversation(previous){
+    studies.close();
     const visible=Boolean(previous&&!historyView.element.hidden);
     historyView.element.open=visible;
     chatTab.setAttribute('aria-pressed',String(!visible));
@@ -250,7 +252,9 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(decidedDraft().kind==='changed'&&draftScope.accept(getScreenshotScope?.())){sync();input?.focus({preventScroll:true});}
   });
   const slash=input?mountAdamSlashMenu({input,phrase,isPending:()=>pending}):null;
+  const studies=mountStudyView({doc,phrase,contextRow,scroll,input,canDraft:()=>!!input&&!pending&&!input.value.trim()});
   const sync=()=>{
+    studies.refresh();
     const scopeKind=refreshDraftScope();refreshPlan();
     if(submit)submit.disabled=pending||scopeKind!=='ok'||!input?.value.trim()||adamSlashMatches(input.value)!==null;
     if(input){input.style.height='auto';input.style.height=Math.min(122,input.scrollHeight)+'px';}
@@ -403,6 +407,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       if(sentAttachment)urls.revokeObjectURL(sentAttachment.url);
       sentAttachment=attachment?.take()??null;
       refreshSentAttachment();tools?.resetDraft();
+      studies.close();studies.show(null);
       answer.textContent='';showEvidence();message.hidden=false;pane.classList.add('adam-has-message');set(message,value);
       delete status.dataset.phase;clearChecks();startedAt=Date.now();
       input.placeholder=phrase('Reply to ADAM…','ADAM’a yanıt ver…');
@@ -518,7 +523,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   });
   doc.defaultView.addEventListener('storage',event=>{if(event.key===null||event.key.startsWith('adam-local-context'))refreshMemory();});
   function refresh(){
-    set(title,phrase('ADAM · Chart reading','ADAM · Grafik okuma'));
+    set(title,phrase('ADAM 5.0 · Chart reading','ADAM 5.0 · Grafik okuma'));
     set(launch,'ADAM');
     set(chatTab,phrase('Chat','Sohbet'));set(historyTab,phrase('All chats','Tüm sohbetler'));
     historyTab.title=phrase('Previous messages in this tab','Bu sekmedeki önceki mesajlar');
@@ -546,7 +551,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function open({focus=true}={}){
     if(!pane.hidden)return;
     if(singleDisclosure){originalHidden=singleDisclosure.hidden;singleDisclosure.hidden=true;}
-    scroll.append(answer,evidence,copyAnswer.element,retry);pane.append(form);
+    scroll.append(answer,studies.panel,evidence,copyAnswer.element,retry);pane.append(form);
     pane.hidden=false;frame.classList.add('reader-open');launch.setAttribute('aria-expanded','true');
     refresh();sync();
     if(focus){title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});}
@@ -625,5 +630,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(!input||input.value.trim()||pending||pane.hidden)return;
     input.value=text;input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));form.requestSubmit();
   }
-  return {prepare,isPreparing:()=>preparing,local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,showWorkspacePanel,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  return {prepare,showStudies:studies.show,isPreparing:()=>preparing,local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,showWorkspacePanel,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }

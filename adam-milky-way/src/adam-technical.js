@@ -1,0 +1,158 @@
+// Technical studies run entirely on the selected market's candle snapshot.
+import {averageSeries} from './adam-conversation.js?v=99590';
+
+const isPeriod=n=>Number.isInteger(n)&&n>=2&&n<=200;
+const blank=n=>Array(n).fill(null);
+
+export function closedTail(bars,cadence,now){
+  if(!Array.isArray(bars)||!Number.isSafeInteger(cadence)||cadence<=0||!Number.isFinite(now))return [];
+  let end=bars.length;
+  const at=bars.at(-1)?.[0];
+  if(!Number.isSafeInteger(at)||at>now)return [];
+  if(at+cadence>now)end--;
+  let first=end,next=at+cadence;
+  if(end<bars.length)next=at;
+  while(first>0){
+    const b=bars[first-1];
+    if(!Array.isArray(b)||!Number.isSafeInteger(b[0])||b[0]<=0||b[0]+cadence!==next||
+      ![b[1],b[2],b[3],b[4]].every(Number.isFinite)||b[3]<=0||
+      b[2]<Math.max(b[1],b[4])||b[3]>Math.min(b[1],b[4]))break;
+    first--;next=b[0];
+  }
+  return bars.slice(first,end);
+}
+
+// Population standard deviation around the simple moving average.
+// Return arrays aligned to the source bars. Never bridge a gap or paint an open candle.
+export function bandSeries(bars,{period,cadence,now}){
+  if(!isPeriod(period))return [];
+  const mid=averageSeries(bars,{period,cadence,now,type:'SMA'});
+  const top=blank(mid.length),bottom=blank(mid.length);
+  for(let i=period-1;i<mid.length;i++){
+    if(!Number.isFinite(mid[i]))continue;
+    let sum=0;
+    for(let j=i-period+1;j<=i;j++)sum+=(bars[j][4]-mid[i])**2;
+    const width=2*Math.sqrt(sum/period);
+    if(!Number.isFinite(width))continue;
+    top[i]=mid[i]+width;bottom[i]=mid[i]-width;
+  }
+  return [top,mid,bottom];
+}
+
+function ema(values,n){
+  let sum=0,count=0,previous=null;
+  return values.map(x=>{
+    if(!Number.isFinite(x)){sum=0;count=0;previous=null;return null;}
+    if(count<n){sum+=x;count++;}
+    if(count<n)return null;
+    previous=previous===null?sum/n:previous+(x-previous)*2/(n+1);
+    return previous;
+  });
+}
+
+export function studyValues(data,period=14){
+  if(!isPeriod(period))return null;
+  const prices=data.map(b=>b[4]),rsi=blank(data.length),atr=blank(data.length);
+  let gain=0,loss=0;
+  const tr=[null];
+  for(let i=1;i<data.length;i++){
+    const change=prices[i]-prices[i-1];
+    const up=Math.max(0,change),down=Math.max(0,-change);
+    tr.push(Math.max(data[i][2],prices[i-1])-Math.min(data[i][3],prices[i-1]));
+    if(i<=period){
+      gain+=up/period;loss+=down/period;
+    }else{
+      gain+=(up-gain)/period;loss+=(down-loss)/period;
+    }
+    if(i<period)continue;
+    rsi[i]=gain+loss===0?50:100*gain/(gain+loss);
+    atr[i]=tr.slice(i-period+1,i+1).reduce((sum,x)=>sum+x,0)/period;
+  }
+  const slow=ema(prices,26),fast=ema(prices,12);
+  const macd=fast.map((x,i)=>slow[i]===null?null:x-slow[i]);
+  const signal=ema(macd,9),hist=signal.map((v,i)=>v===null?null:macd[i]-v);
+  return {rsi,atr,macd,signal,hist,prices,ema20:ema(prices,20),ema50:ema(prices,50)};
+}
+
+export function streakEvidence(data,{length,side,after}){
+  if(!Number.isInteger(length)||length<1||length>10||![1,-1].includes(side)||![1,-1].includes(after))return null;
+  let matches=0,hits=0,flat=0,run=0;
+  for(const b of data){
+    const color=Math.sign(b[4]-b[1]);
+    if(run>=length){
+      matches++;
+      if(color===after)hits++;
+      if(!color)flat++;
+    }
+    run=color===side?run+1:0;
+  }
+  return {matches,hits,flat};
+}
+
+export function technicalReport(bars,request,{now,cadence,scope,phrase,priceText,timeLabel}){
+  const data=closedTail(bars,cadence,now),last=data.at(-1);
+  const unavailable={text:phrase('Not enough consecutive closed candles.','Yeterli sayıda ardışık kapanmış mum yok.')};
+  if(!last||data.length<2)return unavailable;
+  const concise=v=>Number(v.toPrecision(5)).toString();
+  const count=data.length;
+  const span=scope+' · '+count+phrase(' closed candles',' kapanmış mum')+'\n'+timeLabel(data[0][0])+' – '+timeLabel(last[0]+cadence);
+  if(request.kind==='streak'){
+    const result=streakEvidence(data,request);
+    if(!result||count<=request.length)return unavailable;
+    const {matches,hits,flat}=result;
+    const color=side=>side===1?phrase('green','yeşil'):phrase('red','kırmızı');
+    const title=request.length+' '+color(request.side)+phrase(' candles → next ',' mum → sonraki mum ')+color(request.after);
+    const row=matches?hits+' / '+matches+'  ·  '+(100*hits/matches).toFixed(1)+'%':
+      phrase('No matching sequence with a closed next candle.','Sonraki mumu da kapanmış bir örnek yok.');
+    return {verified:true,text:[title,row,matches>0&&matches<20?phrase('Small sample.','Örnek sayısı az.'):null].filter(Boolean).join('\n'),
+      details:[span,phrase('Rolling windows can overlap. Flat outcomes included.','Kayan örnekler örtüşebilir. Değişimsiz sonuçlar sayıya dahil.')+' ('+flat+')',
+        phrase('Historical frequency only.','Bu oran yalnızca incelenen geçmişi gösterir.')].join('\n')};
+  }
+  const periods=request.periods??{},values=studyValues(data,periods.rsi??14);
+  if(!values)return unavailable;
+  if(periods.atr!==periods.rsi)values.atr=studyValues(data,periods.atr??14)?.atr??[];
+  const studies=[],missing=[],notes=[span],rows=[];
+  const add=(label,line,description,note,series,base=null)=>{
+    if(!Number.isFinite(line.at(-1))){missing.push(label);return;}
+    const value=line.at(-1);
+    const row=label+'  '+description(value);
+    rows.push(row);
+    const points=series.filter(Number.isFinite).slice(-60);
+    if(points.length>=2)studies.push({label,points,base,row,cadence,until:last[0]+cadence});
+    notes.push(note(value));
+  };
+  const {rsi,atr,macd,signal,hist,ema20,ema50,prices}=values;
+  const direction=v=>v>0?phrase('above','üstünde'):v<0?phrase('below','altında'):phrase('equal','eşit');
+  for(const key of request.keys){
+    if(key==='rsi'){
+      add('RSI '+(periods.rsi??14),rsi,x=>x.toFixed(1)+' · '+(x>=70?phrase('upper zone','üst bölge'):
+        x<=30?phrase('lower zone','alt bölge'):phrase('middle zone','orta bölge')),
+        ()=>phrase('Wilder RSI · thresholds 30 and 70. Flat series = 50.','Wilder RSI · eşikler 30 ve 70. Tamamen yatay seride değer 50.'),rsi,50);
+    }
+    if(key==='atr'){
+      add('ATR '+(periods.atr??14),atr,x=>concise(x)+' · '+(x*100/last[4]).toFixed(2)+'%',
+        ()=>phrase('Simple mean of true range, also shown relative to the close.','Gerçek aralığın basit ortalaması ve kapanış fiyatına oranı.'),atr);
+    }
+    if(key==='macd'){
+      add('MACD',hist,x=>concise(x)+' · '+phrase('line '+direction(x)+' signal','çizgi sinyalin '+direction(x)),
+        ()=>phrase('Histogram (12, 26, 9). Line / signal ','Histogram (12, 26, 9). Çizgi / sinyal ')+concise(macd.at(-1))+' / '+concise(signal.at(-1)),hist,0);
+    }
+    if(key==='trend'){
+      const diff=ema50.map((y,i)=>y===null?null:ema20[i]-y);
+      add('EMA 20 / 50',diff,x=>x===0?phrase('flat','yatay'):x>0?phrase('↑ 20 above 50','↑ 20, 50’nin üstünde'):phrase('↓ 20 below 50','↓ 20, 50’nin altında'),
+        ()=>phrase('Exponential averages ','Üstel ortalamalar ')+priceText(ema20.at(-1))+' / '+priceText(ema50.at(-1))+
+         phrase('. Chart shows their difference.','. Grafik iki ortalamanın farkını gösterir.'),diff,0);
+    }
+    if(key==='bb'){
+      const period=periods.bb??20;
+      const [upper,mid,lower]=bandSeries(data,{period,cadence,now});
+      const percent=mid.map((x,i)=>x===null?null:upper[i]===lower[i]?50:100*(prices[i]-lower[i])/(upper[i]-lower[i]));
+      add('Bollinger '+period,percent,x=>x>100?phrase('above band','üst bandın üzerinde'):x<0?phrase('below band','alt bandın altında'):phrase('in band','bant içinde'),
+        ()=>phrase('Lower / middle / upper, ±2σ ','Alt / orta / üst, ±2σ ')+[lower,mid,upper].map(s=>priceText(s.at(-1))).join(' / ')+
+         phrase('. Plot shows %B × 100.','. Grafik bant içindeki konumu yüzde olarak gösterir.'),percent,50);
+    }
+  }
+  if(!rows.length)return unavailable;
+  if(missing.length)rows.push(phrase('Insufficient data · ','Eksik veri · ')+missing.join(', '));
+  return {text:rows.join('\n'),details:notes.join('\n'),studies,verified:true};
+}
