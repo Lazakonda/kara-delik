@@ -2951,3 +2951,53 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
  :root.mission-shell #chart-indicator-browser .mw-indicator-filters :is(input,select){grid-column:1/-1;font-size:16px;min-height:44px}
  :root.mission-shell #chart-indicator-browser .mw-indicator-filters button{min-height:44px}
 }
+
+/* ADAM 5.0 — inline historical studies */
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock .adam-context-row{align-items:center;gap:8px;flex-wrap:wrap}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock .adam-context-row .adam-five-launch{
+ display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:30px;min-block-size:30px;
+ background:transparent;color:#dfe4e8;border:1px solid #35373b;border-radius:8px;padding:4px 8px;
+ font:600 11px/1.25 system-ui;white-space:nowrap;box-shadow:none
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-five-launch::after{
+ content:'';width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-1px) rotate(45deg)
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-five-launch[aria-expanded=true]::after{transform:rotate(225deg)}
+:root.mw-focus #terminal #chart-reading-dock .mw-reading:has(.adam-five-samples:not([hidden]))>:not(.adam-five-samples){display:none}
+:root.mw-focus #terminal #chart-reading-dock .mw-reading:has(.adam-five-samples:not([hidden])){justify-content:flex-start!important}
+:root.mw-focus #terminal #chart-reading-dock :is(.adam-five-samples,.adam-five-plot)[hidden]{display:none!important}
+:root.mw-focus #terminal #chart-reading-dock :is(.adam-five-samples,.adam-five-plot):not([hidden]){
+ display:grid;grid-template-columns:minmax(0,1fr);gap:6px;color:#eef0f2;
+ box-sizing:border-box;min-width:0;width:100%;padding:10px 0;font:500 12px/1.45 system-ui
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(.adam-five-tabs,.adam-five-samples) button{
+ padding:6px 9px;min-width:0;min-inline-size:0;min-height:30px;min-block-size:30px;height:auto;
+ border:0;background:#202124;color:#d9dce0;border-radius:6px;box-shadow:none;text-align:start;
+ white-space:normal;line-height:1.45;font-size:12px;overflow-wrap:anywhere;text-transform:none
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock .adam-five-samples button{padding:10px 12px}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(.adam-five-tabs,.adam-five-samples) button:hover{background:#303235}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock .adam-five-tabs button[aria-pressed=true]{
+ color:#b2f1df;background:#253532;box-shadow:inset 0 0 0 1px #47675f
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-five-tabs{display:flex;flex-wrap:wrap;gap:4px}
+:root.mw-focus #terminal #chart-reading-dock .adam-five-stage{position:relative;width:100%;height:78px;background:linear-gradient(transparent 49%,#242629 50%,transparent 51%)}
+:root.mw-focus #terminal #chart-reading-dock .adam-five-stage svg{width:100%;height:100%;color:#91ddcb;display:block}
+:root.mw-focus #terminal #chart-reading-dock .adam-five-stage input[type=range]{
+ opacity:0;position:absolute;inset:0;width:100%;max-width:none;height:100%;cursor:crosshair;margin:0;padding:0;touch-action:pan-y
+}
+:root.mw-focus #terminal #chart-reading-dock :is(.adam-five-stage:focus-within,.adam-five-launch:focus-visible,.adam-five-plot button:focus-visible,.adam-five-samples button:focus-visible){outline:2px solid #94d8d5;outline-offset:2px}
+:root.mw-focus #terminal #chart-reading-dock .adam-five-plot>div:last-child{
+ display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;color:#aeb6c1;font:500 11px/1.5 system-ui;font-variant-numeric:tabular-nums
+}
+:root.mw-focus #terminal #chart-reading-dock .adam-five-plot output{color:#eef1f5;font:inherit}
+:root.mw-focus #terminal #chart-reading-dock .adam-five-samples small{font-size:12px;color:#b8bdc4}
+@media(max-width:760px){
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(.adam-five-tabs,.adam-five-samples,.adam-context-row) :is(.adam-five-launch,button){min-height:40px}
+}
+@media(prefers-reduced-motion:no-preference){
+ :root.mw-focus:not(.motion-paused) #terminal #chart-reading-dock :is(.adam-five-samples,.adam-five-plot):not([hidden]){
+  animation:adam-five-in .18s ease-out
+ }
+}
+@keyframes adam-five-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}

@@ -65,14 +65,14 @@ import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,pain
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99558';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99579';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99558';
-import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99631';
+import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99632';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99579';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99565';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99468';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from './adam-chart-action.js?v=99631';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99631';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99632';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -143,7 +143,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99631";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99632";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -164,6 +164,8 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
 import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99631';
+import {readFive} from './adam-five.js?v=99632';
+import {technicalReport,bandSeries} from './adam-technical.js?v=99632';
 import {interpretDialogue,averageComparison} from './adam-dialogue.js?v=99590';
 import {mountImageRoute} from './adam-image-route.js?v=99590';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99439';
@@ -2864,12 +2866,77 @@ function indicatorEditState(){
     all:ready&&Object.keys(layerNames).some(id=>id!=='levels'&&!enabled.has(id)),
     none:ready&&(!!current.custom||[...enabled].some(id=>id!=='levels'))};
 }
+function applyIndicatorMix(action,before){
+  const {layers,spec}=action;
+  const stop=()=>({text:phrase('I could not apply the whole group. The previous setup is intact.',
+    'Grubun tamamını uygulayamadım. Önceki düzen korundu.')});
+  const next=new Set(before.ids),labels=[];
+  for(const {id,enabled:show} of layers){
+    if(!Object.hasOwn(layerNames,id)||id==='levels'||typeof show!=='boolean')return stop();
+    const control=activeAdamLayerControl(id);
+    if(!control.ready||control.actual!==control.before)return stop();
+    if(control.before===show)continue;
+    if(show)next.add(id);else next.delete(id);
+    labels.push((show?'+ ':'− ')+phrase(...layerNames[id]));
+  }
+  const old=adamAverage;
+  if(spec){
+    if(!['BB','SMA','EMA'].includes(spec.type))return stop();
+    if(spec.enabled){
+      if(!Array.isArray(spec.periods)||![1,2].includes(spec.periods.length)||
+        !spec.periods.every(n=>Number.isInteger(n)&&n>=2&&n<=200)||spec.type==='BB'&&spec.periods.length!==1)return stop();
+      if(before.custom?.type!==spec.type||String(before.custom.periods)!==String(spec.periods)){
+        adamAverage={key:before.key,type:spec.type,periods:spec.periods.slice(),painted:[]};
+        labels.push('+ '+spec.type+' '+spec.periods.join(' / '));
+      }
+    }else if(before.custom?.type===spec.type&&(!spec.periods||String(spec.periods)===String(before.custom.periods))){
+      adamAverage=null;
+      labels.push('− '+spec.type);
+    }
+  }
+  if(!labels.length)return {satisfied:true,text:phrase('No change needed.','Düzen zaten istediğin gibi.')};
+  const restore=()=>{adamAverage=old;syncAdamLayers(before.ids,before.preset);};
+  try{
+    syncAdamLayers(next,'');
+    const drawn=!spec?.enabled||adamAverage?.painted?.length>0&&adamAverage.painted.every(Boolean);
+    if(!drawn||layers.some(x=>activeAdamLayerControl(x.id).actual!==x.enabled)){
+      restore();return stop();
+    }
+  }catch(error){restore();throw error;}
+  trackIndicatorEdit(before);
+  chartReadingDock?.recordVerified?.(phrase('Layer state verified.','Grafikteki katmanlar kontrol edildi.'));
+  return {changed:true,text:labels.length<=3?labels.join('   '):labels.length+phrase(' indicator changes.',' gösterge değişikliği.'),
+    details:(labels.length>3?labels.join(' · ')+'\n':'')+phrase('Undo restores the entire group.','Geri al, grubun tamamını önceki hâline getirir.')};
+}
+
+function paintAdamBands(ctx,spec,items,{firstVisible,position,priceY,right,bottom,now}){
+  const period=spec.periods[0];
+  const lines=bandSeries(items,{period,cadence:Number(loadedInterval)*60,now}).map(x=>x.slice(firstVisible));
+  const colors=['#86c9e5','#d6dae3','#86c9e5'];
+  const visible=lines.map((line,i)=>paintClosedSmaLine(ctx,line,
+    {x:position,y:priceY,left:10,right,top:14,bottom,color:colors[i],dashed:i===1}));
+  spec.painted=[visible.length===3&&visible.every(Boolean)];
+  if(!spec.painted[0])return;
+  ctx.save();ctx.beginPath();ctx.rect(10,14,right-10,bottom-14);ctx.clip();
+  ctx.fillStyle='rgba(125,195,228,0.065)';
+  for(let i=1;i<lines[0].length;i++){
+    if(![lines[0][i-1],lines[0][i],lines[2][i-1],lines[2][i]].every(Number.isFinite))continue;
+    const x=position(i-1),y=position(i);
+    ctx.beginPath();ctx.moveTo(x,priceY(lines[0][i-1]));ctx.lineTo(y,priceY(lines[0][i]));
+    ctx.lineTo(y,priceY(lines[2][i]));ctx.lineTo(x,priceY(lines[2][i-1]));ctx.closePath();ctx.fill();
+  }
+  ctx.font='600 11px system-ui';ctx.textAlign='left';ctx.fillStyle='#151719df';ctx.fillRect(12,19,124,16);
+  ctx.fillStyle=colors[0];ctx.fillText('Bollinger '+period+'  ·  ±2σ',15,31);ctx.restore();
+}
+
 function changeIndicators(action){
   const before=layerSnapshot(),kind=action.kind;
   const unchanged=phrase('No change on this chart.','Bu grafikte değişiklik yapılmadı.');
   if(!before.key||spotlight||String(byId('lens').value)!==String(loadedInterval))return {text:unchanged};
+  if(kind==='mix')return applyIndicatorMix(action,before);
   if(kind==='custom'){
     const {type,periods}=action;
+    if(type==='BB')return applyIndicatorMix({layers:[],spec:{type,periods,enabled:true}},before);
     if(!['EMA','SMA'].includes(type)||!Array.isArray(periods)||![1,2].includes(periods.length)||
        !periods.every(n=>Number.isInteger(n)&&n>=2&&n<=200)||new Set(periods).size!==periods.length){
       return {text:phrase('Use one or two different periods from 2 to 200.','2 ile 200 arasında bir veya iki farklı dönem seç.')};
@@ -2943,6 +3010,7 @@ function adamAverageKey(){
 function drawAdamAverage(ctx,{data,firstVisible,ending,position,priceY,right,bottom}){
   if(!adamAverage||adamAverage.key!==adamAverageKey()||spotlight)return;
   const spec=adamAverage,items=data.slice(0,ending),now=Date.now()/1000;
+  if(spec.type==='BB')return paintAdamBands(ctx,spec,items,{firstVisible,position,priceY,right,bottom,now});
   const lines=spec.periods.map(period=>averageSeries(items,{period,type:spec.type,cadence:Number(loadedInterval)*60,now}).slice(firstVisible));
   const palette=['#69d7ef','#f1bc69'];
   spec.painted=lines.map((line,i)=>paintClosedSmaLine(ctx,line,
@@ -2995,6 +3063,14 @@ function applyAdamRequest(action,actionReceipt=''){
     replyAdam(phrase('ADAM drawings removed. Manual drawings kept.','ADAM çizimi kaldırıldı. Kendi çizimlerin korundu.'));
     draw();return;
   }
+  if(kind==='fiveHelp'){
+    replyAdam(phrase('ADAM 5.0 · Try one of these requests','ADAM 5.0 · Şunları deneyebilirsin')+'\n'+
+      phrase('Technical snapshot\nDraw Bollinger 20\nFVG add then Fibonacci hide\nList active indicators',
+        'Teknik özet ver\nBollinger 20 çiz\nFVG aç, Fibonacci kapat\nHangi göstergeler açık?'),
+      phrase('Add an EMA or SMA and ask to backtest it. No orders are sent.',
+        '“EMA 9 ve 21 kur, FVG aç ve bunu test et” ile ortalama kesişimlerini sına.\n“3 kırmızı mumdan sonra ne sıklıkla yeşil kapanır?” ile geçmişi sorgula.\n“Geri al” son gösterge grubunu geri yükler.'));
+    return;
+  }
   if(kind==='testInput'){
     replyAdam(phrase('Use distinct periods from 2 to 200 and costs of 0–500 bps per side.',
       '2–200 arasında farklı dönemler ve yön başına 0–500 baz puan masraf kullan.'));return;
@@ -3016,6 +3092,9 @@ function applyAdamRequest(action,actionReceipt=''){
   }
   if(kind==='testAverage'){
     const settings=action.type?action:layerSnapshot().custom;
+    if(settings?.type==='BB'){
+      replyAdam(phrase('Backtests currently support SMA and EMA only.','Geçmiş test için SMA veya EMA seç. Bollinger yalnızca görsel bir katman.'));return;
+    }
     if(!settings){
       replyAdam(phrase('Which indicator? Try “EMA 9 21 backtest”.',
         'Hangi göstergeyi sınayalım? Örneğin “EMA 9 ve 21 backtest yap” yaz.'));return;
@@ -3037,6 +3116,14 @@ function applyAdamRequest(action,actionReceipt=''){
     replyAdam(active?phrase('Custom indicator removed.','Özel gösterge kaldırıldı.'):phrase('No custom indicator here.','Bu grafikte özel gösterge yok.'));if(active)suggestLayerUndo();return;
   }
   if(spotlight){replyAdam(phrase('Close the focused layer first.','Önce tek katman görünümünü kapat.'));return;}
+  if(kind==='mix'||kind==='custom'&&action.type==='BB'){
+    const result=changeIndicators(action);
+    chartQuestion={actionReceipt,workspaceReply:result.text,workspaceDetails:result.details,rangeVerified:!!result.changed,
+      batchSignature:result.changed?JSON.stringify(layerSnapshot()):null};
+    renderChartAnswer();
+    if(result.changed)suggestLayerUndo();
+    return;
+  }
   if(['all','none','toggle','group','undo','redo'].includes(kind)){
     const result=changeIndicators(action);
     replyAdam([actionReceipt,result.text].filter(Boolean).join('\n'),result.details);
@@ -4909,6 +4996,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     const output=kind==='working'&&dock?.isOpen()?'':chartQuestion?.actionReceipt&&text&&kind!=='working'?
       chartQuestion.actionReceipt+'\n'+text:text;
     if(answer.textContent!==output)answer.textContent=output;
+    dock?.showStudies?.(kind==='ready'?chartQuestion?.studies:null);
     dock?.showEvidence?.(details);
     dock?.response?.(kind,kind==='working'?text:undefined);
     if(chartQuestion?.focusWhenReady&&chartQuestion.plot&&afterDraw&&kind!=='working'&&verifyFocus===null)
@@ -4981,6 +5069,9 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       },phrase('Download all scan results','Tüm tarama kaydını indir'));
     }
     return;
+  }
+  if(chartQuestion.studyRequest&&(chartQuestion.averageScope!==adamAverageKey()||chartQuestion.studyOffset!==chartOffset)){
+    present(phrase('The chart changed. Refresh this snapshot.','Grafik değişti. Özeti yeniden iste.'));return;
   }
   if(chartQuestion.averageScope&&chartQuestion.averageScope!==adamAverageKey()){
     present(phrase('The chart changed. Repeat the test on this symbol.','Grafik değişti. Bu sembol için testi yeniden çalıştır.'));return;
@@ -6028,6 +6119,11 @@ function readAdamDialogue(raw){
     String(chartQuestion.interval)===String(loadedInterval)&&chartQuestion.pinnedSource===source);
   const lastEdit=snap.key&&layerMostRecent&&lastAdamEdit?.snapshot===JSON.stringify(snap)?lastAdamEdit.action:null;
   const comparison=snap.key&&chartQuestion?.averageScope===snap.key?chartQuestion?.comparison:null;
+  const previous=chartQuestion?.averageScope===snap.key?chartQuestion?.studyRequest:null;
+  const five=readFive(raw,{previous,canUndo:!!snap.key&&chartQuestion?.batchSignature===JSON.stringify(snap)&&indicatorEditState().undo,
+    resolveMarket:part=>readAdamPeriodSwitch(part)??readAdamMarketSwitch(part)});
+  if(five)return five;
+  if(previous&&/^(?:bunu|onu|bunlari) (?:kaldir|sil|ciz|ekle|test et)$/.test(normalizeAdam(raw)))return {issue:'context'};
   const history=chartQuestion?.historicalRange;
   if(history&&/^(?:bunu|onu|bunlari|ikisini)(?: grafikte| grafige)? (?:ciz|isaretle|goster|ekle)$/.test(normalizeAdam(raw))){
     if(history.identity!==guidedIdentity())return {issue:'context'};
@@ -6037,7 +6133,8 @@ function readAdamDialogue(raw){
     if(scene?.owner!==chartQuestion||history.identity!==guidedIdentity())return {issue:'context'};
     return {text:'çizdiklerini sil'};
   }
-  const dialog=interpretDialogue(raw,{custom:snap.custom,overlay,lastEdit,plan,comparison},
+  const custom=snap.custom?.type==='BB'?null:snap.custom;
+  const dialog=interpretDialogue(raw,{custom,overlay,lastEdit,plan,comparison},
     part=>readAdamPeriodSwitch(part)??readAdamMarketSwitch(part));
   if(dialog.steps?.some(step=>step.kind==='levels')&&dialog.target?.interval&&
      !['5','60','240'].includes(dialog.target.interval))return {issue:'scenarioPeriod'};
@@ -6049,6 +6146,11 @@ function readAdamDialogue(raw){
 function runAdamDialogue(dialogue){
   if(dialogue.issue){
     const notes={
+      mix:phrase('I could not combine those changes. Try one custom study plus named layers.',
+        'Değişiklikleri birleştiremedim. Bir özel gösterge ve istediğin hazır katmanları seç.'),
+      streak:phrase('Use a run of 1–10 candles.','1 ile 10 arasında bir mum sayısı seç.'),
+      studyPlot:phrase('Select the study below the answer. For a price overlay ask “Draw Bollinger 20”.',
+        'Gösterge grafikleri yanıtın altında. Fiyat grafiğine eklemek için “Bollinger 20 çiz” yaz.'),
       preserve:phrase('I kept the chart unchanged.','Grafiği değiştirmedim.'),
       interval:phrase('Choose one supported timeframe.','Tek bir geçerli zaman dilimi seç.'),
       scenarioPeriod:phrase('Entry, target and stop checks support 5m, 1h and 4h.',
@@ -6077,8 +6179,25 @@ function runAdamDialogue(dialogue){
       const custom=layerSnapshot().custom;
       const exists=first.kind==='custom'&&custom?.type===first.type&&
         String(custom.periods)===String(first.periods)&&adamAverage?.painted?.every(Boolean)&&!spotlight;
-      if(!result.changed&&!exists){replyAdam(result.text,result.details);return;}
+      if(!result.changed&&!exists&&!result.satisfied){replyAdam(result.text,result.details);return;}
       receipt=[receipt,result.text].filter(Boolean).join('\n');
+    }
+    if(final.kind==='inventory'){
+      const {ids,custom}=layerSnapshot();
+      const items=ids.filter(id=>Object.hasOwn(layerNames,id)).map(id=>phrase(...layerNames[id]));
+      if(custom)items.push(custom.type+' '+custom.periods.join(' / '));
+      replyAdam(items.length?items.length+phrase(' active layers',' açık katman')+'\n'+items.join(' · '):
+        phrase('No visible layers.','Açık katman yok.'));return;
+    }
+    if(['technical','streak'].includes(final.kind)){
+      const scope=currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source;
+      const result=technicalReport(bars.slice(0,visibleCandleEnd()),final,
+        {scope,now:Date.now()/1000,cadence:Number(loadedInterval)*60,phrase,priceText,timeLabel});
+      if(result.verified)chartReadingDock.recordVerified?.(phrase('Closed candles checked.','Kapanmış mumlar kontrol edildi.'));
+      chartQuestion={actionReceipt:receipt,workspaceReply:result.text,workspaceDetails:result.details,
+        studies:result.studies,rangeVerified:result.verified,averageScope:adamAverageKey(),studyRequest:final,studyOffset:chartOffset};
+      renderChartAnswer();
+      return;
     }
     if(final.kind==='historyRange'){
       const proof=historicEvidence(revealed(),loadedInterval,final);
@@ -9829,7 +9948,7 @@ chartReadingDock=mountChartReadingDock({
   onIndicatorFavorites:restore=>indicatorToolbar?.openFavorites(restore),
   onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,
   imageUpload:{market:true,accept:screenshotAccept,load:file=>adamImageRoute.load(file)},
-  getDraftIntent:input=>historyIntent(input)||isAdamStructureRequest(input)||readWorkspaceAction(input)||adamRequest(input)||wantsTradePlan(input)?{needsChart:true,explicitMarket:null}:getAdamDraftIntent(input),getPlanEvidence:getAdamPlanEvidence,
+  getDraftIntent:input=>historyIntent(input)||readFive(input)||isAdamStructureRequest(input)||readWorkspaceAction(input)||adamRequest(input)||wantsTradePlan(input)?{needsChart:true,explicitMarket:null}:getAdamDraftIntent(input),getPlanEvidence:getAdamPlanEvidence,
   getPlanScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source&&source!=='CSV'?
     {symbol:currentSymbol()[0],interval:String(loadedInterval),source,replayEnd:replayEnd===null?null:bars[replayEnd-1]?.[0]}:null,
   getScreenshotScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source?

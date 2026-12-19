@@ -65,8 +65,8 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
   const periodA=make('input'),periodB=make('input'),apply=make('button'),hint=make('p');
   if(indicatorChanges){
     builder.className='mw-average-builder';
-    for(const value of ['EMA','SMA']){
-      const option=make('option');option.value=option.textContent=value;kindField.append(option);
+    for(const value of ['EMA','SMA','BB']){
+      const option=make('option');option.value=value;option.textContent=value==='BB'?'Bollinger':value;kindField.append(option);
     }
     for(const field of [periodA,periodB]){
       field.type='number';field.min='2';field.max='200';field.inputMode='numeric';field.step='1';
@@ -74,6 +74,17 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     periodA.value='9';periodA.required=true;periodB.value='21';apply.type='button';
     builderRow.append(kindField,periodA,periodB,apply);
     builder.append(builderTitle,hint,builderRow);
+    let savedPeriods=null;
+    kindField.addEventListener('change',()=>{
+      if(kindField.value==='BB'){
+        savedPeriods=[periodA.value,periodB.value];
+        periodA.value='20';periodB.value='';periodB.disabled=true;periodB.hidden=true;
+      }else if(savedPeriods){
+        [periodA.value,periodB.value]=savedPeriods;
+        savedPeriods=null;periodB.disabled=false;periodB.hidden=false;
+      }
+      syncChanges();
+    });
     function readBuilder(){
       if(!periodA.reportValidity()||!periodB.reportValidity())return;
       const periods=[Number(periodA.value)];
@@ -128,7 +139,9 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     builderTitle.textContent=phrase('Custom indicator','Özel gösterge')+(label?' · '+label:'');
     hint.textContent=phrase('Use 2–200 periods. Leave the second blank for one line. A new study replaces the custom layer.',
       '2–200 dönem seç. Tek çizgi için ikinci alanı boş bırak. Yeni seçim özel katmanı değiştirir.');
-    kindField.setAttribute('aria-label',phrase('Average type','Ortalama türü'));
+    if(kindField.value==='BB')hint.textContent=phrase('Bollinger bands · SMA ±2 standard deviations. Replaces the custom layer.',
+      'Bollinger bantları · SMA ±2 standart sapma. Özel katmanın yerine geçer.');
+    kindField.setAttribute('aria-label',phrase('Indicator type','Gösterge türü'));
     periodA.setAttribute('aria-label',phrase('First period','İlk dönem'));
     periodB.setAttribute('aria-label',phrase('Second period, optional','İkinci dönem, isteğe bağlı'));
     periodB.placeholder=phrase('Optional','İsteğe bağlı');
