@@ -1,4 +1,4 @@
-import {chartObjects,normalizeChartNote,gannChartObject} from './chart-object-catalog.js?v=99558';
+import {chartObjects,normalizeChartNote,gannChartObject} from './chart-object-catalog.js?v=99657';
 const storageKey='samanyolu-drawing-presets-v1';
 const objects=new Map(chartObjects.map(o=>[o.id,o]));
 const validTime=t=>Number.isSafeInteger(t)&&t>=0&&t<=100000000000;

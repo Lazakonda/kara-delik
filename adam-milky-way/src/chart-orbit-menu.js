@@ -1,5 +1,5 @@
 import {mountAccessEye,drawOrbitEye} from './access-eye.js?v=99653';
-import {chartObjects} from './chart-object-catalog.js?v=99558';
+import {chartObjects} from './chart-object-catalog.js?v=99657';
 
 const groups={Notes:'Notlar',Lines:'Çizgiler',Channels:'Kanallar',Gann:'Gann',Shapes:'Şekiller',Fibonacci:'Fibonacci',Elliott:'Elliott',Measures:'Ölçümler'};
 const preferred=['1','5','15','30','60','240','1440','10080'];

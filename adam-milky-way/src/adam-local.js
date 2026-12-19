@@ -52,6 +52,8 @@ function explicitTool(text){
     const value=Number(size[1]??size[2]);
     return value>=9&&value<=15?{id:'appearance',key:'axisLabelSize',value}:null;
   }
+  if(/^(?:grafik )?gorunum tercihlerini sifirla$|^reset visual preferences$/.test(text))return {id:'appearance-reset-preview'};
+  if(/^(?:grafik )?gorunum tercihlerini sifirlamayi onayla$|^confirm visual preferences reset$/.test(text))return {id:'appearance-reset-confirm'};
   const zone=/^(?:grafik )?saat dilimini (utc|istanbul|londra|london|new york)(?: a| e| ya| ye)? (?:yap|al|cevir|ayarla)$/.exec(text);
   if(zone)return {id:'appearance',key:'zone',value:zones[zone[1]]};
   for(const [key,pattern] of appearanceControls){
@@ -70,7 +72,25 @@ function explicitTool(text){
   if(/^(?:mum tekrarini (?:kapat|bitir)|(?:canli grafige|canliya) don)$/.test(text))return {id:'replay',op:'live'};
   return null;
 }
+const appearanceColors=[
+  ['gridColor',/(?:izgara (?:rengi|rengini)|grid colou?r)/],
+  ['axisText',/(?:(?:fiyat )?eksen(?:in)? (?:yazi|metin) (?:rengi|rengini)|axis text colou?r)/],
+  ['axisBackground',/(?:(?:fiyat )?eksen(?:in)? arka plan(?:i|ini)(?: (?:rengi|rengini))?|axis background colou?r)/]
+];
+function readWorkspaceColor(input){
+  // Keep the explicit hex prefix; ordinary command normalization drops it.
+  const text=String(input).toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
+    .trim().replace(/[?.!]+$/,'').replace(/\s+/g,' ')
+    .replace(/^(?:(?:adam|lutfen|please|grafikte|grafigin) )+/,'');
+  for(const [key,pattern] of appearanceColors){
+    const match=new RegExp('^(?:set )?'+pattern.source+' (?:to )?(#[0-9a-f]{6})(?: (?:yap|ayarla|olsun))?$').exec(text);
+    if(match&&(/^(?:set )/.test(text)||/ (?:yap|ayarla|olsun)$/.test(text)))
+      return {id:'appearance',key,value:match[1]};
+  }
+  return null;
+}
 export function readWorkspaceAction(input){
+  const color=readWorkspaceColor(input);if(color)return color;
   if(/(?:^|[\s:])[-−+]\s*\d|\d[.,]\d/.test(String(input))&&/eksen|axis/i.test(String(input)))return null;
   const text=normalize(input).replace(/^(?:(?:adam|bana|lutfen|please|simdi|biraz|su|bu|bir) )+/,'')
     .replace(/ (ac|goster|kapat|ciz|gizle|ekle|kaldir|baslat|durdur|yap|cevir)(?:ar|er|r|ir|ur) (?:misin|musun)$/,' $1')
