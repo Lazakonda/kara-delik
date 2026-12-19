@@ -10,6 +10,14 @@ assert.deepEqual(shadowEyeFrame(1480),{opening:1,irisScale:1,sweep:1,light:0,rin
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const server=createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://fixture').pathname;
+ if(pathname==='/eye-motion-fixture'){
+  res.setHeader('Content-Type','text/html; charset=utf-8');
+  return res.end(`<!doctype html><meta name=viewport content="width=device-width, initial-scale=1"><style>body{margin:0}canvas{display:block;width:min(90vw,520px);height:250px;margin:80px auto}</style><canvas id=fixture-eye></canvas><script type=module>
+ import {mountAccessEye,drawAccessEye} from '/src/access-eye.js';
+ const c=document.getElementById('fixture-eye');
+ mountAccessEye(c,(g,r,dpr,elapsed)=>{drawAccessEye(c,g,r,dpr,elapsed);window.eyeMotion={x:g.x,y:g.y,elapsed};},{touchDrag:true});
+ </script>`);
+ }
  const file=pathname==='/'?'index.html':/^\/src\/[\w.-]+\.(?:css|js)$/.test(pathname)?pathname.slice(1):null;
  if(!file)return res.writeHead(404).end();
  const type=file==='index.html'?'text/html':file.endsWith('.css')?'text/css':'text/javascript';
@@ -69,27 +77,18 @@ try{
   const left=eye.x+eye.width*.20,right=eye.x+eye.width*.80;
   const top=eye.y+eye.height*.18,bottom=eye.y+eye.height*.83;
   const touch=width<500?await page.context().newCDPSession(page):null;
-  const move=async(x,y)=>{
+  const nativeMove=async(x,y)=>{
    if(!touch)return page.mouse.move(x,y);
    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:Math.round(x),y:Math.round(y)}]});
    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   };
   const midX=eye.x+eye.width*.5,midY=eye.y+eye.height*.51;
   const see=(expr)=>page.waitForFunction(`((p)=>p&&(${expr}))((${pupil})())`,undefined,{timeout:4500});
-  await move(right,midY);
+  // The integrated entry is a real tap/mouse smoke. Exercise all
+  // directions below in an isolated fixture using the same production canvas
+  // controller so native mobile gesture cleanup cannot race the next sample.
+  await nativeMove(right,midY);
   await see(`p.x > ${initial.x+.024}`);
-  await move(left,midY);
-  await see(`p.x < ${initial.x-.024}`);
-  await move(midX,midY);
-  await see(`Math.abs(p.x-${initial.x}) < .018`);
-  const center=await page.evaluate(pupil);
-  await move(midX,top);
-  await see(`p.y < ${center.y-.006}`);
-  const up=await page.evaluate(pupil);
-  await move(midX,bottom);
-  await see(`p.y > ${center.y+.006} && p.y > ${up.y+.012}`);
-  const down=await page.evaluate(pupil);
-  assert(Math.abs(down.x-up.x)<.024, 'vertical movement remains in the same visual column');
   assert.equal(await canvas.getAttribute('aria-hidden'),null);
   assert.equal(await canvas.locator('..').getAttribute('aria-hidden'),'true');
   assert(await page.locator('#access-password').isVisible());
@@ -101,6 +100,21 @@ try{
   assert.deepEqual(errors,[]);
   await touch?.detach();
   await page.close();
+ }
+ for(const [width,kind] of [[390,'touch'],[1440,'mouse']]){
+  const page=await browser.newPage({viewport:{width,height:760},isMobile:width<500,hasTouch:width<500});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base+'/eye-motion-fixture');
+  await page.waitForFunction(()=>window.eyeMotion?.elapsed===1480);
+  const move=(x,y)=>page.evaluate(({x,y,kind})=>{
+   const rect=document.getElementById('fixture-eye').getBoundingClientRect();
+   document.dispatchEvent(new PointerEvent('pointermove',{pointerType:kind,bubbles:true,clientX:rect.left+rect.width*x,clientY:rect.top+rect.height*y}));
+  },{x,y,kind});
+  await move(.80,.51);await page.waitForFunction(()=>window.eyeMotion.x>.45&&Math.abs(window.eyeMotion.y)<.035);
+  await move(.20,.51);await page.waitForFunction(()=>window.eyeMotion.x<-.45&&Math.abs(window.eyeMotion.y)<.035);
+  await move(.50,.15);await page.waitForFunction(()=>window.eyeMotion.y<-.28&&Math.abs(window.eyeMotion.x)<.035);
+  await move(.50,.87);await page.waitForFunction(()=>window.eyeMotion.y>.28&&Math.abs(window.eyeMotion.x)<.035);
+  assert.deepEqual(errors,[]);await page.close();
  }
  const accessible=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce',hasTouch:true,isMobile:true});
  await accessible.addInitScript(tracePupil);

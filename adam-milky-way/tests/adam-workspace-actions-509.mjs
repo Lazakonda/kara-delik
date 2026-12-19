@@ -21,6 +21,12 @@ for(const [text,expected] of [
  ['Eksen yazı boyutunu 12 yap',{id:'appearance',key:'axisLabelSize',value:12}],
  ['Fiyat ekseninin yazı boyutu 9 piksel olsun',{id:'appearance',key:'axisLabelSize',value:9}],
  ['set axis text size to 15 px',{id:'appearance',key:'axisLabelSize',value:15}],
+ ['Izgara rengini #31343A yap',{id:'appearance',key:'gridColor',value:'#31343a'}],
+ ['Eksen yazı rengini #d2d6db ayarla',{id:'appearance',key:'axisText',value:'#d2d6db'}],
+ ['Eksen arka planı #17191b olsun',{id:'appearance',key:'axisBackground',value:'#17191b'}],
+ ['set axis background color to #17191b',{id:'appearance',key:'axisBackground',value:'#17191b'}],
+ ['görünüm tercihlerini sıfırla',{id:'appearance-reset-preview'}],
+ ['görünüm tercihlerini sıfırlamayı onayla',{id:'appearance-reset-confirm'}],
  ['fiyat eksenini sıfırla',{id:'scale-reset'}],
  ['bu sembolü izleme listesine ekle',{id:'pin-current',value:true}],
  ['açık sembolü izleme listesinden çıkar',{id:'pin-current',value:false}],
@@ -30,6 +36,8 @@ for(const [text,expected] of [
 ])assert.deepEqual(readWorkspaceAction(text),expected,text);
 for(const text of ['filigranı kapatma','takvimi açma','bu sembolü izleme listesine ekleme','fiyat etiketini kapat ve alarm kur',
  'eksen yazı boyutunu 16 yap','eksen yazı boyutunu 8 yap','eksen yazı boyutunu -12 yap','eksen yazı boyutunu 12.5 yap','eksen yazı boyutunu 12 yapma','eksen yazı boyutunu 12 yap ve emir aç',
+ 'Izgara rengini #abc yap','Izgara rengini #17191b yapma','Izgara rengini #17191b yap ve emir aç',
+ 'Izgara rengini url(#17191b) yap','Izgara rengi #17191b','Izgara rengini 17191b yap',
  'EUR/USD fiyat çizgisini kapat','nesne ağacını nasıl açarım','Footprint aç','TPO aç','bütün çizimleri sil','gerçek emir aç'])
  assert.equal(readWorkspaceAction(text),null,text);
 const resolve=text=>text==='XAU/USD aç'?{kind:'resolved',instrument:{name:'XAU/USD'}}:null;

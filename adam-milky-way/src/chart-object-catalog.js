@@ -45,9 +45,54 @@ function findChartObject(name){
   return chartObjects.find(o=>o.id===alias[name]||o.tr.toLocaleLowerCase('tr')===name||o.en.toLowerCase()===name)??null;
 }
 
+// Exact tool labels and aliases only. This parser selects a mode, never a point.
+const drawingToolKey=value=>String(value??'').normalize('NFD').toLowerCase().replace(/\p{M}/gu,'')
+  .replaceAll('ı','i').replace(/[’']/gu,'').replace(/[-–]/gu,' ').trim().replace(/\s+/gu,' ');
+const drawingAliases={
+  text:['not','metin notu','text','note'],
+  horizontal:['yatay','horizontal','hline'],vertical:['dikey','vertical','vline'],
+  trend:['cizgi','trend','trendline','trend hatti'],ray:['isin','trend isini'],
+  extended:['uzatilmis','uzun cizgi','extended trend line'],cycle:['dongu','dongu cizgisi','cycle line'],
+  channel:['es uzaklikli kanal','parallel'],regression:['regresyon','linear regression channel'],
+  stddev:['standart sapma','stddev channel'],andrews:['andrew','andrews','pitchfork','andrew yabasi'],
+  gannline:['gann line'],gannfan:['gann fan'],ganngrid:['gann grid'],
+  arrow:['oklu cizgi','ok isareti'],rectangle:['rectangle','dikdortgen sekli'],
+  circle:['yuvarlak','cember'],ellipse:['oval'],triangle:['ucgen sekli'],
+  fib:['fib','fibo','fibonacci','fib retracement'],fibextension:['fib uzatmasi','fibonacci genislemesi','fib extension'],
+  fibtime:['fibonacci saat dilimleri','fib zaman','fib time zones'],fibarcs:['fib yayi','fib yaylari','fibonacci yayi','fib arcs'],
+  fibfan:['fib yelpazesi','fib fan'],fibchannel:['fib kanali','fib channel'],
+  elliott5:['elliott','elliott dalgasi','elliott 5','elliott 5 dalgasi','itici elliott'],
+  elliott3:['elliott 3','elliott 3 dalgasi','duzeltici elliott'],
+  priceRange:['fiyat mesafesi','fiyat olcumu'],timeRange:['sure araligi','zaman olcumu'],
+  datePrice:['zaman ve fiyat araligi','price date range','date and price range'],
+};
+const drawingToolsByLabel=new Map(chartObjects.flatMap(object=>
+  [object.tr,object.en,...(drawingAliases[object.id]??[])].map(label=>[drawingToolKey(label),object])));
+const commandName=value=>value.replace(/ (?:araci(?:ni)?|cizim araci(?:ni)?|tool)$/u,'').trim();
+function drawingToolFor(name){
+  const key=commandName(name);
+  const exact=drawingToolsByLabel.get(key);
+  if(exact)return exact;
+  // Accusative forms are accepted only when the stripped noun is an exact label.
+  for(const ending of ['sini','sunu','yi','yu','ni','nu','i','u']){
+    const match=key.endsWith(ending)&&drawingToolsByLabel.get(key.slice(0,-ending.length));
+    if(match)return match;
+  }
+  return null;
+}
 export function readAdamChartObject(text){
-  const match=/^(?:grafikte |grafiğe )?(.+?) (?:çiz|aracını aç)$/u.exec(normalizedCommand(text));
-  return match?findChartObject(match[1]):null;
+  if(typeof text!=='string'||text.length>160||/[\p{Cc}\p{Cf}]/u.test(text))return null;
+  const value=drawingToolKey(text.trim().replace(/[.!?]+$/u,'')).replace(/^(?:(?:adam|lutfen|simdi|bana|please) )+/u,'')
+    .replace(/ (?:lutfen|please)$/u,'')
+    .replace(/ (?:cizer misin|acar misin|secer misin|baslatir misin)$/u,part=>
+      ' '+({'cizer misin':'ciz','acar misin':'ac','secer misin':'sec','baslatir misin':'baslat'}[part.trim()]));
+  const drawing=/^(?:grafikte |grafige )?(.+?)(?: grafikte| grafige)? (?:ciz|yerlestir)$/u.exec(value);
+  if(drawing)return drawingToolFor(drawing[1]);
+  const tool=/^(?:grafikte |grafige )?(?:cizim araci olarak (.+?)|(.+?) (?:cizim )?araci(?:ni)?) (?:ac|sec|baslat)$/u.exec(value);
+  if(tool)return drawingToolFor(tool[1]??tool[2]);
+  const english=/^draw (?:a |an |the )?(.+?)(?: on (?:the )?chart)?$/u.exec(value)||
+    /^(?:open|select|activate) (?:a |an |the )?(.+?) (?:drawing )?tool(?: on (?:the )?chart)?$/u.exec(value);
+  return english?drawingToolFor(english[1]):null;
 }
 export function readAdamChartObjectRemoval(text){
   const value=normalizedCommand(text);
