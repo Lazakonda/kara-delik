@@ -17,7 +17,8 @@ const phrase=(_en,tr)=>tr,priceText=x=>Number(x).toFixed(2),timeLabel=x=>x+' UTC
 const canvas=byId('chart'),context=canvas.getContext('2d'),clearGuided=document.createElement('button');
 let chartQuestion=null,ready=true,layerMostRecent=false;
 const currentSymbol=()=>['TEST/USD'],loadedInterval='5',view='bars',replayEnd=null,state='ready',source='Tarayıcı · temsili veri';
-const make=(i,extra=0)=>{const p=100+i*.1;return [1800000000+i*300,p,Math.max(p,p+extra)+1,Math.min(p,p+extra)-1,p+extra];};
+const fixtureStart=Math.floor(Date.now()/3600000-48)*3600;
+const make=(i,extra=0)=>{const p=100+i*.1;return [fixtureStart+i*300,p,Math.max(p,p+extra)+1,Math.min(p,p+extra)-1,p+extra];};
 const bars=Array.from({length:253},(_,i)=>make(i,i===252?1.8:0));
 const scenarioSpider={stop(){}},resetGuided=()=>guided.stop(),marketDrawings={get:()=>({mode:null})};
 const currentChannelReadiness=()=>ready;
