@@ -106,7 +106,8 @@ export function fxPriceZones(bars,minutes,now,valid){
   if(run.length<13)return null;
   const end=run.at(-1)[0];
   // Reserve at least one close so that breaking a level does not move it.
-  const local=channel(run.slice(-21,-1),'sub',end,interval);
+  const reserve=Math.min(3,run.length-12);
+  const local=channel(run.slice(-20-reserve,-reserve),'sub',end,interval);
   const frame=aggregate(run,step,higher*60);
   let main=frame&&channel(frame.rows,'main',end,higher);
   let testFrom=frame?.testFrom;
@@ -119,7 +120,7 @@ export function fxPriceZones(bars,minutes,now,valid){
   // Identical boundaries should not be counted or painted twice.
   const duplicate=main&&local&&main.every((l,i)=>l.price===local[i].price&&l.inner===local[i].inner);
   const levels=[...(main??[]),...(!duplicate&&local?local:[])];
-  const info=classify(main??local,main?run.filter(b=>b[0]>=testFrom):run.slice(-1),step);
+  const info=classify(main??local,main?run.filter(b=>b[0]>=testFrom):run.slice(-reserve),step);
   return {levels,higher:main?.[0].minutes??null,interval,cutoff:end+step,runLength:run.length,
     coincident:Boolean(duplicate),subLag:0,...info};
 }

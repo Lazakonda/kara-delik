@@ -76,7 +76,7 @@ try{
    await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
    await page.getByRole('button',{name:'Gönder'}).click();
    await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('İki kanal da grafikte işaretlendi.'));
-   assert.match(await page.getByRole('status').textContent(),/Ana kanal \(1 sa\).*Ara kanal \(5 dk\).*Çatı kapanışla kırıldı/s);
+   assert.match(await page.getByRole('status').textContent(),/Ana kanal \(1 sa\).*Ara kanal \(5 dk\).*Çatı yeniden test edildi/s);
    assert.match(await page.locator('#proof').textContent(),/doğrulandı/);
    assert(await page.locator('canvas').evaluate(el=>{
      const p=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
@@ -88,6 +88,7 @@ try{
    await page.getByRole('button',{name:'Gönder'}).click();
    await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('Grafikte tek kanal işaretlendi.'));
    assert.doesNotMatch(await page.getByRole('status').textContent(),/Ana kanal/);
+   assert.match(await page.getByRole('status').textContent(),/Çatı kapanışla kırıldı/);
    assert.match(await page.locator('#proof').textContent(),/doğrulandı/);
    await page.getByRole('button',{name:'Eksik veri senaryosu'}).click();
    await page.getByRole('button',{name:'Gönder'}).click();

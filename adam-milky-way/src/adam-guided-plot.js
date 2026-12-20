@@ -23,6 +23,7 @@ export function readAdamOverlayRemoval(input){
   const action='(?:sil|kaldir|geri al|geri kaldir|siler|kaldirir)';
   const refine='(?:grafikten |grafikte |grafikteki )?';
   if(new RegExp('^'+refine+'(?:ict|smc)(?:yi|i| yi| i| isaretlerini| cizimlerini)? (?:grafikten )?'+action+'$').test(text))return 'structure';
+  if(new RegExp('^'+refine+'(?:fx|fx ?matik)(?: i| yi| bolgelerini| cizimini| kanalini| kanallarini| cizgilerini)? (?:grafikten )?'+action+'$').test(text))return 'fx';
   const drawings='(?:cizimi|(?:son |kendi |adam in )?(?:cizdiklerini|czidiklerini|cizdigin(?:i)?|cizdigini|cizimini|cizimi))';
   if(new RegExp('^'+refine+drawings+' (?:grafikten )?'+action+'$').test(text))return 'latest';
   if(new RegExp('^(?:(?:grafikten |grafikte |grafikteki )(?:cizgileri|cizimleri)|cizgileri) '+action+'$').test(text)||
@@ -44,7 +45,9 @@ function overlayScope(identity){
 
 export function adamOverlayRemovalResult(target,overlay,identity){
   if(target==='clarify')return 'clarify';
-  if(target!=='latest'&&target!=='structure')return 'absent';
+  if(target!=='latest'&&target!=='structure'&&target!=='fx')return 'absent';
+  if(target==='fx'&&!overlay?.watch?.channel?.request?.fx)return 'absent';
+  if(target==='fx'&&overlay.identity===identity)return 'removed';
   const scope=overlayScope(identity);
   if(!scope||!overlay||scope!==overlayScope(overlay.identity))return 'absent';
   if(target==='structure'&&!overlay.examples?.length)return 'absent';

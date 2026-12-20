@@ -135,7 +135,7 @@ import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow }
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
 import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99656';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99397';
-import { mountStructureContext } from './structure-context-view.js?v=99665';
+import { mountStructureContext } from './structure-context-view.js?v=99667';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
 import { installMissionShell } from './mission-shell.js?v=99580';
@@ -2726,7 +2726,8 @@ function objectTreeSnapshot(){
   });
   const adam=active&&active===guided.get()&&!active.running&&active.visible&&active.identity===guidedIdentity()?
     [{id:objectTreeAdamKey(active),visible:!hiddenAdamRuns.has(active),label:active.anchor?active.anchor.label:active.plan?
-      phrase('ADAM scenario drawing','ADAM senaryo çizimi'):active.watch?.channel?.request?.kind==='historyRange'?
+      phrase('ADAM scenario drawing','ADAM senaryo çizimi'):active.watch?.channel?.request?.fx?
+      phrase('FX price zones','FX fiyat bölgeleri'):active.watch?.channel?.request?.kind==='historyRange'?
       active.watch.channel.levels.map(l=>l.name).join(' / '):active.watch?
       phrase('ADAM watched levels','ADAM izleme seviyeleri'):phrase('ADAM structure drawing','ADAM yapı çizimi')}]:[];
   const indicator=Object.entries(layerNames).flatMap(([id,[en,tr]])=>enabled.has(id)&&(!spotlight||spotlight===id)?
@@ -9928,7 +9929,8 @@ byId('question-form').addEventListener('submit', (event) => {
       replyAdam(phrase('There is only an order block on this chart.','Bu grafikte yalnız bir OB adayı var.'));return;
     }
     if(overlayRemoval){
-      const removed=overlayRemoval==='structure'?phrase('I removed my ICT/SMC marks from this chart.','Bu grafikteki ICT/SMC işaretlerimi kaldırdım.'):
+      const removed=overlayRemoval==='fx'?phrase('Removed the FX zones.','FX bölgelerini kaldırdım.'):
+        overlayRemoval==='structure'?phrase('I removed my ICT/SMC marks from this chart.','Bu grafikteki ICT/SMC işaretlerimi kaldırdım.'):
         phrase('I removed my last drawing from this chart.','Bu grafikteki son ADAM çizimini kaldırdım.');
       const owner={workspaceReply:''};
       const scope=()=>JSON.stringify([currentSymbol()[0],loadedInterval,source,view,replayEnd]);
@@ -9943,7 +9945,8 @@ byId('question-form').addEventListener('submit', (event) => {
         result==='reversing'?phrase('Undoing my drawing…','Çizimimi geri alıyorum…'):
         result==='clarify'?phrase('Did you mean my last drawing, or my ICT/SMC marks? I did not remove anything.',
           'Son ADAM çizimini mi, ICT/SMC işaretlerimi mi kaldırayım? Henüz hiçbir çizimi silmedim.'):
-        (overlayRemoval==='structure'?phrase('I found no ICT/SMC overlay of mine to remove on this chart.','Bu grafikte kaldırabileceğim bir ADAM ICT/SMC çizimi yok.'):
+        (overlayRemoval==='fx'?phrase('There are no FX zones to remove on this chart.','Bu grafikte kaldırılacak FX bölgesi yok.'):
+          overlayRemoval==='structure'?phrase('I found no ICT/SMC overlay of mine to remove on this chart.','Bu grafikte kaldırabileceğim bir ADAM ICT/SMC çizimi yok.'):
           phrase('I found no drawing of mine to remove on this chart.','Bu grafikte kaldırabileceğim bir ADAM çizimi yok.'));
       chartQuestion=owner;
       if(result==='removed'||result==='reversing'){clearGuided.hidden=true;draw();}

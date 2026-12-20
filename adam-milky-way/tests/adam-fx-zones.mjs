@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFxChannelDrawing,fxChannelPlotItems} from '../src/sloped-channel.js';
 import {readAdamWatchLevelIntent} from '../src/adam-watch-level-intent.js';
-import {paintGuidedPlot} from '../src/adam-guided-plot.js';
+import {paintGuidedPlot,readAdamOverlayRemoval,adamOverlayRemovalResult} from '../src/adam-guided-plot.js';
 
 const start=1800057600;
 const candles=(n,minutes=5)=>Array.from({length:n},(_,i)=>{
@@ -24,6 +24,16 @@ for(const m of [1,5,15,30,60,120,240,480,720,1440]){
   assert(local.levels.every(l=>l.scope==='sub'&&l.confirmed&&l.touches>=2&&l.startPrice===l.price));
   assert.deepEqual(local.levels.map(l=>l.price),[98,102]);
 }
+const identity=JSON.stringify(['TEST',5,'fixture','bars',null,'ready',start]);
+const fx={identity,watch:{channel:{request:{fx:true}}}};
+for(const cmd of ['FX sil','FX çizimini kaldır','Grafikteki FX bölgelerini sil','fx grafikten kaldır']){
+  const action=readAdamOverlayRemoval(cmd);
+  assert.equal(action,'fx');
+  assert.equal(adamOverlayRemovalResult(action,fx,identity),'removed');
+  assert.equal(adamOverlayRemovalResult(action,{identity,examples:[{}]},identity),'absent');
+  assert.equal(adamOverlayRemovalResult(action,fx,identity.replace('TEST','SECOND')),'absent');
+}
+assert.equal(readAdamOverlayRemoval('FX silme'),null);
 const data=candles(253);
 data[10][2]=110;
 const drift=data.map(([t],i)=>[t,100+i,101+i,99+i,100+i]);
@@ -49,6 +59,7 @@ const breakUp=[...history,close(96,104)];
 assert.equal(study(breakUp).phase,'broken');
 const held=study([...breakUp,close(97,103)]);
 assert.equal(held.phase,'held');
+assert.equal(study([...breakUp,close(97,103)].slice(-22)).phase,'held');
 assert.equal(held.retestAt,start+98*300);
 assert.equal(study([...breakUp,close(97,103),close(98,100)]).phase,'returned');
 assert.equal(study([...history,close(96,96,94)]).side,'down');
