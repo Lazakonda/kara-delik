@@ -114,7 +114,8 @@ function tag(c,text,x,y,color,anchor){
 export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate}){
   if(!items.length||!box||!items.every(i=>[i.x,i.end,i.y,i.base].every(Number.isFinite)))return false;
   const [left,top,right,bottom]=box;
-  if(right-left<90||bottom-top<60||items.some(i=>i.y<top||i.y>bottom||i.base<top||i.base>bottom||i.x<left||i.end>right+1||i.end<i.x))return false;
+  if(right-left<90||bottom-top<60||items.some(i=>i.x<left||i.end>right+1||i.end<i.x||
+    (!Number.isFinite(i.inside)&&(i.y<top||i.y>bottom||i.base<top||i.base>bottom))))return false;
   const p=plan?.levels;
   c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
   c.font='600 10px system-ui';c.textAlign='center';c.textBaseline='middle';c.setLineDash([]);
@@ -148,6 +149,8 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
       color=main?'#244e76':'#21545d';
       cy=channelRole==='roof'?y-11:y+11;
       if(!confirmed)label+=' *';
+      // Off-screen prices get a direction cue, never a false line on the edge.
+      if(y<top||y>bottom)label=(y<top?'↑ ':'↓ ')+label;
       c.fillStyle=tint;
       for(const px of anchors)if(px>=x&&px<=tip){c.beginPath();c.arc(px,y,2.3,0,Math.PI*2);c.fill();}
     }
@@ -168,7 +171,7 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
     const limit=v=>Math.max(top+9,Math.min(bottom-9,v));
     const seq=[0,-18,18,-36,36,-54,54].map(d=>limit(cy+d));
     const ty=seq.find(v=>tags.every(t=>Math.abs(v-t.y)>=17||Math.abs(cx-t.x)>(w+t.w)/2));
-    if(ty!==undefined)tags.push({label,x:cx,y:ty,color,anchor:y,w});
+    if(ty!==undefined)tags.push({label,x:cx,y:ty,color,anchor:zone&&(y<top||y>bottom)?ty:y,w});
   });
   c.setLineDash([]);
   for(const t of tags)tag(c,t.label,t.x,t.y,t.color,t.anchor);

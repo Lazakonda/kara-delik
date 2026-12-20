@@ -1,47 +1,6 @@
-// One historical plot at a time. All labels are plain text and every action
-// goes through the normal composer; a sample never submits itself.
-export function mountStudyView({doc,phrase,input,contextRow,scroll,canDraft}){
+// The study plot belongs to the answer. Commands are entered in the composer.
+export function mountStudyView({doc,phrase}){
   const make=(tag,cls)=>{const node=doc.createElement(tag);if(cls)node.className=cls;return node;};
-  const menu=make('button','adam-five-launch'),samples=make('section','adam-five-samples');
-  menu.type='button';menu.textContent='ADAM 5.0';
-  samples.id='adam-five-commands';samples.hidden=true;
-  menu.setAttribute('aria-controls',samples.id);
-  contextRow.prepend(menu);scroll.prepend(samples);
-  const examples=[
-    ['Technical snapshot','Teknik özet ver'],
-    ['RSI 14, MACD and ATR 14','RSI 14, MACD ve ATR 14 ne söylüyor?'],
-    ['Bollinger 20 draw','Bollinger 20 çiz'],
-    ['FVG add then Fibonacci hide','FVG aç, Fibonacci kapat ve teknik özet ver'],
-    ['List active indicators','Hangi göstergeler açık?'],
-    ['EMA 9 21 backtest','EMA 9 ve 21 kur, FVG aç ve bunu test et'],
-    ['3 red candles then green','3 kırmızı mumdan sonra ne sıklıkla yeşil kapanır?']
-  ];
-  function toggle(open){
-    samples.hidden=!open;menu.setAttribute('aria-expanded',String(open));
-    if(open){scroll.scrollTop=0;samples.querySelector('button:not(:disabled)')?.focus({preventScroll:true});}
-  }
-  const hint=make('small');samples.append(hint);
-  const entries=examples.map(pair=>{
-    const button=make('button');button.type='button';samples.append(button);
-    button.addEventListener('click',()=>{
-      if(!canDraft())return;
-      input.value=phrase(...pair);input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));
-      toggle(false);input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);
-    });
-    return button;
-  });
-  function refresh(){
-    const title=phrase('ADAM 5.0 commands','ADAM 5.0 komutları');
-    menu.title=title;menu.setAttribute('aria-label',title);
-    hint.textContent=canDraft()?phrase('Choose a draft to edit','Bir örnek seçip düzenle'):
-      phrase('Finish your draft before selecting another.','Önce açık taslağı tamamla.');
-    entries.forEach((b,i)=>{b.textContent=phrase(...examples[i]);b.disabled=!canDraft();});
-  }
-  toggle(false);
-  menu.addEventListener('click',()=>{refresh();toggle(samples.hidden);});
-  samples.addEventListener('keydown',event=>{
-    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();toggle(false);menu.focus();}
-  });
   const panel=make('section','adam-five-plot'),tabs=make('div','adam-five-tabs'),caption=make('div'),output=make('output');
   const stage=make('div','adam-five-stage'),slider=make('input'),stamp=make('span');
   panel.hidden=true;slider.type='range';slider.min='0';slider.step='1';
@@ -92,5 +51,5 @@ export function mountStudyView({doc,phrase,input,contextRow,scroll,canDraft}){
     });
     select(0);
   }
-  return {panel,refresh,show,close:()=>toggle(false)};
+  return {panel,show};
 }
