@@ -12,8 +12,11 @@ import {createGuidedPlayback,paintGuidedPlot,structureExamples} from '/src/adam-
 import {describeFvgEvidence} from '/src/adam-fvg-evidence.js';
 import {readAdamChartClarification} from '/src/chart-object-catalog.js';
 import {readFive} from '/src/adam-five.js';
+import {adamChartDrawingProof} from '/src/adam-chart-reference.js';
 const phrase=(en,tr)=>tr,priceText=String;
 const form=document.querySelector('form'),answer=document.querySelector('#answer'),canvas=document.querySelector('canvas').getContext('2d');
+const loadedInterval=5,view='bars',state='ready',request=1,marketRevision=0,chartBroker='';
+const byId=()=>({value:'5'}),pairWorkspace={isOpen:()=>false},visibleCandleEnd=()=>revealed().length-chartOffset;
 const currentSymbol=()=>['XAU/USD'],name='XAU/USD',cadence=300,
  visible=[[0,2,3,1,2],[300,4,5,3,4],[600,7,8,6,7]],mark=['fvg',6,'FVG',0,3];
 let chartQuestion={study:'fvg'},source='biquote',replayEnd=null,chartOffset=0,manualPriceRange=null;
@@ -34,6 +37,7 @@ function draw(){
  active.visible=paintGuidedPlot(canvas,{frame:active.frame,items:[{x:12,end:160,y:40,base:60,title:'FVG'}],
   box:[0,0,180,100],phrase,animate:true});
 }
+${take('function currentAdamChartDrawingProof(','function runAdamReferencedStudyDrawing(')}
 ${take('function startGuided(','function runAdamWorkspace(')}
 function renderChartAnswer(){
  if(chartQuestion.guidedPending)return;

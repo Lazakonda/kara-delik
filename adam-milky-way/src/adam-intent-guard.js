@@ -1,4 +1,4 @@
-import {refersToAdamChartTopic} from './adam-chart-reference.js?v=99468';
+import {refersToAdamChartTopic} from './adam-chart-reference.js?v=99663';
 const normalize=text=>text.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
   .split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ');
 const definition=/\b(?:nedir|ne demek|acikla|anlat|define|explain|what is)\b/;

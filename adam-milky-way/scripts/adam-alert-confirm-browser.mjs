@@ -47,9 +47,8 @@ ${excerpt('  if(chartQuestion.alertPreview){','  if(chartQuestion.alarmDiagnosis
 document.querySelector('#chat').addEventListener('submit',e=>{
  e.preventDefault();const submitted=document.querySelector('#message').value;
  chartReadingDock.showResearchAction(null);
-${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertRemoval(submitted)){","  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){")}
-${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){","  }\n")}
- }
+${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertRemoval(submitted)){","  const candleChoice=")}
+${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){","  const journalAccess=")}
  const input=submitted,instruments=[];
 ${excerpt("  const alertDraft=chartReadingDock?.isOpen()?readScopedAdamAlertDraft(input,instruments):null;","  if(chartReadingDock?.isOpen()&&isAdamAlarmDiagnosis(input))")}
  chartQuestion=null;

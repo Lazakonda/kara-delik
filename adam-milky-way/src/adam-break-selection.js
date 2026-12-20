@@ -29,7 +29,17 @@ export function currentPinnedAdamBreak(pin,snapshot){
  return matches.length===1?matches[0]:null;
 }
 
+export function readAdamBreakConfirmation(value){
+ const text=normalize(value).replace(/^(?:(?:adam|lutfen|peki ya|peki|ya) )+/,'');
+ const tr=/^(?:(?:bu|o|son) )?(kirilim|bos|choch) (?:(?:mum )?kapanisla )?(?:teyitli|onayli|dogrulanmis) mi(?: yoksa (?:sadece )?fitil mi)?$/.exec(text);
+ const en=/^was (?:this|the) (break|bos|choch) confirmed(?: by (?:a|the) close| or just a wick)?$/.exec(text);
+ const label=(tr??en)?.[1];
+ return label?{selected:true,confirmation:true,kind:label==='bos'?'BOS':label==='choch'?'CHoCH':null}:null;
+}
+
 export function readAdamBreakExplanation(value,{hasFocus=false}={}){
+ const confirmation=readAdamBreakConfirmation(value);
+ if(confirmation)return confirmation;
  const text=normalize(value).replace(/^(?:peki ya|peki|ya) /,'');
  const named=/^(?:(?:bu|o) )?(?:kirilim|bos|choch) (.+)$/.exec(text);
  const followup=/^(?:nasil teyit edildi|kaniti ne|hangi mumda(?: oldu)?|fitil mi kapanis mi|kapanis teyitli mi|mum kapanisi var mi|teyit var mi)$/;

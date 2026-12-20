@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const src=await readFile('src/observatory.js','utf8');
+const take=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert(i>=0&&j>i);return src.slice(i,j);};
+const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<form><label>Mesaj <input></label></form><output></output>
+<script type=module>
+import {readAdamClosedCandleIntent,isAdamScopedCandleField,readAdamCandleComparisonChoice,readAdamClosedCandle,formatAdamClosedCandle,compareAdamClosedCandles,formatAdamClosedCandleComparison,isAdamCandleStateQuestion,formatAdamCandleState} from '/src/adam-closed-candle-reading.js';
+import {interpretDialogue} from '/src/adam-dialogue.js';
+import {isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from '/src/adam-chart-data-question.js';
+import {describeMarketReadiness} from '/src/market-readiness.js';
+import {visibleLiveQuote,visibleOpenCandle} from '/src/live-market-view.js';
+const phrase=(_,tr)=>tr,priceText=String,timeLabel=String;
+const chartOffset=0,currentSymbol=()=>[symbol];
+let view='bars',loadedInterval=5,lensInterval=5,state='ready',chartUpload=0;
+const byId=()=>({value:lensInterval});
+const currentChartTabScope=()=>({symbol,interval:loadedInterval,type:'candles'});
+${take('function chartTabOwner(){','function chartTabTarget(')}
+let chartBroker='',source='Kraken',symbol='BTC/USD',replayEnd=null,request=1,paired=false,active=true,now=600000,liveState={};
+const pairWorkspace={isOpen:()=>paired};
+const liveViewActive=()=>active&&replayEnd===null;
+const visibleBiquoteMarketStatus=()=>timing?.marketState?{kind:timing.marketState}:null;
+${take('function currentOpenCandle() {','let priceAlarmPanel=null')}
+const chartReadingDock={isOpen:()=>true},visibleCandleEnd=()=>bars.length;
+let bars=[],chartQuestion,lastClosed=600,timing=null;
+Date.now=()=>now;
+const chartReadinessEvidence=({last,minutes,showSource}={})=>timing?
+  describeMarketReadiness({source,view,state,interval:minutes,lastOpen:last,now:Date.now()/1000,showSource,...timing},phrase,{timeLabel}):
+  ({lastClosed,kind:'latest',headline:'Doğrulanmış mum'});
+const present=text=>{document.querySelector('output').textContent=text;};
+const replyAdam=text=>{chartQuestion={workspaceReply:text};present(text);};
+${take('function adamDataTimingScope(){', 'function runAdamDialogue(')}
+function renderChartAnswer(){
+ if(chartQuestion?.workspaceReply){present(chartQuestion.workspaceReply);return;}
+ ${take('  if(chartQuestion.closedCandleReading){','  if(chartQuestion.entryDiagnosis){')}
+ ${take('  if(chartQuestion.chartIdentityAnswer){','  if(chartQuestion.chartDataAnswer){')}
+}
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault();const raw=document.querySelector('input').value;
+ const submitted=raw;
+ ${take('  const candleChoice=chartReadingDock?.isOpen()&&chartQuestion?.candleComparisonChoice?', '  const checkedLayerEdit=chartReadingDock?.isOpen()?')}
+ ${take('  if(chartReadingDock?.isOpen()&&isAdamCandleStateQuestion(submitted)){','  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){')}
+ const input=interpretDialogue(raw).text??raw;
+ ${take('  const candleDetail=chartReadingDock?.isOpen()?readAdamClosedCandleIntent(input):null;','  if(chartReadingDock?.isOpen()&&isAdamEntryDiagnosis(input)){')}
+ present('Başka soru');
+};
+window.fixture={
+ set(open,close,verified=600){lastClosed=verified;bars=[[300,open,10,1,close]];},
+ pair(rows,closed){bars=rows;lastClosed=closed;},
+ configure(q){
+   if('source' in q)source=q.source;
+   if('timing' in q)timing=q.timing;
+   if('state' in q)state=q.state;
+   if('view' in q)view=q.view;
+   if('interval' in q)loadedInterval=q.interval;
+   if('lens' in q)lensInterval=q.lens;
+   if('symbol' in q)symbol=q.symbol;
+   if('replay' in q)replayEnd=q.replay;
+   if('paired' in q)paired=q.paired;
+   if('active' in q)active=q.active;
+   if('quote' in q)liveState={quote:q.quote};
+   if('sample' in q)liveState={...liveState,...q.sample};
+   if('now' in q)now=q.now;
+   if(q.newRequest)request++;
+ },
+ redraw(){renderChartAnswer();}
+};
+window.fixture.set(4,5);document.body.dataset.ready='yes';
+</script>`;
+const server=createServer(async(req,res)=>{
+ const p=new URL(req.url,'http://fixture').pathname;
+ if(p==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
+ if(!/^\/src\/[a-z0-9-]+\.js$/.test(p))return res.writeHead(404).end();
+ try{return res.setHeader('content-type','text/javascript').end(await readFile('.'+p));}catch{return res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+ for(const width of [390,1440]){
+  const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500,isMobile:width<500});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.locator('body[data-ready=yes]').waitFor({timeout:5000});
+  const input=page.getByLabel('Mesaj'),answer=page.locator('output');
+  const ask=async text=>{await input.fill(text);await input.press('Enter');};
+  const set=(open,close,verified)=>page.evaluate(a=>window.fixture.set(...a),[open,close,verified??600]);
+  for(const [close,label] of [[5,/Yukarı.*yeşil/],[3,/Aşağı.*kırmızı/],[4,/Yatay.*eşit/]]){
+    await set(4,close);await ask('Son kapanan mum yeşil mi?');
+    assert.match(await answer.textContent(),label);
+    assert.match(await answer.textContent(),/Mum kapanışı: 600.*Açılış: 4.*Kapanış: [345]/);
+    assert.match(await answer.textContent(),/trend veya canlı kotasyon değil/);
+  }
+  await ask('Son kapanan mumu oku');assert.match(await answer.textContent(),/En yüksek: 10 · En düşük: 1/);
+  await set(4,3);await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/Görünen mum değişti/);
+  for(const evidence of [null,900]){await set(4,5,evidence===null?0:evidence);await ask('Son mum hangi renk?');
+    assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  }
+  await set(4,5);await ask('Son kapanış kaç?');
+  assert.match(await answer.textContent(),/BTC\/USD · 5 dk/);
+  assert.match(await answer.textContent(),/Son kapanış: 5 · Mum kapanış zamanı: 600/);
+  assert.match(await answer.textContent(),/canlı kotasyon değildir/);
+  assert.doesNotMatch(await answer.textContent(),/Açılış:|En yüksek:/);
+  await set(4,5,900);await ask('Son mumun kapanış fiyatı nedir?');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  const config=q=>page.evaluate(q=>window.fixture.configure(q),q);
+  await set(4,5);
+  for(const [command,expected] of [
+    ['Son kapanan mumun açılış fiyatı kaç?','Açılış: 4'],
+    ['Son kapanan mumun en yüksek fiyatı kaç?','En yüksek: 10'],
+    ['Son kapanan mumun en düşük fiyatı kaç?','En düşük: 1'],
+    ['Son kapanan mumun en yüksek ve en düşük fiyatları kaç?','En yüksek: 10 · En düşük: 1'],
+  ]){
+    await ask(command);
+    assert((await answer.textContent()).includes('\n'+expected+'\nMum kapanış zamanı: 600'),command);
+  }
+  await config({newRequest:true});await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/Görünen mum değişti/);
+  await config({lens:15});await ask('Son kapanan mumun en düşük fiyatı kaç?');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await config({lens:5});
+  await set(4,5,900);await ask('Son kapanan mumun açılış fiyatı kaç?');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await ask('Son kapanan mumun en düşük fiyatı kaç ve al');
+  assert.equal(await answer.textContent(),'Başka soru');
+
+  await set(4,5);
+  await ask('Son kapanan mumun üst fitili kaç?');assert.match(await answer.textContent(),/Üst fitil: 5\nFitil boyu fiyat farkıdır.*600/);
+  assert.doesNotMatch(await answer.textContent(),/Alt fitil/);
+  await ask('Son kapanmış mumun alt fitilinin boyu kaç?');assert.match(await answer.textContent(),/Alt fitil: 3/);
+  assert.doesNotMatch(await answer.textContent(),/Üst fitil/);
+  await set(4,10);
+  await ask('Son kapanmış mumun üst ve alt fitili ne kadar?');assert.match(await answer.textContent(),/Üst fitil: 0 · Alt fitil: 3/);
+  await config({newRequest:true});await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/Görünen mum değişti/);
+  await set(4,11);await ask('Son kapanan mumun üst fitili kaç?');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await set(4,5,900);await ask('Son kapanan mumun üst fitili kaç?');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  const bodyQuestion='Son kapanan mumun gövdesi kaç?';
+  const rangeQuestion='Son kapanmış mumun fitiller dahil tam aralığı ne kadar?';
+  for(const [open,close,length] of [[4,5,1],[5,4,1],[4,4,0]]){
+    await set(open,close);await ask(bodyQuestion);
+    assert.match(await answer.textContent(),new RegExp('Gövde .*: '+length+'\nMum kapanış zamanı: 600'));
+    assert.doesNotMatch(await answer.textContent(),/Tam aralık|Önceki kapanan mum/);
+  }
+  await ask(rangeQuestion);assert.match(await answer.textContent(),/Tam aralık .*: 9\nMum kapanış zamanı: 600/);
+  assert.doesNotMatch(await answer.textContent(),/Gövde|Önceki kapanan mum/);
+  await config({newRequest:true});await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/Görünen mum değişti/);
+  await config({lens:15});await ask(bodyQuestion);
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await config({lens:5});await set(4,5,900);await ask(rangeQuestion);
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  const volQuestion='Son kapanan mumun hacmi kaç?';
+  await set(4,5);await ask(volQuestion);
+  assert.match(await answer.textContent(),/BTC\/USD · 5 dk.*\n.*Kraken.*\n.*doğrulanmış hacim değeri yok.*sıfır olduğu anlamına gelmez.*\n.*kapanış zamanı: 600/);
+  await config({newRequest:true});await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/Görünen mum değişti/);
+  for(const patch of [{lens:15},{paired:true},{view:'image'},{state:'loading'},{source:'unverified-source'}]){
+    await config({lens:5,paired:false,view:'bars',state:'ready',source:'Kraken',...patch});
+    await ask(volQuestion);assert.match(await answer.textContent(),/hacim için kapanmış bir mumu doğrulayamadım/);
+  }
+  await config({lens:5,paired:false,view:'bars',state:'ready',source:'CSV'});
+  await ask('Kapanmış son mumun hacmi ne?');assert.match(await answer.textContent(),/Yerel CSV.*\n.*doğrulanmış hacim değeri yok/);
+  await config({source:'Kraken',now:599000});
+  await set(4,5);await ask(volQuestion);assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await config({now:600000});
+  await ask('Açık mumun hacmi kaç?');assert.equal(await answer.textContent(),'Başka soru');
+
+  await set(4,5);await ask('Şu an fiyat kaç?');
+  assert.match(await answer.textContent(),/doğrulanmış canlı kotasyon yok/);
+  assert.doesNotMatch(await answer.textContent(),/Son kapanış: 5|Son canlı orta fiyat:/);
+  const fresh={price:12.34,timestamp:599000};
+  await config({source:'biquote',quote:fresh});await ask('Şu an fiyat kaç?');
+  assert.match(await answer.textContent(),/BTC\/USD · biquote/);
+  assert.match(await answer.textContent(),/Son canlı orta fiyat: 12.34 · Kotasyon zamanı: 599/);
+  await config({now:630001,quote:{price:99,timestamp:630000}});await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/doğrulanmış canlı kotasyon yok/);
+  assert.doesNotMatch(await answer.textContent(),/12.34|99/);
+  await config({now:600000,quote:fresh});await ask('Anlık fiyatı göster');
+  await config({newRequest:true});await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/Grafik bağlamı değişti/);
+  for(const scope of [{replay:1},{paired:true},{active:false},{quote:{price:12.34,timestamp:550000}},
+     {quote:{price:12.34,timestamp:605000}},{quote:null}]){
+    await config({replay:null,paired:false,active:true,quote:fresh,...scope});await ask('Canlı fiyat nedir?');
+    assert.match(await answer.textContent(),/doğrulanmış canlı kotasyon yok/);
+    assert.doesNotMatch(await answer.textContent(),/12.34|Son kapanış: 5/);
+  }
+  await ask('Şu an fiyat kaç ve al');assert.equal(await answer.textContent(),'Başka soru');
+  await ask('Bir sonraki mum kırmızı mı?');assert.equal(await answer.textContent(),'Başka soru');
+  await config({source:'Kraken',symbol:'BTC/USD',interval:5,lens:5,view:'bars',state:'ready'});
+  const previous=[300,4,10,1,5],current=[600,4,8,3,7];
+  const loadPair=(rows,closed=900)=>page.evaluate(([rows,closed])=>window.fixture.pair(rows,closed),[rows,closed]);
+  await config({now:900000});
+  await loadPair([previous,current]);
+  await ask('Son kapanan mum önceki mumdan büyük mü?');
+  assert.match(await answer.textContent(),/Gövdeyi mi.*fitiller dahil/);
+  await ask('Gövde');assert.match(await answer.textContent(),/Gövde.*Son kapanan mum: 3/s);
+  await ask('Aralık');assert.equal(await answer.textContent(),'Başka soru');
+  await ask('Son kapanan mum önceki mumdan büyük mü?');
+  await ask('Fitiller dahil');assert.match(await answer.textContent(),/Aralık.*daha küçük/s);
+  await ask('Son kapanan mum önceki mumdan büyük mü?');
+  await config({newRequest:true});
+  await ask('Gövde');assert.match(await answer.textContent(),/mumlar değişti.*yeniden iste/);
+  await ask('Son kapanan mum önceki mumdan büyük mü?');
+  await loadPair([[300,4,9,1,5],current]);
+  await ask('Aralık');assert.match(await answer.textContent(),/mumlar değişti.*yeniden iste/);
+  await loadPair([previous,current]);
+  await ask('Son mumun gövdesi önceki mumdan büyük mü?');
+  assert.match(await answer.textContent(),/Gövde.*Son kapanan mum: 3.*Önceki kapanan mum: 1.*daha büyük/s);
+  await ask('Son iki mumun aralığını karşılaştır');
+  assert.match(await answer.textContent(),/Aralık.*Son kapanan mum: 5.*Önceki kapanan mum: 9.*daha küçük/s);
+  await loadPair([[300,4,9,1,5],current]);await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/Görünen mum değişti/);
+  await loadPair([[120,...previous.slice(1)],current]);await ask('Son iki mumun aralığını karşılaştır');
+  assert.match(await answer.textContent(),/doğrulanmış iki ardışık kapanmış mum yok/);
+  await loadPair([previous,current],1200);await ask('Son iki mumun aralığını karşılaştır');
+  assert.match(await answer.textContent(),/doğrulanmış iki ardışık kapanmış mum yok/);
+  const openingGap='Son kapanan mum önceki kapanışa göre boşluklu mu açıldı?';
+  for(const [open,direction,shown] of [[4,/altında açıldı/,/−1/],[5,/aynı fiyattan açıldı/,/0/],[6,/üzerinde açıldı/,/\+1/]]){
+    await loadPair([previous,[600,open,8,3,7]]);await ask(openingGap);
+    const output=await answer.textContent();
+    assert.match(output,direction);assert.match(output.split('\n').find(x=>x.startsWith('Açılış farkı: ')),shown);
+    assert.match(output,/Önceki kapanış: 5.*Son mumun açılışı: /);
+  }
+  await loadPair([[300,4,10,1,4],current]);await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/Görünen mum değişti/);
+  await loadPair([[120,...previous.slice(1)],current]);await ask(openingGap);
+  assert.match(await answer.textContent(),/doğrulanmış iki ardışık kapanmış mum yok/);
+  await loadPair([previous,current]);await config({paired:true});await ask(openingGap);
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await config({paired:false});await ask(openingGap.replace('?',' ve al'));
+  assert.equal(await answer.textContent(),'Başka soru');
+  await ask('Hangi paritedeyiz?');
+  assert.equal(await answer.textContent(),'Açık grafik: BTC/USD · 5 dk · Kraken');
+  await config({symbol:'EUR/USD'});await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/Grafik bağlamı değişti/);
+  await config({source:'CSV',interval:240,lens:240,replay:1});
+  await ask('Şu an hangi zaman dilimindeyiz?');
+  assert.equal(await answer.textContent(),'Açık grafik: EUR/USD · 4 sa · Yerel CSV · Mum tekrarı');
+  await config({lens:60});await ask('Bu hangi grafik?');
+  assert.match(await answer.textContent(),/sembolü ve zaman dilimini doğrulayamıyorum/);
+  for(const invalid of [{state:'loading'},{view:'image'},{paired:true}]){
+    await config({state:'ready',view:'bars',paired:false,lens:240,...invalid});
+    await ask('Hangi paritedeyiz?');
+    assert.match(await answer.textContent(),invalid.paired?/iki grafik açık/:/doğrulayamıyorum/);
+    assert.doesNotMatch(await answer.textContent(),/EUR\/USD|4 sa/);
+  }
+  await ask('Hangi paritedeyiz, BTC aç'); assert.equal(await answer.textContent(),'Başka soru');
+  await config({source:'biquote',interval:5,lens:5,view:'bars',state:'ready',paired:false,
+    active:true,replay:null,now:610000,quote:{price:12.34,timestamp:608000},timing:{fetchedAt:606}});
+  await set(4,5);await ask('Bu grafik gecikmeli mi?');
+  assert.match(await answer.textContent(),/Son mum kapanışı: 600.*Verinin alındığı saat: 606.*canlı kotasyon: 608.*Kontrol: 610/s);
+  assert.match(await answer.textContent(),/Sağlayıcı gecikmesi ölçülmedi/);
+  assert.doesNotMatch(await answer.textContent(),/12.34/);
+  await config({newRequest:true});await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/Grafik bağlamı değişti/);
+  await config({active:false,now:1100000,timing:{fetchedAt:606,online:false}});
+  await ask('Son veri ne zaman geldi?');
+  assert.match(await answer.textContent(),/Çevrimdışı.*Verinin alındığı saat: 606.*doğrulanmış canlı kotasyon yok/s);
+  await config({source:'CSV',timing:{fetchedAt:606}});
+  await ask('Veri kaç dakika gecikiyor?');
+  assert.match(await answer.textContent(),/Yerel arşiv.*canlı değil/s);
+  assert.doesNotMatch(await answer.textContent(),/Verinin alındığı saat: 606/);
+  await config({paired:true});await ask('Bu grafik gecikmeli mi?');
+  assert.match(await answer.textContent(),/okunabilecek tek bir mum grafiği yok/);
+  await ask('Bu grafik gecikmeli mi ve BTC aç');assert.equal(await answer.textContent(),'Başka soru');
+  await config({source:'biquote',paired:false,active:true,replay:null,now:610000,quote:null,
+    timing:{fetchedAt:606},sample:{bar:[600,5,8,4,7],kind:'ready',receivedAt:605}});
+  await set(4,5);await ask('Bu mum kapandı mı?');
+  assert.match(await answer.textContent(),/henüz oluşuyordu.*Açılış: 600.*Planlanan kapanış: 900/s);
+  assert.match(await answer.textContent(),/doğrulanmış bir mum kapanışı değildir/);
+  await config({now:660000});await ask('Son mum hâlâ açık mı?');
+  assert.match(await answer.textContent(),/açık mum örneği yok.*söyleyemiyorum.*son kapanış: 600/s);
+  assert.doesNotMatch(await answer.textContent(),/Planlanan kapanış/);
+  await config({now:610000,timing:{marketState:'closed'}});
+  await ask('Bu mum kapandı mı?');
+  assert.match(await answer.textContent(),/Piyasa kapalı.*söyleyemiyorum/s);
+  await config({replay:1,timing:{replay:true}});
+  await ask('Mum hâlâ oluşuyor mu?');
+  assert.match(await answer.textContent(),/geçmiş görünüm.*son kapanış: 600/s);
+  await config({paired:true});await ask('Bu mum kapandı mı?');
+  assert.match(await answer.textContent(),/mum durumunu doğrulayamıyorum/);
+  assert.doesNotMatch(await answer.textContent(),/600|900/);
+  await ask('Bu mum kapandı mı ve al');assert.equal(await answer.textContent(),'Başka soru');
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('Last closed candle direction in real ADAM routing: green/red/flat OHLC, rejects open/unverified data, stale redraw and future questions; live quotes require an active scoped and fresh quote, never closed-candle fallback; chart identity refuses stale, unloaded, image and paired views; comparisons distinguish body/range and require consecutive closes, and short follow-ups require the same verified pair; timing keeps candle close, receipt and quote separate without claiming provider latency; forming, missing, historic and closed-session samples do not become a confirmed close.');
+}finally{await browser.close();await new Promise(r=>server.close(r));}

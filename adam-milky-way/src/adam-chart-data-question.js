@@ -10,6 +10,65 @@ const questions = new Set([
 ]);
 export function isAdamChartDataQuestion(value) {return questions.has(key(value));}
 
+export function readAdamDataTimingQuestion(value){
+  const text=key(value).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
+  if(/^(?:(?:bu )?(?:grafik|grafik verisi|veri|veriler) gecikmeli mi|(?:grafik verisi|fiyat verisi|veri) kac (?:dakika|saniye) gecikiyor|gecikme var mi|veri gecikmesi (?:ne kadar|kac)|is (?:this |the )?(?:chart|data|feed) delayed|how delayed is (?:the )?(?:chart|data|feed))$/.test(text))
+    return 'delay';
+  if(/^(?:(?:grafikteki )?son veri ne zaman (?:geldi|alindi)|veri (?:en son )?ne zaman (?:geldi|alindi)|when was (?:the )?(?:last )?data received)$/.test(text))
+    return 'received';
+  return null;
+}
+
+export function adamDataTimingRows({symbol,interval,readiness,quoteTime,checkedAt},phrase,timeLabel){
+  if(!symbol||!interval||!readiness?.visible)return [phrase('There is no single readable candle chart in this view.',
+    'Bu görünümde okunabilecek tek bir mum grafiği yok.')];
+  return [symbol+' · '+interval+phrase('m',' dk'),readiness.headline,readiness.detail,
+    Number.isFinite(quoteTime)&&quoteTime>0?phrase('Live quote at check: ','Kontrol sırasındaki canlı kotasyon: ')+timeLabel(quoteTime):
+      phrase('No verified live quote at check.','Kontrol sırasında doğrulanmış canlı kotasyon yok.'),
+    checkedAt?phrase('Checked: ','Kontrol: ')+checkedAt:'',
+    phrase('Candle close, receipt time, and quote time are different. Provider latency was not measured.',
+      'Mum kapanışı, verinin alındığı saat ve kotasyon saati farklıdır. Sağlayıcı gecikmesi ölçülmedi.'),
+  ].filter(Boolean);
+}
+
+const identityQuestions=new Set([
+  'hangi paritedeyiz','hangi semboldeyiz','hangi enstrumandayiz','bu hangi grafik',
+  'hangi grafik acik','hangi parite acik','hangi sembol acik','acik grafik hangisi',
+  'hangi zaman dilimindeyiz','hangi periyottayiz','zaman dilimi ne','zaman dilimi nedir',
+  'grafik kac dakikalik','bu grafik kac dakikalik','grafigin zaman dilimi ne','grafik periyodu ne',
+  'which symbol is open','what chart is open','what symbol is this','what timeframe is it',
+  'what timeframe is this chart','which timeframe is open',
+]);
+export function isAdamChartIdentityQuestion(value){
+  return identityQuestions.has(key(value).replace(/^(?:(?:adam|lutfen|bana|please|su an|simdi) )+/,''));
+}
+
+export function adamChartIdentityText(scope,phrase){
+  if(scope.kind==='paired')return phrase('Two charts are open. Return to a single chart and ask again.',
+    'Yan yana iki grafik açık. Tek grafik görünümüne dönüp tekrar sor.');
+  if(scope.kind!=='chart')return phrase('I cannot verify a symbol and timeframe in this view.',
+    'Bu görünümde sembolü ve zaman dilimini doğrulayamıyorum.');
+  const min=Number(scope.interval);
+  const period=min%1440===0?min/1440+phrase('d',' gün'):min%60===0?min/60+phrase('h',' sa'):min+phrase('m',' dk');
+  return [phrase('Open chart: ','Açık grafik: ')+scope.symbol,period,
+    scope.feed==='CSV'?phrase('Local CSV','Yerel CSV'):scope.feed,
+    scope.replay?phrase('Candle replay','Mum tekrarı'):null].filter(Boolean).join(' · ');
+}
+
+export function isAdamLiveQuoteQuestion(value){
+  const text=key(value).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
+  return /^(?:(?:(?:su an(?:ki)?|suanki|simdiki|guncel|anlik|canli) )?fiyat (?:kac|nedir|ne kadar)|(?:anlik|canli|guncel) fiyati (?:goster|soyle)|(?:what is (?:the )?)?(?:live|current) price|(?:show|tell me) (?:the )?(?:live|current) price)$/.test(text);
+}
+
+export function adamLiveQuoteRows({symbol,feed,quote},phrase,priceText,timeLabel){
+  const header=[symbol,feed].filter(Boolean).join(' · ');
+  const value=quote?phrase('Last live midpoint: ','Son canlı orta fiyat: ')+priceText(quote.price)+
+    ' · '+phrase('Quote time: ','Kotasyon zamanı: ')+timeLabel(quote.timestamp/1000):
+    phrase('No verified live quote for this chart. I am not using a candle close as its live price.',
+      'Bu grafik için doğrulanmış canlı kotasyon yok. Mum kapanışını canlı fiyat olarak kullanmıyorum.');
+  return [header,value].filter(Boolean);
+}
+
 export function adamChartDataRows({symbol,interval,readiness,streaming=false,checkedAt},phrase){
   if(!symbol||!interval||!readiness?.visible)return [phrase('Open a candle chart to check its data.','Verisini kontrol etmek için bir mum grafiği aç.')];
   const rows=[

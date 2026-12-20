@@ -65,7 +65,7 @@ const context={symbol:'EUR/USD',interval:'1',source:'CSV',broker:'Test',mode:'br
 const accepted=makePaperDecision({...context,bar:bars[11]},{decision:'accept'},'accepted',1);
 const skipped=makePaperDecision({...context,bar:bars[12]},{decision:'skip'},'skip',2);
 assert(accepted&&skipped);
-const paper=slice('function renderPaperReplay(data)', 'function recordPaperReplay');
+const paper=slice('function renderPaperReplay(data,', 'function recordPaperReplay');
 const output=new Map(),pending=[];
 const run = new Function('bars','output','pending','persisted','ctx','matchesPaperAnchor','paperOutcome','followScenario','decisions',`
  const view='bars',replayEnd=14,replayTimer=null,paperReplayComplete=null,paperCursorHigh=new WeakMap();
@@ -84,6 +84,9 @@ replay(bars.slice(0,13));
 assert.equal(pending.find(([d])=>d.id==='accepted')[1].status,'active');
 assert(!pending.some(([d])=>d.id==='skip'));
 pending.length=0;
+replay(bars.slice(0,14),{storeOutcomes:false});
+assert.equal(pending.length,0,'ADAM pause renders without journal outcome writes');
+assert.match(output.get('paper-replay-status').textContent,/Pas geç.*Hedef/);
 replay(bars.slice(0,14));
 assert.equal(pending.find(([d])=>d.id==='accepted')[1].status,'target');
 assert.match(output.get('paper-replay-status').textContent,/Pas geç.*Hedef/);

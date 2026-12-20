@@ -8,6 +8,27 @@ const command='(?:ciz|czi|isaretle|cizer misin)';
 const distance=value=>value.startsWith('son')?1:2;
 const field=key=>({tepe:2,tepes:2,dip:3,dib:3,kapanis:4,acilis:1})[key];
 const origin=(rank,key)=>({rank:distance(rank),field:field(key)});
+export function isAdamAnchorFailureQuestion(text){
+ const t=normalized(text).replace(/^(?:(?:adam|bana|lutfen) )+/,'').replace(/[?!\.]+$/,'');
+ return /^(?:(?:neden|niye) (?:bu |o |son )?(?:(?:grafikte |grafige )?cizmedin|(?:cizgiyi|cizimi) cizmedin)|(?:bu |o |son )?cizgi (?:neden|niye) cizilmedi)$/.test(t);
+}
+export function isAdamAnchorVisibilityQuestion(text){
+ const t=normalized(text).replace(/^(?:(?:adam|bana|lutfen) )+/,'').replace(/[?!.]+$/,'');
+ return /^(?:(?:az once )?(?:grafikte )?cizdin mi|(?:az once )?cizdigin cizgi (?:hala )?(?:grafikte mi|gorunuyor mu)|son cizdigin cizgi (?:hala )?gorunuyor mu)$/.test(t);
+}
+export function readAdamOwnAnchorVisibilityEdit(text){
+ const t=normalized(text).replace(/^(?:(?:adam|bana|lutfen) )+/,'').replace(/[?!.]+$/,'');
+ const match=/^(?:kendi cizgini|(?:az once |son )?cizdigin cizgiyi) (?:grafikte )?(gizle|(?:tekrar )?goster)$/.exec(t);
+ return match?{visible:match[1]!=='gizle'}:null;
+}
+export function isAdamAnchorDetailQuestion(text){
+ const t=normalized(text).replace(/^(?:(?:adam|bana|lutfen) )+/,'').replace(/[?!.]+$/,'');
+ return /^(?:az once |son )?cizdigin cizgi(?: hangi seviyede| nereye cizildi|nin (?:fiyati kac|seviyesi ne|noktalari nerede|zamani ne))$/.test(t);
+}
+export function isAdamDrawingKeepAmbiguous(text){
+ const t=normalized(text).replace(/^(?:(?:adam|bana|lutfen),? )+/,'').replace(/[?!.]+$/,'');
+ return /^(?:(?:bu |son )?(?:cizgiyi|cizimi|cizgileri|cizimleri)|cizimlerimi|kendi cizgini) sakla$/.test(t);
+}
 export function readAdamAnchorDrawing(text){
  let t=normalized(text).replace(/^(?:(?:adam|bana|lutfen|simdi|grafikte|bu grafikte) )+/,'')
    .replace(/(?: lutfen)?[?!]+$/,'').replace(/ lutfen$/,'');

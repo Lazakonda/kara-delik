@@ -1,5 +1,5 @@
 // Only mounted from the existing Tools surface. No automatic restores.
-import {createDrawingPresetStore} from './chart-drawing-presets.js?v=99657';
+import {createDrawingPresetStore} from './chart-drawing-presets.js?v=99663';
 export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,returnToChart}){
   const make=tag=>doc.createElement(tag);
   const store=createDrawingPresetStore(storage),dialog=make('dialog');
@@ -19,8 +19,10 @@ export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,retur
     if(!now?.scope||expectedScope!==null&&now.scope!==expectedScope)return {kind:'scope'};
     if(action.kind==='list')return store.list(now.scope);
     if(action.kind==='save')return store.save(now.scope,action.name,now.items);
-    if(action.kind!=='restore')return {kind:'invalid'};
+    if(action.kind==='inspect-anchors')return store.anchorStatus(now.scope,action.name,now.times);
+    if(action.kind!=='restore'&&action.kind!=='check-restore')return {kind:'invalid'};
     const result=store.restore(now.scope,action.name,now.times,now.items);
+    if(action.kind==='check-restore')return result.kind==='restore'?{kind:'check-ready',added:result.added}:result;
     if(result.kind!=='restore'||!result.added)return result;
     return apply(now.scope,result.objects)?result:{kind:'scope'};
   }

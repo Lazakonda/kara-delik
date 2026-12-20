@@ -53,5 +53,5 @@ export function mountPairWorkspace({chart,pair,launcher,phrase,closeDrawer,refre
     if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();dismiss();}
   });
   localize();
-  return {isOpen:()=>!pane.hidden,open,focus,localize};
+  return {isOpen:()=>!pane.hidden,open,focus,localize,dismiss};
 }

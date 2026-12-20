@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '../src/adam-chart-action.js';
+import {readAdamReadOnlyStudy,adamChartStudy,adamTermExplanations,pickAdamStudyMark} from '../src/adam-chart-action.js';
 assert.equal(adamChartStudy('FVG'),'fvg');
 assert.equal(adamChartStudy('kırılım'),'breaks');
 assert.equal(adamChartStudy('BOS nerede?'),'breaks');
@@ -23,3 +23,12 @@ assert.deepEqual(adamTermExplanations('SMA ne demek?').map(x=>x.name),['SMA']);
 assert.deepEqual(adamTermExplanations('FVG nerede?'),[]);
 assert.equal(adamChartStudy('XAUUSD FVG',null,{name:'XAU/USD',code:'XAUUSD'}),'fvg');
 assert.equal(adamChartStudy('XAUUSD FVG seviyorum',null,{name:'XAU/USD',code:'XAUUSD'}),null);
+
+for(const q of ['Çizmeden son FVG nerede?', 'Grafiğe dokunma, son FVG nerede?', 'Çizimlere dokunmadan son FVG’yi göster', 'Where is the last FVG without drawing'])
+ assert.deepEqual(readAdamReadOnlyStudy(q),{study:'fvg',breakFilter:null},q);
+assert.deepEqual(readAdamReadOnlyStudy('Grafiği değiştirmeden son BOS nerede?'),{study:'breaks',breakFilter:'BOS'});
+assert.deepEqual(readAdamReadOnlyStudy('Son CHoCH nerede, işaretlemeden söyle'),{study:'breaks',breakFilter:'CHoCH'});
+for(const q of ['Çizmeden son FVG’yi grafikte çiz','Grafiğe dokunmadan BTC aç, sonra son FVG nerede?', 'Grafiğe dokunma, alarmı sil'])
+ assert.deepEqual(readAdamReadOnlyStudy(q),{study:null},q);
+for(const q of ['Son FVG nerede?', 'Son FVG’yi grafikte çiz', 'FVG, grafik'])
+ assert.equal(readAdamReadOnlyStudy(q),null,q);

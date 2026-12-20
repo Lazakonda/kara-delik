@@ -7,10 +7,14 @@ const start=src.indexOf('pairWorkspace=mountPairWorkspace(');
 const end=src.indexOf('// The header is the single visible analysis launcher',start);
 assert(start>0&&end>start);
 const wiring=process.env.ADAM_PAIR_INLINE_BASELINE==='1'?'':src.slice(start,end);
+const take=(a,b)=>{
+ const i=src.indexOf(a),j=src.indexOf(b,i+1);assert(i>=0&&j>i);return src.slice(i,j);
+};
 const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><link rel=stylesheet href=/src/observatory.css>
 <main id=terminal><div class=chart-reading-layout>
 <section class=chart-reading-dock hidden>Yerel okuma</section>
 <section id=chart-panel data-symbol="BTC/USD" data-timeframe=5 data-source=Kraken data-zoom=13>
+<form id=adam-form><label>ADAM <input id=adam-input></label><button>Sor</button><output id=adam-answer></output></form>
 <header><button id=open-pair-chart aria-controls=chart-drawer aria-haspopup=dialog>Eş Grafik</button><button id=reader>Sol okuma</button></header>
 <canvas id=chart></canvas></section></div></main>
 <dialog id=chart-drawer aria-label="Grafik araçları"><header class=drawer-header><button id=cancel>Kapat</button></header>
@@ -21,6 +25,8 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 <output id=pair-status></output></details></section></div></dialog>
 <script type=module>
 import {mountPairWorkspace} from '/src/chart-pair-workspace.js';
+import {readWorkspaceAction} from '/src/adam-local.js';
+import {correctChartText} from '/src/adam-dialogue.js';
 const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr;
 const pair=byId('pair-compare'),drawer=byId('chart-drawer');
 window.refreshes=0;let pairWorkspace;
@@ -35,6 +41,19 @@ byId('open-pair-chart').onclick=()=>{
 byId('reader').onclick=()=>{const r=document.querySelector('.chart-reading-dock');r.hidden=!r.hidden;r.parentNode.classList.toggle('reader-open',!r.hidden);};
 byId('pair-choice').onchange=e=>byId('peer').textContent=e.target.value;
 ${wiring}
+const chartReadingDock={isOpen:()=>true};
+const adamPriceScaleScope=()=>JSON.stringify({...byId('chart-panel').dataset});
+const objectTreeCurrentKey=scope=>scope;
+let chartQuestion=null;
+const renderChartAnswer=()=>byId('adam-answer').textContent=chartQuestion.workspaceReply;
+${take('function runAdamWorkspace(', 'function adamExamples(')}
+byId('adam-form').onsubmit=event=>{
+ event.preventDefault();const submitted=byId('adam-input').value;
+ const scopedAction=readWorkspaceAction(submitted);
+ ${take('  const direct=chartReadingDock?.isOpen()?readWorkspaceAction(correctChartText(submitted)):null;',
+ '  const dialogue=chartReadingDock?.isOpen()?chartReadingDock.workspace?.interpret?.(submitted):null;')}
+ byId('adam-answer').textContent='Komut eşleşmedi.';
+};
 window.original=pair;
 document.body.dataset.ready='yes';
 </script></html>`;
@@ -90,6 +109,21 @@ try{
   await launcher.click();
   assert.equal(await page.locator('#pair-left').isVisible(),true);
   assert.equal(await page.getByLabel('Eş sembol').inputValue(),'SOL/USD');
+  await pin.click();
+  const ask=async text=>{
+   await page.getByLabel('ADAM').fill(text);
+   await page.getByRole('button',{name:'Sor',exact:true}).click();
+   return page.locator('#adam-answer').textContent();
+  };
+  const requests=await page.evaluate(()=>window.refreshes);
+  assert.match(await ask('Eş grafiği kapatma'),/eşleşmedi/);
+  assert.equal(await pane.isVisible(),true);
+  assert.match(await ask('Eş grafiği kapat'),/Eş grafiği kapattım\. Ana grafik açık kaldı/);
+  assert.equal(await pane.isVisible(),false);
+  assert.equal(await page.locator('#chart-drawer #pair-compare').count(),1);
+  assert.equal(await page.locator('#pair-compare').evaluate(e=>e.open),false);
+  assert.match(await ask('Yan yana grafiği kapat'),/zaten kapalı/);
+  assert.equal(await page.evaluate(()=>window.refreshes),requests);
   assert.deepEqual(await metadata(),prior);assert.deepEqual(errors,[]);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.close();

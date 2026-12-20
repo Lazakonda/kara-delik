@@ -12,9 +12,29 @@ const readPeriod=raw=>{
 const lexical='(?:m[0-9]+|h[0-9]+|d[0-9]+|[0-9]{1,4} ?(?:dakika(?:lik|ya)?|dk|saat(?:lik|e)?|sa|gun(?:luk|e)?|[mhd]))';
 const all=new RegExp('(?:^| )('+lexical+')(?= |$)','g');
 const request=new RegExp('^(?:grafikte |grafigi )?(?:(.+?) )?('+lexical+') (?:zamanda |grafikte |grafik |grafigi )?(?:ac|gec|goster)$');
-export function readAdamExplicitChartPeriod(input,{resolveSymbol,liveIntervals}={}){
+// Bare “günlük aç” can mean the journal. Require an explicit chart target for word-only timeframes.
+const currentChart=new RegExp('^(?:bu |aktif |mevcut )?(?:grafigi )?(gunluk|saatlik|'+lexical+') (?:grafik|grafige|grafigi|grafigine) (?:ac|gec|goster|al|cevir)$');
+const transition=/^(?:bu )?(?:grafigi )?(\d{1,4}) *(dakikadan|dk *dan|saatten|sa *ten|gunden) (\d{1,4}) *(dakikaya|dk *ya|saate|sa *te|gune) (?:gec|al|cevir)$/;
+const transitionPeriod=(value,unit)=>String(Number(value)*(/^(?:saat|sa)/.test(unit)?60:unit.startsWith('gun')?1440:1));
+export function readAdamExplicitChartPeriod(input,{resolveSymbol,liveIntervals,allowTransition=false}={}){
+ if(/(?:^|\s)[+\-−]\s*\d|\d[.,]\d/u.test(String(input??'')))return null;
  const text=norm(input).replace(/^(?:(?:adam|lutfen|simdi|bana) )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
- if(!text||/\b(?:islem|emir|pozisyon|alarm|analiz|incele|kapat|gecme|acma|satin|dont|not|al|sat|sonra)\b/.test(text))return null;
+ if(!text||/\b(?:islem|emir|pozisyon|alarm|analiz|incele|kapat|gecme|acma|satin|dont|not|sat|sonra)\b/.test(text))return null;
+ // Transitions are standalone; a chain resolver must not drop the stated starting-period guard.
+ const move=transition.exec(text);
+ if(move){
+  if(!allowTransition)return null;
+  const fromInterval=transitionPeriod(move[1],move[2]),interval=transitionPeriod(move[3],move[4]);
+  if(!liveIntervals?.includes(fromInterval))return {kind:'period-unsupported',interval:fromInterval};
+  if(!liveIntervals.includes(interval))return {kind:'period-unsupported',interval};
+  return {kind:'period-transition',fromInterval,interval};
+ }
+ const current=currentChart.exec(text);
+ if(current){
+  const label=current[1],interval=String(label==='gunluk'?1440:label==='saatlik'?60:readPeriod(label));
+  return liveIntervals?.includes(interval)?{kind:'period',interval,instrument:null}:{kind:'period-unsupported',interval};
+ }
+ if(/\bal\b/.test(text))return null;
  const intervals=[...text.matchAll(all)].map(x=>String(readPeriod(x[1])));
  if(new Set(intervals).size>1&&/ (?:ac|gec|goster)$/.test(text)&&/\b(?:ve|veya|ya da)\b/.test(text))return {kind:'period-ambiguous',intervals:[...new Set(intervals)]};
  if(/\b(?:ve|veya|ya da)\b/.test(text))return null;

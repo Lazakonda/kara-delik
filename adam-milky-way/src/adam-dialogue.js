@@ -1,7 +1,7 @@
 import {readConditionalBreak} from './adam-conditional-break.js?v=99644';
 // Chat-only interpretation. Keep raw messages for history. No free-form code or trade execution.
-import {isAdamClosedCandleReading} from './adam-closed-candle-reading.js?v=99489';
-import {normalizeAdam,adamRequest,testAverage} from './adam-conversation.js?v=99644';
+import {readAdamClosedCandleIntent} from './adam-closed-candle-reading.js?v=99663';
+import {normalizeAdam,adamRequest,testAverage,hasSplitAdamNegation,readAdamCommandExplanation,readAdamRemovalQualifier} from './adam-conversation.js?v=99663';
 
 const vocabulary=[...new Set(('grafik grafikte grafikten grafige grafigi grafikteki cizdiklerini cizgileri cizimlerini '+
   'gosterge gostergeleri indikator indikatorleri indikatorlerin orderblock fibonacci islem onerisi '+
@@ -45,7 +45,7 @@ function aliasQuestion(text){
 }
 export function correctChartText(raw){
   const text=String(raw??'');
-  if(text.length>700||protectedRequest.test(normalizeAdam(text))||negative.test(normalizeAdam(text)))return text;
+  if(text.length>700||hasSplitAdamNegation(text)||readAdamCommandExplanation(text)||readAdamRemovalQualifier(text)||protectedRequest.test(normalizeAdam(text))||negative.test(normalizeAdam(text)))return text;
   const alias=aliasQuestion(text);
   if(alias!==text)return alias;
   const corrected=text.replace(/[\p{L}\p{N}_]+/gu,word=>{
@@ -123,6 +123,11 @@ function followup(t,context){
   const {custom,overlay,lastEdit,plan}=context;
   if(plan&&/^(?:neden|neden bekle|niye bekle|neden bekliyoruz|neyi bekliyoruz|neden giris yok|neden islem yok|teyit ne zaman|neden teyit yok)$/.test(t))return {steps:[{kind:'levels',explain:true}]};
   if(/^(?:bunu|onu|sonuncuyu|son ekledigini)(?: grafikten)? (?:sil|kaldir|kapat|temizle)$/.test(t)){
+    const referenceChoices=[
+      ...(plan?['plan']:[]),...(overlay?['drawing']:[]),
+      ...(lastEdit?['layer']:[]),...(custom?['custom']:[])
+    ];
+    if(referenceChoices.length>1)return {issue:'context',referenceChoices};
     if(plan)return {issue:'context'};
     if(overlay)return {action:{kind:'clear',target:overlay==='both'?null:overlay}};
     if(lastEdit)return {action:{...lastEdit,enabled:false}};
@@ -156,7 +161,8 @@ function step(raw){
     const fee=adamRequest('bunu '+raw);
     return fee?.kind==='testAverage'?fee:null;
   }
-  if(isAdamClosedCandleReading(aliasQuestion(t)))return {kind:'closedCandle'};
+  const candle=readAdamClosedCandleIntent(aliasQuestion(t));
+  if(['ohlc','direction','close'].includes(candle))return candle==='ohlc'?{kind:'closedCandle'}:{kind:'closedCandle',detail:candle};
   const study=t.match(/^(?:(?:son|en son) )?(fvg|fair value gap|bos|choch|kirilim|yapi kirilimi)(?: yi| i| u)? (nerede|bul|goster|ciz|isaretle)$/);
   if(study)return {kind:'chartStudy',study:['fvg','fair value gap'].includes(study[1])?'fvg':'breaks',
     breakFilter:study[1]==='bos'?'BOS':study[1]==='choch'?'CHoCH':null,draw:/^(?:ciz|isaretle)$/.test(study[2])};
@@ -173,6 +179,11 @@ function step(raw){
   return null;
 }
 export function interpretDialogue(raw,context={},resolveMarket=()=>null){
+  const explanation=readAdamCommandExplanation(raw);
+  if(explanation)return {issue:'explain-command',explanation};
+  const removal=readAdamRemovalQualifier(raw);
+  if(removal)return {issue:removal};
+  if(hasSplitAdamNegation(raw))return {issue:'negated'};
   const text=correctChartText(raw).trim(),t=normalizeAdam(text);
   if(!t||text.length>700)return {text};
   const conditional=readConditionalBreak(text,normalizeAdam,resolveMarket);
