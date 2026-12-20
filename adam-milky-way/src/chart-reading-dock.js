@@ -290,10 +290,16 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(decidedDraft().kind==='changed'&&draftScope.accept(getScreenshotScope?.())){sync();input?.focus({preventScroll:true});}
   });
   const slash=input?mountAdamSlashMenu({input,phrase,isPending:()=>pending}):null;
+  const fxButton=make('button');
+  fxButton.type='button';fxButton.className='adam-fx-draw';
+  fxButton.addEventListener('click',()=>ask(phrase('Draw FX','FX çiz')));
+  contextRow.append(fxButton);
   const studies=mountStudyView({doc,phrase,contextRow,scroll,input,canDraft:()=>!!input&&!pending&&!input.value.trim()});
   const sync=()=>{
     studies.refresh();
     const scopeKind=refreshDraftScope();refreshPlan();
+    fxButton.hidden=!input;
+    fxButton.disabled=pending||scopeKind!=='ok'||Boolean(input?.value.trim());
     if(submit)submit.disabled=pending||scopeKind!=='ok'||!input?.value.trim()||adamSlashMatches(input.value)!==null;
     if(input){input.style.height='auto';input.style.height=Math.min(122,input.scrollHeight)+'px';}
     const imagePrompt=getImageReviewDraft?.();
@@ -565,6 +571,8 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function refresh(){
     set(title,phrase('ADAM 5.0 · Chart reading','ADAM 5.0 · Grafik okuma'));
     set(launch,'ADAM');
+    set(fxButton,phrase('Draw FX','FX çiz'));
+    fxButton.title=phrase('Draw price zones using closed candles','Kapanmış mumlardan fiyat bölgelerini çiz');
     set(chatTab,phrase('Chat','Sohbet'));set(historyTab,phrase('All chats','Tüm sohbetler'));
     historyTab.title=phrase('Previous messages in this tab','Bu sekmedeki önceki mesajlar');
     set(close,phrase('Close','Kapat'));close.setAttribute('aria-label',phrase('Close','Kapat'));
