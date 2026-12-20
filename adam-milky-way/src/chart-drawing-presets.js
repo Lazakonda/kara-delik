@@ -67,16 +67,33 @@ export function createDrawingPresetStore(storage){
       return {kind:'saved'};
     }catch{return {kind:'unavailable'};}
   }
-  function restore(scope,name,bars,current=[]){
+  function findSet(scope,name){
     const data=list(scope),n=nameOf(name);
     if(data.kind!=='ok')return {kind:data.kind};
-    const chosen=data.sets.find(v=>v.name===n);
-    if(!chosen)return {kind:'missing'};
+    const matches=data.sets.filter(v=>v.name===n);
+    if(!matches.length)return {kind:'missing'};
+    if(matches.length!==1)return {kind:'ambiguous'};
+    return {kind:'found',set:matches[0]};
+  }
+  function anchorTimes(objects){
+    return [...new Set(objects.flatMap(o=>[o.a,o.b,o.c,o.d,o.e,o.f]).filter(Boolean).map(p=>p.time))]
+      .sort((a,b)=>a-b);
+  }
+  function anchorStatus(scope,name,bars){
+    const found=findSet(scope,name);
+    if(found.kind!=='found')return found;
     const times=new Set(bars);
-    if(chosen.objects.some(o=>[o.a,o.b,o.c,o.d,o.e,o.f].some(p=>p&&!times.has(p.time))))return {kind:'history'};
+    return {kind:'anchors',anchors:anchorTimes(found.set.objects).map(time=>({time,loaded:times.has(time)}))};
+  }
+  function restore(scope,name,bars,current=[]){
+    const found=findSet(scope,name);
+    if(found.kind!=='found')return found;
+    const chosen=found.set,times=new Set(bars);
+    const missing=anchorTimes(chosen.objects).filter(time=>!times.has(time)).length;
+    if(missing)return {kind:'history',missing};
     const existing=new Set(current.map(o=>JSON.stringify(o)));
     const toAdd=chosen.objects.filter(o=>!existing.has(JSON.stringify(o)));
     return current.length+toAdd.length<=24?{kind:'restore',objects:[...current,...toAdd],added:toAdd.length}:{kind:'full'};
   }
-  return {list,save,restore};
+  return {list,save,restore,anchorStatus};
 }

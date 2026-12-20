@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readAdamLayerCommand,asksForUnspecifiedSmaLayer,unspecifiedSmaDirection,readSmaChoice,canApplyAdamLayer,readLayerState} from '../src/adam-layer-command.js';
+import {readAdamLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,asksForUnspecifiedSmaLayer,unspecifiedSmaDirection,readSmaChoice,canApplyAdamLayer,readLayerState} from '../src/adam-layer-command.js';
 assert.deepEqual(readAdamLayerCommand('FVG’yi aç'),{id:'fvg',enabled:true});
 assert.deepEqual(readAdamLayerCommand('Yapı katmanını kapat'),{id:'structure',enabled:false});
 assert.deepEqual(readAdamLayerCommand('Turn off the liquidity layer'),{id:'liquidity',enabled:false});
@@ -17,6 +17,21 @@ assert.deepEqual(readAdamLayerCommand('Turn on SMA20'),{id:'sma20',enabled:true}
 assert.equal(readAdamLayerCommand('SMA20’yi aç ve emir ver'),null);
 assert.equal(readLayerState({getAttribute:()=>'false'}),false);
 assert.equal(readLayerState(null),null);
+for(const [text,id] of [['FVG açık mı?','fvg'],['SMA 20 göstergesi açık mı?','sma20'],
+ ['Fibonacci kapalı mı?','fib'],['Is the liquidity layer enabled?','liquidity'],['FVG durumu aktif mi?','gapLife']])
+ assert.equal(readAdamLayerStatus(text),id,text);
+for(const text of ['FVG aç','FVG açık mı ve aç','FVG açık mı EUR/USD','BOS ve FVG açık mı','EMA 9 açık mı?','FVG var mı?','SMA açık mı?'])
+ assert.equal(readAdamLayerStatus(text),null,text);
+assert.deepEqual(readAdamLayerCheckSequence('FVG aç, sonra FVG açık mı?'),{id:'fvg',enabled:true});
+assert.deepEqual(readAdamLayerCheckSequence('SMA 20 kapat, ardından SMA 20 kapalı mı?'),{id:'sma20',enabled:false});
+assert.deepEqual(readAdamLayerCheckSequence('Turn on FVG, then is FVG enabled?'),{id:'fvg',enabled:true});
+for(const q of ['FVG aç, sonra Fibonacci açık mı?', 'FVG açma, sonra FVG açık mı?', 'FVG aç, sonra açık mı?',
+ 'FVG aç, sonra FVG açık mı ve emir ver', 'FVG aç, sonra FVG açık mı, sonra kapat', 'BTC aç, sonra FVG aç, sonra FVG açık mı?'])
+ assert.equal(readAdamLayerCheckSequence(q),null,q);
+for(const q of ['Peki şimdi açık mı?', 'Hâlâ açık mı?', 'Şu an kapalı mı?', 'Is it still on?', 'Açık mı?'])
+ assert(isAdamLayerStatusFollowup(q),q);
+for(const q of ['Peki FVG açık mı?', 'FVG aç', 'Şu an açık mı ve kapat', 'Grafik açık mı?', 'Emir açık mı?', 'Onu kapat'])
+ assert(!isAdamLayerStatusFollowup(q),q);
 const plan={id:'fvg',scope:'xau-biquote-60',before:false,enabled:true};
 const current={scope:plan.scope,ready:true,spotlight:'',before:false,actual:false};
 assert(canApplyAdamLayer(plan,current));

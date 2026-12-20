@@ -1,5 +1,6 @@
+import {describeMarketReadiness} from '../src/market-readiness.js';
 import assert from 'node:assert/strict';
-import {isAdamChartDataQuestion,adamChartDataRows} from '../src/adam-chart-data-question.js';
+import {isAdamChartDataQuestion,adamChartDataRows,isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from '../src/adam-chart-data-question.js';
 import {adamPreviousUtcRanges as ranges} from '../src/adam-chart-data-question.js';
 const tr=(_,label)=>label;
 for(const question of [
@@ -10,6 +11,34 @@ for(const message of [
   'Grafik', 'canlı al', 'Grafik canlı mı? XAUUSD al', 'SMA ne demek?',
   'XAUUSD grafik veri kaynağı', 'Grafik veri kaynağı ve bana SL ver',
 ])assert(!isAdamChartDataQuestion(message),message);
+for(const q of ['Şu an fiyat kaç?', 'Canlı fiyat nedir?', 'Fiyat kaç?', 'Anlık fiyatı göster', 'suanki fiyat ne kadar', 'What is the current price?'])
+ assert(isAdamLiveQuoteQuestion(q),q);
+for(const q of ['Son kapanış kaç?', 'Yarın fiyat kaç olur?', 'Şu an fiyat kaç ve al', 'Altın şu an kaç?', 'Canlı fiyat alarmı kur', 'Fiyat kaçtı?'])
+ assert(!isAdamLiveQuoteQuestion(q),q);
+assert.deepEqual(adamLiveQuoteRows({symbol:'XAU/USD',feed:'biquote',quote:{price:123,timestamp:600000}},tr,String,String),
+ ['XAU/USD · biquote','Son canlı orta fiyat: 123 · Kotasyon zamanı: 600']);
+assert.deepEqual(adamLiveQuoteRows({symbol:'XAU/USD',feed:'Kraken',quote:null},tr,String,String),
+ ['XAU/USD · Kraken','Bu grafik için doğrulanmış canlı kotasyon yok. Mum kapanışını canlı fiyat olarak kullanmıyorum.']);
+for(const q of ['Hangi paritedeyiz?', 'Şu an hangi zaman dilimindeyiz?', 'Grafik kaç dakikalık?', 'Bu hangi grafik?', 'Which symbol is open?'])
+ assert(isAdamChartIdentityQuestion(q),q);
+for(const q of ['EUR/USD aç', '5 dk yap', 'Hangi grafiği açalım?', 'Hangi paritedeyiz, BTC aç', 'Hangi zaman diliminde alayım?', 'Bu grafik canlı mı?'])
+ assert(!isAdamChartIdentityQuestion(q),q);
+assert.equal(adamChartIdentityText({kind:'chart',symbol:'XAU/USD',interval:'240',feed:'CSV',replay:true},tr),
+ 'Açık grafik: XAU/USD · 4 sa · Yerel CSV · Mum tekrarı');
+assert.match(adamChartIdentityText({kind:'unavailable'},tr),/doğrulayamıyorum/);
+assert.match(adamChartIdentityText({kind:'paired'},tr),/iki grafik açık/);
+for(const [q,kind] of [['Bu grafik gecikmeli mi?','delay'],['Veri kaç dakika gecikiyor?','delay'],
+ ['When was the last data received?','received'],['Son veri ne zaman geldi?','received']])
+ assert.equal(readAdamDataTimingQuestion(q),kind,q);
+for(const q of ['Şu an fiyat kaç?', 'Grafik canlı mı?', 'Grafik gecikmeli mi ve BTC aç', 'Veriyi yenile'])
+ assert.equal(readAdamDataTimingQuestion(q),null,q);
+const timing=describeMarketReadiness({symbol:'BTC/USD',source:'biquote',view:'bars',state:'ready',
+ interval:5,lastOpen:300,fetchedAt:606,now:610},tr,{timeLabel:String});
+const details=adamDataTimingRows({symbol:'BTC/USD',interval:'5',readiness:timing,quoteTime:608,checkedAt:'610'},tr,String).join(' ');
+assert.match(details,/Son mum kapanışı: 600.*Verinin alındığı saat: 606.*canlı kotasyon: 608.*Kontrol: 610/);
+assert.match(details,/Sağlayıcı gecikmesi ölçülmedi/);
+const offline=describeMarketReadiness({source:'biquote',view:'bars',interval:5,lastOpen:300,now:2000,online:false},tr,{timeLabel:String});
+assert.match(adamDataTimingRows({symbol:'BTC/USD',interval:'5',readiness:offline,quoteTime:null},tr,String).join(' '),/Çevrimdışı.*doğrulanmış canlı kotasyon yok/);
 const base={symbol:'XAU/USD',interval:'5',readiness:{
   visible:true,kind:'latest',headline:'Eldeki son kapanmış mumlar',
   detail:'biquote · Son mum kapanışı: 2026-12-18 05:15:00 UTC',lastClosed:12345}};

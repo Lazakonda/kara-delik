@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
-import {readAdamBreakExplanation,formatAdamBreakExplanation,pinAdamBreakRow,currentPinnedAdamBreak} from '../src/adam-break-selection.js';
+import {readAdamBreakExplanation,readAdamBreakConfirmation,formatAdamBreakExplanation,pinAdamBreakRow,currentPinnedAdamBreak} from '../src/adam-break-selection.js';
 assert.deepEqual(readAdamBreakExplanation('2. BOS nasıl teyit edildi?'),{index:2,kind:'BOS'});
 assert.deepEqual(readAdamBreakExplanation('Bu kırılımın kanıtı ne?'),{selected:true});
 assert.deepEqual(readAdamBreakExplanation('explain choch 3'),{index:3,kind:'CHoCH'});
 for(const text of ['4. kırılım nasıl teyit edildi','burada kırılım mı','bunu grafikte çiz','bu kırılım nasıl teyit edilmedi','explain break 1 and trade']) assert.equal(readAdamBreakExplanation(text),null);
+for(const [q,kind] of [
+ ['Kırılım teyitli mi, yoksa sadece fitil mi?',null],['Kırılım kapanışla teyitli mi?',null],
+ ['Peki BOS teyitli mi?','BOS'],['Bu CHoCH onaylı mı?','CHoCH'],['Was this break confirmed or just a wick?',null],
+])assert.deepEqual(readAdamBreakExplanation(q),{selected:true,confirmation:true,kind});
+for(const q of ['BOS teyitli mi ve grafikte çiz','Kırılım beklenir mi?','BOS teyitli mi ve al','Fitil nedir?','Kırılım kesin mı olur?'])
+ assert.equal(readAdamBreakConfirmation(q),null,q);
 const up={kind:'BOS',side:'up',level:100,previousClose:100,close:101,closedAt:120};
 const down={kind:'CHoCH',side:'down',level:100,previousClose:101,close:99,closedAt:180};
 const tr={phrase:(_,tr)=>tr,price:x=>x.toFixed(2),time:x=>x+' UTC'};

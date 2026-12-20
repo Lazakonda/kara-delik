@@ -14,3 +14,10 @@ export function previousAdamChartTopic(question,{symbol,interval,source,replayEn
  return question.name===symbol&&String(question.interval)===String(interval)&&question.pinnedSource===source&&
   question.pinnedReplay===replayEnd?question.study:null;
 }
+
+// A remembered topic indicates what to discuss, never which exact mark to draw.
+export function adamChartDrawingProof({scope,last,mark,confirmed}={}){
+ if(confirmed!==true||typeof scope!=='string'||!scope||!Array.isArray(last)||last.length<5||
+    !last.slice(0,5).every(Number.isFinite)||!Array.isArray(mark)||!['fvg','breaks'].includes(mark[0]))return null;
+ return JSON.stringify([scope,last.slice(0,5),mark]);
+}

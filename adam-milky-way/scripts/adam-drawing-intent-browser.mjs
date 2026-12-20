@@ -9,11 +9,15 @@ const html=`<!doctype html><meta name=viewport content="width=device-width, init
 <script type=module>
 import {createGuidedPlayback,paintGuidedPlot,readAdamOverlayRemoval} from '/src/adam-guided-plot.js';
 import {readAdamLayerCommand} from '/src/adam-layer-command.js';
-import {createMarketDrawingState} from '/src/manual-market-drawings.js';
+import {normalizeAdam} from '/src/adam-conversation.js';
+import {readAdamDrawingOwnership,adamDrawingOwnershipRows} from '/src/adam-saved-drawing-intent.js';
+import {chartObjects} from '/src/chart-object-catalog.js';
+import {createScopedLayerMask} from '/src/chart-object-tree.js';
+import {createMarketDrawingState,marketDrawingScope} from '/src/manual-market-drawings.js';
 const phrase=(en,tr)=>tr, el=id=>document.getElementById(id);
 let symbol='XAU/USD',chartQuestion=null,draws=0,shown=0,frameCallback=null;
 const canvas=el('canvas').getContext('2d'),hiddenAdamRuns=new WeakSet();
-const chartReadingDock={showChart(){shown++;}};
+const chartReadingDock={isOpen:()=>true,showChart(){shown++;}};
 const clearGuided={hidden:false},guided=createGuidedPlayback({paint,allowed:()=>!matchMedia('(prefers-reduced-motion: reduce)').matches,
  schedule:cb=>(frameCallback=cb,cb),cancel:()=>{frameCallback=null;}});
 ${take('function clearAdamGuided(','function guidedIdentity()')}
@@ -25,18 +29,33 @@ function paint(){
 }
 const loadedInterval='5',source='biquote',view='bars',replayEnd=null,currentSymbol=()=>[symbol];
 const guidedIdentity=()=>JSON.stringify([symbol,loadedInterval,source,view,replayEnd,'ready',300]);
-const manual=createMarketDrawingState();manual.setScope('manual');manual.select('horizontal');manual.point({time:300,price:7});
+const state='ready',bars=[[300,1,2,0,1]],chartBroker='',byId=()=>({value:loadedInterval});
+let request=1,paired=false,objectTreeAdamRun=null,objectTreeAdamSerial=0,spotlight='';
+const pairWorkspace={isOpen:()=>paired},chartPanel=document.body;
+const layerNames={fvg:['FVG','FVG']},enabled=new Set(['fvg']),objectTreeLayers=createScopedLayerMask(),adamRunKeys=new WeakMap();
+const manual=createMarketDrawingState(),marketDrawings=manual;
+manual.setScope(marketDrawingScope({kind:view,status:state,source,symbol,interval:loadedInterval,broker:chartBroker}));manual.select('horizontal');manual.point({time:300,price:7});
 window.seed=(kind)=>guided.start({identity:guidedIdentity(),count:1,finish(){},examples:kind==='ict'?[{label:'FVG'}]:null,plan:kind==='plan'?{ok:true}:null});
 window.tick=t=>{const cb=frameCallback;frameCallback=null;cb?.(t);};
 window.paintSeed=()=>{window.tick(0);window.tick(1400);};
+window.inventorySeed=()=>{window.seed('ict');objectTreeAdamRun=guided.get();window.paintSeed();};
+window.setPaired=v=>paired=v;
 window.pixels=()=>[canvas.getImageData(30,55,1,1).data[3],canvas.getImageData(150,55,1,1).data[3]];
 window.shown=()=>shown;
 window.change=s=>{symbol=s;};
 window.state=()=>({overlay:Boolean(guided.get()),manual:manual.get().items.length,draws});
 function draw(){draws++;paint();}
-function renderChartAnswer(){el('answer').textContent=chartQuestion.workspaceReply;}
+${take('function objectTreeScope(){','function applyObjectTreeVisibility(')}
+function renderChartAnswer(){
+ const present=text=>{el('answer').textContent=text;};
+ ${take('  if(chartQuestion.drawingOwnershipAnswer){','  if(chartQuestion.workspaceReply){')}
+ el('answer').textContent=chartQuestion.workspaceReply;
+}
+window.redrawAnswer=renderChartAnswer;
 document.querySelector('form').addEventListener('submit',e=>{
- e.preventDefault();const input=el('message').value;
+ e.preventDefault();const input=el('message').value,submitted=input;
+ const preferOverlay=readAdamOverlayRemoval(input);
+ ${take('  const drawingOwner=chartReadingDock?.isOpen()?','  const customPeriods=chartReadingDock?.isOpen()?')}
  ${take('    const overlayRemoval=','    const remove=readAdamChartObjectRemoval')}
  const layer=readAdamLayerCommand(input);if(layer){el('answer').textContent=layer.id+' '+layer.enabled;return;}
  const fromAdam=true,instrument=null,intent='summary',key=input.toLowerCase(),tokens=input.split(' ');
@@ -95,6 +114,19 @@ try{
   assert.deepEqual(await page.evaluate(()=>window.pixels()),[0,0]);
   await ask('kanal geçişlerini çiz grafikte',/channelWatch true/);
   await ask('geri falan bir şey',/Bu isteği anlayamadım/);
+  await page.evaluate(()=>window.inventorySeed());
+  const before=await page.evaluate(()=>window.state());
+  await ask('ADAM bu grafiğe ne çizdi?',/Tamamlanmış ADAM çizimleri \(1\): ADAM yapı çizimi/);
+  await ask('Benim çizimlerim hangileri?',/Senin çizimlerin \(1\): Yatay çizgi/);
+  assert.doesNotMatch(await page.locator('#answer').textContent(),/ADAM yapı çizimi|Gösterge katmanları/);
+  await ask('Bu grafikte hangi çizimler var?',/Senin çizimlerin.*ADAM yapı çizimi.*Gösterge katmanları, çizim değil/s);
+  assert.deepEqual(await page.evaluate(()=>window.state()),before);
+  await page.evaluate(()=>{window.change('BTC/USD');window.redrawAnswer();});
+  assert.match(await page.locator('#answer').textContent(),/Grafik veya çizim listesi değişti/);
+  await ask('Bu grafikte hangi çizimler var?',/Senin çizimlerin: 0.*Tamamlanmış ADAM çizimleri: 0/s);
+  await page.evaluate(()=>window.setPaired(true));
+  await ask('Benim çizimlerim hangileri?',/kime ait olduğunu doğrulayamıyorum/);
+  assert.deepEqual(await page.evaluate(()=>window.state()),before);
   assert.deepEqual(errors,[]);
   await page.close();
  }

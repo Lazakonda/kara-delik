@@ -5,21 +5,25 @@ import {adamCatalogIndicatorAliases as catalog} from '../src/adam-layer-command.
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
 const take=(from,to)=>{const i=source.indexOf(from),j=source.indexOf(to,i+1);assert(i>=0&&j>i);return source.slice(i,j);};
-const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main><form><label>Mesaj <input></label><button>Sor</button></form><button id="apply" hidden>Katman değişikliğini uygula</button><p id="answer" role="status"></p><div id="layers"></div></main>
+const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main><form><label>Mesaj <input></label><button>Sor</button></form><button id="apply" hidden>Katman değişikliğini uygula</button><p id="answer" role="status"></p><input id="lens" value="5" type="hidden"><div id="layers"></div></main>
 <script type="module">
-import {readAdamLayerCommand,readSmaChoice,unspecifiedSmaDirection,readLayerState,canApplyAdamLayer,adamCatalogIndicatorAliases} from '/src/adam-layer-command.js';
-const byId=id=>document.getElementById(id),currentSymbol=()=>['BTC/USD'],phrase=(_,t)=>t,loadedInterval='5',view='bars',state='ready',replayEnd=null,chartOffset=0,spotlight=false;
+import {readAdamLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readSmaChoice,unspecifiedSmaDirection,readLayerState,canApplyAdamLayer,adamCatalogIndicatorAliases} from '/src/adam-layer-command.js';
+const byId=id=>document.getElementById(id),currentSymbol=()=>['BTC/USD'],phrase=(_,t)=>t,loadedInterval='5',view='bars',state='ready',replayEnd=null,chartOffset=0,bars=[[1,2,3,4,5]];
+let spotlight=false,paired=false,masked=false,clicks=0,owner=0,refuseApply=false;
+const chartTabOwner=()=>loadedInterval+'|'+owner, pairWorkspace={isOpen:()=>paired};
+const objectTreeScope=()=>source,objectTreeLayers={has:(key,id)=>masked&&id==='fvg'};
 const enabled=new Set();
-let source='Kraken',chartQuestion=null;
+let source='Kraken',chartBroker='',chartQuestion=null;
 const layerNames=Object.fromEntries(Object.keys(adamCatalogIndicatorAliases).map(id=>[id,[id,id]]));
-function present(text){byId('answer').textContent=text;}
+function present(text){byId('answer').textContent=[chartQuestion?.actionReceipt,text].filter(Boolean).join('\\n');}
 const chartReadingDock={isOpen:()=>true,showResearchAction(fn){
  const b=byId('apply');b.hidden=!fn;b.onclick=fn;
 }};
 function suggestLayerUndo(){}
+function replyAdam(text){chartQuestion=null;present(text);}
 for(const id of Object.keys(layerNames)){
  const b=document.createElement('button');b.dataset.layer=id;b.textContent=id;b.setAttribute('aria-pressed','false');
- b.onclick=()=>{const on=!enabled.has(id);if(on)enabled.add(id);else enabled.delete(id);b.setAttribute('aria-pressed',String(on));};
+ b.onclick=()=>{clicks++;if(refuseApply)return;const on=!enabled.has(id);if(on)enabled.add(id);else enabled.delete(id);b.setAttribute('aria-pressed',String(on));};
  byId('layers').append(b);
 }
 ${take('function adamLayerScope()', 'function currentAdamIndicatorReading(')}
@@ -28,11 +32,25 @@ function renderChartAnswer(){
 }
 function ask(input){
  chartReadingDock.showResearchAction(null);
+ const submitted=input;
+ ${take('  const checkedLayerEdit=chartReadingDock?.isOpen()?readAdamLayerCheckSequence(submitted):null;', '  if(chartReadingDock?.isOpen()&&isAdamCustomSetupQuestion(submitted)){')}
+ ${take("  if(chartReadingDock?.isOpen()&&isAdamLayerStatusFollowup(submitted)){","  if(chartReadingDock?.isOpen()&&isAdamCandleStateQuestion(submitted)){")}
  ${take('  const smaDirection=chartReadingDock?.isOpen()?unspecifiedSmaDirection(input):null;','  if(chartReadingDock?.isOpen()&&isAdamLayerInventory(input)){')}
- present('Komut yok');
+ chartQuestion=null;present('Komut yok');
 }
 document.querySelector('form').addEventListener('submit',e=>{e.preventDefault();ask(document.querySelector('input').value);});
 window.shiftSource=()=>{source='biquote';};
+window.fixture={configure(options){
+ if('spotlight' in options)spotlight=options.spotlight;
+ if('paired' in options)paired=options.paired;
+ if('masked' in options)masked=options.masked;
+ if('owner' in options)owner=options.owner;
+ if('refuse' in options)refuseApply=options.refuse;
+ if('forget' in options&&options.forget)chartQuestion=null;
+ if('toggleFvg' in options&&options.toggleFvg)document.querySelector('[data-layer=fvg]').click();
+ const b=document.querySelector('[data-layer=fvg]');
+ if('aria' in options)b.setAttribute('aria-pressed',options.aria);
+},clicks:()=>clicks,redraw:renderChartAnswer};
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -54,6 +72,12 @@ try{
   for(const [id,labels] of Object.entries(catalog)){
    const layer=page.locator('[data-layer="'+id+'"]');
    for(const [verb,a,b,word] of [['aç','false','true','açıldı'],['kapat','true','false','kapatıldı']]){
+    const count=await page.evaluate(()=>window.fixture.clicks());
+    await ask(labels[0]+' açık mı?');
+    assert.match(await answer.textContent(),a==='false'?/kapalı\.$/:/açık.*sinyal/);
+    assert.equal(await layer.getAttribute('aria-pressed'),a);
+    assert.equal(await apply.isHidden(),true);
+    assert.equal(await page.evaluate(()=>window.fixture.clicks()),count);
     await ask(labels[0]+' '+verb);
     assert.equal(await layer.getAttribute('aria-pressed'),a);
     await apply.click();
@@ -61,11 +85,61 @@ try{
     assert.match(await answer.textContent(),new RegExp(word));
    }
   }
+  await ask('FVG aç');await apply.click();
+  const configuration=q=>page.evaluate(q=>window.fixture.configure(q),q);
+  await ask('FVG açık mı?');
+  await configuration({masked:true});await page.evaluate(()=>window.fixture.redraw());
+  assert.match(await answer.textContent(),/durumu değişti/);
+  for(const [config,pattern] of [[{masked:true},/nesne ağacında gizli/],
+    [{masked:false,spotlight:'ob'},/odakta olduğu için görünmüyor/],
+    [{spotlight:false,aria:'false'},/durumunu doğrulayamadım/],
+    [{aria:'true',paired:true},/durumunu doğrulayamadım/]]){
+   await configuration(config);await ask('FVG açık mı?');assert.match(await answer.textContent(),pattern);
+   assert.equal(await apply.isHidden(),true);
+  }
+  await configuration({paired:false});
+  await ask('FVG açık mı ve kapat');assert.equal(await answer.textContent(),'Komut yok');
+  assert.equal(await page.locator('[data-layer=fvg]').getAttribute('aria-pressed'),'true');
+  const layer=page.locator('[data-layer=fvg]');
+  const off='FVG kapat, sonra FVG kapalı mı?',on='FVG aç, sonra FVG açık mı?';
+  let count=await page.evaluate(()=>window.fixture.clicks());
+  await ask(off);assert.match(await answer.textContent(),/Onaydan sonra.*tekrar kontrol/);
+  assert.equal(await layer.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.evaluate(()=>window.fixture.clicks()),count);
+  await apply.click();assert.equal(await layer.getAttribute('aria-pressed'),'false');
+  assert.match(await answer.textContent(),/fvg kapatıldı\.\s+fvg: kapalı\./i);
+  assert.equal(await apply.isHidden(),true);
+  count++;await ask(off);
+  assert.match(await answer.textContent(),/zaten kapalı.*kapalı/s);assert.equal(await apply.isHidden(),true);
+  assert.equal(await page.evaluate(()=>window.fixture.clicks()),count);
+  await ask(on);await configuration({owner:1});await apply.click();
+  assert.match(await answer.textContent(),/Değişiklik uygulanmadı/);
+  assert.equal(await page.evaluate(()=>window.fixture.clicks()),count);
+  await ask(on);await configuration({refuse:true});await apply.click();
+  assert.match(await answer.textContent(),/durumu doğrulanamadı/);
+  assert.doesNotMatch(await answer.textContent(),/açıldı/);
+  await configuration({refuse:false,masked:true});await ask(on);await apply.click();
+  assert.match(await answer.textContent(),/açıldı.*nesne ağacında gizli/s);
+  await ask('FVG kapat, sonra Fibonacci kapalı mı?');
+  assert.equal(await apply.isHidden(),true);
+  assert.equal(await layer.getAttribute('aria-pressed'),'true');
+  await ask('FVG açık mı?');await configuration({masked:false,toggleFvg:true});
+  count=await page.evaluate(()=>window.fixture.clicks());
+  await ask('Peki şimdi açık mı?');
+  assert.match(await answer.textContent(),/fvg: kapalı/i);
+  assert.equal(await page.evaluate(()=>window.fixture.clicks()),count);
+  assert.equal(await apply.isHidden(),true);
+  await configuration({owner:2});
+  await ask('Hâlâ açık mı?');assert.match(await answer.textContent(),/Grafik değişti.*hangi gösterge/);
+  await ask('Peki kapalı mı?');assert.match(await answer.textContent(),/Neyin durumunu kontrol edeyim/);
+  await ask('FVG açık mı?');await configuration({forget:true});
+  await ask('Açık mı?');assert.match(await answer.textContent(),/Neyin durumunu kontrol edeyim/);
+  assert.equal(await page.evaluate(()=>window.fixture.clicks()),count);
   await ask('OTE aç');await page.evaluate(()=>window.shiftSource());await apply.click();
   assert.equal(await page.locator('[data-layer="ote"]').getAttribute('aria-pressed'),'false');
   assert.match(await answer.textContent(),/Değişiklik uygulanmadı/);
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('All 19 catalog indicators: real ADAM route, guarded confirmation, roundtrip controls at 390/1440.');
+ console.log('All 19 catalog indicators: real ADAM route, guarded confirmation, roundtrip controls and read-only status at 390/1440; focus, mask, ambiguous scope and disagreement are distinguished; edit-then-check waits for approval and verifies the same chart.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

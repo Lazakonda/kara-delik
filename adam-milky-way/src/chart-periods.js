@@ -9,6 +9,8 @@ const labels=[
   ['480','8h','8 sa'],['720','12h','12 sa'],['1440','1D','1 gün'],
 ];
 export const isExtraChartPeriod=minutes=>Object.hasOwn(extra,String(minutes))||Object.hasOwn(derived,String(minutes));
+export const chartPeriodBaseMinutes=minutes=>Object.hasOwn(derived,String(minutes))?Number(derived[String(minutes)]):null;
+
 
 export function mountChartPeriods(select){
   if(!select)return;

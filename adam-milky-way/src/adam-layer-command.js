@@ -19,6 +19,24 @@ function indicatorId(name){
  return [name,...endings.filter(x=>name.endsWith(x)).map(x=>name.slice(0,-x.length))]
   .map(x=>aliases.get(x)).find(Boolean);
 }
+export function readAdamLayerStatus(value){
+ const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1').replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
+ const tr=/^(?:grafikte )?(.+?)(?: gostergesi| indikatoru)? (?:acik|kapali|aktif) mi$/.exec(text);
+ const en=/^is (?:the )?(.+?)(?: indicator| layer)? (?:on|off|enabled|active)$/.exec(text);
+ const name=(tr??en)?.[1];
+ return name?indicatorId(name)??null:null;
+}
+export function isAdamLayerStatusFollowup(value){
+ const text=key(value).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
+ return /^(?:(?:peki )?(?:simdi |su an |hala )?(?:o |bu )?(?:acik|kapali|aktif) mi|(?:and )?is it (?:still |now )?(?:on|off|active|enabled))$/.test(text);
+}
+export function readAdamLayerCheckSequence(value){
+ const text=key(value);
+ const pieces=text.split(/ (?:ve )?(?:sonra|ardindan|then) /);
+ if(pieces.length!==2)return null;
+ const edit=readAdamLayerCommand(pieces[0]),check=readAdamLayerStatus(pieces[1]);
+ return edit&&check===edit.id?edit:null;
+}
 export function readAdamIndicatorFavorite(value){
  const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1').replace(/^(?:(?:adam|lutfen) )+/,'');
  if(/^(?:(?:favori (?:gostergeleri|indikatorleri)|gosterge favorilerini|indikator favorilerini) (?:goster|listele)|list favorite indicators)$/.test(text))
@@ -42,6 +60,10 @@ export function readAdamIndicatorPreset(value){
  const tr=/^(.+?) (?:gosterge |indikator )?set(?:ini|i)? (?:uygula|ac|sec)$/.exec(text);
  const en=/^(?:apply|select) (?:the )?(.+?) (?:indicator )?(?:preset|set)$/.exec(text);
  return presetAliases.get((tr??en)?.[1])??null;
+}
+export function isAdamCustomSetupQuestion(value){
+ const text=key(value).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
+ return /^(?:(?:mevcut )?ozel (?:gosterge(?:nin)?|indikator(?:un)?) (?:ayarlari(?:m)?|donemi|donemleri|periyodu|periyotlari|turu) (?:ne|nedir|kac|hangisi)|(?:mevcut )?ozel (?:gosterge|indikator) (?:acik mi|var mi)|(?:what (?:is|are) (?:the )?)?(?:current )?custom indicator (?:settings|periods?|type)|is (?:a|the) custom indicator (?:on|enabled))$/.test(text);
 }
 export function readAdamCustomPeriods(value){
  const raw=String(value??'').trim();

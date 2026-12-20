@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {interpretDialogue,averageComparison} from '../src/adam-dialogue.js';
-import {adamRequest,wantsTradePlan} from '../src/adam-conversation.js';
+import {adamRequest,wantsTradePlan,hasSplitAdamNegation,readAdamCommandExplanation,readAdamRemovalQualifier} from '../src/adam-conversation.js';
 import {readAdamExplicitChartPeriod} from '../src/adam-explicit-chart-period.js';
 import {readAdamSymbolSwitch} from '../src/adam-symbol-intent.js';
 import {chartFromHeading,readLocalHeading} from '../src/adam-image-route.js';
@@ -16,6 +16,24 @@ assert.equal(ask('orderblcok nerde').kind,'ob');
 assert.equal(ask('bütün indkatörleri kur').kind,'all');
 assert.ok(wantsTradePlan(read('işelm önerisi ver').text));
 assert.equal(read('XAUUSD 5 dk aç').text,'XAUUSD 5 dk aç');
+for(const [q,issue] of [
+  ['Çizdiklerini sil eğer yeni FVG yoksa','removal-conditional'],
+  ['Eğer FVG oluşursa çizgileri sil','removal-conditional'],
+  ['Çizdiklerini sil sadece ben tekrar söylersem','removal-conditional'],
+  ['Delete your drawings only if the candle closes','removal-conditional'],
+  ['Bu alarmı kaldır eğer tetiklenmediyse','removal-conditional'],
+  ['Çizgileri sil, yok vazgeçtim','removal-withdrawn'],
+  ['Remove your marks, never mind','removal-withdrawn'],
+]){
+  assert.equal(readAdamRemovalQualifier(q),issue);
+  assert.deepEqual(read(q),{issue});
+  assert.equal(adamRequest(q),null);
+}
+assert.equal(readAdamRemovalQualifier('Çizdiklerini sil'),null);
+assert.equal(adamRequest('Çizdiklerini sil').kind,'clear');
+assert.equal(readAdamRemovalQualifier('FVG oluşursa grafiğe çiz'),null);
+for(const q of ['FVG aç, sonra son kapanan mum önceki mumdan büyük mü?', 'FVG aç, sonra son iki mumun aralığını karşılaştır'])
+ assert.deepEqual(read(q),{issue:'chain'},q);
 const custom={kind:'custom',type:'EMA',periods:[9,21]};
 const chain=read('BTC/USD 5 dk aç ve EMA 9 ve 21 kur sonra bunu test et');
 assert.equal(chain.target.instrument.name,'BTC/USD');
@@ -24,6 +42,11 @@ assert.deepEqual(read('BTC/USD 5 dk açıp EMA 9 ve 21 kurup bunu test et'),chai
 assert.deepEqual(read('işlem önerisi ver ve grafikte çiz').steps,[{kind:'levels',plot:true}]);
 assert.equal(read('neden bekliyoruz',{plan:true}).steps[0].explain,true);
 assert.deepEqual(chain.steps,[custom,{kind:'testAverage',bps:null}]);
+assert.deepEqual(read('FVG aç, sonra son kapanan mum yeşil mi?').steps,
+ [{kind:'toggle',id:'fvg',enabled:true},{kind:'closedCandle',detail:'direction'}]);
+const closeChain=read('BTC/USD 5 dk aç, sonra son kapanış kaç?');
+assert.equal(closeChain.target?.instrument.name,'BTC/USD');
+assert.deepEqual(closeChain.steps,[{kind:'closedCandle',detail:'close'}]);
 assert.deepEqual(read('EMA 9 ve 21 kur, ardından 5 baz puan masrafla bunu test et').steps.at(-1),{kind:'testAverage',bps:5});
 assert.deepEqual(read('Altın 1 saat aç ve ICT ile SMC çiz').steps,[{kind:'structure',mode:'both'}]);
 assert.equal(read('FVG ve Fibonacci kur, sonra işlem önerisi ver').steps.at(-1).kind,'levels');
@@ -43,7 +66,41 @@ assert.equal(read('bunu kaldır').issue,'context');
 assert.equal(read('aynısını SMA yap',{custom}).action.type,'SMA');
 assert.deepEqual(read('bunu 12 ve 26 yap',{custom}).action.periods,[12,26]);
 assert.deepEqual(read('onu kaldır',{custom}).action,{kind:'clearCustom',type:'EMA'});
-assert.deepEqual(read('onu kaldır',{overlay:'ict',custom}).action,{kind:'clear',target:'ict'});
+assert.deepEqual(read('onu kaldır',{overlay:'ict'}).action,{kind:'clear',target:'ict'});
+for(const [context,choices] of [
+  [{overlay:'ict',custom},['drawing','custom']],
+  [{lastEdit:{kind:'toggle',id:'fvg',enabled:true},custom},['layer','custom']],
+  [{plan:true,overlay:'smc'},['plan','drawing']],
+  [{plan:true,lastEdit:{kind:'group',ids:['fvg'],enabled:true},custom},['plan','layer','custom']]
+]){
+ for(const prompt of ['onu kaldır','bunu grafikten sil','sonuncuyu kapat']){
+   assert.deepEqual(read(prompt,context),{issue:'context',referenceChoices:choices});
+ }
+}
+assert.equal(read('onu kaldırma',{overlay:'ict',custom}).action,undefined);
+for(const text of ['ADAM çizdiklerini sil me','Çizgileri kaldır ma','EMA 9 çiz me','FVG grafikte çiz-me',
+ 'EMA 9 kur, sonra çizgileri sil me','do n t clear your drawings','Bunu test et me','Uyarıyı kur ma','Alarmı iptal et me']){
+ assert.equal(hasSplitAdamNegation(text),true,text);
+ assert.equal(adamRequest(text),null,text);
+ assert.deepEqual(read(text,{overlay:'ict',custom}),{issue:'negated'},text);
+}
+for(const text of ['ADAM çizdiklerini sil','Çizgileri kaldır','EMA 9 çiz','SMA 20 hakkında bilgi ver','EMA 9 ile SMA 9 karşılaştır']){
+ assert.equal(hasSplitAdamNegation(text),false,text);
+}
+assert.equal(ask('ADAM çizdiklerini sil')?.kind,'clear');
+assert.equal(ask('EMA 9 çiz')?.kind,'custom');
+for(const text of ['“çizdiklerini sil” ne demek?','ADAM çizgileri kaldır nasıl çalışır?',
+ '“çizimleri kaldır” komutu ne yapar?', 'What does “clear your drawings” do?']){
+ assert.equal(readAdamCommandExplanation(text),'remove-drawing',text);
+ assert.equal(adamRequest(text),null,text);
+ assert.deepEqual(read(text,{overlay:'ict',custom}),{issue:'explain-command',explanation:'remove-drawing'});
+}
+assert.deepEqual(read('“Bu alarmı kaldır” ne işe yarar?'),{issue:'explain-command',explanation:'other'});
+assert.equal(readAdamCommandExplanation('FVG nedir?'),null);
+assert.equal(readAdamCommandExplanation('Bana çizdiklerini siler misin?'),null);
+assert.equal(adamRequest('Bana çizdiklerini siler misin?')?.kind,'clear');
+assert.equal(readAdamCommandExplanation('BTC/USD 5 dk aç'),null);
+assert.equal(read('ICT çiz',{overlay:'ict',custom}).referenceChoices,undefined);
 assert.equal(read('bunu çiz',{plan:true}).steps[0].plot,true);
 assert.deepEqual(read('bunu kaldır',{lastEdit:{kind:'group',ids:['fvg','fib'],enabled:true}}).action,
   {kind:'group',ids:['fvg','fib'],enabled:false});

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readAdamAnchorDrawing as read,proveAdamAnchorDrawing as prove,anchorDrawingItem as item} from '../src/adam-anchor-drawing.js';
+import {readAdamAnchorDrawing as read,isAdamAnchorFailureQuestion,isAdamAnchorVisibilityQuestion,isAdamAnchorDetailQuestion,isAdamDrawingKeepAmbiguous,readAdamOwnAnchorVisibilityEdit,proveAdamAnchorDrawing as prove,anchorDrawingItem as item} from '../src/adam-anchor-drawing.js';
 import {adamOverlayRemovalResult} from '../src/adam-guided-plot.js';
 const horizontal='3650,50 seviyesine yatay çizgi çiz',named='Son kapanan mumun tepesine yatay çizgi çiz';
 const vertical='Son kapanan muma dikey çizgi çiz',trend='Önceki mumun dibinden son kapanan mumun dibine trend çizgisi çiz';
@@ -33,3 +33,29 @@ assert.equal(adamOverlayRemovalResult('latest',{identity:scope,anchor:proof(name
 assert.equal(adamOverlayRemovalResult('structure',{identity:scope,anchor:proof(named)},scope),'absent');
 assert.equal(adamOverlayRemovalResult('latest',{identity:scope,anchor:proof(named)},changed),'absent');
 console.log('ADAM exact anchor intent, latest closed candles, projection and scoped undo passed.');
+
+for(const q of ['Neden grafikte çizmedin?','Son çizgi neden çizilmedi?','Niye çizmedin?'])
+ assert(isAdamAnchorFailureQuestion(q),q);
+for(const q of ['FVG neden çizilmedi?','Neden grafikte çizmedin ve tekrar çiz','Neden çizmedin diye örnek verdim','Son kapanan muma çiz'])
+ assert(!isAdamAnchorFailureQuestion(q),q);
+
+for(const q of ['Çizdin mi?','Az önce çizdiğin çizgi grafikte mi?','Son çizdiğin çizgi hâlâ görünüyor mu?'])
+ assert(isAdamAnchorVisibilityQuestion(q),q);
+for(const q of ['Kendi çizgim görünür mü?','Çizdin mi ve tekrar çiz','FVG çizdin mi?','Neden çizmedin?'])
+ assert(!isAdamAnchorVisibilityQuestion(q),q);
+
+assert.deepEqual(readAdamOwnAnchorVisibilityEdit('Az önce çizdiğin çizgiyi gizle'),{visible:false});
+assert.deepEqual(readAdamOwnAnchorVisibilityEdit('Kendi çizgini tekrar göster'),{visible:true});
+for(const q of ['Çizgiyi gizle','Benim çizgimi gizle','Göstergeleri gizle','Kendi çizgini gizleme','Kendi çizgini gizle ve hepsini sil','Kendi çizgini sil'])
+ assert.equal(readAdamOwnAnchorVisibilityEdit(q),null,q);
+
+for(const q of ['Az önce çizdiğin çizgi hangi seviyede?','Çizdiğin çizginin fiyatı kaç?','Son çizdiğin çizginin noktaları nerede?'])
+ assert(isAdamAnchorDetailQuestion(q),q);
+for(const q of ['XAU/USD fiyatı kaç?','Benim çizgimin fiyatı kaç?','Çizdiğin çizgi hangi seviyede ve tekrar çiz','Hangi fiyattan alalım?'])
+ assert(!isAdamAnchorDetailQuestion(q),q);
+
+for(const q of ['Çizgiyi sakla','Bu çizimi sakla','Çizimlerimi sakla','ADAM, kendi çizgini sakla'])
+ assert(isAdamDrawingKeepAmbiguous(q),q);
+for(const q of ['Bunu sakla','Çizgiyi saklama','Çizgiyi sakla ve sil','Çizimlerimi “Çizgiyi sakla” olarak kaydet',
+ '“Çizgiyi sakla”','Son çizgiyi gizle'])
+ assert(!isAdamDrawingKeepAmbiguous(q),q);

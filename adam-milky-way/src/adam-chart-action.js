@@ -1,5 +1,5 @@
 import {adamBreakFilter} from './adam-break-filter.js?v=99470';
-import {refersToAdamChartTopic} from './adam-chart-reference.js?v=99468';
+import {refersToAdamChartTopic} from './adam-chart-reference.js?v=99663';
 import {marketSearchKey} from './market-search.js?v=99631';
 
 const commandWords=input=>String(input??'').split(/[^\p{L}\p{N}]+/u).map(marketSearchKey).filter(Boolean);
@@ -25,6 +25,18 @@ export function adamTermExplanations(input){
  const text=normalized(input);
  if(!definition.test(text))return [];
  return glossary.filter(([term])=>term.test(text)).map(([,name,tr,en])=>({name,tr,en})).slice(0,3);
+}
+export function readAdamReadOnlyStudy(input){
+ const text=normalized(input).replace(/^(?:(?:adam|lutfen|please) )+/,'');
+ const constraint='(?:cizmeden|cizme|isaretlemeden|isaretleme|(?:grafige|cizimlere|cizgilere) dokunma(?:dan)?|(?:grafigi|cizimleri|cizgileri) (?:degistirmeden|degistirme|silmeden)|without (?:drawing|changing (?:the )?chart)|do not (?:draw|change (?:the )?chart))';
+ const prefix=new RegExp('^'+constraint+'(?: |$)').exec(text);
+ const suffix=new RegExp('(?:^| )'+constraint+'(?: soyle)?$').exec(text);
+ if(!prefix&&!suffix)return null;
+ const question=(prefix?text.slice(prefix[0].length):text.slice(0,suffix.index)).trim();
+ const tr=/^(?:sadece |yalnizca )?(?:en )?son (fvg|bos|choch)(?: yi| u)? (?:nerede|nerde|hangi mumda|soyle|goster)$/.exec(question);
+ const en=/^where is (?:the )?(?:last|latest) (fvg|bos|choch)$/.exec(question);
+ const kind=(tr??en)?.[1];
+ return kind?{study:kind==='fvg'?'fvg':'breaks',breakFilter:kind==='bos'?'BOS':kind==='choch'?'CHoCH':null}:{study:null};
 }
 export function adamChartStudy(input,previous=null,instrument=null){
  const text=normalized(input);

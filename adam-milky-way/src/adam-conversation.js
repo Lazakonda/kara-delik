@@ -4,7 +4,35 @@ export function normalizeAdam(value){
     .replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,' ').trim()
     .replace(/\b(?:czidiklerini|cizdiklerni|cizidklerini|cizdiklerimi degil seninkileri)\b/g,'cizdiklerini');
 }
+// A keyboard space inside an action's negative suffix must never become an affirmative verb.
+export function hasSplitAdamNegation(value){
+  const t=normalizeAdam(value);
+  return /\b(?:(?:sil|temizle|ciz|isaretle|goster|ekle|et|gec|degistir|ver|sec) me|(?:kaldir|yap|kapat|ac|kur|gizle|uygula|calistir|iptal et) m[ae])(?:yin|yiniz)?\b/.test(t)||
+    /\bdo n t (?:please )?(?:clear|delete|remove|draw|show|add|open|close|run|apply|send|execute|cancel)\b/.test(t);
+}
+// The simple removal router cannot verify conditions or act on a withdrawn instruction.
+export function readAdamRemovalQualifier(value){
+  const t=normalizeAdam(value);
+  if(!/\b(?:sil|siler|temizle|temizler|kaldir|kaldirir|geri al|geri kaldir|remove|clear|delete)\b/.test(t))return null;
+  if(/\b(?:vazgectim|geri cekiyorum|geri cektim|bos ver|bosver|never mind|nevermind|scratch that|i take that back)\b/.test(t))
+    return 'removal-withdrawn';
+  if(/\b(?:eger|sartiyla|kosuluyla|yoksa|varsa|olursa|olmazsa|oldugunda|if|unless|until|provided|when)\b/.test(t)||
+    /\b(?:kirilirsa|kirarsa|olusursa|kapanirsa|donerse|yukselirse|duserse|teyitlenirse|dogrulanirsa|tetiklenirse|tetiklenmediyse|soylersem|onaylarsam|istersem)\b/.test(t))
+    return 'removal-conditional';
+  return null;
+}
+// An imperative mentioned in a how/meaning question is an example, not consent.
+export function readAdamCommandExplanation(value){
+  const t=normalizeAdam(value).replace(/^(?:(?:adam|lutfen|please) )+/,'');
+  const tr=/^(.+?) (?:komutu )?(?:ne demek|ne yapar|nasil calisir|ne ise yarar|nedir)$/.exec(t);
+  const en=/^(?:what does|how does) (.+?) (?:command )?(?:mean|do|work)$/.exec(t);
+  const command=(tr??en)?.[1];
+  if(!command||!/\b(?:sil|kaldir|temizle|ciz|isaretle|ekle|kur|ac|kapat|goster|test et|remove|clear|delete|draw|add|open|close|show|run|cancel)\b/.test(command))return null;
+  return /\b(?:cizdiklerini|cizdigini|cizimlerini|cizgilerini|cizimleri|cizgileri|isaretlerini|your drawings|your marks)\b/.test(command)&&
+    /\b(?:sil|kaldir|temizle|remove|clear|delete)\b/.test(command)?'remove-drawing':'other';
+}
 export function adamRequest(value){
+  if(hasSplitAdamNegation(value)||readAdamCommandExplanation(value)||readAdamRemovalQualifier(value))return null;
   const test=averageTestRequest(value);if(test)return test;
   const t=normalizeAdam(value).replace(/^(?:adam |lutfen |bana )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
   if(!t||/\b(?:degil|istemiyorum|silme\w*|kaldirma\w*|temizleme\w*|cizme\w*|yapma\w*|gosterme\w*|kapatma\w*|acma\w*|kurma\w*|ekleme\w*|gizleme\w*|etme\w*|dokunma|sakin|not|dont|don t|without|alarm|uyari|pozisyon|hesap|emri|gonder|buy|sell|backtest|pine|python|javascript)\b/.test(t))return null;

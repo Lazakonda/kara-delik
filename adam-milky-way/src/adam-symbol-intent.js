@@ -1,6 +1,14 @@
 // Interpretation only: the caller must run the application's existing symbol selector.
 const normalized=s=>String(s??'').toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD')
   .replace(/\p{M}/gu,'').replace(/[^a-z0-9/ ]+/g,' ').trim().replace(/\s+/g,' ');
+export function readAdamMetalCatalog(input){
+  const text=normalized(input).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'').replace(/ (?:lutfen|please)$/,'');
+  const hit=/^(?:katalogda )?(altin(?:in)?|gumus(?:un)?) (?:icin )?(?:hangi (?:pariteler(?:i)?|(?:para birimlerinde |dovizlerde )?(?:grafik(?:ler(?:i)?)?|grafigi)) (?:var|mevcut)|(?:paritelerini|grafiklerini|para birimlerini) listele)$/.exec(text)||
+    /^(?:which|what) (gold|silver) (?:pairs|charts) (?:are available|are listed)$/.exec(text)||
+    /^list (?:the )?(gold|silver) (?:pairs|charts)$/.exec(text);
+  if(!hit)return null;
+  return /^(?:altin|gold)/.test(hit[1])?'XAU':'XAG';
+}
 export function readAdamSymbolSwitch(input,resolve){
   const text=normalized(input).replace(/^(?:(?:adam|lutfen|simdi|bana) )+/,'')
     .replace(/ (?:lutfen|misin|musun)$/,'');
@@ -16,7 +24,9 @@ export function readAdamSymbolSwitch(input,resolve){
     return exact.length===1?{kind:'resolved',instrument:exact[0]}:null;
   }
   let target=(suffix?.[1]??prefix[1]).replace(/ (?:ya|ye|a|e)$/,'').trim();
-  if(!/^[a-z0-9]{2,16}(?:(?:\/| ?\/ ?| )[a-z0-9]{2,16}){0,2}$/.test(target))return null;
+  // Two-word currency names are accepted only in these exact metal-chart forms.
+  const exactMetalAmount=/^(?:avustralya dolari cinsinden (?:altin|gumus)|japon yeni cinsinden gumus)$/.test(target);
+  if(!exactMetalAmount&&!/^[a-z0-9]{2,16}(?:(?:\/| ?\/ ?| )[a-z0-9]{2,16}){0,2}$/.test(target))return null;
   if(/^(?:grafik|grafikte|grafigi|grafik turu|son mumlar|fvg|ict|smc|sma|rsi|atolye|raporlar|gunluk|yardim|ayarlar|fibonacci|takip listesi|alarm paneli)$/.test(target))return null;
   const code=s=>normalized(s).replace(/[ /]/g,'');
   const matches=item=>[item.name,item.code,...(item.aliases??[])].filter(Boolean).some(v=>code(v)===code(target));
