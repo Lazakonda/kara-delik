@@ -1,6 +1,8 @@
 import { closedWindow } from './closed-window.js?v=99113';
 import { validBar } from './market.js?v=99341';
 
+import {fxPriceZones} from './fx-price-zones.js?v=99667';
+
 const lookback=20,horizon=8;
 const finite=Number.isFinite;
 function fit(window,allowFlat=false){
@@ -60,7 +62,8 @@ export function slopedChannelPlotItems(levels,closedBars,{position,priceY,title}
 
 // Build both bands using only consecutive closed candles from the current
 // source. A missing child candle invalidates the whole required higher window.
-export function readFxChannelDrawing(bars,minutes,cutoff){
+export function readFxChannelDrawing(bars,minutes,cutoff,{zones=false}={}){
+  if(zones)return fxPriceZones(bars,minutes,cutoff,validBar);
   const interval=Number(minutes),higher=({5:60,60:240,240:1440})[interval];
   if(!higher||!Array.isArray(bars)||!finite(cutoff))return null;
   const step=interval*60,big=higher*60,ratio=big/step;
@@ -108,10 +111,28 @@ export function readFxChannelDrawing(bars,minutes,cutoff){
 }
 
 export function fxChannelPlotItems(levels,closedBars,projection){
-  if(levels?.length!==4)return [];
-  const groups=['main','sub'].map(scope=>slopedChannelPlotItems(levels.filter(l=>l.scope===scope),closedBars,{
+  if(![2,4].includes(levels?.length)||levels.length===2&&!levels.every(l=>finite(l.inner)))return [];
+  const scopes=['main','sub'].filter(scope=>levels.some(l=>l.scope===scope));
+  if(scopes.length*2!==levels.length)return [];
+  const groups=scopes.map(scope=>slopedChannelPlotItems(levels.filter(l=>l.scope===scope),closedBars,{
     ...projection,title:(role,price)=>projection.title(role,price,scope)
-  }).map(item=>({...item,channelScope:scope})));
+  }).map(item=>{
+    const level=levels.find(l=>l.scope===scope&&l.role===item.channelRole);
+    if(!finite(level.inner))return {...item,channelScope:scope};
+    const inside=projection.priceY(level.inner);
+    const anchors=[];
+    for(const t of level.anchors){
+      const col=level.role==='roof'?2:3,sign=level.role==='roof'?1:-1;
+      let at=-1;
+      for(let i=0;i<closedBars.length;i++){
+        const bar=closedBars[i];
+        if(bar[0]<t||bar[0]>=t+level.minutes*60)continue;
+        if(at<0||sign*(bar[col]-closedBars[at][col])>0)at=i;
+      }
+      if(at>=0&&sign*(closedBars[at][col]-level.inner)>=0)anchors.push(projection.position(at));
+    }
+    return {...item,inside,anchors,channelScope:scope,confirmed:level.confirmed};
+  }));
   return groups.every(g=>g.length===2)?groups.flat():[];
 }
 

@@ -24,6 +24,7 @@ form.addEventListener('submit',event=>{event.preventDefault();const text=get('qu
    else execute();
    return;
  }
+ if(text==='FX çiz'){answer.textContent=text;dock.response('ready');return;}
  if(text==='hemen'){answer.textContent='Hızlı yanıt';dock.response('ready');return;}
  if(text==='belirsiz'){answer.textContent='Sembolü seç';dock.response('clarify');return;}
  dock.response('working','Seçilen grafik yükleniyor…');
@@ -49,6 +50,10 @@ try{
   const input=page.locator('#question-input'),progress=page.locator('.adam-progress');
   const event=(kind,text)=>page.evaluate(([k,t])=>window.fixture.event(k,t),[kind,text]);
   const ask=async text=>{await input.fill(text);await page.getByRole('button',{name:'Gönder',exact:true}).click();};
+  const fx=page.getByRole('button',{name:'FX çiz',exact:true});
+  await input.fill('taslak');assert(await fx.isDisabled());
+  await input.fill('');await fx.click();
+  assert.equal(await page.locator('#question-answer').textContent(),'FX çiz');
   await ask('hemen');
   assert.equal(await page.locator('#question-answer').textContent(),'Hızlı yanıt');
   assert.equal(await progress.isVisible(),false);
@@ -135,3 +140,5 @@ try{
  }
  console.log('ADAM dock: real composer, loading/drawing, verified receipt, timeout/retry, clarification, cancel, and reduced motion at 320/390/1440.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
+// Verify that the command submitted by the dock also paints on the chart.
+await import('./adam-fx-draw-browser.mjs');

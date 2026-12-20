@@ -8,7 +8,7 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 <style>body{font:16px system-ui;padding:16px;background:#141819;color:#f3f3f0}canvas{background:#212526;max-width:100%;border-radius:8px}input,button{padding:8px;font:inherit} label{margin-right:4px} #reply{max-width:740px}</style>
 <h1>ADAM: FX çiz</h1><p>Tarayıcı testi • temsili, kapanmış mumlar • canlı site değil</p>
 <form><label>ADAM <input id="question-input" value="FX çiz"></label><button>Gönder</button></form>
-<p><button id=next>Eksik veri senaryosu</button></p><p id=reply role=status>Komutu bekliyorum.</p><p id=proof></p><canvas id=chart width=710 height=360></canvas>
+<p><button id=short>Kısa geçmiş</button> <button id=next>Eksik veri senaryosu</button></p><p id=reply role=status>Komutu bekliyorum.</p><p id=proof></p><canvas id=chart width=710 height=360></canvas>
 <script type=module>
 import {readAdamWatchLevelIntent} from '/src/adam-watch-level-intent.js';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from '/src/sloped-channel.js';
@@ -19,7 +19,8 @@ let chartQuestion=null,ready=true,layerMostRecent=false;
 const currentSymbol=()=>['TEST/USD'],loadedInterval='5',view='bars',replayEnd=null,state='ready',source='Tarayıcı · temsili veri';
 const fixtureStart=Math.floor(Date.now()/3600000-48)*3600;
 const make=(i,extra=0)=>{const p=100+i*.1;return [fixtureStart+i*300,p,Math.max(p,p+extra)+1,Math.min(p,p+extra)-1,p+extra];};
-const bars=Array.from({length:253},(_,i)=>make(i,i===252?1.8:0));
+const chartOffset=0;
+let bars=Array.from({length:253},(_,i)=>make(i,i===252?1.8:0));
 const scenarioSpider={stop(){}},resetGuided=()=>guided.stop(),marketDrawings={get:()=>({mode:null})};
 const currentChannelReadiness=()=>ready;
 const motionAllowed=()=>false;
@@ -54,7 +55,8 @@ document.querySelector('form').addEventListener('submit',event=>{
  ${exact('  const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;', '  const exactDrawingName=')}
  present('Bu örnek yalnız FX komutunu çalıştırır.');
 });
-byId('next').addEventListener('click',()=>{ready=!ready;guided.stop();draw();byId('proof').textContent='';byId('reply').textContent=ready?'Normal örnek.':'Eksik veri örneği. FX çiz ile tekrar dene.';});
+byId('short').addEventListener('click',()=>{bars=bars.slice(-30);guided.stop();draw();byId('proof').textContent='';byId('reply').textContent='';});
+byId('next').addEventListener('click',()=>{bars=bars.slice(-9);ready=false;guided.stop();draw();byId('proof').textContent='';byId('reply').textContent=ready?'Normal örnek.':'Eksik veri örneği. FX çiz ile tekrar dene.';});
 </script>`;
 const server=createServer(async(req,res)=>{
  const u=new URL(req.url,'http://fixture').pathname;
@@ -74,19 +76,25 @@ try{
    await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
    await page.getByRole('button',{name:'Gönder'}).click();
    await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('İki kanal da grafikte işaretlendi.'));
-   assert.match(await page.getByRole('status').textContent(),/Ana kanal \(1 sa\).*Ara kanal \(5 dk\).*Ana kanal dışında kapanış var/);
+   assert.match(await page.getByRole('status').textContent(),/Ana kanal \(1 sa\).*Ara kanal \(5 dk\).*Çatı kapanışla kırıldı/s);
    assert.match(await page.locator('#proof').textContent(),/doğrulandı/);
    assert(await page.locator('canvas').evaluate(el=>{
      const p=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
-     let ink=0;for(let i=0;i<p.length;i+=4)if(p[i]>200&&p[i+1]>175&&p[i+2]<185&&p[i+3]>190)ink++;
+     let ink=0;for(let i=0;i<p.length;i+=4)if(p[i]<155&&p[i+1]>150&&p[i+2]>220&&p[i+3]>165)ink++;
      return ink>50;
    }),'actual roof strokes reached canvas');
+   await page.getByRole('button',{name:'Kısa geçmiş'}).click();
+   await page.getByRole('textbox',{name:'ADAM'}).fill('Sedat Kişial gibi çiz');
+   await page.getByRole('button',{name:'Gönder'}).click();
+   await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('Grafikte tek kanal işaretlendi.'));
+   assert.doesNotMatch(await page.getByRole('status').textContent(),/Ana kanal/);
+   assert.match(await page.locator('#proof').textContent(),/doğrulandı/);
    await page.getByRole('button',{name:'Eksik veri senaryosu'}).click();
    await page.getByRole('button',{name:'Gönder'}).click();
-   await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('İki kanalı da doğrulayamadım; çizmedim.'));
+   await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('en az 13 geçerli mum'));
    assert.equal(await page.locator('#proof').textContent(),'');
    assert.deepEqual(errors,[]);
    await page.close();
  }
- console.log('FX dual-channel submission, browser canvas ink, and missing-data refusal passed at 390/1440.');
+ console.log('FX dual and local channel submission, browser canvas ink, and missing-data refusal passed at 390/1440.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

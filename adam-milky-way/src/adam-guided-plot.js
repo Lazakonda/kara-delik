@@ -115,16 +115,39 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
   const p=plan?.levels;
   c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
   c.font='600 10px system-ui';c.textAlign='center';c.textBaseline='middle';c.setLineDash([]);
+  // Paint one shared channel interior. The two wick zones stay distinct
+  // even when the shorter study overlaps the larger one.
+  if(Number.isFinite(items[0].inside)&&Number.isFinite(items[1]?.inside)){
+    const [floor,roof]=items;
+    const a=Math.min(frame.amountAt(0),frame.amountAt(1));
+    c.fillStyle='rgba(66,193,220,0.075)';
+    c.fillRect(floor.x,roof.inside,(floor.end-floor.x)*a,floor.inside-roof.inside);
+  }
   const tags=[];
-  items.forEach(({x,end,y,base,title,channelRole,channelScope,diagonal},i)=>{
+  items.forEach(({x,end,y,base,title,channelRole,channelScope,diagonal,inside,anchors,confirmed},i)=>{
     const a=frame.amountAt(i);if(!a)return;
-    const boundary=channelRole==='roof'?'#dec9a3':channelRole==='floor'?'#b8cdc0':null;
+    const zone=Number.isFinite(inside),main=channelScope==='main';
+    const boundary=zone?(main?'#68b5ff':'#77d8e8'):channelRole==='roof'?'#dec9a3':channelRole==='floor'?'#b8cdc0':null;
     const tip=mix(x,end,a),tint=boundary??(p?['#a7b5bf','#ef5269','#22c997'][i]:title==='FVG'?'#b2a5ff':'#87dbed');
     if(!diagonal){c.fillStyle=tint+'30';c.fillRect(x,y,tip-x,base-y);}
-    c.strokeStyle=tint;c.lineWidth=channelScope==='main'?1.5:1.1;c.setLineDash(channelScope==='main'?[5,3]:[]);c.beginPath();c.moveTo(x,y);
+    if(zone){
+      c.fillStyle=main?'rgba(245,104,132,0.22)':'rgba(255,145,161,0.16)';
+      c.fillRect(x,y,tip-x,inside-y);
+      c.strokeStyle='#e58294';c.lineWidth=.8;c.setLineDash([]);
+      c.beginPath();c.moveTo(x,inside);c.lineTo(tip,inside);c.stroke();
+    }
+    c.strokeStyle=tint;c.lineWidth=main?1.5:1.1;
+    c.setLineDash(zone?(confirmed?[]:[4,3]):main?[5,3]:[]);c.beginPath();c.moveTo(x,y);
     c.lineTo(tip,diagonal?mix(y,base,a):y);c.stroke();
     if(a<1)return;
     let label=title,cy=y-11,color=boundary?'#303332':'#294351';
+    if(zone){
+      color=main?'#244e76':'#21545d';
+      cy=channelRole==='roof'?y-11:y+11;
+      if(!confirmed)label+=' *';
+      c.fillStyle=tint;
+      for(const px of anchors)if(px>=x&&px<=tip){c.beginPath();c.arc(px,y,2.3,0,Math.PI*2);c.fill();}
+    }
     if(p){
       const long=p.target>p.entry,dir=long?1:-1;
       const ratio=(Math.abs(p.target-p.entry)/Math.abs(p.stop-p.entry)).toFixed(2);
@@ -137,7 +160,8 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
       cy=i===0?y:i===1?y+dir*10:y-dir*10;
     }
     const w=c.measureText(label).width+10;
-    const cx=Math.max(left+w/2+1,Math.min(right-w/2-1,(x+end)/2));
+    const center=zone?(main?x+w/2+5:end-w/2-5):(x+end)/2;
+    const cx=Math.max(left+w/2+1,Math.min(right-w/2-1,center));
     const limit=v=>Math.max(top+9,Math.min(bottom-9,v));
     const seq=[0,-18,18,-36,36,-54,54].map(d=>limit(cy+d));
     const ty=seq.find(v=>tags.every(t=>Math.abs(v-t.y)>=17||Math.abs(cx-t.x)>(w+t.w)/2));
