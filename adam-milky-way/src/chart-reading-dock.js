@@ -1,4 +1,5 @@
-import {mountStudyView} from './adam-study-view.js?v=99632';
+import {adamChatPhrase} from './adam-chat-phrases.js?v=99668';
+import {mountStudyView} from './adam-study-view.js?v=99668';
 import {mountLocalAdam} from './adam-local.js?v=99663';
 import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99499';
 import {mountAdamAnswerCopy} from './adam-answer-copy.js?v=99490';
@@ -156,7 +157,6 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     }});
   scroll.insertBefore(historyView.element,message);
   function selectConversation(previous){
-    studies.close();
     const visible=Boolean(previous&&!historyView.element.hidden);
     historyView.element.open=visible;
     chatTab.setAttribute('aria-pressed',String(!visible));
@@ -233,7 +233,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   let checkedText=null,checkedIntent=null;
   function draftIntent(){
     if(!getDraftIntent||!input?.value.trim())return null;
-    if(checkedText!==input.value){checkedText=input.value;checkedIntent=getDraftIntent(checkedText);}
+    if(checkedText!==input.value){checkedText=input.value;checkedIntent=getDraftIntent(adamChatPhrase(checkedText));}
     return checkedIntent;
   }
   function decidedDraft(){
@@ -244,7 +244,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     const item=plan.inspect();
     if(item&&plan.status(getPlanScope?.())==='changed')planStale=true;
     if(item&&planEvidence&&!planStale&&plan.status(getPlanScope?.())==='ready'&&
-       !adamPlanEvidenceMatches(planEvidence.note,getPlanEvidence?.(item.input,item.kind)?.note))planEvidenceStale=true;
+       !adamPlanEvidenceMatches(planEvidence.note,getPlanEvidence?.(adamChatPhrase(item.input),item.kind)?.note))planEvidenceStale=true;
     card.hidden=!planMode||(!item&&!planIssue);
     if(card.hidden)return;
     set(cardTitle,phrase('Chart plan · Not applied','Grafik planı · Uygulanmadı'));
@@ -290,16 +290,9 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(decidedDraft().kind==='changed'&&draftScope.accept(getScreenshotScope?.())){sync();input?.focus({preventScroll:true});}
   });
   const slash=input?mountAdamSlashMenu({input,phrase,isPending:()=>pending}):null;
-  const fxButton=make('button');
-  fxButton.type='button';fxButton.className='adam-fx-draw';
-  fxButton.addEventListener('click',()=>ask(phrase('Draw FX','FX çiz')));
-  contextRow.append(fxButton);
-  const studies=mountStudyView({doc,phrase,contextRow,scroll,input,canDraft:()=>!!input&&!pending&&!input.value.trim()});
+  const studies=mountStudyView({doc,phrase});
   const sync=()=>{
-    studies.refresh();
     const scopeKind=refreshDraftScope();refreshPlan();
-    fxButton.hidden=!input;
-    fxButton.disabled=pending||scopeKind!=='ok'||Boolean(input?.value.trim());
     if(submit)submit.disabled=pending||scopeKind!=='ok'||!input?.value.trim()||adamSlashMatches(input.value)!==null;
     if(input){input.style.height='auto';input.style.height=Math.min(122,input.scrollHeight)+'px';}
     const imagePrompt=getImageReviewDraft?.();
@@ -431,7 +424,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
           else if(intent.explicitInterval&&scope&&intent.explicitInterval!==scope.interval)planIssue='interval';
           else if(!scope)planIssue='chart';
           else{
-            planEvidence=getPlanEvidence?.(value,intent.planKind)??null;
+            planEvidence=getPlanEvidence?.(adamChatPhrase(value),intent.planKind)??null;
             if(getPlanEvidence&&!planEvidence)planIssue='no-match';
             else if(!plan.stage({input:value,kind:intent.planKind,scope}))planIssue='chart';
           }
@@ -453,7 +446,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       if(sentAttachment)urls.revokeObjectURL(sentAttachment.url);
       sentAttachment=attachment?.take()??null;
       refreshSentAttachment();tools?.resetDraft();
-      studies.close();studies.show(null);
+      studies.show(null);
       answer.textContent='';showEvidence();message.hidden=false;pane.classList.add('adam-has-message');set(message,value);
       delete status.dataset.phase;clearChecks();startedAt=Date.now();
       input.placeholder=phrase('Reply to ADAM…','ADAM’a yanıt ver…');
@@ -571,8 +564,6 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function refresh(){
     set(title,phrase('ADAM 5.0 · Chart reading','ADAM 5.0 · Grafik okuma'));
     set(launch,'ADAM');
-    set(fxButton,phrase('Draw FX','FX çiz'));
-    fxButton.title=phrase('Draw price zones using closed candles','Kapanmış mumlardan fiyat bölgelerini çiz');
     set(chatTab,phrase('Chat','Sohbet'));set(historyTab,phrase('All chats','Tüm sohbetler'));
     historyTab.title=phrase('Previous messages in this tab','Bu sekmedeki önceki mesajlar');
     set(close,phrase('Close','Kapat'));close.setAttribute('aria-label',phrase('Close','Kapat'));
@@ -678,5 +669,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(!input||input.value.trim()||pending||pane.hidden)return;
     input.value=text;input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));form.requestSubmit();
   }
-  return {prepare,showStudies:studies.show,isPreparing:()=>preparing,local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,showWorkspacePanel,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  return {commandText:adamChatPhrase,prepare,showStudies:studies.show,isPreparing:()=>preparing,local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,showWorkspacePanel,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }

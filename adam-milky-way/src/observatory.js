@@ -24,7 +24,7 @@ import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99667';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from './sloped-channel.js?v=99667';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99663';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from './adam-symbol-intent.js?v=99663';
-import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99667';
+import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99668';
 import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99663';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
@@ -84,7 +84,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99663';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99667';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99668';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -155,7 +155,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99667";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99668";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -5722,9 +5722,9 @@ function applyAdamRequest(action,actionReceipt=''){
     draw();return;
   }
   if(kind==='fiveHelp'){
-    replyAdam(phrase('ADAM 5.0 · Try one of these requests','ADAM 5.0 · Şunları deneyebilirsin')+'\n'+
+    replyAdam(phrase('ADAM 5.0 · Try one of these requests','Şunları yazabilirsin')+'\n'+
       phrase('Technical snapshot\nDraw Bollinger 20\nFVG add then Fibonacci hide\nList active indicators',
-        'Teknik özet ver\nBollinger 20 çiz\nFVG aç, Fibonacci kapat\nHangi göstergeler açık?'),
+        'FX çiz · FX nasıl hesaplandı? · FX sil\nTeknik özet ver\nBollinger 20 çiz\nFVG aç, Fibonacci kapat\nHangi göstergeler açık?'),
       phrase('Add an EMA or SMA and ask to backtest it. No orders are sent.',
         '“EMA 9 ve 21 kur, FVG aç ve bunu test et” ile ortalama kesişimlerini sına.\n“3 kırmızı mumdan sonra ne sıklıkla yeşil kapanır?” ile geçmişi sorgula.\n“Geri al” son gösterge grubunu geri yükler.'));
     return;
@@ -5843,10 +5843,39 @@ function adamFxSample(){
   const closed=bars.slice(Math.max(0,end-720),end).map(b=>Array.isArray(b)?b.slice(0,5):null);
   return {closed,now,interval,signature:JSON.stringify([owner,source,chartBroker,interval,end,closed])};
 }
+function adamFxScope(){
+  // Never transfer a price calculation to another instrument, feed, or replay.
+  return JSON.stringify([currentSymbol()[0],source,chartBroker,view,replayEnd===null]);
+}
+let lastFxStudy=null;
+function refreshAdamFx(active){
+  const channel=active?.watch?.channel;
+  if(!channel?.request?.fx||active.running||active.reversing)return;
+  if(channel.fxScope!==adamFxScope())return;
+  const current=readAdamActiveWatch(channel.request);
+  if(!current){active.visible=false;return;}
+  if(current.key===channel.key)return;
+  // Recompute using the new period/visible cutoff, never stretch the previous prices.
+  active.identity=guidedIdentity();
+  active.watch.channel={...current,request:channel.request};
+  active.count=current.levels.length;
+  active.playhead=620+670*active.count;
+  active.frame={...active.frame,done:true,amountAt:()=>1};
+  const q=active.owner?.watchLevel;
+  if(q&&active.owner===chartQuestion&&q.proof?.key===channel.key){
+    q.proof=current;
+    queueMicrotask(()=>{
+      if(active===guided.get()&&chartQuestion===active.owner&&q.proof===current&&active.visible)renderChartAnswer();
+    });
+  }
+}
 function readAdamActiveWatch(request){
   if(request.kind==='slopedChannel'){
     const sample=request.fx?adamFxSample():adamChannelWidthSample();
-    if(!sample||marketDrawings.get().mode)return null;
+    if(!sample||(!request.fx&&marketDrawings.get().mode))return null;
+    // Chart moves and pointer events invalidate pixels, not unchanged OHLC.
+    const cacheKey=request.fx?sample.signature+'|'+Math.floor(sample.now/(Number(sample.interval)*60)):null;
+    if(request.fx&&lastFxStudy?.key===cacheKey)return lastFxStudy.proof;
     const proof=(request.fx?readFxChannelDrawing:request.history?readPreviousSlopedChannelDrawing:readSlopedChannelDrawing)(sample.closed,sample.interval,sample.now,{zones:!!request.fx});
     if(!proof||request.direction&&request.direction!==proof.direction)return null;
     if(request.history){
@@ -5854,7 +5883,9 @@ function readAdamActiveWatch(request){
       const earliest=chartFrame?.times?.[0];
       if(!Number.isSafeInteger(earliest)||end<=earliest||end>last)return null;
     }
-    return {...proof,key:JSON.stringify([sample.signature,proof])};
+    const verified={...proof,...(request.fx?{fxScope:adamFxScope()}:{}),key:JSON.stringify([sample.signature,proof])};
+    if(request.fx)lastFxStudy={key:cacheKey,proof:verified};
+    return verified;
   }
   if(request.kind==='historyRange'){
     if(!adamStudyScope()||feedWarning)return null;
@@ -5866,6 +5897,35 @@ function readAdamActiveWatch(request){
   const channel=channelWatchView(data.snapshot,{cutoff:data.cutoff});
   const levels=channel.lines.filter(line=>!line.historical&&request.roles.includes(line.role));
   return {identity:data.identity,cutoff:data.cutoff,levels,key:JSON.stringify([data.identity,data.cutoff,levels]),state:channel.state};
+}
+function answerAdamFx(method){
+  const data=readAdamActiveWatch({kind:'slopedChannel',fx:true});
+  const summary=phrase('FX uses closed candles. Its rules approximate FxMatik. Exact formula equivalence is unverified.',
+    'FX kapanmış mumlardan hesaplanır. FxMatik ile formül eşleşmesi doğrulanmadı.');
+  const rules=phrase('The local range uses 12–20 candles. A broader range uses up to 20 complete higher bars or a longer same-period window. The latest closes are reserved for breaks and retests.',
+    'Ara kanal için 12–20 mum kullanırım. Ana kanal için üst periyottan en fazla 20 tam muma, yeterli veri yoksa aynı periyotta daha geniş bir aralığa bakarım. Son kapanışları kırılım ve geri test için ayırırım.');
+  if(!data){
+    replyAdam((method?summary+'\n':'')+phrase('No valid FX window. I need a loaded chart and at least 13 consecutive closed candles.',
+      'FX için yüklenmiş bir grafik ve art arda kapanmış en az 13 geçerli mum gerekiyor.'),rules);return;
+  }
+  const count=data.levels.filter(l=>l.confirmed).length;
+  const rows=[method?summary:currentSymbol()[0]+' · '+data.interval+phrase(' min',' dk')+' · '+timeLabel(data.cutoff),
+    count+'/'+data.levels.length+phrase(' boundaries have two or more separate touches.',' sınırda en az iki bağımsız temas var.')];
+  const detail=[rules,source+' · '+timeLabel(data.cutoff)];
+  for(const level of data.levels){
+    const label=(level.scope==='main'?phrase('Main','Ana'):phrase('Local','Ara'))+' '+
+      (level.role==='roof'?phrase('roof','çatı'):phrase('floor','zemin'));
+    const range=[level.price,level.inner].sort((a,b)=>a-b).map(n=>priceText(n));
+    const line=label+' · '+[...new Set(range)].join(' – ')+' · '+level.touches+phrase(' touch(es)',' temas');
+    if(!method)rows.push(line);
+    detail.push(line+' · '+level.count+' × '+level.minutes+phrase(' min',' dk')+'\n'+level.anchors.map(t=>timeLabel(t)).join(' · '));
+  }
+  if(method)rows.push(phrase('I group nearby peaks and troughs at least three candles apart. * marks a provisional extreme.',
+    'Aralarında en az üç mum olan yakın tepe ve dipleri gruplarım. * ikinci teması olmayan geçici sınırı gösterir.'));
+  const phase={inside:phrase('Close inside.','Kapanış içeride.'),broken:phrase('Break on close. Retest pending.','Kapanışla kırıldı. Geri test bekleniyor.'),
+    held:phrase('Retested and closed outside.','Geri testte kapanış dışarıda kaldı.'),returned:phrase('Closed back inside.','Kapanış tekrar içeride.')};
+  if(!method)rows.push((data.higher?phrase('Main','Ana'):phrase('Local','Ara'))+' · '+phase[data.phase]);
+  replyAdam(rows.join('\n'),detail.join('\n'));
 }
 function openAdamActiveWatch(q){
   if(chartQuestion?.watchLevel!==q||!chartReadingDock?.isOpen())return;
@@ -6120,6 +6180,7 @@ function draw() {
       }
     }
     const active=guided.get();
+    refreshAdamFx(active);
     const relevant=active&&active.identity===guidedIdentity()&&
       (active.anchor?!chartOffset&&!feedWarning&&active.anchor.proof.points.every(p=>
         p.time===undefined||closedBars.some(bar=>bar[0]===p.time&&
@@ -6141,6 +6202,13 @@ function draw() {
     const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...priceBars.map(bar=>bar[2]), ...visibleMarks.map((mark) => mark[1]));
     const low = Math.min(tick?.price ?? Infinity,...band, ...visibleBars.map((bar) => bar[3]), ...priceBars.map(bar=>bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
+    // Fit once when explicitly plotting FX. Later manual zoom keeps its
+    // scale and the canvas clips each band independently at the plot edge.
+    if(overlay?.watch?.channel?.request?.fx&&overlay.running&&!overlay.reversing&&
+        manualPriceRange&&historicPrices.some(p=>p<manualPriceRange.min||p>manualPriceRange.max)){
+      manualPriceRange=null;
+      overlay.owner.watchLevel.fit=true;
+    }
     const scale=manualPriceRange??{min:low-span*.05,max:high+span*.05};
     const axisFont=chartAppearance.axisLabelSize+'px ui-monospace, monospace';
     context.font=axisFont;
@@ -8320,7 +8388,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       present(phrase('The active channel changed. Ask again for current levels.','Aktif kanal değişti. Güncel seviyeleri tekrar sor.'),'blocked');return;
     }
     if(!read?.levels.length){
-      const fxIssue=!q.request.fx?null:marketDrawings.get().mode?phrase('Finish the active drawing tool first.','Önce açık çizim aracını kapat.'):
+      const fxIssue=!q.request.fx?null:
         !adamFxSample()?phrase('Open one loaded candle chart and try again.','Tek bir mum grafiği aç ve veriler yüklenince tekrar dene.'):
         phrase('FX needs 13 consecutive closed candles and a measurable range. Try a shorter interval.',
           'FX için art arda kapanmış en az 13 geçerli mum ve fiyat aralığı gerekiyor. Daha kısa bir zaman dilimi dene.');
@@ -8344,7 +8412,10 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
         details.push(name+' · '+group[0].count+' × '+span+' · '+group.map(l=>edge(l)+' '+l.touches+phrase(' touch(es)',' temas')).join(' / '));
       }
       if(read.levels.some(l=>!l.confirmed))rows.push(phrase('* Single touch, provisional.','* Tek temaslı, geçici sınır.'));
+      if(q.fit)details.push(phrase('Price scale was fitted to the FX range.','Fiyat ölçeği FX bölgelerini gösterecek şekilde ayarlandı.'));
       if(read.coincident)details.push(phrase('Both ranges overlap. Shown once.','İki kanal çakıştığı için tek katman gösteriliyor.'));
+      details.push(phrase('Calculated from closed candles. * marks an extreme without a second independent touch.',
+        'Kapanmış mumlardan hesaplandı. * ikinci bağımsız teması olmayan uç seviyeyi gösterir.'));
       const boundary=read.side==='up'?phrase('Roof','Çatı'):phrase('Floor','Zemin');
       const phase={inside:phrase('Close inside the range.','Kapanış kanal içinde.'),
         broken:boundary+phrase(' broken on close. Waiting for retest.',' kapanışla kırıldı. Geri test bekleniyor.'),
@@ -9540,7 +9611,8 @@ function adamSameScenarioDrawing(text){
 
 byId('question-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  const submitted = byId('question-input').value;
+  const rawMessage=byId('question-input').value;
+  const submitted = chartReadingDock?.isOpen()?(chartReadingDock.commandText?.(rawMessage)??rawMessage):rawMessage;
   const scopedAction=chartReadingDock?.isOpen()?readWorkspaceAction(submitted):null;
   const checkedDrawingSelection=['drawing-tool-select-check','drawing-pending-undo'].includes(scopedAction?.id)?adamVerifiedDrawingSelection():null;
   const axisLabelStepScope=scopedAction?.id==='axis-label-size-step'?adamAppearanceEditSnapshot():null;
@@ -9559,6 +9631,9 @@ byId('question-form').addEventListener('submit', (event) => {
   const priceAxisEditScope=scopedAction?.id==='chart-price-axis-set'?adamPriceAxisEditScope():null;
   const utcPanScope=scopedAction?.id==='closed-candle-utc-pan'?adamUtcPanScope(scopedAction):null;
   const execute=()=>{
+  if(chartReadingDock?.isOpen()&&(submitted==='FX hesap yöntemi'||submitted==='FX kontrol')){
+    answerAdamFx(submitted==='FX hesap yöntemi');return;
+  }
   const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;
   if(sloped?.kind==='slopedChannel'){
     const q={request:sloped,proof:readAdamActiveWatch(sloped),original:submitted.trim()};
