@@ -22,8 +22,11 @@ const bars=Array.from({length:253},(_,i)=>make(i,i===252?1.8:0));
 const scenarioSpider={stop(){}},resetGuided=()=>guided.stop(),marketDrawings={get:()=>({mode:null})};
 const currentChannelReadiness=()=>ready;
 const motionAllowed=()=>false;
-const adamChannelWidthSample=()=>ready?{closed:bars,interval:'5',now:bars.at(-1)[0]+300,signature:'fixture-owner'}:null;
-const chartReadingDock={isOpen:()=>true,response(){},showChart:()=>true,
+const chartBroker='',pairWorkspace=null,chartTabOwner=()=>['TEST/USD','5','fixture'],objectTreeCurrentKey=JSON.stringify;
+const lens=document.createElement('input');lens.id='lens';lens.value='5';document.body.append(lens);
+${exact('function adamChannelWidthSample(){','function readAdamActiveWatch(request){')}
+let dockOpen=true;
+const chartReadingDock={isOpen:()=>dockOpen,response(){},showChart:()=>{if(matchMedia('(max-width:760px)').matches)dockOpen=false;return true;},
  recordVerified:label=>byId('proof').textContent=label,showResearchAction(){}};
 ${exact('function guidedIdentity(){','function runAdamCandleCsv(action){')}
 ${exact('function readAdamActiveWatch(request){','function showSpiderChannel(')}
@@ -45,7 +48,9 @@ function renderChartAnswer(){
 }
 document.querySelector('form').addEventListener('submit',event=>{
  event.preventDefault();byId('proof').textContent='';
- ${exact("  const submitted = byId('question-input').value;", '  const checkedDrawingSelection=').replace("  const scopedAction=chartReadingDock?.isOpen()?readWorkspaceAction(submitted):null;",'')}
+ dockOpen=true;
+ const submitted=byId('question-input').value;
+ ${exact('  const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;', '  const exactDrawingName=')}
  present('Bu örnek yalnız FX komutunu çalıştırır.');
 });
 byId('next').addEventListener('click',()=>{ready=!ready;guided.stop();draw();byId('proof').textContent='';byId('reply').textContent=ready?'Normal örnek.':'Eksik veri örneği. FX çiz ile tekrar dene.';});

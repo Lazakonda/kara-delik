@@ -5821,6 +5821,16 @@ function currentChannelReadiness(){
   return view==='bars'&&state==='ready'&&autoFollow&&!chartOffset&&replayEnd===null&&
     !feedWarning&&!tracked&&!spotlight&&navigator.onLine!==false&&liveCandidateContext().kind==='ready';
 }
+function adamChannelWidthSample(){
+  const interval=String(loadedInterval),now=Date.now()/1000,step=Number(interval)*60;
+  if(!currentChannelReadiness()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||
+    String(byId('lens')?.value)!==interval||![300,3600,14400].includes(step))return null;
+  const owner=objectTreeCurrentKey(chartTabOwner());
+  if(!owner)return null;
+  const closed=bars.slice(-720).filter(row=>Array.isArray(row)&&Number.isSafeInteger(row[0])&&row[0]+step<=now)
+    .map(row=>row.slice(0,5));
+  return {closed,now,interval,signature:JSON.stringify([owner,source,chartBroker,closed])};
+}
 function readAdamActiveWatch(request){
   if(request.kind==='slopedChannel'){
     const sample=adamChannelWidthSample();
@@ -9505,13 +9515,6 @@ byId('question-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const submitted = byId('question-input').value;
   const scopedAction=chartReadingDock?.isOpen()?readWorkspaceAction(submitted):null;
-  const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;
-  if(sloped?.kind==='slopedChannel'){
-    const q={request:sloped,proof:readAdamActiveWatch(sloped),original:submitted.trim()};
-    chartQuestion={watchLevel:q};
-    if(q.proof?.levels.length)openAdamActiveWatch(q);else renderChartAnswer();
-    return;
-  }
   const checkedDrawingSelection=['drawing-tool-select-check','drawing-pending-undo'].includes(scopedAction?.id)?adamVerifiedDrawingSelection():null;
   const axisLabelStepScope=scopedAction?.id==='axis-label-size-step'?adamAppearanceEditSnapshot():null;
   const displayZoneScope=scopedAction?.id==='appearance'&&scopedAction.key==='zone'?adamAppearanceEditSnapshot():null;
@@ -9529,6 +9532,13 @@ byId('question-form').addEventListener('submit', (event) => {
   const priceAxisEditScope=scopedAction?.id==='chart-price-axis-set'?adamPriceAxisEditScope():null;
   const utcPanScope=scopedAction?.id==='closed-candle-utc-pan'?adamUtcPanScope(scopedAction):null;
   const execute=()=>{
+  const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;
+  if(sloped?.kind==='slopedChannel'){
+    const q={request:sloped,proof:readAdamActiveWatch(sloped),original:submitted.trim()};
+    chartQuestion={watchLevel:q};
+    if(q.proof?.levels.length)openAdamActiveWatch(q);else renderChartAnswer();
+    return;
+  }
   const exactDrawingName=chartReadingDock?.isOpen()?readAdamSavedDrawingIntent(submitted,normalizeAdam):null;
   if(['provide-name','restore-choice'].includes(exactDrawingName?.kind)){runAdamSavedDrawing(exactDrawingName);return;}
   const explanation=chartReadingDock?.isOpen()?readAdamCommandExplanation(submitted):null;
