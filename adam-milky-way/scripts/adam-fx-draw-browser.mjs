@@ -45,7 +45,7 @@ function renderChartAnswer(){
 }
 document.querySelector('form').addEventListener('submit',event=>{
  event.preventDefault();byId('proof').textContent='';
- ${exact("  const submitted = byId('question-input').value;", '  const manualItemScope=').replace("  const scopedAction=chartReadingDock?.isOpen()?readWorkspaceAction(submitted):null;",'')}
+ ${exact("  const submitted = byId('question-input').value;", '  const checkedDrawingSelection=').replace("  const scopedAction=chartReadingDock?.isOpen()?readWorkspaceAction(submitted):null;",'')}
  present('Bu örnek yalnız FX komutunu çalıştırır.');
 });
 byId('next').addEventListener('click',()=>{ready=!ready;guided.stop();draw();byId('proof').textContent='';byId('reply').textContent=ready?'Normal örnek.':'Eksik veri örneği. FX çiz ile tekrar dene.';});
@@ -63,6 +63,7 @@ try{
  browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
  for(const width of [390,1440]){
    const page=await browser.newPage({viewport:{width,height:800},isMobile:width===390,hasTouch:width===390});
+   page.setDefaultTimeout(8000);
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
    await page.getByRole('button',{name:'Gönder'}).click();
@@ -83,4 +84,3 @@ try{
  }
  console.log('FX dual-channel submission, browser canvas ink, and missing-data refusal passed at 390/1440.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
-
