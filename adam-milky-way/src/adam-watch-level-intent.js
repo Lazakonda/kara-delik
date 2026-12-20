@@ -3,6 +3,26 @@ const norm=input=>String(input??'').toLocaleLowerCase('tr').replaceAll('ı','i')
  .replace(/\bgafikte\b/g,'grafikte').replace(/\bgrafikde\b/g,'grafikte');
 export function readAdamWatchLevelIntent(input){
  const text=norm(input).replace(/^(?:adam |lutfen )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
+ if(typeof input==='string'&&input.length<=80&&!/["'“”‘’«»\x60]|[?;:]/u.test(input)&&
+   /^(?:(?:bu grafikte|grafikte|grafige) )?(?:fx|fx matik|fxmatik) (?:kanallari )?ciz$/.test(text))
+   return {kind:'slopedChannel',fx:true,roles:['roof','floor'],trigger:false,wantsChart:true};
+ // Shortcuts still require a channel qualifier or an explicit drawing verb.
+ // Bare “kanal” is not enough to choose between horizontal/current/historical.
+ const alias=/^(?:(?:bu grafikte|grafikte|grafige) )?(?:(eski|onceki|son kirilan) kanal(?:i|lar|lari)?(?: (?:ciz|goster|isaretle))?|(egimli|paralel|yukselen|dusen) (?:kanal|ciz)|(?:fx|fx matik|fxmatik) kanal|ciz kanal)$/.exec(text);
+ if(alias&&typeof input==='string'&&input.length<=80&&!/["'“”‘’«»\x60]|[?;:]/u.test(input)){
+   if(text.endsWith('ciz kanal'))return {roles:['roof','floor'],trigger:false,wantsChart:true};
+   return {kind:'slopedChannel',roles:['roof','floor'],trigger:false,wantsChart:true,
+     ...(alias[1]?{history:true}:{direction:alias[2]==='yukselen'?'up':alias[2]==='dusen'?'down':null})};
+ }
+ if(typeof input==='string'&&input.length<=120&&!/["'“”‘’«»\x60]|[?;:]/u.test(input)&&
+   /^(?:(?:grafikte|grafige) )?(?:son kirilan (?:egimli )?kanali|(?:eski|onceki) (?:egimli )?(?:kanali|kanallari|kanal cizgilerini)) (?:ciz|goster|isaretle)$/.test(text))
+   return {kind:'slopedChannel',roles:['roof','floor'],trigger:false,wantsChart:true,history:true};
+ if(typeof input==='string'&&input.length<=130&&!/["'“”‘’«»\x60]|[?;:]/u.test(input)&&
+   /^(?:(?:bu grafikte|grafikte|grafige) )?(?:(?:egimli|paralel|yukselen|dusen) kanal(?:i| cizgilerini)?|(?:sedat kisi(?:s)?al|fxmatik) (?:gibi|tarzinda) (?:kanali|kanal cizgilerini|cati ve zemini)) (?:ciz|goster|isaretle)$/.test(text))
+   return {kind:'slopedChannel',roles:['roof','floor'],trigger:false,wantsChart:true,
+     direction:text.startsWith('yukselen ')||text.includes(' yukselen ')?'up':
+       text.startsWith('dusen ')||text.includes(' dusen ')?'down':null};
+ if(/\b(?:sedat kisi(?:s)?al|fxmatik|(?:eski|onceki|egimli|paralel|yukselen|dusen) (?:egimli )?kanal\w*)\b/.test(text))return null;
  if(/\b(?:emir|islem|alarm|sil|kaldir|gosterme\w*|cizme\w*|nedir|ne demek|stop|giris|tp|sl)\b/.test(text))return null;
  const short=/^(?:bu grafikte )?(cati(?: ve zemin| zemin)?|zemin(?: ve cati| cati)?|tetik(?: noktasi| seviyesi)?)(?: (?:ne|kac|kacta|seviyesi kac|seviyeleri ne))?$/.exec(text);
  if(short){

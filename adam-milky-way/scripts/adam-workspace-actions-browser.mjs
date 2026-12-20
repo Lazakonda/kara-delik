@@ -2251,3 +2251,5 @@ await import("./adam-study-reference-browser.mjs");
 await import("./adam-idempotent-chain-browser.mjs");
 
 await import("./adam-candle-direction-browser.mjs");
+
+await import("./adam-fx-draw-browser.mjs");
