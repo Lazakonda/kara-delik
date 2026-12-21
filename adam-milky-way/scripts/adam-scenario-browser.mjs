@@ -13,7 +13,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from '/src/adam-scenario-view.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
@@ -107,6 +107,7 @@ try{
   if(width===390)assert.equal(phases,'done');else for(const s of ['candles','rule','levels','done'])assert(phases.includes(s));
   await page.emulateMedia({reducedMotion:'reduce'});
   await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
+  assert.match(await answer.innerText(),/yeni mum kapanmadı/);
   assert.match(await answer.innerText(),/2056 kontrol/);
   await canvas.click();
   assert.equal(await canvas.getAttribute('data-reference'),'true');

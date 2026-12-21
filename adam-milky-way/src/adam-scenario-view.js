@@ -32,6 +32,50 @@ export function scenarioSelection(scan,gate){
   return {kind:'conditional',mode:row.mode,levels:row.plan,ratio:row.ratio};
 }
 
+// A review explains the delta between two analyses, not a fresh order.
+export function studyReviewAnswer(previous,current,{price,time,t}){
+  const a=previous.selection,b=current.selection;
+  const before=a.levels,after=b.levels;
+  const fresh=current.closeTime>previous.closeTime;
+  const stamp=fresh?t('New close','Yeni kapanış'):t('Same close','Aynı kapanış');
+  const header=t('Rechecked','Yeniden kontrol ettim')+' · '+stamp;
+  const columns=[
+    ['entry',t('Entry threshold','Giriş eşiği')],['stop','SL'],['target','TP'],
+  ];
+  const changes=before&&after?columns.flatMap(([key,label])=>{
+    if(![before[key],after[key]].every(Number.isFinite))return [];
+    const old=price(before[key]),next=price(after[key]);
+    return old===next?[]:[label+' '+old+' → '+next];
+  }):[];
+  let verdict;
+  if(!after)verdict=before?t('Previous plan no longer qualifies. Do not treat its levels as current.',
+    'Önceki plan artık koşulları karşılamıyor. Eski seviyeler güncel değil.'):t('Still no qualifying entry.','Hâlâ koşulları karşılayan giriş yok.');
+  else if(!before)verdict=t('A new scenario appeared. Its confirmation status is below.','Yeni bir senaryo oluştu. Teyit durumu aşağıda.');
+  else if(before.direction!==after.direction)verdict=t('Direction reversed. Discard the old plan.','Yön değişti. Eski planı dikkate alma.');
+  else if(a.mode!==b.mode)verdict=t('Same direction, different setup.','Yön aynı, senaryo değişti.');
+  else if(changes.length)verdict=t('Same direction, revised levels.','Yön aynı, seviyeler değişti.');
+  else verdict=t('Direction and displayed levels unchanged.','Yön ve görünen seviyeler aynı.');
+  if(before&&after&&a.kind!==b.kind)verdict+=' '+(b.kind==='confirmed'?
+    t('The current chart now confirms it.','Güncel grafik teyit veriyor.'):
+    t('The confirmation is no longer valid.','Teyit artık geçerli değil.'));
+  const step=Number(current.period)*60;
+  const validCloseTimes=Number.isFinite(step)&&step>0&&
+    [previous.closeTime,current.closeTime].every(Number.isFinite);
+  const closeNote=validCloseTimes?t('Candle close: ','Mum kapanışı: ')+time(previous.closeTime+step)+
+    (fresh?' → '+time(current.closeTime+step):''):'';
+  const oldScan=previous.scan,newScan=current.scan;
+  const settings=[];
+  if(Number.isFinite(oldScan?.cost)&&Number.isFinite(newScan?.cost)&&oldScan.cost!==newScan.cost)
+    settings.push(t('Cost ','Maliyet ')+round(oldScan.cost,t)+' → '+round(newScan.cost,t)+t(' bps',' baz puan'));
+  if(Number.isFinite(oldScan?.horizon)&&Number.isFinite(newScan?.horizon)&&oldScan.horizon!==newScan.horizon)
+    settings.push(t('Evaluation window ','Değerlendirme süresi ')+oldScan.horizon+' → '+newScan.horizon+t(' bars',' mum'));
+  return {
+    text:[header,verdict,changes.join(' · '),!fresh?t('No new closed candle since the previous analysis.',
+      'Önceki analizden beri yeni mum kapanmadı.'):''].filter(Boolean).join('\n'),
+    details:[closeNote,...settings].filter(Boolean).join('\n'),
+  };
+}
+
 export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t}){
   const {levels:l,kind}=p, confirmed=kind==='confirmed',name=ruleName(p.mode,t);
   const intro=symbol+' · '+interval+t('m',' dk')+' · ';
