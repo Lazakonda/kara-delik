@@ -115,7 +115,7 @@ try{
   assert.match(await answer.innerText(),/2056 kontrol/);
   await send('Neden bu yön?');await wait(/Ters yönde|Ters senaryo/);
   await send('Bu plan FX’e uyuyor mu?');await wait(/FX · Ana/);
-  await send('XAUUSD grafiğini oku');await wait(/Kapanmış mumlar/);
+  await send('Sadece XAUUSD grafiğini oku, işlem önerme.');await wait(/Kapanmış mumlar/);
   assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
   await send('Emin misin?');await wait(/Yeniden kontrol ettim/);
   await canvas.click();

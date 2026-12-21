@@ -54,8 +54,20 @@ export function readScenarioRequest(raw,resolve,context=false){
       return {kind:'review',focus:'fx'};
   }
   const reading=/\b(?:grafigi(?:ni)? (?:oku|okur|okuyabilir|analiz et|analiz eder|yorumla|incele)|piyasayi oku|teknik analiz yap|grafige bak|grafik ne diyor|grafikte ne goruyorsun|read the chart)\b/;
+  // Honor explicit limits only on a complete positive chart-reading request.
+  // Do not erase negation before an order, drawing, or mixed request.
+  let readLimit=false;
+  if(reading.test(t)){
+    const restriction='(?:islem (?:onerme|onermeden|onerisi verme)|sinyal verme|cizim yapma)';
+    const head=new RegExp('^'+restriction+' (?:ama |yalnizca |sadece )?');
+    const tail=new RegExp(' (?:ama |ancak )?'+restriction+'$');
+    const core=t.replace(head,'').replace(tail,'').replace(/\byalnizca\b/g,'sadece');
+    readLimit=core!==t;
+    if(readLimit)t=core.trim();
+  }
   const useFx=/\b(?:fx|fxmatik)\b/.test(t);
   const onlyRead=reading.test(t)&&!/\b(?:islem|plan|pozisyon|oneri|giris|entry|tp|sl|sinyal|setup|trade|long|short|yon|ciz|isaretle)\b/.test(t);
+  if(readLimit&&!onlyRead)return null;
   if(reading.test(t))t=t.replace(reading,onlyRead?'islem onerisi ver':' ');
   t=t.replace(/\b(?:fx|fxmatik)(?: (?:ile|e gore|e bakarak|indikatoruyle|indikatorune gore|indikatoru ile|kanallariyla|bolgelerine gore|kanalina gore))?\b/g,' ')
     .replace(/\b(?:bana )?(?:pozisyon|trade) (?:onerisi|oner|fikri|bul|ver|plani)\b/g,'islem onerisi')

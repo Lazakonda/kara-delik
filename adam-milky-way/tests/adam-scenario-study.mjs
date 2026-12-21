@@ -32,6 +32,20 @@ for(const [lines,focus] of [[naturalReviews,undefined],[naturalExplanations,'exp
 for(const line of ['bu planı baştan inceler misin ve emir aç','bu yönü niçin seçtin BTC',
   'bu plan FX’e uyuyor mu ve alarm kur','bu planı gözden geçirme','ters yönü de değerlendir ve işlem aç'])
   assert.equal(parse(line,true),null,line);
+for(const [line,symbol,interval] of [
+  ['Sadece grafiği oku, işlem önerme.',null,null],
+  ['İşlem önerisi verme, sadece altın grafiğini oku','XAU/USD',null],
+  ['XAUUSD 5 dk grafiğini oku ama sinyal verme','XAU/USD','5'],
+  ['BTC grafiğini yorumla, çizim yapma','BTC/USD',null],
+  ['Grafiği oku, işlem önermeden',null,null],
+]){
+  assert.deepEqual(parse(line),{kind:'scan',symbol,interval,plot:false,focus:'read'},line);
+}
+for(const line of ['grafiği okuma işlem önerme','grafiği oku işlem önerme ve alarm kur',
+  'grafiği oku, long mu short mu, işlem önerme','grafiği oku, işlem önerme ama grafiğe çiz',
+  'işlem önerisi verme','işlem önerme ve emir aç'])
+  assert.equal(parse(line),null,line);
+assert.equal(parse('XAUUSD ve BTC grafiklerini oku, işlem önerme')?.kind??null,null);
 const series=(n=720,d=1)=>Array.from({length:n},(_,i)=>{
  const o=4000+d*(Math.sin(i*.37)*13+i*.4),c=4000+d*(Math.sin((i+1)*.37)*13+(i+1)*.4);
  return [1800000000+i*300,o,Math.max(o,c)+2,Math.min(o,c)-2,c];
