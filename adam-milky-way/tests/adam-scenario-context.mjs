@@ -15,6 +15,10 @@ for(const s of ['XAUUSD grafiğini oku','altın için grafik ne diyor','XAU/USD 
 for(const s of ['FX ile işlem öner','altın fx bölgelerine göre işlem önerisi ver','XAUUSD FX ile pozisyon önerisi ver','FX destekliyor mu']){
   assert.equal(parse(s)?.focus,'fx',s);
 }
+for(const s of ['XAUUSD grafiğini oku ve işlem önerisi ver','XAUUSD 5 dk grafiği baştan sona oku, yön ver ve giriş TP SL çiz',
+ 'FX indikatörüne göre XAUUSD işlem önerisi ver','altına işlem öner','XAUUSD işlem bulurmusun','bana altın için long mu short mu söyler misin']){
+  const q=parse(s);assert.equal(q?.symbol,'XAU/USD',s);assert.equal(q?.plot,true,s);
+}
 for(const s of ['FX çiz','FX sil','bu pozisyonu kapat','işlem aç','pozisyon aç','bir lot al','FX ile emir gönder',
  'FX grafiğini oku ve pozisyon aç','neden short aç','tekrar kontrol et ve al','grafiği okuma','FX ile işlem önerme','alarm kur'])assert.equal(parse(s),null,s);
 

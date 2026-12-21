@@ -6,8 +6,8 @@ const fixes={
   obnerisi:'onerisi',onersi:'onerisi',onersisi:'onerisi',onerisiu:'onerisi',oneriisi:'onerisi',oenrisi:'onerisi',
   grfaikte:'grafikte',grafkte:'grafikte',grafta:'grafikte',grafikde:'grafikte',grafigte:'grafikte',
   grfaige:'grafige',grafige:'grafige',goseter:'goster',gostr:'goster',czi:'ciz',cz:'ciz',
-  xausd:'xauusd',xauusdd:'xauusd',altinda:'altin',altinin:'altin',altindan:'altin',altini:'altin',
-  verirmisin:'verir misin',cizermisin:'cizer misin',verebilirmisin:'verebilir misin',gosterirmisin:'gosterir misin'
+  xausd:'xauusd',xauusdd:'xauusd',altina:'altin',altinda:'altin',altinin:'altin',altindan:'altin',altini:'altin',
+  bulurmusun:'bulur musun',bulabilirmisin:'bulabilir misin',soylermisin:'soyler misin',soyler:'soyle',verirmisin:'verir misin',cizermisin:'cizer misin',verebilirmisin:'verebilir misin',gosterirmisin:'gosterir misin'
 };
 const periods={scalp:'5',scalping:'5','day trade':'60',intraday:'60',swing:'240',m5:'5',m15:'15',m30:'30',
  h1:'60',h2:'120',h4:'240',h8:'480',h12:'720',d1:'1440'};
@@ -28,6 +28,14 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\bislem (?:bulabilir|verebilirmisin|onerirmisin|onerebilirmisin)\b/g,'islem oner')
     .replace(/\b(tum|butun) olasiliklari (?:deneyerek|dene ve|kontrol edip)\b/g,'')
     .replace(/\s+/g,' ').trim();
+  t=t.replace(/\b(?:grafik|grafigi|grafigini) (?:bastan sona |detayli |iyice )?(?:oku|okur|okuyabilir|yorumla|incele|analiz et|analiz eder)\b/g,'grafigi oku')
+    .replace(/\b(?:grafik|grafigi|grafigini) (?:inceleyip|okuyup|analiz edip|okuyarak)\b/g,'grafigi oku ve')
+    .replace(/\b(?:grafik okuma|grafik analizi yap|grafigine bak|(?:teknik )?analiz yap|analiz eder misin)\b/g,'grafigi oku')
+    .replace(/\b(?:tekrar|yeniden) bastan sona kontrol\b/g,'bastan sona kontrol')
+    .replace(/\b(?:islem|pozisyon) (?:verebilir misin|bulabilir misin|bulur musun|onerebilir misin)\b/g,'islem onerisi ver')
+    .replace(/\b(?:islem )?yon(?:u|unu)? (?:ne|ver|goster|soyle|nasil)\b/g,'islem yonu')
+    .replace(/\b(?:islem|pozisyon) onerisinde bulun\b/g,'islem onerisi ver')
+    .replace(/\bbir tane\b/g,'bir').replace(/\b(?:soyler|soyleyebilir)\b/g,'soyle');
   const question=t.replace(/^(?:adam |peki |lutfen )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
   if(/^(?:emin|emin ?mi(?:sin|siniz|sn)|emin misn|emin mi|are you sure|double check|recheck|tekrar bak|(?:hala )?(?:(?:bu |son |verdigin )?(?:islem|pozisyon|plan|oneri|senaryo|islem onerisi) )?(?:hala )?(?:gecerli mi|bozuldu mu|devam ediyor mu|iptal oldu mu|tetiklendi mi|teyit geldi mi|ne durumda|degisti mi)|(?:tp|sl|hedef|stop) (?:oldu mu|geldi mi|goruldu mu)|(?:bu |son |verdigin )?(?:pozisyonu|islemi|islem onerini|islem onerisini|plani|onerini|senaryoyu|seviyeleri) (?:bastan sona |tekrar |bir daha |yeniden )?(?:kontrol et|kontrol eder|incele|guncelle|gozden gecir)|(?:tekrar|yeniden|bir daha|bastan sona) (?:pozisyonu |islemi |plani )?(?:kontrol eder|bak|bakabilir|incele|tarar|kontrol et)|(?:gercekten |bundan |bu pozisyondan |bu islemden )?emin ?(?:misin|mi|msin|misn)(?: tekrar kontrol et| bir daha bak| bastan sona kontrol et)?)$/.test(question)&&
      (context||/^(?:emin|gercekten emin|bundan emin|are you sure|double check|recheck)/.test(question)))return {kind:'review'};
@@ -38,8 +46,8 @@ export function readScenarioRequest(raw,resolve,context=false){
   const reading=/\b(?:grafigi(?:ni)? (?:oku|okur|okuyabilir|analiz et|analiz eder|yorumla|incele)|piyasayi oku|teknik analiz yap|grafige bak|grafik ne diyor|grafikte ne goruyorsun|read the chart)\b/;
   const useFx=/\b(?:fx|fxmatik)\b/.test(t);
   const onlyRead=reading.test(t)&&!/\b(?:islem|plan|pozisyon|oneri|giris|entry|tp|sl|sinyal|setup|trade|long|short|yon|ciz|isaretle)\b/.test(t);
-  if(onlyRead)t=t.replace(reading,'islem onerisi ver');
-  t=t.replace(/\b(?:fx|fxmatik)(?: (?:ile|e gore|e bakarak|indikatoruyle|bolgelerine gore|kanalina gore))?\b/g,' ')
+  if(reading.test(t))t=t.replace(reading,onlyRead?'islem onerisi ver':' ');
+  t=t.replace(/\b(?:fx|fxmatik)(?: (?:ile|e gore|e bakarak|indikatoruyle|indikatorune gore|indikatoru ile|kanallariyla|bolgelerine gore|kanalina gore))?\b/g,' ')
     .replace(/\b(?:bana )?(?:pozisyon|trade) (?:onerisi|oner|fikri|bul|ver|plani)\b/g,'islem onerisi')
     .replace(/\b(?:islem|pozisyon) (?:bulur musun|arar misin|onerir misin|ara|onerir|onerirmisin|bak|bakabilir misin|bakarmisin|lazim|istiyorum|firsati|firsati var mi|cikart|cikar)\b/g,'islem onerisi')
     .replace(/\b(?:long mu short|short mu long|long veya short|long ya da short)\b/g,'long mi short')
