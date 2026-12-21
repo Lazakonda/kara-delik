@@ -1,6 +1,6 @@
 import {readScenarioRequest} from './adam-scenario-request.js?v=99670';
 import {createScenarioScan} from './adam-scenario-study.js?v=99670';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from './adam-scenario-view.js?v=99670';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from './adam-scenario-view.js?v=99671';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -159,7 +159,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99670";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99671";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9697,7 +9697,29 @@ function studyRevision(){
   const {total,horizon}=historicalSettings();
   return JSON.stringify([marketRevision,bars.at(-1)?.[0],total,horizon,currentChartLevelMode()]);
 }
+function sameStudyMarket(plan){
+  return plan&&!plan.removed&&!plan.running&&plan.symbol===currentSymbol()[0]&&
+    plan.provider===source&&plan.broker===chartBroker&&view==='bars'&&replayEnd===null&&!tracked;
+}
+function reviewText(old,study){
+  const a=old.selection,b=study.selection;
+  const prev=a.levels,next=b.levels;
+  const fresh=study.closeTime>old.closeTime;
+  const stamp=fresh?phrase('New close','Yeni kapanış'):phrase('Same close','Aynı kapanış');
+  const label=phrase('Rechecked','Yeniden kontrol ettim')+' · '+stamp;
+  let verdict;
+  if(!next)verdict=prev?phrase('Previous plan no longer qualifies.','Önceki plan artık koşulları karşılamıyor.'):phrase('Still waiting.','Hâlâ bekle.');
+  else if(!prev)verdict=phrase('New scenario.','Yeni senaryo oluştu.');
+  else if(prev.direction!==next.direction)verdict=phrase('Direction reversed. Discard the old plan.','Yön değişti. Eski planı dikkate alma.');
+  else if(a.mode!==b.mode)verdict=phrase('Same direction, different setup.','Yön aynı, senaryo değişti.');
+  else if(studyLevels(a).some((v,i)=>priceText(v)!==priceText(studyLevels(b)[i])))verdict=phrase('Same direction, revised levels.','Yön aynı, seviyeler değişti.');
+  else verdict=phrase('Direction and levels unchanged.','Yön ve seviyeler aynı.');
+  if(prev&&next&&a.kind!==b.kind)verdict+=' '+(b.kind==='confirmed'?phrase('Now confirmed.','Teyit geldi.'):phrase('Confirmation lost.','Teyit kalktı.'));
+  return label+'\n'+verdict;
+}
 function studyRequest(message){
+  const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  if(/^(?:(?:adam|peki|gercekten|bundan|buna|bu islemden|bu pozisyondan|verdigin pozisyondan|verdigin islemden|lutfen) )*(?:emin ?mi(?:sin|siniz|sn)|emin misn|eminmi sin|are you sure|double check|recheck|(?:(?:bu |verdigin )?(?:islemi|pozisyonu|plani|oneriyi) )?(?:(?:bir daha|yeniden|tekrar|bastan sona|bastan|bir kez daha) )+(?:kontrol et|incele|bak|analiz et|degerlendir))(?: lutfen)?$/.test(q))return {kind:'review'};
   return readScenarioRequest(message,token=>{
     const name=token.toUpperCase();
     const exact=instrumentsByName.get(name)??instrumentsByName.get(name.replace(/^([A-Z]{3})([A-Z]{3})$/,'$1/$2'));
@@ -9726,6 +9748,7 @@ function studyLevels(selection){
 }
 function studyProjection(){
   const s=adamScenarioLayer;
+  if(s?.frame&&sameStudyMarket(s)&&s.selection?.levels&&canUseChartTabs()&&(s.scope!==studyScope()||s.revision!==studyRevision()||chartOffset||!studyGate().ready||s.key!==studyDecisionKey(studyGate())))return {...s,reference:true};
   if(!s?.frame||s.scope!==studyScope()||s.revision!==studyRevision()||!s.plot)return null;
   const gate=studyGate();
   if(!gate.ready)return null;
@@ -9740,7 +9763,7 @@ function studyDecisionKey(gate){
 }
 function removeScenarioLayer(){
   const old=adamScenarioLayer;
-  if(!old||old.running||old.scope!==studyScope())return false;
+  if(!sameStudyMarket(old))return false;
   old.removed=true;adamScenarioLayer=null;
   if(chartQuestion?.comparisonStudy===old)chartQuestion=null;
   return true;
@@ -9749,7 +9772,17 @@ function studyNotice(){
   return phrase('The chart or data changed. Request a fresh comparison.','Grafik veya veri değişti. Yeni bir karşılaştırma iste.');
 }
 function runScenarioRequest(intent){
-  const previous=chartQuestion?.comparisonStudy;
+  const previous=chartQuestion?.comparisonStudy??adamScenarioLayer;
+  if(intent.kind==='review'){
+    if(!sameStudyMarket(previous)){
+      replyAdam(phrase('Ask for a plan on this chart first.','Bu grafikte kontrol edilecek bir plan yok. Önce işlem önerisi iste.'));return;
+    }
+    if(!canUseChartTabs()||navigator.onLine===false){
+      replyAdam(phrase('Live data required.','Güncel veri olmadan planı doğrulayamam.'));return;
+    }
+    void runScenarioStudy({...currentChartTabScope(),interval:previous.period},previous.plot,false,previous);
+    return;
+  }
   if(intent.kind==='remove'){
     const removed=removeScenarioLayer();
     if(removed)draw();
@@ -9775,7 +9808,7 @@ function runScenarioRequest(intent){
   }
   void runScenarioStudy(scope,intent.plot);
 }
-async function runScenarioStudy(scope,plot,automatic=false){
+async function runScenarioStudy(scope,plot,automatic=false,review=null){
   const controller=new AbortController(),task={dialogueJob:controller,matchingLocal:true,studyJob:true};
   chartQuestion=task;
   const active=()=>chartQuestion===task&&!controller.signal.aborted;
@@ -9823,6 +9856,10 @@ async function runScenarioStudy(scope,plot,automatic=false){
     const {total:cost,horizon}=historicalSettings();
     const scan=createScenarioScan(bars,{cadence:Number(scope.interval)*60,now:gate.now,cost,horizon});
     if(!scan){fail(scope.symbol+phrase(' · Need 24 consecutive valid closes.',' · 24 kesintisiz, geçerli mum kapanışı gerekiyor.'));return;}
+    const closeTime=bars.at(-1)[0];
+    if(review&&(!sameStudyMarket(review)||closeTime<review.closeTime)){changed();return;}
+    Object.assign(study,{symbol:scope.symbol,provider:source,broker:chartBroker,period:scope.interval,closeTime});
+    if(review)tell('working',phrase('Rechecking the previous plan','Önceki planı baştan kontrol ediyorum'));
     study.scope=studyScope();study.revision=studyRevision();
     const valid=()=>study.scope===studyScope()&&study.revision===studyRevision()&&studyGate().ready;
     const countCheck=()=>{if(!automatic)dock.recordVerified?.(study.scan.tests+
@@ -9871,6 +9908,7 @@ async function runScenarioStudy(scope,plot,automatic=false){
       study.selection=scenarioSelection(study.scan,latest);
       const prices=studyLevels(study.selection);
       if(new Set(prices.map(n=>priceText(n))).size!==prices.length)study.selection={kind:'hold',levels:null};
+      if(review)study.review=reviewText(review,study);
       countCheck();
       if(!plot){complete();return;}
       if(!automatic)dock.showChart({protectDraft:true});
@@ -9900,7 +9938,9 @@ function currentStudyAnswer(study){
     }
     return {text:studyNotice()};
   }
-  return studyAnswer(study.scan,study.selection,{symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
+  const answer=studyAnswer(study.scan,study.selection,{symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
+  if(study.review)answer.text=study.review+"\n"+answer.text;
+  return answer;
 }
 
 function liveAdamScenarioProof(input=chartDecisionInput(),status=describeChartDecision(input,phrase)){

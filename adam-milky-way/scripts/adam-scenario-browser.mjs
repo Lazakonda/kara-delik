@@ -32,14 +32,14 @@ const liveCandidateContext=()=>({kind:'ready'}),isExtraChartPeriod=()=>false;
 const currentChartTabScope=()=>({symbol:tab,type:chartType,interval:loadedInterval});
 const adamStudyScope=()=>({symbol:tab,source,interval:loadedInterval});
 const adamDialogueOwner=chartTabOwner;
-function makeBars(n){
- const step=Number(loadedInterval)*60,now=Math.floor(Date.now()/1000/step)*step;
+function makeBars(n,period=loadedInterval){
+ const step=Number(period)*60,now=Math.floor(Date.now()/1000/step)*step;
  return Array.from({length:n},(_,i)=>{const o=4000+Math.sin(i*.37)*13+i*.4,c=4000+Math.sin((i+1)*.37)*13+(i+1)*.4;
  return [now-(n-i)*step,o,Math.max(o,c)+2,Math.min(o,c)-2,c];});
 }
 let bars=makeBars(280);
-const readChartTab=async()=>({kind:'ready',bars:makeBars(280)});
-const installChartTab=(p,s)=>{tab=s.symbol;source='biquote';bars=p.bars;marketRevision++;return true;};
+const readChartTab=async s=>({kind:'ready',bars:makeBars(280,s.interval)});
+const installChartTab=(p,s)=>{tab=s.symbol;loadedInterval=s.interval;source='biquote';bars=p.bars;marketRevision++;return true;};
 const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
 const replyAdam=s=>{chartQuestion=null;output.textContent=s;};
@@ -72,6 +72,7 @@ byId('question-form').onsubmit=e=>{
 };
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
 byId('next').onclick=()=>{bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
+chart.onclick=()=>{chartOffset=1;draw();chart.dataset.reference=String(Boolean(studyProjection()?.reference));chartOffset=0;loadedInterval='60';marketRevision++;draw();chart.dataset.hour=String(Boolean(studyProjection()?.reference));};
 byId('other').onclick=()=>{tab='BTC/USD';source='Kraken';marketRevision++;draw();renderChartAnswer();};
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -104,6 +105,12 @@ try{
   const phases=await canvas.getAttribute('data-phases');
   if(width===390)assert.equal(phases,'done');else for(const s of ['candles','rule','levels','done'])assert(phases.includes(s));
   await page.emulateMedia({reducedMotion:'reduce'});
+  await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
+  assert.match(await answer.innerText(),/2056 kontrol/);
+  await canvas.click();
+  assert.equal(await canvas.getAttribute('data-reference'),'true');
+  assert.equal(await canvas.getAttribute('data-hour'),'true');
+  await send('pozisyonu baştan sona kontrol et');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   await send('grafikte göster');await wait(/2056 kontrol/);
   await page.locator('#next').click();await wait(/2216 kontrol/);
   await page.locator('#other').click();assert.equal(await canvas.getAttribute('data-visible'),'false');

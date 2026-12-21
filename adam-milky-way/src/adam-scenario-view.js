@@ -169,7 +169,7 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
       const amount=clamp(f*levels.length-i);
       if(!amount)continue;
       const real=y(p),v=clamp(real,T+2,B-2),dest=start+(end-start)*amount;
-      if(v===real)stroke(c,start,v,dest,v,color,conditional||!l?[5,4]:[]);
+      if(v===real)stroke(c,start,v,dest,v,color,study.reference||conditional||!l?[5,4]:[]);
       if(amount<1)cursor(c,dest,v,L,T,R,B);
       const arrow=real<T?'↑ ':real>B?'↓ ':'';
       if(amount===1)tags.push({v,label:arrow+label+'  '+price(p),color});
@@ -183,8 +183,8 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
       if(Math.abs(yy-item.v)>2)stroke(c,tx-10,item.v,tx,yy,item.color);
       tag(c,tx,yy,item.label,item.color,end-tx);
     }
-    const title=l?side(l.direction,t)+' · '+(conditional?t('Conditional','Koşullu'):t('Confirmed','Teyitli')):t('Wait · 20 bars','Bekle · 20 mum');
-    tag(c,L+7,T+16,title,l&&!conditional?ink:gold,Math.max(100,width-18));
+    const title=study.reference?study.period+t('m · Prior plan · Unverified',' dk · Önceki plan · Teyitsiz'):l?side(l.direction,t)+' · '+(conditional?t('Conditional','Koşullu'):t('Confirmed','Teyitli')):t('Wait · 20 bars','Bekle · 20 mum');
+    tag(c,L+7,T+16,title,l&&!conditional&&!study.reference?ink:gold,Math.max(100,width-18));
   }
   c.restore();return true;
 }
