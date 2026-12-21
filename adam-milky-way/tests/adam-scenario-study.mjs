@@ -7,11 +7,11 @@ const resolve=q=>({'xauusd':'XAU/USD','xau/usd':'XAU/USD',altin:'XAU/USD',btc:'B
 const parse=(s,context=false)=>readScenarioRequest(s,resolve,context);
 for(const line of ['xausd işlem öbnerisi ver','XAU/USD işlem önerisi ver ve grafikte göster',
   'ADAM, bana ons altın için işlem önerir misin?', 'XAUUSD işlem ver','altın için entry TP SL ver',
-  'XAUUSD long mı short mu?', 'Altın için bir işlem fikri ver', 'XAUUSD trade plan']){
+  'XAUUSD long mı short mu?', 'Altın için bir işlem fikri ver', 'XAUUSD trade plan','XAUUSD yön ne?', 'XAUUSD için önerin var mı?', 'XAUUSD işlemi grafikte göster', 'XAUUSD işlem önerisi ver ve grafik üzerinde göster', 'Altın işlem tavsiyesi ver','XAUUSD işlem bulabilir misin?']){
   assert.equal(parse(line)?.symbol,'XAU/USD',line);assert.equal(parse(line).plot,true,line);
 }
 for(const s of ['işlem aç','XAUUSD 2 lot al','FX çiz','grafikte göster','alarm kur','işlem önerisi verme',
-  'pozisyon aç ve işlem önerisi ver','işlem öner ve emir gönder','işlem önerisi ver, sonra sil','BTC işlem açma','grafikte ICT çiz'])
+  'pozisyon aç ve işlem önerisi ver','işlem öner ve emir gönder','işlem önerisi ver, sonra sil','BTC işlem açma','işlem önerisi nedir','işlem önerisi ver istemiyorum','XAUUSD işlem önerisi verme','grafikte ICT çiz'])
   assert.equal(parse(s),null,s);
 for(const s of ['grafikte göster','grafiğe yansıt','bunu çiz','aynısını grafikte göster'])assert.equal(parse(s,true).kind,'repeat');
 assert.equal(parse('XAUUSD ve BTC işlem önerisi ver').kind,'clarify');

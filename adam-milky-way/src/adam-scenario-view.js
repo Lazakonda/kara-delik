@@ -39,11 +39,15 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t}){
   const head=kind==='managed'?t('Manage existing plan only','Sadece mevcut planı izle'):
     l?side(l.direction,t)+' · '+(confirmed?t('Confirmed','Teyitli'):t('Conditional','Koşullu')):t('Wait','Bekle');
   const text=[intro+head];
+  const bias=s.trace.find(r=>r.trend)?.trend??0;
+  const tilt=bias===1?t('up','yukarı'):bias===-1?t('down','aşağı'):t('flat','yatay');
+  const trendLine=t('SMA20 bias ','SMA20 eğilimi ')+tilt;
   if(l){
     const above=l.direction===1;
     const condition=p.mode==='pullback'?t('Retest, then a separate close','Geri test ve ayrı mum kapanışı'):t('Close','Kapanış');
     text.push(name+' · '+t('Net reward/risk ','Net getiri/risk ')+round(p.ratio,t));
-    text.push((confirmed?t('Entry ','Giriş '):condition+(above?' > ':' < '))+price(l.entry));
+    if(!confirmed)text.push(trendLine+' · '+round(s.choice.distance,t)+t(' ATR to trigger',' ATR mesafe'));
+    text.push((confirmed?t('Entry ','Giriş '):t('Entry test · ','Giriş koşulu · ')+condition+(above?' > ':' < '))+price(l.entry));
     text.push((confirmed?'':t('Scenario · ','Taslak · '))+'TP '+price(l.target)+'   SL '+price(l.stop));
     if(!confirmed)text.push(t('Wait for confirmation. Recheck the levels at the close.','Giriş teyitsiz. Kapanışta seviyeleri yeniden kontrol et.'));
     else text.push(t('Valid until ','Geçerlilik sonu ')+time(gate.until));
@@ -51,6 +55,9 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t}){
     text.push(kind==='managed'?t('No new entry.','Yeni giriş yok.'):s.split?
       t('Opposing setups scored too closely.','İki yönün puanları birbirine çok yakın.'):
       t('No qualifying entry after the checks.','Kontrollerden geçen bir giriş yok.'));
+    const blocked=s.trace.find(r=>r.mode===(bias<0?'push-down':'push-up'));
+    const why=!s.split&&kind==='hold'&&bias&&blocked?.reason!=='ready'?reason(blocked.reason,t):'';
+    text.push(trendLine+(why?' · '+why:''));
     text.push(t('20-bar range ','20 mumluk bant ')+price(s.low[3])+' – '+price(s.high[2]));
   }
   text.push(summary);
@@ -68,6 +75,8 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t}){
       t(' · Target ',' · Hedef ')+(l.targetBasis==='swing'?t('swing','salınım'):t('projection','izdüşüm')));
     details.push(t('A close in the proposed direction is required. Touching SL first cancels the idea.',
       'Kapanış önerilen yönde olmalı. Önce SL görülürse taslak geçersiz olur.'));
+    if(c.past.hit+c.past.stop<5)details.push(t('Fewer than five clear historical outcomes. History added no weight.',
+      'Beşten az net geçmiş sonuç var. Geçmişe puan vermedim.'));
     if(l.minBody)details.push(t('Min. body ','Asgari gövde ')+price(l.minBody)+t(' · trigger clearance ',' · tetik payı ')+price(l.minClearance));
   }
   details.push(t('Ranking uses net reward/risk, trend, pressure, distance, structure and a capped historical contribution. Scores are not probabilities.',
