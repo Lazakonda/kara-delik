@@ -1513,6 +1513,16 @@ try{
     window.setFixtureCandleValues(-2,previous,true);
   },streakBackup);
   await askAt(streakQuestion,/En uzun yükseliş serisi: 1 · En uzun düşüş serisi: 0/);
+  const widestQuestion='Son 3 kapanmış mumda en geniş fiyat aralığı hangi mumdaydı?';
+  const uniqueWidest=await askAt(widestQuestion,
+    /XAU\/USD · 5 dk · biquote · Doğrulanan yüklü kapanmış mumlar: 3\nEn geniş fiyat aralığı: 18\n.*En yüksek: 22 · En düşük: 4/);
+  assert(uniqueWidest.includes('UTC açılış: '+exactBounds.last+' ·'));
+  assert(!uniqueWidest.includes(String(exactBounds.last+300)));
+  const tieBackup=await page.evaluate(()=>window.setFixtureCandleValues(-2,[9,23,5,9]));
+  const tiedWidest=await askAt(widestQuestion,/En geniş fiyat aralığı: 18\nEn geniş aralıkta eşit mum sayısı: 2/);
+  assert(tiedWidest.includes('UTC açılış: '+(exactBounds.last-300)+' · En yüksek: 23 · En düşük: 5'));
+  assert(tiedWidest.includes('UTC açılış: '+exactBounds.last+' · En yüksek: 22 · En düşük: 4'));
+  await page.evaluate(prices=>window.setFixtureCandleValues(-2,prices,true),tieBackup);
   const latestOne=await askAt('Son 1 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 1/);
   assert.equal(latestOne.split('\n').at(-1),exactBounds.last+' · 9 / 22 / 4 / 16');
   const initialWindowList=await askAt(listWindow,/Zaman penceresindeki kapanmış mumlar: 3/);
@@ -1541,13 +1551,16 @@ try{
     /Doğrulanan yüklü kapanmış mumlar: 9\n.*\nİstenen: 10; yalnızca mevcut mumlar sayıldı/);
   await askAt('Son 10 kapanmış mumda en uzun yükseliş ve düşüş serisi kaç?',
     /Doğrulanan yüklü kapanmış mumlar: 9[\s\S]*İstenen: 10; yalnızca mevcut mumlar sayıldı/);
-  console.log('Scoped closed candle direction count and gap-bounded streaks passed.');
+  await askAt('Son 10 kapanmış mumun en genişi hangisi?',
+    /Doğrulanan yüklü kapanmış mumlar: 9[\s\S]*İstenen: 10; yalnızca mevcut mumlar sayıldı/);
+  console.log('Scoped closed candle direction count, gap-bounded streaks and widest range passed.');
   await page.evaluate(()=>{window.fixture.replayDiagnosisFixture(null);window.fixture.redraw();});
   await page.evaluate(()=>window.fixture.setPaired(true));
   await askAt(listThree,/kullanılamıyor/);
   await askAt('Son 5 kapanmış mumun kaçı yükseldi?',/kullanılamıyor/);
   await askAt(listWindow,/kullanılamıyor/);
   await askAt(streakQuestion,/kullanılamıyor/);
+  await askAt(widestQuestion,/kullanılamıyor/);
   await page.evaluate(()=>window.fixture.setPaired(false));
   await askAt(diagnoseCandleAt(exactBounds.first),/Kapanmış mum yüklü.*\n.*zaman penceresinin dışında/);
   await askAt(diagnoseCandleAt(exactBounds.last+300),/henüz oluşuyor/);
