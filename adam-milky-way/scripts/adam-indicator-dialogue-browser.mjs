@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const app=await readFile('src/observatory.js','utf8');
+function source(a,b){const start=app.indexOf(a),end=app.indexOf(b,start+a.length);assert(start>=0&&end>start);return app.slice(start,end);}
+const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<form id=question-form><label>ADAM <input id=question-input></label><button>Gönder</button></form>
+<output id=answer></output><button id=switch>Grafiği değiştir</button>
+<div id=layers><button data-layer=fvg aria-pressed=false>FVG</button><button data-layer=sma20 aria-pressed=true>SMA20</button></div>
+<select id=lens><option>240</option></select>
+<script type=module>
+import {readIndicatorDialogue,indicatorChoiceText} from '/src/adam-indicator-dialogue.js';
+const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr;
+const view='bars',state='ready',source='biquote',chartBroker='',pairWorkspace=null,bars=[[1]],loadedInterval='240',spotlight='';
+let chartQuestion=null,tab='XAU/USD';
+const chartReadingDock={isOpen:()=>true};
+const chartTabOwner=()=>tab, adamLayerScope=()=>tab,layerSnapshot=()=>({custom:null});
+const objectTreeScope=()=>tab,objectTreeLayers={has:()=>false};
+const layerNames={fvg:['FVG','FVG'],sma20:['SMA20','SMA20']};
+const control=id=>document.querySelector('[data-layer="'+id+'"]');
+const currentAdamNamedLayerStatus=id=>({name:layerNames[id][1],kind:control(id).getAttribute('aria-pressed')==='true'?'on':'off'});
+const changeIndicators=action=>{control(action.id).setAttribute('aria-pressed','true');return {changed:true,text:'FVG açıldı.'};};
+const replyAdam=text=>{chartQuestion=null;byId('answer').textContent=text;};
+const renderChartAnswer=()=>{byId('answer').textContent=adamIndicatorDialogueReply(chartQuestion.indicatorDialogue).text;};
+${source('function adamIndicatorDialogueOwner(){','function adamLayerScope() {')}
+byId('question-form').addEventListener('submit',e=>{
+ e.preventDefault();const rawMessage=byId('question-input').value;
+ ${source('  const indicatorTalk=','  if(chartReadingDock?.isOpen()&&(submitted')}
+ replyAdam('Eşleşmedi');
+});
+byId('switch').addEventListener('click',()=>{tab='EUR/USD';control('fvg').setAttribute('aria-pressed','false');});
+</script>`;
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://fixture').pathname;
+ if(path==='/')return res.setHeader('Content-Type','text/html; charset=utf-8').end(html);
+ if(!/^\/src\/[a-z0-9.-]+\.js$/.test(path))return res.writeHead(404).end();
+ try{res.setHeader('Content-Type','text/javascript').end(await readFile('.'+path));}catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+let browser;
+try{
+ browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+ for(const width of [390,1440]){
+  const page=await browser.newPage({viewport:{width,height:800},isMobile:width===390,hasTouch:width===390});
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByRole('button',{name:'Gönder'}).click();};
+  const answer=()=>page.locator('#answer').textContent(),fvg=()=>page.locator('[data-layer=fvg]').getAttribute('aria-pressed');
+  await send('ne var');assert.match(await answer(),/Şu an açık: SMA20/);assert.equal(await fvg(),'false');
+  await send('indikaötürleri ekrana ver');assert.match(await answer(),/hangisini ekleyeyim/);assert.equal(await fvg(),'false');
+  await send('FVG');assert.match(await answer(),/FVG açıldı/);assert.equal(await fvg(),'true');
+  await page.getByRole('button',{name:'Grafiği değiştir'}).click();
+  await send('grafiğe yansıt');assert.match(await answer(),/Grafik değişti/);assert.equal(await fvg(),'false');
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('ADAM indicator conversation checked at 390 and 1440 px: inventory, typo, selection and stale-chart refusal.');
+}finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

@@ -1,0 +1,50 @@
+import {readAdamLayerCommand} from './adam-layer-command.js?v=99663';
+
+const normalize = input => {
+  const raw=String(input??'').trim();
+  if(!/^[\p{L}\p{M}0-9 \t]+[!.?]?$/u.test(raw))return '';
+  return raw.toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD').replace(/\p{M}/gu,'')
+    .replace(/[!.?]$/,'').replace(/\s+/g,' ').replace(/^(?:(?:adam|lutfen|bana|peki) )+/,'')
+    .replace(/\b(?:indikaotur|indkator|indiktor|indikatuer|indikatir|indikatur)/g,'indikator')
+    .replace(/\b(?:goseter|gostr)\b/g,'goster').replace(/\b(?:yansiit|yansitr)\b/g,'yansit')
+    .replace(/\bgrfaik(tek[i]?|te|e)?\b/g,(_,suffix)=>suffix?('grafik'+suffix).replace(/ke$/,'ge'):'grafik').trim();
+};
+export function readIndicatorDialogue(input,context=false){
+  const text=normalize(input);
+  const item='(?:gosterge|indikator)(?:ler)?(?:i)?';
+  if(/^(?:ne var|neler var|su\s?an (?:ne var|neler var|olanlar)|su\s?an acik olanlar|acik olanlari goster|neler acik|hangileri acik|aktif olanlar|su an hangileri var)$/.test(text)||
+     new RegExp('^(?:grafikte )?(?:su ?an )?(?:hangi '+item+' (?:acik|var)|acik '+item+'(?: (?:goster|listele))?)$').test(text))return {kind:'current'};
+  if(new RegExp('^(?:hangi '+item+' (?:mevcut|ekleyebilirim|acabilirim)|(?:mevcut|tum) '+item+'(?: (?:neler|var|listele|goster))?|'+item+' neler(?: var)?)$').test(text))return {kind:'catalog'};
+  const action='(?:goster|ekle|ac|ver|yansit|ciz|cizsin|bakalim|gosterir misin|gosterebilir misin|ekler misin|ekleyebilir misin|cizer misin|yansitir misin)';
+  if(new RegExp('^(?:grafikte |grafige |ekrana )?'+item+' (?:grafikte |grafige |ekrana )?'+action+'$').test(text)||
+     context&&new RegExp('^(?:(?:grafikte|grafige|ekrana) )?'+action+'$').test(text))return {kind:'choose'};
+  if(context&&/^(?:neler|ne var ki|olanlar|mevcut olanlar|listele)$/.test(text))return {kind:'current'};
+  if(!String(input).trim().endsWith('?')&&(context||/ (?:ekle|yansit|ekrana ver)$/.test(text))){
+    const name=text.replace(/^(?:grafikte|grafige|ekrana) /,'')
+      .replace(/ (?:grafikte |grafige |ekrana )?(?:goster|ekle|yansit|ciz|cizsin|ver|ac|bakalim)$/,'');
+    if(context&&/^(?:rsi|atr)(?: ?\d{1,3})?$/.test(name))return {kind:'read-only',name:name.toUpperCase()};
+    const layer=readAdamLayerCommand(name+' aç');
+    if(layer&&layer.id!=='levels')return {kind:'select',id:layer.id};
+    const average=/^(ema|sma|bb|bollinger) ?(\d{1,3})(?: ve (\d{1,3}))?$/.exec(name);
+    if(average){
+      const periods=[Number(average[2]),...(average[3]?[Number(average[3])]:[])].sort((a,b)=>a-b);
+      const type=average[1]==='bollinger'?'BB':average[1].toUpperCase();
+      if(periods.every(n=>n>=2&&n<=200)&&new Set(periods).size===periods.length&&(type!=='BB'||periods.length===1))
+        return {kind:'select',spec:{type,periods}};
+    }
+    if(context&&/^(?:ema|sma|bb|bollinger)$/.test(name))return {kind:'period',name:name.toUpperCase()==='BOLLINGER'?'BB':name.toUpperCase()};
+  }
+  return null;
+}
+
+export function indicatorChoiceText(mode,count,phrase){
+  if(mode==='catalog')return phrase('Name an indicator to add it to the chart.','Grafiğe eklemek istediğinin adını yaz.');
+  if(mode==='current')return count?
+    phrase('Want to add another? Tell me its name.','Bunlara bir tane daha ekleyelim mi? Adını yazman yeterli.'):
+    phrase('Pick an indicator to start.','Başlamak için bir gösterge seçebilirsin.');
+  if(count===1)return phrase('One indicator is already on. What would you like to add?',
+    'Bir gösterge zaten açık. Yanına hangisini ekleyeyim?');
+  return count>1?
+    phrase('What should I add alongside the indicators already on the chart?','Açık göstergelerin yanına ne ekleyeyim?'):
+    phrase('Which indicator would you like on the chart?','Grafikte ilk hangi göstergeyi görmek istersin?');
+}

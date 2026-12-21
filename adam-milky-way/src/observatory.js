@@ -1,3 +1,4 @@
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -155,7 +156,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99668";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99669";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -7796,6 +7797,81 @@ function offerAdamStatSave(q,slot) {
     renderChartAnswer();
   },q.original,phrase('Save report on this device','Raporu bu cihazda sakla'));
 }
+function adamIndicatorDialogueOwner(){
+  return JSON.stringify([chartTabOwner(),adamLayerScope(),chartBroker,layerSnapshot(),Boolean(pairWorkspace?.isOpen())]);
+}
+function answerIndicatorDialogue(intent){
+  const current=chartQuestion?.indicatorDialogue,owner=adamIndicatorDialogueOwner();
+  const ready=view==='bars'&&state==='ready'&&bars.length&&source&&!pairWorkspace?.isOpen()&&
+    String(byId('lens')?.value)===String(loadedInterval);
+  if(intent.kind==='choose'&&current?.selection)intent=current.selection;
+  if(intent.kind==='select'){
+    if(current&&current.owner!==owner){
+      replyAdam(phrase('The chart changed. Name the indicator again for this chart.',
+        'Grafik değişti. Bu grafiğe eklemek istediğin göstergeyi yeniden yaz.'));return;
+    }
+    if(!ready||spotlight){replyAdam(phrase('Open a ready single candle chart without layer focus.',
+      'Önce katman odağı kapalı, verisi hazır bir tekli mum grafiği aç.'));return;}
+    if(intent.id&&objectTreeLayers.has(objectTreeScope(),intent.id)){
+      replyAdam(phrase('This layer is hidden in the object tree. Unhide it there first.',
+        'Bu gösterge nesne ağacında gizli. Önce oradan görünür yap.'));return;
+    }
+    const custom=layerSnapshot().custom;
+    if(intent.spec&&custom&&(custom.type!==intent.spec.type||String(custom.periods)!==String(intent.spec.periods))){
+      replyAdam(phrase('A different custom indicator is already configured; I left it intact.',
+        'Farklı bir özel gösterge zaten açık. Onu değiştirmedim.'));return;
+    }
+    const result=changeIndicators(intent.id?{kind:'toggle',id:intent.id,enabled:true}:{kind:'custom',...intent.spec});
+    const applied=Boolean(result.changed||result.satisfied),selection=applied?intent:null;
+    const details=result.changed?[result.details,phrase('Write “undo” to revert.','Geri almak için “geri al” yaz.')].filter(Boolean).join(' '):result.details;
+    chartQuestion={focusWhenReady:applied,indicatorDialogue:{owner:adamIndicatorDialogueOwner(),mode:'result',text:result.text,details,selection}};
+    renderChartAnswer();return;
+  }
+  if(intent.kind==='read-only'){
+    chartQuestion={indicatorDialogue:{owner,mode:'result',text:intent.name+phrase(
+      ' is available as a reading in chat, not an overlay on this chart.',
+      ' değerini sohbette okuyabilirim; bu grafiğe çizgi olarak ekleyemiyorum.')}};
+    renderChartAnswer();return;
+  }
+  if(intent.kind==='period'){
+    chartQuestion={indicatorDialogue:{owner,mode:'result',text:intent.name+
+      phrase(' · Which period? For example: ',' · Kaç dönem olsun? Örneğin: ')+intent.name+' 20.'}};
+    renderChartAnswer();return;
+  }
+  chartQuestion={indicatorDialogue:{owner,mode:intent.kind}};
+  renderChartAnswer();
+}
+function adamIndicatorDialogueReply(q){
+  if(q.mode==='result')return {text:q.text,details:q.details};
+  const scope=q.owner===adamIndicatorDialogueOwner();
+  if(!scope)return {text:phrase('The chart or indicators changed. Ask for the current list again.',
+    'Grafik veya göstergeler değişti. Güncel listeyi yeniden sor.'),blocked:true};
+  const single=view==='bars'&&state==='ready'&&bars.length&&source&&!pairWorkspace?.isOpen()&&
+    String(byId('lens')?.value)===String(loadedInterval);
+  const label=id=>phrase(...layerNames[id]);
+  const catalog=Object.keys(layerNames).filter(id=>id!=='levels');
+  const examples=phrase('Examples: FVG, SMA20, EMA 20.','Örnek: FVG, SMA20, EMA 20.');
+  if(q.mode==='catalog')return {text:[phrase('Available indicators: ','Eklenebilen göstergeler: ')+catalog.map(label).join(' · '),
+    phrase('Custom: EMA, SMA, Bollinger.','Özel: EMA, SMA, Bollinger.'),indicatorChoiceText(q.mode,0,phrase)].join('\n')};
+  if(!single)return {text:phrase('Open a ready single candle chart to check what is on.',
+    'Şu an açık olanları görmek için verisi hazır bir tekli mum grafiği aç.'),blocked:true};
+  const active=[],hidden=[];
+  for(const id of catalog){
+    const status=currentAdamNamedLayerStatus(id);
+    if(status.kind==='on')active.push(status.name);
+    if(status.kind==='hidden'||status.kind==='outside-focus')hidden.push(status.name);
+  }
+  const {custom}=layerSnapshot();
+  if(custom){
+    const name=(custom.type==='BB'?'Bollinger':custom.type)+' '+custom.periods.join(' / ');
+    (spotlight?hidden:active).push(name+(spotlight||adamCustomIsVisible(custom)?'':
+      phrase(' (configured, line not verified)',' (ayarlı, çizgi doğrulanmadı)')));
+  }
+  return {text:[active.length?phrase('Currently on: ','Şu an açık: ')+active.join(' · '):
+    phrase('No indicators are enabled on this chart.','Bu grafikte şu an açık gösterge yok.'),
+    hidden.length?phrase('Enabled but hidden: ','Açık ama gizli: ')+hidden.join(' · '):'',
+    indicatorChoiceText(q.mode,active.length,phrase),q.mode==='choose'?examples:''].filter(Boolean).join('\n')};
+}
 function adamLayerScope() {
   return JSON.stringify([currentSymbol()[0],String(loadedInterval),source,view,state,replayEnd,chartOffset,spotlight,[...enabled].sort()]);
 }
@@ -8130,6 +8206,10 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       unavailable:phrase('I could not verify its status in this view.','bu görünümde durumunu doğrulayamadım.'),
     }[status.kind];
     present(status.name+': '+detail,status.kind==='unavailable'?'blocked':'ready');return;
+  }
+  if(chartQuestion.indicatorDialogue){
+    const r=adamIndicatorDialogueReply(chartQuestion.indicatorDialogue);
+    present(r.text,r.blocked?'blocked':'ready',null,r.details);return;
   }
   if(chartQuestion.layerInventory){
     const q=chartQuestion.layerInventory;
@@ -9253,6 +9333,7 @@ function hasAdamBreakReference(){
 }
 function getAdamDraftIntent(input){
   const notAChartAction={needsChart:false,explicitMarket:null};
+  if(readIndicatorDialogue(input,Boolean(chartQuestion?.indicatorDialogue)))return notAChartAction;
   if(readAdamMetalCatalog(input)||isAdamScopedCandleField(readAdamClosedCandleIntent(input)))return notAChartAction;
   if(readAdamDrawingOwnership(input,normalizeAdam)||isAdamCandleStateQuestion(input)||readAdamDataTimingQuestion(input)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(input)||isAdamCandleComparisonQuery(input)||readAdamBreakConfirmation(input)||readAdamReadOnlyStudy(input)||readAdamRemovalQualifier(input)||isAdamLayerStatusFollowup(input)||readAdamLayerCheckSequence(input)||isAdamCustomSetupQuestion(input)||readAdamLayerStatus(input)||isAdamChartIdentityQuestion(input)||isAdamLiveQuoteQuestion(input)||hasSplitAdamNegation(input)||readAdamCommandExplanation(input)||
      refersToAdamChartTopic(input)&&explicitAdamChartDrawing(input))return notAChartAction;
@@ -9631,6 +9712,8 @@ byId('question-form').addEventListener('submit', (event) => {
   const priceAxisEditScope=scopedAction?.id==='chart-price-axis-set'?adamPriceAxisEditScope():null;
   const utcPanScope=scopedAction?.id==='closed-candle-utc-pan'?adamUtcPanScope(scopedAction):null;
   const execute=()=>{
+  const indicatorTalk=chartReadingDock?.isOpen()?readIndicatorDialogue(rawMessage,Boolean(chartQuestion?.indicatorDialogue)):null;
+  if(indicatorTalk){answerIndicatorDialogue(indicatorTalk);return;}
   if(chartReadingDock?.isOpen()&&(submitted==='FX hesap yöntemi'||submitted==='FX kontrol')){
     answerAdamFx(submitted==='FX hesap yöntemi');return;
   }

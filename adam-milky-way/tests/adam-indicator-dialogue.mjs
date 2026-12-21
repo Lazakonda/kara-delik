@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {readIndicatorDialogue as read,indicatorChoiceText} from '../src/adam-indicator-dialogue.js';
+const phrase=(_en,tr)=>tr;
+for(const text of ['indikaötürleri ekrana ver','İndikatörleri grafiğe yansıt','Lütfen göstergeleri göster','indkatorleri goseter','indikatürleri ekrana ver'])
+  assert.deepEqual(read(text),{kind:'choose'},text);
+for(const text of ['ne var','neler var','bana şu an olanlar','hangi göstergeler var?','şu an açık olanlar','aktif olanlar','hangileri açık'])
+  assert.deepEqual(read(text),{kind:'current'},text);
+for(const text of ['hangi göstergeleri açabilirim','mevcut indikatörleri listele','göstergeler neler'])
+  assert.deepEqual(read(text),{kind:'catalog'},text);
+for(const text of ['göster','grafikte çiz','çizsin','grafiğe yansıt','bakalım']){
+  assert.equal(read(text),null,text);
+  assert.deepEqual(read(text,true),{kind:'choose'},text);
+}
+for(const text of ['FVG','FVG göster','FVG grafiğe yansıt','FVG bakalım'])
+  assert.deepEqual(read(text,true),{kind:'select',id:'fvg'},text);
+assert.deepEqual(read('EMA 20',true),{kind:'select',spec:{type:'EMA',periods:[20]}});
+assert.deepEqual(read('EMA',true),{kind:'period',name:'EMA'});
+for(const text of ['FVG?','FX çiz','grafikte çizme','FVG gösterme','“FVG göster”','ne var ve emri aç','FVG çiz ve alarm kur'])
+  assert.equal(read(text,true),null,text);
+assert.deepEqual(read('RSI göster',true),{kind:'read-only',name:'RSI'});
+assert.notEqual(indicatorChoiceText('choose',0,phrase),indicatorChoiceText('choose',1,phrase));
+assert.notEqual(indicatorChoiceText('current',0,phrase),indicatorChoiceText('catalog',1,phrase));
+
+const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+function source(a,b){
+  assert(app.includes(a));const end=app.indexOf(b,app.indexOf(a)+a.length);assert(end>0);
+  return app.slice(app.indexOf(a),end);
+}
+const route=source('  const indicatorTalk=','  if(chartReadingDock?.isOpen()&&(submitted');
+const fixture=runInNewContext(`
+  let tab='XAU/USD', chartQuestion=null, spotlight='', changed=0, named='on';
+  const view='bars',state='ready',bars=[[1]],source='biquote',loadedInterval='240',chartBroker='';
+  const chartTabOwner=()=>tab,adamLayerScope=()=>tab,layerSnapshot=()=>({custom:null});
+  const byId=()=>({value:'240'}),layerNames={fvg:['FVG','FVG'],sma20:['SMA20','SMA20']};
+  const pairWorkspace=null,chartReadingDock={isOpen:()=>true},objectTreeScope=()=>tab, objectTreeLayers={has:()=>false};
+  const currentAdamNamedLayerStatus=id=>({name:layerNames[id][1],kind:id==='fvg'?named:'off'});
+  const changeIndicators=()=>{changed++;return {changed:true,text:'FVG açıldı.'};};
+  let answer=null;
+  const replyAdam=text=>{chartQuestion=null;answer={text};};
+  const renderChartAnswer=()=>{answer=adamIndicatorDialogueReply(chartQuestion.indicatorDialogue);};
+  ${source('function adamIndicatorDialogueOwner(){','function adamLayerScope() {')}
+  function submit(rawMessage){${route}}
+  ({submit, switchTab:()=>tab='EUR/USD',hide:()=>named='hidden',
+    result:()=>({text:answer?.text,changed,focus:!!chartQuestion?.focusWhenReady})});
+`,{readIndicatorDialogue:read,indicatorChoiceText,phrase});
+fixture.submit('ne var');assert.match(fixture.result().text,/Şu an açık: FVG/);
+fixture.hide();fixture.submit('şu an olanlar');assert.match(fixture.result().text,/Açık ama gizli: FVG/);
+fixture.submit('hangi göstergeleri açabilirim');assert.match(fixture.result().text,/SMA20/);
+fixture.submit('indikaötürleri ekrana ver');assert.equal(fixture.result().changed,0);
+fixture.submit('FVG');assert.equal(fixture.result().changed,1);assert.equal(fixture.result().focus,true);
+fixture.switchTab();fixture.submit('grafiğe yansıt');assert.match(fixture.result().text,/Grafik değişti/);
+assert.equal(fixture.result().changed,1);
+console.log('Indicator conversation: exact command route, read-only inventory, choice, and stale-chart guard passed.');
