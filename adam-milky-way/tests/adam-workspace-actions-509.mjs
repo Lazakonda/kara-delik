@@ -291,6 +291,13 @@ for(const text of ['2026-12-19 14:35 mumu neden yok?','2026-12-19 14:35 UTC mumu
  '“2026-12-19 14:35 UTC mumu neden yok?”','BTC 2026-12-19 14:35 UTC mumu neden yok?'])
  assert.notEqual(readWorkspaceAction(text)?.id,'closed-candle-utc-diagnosis',text);
 
+for(const text of ['Son kapanmış mumun gövdesi ve fitilleri aralığın yüzde kaçı?',
+ 'LUTFEN son kapanmis mumun govde ve fitil oranlarini goster!', 'Show the body and wick proportions of the last closed candle'])
+  assert.deepEqual(readWorkspaceAction(text),{id:'recent-closed-candle-list',count:1,composition:true},text);
+for(const text of ['Son kapanmış mumun gövde ve fitil oranlarını göster ve çiz',
+ 'BTC son kapanmış mumun gövde ve fitil oranlarını göster','Açık mumun gövde ve fitil oranlarını göster',
+ '“Son kapanmış mumun gövde ve fitil oranlarını göster”'])
+  assert.equal(readWorkspaceAction(text),null,text);
 for(const text of ['Son kapanmış mum kendi aralığının neresinde kapandı?',
  'Son kapanmış mum tepesine mi dibine mi yakın kapandı?', 'Where did the last closed candle close within its range?'])
   assert.deepEqual(readWorkspaceAction(text),{id:'recent-closed-candle-list',count:1,closePosition:true},text);

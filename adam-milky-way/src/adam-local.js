@@ -403,6 +403,8 @@ function readRecentClosedList(input){
     .trim().replace(/[.!?]+$/,'').replace(/ +/g,' ');
   if(/^(?:(?:adam|lutfen|please) )*(?:son kapanmis mum (?:kendi araliginin neresinde kapandi|tepesine mi dibine mi yakin kapandi)|where did the last closed candle close within its range)$/.test(text))
     return {id:'recent-closed-candle-list',count:1,closePosition:true};
+  if(/^(?:(?:adam|lutfen|please) )*(?:son kapanmis mumun (?:govdesi ve fitilleri araligin yuzde kaci|govde ve fitil oranlarini goster)|(?:show )?(?:the )?body and wick proportions of (?:the )?last closed candle)$/.test(text))
+    return {id:'recent-closed-candle-list',count:1,composition:true};
   const widest=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mum(?:da en genis fiyat araligi hangi mumdaydi|un en genisi hangisi)|(?:show )?(?:the )?widest (?:of )?(?:the )?last (10|[1-9]) closed candles?)$/.exec(text);
   if(widest)return {id:'recent-closed-candle-list',count:Number(widest[1]??widest[2]),widest:true};
   const streaks=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mumda (?:art arda en cok kac mum ayni yonde kapandi|en uzun yukselis ve dusus serisi kac)|(?:show )?(?:the )?longest (?:up and down )?streaks in (?:the )?last (10|[1-9]) closed candles?)$/.exec(text);
