@@ -49,6 +49,11 @@ for(const line of ['Son kontrolde ne değişti?', 'Öncekiyle şimdiki plan aras
 for(const line of ['Son kontrolde ne değişti ve emir ver', 'Son kontrolün sonucunu söyle ve yeniden çiz']){
   assert.equal(parse(line,true),null,line);
 }
+for(const line of ['Bu plan ne zaman geçersiz olur?', 'Bu plan hangi koşulda bozulur?', 'Bu senaryoyu ne geçersiz kılar?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'invalidation'},line);
+  assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
+}
+assert.deepEqual(parse('Bu plan bozuldu mu?',true),{kind:'review'});
 for(const line of ['Bu plan niye çizilmedi?','Bu plan grafiğe çizildi mi?','Bu taslak ekranda mı?','Bu plan eski çizim mi?']){
   assert.deepEqual(parse(line,true),{kind:'review',focus:'plot-status'},line);
   assert.equal(parse(line),null,line);

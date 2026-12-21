@@ -43,6 +43,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Recall the result of the last completed review; this is not a recheck.
   if(/^(?:son kontrolde ne degisti|oncekiyle simdiki plan arasinda ne degisti|son kontrolun sonucunu (?:soyle|goster)|son karsilastirmanin sonucu ne)$/.test(question))
     return {kind:'review',focus:'review-receipt'};
+  // Explain the recorded rule, not whether it has already occurred.
+  if(/^(?:bu plan (?:ne zaman gecersiz olur|hangi kosulda bozulur)|bu (?:senaryoyu|plani) ne gecersiz kilar)$/.test(question))
+    return {kind:'review',focus:'invalidation'};
   // Evidence requests describe the stored input, never schedule a new study.
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
     return {kind:'review',focus:'evidence'};

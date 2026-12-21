@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
+import {studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
 const ctx={price:n=>n.toFixed(2),time:String,t:(_,tr)=>tr};
 const levels={direction:1,entry:100,stop:97,target:106};
 const before={period:'5',closeTime:1000,scan:{cost:2,horizon:12},selection:{kind:'conditional',mode:'pullback',levels}};
@@ -26,6 +26,12 @@ assert.match(waitReason({...scoped,scan:{trace:[{mode:'push-up',trend:1,reason:'
 assert.match(waitReason({...scoped,scan:{split:true},selection:{kind:'hold'}},ctx),/İki yönün puanları/);
 assert.match(waitReason({...scoped,selection:{kind:'managed'}},ctx),/mevcut planı izliyordu/);
 assert.match(waitReason({...scoped,selection:{kind:'confirmed'}},ctx),/bekleme kararı yoktu/);
+assert.match(studyInvalidation(scoped,ctx),/geri test[\s\S]*> 100.00[\s\S]*Teyitten önce[\s\S]*≤ 97.00/i);
+const short={...scoped,selection:{kind:'conditional',levels:{direction:-1,entry:100,stop:103}}};
+assert.match(studyInvalidation(short,ctx),/< 100.00[\s\S]*≥ 103.00/);
+assert.match(studyInvalidation({...scoped,selection:{kind:'hold'}},ctx),/geçersizlik seviyesi yok/);
+assert.doesNotMatch(studyInvalidation({...scoped,selection:{kind:'confirmed',levels}},ctx),/97.00|100.00/);
+assert.doesNotMatch(studyInvalidation({...short,selection:{...short.selection,levels:{direction:-1,entry:100,stop:97}}},ctx),/97.00|100.00/);
 const evidence={...scoped,closeTime:1800000000,scan:{at:1800000300,inputBars:280,scanned:256,tests:2048,skipped:1}};
 const receipt=studyEvidenceAnswer(evidence,ctx);
 assert.match(receipt,/XAU\/USD · 5 dk · biquote/);

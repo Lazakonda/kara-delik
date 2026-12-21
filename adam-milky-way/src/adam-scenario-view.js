@@ -126,6 +126,30 @@ export function studyWaitingReason(study,{price,time,t}){
   return [head,stamp,detail].join('\n');
 }
 
+export function studyInvalidation(study,{price,t}){
+  const p=study.selection,l=p?.levels;
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  const stopSide=l?.direction===1?'≤':l?.direction===-1?'≥':null;
+  const ordered=stopSide&&[l.entry,l.stop].every(Number.isFinite)&&l.direction*(l.entry-l.stop)>0&&
+    price(l.entry)!==price(l.stop);
+  let detail;
+  if(p?.kind==='conditional'&&ordered){
+    const trigger=l.direction===1?'>':'<';
+    const required=p.mode==='pullback'?t('Retest, then a separate candle close','Geri test ve ardından ayrı bir mum kapanışı'):
+      t('A candle close','Bir mum kapanışı');
+    detail=t('Required to confirm the draft: ','Taslağın teyit koşulu: ')+required+' '+trigger+' '+price(l.entry)+'.\n'+
+      t('Before confirmation, a price touch at the stop invalidates the draft: ',
+        'Teyitten önce fiyat stop seviyesine ulaşırsa taslak geçersiz olur: ')+stopSide+' '+price(l.stop)+'.';
+  }else if(p?.kind==='hold'){
+    detail=t('There was no qualifying draft, so there is no invalidation level to show.',
+      'Koşulları karşılayan taslak yoktu; gösterilecek geçersizlik seviyesi yok.');
+  }else{
+    detail=t('No verified pre-entry invalidation rule is recorded for this decision.',
+      'Bu karar için doğrulanmış bir giriş öncesi geçersizlik kuralı kayıtlı değil.');
+  }
+  return head+'\n'+detail;
+}
+
 export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus}){
   const evidence=contextCopy(s,p,{price,time,t});
   const {levels:l,kind}=p, confirmed=kind==='confirmed',name=ruleName(p.mode,t);
