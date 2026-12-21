@@ -37,6 +37,9 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\b(?:islem|pozisyon) onerisinde bulun\b/g,'islem onerisi ver')
     .replace(/\bbir tane\b/g,'bir').replace(/\b(?:soyler|soyleyebilir)\b/g,'soyle');
   const question=t.replace(/^(?:adam |peki |lutfen )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
+  // Questions about an existing drawing must never act like "show it".
+  if(context&&/^(?:bu (?:plan|taslak) (?:niye cizilmedi|neden cizilmedi|(?:grafige |grafikte )?cizildi mi|ekranda mi|grafikte mi|eski cizim mi))$/.test(question))
+    return {kind:'review',focus:'plot-status'};
   // Evidence requests describe the stored input, never schedule a new study.
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
     return {kind:'review',focus:'evidence'};

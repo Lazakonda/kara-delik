@@ -42,6 +42,13 @@ for(const line of ['bu kararı hangi mumda verdin','bu plan hangi kapanışa day
 }
 for(const line of ['BTC planı hangi kapanışa dayanıyor','bu kararı hangi mumda verdin ve emir aç','kaç mum kaldı'])
   assert.equal(parse(line,true),null,line);
+for(const line of ['Bu plan niye çizilmedi?','Bu plan grafiğe çizildi mi?','Bu taslak ekranda mı?','Bu plan eski çizim mi?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'plot-status'},line);
+  assert.equal(parse(line),null,line);
+}
+for(const line of ['BTC planı grafiğe çizildi mi','bu plan grafiğe çizildi mi ve grafiğe çiz','bu plan ekranda mı ve emir gönder'])
+  assert.equal(parse(line,true),null,line);
+assert.equal(parse('bu planı grafikte göster',true).kind,'repeat');
 const naturalFx=['Bu plan FX’e uyuyor mu?', 'FX ile çelişiyor mu?'];
 for(const [lines,focus] of [[naturalReviews,undefined],[naturalExplanations,'explain'],[naturalFx,'fx']])for(const line of lines){
   assert.deepEqual(parse(line,true),{kind:'review',...(focus?{focus}:{})},line);

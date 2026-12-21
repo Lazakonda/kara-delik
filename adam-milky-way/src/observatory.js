@@ -1,4 +1,4 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99678';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99679';
 import {auditCopy} from './adam-context-copy.js?v=99673';
 import {auditPrior} from './adam-scenario-context.js?v=99673';
 import {createScenarioScan} from './adam-scenario-study.js?v=99678';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99678";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99679";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6004,6 +6004,7 @@ function drawClosedSmaLayers(context,{data,firstVisible,ending,position,priceY,r
   }));
 }
 function draw() {
+  scenarioPaintReceipt=null;
   const { context, width, height } = surface(chart);
   tracePoints = [];
   let screenshotClip = null, marketClip=null, guidedPaint=null, comparisonPaint=null;
@@ -6220,6 +6221,8 @@ function draw() {
       comparisonPaint=()=>{
         projection.visible=paintScenario(context,projection,{box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText});
         if(projection.visible&&projection.frame.phase==='done'){
+          scenarioPaintReceipt={layer:adamScenarioLayer,scope:studyScope(),revision:studyRevision(),
+            offset:chartOffset,reference:Boolean(projection.reference)};
           clearGuided.hidden=false;
           clearGuided.textContent=phrase('Clear ADAM overlay ×','ADAM çizimini kaldır ×');
         }
@@ -9701,6 +9704,7 @@ function runAdamDialogue(dialogue){
 // frozen trade, FX overlay, chart objects, alarms or order state.
 let adamScenarioLayer=null;
 let lastCompletedAdamStudy=null;
+let scenarioPaintReceipt=null;
 function studyScope(){
   return JSON.stringify([chartTabOwner(),source,chartBroker,loadedInterval]);
 }
@@ -9767,10 +9771,32 @@ function removeScenarioLayer(){
 function studyNotice(){
   return phrase('The chart or data changed. Request a fresh comparison.','Grafik veya veri değişti. Yeni bir karşılaştırma iste.');
 }
+function scenarioPlotStatus(study){
+  if(!sameStudyMarket(study))return phrase('There is no previous ADAM plan on this chart.','Bu grafikte önceki bir ADAM planı yok.');
+  const header=study.symbol+' · '+study.period+phrase('m',' dk')+' · '+study.provider;
+  const shown=studyProjection(),receipt=scenarioPaintReceipt;
+  let result;
+  if(!study.plot){
+    result=phrase('This analysis was shown as text, without a drawing.','Bu analiz yalnız metin olarak verildi; çizim oluşturulmadı.');
+  }else if(study===adamScenarioLayer&&shown&&receipt?.layer===study&&
+      receipt.scope===studyScope()&&receipt.revision===studyRevision()&&receipt.offset===chartOffset&&
+      receipt.reference===Boolean(shown.reference)&&state==='ready'){
+    result=shown.reference?
+      phrase('Its drawing is visible only as a past reference, not a current signal.',
+        'Çizim yalnız geçmiş referans olarak görünüyor; güncel bir sinyal değil.'):
+      phrase('Its drawing was rendered on this chart. That does not confirm an entry.',
+        'Çizim bu grafikte görünüyor. Bu, giriş teyidi anlamına gelmez.');
+  }else{
+    result=phrase('I could not verify a visible drawing for this plan in this chart view.',
+      'Bu grafik görünümünde plana ait görünür bir çizimi doğrulayamadım.');
+  }
+  return header+'\n'+result;
+}
 function runScenarioRequest(intent){
   const recent=chartQuestion?.comparisonStudy;
   const previous=recent&&recent.focus!=='read'?recent:(sameStudyMarket(lastCompletedAdamStudy)?lastCompletedAdamStudy:adamScenarioLayer);
   if(intent.kind==='review'){
+    if(intent.focus==='plot-status'){replyAdam(scenarioPlotStatus(previous));return;}
     if(!sameStudyMarket(previous)){
       replyAdam(phrase('Ask for a plan on this chart first.','Bu grafikte kontrol edilecek bir plan yok. Önce işlem önerisi iste.'));return;
     }
