@@ -37,6 +37,9 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\b(?:islem|pozisyon) onerisinde bulun\b/g,'islem onerisi ver')
     .replace(/\bbir tane\b/g,'bir').replace(/\b(?:soyler|soyleyebilir)\b/g,'soyle');
   const question=t.replace(/^(?:adam |peki |lutfen )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
+  // Evidence requests describe the stored input, never schedule a new study.
+  if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
+    return {kind:'review',focus:'evidence'};
   // Explain the previous wait decision without rerunning or plotting a new plan.
   if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
     return {kind:'review',focus:'wait'};

@@ -117,7 +117,7 @@ export function createScenarioScan(input,{cadence,now,cost=0,horizon=12}={}){
       if(index===data.length-1){
         const context=readContext(data,cadence,now);
         const summary=rankCandidates(rows,stats,context),recent=window.slice(-20);
-        result={...summary,context,scanned,skipped,tests:scanned*recipes.length,samples,cost,horizon,at:anchor+cadence,
+        result={...summary,context,inputBars:data.length,scanned,skipped,tests:scanned*recipes.length,samples,cost,horizon,at:anchor+cadence,
           last:data[index][4],atr:wilderAtr(window),high:extreme(recent,1),low:extreme(recent,-1),
           trace:rows,window,history:[...stats.entries()]};
       }
