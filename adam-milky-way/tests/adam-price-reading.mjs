@@ -76,16 +76,26 @@ for(const t of [(en,tr)=>tr,en=>en]){
    const reply=studyAnswer(s,{kind:'read',levels:null},{...opt,lens});
    assert.doesNotMatch(reply.text+' '+reply.details,/NaN|Infinity|undefined|TP |SL |Entry test|Giriş koşulu/);
    assert(reply.details.includes('fixture'));
+   if(lens===null)assert((reply.text.match(/FX · /g)??[]).length<=1);
   }
  }
 }
 const tour=scenarioFrame(2650,true,rising,true);
 assert.equal(tour.phase,'range');assert.equal(scenarioFrame(0,false,rising,true).phase,'done');
-assert.equal(scenarioFrame(3600,true,rising,true).phase,'done');
+assert.equal(scenarioFrame(5000,true,rising,true).phase,'done');
+assert.equal(scenarioFrame(3650,true,scan(up,test),true).retest,true);
+assert.equal(parse('FX ile grafiği oku').lens,'zones');
+assert.equal(parse('Geri testi göster').tour,true);
+assert.equal(parse('Geri testi göster').lens,'break');
+assert.equal(parse('Mumların şeklini yorumla').lens,'candle');
 const labels=[],ctx=new Proxy({fillText:v=>labels.push(v),measureText:s=>({width:s.length*6})},{get:(o,k)=>o[k]??(()=>{})});
 const view={scan:rising,selection:{kind:'read',levels:null},frame:tour,tour:true};
 const opts={box:[2,2,300,300],bars:a.slice(-40),x:i=>3+i*7,y:p=>150+(450-p)*3,price:String,t:(_,tr)=>tr};
 assert.equal(paintScenario(ctx,view,opts),true);
 assert(labels.some(l=>l.includes('Önceki 20 mum')));
+const retraced=scan(up,test);
+assert(paintScenario(ctx,{...view,scan:retraced,frame:scenarioFrame(4650,true,retraced,true)},
+  {...opts,bars:series(60,[up,test]).slice(-40),y:p=>150+(100-p)*3}));
+assert(labels.some(l=>l.includes('Geri test tuttu')));
 assert.equal(paintScenario(ctx,view,{...opts,bars:a.slice(-42,-2)}),false);
 console.log('ADAM chart reading: frozen edges, retests, conflicting and partial frames, input integrity, read-only TR/EN, scope and tour passed.');

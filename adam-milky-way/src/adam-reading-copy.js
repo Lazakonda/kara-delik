@@ -43,10 +43,10 @@ export function describeReading(scan,{price,time,t,interval}){
   const body=c.body==null?t('No candle range','Mum aralığı sıfır'):
     (c.open===c.close?t('Doji','Doji'):c.close>c.open?t('Bullish','Yükseliş mumu'):t('Bearish','Düşüş mumu'))+
       t(' · body ',' · gövde ')+pct(c.body)+t(' · close from low ',' · dipten kapanış ')+pct(c.position);
-  const pressure=t('5 bars · ','5 mum · ')+(r.moveAtr===null?sign(r.move)+price(r.move):sign(r.moveAtr)+fmt(r.moveAtr)+' ATR');
+  const pressure=t('5 bars ','5 mum ')+(r.moveAtr===null?sign(r.move)+price(r.move):sign(r.moveAtr)+fmt(r.moveAtr)+' ATR');
   const rsi='RSI14 '+(ctx.rsi===null?'—':ctx.rsi.toFixed(1).replace('.',t('.',',')));
   const action=b?(b.direction>0?t('Upper break ','Üst kırılım '):t('Lower break ','Alt kırılım '))+price(b.level)+' · '+t(...phase[b.phase]):
-    t('No close beyond the range in the last ','Son ')+Math.min(6,ctx.run-20)+t(' tests.',' kontrolde bant dışı kapanış yok.');
+    t('No close outside in the last ','Son ')+Math.min(6,ctx.run-20)+t(' tests.',' mumda bant dışı kapanış yok.');
   const live=b&&!['lost','edge'].includes(b.phase);
   const check=live?price(b.level)+(b.direction>0?
     t(' · A close below would undo the break.',' altında kapanış kırılımı bozar.'):
@@ -67,6 +67,8 @@ export function describeReading(scan,{price,time,t,interval}){
     c.relative===null?'':t('True range / prior ATR14 · ','Gerçek aralık / önceki ATR14 · ')+fmt(c.relative),
     pressure+(r.travel===null?'':t(' · net change / total movement ',' · net değişim / toplam hareket ')+pct(r.travel)),
     t('Trend · ','Eğilim · ')+direction,
+    t('The first close outside its preceding 20 bars sets the level for up to six candles. Only a later touch can count as a retest.',
+      'Son altı mumda, önceki 20 mumun dışına çıkan ilk kapanışın kırdığı sınırı izlerim. Geri test için sonraki bir mumun bu sınıra değmesi gerekir.'),
     ...frames.map(f=>period(f.minutes,t)+' · '+stamp(f.at)+' · SMA20 '+price(f.sma)+' '+arrow(f.trend))
   ];
   for(const [points,name] of [[ctx.highs,t('Highs','Tepeler')],[ctx.lows,t('Lows','Dipler')]]){
@@ -86,15 +88,24 @@ export function readingAnswer(scan,reading,evidence,heading,source,mode,{price,t
     t('Net change / path ','Net hareket / toplam yol ')+t(Math.round(r.travel*100)+'%','%'+Math.round(r.travel*100));
   let lines=[status,event,reason,metrics];
   if(live)lines.push(check);
-  if(mode==='break')lines=[event,edge,action,live?check:'',close];
+  if(mode==='break'){
+    const b=r.recent;
+    lines=[event,edge,action,b?t('Break · ','Kırılım · ')+time(b.at):'',
+      b?.tested?t('Retest · ','Geri test · ')+time(b.tested):'',
+      b?.ended?t('Return · ','Dönüş · ')+time(b.ended):'',live?check:'',close];
+  }
   if(mode==='candle'){
     const move=r.move===0?t('No net move','Net değişim yok'):r.move>0?t('Positive net move','Net hareket yukarı'):t('Negative net move','Net hareket aşağı');
-    lines=[body,event,metrics,move+t(' · Price data only',' · Yalnız fiyat verisi'),status];
+    lines=[body,event,metrics,move+t(' · Order flow unknown',' · Emir akışı bilinmiyor'),status];
   }
-  if(mode==='trend')lines=[status,evidence.summary,metrics,strength,check];
+  if(mode==='trend')lines=[status,evidence.summary.split(' · ')[0],metrics,strength,check];
   if((mode==='trend'||!mode)&&!r.frames.length)lines.push(t('Too few full higher bars.','Üst periyotta yeterli tam mum yok.'));
   if(mode==='levels')lines=[edge,event,action,live?check:'',...evidence.fx.slice(0,2)];
-  if(!mode&&evidence.fx.length)lines.push(...evidence.fx.slice(0,2));
+  if(mode==='zones')lines.push(...(evidence.fx.length?evidence.fx:[t('No measurable FX zone.','Ölçülebilir FX bölgesi yok.')]));
+  else if(!mode){
+    const relevant=evidence.fx.find(row=>!/ · (?:kanal içinde|inside)$/.test(row));
+    if(relevant)lines.push(relevant);
+  }
   const details=[source+' · '+t('Closed bars','Kapanmış mumlar')+' · '+scan.context.run,...reading.details,evidence.details[2],
     ...evidence.details.slice(3).filter(s=>!reading.details.some(row=>row.startsWith(s)))];
   return {text:[heading,...lines].filter(Boolean).join('\n'),details:details.filter(Boolean).join('\n')};

@@ -295,7 +295,11 @@ function stroke(c,x,y,x2,y2,color,dash=[]){
 }
 export function scenarioFrame(ms,motion,scan,tour=false){
   const n=scan.trace.length,read=scan.context?980:0,range=1050+read,compare=range+(scan.reading?(tour?1450:780):0);
-  if(tour&&ms>=compare)return {phase:'done',fraction:1};
+  if(tour&&ms>=compare){
+    if(motion&&scan.reading?.recent&&ms<compare+1300)
+      return {phase:'range',retest:true,fraction:(ms-compare)/1300};
+    return {phase:'done',fraction:1};
+  }
   const duration=scan.reading?345:440;
   if(!motion||ms>=compare+n*duration+1320)return {phase:'done',fraction:1};
   if(ms<1050)return {phase:'candles',fraction:ms/1050};
@@ -336,6 +340,39 @@ function evidencePass(c,ctx,bars,x,y,t,box,f){
 }
 // Compare against the twenty PREVIOUS candles, using their exact anchors.
 // Only project real, visible bars. Do not interpolate an unseen future price.
+// Walk the horizontal level from the historical extreme to the break and
+// later retest. Never move the anchor to a newer high/low in this sequence.
+function walkBreak(c,scan,bars,x,y,t,price,box,f){
+  const b=scan.reading?.recent;
+  if(!b)return false;
+  const [L,T,R,B]=box,step=scan.at-scan.window.at(-1)[0];
+  const index=when=>bars.findIndex(bar=>bar[0]+step===when);
+  const start=bars.findIndex(bar=>bar[0]===b.anchor);
+  const first=index(b.at),level=y(b.level);
+  if(first<0||level<=T||level>=B)return false;
+  const at=b.ended??b.tested;
+  const finish=at?index(at):bars.length-1;
+  if(finish<first)return false;
+  const pos=f<.48?clamp(f/.48):clamp((f-.48)/.52);
+  const u=pos*pos*(3-2*pos);
+  const left=start>=0?x(start):L,broken=x(first);
+  const dest=f<.48?left+(broken-left)*u:broken+(x(finish)-broken)*u;
+  stroke(c,left,level,dest,level,gold,[4,3]);
+  if(f>=.48){
+    const v=y(bars[first][4]);
+    stroke(c,broken,level,broken,v,ink);
+    c.beginPath();c.arc(broken,v,3,0,Math.PI*2);c.strokeStyle=ink;c.stroke();
+  }
+  if(f>.90&&at){
+    c.beginPath();c.arc(x(finish),level,4,0,Math.PI*2);c.strokeStyle=gold;c.stroke();
+  }
+  const label=f<.48?t('Break','Kırılım'):b.phase==='lost'?t('Lost','Korunmadı'):
+    b.phase==='edge'?t('On edge','Sınırda'):b.phase==='held'?t('Retest held','Geri test tuttu'):
+    b.phase==='reclaimed'?t('Reclaimed','Geri alındı'):t('Waiting for retest','Geri test bekleniyor');
+  tag(c,L+7,T+16,label+' · '+price(b.level),gold,R-L-14);
+  cursor(c,dest,level,L,T,R,B);
+  return true;
+}
 function rangePass(c,scan,bars,x,y,t,price,box,f){
   const {band,candle,at}=scan.reading;
   const [L,T,R,B]=box,width=R-L;
@@ -386,7 +423,8 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
   }else if(phase==='context'){
     evidencePass(c,scan.context,bars,x,y,t,box,f);
   }else if(phase==='range'||(study.tour&&phase==='done')){
-    const drawn=rangePass(c,scan,bars,x,y,t,price,box,study.tour&&phase==='done'?1:f);
+    const drawn=frame.retest&&walkBreak(c,scan,bars,x,y,t,price,box,f)||
+      rangePass(c,scan,bars,x,y,t,price,box,frame.retest||phase==='done'?1:f);
     c.restore();return drawn;
   }else if(phase==='rule'){
     const d=row.direction||1,field=d===1?2:3;
