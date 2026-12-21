@@ -1,5 +1,5 @@
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99673';
-import {ruleName,netRatio} from './adam-scenario-study.js?v=99678';
+import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99678';
 
 const reasons={
   ready:['eligible','uygun'],trend:['mixed structure','yapı karışık'],range:['no range','yatay bant yok'],
@@ -124,6 +124,22 @@ export function studyWaitingReason(study,{price,time,t}){
     detail=t('No qualifying entry was found.','Kontrollerden geçen bir giriş yoktu.')+(why?' '+why:'');
   }
   return [head,stamp,detail].join('\n');
+}
+
+export function studyFilteredOptions(study,{t}){
+  const rows=study.scan?.rows;
+  const heading=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  const valid=Array.isArray(rows)&&rows.length===recipes.length&&
+    recipes.every(([mode])=>rows.filter(row=>row?.mode===mode).length===1)&&
+    rows.every(row=>row?.score===null||Number.isFinite(row?.score));
+  if(!valid)return heading+'\n'+t('The options in the recorded comparison could not be verified.',
+    'Kayıtlı karşılaştırmadaki seçenekleri doğrulayamadım.');
+  const filtered=rows.filter(row=>row.score===null);
+  if(!filtered.length)return heading+'\n'+t('No scenarios were filtered out in that comparison.',
+    'Bu karşılaştırmada filtreden elenen senaryo yok.');
+  return [heading,t('Filtered out in the last comparison: ','Son karşılaştırmada filtreden elenenler: ')+filtered.length,
+    ...filtered.map(row=>ruleName(row.mode,t)+' · '+(row.reason!=='ready'&&Object.hasOwn(reasons,row.reason)?
+      reason(row.reason,t):t('reason not recorded','gerekçe kayıtlı değil')))].join('\n');
 }
 
 export function studyInvalidation(study,{price,t}){

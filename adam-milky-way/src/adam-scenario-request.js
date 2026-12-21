@@ -46,6 +46,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Explain the recorded rule, not whether it has already occurred.
   if(/^(?:bu plan (?:ne zaman gecersiz olur|hangi kosulda bozulur)|bu (?:senaryoyu|plani) ne gecersiz kilar)$/.test(question))
     return {kind:'review',focus:'invalidation'};
+  // Report filtered scenarios from the saved comparison, never rerun it.
+  if(/^(?:eledigin secenekler hangileri|son planda hangi alternatifleri eledin|hangi senaryolar filtreden gecmedi)$/.test(question))
+    return {kind:'review',focus:'filtered-options'};
   // Evidence requests describe the stored input, never schedule a new study.
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
     return {kind:'review',focus:'evidence'};
