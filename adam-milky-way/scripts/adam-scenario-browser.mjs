@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const app=await readFile('src/observatory.js','utf8');
+function source(a,b){const start=app.indexOf(a),end=app.indexOf(b,start+a.length);assert(start>=0&&end>start,a);return app.slice(start,end);}
+const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<style>body{background:#141719;color:white;margin:0}canvas{display:block}output{white-space:pre-line}</style>
+<form id=question-form><input aria-label="ADAM"><button>Send</button></form>
+<canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
+<button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
+<dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
+<script type=module>
+import {readScenarioRequest} from '/src/adam-scenario-request.js';
+import {createScenarioScan} from '/src/adam-scenario-study.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from '/src/adam-scenario-view.js';
+import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
+const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
+let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
+const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready',replayEnd=null;
+const output=document.querySelector('output'),trace=byId('trace'),chart=byId('chart'),clearGuided={};
+const instruments=['BTC/USD','XAU/USD'].map(name=>({name,code:name.replace('/','')}));
+const instrumentsByName=new Map(instruments.map(i=>[i.name,i]));
+const resolveChartQuestion=name=>{const choices=instruments.filter(i=>i.code===name.replace('/','').toUpperCase());return {instrument:choices[0],choices};};
+const currentSymbol=()=>[tab],chartTabOwner=()=>tab+'|'+loadedInterval,chartTabTarget=s=>({symbol:[s.symbol,s.symbol==='BTC/USD']});
+const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const priceText=n=>n.toFixed(3),timeLabel=String,canvas=chart.getContext('2d');
+const historicalSettings=()=>({total:0,horizon:12});
+const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>true,visibleBiquoteMarketStatus=()=>null;
+const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
+const liveCandidateContext=()=>({kind:'ready'}),isExtraChartPeriod=()=>false;
+const currentChartTabScope=()=>({symbol:tab,type:chartType,interval:loadedInterval});
+const adamStudyScope=()=>({symbol:tab,source,interval:loadedInterval});
+const adamDialogueOwner=chartTabOwner;
+function makeBars(n){
+ const step=Number(loadedInterval)*60,now=Math.floor(Date.now()/1000/step)*step;
+ return Array.from({length:n},(_,i)=>{const o=4000+Math.sin(i*.37)*13+i*.4,c=4000+Math.sin((i+1)*.37)*13+(i+1)*.4;
+ return [now-(n-i)*step,o,Math.max(o,c)+2,Math.min(o,c)-2,c];});
+}
+let bars=makeBars(280);
+const readChartTab=async()=>({kind:'ready',bars:makeBars(280)});
+const installChartTab=(p,s)=>{tab=s.symbol;source='biquote';bars=p.bars;marketRevision++;return true;};
+const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
+ response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
+const replyAdam=s=>{chartQuestion=null;output.textContent=s;};
+function renderChartAnswer(){
+ const q=chartQuestion;
+ if(q?.comparisonStudy)output.textContent=currentStudyAnswer(q.comparisonStudy).text;
+ else if(q?.workspaceReply)output.textContent=q.workspaceReply;
+}
+let phases=new Set();
+function draw(){
+ const closedBars=bars.slice(-50),projection=studyProjection(),bottom=325;
+ chart.width=innerWidth-2;
+ const context=canvas,marketClip=[8,12,chart.width-14,bottom];
+ const position=i=>12+(chart.width-30)*(i+.5)/50,priceY=p=>160-(p-bars.at(-1)[4])*4;
+ let comparisonPaint=null;
+ if(projection){
+  phases.add(projection.frame.phase);
+  chart.dataset.phases=Array.from(phases).join(',');
+  ${source('      comparisonPaint=()=>{','    }\n    const high = Math.max(tick')}
+ }
+ comparisonPaint?.();chart.dataset.visible=String(!!projection?.visible);
+}
+${source('const adamChartSymbolShortcuts=', 'function adamMetalCatalogAnswer(')}
+${source('async function preflightAdamChart(', 'function readAdamDialogue(')}
+${source('let adamScenarioLayer=null;', 'function liveAdamScenarioProof(')}
+byId('question-form').onsubmit=e=>{
+ e.preventDefault();const rawMessage=document.querySelector('input').value;output.textContent='';
+ ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
+ replyAdam('No match');
+};
+byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
+byId('next').onclick=()=>{bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
+byId('other').onclick=()=>{tab='BTC/USD';source='Kraken';marketRevision++;draw();renderChartAnswer();};
+</script>`;
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://fixture').pathname;
+ if(path==='/')return res.setHeader('Content-Type','text/html; charset=utf-8').end(html);
+ if(!/^\/src\/[a-z0-9.-]+\.js$/.test(path))return res.writeHead(404).end();
+ try{res.setHeader('Content-Type','text/javascript').end(await readFile('.'+path));}catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+let browser;
+try{
+ browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+ for(const width of [390,1440]){
+  const page=await browser.newPage({viewport:{width,height:800},isMobile:width===390,hasTouch:width===390,
+   reducedMotion:width===390?'reduce':'no-preference'});
+  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log(e.message);});
+  page.on('console',e=>{if(e.type()==='error')console.log(e.text());});
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
+  const canvas=page.locator('canvas'),answer=page.locator('output');
+  const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  assert.deepEqual(errors,[]);
+  if(width===1440){
+    await send('işlem önerisi ver');await page.locator('canvas[data-visible="true"]').waitFor({timeout:4000});
+    await page.locator('#stop').click();assert.equal(await canvas.getAttribute('data-visible'),'false');
+  }
+  await send('xausd işlem öbnerisi ver');await wait(/XAU\/USD.*5 dk/);
+  assert.equal(await canvas.getAttribute('data-visible'),'true');
+  assert.match(await answer.innerText(),/2056 kontrol/);
+  const phases=await canvas.getAttribute('data-phases');
+  if(width===390)assert.equal(phases,'done');else for(const s of ['candles','rule','levels','done'])assert(phases.includes(s));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await send('grafikte göster');await wait(/2056 kontrol/);
+  await page.locator('#next').click();await wait(/2216 kontrol/);
+  await page.locator('#other').click();assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await send('grafiğe yansıt');await wait(/Grafik veya veri değişti/);
+  await send('BTC işlem önerisi ver çizme');await wait(/BTC\/USD.*5 dk/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only passed.');
+}finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
