@@ -1498,6 +1498,10 @@ try{
     exactBounds.last+' · 9 / 22 / 4 / 16',
   ]);
   assert.doesNotMatch(recentList,new RegExp(String(exactBounds.last+300)));
+  const previousBackup=await page.evaluate(()=>window.setFixtureCandleValues(-2,[9,11,4,5]));
+  await askAt('Son 3 kapanmış mumda kaç yükseliş ve düşüş var?',
+    /XAU\/USD · 5 dk · biquote · Doğrulanan yüklü kapanmış mumlar: 3\nYükseliş: 1 · Düşüş: 1 · Açılış = kapanış: 1/);
+  await page.evaluate(prices=>window.setFixtureCandleValues(-2,prices,true),previousBackup);
   const latestOne=await askAt('Son 1 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 1/);
   assert.equal(latestOne.split('\n').at(-1),exactBounds.last+' · 9 / 22 / 4 / 16');
   const initialWindowList=await askAt(listWindow,/Zaman penceresindeki kapanmış mumlar: 3/);
@@ -1522,9 +1526,13 @@ try{
   await page.evaluate(prices=>window.setFixtureCandleValues(-1,prices,true),lastBackup);
   await page.evaluate(()=>window.fixture.replayDiagnosisFixture('few'));
   await askAt('Son 10 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 9.*\nİstenen: 10/);
+  await askAt('Son 10 kapanmış mumun yön dağılımı nedir?',
+    /Doğrulanan yüklü kapanmış mumlar: 9\n.*\nİstenen: 10; yalnızca mevcut mumlar sayıldı/);
+  console.log('Scoped closed candle direction count passed.');
   await page.evaluate(()=>{window.fixture.replayDiagnosisFixture(null);window.fixture.redraw();});
   await page.evaluate(()=>window.fixture.setPaired(true));
   await askAt(listThree,/kullanılamıyor/);
+  await askAt('Son 5 kapanmış mumun kaçı yükseldi?',/kullanılamıyor/);
   await askAt(listWindow,/kullanılamıyor/);
   await page.evaluate(()=>window.fixture.setPaired(false));
   await askAt(diagnoseCandleAt(exactBounds.first),/Kapanmış mum yüklü.*\n.*zaman penceresinin dışında/);

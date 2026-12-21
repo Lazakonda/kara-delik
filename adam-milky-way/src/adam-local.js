@@ -401,6 +401,8 @@ function readRecentClosedList(input){
   if(typeof input!=='string'||input.length>100)return null;
   const text=input.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
     .trim().replace(/[.!?]+$/,'').replace(/ +/g,' ');
+  const directions=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mum(?:un (?:kaci (?:yukseldi|dustu)|yon dagilimi (?:ne|nedir))|da kac yukselis ve dusus var)|(?:count|show) (?:the )?directions of (?:the )?last (10|[1-9]) closed candles?)$/.exec(text);
+  if(directions)return {id:'recent-closed-candle-list',count:Number(directions[1]??directions[2]),directions:true};
   const windowMatch=/^(?:(?:adam|lutfen|please) )*(?:(?:penceredeki|grafik penceresindeki) son (10|[1-9]) kapanmis mumu listele|list (?:the )?last (10|[1-9]) closed candles? in (?:the )?chart window)$/.exec(text);
   if(windowMatch)return {id:'recent-closed-candle-list',count:Number(windowMatch[1]??windowMatch[2]),inWindow:true};
   const match=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mumu listele|list (?:the )?last (10|[1-9]) closed candles?)$/.exec(text);
