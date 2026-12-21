@@ -31,7 +31,7 @@ import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelP
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99663';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from './adam-symbol-intent.js?v=99663';
 import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99668';
-import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99688';
+import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99689';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,readAdamBreakConfirmation,formatAdamBreakExplanation,recheckAdamFocusedBreak,pinAdamFocusedBreak} from './adam-break-selection.js?v=99663';
@@ -90,7 +90,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99663';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99688';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99689';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99688";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99689";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4628,6 +4628,32 @@ function runAdamWorkspace(action){
     }))return phrase('I could not verify the sequence or prices of the requested closed candles.',
       'İstenen kapanmış mumların sırasını veya fiyatlarını doğrulayamadım.');
     const replay=replayEnd!==null,feed=source==='CSV'?phrase('Local CSV','Yerel CSV'):source;
+    if(action.closePosition===true){
+      const bar=rows.at(-1);
+      if(!bar)return phrase('No verified closed candles are available.','Doğrulanmış kapanmış mum yok.');
+      const [time,,high,low,close]=bar;
+      const range=high-low;
+      const heading=scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+feed+' · '+
+        (replay?phrase('Last revealed closed candle in replay','Tekrarda açığa çıkan son kapanmış mum'):
+          phrase('Last verified loaded closed candle','Doğrulanan son yüklü kapanmış mum'));
+      const display=value=>priceText(value,scope.symbol,Math.max(Math.abs(high),Math.abs(low)));
+      const info=[heading,phrase('UTC opening: ','UTC açılış: ')+timeLabel(time),
+        phrase('Low: ','En düşük: ')+display(low)+' · '+phrase('Close: ','Kapanış: ')+display(close)+' · '+
+          phrase('High: ','En yüksek: ')+display(high)];
+      if(range===0)info.push(phrase('High and low are equal; no relative close position.',
+        'Tepe ve dip eşit; aralık içindeki konum hesaplanamaz.'));
+      else if(!Number.isFinite(range))info.push(phrase('The price range could not be verified.',
+        'Mumun fiyat aralığını doğrulayamadım.'));
+      else{
+        const position=(close-low)/range;
+        const pct=new Intl.NumberFormat(language?'tr-TR':'en',{style:'percent',maximumFractionDigits:2}).format(position);
+        const near=close===low?phrase('at the low','dipte'):close===high?phrase('at the high','tepede'):
+          Math.abs(position-.5)<=4*Number.EPSILON?phrase('at the midpoint','tam ortada'):
+          position>.5?phrase('closer to the high','tepeye daha yakın'):phrase('closer to the low','dibe daha yakın');
+        info.push(phrase('Position from the low: ','Dipten itibaren konum: ')+pct+' · '+near);
+      }
+      return info.join('\n');
+    }
     if(action.widest===true){
       if(!rows.length)return phrase('No verified closed candles are available.','Doğrulanmış kapanmış mum yok.');
       const spans=rows.map(([time,,high,low])=>({time,high,low,range:high-low}));

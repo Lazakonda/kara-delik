@@ -1523,6 +1523,23 @@ try{
   assert(tiedWidest.includes('UTC açılış: '+(exactBounds.last-300)+' · En yüksek: 23 · En düşük: 5'));
   assert(tiedWidest.includes('UTC açılış: '+exactBounds.last+' · En yüksek: 22 · En düşük: 4'));
   await page.evaluate(prices=>window.setFixtureCandleValues(-2,prices,true),tieBackup);
+  const positionQuestion='Son kapanmış mum kendi aralığının neresinde kapandı?';
+  const position=await askAt(positionQuestion,
+    /XAU\/USD · 5 dk · biquote · Doğrulanan son yüklü kapanmış mum[\s\S]*En düşük: 4 · Kapanış: 16 · En yüksek: 22\nDipten itibaren konum: %66,67 · tepeye daha yakın/);
+  assert(position.includes('UTC açılış: '+exactBounds.last));
+  assert(!position.includes(String(exactBounds.last+300)));
+  for(const [price,expected] of [[4,/%0 · dipte/],[22,/%100 · tepede/],[8,/%22,22 · dibe daha yakın/],[13,/%50 · tam ortada/]]){
+    await page.evaluate(close=>window.setFixtureCandleValues(-1,[9,22,4,close]),price);
+    await askAt(positionQuestion,expected);
+  }
+  await page.evaluate(()=>window.setFixtureCandleValues(-1,[9,9,9,9]));
+  const flatPosition=await askAt(positionQuestion,/Tepe ve dip eşit; aralık içindeki konum hesaplanamaz/);
+  assert.doesNotMatch(flatPosition,/%/);
+  await page.evaluate(()=>window.setFixtureCandleValues(-1,[9,22,4,16],true));
+  await page.evaluate(()=>window.fixture.retryReplay(true));
+  const replayPosition=await askAt(positionQuestion,/Tekrarda açığa çıkan son kapanmış mum/);
+  assert(replayPosition.includes('UTC açılış: '+exactBounds.first));
+  await page.evaluate(()=>{window.fixture.retryReplay(false);window.fixture.redraw();});
   const latestOne=await askAt('Son 1 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 1/);
   assert.equal(latestOne.split('\n').at(-1),exactBounds.last+' · 9 / 22 / 4 / 16');
   const initialWindowList=await askAt(listWindow,/Zaman penceresindeki kapanmış mumlar: 3/);
@@ -1553,7 +1570,7 @@ try{
     /Doğrulanan yüklü kapanmış mumlar: 9[\s\S]*İstenen: 10; yalnızca mevcut mumlar sayıldı/);
   await askAt('Son 10 kapanmış mumun en genişi hangisi?',
     /Doğrulanan yüklü kapanmış mumlar: 9[\s\S]*İstenen: 10; yalnızca mevcut mumlar sayıldı/);
-  console.log('Scoped closed candle direction count, gap-bounded streaks and widest range passed.');
+  console.log('Scoped closed candle direction count, gap-bounded streaks, widest range and close position passed.');
   await page.evaluate(()=>{window.fixture.replayDiagnosisFixture(null);window.fixture.redraw();});
   await page.evaluate(()=>window.fixture.setPaired(true));
   await askAt(listThree,/kullanılamıyor/);
@@ -1561,6 +1578,7 @@ try{
   await askAt(listWindow,/kullanılamıyor/);
   await askAt(streakQuestion,/kullanılamıyor/);
   await askAt(widestQuestion,/kullanılamıyor/);
+  await askAt(positionQuestion,/kullanılamıyor/);
   await page.evaluate(()=>window.fixture.setPaired(false));
   await askAt(diagnoseCandleAt(exactBounds.first),/Kapanmış mum yüklü.*\n.*zaman penceresinin dışında/);
   await askAt(diagnoseCandleAt(exactBounds.last+300),/henüz oluşuyor/);
