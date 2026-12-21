@@ -25,7 +25,11 @@ export function layoutReply(node){
     if(levels){
       const [,qualifier,tp,target,gap,sl,stop]=levels;
       const group=span('limits','');
-      if(qualifier)group.append(span('qualifier',qualifier));
+      if(qualifier){
+        const tag=span('qualifier',qualifier.slice(0,-3));
+        tag.append(span('separator',qualifier.slice(-3)));
+        group.append(tag);
+      }
       const gain=span('target',''),loss=span('stop','');
       gain.append(span('label',tp),span('number',target));
       loss.append(span('label',sl),span('number',stop));
@@ -37,7 +41,7 @@ export function layoutReply(node){
       title.append(span('market',line.slice(0,i+3)),span(state.startsWith('↑')?'up':state.startsWith('↓')?'down':'state',state));
       body.append(title);
     }else if(leading.test(line)&&/\d$/.test(line)){
-      const split=line.lastIndexOf(' ')+1,entry=span('entry','');
+      const split=line.search(/(?:[<>] )?[\d.,\u00a0\u202f]+$/),entry=span('entry','');
       entry.append(span('condition',line.slice(0,split)),span('number',line.slice(split)));
       body.append(entry);
     }else{

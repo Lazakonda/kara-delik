@@ -1603,7 +1603,7 @@
  }
  :root.mw-focus #terminal #chart-reading-dock .adam-answer-copy button:hover{color:white;background:var(--ui-over)}
  :root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=loading]:not([hidden]){
-   background:#191b1e;border-color:#31353a;border-radius:12px;box-shadow:none
+   background:#191b1e;border-color:#31353a;box-shadow:none
  }
  :root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=loading] .adam-task-field{opacity:.06}
  :root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=loading] .adam-progress-dots i:first-child{background:#98ddce;box-shadow:0 0 6px #98ddce44}
@@ -1643,7 +1643,17 @@
 #chart-reading-dock .ar-condition{font-size:12.5px;color:#c4c9d0}
 #chart-reading-dock .ar-number{font-weight:620;font-size:14px;letter-spacing:-.01em;color:var(--adam-fg)}
 #chart-reading-dock .ar-limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 6px;margin-block:2px 4px}
-#chart-reading-dock .ar-qualifier{grid-column:1/-1;color:#d6c59e;font-size:12px}
+#chart-reading-dock .ar-qualifier{
+  grid-column:1/-1;justify-self:start;color:#decba4;font-size:11.5px;letter-spacing:.01em;line-height:1.6;font-weight:550
+}
+#chart-reading-dock .ar-separator{display:none}
+#chart-reading-dock .ar-number{word-spacing:.04em}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form>:is(button:not([type=button]),.adam-stop){
+  order:2
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form>label:has(#question-input){
+  font-size:0;line-height:0;padding:0;margin:0
+}
 #chart-reading-dock :is(.ar-target,.ar-stop){
  display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1px 6px;
  border-radius:6px;border-inline-start:2px solid currentColor;padding:6px 9px
