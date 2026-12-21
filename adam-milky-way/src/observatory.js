@@ -31,7 +31,7 @@ import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelP
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99663';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from './adam-symbol-intent.js?v=99663';
 import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99668';
-import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99686';
+import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99687';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,readAdamBreakConfirmation,formatAdamBreakExplanation,recheckAdamFocusedBreak,pinAdamFocusedBreak} from './adam-break-selection.js?v=99663';
@@ -90,7 +90,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99663';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99686';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99687';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99686";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99687";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4628,19 +4628,34 @@ function runAdamWorkspace(action){
     }))return phrase('I could not verify the sequence or prices of the requested closed candles.',
       'İstenen kapanmış mumların sırasını veya fiyatlarını doğrulayamadım.');
     const replay=replayEnd!==null,feed=source==='CSV'?phrase('Local CSV','Yerel CSV'):source;
-    if(action.directions===true){
+    if(action.directions===true||action.streaks===true){
       if(!rows.length)return phrase('No verified closed candles are available.','Doğrulanmış kapanmış mum yok.');
-      let up=0,down=0,equal=0;
-      for(const [,open,,,close] of rows){
-        if(close>open)up++;
-        else if(close<open)down++;
+      let up=0,down=0,equal=0,longestUp=0,longestDown=0,run=0,lastTime=null,lastDirection=0,breaks=0;
+      const step=Number(scope.interval)*60;
+      for(const [time,open,,,close] of rows){
+        const direction=close>open?1:close<open?-1:0;
+        if(direction>0)up++;
+        else if(direction<0)down++;
         else equal++;
+        if(action.streaks!==true)continue;
+        const timeBreak=lastTime!==null&&time-lastTime!==step;
+        if(timeBreak)breaks++;
+        run=direction?(timeBreak||direction!==lastDirection?1:run+1):0;
+        if(direction>0)longestUp=Math.max(longestUp,run);
+        else if(direction<0)longestDown=Math.max(longestDown,run);
+        lastTime=time;lastDirection=direction;
       }
       return [
         scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+feed+' · '+
           (replay?phrase('Revealed closed candles in replay: ','Tekrarda açığa çıkan kapanmış mumlar: '):
             phrase('Verified loaded closed candles: ','Doğrulanan yüklü kapanmış mumlar: '))+rows.length,
-        phrase('Up: ','Yükseliş: ')+up+' · '+phrase('Down: ','Düşüş: ')+down+' · '+phrase('Open equals close: ','Açılış = kapanış: ')+equal,
+        action.streaks===true?
+          phrase('Longest up streak: ','En uzun yükseliş serisi: ')+longestUp+' · '+
+            phrase('Longest down streak: ','En uzun düşüş serisi: ')+longestDown:
+          phrase('Up: ','Yükseliş: ')+up+' · '+phrase('Down: ','Düşüş: ')+down+' · '+phrase('Open equals close: ','Açılış = kapanış: ')+equal,
+        action.streaks===true?phrase('Direction compares each close with its own open. Flat candles and time gaps break a streak.',
+          'Yönü her mumun kendi açılışına göre saydım. Eşit kapanışlar ve zaman boşlukları seriyi keser.'):null,
+        action.streaks===true&&breaks?phrase('Time discontinuities: ','Zaman kopukluğu: ')+breaks:null,
         rows.length<count?phrase('Requested: ','İstenen: ')+count+phrase('; only counted the available candles.',
           '; yalnızca mevcut mumlar sayıldı.'):null,
       ].filter(Boolean).join('\n');

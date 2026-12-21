@@ -404,7 +404,7 @@ window.fixture={
  replayCursorFixture(){return {remaining:bars.length-replayEnd,time:bars[replayEnd-1]?.[0]};},
  loadedBoundaries(){return {first:bars[0][0],last:bars.at(-1)[0],current:bars[(replayEnd??bars.length)-1][0]};},
  candleTimestamps:()=>bars.map(row=>row[0]),
- loadedTimeAt(index,value){const old=bars[index][0];bars[index][0]=value;return old;},
+ loadedTimeAt(index,value){const row=bars.at(index),old=row[0];row[0]=value;return old;},
  shiftInitialLoadedTimes(count,delta){for(let i=0;i<count;i++)bars[i][0]+=delta;
    return {left:bars[count-1][0],right:bars[count][0]};},
 
@@ -1502,6 +1502,17 @@ try{
   await askAt('Son 3 kapanmış mumda kaç yükseliş ve düşüş var?',
     /XAU\/USD · 5 dk · biquote · Doğrulanan yüklü kapanmış mumlar: 3\nYükseliş: 1 · Düşüş: 1 · Açılış = kapanış: 1/);
   await page.evaluate(prices=>window.setFixtureCandleValues(-2,prices,true),previousBackup);
+  const streakQuestion='Son 3 kapanmış mumda art arda en çok kaç mum aynı yönde kapandı?';
+  const streakBackup=await page.evaluate(()=>[-3,-2].map(i=>window.setFixtureCandleValues(i,[7,11,4,10])));
+  await askAt(streakQuestion,/Doğrulanan yüklü kapanmış mumlar: 3\nEn uzun yükseliş serisi: 3 · En uzun düşüş serisi: 0/);
+  const streakTime=await page.evaluate(stamp=>window.fixture.loadedTimeAt(-2,stamp),exactBounds.last-360);
+  await askAt(streakQuestion,/En uzun yükseliş serisi: 1 · En uzun düşüş serisi: 0[\s\S]*Zaman kopukluğu: 2/);
+  await page.evaluate(stamp=>window.fixture.loadedTimeAt(-2,stamp),streakTime);
+  await page.evaluate(([earlier,previous])=>{
+    window.setFixtureCandleValues(-3,earlier);
+    window.setFixtureCandleValues(-2,previous,true);
+  },streakBackup);
+  await askAt(streakQuestion,/En uzun yükseliş serisi: 1 · En uzun düşüş serisi: 0/);
   const latestOne=await askAt('Son 1 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 1/);
   assert.equal(latestOne.split('\n').at(-1),exactBounds.last+' · 9 / 22 / 4 / 16');
   const initialWindowList=await askAt(listWindow,/Zaman penceresindeki kapanmış mumlar: 3/);
@@ -1528,12 +1539,15 @@ try{
   await askAt('Son 10 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 9.*\nİstenen: 10/);
   await askAt('Son 10 kapanmış mumun yön dağılımı nedir?',
     /Doğrulanan yüklü kapanmış mumlar: 9\n.*\nİstenen: 10; yalnızca mevcut mumlar sayıldı/);
-  console.log('Scoped closed candle direction count passed.');
+  await askAt('Son 10 kapanmış mumda en uzun yükseliş ve düşüş serisi kaç?',
+    /Doğrulanan yüklü kapanmış mumlar: 9[\s\S]*İstenen: 10; yalnızca mevcut mumlar sayıldı/);
+  console.log('Scoped closed candle direction count and gap-bounded streaks passed.');
   await page.evaluate(()=>{window.fixture.replayDiagnosisFixture(null);window.fixture.redraw();});
   await page.evaluate(()=>window.fixture.setPaired(true));
   await askAt(listThree,/kullanılamıyor/);
   await askAt('Son 5 kapanmış mumun kaçı yükseldi?',/kullanılamıyor/);
   await askAt(listWindow,/kullanılamıyor/);
+  await askAt(streakQuestion,/kullanılamıyor/);
   await page.evaluate(()=>window.fixture.setPaired(false));
   await askAt(diagnoseCandleAt(exactBounds.first),/Kapanmış mum yüklü.*\n.*zaman penceresinin dışında/);
   await askAt(diagnoseCandleAt(exactBounds.last+300),/henüz oluşuyor/);
