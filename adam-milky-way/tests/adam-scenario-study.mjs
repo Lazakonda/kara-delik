@@ -68,14 +68,14 @@ assert.match(answer.text,/Koşullu/);assert.match(answer.text,/TP .*SL /);assert
 const labels=[],ctx=new Proxy({fillText:v=>labels.push(v),measureText:v=>({width:v.length*6})},{get:(o,k)=>o[k]??(()=>{})});
 for(const width of [280,1100]){
  const bars=data.slice(-50),box=[10,12,width,380];
- for(const ms of [0,700,1100,1830,2710,4140,5260,6100]){
+ for(const ms of [0,700,1100,1830,2710,4140,5260,6100,6950]){
    const frame=scenarioFrame(ms,true,r);
    assert(paintScenario(ctx,{scan:r,selection:proposal,frame},{box,bars,x:i=>12+i*(width-24)/50,
      y:p=>200-(p-r.last)*10,t,price:p=>p.toFixed(2)}));
  }
 }
 assert.equal(scenarioFrame(0,false,r).phase,'done');
-for(const label of ['Tetik','TP','SL','Kapanışlar'])assert(labels.some(v=>v.includes(label)));
+for(const label of ['Tetik','TP','SL','Kapanışlar','FX · fiyat bölgeleri','SMA20 · dönüş noktaları'])assert(labels.some(v=>v.includes(label)));
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 assert(app.includes('if(tradeStudyRequest){runScenarioRequest(tradeStudyRequest);return;}'));
 assert(!app.slice(app.indexOf('function studyScope()'),app.indexOf('function liveAdamScenarioProof(')).includes('createElement('));

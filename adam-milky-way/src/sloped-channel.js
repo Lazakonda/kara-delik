@@ -1,7 +1,7 @@
 import { closedWindow } from './closed-window.js?v=99113';
 import { validBar } from './market.js?v=99341';
 
-import {fxPriceZones} from './fx-price-zones.js?v=99667';
+import {fxPriceZones} from './fx-price-zones.js?v=99673';
 
 const lookback=20,horizon=8;
 const finite=Number.isFinite;
@@ -63,7 +63,7 @@ export function slopedChannelPlotItems(levels,closedBars,{position,priceY,title}
 // Build both bands using only consecutive closed candles from the current
 // source. A missing child candle invalidates the whole required higher window.
 export function readFxChannelDrawing(bars,minutes,cutoff,{zones=false}={}){
-  if(zones)return fxPriceZones(bars,minutes,cutoff,validBar);
+  if(zones)return fxPriceZones(bars,minutes,cutoff,validBar,true);
   const interval=Number(minutes),higher=({5:60,60:240,240:1440})[interval];
   if(!higher||!Array.isArray(bars)||!finite(cutoff))return null;
   const step=interval*60,big=higher*60,ratio=big/step;

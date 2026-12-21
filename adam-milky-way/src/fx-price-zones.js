@@ -99,7 +99,7 @@ function classify(levels,rows,step){
   return {phase,side,breakAt,retestAt};
 }
 
-export function fxPriceZones(bars,minutes,now,valid){
+export function fxPriceZones(bars,minutes,now,valid,perChannel=false){
   const interval=Number(minutes),higher=bigger.get(interval);
   if(!higher)return null;
   const step=interval*60,run=recentRun(bars,step,now,valid);
@@ -120,7 +120,9 @@ export function fxPriceZones(bars,minutes,now,valid){
   // Identical boundaries should not be counted or painted twice.
   const duplicate=main&&local&&main.every((l,i)=>l.price===local[i].price&&l.inner===local[i].inner);
   const levels=[...(main??[]),...(!duplicate&&local?local:[])];
-  const info=classify(main??local,main?run.filter(b=>b[0]>=testFrom):run.slice(-reserve),step);
+  const primary=main?classify(main,run.filter(b=>b[0]>=testFrom),step):null;
+  const secondary=local?classify(local,run.slice(-reserve),step):null;
+  const info=primary??secondary;
   return {levels,higher:main?.[0].minutes??null,interval,cutoff:end+step,runLength:run.length,
-    coincident:Boolean(duplicate),subLag:0,...info};
+    coincident:Boolean(duplicate),subLag:0,...info,...(perChannel?{channels:{main:primary,sub:secondary}}:{})};
 }
