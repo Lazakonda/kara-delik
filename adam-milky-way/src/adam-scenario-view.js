@@ -1,5 +1,6 @@
+import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99684';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99673';
-import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99678';
+import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99684';
 
 const reasons={
   ready:['eligible','uygun'],trend:['mixed structure','yapı karışık'],range:['no range','yatay bant yok'],
@@ -166,10 +167,13 @@ export function studyInvalidation(study,{price,t}){
   return head+'\n'+detail;
 }
 
-export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus}){
-  const evidence=contextCopy(s,p,{price,time,t});
+export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,lens}){
+  const evidence=contextCopy(s,focus==='read'?null:p,{price,time,t});
+  const reading=describeReading(s,{price,time,t,interval});
   const {levels:l,kind}=p, confirmed=kind==='confirmed',name=ruleName(p.mode,t);
   const intro=symbol+' · '+interval+t('m',' dk')+' · ';
+  if(focus==='read'&&reading)
+    return readingAnswer(s,reading,evidence,intro+t('Closed bars','Kapanmış mumlar'),source,lens,{price,time,t});
   const summary=s.scanned+t(' windows',' pencere')+' × '+s.rows.length+t(' rules',' kural')+' · '+s.tests+t(' checks',' kontrol');
   const head=kind==='managed'?t('Manage existing plan only','Sadece mevcut planı izle'):
     l?side(l.direction,t)+' · '+(confirmed?t('Confirmed','Teyitli'):t('Conditional','Koşullu')):t('Wait','Bekle');
@@ -196,6 +200,12 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus}
   }
   const planLines=text.length;
   if(evidence.risks.length)text.push(t('Risk · ','Risk · ')+evidence.risks[0]);
+  if(reading&&l&&focus!=='fx'){
+    if(s.reading.bias==='mixed'&&!evidence.risks.length)
+      text.push(t('Conflict · ','Çelişki · ')+reading.direction);
+    else if(s.reading.recent?.phase==='lost'||s.reading.event==='both')
+      text.push(s.reading.event==='both'?reading.event:reading.action);
+  }
   if(focus==='fx'){
     const fx=s.context?.fx;
     if(l&&fx){
@@ -223,6 +233,7 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus}
     t('Cost ','Maliyet ')+s.cost+t(' bps',' baz puan')+' · '+s.horizon+t(' bars forward',' mum izleme')+
       (s.skipped?t(' · skipped gaps ',' · kesintili pencere ')+s.skipped:'')];
   details.push(...evidence.details);
+  if(reading)details.push(...reading.details.filter(line=>!details.includes(line)));
   if(focus==='read'){
     return {text:[intro+t('Closed bars','Kapanmış mumlar'),evidence.summary,evidence.band,
       evidence.details[2],...evidence.fx].filter(Boolean).join('\n'),details:details.join('\n')};
@@ -282,14 +293,17 @@ function cursor(c,x,y,L,T,R,B){
 function stroke(c,x,y,x2,y2,color,dash=[]){
   c.beginPath();c.setLineDash(dash);c.moveTo(x,y);c.lineTo(x2,y2);c.strokeStyle=color;c.stroke();c.setLineDash([]);
 }
-export function scenarioFrame(ms,motion,scan){
-  const n=scan.trace.length,read=scan.context?980:0,compare=1050+read;
-  if(!motion||ms>=compare+n*440+1320)return {phase:'done',fraction:1};
+export function scenarioFrame(ms,motion,scan,tour=false){
+  const n=scan.trace.length,read=scan.context?980:0,range=1050+read,compare=range+(scan.reading?(tour?1450:780):0);
+  if(tour&&ms>=compare)return {phase:'done',fraction:1};
+  const duration=scan.reading?345:440;
+  if(!motion||ms>=compare+n*duration+1320)return {phase:'done',fraction:1};
   if(ms<1050)return {phase:'candles',fraction:ms/1050};
-  if(ms<compare)return {phase:'context',fraction:(ms-1050)/read};
-  const index=Math.floor((ms-compare)/440);
-  if(index<n)return {phase:'rule',row:scan.trace[index],index,fraction:((ms-compare)%440)/440};
-  return {phase:'levels',fraction:(ms-compare-n*440)/1320};
+  if(ms<range)return {phase:'context',fraction:(ms-1050)/read};
+  if(ms<compare)return {phase:'range',fraction:(ms-range)/(compare-range)};
+  const index=Math.floor((ms-compare)/duration);
+  if(index<n)return {phase:'rule',row:scan.trace[index],index,fraction:((ms-compare)%duration)/duration};
+  return {phase:'levels',fraction:(ms-compare-n*duration)/1320};
 }
 function evidencePass(c,ctx,bars,x,y,t,box,f){
   const [L,T,R,B]=box,width=R-L;
@@ -320,6 +334,36 @@ function evidencePass(c,ctx,bars,x,y,t,box,f){
   cursor(c,px,py,L,T,R,B);
   tag(c,L+7,T+16,progress&&zones.length?t('FX · price zones','FX · fiyat bölgeleri'):t('SMA20 · swing points','SMA20 · dönüş noktaları'),ink,width-14);
 }
+// Compare against the twenty PREVIOUS candles, using their exact anchors.
+// Only project real, visible bars. Do not interpolate an unseen future price.
+function rangePass(c,scan,bars,x,y,t,price,box,f){
+  const {band,candle,at}=scan.reading;
+  const [L,T,R,B]=box,width=R-L;
+  const close=bars.findIndex(b=>b[0]===scan.window.at(-1)[0]);
+  if(close<0||!Number.isFinite(at))return false;
+  const u=clamp(f*1.5),ease=u*u*(3-2*u),end=x(close);
+  const rise=scan.context.breakSide;
+  for(const [value,time,colour] of [[band.high,band.highAt,rose],[band.low,band.lowAt,mint]]){
+    const v=y(value),i=bars.findIndex(b=>b[0]===time);
+    if(v<T||v>B||time>bars[close][0])continue;
+    const start=i>=0?x(i):L;
+    const dest=start+(end-start)*ease;
+    stroke(c,start,v,dest,v,colour,[4,3]);
+    if(i>=0){c.beginPath();c.arc(start,v,3,0,Math.PI*2);c.strokeStyle=colour;c.stroke();}
+    if(v>T+40&&v<B-12&&Math.abs(y(band.high)-y(band.low))>26&&dest-start>70)
+      tag(c,clamp(start,L+4,R-90),v,price(value),colour,Math.min(102,dest-start));
+  }
+  const cur=y(candle.close);
+  if(cur>=T&&cur<=B){
+    stroke(c,end,T+30,end,B,ink+'55',[3,4]);
+    c.beginPath();c.arc(end,cur,4+2*Math.sin(f*Math.PI),0,Math.PI*2);c.strokeStyle=ink;c.stroke();
+    cursor(c,end,cur,L,T,R,B);
+  }
+  const state=rise===1?t('Above','Üstünde'):rise===-1?t('Below','Altında'):
+    scan.reading.event==='edge'?t('On edge','Sınırda'):t('Inside','İçinde');
+  tag(c,L+7,T+16,t('Prior 20 · ','Önceki 20 mum · ')+state,ink,width-14);
+  return true;
+}
 // The pointer retraces real chart coordinates. No generated candles, DOM
 // clicks, order actions or hypothetical future price paths.
 export function paintScenario(c,study,{box,bars,x,y,t,price}){
@@ -341,6 +385,9 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
     tag(c,L+7,T+16,t('Close review','Kapanışlar')+' · '+(k-from+1)+' / '+(bars.length-from),ink,width-14);
   }else if(phase==='context'){
     evidencePass(c,scan.context,bars,x,y,t,box,f);
+  }else if(phase==='range'||(study.tour&&phase==='done')){
+    const drawn=rangePass(c,scan,bars,x,y,t,price,box,study.tour&&phase==='done'?1:f);
+    c.restore();return drawn;
   }else if(phase==='rule'){
     const d=row.direction||1,field=d===1?2:3;
     const count=row.mode.startsWith('push')?6:row.mode.startsWith('sweep')?1:24;

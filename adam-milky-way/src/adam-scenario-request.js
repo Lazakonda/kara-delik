@@ -28,6 +28,32 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\bislem (?:bulabilir|verebilirmisin|onerirmisin|onerebilirmisin)\b/g,'islem oner')
     .replace(/\b(tum|butun) olasiliklari (?:deneyerek|dene ve|kontrol edip)\b/g,'')
     .replace(/\s+/g,' ').trim();
+  // Map specific questions to a chart-only read. The remaining symbol,
+  // period and restrictions still go through the same closed grammar.
+  let lens=null,tour=false;
+  if(!/\b(?:islem|plan|pozisyon|oneri|giris|entry|tp|sl|sinyal|setup|trade|long|short|emir|alarm|izle(?!meliyim)|sil|kaldir|ekle|kur|iptal)\w*\b/.test(t)&&!/\b(?:al|sat)\b/.test(t)){
+    t=t.replace(/\b(?:grafgi|grafig|grafigii|grafiigi|garfigi|graifgi|grafiki)\b/g,'grafigi')
+       .replace(/\b(?:okurmusun|okuyabilirmisin|okur musun|okuyabilir misin|okuyuver|okusana)\b/g,'oku')
+       .replace(/\b(?:yorumlar misin|yorumlarmisin|yorumlasana|inceleyebilir misin|inceler misin)\b/g,'incele')
+       .replace(/\b(?:15|30|5) dk lik\b/g,m=>m.slice(0,-4));
+    const guides=[
+      ['tour',/\b(?:grafi(?:gi|gini|k) (?:animasyonlu|adim adim|canli olarak) (?:oku|incele|analiz et)|grafi(?:gi|gini) nasil okudugunu goster|grafi(?:gi|gini) (?:oku ve|okuyup) (?:grafikte |ekranda )?goster|animasyonlu grafik okuma|walk me through the chart)\b/],
+      ['break',/\b(?:kirilim mi (?:yoksa )?(?:fitil|sahte kirilim)|fitil mi kirilim mi|kirilim (?:gercek mi|gecerli mi|sahte mi|teyitli mi|var mi|tuttu mu)|(?:geri test|retest) (?:var mi|oldu mu|geldi mi|tuttu mu|yapti mi)|(?:kirilim|kirdi) mi (?:yoksa )?fitil mi|kirilimi (?:incele|oku|yorumla)|breakout or wick|did the retest hold)\b/],
+      ['candle',/\b(?:(?:son |son kapanan |son kapanmis )?mumu (?:incele|yorumla|oku|analiz et)|son mum (?:ne diyor|nasil kapandi|guclu mu)|mum baskisi (?:nasil|ne yonde)|(?:alicilar mi saticilar|saticilar mi alicilar) mi (?:baskin|guclu)|read the last candle)\b/],
+      ['trend',/\b(?:trend (?:ne tarafta|ne yonde|hangi yonde|yonu ne|yonu nasil|nasil|guclu mu|var mi)|(?:trendi|fiyat yapisini|piyasa yapisini|yonu) (?:incele|oku|yorumla|analiz et)|(?:ust (?:zaman dilimi|periyot)|buyuk resim) (?:ne diyor|nasil|uyumlu mu|destekliyor mu)|(?:zaman dilimleri|periyotlar) (?:uyusuyor mu|uyumlu mu|ayni yonde mi|celisiyor mu)|coklu zaman diliminde (?:grafigi )?(?:analiz et|oku|incele)|do the timeframes agree)\b/],
+      ['levels',/\b(?:(?:bant|kanal) sinirlari (?:ne|nerede|nerde)|kritik (?:seviyeler|sinirlar) (?:ne|nerede|nerde)|hangi seviyeleri izlemeliyim|hangi kapanisi bekliyorsun|hangi seviyeleri takip edelim|what levels matter)\b/],
+      ['summary',/\b(?:grafi(?:gi|gini|k) (?:derinlemesine|profesyonelce|ayrintili|detaylica|tum detaylariyla|mum mum) (?:oku|incele|analiz et|yorumla)|grafik (?:nasil|bize ne anlatiyor|ne anlatiyor|bize ne diyor)|grafikte (?:neler goruyorsun|ne oluyor|durum ne)|grafige (?:bakar misin|bakabilir misin)|fiyat hareketini (?:oku|incele|yorumla)|grafigi (?:bana )?anlat|piyasayi (?:yorumla|analiz et)|detayli grafik analizi|analyze the chart)\b/]
+    ];
+    for(const [name,rule] of guides){
+      if(!rule.test(t))continue;
+      const rest=t.replace(rule,' ');
+      if(/\b(?:okuma|yapma|istemiyorum|degil|gosterme|cizme|cizmeden|ciz|yansit|goster|isaretle|kapat|ac|sakin|veya|ya da)\b/.test(rest))return null;
+      tour=name==='tour';
+      if(!tour&&name!=='summary')lens=name;
+      t=t.replace(rule,'grafigi oku').replace(/\bgrafigi oku ve grafigi oku\b/,'grafigi oku').trim();
+      break;
+    }
+  }
   t=t.replace(/\b(?:grafik|grafigi|grafigini) (?:bastan sona |detayli |iyice )?(?:oku|okur|okuyabilir|yorumla|incele|analiz et|analiz eder)\b/g,'grafigi oku')
     .replace(/\b(?:grafik|grafigi|grafigini) (?:inceleyip|okuyup|analiz edip|okuyarak)\b/g,'grafigi oku ve')
     .replace(/\b(?:grafik okuma|grafik analizi yap|grafigine bak|(?:teknik )?analiz yap|analiz eder misin)\b/g,'grafigi oku')
@@ -88,7 +114,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   }
   const useFx=/\b(?:fx|fxmatik)\b/.test(t);
   const onlyRead=reading.test(t)&&!/\b(?:islem|plan|pozisyon|oneri|giris|entry|tp|sl|sinyal|setup|trade|long|short|yon|ciz|isaretle)\b/.test(t);
-  if(readLimit&&!onlyRead)return null;
+  if((readLimit||lens||tour)&&!onlyRead)return null;
   if(reading.test(t))t=t.replace(reading,onlyRead?'islem onerisi ver':' ');
   t=t.replace(/\b(?:fx|fxmatik)(?: (?:ile|e gore|e bakarak|indikatoruyle|indikatorune gore|indikatoru ile|kanallariyla|bolgelerine gore|kanalina gore))?\b/g,' ')
     .replace(/\b(?:bana )?(?:pozisyon|trade) (?:onerisi|oner|fikri|bul|ver|plani)\b/g,'islem onerisi')
@@ -122,5 +148,5 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(words.length>1)return {kind:'clarify'};
   const symbol=words.length?resolve(words[0]):null;
   if(words.length&&!symbol)return {kind:'clarify'};
-  return {kind:'scan',symbol,interval:spans[0]??null,plot:!textOnly&&!onlyRead,...(onlyRead?{focus:'read'}:useFx?{focus:'fx'}:{})};
+  return {kind:'scan',symbol,interval:spans[0]??null,plot:!textOnly&&!onlyRead,...(onlyRead?{focus:'read',...(lens?{lens}:{}),...(tour&&!readLimit&&!textOnly?{tour:true}:{})}:useFx?{focus:'fx'}:{})};
 }

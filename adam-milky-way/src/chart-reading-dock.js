@@ -1,4 +1,4 @@
-import {layoutReply} from './adam-answer-layout.js?v=99680';
+import {layoutReply} from './adam-answer-layout.js?v=99684';
 import {adamChatPhrase} from './adam-chat-phrases.js?v=99668';
 import {mountStudyView} from './adam-study-view.js?v=99668';
 import {mountLocalAdam} from './adam-local.js?v=99663';

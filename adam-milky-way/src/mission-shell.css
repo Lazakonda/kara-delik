@@ -1735,3 +1735,21 @@
     margin-block-end:clamp(100px,calc(50dvh - 100px),48dvh)
  }
 }
+
+/* Price action is part of the existing response, including saved turns. */
+#chart-reading-dock .ar-bias{
+  display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 12px;
+  margin-block:1px 4px;padding-block:7px;border-block:1px solid var(--ui-line);
+  font-weight:630;font-size:14px;line-height:1.45
+}
+#chart-reading-dock .ar-frames{
+  font-size:12px;line-height:1.55;font-weight:510;color:var(--adam-fg);
+  font-variant-numeric:tabular-nums;word-spacing:.035em;text-wrap:balance
+}
+#chart-reading-dock .ar-metrics{
+  font-size:12.5px;line-height:1.6;color:#c1cbd2;font-variant-numeric:tabular-nums;
+  text-wrap:pretty
+}
+@media(max-width:760px){
+  #chart-reading-dock .ar-metrics,#chart-reading-dock .ar-frames{font-size:13px}
+}

@@ -1,6 +1,7 @@
 // Only decorate recognised, generated summaries. Preserve every character for
 // copying, history and accessibility. Unrecognised answers stay plain text.
 const header=/^[^\n]{1,40} · \d+(?: dk|m) · (?:↑ Long|↓ Short|Bekle|Wait|Kapanmış mumlar|Closed bars|Sadece mevcut planı izle|Manage existing plan only)/;
+const bias=/^(Yukarı eğilim|Aşağı eğilim|Yönler çelişiyor|Belirgin yön yok|Tek yön bulgusu|Upward bias|Downward bias|Conflicting directions|No clear direction|Only one directional reading) · (.+)$/;
 const pair=/^((?:Taslak · |Scenario · )?)(TP )([\d.,\u00a0\u202f]+)( +)(SL )([\d.,\u00a0\u202f]+)$/;
 const leading=/^(?:Giriş koşulu · |Entry test · |Giriş |Entry )/;
 const audit=/^(?:Yeniden kontrol ettim|Rechecked) · /;
@@ -35,6 +36,14 @@ export function layoutReply(node){
       loss.append(span('label',sl),span('number',stop));
       group.append(gain,doc.createTextNode(gap),loss);
       body.append(group);
+    }else if(bias.test(line)){
+      const [,label,frames]=bias.exec(line);
+      const row=span('bias','');
+      const tone=/^(?:Yukarı|Upward)/.test(label)?'up':/^(?:Aşağı|Downward)/.test(label)?'down':'state';
+      row.append(span(tone,label),span('separator',' · '),span('frames',frames));
+      body.append(row);
+    }else if(/^(?:Kapanış |Close )\d/.test(line)){
+      body.append(span('metrics',line));
     }else if(header.test(line)){
       const i=line.indexOf(' · ',line.indexOf(' · ')+3);
       const title=span('title',''),state=line.slice(i+3);

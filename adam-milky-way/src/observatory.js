@@ -1,8 +1,8 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99683';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99684';
 import {auditCopy} from './adam-context-copy.js?v=99673';
 import {auditPrior} from './adam-scenario-context.js?v=99673';
-import {createScenarioScan} from './adam-scenario-study.js?v=99678';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions} from './adam-scenario-view.js?v=99683';
+import {createScenarioScan} from './adam-scenario-study.js?v=99684';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions} from './adam-scenario-view.js?v=99684';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -90,7 +90,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99663';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99680';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99684';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99683";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99684";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9796,6 +9796,10 @@ function runScenarioRequest(intent){
   const recent=chartQuestion?.comparisonStudy;
   const previous=recent&&recent.focus!=='read'?recent:(sameStudyMarket(lastCompletedAdamStudy)?lastCompletedAdamStudy:adamScenarioLayer);
   if(intent.kind==='review'){
+    if(!intent.focus&&recent?.focus==='read'&&!sameStudyMarket(previous)&&
+       sameStudyMarket(recent)&&recent.scope===studyScope()){
+      void runScenarioStudy(currentChartTabScope(),false,false,null,'read',{lens:recent.lens,recheck:recent});return;
+    }
     if(intent.focus==='review-receipt'){
       const completed=lastCompletedAdamStudy;
       if(!sameStudyMarket(completed)||!completed.review){
@@ -9880,15 +9884,17 @@ function runScenarioRequest(intent){
     replyAdam(phrase('Use a connected, single live chart. No plan was calculated.',
       'Tek bir canlı grafik ve güncel veri gerekiyor. Plan hesaplamadım.'));return;
   }
-  void runScenarioStudy(scope,intent.plot,false,null,intent.focus);
+  void runScenarioStudy(scope,intent.plot,false,null,intent.focus,intent);
 }
-async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=null){
+async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=null,options={}){
+  const tour=focus==='read'&&options.tour===true&&motionAllowed()&&!document.hidden;
+  if(focus==='read')plot=tour;
   const controller=new AbortController(),task={dialogueJob:controller,matchingLocal:true,studyJob:true};
   chartQuestion=task;
   const active=()=>chartQuestion===task&&!controller.signal.aborted;
   const dock=chartReadingDock;
   const tell=(kind,msg)=>{if(!automatic)dock.response(kind,msg);};
-  const study={plot,focus,running:true,scope:null,revision:null,frame:null,visible:false};
+  const study={plot,focus,tour,lens:options.lens,running:true,scope:null,revision:null,frame:null,visible:false};
   const prior=adamScenarioLayer;
   let raf;
   const abort=()=>{
@@ -9944,6 +9950,10 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       if(study.key!==studyDecisionKey(current)){changed();return;}
       study.running=false;
       if(plot&&!study.visible){fail(phrase('Chart drawing could not be verified.','Çizimi bu grafikte doğrulayamadım.'));return;}
+      if(tour){
+        if(adamScenarioLayer===study)adamScenarioLayer=prior;
+        study.plot=false;study.frame=null;draw();
+      }
       if(!automatic&&plot)dock.recordVerified?.(phrase('Chart overlay rendered','Çizim grafikte doğrulandı'));
       controller.signal.removeEventListener('abort',abort);
       if(automatic&&prior?.scope===study.scope)study.origin=prior.origin??prior;
@@ -9957,15 +9967,17 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       const current=studyGate();
       if(study.key!==studyDecisionKey(current)){changed();return;}
       started??=ms;
-      study.frame=scenarioFrame(ms-started,motionAllowed()&&!document.hidden,study.scan);
+      study.frame=scenarioFrame(ms-started,motionAllowed()&&!document.hidden,study.scan,tour);
       const frame=study.frame;
       if(phase!==frame.phase){
         phase=frame.phase;
         if(phase==='context')tell('drawing',phrase('Tracing SMA20 and structure','SMA20 ve fiyat yapısı çiziliyor'));
+        if(phase==='range')tell('drawing',phrase('Checking the close against the prior 20 bars','Son kapanış önceki 20 mumla karşılaştırılıyor'));
         if(phase==='rule')tell('drawing',phrase('Comparing eight setups','Sekiz senaryo karşılaştırılıyor'));
         if(phase==='levels')tell('drawing',study.selection.levels?phrase('Marking the levels','Seviyeler işaretleniyor'):
           phrase('Marking the range','Fiyat bandı işaretleniyor'));
       }
+      if(tour&&frame.phase==='done'){complete();return;}
       study.visible=false;
       draw();
       if(frame.phase==='done')complete();else after(animate);
@@ -9982,7 +9994,16 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       study.scan=step.result;
       const latest=studyGate();
       study.key=studyDecisionKey(latest);
-      study.selection=scenarioSelection(study.scan,latest);
+      study.selection=focus==='read'?{kind:'read',levels:null}:scenarioSelection(study.scan,latest);
+      if(options.recheck){
+        const old=options.recheck;
+        if(old.scope!==study.scope||old.closeTime>study.closeTime){changed();return;}
+        const fresh=study.closeTime>old.closeTime;
+        const revised=!fresh&&JSON.stringify(old.scan.window)!==JSON.stringify(study.scan.window);
+        study.recheck=phrase('Rechecked','Yeniden kontrol ettim')+' · '+
+          (fresh?phrase('New close','Yeni kapanış'):revised?phrase('Same close, revised candles','Aynı kapanış, düzeltilen mumlar'):
+            phrase('Same close','Aynı kapanış'));
+      }
       const prices=studyLevels(study.selection);
       if(new Set(prices.map(n=>priceText(n))).size!==prices.length)study.selection={kind:'hold',levels:null};
       if(review){
@@ -10030,7 +10051,8 @@ function currentStudyAnswer(study){
     }
     return {text:studyNotice()};
   }
-  const answer=studyAnswer(study.scan,study.selection,{focus:study.focus,symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
+  const answer=studyAnswer(study.scan,study.selection,{focus:study.focus,lens:study.lens,symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
+  if(study.recheck)answer.text=study.recheck+'\n'+answer.text;
   if(study.review){
     const compact=study.focus==='fx'||study.focus==='explain';
     const [stamp,...notes]=study.review.text.split('\n');
