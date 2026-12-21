@@ -1,3 +1,4 @@
+import {readContext,contextRisk} from './adam-scenario-context.js?v=99673';
 import {scenarioFor,followScenario,scenarioOutcomeR,reviewHorizons,validBar} from './market.js?v=99341';
 import {wilderAtr,scenarioTrend} from './scenario-levels.js?v=99125';
 
@@ -74,13 +75,14 @@ function sample(stats,plan,tail,at,anchor,options){
   else if(out.status==='unresolved')stats.open++;
   else stats.miss++;
 }
-export function rankCandidates(rows,stats){
+export function rankCandidates(rows,stats,context=null){
   const sorted=rows.map(row=>{
     const past=stats.get(row.mode+'|'+row.direction)??empty();
     const n=past.hit+past.stop;
     // A small, capped historical tie-break. No probability fitting.
     const adjustment=n>=5?cap(past.net/(n+12),-.25,.25):0;
-    return {...row,past,score:row.reason==='ready'?row.strength+adjustment:null};
+    const friction=contextRisk(context,row.plan);
+    return {...row,past,friction,score:row.reason==='ready'?row.strength+adjustment-friction.penalty:null};
   }).sort((a,b)=>(b.score??-Infinity)-(a.score??-Infinity));
   const first=sorted.find(r=>r.score!==null),opposite=first&&sorted.find(r=>r.score!==null&&r.direction===-first.direction);
   const split=!!opposite&&first.score-opposite.score<.15;
@@ -113,8 +115,9 @@ export function createScenarioScan(input,{cadence,now,cost=0,horizon=12}={}){
         sample(stats.get(key),row.plan,data.slice(index+1,index+1+horizon),index,anchor,{horizon,cost,cadence});
       }
       if(index===data.length-1){
-        const summary=rankCandidates(rows,stats),recent=window.slice(-20);
-        result={...summary,scanned,skipped,tests:scanned*recipes.length,samples,cost,horizon,at:anchor+cadence,
+        const context=readContext(data,cadence,now);
+        const summary=rankCandidates(rows,stats,context),recent=window.slice(-20);
+        result={...summary,context,scanned,skipped,tests:scanned*recipes.length,samples,cost,horizon,at:anchor+cadence,
           last:data[index][4],atr:wilderAtr(window),high:extreme(recent,1),low:extreme(recent,-1),
           trace:rows,window,history:[...stats.entries()]};
       }

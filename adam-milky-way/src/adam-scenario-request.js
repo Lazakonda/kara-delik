@@ -28,9 +28,29 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\bislem (?:bulabilir|verebilirmisin|onerirmisin|onerebilirmisin)\b/g,'islem oner')
     .replace(/\b(tum|butun) olasiliklari (?:deneyerek|dene ve|kontrol edip)\b/g,'')
     .replace(/\s+/g,' ').trim();
-  if(context&&/^(?:(?:adam|lutfen|peki|bu|son|islem|islemi|islemin|plani|planini|senaryoyu|bunu|onu|aynisini|tekrar|yeniden|grafikte|grafige|ekrana|de|da) )*(?:goster|isaretle|ciz|cizsene|cizsin|yansit|yansitsana|bakalim|gosterir misin|cizer misin|yansitir misin)$/.test(t))
+  const question=t.replace(/^(?:adam |peki |lutfen )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
+  if(/^(?:emin|emin ?mi(?:sin|siniz|sn)|emin misn|emin mi|are you sure|double check|recheck|tekrar bak|(?:hala )?(?:(?:bu |son |verdigin )?(?:islem|pozisyon|plan|oneri|senaryo|islem onerisi) )?(?:hala )?(?:gecerli mi|bozuldu mu|devam ediyor mu|iptal oldu mu|tetiklendi mi|teyit geldi mi|ne durumda|degisti mi)|(?:tp|sl|hedef|stop) (?:oldu mu|geldi mi|goruldu mu)|(?:bu |son |verdigin )?(?:pozisyonu|islemi|islem onerini|islem onerisini|plani|onerini|senaryoyu|seviyeleri) (?:bastan sona |tekrar |bir daha |yeniden )?(?:kontrol et|kontrol eder|incele|guncelle|gozden gecir)|(?:tekrar|yeniden|bir daha|bastan sona) (?:pozisyonu |islemi |plani )?(?:kontrol eder|bak|bakabilir|incele|tarar|kontrol et)|(?:gercekten |bundan |bu pozisyondan |bu islemden )?emin ?(?:misin|mi|msin|misn)(?: tekrar kontrol et| bir daha bak| bastan sona kontrol et)?)$/.test(question)&&
+     (context||/^(?:emin|gercekten emin|bundan emin|are you sure|double check|recheck)/.test(question)))return {kind:'review'};
+  if(context&&/^(?:neden|niye|sebebi ne|neye gore|neden (?:long|short|bekle|bu yon|bu islem|bu senaryo|bu pozisyon|boyle|bu seviyeler|bunu sectin|bu yonde|bekliyoruz)|(?:bu )?(?:islemi|plani|yonu|gerekceni|kararini) (?:acikla|anlat)|tersi (?:ne|var mi|ne olur)|ters senaryo ne|why|explain)$/.test(question))
+    return {kind:'review',focus:'explain'};
+  if(context&&/^(?:fx (?:ile )?(?:uyumlu mu|destekliyor mu|plani destekliyor mu|bu islemi destekliyor mu|ne diyor bu isleme)|bu islem fx ile uyumlu mu)$/.test(question))
+    return {kind:'review',focus:'fx'};
+  const reading=/\b(?:grafigi(?:ni)? (?:oku|okur|okuyabilir|analiz et|analiz eder|yorumla|incele)|piyasayi oku|teknik analiz yap|grafige bak|grafik ne diyor|grafikte ne goruyorsun|read the chart)\b/;
+  const useFx=/\b(?:fx|fxmatik)\b/.test(t);
+  const onlyRead=reading.test(t)&&!/\b(?:islem|plan|pozisyon|oneri|giris|entry|tp|sl|sinyal|setup|trade|long|short|yon|ciz|isaretle)\b/.test(t);
+  if(onlyRead)t=t.replace(reading,'islem onerisi ver');
+  t=t.replace(/\b(?:fx|fxmatik)(?: (?:ile|e gore|e bakarak|indikatoruyle|bolgelerine gore|kanalina gore))?\b/g,' ')
+    .replace(/\b(?:bana )?(?:pozisyon|trade) (?:onerisi|oner|fikri|bul|ver|plani)\b/g,'islem onerisi')
+    .replace(/\b(?:islem|pozisyon) (?:bulur musun|arar misin|onerir misin|ara|onerir|onerirmisin|bak|bakabilir misin|bakarmisin|lazim|istiyorum|firsati|firsati var mi|cikart|cikar)\b/g,'islem onerisi')
+    .replace(/\b(?:long mu short|short mu long|long veya short|long ya da short)\b/g,'long mi short')
+    .replace(/\b(?:yon neresi|yonumuz ne|yon ne|yon nasil|hangi yone|ne tarafa gider|ne yonde|nereye gider)\b/g,'islem yonu')
+    .replace(/\b(?:isleme nerden|nerden gireyim|giris neresi|giris nerede)\b/g,'isleme nereden')
+    .replace(/\b(?:su anki|anlik|detayli|kapsamli|bastan sona|en guzel|bakarak|arastirip)\b/g,' ')
+    .replace(/\b(?:5|15|30) dk lik\b/g,m=>m.slice(0,-4))
+    .replace(/\s+/g,' ').trim();
+  if(!useFx&&context&&/^(?:(?:adam|lutfen|peki|bu|son|islem|islemi|islemin|plani|planini|senaryoyu|bunu|onu|aynisini|tekrar|yeniden|grafikte|grafige|ekrana|de|da) )*(?:goster|isaretle|ciz|cizsene|cizsin|yansit|yansitsana|bakalim|gosterir misin|cizer misin|yansitir misin)$/.test(t))
     return {kind:'repeat'};
-  if(/^(?:(?:adam|lutfen|grafikten|son|bu) )*(?:islem (?:planini|cizimini|seviyelerini|onerisini)|senaryo cizimini|tp ve sl yi) (?:grafikten )?(?:sil|kaldir|temizle)$/.test(t))
+  if(!useFx&&/^(?:(?:adam|lutfen|grafikten|son|bu) )*(?:islem (?:planini|cizimini|seviyelerini|onerisini)|senaryo cizimini|tp ve sl yi) (?:grafikten )?(?:sil|kaldir|temizle)$/.test(t))
     return {kind:'remove'};
   t=t.replace(/\b(?:islemi|islem) (?:grafikte|grafige) (?:ciz|goster|yansit)\b/g,'islem onerisi ver')
     .replace(/\b(altin|altina|btc|eth|xauusd|xau\/usd|bitcoin|gold) (?:icin )?(?:islem )?(?:oneri|onerin) var mi\b/g,'$1 islem onerisi ver');
@@ -51,5 +71,5 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(words.length>1)return {kind:'clarify'};
   const symbol=words.length?resolve(words[0]):null;
   if(words.length&&!symbol)return {kind:'clarify'};
-  return {kind:'scan',symbol,interval:spans[0]??null,plot:!textOnly};
+  return {kind:'scan',symbol,interval:spans[0]??null,plot:!textOnly&&!onlyRead,...(onlyRead?{focus:'read'}:useFx?{focus:'fx'}:{})};
 }

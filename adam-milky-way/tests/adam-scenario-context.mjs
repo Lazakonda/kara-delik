@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import {readScenarioRequest} from '../src/adam-scenario-request.js';
+import {readContext,contextRisk,auditPrior} from '../src/adam-scenario-context.js';
+import {contextCopy,auditCopy} from '../src/adam-context-copy.js';
+import {createScenarioScan} from '../src/adam-scenario-study.js';
+import {scenarioSelection,studyAnswer} from '../src/adam-scenario-view.js';
+const parse=s=>readScenarioRequest(s,x=>['xauusd','altin','xau/usd'].includes(x)?'XAU/USD':null,true);
+for(const s of ['Emin misin?','tekrar kontrol eder misin','Bu pozisyon hâlâ geçerli mi?',
+ 'Emin misin tekrar kontrol et','SL geldi mi','teyit geldi mi','pozisyonu tekrar kontrol et',
+ 'bir daha bak','işlem önerisini kontrol eder misin?','işlem ne durumda','tekrar bakabilir misin'])assert.equal(parse(s)?.kind,'review',s);
+for(const s of ['neden bu yön','niye','neden short','ters senaryo ne','neden bekliyoruz'])assert.equal(parse(s)?.focus,'explain',s);
+for(const s of ['XAUUSD grafiğini oku','altın için grafik ne diyor','XAU/USD teknik analiz yap','FX ile grafiği oku']){
+  const q=parse(s);assert.equal(q?.focus,'read',s);assert.equal(q.plot,false);
+}
+for(const s of ['FX ile işlem öner','altın fx bölgelerine göre işlem önerisi ver','XAUUSD FX ile pozisyon önerisi ver','FX destekliyor mu']){
+  assert.equal(parse(s)?.focus,'fx',s);
+}
+for(const s of ['FX çiz','FX sil','bu pozisyonu kapat','işlem aç','pozisyon aç','bir lot al','FX ile emir gönder',
+ 'FX grafiğini oku ve pozisyon aç','neden short aç','tekrar kontrol et ve al','grafiği okuma','FX ile işlem önerme','alarm kur'])assert.equal(parse(s),null,s);
+
+const start=1800000000,step=300;
+const bars=Array.from({length:360},(_,i)=>[start+i*step,100+i,102+i,99+i,101+i]);
+const now=bars.at(-1)[0]+step;
+const read=(arr,at=now)=>readContext(arr,step,at);
+const ctx=read(bars);
+assert.equal(ctx.higher.minutes,60);assert.equal(ctx.higher.trend,1);
+assert.equal(ctx.sma20,450.5);assert.equal(ctx.sma50,435.5);assert.equal(ctx.rsi,100);
+assert.equal(ctx.structure,null);assert.equal(ctx.line.length,24);
+assert.equal(ctx.fx.cutoff,now);
+assert(ctx.fx.channels.main&&ctx.fx.channels.sub);
+assert.equal(read(bars,now-1),null);
+assert.equal(read(bars.slice(-24)).sma50,null);
+assert.equal(read([...bars.slice(0,300),...bars.slice(-22)]),null);
+assert.equal(read([...bars.slice(0,300),...bars.slice(-31)]).higher,null);
+const append=[...bars,[now,460,9999,100,9998]];
+assert.deepEqual(read(append,now+step).higher,ctx.higher);
+assert.equal(read(append,now+step).breakSide,1);
+const plan={entry:100,target:110,stop:95,direction:1};
+const zone={price:105,inner:104,role:'roof',confirmed:true};
+const risk=z=>contextRisk({higher:{trend:-1},structure:-1,fx:{levels:[z]}},plan);
+assert.equal(risk(zone).barrier,zone);
+assert.equal(risk({...zone,confirmed:false}).barrier,undefined);
+assert.equal(risk({...zone,inner:111,price:112}).barrier,undefined);
+assert(risk(zone).penalty>risk({...zone,confirmed:false}).penalty);
+const prev={selection:{kind:'conditional',levels:plan},period:'5',closeTime:start,scan:{horizon:6}};
+const candle=(n,o,h,l,c)=>[start+n*step,o,h,l,c];
+const first=candle(0,98,100,97,99),trig=candle(1,99,104,98,101);
+const track=(...after)=>auditPrior(prev,[first,...after],step,now)?.status;
+assert.equal(track(),undefined);
+assert.equal(track(trig),'active');
+assert.equal(track(candle(1,98,99,96,99)),'waiting');
+assert.equal(track(candle(1,98,99,94,96)),'cancelled');
+assert.equal(track(trig,candle(2,101,111,96,105)),'target');
+assert.equal(track(trig,candle(2,101,109,94,100)),'stop');
+assert.equal(track(trig,candle(2,101,111,93,105)),'ambiguous');
+assert.equal(track(trig,candle(3,101,111,93,105)),'gap');
+assert.equal(track(trig,candle(2,111,113,110,112)),'ambiguous');
+assert.equal(track(...Array.from({length:6},(_,i)=>candle(i+1,98,99,97,98))),'expired');
+assert.equal(auditPrior({...prev,selection:{kind:'confirmed',levels:plan}},[first,trig],step,now),null);
+assert.equal(auditPrior({...prev,scan:{horizon:6,window:[[start,97,100,97,99]]}},[first,trig],step,now).status,'revised');
+for(const t of [(en,tr)=>tr,(en,tr)=>en]){
+ const opts={t,price:v=>v.toFixed(2),time:String,symbol:'XAU/USD',interval:'5',source:'fixture',gate:{ready:true,status:'no-match'}};
+ const scan=createScenarioScan(bars,{cadence:step,now}).advance(720).result;
+ const sel=scenarioSelection(scan,opts.gate);
+ assert(contextCopy(scan,sel,opts).details.length>5);
+ const msg=studyAnswer(scan,sel,{...opts,focus:'read'});
+ assert.match(msg.text,/RSI14/);assert.doesNotMatch(msg.text,/TP |SL |NaN|undefined/);
+ assert(auditCopy({status:'ambiguous'},step,opts).length>10);
+}
+console.log('ADAM context, FX, review outcomes, read-only questions and intent boundaries passed.');

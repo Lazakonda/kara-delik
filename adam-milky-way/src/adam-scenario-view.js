@@ -1,4 +1,5 @@
-import {ruleName,netRatio} from './adam-scenario-study.js?v=99670';
+import {contextCopy,auditCopy} from './adam-context-copy.js?v=99673';
+import {ruleName,netRatio} from './adam-scenario-study.js?v=99673';
 
 const reasons={
   ready:['eligible','uygun'],trend:['mixed structure','yapı karışık'],range:['no range','yatay bant yok'],
@@ -70,13 +71,14 @@ export function studyReviewAnswer(previous,current,{price,time,t}){
   if(Number.isFinite(oldScan?.horizon)&&Number.isFinite(newScan?.horizon)&&oldScan.horizon!==newScan.horizon)
     settings.push(t('Evaluation window ','Değerlendirme süresi ')+oldScan.horizon+' → '+newScan.horizon+t(' bars',' mum'));
   return {
-    text:[header,verdict,changes.join(' · '),!fresh?t('No new closed candle since the previous analysis.',
+    text:[header,auditCopy(current.audit,step,{time,t}),verdict,changes.join(' · '),!fresh?t('No new closed candle since the previous analysis.',
       'Önceki analizden beri yeni mum kapanmadı.'):''].filter(Boolean).join('\n'),
     details:[closeNote,...settings].filter(Boolean).join('\n'),
   };
 }
 
-export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t}){
+export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus}){
+  const evidence=contextCopy(s,p,{price,time,t});
   const {levels:l,kind}=p, confirmed=kind==='confirmed',name=ruleName(p.mode,t);
   const intro=symbol+' · '+interval+t('m',' dk')+' · ';
   const summary=s.scanned+t(' windows',' pencere')+' × '+s.rows.length+t(' rules',' kural')+' · '+s.tests+t(' checks',' kontrol');
@@ -104,11 +106,39 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t}){
     text.push(trendLine+(why?' · '+why:''));
     text.push(t('20-bar range ','20 mumluk bant ')+price(s.low[3])+' – '+price(s.high[2]));
   }
+  const planLines=text.length;
+  if(evidence.risks.length)text.push(t('Risk · ','Risk · ')+evidence.risks[0]);
+  if(focus==='fx'){
+    const fx=s.context?.fx;
+    if(l&&fx){
+      const breaks=fx.levels.filter(z=>{const ev=fx.channels?.[z.scope];
+        return z.confirmed&&['broken','held'].includes(ev?.phase)&&z.role===(ev.side==='up'?'roof':'floor');});
+      const opposite=breaks.some(z=>(z.role==='roof'?1:-1)!==l.direction);
+      const comment=opposite?t('An FX break opposes this direction.','Bu yöne ters bir FX kırılımı var.'):
+        breaks.length?t('FX break in the same direction.','FX kırılımı aynı yönde.'):
+        t('No independent FX break confirmation.','FX kırılım teyidi yok.');
+      text.push(comment);
+    }
+    text.push(...(evidence.fx.length?evidence.fx:[t('No measurable FX band.','Ölçülebilir FX bandı yok.')]));
+  }
+  if(focus==='explain'){
+    if(l&&!confirmed)text.push(t('Selected · ','Seçilen · ')+ruleName(s.choice.mode,t)+' · '+round(s.choice.score,t)+t(' pts',' puan'));
+    if(confirmed)text.push(t('The chart model confirmed this entry independently of the ranking.','Girişi grafik modeli teyit etti. Sıralama ayrı hesaplanır.'));
+    text.push(evidence.summary,evidence.band);
+    const other=l&&s.rows.find(r=>r.direction===-l.direction&&r.score!==null);
+    if(l)text.push(other?t('Opposite setup · ','Ters senaryo · ')+ruleName(other.mode,t)+' · '+round(other.score,t)+t(' pts',' puan'):
+      t('No opposing setup passed the filters.','Ters yönde filtreleri geçen senaryo yok.'));
+  }
   text.push(summary);
   const details=[source+' · '+time(s.at),gate.note,
     t('Last close ','Son kapanış ')+price(s.last)+' · ATR 14 '+price(s.atr),
     t('Cost ','Maliyet ')+s.cost+t(' bps',' baz puan')+' · '+s.horizon+t(' bars forward',' mum izleme')+
       (s.skipped?t(' · skipped gaps ',' · kesintili pencere ')+s.skipped:'')];
+  details.push(...evidence.details);
+  if(focus==='read'){
+    return {text:[intro+t('Closed bars','Kapanmış mumlar'),evidence.summary,evidence.band,
+      evidence.details[2],...evidence.fx].filter(Boolean).join('\n'),details:details.join('\n')};
+  }
   if(confirmed)details.push(t('Confirmed levels come from the chart model. The comparison below is separate.',
     'Teyitli seviyeler grafik modelinden gelir. Aşağıdaki karşılaştırma ayrı bir çalışmadır.'));
   else if(l){
@@ -125,15 +155,24 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t}){
   }
   details.push(t('Ranking uses net reward/risk, trend, pressure, distance, structure and a capped historical contribution. Scores are not probabilities.',
     'Puanlama net getiri/risk, eğilim, mum baskısı, mesafe, yapı ve sınırlı geçmiş katkısını kullanır. Puanlar olasılık göstermez.'));
+  details.push(t('Research penalties · opposing higher trend 0.16, swing conflict 0.08, confirmed FX zone on path 0.20. History evaluates base rules.',
+    'Puan kesintisi · ters üst eğilim 0,16, ters tepe ve dip yapısı 0,08, hedef yolunda çok temaslı FX bölgesi 0,20. Geçmiş testler temel kuralları ölçer.'));
   for(const row of s.rows){
     const label=ruleName(row.mode,t),hist=row.past;
     details.push(label+' · '+(row.score===null?reason(row.reason,t):
       side(row.direction,t)+' · '+round(row.score,t)+t(' pts',' puan')+
+      (row.friction?.penalty?t(' (penalty ',' (kesinti ')+round(row.friction.penalty,t)+')':'')+
       (hist.tested?' · TP '+hist.hit+' / SL '+hist.stop+t(' · inconclusive ',' · belirsiz ')+hist.unclear+
        t(' · open ',' · açık ')+hist.open+t(' · untriggered ',' · tetiksiz ')+hist.miss:t(' · no completed sample',' · tamamlanmış örnek yok'))));
   }
   details.push(t('Past tests use disjoint forward windows for each rule and side. No order was submitted. Results are not guaranteed.',
     'Her kural ve yön için çakışmayan izleme aralıkları kullanıldı. Emir gönderilmedi. Geçmiş sonuçlar geleceği garanti etmez.'));
+  if(l&&(focus==='explain'||focus==='fx')){
+    // Keep calculation details and all levels available without repeating the whole card.
+    const compact=[text[0],...text.slice(planLines,-1)];
+    if(focus==='explain')compact.splice(1,0,trendLine+' · '+t('Net reward/risk ','Net getiri/risk ')+round(p.ratio,t));
+    return {text:compact.join('\n'),details:[...text.slice(1,planLines),summary,...details].filter(Boolean).join('\n')};
+  }
   return {text:text.join('\n'),details:details.filter(Boolean).join('\n')};
 }
 
@@ -156,12 +195,42 @@ function stroke(c,x,y,x2,y2,color,dash=[]){
   c.beginPath();c.setLineDash(dash);c.moveTo(x,y);c.lineTo(x2,y2);c.strokeStyle=color;c.stroke();c.setLineDash([]);
 }
 export function scenarioFrame(ms,motion,scan){
-  const n=scan.trace.length;
-  if(!motion||ms>=1050+n*440+1320)return {phase:'done',fraction:1};
+  const n=scan.trace.length,read=scan.context?980:0,compare=1050+read;
+  if(!motion||ms>=compare+n*440+1320)return {phase:'done',fraction:1};
   if(ms<1050)return {phase:'candles',fraction:ms/1050};
-  const index=Math.floor((ms-1050)/440);
-  if(index<n)return {phase:'rule',row:scan.trace[index],index,fraction:((ms-1050)%440)/440};
-  return {phase:'levels',fraction:(ms-1050-n*440)/1320};
+  if(ms<compare)return {phase:'context',fraction:(ms-1050)/read};
+  const index=Math.floor((ms-compare)/440);
+  if(index<n)return {phase:'rule',row:scan.trace[index],index,fraction:((ms-compare)%440)/440};
+  return {phase:'levels',fraction:(ms-compare-n*440)/1320};
+}
+function evidencePass(c,ctx,bars,x,y,t,box,f){
+  const [L,T,R,B]=box,width=R-L;
+  const start=bars[0][0],line=ctx.line.filter(p=>p[0]>=start);
+  const offset=bars.findIndex(b=>b[0]===line[0]?.[0]);
+  if(offset<0)return;
+  const smooth=v=>v*v*(3-2*v);
+  const p=smooth(clamp(f*1.45))*(line.length-1),i=Math.floor(p);
+  const px=x(offset+p),py=y(line[i][1]+(line[Math.min(i+1,line.length-1)][1]-line[i][1])*(p-i));
+  c.beginPath();
+  for(let j=0;j<=i;j++)c.lineTo(x(offset+j),y(line[j][1]));
+  c.lineTo(px,py);c.strokeStyle=ink;c.lineWidth=1.6;c.stroke();
+  for(const [time,value] of [...ctx.highs,...ctx.lows]){
+    const j=bars.findIndex(b=>b[0]===time);
+    if(j<0||j>offset+p)continue;
+    c.beginPath();c.arc(x(j),y(value),3.3,0,Math.PI*2);c.strokeStyle=gold;c.stroke();
+  }
+  const progress=smooth(clamp((f-.45)/.5));
+  const zones=ctx.fx?.levels??[];
+  for(const z of zones){
+    const top=y(Math.max(z.price,z.inner)),bottom=y(Math.min(z.price,z.inner));
+    if(top>B||bottom<T)continue;
+    const color=z.role==='roof'?rose:mint;
+    const from=x(Math.max(0,bars.findIndex(b=>b[0]>=z.start))),end=from+(R-from)*progress;
+    c.fillStyle=color+'22';c.fillRect(from,top,end-from,Math.max(1,bottom-top));
+    stroke(c,from,y(z.price),end,y(z.price),color,z.confirmed?[]:[3,4]);
+  }
+  cursor(c,px,py,L,T,R,B);
+  tag(c,L+7,T+16,progress&&zones.length?t('FX · price zones','FX · fiyat bölgeleri'):t('SMA20 · swing points','SMA20 · dönüş noktaları'),ink,width-14);
 }
 // The pointer retraces real chart coordinates. No generated candles, DOM
 // clicks, order actions or hypothetical future price paths.
@@ -182,6 +251,8 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
     stroke(c,px,T,px,B,ink+'60',[3,4]);
     cursor(c,px,py,L,T,R,B);
     tag(c,L+7,T+16,t('Close review','Kapanışlar')+' · '+(k-from+1)+' / '+(bars.length-from),ink,width-14);
+  }else if(phase==='context'){
+    evidencePass(c,scan.context,bars,x,y,t,box,f);
   }else if(phase==='rule'){
     const d=row.direction||1,field=d===1?2:3;
     const count=row.mode.startsWith('push')?6:row.mode.startsWith('sweep')?1:24;
@@ -190,7 +261,12 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
     const level=row.plan?.entry, valid=Number.isFinite(level)&&level>=scan.low[3]-4*scan.atr&&level<=scan.high[2]+4*scan.atr;
     const py=valid?y(level):sy, tx=Math.min(start,left+width*.16);
     const color=row.reason==='ready'?ink:gold;
-    const progress=clamp((f-.24)/.76);
+    const u=clamp((f-.24)/.76),progress=u*u*(3-2*u);
+    for(let k=0;k<scan.trace.length;k++){
+      const unit=(width-14)/scan.trace.length;
+      c.fillStyle=k>frame.index?'#ffffff22':scan.trace[k].reason==='ready'?mint:gold;
+      c.fillRect(L+7+unit*k,T+31,(unit-3)*(k===frame.index?f:1),2);
+    }
     c.beginPath();c.arc(start,sy,3.5,0,Math.PI*2);c.fillStyle=color;c.fill();
     stroke(c,start,sy,tx,py,color+'88',[2,3]);
     const dest=tx+(end-tx)*progress;
@@ -214,7 +290,10 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
       if(!amount)continue;
       const real=y(p),v=clamp(real,T+2,B-2),dest=start+(end-start)*amount;
       if(v===real)stroke(c,start,v,dest,v,color,study.reference||conditional||!l?[5,4]:[]);
-      if(amount<1)cursor(c,dest,v,L,T,R,B);
+      if(amount<1){
+        cursor(c,dest,v,L,T,R,B);
+        c.beginPath();c.arc(dest,v,3+amount*6,0,Math.PI*2);c.strokeStyle=color+'99';c.stroke();
+      }
       const arrow=real<T?'↑ ':real>B?'↓ ':'';
       if(amount===1)tags.push({v,label:arrow+label+'  '+price(p),color});
     }

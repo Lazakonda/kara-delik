@@ -12,6 +12,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
+import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
@@ -104,11 +105,16 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'true');
   assert.match(await answer.innerText(),/2056 kontrol/);
   const phases=await canvas.getAttribute('data-phases');
-  if(width===390)assert.equal(phases,'done');else for(const s of ['candles','rule','levels','done'])assert(phases.includes(s));
+  if(width===390)assert.equal(phases,'done');else for(const s of ['candles','context','rule','levels','done'])assert(phases.includes(s));
   await page.emulateMedia({reducedMotion:'reduce'});
   await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   assert.match(await answer.innerText(),/yeni mum kapanmadı/);
   assert.match(await answer.innerText(),/2056 kontrol/);
+  await send('Neden bu yön?');await wait(/Ters yönde|Ters senaryo/);
+  await send('FX ile uyumlu mu?');await wait(/FX · Ana/);
+  await send('XAUUSD grafiğini oku');await wait(/Kapanmış mumlar/);
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+  await send('Emin misin?');await wait(/Yeniden kontrol ettim/);
   await canvas.click();
   assert.equal(await canvas.getAttribute('data-reference'),'true');
   assert.equal(await canvas.getAttribute('data-hour'),'true');
