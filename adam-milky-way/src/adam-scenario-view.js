@@ -126,13 +126,17 @@ export function studyWaitingReason(study,{price,time,t}){
   return [head,stamp,detail].join('\n');
 }
 
-export function studyFilteredOptions(study,{t}){
-  const rows=study.scan?.rows;
-  const heading=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
-  const valid=Array.isArray(rows)&&rows.length===recipes.length&&
+function recordedScenarioRows(scan){
+  const rows=scan?.rows;
+  return Array.isArray(rows)&&rows.length===recipes.length&&
     recipes.every(([mode])=>rows.filter(row=>row?.mode===mode).length===1)&&
-    rows.every(row=>row?.score===null||Number.isFinite(row?.score));
-  if(!valid)return heading+'\n'+t('The options in the recorded comparison could not be verified.',
+    rows.every(row=>row?.score===null||Number.isFinite(row?.score))?rows:null;
+}
+
+export function studyFilteredOptions(study,{t}){
+  const rows=recordedScenarioRows(study.scan);
+  const heading=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  if(!rows)return heading+'\n'+t('The options in the recorded comparison could not be verified.',
     'Kayıtlı karşılaştırmadaki seçenekleri doğrulayamadım.');
   const filtered=rows.filter(row=>row.score===null);
   if(!filtered.length)return heading+'\n'+t('No scenarios were filtered out in that comparison.',
@@ -140,6 +144,25 @@ export function studyFilteredOptions(study,{t}){
   return [heading,t('Filtered out in the last comparison: ','Son karşılaştırmada filtreden elenenler: ')+filtered.length,
     ...filtered.map(row=>ruleName(row.mode,t)+' · '+(row.reason!=='ready'&&Object.hasOwn(reasons,row.reason)?
       reason(row.reason,t):t('reason not recorded','gerekçe kayıtlı değil')))].join('\n');
+}
+
+export function studyScoredAlternatives(study,{t}){
+  const scan=study.scan,rows=recordedScenarioRows(scan);
+  const heading=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  const scored=rows?.filter(row=>Number.isFinite(row.score));
+  if(!rows||typeof scan.split!=='boolean'||(scan.split?
+    scan.choice!==null||scored.length<2:
+    scored.length?scan.choice!==scored[0]:scan.choice!==null))
+    return heading+'\n'+t('The recorded ranking could not be verified.','Kayıtlı sıralamayı doğrulayamadım.');
+  const rest=scored.filter(row=>row!==scan.choice);
+  const basis=study.selection?.kind==='confirmed'?t('The chart’s confirmed entry is separate from this ranking.',
+    'Grafiğin teyitli girişi bu sıralamadan ayrı.'):'';
+  const title=scan.split?t('Scores were close across opposing directions; the scan selected no winner.',
+    'Zıt yönlerin puanları yakındı; tarama birinci seçmedi.'):
+    rest.length?t('Scored but not selected in the last comparison: ','Son karşılaştırmada puan alıp seçilmeyenler: ')+rest.length:
+    t('There were no other scored scenarios in the last comparison.','Son karşılaştırmada başka puanlı senaryo yok.');
+  return [heading,title,basis,...rest.map(row=>ruleName(row.mode,t)+' · '+round(row.score,t)+t(' pts',' puan')),
+    rest.length?t('Ranking points do not represent probability.','Sıralama puanları olasılık göstermez.'):''].filter(Boolean).join('\n');
 }
 
 export function studyInvalidation(study,{price,t}){

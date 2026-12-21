@@ -15,7 +15,7 @@ import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions} from '/src/adam-scenario-view.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
@@ -156,6 +156,11 @@ try{
   assert.match(await answer.innerText(),/XAU\/USD · 5 dk · biquote/);
   assert.equal(await page.locator('#trace').textContent(),priorTrace);
   assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
+  await send('Seçilmemiş ama filtreden geçen senaryolar hangileri?');
+  await wait(/puan alıp seçilmeyenler|tarama birinci seçmedi|başka puanlı senaryo yok/);
+  assert.match(await answer.innerText(),/XAU\/USD · 5 dk · biquote/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
   await send('Bu plan grafiğe çizildi mi?');await wait(/Çizim bu grafikte görünüyor/);
   assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
   await page.locator('#clip').click();
@@ -179,6 +184,7 @@ try{
   await send('Son kontrolün sonucunu söyle');await wait(/önceki grafik veya veri durumuna ait/);
   await send('Bu plan hangi koşulda bozulur?');await wait(/Önceki karar bu grafikte artık güncel değil/);
   await send('Son planda hangi alternatifleri eledin?');await wait(/Önceki karar bu grafikte artık güncel değil/);
+  await send('Hangi seçenekler elenmedi ama seçilmedi?');await wait(/Önceki karar bu grafikte artık güncel değil/);
   await send('Neden bekle dedin?');await wait(/Önceki karar bu grafikte artık güncel değil/);
   await send('Bu plan hangi kapanışa dayanıyor?');await wait(/Önceki karar bu grafikte artık güncel değil/);
   await send('pozisyonu baştan sona kontrol et');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
@@ -202,5 +208,5 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion, read-only wait explanation, decision evidence, plot receipt, clipped canvas, stale guard and scoped review receipt read-only invalidation and scoped filtered options passed.');
+ console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion, read-only wait explanation, decision evidence, plot receipt, clipped canvas, stale guard and scoped review receipt read-only invalidation scoped filtered options and scored alternatives passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

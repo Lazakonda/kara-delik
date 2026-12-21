@@ -58,6 +58,10 @@ for(const line of ['Elediğin seçenekler hangileri?', 'Son planda hangi alterna
   assert.deepEqual(parse(line,true),{kind:'review',focus:'filtered-options'},line);
   assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
 }
+for(const line of ['Seçilmemiş ama filtreden geçen senaryolar hangileri?', 'Hangi seçenekler elenmedi ama seçilmedi?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'scored-alternatives'},line);
+  assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
+}
 for(const line of ['Bu plan niye çizilmedi?','Bu plan grafiğe çizildi mi?','Bu taslak ekranda mı?','Bu plan eski çizim mi?']){
   assert.deepEqual(parse(line,true),{kind:'review',focus:'plot-status'},line);
   assert.equal(parse(line),null,line);
