@@ -15,7 +15,7 @@ import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer} from '/src/adam-scenario-view.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
@@ -130,6 +130,11 @@ try{
   assert.doesNotMatch(await answer.innerText(),/2056 kontrol|Giriş koşulu/);
   assert.equal(await page.locator('#trace').textContent(),priorTrace);
   assert.equal(await canvas.getAttribute('data-visible'),priorDrawing);
+  await send('Giriş için ne eksik?');
+  await wait(/Son incelediğim kapanıştaki karar/);
+  assert.doesNotMatch(await answer.innerText(),/2056 kontrol|TP |SL |Giriş koşulu/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-visible'),priorDrawing);
   await send('Neden bu yön?');await wait(/Ters yönde|Ters senaryo/);
   await send('Bu plan FX’e uyuyor mu?');await wait(/FX · Ana/);
   await send('Sadece XAUUSD grafiğini oku, işlem önerme.');await wait(/Kapanmış mumlar/);
@@ -139,6 +144,7 @@ try{
   assert.equal(await canvas.getAttribute('data-reference'),'true');
   assert.equal(await canvas.getAttribute('data-hour'),'true');
   assert.match(await answer.innerText(),/XAU\/USD · 5 dk · biquote[\s\S]*Önceki plan/);
+  await send('Neden bekle dedin?');await wait(/Önceki karar bu grafikte artık güncel değil/);
   await send('pozisyonu baştan sona kontrol et');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   await send('grafikte göster');await wait(/2056 kontrol/);
   await page.locator('#next').click();await wait(/2216 kontrol/);
@@ -158,5 +164,5 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion passed.');
+ console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion, read-only wait explanation and stale guard passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

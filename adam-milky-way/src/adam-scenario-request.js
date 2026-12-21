@@ -37,6 +37,9 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\b(?:islem|pozisyon) onerisinde bulun\b/g,'islem onerisi ver')
     .replace(/\bbir tane\b/g,'bir').replace(/\b(?:soyler|soyleyebilir)\b/g,'soyle');
   const question=t.replace(/^(?:adam |peki |lutfen )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
+  // Explain the previous wait decision without rerunning or plotting a new plan.
+  if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
+    return {kind:'review',focus:'wait'};
   // Outcome questions inspect the original draft, not a fresh setup.
   if(context&&/^(?:(?:onceki|son|bu) (?:plan|taslak|senaryo) )?(?:(?:hedefe|stopa|tp ye|sl ye) (?:geldi mi|degdi mi|ulasti mi|vurdu mu)|tetik (?:calisti mi|geldi mi)|(?:tp|sl|hedef|stop) (?:oldu mu|geldi mi|goruldu mu))$/.test(question))
     return {kind:'review',focus:'outcome'};

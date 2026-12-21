@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {studyReviewAnswer as review} from '../src/adam-scenario-view.js';
+import {studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
 const ctx={price:n=>n.toFixed(2),time:String,t:(_,tr)=>tr};
 const levels={direction:1,entry:100,stop:97,target:106};
 const before={period:'5',closeTime:1000,scan:{cost:2,horizon:12},selection:{kind:'conditional',mode:'pullback',levels}};
@@ -19,4 +19,11 @@ assert.match(review({...before,selection:{...before.selection,kind:'confirmed'}}
 assert.match(cmp({levels:{...levels,direction:-1,stop:103,target:94}}).text,/Yön değişti/);
 assert.match(cmp({mode:'push-up'}).text,/senaryo değişti/);
 assert.doesNotMatch(cmp({levels:{...levels,entry:100.001}}).text,/Giriş eşiği/);
+const scoped={...before,symbol:'XAU/USD',provider:'biquote'};
+assert.match(waitReason(scoped,ctx),/XAU\/USD · 5 dk · biquote[\s\S]*1300[\s\S]*Geri test[\s\S]*100.00/);
+assert.match(waitReason({...scoped,scan:{trace:[{mode:'push-up',trend:1,reason:'distance'}]},
+  selection:{kind:'hold'}},ctx),/giriş yoktu.*tetik uzak/);
+assert.match(waitReason({...scoped,scan:{split:true},selection:{kind:'hold'}},ctx),/İki yönün puanları/);
+assert.match(waitReason({...scoped,selection:{kind:'managed'}},ctx),/mevcut planı izliyordu/);
+assert.match(waitReason({...scoped,selection:{kind:'confirmed'}},ctx),/bekleme kararı yoktu/);
 console.log('Scenario review: accurate candle times, changed levels only, cost and horizon, withdrawn/reversed plan, no new close.');

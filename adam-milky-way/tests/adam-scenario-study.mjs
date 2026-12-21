@@ -30,6 +30,12 @@ for(const line of ['önceki plan hedefe geldi mi','stopa değdi mi','tetik çal�
 }
 for(const line of ['BTC stopa değdi mi','stopa değdi mi ve emir aç','tetik çalıştı mı ve alarm kur','stopa değmedi mi'])
   assert.equal(parse(line,true),null,line);
+for(const line of ['neden işlem önermedin','neden bekle dedin','giriş için ne eksik','giriş için neyi bekliyoruz']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'wait'},line);
+  assert.equal(parse(line),null,line);
+}
+for(const line of ['BTC için neden işlem önermedin','neden bekle dedin ve emir aç','neden pozisyon açmadın'])
+  assert.equal(parse(line,true),null,line);
 const naturalFx=['Bu plan FX’e uyuyor mu?', 'FX ile çelişiyor mu?'];
 for(const [lines,focus] of [[naturalReviews,undefined],[naturalExplanations,'explain'],[naturalFx,'fx']])for(const line of lines){
   assert.deepEqual(parse(line,true),{kind:'review',...(focus?{focus}:{})},line);
