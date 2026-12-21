@@ -6205,7 +6205,7 @@ function draw() {
       overlay.watch.channel.levels.map(level=>level.price):[];
     const projection=studyProjection();
     const studyPrices=studyLevels(projection?.selection);
-    const band = [...(!chartOffset&&showStyleRange?styleRange??[]:[]),...historicPrices,...studyPrices];
+    const band = [...(!chartOffset&&showStyleRange?styleRange??[]:[]),...historicPrices,...(projection?.reference?[]:studyPrices)];
     if(projection){
       comparisonPaint=()=>{
         projection.visible=paintScenario(context,projection,{box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText});
@@ -9690,6 +9690,7 @@ function runAdamDialogue(dialogue){
 // The study owns one transient canvas layer. It never modifies the site's
 // frozen trade, FX overlay, chart objects, alarms or order state.
 let adamScenarioLayer=null;
+let lastCompletedAdamStudy=null;
 function studyScope(){
   return JSON.stringify([chartTabOwner(),source,chartBroker,loadedInterval]);
 }
@@ -9748,14 +9749,15 @@ function studyLevels(selection){
 }
 function studyProjection(){
   const s=adamScenarioLayer;
-  if(s?.frame&&sameStudyMarket(s)&&s.selection?.levels&&canUseChartTabs()&&(s.scope!==studyScope()||s.revision!==studyRevision()||chartOffset||!studyGate().ready||s.key!==studyDecisionKey(studyGate())))return {...s,reference:true};
-  if(!s?.frame||s.scope!==studyScope()||s.revision!==studyRevision()||!s.plot)return null;
+  if(!s?.plot||!s.frame||s.removed)return null;
   const gate=studyGate();
-  if(!gate.ready)return null;
-  // An expired, repriced or withdrawn confirmation must vanish immediately,
-  // even between market refresh events.
-  if(s.key!==studyDecisionKey(gate))return null;
-  return s;
+  const current=s.scope===studyScope()&&s.revision===studyRevision()&&!chartOffset&&
+    gate.ready&&s.key===studyDecisionKey(gate);
+  if(current)return s;
+  // The historical drawing may remain a labeled reference, never a current signal.
+  if(sameStudyMarket(s)&&s.selection?.levels&&canUseChartTabs()&&!byId('pair-compare')?.open)
+    return {...s,reference:true};
+  return null;
 }
 function studyDecisionKey(gate){
   const l=gate.levels;
@@ -9772,12 +9774,12 @@ function studyNotice(){
   return phrase('The chart or data changed. Request a fresh comparison.','Grafik veya veri değişti. Yeni bir karşılaştırma iste.');
 }
 function runScenarioRequest(intent){
-  const previous=chartQuestion?.comparisonStudy??adamScenarioLayer;
+  const previous=chartQuestion?.comparisonStudy??(sameStudyMarket(lastCompletedAdamStudy)?lastCompletedAdamStudy:adamScenarioLayer);
   if(intent.kind==='review'){
     if(!sameStudyMarket(previous)){
       replyAdam(phrase('Ask for a plan on this chart first.','Bu grafikte kontrol edilecek bir plan yok. Önce işlem önerisi iste.'));return;
     }
-    if(!canUseChartTabs()||navigator.onLine===false){
+    if(!canUseChartTabs()||byId('pair-compare')?.open||navigator.onLine===false){
       replyAdam(phrase('Live data required.','Güncel veri olmadan planı doğrulayamam.'));return;
     }
     void runScenarioStudy({...currentChartTabScope(),interval:previous.period},previous.plot,false,previous);
@@ -9872,6 +9874,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null){
       if(plot&&!study.visible){fail(phrase('Chart drawing could not be verified.','Çizimi bu grafikte doğrulayamadım.'));return;}
       if(!automatic&&plot)dock.recordVerified?.(phrase('Chart overlay rendered','Çizim grafikte doğrulandı'));
       controller.signal.removeEventListener('abort',abort);
+      lastCompletedAdamStudy=study;
       chartQuestion={comparisonStudy:study};
       renderChartAnswer();
     };
@@ -9922,7 +9925,16 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null){
   }
 }
 function currentStudyAnswer(study){
-  if(study.scope!==studyScope()||study.removed)return {text:studyNotice()};
+  if(study.removed)return {text:studyNotice()};
+  if(study===adamScenarioLayer&&studyProjection()?.reference&&
+      (study.scope!==studyScope()||chartOffset)){
+    return {text:[study.symbol+' · '+study.period+phrase('m',' dk')+' · '+study.provider,
+      phrase('Previous plan, not a confirmed signal in this view.',
+        'Önceki plan. Bu görünümde teyitli, güncel bir sinyal değil.'),
+      phrase('Write “Are you sure?” to check it again on its original interval.',
+        'İlk zaman diliminde yeniden kontrol etmek için “Emin misin?” yaz.')].join('\n')};
+  }
+  if(study.scope!==studyScope())return {text:studyNotice()};
   const gate=studyGate();
   if(!gate.ready)return {text:chartOffset?phrase('Return to the latest candle to see the plan.','Plan için son muma dön.'):
     (gate.note||studyNotice())+' '+phrase('Plan paused.','Plan duraklatıldı.')};

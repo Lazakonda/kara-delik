@@ -8,7 +8,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <style>body{background:#141719;color:white;margin:0}canvas{display:block}output{white-space:pre-line}</style>
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
-<button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
+<button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
 <dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
@@ -70,9 +70,10 @@ byId('question-form').onsubmit=e=>{
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
  replyAdam('No match');
 };
+byId('forget').onclick=()=>replyAdam('Başka yanıt');
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
 byId('next').onclick=()=>{bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
-chart.onclick=()=>{chartOffset=1;draw();chart.dataset.reference=String(Boolean(studyProjection()?.reference));chartOffset=0;loadedInterval='60';marketRevision++;draw();chart.dataset.hour=String(Boolean(studyProjection()?.reference));};
+chart.onclick=()=>{chartOffset=1;draw();chart.dataset.reference=String(Boolean(studyProjection()?.reference));chartOffset=0;loadedInterval='60';marketRevision++;draw();chart.dataset.hour=String(Boolean(studyProjection()?.reference));renderChartAnswer();};
 byId('other').onclick=()=>{tab='BTC/USD';source='Kraken';marketRevision++;draw();renderChartAnswer();};
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -110,6 +111,7 @@ try{
   await canvas.click();
   assert.equal(await canvas.getAttribute('data-reference'),'true');
   assert.equal(await canvas.getAttribute('data-hour'),'true');
+  assert.match(await answer.innerText(),/XAU\/USD · 5 dk · biquote[\s\S]*Önceki plan/);
   await send('pozisyonu baştan sona kontrol et');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   await send('grafikte göster');await wait(/2056 kontrol/);
   await page.locator('#next').click();await wait(/2216 kontrol/);
@@ -117,6 +119,10 @@ try{
   await send('grafiğe yansıt');await wait(/Grafik veya veri değişti/);
   await send('BTC işlem önerisi ver çizme');await wait(/BTC\/USD.*5 dk/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await page.locator('#forget').click();
+  await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await canvas.click();assert.equal(await canvas.getAttribute('data-hour'),'false');
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only passed.');
