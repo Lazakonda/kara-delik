@@ -9332,8 +9332,8 @@ function hasAdamBreakReference(){
     chartQuestion?.breakPick?.pin??chartQuestion?.breakExplanation?.pin);
 }
 function getAdamDraftIntent(input){
+  if(readIndicatorDialogue(input,Boolean(chartQuestion?.indicatorDialogue)))return {needsChart:false,explicitMarket:null};
   const notAChartAction={needsChart:false,explicitMarket:null};
-  if(readIndicatorDialogue(input,Boolean(chartQuestion?.indicatorDialogue)))return notAChartAction;
   if(readAdamMetalCatalog(input)||isAdamScopedCandleField(readAdamClosedCandleIntent(input)))return notAChartAction;
   if(readAdamDrawingOwnership(input,normalizeAdam)||isAdamCandleStateQuestion(input)||readAdamDataTimingQuestion(input)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(input)||isAdamCandleComparisonQuery(input)||readAdamBreakConfirmation(input)||readAdamReadOnlyStudy(input)||readAdamRemovalQualifier(input)||isAdamLayerStatusFollowup(input)||readAdamLayerCheckSequence(input)||isAdamCustomSetupQuestion(input)||readAdamLayerStatus(input)||isAdamChartIdentityQuestion(input)||isAdamLiveQuoteQuestion(input)||hasSplitAdamNegation(input)||readAdamCommandExplanation(input)||
      refersToAdamChartTopic(input)&&explicitAdamChartDrawing(input))return notAChartAction;
