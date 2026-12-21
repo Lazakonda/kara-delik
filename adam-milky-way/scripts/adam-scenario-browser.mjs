@@ -8,13 +8,14 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <style>body{background:#141719;color:white;margin:0}canvas{display:block}output{white-space:pre-line}</style>
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
-<button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
-<dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
+<button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
+<button id=outcome>Load outcome fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
+import {auditCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer} from '/src/adam-scenario-view.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
@@ -33,6 +34,9 @@ const liveCandidateContext=()=>({kind:'ready'}),isExtraChartPeriod=()=>false;
 const currentChartTabScope=()=>({symbol:tab,type:chartType,interval:loadedInterval});
 const adamStudyScope=()=>({symbol:tab,source,interval:loadedInterval});
 const adamDialogueOwner=chartTabOwner;
+// Market time is pinned; animation frames and browser timers stay real.
+let marketNow=Date.UTC(2026,11,21,16);
+Date.now=()=>marketNow;
 function makeBars(n,period=loadedInterval){
  const step=Number(period)*60,now=Math.floor(Date.now()/1000/step)*step;
  return Array.from({length:n},(_,i)=>{const o=4000+Math.sin(i*.37)*13+i*.4,c=4000+Math.sin((i+1)*.37)*13+(i+1)*.4;
@@ -49,9 +53,10 @@ function renderChartAnswer(){
  if(q?.comparisonStudy)output.textContent=currentStudyAnswer(q.comparisonStudy).text;
  else if(q?.workspaceReply)output.textContent=q.workspaceReply;
 }
-let phases=new Set();
+let phases=new Set(),testBottom=325,draws=0;
 function draw(){
- const closedBars=bars.slice(-50),projection=studyProjection(),bottom=325;
+ scenarioPaintReceipt=null;chart.dataset.draws=String(++draws);
+ const closedBars=bars.slice(-50),projection=studyProjection(),bottom=testBottom;
  chart.width=innerWidth-2;
  const context=canvas,marketClip=[8,12,chart.width-14,bottom];
  const position=i=>12+(chart.width-30)*(i+.5)/50,priceY=p=>160-(p-bars.at(-1)[4])*4;
@@ -71,9 +76,19 @@ byId('question-form').onsubmit=e=>{
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
  replyAdam('No match');
 };
+byId('outcome').onclick=()=>{
+ loadedInterval='5';
+ const anchor=marketNow/1000-900;
+ bars=[[anchor,98,100,97,99],[anchor+300,99,104,98,101],
+   [anchor+600,101,109,94,100],[anchor+900,100,112,98,110]];
+ lastCompletedAdamStudy={symbol:tab,provider:source,broker:chartBroker,period:'5',closeTime:anchor,
+  scan:{horizon:6,window:[bars[0]]},selection:{kind:'conditional',levels:{entry:100,stop:95,target:110,direction:1}}};
+ chartQuestion=null;
+};
+byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
-byId('next').onclick=()=>{bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
+byId('next').onclick=()=>{marketNow+=300000;bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
 chart.onclick=()=>{chartOffset=1;draw();chart.dataset.reference=String(Boolean(studyProjection()?.reference));chartOffset=0;loadedInterval='60';marketRevision++;draw();chart.dataset.hour=String(Boolean(studyProjection()?.reference));renderChartAnswer();};
 byId('other').onclick=()=>{tab='BTC/USD';source='Kraken';marketRevision++;draw();renderChartAnswer();};
 </script>`;
@@ -107,30 +122,63 @@ try{
   const phases=await canvas.getAttribute('data-phases');
   if(width===390)assert.equal(phases,'done');else for(const s of ['candles','context','rule','levels','done'])assert(phases.includes(s));
   await page.emulateMedia({reducedMotion:'reduce'});
-  await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
+  await send('Bir daha baştan bakar mısın?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   assert.match(await answer.innerText(),/yeni mum kapanmadı/);
   assert.match(await answer.innerText(),/2056 kontrol/);
+  const priorDrawing=await canvas.getAttribute('data-visible');
+  const priorTrace=await page.locator('#trace').textContent();
+  await send('Stopa değdi mi?');
+  await wait(/sonucu izlenebilecek koşullu taslak yok|sonraki kapanmış mum henüz yok|Önceki taslak/);
+  assert.doesNotMatch(await answer.innerText(),/2056 kontrol|Giriş koşulu/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-visible'),priorDrawing);
+  await send('Karar verirken kaç mum inceledin?');
+  await wait(/280 kapanmış mum.*257 adet 24 mumluk pencere.*2056 kural kontrolü/);
+  assert.match(await answer.innerText(),/2026-12-21 16:00 UTC/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-visible'),priorDrawing);
+  const lastDrawCount=await canvas.getAttribute('data-draws');
+  await send('Bu plan grafiğe çizildi mi?');await wait(/Çizim bu grafikte görünüyor/);
+  assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
+  await page.locator('#clip').click();
+  await send('Bu plan niye çizilmedi?');await wait(/görünür bir çizimi doğrulayamadım/);
+  await page.locator('#clip').click();
+  await send('Giriş için ne eksik?');
+  await wait(/Son incelediğim kapanıştaki karar/);
+  assert.doesNotMatch(await answer.innerText(),/2056 kontrol|TP |SL |Giriş koşulu/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-visible'),priorDrawing);
   await send('Neden bu yön?');await wait(/Ters yönde|Ters senaryo/);
-  await send('FX ile uyumlu mu?');await wait(/FX · Ana/);
-  await send('XAUUSD grafiğini oku');await wait(/Kapanmış mumlar/);
+  await send('Bu plan FX’e uyuyor mu?');await wait(/FX · Ana/);
+  await send('Sadece XAUUSD grafiğini oku, işlem önerme.');await wait(/Kapanmış mumlar/);
   assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
   await send('Emin misin?');await wait(/Yeniden kontrol ettim/);
   await canvas.click();
   assert.equal(await canvas.getAttribute('data-reference'),'true');
   assert.equal(await canvas.getAttribute('data-hour'),'true');
   assert.match(await answer.innerText(),/XAU\/USD · 5 dk · biquote[\s\S]*Önceki plan/);
+  await send('Bu plan eski çizim mi?');await wait(/geçmiş referans olarak görünüyor/);
+  await send('Neden bekle dedin?');await wait(/Önceki karar bu grafikte artık güncel değil/);
+  await send('Bu plan hangi kapanışa dayanıyor?');await wait(/Önceki karar bu grafikte artık güncel değil/);
   await send('pozisyonu baştan sona kontrol et');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   await send('grafikte göster');await wait(/2056 kontrol/);
   await page.locator('#next').click();await wait(/2216 kontrol/);
   await page.locator('#other').click();assert.equal(await canvas.getAttribute('data-visible'),'false');
   await send('grafiğe yansıt');await wait(/Grafik veya veri değişti/);
   await send('BTC işlem önerisi ver çizme');await wait(/BTC\/USD.*5 dk/);
+  await send('Bu taslak ekranda mı?');await wait(/yalnız metin olarak verildi/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await page.locator('#forget').click();
   await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();assert.equal(await canvas.getAttribute('data-hour'),'false');
+  await page.locator('#outcome').click();
+  await send('Stopa değdi mi?');await wait(/tetikten sonra SL görüldü/);
+  assert.doesNotMatch(await answer.innerText(),/TP görüldü|Giriş koşulu/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await canvas.click();
+  await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only passed.');
+ console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion, read-only wait explanation, decision evidence, plot receipt, clipped canvas and stale guard passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

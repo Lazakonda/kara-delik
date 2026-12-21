@@ -1,7 +1,8 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99673';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99679';
+import {auditCopy} from './adam-context-copy.js?v=99673';
 import {auditPrior} from './adam-scenario-context.js?v=99673';
-import {createScenarioScan} from './adam-scenario-study.js?v=99673';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer} from './adam-scenario-view.js?v=99673';
+import {createScenarioScan} from './adam-scenario-study.js?v=99678';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer} from './adam-scenario-view.js?v=99678';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -89,7 +90,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99663';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99674';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99680';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -160,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99674";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99680";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6003,6 +6004,7 @@ function drawClosedSmaLayers(context,{data,firstVisible,ending,position,priceY,r
   }));
 }
 function draw() {
+  scenarioPaintReceipt=null;
   const { context, width, height } = surface(chart);
   tracePoints = [];
   let screenshotClip = null, marketClip=null, guidedPaint=null, comparisonPaint=null;
@@ -6219,6 +6221,8 @@ function draw() {
       comparisonPaint=()=>{
         projection.visible=paintScenario(context,projection,{box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText});
         if(projection.visible&&projection.frame.phase==='done'){
+          scenarioPaintReceipt={layer:adamScenarioLayer,scope:studyScope(),revision:studyRevision(),
+            offset:chartOffset,reference:Boolean(projection.reference)};
           clearGuided.hidden=false;
           clearGuided.textContent=phrase('Clear ADAM overlay ×','ADAM çizimini kaldır ×');
         }
@@ -9700,6 +9704,7 @@ function runAdamDialogue(dialogue){
 // frozen trade, FX overlay, chart objects, alarms or order state.
 let adamScenarioLayer=null;
 let lastCompletedAdamStudy=null;
+let scenarioPaintReceipt=null;
 function studyScope(){
   return JSON.stringify([chartTabOwner(),source,chartBroker,loadedInterval]);
 }
@@ -9766,12 +9771,66 @@ function removeScenarioLayer(){
 function studyNotice(){
   return phrase('The chart or data changed. Request a fresh comparison.','Grafik veya veri değişti. Yeni bir karşılaştırma iste.');
 }
+function scenarioPlotStatus(study){
+  if(!sameStudyMarket(study))return phrase('There is no previous ADAM plan on this chart.','Bu grafikte önceki bir ADAM planı yok.');
+  const header=study.symbol+' · '+study.period+phrase('m',' dk')+' · '+study.provider;
+  const shown=studyProjection(),receipt=scenarioPaintReceipt;
+  let result;
+  if(!study.plot){
+    result=phrase('This analysis was shown as text, without a drawing.','Bu analiz yalnız metin olarak verildi; çizim oluşturulmadı.');
+  }else if(study===adamScenarioLayer&&shown&&receipt?.layer===study&&
+      receipt.scope===studyScope()&&receipt.revision===studyRevision()&&receipt.offset===chartOffset&&
+      receipt.reference===Boolean(shown.reference)&&state==='ready'){
+    result=shown.reference?
+      phrase('Its drawing is visible only as a past reference, not a current signal.',
+        'Çizim yalnız geçmiş referans olarak görünüyor; güncel bir sinyal değil.'):
+      phrase('Its drawing was rendered on this chart. That does not confirm an entry.',
+        'Çizim bu grafikte görünüyor. Bu, giriş teyidi anlamına gelmez.');
+  }else{
+    result=phrase('I could not verify a visible drawing for this plan in this chart view.',
+      'Bu grafik görünümünde plana ait görünür bir çizimi doğrulayamadım.');
+  }
+  return header+'\n'+result;
+}
 function runScenarioRequest(intent){
   const recent=chartQuestion?.comparisonStudy;
   const previous=recent&&recent.focus!=='read'?recent:(sameStudyMarket(lastCompletedAdamStudy)?lastCompletedAdamStudy:adamScenarioLayer);
   if(intent.kind==='review'){
+    if(intent.focus==='plot-status'){replyAdam(scenarioPlotStatus(previous));return;}
     if(!sameStudyMarket(previous)){
       replyAdam(phrase('Ask for a plan on this chart first.','Bu grafikte kontrol edilecek bir plan yok. Önce işlem önerisi iste.'));return;
+    }
+    if(intent.focus==='wait'||intent.focus==='evidence'){
+      const gate=studyGate();
+      if(!gate.ready||previous.scope!==studyScope()||previous.revision!==studyRevision()||
+        previous.key!==studyDecisionKey(gate)){
+        replyAdam(phrase('The previous decision is not current on this chart. Ask for a fresh analysis to check again.',
+          'Önceki karar bu grafikte artık güncel değil. Yeniden kontrol etmek için yeni bir analiz iste.'));return;
+      }
+      replyAdam(intent.focus==='evidence'?studyEvidenceAnswer(previous,{t:phrase}):
+        studyWaitingReason(previous,{price:priceText,time:timeLabel,t:phrase}));return;
+    }
+    if(intent.focus==='outcome'){
+      const plan=previous.origin??previous;
+      if(!sameStudyMarket(plan)||plan.selection?.kind!=='conditional'||!plan.selection.levels){
+        replyAdam(phrase('No conditional draft to track on this chart.','Bu grafikte sonucu izlenebilecek koşullu taslak yok.'));return;
+      }
+      if(String(loadedInterval)!==plan.period){
+        replyAdam(phrase('Switch back to the original chart interval: ','Sonucu kontrol etmek için taslağın ilk zaman dilimine dön: ')+plan.period+phrase(' min.',' dk.'));return;
+      }
+      if(!canUseChartTabs()||byId('pair-compare')?.open){
+        replyAdam(phrase('Use the original single chart to check the result.','Sonucu kontrol etmek için taslağın tekli grafiğini aç.'));return;
+      }
+      const step=Number(plan.period)*60,now=Date.now()/1000;
+      const closed=bars.filter(b=>b[0]+step<=now);
+      const outcome=auditPrior(plan,closed,step,now);
+      const result=auditCopy(outcome,step,{time:timeLabel,t:phrase})||
+        (closed.at(-1)?.[0]===plan.closeTime?
+          phrase('No later closed candle is available on this chart.','Bu grafikte taslaktan sonraki kapanmış mum henüz yok.'):
+          phrase('The outcome could not be verified.','Taslağın sonucu doğrulanamadı.'));
+      replyAdam(plan.symbol+' · '+plan.period+phrase('m',' dk')+' · '+plan.provider+'\n'+result+
+        (closed.length?'\n'+phrase('Last available close: ','Eldeki son kapanış: ')+timeLabel(closed.at(-1)[0]+step):''));
+      return;
     }
     if(!canUseChartTabs()||byId('pair-compare')?.open||navigator.onLine===false){
       replyAdam(phrase('Live data required.','Güncel veri olmadan planı doğrulayamam.'));return;

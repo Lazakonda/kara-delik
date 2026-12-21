@@ -1,4 +1,4 @@
-import {layoutReply} from './adam-answer-layout.js?v=99674';
+import {layoutReply} from './adam-answer-layout.js?v=99680';
 import {adamChatPhrase} from './adam-chat-phrases.js?v=99668';
 import {mountStudyView} from './adam-study-view.js?v=99668';
 import {mountLocalAdam} from './adam-local.js?v=99663';
@@ -12,7 +12,7 @@ import {adamSlashMatches} from './adam-slash-commands.js?v=99586';
 import {mountAdamSlashMenu} from './adam-slash-menu.js?v=99586';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
 import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99590';
-import {mountAdamHistoryView} from './adam-history-view.js?v=99674';
+import {mountAdamHistoryView} from './adam-history-view.js?v=99680';
 
 // Reuses the canonical local question form and answer. No model or network.
 export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onArchiveCsv,onResearchPanel,imageUpload,getImageReviewDraft,onStop,memory,reportStore,reportTime}){

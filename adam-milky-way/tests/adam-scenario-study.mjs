@@ -21,6 +21,56 @@ assert.equal(parse('BTC H4 işlem önerisi ver').interval,'240');
 assert.equal(parse('işlem önerisi ver ama çizme')?.plot!==true,true);
 assert.equal(parse('işlem önerisi ver çizme').plot,false);
 assert.equal(parse('işlem planını sil').kind,'remove');
+// Natural follow-ups refer to the current plan, not a new market or an order.
+const naturalReviews=['Bir daha baştan bakar mısın?', 'Hâlâ aynı fikirde misin?', 'Bu planı baştan inceler misin?', 'bu plânı gözden gçir'];
+const naturalExplanations=['Bu yönü niçin seçtin?', 'Ters yönü de değerlendirir misin?', 'Planın gerekçesi ne?'];
+for(const line of ['önceki plan hedefe geldi mi','stopa değdi mi','tetik çalıştı mı','TP oldu mu','ADAM, SL’ye vurdu mu?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'outcome'},line);
+  assert.equal(parse(line),null,line);
+}
+for(const line of ['BTC stopa değdi mi','stopa değdi mi ve emir aç','tetik çalıştı mı ve alarm kur','stopa değmedi mi'])
+  assert.equal(parse(line,true),null,line);
+for(const line of ['neden işlem önermedin','neden bekle dedin','giriş için ne eksik','giriş için neyi bekliyoruz']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'wait'},line);
+  assert.equal(parse(line),null,line);
+}
+for(const line of ['BTC için neden işlem önermedin','neden bekle dedin ve emir aç','neden pozisyon açmadın'])
+  assert.equal(parse(line,true),null,line);
+for(const line of ['bu kararı hangi mumda verdin','bu plan hangi kapanışa dayanıyor','Kararı ne zaman verdin?','Karar verirken kaç mum inceledin?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'evidence'},line);
+  assert.equal(parse(line),null,line);
+}
+for(const line of ['BTC planı hangi kapanışa dayanıyor','bu kararı hangi mumda verdin ve emir aç','kaç mum kaldı'])
+  assert.equal(parse(line,true),null,line);
+for(const line of ['Bu plan niye çizilmedi?','Bu plan grafiğe çizildi mi?','Bu taslak ekranda mı?','Bu plan eski çizim mi?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'plot-status'},line);
+  assert.equal(parse(line),null,line);
+}
+for(const line of ['BTC planı grafiğe çizildi mi','bu plan grafiğe çizildi mi ve grafiğe çiz','bu plan ekranda mı ve emir gönder'])
+  assert.equal(parse(line,true),null,line);
+assert.equal(parse('bu planı grafikte göster',true).kind,'repeat');
+const naturalFx=['Bu plan FX’e uyuyor mu?', 'FX ile çelişiyor mu?'];
+for(const [lines,focus] of [[naturalReviews,undefined],[naturalExplanations,'explain'],[naturalFx,'fx']])for(const line of lines){
+  assert.deepEqual(parse(line,true),{kind:'review',...(focus?{focus}:{})},line);
+  assert.equal(parse(line),null,line);
+}
+for(const line of ['bu planı baştan inceler misin ve emir aç','bu yönü niçin seçtin BTC',
+  'bu plan FX’e uyuyor mu ve alarm kur','bu planı gözden geçirme','ters yönü de değerlendir ve işlem aç'])
+  assert.equal(parse(line,true),null,line);
+for(const [line,symbol,interval] of [
+  ['Sadece grafiği oku, işlem önerme.',null,null],
+  ['İşlem önerisi verme, sadece altın grafiğini oku','XAU/USD',null],
+  ['XAUUSD 5 dk grafiğini oku ama sinyal verme','XAU/USD','5'],
+  ['BTC grafiğini yorumla, çizim yapma','BTC/USD',null],
+  ['Grafiği oku, işlem önermeden',null,null],
+]){
+  assert.deepEqual(parse(line),{kind:'scan',symbol,interval,plot:false,focus:'read'},line);
+}
+for(const line of ['grafiği okuma işlem önerme','grafiği oku işlem önerme ve alarm kur',
+  'grafiği oku, long mu short mu, işlem önerme','grafiği oku, işlem önerme ama grafiğe çiz',
+  'işlem önerisi verme','işlem önerme ve emir aç'])
+  assert.equal(parse(line),null,line);
+assert.equal(parse('XAUUSD ve BTC grafiklerini oku, işlem önerme')?.kind??null,null);
 const series=(n=720,d=1)=>Array.from({length:n},(_,i)=>{
  const o=4000+d*(Math.sin(i*.37)*13+i*.4),c=4000+d*(Math.sin((i+1)*.37)*13+(i+1)*.4);
  return [1800000000+i*300,o,Math.max(o,c)+2,Math.min(o,c)-2,c];
@@ -30,7 +80,7 @@ const run=(data,options={},batch=999)=>{
  let result;do{result=work.advance(batch);}while(!result.done);return result.result;
 };
 const data=series(),r=run(data);
-assert.equal(r.tests,5576);assert.equal(r.scanned,697);assert.equal(r.rows.length,8);
+assert.equal(r.tests,5576);assert.equal(r.scanned,697);assert.equal(r.inputBars,720);assert.equal(r.rows.length,8);
 assert.deepEqual(r,run(data,{},13));
 assert.equal(r.choice.direction,1);
 assert.equal(run(series(720,-1)).choice.direction,-1);

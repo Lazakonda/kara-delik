@@ -1,5 +1,5 @@
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99673';
-import {ruleName,netRatio} from './adam-scenario-study.js?v=99673';
+import {ruleName,netRatio} from './adam-scenario-study.js?v=99678';
 
 const reasons={
   ready:['eligible','uygun'],trend:['mixed structure','yapı karışık'],range:['no range','yatay bant yok'],
@@ -77,6 +77,55 @@ export function studyReviewAnswer(previous,current,{price,time,t}){
   };
 }
 
+function studyHoldReason(s,t){
+  if(s.split)return t('Opposing setups scored too closely.','İki yönün puanları birbirine çok yakın.');
+  const bias=s.trace.find(r=>r.trend)?.trend??0;
+  const blocked=bias&&s.trace.find(r=>r.mode===(bias<0?'push-down':'push-up'));
+  return blocked?.reason&&blocked.reason!=='ready'?reason(blocked.reason,t):'';
+}
+
+export function studyEvidenceAnswer(study,{t}){
+  const scan=study.scan,step=Number(study.period)*60;
+  if(!scan||!Number.isSafeInteger(step)||step<1||!Number.isSafeInteger(study.closeTime)||
+    scan.at!==study.closeTime+step||Math.abs(scan.at)>8.64e12||
+    ![scan.inputBars,scan.scanned,scan.tests,scan.skipped].every(v=>Number.isSafeInteger(v)&&v>=0)||
+    scan.inputBars<24||scan.scanned<1||scan.scanned+scan.skipped!==scan.inputBars-23||scan.tests<scan.scanned)
+    return t('The evidence for the previous decision could not be verified.','Önceki kararın veri dayanağını doğrulayamadım.');
+  const lastClose=new Date(scan.at*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
+  return [
+    study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider,
+    t('Last candle close used in this decision: ','Kararın dayandığı son mum kapanışı: ')+lastClose,
+    scan.inputBars+t(' closed candles in the input',' kapanmış mum veri setinde')+' · '+
+      scan.scanned+t(' overlapping 24-candle windows checked',' adet 24 mumluk pencere incelendi')+' · '+
+      scan.tests+t(' rule checks',' kural kontrolü'),
+    scan.skipped?scan.skipped+t(' windows skipped due to candle gaps.',' pencere, eksik mum nedeniyle atlandı.'):''
+  ].filter(Boolean).join('\n');
+}
+
+export function studyWaitingReason(study,{price,time,t}){
+  const s=study.scan,p=study.selection,l=p.levels;
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  const stamp=t('For the decision at the last analyzed close: ','Son incelediğim kapanıştaki karar: ')+
+    time(study.closeTime+Number(study.period)*60);
+  let detail;
+  if(p.kind==='conditional'&&l){
+    const required=p.mode==='pullback'?t('Retest and then a separate close','Geri test ve ardından ayrı bir mum kapanışı'):
+      t('A candle close','Bir mum kapanışı');
+    detail=t('Entry had not been confirmed. Required: ','Giriş teyit edilmemişti. Eksik koşul: ')+required+
+      (l.direction>0?' > ':' < ')+price(l.entry)+'.';
+  }else if(p.kind==='managed'){
+    detail=t('The chart was tracking an existing plan instead of proposing a new entry.',
+      'Grafik, yeni giriş önermek yerine mevcut planı izliyordu.');
+  }else if(p.kind==='confirmed'){
+    detail=t('That analysis had a confirmed entry, not a wait decision.',
+      'Bu analizde bekleme kararı yoktu; giriş teyitliydi.');
+  }else{
+    const why=studyHoldReason(s,t);
+    detail=t('No qualifying entry was found.','Kontrollerden geçen bir giriş yoktu.')+(why?' '+why:'');
+  }
+  return [head,stamp,detail].join('\n');
+}
+
 export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus}){
   const evidence=contextCopy(s,p,{price,time,t});
   const {levels:l,kind}=p, confirmed=kind==='confirmed',name=ruleName(p.mode,t);
@@ -101,8 +150,7 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus}
     text.push(kind==='managed'?t('No new entry.','Yeni giriş yok.'):s.split?
       t('Opposing setups scored too closely.','İki yönün puanları birbirine çok yakın.'):
       t('No qualifying entry after the checks.','Kontrollerden geçen bir giriş yok.'));
-    const blocked=s.trace.find(r=>r.mode===(bias<0?'push-down':'push-up'));
-    const why=!s.split&&kind==='hold'&&bias&&blocked?.reason!=='ready'?reason(blocked.reason,t):'';
+    const why=!s.split&&kind==='hold'?studyHoldReason(s,t):'';
     text.push(trendLine+(why?' · '+why:''));
     text.push(t('20-bar range ','20 mumluk bant ')+price(s.low[3])+' – '+price(s.high[2]));
   }

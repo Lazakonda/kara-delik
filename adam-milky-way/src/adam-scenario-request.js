@@ -37,15 +37,49 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\b(?:islem|pozisyon) onerisinde bulun\b/g,'islem onerisi ver')
     .replace(/\bbir tane\b/g,'bir').replace(/\b(?:soyler|soyleyebilir)\b/g,'soyle');
   const question=t.replace(/^(?:adam |peki |lutfen )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
+  // Questions about an existing drawing must never act like "show it".
+  if(context&&/^(?:bu (?:plan|taslak) (?:niye cizilmedi|neden cizilmedi|(?:grafige |grafikte )?cizildi mi|ekranda mi|grafikte mi|eski cizim mi))$/.test(question))
+    return {kind:'review',focus:'plot-status'};
+  // Evidence requests describe the stored input, never schedule a new study.
+  if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
+    return {kind:'review',focus:'evidence'};
+  // Explain the previous wait decision without rerunning or plotting a new plan.
+  if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
+    return {kind:'review',focus:'wait'};
+  // Outcome questions inspect the original draft, not a fresh setup.
+  if(context&&/^(?:(?:onceki|son|bu) (?:plan|taslak|senaryo) )?(?:(?:hedefe|stopa|tp ye|sl ye) (?:geldi mi|degdi mi|ulasti mi|vurdu mu)|tetik (?:calisti mi|geldi mi)|(?:tp|sl|hedef|stop) (?:oldu mu|geldi mi|goruldu mu))$/.test(question))
+    return {kind:'review',focus:'outcome'};
   if(/^(?:emin|emin ?mi(?:sin|siniz|sn)|emin misn|emin mi|are you sure|double check|recheck|tekrar bak|(?:hala )?(?:(?:bu |son |verdigin )?(?:islem|pozisyon|plan|oneri|senaryo|islem onerisi) )?(?:hala )?(?:gecerli mi|bozuldu mu|devam ediyor mu|iptal oldu mu|tetiklendi mi|teyit geldi mi|ne durumda|degisti mi)|(?:tp|sl|hedef|stop) (?:oldu mu|geldi mi|goruldu mu)|(?:bu |son |verdigin )?(?:pozisyonu|islemi|islem onerini|islem onerisini|plani|onerini|senaryoyu|seviyeleri) (?:bastan sona |tekrar |bir daha |yeniden )?(?:kontrol et|kontrol eder|incele|guncelle|gozden gecir)|(?:tekrar|yeniden|bir daha|bastan sona) (?:pozisyonu |islemi |plani )?(?:kontrol eder|bak|bakabilir|incele|tarar|kontrol et)|(?:gercekten |bundan |bu pozisyondan |bu islemden )?emin ?(?:misin|mi|msin|misn)(?: tekrar kontrol et| bir daha bak| bastan sona kontrol et)?)$/.test(question)&&
      (context||/^(?:emin|gercekten emin|bundan emin|are you sure|double check|recheck)/.test(question)))return {kind:'review'};
   if(context&&/^(?:neden|niye|sebebi ne|neye gore|neden (?:long|short|bekle|bu yon|bu islem|bu senaryo|bu pozisyon|boyle|bu seviyeler|bunu sectin|bu yonde|bekliyoruz)|(?:bu )?(?:islemi|plani|yonu|gerekceni|kararini) (?:acikla|anlat)|tersi (?:ne|var mi|ne olur)|ters senaryo ne|why|explain)$/.test(question))
     return {kind:'review',focus:'explain'};
   if(context&&/^(?:fx (?:ile )?(?:uyumlu mu|destekliyor mu|plani destekliyor mu|bu islemi destekliyor mu|ne diyor bu isleme)|bu islem fx ile uyumlu mu)$/.test(question))
     return {kind:'review',focus:'fx'};
+  // Colloquial follow-ups are exact and bind only to the preceding chart plan.
+  if(context){
+    const follow=question.replace(/\b(?:gcir|gecr)\b/g,'gecir');
+    if(/^(?:bir daha (?:bastan )?(?:bakar|bakabilir)|hala ayni fikirde|(?:bu |son )?plani (?:bastan )?(?:inceler|inceleyebilir|gozden gecir|gozden gecirir))$/.test(follow))
+      return {kind:'review'};
+    if(/^(?:(?:bu )?yonu (?:nicin|niye) sectin|ters yonu(?: de)? (?:degerlendir|degerlendirir)|(?:bu )?planin gerekcesi ne)$/.test(follow))
+      return {kind:'review',focus:'explain'};
+    if(/^(?:(?:bu |son )?plan fx (?:e uyuyor mu|ile celisiyor mu)|fx ile celisiyor mu)$/.test(follow))
+      return {kind:'review',focus:'fx'};
+  }
   const reading=/\b(?:grafigi(?:ni)? (?:oku|okur|okuyabilir|analiz et|analiz eder|yorumla|incele)|piyasayi oku|teknik analiz yap|grafige bak|grafik ne diyor|grafikte ne goruyorsun|read the chart)\b/;
+  // Honor explicit limits only on a complete positive chart-reading request.
+  // Do not erase negation before an order, drawing, or mixed request.
+  let readLimit=false;
+  if(reading.test(t)){
+    const restriction='(?:islem (?:onerme|onermeden|onerisi verme)|sinyal verme|cizim yapma)';
+    const head=new RegExp('^'+restriction+' (?:ama |yalnizca |sadece )?');
+    const tail=new RegExp(' (?:ama |ancak )?'+restriction+'$');
+    const core=t.replace(head,'').replace(tail,'').replace(/\byalnizca\b/g,'sadece');
+    readLimit=core!==t;
+    if(readLimit)t=core.trim();
+  }
   const useFx=/\b(?:fx|fxmatik)\b/.test(t);
   const onlyRead=reading.test(t)&&!/\b(?:islem|plan|pozisyon|oneri|giris|entry|tp|sl|sinyal|setup|trade|long|short|yon|ciz|isaretle)\b/.test(t);
+  if(readLimit&&!onlyRead)return null;
   if(reading.test(t))t=t.replace(reading,onlyRead?'islem onerisi ver':' ');
   t=t.replace(/\b(?:fx|fxmatik)(?: (?:ile|e gore|e bakarak|indikatoruyle|indikatorune gore|indikatoru ile|kanallariyla|bolgelerine gore|kanalina gore))?\b/g,' ')
     .replace(/\b(?:bana )?(?:pozisyon|trade) (?:onerisi|oner|fikri|bul|ver|plani)\b/g,'islem onerisi')
