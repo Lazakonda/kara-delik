@@ -1,0 +1,125 @@
+import {scenarioFor,followScenario,scenarioOutcomeR,reviewHorizons,validBar} from './market.js?v=99341';
+import {wilderAtr,scenarioTrend} from './scenario-levels.js?v=99125';
+
+export const recipes=[
+  ['breakout','Trend break','Trend kırılımı'],['pullback','Retest','Geri çekilme'],
+  ['range-up','Upper range','Üst bant'],['range-down','Lower range','Alt bant'],
+  ['push-up','High break','Kısa tepe kırılımı'],['push-down','Low break','Kısa dip kırılımı'],
+  ['sweep-up','Low reclaim','Dip süpürmesi'],['sweep-down','High rejection','Tepe süpürmesi']
+];
+export const ruleName=(id,t)=>{const r=recipes.find(row=>row[0]===id);return r?t(r[1],r[2]):t('Chart model','Grafik modeli');};
+const cap=(v,min,max)=>Math.max(min,Math.min(max,v));
+const extreme=(rows,d)=>rows.reduce((a,b)=>d*(b[d===1?2:3]-a[d===1?2:3])>=0?b:a);
+const sameStep=(rows,cadence)=>rows.every((b,i)=>!i||b[0]-rows[i-1][0]===cadence);
+const native=new Set(recipes.slice(0,4).map(r=>r[0]));
+
+// Additional research rules. The most recent bar must be closed. A sweep
+// requires an actual wick beyond the previous 12 bars and a reclaim.
+function localRule(rows,mode,atr){
+  const d=mode.endsWith('up')?1:-1, sweep=mode.startsWith('sweep');
+  const last=rows.at(-1),price=last[4],edge=d===1?2:3,base=d===1?3:2;
+  const boundary=extreme(rows.slice(-13,-1),-d)[base];
+  const piv=extreme(rows.slice(sweep?-1:-6),d);
+  const entry=piv[edge]+d*atr*.08;
+  const stopEdge=extreme(rows.slice(sweep?-1:-3),-d)[base];
+  const risk=Math.max(.85*atr,d*(entry-stopEdge)+atr*.12);
+  const stop=entry-d*risk;
+  const walls=rows.slice(2,-2).filter((b,i)=>d*(b[edge]-entry)>.08*atr&&
+    [-2,-1,1,2].every(k=>d*(b[edge]-rows[i+2+k][edge])>=0));
+  const room=Math.min(2*risk,...walls.map(b=>d*(b[edge]-entry)-.08*atr));
+  const swept=d*(last[base]-boundary)<0&&d*(price-boundary)>0&&d*(price-last[1])>0;
+  const levelStatus=sweep&&!swept?'no-sweep':risk>2.25*atr?'wide-stop':
+    d*(entry-price)>1.6*atr?'distance':room<1.5*risk?'room':'ready';
+  return {mode,direction:d,entry,stop,target:entry+d*room,atr,levelStatus,setup:levelStatus==='ready',
+    stopBasis:risk>.85*atr?'swing':'atr',targetBasis:room<2*risk?'swing':'projection'};
+}
+
+export function netRatio(p,cost=0){
+  if(!p||![p.entry,p.target,p.stop].every(n=>Number.isFinite(n)&&n>0)||
+    ![1,-1].includes(p.direction)||!Number.isFinite(cost)||cost<0)return null;
+  const fee=p.entry*cost/10000, risk=p.direction*(p.entry-p.stop),reward=p.direction*(p.target-p.entry);
+  return risk>0&&reward>fee?(reward-fee)/(risk+fee):null;
+}
+function candidates(window,cadence,cost){
+  const atr=wilderAtr(window);
+  if(!(atr>0))return recipes.map(([mode])=>({mode,reason:'volatility'}));
+  const trend=scenarioTrend(window,atr), close=window.at(-1)[4];
+  const fast=window.slice(-5).reduce((s,b)=>s+b[4]/5,0);
+  const slow=window.slice(-20).reduce((s,b)=>s+b[4]/20,0);
+  const pressure=cap(window.slice(-6).reduce((s,b)=>s+(b[4]-b[1])/atr,0)/3,-1,1);
+  return recipes.map(([mode])=>{
+    const p=native.has(mode)?scenarioFor(window,mode,{cadence}):localRule(window,mode,atr);
+    const ratio=netRatio(p,cost), d=p?.direction, distance=Math.abs(p?.entry-close)/atr;
+    const reason=!p?.setup?p?.levelStatus??'trend':!ratio||ratio<1.5?'cost':
+      mode.startsWith('push')&&trend===-d?'trend-conflict':distance<.001?'trigger-side':'ready';
+    const align=trend===d?1:trend===-d?-1:0;
+    const strength=reason==='ready'?Math.min(ratio,3)+.32*align+.16*d*Math.sign(fast-slow)+
+      .16*d*pressure-.13*distance+.09*Math.min(4,p.quality??0):null;
+    return {mode,reason,plan:p,direction:d,trend,ratio,distance,strength};
+  });
+}
+
+const empty=()=>({tested:0,hit:0,stop:0,unclear:0,open:0,miss:0,net:0,next:0});
+function sample(stats,plan,tail,at,anchor,options){
+  if(at<stats.next||tail.length!==options.horizon||tail.some((b,i)=>b[0]!==anchor+(i+1)*options.cadence))return;
+  const out=followScenario(plan,tail,options.horizon,{anchorTime:anchor,cadence:options.cadence});
+  // A full, disjoint forward horizon per rule and direction. Never infer
+  // whether TP or SL came first from a candle crossing both.
+  stats.next=at+options.horizon+1;stats.tested++;
+  const net=scenarioOutcomeR(plan,out.status,out.triggerPrice,options.cost);
+  if(net!==null){
+    stats.net+=net;
+    if(out.status==='target')stats.hit++;else stats.stop++;
+  }else if(['ambiguous','invalid','gap','target','stop'].includes(out.status))stats.unclear++;
+  else if(out.status==='unresolved')stats.open++;
+  else stats.miss++;
+}
+export function rankCandidates(rows,stats){
+  const sorted=rows.map(row=>{
+    const past=stats.get(row.mode+'|'+row.direction)??empty();
+    const n=past.hit+past.stop;
+    // A small, capped historical tie-break. No probability fitting.
+    const adjustment=n>=5?cap(past.net/(n+12),-.25,.25):0;
+    return {...row,past,score:row.reason==='ready'?row.strength+adjustment:null};
+  }).sort((a,b)=>(b.score??-Infinity)-(a.score??-Infinity));
+  const first=sorted.find(r=>r.score!==null),opposite=first&&sorted.find(r=>r.score!==null&&r.direction===-first.direction);
+  const split=!!opposite&&first.score-opposite.score<.15;
+  return {rows:sorted,choice:split?null:first??null,split};
+}
+
+// One pass for every eligible rolling anchor, including the current close.
+// Batch boundaries are for cooperative scheduling, never for sampling bars.
+export function createScenarioScan(input,{cadence,now,cost=0,horizon=12}={}){
+  if(!Array.isArray(input)||!Number.isSafeInteger(cadence)||cadence<=0||!Number.isFinite(now)||
+    !Number.isFinite(cost)||cost<0||!reviewHorizons.includes(horizon))return null;
+  const data=input.slice(-720).map(b=>Array.isArray(b)?b.slice(0,5):null);
+  if(data.length<24||data.some((b,i)=>!validBar(b)||b[3]<=0||!Number.isSafeInteger(b[0])||
+      b[0]+cadence>now||i>0&&b[0]<=data[i-1][0])||
+      now-data.at(-1)[0]-cadence>cadence+120||!sameStep(data.slice(-24),cadence))return null;
+  const stats=new Map(),samples=[];
+  let scanned=0,skipped=0,index=23,result=null;
+  function advance(batch=16){
+    const end=Math.min(data.length,index+Math.max(1,Math.trunc(batch)||1));
+    for(;index<end;index++){
+      const window=data.slice(index-23,index+1);
+      if(!sameStep(window,cadence)){skipped++;continue;}
+      const rows=candidates(window,cadence,cost),anchor=data[index][0];
+      scanned++;
+      samples.push([anchor,data[index][4]]);
+      for(const row of rows){
+        if(row.reason!=='ready'||index+horizon>=data.length)continue;
+        const key=row.mode+'|'+row.direction;
+        if(!stats.has(key))stats.set(key,empty());
+        sample(stats.get(key),row.plan,data.slice(index+1,index+1+horizon),index,anchor,{horizon,cost,cadence});
+      }
+      if(index===data.length-1){
+        const summary=rankCandidates(rows,stats),recent=window.slice(-20);
+        result={...summary,scanned,skipped,tests:scanned*recipes.length,samples,cost,horizon,at:anchor+cadence,
+          last:data[index][4],atr:wilderAtr(window),high:extreme(recent,1),low:extreme(recent,-1),
+          trace:rows,window,history:[...stats.entries()]};
+      }
+    }
+    return {done:!!result,progress:(index-23)/(data.length-23),scanned,tests:scanned*recipes.length,result};
+  }
+  return {advance};
+}

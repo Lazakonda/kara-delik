@@ -1,0 +1,181 @@
+import {ruleName,netRatio} from './adam-scenario-study.js?v=99670';
+
+const reasons={
+  ready:['eligible','uygun'],trend:['mixed structure','yapı karışık'],range:['no range','yatay bant yok'],
+  'no-sweep':['no reclaim','süpürme teyitsiz'],'trigger-side':['passed trigger','tetik geçildi'],
+  distance:['too far','tetik uzak'],'wide-stop':['wide stop','stop mesafesi fazla'],cost:['cost or risk','maliyet veya risk'],
+  room:['not enough room','hedef alanı dar'],'trend-conflict':['against trend','trende ters'],
+  'structural-tie':['tied','çelişkili yapı'],volatility:['flat','oynaklık yok']
+};
+const reason=(id,t)=>t(...(reasons[id]??['not qualified','koşullar eksik']));
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const side=(d,t)=>d>0?t('↑ Long','↑ Long'):d<0?t('↓ Short','↓ Short'):t('Neutral','Nötr');
+const round=(n,t)=>n.toFixed(2).replace('.',t('.',','));
+const official=new Set(['adaptive','supported','technical']);
+
+// Only the site's current, unexpired chart decision can supply a confirmed entry.
+// A ranked research threshold is a separate, explicitly conditional drawing.
+export function scenarioSelection(scan,gate){
+  const hold={kind:'hold',levels:null};
+  if(!gate?.ready)return hold;
+  if(gate.status==='managed')return {...hold,kind:'managed'};
+  if(official.has(gate.status)){
+    const l=gate.levels;
+    if(!l||l.management||!(gate.until>gate.now))return hold;
+    const direction=Math.sign(l.target-l.entry),levels={entry:l.entry,target:l.target,stop:l.stop,direction};
+    const ratio=netRatio(levels,scan.cost);
+    if(!ratio||ratio<1||direction*(scan.last-l.stop)<=0||direction*(l.target-scan.last)<=0)return hold;
+    return {kind:'confirmed',mode:gate.mode,levels,ratio};
+  }
+  if(gate.levels||!scan.choice||['cost-impossible','risk','gap','candle-gap','source-mismatch','ambiguous'].includes(gate.status))return hold;
+  const row=scan.choice;
+  return {kind:'conditional',mode:row.mode,levels:row.plan,ratio:row.ratio};
+}
+
+export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t}){
+  const {levels:l,kind}=p, confirmed=kind==='confirmed',name=ruleName(p.mode,t);
+  const intro=symbol+' · '+interval+t('m',' dk')+' · ';
+  const summary=s.scanned+t(' windows',' pencere')+' × '+s.rows.length+t(' rules',' kural')+' · '+s.tests+t(' checks',' kontrol');
+  const head=kind==='managed'?t('Manage existing plan only','Sadece mevcut planı izle'):
+    l?side(l.direction,t)+' · '+(confirmed?t('Confirmed','Teyitli'):t('Conditional','Koşullu')):t('Wait','Bekle');
+  const text=[intro+head];
+  if(l){
+    const above=l.direction===1;
+    const condition=p.mode==='pullback'?t('Retest, then a separate close','Geri test ve ayrı mum kapanışı'):t('Close','Kapanış');
+    text.push(name+' · '+t('Net reward/risk ','Net getiri/risk ')+round(p.ratio,t));
+    text.push((confirmed?t('Entry ','Giriş '):condition+(above?' > ':' < '))+price(l.entry));
+    text.push((confirmed?'':t('Scenario · ','Taslak · '))+'TP '+price(l.target)+'   SL '+price(l.stop));
+    if(!confirmed)text.push(t('Wait for confirmation. Recheck the levels at the close.','Giriş teyitsiz. Kapanışta seviyeleri yeniden kontrol et.'));
+    else text.push(t('Valid until ','Geçerlilik sonu ')+time(gate.until));
+  }else{
+    text.push(kind==='managed'?t('No new entry.','Yeni giriş yok.'):s.split?
+      t('Opposing setups scored too closely.','İki yönün puanları birbirine çok yakın.'):
+      t('No qualifying entry after the checks.','Kontrollerden geçen bir giriş yok.'));
+    text.push(t('20-bar range ','20 mumluk bant ')+price(s.low[3])+' – '+price(s.high[2]));
+  }
+  text.push(summary);
+  const details=[source+' · '+time(s.at),gate.note,
+    t('Last close ','Son kapanış ')+price(s.last)+' · ATR 14 '+price(s.atr),
+    t('Cost ','Maliyet ')+s.cost+t(' bps',' baz puan')+' · '+s.horizon+t(' bars forward',' mum izleme')+
+      (s.skipped?t(' · skipped gaps ',' · kesintili pencere ')+s.skipped:'')];
+  if(confirmed)details.push(t('Confirmed levels come from the chart model. The comparison below is separate.',
+    'Teyitli seviyeler grafik modelinden gelir. Aşağıdaki karşılaştırma ayrı bir çalışmadır.'));
+  else if(l){
+    const c=s.choice,dir=c.trend>0?t('up','yukarı'):c.trend<0?t('down','aşağı'):t('flat','yatay');
+    details.push(t('Highest eligible score · SMA20 ','En yüksek uygun puan · SMA20 ')+dir+
+      t(' · distance ',' · tetiğe ')+round(c.distance,t)+' ATR');
+    details.push(t('Stop ','Stop ')+(l.stopBasis==='swing'?t('swing','salınım'):'ATR')+
+      t(' · Target ',' · Hedef ')+(l.targetBasis==='swing'?t('swing','salınım'):t('projection','izdüşüm')));
+    details.push(t('A close in the proposed direction is required. Touching SL first cancels the idea.',
+      'Kapanış önerilen yönde olmalı. Önce SL görülürse taslak geçersiz olur.'));
+    if(l.minBody)details.push(t('Min. body ','Asgari gövde ')+price(l.minBody)+t(' · trigger clearance ',' · tetik payı ')+price(l.minClearance));
+  }
+  details.push(t('Ranking uses net reward/risk, trend, pressure, distance, structure and a capped historical contribution. Scores are not probabilities.',
+    'Puanlama net getiri/risk, eğilim, mum baskısı, mesafe, yapı ve sınırlı geçmiş katkısını kullanır. Puanlar olasılık göstermez.'));
+  for(const row of s.rows){
+    const label=ruleName(row.mode,t),hist=row.past;
+    details.push(label+' · '+(row.score===null?reason(row.reason,t):
+      side(row.direction,t)+' · '+round(row.score,t)+t(' pts',' puan')+
+      (hist.tested?' · TP '+hist.hit+' / SL '+hist.stop+t(' · inconclusive ',' · belirsiz ')+hist.unclear+
+       t(' · open ',' · açık ')+hist.open+t(' · untriggered ',' · tetiksiz ')+hist.miss:t(' · no completed sample',' · tamamlanmış örnek yok'))));
+  }
+  details.push(t('Past tests use disjoint forward windows for each rule and side. No order was submitted. Results are not guaranteed.',
+    'Her kural ve yön için çakışmayan izleme aralıkları kullanıldı. Emir gönderilmedi. Geçmiş sonuçlar geleceği garanti etmez.'));
+  return {text:text.join('\n'),details:details.filter(Boolean).join('\n')};
+}
+
+const ink='#7be6df',mint='#4bd3a7',rose='#ff798a',gold='#f2c47c',panel='#171d20';
+function tag(c,x,y,label,color,max){
+  c.save();c.font='600 11px system-ui';c.textBaseline='middle';c.textAlign='left';
+  const w=Math.min(max,c.measureText(label).width+16);
+  c.beginPath();c.roundRect(x,y-10,w,20,5);c.fillStyle=panel;c.fill();
+  c.strokeStyle=color+'75';c.lineWidth=1;c.stroke();
+  c.fillStyle=color;c.fillText(label,x+8,y+.5,Math.max(1,w-16));c.restore();
+}
+function cursor(c,x,y,L,T,R,B){
+  c.save();c.translate(clamp(x,L+2,R-15),clamp(y,T+2,B-19));
+  c.fillStyle='#b4fff7';c.shadowColor=ink;c.shadowBlur=9;
+  c.beginPath();c.moveTo(0,0);c.lineTo(14,7);c.lineTo(8,9);c.lineTo(5,16);c.closePath();c.fill();
+  c.shadowBlur=0;c.lineWidth=1;c.strokeStyle='#103037';c.stroke();
+  c.restore();
+}
+function stroke(c,x,y,x2,y2,color,dash=[]){
+  c.beginPath();c.setLineDash(dash);c.moveTo(x,y);c.lineTo(x2,y2);c.strokeStyle=color;c.stroke();c.setLineDash([]);
+}
+export function scenarioFrame(ms,motion,scan){
+  const n=scan.trace.length;
+  if(!motion||ms>=1050+n*440+1320)return {phase:'done',fraction:1};
+  if(ms<1050)return {phase:'candles',fraction:ms/1050};
+  const index=Math.floor((ms-1050)/440);
+  if(index<n)return {phase:'rule',row:scan.trace[index],index,fraction:((ms-1050)%440)/440};
+  return {phase:'levels',fraction:(ms-1050-n*440)/1320};
+}
+// The pointer retraces real chart coordinates. No generated candles, DOM
+// clicks, order actions or hypothetical future price paths.
+export function paintScenario(c,study,{box,bars,x,y,t,price}){
+  const [L,T,R,B]=box, {scan,selection,frame}=study;
+  if(!bars.length||!selection||!frame||R-L<130||B-T<110)return false;
+  const {phase,fraction:f,row}=frame, l=selection.levels;
+  const width=R-L,first=Math.max(0,bars.length-24),left=x(first),end=R-8;
+  c.save();c.beginPath();c.rect(L,T,width,B-T);c.clip();c.lineWidth=1.3;
+  if(phase==='candles'){
+    const from=Math.max(0,bars.findIndex(b=>b[0]>=scan.samples[0][0]));
+    const pos=from+f*(bars.length-1-from),k=Math.floor(pos);
+    const y1=y(bars[k][4]),y2=y(bars[Math.min(k+1,bars.length-1)][4]);
+    const px=x(pos),py=y1+(pos-k)*(y2-y1);
+    c.beginPath();
+    for(let i=from;i<=k;i++)c.lineTo(x(i),y(bars[i][4]));
+    c.lineTo(px,py);c.strokeStyle=ink+'a8';c.stroke();
+    stroke(c,px,T,px,B,ink+'60',[3,4]);
+    cursor(c,px,py,L,T,R,B);
+    tag(c,L+7,T+16,t('Close review','Kapanışlar')+' · '+(k-from+1)+' / '+(bars.length-from),ink,width-14);
+  }else if(phase==='rule'){
+    const d=row.direction||1,field=d===1?2:3;
+    const count=row.mode.startsWith('push')?6:row.mode.startsWith('sweep')?1:24;
+    const tail=bars.slice(-count),pivot=tail.reduce((a,b)=>d*(b[field]-a[field])>=0?b:a);
+    const start=x(bars.indexOf(pivot)),sy=y(pivot[field]);
+    const level=row.plan?.entry, valid=Number.isFinite(level)&&level>=scan.low[3]-4*scan.atr&&level<=scan.high[2]+4*scan.atr;
+    const py=valid?y(level):sy, tx=Math.min(start,left+width*.16);
+    const color=row.reason==='ready'?ink:gold;
+    const progress=clamp((f-.24)/.76);
+    c.beginPath();c.arc(start,sy,3.5,0,Math.PI*2);c.fillStyle=color;c.fill();
+    stroke(c,start,sy,tx,py,color+'88',[2,3]);
+    const dest=tx+(end-tx)*progress;
+    stroke(c,tx,py,dest,py,color,[5,3]);
+    cursor(c,f<.24?start+(tx-start)*f/.24:dest,f<.24?sy+(py-sy)*f/.24:py,L,T,R,B);
+    tag(c,L+7,T+16,(frame.index+1)+'/'+scan.trace.length+'   '+ruleName(row.mode,t)+' · '+reason(row.reason,t),color,width-14);
+  }else{
+    const conditional=selection.kind==='conditional';
+    const levels=l?[[l.entry,conditional?t('Trigger','Tetik'):t('Entry','Giriş'),conditional?gold:ink],
+      [l.stop,'SL',rose],[l.target,'TP',mint]]:[[scan.high[2],t('High','Tepe'),gold],[scan.low[3],t('Low','Dip'),ink]];
+    const start=Math.max(L+5,Math.min(left,R-width*.45));
+    const tags=[];
+    if(l){
+      for(const [p,,color] of levels.slice(1)){
+        const a=clamp(y(l.entry),T,B),b=clamp(y(p),T,B);
+        c.fillStyle=color+'14';c.fillRect(start,Math.min(a,b),(end-start)*f,Math.abs(a-b));
+      }
+    }
+    for(const [i,[p,label,color]] of levels.entries()){
+      const amount=clamp(f*levels.length-i);
+      if(!amount)continue;
+      const real=y(p),v=clamp(real,T+2,B-2),dest=start+(end-start)*amount;
+      if(v===real)stroke(c,start,v,dest,v,color,conditional||!l?[5,4]:[]);
+      if(amount<1)cursor(c,dest,v,L,T,R,B);
+      const arrow=real<T?'↑ ':real>B?'↓ ':'';
+      if(amount===1)tags.push({v,label:arrow+label+'  '+price(p),color});
+    }
+    const floor=T+44;
+    tags.sort((a,b)=>a.v-b.v);
+    let prior=floor-23;
+    for(const [i,item] of tags.entries()){
+      const yy=clamp(item.v,prior+23,B-12-23*(tags.length-i-1));prior=yy;
+      const tx=Math.max(L+4,end-Math.min(width-12,135));
+      if(Math.abs(yy-item.v)>2)stroke(c,tx-10,item.v,tx,yy,item.color);
+      tag(c,tx,yy,item.label,item.color,end-tx);
+    }
+    const title=l?side(l.direction,t)+' · '+(conditional?t('Conditional','Koşullu'):t('Confirmed','Teyitli')):t('Wait · 20 bars','Bekle · 20 mum');
+    tag(c,L+7,T+16,title,l&&!conditional?ink:gold,Math.max(100,width-18));
+  }
+  c.restore();return true;
+}
