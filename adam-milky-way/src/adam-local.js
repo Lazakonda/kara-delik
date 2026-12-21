@@ -407,6 +407,8 @@ function readRecentClosedList(input){
     return {id:'recent-closed-candle-list',count:1,composition:true};
   if(/^(?:(?:adam|lutfen|please) )*(?:son (?:iki|2) kapanmis mum(?:dan hangisinin govde orani daha yuksek|un govde (?:oranini|oranlarini) karsilastir)|compare (?:the )?body (?:shares|proportions) of (?:the )?(?:last|latest) two closed candles)$/.test(text))
     return {id:'recent-closed-candle-list',count:2,bodyShare:true};
+  if(/^(?:(?:adam|lutfen|please) )*(?:son (?:iki|2) kapanmis mumun (?:fiyat araliklari ortusuyor mu|ortak fiyat araligini goster)|(?:show (?:the )?price range overlap of|do (?:the )?price ranges of) (?:the )?last two closed candles(?: overlap)?)$/.test(text))
+    return {id:'recent-closed-candle-list',count:2,rangeOverlap:true};
   const widest=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mum(?:da en genis fiyat araligi hangi mumdaydi|un en genisi hangisi)|(?:show )?(?:the )?widest (?:of )?(?:the )?last (10|[1-9]) closed candles?)$/.exec(text);
   if(widest)return {id:'recent-closed-candle-list',count:Number(widest[1]??widest[2]),widest:true};
   const streaks=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mumda (?:art arda en cok kac mum ayni yonde kapandi|en uzun yukselis ve dusus serisi kac)|(?:show )?(?:the )?longest (?:up and down )?streaks in (?:the )?last (10|[1-9]) closed candles?)$/.exec(text);
