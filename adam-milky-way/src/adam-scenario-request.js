@@ -77,6 +77,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Report filtered scenarios from the saved comparison, never rerun it.
   if(/^(?:eledigin secenekler hangileri|son planda hangi alternatifleri eledin|hangi senaryolar filtreden gecmedi)$/.test(question))
     return {kind:'review',focus:'filtered-options'};
+  // Scored alternatives are distinct from filtered-out rows.
+  if(/^(?:secilmemis ama filtreden gecen senaryolar hangileri|hangi secenekler elenmedi ama secilmedi)$/.test(question))
+    return {kind:'review',focus:'scored-alternatives'};
   // Evidence requests describe the stored input, never schedule a new study.
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
     return {kind:'review',focus:'evidence'};

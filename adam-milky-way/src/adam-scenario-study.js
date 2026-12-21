@@ -1,4 +1,4 @@
-import {measureReading} from './adam-price-reading.js?v=99684';
+import {measureReading} from './adam-price-reading.js?v=99685';
 import {readContext,contextRisk} from './adam-scenario-context.js?v=99673';
 import {scenarioFor,followScenario,scenarioOutcomeR,reviewHorizons,validBar} from './market.js?v=99341';
 import {wilderAtr,scenarioTrend} from './scenario-levels.js?v=99125';
