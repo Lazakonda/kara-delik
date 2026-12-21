@@ -1724,3 +1724,14 @@
  :root.mission-shell #terminal .workbench-shell nav.workbench-rail button[data-workbench-tool]::before{forced-color-adjust:none;background:ButtonText}
  :root.mission-shell #terminal :is(button,select,summary,input,a):focus-visible{outline-color:Highlight}
 }
+
+/* Keep desktop conversations anchored. Place the unused composer beside the
+   middle of the plot until the first turn or an attachment needs the space. */
+@media(min-width:761px){
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form{margin-block-end:14px}
+}
+@media(min-width:761px) and (min-height:630px){
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock:not(.adam-has-message):not(:has(.adam-history[open],.adam-chart-plan:not([hidden]),.adam-attachment:not([hidden]),.adam-draft-scope:not([hidden]),.adam-model-note:not([hidden]),#question-answer:not(:empty))) > #question-form{
+    margin-block-end:clamp(100px,calc(50dvh - 100px),48dvh)
+ }
+}
