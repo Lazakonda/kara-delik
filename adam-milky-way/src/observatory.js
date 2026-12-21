@@ -31,7 +31,7 @@ import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelP
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99663';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from './adam-symbol-intent.js?v=99663';
 import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99668';
-import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99690';
+import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99691';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,readAdamBreakConfirmation,formatAdamBreakExplanation,recheckAdamFocusedBreak,pinAdamFocusedBreak} from './adam-break-selection.js?v=99663';
@@ -90,7 +90,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99663';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99690';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99691';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99690";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99691";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4628,6 +4628,34 @@ function runAdamWorkspace(action){
     }))return phrase('I could not verify the sequence or prices of the requested closed candles.',
       'İstenen kapanmış mumların sırasını veya fiyatlarını doğrulayamadım.');
     const replay=replayEnd!==null,feed=source==='CSV'?phrase('Local CSV','Yerel CSV'):source;
+    if(action.bodyShare===true){
+      const heading=scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+feed+' · '+
+        (replay?phrase('Revealed closed candles in replay','Tekrarda açığa çıkan kapanmış mumlar'):
+          phrase('Verified loaded closed candles','Doğrulanan yüklü kapanmış mumlar'));
+      const answer=(...lines)=>[heading,...lines].join('\n');
+      if(rows.length!==2)return answer(phrase('Two verified closed candles are required.',
+        'Karşılaştırmak için doğrulanmış iki kapanmış mum gerekiyor.'));
+      const step=Number(scope.interval)*60;
+      if(!Number.isSafeInteger(step)||step<=0||rows[1][0]-rows[0][0]!==step)
+        return answer(phrase('There is a time gap between these candles; they are not consecutive.',
+          'Mumlar arasında zaman kopukluğu var; ardışık değiller.'));
+      const spans=rows.map(([time,open,high,low,close])=>({time,range:high-low,body:Math.abs(close-open)}));
+      if(spans.some(({range,body})=>!Number.isFinite(range)||!Number.isFinite(body)))
+        return answer(phrase('The price ranges could not be verified.','Mumların fiyat aralıklarını doğrulayamadım.'));
+      const pct=new Intl.NumberFormat(language?'tr-TR':'en',{style:'percent',maximumFractionDigits:2});
+      const ratios=spans.map(({body,range})=>range>0?body/range:null);
+      const labels=[phrase('Previous candle','Önceki mum'),phrase('Latest candle','Son mum')];
+      const values=spans.map(({time},i)=>labels[i]+' · '+phrase('UTC opening: ','UTC açılış: ')+timeLabel(time)+' · '+
+        (ratios[i]===null?phrase('undefined (high equals low)','hesaplanamaz (tepe = dip)'):pct.format(ratios[i])));
+      if(ratios.includes(null))return answer(...values,phrase('Zero range: no comparison.','Sıfır aralık nedeniyle karşılaştırma yapılamaz.'));
+      const same=Math.abs(ratios[0]-ratios[1])<=4*Number.EPSILON;
+      const verdict=same?phrase('Both body shares are equal.','İki mumun gövde oranı eşit.'):
+        pct.format(ratios[0])===pct.format(ratios[1])?phrase('Both body shares round to the same percentage.',
+          'Yuvarlanınca iki mumun gövde oranı aynı görünüyor.'):
+          (ratios[0]>ratios[1]?phrase('The previous candle has the larger body share.','Önceki mumun gövde oranı daha yüksek.'):
+            phrase('The latest candle has the larger body share.','Son mumun gövde oranı daha yüksek.'));
+      return answer(...values,verdict);
+    }
     if(action.closePosition===true||action.composition===true){
       const bar=rows.at(-1);
       if(!bar)return phrase('No verified closed candles are available.','Doğrulanmış kapanmış mum yok.');
