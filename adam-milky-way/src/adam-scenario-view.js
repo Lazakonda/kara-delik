@@ -84,6 +84,24 @@ function studyHoldReason(s,t){
   return blocked?.reason&&blocked.reason!=='ready'?reason(blocked.reason,t):'';
 }
 
+export function studyEvidenceAnswer(study,{t}){
+  const scan=study.scan,step=Number(study.period)*60;
+  if(!scan||!Number.isSafeInteger(step)||step<1||!Number.isSafeInteger(study.closeTime)||
+    scan.at!==study.closeTime+step||Math.abs(scan.at)>8.64e12||
+    ![scan.inputBars,scan.scanned,scan.tests,scan.skipped].every(v=>Number.isSafeInteger(v)&&v>=0)||
+    scan.inputBars<24||scan.scanned<1||scan.scanned+scan.skipped!==scan.inputBars-23||scan.tests<scan.scanned)
+    return t('The evidence for the previous decision could not be verified.','Önceki kararın veri dayanağını doğrulayamadım.');
+  const lastClose=new Date(scan.at*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
+  return [
+    study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider,
+    t('Last candle close used in this decision: ','Kararın dayandığı son mum kapanışı: ')+lastClose,
+    scan.inputBars+t(' closed candles in the input',' kapanmış mum veri setinde')+' · '+
+      scan.scanned+t(' overlapping 24-candle windows checked',' adet 24 mumluk pencere incelendi')+' · '+
+      scan.tests+t(' rule checks',' kural kontrolü'),
+    scan.skipped?scan.skipped+t(' windows skipped due to candle gaps.',' pencere, eksik mum nedeniyle atlandı.'):''
+  ].filter(Boolean).join('\n');
+}
+
 export function studyWaitingReason(study,{price,time,t}){
   const s=study.scan,p=study.selection,l=p.levels;
   const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;

@@ -36,6 +36,12 @@ for(const line of ['neden işlem önermedin','neden bekle dedin','giriş için n
 }
 for(const line of ['BTC için neden işlem önermedin','neden bekle dedin ve emir aç','neden pozisyon açmadın'])
   assert.equal(parse(line,true),null,line);
+for(const line of ['bu kararı hangi mumda verdin','bu plan hangi kapanışa dayanıyor','Kararı ne zaman verdin?','Karar verirken kaç mum inceledin?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'evidence'},line);
+  assert.equal(parse(line),null,line);
+}
+for(const line of ['BTC planı hangi kapanışa dayanıyor','bu kararı hangi mumda verdin ve emir aç','kaç mum kaldı'])
+  assert.equal(parse(line,true),null,line);
 const naturalFx=['Bu plan FX’e uyuyor mu?', 'FX ile çelişiyor mu?'];
 for(const [lines,focus] of [[naturalReviews,undefined],[naturalExplanations,'explain'],[naturalFx,'fx']])for(const line of lines){
   assert.deepEqual(parse(line,true),{kind:'review',...(focus?{focus}:{})},line);
@@ -67,7 +73,7 @@ const run=(data,options={},batch=999)=>{
  let result;do{result=work.advance(batch);}while(!result.done);return result.result;
 };
 const data=series(),r=run(data);
-assert.equal(r.tests,5576);assert.equal(r.scanned,697);assert.equal(r.rows.length,8);
+assert.equal(r.tests,5576);assert.equal(r.scanned,697);assert.equal(r.inputBars,720);assert.equal(r.rows.length,8);
 assert.deepEqual(r,run(data,{},13));
 assert.equal(r.choice.direction,1);
 assert.equal(run(series(720,-1)).choice.direction,-1);
