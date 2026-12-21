@@ -135,6 +135,19 @@ try{
   assert.match(await progress.innerText(),/İptal edildi/);
   assert.equal(await phase.isVisible(),false);
   assert.equal((await phase.textContent()).trim(),'');
+  const raw='XAU/USD · 5 dk · ↓ Short · Koşullu\nGiriş koşulu · kapanış < 3.600,00\nTaslak · TP 3.550,00   SL 3.625,00\nGiriş teyitsiz. <img src=bad>';
+  await ask('Örnek senaryo');await event('ready',raw);
+  const reply=page.locator('#question-answer');
+  assert.equal(await reply.textContent(),raw);
+  assert.equal(await reply.locator('img').count(),0);
+  assert.equal(await reply.locator('.ar-stop .ar-number').textContent(),'3.625,00');
+  assert.equal(await reply.locator('.ar-target .ar-number').textContent(),'3.550,00');
+  assert.equal(await reply.locator('.ar-down').textContent(),'↓ Short · Koşullu');
+  assert(await reply.locator('.ar-body').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  await ask('Tekrar kontrol');await event('ready','Rechecked · sample\nNo new closed candle since the previous analysis.');
+  assert.equal(await reply.locator('.ar-audit').count(),1);
+  await ask('FX çiz');
+  assert.equal(await reply.locator('.ar-body').count(),0);
   assert.deepEqual(errors,[]);
   await page.close();
  }

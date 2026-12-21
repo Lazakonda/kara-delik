@@ -1500,3 +1500,238 @@
  :root.mission-shell #chart-indicator-browser .mw-average-builder div{grid-template-columns:repeat(2,minmax(0,1fr))}
  :root.mission-shell #chart-indicator-browser .mw-average-builder :is(input,button,select,summary){min-height:44px;box-sizing:border-box}
 }
+
+/* Shared terminal finish. The plot, tool hit areas, pane sizing and breakpoints
+   remain owned by the existing workspace. */
+:root.mw-focus.mission-shell {
+ --adam-base:#141517;--adam-face:#1b1d20;--adam-control:#24262a;--adam-edge:#303338;
+ --adam-fg:#edf0f2;--adam-muted:#adb3bb;--adam-active:#98ddce;
+ --ui-line:#2a2d31;--ui-soft:#1e2023;--ui-over:#292c30;--ui-quiet:#9ea6af;
+ --ui-focus:#93d4c8;--ui-hover:#e9ecee;--ui-positive:#76d8bb;--ui-negative:#ff929c
+}
+@media(min-width:761px){
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="watchlist"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14a1 1 0 0 1 1 1v16l-8-5-8 5V5a1 1 0 0 1 1-1Zm3 5h8m-8 3h4'/%3E%3C/svg%3E")}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="alerts"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 10a6 6 0 0 0-12 0c0 4-1 5-2.4 7h16.8C19 15 18 14 18 10ZM10 20a2.5 2.5 0 0 0 4 0M12 2v2'/%3E%3C/svg%3E")}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="tables"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2Zm-2 5h18M3 14.5h18M9 9v11'/%3E%3C/svg%3E")}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="calendar"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M8 3v4m8-4v4M8 14h1m3 0h1m3 0h1M8 17.5h1m3 0h1'/%3E%3C/svg%3E")}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="data-window"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 19.5h18M5 15V9m4 6V4m5 11V7m5 8v-4'/%3E%3C/svg%3E")}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="objects"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5'/%3E%3C/svg%3E")}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="chart-settings"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0'/%3E%3C/svg%3E")}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="details"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Zm0 5v.2m-1.5 3.5H12v5m-1.5 0h3'/%3E%3C/svg%3E")}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="history"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 1 2.5 6.2M3 6v6h5M12 7v5l3.5 2.5'/%3E%3C/svg%3E")}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="journal"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 0v18m3-13h5m-5 4h4'/%3E%3C/svg%3E")}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail [data-workbench-tool="validation"]{--workbench-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6m-5 0v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3M7.4 14h9.2'/%3E%3C/svg%3E")}
+ :root.mw-focus #terminal .workbench-shell nav.workbench-rail button[data-workbench-tool]::before{
+   width:17px;height:17px;mask:var(--workbench-icon) center / contain no-repeat
+ }
+ :root.mw-focus #terminal .workbench-shell :is(nav.workspace-rail,nav.workbench-rail) button:not([hidden]){
+   color:#aeb4bd;border-radius:7px
+ }
+ :root.mw-focus #terminal .workbench-shell nav.workbench-rail button.chart-reading-launch[aria-expanded=true]:not([hidden]),
+ :root.mw-focus #terminal .workbench-shell :is(nav.workspace-rail,nav.workbench-rail) button:is([aria-expanded=true],[aria-pressed=true]):not([hidden]){
+   color:#b3f3e6;background:#243734;box-shadow:inset 0 0 0 1px #34514e
+ }
+ :root.mw-focus #terminal .workbench-shell :is(nav.workspace-rail,nav.workbench-rail) button:disabled{opacity:.55}
+}
+@media(forced-colors:none){
+ :root.mw-focus .site-header{background:#121315;border-color:var(--ui-line)}
+ :root.mw-focus .site-header .top>.mission-workbench-brand{letter-spacing:-.025em}
+ :root.mw-focus .site-header .top :is(#language,#lock-terminal){
+   font-weight:520;color:var(--adam-muted);border-radius:6px
+ }
+ :root.mw-focus .site-header .top :is(#language,#lock-terminal):hover{color:white;background:var(--ui-over)}
+ :root.mw-focus #terminal .workbench-shell #chart-panel>.mw-chart-tabs{
+   border-color:var(--ui-line);background:#141517
+ }
+ :root.mw-focus #terminal .mw-chart-tab-wrap:has([aria-selected=true]){
+   border-color:var(--ui-line);border-bottom-color:transparent;background:#202226;box-shadow:inset 0 2px 0 var(--ui-focus)
+ }
+ :root.mw-focus #terminal .mw-chart-tab-wrap button{font-variant-numeric:tabular-nums}
+ :root.mw-focus #terminal #chart-panel .terminal-header #workspace-symbol-launch{letter-spacing:0;font-weight:680}
+ :root.mw-focus #terminal .workbench-shell #chart-panel>.terminal-header{background:#17181b;border-color:var(--ui-line)}
+ :root.mw-focus #terminal #chart-panel .terminal-header :is(.mw-chart-select,.mw-open,button:not([aria-pressed=true])){border-radius:6px}
+ :root.mw-focus #terminal .workbench-shell .workbench-ohlc-row{background:#161719;border-color:var(--ui-line)}
+ :root.mw-focus #terminal .workbench-ohlc-row #chart-ohlc :is(dt,dd){
+   letter-spacing:0;font-variant-numeric:tabular-nums lining-nums;font-size:11.5px
+ }
+ :root.mw-focus #terminal .workbench-ohlc-row #chart-ohlc dt{color:var(--ui-quiet);font-weight:440}
+ :root.mw-focus #terminal .workbench-ohlc-row #chart-ohlc dd{font-weight:560}
+ :root.mw-focus #terminal .workbench-ohlc-row #chart-ohlc #candle-reading-context{
+   border-inline-start:1px solid #34373b;padding-inline-start:10px
+ }
+ :root.mw-focus #terminal .workbench-ohlc-row #candle-reading-context dd{font-size:11px;color:#b9bfc7}
+ :root.mw-focus #terminal .workbench-shell .chart-reading-layout.reader-open>#chart-reading-dock:not([hidden]){
+   border-color:#303236;background:var(--adam-base)
+ }
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock header{border-color:var(--ui-line);background:var(--adam-base)}
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock header button[aria-pressed=true]{
+   background:#26282c;box-shadow:0 0 0 1px #ffffff08 inset;font-weight:600
+ }
+ :root.mw-focus #terminal #chart-reading-dock header .adam-chat-tab[aria-pressed=true]::before{color:var(--adam-active)}
+ :root.mw-focus #terminal #chart-reading-dock header button:disabled{opacity:.66}
+ :root.mw-focus #terminal #chart-reading-dock .adam-context-row{border-block-end:1px solid #ffffff0c}
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock .chart-reading-context{
+   font:500 11.5px/1.45 system-ui;color:#b6bcc4;letter-spacing:.01em;font-variant-numeric:tabular-nums
+ }
+ :root.mw-focus #terminal #chart-reading-dock .chart-reading-prompt{font-weight:560;letter-spacing:-.035em;text-wrap:balance}
+ :root.mw-focus #terminal #chart-reading-dock .chart-reading-prompt::before{background:var(--adam-active)}
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(.adam-user-message,.adam-history-message){
+   background:#272a2e;border:1px solid #35383c;border-radius:14px 14px 4px 14px;
+   padding:8px 12px;font:440 13.5px/1.48 system-ui;color:#f3f4f6
+ }
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(#question-answer:not(:empty),.adam-history-reply){
+   font:420 13.5px/1.58 system-ui;font-variant-numeric:tabular-nums;color:#e3e6eb;
+   background:none;max-inline-size:100%;border:0;border-radius:0;padding:5px 2px 2px
+ }
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(#question-answer:not(:empty),.adam-history-reply)::before{
+   margin-bottom:7px;font:670 11px/1.5 system-ui;letter-spacing:.075em;color:var(--adam-active)
+ }
+ :root.mw-focus #terminal #chart-reading-dock .adam-history li+li{border-block-start:1px solid var(--ui-line);padding-top:16px}
+ :root.mw-focus #terminal #chart-reading-dock .adam-history li small{font-size:11px;color:#b6bbc1}
+ :root.mw-focus #terminal #chart-reading-dock .adam-answer-evidence summary{font-size:12px;line-height:1.6;color:#abb3bc}
+ :root.mw-focus #terminal #chart-reading-dock .adam-answer-evidence summary:hover{color:var(--adam-fg)}
+ :root.mw-focus #terminal #chart-reading-dock .adam-answer-evidence[open] p{
+   font:400 12px/1.68 system-ui;font-variant-numeric:tabular-nums;padding-inline:10px 3px;
+   color:#bcc2cb;border-inline-start:2px solid #3c4b4b
+ }
+ :root.mw-focus #terminal #chart-reading-dock .adam-answer-copy button{
+   background:transparent;border-color:transparent;color:var(--adam-muted);padding-inline:4px 7px
+ }
+ :root.mw-focus #terminal #chart-reading-dock .adam-answer-copy button::before{
+   content:"";display:inline-block;width:8px;height:9px;vertical-align:-1px;
+   margin-inline:0 9px;border:1px solid;border-radius:2px;box-shadow:2px -2px var(--adam-base),3px -3px currentColor
+ }
+ :root.mw-focus #terminal #chart-reading-dock .adam-answer-copy button:hover{color:white;background:var(--ui-over)}
+ :root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=loading]:not([hidden]){
+   background:#191b1e;border-color:#31353a;box-shadow:none
+ }
+ :root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=loading] .adam-task-field{opacity:.06}
+ :root.mw-focus #terminal #chart-reading-dock .adam-progress[data-phase=loading] .adam-progress-dots i:first-child{background:#98ddce;box-shadow:0 0 6px #98ddce44}
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form{
+   background:#1e2023;border:1px solid #383c41;border-radius:15px;box-shadow:0 3px 14px #00000013;padding:8px 9px
+ }
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form:has(#question-input:focus){
+   border-color:#749e97;box-shadow:0 0 0 2px #93d4c810
+ }
+ :root.mw-focus #terminal #chart-reading-dock #question-form textarea#question-input{color:#f2f4f6;font-size:14px;line-height:1.5}
+ :root.mw-focus #terminal #chart-reading-dock #question-input::placeholder{color:#a5abb3;opacity:1}
+ :root.mw-focus #terminal #chart-reading-dock #question-form>button:not([type=button]):enabled{background:#e8efed;color:#101a19}
+ :root.mw-focus #terminal #chart-reading-dock #question-form>button:not([type=button]):enabled:hover{background:#b3edde}
+ :root.mw-focus #terminal #chart-reading-dock #question-form .adam-plus>button{background:#2b2e32;border-color:#3a3e43}
+}
+
+/* Answer hierarchy is shared by the current turn and history. */
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(#question-answer,.adam-history-reply):has(>.ar-body){
+  inline-size:100%;max-inline-size:100%;box-sizing:border-box
+}
+#chart-reading-dock .ar-body{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:5px;white-space:normal;
+  overflow-wrap:anywhere;line-height:1.55;font-variant-numeric:tabular-nums
+}
+#chart-reading-dock .ar-body span{min-inline-size:0}
+#chart-reading-dock .ar-title{
+ display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 5px;margin-bottom:2px;
+ font-size:13px;font-weight:620;color:var(--adam-fg)
+}
+#chart-reading-dock .ar-up{color:var(--ui-positive)}
+#chart-reading-dock .ar-down{color:var(--ui-negative)}
+#chart-reading-dock .ar-state{color:#d5c6a9}
+#chart-reading-dock .ar-entry{
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;
+ border-top:1px solid var(--ui-line);margin-top:4px;padding-top:9px;align-items:baseline
+}
+#chart-reading-dock .ar-condition{font-size:12.5px;color:#c4c9d0}
+#chart-reading-dock .ar-number{font-weight:620;font-size:14px;letter-spacing:-.01em;color:var(--adam-fg)}
+#chart-reading-dock .ar-limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 6px;margin-block:2px 4px}
+#chart-reading-dock .ar-qualifier{
+  grid-column:1/-1;justify-self:start;color:#decba4;font-size:11.5px;letter-spacing:.01em;line-height:1.6;font-weight:550
+}
+#chart-reading-dock .ar-separator{display:none}
+#chart-reading-dock .ar-number{word-spacing:.04em}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form>:is(button:not([type=button]),.adam-stop){
+  order:2
+}
+:root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form>label:has(#question-input){
+  font-size:0;line-height:0;padding:0;margin:0
+}
+#chart-reading-dock :is(.ar-target,.ar-stop){
+ display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:1px 6px;
+ border-radius:6px;border-inline-start:2px solid currentColor;padding:6px 9px
+}
+#chart-reading-dock .ar-target{color:var(--ui-positive);background:#192925}
+#chart-reading-dock .ar-stop{color:var(--ui-negative);background:#2c2024}
+#chart-reading-dock .ar-label{font-size:11px;letter-spacing:.03em;font-weight:650}
+#chart-reading-dock .ar-audit{font-size:12px;font-weight:560;color:var(--adam-active)}
+#chart-reading-dock .ar-note{font-size:12.5px;color:#c8cdd4}
+#chart-reading-dock .ar-fx{border-inline-start:2px solid #476960;padding-inline-start:10px}
+#chart-reading-dock .ar-foot{font-size:11.5px;color:var(--adam-muted);padding-top:5px}
+@media(forced-colors:none){
+ :root.mission-shell :is(#chart-indicator-browser,#chart-drawer,#workbench-instrument-panel,#workbench-utility,#workspace-symbol-search){
+   background-color:var(--adam-base);border-color:#33363b
+ }
+ :root.mission-shell :is(#workspace-symbol-search,#chart-indicator-browser,#chart-drawer,.adam-plus-popover,.adam-model-options,.adam-slash-menu):is(dialog,[popover]){
+   box-shadow:0 14px 44px #0005,0 0 0 1px #ffffff06
+ }
+ :root.mission-shell :is(#chart-indicator-browser,#workspace-symbol-search,#chart-drawer)::backdrop{background:#05060999}
+ :root.mission-shell :is(#chart-drawer,#workspace-symbol-search,#workbench-instrument-panel,#chart-indicator-browser) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea){
+   color:var(--adam-fg);background-color:var(--ui-soft);border-color:#3a3e43;border-radius:7px;accent-color:var(--ui-focus)
+ }
+ :root.mission-shell :is(#workbench-instrument-panel,#chart-drawer,#workbench-utility,#workspace-symbol-search) :is(td,dd,output,.workbench-candles){font-variant-numeric:tabular-nums}
+ :root.mission-shell :is(#workbench-instrument-panel,#chart-drawer,#workspace-symbol-search) th{color:#b4bac2;font-weight:520;letter-spacing:0}
+ :root.mission-shell #chart-drawer .drawer-body :is(details,section,hr,tr){border-color:var(--ui-line)}
+ :root.mission-shell #workbench-instrument-panel .workbench-watch-filter button[aria-pressed=true],
+ :root.mission-shell #chart-indicator-browser #layers>button[data-short-indicator][aria-pressed=true]{
+    color:#b3f2e4;background:#223733;border-color:#3b5954
+ }
+ :root.mission-shell #chart-reading-dock :is(.adam-plus-popover,.adam-model-options,.adam-slash-menu){
+    background:#1c1e21;border-color:#373b41;border-radius:11px
+ }
+ :root.mission-shell #chart-reading-dock :is(.adam-plus-popover,.adam-model-options,.adam-slash-menu) button{border-radius:6px}
+ :root.mission-shell :is(#market-results,.workbench-instrument-body,.adam-plus-popover,.adam-model-options,.adam-slash-menu,#layers) button:enabled:not([aria-selected=true],[aria-pressed=true]):hover{
+    background-color:var(--ui-over);color:var(--ui-hover)
+ }
+ :root.mw-focus #terminal .workbench-shell :is(nav.workspace-rail,nav.workbench-rail) button:enabled:not([aria-pressed=true],[aria-expanded=true]):hover{
+   color:#f5f6f8;background-color:var(--ui-over)
+ }
+ :root.mission-shell :is(#chart-reading-dock,#workbench-instrument-panel,#chart-drawer,#chart-indicator-browser,.workbench-rail,#workspace-symbol-search) *{
+   scrollbar-color:#40444b transparent;scrollbar-width:thin
+ }
+}
+:root.mw-focus.mission-shell :is(#terminal,#chart-drawer,#chart-indicator-browser,#workspace-symbol-search,.site-header) :is(button,select,summary,input,a):focus-visible{
+   outline:2px solid var(--ui-focus);outline-offset:-2px
+}
+@media(max-width:760px){
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form textarea#question-input,
+ :root.mission-shell :is(#workspace-symbol-search,#chart-indicator-browser,#chart-drawer) input:not([type=checkbox],[type=radio],[type=range]){
+    font-size:16px
+ }
+ :root.mw-focus #terminal .workbench-shell nav.workbench-mobile{background-color:var(--adam-base);border-color:var(--ui-line)}
+ :root.mw-focus #terminal .workbench-shell nav.workbench-mobile button[aria-current]{
+   color:#b5f3e6;background:#1a2a28;box-shadow:inset 0 2px 0 var(--ui-focus)
+ }
+ :root.mw-focus #terminal .workbench-shell nav.workbench-rail:popover-open :is(.mw-tool-group,.mw-saved-drawings-launch){
+   background-color:var(--adam-face);border-color:#33363a;border-radius:10px
+ }
+ :root.mw-focus #terminal .workbench-shell nav.workbench-rail:popover-open .mw-tool-group[open]>summary{color:var(--adam-active)}
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(#question-answer:not(:empty),.adam-history-reply,.adam-user-message,.adam-history-message){font-size:14px}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){
+ :root.mission-shell :is(.workbench-rail,.workspace-rail,.mw-chart-tabs,#chart-reading-dock) button,
+ :root.mission-shell #chart-reading-dock #question-form{transition:background-color .13s ease,border-color .13s ease,color .13s ease,box-shadow .13s ease}
+}
+@media(forced-colors:active){
+ #chart-reading-dock :is(.ar-target,.ar-stop){border:1px solid CanvasText}
+ :root.mission-shell #terminal .workbench-shell nav.workbench-rail button[data-workbench-tool]::before{forced-color-adjust:none;background:ButtonText}
+ :root.mission-shell #terminal :is(button,select,summary,input,a):focus-visible{outline-color:Highlight}
+}
+
+/* Keep desktop conversations anchored. Place the unused composer beside the
+   middle of the plot until the first turn or an attachment needs the space. */
+@media(min-width:761px){
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock #question-form{margin-block-end:14px}
+}
+@media(min-width:761px) and (min-height:630px){
+ :root.mw-focus #terminal .workbench-shell #chart-reading-dock:not(.adam-has-message):not(:has(.adam-history[open],.adam-chart-plan:not([hidden]),.adam-attachment:not([hidden]),.adam-draft-scope:not([hidden]),.adam-model-note:not([hidden]),#question-answer:not(:empty))) > #question-form{
+    margin-block-end:clamp(100px,calc(50dvh - 100px),48dvh)
+ }
+}

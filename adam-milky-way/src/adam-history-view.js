@@ -1,5 +1,5 @@
 // Source strings are display data, never rendered as markup or run as actions.
-export function mountAdamHistoryView({document:doc,list,activeId,phrase,onClear}){
+export function mountAdamHistoryView({document:doc,layoutReply,list,activeId,phrase,onClear}){
  const make=tag=>doc.createElement(tag);
  const wrapper=make('details'),summary=make('summary'),hint=make('p'),transcript=make('ol'),clearButton=make('button');
  wrapper.className='adam-history';
@@ -35,6 +35,7 @@ export function mountAdamHistoryView({document:doc,list,activeId,phrase,onClear}
      answer.className='adam-history-reply';
      answer.textContent=turn.answer||(turn.kind==='stopped'?lang[3]:lang[4]);
      answer.setAttribute('aria-label','ADAM: '+answer.textContent);
+     layoutReply?.(answer);
      row.append(scope,body,answer);
      return row;
    }));
