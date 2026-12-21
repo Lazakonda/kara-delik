@@ -8,17 +8,19 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <style>body{background:#141719;color:white;margin:0}canvas{display:block}output{white-space:pre-line}</style>
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
-<button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
+<button id=panTest>History</button><button id=zoomTest>Zoom</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
 <button id=outcome>Load outcome fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives} from '/src/adam-scenario-view.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,windowReading} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
+let widthBars=50;
+const chartWindow=()=>widthBars;
 const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready',replayEnd=null;
 const output=document.querySelector('output'),trace=byId('trace'),chart=byId('chart'),clearGuided={};
 const instruments=['BTC/USD','XAU/USD'].map(name=>({name,code:name.replace('/','')}));
@@ -85,6 +87,8 @@ byId('outcome').onclick=()=>{
   scan:{horizon:6,window:[bars[0]]},selection:{kind:'conditional',levels:{entry:100,stop:95,target:110,direction:1}}};
  chartQuestion=null;
 };
+byId('panTest').onclick=()=>{chartOffset=35;};
+byId('zoomTest').onclick=()=>{widthBars=widthBars===50?18:50;if(widthBars===50)chartOffset=0;};
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
@@ -112,6 +116,18 @@ try{
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
   assert.deepEqual(errors,[]);
+  await send('Ekrandaki grafiği oku');await wait(/Grafik kesiti[\s\S]*50 kapanmış mum/);
+  await page.locator('#panTest').click();
+  await send('Grafiği oku');await wait(/Grafik kesiti[\s\S]*50 kapanmış mum/);
+  assert((await answer.innerText()).includes(String(Date.UTC(2026,11,21,16)/1000-35*300)));
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+  await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kesit/);
+  await page.locator('#zoomTest').click();
+  await send('Emin misin?');await wait(/kesiti değişti/);
+  await send('Görünen mumları oku');await wait(/18 kapanmış mum[\s\S]*24 kesintisiz/);
+  await send('Tüm grafiği oku');await wait(/245 kapanmış mum/);
+  await page.locator('#zoomTest').click();
+  await send('Grafiği baştan sona oku');await wait(/280 kapanmış mum[\s\S]*60 mum/);
   await send('Grafiği oku');await wait(/Kapanmış mumlar/);
   assert.match(await answer.innerText(),/RSI14/);
   assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
@@ -128,6 +144,8 @@ try{
   if(width===390)assert.equal(phases,'done');else for(const s of ['candles','context','range','rule','levels','done'])assert(phases.includes(s));
   const visibleBefore=await canvas.getAttribute('data-visible');
   const beforeTour=await canvas.getAttribute('data-draws');
+  await send('Tüm grafiği adım adım oku');await wait(/280 kapanmış mum/);
+  if(width===1440)assert((await canvas.getAttribute('data-phases')).includes('depth'));
   await send('Grafiği adım adım oku');await wait(/Kapanmış mumlar/);
   assert.equal(await canvas.getAttribute('data-visible'),visibleBefore);
   if(width===390)assert.equal(await canvas.getAttribute('data-draws'),beforeTour);

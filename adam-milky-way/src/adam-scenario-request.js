@@ -37,6 +37,11 @@ export function readScenarioRequest(raw,resolve,context=false){
        .replace(/\b(?:yorumlar misin|yorumlarmisin|yorumlasana|inceleyebilir misin|inceler misin)\b/g,'incele')
        .replace(/\b(?:15|30|5) dk lik\b/g,m=>m.slice(0,-4));
     const guides=[
+      ['visible',/\b(?:(?:ekrandaki|gorunen|ekranda gorunen|su anki|sectigim) (?:grafigi|mumlari|araligi|kismi|bolumu) (?:tam |detayli )?(?:oku|incele|yorumla|analiz et)|grafigin gorunen (?:kismini|bolumunu) (?:oku|analiz et)|read (?:the )?visible (?:chart|candles))\b/],
+      ['tour-full',/\b(?:(?:tum grafigi|grafigin tamamini|butun grafigi|grafigi bastan sona) (?:adim adim|animasyonlu) (?:oku|incele|analiz et)|grafigi adim adim bastan sona oku|walk me through the whole chart)\b/],
+      ['full',/\b(?:(?:tum grafigi|butun grafigi|grafigin (?:hepsini|tamamini)|(?:yuklu )?(?:butun|tum) (?:yuklu )?mumlari|grafigi (?:tam(?: olarak)?|eksiksiz|derinlemesine|bastan sona|tamamen|mum mum|detayli(?:ca)?|en ince ayrintisina kadar)) (?:bastan sona |tek tek |detayli )?(?:oku|incele|analiz et|yorumla)|bastan sona grafigi oku|tam grafik analizi(?: yap)?|(?:read|analyze) (?:the )?(?:whole|entire|full) chart)\b/],
+      ['reactions',/\b(?:(?:en yakin |guclu |tekrar test edilen )?(?:destek ve direnc|destek direnc|destekler ve direncler|donus bolgeleri|tepki bolgeleri)(?: seviyeleri| bolgeleri)? (?:nerede|nerde|ne|hangileri|neler)|hangi seviyeler (?:birden fazla kez|tekrar|en cok) test edildi|where (?:is|are) support and resistance)\b/],
+      ['pace',/\b(?:oynaklik (?:artiyor mu|azaliyor mu|nasil|ne durumda)|fiyat (?:sikisiyor mu|hizlaniyor mu)|(?:kisa ve uzun vade|kisa ve uzun yon) (?:uyumlu mu|ayni mi)|is volatility (?:rising|falling))\b/],
       ['tour-break',/\b(?:(?:geri testi|retesti|kirilimi|kirilim mumunu|geri test mumunu) (?:grafikte |grafige )?(?:goster|isaretle)|show the retest)\b/],
       ['tour',/\b(?:grafi(?:gi|gini|k) (?:animasyonlu|adim adim|canli olarak) (?:oku|incele|analiz et)|grafi(?:gi|gini) nasil okudugunu goster|grafi(?:gi|gini) (?:oku ve|okuyup) (?:grafikte |ekranda )?goster|animasyonlu grafik okuma|walk me through the chart)\b/],
       ['break',/\b(?:kirilim mi (?:yoksa )?(?:fitil|sahte kirilim)|fitil mi kirilim mi|kirilim (?:gercek mi|gecerli mi|sahte mi|teyitli mi|var mi|tuttu mu)|(?:geri test|retest) (?:var mi|oldu mu|geldi mi|tuttu mu|yapti mi|nerede|nerde|ne zaman oldu)|hangi mumda (?:kirildi|kirdi|kirilim oldu)|kirilim (?:ne zaman oldu|hangi mumda)|(?:kirilim|kirdi) mi (?:yoksa )?fitil mi|kirilimi (?:incele|oku|yorumla)|breakout or wick|did the retest hold)\b/],
@@ -49,7 +54,8 @@ export function readScenarioRequest(raw,resolve,context=false){
       if(!rule.test(t))continue;
       const rest=t.replace(rule,' ');
       if(/\b(?:okuma|yapma|istemiyorum|degil|gosterme|cizme|cizmeden|ciz|yansit|goster|isaretle|kapat|ac|sakin|veya|ya da)\b/.test(rest))return null;
-      tour=name==='tour'||name==='tour-break';
+      tour=name==='tour'||name==='tour-break'||name==='tour-full';
+      if(name==='tour-full')lens='full';
       if(name==='tour-break')lens='break';
       if(!tour&&name!=='summary')lens=name;
       t=t.replace(rule,'grafigi oku').replace(/\bgrafigi oku ve grafigi oku\b/,'grafigi oku').trim();
