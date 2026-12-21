@@ -33,6 +33,9 @@ const liveCandidateContext=()=>({kind:'ready'}),isExtraChartPeriod=()=>false;
 const currentChartTabScope=()=>({symbol:tab,type:chartType,interval:loadedInterval});
 const adamStudyScope=()=>({symbol:tab,source,interval:loadedInterval});
 const adamDialogueOwner=chartTabOwner;
+// Market time is pinned; animation frames and browser timers stay real.
+let marketNow=Date.UTC(2026,11,21,16);
+Date.now=()=>marketNow;
 function makeBars(n,period=loadedInterval){
  const step=Number(period)*60,now=Math.floor(Date.now()/1000/step)*step;
  return Array.from({length:n},(_,i)=>{const o=4000+Math.sin(i*.37)*13+i*.4,c=4000+Math.sin((i+1)*.37)*13+(i+1)*.4;
@@ -73,7 +76,7 @@ byId('question-form').onsubmit=e=>{
 };
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
-byId('next').onclick=()=>{bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
+byId('next').onclick=()=>{marketNow+=300000;bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
 chart.onclick=()=>{chartOffset=1;draw();chart.dataset.reference=String(Boolean(studyProjection()?.reference));chartOffset=0;loadedInterval='60';marketRevision++;draw();chart.dataset.hour=String(Boolean(studyProjection()?.reference));renderChartAnswer();};
 byId('other').onclick=()=>{tab='BTC/USD';source='Kraken';marketRevision++;draw();renderChartAnswer();};
 </script>`;
@@ -107,11 +110,11 @@ try{
   const phases=await canvas.getAttribute('data-phases');
   if(width===390)assert.equal(phases,'done');else for(const s of ['candles','context','rule','levels','done'])assert(phases.includes(s));
   await page.emulateMedia({reducedMotion:'reduce'});
-  await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
+  await send('Bir daha baştan bakar mısın?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   assert.match(await answer.innerText(),/yeni mum kapanmadı/);
   assert.match(await answer.innerText(),/2056 kontrol/);
   await send('Neden bu yön?');await wait(/Ters yönde|Ters senaryo/);
-  await send('FX ile uyumlu mu?');await wait(/FX · Ana/);
+  await send('Bu plan FX’e uyuyor mu?');await wait(/FX · Ana/);
   await send('XAUUSD grafiğini oku');await wait(/Kapanmış mumlar/);
   assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
   await send('Emin misin?');await wait(/Yeniden kontrol ettim/);

@@ -43,6 +43,16 @@ export function readScenarioRequest(raw,resolve,context=false){
     return {kind:'review',focus:'explain'};
   if(context&&/^(?:fx (?:ile )?(?:uyumlu mu|destekliyor mu|plani destekliyor mu|bu islemi destekliyor mu|ne diyor bu isleme)|bu islem fx ile uyumlu mu)$/.test(question))
     return {kind:'review',focus:'fx'};
+  // Colloquial follow-ups are exact and bind only to the preceding chart plan.
+  if(context){
+    const follow=question.replace(/\b(?:gcir|gecr)\b/g,'gecir');
+    if(/^(?:bir daha (?:bastan )?(?:bakar|bakabilir)|hala ayni fikirde|(?:bu |son )?plani (?:bastan )?(?:inceler|inceleyebilir|gozden gecir|gozden gecirir))$/.test(follow))
+      return {kind:'review'};
+    if(/^(?:(?:bu )?yonu (?:nicin|niye) sectin|ters yonu(?: de)? (?:degerlendir|degerlendirir)|(?:bu )?planin gerekcesi ne)$/.test(follow))
+      return {kind:'review',focus:'explain'};
+    if(/^(?:(?:bu |son )?plan fx (?:e uyuyor mu|ile celisiyor mu)|fx ile celisiyor mu)$/.test(follow))
+      return {kind:'review',focus:'fx'};
+  }
   const reading=/\b(?:grafigi(?:ni)? (?:oku|okur|okuyabilir|analiz et|analiz eder|yorumla|incele)|piyasayi oku|teknik analiz yap|grafige bak|grafik ne diyor|grafikte ne goruyorsun|read the chart)\b/;
   const useFx=/\b(?:fx|fxmatik)\b/.test(t);
   const onlyRead=reading.test(t)&&!/\b(?:islem|plan|pozisyon|oneri|giris|entry|tp|sl|sinyal|setup|trade|long|short|yon|ciz|isaretle)\b/.test(t);
