@@ -30,6 +30,14 @@ for(const [fn,d] of [[x=>x,1],[mirror,-1]]){
  assert.equal(get(up,test).at,start+59*step);
  assert.equal(get(up,test).tested,start+60*step);
  assert.equal(get(up,test,lost).phase,'lost');
+ const backInside=[101,103,98,100];
+ const afterLoss=get(up,test,lost,backInside,backInside);
+ assert.equal(afterLoss.phase,'lost');
+ assert.equal(afterLoss.ended,start+58*step);
+ assert.equal(afterLoss.tested,start+57*step);
+ assert.equal(get(up,lost,backInside,mirror(up)).direction,-d);
+ assert.equal(get(up,lost,backInside,mirror(up)).phase,'waiting');
+ assert.equal(get(up,lost,...Array(5).fill(backInside)),null);
  assert.equal(get(up,[106,108,104,105]).phase,'edge');
  assert.equal(get(up,[103,108,102,106]).phase,'reclaimed');
  assert.equal(get(up,hold,hold,hold,hold,hold,hold),null);

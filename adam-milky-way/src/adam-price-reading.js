@@ -24,7 +24,7 @@ function classify(b,band){
 // Freeze the PRE-break edge. A later bar must actually span that price to
 // count as a retest. A close through it cancels the original break.
 function recentBreak(rows,step){
-  let active=null;
+  let active=null,ended=null;
   for(let i=Math.max(20,rows.length-6);i<rows.length;i++){
     const b=rows[i],[at,open,high,low,close]=b;
     const band=range(rows,i);
@@ -39,13 +39,15 @@ function recentBreak(rows,step){
         }
         continue;
       }
-      if(i===rows.length-1&&!side)return {...active,phase:relative===0?'edge':'lost',ended:at+step};
+      // A later inside candle does not erase an earlier failed break.
+      // Keep its original end time, superseded by any newer break.
+      ended={...active,phase:relative===0?'edge':'lost',ended:at+step};
       active=null;
     }
     if(side)active={direction:side,level:side===1?band.high:band.low,
       anchor:side===1?band.highAt:band.lowAt,at:at+step,phase:'waiting',tested:null};
   }
-  return active;
+  return active??ended;
 }
 
 // Construct an intermediate frame only from complete UTC-aligned blocks.

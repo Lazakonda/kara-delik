@@ -45,7 +45,7 @@ export function describeReading(scan,{price,time,t,interval}){
       t(' · body ',' · gövde ')+pct(c.body)+t(' · close from low ',' · dipten kapanış ')+pct(c.position);
   const pressure=t('5 bars ','5 mum ')+(r.moveAtr===null?sign(r.move)+price(r.move):sign(r.moveAtr)+fmt(r.moveAtr)+' ATR');
   const rsi='RSI14 '+(ctx.rsi===null?'—':ctx.rsi.toFixed(1).replace('.',t('.',',')));
-  const action=b?(b.direction>0?t('Upper break ','Üst kırılım '):t('Lower break ','Alt kırılım '))+price(b.level)+' · '+t(...phase[b.phase]):
+  const action=b?(b.direction>0?t('Upper break ','Üst kırılım '):t('Lower break ','Alt kırılım '))+price(b.level)+' · '+t(...phase[b.phase])+(b.ended&&b.ended<r.at?' · '+stamp(b.ended):''):
     t('No close outside in the last ','Son ')+Math.min(6,ctx.run-20)+t(' tests.',' mumda bant dışı kapanış yok.');
   const live=b&&!['lost','edge'].includes(b.phase);
   const check=live?price(b.level)+(b.direction>0?
@@ -92,7 +92,7 @@ export function readingAnswer(scan,reading,evidence,heading,source,mode,{price,t
     const b=r.recent;
     lines=[event,edge,action,b?t('Break · ','Kırılım · ')+time(b.at):'',
       b?.tested?t('Retest · ','Geri test · ')+time(b.tested):'',
-      b?.ended?t('Return · ','Dönüş · ')+time(b.ended):'',live?check:'',close];
+      b?.ended===r.at?t('Return · ','Dönüş · ')+time(b.ended):'',live?check:'',close];
   }
   if(mode==='candle'){
     const move=r.move===0?t('No net move','Net değişim yok'):r.move>0?t('Positive net move','Net hareket yukarı'):t('Negative net move','Net hareket aşağı');
