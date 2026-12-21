@@ -112,6 +112,11 @@ try{
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
   assert.deepEqual(errors,[]);
+  await send('Grafiği oku');await wait(/Kapanmış mumlar/);
+  assert.match(await answer.innerText(),/RSI14/);
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+  await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
   if(width===1440){
     await send('işlem önerisi ver');await page.locator('canvas[data-visible="true"]').waitFor({timeout:4000});
     await page.locator('#stop').click();assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -120,7 +125,18 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'true');
   assert.match(await answer.innerText(),/2056 kontrol/);
   const phases=await canvas.getAttribute('data-phases');
-  if(width===390)assert.equal(phases,'done');else for(const s of ['candles','context','rule','levels','done'])assert(phases.includes(s));
+  if(width===390)assert.equal(phases,'done');else for(const s of ['candles','context','range','rule','levels','done'])assert(phases.includes(s));
+  const visibleBefore=await canvas.getAttribute('data-visible');
+  const beforeTour=await canvas.getAttribute('data-draws');
+  await send('Grafiği adım adım oku');await wait(/Kapanmış mumlar/);
+  assert.equal(await canvas.getAttribute('data-visible'),visibleBefore);
+  if(width===390)assert.equal(await canvas.getAttribute('data-draws'),beforeTour);
+  else assert(Number(await canvas.getAttribute('data-draws'))>Number(beforeTour));
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+  await send('Kırılım mı fitil mi?');await wait(/Önceki 20 mum ·/);
+  await send('Son mumu yorumla');await wait(/gövde/);
+  await send('Zaman dilimleri uyuşuyor mu?');await wait(/Net hareket/);
+  assert.equal(await canvas.getAttribute('data-visible'),visibleBefore);
   await page.emulateMedia({reducedMotion:'reduce'});
   await send('Son kontrolde ne değişti?');await wait(/tamamlanmış bir kontrol kaydı yok/);
   await send('Bir daha baştan bakar mısın?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);

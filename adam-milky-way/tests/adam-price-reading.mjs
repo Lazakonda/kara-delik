@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import {createScenarioScan} from '../src/adam-scenario-study.js';
+import {readScenarioRequest} from '../src/adam-scenario-request.js';
+import {scenarioFrame,studyAnswer,paintScenario} from '../src/adam-scenario-view.js';
+
+const start=1800000000,step=300;
+const series=(n,tail=[])=>Array.from({length:n},(_,i)=>[start+step*i,...(tail[i-n+tail.length]??[100,105,95,100])]);
+const read=(a,now=a.at(-1)[0]+step)=>{
+  const run=createScenarioScan(a,{cadence:step,now});
+  return run?.advance(720).result;
+};
+const scan=(...tail)=>read(series(60,tail));
+const action=(...tail)=>scan(...tail).reading;
+const up=[100,108,99,107],test=[107,109,105,108],lost=[106,107,99,101],hold=[107,108,106,107];
+const mirror=a=>[200-a[0],200-a[2],200-a[1],200-a[3]];
+for(const [bar,label] of [[up,'break-up'],[mirror(up),'break-down'],[[100,106,98,104],'wick-up'],
+ [[100,104,94,96],'wick-down'],[[100,106,94,99],'both'],[[106,107,96,99],'back'],[[100,105,98,105],'edge'],
+ [[107,110,106,108],'gap-up'],[[91,93,88,89],'gap-down'],[[100,105,96,100],'inside']]){
+  const r=action(bar);assert.equal(r.event,label);
+  assert.equal(r.band.high,105);assert.equal(r.band.low,95);
+}
+for(const [fn,d] of [[x=>x,1],[mirror,-1]]){
+ const get=(...a)=>action(...a.map(fn)).recent;
+ assert.equal(get(up).phase,'waiting');
+ assert.equal(get(up).tested,null);
+ assert.equal(get(up,hold).phase,'waiting');
+ assert.equal(get(up,test).level,100+5*d);
+ assert.equal(get(up,test).direction,d);
+ assert.equal(get(up,test).phase,'held');
+ assert.equal(get(up,test).at,start+59*step);
+ assert.equal(get(up,test).tested,start+60*step);
+ assert.equal(get(up,test,lost).phase,'lost');
+ const backInside=[101,103,98,100];
+ const afterLoss=get(up,test,lost,backInside,backInside);
+ assert.equal(afterLoss.phase,'lost');
+ assert.equal(afterLoss.ended,start+58*step);
+ assert.equal(afterLoss.tested,start+57*step);
+ assert.equal(get(up,lost,backInside,mirror(up)).direction,-d);
+ assert.equal(get(up,lost,backInside,mirror(up)).phase,'waiting');
+ assert.equal(get(up,lost,...Array(5).fill(backInside)),null);
+ assert.equal(get(up,[106,108,104,105]).phase,'edge');
+ assert.equal(get(up,[103,108,102,106]).phase,'reclaimed');
+ assert.equal(get(up,hold,hold,hold,hold,hold,hold),null);
+}
+const candle=action([99,105,95,102]).candle;
+assert(Math.abs(candle.body-.3)<1e-10);
+assert.equal(candle.position,.7);assert.equal(candle.upper,.3);assert.equal(candle.lower,.4);
+const flat=read(series(100).map(([ts])=>[ts,100,100,100,100]));
+assert.equal(flat.reading.event,'flat');assert.equal(flat.reading.candle.body,null);assert.equal(flat.reading.moveAtr,null);
+assert.equal(flat.reading.travel,null);
+const a=series(360).map(([ts],i)=>[ts,100+i,102+i,99+i,101+i]);
+const rising=read(a);
+assert.equal(rising.reading.bias,'up');
+assert.deepEqual(rising.reading.frames.map(f=>f.minutes),[15,60]);
+assert.deepEqual(read([...a,[start+360*step,460,700,300,302]]).reading.frames,rising.reading.frames);
+assert.equal(read([...a,[start+360*step,460,700,300,302]]).reading.bias,'mixed');
+assert.equal(read([...a.slice(0,300),...a.slice(-24)]).reading.frames.length,0);
+assert.equal(read([...a.slice(0,300),...a.slice(-23)]),undefined);
+assert.equal(read(a,a.at(-1)[0]+step-1),undefined);
+assert.equal(read(a,a.at(-1)[0]+step*2+121),undefined);
+assert.equal(read([...a.slice(0,-1),[a.at(-1)[0],9,8,7,9]]),undefined);
+assert.equal(read(a.slice(-23)),undefined);
+const parse=s=>readScenarioRequest(s,w=>({xauusd:'XAU/USD',btc:'BTC/USD',altin:'XAU/USD'})[w],true);
+for(const [q,lens] of [['XAUUSD 5 dk kırılım mı fitil mi?','break'],['Geri test tuttu mu?','break'],
+ ['Üst zaman dilimi ne diyor?','trend'],['zaman dilimleri uyuşuyor mu','trend'],['Son mumu yorumla','candle'],
+ ['Alıcılar mı satıcılar mı baskın?','candle'],['hangi seviyeleri izlemeliyim','levels'],['What levels matter?','levels'],['kritik seviyeler nerede','levels']]){
+ const intent=parse(q);
+ assert.equal(intent?.focus,'read',q);assert.equal(intent.plot,false);assert.equal(intent.lens,lens);
+}
+assert.equal(parse('XAUUSD 5 dk kırılım mı fitil mi?').symbol,'XAU/USD');
+assert.equal(parse('ADAM grafiği adım adım oku').tour,true);
+assert.equal(parse('Grafiği nasıl okuduğunu göster').tour,true);
+assert.equal(parse('BTC 15 dk grafigi okurmusun').interval,'15');
+assert.equal(parse('xauusd 5 dk grafiği derinlemesine oku').focus,'read');
+for(const q of ['Grafiği adım adım oku ve emir aç','geri test tuttu mu alarm kur','son mumu yorumlama',
+ 'trend güçlü mü ve çiz','grafiği adım adım okuma','grafiği oku ve pozisyon aç','XAUUSD BTC son mumu yorumla',
+ 'kırılım mı fitil mi? işlem önerme ve al','kırılım mı fitil mi ve alarm kur','XAUUSD 5 dk 15 dk kırılım var mı']){
+ assert.notEqual(parse(q)?.kind,'scan',q);
+}
+for(const t of [(en,tr)=>tr,en=>en]){
+ const opt={t,price:v=>v.toFixed(3),time:String,gate:{note:'TP 999'},symbol:'XAU/USD',source:'fixture',interval:5,focus:'read'};
+ for(const s of [rising,flat,scan(up,test),scan(up,lost),scan([100,106,94,99])]){
+  for(const lens of [null,'break','levels','trend','candle']){
+   const reply=studyAnswer(s,{kind:'read',levels:null},{...opt,lens});
+   assert.doesNotMatch(reply.text+' '+reply.details,/NaN|Infinity|undefined|TP |SL |Entry test|Giriş koşulu/);
+   assert(reply.details.includes('fixture'));
+   if(lens===null)assert((reply.text.match(/FX · /g)??[]).length<=1);
+  }
+ }
+}
+const tour=scenarioFrame(2650,true,rising,true);
+assert.equal(tour.phase,'range');assert.equal(scenarioFrame(0,false,rising,true).phase,'done');
+assert.equal(scenarioFrame(5000,true,rising,true).phase,'done');
+assert.equal(scenarioFrame(3650,true,scan(up,test),true).retest,true);
+assert.equal(parse('FX ile grafiği oku').lens,'zones');
+assert.equal(parse('Geri testi göster').tour,true);
+assert.equal(parse('Geri testi göster').lens,'break');
+assert.equal(parse('Mumların şeklini yorumla').lens,'candle');
+const labels=[],ctx=new Proxy({fillText:v=>labels.push(v),measureText:s=>({width:s.length*6})},{get:(o,k)=>o[k]??(()=>{})});
+const view={scan:rising,selection:{kind:'read',levels:null},frame:tour,tour:true};
+const opts={box:[2,2,300,300],bars:a.slice(-40),x:i=>3+i*7,y:p=>150+(450-p)*3,price:String,t:(_,tr)=>tr};
+assert.equal(paintScenario(ctx,view,opts),true);
+assert(labels.some(l=>l.includes('Önceki 20 mum')));
+const retraced=scan(up,test);
+assert(paintScenario(ctx,{...view,scan:retraced,frame:scenarioFrame(4650,true,retraced,true)},
+  {...opts,bars:series(60,[up,test]).slice(-40),y:p=>150+(100-p)*3}));
+assert(labels.some(l=>l.includes('Geri test tuttu')));
+assert.equal(paintScenario(ctx,view,{...opts,bars:a.slice(-42,-2)}),false);
+console.log('ADAM chart reading: frozen edges, retests, conflicting and partial frames, input integrity, read-only TR/EN, scope and tour passed.');
