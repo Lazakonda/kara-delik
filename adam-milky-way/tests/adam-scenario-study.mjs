@@ -42,6 +42,13 @@ for(const line of ['bu kararı hangi mumda verdin','bu plan hangi kapanışa day
 }
 for(const line of ['BTC planı hangi kapanışa dayanıyor','bu kararı hangi mumda verdin ve emir aç','kaç mum kaldı'])
   assert.equal(parse(line,true),null,line);
+for(const line of ['Son kontrolde ne değişti?', 'Öncekiyle şimdiki plan arasında ne değişti?', 'Son kontrolün sonucunu söyle', 'Son karşılaştırmanın sonucu ne?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'review-receipt'},line);
+  assert.deepEqual(parse(line,false),{kind:'review',focus:'review-receipt'},line);
+}
+for(const line of ['Son kontrolde ne değişti ve emir ver', 'Son kontrolün sonucunu söyle ve yeniden çiz']){
+  assert.equal(parse(line,true),null,line);
+}
 for(const line of ['Bu plan niye çizilmedi?','Bu plan grafiğe çizildi mi?','Bu taslak ekranda mı?','Bu plan eski çizim mi?']){
   assert.deepEqual(parse(line,true),{kind:'review',focus:'plot-status'},line);
   assert.equal(parse(line),null,line);

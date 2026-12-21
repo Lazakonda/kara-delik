@@ -40,6 +40,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Questions about an existing drawing must never act like "show it".
   if(context&&/^(?:bu (?:plan|taslak) (?:niye cizilmedi|neden cizilmedi|(?:grafige |grafikte )?cizildi mi|ekranda mi|grafikte mi|eski cizim mi))$/.test(question))
     return {kind:'review',focus:'plot-status'};
+  // Recall the result of the last completed review; this is not a recheck.
+  if(/^(?:son kontrolde ne degisti|oncekiyle simdiki plan arasinda ne degisti|son kontrolun sonucunu (?:soyle|goster)|son karsilastirmanin sonucu ne)$/.test(question))
+    return {kind:'review',focus:'review-receipt'};
   // Evidence requests describe the stored input, never schedule a new study.
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
     return {kind:'review',focus:'evidence'};

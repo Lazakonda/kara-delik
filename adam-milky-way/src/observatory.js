@@ -1,4 +1,4 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99679';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99681';
 import {auditCopy} from './adam-context-copy.js?v=99673';
 import {auditPrior} from './adam-scenario-context.js?v=99673';
 import {createScenarioScan} from './adam-scenario-study.js?v=99678';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99680";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99681";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9796,6 +9796,23 @@ function runScenarioRequest(intent){
   const recent=chartQuestion?.comparisonStudy;
   const previous=recent&&recent.focus!=='read'?recent:(sameStudyMarket(lastCompletedAdamStudy)?lastCompletedAdamStudy:adamScenarioLayer);
   if(intent.kind==='review'){
+    if(intent.focus==='review-receipt'){
+      const completed=lastCompletedAdamStudy;
+      if(!sameStudyMarket(completed)||!completed.review){
+        replyAdam(phrase('No completed recheck is recorded for the last plan on this chart.',
+          'Bu grafikte son plan için tamamlanmış bir kontrol kaydı yok.'));return;
+      }
+      const gate=studyGate();
+      if(!gate.ready||completed.scope!==studyScope()||completed.revision!==studyRevision()||
+        completed.key!==studyDecisionKey(gate)){
+        replyAdam(phrase('The last completed recheck belongs to an earlier chart or data state. No new analysis was run.',
+          'Son tamamlanan kontrol önceki grafik veya veri durumuna ait. Yeni analiz yapmadım.'));return;
+      }
+      const header=completed.symbol+' · '+completed.period+phrase('m',' dk')+' · '+completed.provider;
+      replyAdam(header+'\n'+phrase('Last completed recheck (saved result; not run again):',
+        'Son tamamlanan kontrol (kayıtlı sonuç; yeniden çalıştırmadım):')+'\n'+completed.review.text,
+        completed.review.details);return;
+    }
     if(intent.focus==='plot-status'){replyAdam(scenarioPlotStatus(previous));return;}
     if(!sameStudyMarket(previous)){
       replyAdam(phrase('Ask for a plan on this chart first.','Bu grafikte kontrol edilecek bir plan yok. Önce işlem önerisi iste.'));return;

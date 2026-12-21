@@ -122,11 +122,19 @@ try{
   const phases=await canvas.getAttribute('data-phases');
   if(width===390)assert.equal(phases,'done');else for(const s of ['candles','context','rule','levels','done'])assert(phases.includes(s));
   await page.emulateMedia({reducedMotion:'reduce'});
+  await send('Son kontrolde ne değişti?');await wait(/tamamlanmış bir kontrol kaydı yok/);
   await send('Bir daha baştan bakar mısın?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   assert.match(await answer.innerText(),/yeni mum kapanmadı/);
   assert.match(await answer.innerText(),/2056 kontrol/);
   const priorDrawing=await canvas.getAttribute('data-visible');
   const priorTrace=await page.locator('#trace').textContent();
+  const receiptDrawCount=await canvas.getAttribute('data-draws');
+  await send('Öncekiyle şimdiki plan arasında ne değişti?');
+  await wait(/kayıtlı sonuç; yeniden çalıştırmadım[\s\S]*Aynı kapanış/);
+  assert.match(await answer.innerText(),/XAU\/USD · 5 dk · biquote/);
+  assert.match(await answer.innerText(),/yeni mum kapanmadı/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),receiptDrawCount);
   await send('Stopa değdi mi?');
   await wait(/sonucu izlenebilecek koşullu taslak yok|sonraki kapanmış mum henüz yok|Önceki taslak/);
   assert.doesNotMatch(await answer.innerText(),/2056 kontrol|Giriş koşulu/);
@@ -158,6 +166,7 @@ try{
   assert.equal(await canvas.getAttribute('data-hour'),'true');
   assert.match(await answer.innerText(),/XAU\/USD · 5 dk · biquote[\s\S]*Önceki plan/);
   await send('Bu plan eski çizim mi?');await wait(/geçmiş referans olarak görünüyor/);
+  await send('Son kontrolün sonucunu söyle');await wait(/önceki grafik veya veri durumuna ait/);
   await send('Neden bekle dedin?');await wait(/Önceki karar bu grafikte artık güncel değil/);
   await send('Bu plan hangi kapanışa dayanıyor?');await wait(/Önceki karar bu grafikte artık güncel değil/);
   await send('pozisyonu baştan sona kontrol et');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
@@ -165,6 +174,7 @@ try{
   await page.locator('#next').click();await wait(/2216 kontrol/);
   await page.locator('#other').click();assert.equal(await canvas.getAttribute('data-visible'),'false');
   await send('grafiğe yansıt');await wait(/Grafik veya veri değişti/);
+  await send('Son kontrolde ne değişti?');await wait(/tamamlanmış bir kontrol kaydı yok/);
   await send('BTC işlem önerisi ver çizme');await wait(/BTC\/USD.*5 dk/);
   await send('Bu taslak ekranda mı?');await wait(/yalnız metin olarak verildi/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -180,5 +190,5 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion, read-only wait explanation, decision evidence, plot receipt, clipped canvas and stale guard passed.');
+ console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion, read-only wait explanation, decision evidence, plot receipt, clipped canvas, stale guard and scoped review receipt passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
