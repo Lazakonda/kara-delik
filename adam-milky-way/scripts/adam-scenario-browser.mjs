@@ -9,9 +9,10 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
 <button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
-<dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
+<button id=outcome>Load outcome fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
+import {auditCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer} from '/src/adam-scenario-view.js';
@@ -74,6 +75,15 @@ byId('question-form').onsubmit=e=>{
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
  replyAdam('No match');
 };
+byId('outcome').onclick=()=>{
+ loadedInterval='5';
+ const anchor=marketNow/1000-900;
+ bars=[[anchor,98,100,97,99],[anchor+300,99,104,98,101],
+   [anchor+600,101,109,94,100],[anchor+900,100,112,98,110]];
+ lastCompletedAdamStudy={symbol:tab,provider:source,broker:chartBroker,period:'5',closeTime:anchor,
+  scan:{horizon:6,window:[bars[0]]},selection:{kind:'conditional',levels:{entry:100,stop:95,target:110,direction:1}}};
+ chartQuestion=null;
+};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
 byId('next').onclick=()=>{marketNow+=300000;bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
@@ -113,6 +123,13 @@ try{
   await send('Bir daha baştan bakar mısın?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   assert.match(await answer.innerText(),/yeni mum kapanmadı/);
   assert.match(await answer.innerText(),/2056 kontrol/);
+  const priorDrawing=await canvas.getAttribute('data-visible');
+  const priorTrace=await page.locator('#trace').textContent();
+  await send('Stopa değdi mi?');
+  await wait(/sonucu izlenebilecek koşullu taslak yok|sonraki kapanmış mum henüz yok|Önceki taslak/);
+  assert.doesNotMatch(await answer.innerText(),/2056 kontrol|Giriş koşulu/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-visible'),priorDrawing);
   await send('Neden bu yön?');await wait(/Ters yönde|Ters senaryo/);
   await send('Bu plan FX’e uyuyor mu?');await wait(/FX · Ana/);
   await send('Sadece XAUUSD grafiğini oku, işlem önerme.');await wait(/Kapanmış mumlar/);
@@ -133,7 +150,13 @@ try{
   await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();assert.equal(await canvas.getAttribute('data-hour'),'false');
+  await page.locator('#outcome').click();
+  await send('Stopa değdi mi?');await wait(/tetikten sonra SL görüldü/);
+  assert.doesNotMatch(await answer.innerText(),/TP görüldü|Giriş koşulu/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await canvas.click();
+  await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only passed.');
+ console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

@@ -37,6 +37,9 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\b(?:islem|pozisyon) onerisinde bulun\b/g,'islem onerisi ver')
     .replace(/\bbir tane\b/g,'bir').replace(/\b(?:soyler|soyleyebilir)\b/g,'soyle');
   const question=t.replace(/^(?:adam |peki |lutfen )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
+  // Outcome questions inspect the original draft, not a fresh setup.
+  if(context&&/^(?:(?:onceki|son|bu) (?:plan|taslak|senaryo) )?(?:(?:hedefe|stopa|tp ye|sl ye) (?:geldi mi|degdi mi|ulasti mi|vurdu mu)|tetik (?:calisti mi|geldi mi)|(?:tp|sl|hedef|stop) (?:oldu mu|geldi mi|goruldu mu))$/.test(question))
+    return {kind:'review',focus:'outcome'};
   if(/^(?:emin|emin ?mi(?:sin|siniz|sn)|emin misn|emin mi|are you sure|double check|recheck|tekrar bak|(?:hala )?(?:(?:bu |son |verdigin )?(?:islem|pozisyon|plan|oneri|senaryo|islem onerisi) )?(?:hala )?(?:gecerli mi|bozuldu mu|devam ediyor mu|iptal oldu mu|tetiklendi mi|teyit geldi mi|ne durumda|degisti mi)|(?:tp|sl|hedef|stop) (?:oldu mu|geldi mi|goruldu mu)|(?:bu |son |verdigin )?(?:pozisyonu|islemi|islem onerini|islem onerisini|plani|onerini|senaryoyu|seviyeleri) (?:bastan sona |tekrar |bir daha |yeniden )?(?:kontrol et|kontrol eder|incele|guncelle|gozden gecir)|(?:tekrar|yeniden|bir daha|bastan sona) (?:pozisyonu |islemi |plani )?(?:kontrol eder|bak|bakabilir|incele|tarar|kontrol et)|(?:gercekten |bundan |bu pozisyondan |bu islemden )?emin ?(?:misin|mi|msin|misn)(?: tekrar kontrol et| bir daha bak| bastan sona kontrol et)?)$/.test(question)&&
      (context||/^(?:emin|gercekten emin|bundan emin|are you sure|double check|recheck)/.test(question)))return {kind:'review'};
   if(context&&/^(?:neden|niye|sebebi ne|neye gore|neden (?:long|short|bekle|bu yon|bu islem|bu senaryo|bu pozisyon|boyle|bu seviyeler|bunu sectin|bu yonde|bekliyoruz)|(?:bu )?(?:islemi|plani|yonu|gerekceni|kararini) (?:acikla|anlat)|tersi (?:ne|var mi|ne olur)|ters senaryo ne|why|explain)$/.test(question))

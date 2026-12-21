@@ -24,6 +24,12 @@ assert.equal(parse('işlem planını sil').kind,'remove');
 // Natural follow-ups refer to the current plan, not a new market or an order.
 const naturalReviews=['Bir daha baştan bakar mısın?', 'Hâlâ aynı fikirde misin?', 'Bu planı baştan inceler misin?', 'bu plânı gözden gçir'];
 const naturalExplanations=['Bu yönü niçin seçtin?', 'Ters yönü de değerlendirir misin?', 'Planın gerekçesi ne?'];
+for(const line of ['önceki plan hedefe geldi mi','stopa değdi mi','tetik çalıştı mı','TP oldu mu','ADAM, SL’ye vurdu mu?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'outcome'},line);
+  assert.equal(parse(line),null,line);
+}
+for(const line of ['BTC stopa değdi mi','stopa değdi mi ve emir aç','tetik çalıştı mı ve alarm kur','stopa değmedi mi'])
+  assert.equal(parse(line,true),null,line);
 const naturalFx=['Bu plan FX’e uyuyor mu?', 'FX ile çelişiyor mu?'];
 for(const [lines,focus] of [[naturalReviews,undefined],[naturalExplanations,'explain'],[naturalFx,'fx']])for(const line of lines){
   assert.deepEqual(parse(line,true),{kind:'review',...(focus?{focus}:{})},line);
