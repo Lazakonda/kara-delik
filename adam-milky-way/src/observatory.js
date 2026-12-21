@@ -159,7 +159,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99669";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99670";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8051,6 +8051,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     return;
   }
   if(chartQuestion.guidedPending||chartQuestion.matchingLocal)return;
+  if(chartQuestion.studyError){present(chartQuestion.workspaceReply,'error');return;}
   if(chartQuestion.comparisonStudy){
     const reply=currentStudyAnswer(chartQuestion.comparisonStudy);
     present(reply.text,reply.details?'ready':'notice',null,reply.details);
@@ -9698,7 +9699,8 @@ function studyRevision(){
 }
 function studyRequest(message){
   return readScenarioRequest(message,token=>{
-    const exact=instrumentsByName.get(token.toUpperCase());
+    const name=token.toUpperCase();
+    const exact=instrumentsByName.get(name)??instrumentsByName.get(name.replace(/^([A-Z]{3})([A-Z]{3})$/,'$1/$2'));
     if(exact)return exact.name;
     const found=readAdamMarketSwitch(token+' aç');
     return found?.kind==='resolved'?found.instrument.name:null;
@@ -9790,9 +9792,8 @@ async function runScenarioStudy(scope,plot,automatic=false){
   const fail=(message,kind='notice')=>{
     if(!active())return;
     abort();
-    chartQuestion={workspaceReply:message};
+    chartQuestion={workspaceReply:message,studyError:kind==='error'};
     draw();renderChartAnswer();
-    if(kind==='error')dock.response('error');
   };
   const changed=()=>fail(studyNotice());
   const after=fn=>{raf=requestAnimationFrame(ms=>{

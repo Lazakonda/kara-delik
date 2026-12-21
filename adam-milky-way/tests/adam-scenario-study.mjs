@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import {readScenarioRequest} from '../src/adam-scenario-request.js';
+import {createScenarioScan,rankCandidates,netRatio} from '../src/adam-scenario-study.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from '../src/adam-scenario-view.js';
+import {readFileSync} from 'node:fs';
+const resolve=q=>({'xauusd':'XAU/USD','xau/usd':'XAU/USD',altin:'XAU/USD',btc:'BTC/USD'}[q]);
+const parse=(s,context=false)=>readScenarioRequest(s,resolve,context);
+for(const line of ['xausd işlem öbnerisi ver','XAU/USD işlem önerisi ver ve grafikte göster',
+  'ADAM, bana ons altın için işlem önerir misin?', 'XAUUSD işlem ver','altın için entry TP SL ver',
+  'XAUUSD long mı short mu?', 'Altın için bir işlem fikri ver', 'XAUUSD trade plan']){
+  assert.equal(parse(line)?.symbol,'XAU/USD',line);assert.equal(parse(line).plot,true,line);
+}
+for(const s of ['işlem aç','XAUUSD 2 lot al','FX çiz','grafikte göster','alarm kur','işlem önerisi verme',
+  'pozisyon aç ve işlem önerisi ver','işlem öner ve emir gönder','işlem önerisi ver, sonra sil','BTC işlem açma','grafikte ICT çiz'])
+  assert.equal(parse(s),null,s);
+for(const s of ['grafikte göster','grafiğe yansıt','bunu çiz','aynısını grafikte göster'])assert.equal(parse(s,true).kind,'repeat');
+assert.equal(parse('XAUUSD ve BTC işlem önerisi ver').kind,'clarify');
+assert.equal(parse('XYZZY işlem önerisi ver').kind,'clarify');
+assert.equal(parse('XAUUSD 5 dk 1 saat işlem önerisi ver').kind,'period');
+assert.equal(parse('BTC H4 işlem önerisi ver').interval,'240');
+assert.equal(parse('işlem önerisi ver ama çizme')?.plot!==true,true);
+assert.equal(parse('işlem önerisi ver çizme').plot,false);
+assert.equal(parse('işlem planını sil').kind,'remove');
+const series=(n=720,d=1)=>Array.from({length:n},(_,i)=>{
+ const o=4000+d*(Math.sin(i*.37)*13+i*.4),c=4000+d*(Math.sin((i+1)*.37)*13+(i+1)*.4);
+ return [1800000000+i*300,o,Math.max(o,c)+2,Math.min(o,c)-2,c];
+});
+const run=(data,options={},batch=999)=>{
+ const work=createScenarioScan(data,{cadence:300,now:data.at(-1)[0]+301,...options});if(!work)return null;
+ let result;do{result=work.advance(batch);}while(!result.done);return result.result;
+};
+const data=series(),r=run(data);
+assert.equal(r.tests,5576);assert.equal(r.scanned,697);assert.equal(r.rows.length,8);
+assert.deepEqual(r,run(data,{},13));
+assert.equal(r.choice.direction,1);
+assert.equal(run(series(720,-1)).choice.direction,-1);
+assert.equal(run(series(23)),null);
+assert.equal(run(data,{now:data.at(-1)[0]+299}),null);
+assert.equal(run(data,{now:data.at(-1)[0]+760}),null);
+assert.equal(run(data,{cost:-1}),null);
+assert.equal(run(data,{horizon:50}),null);
+const broken=series();broken[19][0]=broken[18][0];assert.equal(run(broken),null);
+const gap=series();gap.splice(-5,1);assert.equal(run(gap),null);
+const older=series();older.splice(100,1);assert.equal(run(older).skipped,23);
+const malformed=series();malformed[5][2]=0;assert.equal(run(malformed),null);
+assert.equal(run(data,{cost:500}).choice,null);
+const flat=data.map(b=>[b[0],9,9,9,9]);assert.equal(run(flat).choice,null);
+for(const [,h] of r.history){
+ assert.equal(h.tested,h.hit+h.stop+h.open+h.unclear+h.miss);
+ assert(h.tested<=Math.ceil((data.length-23)/13));
+}
+const small=run(series(24));assert.equal(small.history.length,0);
+assert.deepEqual(run(series(52)).trace,run(data.slice(0,52)).trace);
+assert.equal(rankCandidates([{mode:'a',direction:1,reason:'ready',strength:2},{mode:'b',direction:-1,reason:'ready',strength:2.1}],new Map()).choice,null);
+const gate={ready:true,status:'no-match',now:12,until:13};
+const proposal=scenarioSelection(r,gate);
+assert.equal(proposal.kind,'conditional');
+assert.equal(scenarioSelection(r,{...gate,ready:false}).levels,null);
+assert.equal(scenarioSelection(r,{...gate,status:'managed'}).levels,null);
+const ok={...gate,status:'technical',levels:r.choice.plan};
+assert.equal(scenarioSelection(r,ok).kind,'confirmed');
+assert.equal(scenarioSelection(r,{...ok,until:12}).levels,null);
+assert.equal(scenarioSelection(r,{...ok,levels:{entry:1,target:1,stop:2}}).levels,null);
+assert.equal(netRatio({entry:3,target:4,stop:2,direction:-1}),null);
+const t=(_,tr)=>tr;
+const answer=studyAnswer(r,proposal,{symbol:'XAU/USD',interval:5,source:'fixture',gate,price:String,time:String,t});
+assert.match(answer.text,/Koşullu/);assert.match(answer.text,/TP .*SL /);assert.match(answer.details,/olası/);
+const labels=[],ctx=new Proxy({fillText:v=>labels.push(v),measureText:v=>({width:v.length*6})},{get:(o,k)=>o[k]??(()=>{})});
+for(const width of [280,1100]){
+ const bars=data.slice(-50),box=[10,12,width,380];
+ for(const ms of [0,700,1100,1830,2710,4140,5260,6100]){
+   const frame=scenarioFrame(ms,true,r);
+   assert(paintScenario(ctx,{scan:r,selection:proposal,frame},{box,bars,x:i=>12+i*(width-24)/50,
+     y:p=>200-(p-r.last)*10,t,price:p=>p.toFixed(2)}));
+ }
+}
+assert.equal(scenarioFrame(0,false,r).phase,'done');
+for(const label of ['Tetik','TP','SL','Kapanışlar'])assert(labels.some(v=>v.includes(label)));
+const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+assert(app.includes('if(tradeStudyRequest){runScenarioRequest(tradeStudyRequest);return;}'));
+assert(!app.slice(app.indexOf('function studyScope()'),app.indexOf('function liveAdamScenarioProof(')).includes('createElement('));
+console.log('ADAM study: Turkish requests, safety, mirrored cases, gaps, ranking, expiry, costs, layout and motion checked.');
