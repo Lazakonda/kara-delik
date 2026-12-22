@@ -177,6 +177,13 @@ byId('clear-history-pan').onclick=()=>{
  const extremes=byId('clear-history-pan').dataset.extremes;
  if(extremes)bars=bars.map(([at],i)=>extremes==='equal'?[at,100,100,100,100]:
    [at,100,i===75?201:i===5?115:101,i===70?2:i===10?88:99,100]);
+ const directions=byId('clear-history-pan').dataset.directions;
+ if(directions){
+   bars=bars.map(([at],i)=>{
+     const close=100+i,body=directions==='flat'?0:i%5<2?0.25:i%5===2?-0.25:0;
+     return [at,close-body,close+1,close-1,close];
+   });
+ }
  if(byId('clear-history-pan').dataset.flat==='true')bars=bars.map(([at])=>[at,4000,4001,3999,4000]);
  draw();
 };
@@ -937,6 +944,7 @@ try{
     /İlk mum kapanışı:/,
     /mumlar arasında zaman boşluğu yok/,
     /En yüksek: [0-9]/,
+    /Yükselen: [0-9].*Düşen: [0-9].*Yatay: [0-9]/,
     /O rapordaki RSI14:/,
     /Bu tam okumada görülen seviyeler|tekrarlanan dönüşlerle doğrulanmış destek veya direnç bölgesi bulunmadı/,
     /O tam okumada:/,
@@ -957,22 +965,22 @@ try{
   await page.locator('#clear-history-pan').click();
   await send('Grafiği baştan sona oku');await wait(/Kısa pencere/);
   await send(askReadingHelp);await wait(/Aralık kısa olduğu için/);
-  assert.deepEqual(await suggestions(),allPrompts.slice(0,4));
+  assert.deepEqual(await suggestions(),allPrompts.slice(0,5));
   await page.locator('#clear-history-pan').evaluate(el=>delete el.dataset.replay);
   await page.locator('#clear-history-pan').click();
   await page.locator('#pan-history').click();
   await page.locator('#short-fixture').click();
   await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 1/);
   await send(askReadingHelp);await wait(/Zaman boşlukları nedeniyle bu raporda/);
-  assert.deepEqual(await suggestions(),allPrompts.slice(0,4));
+  assert.deepEqual(await suggestions(),allPrompts.slice(0,5));
   await send(allPrompts[2]);await wait(/Boşluk aralıkları/);
   await page.locator('#short-fixture').click();
   await page.locator('#clear-history-pan').evaluate(el=>el.dataset.flat='true');
   await page.locator('#clear-history-pan').click();
   await send('Grafiği baştan sona oku');await wait(/RSI14 —/);
   await send(askReadingHelp);await wait(/Bu rapor için/);
-  assert(!((await suggestions()).includes(allPrompts[4])),'do not advertise an unverified RSI value');
-  assert((await suggestions()).includes(allPrompts[5]),'empty measured zones remain queryable');
+  assert(!((await suggestions()).includes(allPrompts[5])),'do not advertise an unverified RSI value');
+  assert((await suggestions()).includes(allPrompts[6]),'empty measured zones remain queryable');
   await page.goto('http://127.0.0.1:'+server.address().port+'/?lang=en');
   await page.locator('#clear-history-pan').click();
   await send('What can I ask about this full reading?');await wait(/no completed full reading yet.*Read the whole chart/);
@@ -980,7 +988,7 @@ try{
   await send('What can I ask about the full reading?');await wait(/You can ask about this report/);
   const enPrompts=await suggestions();
   const enExpected=[/Reading coverage:/,/First candle close:/,/no time gaps between/,
-    /Highest: [0-9]/,/RSI14 in that report:/,/Levels observed in that full reading|No support or resistance zone/,
+    /Highest: [0-9]/,/Up: [0-9].*Down: [0-9].*Flat: [0-9]/,/RSI14 in that report:/,/Levels observed in that full reading|No support or resistance zone/,
     /In that full reading:/,/Closing-price changes in that full reading:/];
   assert.equal(enPrompts.length,enExpected.length);
   for(let i=0;i<enPrompts.length;i++){
@@ -1028,6 +1036,45 @@ try{
   await page.locator('#short-fixture').click();
   await extremeFixture('equal');
   await checkExtremes({count:80,low:100,high:100});
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  const askDirections='Tam okumada kaç mum yükseldi, düştü ve yatay kaldı?';
+  await send(askDirections);await wait(/No match/);
+  const directionFixture=async(mode,cutoff=0,forming=false)=>{
+    await page.locator('#clear-history-pan').evaluate((el,[v,end,live])=>{
+      el.dataset.load='80';el.dataset.directions=v;el.dataset.replay=String(end);el.dataset.forming=String(live);
+    },[mode,cutoff,forming]);
+    await page.locator('#clear-history-pan').click();
+  };
+  const checkDirections=async({up,down,flat,technical=true,hasGaps=false,question=askDirections})=>{
+    await send('Grafiği baştan sona oku');await wait(/Okuma kapsamı:/);
+    const original=technical?up+' ↑  '+down+' ↓  '+flat+' →':
+      'Yükselen '+up+' · Düşen '+down+' · Yatay '+flat;
+    assert((await answer.textContent()).includes(original),'original direction counts: '+await answer.innerText());
+    const draws=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send(question);await wait(new RegExp('O tam okumadaki '+(up+down+flat)+' kapanmış mumun yönü:'));
+    const followup=await answer.innerText();
+    assert(followup.includes('Yükselen: '+up+' · Düşen: '+down+' · Yatay: '+flat));
+    assert(followup.includes('kendi açılışıyla karşılaştırıldı'));
+    assert.equal(followup.includes('zaman boşlukları doldurulmadı'),hasGaps);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+  };
+  await directionFixture('mixed',0,true);
+  await checkDirections({up:32,down:16,flat:32});
+  await page.locator('#revise-history').click();
+  await send(askDirections);await wait(/kayıtlı mum aralığı değişti/);
+  assert.doesNotMatch(await answer.innerText(),/Yükselen:|Düşen:|Yatay:/);
+  await directionFixture('mixed',60);
+  await checkDirections({up:24,down:12,flat:24});
+  await directionFixture('mixed',20);
+  await checkDirections({up:8,down:4,flat:8,technical:false,question:'Tam okumada yükselen, düşen ve yatay mum sayısı kaçtı?'});
+  await directionFixture('mixed');
+  await page.locator('#pan-history').click();
+  await page.locator('#short-fixture').click();
+  await checkDirections({up:20,down:8,flat:18,technical:false,hasGaps:true});
+  await page.locator('#short-fixture').click();
+  await directionFixture('flat');
+  await checkDirections({up:0,down:0,flat:80});
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
@@ -1046,6 +1093,7 @@ try{
  console.log('Scoped full reading close change passed.');
  console.log('Scoped full reading follow-up help passed.');
  console.log('Scoped full reading price extremes passed.');
+ console.log('Scoped full reading candle direction counts passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
