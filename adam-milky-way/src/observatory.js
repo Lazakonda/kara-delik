@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99718";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99719";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9912,6 +9912,14 @@ function studyRequest(message){
   if(/^(?:(?:adam|lutfen) )*(?:(?:sadece|yalnizca) )?(?:ekrandaki|gorunen|su an gorunen|grafikte gorunen) (?:(?:kapanmis|kapanan) )?(?:mumlari|barlari) (?:oku|incele|yorumla|okur musun|okuyabilir misin|inceler misin|inceleyebilir misin)(?: lutfen)?$/.test(q)||
      /^(?:please )?read (?:only )?(?:the )?visible (?:closed )?candles(?: please)?$/.test(q))
     return {kind:'scan',focus:'read',viewport:true};
+  if(chartQuestion?.historyReading?.explicit){
+    if(/^(?:(?:adam|peki|lutfen) )*(?:neden|niye) rsi(?: ?14)?(?: yi)? (?:gostermedin|vermedin|hesaplamadin|yok)$/.test(q)||
+       /^why (?:didn['’]?t|did not) you (?:show|calculate) (?:the )?rsi(?: ?14)?$/.test(q))
+      return {kind:'history-explain',part:'rsi'};
+    if(/^(?:(?:adam|peki|lutfen) )*(?:neden|niye) (?:sadece|yalnizca) (?:ozetledin|ozet verdin|mumlari saydin)$/.test(q)||
+       /^why did you only (?:summari[sz]e|give a summary)$/.test(q))
+      return {kind:'history-explain',part:'summary'};
+  }
   if(chartQuestion?.historyReading&&/^(?:(?:adam|peki|gercekten|bundan|buna|lutfen) )*(?:emin(?: ?mi(?:sin|siniz|sn|sniz)?| misn)?|eminmi sin|are you sure|double check|recheck|(?:(?:bir daha|yeniden|tekrar|bastan sona|bastan|bir kez daha) )+(?:kontrol et|incele|bak|kontrol eder(?: misin)?|bakar(?: misin)?|bakabilir(?: misin)?))(?: lutfen)?$/.test(q))
     return {kind:'history-recheck'};
   if(/^(?:(?:adam|peki|gercekten|bundan|buna|bu islemden|bu pozisyondan|verdigin pozisyondan|verdigin islemden|lutfen) )*(?:emin ?mi(?:sin|siniz|sn)|emin misn|eminmi sin|are you sure|double check|recheck|(?:(?:bu |verdigin )?(?:islemi|pozisyonu|plani|oneriyi) )?(?:(?:bir daha|yeniden|tekrar|bastan sona|bastan|bir kez daha) )+(?:kontrol et|incele|bak|analiz et|degerlendir))(?: lutfen)?$/.test(q))return {kind:'review'};
@@ -10065,10 +10073,50 @@ function replyVisibleChartReading(scope,intent,previous=null){
   const basis=chartType==='heikin'?phrase('The reading uses the underlying OHLC candles, not the transformed candles.',
     'Okuma, dönüşümlü mumlardan değil kaynak OHLC mumlarından yapıldı.'):'';
   replyAdam([checked,bounds,count,result.text,mode,basis].filter(Boolean).join('\n'),result.details,
-    previous??Object.freeze({...historyReading,rows:rowKey}));
+    previous??Object.freeze({...historyReading,rows:rowKey,explanation:explicit?Object.freeze({
+      mode:gapped?'gap':short?'short':'technical',count:scan.inputBars,
+      gapCount:gapped?.gapCount??0,rsiShown:/\bRSI14\b/.test(result.text),
+    }):null}));
+}
+
+function explainVisibleChartReading(receipt,part){
+  if(!receipt?.explicit)return;
+  const answer=text=>replyAdam(text,'',receipt);
+  const detail=receipt.explanation;
+  if(!detail||!receipt.rows){
+    answer(phrase('There is no verified visible reading to explain. Ask “Read the visible candles” first.',
+      'Açıklayabileceğim doğrulanmış bir görünür okuma yok. Önce “Ekrandaki mumları oku” de.'));return;
+  }
+  const window=adamVerifiedClosedChartWindow(chartFrame);
+  if(!window||tracked||receipt.stamp!==studyScope()||
+     receipt.rows!==JSON.stringify(bars.slice(window.first,window.last).map(row=>Array.isArray(row)?row.slice(0,5):null))){
+    answer(phrase('The chart or visible candles changed. Ask “Read the visible candles” again; I did not run a new analysis.',
+      'Grafik ya da görünen mumlar değişti. Yeniden “Ekrandaki mumları oku” de; yeni analiz çalıştırmadım.'));return;
+  }
+  const {mode,count,gapCount,rsiShown}=detail;
+  const used=count+phrase(' verified closed candles in that view.',' doğrulanmış kapanmış mum vardı.');
+  if(mode==='short'){
+    answer(phrase('There were ','O görünümde ')+used+' '+phrase(
+      'This reading needs at least 24 consecutive closed candles for its full technical report. I only summarized the observed prices; I did not calculate RSI in this mode.',
+      'Bu okumanın tam teknik raporu için en az 24 kesintisiz kapanmış mum gerekiyor. Yalnız görünen fiyatları özetledim; bu modda RSI hesaplamadım.'));return;
+  }
+  if(mode==='gap'){
+    answer(phrase('There were ','O görünümde ')+used+' '+phrase('Time gaps: ','Zaman boşluğu: ')+gapCount+'. '+phrase(
+      'I did not verify the cause. I kept the summary descriptive rather than calculating RSI across the gaps.',
+      'Nedenini doğrulamadım. Boşlukların üzerinden RSI hesaplamak yerine yalnız görünen mumları özetledim.'));return;
+  }
+  answer(part==='rsi'?(rsiShown?
+    phrase('I showed RSI14 in the reading text, not as a new chart indicator.',
+      'RSI14 değerini okuma metninde gösterdim; grafiğe yeni bir gösterge eklemedim.'):
+    phrase('That report did not show an RSI value and did not add an indicator to the chart.',
+      'O raporda RSI değeri göstermedim ve grafiğe gösterge eklemedim.')):
+    phrase('The report used only ','Rapor yalnız ')+count+phrase(
+      ' verified closes in the visible range. It was a chart reading, not a trade recommendation.',
+      ' doğrulanmış görünür kapanışı kullandı. Bu bir grafik okumasıydı, işlem önerisi değil.'));
 }
 
 function runScenarioRequest(intent){
+  if(intent.kind==='history-explain'){explainVisibleChartReading(chartQuestion?.historyReading,intent.part);return;}
   if(intent.kind==='history-recheck'){
     const reading=chartQuestion?.historyReading;
     if(reading)replyVisibleChartReading({...currentChartTabScope(),interval:String(loadedInterval)},intent,reading);
