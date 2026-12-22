@@ -39,3 +39,17 @@ for(const receivedAt of [undefined,NaN,Infinity,0,-1])assert.equal(visibleOpenCa
 assert.equal(visibleOpenCandle({...ok,bar:[2600,5,3,1,4]},closed,5,now),null);
 assert.equal(visibleLiveQuote({quote:{price:-5,timestamp:153}},153),null);
 console.log('Disjoint close-line geometry, exact cursor anchors, mobile pan intent, price labels and open-candle integrity.');
+
+import {chartPan,chartGestureZone} from '../src/chart-gestures.js';
+const plot={left:10,right:410,top:10,bottom:210,min:90,max:110,count:40};
+assert.deepEqual(chartPan(plot,0,0,50),{offset:0,slots:0,range:{min:95,max:115}});
+assert.deepEqual(chartPan(plot,0,0,-50).range,{min:85,max:105});
+assert.deepEqual(chartPan(plot,3,60,-10),{offset:9,slots:0,range:{min:89,max:109}});
+assert.deepEqual(chartPan(plot,3,-60,10),{offset:0,slots:3,range:{min:91,max:111}});
+assert.equal(chartPan(plot,0,-800,0).slots,14);
+const padded={...plot,rightSlots:5,count:35,right:360,plotRight:410};
+assert.equal(chartGestureZone(padded,389,50),'plot');
+assert.equal(chartGestureZone(padded,412,50),'price');
+assert.deepEqual(chartPan(padded,0,50,0),{offset:0,slots:0,range:{min:90,max:110}});
+assert.equal(chartPan({...plot,bottom:10},0,3,8),null);
+assert.equal(chartPan(plot,0,NaN,8),null);

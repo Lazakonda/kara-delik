@@ -4,7 +4,37 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const pw=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+// Run the actual terminal listeners in isolation with deterministic geometry.
+const app=await readFile('src/observatory.js','utf8');
+const dragStart=app.indexOf('function moveChart(offset,'),dragEnd=app.indexOf('function useChartImagePoint(',dragStart);
+assert(dragStart>=0&&dragEnd>dragStart);
+const panFixture=`<!doctype html><html class="mission-shell"><meta name=viewport content="width=device-width,initial-scale=1">
+<style>body{margin:0}canvas{display:block;width:100vw;height:300px}.chart-touch-price-axis{display:none}
+${(await readFile('src/mission-shell.css','utf8')).split('\n').filter(line=>line.startsWith('.mission-shell #chart.market-chart')).join('\n')}
+</style><canvas id=chart class=market-chart></canvas><output></output><script type=module>
+import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from '/gestures.js';
+import {candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent} from '/viewport.js';
+const chart=document.querySelector('canvas'),out=document.querySelector('output');
+const bars=Array.from({length:80},(_,i)=>[i+1]),source='fixture',view='bars',replayEnd=null;
+let chartDrag=null,viewportDrag=null,chartOffset=0,chartRightSlots=0,manualPriceRange=null,
+ chartFrame=null,hovered=null,keyboardCandle=null,touchPriceAxis=null,pendingHoverDraw=0,orbit=0,manualChartWindow=null;
+const marketDrawings={get:()=>({mode:false})},chartOrbit={open:()=>orbit++};
+const chartWindow=()=>30,maximumOffset=()=>50,candleKeyboardStatus={},analysis={},byId=()=>({});
+const noop=()=>{},renderSpiderDecision=noop,renderMarketBrief=noop,renderChartScenarioPlan=noop,
+ refreshFrozenTradePanel=noop,resetTrace=noop,restingQuote=noop,updateNavigation=noop,updateBrokerPriceCompare=noop,
+ renderFeedControl=noop,renderPairView=noop;
+function draw(){
+ const count=30-chartRightSlots,first=80-chartOffset-count;
+ chartFrame={left:10,right:10+count*10,plotRight:310,rightSlots:chartRightSlots,top:10,bottom:260,
+ first,count,closedCount:count,times:bars.slice(first,first+count).map(b=>b[0]),
+ manualScale:!!manualPriceRange,...(manualPriceRange??{min:100,max:150})};
+ out.value=JSON.stringify([chartOffset,chartRightSlots,chartFrame.min,chartFrame.max,orbit]);
+}
+draw();
+${app.slice(dragStart,dragEnd)}
+</script></html>`;
 const server=createServer(async(req,res)=>{
+ if(req.url==='/pan'){res.writeHead(200,{'content-type':'text/html'}).end(panFixture);return;}
  if(req.url==='/decision-summary.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-decision-summary.js'));return;}
  if(req.url==='/price-origin.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-price-origin.js'));return;}
  if(req.url==='/observatory.css'){res.writeHead(200,{'content-type':'text/css'}).end(await readFile('src/observatory.css'));return;}
@@ -125,6 +155,26 @@ try{
    }finally{await touch('touchEnd',null);}
    await page.waitForFunction(n=>JSON.parse(document.querySelector('output').value).frame.count<n,initialCount,{timeout:5000});
    assert.equal(await page.evaluate(()=>visualViewport.scale),initial);
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port+'/pan');
+  await page.waitForFunction(()=>document.querySelector('output').value.length>0);
+  const readPan=()=>page.evaluate(()=>JSON.parse(document.querySelector('output').value));
+  if(width===390){
+   const session=await page.context().newCDPSession(page);
+   const finger=(type,x,y)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{id:1,x,y}]:[]});
+   await finger('touchStart',125,130);await finger('touchMove',125,180);
+   await finger('touchEnd');
+   assert.deepEqual(await readPan(),[0,0,110,160,0]);
+  }else{
+   const drag=async(dx,dy)=>{
+    await page.mouse.move(125,130);await page.mouse.down();
+    await page.mouse.move(125+dx,130+dy,{steps:5});await page.mouse.up();
+   };
+   await drag(0,-50);assert.deepEqual(await readPan(),[0,0,90,140,0]);
+   await drag(40,75);assert.deepEqual(await readPan(),[4,0,105,155,0]);
+   await drag(-70,0);assert.deepEqual(await readPan(),[0,3,105,155,0]);
+   await drag(30,-25);assert.deepEqual(await readPan(),[0,0,100,150,0]);
+   await page.mouse.dblclick(330,135);assert.deepEqual(await readPan(),[0,0,100,150,0]);
   }
   assert.deepEqual(errors,[]);
   await page.close();console.log(width+'px: real canvas gap, anchored zoom, touch intent'+(width<500?', chart-only pinch zoom.':'.'));

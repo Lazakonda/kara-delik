@@ -1,7 +1,7 @@
 import {depthCopy} from './adam-chart-depth.js?v=99720';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99723';
-import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99734';
+import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99735';
 
 import {scenarioRuleVersion} from './market.js?v=99341';
 import {measuredPatterns} from './scenario-structures.js?v=99184';
@@ -11,6 +11,10 @@ const reasons={
   'no-sweep':['no reclaim','süpürme teyitsiz'],'trigger-side':['passed trigger','tetik geçildi'],
   distance:['too far','tetik uzak'],'wide-stop':['wide stop','stop mesafesi fazla'],cost:['cost or risk','maliyet veya risk'],
   room:['not enough room','hedef alanı dar'],'trend-conflict':['against trend','trende ters'],
+  'stop-side':['close at or beyond the stop before entry','tetik gelmeden kapanış stop sınırında veya ötesinde'],
+  'stops-only':['only stops in at least five resolved historical cases','en az beş net geçmiş sonucun tamamı stop'],
+  'opposing-structure':['higher trend and swings both oppose the setup','üst zaman eğilimi ve tepe-dip yapısı birlikte ters yönde'],
+  'fx-room':['less than 1.5 net reward/risk before the FX zone','ilk teyitli FX bölgesine kadar net getiri/risk 1,50 altında'],
   'structural-tie':['tied','çelişkili yapı'],volatility:['flat','oynaklık yok']
 };
 const reason=(id,t)=>t(...(reasons[id]??['not qualified','koşullar eksik']));
@@ -39,6 +43,7 @@ export function scenarioSelection(scan,gate){
   }
   if(gate.levels||!scan.choice||['cost-impossible','risk','gap','candle-gap','source-mismatch','ambiguous'].includes(gate.status))return hold;
   const row=scan.choice;
+  if(draftBoundary(row.plan,scan.last)||!(netRatio(row.plan,scan.cost)>=1.5))return hold;
   return {kind:'conditional',mode:row.mode,levels:row.plan,ratio:row.ratio};
 }
 
@@ -87,6 +92,12 @@ export function studyReviewAnswer(previous,current,{price,time,t}){
 }
 
 function studyHoldReason(s,t){
+  if(!s.choice&&!s.split){
+    const losses=s.rows?.find(row=>row.reason==='stops-only');
+    if(losses)return ruleName(losses.mode,t)+' · '+losses.past.stop+t(' stops, no targets in resolved cases',' stop, net sonuçlarda hedef yok');
+    const veto=s.rows?.find(row=>['opposing-structure','fx-room','stop-side'].includes(row.reason));
+    if(veto)return ruleName(veto.mode,t)+' · '+reason(veto.reason,t);
+  }
   if(s.split)return t('Opposing setups scored too closely.','İki yönün puanları birbirine çok yakın.');
   const bias=s.trace.find(r=>r.trend)?.trend??0;
   const blocked=bias&&s.trace.find(r=>r.mode===(bias<0?'push-down':'push-up'));
@@ -470,12 +481,26 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
   const trendLine=t('SMA20 bias ','SMA20 eğilimi ')+tilt;
   if(l){
     const above=l.direction===1;
-    const condition=p.mode==='pullback'?t('Retest, then a separate close','Geri test ve ayrı mum kapanışı'):t('Close','Kapanış');
+    const condition=(p.mode==='pullback'?t('Retest, then a separate ','Geri test, ardından ayrı bir '):'')+
+      (above?t('Bullish close','Yeşil mum kapanışı'):t('Bearish close','Kırmızı mum kapanışı'));
     text.push(name+' · '+t('Net reward/risk ','Net getiri/risk ')+round(p.ratio,t));
-    if(!confirmed)text.push(trendLine+' · '+round(s.choice.distance,t)+t(' ATR to trigger',' ATR mesafe'));
+    const facts=[trendLine];
+    const ctx=s.context;
+    if(ctx?.higher)facts.push(ctx.higher.minutes+t('m ',' dk ')+(ctx.higher.trend===0?t('flat','yatay'):
+      ctx.higher.trend===l.direction?t('aligned','uyumlu'):t('opposed','ters')));
+    if(ctx?.structure)facts.push(ctx.structure===l.direction?t('swings aligned','tepe-dip uyumlu'):t('swings opposed','tepe-dip ters'));
+    if(!confirmed)facts.push(round(s.choice.distance,t)+t(' ATR to trigger',' ATR mesafe'));
+    text.push(facts.join(' · '));
     text.push((confirmed?t('Entry ','Giriş '):t('Entry test · ','Giriş koşulu · ')+condition+(above?' > ':' < '))+price(l.entry));
     text.push((confirmed?'':t('Scenario · ','Taslak · '))+'TP '+price(l.target)+'   SL '+price(l.stop));
-    if(!confirmed)text.push(t('Wait for confirmation. Recheck the levels at the close.','Giriş teyitsiz. Kapanışta seviyeleri yeniden kontrol et.'));
+    if(!confirmed){
+      text.push(t('Unconfirmed. A stop touch before confirmation cancels the draft.',
+        'Teyit bekleniyor. Önce SL’ye temas edilirse taslak iptal olur.'));
+      const h=s.choice.past,n=h.hit+h.stop;
+      text.push(t('Base rule history · ','Kural geçmişi · ')+(n?
+        h.hit+t(' targets, ',' hedef, ')+h.stop+t(' stops',' stop'):t('no clear outcomes','net sonuç yok'))+
+        (n<5?t(' · insufficient evidence',' · örnek yetersiz'):h.net<=0?t(' · net result not positive',' · toplam net sonuç pozitif değil'):''));
+    }
     else text.push(t('Valid until ','Geçerlilik sonu ')+time(gate.until));
   }else{
     text.push(kind==='managed'?t('No new entry.','Yeni giriş yok.'):s.split?
@@ -539,12 +564,18 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     details.push(levelBasisCopy(l,'stop',t)+' · '+levelBasisCopy(l,'target',t));
     details.push(t('A close in the proposed direction is required. Touching SL first cancels the idea.',
       'Kapanış önerilen yönde olmalı. Önce SL görülürse taslak geçersiz olur.'));
+    details.push(t('Same rule and direction · ','Aynı kural ve yön · ')+c.past.tested+t(' windows · ',' pencere · ')+
+      c.past.miss+t(' untriggered · ',' tetiksiz · ')+c.past.unclear+t(' inconclusive · ',' belirsiz · ')+c.past.open+t(' open',' açık'));
     if(c.past.hit+c.past.stop<5)details.push(t('Fewer than five clear historical outcomes. History added no weight.',
       'Beşten az net geçmiş sonuç var. Geçmişe puan vermedim.'));
     details.push(triggerQualityCopy(l,t));
   }
+  details.push(t('I exclude a draft if every resolved case for that rule and direction hit the stop, with at least five such cases.',
+    'Aynı kural ve yönde en az beş net sonuç varsa ve hepsi stopla bittiyse taslağı elerim.'));
   details.push(t('Ranking uses net reward/risk, trend, pressure, distance, structure and a capped historical contribution. Scores are not probabilities.',
     'Puanlama net getiri/risk, eğilim, mum baskısı, mesafe, yapı ve sınırlı geçmiş katkısını kullanır. Puanlar olasılık göstermez.'));
+  details.push(t('Draft filters · stop on the wrong side of the close, opposing swings plus higher trend, or less than 1.5 net reward/risk before a confirmed FX zone.',
+    'Taslak eleme ölçütleri · kapanışın stop sınırına ulaşması, üst eğilimle tepe-dip yapısının birlikte ters olması veya teyitli FX bölgesine kadar net getiri/riskin 1,50 altında kalması.'));
   details.push(t('Research penalties · opposing higher trend 0.16, swing conflict 0.08, confirmed FX zone on path 0.20. History evaluates base rules.',
     'Puan kesintisi · ters üst eğilim 0,16, ters tepe ve dip yapısı 0,08, hedef yolunda çok temaslı FX bölgesi 0,20. Geçmiş testler temel kuralları ölçer.'));
   for(const row of s.rows){
@@ -731,7 +762,9 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
   const {phase,fraction:f,row}=frame, l=selection.levels;
   const width=R-L,first=Math.max(0,bars.length-24),left=x(first),end=R-8;
   c.save();c.beginPath();c.rect(L,T,width,B-T);c.clip();c.lineWidth=1.3;
-  if(phase==='candles'){
+  if(study.stopTouched){
+    tag(c,L+7,T+16,t('Stop touched · wait for close','Stopa temas · kapanışı bekle'),gold,width-14);
+  }else if(phase==='candles'){
     const from=Math.max(0,bars.findIndex(b=>b[0]>=scan.samples[0][0]));
     const pos=from+f*(bars.length-1-from),k=Math.floor(pos);
     const y1=y(bars[k][4]),y2=y(bars[Math.min(k+1,bars.length-1)][4]);

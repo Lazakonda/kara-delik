@@ -43,6 +43,15 @@ export function netRatio(p,cost=0){
   const fee=p.entry*cost/10000, risk=p.direction*(p.entry-p.stop),reward=p.direction*(p.target-p.entry);
   return risk>0&&reward>fee?(reward-fee)/(risk+fee):null;
 }
+// A conditional trigger is still ahead of the close, with its cancellation
+// boundary behind the close. The same test must apply at historical anchors.
+export function draftBoundary(plan,close){
+  const d=plan?.direction;
+  if(![1,-1].includes(d)||![close,plan.entry,plan.stop].every(Number.isFinite))return 'invalid';
+  if(d*(close-plan.stop)<=0)return 'stop-side';
+  if(d*(plan.entry-close)<=0)return 'trigger-side';
+  return null;
+}
 function candidates(window,cadence,cost){
   const atr=wilderAtr(window);
   if(!(atr>0))return recipes.map(([mode])=>({mode,reason:'volatility'}));
@@ -54,7 +63,7 @@ function candidates(window,cadence,cost){
     const p=native.has(mode)?scenarioFor(window,mode,{cadence}):localRule(window,mode,atr);
     const ratio=netRatio(p,cost), d=p?.direction, distance=Math.abs(p?.entry-close)/atr;
     const reason=!p?.setup?p?.levelStatus??'trend':!ratio||ratio<1.5?'cost':
-      mode.startsWith('push')&&trend===-d?'trend-conflict':distance<.001?'trigger-side':'ready';
+      draftBoundary(p,close)??(mode.startsWith('push')&&trend===-d?'trend-conflict':distance<.001?'trigger-side':'ready');
     const align=trend===d?1:trend===-d?-1:0;
     const strength=reason==='ready'?Math.min(ratio,3)+.32*align+.16*d*Math.sign(fast-slow)+
       .16*d*pressure-.13*distance+.09*Math.min(4,p.quality??0):null;
@@ -77,14 +86,26 @@ function sample(stats,plan,tail,at,anchor,options){
   else if(out.status==='unresolved')stats.open++;
   else stats.miss++;
 }
-export function rankCandidates(rows,stats,context=null){
+// Apply the contextual veto only at the current decision. Disjoint historical
+// observations above describe the base rule, never today's filtered strategy.
+export function rankCandidates(rows,stats,context=null,cost=0){
   const sorted=rows.map(row=>{
     const past=stats.get(row.mode+'|'+row.direction)??empty();
     const n=past.hit+past.stop;
     // A small, capped historical tie-break. No probability fitting.
     const adjustment=n>=5?cap(past.net/(n+12),-.25,.25):0;
     const friction=contextRisk(context,row.plan);
-    return {...row,past,friction,score:row.reason==='ready'?row.strength+adjustment-friction.penalty:null};
+    const barrier=friction.barrier;
+    const room=barrier?netRatio({...row.plan,target:barrier.inner},cost):null;
+    let reason=row.reason;
+    if(reason==='ready'){
+      if(friction.counter&&friction.mixed)reason='opposing-structure';
+      else if(barrier&&!(room>=1.5))reason='fx-room';
+      // Only resolved, disjoint outcomes of this rule and side count.
+      // Use the same minimum as the historical tie-break above.
+      else if(n>=5&&past.hit===0)reason='stops-only';
+    }
+    return {...row,reason,past,friction,room,score:reason==='ready'?row.strength+adjustment-friction.penalty:null};
   }).sort((a,b)=>(b.score??-Infinity)-(a.score??-Infinity));
   const first=sorted.find(r=>r.score!==null),opposite=first&&sorted.find(r=>r.score!==null&&r.direction===-first.direction);
   const split=!!opposite&&first.score-opposite.score<.15;
@@ -118,10 +139,11 @@ export function createScenarioScan(input,{cadence,now,cost=0,horizon=12}={}){
       }
       if(index===data.length-1){
         const context=readContext(data,cadence,now);
-        const summary=rankCandidates(rows,stats,context),recent=window.slice(-20);
+        const summary=rankCandidates(rows,stats,context,cost),recent=window.slice(-20);
+        const trace=rows.map(r=>summary.rows.find(item=>item.mode===r.mode));
         result={...summary,context,reading:measureReading(data,cadence,context),depth:chartDepth(data,cadence,now),inputBars:data.length,scanned,skipped,tests:scanned*recipes.length,samples,cost,horizon,at:anchor+cadence,
           last:data[index][4],atr:wilderAtr(window),high:extreme(recent,1),low:extreme(recent,-1),
-          trace:rows,window,history:[...stats.entries()]};
+          trace,window,history:[...stats.entries()]};
       }
     }
     return {done:!!result,progress:(index-23)/(data.length-23),scanned,tests:scanned*recipes.length,result};

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
-import {createScenarioScan,rankCandidates,netRatio} from '../src/adam-scenario-study.js';
+import {createScenarioScan,rankCandidates,netRatio,draftBoundary} from '../src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from '../src/adam-scenario-view.js';
 import {readFileSync} from 'node:fs';
 const resolve=q=>({'xauusd':'XAU/USD','xau/usd':'XAU/USD',altin:'XAU/USD',btc:'BTC/USD'}[q]);
@@ -196,3 +196,52 @@ for(const q of ['Tetik için mum gövdesi ne kadar olmalı?','Bu planda asgari m
   for(const context of [true,false])assert.deepEqual(parse(q,context),{kind:'review',focus:'plan-trigger-quality'},q);
   assert.equal(parse(q.slice(0,-1)+' ve emir ver',true),null,q);
 }
+
+// These mirrored windows used to produce drafts already beyond the stop.
+for(const d of [1,-1]){
+  const a=run(series(280,d));
+  assert.equal(a.choice,null);
+  assert(a.rows.some(x=>x.reason==='stop-side'));
+  assert.equal(scenarioSelection(a,gate).kind,'hold');
+  const invalid=studyAnswer(a,scenarioSelection(a,gate),{symbol:'Fixture',interval:5,source:'fixture',gate,price:String,time:String,t});
+  assert.match(invalid.text,/stop sınırında/);
+  assert.doesNotMatch(invalid.text,/TP |SL |Giriş koşulu/);
+  const plan={direction:d,entry:100,stop:100-2*d,target:100+4*d};
+  assert.equal(draftBoundary(plan,100-d),null);
+  assert.equal(draftBoundary(plan,plan.stop),'stop-side');
+  assert.equal(draftBoundary(plan,plan.stop-d),'stop-side');
+  assert.equal(draftBoundary(plan,plan.entry),'trigger-side');
+  assert.equal(draftBoundary(plan,plan.entry+d),'trigger-side');
+  const row={plan,direction:d,reason:'ready',mode:'test',strength:2};
+  const ranked=(ctx,cost=0)=>rankCandidates([row],new Map(),ctx,cost);
+  const opposing={higher:{trend:-d},structure:-d};
+  assert.equal(ranked(opposing).rows[0].reason,'opposing-structure');
+  assert(ranked({structure:-d}).choice);
+  const zone={confirmed:true,role:d>0?'roof':'floor',inner:100+3*d,price:100+3.25*d};
+  const fx={levels:[zone]};
+  assert(ranked({fx}).choice);
+  assert.equal(ranked({fx},5).rows[0].reason,'fx-room');
+  assert(ranked({fx:{levels:[{...zone,confirmed:false}]}},5).choice);
+}
+assert.match(answer.text,/Kural geçmişi · net sonuç yok · örnek yetersiz/);
+const stopped=[];
+assert(paintScenario(new Proxy({measureText:s=>({width:s.length*5}),fillText:s=>stopped.push(s)},
+ {get:(o,k)=>o[k]??(()=>{})}),{scan:r,selection:proposal,frame:scenarioFrame(0,false,r),stopTouched:true},
+ {box:[0,0,560,320],bars:data,x:i=>i,y:n=>n,t,price:String}));
+assert.match(stopped.join(' '),/Stopa temas/);
+assert.doesNotMatch(stopped.join(' '),/Long|Short|SL |TP |Tetik/);
+
+const losers=series(280);
+losers.at(-1)[4]+=8;
+losers.at(-1)[2]=Math.max(losers.at(-1)[2],losers.at(-1)[4]+.1);
+const noWins=run(losers);
+assert.equal(noWins.choice,null);
+const historicalBlock=noWins.rows.find(row=>row.reason==='stops-only');
+assert.equal(historicalBlock.past.hit,0);
+assert.equal(historicalBlock.past.stop,13);
+assert.match(studyAnswer(noWins,scenarioSelection(noWins,gate),{symbol:'Fixture',interval:5,source:'fixture',gate,price:String,time:String,t}).text,/13 stop, net sonuçlarda hedef yok/);
+const record=(hit,stop)=>rankCandidates([{mode:'test',direction:1,reason:'ready',strength:2}],
+ new Map([['test|1',{hit,stop,unclear:20,miss:15,open:8,net:-stop+hit*2}]]));
+assert(record(0,4).choice);
+assert.equal(record(0,5).choice,null);
+assert(record(1,5).choice);

@@ -46,7 +46,16 @@ function makeBars(n,period=loadedInterval){
  return [now-(n-i)*step,o,Math.max(o,c)+2,Math.min(o,c)-2,c];});
 }
 let bars=makeBars(280);
-const readChartTab=async s=>({kind:'ready',bars:makeBars(280,s.interval)});
+const currentOpenCandle=()=>null,currentLiveQuote=()=>null;
+const readChartTab=async s=>{
+ const rows=makeBars(280,s.interval);
+ // The unmodified 280-bar fixture closes outside both range stops.
+ // Keep it for the hold test and use an eligible close for the overlay checks.
+ if(s.symbol==='XAU/USD'){
+   const last=rows.at(-1);last[4]+=10;last[2]=Math.max(last[2],last[4]+.1);
+ }
+ return {kind:'ready',bars:rows};
+};
 const installChartTab=(p,s)=>{tab=s.symbol;loadedInterval=s.interval;source='biquote';bars=p.bars;marketRevision++;return true;};
 const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
@@ -377,6 +386,7 @@ try{
     await page.locator('#stop').click();assert.equal(await canvas.getAttribute('data-visible'),'false');
   }
   await send('xausd işlem öbnerisi ver');await wait(/XAU\/USD.*5 dk/);
+  assert.match(await answer.innerText(),/Koşullu[\s\S]*SL’ye temas[\s\S]*Kural geçmişi/);
   assert.equal(await canvas.getAttribute('data-visible'),'true');
   assert.match(await answer.innerText(),/2056 kontrol/);
   const phases=await canvas.getAttribute('data-phases');
