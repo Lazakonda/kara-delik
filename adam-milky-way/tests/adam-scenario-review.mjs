@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {recipes} from "../src/adam-scenario-study.js";
-import {studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
+import {scenarioRuleVersion} from '../src/market.js';
+import {studyTriggerQualityAnswer,studyTriggerDistanceAnswer,studyLevelBasisAnswer,studyRiskDistanceAnswer,studyFreshnessAnswer,studyClosedAgeAnswer,studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
 const ctx={price:n=>n.toFixed(2),time:String,t:(_,tr)=>tr};
 const levels={direction:1,entry:100,stop:97,target:106};
 const before={period:'5',closeTime:1000,scan:{cost:2,horizon:12},selection:{kind:'conditional',mode:'pullback',levels}};
@@ -60,3 +61,88 @@ for(const patch of [{at:1800000000},{inputBars:279},{tests:-1},{skipped:undefine
   assert.match(studyEvidenceAnswer({...evidence,scan:{...evidence.scan,...patch}},ctx),/doğrulayamadım/);
 }
 console.log('Scenario review: accurate candle times, changed levels only, cost and horizon, withdrawn/reversed plan, no new close.');
+
+const provenance=(study=evidence,currentPeriod='5',current=true)=>studySourceAnswer(study,{...ctx,currentPeriod,current});
+assert.match(provenance(),/Planın kaynağı: XAU\/USD · 5 dk · biquote[\s\S]*2027-01-15 08:05 UTC[\s\S]*Görüntülenen zaman dilimi: 5 dk[\s\S]*kontrol edilmiş veri durumuna ait[\s\S]*Yeni analiz yapmadım/);
+assert.match(provenance(evidence,'60'),/Görüntülenen zaman dilimi: 60 dk[\s\S]*geçmiş referanstır, yeni sinyal değildir/);
+assert.match(provenance(evidence,'5',false),/güncel geçerliliği doğrulanmadı/);
+for(const study of [{...evidence,scan:{...evidence.scan,at:1}},{...evidence,period:'foo'},{...evidence,provider:null}])
+  assert.match(provenance(study),/kaynağını doğrulayamadım/);
+
+const baseStamp=evidence.closeTime;
+const seq=[0,300,600,900].map(offset=>[baseStamp+offset,100,105,95,101]);
+const age=(rows=seq,elapsed=900,stud=evidence)=>studyClosedAgeAnswer(stud,rows,{now:baseStamp+elapsed,t:ctx.t});
+assert.match(age(),/kapanışı: 2[\s\S]*Oluşan mum hariç[\s\S]*geçerlilik teyidi/);
+assert.match(age(seq.slice(0,1),300),/kapanışı: 0[\s\S]*Sonraki kapanmış mum yüklü değil/);
+assert.match(age([seq[0],seq[2],seq[3]]),/kapanışı: 1[\s\S]*Zaman kopukluğu var: 1/);
+assert.match(age(seq.slice(1)),/Kaynak mum yüklü kapanmış geçmişte bulunmuyor/);
+assert.match(age([seq[0],seq[0]]),/doğrulayamadım/);
+assert.match(age(seq,900,{...evidence,scan:{at:1}}),/doğrulayamadım/);
+assert.match(age([seq[0],[baseStamp+300,100,90,95,101],seq[2],seq[3]]),/doğrulayamadım/);
+
+const freshnessPlan={...evidence,scope:'s',revision:'r',key:'k'};
+const freshnessState={period:'5',scope:'s',revision:'r',key:'k',ready:true,lastClosed:evidence.closeTime};
+const fresh=(state={},plan=freshnessPlan)=>studyFreshnessAnswer(plan,{...freshnessState,...state,t:ctx.t});
+assert.match(fresh(),/fark bulamadım[\s\S]*giriş teyidi veya yeni analiz değildir/);
+assert.match(fresh({period:'60',scope:'s2',lastClosed:evidence.closeTime+600}),/zaman dilimi farklı: 5 dk → 60 dk[\s\S]*Grafik kapsamı/);
+assert.doesNotMatch(fresh({period:'60',lastClosed:evidence.closeTime+600}),/Sonraki doğrulanmış mum/);
+assert.match(fresh({lastClosed:evidence.closeTime+300,revision:'r2',key:'k2'}),/Sonraki doğrulanmış mum[\s\S]*revizyonu farklı[\s\S]*karar durumu farklı/);
+assert.match(fresh({ready:false,gateNote:'Piyasa kapalı.'}),/hazır olduğu doğrulanmadı. Piyasa kapalı/);
+assert.match(fresh({}, {...freshnessPlan,key:null}),/durumunu doğrulayamadım/);
+
+const distances=(selection=scoped.selection,cost=2)=>studyRiskDistanceAnswer({...scoped,selection,scan:{cost}},ctx);
+assert.match(distances(),/Koşullu taslak; giriş teyit edilmedi[\s\S]*Long[\s\S]*Giriş-stop fiyat mesafesi: 3.00[\s\S]*Giriş-hedef fiyat mesafesi: 6.00[\s\S]*Brüt ödül\/risk: 2,00R[\s\S]*2 baz puan[\s\S]*Net ödül\/risk: 1,98R[\s\S]*Yeni analiz yapmadım/);
+assert.match(distances({kind:'confirmed',levels:{direction:-1,entry:100,stop:103,target:94}},0),/gerçekleşen emir değil[\s\S]*Short[\s\S]*3.00[\s\S]*6.00[\s\S]*Net ödül\/risk: 2,00R/);
+assert.match(studyRiskDistanceAnswer({...scoped,scan:{}},ctx),/Brüt ödül\/risk: 2,00R[\s\S]*maliyet yok; net oranı doğrulayamıyorum/);
+for(const cost of [null,-1,NaN,'2'])assert.match(distances(scoped.selection,cost),/net oranı doğrulayamıyorum/);
+assert.match(distances(scoped.selection,600),/pozitif net ödül\/risk doğrulanamıyor/);
+for(const l of [null,{...levels,stop:100},{...levels,target:99},{...levels,direction:-1},{...levels,entry:NaN},{...levels,stop:0}]){
+  assert.match(distances({kind:'conditional',levels:l}),/doğrulanmış giriş, stop ve hedef mesafeleri yok/);
+}
+for(const kind of ['hold','managed'])assert.match(distances({kind,levels}),/mesafeleri yok/);
+
+const basis=(selection=scoped.selection,part='both')=>studyLevelBasisAnswer({...scoped,selection},{...ctx,part});
+const swing={kind:'conditional',levels:{...levels,stopBasis:'swing',targetBasis:'projection'}};
+assert.match(basis(swing),/Koşullu taslak[\s\S]*SL 97.00 · Stop gerekçesi: gözlenen fiyat salınımı[\s\S]*TP 106.00 · Hedef gerekçesi: hesaplanan izdüşüm; gözlenen bir fiyat seviyesi değil[\s\S]*yeni analiz yapmadım/);
+assert.doesNotMatch(basis(swing,'stop'),/TP |Hedef gerekçesi/);
+assert.doesNotMatch(basis(swing,'target'),/SL |Stop gerekçesi/);
+assert.match(basis({kind:'confirmed',levels:{direction:-1,entry:100,stop:103,target:94,stopBasis:'atr',targetBasis:'swing'}}),/gerçekleşen emir değil[\s\S]*ATR tabanlı[\s\S]*gözlenen fiyat bariyeri/);
+assert.match(basis({kind:'confirmed',levels:{...levels,stopBasis:'bogus'}}),/Stop gerekçesi: kayıtlı değil[\s\S]*Hedef gerekçesi: kayıtlı değil/);
+assert.match(basis({kind:'conditional',levels:{...levels,stopBasis:'atr'}}),/ATR tabanlı[\s\S]*Hedef gerekçesi: kayıtlı değil/);
+for(const selection of [{kind:'hold',levels},{kind:'managed',levels},{kind:'conditional',levels:null},{kind:'conditional',levels:{...levels,stop:110}}])
+  assert.match(basis(selection),/doğrulanmış plan seviyesi yok/);
+
+const triggerAnchor=1800000000,triggerNow=triggerAnchor+310;
+const triggerFixture=(close=98,direction=1,atr=2)=>{
+  const row=[triggerAnchor,close,close+1,close-1,close];
+  const plan={...scoped,closeTime:triggerAnchor,scan:{at:triggerAnchor+300,last:close,atr,window:[row]},
+    selection:{kind:'conditional',levels:{entry:100,stop:100-direction*3,target:100+direction*6,direction}}};
+  return {plan,row};
+};
+const trigger=(close,direction,atr)=>{const {plan,row}=triggerFixture(close,direction,atr);return studyTriggerDistanceAnswer(plan,row,{...ctx,now:triggerNow})};
+assert.match(trigger(98,1,2),/Long[\s\S]*Kaynak mum kapanışı: 2027-01-15 08:05 UTC[\s\S]*Kapanış fiyatı: 98.00 · Giriş eşiği: 100.00[\s\S]*Tetiğe kalan fiyat mesafesi: 2.00[\s\S]*yaklaşık 1,00 ATR[\s\S]*giriş teyidi değildir[\s\S]*Yeni analiz yapmadım/);
+assert.match(trigger(102,-1,2),/Short[\s\S]*Tetiğe kalan fiyat mesafesi: 2.00/);
+for(const direction of [1,-1]){
+  assert.match(trigger(100,direction,2),/Kapanış tam tetik eşiğinde/);
+  assert.match(trigger(100+direction*2,direction,2),/tetik eşiğini şu fiyat mesafesiyle aşmış: 2.00/);
+}
+for(const atr of [null,0,-1,NaN,'2'])assert.match(trigger(98,1,atr),/Geçerli kayıtlı ATR yok/);
+const validTrigger=triggerFixture();
+const triggerRead=(plan=validTrigger.plan,row=validTrigger.row,now=triggerNow)=>studyTriggerDistanceAnswer(plan,row,{...ctx,now});
+for(const row of [null,[...validTrigger.row.slice(0,4),99],[triggerAnchor+300,...validTrigger.row.slice(1)], [triggerAnchor,98,99,97.5,98]])
+  assert.match(triggerRead(validTrigger.plan,row),/kaynak mum kapanışını doğrulayamadım/);
+assert.match(triggerRead(validTrigger.plan,validTrigger.row,triggerAnchor+299),/doğrulayamadım/);
+assert.match(triggerRead({...validTrigger.plan,scan:{...validTrigger.plan.scan,at:triggerAnchor}}),/doğrulayamadım/);
+assert.match(triggerRead({...validTrigger.plan,selection:{kind:'conditional',levels:{...levels,stop:101}}}),/doğrulayamadım/);
+for(const kind of ['hold','managed','confirmed'])assert.match(triggerRead({...validTrigger.plan,selection:{kind,levels}}),/bekleyen koşullu tetik yok/);
+
+assert.match(triggerRead({...validTrigger.plan,scan:{...validTrigger.plan.scan,last:undefined,window:[[triggerAnchor,98,99,97]]}},[triggerAnchor,98,99,97]),/doğrulayamadım/);
+
+const quality=(l,kind='conditional')=>studyTriggerQualityAnswer({...scoped,selection:{kind,levels:l,mode:'pullback'}},ctx);
+const measured={...levels,pattern:'double-bottom',ruleVersion:scenarioRuleVersion,minBody:.18,minClearance:.06};
+assert.match(quality(measured),/üstünde kapanmalı[\s\S]*Fitil tek başına[\s\S]*Asgari mum gövdesi: 0,18 · Tetiği aşan asgari kapanış payı: 0,06[\s\S]*ayrı bir mumda geri test/);
+assert.match(quality({...measured,pattern:'double-top',direction:-1,stop:103,target:94}),/altında kapanmalı/);
+assert.match(quality(levels),/sayısal gövde veya kapanış payı alt sınırı yok/);
+for(const patch of [{pattern:'fake'},{ruleVersion:'old'},{minBody:0},{minClearance:Infinity}])
+  assert.match(quality({...measured,...patch}),/eşiklerini doğrulayamadım/);
+for(const kind of ['hold','confirmed','managed'])assert.match(quality(measured,kind),/bekleyen koşullu tetik yok/);

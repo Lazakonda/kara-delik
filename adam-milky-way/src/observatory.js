@@ -1,8 +1,8 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99687';
-import {auditCopy} from './adam-context-copy.js?v=99673';
-import {auditPrior} from './adam-scenario-context.js?v=99673';
-import {createScenarioScan} from './adam-scenario-study.js?v=99687';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,windowReading} from './adam-scenario-view.js?v=99687';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99720';
+import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99713';
+import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99713';
+import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99720';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99720';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -31,7 +31,7 @@ import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelP
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99663';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from './adam-symbol-intent.js?v=99663';
 import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval} from './adam-guided-plot.js?v=99668';
-import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99686';
+import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99697';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
 import {readAdamBreakRow,pinAdamBreakRow,currentPinnedAdamBreak,readAdamBreakExplanation,readAdamBreakConfirmation,formatAdamBreakExplanation,recheckAdamFocusedBreak,pinAdamFocusedBreak} from './adam-break-selection.js?v=99663';
@@ -90,7 +90,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99663';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99686';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99697';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99687";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99720";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3781,6 +3781,11 @@ function adamAppearanceEditSnapshot(){
 
 function runAdamWorkspace(action){
   const {id}=action;
+  if(id==='recent-closed-candle-list'&&action.assumeClosed===true){
+    const result=runAdamWorkspace({...action,assumeClosed:false});
+    return phrase('This query uses closed candles only; the forming candle is excluded.',
+      'Bu sorguda yalnızca kapanmış mumlar esas alınır; oluşan mum hariç.')+'\n'+result;
+  }
   const no=()=>phrase('That control is unavailable in this view.','Bu görünümde ilgili araç kullanılamıyor.');
   const reply=name=>phrase('Chart · ','Grafik · ')+name;
   const show=()=>chartReadingDock.showChart({protectDraft:true});
@@ -4620,7 +4625,7 @@ function runAdamWorkspace(action){
     const inWindow=action.inWindow===true;
     const window=inWindow?adamVerifiedClosedChartWindow(chartFrame):null;
     if(inWindow&&!window)return no();
-    const end=window?.last??scope.end,start=Math.max(window?.first??0,end-count),rows=[];
+    const end=window?.last??scope.end,start=Math.max(window?.first??0,end-count-(action.wickReentry===true?1:0)),rows=[];
     if(!adamVerifyClosedTape(end,(row,index)=>{
       if(index<start)return;
       if(!adamValidClosedOhlc(row))return false;
@@ -4628,19 +4633,187 @@ function runAdamWorkspace(action){
     }))return phrase('I could not verify the sequence or prices of the requested closed candles.',
       'İstenen kapanmış mumların sırasını veya fiyatlarını doğrulayamadım.');
     const replay=replayEnd!==null,feed=source==='CSV'?phrase('Local CSV','Yerel CSV'):source;
-    if(action.directions===true){
+    if(action.wickReentry===true){
+      const step=Number(scope.interval)*60;
+      if(!Number.isSafeInteger(step)||step<=0)return no();
+      const heading=scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+feed+' · '+
+        (replay?phrase('Revealed closed candles in replay','Tekrarda açığa çıkan kapanmış mumlar'):
+          phrase('Verified loaded closed candles','Doğrulanan yüklü kapanmış mumlar'));
+      let checked=0,up=0,down=0,matching=0,gaps=0;
+      const evidence=[];
+      for(let i=1;i<rows.length;i++){
+        const [previousTime,,previousHigh,previousLow]=rows[i-1];
+        const [time,open,high,low,close]=rows[i];
+        if(time-previousTime!==step){gaps++;continue;}
+        checked++;
+        if(Math.min(open,close)<previousLow||Math.max(open,close)>previousHigh)continue;
+        const above=high>previousHigh,below=low<previousLow;
+        if(above)up++;
+        if(below)down++;
+        if(above||below){
+          matching++;
+          if(action.wickEvidence===true){
+            const scale=Math.max(Math.abs(high),Math.abs(low),Math.abs(previousHigh),Math.abs(previousLow));
+            const display=value=>priceText(value,scope.symbol,scale);
+            const direction=above&&below?phrase('Both sides','İki taraf'):above?phrase('Upper wick','Üst fitil'):phrase('Lower wick','Alt fitil');
+            evidence.push(phrase('UTC opening: ','UTC açılış: ')+timeLabel(time)+' · '+direction+
+              ' · '+phrase('Candle low–high: ','Mum dip–tepe: ')+display(low)+' – '+display(high)+
+              ' · '+phrase('Previous low–high: ','Önceki dip–tepe: ')+display(previousLow)+' – '+display(previousHigh));
+          }
+        }
+      }
+      const unavailable=count-checked-gaps;
+      return [heading,phrase('Requested: ','İstenen: ')+count+' · '+phrase('Compared: ','Karşılaştırılan: ')+checked,
+        checked?phrase('Candles with a wick beyond the prior range and a body inside: ',
+          'Fitili taşan, gövdesi önceki aralıkta kalan mum: ')+matching+' · '+
+          phrase('Above: ','Üstte: ')+up+' · '+phrase('Below: ','Altta: ')+down:
+          phrase('No comparable consecutive closed candles.','Karşılaştırılabilir ardışık kapanmış mum yok.'),
+        gaps?phrase('Skipped because of a time gap: ','Zaman kopukluğu nedeniyle atlanan: ')+gaps:null,
+        unavailable?phrase('Could not compare because history was insufficient: ','Geçmiş veri yetersiz olduğu için karşılaştırılamayan: ')+unavailable:null,
+        checked?phrase('A two-sided wick counts once in the candle total.',
+          'İki taraftan taşan mum, mum toplamında bir kez sayılır.'):null,
+        action.wickEvidence===true&&checked?(evidence.length?phrase('Matching closed candles:','Eşleşen kapanmış mumlar:'):
+          phrase('No matching candles among the compared candles.','Karşılaştırılan mumlarda eşleşme yok.')):null,
+        ...evidence,
+
+      ].filter(Boolean).join('\n');
+    }
+    if(action.bodyShare===true||action.rangeOverlap===true){
+      const heading=scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+feed+' · '+
+        (replay?phrase('Revealed closed candles in replay','Tekrarda açığa çıkan kapanmış mumlar'):
+          phrase('Verified loaded closed candles','Doğrulanan yüklü kapanmış mumlar'));
+      const answer=(...lines)=>[heading,...lines].join('\n');
+      if(rows.length!==2)return answer(phrase('Two verified closed candles are required.',
+        'Karşılaştırmak için doğrulanmış iki kapanmış mum gerekiyor.'));
+      const step=Number(scope.interval)*60;
+      if(!Number.isSafeInteger(step)||step<=0||rows[1][0]-rows[0][0]!==step)
+        return answer(phrase('There is a time gap between these candles; they are not consecutive.',
+          'Mumlar arasında zaman kopukluğu var; ardışık değiller.'));
+      if(action.rangeOverlap===true){
+        const lower=Math.max(rows[0][3],rows[1][3]),upper=Math.min(rows[0][2],rows[1][2]);
+        const display=value=>priceText(value,scope.symbol,Math.max(...rows.flatMap(row=>[Math.abs(row[2]),Math.abs(row[3])])));
+        const sources=rows.map(([time,,high,low],i)=>(i===0?phrase('Previous candle','Önceki mum'):
+          phrase('Latest candle','Son mum'))+' · '+phrase('UTC opening: ','UTC açılış: ')+timeLabel(time)+' · '+
+          display(low)+' – '+display(high));
+        const distance=Math.abs(upper-lower);
+        const measured=Number.isFinite(distance)?display(distance):phrase('could not be calculated','hesaplanamadı');
+        if(lower===upper)return answer(...sources,phrase('The ranges only touch at: ','Aralıklar yalnızca şu fiyatta temas ediyor: ')+display(lower));
+        if(lower>upper)return answer(...sources,phrase('The price ranges do not overlap. Distance between them: ',
+          'Fiyat aralıkları örtüşmüyor. Aralarındaki mesafe: ')+measured);
+        return answer(...sources,phrase('Shared price range: ','Ortak fiyat aralığı: ')+display(lower)+' – '+display(upper)+
+          ' · '+phrase('Width: ','Genişlik: ')+measured);
+      }
+      const spans=rows.map(([time,open,high,low,close])=>({time,range:high-low,body:Math.abs(close-open)}));
+      if(spans.some(({range,body})=>!Number.isFinite(range)||!Number.isFinite(body)))
+        return answer(phrase('The price ranges could not be verified.','Mumların fiyat aralıklarını doğrulayamadım.'));
+      const pct=new Intl.NumberFormat(language?'tr-TR':'en',{style:'percent',maximumFractionDigits:2});
+      const ratios=spans.map(({body,range})=>range>0?body/range:null);
+      const labels=[phrase('Previous candle','Önceki mum'),phrase('Latest candle','Son mum')];
+      const values=spans.map(({time},i)=>labels[i]+' · '+phrase('UTC opening: ','UTC açılış: ')+timeLabel(time)+' · '+
+        (ratios[i]===null?phrase('undefined (high equals low)','hesaplanamaz (tepe = dip)'):pct.format(ratios[i])));
+      if(ratios.includes(null))return answer(...values,phrase('Zero range: no comparison.','Sıfır aralık nedeniyle karşılaştırma yapılamaz.'));
+      const same=Math.abs(ratios[0]-ratios[1])<=4*Number.EPSILON;
+      const verdict=same?phrase('Both body shares are equal.','İki mumun gövde oranı eşit.'):
+        pct.format(ratios[0])===pct.format(ratios[1])?phrase('Both body shares round to the same percentage.',
+          'Yuvarlanınca iki mumun gövde oranı aynı görünüyor.'):
+          (ratios[0]>ratios[1]?phrase('The previous candle has the larger body share.','Önceki mumun gövde oranı daha yüksek.'):
+            phrase('The latest candle has the larger body share.','Son mumun gövde oranı daha yüksek.'));
+      return answer(...values,verdict);
+    }
+    if(action.closePosition===true||action.composition===true){
+      const bar=rows.at(-1);
+      if(!bar)return phrase('No verified closed candles are available.','Doğrulanmış kapanmış mum yok.');
+      const [time,open,high,low,close]=bar;
+      const range=high-low;
+      const heading=scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+feed+' · '+
+        (replay?phrase('Last revealed closed candle in replay','Tekrarda açığa çıkan son kapanmış mum'):
+          phrase('Last verified loaded closed candle','Doğrulanan son yüklü kapanmış mum'));
+      const display=value=>priceText(value,scope.symbol,Math.max(Math.abs(high),Math.abs(low)));
+      if(action.composition===true){
+        if(!Number.isFinite(range))return phrase('The price range could not be verified.',
+          'Mumun fiyat aralığını doğrulayamadım.');
+        const pct=new Intl.NumberFormat(language?'tr-TR':'en',{style:'percent',maximumFractionDigits:2});
+        const parts=[
+          [phrase('Body','Gövde'),Math.abs(close-open)],
+          [phrase('Upper wick','Üst fitil'),high-Math.max(open,close)],
+          [phrase('Lower wick','Alt fitil'),Math.min(open,close)-low],
+        ];
+        return [heading,phrase('UTC opening: ','UTC açılış: ')+timeLabel(time),
+          phrase('High − low: ','Tepe − dip: ')+display(range),
+          ...parts.map(([label,length])=>label+': '+display(length)+(range>0?' · '+pct.format(length/range):'')),
+          range===0?phrase('High and low are equal; percentages are undefined.',
+            'Tepe ve dip eşit; oran hesaplanamaz.'):
+            phrase('Percentages are rounded.','Oranlar yuvarlanmıştır.')].join('\n');
+      }
+      const info=[heading,phrase('UTC opening: ','UTC açılış: ')+timeLabel(time),
+        phrase('Low: ','En düşük: ')+display(low)+' · '+phrase('Close: ','Kapanış: ')+display(close)+' · '+
+          phrase('High: ','En yüksek: ')+display(high)];
+      if(range===0)info.push(phrase('High and low are equal; no relative close position.',
+        'Tepe ve dip eşit; aralık içindeki konum hesaplanamaz.'));
+      else if(!Number.isFinite(range))info.push(phrase('The price range could not be verified.',
+        'Mumun fiyat aralığını doğrulayamadım.'));
+      else{
+        const position=(close-low)/range;
+        const pct=new Intl.NumberFormat(language?'tr-TR':'en',{style:'percent',maximumFractionDigits:2}).format(position);
+        const near=close===low?phrase('at the low','dipte'):close===high?phrase('at the high','tepede'):
+          Math.abs(position-.5)<=4*Number.EPSILON?phrase('at the midpoint','tam ortada'):
+          position>.5?phrase('closer to the high','tepeye daha yakın'):phrase('closer to the low','dibe daha yakın');
+        info.push(phrase('Position from the low: ','Dipten itibaren konum: ')+pct+' · '+near);
+      }
+      return info.join('\n');
+    }
+    if(action.widest===true){
       if(!rows.length)return phrase('No verified closed candles are available.','Doğrulanmış kapanmış mum yok.');
-      let up=0,down=0,equal=0;
-      for(const [,open,,,close] of rows){
-        if(close>open)up++;
-        else if(close<open)down++;
+      const spans=rows.map(([time,,high,low])=>({time,high,low,range:high-low}));
+      if(spans.some(x=>!Number.isFinite(x.range)))return phrase('The price ranges could not be verified.',
+        'Mumların fiyat aralıklarını doğrulayamadım.');
+      const best=spans.reduce((a,b)=>b.range>a.range?b:a);
+      const tied=spans.filter(x=>{
+        // Ignore only subtraction roundoff at the scale of the source prices.
+        const tolerance=2*Number.EPSILON*Math.max(Math.abs(best.high),Math.abs(best.low),Math.abs(x.high),Math.abs(x.low));
+        return best.range-x.range<=tolerance;
+      });
+      const display=value=>priceText(value,scope.symbol,Math.max(Math.abs(best.high),Math.abs(best.low)));
+      return [
+        scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+feed+' · '+
+          (replay?phrase('Revealed closed candles in replay: ','Tekrarda açığa çıkan kapanmış mumlar: '):
+            phrase('Verified loaded closed candles: ','Doğrulanan yüklü kapanmış mumlar: '))+rows.length,
+        phrase('Largest high–low range: ','En geniş fiyat aralığı: ')+display(best.range),
+        tied.length>1?phrase('Candles tied for the widest range: ','En geniş aralıkta eşit mum sayısı: ')+tied.length:null,
+        ...tied.map(x=>phrase('UTC opening: ','UTC açılış: ')+timeLabel(x.time)+' · '+
+          phrase('High: ','En yüksek: ')+display(x.high)+' · '+phrase('Low: ','En düşük: ')+display(x.low)),
+        rows.length<count?phrase('Requested: ','İstenen: ')+count+phrase('; only counted the available candles.',
+          '; yalnızca mevcut mumlar sayıldı.'):null
+      ].filter(Boolean).join('\n');
+    }
+    if(action.directions===true||action.streaks===true){
+      if(!rows.length)return phrase('No verified closed candles are available.','Doğrulanmış kapanmış mum yok.');
+      let up=0,down=0,equal=0,longestUp=0,longestDown=0,run=0,lastTime=null,lastDirection=0,breaks=0;
+      const step=Number(scope.interval)*60;
+      for(const [time,open,,,close] of rows){
+        const direction=close>open?1:close<open?-1:0;
+        if(direction>0)up++;
+        else if(direction<0)down++;
         else equal++;
+        if(action.streaks!==true)continue;
+        const timeBreak=lastTime!==null&&time-lastTime!==step;
+        if(timeBreak)breaks++;
+        run=direction?(timeBreak||direction!==lastDirection?1:run+1):0;
+        if(direction>0)longestUp=Math.max(longestUp,run);
+        else if(direction<0)longestDown=Math.max(longestDown,run);
+        lastTime=time;lastDirection=direction;
       }
       return [
         scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+feed+' · '+
           (replay?phrase('Revealed closed candles in replay: ','Tekrarda açığa çıkan kapanmış mumlar: '):
             phrase('Verified loaded closed candles: ','Doğrulanan yüklü kapanmış mumlar: '))+rows.length,
-        phrase('Up: ','Yükseliş: ')+up+' · '+phrase('Down: ','Düşüş: ')+down+' · '+phrase('Open equals close: ','Açılış = kapanış: ')+equal,
+        action.streaks===true?
+          phrase('Longest up streak: ','En uzun yükseliş serisi: ')+longestUp+' · '+
+            phrase('Longest down streak: ','En uzun düşüş serisi: ')+longestDown:
+          phrase('Up: ','Yükseliş: ')+up+' · '+phrase('Down: ','Düşüş: ')+down+' · '+phrase('Open equals close: ','Açılış = kapanış: ')+equal,
+        action.streaks===true?phrase('Direction compares each close with its own open. Flat candles and time gaps break a streak.',
+          'Yönü her mumun kendi açılışına göre saydım. Eşit kapanışlar ve zaman boşlukları seriyi keser.'):null,
+        action.streaks===true&&breaks?phrase('Time discontinuities: ','Zaman kopukluğu: ')+breaks:null,
         rows.length<count?phrase('Requested: ','İstenen: ')+count+phrase('; only counted the available candles.',
           '; yalnızca mevcut mumlar sayıldı.'):null,
       ].filter(Boolean).join('\n');
@@ -5714,8 +5887,8 @@ function drawAdamAverage(ctx,{data,firstVisible,ending,position,priceY,right,bot
   });
   ctx.restore();
 }
-function replyAdam(text,details=''){
-  chartQuestion={workspaceReply:text,workspaceDetails:details};
+function replyAdam(text,details='',historyReading=null){
+  chartQuestion={workspaceReply:text,workspaceDetails:details,...(historyReading?{historyReading}:{})};
   renderChartAnswer();
 }
 function syncAdamLayers(ids,preset){
@@ -9735,6 +9908,20 @@ function sameStudyMarket(plan){
 }
 function studyRequest(message){
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  // Explicit visible-range wording must not fall through to the live study.
+  if(/^(?:(?:adam|lutfen) )*(?:(?:sadece|yalnizca) )?(?:ekrandaki|gorunen|su an gorunen|grafikte gorunen) (?:(?:kapanmis|kapanan) )?(?:mumlari|barlari) (?:oku|incele|yorumla|okur musun|okuyabilir misin|inceler misin|inceleyebilir misin)(?: lutfen)?$/.test(q)||
+     /^(?:please )?read (?:only )?(?:the )?visible (?:closed )?candles(?: please)?$/.test(q))
+    return {kind:'scan',focus:'read',viewport:true};
+  if(chartQuestion?.historyReading?.explicit){
+    if(/^(?:(?:adam|peki|lutfen) )*(?:neden|niye) rsi(?: ?14)?(?: yi)? (?:gostermedin|vermedin|hesaplamadin|yok)$/.test(q)||
+       /^why (?:didn['’]?t|did not) you (?:show|calculate) (?:the )?rsi(?: ?14)?$/.test(q))
+      return {kind:'history-explain',part:'rsi'};
+    if(/^(?:(?:adam|peki|lutfen) )*(?:neden|niye) (?:sadece|yalnizca) (?:ozetledin|ozet verdin|mumlari saydin)$/.test(q)||
+       /^why did you only (?:summari[sz]e|give a summary)$/.test(q))
+      return {kind:'history-explain',part:'summary'};
+  }
+  if(chartQuestion?.historyReading&&/^(?:(?:adam|peki|gercekten|bundan|buna|lutfen) )*(?:emin(?: ?mi(?:sin|siniz|sn|sniz)?| misn)?|eminmi sin|are you sure|double check|recheck|(?:(?:bir daha|yeniden|tekrar|bastan sona|bastan|bir kez daha) )+(?:kontrol et|incele|bak|kontrol eder(?: misin)?|bakar(?: misin)?|bakabilir(?: misin)?))(?: lutfen)?$/.test(q))
+    return {kind:'history-recheck'};
   if(/^(?:(?:adam|peki|gercekten|bundan|buna|bu islemden|bu pozisyondan|verdigin pozisyondan|verdigin islemden|lutfen) )*(?:emin ?mi(?:sin|siniz|sn)|emin misn|eminmi sin|are you sure|double check|recheck|(?:(?:bu |verdigin )?(?:islemi|pozisyonu|plani|oneriyi) )?(?:(?:bir daha|yeniden|tekrar|bastan sona|bastan|bir kez daha) )+(?:kontrol et|incele|bak|analiz et|degerlendir))(?: lutfen)?$/.test(q))return {kind:'review'};
   return readScenarioRequest(message,token=>{
     const name=token.toUpperCase();
@@ -9776,7 +9963,7 @@ function studyProjection(){
 }
 function studyDecisionKey(gate){
   const l=gate.levels;
-  return JSON.stringify([gate.status,gate.mode,gate.until,l?.entry,l?.stop,l?.target,l?.management]);
+  return JSON.stringify([gate.status,gate.mode,gate.until,l?.entry,l?.stop,l?.target,l?.management,l?.stopBasis,l?.targetBasis]);
 }
 function removeScenarioLayer(){
   const old=adamScenarioLayer;
@@ -9809,54 +9996,141 @@ function scenarioPlotStatus(study){
   }
   return header+'\n'+result;
 }
-function readAdamWindow(intent,previous=null){
-  const symbol=currentSymbol()[0],interval=String(loadedInterval),width=chartWindow();
-  const end=(replayEnd??bars.length)-chartOffset;
-  // "Full" on an old chart means its revealed prefix, never future bars.
-  const start=Math.max(0,end-(intent.lens==='full'?720:width));
-  const owner=studyScope();
-  if(view!=='bars'||state!=='ready'||!source||tracked||pairWorkspace?.isOpen?.()||byId('pair-compare')?.open||
-     interval!==String(byId('lens').value)||!Number.isInteger(width)||width<1||
-     !Number.isInteger(end)||end<=start||end>bars.length||feedWarning||
-     (intent.symbol&&intent.symbol!==symbol)||(intent.interval&&intent.interval!==interval)){
-    replyAdam(phrase('Select one matching chart with closed candles.','Kapanmış mumları olan tek bir grafik ve aynı zaman dilimini seç.'));return;
-  }
-  const rows=bars.slice(start,end);
-  const dataKey=JSON.stringify(rows);
-  if(previous&&(owner!==previous.owner||previous.dataKey!==dataKey)){
-    replyAdam(phrase('The chart slice changed. Ask to read it again.',
-      'Grafik kesiti değişti. Yeniden okumam için “Ekrandaki grafiği oku” yaz.'));return;
-  }
-  const answer=windowReading(rows,{interval,now:Date.now()/1000,price:priceText,time:timeLabel,
-    t:phrase,symbol,source,lens:intent.lens,heikin:chartType==='heikin'});
-  if(!answer){
-    replyAdam(phrase('This range has missing or unverified prices.','Bu aralıktaki mumları doğrulayamadım.'));return;
-  }
-  if(!chartOffset&&replayEnd===null&&(!autoFollow||navigator.onLine===false||!studyGate().ready))
-    answer.text+=phrase('\nStored data only. Live status unverified.','\nKayıtlı veriler. Güncellik doğrulanmadı.');
-  chartQuestion={workspaceReply:(previous?phrase('Rechecked · Same slice','Yeniden kontrol ettim · Aynı kesit')+'\n':'')+answer.text,
-    workspaceDetails:answer.details,rangeVerified:true,chartSlice:{intent,owner,dataKey}};
-  renderChartAnswer();
+function visibleOhlcReadingCopy(scan,scope){
+  const {counts,first,last,high,low,inputBars,gapCount,recentGaps}=scan;
+  const gaps=gapCount?[
+    phrase('Time gaps: ','Zaman boşluğu: ')+gapCount+'. '+phrase(
+      'The cause was not verified. Only visible closed candles were summarized; no gap was filled and no technical signal was produced.',
+      'Nedeni doğrulanmadı. Yalnız görünen kapanmış mumları özetledim; boşlukları doldurmadım ve teknik sinyal üretmedim.'),
+    (gapCount>recentGaps.length?phrase('Most recent gaps: ','En son boşluklar: '):
+      phrase('Gap intervals: ','Boşluk aralıkları: '))+
+      recentGaps.map(({from,to})=>timeLabel(from)+' → '+timeLabel(to)).join(' · '),
+  ]:[];
+  const level=n=>priceText(n,scope.symbol);
+  return [
+    scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+source,
+    ...(gapCount?gaps:[phrase('Short range: price movements in these candles only. A full technical read needs at least 24 consecutive closed candles.',
+      'Kısa pencere: Yalnız bu mumlardaki fiyat hareketi. Tam teknik okuma için en az 24 kesintisiz kapanmış mum gerekir.')]),
+    phrase('Up ','Yükselen ')+counts.up+' · '+phrase('Down ','Düşen ')+counts.down+' · '+phrase('Flat ','Yatay ')+counts.flat,
+    (inputBars===1?phrase('Close: ','Kapanış: ')+level(last):
+      phrase('First and last close: ','İlk ve son kapanış: ')+level(first)+' → '+level(last))+
+      ' · '+phrase('Low–high: ','En düşük–en yüksek: ')+level(low)+' – '+level(high),
+  ].join('\n');
 }
-function runScenarioRequest(intent){
-  if(intent.kind==='review'&&!intent.focus&&chartQuestion?.chartSlice){
-    const previous=chartQuestion.chartSlice;
-    readAdamWindow(previous.intent,previous);return;
+function replyVisibleChartReading(scope,intent,previous=null){
+  const frame=chartFrame,offset=chartOffset,input=bars,stamp=studyScope();
+  const explicit=previous?.explicit??Boolean(intent.viewport&&intent.lens!=='full');
+  const historyReading=previous??Object.freeze({stamp,lens:intent.lens,explicit,rows:null});
+  const changed=()=>replyAdam(explicit?phrase(
+    'I could not verify the same visible range. Ask “Read the visible candles” to check it again. I left the chart unchanged.',
+    'Aynı görünür pencereyi doğrulayamadım. Yeniden incelemem için “Ekrandaki mumları oku” de. Grafiği değiştirmedim.'):phrase(
+    'I could not verify the same historical window. Ask “Read the chart” to check what is visible now. I left the chart unchanged.',
+    'Aynı geçmiş pencereyi doğrulayamadım. Şu an görünen kısmı incelemem için “Grafiği oku” de. Grafiği değiştirmedim.'),
+    '',historyReading);
+  const window=adamVerifiedClosedChartWindow(frame);
+  if(!window||tracked||(!explicit&&!offset&&historyReading.lens!=='full')||scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
+    if(previous){changed();return;}
+    replyAdam(explicit?phrase('I could not verify the visible range. I left the chart unchanged.',
+      'Görünen aralığı doğrulayamadım. Grafiği değiştirmedim.'):
+      phrase('The visible historical window could not be verified. I left the chart unchanged.',
+      'Görünen geçmiş pencereyi doğrulayamadım. Grafiği değiştirmedim.'),'',historyReading);return;
   }
-  if(intent.kind==='scan'&&intent.focus==='read'){
-    const same=(!intent.symbol||intent.symbol===currentSymbol()[0])&&(!intent.interval||intent.interval===String(loadedInterval));
-    if(intent.lens==='visible'||same&&(chartOffset||replayEnd!==null||source==='CSV'||!autoFollow||
-      navigator.onLine===false||!studyGate().ready)){
-      readAdamWindow(intent);return;
-    }
+  if(previous&&(previous.stamp!==stamp||!previous.rows)){changed();return;}
+  const whole=historyReading.lens==='full';
+  // An explicit full-history read ends at this exact frame. Even replay
+  // must not expose a close to the right of the selected range.
+  const rows=input.slice(whole?Math.max(0,window.last-720):window.first,window.last);
+  const short=(explicit||whole)&&rows.length<24;
+  const timing={cadence:Number(scope.interval)*60,now:Date.now()/1000};
+  const continuous=short?measureShortVisibleReading(rows,timing):measureVisibleHistoricalReading(rows,timing);
+  const gapped=(explicit||whole)&&!continuous?measureGappedVisibleReading(rows,timing):null;
+  const scan=continuous??gapped;
+  if(!scan){
+    if(previous){changed();return;}
+    replyAdam(explicit?phrase(
+      'I could not verify the visible closed candles. I did not add candles from outside the view.',
+      'Görünen kapanmış mumları doğrulayamadım. Ekran dışından mum eklemedim.'):
+      phrase('The visible window needs at least 24 consecutive closed candles. I left the chart unchanged.',
+      'Görünen pencere için en az 24 kesintisiz kapanmış mum gerekiyor. Grafiği değiştirmedim.'),'',historyReading);return;
+  }
+  // Compare the actual validated closes, not a redraw counter or array identity.
+  const rowKey=JSON.stringify(rows.map(row=>row.slice(0,5)));
+  if(previous&&rowKey!==previous.rows){changed();return;}
+  const result=short||gapped?{text:visibleOhlcReadingCopy(scan,scope),details:''}:studyAnswer(scan,{kind:'read',levels:null},{symbol:scope.symbol,interval:scope.interval,source,
+    focus:'read',lens:historyReading.lens,price:priceText,time:timeLabel,t:phrase});
+  if(chartFrame!==frame||chartOffset!==offset||bars!==input||studyScope()!==stamp||
+     !adamVerifiedClosedChartWindow(frame)){
+    if(previous){changed();return;}
+    replyAdam(phrase('The chart window changed before I could verify the reading.','Okuma doğrulanmadan grafik penceresi değişti.'),
+      '',historyReading);return;
+  }
+  const bounds=(whole?phrase('Loaded history · closed candles: ','Yüklü geçmiş · mum kapanışları: '):
+    explicit?phrase('Visible range · closed candles: ','Görünen aralık · mum kapanışları: '):
+    phrase('Historical window · closed candles: ','Geçmiş pencere · mum kapanışları: '))+
+    timeLabel(scan.firstClose)+' – '+timeLabel(scan.at);
+  const checked=previous?(explicit?phrase('I rechecked the same visible range.','Aynı görünür pencereyi yeniden kontrol ettim.'):
+    phrase('I rechecked the same historical window.','Aynı geçmiş pencereyi yeniden kontrol ettim.')):'';
+  const count=explicit&&historyReading.lens!=='visible'?phrase('Closed candles read: ','İncelenen kapanmış mum: ')+scan.inputBars+
+    (frame.count>frame.closedCount?phrase(' · Forming candle excluded.',' · Oluşan mum dahil edilmedi.'):''):'';
+  const mode=intent.tour?phrase('I kept the historical chart in place and used text instead of an animation.',
+    'Geçmiş grafiği yerinde tuttum; animasyon yerine metinle anlattım.'):'';
+  const basis=chartType==='heikin'?phrase('The reading uses the underlying OHLC candles, not the transformed candles.',
+    'Okuma, dönüşümlü mumlardan değil kaynak OHLC mumlarından yapıldı.'):'';
+  replyAdam([checked,bounds,count,result.text,mode,basis].filter(Boolean).join('\n'),result.details,
+    previous??Object.freeze({...historyReading,rows:rowKey,explanation:explicit?Object.freeze({
+      mode:gapped?'gap':short?'short':'technical',count:scan.inputBars,
+      gapCount:gapped?.gapCount??0,rsiShown:/\bRSI14\b/.test(result.text),
+    }):null}));
+}
+
+function explainVisibleChartReading(receipt,part){
+  if(!receipt?.explicit)return;
+  const answer=text=>replyAdam(text,'',receipt);
+  const detail=receipt.explanation;
+  if(!detail||!receipt.rows){
+    answer(phrase('There is no verified visible reading to explain. Ask “Read the visible candles” first.',
+      'Açıklayabileceğim doğrulanmış bir görünür okuma yok. Önce “Ekrandaki mumları oku” de.'));return;
+  }
+  const window=adamVerifiedClosedChartWindow(chartFrame);
+  if(!window||tracked||receipt.stamp!==studyScope()||
+     receipt.rows!==JSON.stringify(bars.slice(window.first,window.last).map(row=>Array.isArray(row)?row.slice(0,5):null))){
+    answer(phrase('The chart or visible candles changed. Ask “Read the visible candles” again; I did not run a new analysis.',
+      'Grafik ya da görünen mumlar değişti. Yeniden “Ekrandaki mumları oku” de; yeni analiz çalıştırmadım.'));return;
+  }
+  const {mode,count,gapCount,rsiShown}=detail;
+  const used=count+phrase(' verified closed candles in that view.',' doğrulanmış kapanmış mum vardı.');
+  if(mode==='short'){
+    answer(phrase('There were ','O görünümde ')+used+' '+phrase(
+      'This reading needs at least 24 consecutive closed candles for its full technical report. I only summarized the observed prices; I did not calculate RSI in this mode.',
+      'Bu okumanın tam teknik raporu için en az 24 kesintisiz kapanmış mum gerekiyor. Yalnız görünen fiyatları özetledim; bu modda RSI hesaplamadım.'));return;
+  }
+  if(mode==='gap'){
+    answer(phrase('There were ','O görünümde ')+used+' '+phrase('Time gaps: ','Zaman boşluğu: ')+gapCount+'. '+phrase(
+      'I did not verify the cause. I kept the summary descriptive rather than calculating RSI across the gaps.',
+      'Nedenini doğrulamadım. Boşlukların üzerinden RSI hesaplamak yerine yalnız görünen mumları özetledim.'));return;
+  }
+  answer(part==='rsi'?(rsiShown?
+    phrase('I showed RSI14 in the reading text, not as a new chart indicator.',
+      'RSI14 değerini okuma metninde gösterdim; grafiğe yeni bir gösterge eklemedim.'):
+    phrase('That report did not show an RSI value and did not add an indicator to the chart.',
+      'O raporda RSI değeri göstermedim ve grafiğe gösterge eklemedim.')):
+    phrase('The report used only ','Rapor yalnız ')+count+phrase(
+      ' verified closes in the visible range. It was a chart reading, not a trade recommendation.',
+      ' doğrulanmış görünür kapanışı kullandı. Bu bir grafik okumasıydı, işlem önerisi değil.'));
+}
+
+function runScenarioRequest(intent){
+  if(intent.kind==='history-explain'){explainVisibleChartReading(chartQuestion?.historyReading,intent.part);return;}
+  if(intent.kind==='history-recheck'){
+    const reading=chartQuestion?.historyReading;
+    if(reading)replyVisibleChartReading({...currentChartTabScope(),interval:String(loadedInterval)},intent,reading);
+    return;
   }
   const recent=chartQuestion?.comparisonStudy;
   const previous=recent&&recent.focus!=='read'?recent:(sameStudyMarket(lastCompletedAdamStudy)?lastCompletedAdamStudy:adamScenarioLayer);
   if(intent.kind==='review'){
     if(!intent.focus&&recent?.focus==='read'&&!sameStudyMarket(previous)&&
        sameStudyMarket(recent)&&recent.scope===studyScope()){
-      if(chartOffset){replyAdam(phrase('The chart moved. Ask to read the visible candles.',
-        'Grafik kaydırıldı. Bu aralık için “Görünen mumları oku” yaz.'));return;}
       void runScenarioStudy(currentChartTabScope(),false,false,null,'read',{lens:recent.lens,recheck:recent});return;
     }
     if(intent.focus==='review-receipt'){
@@ -9876,18 +10150,91 @@ function runScenarioRequest(intent){
         'Son tamamlanan kontrol (kayıtlı sonuç; yeniden çalıştırmadım):')+'\n'+completed.review.text,
         completed.review.details);return;
     }
+    if(intent.focus==='recheck-readiness'){
+      const completed=lastCompletedAdamStudy;
+      if(!sameStudyMarket(completed)){
+        replyAdam(phrase('There is no completed plan to check on this chart.','Bu grafikte kontrol edilecek tamamlanmış bir plan yok.'));return;
+      }
+      if(String(loadedInterval)!==String(completed.period)){
+        replyAdam(phrase('Return to the plan’s source interval: ','Planın kaynak zaman dilimine dön: ')+completed.period+phrase(' min.',' dk.'));return;
+      }
+      if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
+        replyAdam(phrase('Open the original single chart first.','Önce kaynak tekli grafiği aç.'));return;
+      }
+      const gate=studyGate(),session=source==='biquote'?visibleBiquoteMarketStatus(liveState)?.kind:null;
+      const check=inspectRecheckReadiness(completed,bars,Number(loadedInterval)*60,{now:gate.now,ready:gate.ready,
+        online:navigator.onLine!==false,autoFollow,session,viewOffset:chartOffset});
+      replyAdam(completed.symbol+' · '+completed.period+phrase('m',' dk')+' · '+completed.provider+'\n'+
+        recheckReadinessCopy(check,{time:timeLabel,t:phrase}));return;
+    }
+    if(intent.focus==='plan-recap'){
+      const completed=lastCompletedAdamStudy;
+      if(!sameStudyMarket(completed)){
+        replyAdam(phrase('There is no completed plan to summarize on this chart.','Bu grafikte özetlenecek tamamlanmış bir plan yok.'));return;
+      }
+      if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
+        replyAdam(phrase('Open the original single chart to recall its plan.','Planı hatırlamak için kaynak tekli grafiği aç.'));return;
+      }
+      const gate=studyGate();
+      const current=Boolean(gate.ready&&completed.scope===studyScope()&&completed.revision===studyRevision()&&
+        completed.key===studyDecisionKey(gate));
+      replyAdam(studyRecapAnswer(completed,{currentPeriod:loadedInterval,current,t:phrase,
+        price:n=>priceText(n,currentSymbol()[0],completed.selection?.levels?.entry)}));return;
+    }
     if(intent.focus==='plot-status'){replyAdam(scenarioPlotStatus(previous));return;}
     if(!sameStudyMarket(previous)){
       replyAdam(phrase('Ask for a plan on this chart first.','Bu grafikte kontrol edilecek bir plan yok. Önce işlem önerisi iste.'));return;
     }
-    if(intent.focus==='wait'||intent.focus==='evidence'||intent.focus==='invalidation'||intent.focus==='filtered-options'||intent.focus==='scored-alternatives'){
+    if(intent.focus==='plan-freshness'){
+      if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
+        replyAdam(phrase('Open the original single chart to compare its state.',
+          'Durumu karşılaştırmak için kaynak tekli grafiği aç.'));return;
+      }
+      const gate=studyGate(),step=Number(loadedInterval)*60,row=bars.at(-1);
+      const time=row?.[0],valid=Number.isSafeInteger(time)&&time>0&&time+step<=gate.now&&
+        Number.isSafeInteger(step)&&step>0&&row.slice(1,5).length===4&&row.slice(1,5).every(Number.isFinite)&&
+        row[2]>=Math.max(row[1],row[4])&&row[3]<=Math.min(row[1],row[4]);
+      const gateNote=[phrase('Market closed.','Piyasa kapalı.'),phrase('Automatic refresh is paused.','Otomatik yenileme duraklatıldı.')].includes(gate.note)?gate.note:'';
+      replyAdam(studyFreshnessAnswer(previous,{period:loadedInterval,scope:studyScope(),revision:studyRevision(),
+        key:studyDecisionKey(gate),ready:gate.ready,lastClosed:valid?time:null,gateNote,t:phrase}));return;
+    }
+    if(intent.focus==='plan-closed-age'){
+      if(String(loadedInterval)!==previous.period){
+        replyAdam(phrase('Switch back to the source interval to count its closed candles: ',
+          'Kapanmış mumlarını saymak için kaynak zaman dilimine dön: ')+previous.period+phrase(' min.',' dk.'));return;
+      }
+      if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
+        replyAdam(phrase('Open the original single chart to count its candle closes.',
+          'Mum kapanışlarını saymak için kaynak tekli grafiği aç.'));return;
+      }
+      replyAdam(studyClosedAgeAnswer(previous,bars,{now:Date.now()/1000,t:phrase}));return;
+    }
+    if(intent.focus==='plan-source'){
+      if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
+        replyAdam(phrase('Open the original single chart to recall its plan.',
+          'Planı hatırlamak için kaynak tekli grafiği aç.'));return;
+      }
+      const gate=studyGate();
+      const current=Boolean(gate.ready&&previous.scope===studyScope()&&previous.revision===studyRevision()&&
+        previous.key===studyDecisionKey(gate));
+      replyAdam(studySourceAnswer(previous,{currentPeriod:loadedInterval,current,t:phrase}));return;
+    }
+    if(['plan-risk-distances','plan-level-basis','plan-trigger-distance','plan-trigger-quality'].includes(intent.focus)&&(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready')){
+      replyAdam(phrase('Open the original single chart to verify the plan levels.',
+        'Plan seviyelerini doğrulamak için kaynak tekli grafiği aç.'));return;
+    }
+    if(intent.focus==='plan-trigger-quality'||intent.focus==='plan-trigger-distance'||intent.focus==='plan-level-basis'||intent.focus==='plan-risk-distances'||intent.focus==='wait'||intent.focus==='evidence'||intent.focus==='invalidation'||intent.focus==='filtered-options'||intent.focus==='scored-alternatives'){
       const gate=studyGate();
       if(!gate.ready||previous.scope!==studyScope()||previous.revision!==studyRevision()||
         previous.key!==studyDecisionKey(gate)){
         replyAdam(phrase('The previous decision is not current on this chart. Ask for a fresh analysis to check again.',
           'Önceki karar bu grafikte artık güncel değil. Yeniden kontrol etmek için yeni bir analiz iste.'));return;
       }
-      replyAdam(intent.focus==='evidence'?studyEvidenceAnswer(previous,{t:phrase}):
+      replyAdam(intent.focus==='plan-trigger-quality'?studyTriggerQualityAnswer(previous,{t:phrase}):
+        intent.focus==='plan-trigger-distance'?studyTriggerDistanceAnswer(previous,bars.at(-1),{now:gate.now,price:n=>priceText(n,currentSymbol()[0],previous.selection?.levels?.entry),t:phrase}):
+        intent.focus==='plan-level-basis'?studyLevelBasisAnswer(previous,{part:intent.part,price:priceText,t:phrase}):
+        intent.focus==='plan-risk-distances'?studyRiskDistanceAnswer(previous,{price:n=>priceText(n,currentSymbol()[0],previous.selection?.levels?.entry),t:phrase}):
+        intent.focus==='evidence'?studyEvidenceAnswer(previous,{t:phrase}):
         intent.focus==='invalidation'?studyInvalidation(previous,{price:priceText,t:phrase}):
         intent.focus==='filtered-options'?studyFilteredOptions(previous,{t:phrase}):
         intent.focus==='scored-alternatives'?studyScoredAlternatives(previous,{t:phrase}):
@@ -9906,12 +10253,20 @@ function runScenarioRequest(intent){
       }
       const step=Number(plan.period)*60,now=Date.now()/1000;
       const closed=bars.filter(b=>b[0]+step<=now);
-      const outcome=auditPrior(plan,closed,step,now);
-      const result=auditCopy(outcome,step,{time:timeLabel,t:phrase})||
+      const outcome=intent.dataReceipt?null:auditPrior(plan,closed,step,now);
+      const result=intent.dataReceipt?auditDataCopy(inspectPriorWindow(plan,closed,step,now),step,{time:timeLabel,t:phrase}):
+        intent.retestReceipt?auditRetestCopy(plan,outcome,closed,step,{time:timeLabel,t:phrase,
+        price:n=>priceText(n,currentSymbol()[0],plan.selection.levels.entry)}):
+        intent.exitReceipt?auditExitCopy(plan,outcome,closed,step,{time:timeLabel,t:phrase,requested:intent.exitReceipt,
+        price:n=>priceText(n,currentSymbol()[0],plan.selection.levels.entry)}):
+        intent.receipt?auditTriggerCopy(plan,outcome,closed,step,{time:timeLabel,t:phrase,
+        price:n=>priceText(n,currentSymbol()[0],plan.selection.levels.entry)}):auditCopy(outcome,step,{time:timeLabel,t:phrase})||
         (closed.at(-1)?.[0]===plan.closeTime?
           phrase('No later closed candle is available on this chart.','Bu grafikte taslaktan sonraki kapanmış mum henüz yok.'):
           phrase('The outcome could not be verified.','Taslağın sonucu doğrulanamadı.'));
-      replyAdam(plan.symbol+' · '+plan.period+phrase('m',' dk')+' · '+plan.provider+'\n'+result+
+      const evidence=intent.window?auditWindowCopy(plan,outcome,closed,step,{time:timeLabel,t:phrase}):
+        intent.evidence?auditEvidenceCopy(plan,outcome,closed,{t:phrase,question:intent.evidence}):'';
+      replyAdam(plan.symbol+' · '+plan.period+phrase('m',' dk')+' · '+plan.provider+'\n'+result+(evidence?'\n'+evidence:'')+
         (closed.length?'\n'+phrase('Last available close: ','Eldeki son kapanış: ')+timeLabel(closed.at(-1)[0]+step):''));
       return;
     }
@@ -9940,6 +10295,21 @@ function runScenarioRequest(intent){
         'Hangi sembolü inceleyeyim? Tek bir sembol yazabilirsin. Örneğin “XAU/USD işlem önerisi ver”.'));return;
   }
   const scope={symbol:intent.symbol??currentSymbol()[0],interval:intent.interval??String(loadedInterval),type:chartType};
+  if(intent.focus==='read'&&intent.lens==='visible'){
+    if(scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
+      replyAdam(phrase('Open the requested chart first.','Önce okumamı istediğin grafiği aç.'));return;
+    }
+    intent={...intent,viewport:true};
+  }
+  if(intent.focus==='read'&&intent.lens==='full'&&(replayEnd!==null||source==='CSV'||!autoFollow||navigator.onLine===false||chartOffset>0)){
+    if(scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
+      replyAdam(phrase('Open the requested chart first.','Önce okumamı istediğin grafiği aç.'));return;
+    }
+    intent={...intent,viewport:true};
+  }
+  if(intent.focus==='read'&&(intent.viewport||chartOffset>0)&&scope.symbol===currentSymbol()[0]&&scope.interval===String(loadedInterval)){
+    replyVisibleChartReading(scope,intent);return;
+  }
   if(!canUseChartTabs()||!chartTabTarget(scope)||byId('pair-compare')?.open||navigator.onLine===false){
     replyAdam(phrase('Use a connected, single live chart. No plan was calculated.',
       'Tek bir canlı grafik ve güncel veri gerekiyor. Plan hesaplamadım.'));return;
@@ -9995,10 +10365,6 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
     }
     const {total:cost,horizon}=historicalSettings();
     const scan=createScenarioScan(bars,{cadence:Number(scope.interval)*60,now:gate.now,cost,horizon});
-    if(!scan&&focus==='read'&&!review&&!options.recheck){
-      controller.signal.removeEventListener('abort',abort);
-      readAdamWindow(options);return;
-    }
     if(!scan){fail(scope.symbol+phrase(' · Need 24 consecutive valid closes.',' · 24 kesintisiz, geçerli mum kapanışı gerekiyor.'));return;}
     const closeTime=bars.at(-1)[0];
     if(review&&(!sameStudyMarket(review)||closeTime<review.closeTime)){changed();return;}

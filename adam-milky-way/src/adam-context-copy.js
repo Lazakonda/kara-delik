@@ -1,4 +1,4 @@
-import {contextRisk} from './adam-scenario-context.js?v=99673';
+import {contextRisk} from './adam-scenario-context.js?v=99713';
 
 const direction=(d,t)=>d===1?t('up','yukarı'):d===-1?t('down','aşağı'):t('flat','yatay');
 const period=(n,t)=>n%1440===0?n/1440+t('d',' gün'):n%60===0?n/60+t('h',' sa'):n+t('m',' dk');
@@ -56,6 +56,13 @@ export function contextCopy(scan,selection,{price,time,t}){
 }
 export function auditCopy(out,step,{time,t}){
   if(!out)return '';
+  if(out.status==='revised'){
+    const why=out.sourceReason==='source-unmatched'||out.sourceReason==='source-changed'&&Number.isSafeInteger(out.sourceAt)?
+      auditDataCopy({reason:out.sourceReason,at:out.sourceAt},step,{time,t}):
+      t('The loaded source candles do not match the saved window.','Yüklü kaynak mumlar kayıtlı pencereyle eşleşmiyor.');
+    return t('Previous scenario · ','Önceki taslak · ')+why+' '+
+      t('The outcome could not be verified.','Sonuç doğrulanamadı.');
+  }
   const msg={
     waiting:['no qualifying close yet','henüz tetiklenmedi'],
     active:['trigger close observed, no exit observed','tetik kapanışı var, çıkış görülmedi'],
@@ -65,10 +72,213 @@ export function auditCopy(out,step,{time,t}){
     cancelled:['stop touched before confirmation','teyitten önce stop görüldü, taslak iptal'],
     expired:['expired without trigger','tetiklenmeden süresi doldu'],
     unresolved:['observation ended without an exit','izleme süresi içinde çıkış görülmedi'],
-    revised:['source bars changed, outcome unknown','kaynak mumlar değişti, sonuç belirsiz'],
     gap:['missing candles, outcome unknown','eksik mum var, sonuç belirsiz']
   }[out.status];
   if(!msg)return '';
   const at=out.outcomeTime??out.triggerTime;
   return t('Previous scenario · ','Önceki taslak · ')+t(...msg)+(Number.isFinite(at)?' · '+time(at+step):'');
+}
+
+// Describe only the bar identified by a verified audit; do not reevaluate
+// whether the setup qualified or infer the order of prices inside a candle.
+export function auditEvidenceCopy(previous,out,closed,{t,question}){
+  if(out?.status==='revised')return ''; // The shared outcome copy already states why.
+  if(out?.status==='gap')return t('The closed candles needed to check the draft are not continuous or not loaded.','Taslağı izlemek için gereken kapanmış mumlar eksik veya kesintili.');
+  if(out?.status!=='ambiguous')return out&&question!=='reason'?
+    t('The available outcome record did not flag this overlap.','Eldeki sonuç kaydı bu çakışmayı göstermiyor.'):'';
+  const plan=previous?.selection?.levels;
+  const bar=closed.find(b=>b[0]===out.outcomeTime);
+  if(!previous?.scan?.window?.length||!bar||![1,-1].includes(plan?.direction))return '';
+  const [,open,high,low,close]=bar;
+  const d=plan.direction,stop=d*((d===1?low:high)-plan.stop)<=0;
+  const target=d*((d===1?high:low)-plan.target)>=0;
+  const before=out.triggerTime===null;
+  const beyondStop=d*(open-plan.stop)<0,beyondTarget=d*(open-plan.target)>0;
+  const lines=[];
+  if(before&&stop){
+    lines.push(t('The same candle touched the stop and would otherwise have confirmed the trigger at its close.','Aynı mum stopa temas etti ve kapanışı tetik için gereken koşulları da sağladı.'));
+    if(target)lines.push(t('Its range also includes the target, but no trigger was confirmed.','Mum hedefe de temas etti, ancak tetik teyidi sayılmadı.'));
+  }else if(before&&target){
+    lines.push(d*(close-plan.target)>=0?
+      t('The candidate trigger candle closed at or beyond the target.','Tetik adayı olan mum hedefte veya hedefin ötesinde kapandı.'):
+      t('The candidate trigger candle also touched the target. That is not a verified touch after confirmation.','Tetik adayı olan mum hedefe de temas etti. Bu, teyitten sonra gerçekleşmiş bir hedef teması sayılmaz.'));
+  }else if(!before&&out.triggerTime<out.outcomeTime){
+    if(stop&&target)lines.push(t('After the trigger close, one candle touched both the stop and the target.','Tetik kapanışından sonra aynı mum hem stopa hem hedefe temas etti.'));
+    if(beyondStop||beyondTarget)lines.push(beyondStop?
+      t('The candle opened beyond the stop.','Mum stop seviyesinin ötesinde açıldı.'):
+      t('The candle opened beyond the target.','Mum hedef seviyesinin ötesinde açıldı.'));
+  }
+  if(!lines.length)return '';
+  if((question==='trigger-stop'&&!(before&&stop))||(question==='both-exits'&&!(stop&&target)))
+    lines.unshift(t('The record does not show that specific overlap.','Kayıt, sorduğun çakışmayı göstermiyor.'));
+  lines.push(t('These are candle observations, not an intrabar sequence or a confirmed execution.','Kapanmış mum verisinden olayların sırası veya gerçekleşen emir doğrulanamaz.'));
+  return lines.join(' ');
+}
+
+// This is the saved candle budget, not a live watcher or a wall-clock expiry.
+export function auditWindowCopy(previous,out,closed,step,{time,t}){
+  const anchor=previous?.closeTime,horizon=previous?.scan?.horizon;
+  if(![6,12,24,48].includes(horizon)||!Number.isSafeInteger(anchor)||!Number.isSafeInteger(step)||step<=0)
+    return t('No verifiable observation window is saved for this draft.','Bu taslak için doğrulanabilir bir izleme süresi kayıtlı değil.');
+  const lines=[t('Saved observation window: ','Kayıtlı izleme süresi: ')+horizon+
+    t(' closed candles after the draft.',' kapanmış mum (taslağın kapanışından sonra).')];
+  if(!previous.scan.window?.length||['gap','revised','invalid'].includes(out?.status)){
+    lines.push(t('I cannot verify progress or expiry from the available candles.','Eldeki mumlarla ilerlemeyi ya da sürenin dolduğunu doğrulayamıyorum.'));
+    return lines.join(' ');
+  }
+  const terminal=['cancelled','target','stop','ambiguous','expired','unresolved'].includes(out?.status);
+  const checked=terminal?(out.outcomeTime-anchor)/step:
+    Math.min(horizon,closed.filter(b=>b[0]>anchor).length);
+  if(!Number.isSafeInteger(checked)||checked<0||checked>horizon)
+    return lines.concat(t('Verified progress is unavailable.','Doğrulanmış ilerleme bilgisi yok.')).join(' ');
+  lines.push(t('Verified candles: ','Doğrulanmış mum: ')+checked+'/'+horizon+'.');
+  if(out?.status==='expired'||out?.status==='unresolved'){
+    lines.push(t('The full window elapsed on verified closed candles.','İzleme süresi doğrulanmış mum kapanışlarıyla doldu.'));
+  }else if(terminal){
+    lines.push(checked<horizon?
+      t('The observation ended before the full window elapsed.','İzleme, mum sınırı dolmadan sona erdi.'):
+      t('An outcome was recorded on the last observation candle.','Son izleme mumunda bir sonuç durumu kaydedildi.'));
+  }else{
+    lines.push(t('Candles still needed to reach the saved limit: ','Kayıtlı sınıra ulaşmak için kalan mum: ')+(horizon-checked)+'.');
+    lines.push(t('Expected last close if data is continuous: ','Veri kesintisiz gelirse son izleme kapanışı: ')+time(anchor+(horizon+1)*step)+'.');
+  }
+  return lines.join(' ');
+}
+
+// Only auditPrior can confirm a trigger. Rejoin its receipt to an exact
+// observed source candle and keep the model's reference separate from a fill.
+export function auditTriggerCopy(previous,out,closed,step,{time,price,t}){
+  const unknown=t('I could not verify the trigger candle.','Tetik mumunu doğrulayamadım.');
+  const plan=previous?.selection?.levels;
+  if(!previous?.scan?.window?.length||!Number.isFinite(plan?.entry))return unknown;
+  const status=auditCopy(out,step,{time,t});
+  if(['gap','revised'].includes(out?.status))return status;
+  if(!out)return closed.at(-1)?.[0]===previous.closeTime?
+    t('No later closed candle is available to check the trigger.','Tetiği kontrol etmek için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
+  if(out.triggerTime===null){
+    if(out.status==='ambiguous')return t('The would-be trigger candle was ambiguous, so it was not counted as confirmed.','Tetik adayı mum belirsiz olduğu için teyit sayılmadı.');
+    if(['waiting','expired','cancelled'].includes(out.status))return status;
+    return unknown;
+  }
+  if(!['active','stop','target','ambiguous','unresolved'].includes(out.status)||
+     !Number.isSafeInteger(out.triggerTime)||out.triggerTime<=previous.closeTime||
+     !Number.isFinite(out.triggerPrice))return unknown;
+  const candle=closed.find(bar=>bar[0]===out.triggerTime);
+  if(!candle||candle[4]!==out.triggerPrice)return unknown;
+  return t('Trigger candle closed at: ','Tetik mumunun kapanış saati: ')+time(out.triggerTime+step)+'\n'+
+    t('Observed trigger close: ','Gözlenen tetik kapanışı: ')+price(out.triggerPrice)+' · '+
+    t('Planned entry: ','Planlanan giriş: ')+price(plan.entry)+'.\n'+
+    t('This is candle evidence, not an executed order or fill price.','Bu, mum verisi; gerçekleşen emir veya işlem fiyatı değil.')+
+    (out.status==='ambiguous'?'\n'+t('The later exit remains ambiguous.','Sonraki çıkışın sonucu belirsiz.'):'');
+}
+
+// Report the evidence of a modeled exit; a candle cannot prove a fill or an
+// intrabar timestamp. Cancellation before a trigger is a different outcome.
+export function auditExitCopy(previous,out,closed,step,{time,price,t,requested}){
+  const unknown=t('I could not verify an exit candle for this draft.','Bu taslak için çıkış mumunu doğrulayamadım.');
+  const plan=previous?.selection?.levels;
+  if(!previous?.scan?.window?.length||![1,-1].includes(plan?.direction))return unknown;
+  if(!out)return closed.at(-1)?.[0]===previous.closeTime?
+    t('No later closed candle is available to check the exit.','Çıkışı kontrol etmek için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
+  if(out.status==='cancelled')
+    return t('The stop was seen before confirmation; that cancelled the draft and was not a confirmed exit.','Stopa teyitten önce temas edildi; taslak iptal oldu, bu bir çıkış sayılmadı.');
+  if(!['stop','target'].includes(out.status))return auditCopy(out,step,{time,t})||unknown;
+  if(!Number.isSafeInteger(out.triggerTime)||out.triggerTime<=previous.closeTime||
+     !Number.isSafeInteger(out.outcomeTime)||out.outcomeTime<=out.triggerTime)return unknown;
+  const bar=closed.find(b=>b[0]===out.outcomeTime);
+  const stop=out.status==='stop',high=stop?plan.direction===-1:plan.direction===1;
+  const extreme=bar?.[high?2:3],level=stop?plan.stop:plan.target;
+  if(!Number.isFinite(extreme)||!Number.isFinite(level)||(high?extreme<level:extreme>level))return unknown;
+  const other=requested!=='either'&&requested!==out.status?
+    (stop?t('The draft recorded a stop, not a target.','Taslak hedef değil, stop teması kaydetti.'):
+      t('The draft recorded a target, not a stop.','Taslak stop değil, hedef teması kaydetti.'))+'\n':'';
+  return other+(stop?t('Stop contact after confirmation','Teyitten sonra stop teması'):
+    t('Target contact after confirmation','Teyitten sonra hedef teması'))+' · '+
+    t('candle close: ','mum kapanış saati: ')+time(out.outcomeTime+step)+'\n'+
+    (high?t('Candle high: ','Mumun en yükseği: '):t('Candle low: ','Mumun en düşüğü: '))+price(extreme)+' · '+
+    (stop?t('Planned stop: ','Planlanan stop: '):t('Planned target: ','Planlanan hedef: '))+price(level)+'.\n'+
+    t('The exact contact time and executed price cannot be inferred from candle data.','Mum verisi tam temas anını veya gerçekleşen işlem fiyatını göstermez.');
+}
+
+// Describe the first recorded pullback touch, without counting it as
+// confirmation: the audited trigger must be in a distinct later candle.
+export function auditRetestCopy(previous,out,closed,step,{time,price,t}){
+  const unknown=t('I could not verify a retest candle for this draft.','Bu taslak için geri test mumunu doğrulayamadım.');
+  const plan=previous?.selection?.levels;
+  if(!previous?.scan?.window?.length||!Number.isFinite(plan?.entry))return unknown;
+  if(plan.mode!=='pullback')return t('This draft did not record a separate pullback retest as a requirement.',
+    'Bu taslakta ayrı bir geri test koşulu kayıtlı değil.');
+  if(['gap','revised'].includes(out?.status))return auditCopy(out,step,{time,t});
+  if(!out)return closed.at(-1)?.[0]===previous.closeTime?
+    t('No later closed candle is available to verify a retest.','Geri testi doğrulamak için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
+  if(out.status==='invalid')return unknown;
+  const status=auditCopy(out,step,{time,t});
+  const retest=out.retestTime;
+  if(retest===null)return [t('No retest touch was recorded within the verified candles.',
+    'Doğrulanan mumlarda geri test teması kaydedilmedi.'),status].filter(Boolean).join(' ');
+  if(!Number.isSafeInteger(retest)||retest<=previous.closeTime)return unknown;
+  const candle=closed.find(b=>b[0]===retest);
+  if(!candle||![candle[2],candle[3]].every(Number.isFinite)||candle[3]>plan.entry||candle[2]<plan.entry)return unknown;
+  const trigger=out.triggerTime;
+  if(trigger!==null&&(!Number.isSafeInteger(trigger)||trigger<=retest||
+    !closed.some(b=>b[0]===trigger&&b[4]===out.triggerPrice)))return unknown;
+  return [
+    t('Retest candle close: ','Geri test mumunun kapanışı: ')+time(retest+step)+' · '+
+      t('The candle range touched the entry threshold: ','Mum aralığı giriş eşiğine temas etti: ')+price(plan.entry)+'.',
+    trigger!==null?t('A separate confirmation candle closed later: ','Ayrı teyit mumu daha sonra kapandı: ')+time(trigger+step)+'.':
+      t('This touch did not by itself confirm entry.','Bu temas tek başına girişi teyit etmedi.'),
+    status,
+    t('The exact touch time or execution is not known from candles.','Mum verisi kesin temas anını veya gerçekleşen emri göstermez.')
+  ].filter(Boolean).join('\n');
+}
+
+export function auditDataCopy(check,step,{time,t}){
+  const stamp=()=>time(check.at+step);
+  const sourceUnknown=t('No source snapshot is saved, so I cannot check whether its values changed.',
+    'Kaynak pencere kayıtlı değil; değerlerinin değişip değişmediğini doğrulayamıyorum.');
+  switch(check.reason){
+    case 'anchor-missing':return t('The draft’s source candle is not loaded. Its close: ',
+      'Taslağın dayandığı mum yüklü değil. Kapanışı: ')+stamp()+'.';
+    case 'source-unmatched':return t('The loaded source window cannot be matched to the saved candles. A revision is not verified.',
+      'Yüklü kaynak pencere, kayıtlı mumlarla eşleştirilemedi. Mum değerlerinin değiştiği doğrulanmadı.');
+    case 'source-changed':return t('The loaded values differ from the saved values for the source candle that closed at ',
+      'Şu saatte kapanan kaynak mumun yüklü değerleri kayıttan farklı: ')+stamp()+'.';
+    case 'invalid-forward':return t('The candles after the draft contain invalid or out-of-order data.',
+      'Taslak sonrasındaki mumlarda geçersiz veya sıra dışı veri var.');
+    case 'forward-gap':return t('First missing close in the loaded sequence: ',
+      'Yüklü dizide eksik ilk mum kapanışı: ')+stamp()+
+      t('. Next loaded close: ','. Sonraki yüklü kapanış: ')+time(check.later+step)+'.';
+    case 'not-closed':return t('The next candle is not closed yet. Expected close: ',
+      'Sıradaki mum henüz kapanmadı. Beklenen kapanış: ')+stamp()+'.';
+    case 'no-forward':return t('No later closed candle is loaded. I cannot pinpoint a gap without a later candle.',
+      'Sonraki kapanmış mum yüklü değil. Daha ileri bir kayıt olmadan veri boşluğunun yerini doğrulayamıyorum.');
+    case 'ready':return t('No gap was found in the loaded outcome candles checked. ',
+      'Kontrol edilen sonuç mumlarında veri boşluğu bulunmadı. ')+(check.sourceKnown?
+      t('The source window matches its saved snapshot.','Kaynak pencere kayıtlı mumlarla eşleşiyor.'):sourceUnknown);
+    default:return t('The saved outcome data could not be checked.','Kayıtlı sonuç verisini doğrulayamadım.');
+  }
+}
+
+export function recheckReadinessCopy(check,{time,t}){
+  const messages={
+    offline:['Offline. I cannot check for a new close.','Bağlantı yok; yeni kapanışı doğrulayamıyorum.'],
+    paused:['Automatic refresh is paused. No new close is confirmed.','Otomatik yenileme duraklatıldı; yeni kapanış teyit edilmedi.'],
+    closed:['The source reports this market is closed. No new closing time is verified.','Kaynak, piyasanın kapalı olduğunu bildiriyor. Yeni kapanış saati doğrulanmadı.'],
+    'historical-view':['This is a historical view. Return to the latest candles to check for new data.','Grafik geçmişte. Yeni veriyi kontrol etmek için son mumlara dön.'],
+    unavailable:['The previous source evidence is unavailable.','Önceki planın kaynak kanıtını doğrulayamıyorum.'],
+    'anchor-missing':['The source candle is not loaded.','Planın dayandığı mum yüklü değil.'],
+    'source-unmatched':['The loaded source candles cannot be matched to the saved window.','Yüklü kaynak mumlar kayıtlı pencereyle eşleştirilemedi.'],
+    'source-changed':['The source candle values differ from the saved window.','Kaynak mum değerleri kayıtlı pencereden farklı.'],
+    gap:['Loaded candles after the plan are not continuous or valid.','Plan sonrası yüklenen mumlar kesintili veya geçersiz.'],
+    'not-ready':['The chart does not have fresh, verified data ready for a recheck.','Grafikte yeniden kontrol için hazır, güncel ve doğrulanmış veri yok.'],
+    'not-loaded':['A later close is not loaded yet. I cannot confirm whether it arrived at the source.','Sonraki kapanış henüz yüklü değil. Kaynakta gelip gelmediğini doğrulayamıyorum.'],
+    forming:['The new candle is still forming. Wait for a verified close.','Yeni mum henüz oluşuyor. Doğrulanmış kapanışı bekle.'],
+    'same-close':['The last verified close is still the one used by the plan.','Son doğrulanmış kapanış hâlâ planın dayandığı mum.'],
+    'new-close':['A newer verified close is loaded: ','Daha yeni doğrulanmış kapanış yüklü: ']
+  };
+  const base=t(...(messages[check.reason]??messages.unavailable));
+  return base+(check.reason==='new-close'?time(check.lastClose)+'.':'')+
+    (Number.isSafeInteger(check.next)?' '+t('If data continues without interruption, expected next close: ',
+      'Veri kesintisiz gelirse beklenen sonraki kapanış: ')+time(check.next)+'.':'')+
+    ' '+t('I did not run a new analysis.','Yeni analiz yapmadım.');
 }

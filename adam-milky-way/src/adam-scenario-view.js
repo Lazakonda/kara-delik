@@ -1,9 +1,10 @@
-import {chartDepth,depthCopy} from './adam-chart-depth.js?v=99687';
-import {readContext} from './adam-scenario-context.js?v=99673';
-import {measureReading} from './adam-price-reading.js?v=99685';
+import {depthCopy} from './adam-chart-depth.js?v=99720';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
-import {contextCopy,auditCopy} from './adam-context-copy.js?v=99673';
-import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99687';
+import {contextCopy,auditCopy} from './adam-context-copy.js?v=99713';
+import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99720';
+
+import {scenarioRuleVersion} from './market.js?v=99341';
+import {measuredPatterns} from './scenario-structures.js?v=99184';
 
 const reasons={
   ready:['eligible','uygun'],trend:['mixed structure','yapı karışık'],range:['no range','yatay bant yok'],
@@ -28,6 +29,10 @@ export function scenarioSelection(scan,gate){
     const l=gate.levels;
     if(!l||l.management||!(gate.until>gate.now))return hold;
     const direction=Math.sign(l.target-l.entry),levels={entry:l.entry,target:l.target,stop:l.stop,direction};
+    // Only metadata attached to the actual confirmed levels may be retained.
+    // The separate research candidate cannot explain a confirmed chart decision.
+    if(['atr','swing'].includes(l.stopBasis))levels.stopBasis=l.stopBasis;
+    if(['swing','projection'].includes(l.targetBasis))levels.targetBasis=l.targetBasis;
     const ratio=netRatio(levels,scan.cost);
     if(!ratio||ratio<1||direction*(scan.last-l.stop)<=0||direction*(l.target-scan.last)<=0)return hold;
     return {kind:'confirmed',mode:gate.mode,levels,ratio};
@@ -86,6 +91,121 @@ function studyHoldReason(s,t){
   const bias=s.trace.find(r=>r.trend)?.trend??0;
   const blocked=bias&&s.trace.find(r=>r.mode===(bias<0?'push-down':'push-up'));
   return blocked?.reason&&blocked.reason!=='ready'?reason(blocked.reason,t):'';
+}
+
+export function studyFreshnessAnswer(study,{period,scope,revision,key,ready,lastClosed,gateNote,t}){
+  const step=Number(study?.period)*60;
+  if(!study?.symbol||!study?.provider||!Number.isSafeInteger(step)||step<=0||
+    !Number.isSafeInteger(study.closeTime)||study.closeTime<=0||study.scan?.at!==study.closeTime+step||
+    ![study.scope,study.revision,study.key,scope,revision,key].every(value=>typeof value==='string'&&value.length>0)||
+    !Number.isSafeInteger(Number(period))||Number(period)<=0||typeof ready!=='boolean')
+    return t('I could not verify the saved plan state.','Kayıtlı planın durumunu doğrulayamadım.');
+  const result=[study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider],reasons=[];
+  const samePeriod=String(period)===String(study.period);
+  if(!samePeriod)reasons.push(t('The displayed interval differs: ','Görüntülenen zaman dilimi farklı: ')+
+    study.period+t('m',' dk')+' → '+period+t('m',' dk'));
+  if(samePeriod&&Number.isSafeInteger(lastClosed)&&lastClosed>0&&lastClosed!==study.closeTime){
+    reasons.push(lastClosed>study.closeTime?
+      t('There is a later verified closed candle.','Sonraki doğrulanmış mum kapanışı mevcut.'):
+      t('The loaded closed history ends earlier than the saved plan.','Yüklü kapanmış geçmiş, kayıtlı plandan önce bitiyor.'));
+  }
+  if(study.scope!==scope)reasons.push(t('The chart identity differs from the saved plan.','Grafik kapsamı kayıtlı plandan farklı.'));
+  if(study.revision!==revision)reasons.push(t('The recorded data or settings revision differs.',
+    'Kayıtlı veri ya da ayar revizyonu farklı.'));
+  if(study.key!==key)reasons.push(t('The checked decision state differs.','Kontrol edilen karar durumu farklı.'));
+  if(!ready)reasons.push(t('Current chart readiness is not verified.','Grafiğin güncel veriye hazır olduğu doğrulanmadı.')+
+    (gateNote?' '+gateNote:''));
+  if(reasons.length)result.push(t('Observed differences or blockers:','Gözlenen farklar veya engeller:'),...reasons.map(x=>'• '+x));
+  else result.push(t('No difference requiring a past-reference label was found.',
+    'Geçmiş referans olarak etiketlemeyi gerektiren fark bulamadım.'));
+  result.push(t('This is not an entry confirmation or a new analysis.',
+    'Bu, giriş teyidi veya yeni analiz değildir.'));
+  return result.join('\n');
+}
+
+export function studyClosedAgeAnswer(study,bars,{now,t}){
+  const step=Number(study?.period)*60,anchor=study?.closeTime;
+  const invalid=()=>t('I could not verify the saved candle sequence.','Kayıtlı mum dizisini doğrulayamadım.');
+  if(!study?.symbol||!study?.provider||!Number.isSafeInteger(step)||step<=0||
+    !Number.isSafeInteger(anchor)||anchor<=0||study.scan?.at!==anchor+step||
+    !Number.isFinite(now)||anchor+step>now||!Array.isArray(bars))return invalid();
+  let found=false,last=0,count=0,gaps=0;
+  for(const row of bars){
+    const time=row?.[0];
+    if(!Number.isSafeInteger(time)||time<=last||time>now||time>8.64e12)return invalid();
+    const earlier=last;last=time;
+    if(time<anchor||time+step>now)continue;
+    const [,open,high,low,close]=row;
+    if(![open,high,low,close].every(Number.isFinite)||high<Math.max(open,close)||low>Math.min(open,close))return invalid();
+    if(time===anchor){found=true;continue;}
+    if(!found)continue;
+    count++;if(time-earlier!==step)gaps++;
+  }
+  if(!found)return t('The source candle is not in the loaded closed history; I cannot count from it.',
+    'Kaynak mum yüklü kapanmış geçmişte bulunmuyor; ondan itibaren sayamam.');
+  return [
+    study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider,
+    t('Verified loaded candle closes after the plan: ','Plandan sonraki yüklü doğrulanmış mum kapanışı: ')+count,
+    gaps?t('There are gaps: ','Zaman kopukluğu var: ')+gaps+
+      t('; this count is limited to loaded records, not the total elapsed candles.',
+        '; bu sayı yalnız yüklü kayıtları gösterir, geçen tüm mumları değil.'):null,
+    !count?t('No later closed candle is loaded.','Sonraki kapanmış mum yüklü değil.'):null,
+    t('The forming candle is excluded. This is not a validity confirmation or a new analysis.',
+      'Oluşan mum hariç. Bu, planın geçerlilik teyidi veya yeni analiz değildir.')
+  ].filter(Boolean).join('\n');
+}
+
+export function studySourceAnswer(study,{currentPeriod,current, t}){
+  const period=Number(study?.period),step=period*60,closing=study?.scan?.at,visible=Number(currentPeriod);
+  if(!study||!study.symbol||!study.provider||!Number.isSafeInteger(step)||step<=0||
+    !Number.isSafeInteger(study.closeTime)||study.closeTime<=0||!Number.isSafeInteger(closing)||
+    closing!==study.closeTime+step||closing>8.64e12||
+    !Number.isSafeInteger(visible)||visible<=0)
+    return t('The source of the saved plan could not be verified.','Kayıtlı planın kaynağını doğrulayamadım.');
+  const same=period===visible;
+  return [
+    t('Plan source: ','Planın kaynağı: ')+study.symbol+' · '+period+t('m',' dk')+' · '+study.provider,
+    t('Last candle close used: ','Dayandığı son mum kapanışı: ')+new Date(closing*1000).toISOString().slice(0,16).replace('T',' ')+' UTC',
+    t('Displayed interval: ','Görüntülenen zaman dilimi: ')+visible+t('m',' dk'),
+    !same?t('Different interval; the saved plan is a past reference, not a new signal.',
+      'Zaman dilimi farklı; kayıtlı plan geçmiş referanstır, yeni sinyal değildir.'):
+      current?t('The saved plan belongs to the current chart and checked data state.',
+        'Kayıtlı plan mevcut grafik ve kontrol edilmiş veri durumuna ait.'):
+        t('The saved plan is a past reference; its current validity is unverified.',
+          'Kayıtlı plan geçmiş referanstır; güncel geçerliliği doğrulanmadı.'),
+    t('No new analysis was run.','Yeni analiz yapmadım.')
+  ].join('\n');
+}
+
+// A short receipt for the saved decision, not a present trade recommendation.
+export function studyRecapAnswer(study,{currentPeriod,current,price,t}){
+  const step=Number(study?.period)*60,at=study?.scan?.at;
+  if(!study?.symbol||!study?.provider||!Number.isSafeInteger(step)||step<=0||
+    !Number.isSafeInteger(study.closeTime)||study.closeTime<=0||!Number.isSafeInteger(at)||
+    at!==study.closeTime+step||at>8.64e12)
+    return t('I could not verify the source of the saved summary.','Kayıtlı özetin kaynağını doğrulayamadım.');
+  const h=t('Saved plan summary: ','Kayıtlı plan özeti: ')+study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  const stamp=t('Source candle close: ','Kaynak mum kapanışı: ')+new Date(at*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
+  const historical=String(currentPeriod)!==String(study.period)?
+    t('Different chart interval. This is a past reference, not a new signal.','Grafiğin zaman dilimi farklı. Bu, geçmiş referans; yeni sinyal değil.'):
+    !current?t('Past reference; current validity was not checked.','Geçmiş referans; güncel geçerliliği kontrol edilmedi.'):
+      t('Saved decision; no new analysis was run.','Bu, kayıtlı karar; yeni analiz yapmadım.');
+  const p=study.selection,l=p?.levels,known=['confirmed','conditional'].includes(p?.kind);
+  const valid=known&&[1,-1].includes(l?.direction)&&[l.entry,l.stop,l.target].every(n=>Number.isFinite(n)&&n>0)&&
+    l.direction*(l.entry-l.stop)>0&&l.direction*(l.target-l.entry)>0;
+  let summary;
+  if(valid)summary=[
+    p.kind==='conditional'?t('Conditional draft; entry was not confirmed.','Koşullu taslak; giriş teyit edilmemişti.'):
+      t('The chart recorded confirmation; this is not an executed order.','Grafik teyidi kaydedilmişti; gerçekleşen emir değil.'),
+    side(l.direction,t)+' · '+t('Entry: ','Giriş: ')+price(l.entry)+' · '+t('Stop: ','Stop: ')+price(l.stop)+' · '+t('Target: ','Hedef: ')+price(l.target)
+  ].join('\n');
+  else if(p?.kind==='managed')summary=t('The chart was following an existing plan; no new entry levels were recorded.',
+    'Grafik mevcut planı izliyordu; yeni giriş seviyesi kaydedilmedi.');
+  else if(p?.kind==='hold'){
+    const why=Array.isArray(study.scan.trace)?studyHoldReason(study.scan,t):'';
+    summary=t('The saved decision was to wait; no qualifying levels were recorded.','Kayıtlı karar beklemekti; uygun seviye kaydedilmedi.')+(why?' '+why:'');
+  }else summary=t('There is no complete, verifiable set of levels in the record.','Kayıtta doğrulanabilir bir giriş, stop ve hedef seti yok.');
+  return [h,stamp,historical,summary].join('\n');
 }
 
 export function studyEvidenceAnswer(study,{t}){
@@ -169,6 +289,121 @@ export function studyScoredAlternatives(study,{t}){
     rest.length?t('Ranking points do not represent probability.','Sıralama puanları olasılık göstermez.'):''].filter(Boolean).join('\n');
 }
 
+// Compare the saved conditional threshold with its verified closing candle.
+export function studyTriggerDistanceAnswer(study,row,{now,price,t}){
+  const p=study.selection,l=p?.levels,s=study.scan;
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  if(p?.kind!=='conditional')return head+'\n'+t('There is no pending conditional threshold in this decision.',
+    'Bu kararda bekleyen koşullu tetik yok.');
+  const step=Number(study.period)*60,anchor=study.closeTime,closing=anchor+step;
+  const saved=s?.window?.at(-1);
+  const invalid=()=>head+'\n'+t('I could not verify the saved threshold and closing candle.',
+    'Kayıtlı tetik ile kaynak mum kapanışını doğrulayamadım.');
+  if(!l||![1,-1].includes(l.direction)||![l.entry,l.stop,l.target].every(n=>Number.isFinite(n)&&n>0)||
+    !(l.direction*(l.entry-l.stop)>0&&l.direction*(l.target-l.entry)>0)||
+    !Number.isSafeInteger(step)||step<=0||!Number.isSafeInteger(anchor)||anchor<=0||
+    !Number.isSafeInteger(closing)||closing>8.64e12||s?.at!==closing||!Number.isFinite(now)||closing>now||
+    !Array.isArray(row)||row.length<5||row[0]!==anchor||row[4]!==s?.last||
+    !row.slice(1,5).every(n=>Number.isFinite(n)&&n>0)||
+    row[2]<Math.max(row[1],row[4])||row[3]>Math.min(row[1],row[4])||
+    !Array.isArray(saved)||!row.slice(0,5).every((n,i)=>saved[i]===n))return invalid();
+  const remaining=l.direction*(l.entry-s.last),distance=Math.abs(remaining),multiple=distance/s.atr;
+  const verdict=remaining>0?t('Distance remaining: ','Tetiğe kalan fiyat mesafesi: ')+price(distance):
+    remaining===0?t('The close equals the threshold.','Kapanış tam tetik eşiğinde.'):
+      t('The close is beyond the threshold by: ','Kapanış tetik eşiğini şu fiyat mesafesiyle aşmış: ')+price(distance);
+  const atr=Number.isFinite(s.atr)&&s.atr>0&&Number.isFinite(multiple)?
+    t('Distance in ATR: approximately ','ATR cinsinden mesafe: yaklaşık ')+round(multiple,t)+' ATR':
+    t('No valid recorded ATR; ATR distance unavailable.','Geçerli kayıtlı ATR yok; ATR mesafesini doğrulayamıyorum.');
+  return [head,side(l.direction,t)+' · '+t('Conditional draft','Koşullu taslak'),
+    t('Source candle close: ','Kaynak mum kapanışı: ')+new Date(closing*1000).toISOString().slice(0,16).replace('T',' ')+' UTC',
+    t('Close price: ','Kapanış fiyatı: ')+price(s.last)+' · '+t('Entry threshold: ','Giriş eşiği: ')+price(l.entry),
+    verdict,atr,t('Threshold proximity or crossing does not confirm entry; the setup rules still apply. No new analysis was run.',
+      'Eşiğe yaklaşmak veya eşiği aşmak giriş teyidi değildir; senaryonun kuralları geçerli. Yeni analiz yapmadım.')].join('\n');
+}
+
+// Interpret only the basis explicitly recorded by the corresponding model.
+function levelBasisCopy(l,part,t){
+  if(part==='stop')return t('Stop basis: ','Stop gerekçesi: ')+
+    (l.stopBasis==='swing'?t('observed price swing (high/low).','gözlenen fiyat salınımı (tepe/dip).'):
+      l.stopBasis==='atr'?t('ATR-based volatility floor.','ATR tabanlı oynaklık mesafesi.'):
+      t('not recorded.','kayıtlı değil.'));
+  return t('Target basis: ','Hedef gerekçesi: ')+
+    (l.targetBasis==='swing'?t('observed price barrier.','gözlenen fiyat bariyeri.'):
+      l.targetBasis==='projection'?t('calculated projection, not an observed price level.','hesaplanan izdüşüm; gözlenen bir fiyat seviyesi değil.'):
+      t('not recorded.','kayıtlı değil.'));
+}
+
+export function studyLevelBasisAnswer(study,{part='both',price,t}){
+  const p=study.selection,l=p?.levels;
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  if(!['conditional','confirmed'].includes(p?.kind)||!l||
+    ![1,-1].includes(l.direction)||![l.entry,l.stop,l.target].every(n=>Number.isFinite(n)&&n>0)||
+    !(l.direction*(l.entry-l.stop)>0&&l.direction*(l.target-l.entry)>0))
+    return head+'\n'+t('No verified plan levels to explain.','Açıklanabilecek doğrulanmış plan seviyesi yok.');
+  const parts=part==='stop'||part==='target'?[part]:['stop','target'];
+  return [head,p.kind==='conditional'?t('Conditional draft; entry not confirmed.','Koşullu taslak; giriş teyit edilmedi.'):
+    t('Recorded chart confirmation; not a filled order.','Kayıtlı grafik teyidi; gerçekleşen emir değil.'),
+    ...parts.map(field=>(field==='stop'?'SL ':'TP ')+price(l[field])+' · '+levelBasisCopy(l,field,t)),
+    t('This is the stored basis, not a new analysis.','Bu kayıtlı gerekçedir; yeni analiz yapmadım.')].join('\n');
+}
+
+// Report the recorded plan's price geometry; cost is the scan's basis-point assumption.
+export function studyRiskDistanceAnswer(study,{price,t}){
+  const p=study.selection,l=p?.levels;
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  const none=t('No verified entry/stop/target distances are recorded for this decision.',
+    'Bu karar için doğrulanmış giriş, stop ve hedef mesafeleri yok.');
+  if(!['conditional','confirmed'].includes(p?.kind)||!l||
+    ![1,-1].includes(l.direction)||![l.entry,l.stop,l.target].every(n=>Number.isFinite(n)&&n>0))
+    return head+'\n'+none;
+  const risk=l.direction*(l.entry-l.stop),reward=l.direction*(l.target-l.entry),gross=reward/risk;
+  if(!(risk>0&&reward>0&&Number.isFinite(gross)&&gross>0))
+    return head+'\n'+none;
+  const cost=study.scan?.cost,known=Number.isFinite(cost)&&cost>=0;
+  const net=known?netRatio(l,cost):null;
+  const detail=known?
+    t('Recorded cost assumption: ','Kayıtlı maliyet varsayımı: ')+String(cost)+t(' basis points.',' baz puan.')+'\n'+
+      (Number.isFinite(net)&&net>0?t('Net reward/risk: ','Net ödül/risk: ')+round(net,t)+'R':
+        t('No positive net reward/risk is verifiable under that assumption.','Bu varsayım altında pozitif net ödül/risk doğrulanamıyor.')):
+    t('No valid recorded cost; net ratio cannot be verified.','Geçerli kayıtlı maliyet yok; net oranı doğrulayamıyorum.');
+  return [head,p.kind==='conditional'?t('Conditional draft; entry not confirmed.','Koşullu taslak; giriş teyit edilmedi.'):
+    t('Recorded chart confirmation; not a filled order.','Kayıtlı grafik teyidi; gerçekleşen emir değil.'),
+    side(l.direction,t),t('Entry–stop price distance: ','Giriş-stop fiyat mesafesi: ')+price(risk),
+    t('Entry–target price distance: ','Giriş-hedef fiyat mesafesi: ')+price(reward),
+    t('Gross reward/risk: ','Brüt ödül/risk: ')+round(gross,t)+'R',detail,
+    t('Ratios describe levels, not probability or guaranteed profit. No new analysis was run.',
+      'Oranlar seviyeleri anlatır, olasılık veya kâr garantisi değildir. Yeni analiz yapmadım.')].join('\n');
+}
+
+function triggerQualityCopy(l,t){
+  const directional=l.direction===1?
+    t('The candle must close above both its open and the entry threshold.','Mum hem açılışının hem giriş eşiğinin üstünde kapanmalı.'):
+    t('The candle must close below both its open and the entry threshold.','Mum hem açılışının hem giriş eşiğinin altında kapanmalı.');
+  const wick=t('A wick alone does not qualify.','Fitil tek başına teyit sayılmaz.');
+  if(!Object.hasOwn(l,'pattern'))return [directional,wick,t('No numeric body or clearance minimum is recorded for this rule.',
+    'Bu kuralda kayıtlı sayısal gövde veya kapanış payı alt sınırı yok.')].join(' ');
+  if(l.ruleVersion!==scenarioRuleVersion||!Object.hasOwn(measuredPatterns,l.pattern)||
+    ![l.minBody,l.minClearance].every(n=>Number.isFinite(n)&&n>0))
+    return t('The recorded pattern thresholds could not be verified.','Kayıtlı formasyon eşiklerini doğrulayamadım.');
+  const fmt=new Intl.NumberFormat(t('en-US','tr-TR'),{maximumSignificantDigits:8,useGrouping:false});
+  return [directional,wick,t('Minimum body: ','Asgari mum gövdesi: ')+fmt.format(l.minBody)+
+    t(' · Minimum close beyond trigger: ',' · Tetiği aşan asgari kapanış payı: ')+fmt.format(l.minClearance)+
+    t(' (price units).',' (fiyat birimi).')].join(' ');
+}
+
+export function studyTriggerQualityAnswer(study,{t}){
+  const p=study.selection,l=p?.levels;
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  if(p?.kind!=='conditional'||!l||![1,-1].includes(l.direction)||
+    ![l.entry,l.stop,l.target].every(n=>Number.isFinite(n)&&n>0)||
+    !(l.direction*(l.entry-l.stop)>0&&l.direction*(l.target-l.entry)>0))
+    return head+'\n'+t('No verified pending conditional trigger.','Doğrulanmış, bekleyen koşullu tetik yok.');
+  return [head,triggerQualityCopy(l,t),p.mode==='pullback'?
+    t('A separate prior retest is required.','Önce ayrı bir mumda geri test gerekir.'):null,
+    t('These are saved requirements, not confirmation from a new candle.',
+      'Bunlar kayıtlı koşullar; yeni bir mum için teyit vermedim.')].filter(Boolean).join('\n');
+}
+
 export function studyInvalidation(study,{price,t}){
   const p=study.selection,l=p?.levels;
   const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
@@ -180,7 +415,7 @@ export function studyInvalidation(study,{price,t}){
     const trigger=l.direction===1?'>':'<';
     const required=p.mode==='pullback'?t('Retest, then a separate candle close','Geri test ve ardından ayrı bir mum kapanışı'):
       t('A candle close','Bir mum kapanışı');
-    detail=t('Required to confirm the draft: ','Taslağın teyit koşulu: ')+required+' '+trigger+' '+price(l.entry)+'.\n'+
+    detail=t('Required to confirm the draft: ','Taslağın teyit koşulu: ')+required+' '+trigger+' '+price(l.entry)+'. '+triggerQualityCopy(l,t)+'\n'+
       t('Before confirmation, a price touch at the stop invalidates the draft: ',
         'Teyitten önce fiyat stop seviyesine ulaşırsa taslak geçersiz olur: ')+stopSide+' '+price(l.stop)+'.';
   }else if(p?.kind==='hold'){
@@ -214,28 +449,6 @@ function layeredRead(base,depth,reading,heading,lens,env){
   }else if(lens==='levels')lines=[base.text,...d.levels];
   const details=[...d.notes,base.details].filter(Boolean).join('\n');
   return {text:lines?lines.filter(Boolean).join('\n'):base.text,details};
-}
-
-// A chart snapshot never calls the scenario engine or looks beyond its right
-// edge. Even on a Heikin Ashi chart use actual, closed OHLC values.
-export function windowReading(input,{interval,now,price,time,t,symbol,source,lens,heikin}){
-  const step=Number(interval)*60,env={price,time,t,interval};
-  const depth=chartDepth(input,step,now);
-  if(!depth)return null;
-  const context=readContext(input,step,now),reading=measureReading(input,step,context);
-  const report=describeReading({context,reading},env);
-  const heading=symbol+' · '+interval+t('m',' dk')+' · '+t('Closed bars','Kapanmış mumlar');
-  const stamp=t('Chart snapshot','Grafik kesiti')+' · '+source+' · '+time(depth.to);
-  const extra=heikin?t('Using original OHLC.','Orijinal OHLC kullanıldı.'):'';
-  const short=t('At least 24 consecutive closes are needed for trend.','Eğilim için 24 kesintisiz kapanış gerekir.');
-  const base={text:heading,details:report?.details.join('\n')||short};
-  if(report&&['candle','break','trend','levels','zones'].includes(lens)){
-    const evidence=contextCopy({context,trace:[{trend:reading.trend}]},null,env);
-    Object.assign(base,readingAnswer({context,reading},report,evidence,heading,source,lens,env));
-  }
-  const answer=layeredRead(base,depth,report,heading,report?lens||'visible':'visible',env);
-  answer.text=[stamp,extra,answer.text,report?'':short].filter(Boolean).join('\n');
-  return answer;
 }
 
 export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,lens}){
@@ -312,19 +525,21 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     return {text:[intro+t('Closed bars','Kapanmış mumlar'),evidence.summary,evidence.band,
       evidence.details[2],...evidence.fx].filter(Boolean).join('\n'),details:details.join('\n')};
   }
-  if(confirmed)details.push(t('Confirmed levels come from the chart model. The comparison below is separate.',
-    'Teyitli seviyeler grafik modelinden gelir. Aşağıdaki karşılaştırma ayrı bir çalışmadır.'));
+  if(confirmed){
+    details.push(t('Confirmed levels come from the chart model. The comparison below is separate.',
+      'Teyitli seviyeler grafik modelinden gelir. Aşağıdaki karşılaştırma ayrı bir çalışmadır.'));
+    details.push(levelBasisCopy(l,'stop',t)+' · '+levelBasisCopy(l,'target',t));
+  }
   else if(l){
     const c=s.choice,dir=c.trend>0?t('up','yukarı'):c.trend<0?t('down','aşağı'):t('flat','yatay');
     details.push(t('Highest eligible score · SMA20 ','En yüksek uygun puan · SMA20 ')+dir+
       t(' · distance ',' · tetiğe ')+round(c.distance,t)+' ATR');
-    details.push(t('Stop ','Stop ')+(l.stopBasis==='swing'?t('swing','salınım'):'ATR')+
-      t(' · Target ',' · Hedef ')+(l.targetBasis==='swing'?t('swing','salınım'):t('projection','izdüşüm')));
+    details.push(levelBasisCopy(l,'stop',t)+' · '+levelBasisCopy(l,'target',t));
     details.push(t('A close in the proposed direction is required. Touching SL first cancels the idea.',
       'Kapanış önerilen yönde olmalı. Önce SL görülürse taslak geçersiz olur.'));
     if(c.past.hit+c.past.stop<5)details.push(t('Fewer than five clear historical outcomes. History added no weight.',
       'Beşten az net geçmiş sonuç var. Geçmişe puan vermedim.'));
-    if(l.minBody)details.push(t('Min. body ','Asgari gövde ')+price(l.minBody)+t(' · trigger clearance ',' · tetik payı ')+price(l.minClearance));
+    details.push(triggerQualityCopy(l,t));
   }
   details.push(t('Ranking uses net reward/risk, trend, pressure, distance, structure and a capped historical contribution. Scores are not probabilities.',
     'Puanlama net getiri/risk, eğilim, mum baskısı, mesafe, yapı ve sınırlı geçmiş katkısını kullanır. Puanlar olasılık göstermez.'));

@@ -62,6 +62,21 @@ for(const line of ['Seçilmemiş ama filtreden geçen senaryolar hangileri?', 'H
   assert.deepEqual(parse(line,true),{kind:'review',focus:'scored-alternatives'},line);
   assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
 }
+for(const line of ['Bu plan neden güncel değil?','Bu plan neden geçmiş referans oldu?','Planın güncelliğini ne bozdu?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'plan-freshness'},line);
+  assert.deepEqual(parse(line,false),{kind:'review',focus:'plan-freshness'},line);
+  assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
+}
+for(const line of ['Bu plandan sonra kaç mum kapandı?','Bu plan kaç mum önce hazırlanmıştı?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'plan-closed-age'},line);
+  assert.deepEqual(parse(line,false),{kind:'review',focus:'plan-closed-age'},line);
+  assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
+}
+for(const line of ['Bu plan hangi zaman diliminde hazırlanmıştı?','Bu planın kaynak grafiği ne?','Bu karar hangi grafiğe ait?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'plan-source'},line);
+  assert.deepEqual(parse(line,false),{kind:'review',focus:'plan-source'},line);
+  assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
+}
 for(const line of ['Bu plan niye çizilmedi?','Bu plan grafiğe çizildi mi?','Bu taslak ekranda mı?','Bu plan eski çizim mi?']){
   assert.deepEqual(parse(line,true),{kind:'review',focus:'plot-status'},line);
   assert.equal(parse(line),null,line);
@@ -150,3 +165,34 @@ const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 assert(app.includes('if(tradeStudyRequest){runScenarioRequest(tradeStudyRequest);return;}'));
 assert(!app.slice(app.indexOf('function studyScope()'),app.indexOf('function liveAdamScenarioProof(')).includes('createElement('));
 console.log('ADAM study: Turkish requests, safety, mirrored cases, gaps, ranking, expiry, costs, layout and motion checked.');
+
+for(const line of ['Bu planın risk ödül oranı ne?','Bu planda stop mesafesi kaç?','Bu planın giriş ile stop arasındaki mesafesi ne?','Bu planın hedef mesafesi kaç?','Bu planın RR oranı ne?']){
+  for(const context of [true,false])assert.deepEqual(parse(line,context),{kind:'review',focus:'plan-risk-distances'},line);
+  assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
+  assert.equal(parse(line.slice(0,-1)+' ve çiz',true),null,line);
+}
+
+for(const [line,part] of [['Bu stop neden burada?','stop'],['Stopu neye göre koydun?','stop'],['Hedefi neye göre belirledin?','target'],['Bu planın stop ve hedef seviyelerini neden seçtin?','both']]){
+  for(const context of [true,false])assert.deepEqual(parse(line,context),{kind:'review',focus:'plan-level-basis',part},line);
+  for(const tail of [' ve emir ver',' ve çiz'])assert.equal(parse(line.slice(0,-1)+tail,true),null,line);
+}
+const exactGateLevels={...r.choice.plan,stopBasis:'atr',targetBasis:'swing'};
+const retained=scenarioSelection(r,{...ok,levels:exactGateLevels});
+assert.equal(retained.levels.stopBasis,'atr');
+assert.equal(retained.levels.targetBasis,'swing');
+const unrecorded=scenarioSelection(r,{...ok,levels:{entry:exactGateLevels.entry,target:exactGateLevels.target,stop:exactGateLevels.stop,stopBasis:'bad'}});
+assert.equal(unrecorded.kind,'confirmed');
+assert.equal(unrecorded.levels.stopBasis,undefined);
+assert.equal(unrecorded.levels.targetBasis,undefined);
+const unknownDetails=studyAnswer(r,{...proposal,levels:{...proposal.levels,stopBasis:null,targetBasis:'bad'}},{symbol:'XAU/USD',interval:5,source:'fixture',gate,price:String,time:String,t});
+assert.match(unknownDetails.details,/Stop gerekçesi: kayıtlı değil\. · Hedef gerekçesi: kayıtlı değil/);
+
+for(const line of ['Tetiğe kaç kaldı?','Bu planda tetiğe ne kadar kaldı?','Son kapanış giriş seviyesinden ne kadar uzakta?','Tetik mesafesi kaç?','Bu planın tetiğine kaç ATR kaldı?']){
+  for(const context of [true,false])assert.deepEqual(parse(line,context),{kind:'review',focus:'plan-trigger-distance'},line);
+  for(const tail of [' ve emir ver',' ve çiz'])assert.equal(parse(line.slice(0,-1)+tail,true),null,line);
+}
+
+for(const q of ['Tetik için mum gövdesi ne kadar olmalı?','Bu planda asgari mum gövdesi ne?','Tetik payı kaç?','Teyit için eşik kaç puan aşılmalı?']){
+  for(const context of [true,false])assert.deepEqual(parse(q,context),{kind:'review',focus:'plan-trigger-quality'},q);
+  assert.equal(parse(q.slice(0,-1)+' ve emir ver',true),null,q);
+}

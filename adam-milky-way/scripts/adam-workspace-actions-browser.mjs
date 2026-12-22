@@ -404,7 +404,7 @@ window.fixture={
  replayCursorFixture(){return {remaining:bars.length-replayEnd,time:bars[replayEnd-1]?.[0]};},
  loadedBoundaries(){return {first:bars[0][0],last:bars.at(-1)[0],current:bars[(replayEnd??bars.length)-1][0]};},
  candleTimestamps:()=>bars.map(row=>row[0]),
- loadedTimeAt(index,value){const old=bars[index][0];bars[index][0]=value;return old;},
+ loadedTimeAt(index,value){const row=bars.at(index),old=row[0];row[0]=value;return old;},
  shiftInitialLoadedTimes(count,delta){for(let i=0;i<count;i++)bars[i][0]+=delta;
    return {left:bars[count-1][0],right:bars[count][0]};},
 
@@ -1502,6 +1502,149 @@ try{
   await askAt('Son 3 kapanmış mumda kaç yükseliş ve düşüş var?',
     /XAU\/USD · 5 dk · biquote · Doğrulanan yüklü kapanmış mumlar: 3\nYükseliş: 1 · Düşüş: 1 · Açılış = kapanış: 1/);
   await page.evaluate(prices=>window.setFixtureCandleValues(-2,prices,true),previousBackup);
+  const streakQuestion='Son 3 kapanmış mumda art arda en çok kaç mum aynı yönde kapandı?';
+  const streakBackup=await page.evaluate(()=>[-3,-2].map(i=>window.setFixtureCandleValues(i,[7,11,4,10])));
+  await askAt(streakQuestion,/Doğrulanan yüklü kapanmış mumlar: 3\nEn uzun yükseliş serisi: 3 · En uzun düşüş serisi: 0/);
+  const streakTime=await page.evaluate(stamp=>window.fixture.loadedTimeAt(-2,stamp),exactBounds.last-360);
+  await askAt(streakQuestion,/En uzun yükseliş serisi: 1 · En uzun düşüş serisi: 0[\s\S]*Zaman kopukluğu: 2/);
+  await page.evaluate(stamp=>window.fixture.loadedTimeAt(-2,stamp),streakTime);
+  await page.evaluate(([earlier,previous])=>{
+    window.setFixtureCandleValues(-3,earlier);
+    window.setFixtureCandleValues(-2,previous,true);
+  },streakBackup);
+  await askAt(streakQuestion,/En uzun yükseliş serisi: 1 · En uzun düşüş serisi: 0/);
+  const widestQuestion='Son 3 kapanmış mumda en geniş fiyat aralığı hangi mumdaydı?';
+  const uniqueWidest=await askAt(widestQuestion,
+    /XAU\/USD · 5 dk · biquote · Doğrulanan yüklü kapanmış mumlar: 3\nEn geniş fiyat aralığı: 18\n.*En yüksek: 22 · En düşük: 4/);
+  assert(uniqueWidest.includes('UTC açılış: '+exactBounds.last+' ·'));
+  assert(!uniqueWidest.includes(String(exactBounds.last+300)));
+  const tieBackup=await page.evaluate(()=>window.setFixtureCandleValues(-2,[9,23,5,9]));
+  const tiedWidest=await askAt(widestQuestion,/En geniş fiyat aralığı: 18\nEn geniş aralıkta eşit mum sayısı: 2/);
+  assert(tiedWidest.includes('UTC açılış: '+(exactBounds.last-300)+' · En yüksek: 23 · En düşük: 5'));
+  assert(tiedWidest.includes('UTC açılış: '+exactBounds.last+' · En yüksek: 22 · En düşük: 4'));
+  await page.evaluate(prices=>window.setFixtureCandleValues(-2,prices,true),tieBackup);
+  const positionQuestion='Son kapanmış mum kendi aralığının neresinde kapandı?';
+  const position=await askAt(positionQuestion,
+    /XAU\/USD · 5 dk · biquote · Doğrulanan son yüklü kapanmış mum[\s\S]*En düşük: 4 · Kapanış: 16 · En yüksek: 22\nDipten itibaren konum: %66,67 · tepeye daha yakın/);
+  assert(position.includes('UTC açılış: '+exactBounds.last));
+  assert(!position.includes(String(exactBounds.last+300)));
+  for(const [price,expected] of [[4,/%0 · dipte/],[22,/%100 · tepede/],[8,/%22,22 · dibe daha yakın/],[13,/%50 · tam ortada/]]){
+    await page.evaluate(close=>window.setFixtureCandleValues(-1,[9,22,4,close]),price);
+    await askAt(positionQuestion,expected);
+  }
+  await page.evaluate(()=>window.setFixtureCandleValues(-1,[9,9,9,9]));
+  const flatPosition=await askAt(positionQuestion,/Tepe ve dip eşit; aralık içindeki konum hesaplanamaz/);
+  assert.doesNotMatch(flatPosition,/%/);
+  await page.evaluate(()=>window.setFixtureCandleValues(-1,[9,22,4,16],true));
+  await page.evaluate(()=>window.fixture.retryReplay(true));
+  const replayPosition=await askAt(positionQuestion,/Tekrarda açığa çıkan son kapanmış mum/);
+  assert(replayPosition.includes('UTC açılış: '+exactBounds.first));
+  await page.evaluate(()=>{window.fixture.retryReplay(false);window.fixture.redraw();});
+  const compositionQuestion='Son kapanmış mumun gövdesi ve fitilleri aralığın yüzde kaçı?';
+  const composition=await askAt(compositionQuestion,/XAU\/USD · 5 dk · biquote · Doğrulanan son yüklü kapanmış mum/);
+  assert(composition.includes('UTC açılış: '+exactBounds.last));
+  assert.match(composition,/Tepe − dip: 18\nGövde: 7 · %38,89\nÜst fitil: 6 · %33,33\nAlt fitil: 5 · %27,78/);
+  await page.evaluate(()=>window.setFixtureCandleValues(-1,[16,22,4,9]));
+  await askAt(compositionQuestion,/Gövde: 7 · %38,89\nÜst fitil: 6 · %33,33\nAlt fitil: 5 · %27,78/);
+  await page.evaluate(()=>window.setFixtureCandleValues(-1,[9,22,4,9]));
+  await askAt(compositionQuestion,/Gövde: 0 · %0\nÜst fitil: 13 · %72,22\nAlt fitil: 5 · %27,78/);
+  await page.evaluate(()=>window.setFixtureCandleValues(-1,[9,9,9,9]));
+  const flatComposition=await askAt(compositionQuestion,/Gövde: 0\nÜst fitil: 0\nAlt fitil: 0\nTepe ve dip eşit; oran hesaplanamaz/);
+  assert.doesNotMatch(flatComposition,/%/);
+  await page.evaluate(()=>window.setFixtureCandleValues(-1,[9,22,4,16],true));
+  await page.evaluate(()=>window.fixture.retryReplay(true));
+  const replayComposition=await askAt(compositionQuestion,/Tekrarda açığa çıkan son kapanmış mum/);
+  assert(replayComposition.includes('UTC açılış: '+exactBounds.first));
+  await page.evaluate(()=>{window.fixture.retryReplay(false);window.fixture.redraw();});
+  const bodyShareQuestion='Son iki kapanmış mumdan hangisinin gövde oranı daha yüksek?';
+  const bodyShareBackup=await page.evaluate(()=>window.setFixtureCandleValues(-2,[9,11,4,5],true));
+  const previousWins=await askAt(bodyShareQuestion,/Önceki mumun gövde oranı daha yüksek/);
+  assert(previousWins.includes('UTC açılış: '+(exactBounds.last-300)+' · %57,14'));
+  assert(previousWins.includes('UTC açılış: '+exactBounds.last+' · %38,89'));
+  assert(!previousWins.includes(String(exactBounds.last+300)));
+  await page.evaluate(()=>window.setFixtureCandleValues(-2,[9,22,4,16],true));
+  await askAt(bodyShareQuestion,/İki mumun gövde oranı eşit/);
+  await page.evaluate(()=>window.setFixtureCandleValues(-2,[9,11,4,9],true));
+  await askAt(bodyShareQuestion,/Son mumun gövde oranı daha yüksek/);
+  const shareStamp=await page.evaluate(stamp=>window.fixture.loadedTimeAt(-2,stamp),exactBounds.last-360);
+  await askAt(bodyShareQuestion,/Mumlar arasında zaman kopukluğu var; ardışık değiller/);
+  await page.evaluate(stamp=>window.fixture.loadedTimeAt(-2,stamp),shareStamp);
+  await page.evaluate(()=>window.setFixtureCandleValues(-2,[9,9,9,9],true));
+  await askAt(bodyShareQuestion,/hesaplanamaz \(tepe = dip\)[\s\S]*Sıfır aralık nedeniyle karşılaştırma yapılamaz/);
+  await page.evaluate(prices=>window.setFixtureCandleValues(-2,prices,true),bodyShareBackup);
+  await page.evaluate(()=>window.fixture.retryReplay(true));
+  await askAt(bodyShareQuestion,/Tekrarda açığa çıkan kapanmış mumlar\nKarşılaştırmak için doğrulanmış iki kapanmış mum gerekiyor/);
+  await page.evaluate(()=>{window.fixture.retryReplay(false);window.fixture.redraw();});
+  const overlapQuestion='Son iki kapanmış mumun fiyat aralıkları örtüşüyor mu?';
+  const overlapBackup=await page.evaluate(()=>window.setFixtureCandleValues(-2,[9,11,2,5],true));
+  const overlap=await askAt(overlapQuestion,/Ortak fiyat aralığı: 4 – 11 · Genişlik: 7/);
+  assert(overlap.includes('UTC açılış: '+(exactBounds.last-300)+' · 2 – 11'));
+  assert(overlap.includes('UTC açılış: '+exactBounds.last+' · 4 – 22'));
+  assert(!overlap.includes(String(exactBounds.last+300)));
+  await page.evaluate(()=>window.setFixtureCandleValues(-2,[2,4,1,3],true));
+  await askAt(overlapQuestion,/Aralıklar yalnızca şu fiyatta temas ediyor: 4/);
+  await page.evaluate(()=>window.setFixtureCandleValues(-2,[2,3,1,3],true));
+  await askAt(overlapQuestion,/Fiyat aralıkları örtüşmüyor. Aralarındaki mesafe: 1/);
+  await page.evaluate(()=>window.setFixtureCandleValues(-2,[24,26,24,25],true));
+  await askAt(overlapQuestion,/Fiyat aralıkları örtüşmüyor. Aralarındaki mesafe: 2/);
+  const overlapStamp=await page.evaluate(stamp=>window.fixture.loadedTimeAt(-2,stamp),exactBounds.last-360);
+  await askAt(overlapQuestion,/Mumlar arasında zaman kopukluğu var; ardışık değiller/);
+  await page.evaluate(stamp=>window.fixture.loadedTimeAt(-2,stamp),overlapStamp);
+  await page.evaluate(prices=>window.setFixtureCandleValues(-2,prices,true),overlapBackup);
+  await page.evaluate(()=>window.fixture.retryReplay(true));
+  await askAt(overlapQuestion,/Tekrarda açığa çıkan kapanmış mumlar\nKarşılaştırmak için doğrulanmış iki kapanmış mum gerekiyor/);
+  await page.evaluate(()=>{window.fixture.retryReplay(false);window.fixture.redraw();});
+  const wickQuestion='Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış önceki mumun aralığına döndü?';
+  const wickBackup=await page.evaluate(()=>[[10,14,6,10],[10,15,6,14],[10,15,5,8],[10,16,4,9],[17,18,4,10],[9,19,4,19]]
+    .map((prices,i)=>window.setFixtureCandleValues(i-6,prices,i===5)));
+  await askAt(wickQuestion,/İstenen: 5 · Karşılaştırılan: 5\nFitili taşan, gövdesi önceki aralıkta kalan mum: 3 · Üstte: 2 · Altta: 2/);
+  const wickEvidenceQuestion='Son beş kapanmış mumda önceki aralığa dönen fitillerin zamanlarını göster';
+  const evidence=await askAt(wickEvidenceQuestion,/Fitili taşan, gövdesi önceki aralıkta kalan mum: 3 · Üstte: 2 · Altta: 2[\s\S]*Eşleşen kapanmış mumlar:/);
+  assert(evidence.includes('UTC açılış: '+(exactBounds.last-1200)+' · Üst fitil · Mum dip–tepe: 6 – 15 · Önceki dip–tepe: 6 – 14'));
+  assert(evidence.includes('UTC açılış: '+(exactBounds.last-900)+' · Alt fitil · Mum dip–tepe: 5 – 15 · Önceki dip–tepe: 6 – 15'));
+  assert(evidence.includes('UTC açılış: '+(exactBounds.last-600)+' · İki taraf · Mum dip–tepe: 4 – 16 · Önceki dip–tepe: 5 – 15'));
+  assert.equal(evidence.split('UTC açılış: ').length-1,3);
+  assert.doesNotMatch(await askAt(wickQuestion,/mum: 3 · Üstte: 2 · Altta: 2/),/Eşleşen kapanmış mumlar:/);
+  const wickStamp=await page.evaluate(stamp=>window.fixture.loadedTimeAt(-4,stamp),exactBounds.last-960);
+  await askAt(wickQuestion,/İstenen: 5 · Karşılaştırılan: 3\nFitili taşan, gövdesi önceki aralıkta kalan mum: 1 · Üstte: 1 · Altta: 0\nZaman kopukluğu nedeniyle atlanan: 2/);
+  const gapEvidence=await askAt(wickEvidenceQuestion,/Zaman kopukluğu nedeniyle atlanan: 2/);
+  assert.equal(gapEvidence.split('UTC açılış: ').length-1,1);
+  await page.evaluate(stamp=>window.fixture.loadedTimeAt(-4,stamp),wickStamp);
+  await page.evaluate(values=>values.forEach((prices,i)=>window.setFixtureCandleValues(i-6,prices,i===5)),wickBackup);
+  await page.evaluate(()=>window.fixture.retryReplay(true));
+  await askAt(wickQuestion,/Tekrarda açığa çıkan kapanmış mumlar\nİstenen: 5 · Karşılaştırılan: 0\nKarşılaştırılabilir ardışık kapanmış mum yok\.\nGeçmiş veri yetersiz olduğu için karşılaştırılamayan: 5/);
+  const replayWickEvidence=await askAt(wickEvidenceQuestion,/Karşılaştırılabilir ardışık kapanmış mum yok/);
+  assert.doesNotMatch(replayWickEvidence,/UTC açılış:/);
+  await page.evaluate(()=>{window.fixture.retryReplay(false);window.fixture.redraw();});
+  for(const [words,digits,expected] of [
+    ['Son üç kapanmış mumu listele','Son 3 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 3/],
+    ['Son beş kapanmış mumun kaçı yükseldi?','Son 5 kapanmış mumun kaçı yükseldi?',/Doğrulanan yüklü kapanmış mumlar: 5/],
+    ['Grafik penceresindeki son üç kapanmış mumu listele',listWindow,/Zaman penceresindeki kapanmış mumlar: 3/],
+    ['Son beş kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü?',
+      'Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü?',/İstenen: 5 · Karşılaştırılan: 5/],
+  ]) assert.equal(await askAt(words,expected),await askAt(digits,expected),words);
+  for(const [alias,canonical,expected] of [
+    ['Son 3 kapanmış barı listele','Son 3 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 3/],
+    ['Son beş kapanan mumun kaçı yükseldi?','Son 5 kapanmış mumun kaçı yükseldi?',/Doğrulanan yüklü kapanmış mumlar: 5/],
+    ['Grafik penceresindeki son üç kapanan barı listele',listWindow,/Zaman penceresindeki kapanmış mumlar: 3/],
+    ['Son 5 kapanan barda kaç yükseliş ve düşüş var?','Son 5 kapanmış mumda kaç yükseliş ve düşüş var?',/Doğrulanan yüklü kapanmış mumlar: 5/],
+    ['Son kapanan bar tepesine mi dibine mi yakın kapandı?',positionQuestion,/Dipten itibaren konum: %66,67/],
+  ]) assert.equal(await askAt(alias,expected),await askAt(canonical,expected),alias);
+  const implicitNote='Bu sorguda yalnızca kapanmış mumlar esas alınır; oluşan mum hariç.';
+  for(const [short,explicit,expected] of [
+    ['Son üç mumu listele','Son 3 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 3/],
+    ['Son 5 mumun kaçı yükseldi?','Son 5 kapanmış mumun kaçı yükseldi?',/Doğrulanan yüklü kapanmış mumlar: 5/],
+    ['Son beş mumda en geniş fiyat aralığı hangi mumdaydı?','Son 5 kapanmış mumda en geniş fiyat aralığı hangi mumdaydı?',/En geniş fiyat aralığı: 18/],
+    ['Son iki mumun fiyat aralıkları örtüşüyor mu?',overlapQuestion,/Doğrulanan yüklü kapanmış mumlar/]
+  ]){
+    const shortReply=await askAt(short,expected);
+    const explicitReply=await askAt(explicit,expected);
+    assert.equal(shortReply,implicitNote+'\n'+explicitReply,short);
+    assert(!shortReply.includes(String(exactBounds.last+300)));
+  }
+  console.log('Scoped implicit closed list queries passed.');
+  console.log('Scoped Turkish closed bar phrases passed.');
+  console.log('Scoped Turkish written candle counts passed.');
   const latestOne=await askAt('Son 1 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 1/);
   assert.equal(latestOne.split('\n').at(-1),exactBounds.last+' · 9 / 22 / 4 / 16');
   const initialWindowList=await askAt(listWindow,/Zaman penceresindeki kapanmış mumlar: 3/);
@@ -1528,12 +1671,29 @@ try{
   await askAt('Son 10 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 9.*\nİstenen: 10/);
   await askAt('Son 10 kapanmış mumun yön dağılımı nedir?',
     /Doğrulanan yüklü kapanmış mumlar: 9\n.*\nİstenen: 10; yalnızca mevcut mumlar sayıldı/);
-  console.log('Scoped closed candle direction count passed.');
+  await askAt('Son 10 kapanmış mumda en uzun yükseliş ve düşüş serisi kaç?',
+    /Doğrulanan yüklü kapanmış mumlar: 9[\s\S]*İstenen: 10; yalnızca mevcut mumlar sayıldı/);
+  await askAt('Son 10 kapanmış mumun en genişi hangisi?',
+    /Doğrulanan yüklü kapanmış mumlar: 9[\s\S]*İstenen: 10; yalnızca mevcut mumlar sayıldı/);
+  console.log('Scoped closed candle direction count, gap-bounded streaks, widest range and close position passed.');
   await page.evaluate(()=>{window.fixture.replayDiagnosisFixture(null);window.fixture.redraw();});
   await page.evaluate(()=>window.fixture.setPaired(true));
   await askAt(listThree,/kullanılamıyor/);
   await askAt('Son 5 kapanmış mumun kaçı yükseldi?',/kullanılamıyor/);
   await askAt(listWindow,/kullanılamıyor/);
+  await askAt(streakQuestion,/kullanılamıyor/);
+  await askAt(widestQuestion,/kullanılamıyor/);
+  await askAt(positionQuestion,/kullanılamıyor/);
+  await askAt(compositionQuestion,/kullanılamıyor/);
+  await askAt(bodyShareQuestion,/kullanılamıyor/);
+  await askAt(overlapQuestion,/kullanılamıyor/);
+  await askAt(wickQuestion,/kullanılamıyor/);
+  await askAt(wickEvidenceQuestion,/kullanılamıyor/);
+  console.log('Scoped closed candle wick evidence passed.');
+  console.log('Scoped closed candle wick reentry count passed.');
+  console.log('Scoped closed candle price overlap passed.');
+  console.log('Scoped closed candle body share comparison passed.');
+  console.log('Scoped closed candle composition passed.');
   await page.evaluate(()=>window.fixture.setPaired(false));
   await askAt(diagnoseCandleAt(exactBounds.first),/Kapanmış mum yüklü.*\n.*zaman penceresinin dışında/);
   await askAt(diagnoseCandleAt(exactBounds.last+300),/henüz oluşuyor/);

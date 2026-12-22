@@ -399,13 +399,48 @@ function exactUtcOpening(date,time,zone){
 }
 function readRecentClosedList(input){
   if(typeof input!=='string'||input.length>100)return null;
-  const text=input.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
+  const normalized=input.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
     .trim().replace(/[.!?]+$/,'').replace(/ +/g,' ');
-  const directions=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mum(?:un (?:kaci (?:yukseldi|dustu)|yon dagilimi (?:ne|nedir))|da kac yukselis ve dusus var)|(?:count|show) (?:the )?directions of (?:the )?last (10|[1-9]) closed candles?)$/.exec(text);
+  // Missing adjective is allowed only for an existing multi-candle read intent.
+  const assumed=normalized.replace(
+    /^((?:(?:adam|lutfen|please) )*(?:(?:penceredeki|grafik penceresindeki) )?son (?:10|[2-9]|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on) )(?=mum(?:u|un|da|dan)?(?: |$))/,
+    '$1kapanmis ');
+  if(assumed!==normalized){
+    const read=readRecentClosedList(assumed);
+    return read?.count>=2?{...read,assumeClosed:true}:null;
+  }
+  // Normalize only the closed-candle noun phrase at the beginning of read-only queries.
+  const candleNouns={mum:'mum',mumu:'mumu',mumun:'mumun',mumda:'mumda',mumdan:'mumdan',
+    bar:'mum',bari:'mumu',barin:'mumun',barda:'mumda',bardan:'mumdan'};
+  const text=normalized.replace(
+    /^((?:(?:adam|lutfen|please) )*(?:(?:penceredeki|grafik penceresindeki) )?son (?:(?:10|[1-9]|bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on) )?)(?:kapanmis|kapanan) (mum(?:un|da[n]?|u)?|bar(?:in|da[n]?|i)?)(?= |$)/,
+    (_,prefix,noun)=>prefix+'kapanmis '+candleNouns[noun]);
+  if(/^(?:(?:adam|lutfen|please) )*(?:son kapanmis mum (?:kendi araliginin neresinde kapandi|tepesine mi dibine mi yakin kapandi)|where did the last closed candle close within its range)$/.test(text))
+    return {id:'recent-closed-candle-list',count:1,closePosition:true};
+  if(/^(?:(?:adam|lutfen|please) )*(?:son kapanmis mumun (?:govdesi ve fitilleri araligin yuzde kaci|govde ve fitil oranlarini goster)|(?:show )?(?:the )?body and wick proportions of (?:the )?last closed candle)$/.test(text))
+    return {id:'recent-closed-candle-list',count:1,composition:true};
+  if(/^(?:(?:adam|lutfen|please) )*(?:son (?:iki|2) kapanmis mum(?:dan hangisinin govde orani daha yuksek|un govde (?:oranini|oranlarini) karsilastir)|compare (?:the )?body (?:shares|proportions) of (?:the )?(?:last|latest) two closed candles)$/.test(text))
+    return {id:'recent-closed-candle-list',count:2,bodyShare:true};
+  if(/^(?:(?:adam|lutfen|please) )*(?:son (?:iki|2) kapanmis mumun (?:fiyat araliklari ortusuyor mu|ortak fiyat araligini goster)|(?:show (?:the )?price range overlap of|do (?:the )?price ranges of) (?:the )?last two closed candles(?: overlap)?)$/.test(text))
+    return {id:'recent-closed-candle-list',count:2,rangeOverlap:true};
+  // Only the count slot of existing, read-only Turkish list queries accepts number words.
+  const countWords=['bir','iki','uc','dort','bes','alti','yedi','sekiz','dokuz','on'];
+  const countedText=text.replace(
+    /^((?:(?:adam|lutfen|please) )*(?:(?:penceredeki|grafik penceresindeki) )?son )(bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on)(?= kapanmis mum)/,
+    (_,prefix,word)=>prefix+(countWords.indexOf(word)+1));
+  const wickEvidence=/^(?:(?:adam|lutfen|please) )*son (10|[1-9]) kapanmis mum(?:dan hangileri fitille onceki araligi asip geri kapandi|da onceki araliga donen fitillerin zamanlarini goster)$/.exec(countedText);
+  if(wickEvidence)return {id:'recent-closed-candle-list',count:Number(wickEvidence[1]),wickReentry:true,wickEvidence:true};
+  const wickReentry=/^(?:(?:adam|lutfen|please) )*son (10|[1-9]) kapanmis mum(?:da kac kez fitil tasti ama kapanis (?:onceki mumun )?araliga dondu|da kac kez fitil tasti ama kapanis onceki mumun araligina dondu|un onceki mum araligina geri kapanan fitillerini say)$/.exec(countedText);
+  if(wickReentry)return {id:'recent-closed-candle-list',count:Number(wickReentry[1]),wickReentry:true};
+  const widest=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mum(?:da en genis fiyat araligi hangi mumdaydi|un en genisi hangisi)|(?:show )?(?:the )?widest (?:of )?(?:the )?last (10|[1-9]) closed candles?)$/.exec(countedText);
+  if(widest)return {id:'recent-closed-candle-list',count:Number(widest[1]??widest[2]),widest:true};
+  const streaks=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mumda (?:art arda en cok kac mum ayni yonde kapandi|en uzun yukselis ve dusus serisi kac)|(?:show )?(?:the )?longest (?:up and down )?streaks in (?:the )?last (10|[1-9]) closed candles?)$/.exec(countedText);
+  if(streaks)return {id:'recent-closed-candle-list',count:Number(streaks[1]??streaks[2]),streaks:true};
+  const directions=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mum(?:un (?:kaci (?:yukseldi|dustu)|yon dagilimi (?:ne|nedir))|da kac yukselis ve dusus var)|(?:count|show) (?:the )?directions of (?:the )?last (10|[1-9]) closed candles?)$/.exec(countedText);
   if(directions)return {id:'recent-closed-candle-list',count:Number(directions[1]??directions[2]),directions:true};
-  const windowMatch=/^(?:(?:adam|lutfen|please) )*(?:(?:penceredeki|grafik penceresindeki) son (10|[1-9]) kapanmis mumu listele|list (?:the )?last (10|[1-9]) closed candles? in (?:the )?chart window)$/.exec(text);
+  const windowMatch=/^(?:(?:adam|lutfen|please) )*(?:(?:penceredeki|grafik penceresindeki) son (10|[1-9]) kapanmis mumu listele|list (?:the )?last (10|[1-9]) closed candles? in (?:the )?chart window)$/.exec(countedText);
   if(windowMatch)return {id:'recent-closed-candle-list',count:Number(windowMatch[1]??windowMatch[2]),inWindow:true};
-  const match=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mumu listele|list (?:the )?last (10|[1-9]) closed candles?)$/.exec(text);
+  const match=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mumu listele|list (?:the )?last (10|[1-9]) closed candles?)$/.exec(countedText);
   return match?{id:'recent-closed-candle-list',count:Number(match[1]??match[2])}:null;
 }
 function readAnchoredClosedSummary(input){

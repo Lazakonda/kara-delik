@@ -1,6 +1,6 @@
-import {chartDepth} from './adam-chart-depth.js?v=99687';
+import {chartDepth} from './adam-chart-depth.js?v=99720';
 import {measureReading} from './adam-price-reading.js?v=99685';
-import {readContext,contextRisk} from './adam-scenario-context.js?v=99673';
+import {readContext,contextRisk} from './adam-scenario-context.js?v=99713';
 import {scenarioFor,followScenario,scenarioOutcomeR,reviewHorizons,validBar} from './market.js?v=99341';
 import {wilderAtr,scenarioTrend} from './scenario-levels.js?v=99125';
 
@@ -127,4 +127,58 @@ export function createScenarioScan(input,{cadence,now,cost=0,horizon=12}={}){
     return {done:!!result,progress:(index-23)/(data.length-23),scanned,tests:scanned*recipes.length,result};
   }
   return {advance};
+}
+
+// Measure only the verified viewport. A historical read is not a strategy
+// scan: it never ranks entries or consumes candles outside the visible window.
+export function measureVisibleHistoricalReading(input,{cadence,now}){
+  if(!validVisibleCloses(input,cadence,now)||input.length<24)return null;
+  const at=input.at(-1)[0]+cadence;
+  const context=readContext(input,cadence,at);
+  const reading=context&&measureReading(input,cadence,context);
+  return reading?{context,reading,depth:chartDepth(input,cadence,at),trace:[],at,firstClose:input[0][0]+cadence,inputBars:input.length}:null;
+}
+
+
+function validVisibleCloses(input,cadence,now,gaps=null){
+  if(!Array.isArray(input)||!input.length||!Number.isSafeInteger(cadence)||cadence<=0||
+     !Number.isFinite(now))return false;
+  for(let i=0;i<input.length;i++){
+    const b=input[i];
+    if(!validBar(b)||!Number.isSafeInteger(b[0])||b[0]+cadence>now||b[3]<=0)return false;
+    if(i>0){
+      const from=input[i-1][0]+cadence,to=b[0];
+      if(to<from)return false; // Duplicate, reversed or overlapping candles.
+      if(to>from){
+        if(!gaps)return false;
+        gaps.push({from,to});
+      }
+    }
+  }
+  return true;
+}
+
+// A short viewport supports observable OHLC facts, not the full technical read.
+export function measureShortVisibleReading(input,{cadence,now}){
+  if(!Array.isArray(input)||input.length>=24||!validVisibleCloses(input,cadence,now))return null;
+  return visibleOhlcFacts(input,cadence);
+}
+
+// Each included candle is verified. A time jump is an observation, not an
+// inferred session closure, missing candle, or continuous analytic sample.
+export function measureGappedVisibleReading(input,{cadence,now}){
+  const gaps=[];
+  if(!validVisibleCloses(input,cadence,now,gaps)||!gaps.length)return null;
+  return {...visibleOhlcFacts(input,cadence),gapCount:gaps.length,recentGaps:gaps.slice(-3)};
+}
+
+function visibleOhlcFacts(input,cadence){
+  const counts={up:0,down:0,flat:0};
+  let high=-Infinity,low=Infinity;
+  for(const [,open,h,l,close] of input){
+    counts[close>open?'up':close<open?'down':'flat']++;
+    high=Math.max(high,h);low=Math.min(low,l);
+  }
+  return {inputBars:input.length,firstClose:input[0][0]+cadence,at:input.at(-1)[0]+cadence,
+    first:input[0][4],last:input.at(-1)[4],high,low,counts};
 }

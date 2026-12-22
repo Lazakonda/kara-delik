@@ -74,6 +74,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Questions about an existing drawing must never act like "show it".
   if(context&&/^(?:bu (?:plan|taslak) (?:niye cizilmedi|neden cizilmedi|(?:grafige |grafikte )?cizildi mi|ekranda mi|grafikte mi|eski cizim mi))$/.test(question))
     return {kind:'review',focus:'plot-status'};
+  // Recap the completed study, without rechecking or restoring a drawing.
+  if(/^(?:(?:son|bu|onceki) (?:plani|taslagi) (?:kisaca ozetle|ozetle)|(?:bu |son )?(?:taslagin|planin) kisa ozeti ne(?:dir)?|(?:son |bu )?plani bastan sona hatirlat|summarize the (?:last |previous )?plan)$/.test(question))
+    return {kind:'review',focus:'plan-recap'};
   // Recall the result of the last completed review; this is not a recheck.
   if(/^(?:son kontrolde ne degisti|oncekiyle simdiki plan arasinda ne degisti|son kontrolun sonucunu (?:soyle|goster)|son karsilastirmanin sonucu ne)$/.test(question))
     return {kind:'review',focus:'review-receipt'};
@@ -86,12 +89,63 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Scored alternatives are distinct from filtered-out rows.
   if(/^(?:secilmemis ama filtreden gecen senaryolar hangileri|hangi secenekler elenmedi ama secilmedi)$/.test(question))
     return {kind:'review',focus:'scored-alternatives'};
+  if(/^(?:tetik icin mum govdesi ne kadar olmali|bu planda asgari mum govdesi ne|tetik payi kac|teyit icin esik kac puan asilmali)$/.test(question))
+    return {kind:'review',focus:'plan-trigger-quality'};
+  // Remaining distance to a saved entry threshold, not a new entry decision.
+  if(/^(?:tetige (?:kac|ne kadar) kaldi|bu planda tetige ne kadar kaldi|son kapanis giris seviyesinden ne kadar uzakta|tetik mesafesi kac|bu planin tetigine kac atr kaldi)$/.test(question))
+    return {kind:'review',focus:'plan-trigger-distance'};
+  // Level provenance is a read-only follow-up, not a new stop or target.
+  if(/^(?:bu stop neden burada|(?:bu )?stopu neye gore (?:koydun|sectin|belirledin)|sl neden burada)$/.test(question))
+    return {kind:'review',focus:'plan-level-basis',part:'stop'};
+  if(/^(?:(?:bu )?hedefi neye gore (?:koydun|sectin|belirledin)|bu hedef neden burada|tp neden burada)$/.test(question))
+    return {kind:'review',focus:'plan-level-basis',part:'target'};
+  if(/^(?:bu planin stop ve hedef seviyelerini neden sectin|stop ve hedefi neye gore belirledin)$/.test(question))
+    return {kind:'review',focus:'plan-level-basis',part:'both'};
+  // Read saved risk geometry only; no new plan or drawing.
+  if(/^(?:bu planin risk odul orani ne|bu planda stop mesafesi kac|bu planin giris ile stop arasindaki mesafesi ne|bu planin hedef mesafesi kac|bu planin rr orani ne)$/.test(question))
+    return {kind:'review',focus:'plan-risk-distances'};
+  if(/^(?:bu plan neden guncel degil|bu plan neden gecmis referans oldu|planin guncelligini ne bozdu)$/.test(question))
+    return {kind:'review',focus:'plan-freshness'};
+  if(/^(?:bu plandan sonra kac mum kapandi|bu plan kac mum once hazirlanmisti)$/.test(question))
+    return {kind:'review',focus:'plan-closed-age'};
+  // Exact provenance questions can recall an older plan without refreshing it.
+  if(/^(?:bu plan hangi zaman diliminde hazirlanmisti|bu planin kaynak grafigi ne(?:dir)?|bu karar hangi grafige ait)$/.test(question))
+    return {kind:'review',focus:'plan-source'};
   // Evidence requests describe the stored input, never schedule a new study.
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
     return {kind:'review',focus:'evidence'};
   // Explain the previous wait decision without rerunning or plotting a new plan.
   if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
     return {kind:'review',focus:'wait'};
+  // Ask when evidence may be ready, without running or scheduling a recheck.
+  if(/^(?:(?:bu )?plani ne zaman tekrar kontrol etmek mantikli|(?:bu )?plani tekrar kontrol etmek icin hangi kapanisi beklemeliyim|(?:bu )?plani tekrar kontrol etmek icin yeni mum bekleyeyim mi|when should i recheck the plan)$/.test(question))
+    return {kind:'review',focus:'recheck-readiness'};
+  // Diagnose only the source evidence of a saved outcome.
+  if(/^(?:(?:bu )?planin sonucunu kontrol ederken hangi mum eksik|(?:bu )?taslagin sonuc verisinde bosluk nerede|(?:bu )?planin kaynak mumlari degisti mi|which candle is missing from the plan outcome)$/.test(question))
+    return {kind:'review',focus:'outcome',dataReceipt:true};
+  // A prior plan's retest is not a new breakout scan.
+  if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) (?:geri testi|retesti) hangi mumda (?:oldu|goruldu)|teyitten once (?:geri test|retest) var miydi|(?:bu )?(?:taslakta|planda) (?:retest|geri test) kaydi var mi|which candle retested the plan)$/.test(question))
+    return {kind:'review',focus:'outcome',retestReceipt:true};
+  // Only recall a previous draft's observed exit; never submit one.
+  if(/^(?:(?:stopa|sl ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:stop|sl) hangi mumda goruldu)$/.test(question))
+    return {kind:'review',focus:'outcome',exitReceipt:'stop'};
+  if(/^(?:(?:hedefe|tp ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:hedef|tp) hangi mumda goruldu)$/.test(question))
+    return {kind:'review',focus:'outcome',exitReceipt:'target'};
+  if(/^(?:(?:bu )?planin cikisi hangi mumda goruldu|cikis (?:hangi mumda goruldu|hangi mumdaydi)|which candle showed the exit)$/.test(question))
+    return {kind:'review',focus:'outcome',exitReceipt:'either'};
+  // Recall a verified trigger candle, not a new signal or an entry action.
+  if(/^(?:(?:bu )?(?:plani|taslagi|senaryoyu) hangi mum tetikledi|(?:bu )?(?:planin|taslagin) tetik kapanisi (?:kacti|neydi)|tetik hangi mumda teyit edildi|hangi mumda tetik teyidi geldi|which candle confirmed (?:the |this )?plan)$/.test(question))
+    return {kind:'review',focus:'outcome',receipt:true};
+  // The saved review horizon is not a request to watch or schedule a new action.
+  if(/^(?:(?:bu )?(?:taslagin|planin|senaryonun) izleme suresi (?:ne zaman doluyor|ne zaman dolar|doldu mu|bitti mi)|(?:bu )?(?:plani|taslagi) kac mum daha izliyorsun|izleme suresi ne kadar kaldi|when does (?:this |the )?plan observation end)$/.test(question))
+    return {kind:'review',focus:'outcome',window:true};
+  // Why an outcome is uncertain: inspect only the previous draft's evidence.
+  if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) sonucu (?:neden|niye) belirsiz|sonuc neden belirsiz|why is the (?:plan )?outcome uncertain)$/.test(question))
+    return {kind:'review',focus:'outcome',evidence:'reason'};
+  if(/^(?:tetik ve (?:stop|sl) ayni mumda mi|teyit mumunda (?:stop|sl) da goruldu mu)$/.test(question))
+    return {kind:'review',focus:'outcome',evidence:'trigger-stop'};
+  if(/^(?:ayni mumda (?:hedef ve stop|stop ve hedef|tp ve sl|sl ve tp) (?:goruldu|geldi) mu|(?:hedef ve stop|tp ve sl) ayni mumda mi)$/.test(question))
+    return {kind:'review',focus:'outcome',evidence:'both-exits'};
   // Outcome questions inspect the original draft, not a fresh setup.
   if(context&&/^(?:(?:onceki|son|bu) (?:plan|taslak|senaryo) )?(?:(?:hedefe|stopa|tp ye|sl ye) (?:geldi mi|degdi mi|ulasti mi|vurdu mu)|tetik (?:calisti mi|geldi mi)|(?:tp|sl|hedef|stop) (?:oldu mu|geldi mi|goruldu mu))$/.test(question))
     return {kind:'review',focus:'outcome'};

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {chartDepth,depthCopy} from '../src/adam-chart-depth.js';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
-import {createScenarioScan} from '../src/adam-scenario-study.js';
-import {windowReading,scenarioFrame,studyAnswer,paintScenario} from '../src/adam-scenario-view.js';
+import {createScenarioScan,measureVisibleHistoricalReading} from '../src/adam-scenario-study.js';
+import {scenarioFrame,studyAnswer,paintScenario} from '../src/adam-scenario-view.js';
 const start=1800000000,step=300;
 function fixture(n=80){
   return Array.from({length:n},(_,i)=>[start+i*step,100,[5,32,65].includes(i)?108:101,
@@ -64,13 +64,14 @@ for(const t of [tr,s=>s]){
  for(const lens of ['full','visible','trend','candle','break','levels','zones','pace','reactions']){
   const opt={...env,t,lens,focus:'read',gate:{}};
   const current=studyAnswer(scan,{kind:'read',levels:null},opt);
-  for(const msg of [current,windowReading(a,opt),windowReading(split,opt),windowReading(isolated.slice(-8),opt),windowReading(flat,opt)]){
+  const past=rows=>studyAnswer(measureVisibleHistoricalReading(rows,{cadence:step,now:env.now}),{kind:'read',levels:null},opt);
+  for(const msg of [current,past(a),past(flat)]){
     assert.doesNotMatch(msg.text+msg.details,/undefined|NaN|Infinity|\bTP\b|\bSL\b|Giriş koşulu/);
     assert(msg.details.includes(String(start+80*step))||msg.details.includes(String(start+26*step)));
   }
  }
 }
-assert.equal(windowReading(a,{...env,now:env.now-1}),null);
+for(const rows of [split,isolated.slice(-8),a])assert.equal(measureVisibleHistoricalReading(rows,{cadence:step,now:env.now-1}),null);
 const frame=scenarioFrame(4100,true,scan,true,true);
 assert.equal(frame.phase,'depth');assert.equal(scenarioFrame(4100,false,scan,true,true).phase,'done');
 const labels=[],ctx=new Proxy({fillText:s=>labels.push(s),measureText:s=>({width:6*s.length})},{get:(o,k)=>o[k]??(()=>{})});
