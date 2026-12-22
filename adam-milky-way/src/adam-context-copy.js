@@ -180,13 +180,37 @@ export function auditTriggerCopy(previous,out,closed,step,{time,price,t}){
 // Report the evidence of a modeled exit; a candle cannot prove a fill or an
 // intrabar timestamp. Cancellation before a trigger is a different outcome.
 export function auditExitCopy(previous,out,closed,step,{time,price,t,requested}){
-  const unknown=t('I could not verify an exit candle for this draft.','Bu taslak için çıkış mumunu doğrulayamadım.');
+  const cancellationOnly=requested==='cancelled';
+  const unknown=cancellationOnly?
+    t('I could not verify a stop contact before confirmation.','Teyitten önce stop temasını doğrulayamadım.'):
+    t('I could not verify an exit candle for this draft.','Bu taslak için çıkış mumunu doğrulayamadım.');
   const plan=previous?.selection?.levels;
   if(!previous?.scan?.window?.length||![1,-1].includes(plan?.direction))return unknown;
   if(!out)return closed.at(-1)?.[0]===previous.closeTime?
-    t('No later closed candle is available to check the exit.','Çıkışı kontrol etmek için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
-  if(out.status==='cancelled')
-    return t('The stop was seen before confirmation; that cancelled the draft and was not a confirmed exit.','Stopa teyitten önce temas edildi; taslak iptal oldu, bu bir çıkış sayılmadı.');
+    (cancellationOnly?t('No later closed candle is available to check the draft.','Kontrol için taslaktan sonraki kapanmış mum henüz yok.'):
+      t('No later closed candle is available to check the exit.','Çıkışı kontrol etmek için taslaktan sonraki kapanmış mum henüz yok.')):unknown;
+  if(out.status==='cancelled'){
+    const at=out.outcomeTime;
+    const bar=Number.isSafeInteger(at)&&at>previous.closeTime?closed.find(b=>b[0]===at):null;
+    const values=bar?.slice(1,5),high=plan.direction===-1,extreme=bar?.[high?2:3],level=plan.stop;
+    if(out.triggerTime!==null||!Number.isSafeInteger(step)||step<=0||!Number.isSafeInteger(at+step)||
+      values?.length!==4||!values.every(Number.isFinite)||bar[2]<Math.max(bar[1],bar[4])||
+      bar[3]>Math.min(bar[1],bar[4])||!Number.isFinite(level)||(high?extreme<level:extreme>level))return unknown;
+    const status=t('The stop was touched before confirmation; that cancelled the draft and was not an exit.',
+      'Stopa teyitten önce temas edildi; taslak iptal oldu, bu bir çıkış sayılmadı.');
+    if(requested==='target')return status;
+    return status+'\n'+t('Cancellation candle close: ','İptal mumunun kapanış saati: ')+time(at+step)+'\n'+
+      (high?t('Candle high: ','Mumun en yükseği: '):t('Candle low: ','Mumun en düşüğü: '))+price(extreme)+' · '+
+      t('Planned stop: ','Planlanan stop: ')+price(level)+'.\n'+
+      t('The candle does not show the exact contact time or an executed order.',
+        'Mum verisi tam temas anını veya gerçekleşen bir emri göstermez.');
+  }
+  if(cancellationOnly){
+    const status=auditCopy(out,step,{time,t});
+    return ['gap','revised','ambiguous'].includes(out.status)?unknown+(status?' '+status:''):
+      t('The available record does not show a stop contact before confirmation.',
+        'Eldeki kayıt, teyitten önce stop teması göstermiyor.')+(status?' '+status:'');
+  }
   if(!['stop','target'].includes(out.status))return auditCopy(out,step,{time,t})||unknown;
   if(!Number.isSafeInteger(out.triggerTime)||out.triggerTime<=previous.closeTime||
      !Number.isSafeInteger(out.outcomeTime)||out.outcomeTime<=out.triggerTime)return unknown;

@@ -106,6 +106,7 @@ byId('outcome').onclick=()=>{
  bars=[[anchor,98,100,97,99],[anchor+300,99,104,98,101],
    [anchor+600,101,109,94,100],[anchor+900,100,112,98,110]];
  if(byId('outcome').dataset.target==='true')bars[2]=[anchor+600,101,112,96,108];
+ if(byId('outcome').dataset.preStop==='true')bars[1]=[anchor+300,99,99.5,94,96];
  lastCompletedAdamStudy={symbol:tab,provider:source,broker:chartBroker,period:'5',closeTime:anchor,
   scan:{at:anchor+300,horizon:6,window:[bars[0]]},selection:{kind:'conditional',levels:{entry:100,stop:95,target:110,direction:1}}};
  chartQuestion=null;
@@ -589,6 +590,23 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await send('Bu plandan sonra kaç mum kapandı?');await wait(/Plandan sonraki yüklü doğrulanmış mum kapanışı: 2[\s\S]*Oluşan mum hariç/);
   await send('Stopa değdi mi?');await wait(/tetikten sonra SL görüldü/);
+  const askCancellation='Teyitten önce stopa hangi mumda değdi?';
+  const pastBefore=await canvas.getAttribute('data-visible'),cancelDraws=await canvas.getAttribute('data-draws');
+  const cancelTrace=await page.locator('#trace').textContent();
+  await send(askCancellation);await wait(/teyitten önce stop teması göstermiyor[\s\S]*tetikten sonra SL görüldü/);
+  assert.doesNotMatch(await answer.innerText(),/İptal mumunun kapanış saati|Planlanan stop/);
+  await page.locator('#outcome').evaluate(el=>el.dataset.preStop='true');
+  await page.locator('#outcome').click();
+  await send(askCancellation);
+  await wait(/taslak iptal oldu, bu bir çıkış sayılmadı[\s\S]*İptal mumunun kapanış saati: \d+[\s\S]*Mumun en düşüğü: 94\.000 · Planlanan stop: 95\.000/);
+  assert.match(await answer.innerText(),/tam temas anını veya gerçekleşen bir emri göstermez/);
+  await send('Which candle touched the stop before confirmation?');
+  await wait(/İptal mumunun kapanış saati:/);
+  assert.equal(await canvas.getAttribute('data-visible'),pastBefore);
+  assert.equal(await canvas.getAttribute('data-draws'),cancelDraws);
+  assert.equal(await page.locator('#trace').textContent(),cancelTrace);
+  await page.locator('#outcome').evaluate(el=>delete el.dataset.preStop);
+  await page.locator('#outcome').click();
   await send('Bu planın geri testi hangi mumda oldu?');await wait(/ayrı bir geri test koşulu kayıtlı değil/);
   await send('Stopa hangi mumda değdi?');await wait(/Teyitten sonra stop teması · mum kapanış saati: \d+[\s\S]*Mumun en düşüğü: 94\.000 · Planlanan stop: 95\.000/);
   await send('Hedefe ne zaman temas etti?');await wait(/Taslak hedef değil, stop teması kaydetti/);
@@ -1124,6 +1142,7 @@ try{
  console.log('Scoped plan retest receipt passed.');
  console.log('Scoped plan recap passed.');
  console.log('Scoped plan exit receipt passed.');
+ console.log('Scoped pre-confirmation cancellation candle receipt passed.');
  console.log('Scoped plan trigger receipt passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Scoped plan outcome ambiguity passed.');

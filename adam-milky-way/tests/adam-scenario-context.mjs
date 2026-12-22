@@ -145,7 +145,7 @@ assert.match(receipt([trig],{...recorded,scan:{...recorded.scan,window:[candle(0
 assert.match(auditTriggerCopy(recorded,{status:'active',triggerTime:trig[0],triggerPrice:105},[first,trig],step,receiptOptions),/Tetik mumunu doğrulayamadım/);
 assert.match(receipt([candle(1,101,103,96,99)],short),/Gözlenen tetik kapanışı: 99 · Planlanan giriş: 100/);
 
-for(const [phrase,exitReceipt] of [['Stopa hangi mumda değdi?','stop'],['Hedefe ne zaman temas etti?','target'],['Çıkış hangi mumda görüldü?','either']]){
+for(const [phrase,exitReceipt] of [['Stopa hangi mumda değdi?','stop'],['Hedefe ne zaman temas etti?','target'],['Çıkış hangi mumda görüldü?','either'],['Teyitten önce stopa hangi mumda değdi?','cancelled'],['Which candle touched the stop before confirmation?','cancelled']]){
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',exitReceipt});
  assert.equal(parse(phrase.slice(0,-1)+' ve kapat'),null);
  assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
@@ -161,7 +161,18 @@ assert.match(exitAnswer([trig,targetBar],'stop'),/stop değil, hedef teması kay
 assert.match(exitAnswer([trig,targetBar],'target'),/Mumun en yükseği: 111 · Planlanan hedef: 110/);
 assert.match(exitAnswer([candle(1,101,103,96,99),candle(2,99,104,89,93)],'target',short),/Mumun en düşüğü: 89 · Planlanan hedef: 90/);
 assert.match(exitAnswer([candle(1,101,103,96,99),candle(2,99,106,91,99)],'stop',short),/Mumun en yükseği: 106 · Planlanan stop: 105/);
-assert.match(exitAnswer([candle(1,98,99,94,96)]),/taslak iptal oldu, bu bir çıkış sayılmadı/);
+const preStop=candle(1,98,99,94,96),preShortStop=candle(1,101,105,100,102);
+assert.match(exitAnswer([preStop]),/taslak iptal oldu, bu bir çıkış sayılmadı/);
+assert.match(exitAnswer([preStop],'cancelled'),new RegExp('İptal mumunun kapanış saati: '+(start+2*step)+'[\\s\\S]*Mumun en düşüğü: 94 · Planlanan stop: 95'));
+assert.match(exitAnswer([preShortStop],'cancelled',short),/Mumun en yükseği: 105 · Planlanan stop: 105/);
+assert.doesNotMatch(exitAnswer([candle(1,99,99.5,95.1,96)],'cancelled'),/İptal mumunun kapanış saati|Planlanan stop/);
+assert.match(exitAnswer([trig,stopBar],'cancelled'),/teyitten önce stop teması göstermiyor.*tetikten sonra SL/);
+assert.doesNotMatch(exitAnswer([trig,stopBar],'cancelled'),/İptal mumunun kapanış saati|Planlanan stop/);
+assert.match(exitAnswer([candle(1,99,105,94,101)],'cancelled'),/doğrulayamadım.*sıralama belirsiz/);
+assert.match(exitAnswer([candle(2,98,99,94,96)],'cancelled'),/doğrulayamadım.*eksik mum/);
+assert.match(exitAnswer([preStop],'cancelled',{...recorded,scan:{...recorded.scan,window:[candle(0,98,100,96,99)]}}),/doğrulayamadım.*kayıttan farklı/);
+assert.match(auditExitCopy(recorded,{status:'cancelled',triggerTime:null,outcomeTime:preStop[0]},
+ [first,candle(1,99,100,96,97)],step,{...receiptOptions,requested:'cancelled'}),/Teyitten önce stop temasını doğrulayamadım/);
 assert.match(exitAnswer([trig,candle(2,101,111,94,105)]),/sıralama belirsiz, sonuç sayılmadı/);
 assert.match(exitAnswer([trig,candle(3,101,111,96,105)]),/eksik mum/);
 assert.match(exitAnswer([trig,stopBar],'stop',prev),/çıkış mumunu doğrulayamadım/);
