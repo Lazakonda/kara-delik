@@ -108,6 +108,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Explain the previous wait decision without rerunning or plotting a new plan.
   if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
     return {kind:'review',focus:'wait'};
+  // Recall a verified trigger candle, not a new signal or an entry action.
+  if(/^(?:(?:bu )?(?:plani|taslagi|senaryoyu) hangi mum tetikledi|(?:bu )?(?:planin|taslagin) tetik kapanisi (?:kacti|neydi)|tetik hangi mumda teyit edildi|hangi mumda tetik teyidi geldi|which candle confirmed (?:the |this )?plan)$/.test(question))
+    return {kind:'review',focus:'outcome',receipt:true};
   // The saved review horizon is not a request to watch or schedule a new action.
   if(/^(?:(?:bu )?(?:taslagin|planin|senaryonun) izleme suresi (?:ne zaman doluyor|ne zaman dolar|doldu mu|bitti mi)|(?:bu )?(?:plani|taslagi) kac mum daha izliyorsun|izleme suresi ne kadar kaldi|when does (?:this |the )?plan observation end)$/.test(question))
     return {kind:'review',focus:'outcome',window:true};

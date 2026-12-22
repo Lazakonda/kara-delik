@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {readContext,contextRisk,auditPrior} from '../src/adam-scenario-context.js';
-import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy} from '../src/adam-context-copy.js';
+import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy} from '../src/adam-context-copy.js';
 import {createScenarioScan} from '../src/adam-scenario-study.js';
 import {scenarioSelection,studyAnswer} from '../src/adam-scenario-view.js';
 const parse=s=>readScenarioRequest(s,x=>['xauusd','altin','xau/usd'].includes(x)?'XAU/USD':null,true);
@@ -123,3 +123,24 @@ assert.doesNotMatch(windowAnswer([trig,waitingBars[2]]),/kalan mum|son izleme ka
 assert.match(windowAnswer([trig], {...recorded,scan:{horizon:6,window:[candle(0,98,100,96,99)]}}),/ilerlemeyi ya da sürenin dolduğunu doğrulayamıyorum/);
 assert.match(windowAnswer([trig],prev),/ilerlemeyi ya da sürenin dolduğunu doğrulayamıyorum/);
 assert.match(windowAnswer([trig],{...recorded,scan:{...recorded.scan,horizon:2}}),/doğrulanabilir bir izleme süresi kayıtlı değil/);
+
+for(const phrase of ['Bu planı hangi mum tetikledi?','Planın tetik kapanışı kaçtı?','Tetik hangi mumda teyit edildi?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',receipt:true});
+ assert.equal(parse(phrase.slice(0,-1)+' ve emir ver'),null);
+ assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
+}
+const receiptOptions={time:String,price:String,t:tr};
+function receipt(after,draft=recorded,cutoff=now){
+ const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
+ return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,receiptOptions);
+}
+assert.match(receipt([trig]),new RegExp('kapanış saati: '+(start+2*step)+'.*\\s+Gözlenen tetik kapanışı: 101 · Planlanan giriş: 100'));
+assert.match(receipt([trig,candle(2,101,111,94,105)]),/Gözlenen tetik kapanışı: 101[\s\S]*Sonraki çıkışın sonucu belirsiz/);
+assert.match(receipt([candle(1,99,106,94,104)]),/teyit sayılmadı/);
+assert.doesNotMatch(receipt([trig],recorded,start+step),/Gözlenen tetik/);
+assert.match(receipt([waitingBars[0]]),/henüz tetiklenmedi/);
+assert.match(receipt([trig,waitingBars[2]]),/eksik mum/);
+assert.match(receipt([trig],prev),/Tetik mumunu doğrulayamadım/);
+assert.match(receipt([trig],{...recorded,scan:{...recorded.scan,window:[candle(0,98,100,96,99)]}}),/kaynak mumlar değişti/);
+assert.match(auditTriggerCopy(recorded,{status:'active',triggerTime:trig[0],triggerPrice:105},[first,trig],step,receiptOptions),/Tetik mumunu doğrulayamadım/);
+assert.match(receipt([candle(1,101,103,96,99)],short),/Gözlenen tetik kapanışı: 99 · Planlanan giriş: 100/);

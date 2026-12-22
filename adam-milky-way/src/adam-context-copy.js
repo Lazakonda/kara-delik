@@ -138,3 +138,30 @@ export function auditWindowCopy(previous,out,closed,step,{time,t}){
   }
   return lines.join(' ');
 }
+
+// Only auditPrior can confirm a trigger. Rejoin its receipt to an exact
+// observed source candle and keep the model's reference separate from a fill.
+export function auditTriggerCopy(previous,out,closed,step,{time,price,t}){
+  const unknown=t('I could not verify the trigger candle.','Tetik mumunu doğrulayamadım.');
+  const plan=previous?.selection?.levels;
+  if(!previous?.scan?.window?.length||!Number.isFinite(plan?.entry))return unknown;
+  const status=auditCopy(out,step,{time,t});
+  if(['gap','revised'].includes(out?.status))return status;
+  if(!out)return closed.at(-1)?.[0]===previous.closeTime?
+    t('No later closed candle is available to check the trigger.','Tetiği kontrol etmek için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
+  if(out.triggerTime===null){
+    if(out.status==='ambiguous')return t('The would-be trigger candle was ambiguous, so it was not counted as confirmed.','Tetik adayı mum belirsiz olduğu için teyit sayılmadı.');
+    if(['waiting','expired','cancelled'].includes(out.status))return status;
+    return unknown;
+  }
+  if(!['active','stop','target','ambiguous','unresolved'].includes(out.status)||
+     !Number.isSafeInteger(out.triggerTime)||out.triggerTime<=previous.closeTime||
+     !Number.isFinite(out.triggerPrice))return unknown;
+  const candle=closed.find(bar=>bar[0]===out.triggerTime);
+  if(!candle||candle[4]!==out.triggerPrice)return unknown;
+  return t('Trigger candle closed at: ','Tetik mumunun kapanış saati: ')+time(out.triggerTime+step)+'\n'+
+    t('Observed trigger close: ','Gözlenen tetik kapanışı: ')+price(out.triggerPrice)+' · '+
+    t('Planned entry: ','Planlanan giriş: ')+price(plan.entry)+'.\n'+
+    t('This is candle evidence, not an executed order or fill price.','Bu, mum verisi; gerçekleşen emir veya işlem fiyatı değil.')+
+    (out.status==='ambiguous'?'\n'+t('The later exit remains ambiguous.','Sonraki çıkışın sonucu belirsiz.'):'');
+}

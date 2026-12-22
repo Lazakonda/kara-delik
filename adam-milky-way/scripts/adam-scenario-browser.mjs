@@ -12,7 +12,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
-import {auditCopy,auditEvidenceCopy,auditWindowCopy} from '/src/adam-context-copy.js';
+import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer} from '/src/adam-scenario-view.js';
@@ -89,6 +89,7 @@ byId('ambiguous').onclick=()=>{
  byId('outcome').onclick();
  const time=bars[2][0];
  bars[2]=[time,101,111,94,105];
+ if(byId('ambiguous').dataset.before==='true')bars[1]=[bars[1][0],99,105,94,104];
 };
 byId('observation').onclick=()=>{
  byId('outcome').onclick();
@@ -289,6 +290,7 @@ try{
   await page.locator('#outcome').click();
   await send('Bu plandan sonra kaç mum kapandı?');await wait(/Plandan sonraki yüklü doğrulanmış mum kapanışı: 2[\s\S]*Oluşan mum hariç/);
   await send('Stopa değdi mi?');await wait(/tetikten sonra SL görüldü/);
+  await send('Bu planı hangi mum tetikledi?');await wait(/Tetik mumunun kapanış saati: \d+[\s\S]*Gözlenen tetik kapanışı: 101\.000 · Planlanan giriş: 100\.000/);
   assert.doesNotMatch(await answer.innerText(),/TP görüldü|Giriş koşulu/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await page.locator('#ambiguous').click();
@@ -296,6 +298,13 @@ try{
   await wait(/sıralama belirsiz[\s\S]*aynı mum hem stopa hem hedefe temas etti/i);
   await send('Aynı mumda hedef ve stop görüldü mü?');await wait(/aynı mum hem stopa hem hedefe temas etti/i);
   await send('Tetik ve stop aynı mumda mı?');await wait(/Kayıt, sorduğun çakışmayı göstermiyor/);
+  await send('Planın tetik kapanışı kaçtı?');await wait(/Gözlenen tetik kapanışı: 101\.000[\s\S]*Sonraki çıkışın sonucu belirsiz/);
+  await page.locator('#ambiguous').evaluate(el=>el.dataset.before='true');
+  await page.locator('#ambiguous').click();
+  await send('Tetik hangi mumda teyit edildi?');await wait(/Tetik adayı mum belirsiz olduğu için teyit sayılmadı/);
+  assert.doesNotMatch(await answer.innerText(),/Planlanan giriş|Gözlenen tetik kapanışı/);
+  await page.locator('#ambiguous').evaluate(el=>el.dataset.before='false');
+  await page.locator('#ambiguous').click();
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   assert.doesNotMatch(await answer.innerText(),/kontrol gerçekleştirdi|Giriş koşulu/);
   await send('Bu taslağın izleme süresi ne zaman doluyor?');await wait(/Doğrulanmış mum: 2\/6[\s\S]*mum sınırı dolmadan sona erdi/);
@@ -308,10 +317,12 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();
   await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planın sonucu neden belirsiz?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan trigger receipt passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Scoped plan outcome ambiguity passed.');
  console.log('Scoped plan trigger quality passed.');

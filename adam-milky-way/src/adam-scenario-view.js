@@ -1,5 +1,5 @@
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
-import {contextCopy,auditCopy} from './adam-context-copy.js?v=99706';
+import {contextCopy,auditCopy} from './adam-context-copy.js?v=99707';
 import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99685';
 
 import {scenarioRuleVersion} from './market.js?v=99341';
