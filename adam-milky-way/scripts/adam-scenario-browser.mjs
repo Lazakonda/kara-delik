@@ -167,6 +167,12 @@ byId('clear-history-pan').onclick=()=>{
    const w=volatility==='wide'?(recent?5:1):volatility==='narrow'?(recent?1:5):recent?5:0;
    return [at,100,100+w,100-w,100];
  });
+ const closes=byId('clear-history-pan').dataset.closes;
+ if(closes)bars=bars.map(([at],i)=>{
+   const ago=bars.length-1-i;
+   const c=closes==='mixed'?((ago===5)?95:(ago===20)?110:100):100+i;
+   return [at,c-0.25,c+1,c-1,c];
+ });
  if(byId('clear-history-pan').dataset.flat==='true')bars=bars.map(([at])=>[at,4000,4001,3999,4000]);
  draw();
 };
@@ -862,8 +868,56 @@ try{
   await page.locator('#short-fixture').click();
   await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 1/);
   await send(askVolatility);await wait(/Zaman boşlukları nedeniyle.*Oynaklığı karşılaştırmadım/);
+  await page.locator('#short-fixture').click();
   await page.locator('#forget').click();
   await send(askVolatility);await wait(/No match/);
+  const askCloseChange='Tam okumada kapanış fiyatı ne kadar değişti?';
+  await send(askCloseChange);await wait(/No match/);
+  const closeFixture=async(mode,replay=0)=>{
+    await page.locator('#clear-history-pan').evaluate((el,[v,end])=>{
+      delete el.dataset.volatility;el.dataset.load='80';el.dataset.closes=v;el.dataset.replay=String(end);
+    },[mode,replay]);
+    await page.locator('#clear-history-pan').click();
+  };
+  const matchCloseChange=async(text,question=askCloseChange)=>{
+    await send('Grafiği baştan sona oku');await wait(/Okuma kapsamı:/);
+    assert((await answer.innerText()).split('\n').includes(text),'original closing-price evidence: '+await answer.innerText());
+    const draws=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send(question);await wait(/O tam okumadaki kapanış değişimleri:/);
+    const followup=await answer.innerText();
+    assert(followup.split('\n').includes('O tam okumadaki kapanış değişimleri: '+text),followup);
+    assert.match(followup,/Anlık fiyat değişimi değil/);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+  };
+  await closeFixture('rising');
+  await matchCloseChange('5 mum +2,87% · 20 mum +12,58% · 60 mum +50,42%');
+  await page.locator('#revise-history').click();
+  await send(askCloseChange);await wait(/kayıtlı mum aralığı değişti/);
+  assert.doesNotMatch(await answer.innerText(),/50,42%/);
+  await closeFixture('mixed');
+  await matchCloseChange('5 mum +5,26% · 20 mum -9,09% · 60 mum 0,00%','Tam okumada kapanış yüzde kaç değişti?');
+  await closeFixture('rising',60);
+  await matchCloseChange('5 mum +3,25% · 20 mum +14,39%','How much did the closing price change in the full reading?');
+  assert.match(await answer.innerText(),/60 mumluk kıyas için kesintisiz kapanış sayısı yetmedi/);
+  await closeFixture('rising',20);
+  await send('Grafiği baştan sona oku');await wait(/Kısa pencere/);
+  await send(askCloseChange);await wait(/20 kapanmış mumu özetledim.*kayıtlı dönem değişimi yok/);
+  await closeFixture('rising');
+  await page.locator('#short-fixture').evaluate(el=>el.dataset.remove='45');
+  await page.locator('#short-fixture').click();
+  await send('Grafiği baştan sona oku');await wait(/79\/79 yüklü mum/);
+  await send(askCloseChange);await wait(/sondaki 44 kesintisiz kapanmış mumla/);
+  assert.match(await answer.innerText(),/60 mumluk kıyas için kesintisiz kapanış sayısı yetmedi/);
+  assert.doesNotMatch(await answer.innerText(),/60 mum \+|50,42%/);
+  await page.locator('#short-fixture').click();
+  await page.locator('#short-fixture').evaluate(el=>delete el.dataset.remove);
+  await page.locator('#pan-history').click();
+  await page.locator('#short-fixture').click();
+  await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 1/);
+  await send(askCloseChange);await wait(/Zaman boşlukları nedeniyle.*kapanış değişimlerini karşılaştırmadım/);
+  await page.locator('#forget').click();
+  await send(askCloseChange);await wait(/No match/);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
@@ -879,6 +933,7 @@ try{
  console.log('Scoped full reading RSI evidence passed.');
  console.log('Scoped full reading reaction zones passed.');
  console.log('Scoped full reading volatility evidence passed.');
+ console.log('Scoped full reading close change passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');

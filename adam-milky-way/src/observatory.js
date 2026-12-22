@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99728";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99729";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9883,6 +9883,9 @@ function sameStudyMarket(plan){
 }
 function studyRequest(message){
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada kapanis(?: fiyati)? (?:ne kadar|yuzde kac) degisti(?: lutfen)?$/.test(q)||
+     /^how much did (?:the )?(?:closing price|close) change in the full read(?:ing)?$/.test(q)))
+    return {kind:'full-reading-coverage',part:'close-change'};
   if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada (?:oynaklik|volatilite) (?:nasil(?:di)?|(?:artti|azaldi|degisti) mi)(?: lutfen)?$/.test(q)||
      /^(?:did volatility (?:increase|decrease|change)|what was volatility like) in the full read(?:ing)?$/.test(q)))
     return {kind:'full-reading-coverage',part:'volatility'};
@@ -10082,7 +10085,7 @@ function completeFullReadingEvidence(coverage,scan,mode){
   // Retain the evidence shown by the completed report, not a new study.
   const report=depth?depthCopy(depth,{price:priceText,time:timeLabel,t:phrase}):null;
   const zones=report?Object.freeze(report.levels):null;
-  return Object.freeze({...coverage,mode,zones,zoneRun:depth?.run??null,volatility:report?.volatility||null,
+  return Object.freeze({...coverage,mode,zones,depthRun:depth?.run??null,volatility:report?.volatility||null,movement:report?.movement||null,
     rsi:mode==='technical'&&Number.isFinite(ctx?.rsi)?ctx.rsi:null,
     rsiRun:mode==='technical'&&Number.isSafeInteger(ctx?.run)?ctx.run:null});
 }
@@ -10114,9 +10117,9 @@ function fullReadingZonesCopy(receipt){
   if(!receipt.zones)return phrase(
     'Support and resistance evidence was not verified in that report. I did not run a new scan.',
     'O raporda destek ve direnç kanıtı doğrulanmadı. Yeni tarama yapmadım.');
-  const scope=receipt.zoneRun<receipt.count?phrase(
-    'This check used the final '+receipt.zoneRun+' consecutive closed candles of the recorded range.',
-    'Bu kontrol, kayıtlı aralığın sonundaki '+receipt.zoneRun+' kesintisiz kapanmış mumla yapıldı.'):'';
+  const scope=receipt.depthRun<receipt.count?phrase(
+    'This check used the final '+receipt.depthRun+' consecutive closed candles of the recorded range.',
+    'Bu kontrol, kayıtlı aralığın sonundaki '+receipt.depthRun+' kesintisiz kapanmış mumla yapıldı.'):'';
   if(!receipt.zones.length)return [phrase(
     'No support or resistance zone with repeated pivots was verified in that full reading.',
     'Bu tam okumada tekrarlanan dönüşlerle doğrulanmış destek veya direnç bölgesi bulunmadı.'),scope].filter(Boolean).join(' ');
@@ -10132,12 +10135,12 @@ function fullReadingVolatilityCopy(receipt){
   if(receipt.mode==='short')return phrase(
     'That full reading only summarized '+receipt.count+' closed candles. Comparing volatility requires at least 26 consecutive closed candles.',
     'Bu tam okumada yalnızca '+receipt.count+' kapanmış mumu özetledim. Oynaklık kıyası için en az 26 kesintisiz kapanmış mum gerekiyor.');
-  if(!Number.isSafeInteger(receipt.zoneRun))return phrase(
+  if(!Number.isSafeInteger(receipt.depthRun))return phrase(
     'No verified volatility comparison was available in that full reading. I did not run a new scan.',
     'O tam okumada doğrulanmış bir oynaklık kıyası yoktu. Yeni tarama yapmadım.');
-  if(receipt.zoneRun<26)return phrase(
-    'No volatility comparison in that report: the uninterrupted stretch had '+receipt.zoneRun+' closed candles and needs at least 26.',
-    'O raporda oynaklık kıyası yok: Kesintisiz bölümde '+receipt.zoneRun+' kapanmış mum vardı, en az 26 gerekiyor.');
+  if(receipt.depthRun<26)return phrase(
+    'No volatility comparison in that report: the uninterrupted stretch had '+receipt.depthRun+' closed candles and needs at least 26.',
+    'O raporda oynaklık kıyası yok: Kesintisiz bölümde '+receipt.depthRun+' kapanmış mum vardı, en az 26 gerekiyor.');
   if(!receipt.volatility)return phrase(
     'No volatility ratio was verified for that report. The previous 20 candles need a non-zero average true range for a valid comparison.',
     'O raporda oynaklık oranı doğrulanmadı. Geçerli kıyas için önceki 20 mumun ortalama gerçek aralığı sıfırdan büyük olmalı.');
@@ -10148,6 +10151,30 @@ function fullReadingVolatilityCopy(receipt){
     phrase('This describes that sample, not the next candles. I did not run a new scan.',
       'Bu, o aralığın ölçümü; sonraki mumların tahmini değil. Yeni tarama yapmadım.')].join('\n');
 }
+function fullReadingCloseChangeCopy(receipt){
+  if(receipt.mode==='gap')return phrase(
+    'This full reading summarized closed-candle prices because of time gaps. It did not compare closing-price changes across the 5-, 20- and 60-candle windows.',
+    'Zaman boşlukları nedeniyle bu tam okumada yalnızca kapanmış mumların fiyatlarını özetledim. 5, 20 ve 60 mumluk kapanış değişimlerini karşılaştırmadım.');
+  if(receipt.mode==='short')return phrase(
+    'This full reading only summarized '+receipt.count+' closed candles. Its technical section did not run, so there are no recorded window returns.',
+    'Bu tam okumada yalnızca '+receipt.count+' kapanmış mumu özetledim. Teknik bölüm çalışmadığı için kayıtlı dönem değişimi yok.');
+  if(!receipt.movement)return phrase(
+    'No verified closing-price comparison was recorded in that full reading. I did not calculate a new one.',
+    'O tam okumada doğrulanmış bir kapanış değişimi kaydedilmedi. Yeni hesaplama yapmadım.');
+  const sample=receipt.depthRun<receipt.count?phrase(
+    'The comparison used the final '+receipt.depthRun+' consecutive closed candles, excluding older candles across a gap.',
+    'Kıyas sondaki '+receipt.depthRun+' kesintisiz kapanmış mumla yapıldı; boşluğun öncesindeki mumları kapsamaz.'):'';
+  const unavailable=receipt.depthRun<=60?(receipt.depthRun<=20?phrase(
+    'The report did not have enough consecutive closes for the 20- and 60-candle comparisons.',
+    '20 ve 60 mumluk kıyas için kesintisiz kapanış sayısı yetmedi.'):phrase(
+    'The report did not have enough consecutive closes for the 60-candle comparison.',
+    '60 mumluk kıyas için kesintisiz kapanış sayısı yetmedi.')):'';
+  return [currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source,
+    phrase('Closing-price changes in that full reading: ','O tam okumadaki kapanış değişimleri: ')+receipt.movement,
+    sample,unavailable,
+    phrase('Each percentage compares the last close in that report with the close that many candles earlier; it is not a live price change.',
+      'Her yüzde, o rapordaki son kapanışı belirtilen sayıda mum önceki kapanışla karşılaştırır. Anlık fiyat değişimi değil.')].filter(Boolean).join('\n');
+}
 function replyFullReadingCoverage(part){
   const receipt=fullReadingReceipt();
   if(!receipt)return;
@@ -10155,7 +10182,8 @@ function replyFullReadingCoverage(part){
   const answer=same?(part==='bounds'?fullReadingBoundsCopy(receipt):
     part==='gaps'?fullReadingGapsCopy(receipt):part==='rsi'?fullReadingRSICopy(receipt):
     part==='zones'?fullReadingZonesCopy(receipt):
-    part==='volatility'?fullReadingVolatilityCopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
+    part==='volatility'?fullReadingVolatilityCopy(receipt):
+    part==='close-change'?fullReadingCloseChangeCopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
     'The chart or the recorded candle range changed. Ask “Read the whole chart” again. I did not run a new reading.',
     'Grafik ya da kayıtlı mum aralığı değişti. Yeniden “Grafiği baştan sona oku” de. Yeni okuma çalıştırmadım.');
   replyAdam(answer,'',chartQuestion?.historyReading,receipt);
