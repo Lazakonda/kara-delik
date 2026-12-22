@@ -9,11 +9,11 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
 <button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
-<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
+<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
-import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy} from '/src/adam-context-copy.js';
-import {auditPrior,inspectPriorWindow} from '/src/adam-scenario-context.js';
+import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
+import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
@@ -28,7 +28,7 @@ const currentSymbol=()=>[tab],chartTabOwner=()=>tab+'|'+loadedInterval,chartTabT
 const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const priceText=n=>n.toFixed(3),timeLabel=String,canvas=chart.getContext('2d');
 const historicalSettings=()=>({total:0,horizon:12});
-const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>true,visibleBiquoteMarketStatus=()=>null;
+const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>true,visibleBiquoteMarketStatus=s=>s.marketStatus??null;
 const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
 const liveCandidateContext=()=>({kind:'ready'}),isExtraChartPeriod=()=>false;
 const currentChartTabScope=()=>({symbol:tab,type:chartType,interval:loadedInterval});
@@ -123,6 +123,19 @@ byId('data-gap').onclick=()=>{
    else bars=[before,[a-300,98,101,97,99],...bars];
  }
 
+};
+byId('readiness').onclick=()=>{
+ const mode=byId('readiness').dataset.mode;
+ source='biquote';
+ byId('outcome').onclick();
+ const a=marketNow/1000-300;
+ const here=[a,98,100,97,99];
+ bars=[here];
+ lastCompletedAdamStudy={...lastCompletedAdamStudy,closeTime:a,scan:{at:a+300,horizon:6,window:[here]}};
+ liveState.marketStatus={kind:mode==='closed'?'closed':'open'};
+ autoFollow=mode!=='paused';
+ if(mode==='forming')bars.push([a+300,100,101,98,99]);
+ if(mode==='new'){bars.push([a+300,100,101,98,99]);marketNow+=300000;}
 };
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
@@ -389,8 +402,27 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await send('Planın sonucu neden belirsiz?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
+  await page.locator('#readiness').click();
+  await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/hâlâ planın dayandığı mum[\s\S]*beklenen sonraki kapanış: \d+/);
+  await page.locator('#readiness').evaluate(el=>el.dataset.mode='forming');
+  await page.locator('#readiness').click();
+  await send('Planı tekrar kontrol etmek için yeni mum bekleyeyim mi?');await wait(/Yeni mum henüz oluşuyor/);
+  assert.doesNotMatch(await answer.innerText(),/sonraki kapanış:|Daha yeni doğrulanmış/);
+  await page.locator('#readiness').evaluate(el=>el.dataset.mode='new');
+  await page.locator('#readiness').click();
+  await send('Bu planı tekrar kontrol etmek için hangi kapanışı beklemeliyim?');await wait(/Daha yeni doğrulanmış kapanış yüklü: \d+/);
+  await page.locator('#readiness').evaluate(el=>el.dataset.mode='closed');
+  await page.locator('#readiness').click();
+  await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/piyasanın kapalı olduğunu bildiriyor/);
+  await page.locator('#readiness').evaluate(el=>el.dataset.mode='paused');
+  await page.locator('#readiness').click();
+  await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/Otomatik yenileme duraklatıldı/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await canvas.click();
+  await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/kaynak zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
  console.log('Scoped plan retest receipt passed.');

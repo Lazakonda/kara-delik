@@ -1,4 +1,4 @@
-import {contextRisk} from './adam-scenario-context.js?v=99712';
+import {contextRisk} from './adam-scenario-context.js?v=99713';
 
 const direction=(d,t)=>d===1?t('up','yukarı'):d===-1?t('down','aşağı'):t('flat','yatay');
 const period=(n,t)=>n%1440===0?n/1440+t('d',' gün'):n%60===0?n/60+t('h',' sa'):n+t('m',' dk');
@@ -257,4 +257,28 @@ export function auditDataCopy(check,step,{time,t}){
       t('The source window matches its saved snapshot.','Kaynak pencere kayıtlı mumlarla eşleşiyor.'):sourceUnknown);
     default:return t('The saved outcome data could not be checked.','Kayıtlı sonuç verisini doğrulayamadım.');
   }
+}
+
+export function recheckReadinessCopy(check,{time,t}){
+  const messages={
+    offline:['Offline. I cannot check for a new close.','Bağlantı yok; yeni kapanışı doğrulayamıyorum.'],
+    paused:['Automatic refresh is paused. No new close is confirmed.','Otomatik yenileme duraklatıldı; yeni kapanış teyit edilmedi.'],
+    closed:['The source reports this market is closed. No new closing time is verified.','Kaynak, piyasanın kapalı olduğunu bildiriyor. Yeni kapanış saati doğrulanmadı.'],
+    'historical-view':['This is a historical view. Return to the latest candles to check for new data.','Grafik geçmişte. Yeni veriyi kontrol etmek için son mumlara dön.'],
+    unavailable:['The previous source evidence is unavailable.','Önceki planın kaynak kanıtını doğrulayamıyorum.'],
+    'anchor-missing':['The source candle is not loaded.','Planın dayandığı mum yüklü değil.'],
+    'source-unmatched':['The loaded source candles cannot be matched to the saved window.','Yüklü kaynak mumlar kayıtlı pencereyle eşleştirilemedi.'],
+    'source-changed':['The source candle values differ from the saved window.','Kaynak mum değerleri kayıtlı pencereden farklı.'],
+    gap:['Loaded candles after the plan are not continuous or valid.','Plan sonrası yüklenen mumlar kesintili veya geçersiz.'],
+    'not-ready':['The chart does not have fresh, verified data ready for a recheck.','Grafikte yeniden kontrol için hazır, güncel ve doğrulanmış veri yok.'],
+    'not-loaded':['A later close is not loaded yet. I cannot confirm whether it arrived at the source.','Sonraki kapanış henüz yüklü değil. Kaynakta gelip gelmediğini doğrulayamıyorum.'],
+    forming:['The new candle is still forming. Wait for a verified close.','Yeni mum henüz oluşuyor. Doğrulanmış kapanışı bekle.'],
+    'same-close':['The last verified close is still the one used by the plan.','Son doğrulanmış kapanış hâlâ planın dayandığı mum.'],
+    'new-close':['A newer verified close is loaded: ','Daha yeni doğrulanmış kapanış yüklü: ']
+  };
+  const base=t(...(messages[check.reason]??messages.unavailable));
+  return base+(check.reason==='new-close'?time(check.lastClose)+'.':'')+
+    (Number.isSafeInteger(check.next)?' '+t('If data continues without interruption, expected next close: ',
+      'Veri kesintisiz gelirse beklenen sonraki kapanış: ')+time(check.next)+'.':'')+
+    ' '+t('I did not run a new analysis.','Yeni analiz yapmadım.');
 }

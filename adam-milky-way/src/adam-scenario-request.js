@@ -111,6 +111,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Explain the previous wait decision without rerunning or plotting a new plan.
   if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
     return {kind:'review',focus:'wait'};
+  // Ask when evidence may be ready, without running or scheduling a recheck.
+  if(/^(?:(?:bu )?plani ne zaman tekrar kontrol etmek mantikli|(?:bu )?plani tekrar kontrol etmek icin hangi kapanisi beklemeliyim|(?:bu )?plani tekrar kontrol etmek icin yeni mum bekleyeyim mi|when should i recheck the plan)$/.test(question))
+    return {kind:'review',focus:'recheck-readiness'};
   // Diagnose only the source evidence of a saved outcome.
   if(/^(?:(?:bu )?planin sonucunu kontrol ederken hangi mum eksik|(?:bu )?taslagin sonuc verisinde bosluk nerede|(?:bu )?planin kaynak mumlari degisti mi|which candle is missing from the plan outcome)$/.test(question))
     return {kind:'review',focus:'outcome',dataReceipt:true};

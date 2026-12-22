@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
-import {readContext,contextRisk,auditPrior,inspectPriorWindow} from '../src/adam-scenario-context.js';
-import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy} from '../src/adam-context-copy.js';
+import {readContext,contextRisk,auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '../src/adam-scenario-context.js';
+import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '../src/adam-context-copy.js';
 import {createScenarioScan} from '../src/adam-scenario-study.js';
 import {scenarioSelection,studyAnswer,studyRecapAnswer} from '../src/adam-scenario-view.js';
 const parse=s=>readScenarioRequest(s,x=>['xauusd','altin','xau/usd'].includes(x)?'XAU/USD':null,true);
@@ -257,3 +257,30 @@ verifySource(missingSource,'source-unmatched');
 verifySource(changedSource,'source-changed');
 verifySource([candle(-3,98,100,97,99),candle(-2,98,101,97,99),first,trig],'source-unmatched');
 assert.match(auditCopy({status:'revised'},step,receiptOptions),/kayıtlı pencereyle eşleşmiyor/);
+
+for(const q of ['Bu planı ne zaman tekrar kontrol etmek mantıklı?','Bu planı tekrar kontrol etmek için hangi kapanışı beklemeliyim?','Planı tekrar kontrol etmek için yeni mum bekleyeyim mi?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'recheck-readiness'});
+ assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
+ assert.equal(parse(q.slice(0,-1)+' ve alarm kur'),null);
+}
+const readyDraft={...recorded,scan:{...recorded.scan,at:start+step}};
+const readReady=(rows=[first],opts={},draft=readyDraft)=>inspectRecheckReadiness(draft,rows,step,{
+ now:start+2*step-1,ready:true,online:true,autoFollow:true,session:'open',viewOffset:0,...opts
+});
+assert.deepEqual(readReady(),{reason:'same-close',lastClose:start+step,next:start+2*step});
+assert.equal(readReady([first],{session:null}).next,null);
+assert.deepEqual(readReady([first,trig],{now:start+2*step}),{reason:'new-close',lastClose:start+2*step});
+assert.equal(readReady([first,trig],{ready:false}).reason,'forming');
+assert.equal(readReady([first,trig],{ready:false}).next,undefined);
+assert.equal(readReady([first],{now:start+2*step}).reason,'not-loaded');
+assert.equal(readReady([first],{ready:false}).reason,'not-ready');
+assert.equal(readReady([first],{autoFollow:false}).reason,'paused');
+assert.equal(readReady([first],{online:false}).reason,'offline');
+assert.equal(readReady([first],{session:'closed'}).reason,'closed');
+assert.equal(readReady([first],{viewOffset:1}).reason,'historical-view');
+assert.equal(readReady([trig]).reason,'anchor-missing');
+assert.equal(readReady([candle(0,98,103,97,99)]).reason,'source-changed');
+assert.equal(readReady([first,candle(2,99,102,98,100)],{now:start+3*step}).reason,'gap');
+assert.equal(readReady([first],{}, {...readyDraft,scan:{...readyDraft.scan,window:[candle(-1,98,100,97,99),first]}}).reason,'source-unmatched');
+assert.match(recheckReadinessCopy(readReady(),receiptOptions),/beklenen sonraki kapanış: .*Yeni analiz yapmadım/);
+assert.doesNotMatch(recheckReadinessCopy(readReady([first],{session:null}),receiptOptions),/beklenen sonraki kapanış/);

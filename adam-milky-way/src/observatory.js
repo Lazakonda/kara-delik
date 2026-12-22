@@ -1,8 +1,8 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99712';
-import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy} from './adam-context-copy.js?v=99712';
-import {auditPrior,inspectPriorWindow} from './adam-scenario-context.js?v=99712';
-import {createScenarioScan} from './adam-scenario-study.js?v=99712';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99712';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99713';
+import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99713';
+import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99713';
+import {createScenarioScan} from './adam-scenario-study.js?v=99713';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99713';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99712";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99713";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10006,6 +10006,23 @@ function runScenarioRequest(intent){
       replyAdam(header+'\n'+phrase('Last completed recheck (saved result; not run again):',
         'Son tamamlanan kontrol (kayıtlı sonuç; yeniden çalıştırmadım):')+'\n'+completed.review.text,
         completed.review.details);return;
+    }
+    if(intent.focus==='recheck-readiness'){
+      const completed=lastCompletedAdamStudy;
+      if(!sameStudyMarket(completed)){
+        replyAdam(phrase('There is no completed plan to check on this chart.','Bu grafikte kontrol edilecek tamamlanmış bir plan yok.'));return;
+      }
+      if(String(loadedInterval)!==String(completed.period)){
+        replyAdam(phrase('Return to the plan’s source interval: ','Planın kaynak zaman dilimine dön: ')+completed.period+phrase(' min.',' dk.'));return;
+      }
+      if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
+        replyAdam(phrase('Open the original single chart first.','Önce kaynak tekli grafiği aç.'));return;
+      }
+      const gate=studyGate(),session=source==='biquote'?visibleBiquoteMarketStatus(liveState)?.kind:null;
+      const check=inspectRecheckReadiness(completed,bars,Number(loadedInterval)*60,{now:gate.now,ready:gate.ready,
+        online:navigator.onLine!==false,autoFollow,session,viewOffset:chartOffset});
+      replyAdam(completed.symbol+' · '+completed.period+phrase('m',' dk')+' · '+completed.provider+'\n'+
+        recheckReadinessCopy(check,{time:timeLabel,t:phrase}));return;
     }
     if(intent.focus==='plan-recap'){
       const completed=lastCompletedAdamStudy;

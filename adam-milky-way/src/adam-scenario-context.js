@@ -112,3 +112,37 @@ export function auditPrior(previous,bars,step,now){
   if(check.reason!=='ready')return check.audit?{status:check.audit}:null;
   return followScenario(previous.selection.levels,check.forward,check.horizon,{cadence:step,anchorTime:check.anchor});
 }
+
+// A readiness check of already loaded evidence, not a new study. Never
+// project a closing time without verified cadence and a known open session.
+export function inspectRecheckReadiness(study,bars,step,{now,ready,online,autoFollow,session,viewOffset}){
+  if(!online)return {reason:'offline'};
+  if(!autoFollow)return {reason:'paused'};
+  if(session==='closed')return {reason:'closed'};
+  if(viewOffset)return {reason:'historical-view'};
+  const anchor=study?.closeTime,saved=study?.scan?.window;
+  if(!Number.isSafeInteger(step)||step<=0||!Number.isSafeInteger(anchor)||anchor<=0||
+     !Number.isFinite(now)||study?.scan?.at!==anchor+step||anchor+step>now||!saved?.length)
+    return {reason:'unavailable'};
+  const idx=bars.findIndex(b=>b?.[0]===anchor);
+  if(idx<0)return {reason:'anchor-missing'};
+  const from=idx-saved.length+1;
+  if(saved.some((b,i)=>!validBar(b)||!validBar(bars[from+i])||bars[from+i][0]!==b[0]||
+      b[0]!==anchor-step*(saved.length-1-i)))return {reason:'source-unmatched'};
+  if(saved.some((b,i)=>b.some((v,k)=>v!==bars[from+i][k])))return {reason:'source-changed'};
+  let lastClose=anchor+step,forming=false;
+  const later=bars.slice(idx+1);
+  for(let i=0;i<later.length;i++){
+    const b=later[i],expected=anchor+(i+1)*step;
+    if(!validBar(b)||b[0]!==expected||b[0]>now||forming)return {reason:'gap'};
+    if(b[0]+step>now)forming=true;
+    else lastClose=b[0]+step;
+  }
+  if(!ready){
+    if(forming&&lastClose===anchor+step)return {reason:'forming',lastClose};
+    return {reason:'not-ready'};
+  }
+  if(lastClose>anchor+step)return {reason:'new-close',lastClose};
+  if(lastClose+step<=now)return {reason:'not-loaded',lastClose};
+  return {reason:forming?'forming':'same-close',lastClose,next:session==='open'?lastClose+step:null};
+}
