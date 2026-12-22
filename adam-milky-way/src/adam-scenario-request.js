@@ -80,6 +80,13 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Scored alternatives are distinct from filtered-out rows.
   if(/^(?:secilmemis ama filtreden gecen senaryolar hangileri|hangi secenekler elenmedi ama secilmedi)$/.test(question))
     return {kind:'review',focus:'scored-alternatives'};
+  // Level provenance is a read-only follow-up, not a new stop or target.
+  if(/^(?:bu stop neden burada|(?:bu )?stopu neye gore (?:koydun|sectin|belirledin)|sl neden burada)$/.test(question))
+    return {kind:'review',focus:'plan-level-basis',part:'stop'};
+  if(/^(?:(?:bu )?hedefi neye gore (?:koydun|sectin|belirledin)|bu hedef neden burada|tp neden burada)$/.test(question))
+    return {kind:'review',focus:'plan-level-basis',part:'target'};
+  if(/^(?:bu planin stop ve hedef seviyelerini neden sectin|stop ve hedefi neye gore belirledin)$/.test(question))
+    return {kind:'review',focus:'plan-level-basis',part:'both'};
   // Read saved risk geometry only; no new plan or drawing.
   if(/^(?:bu planin risk odul orani ne|bu planda stop mesafesi kac|bu planin giris ile stop arasindaki mesafesi ne|bu planin hedef mesafesi kac|bu planin rr orani ne)$/.test(question))
     return {kind:'review',focus:'plan-risk-distances'};

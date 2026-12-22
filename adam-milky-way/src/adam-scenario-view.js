@@ -25,6 +25,10 @@ export function scenarioSelection(scan,gate){
     const l=gate.levels;
     if(!l||l.management||!(gate.until>gate.now))return hold;
     const direction=Math.sign(l.target-l.entry),levels={entry:l.entry,target:l.target,stop:l.stop,direction};
+    // Only metadata attached to the actual confirmed levels may be retained.
+    // The separate research candidate cannot explain a confirmed chart decision.
+    if(['atr','swing'].includes(l.stopBasis))levels.stopBasis=l.stopBasis;
+    if(['swing','projection'].includes(l.targetBasis))levels.targetBasis=l.targetBasis;
     const ratio=netRatio(levels,scan.cost);
     if(!ratio||ratio<1||direction*(scan.last-l.stop)<=0||direction*(l.target-scan.last)<=0)return hold;
     return {kind:'confirmed',mode:gate.mode,levels,ratio};
@@ -250,6 +254,32 @@ export function studyScoredAlternatives(study,{t}){
     rest.length?t('Ranking points do not represent probability.','Sıralama puanları olasılık göstermez.'):''].filter(Boolean).join('\n');
 }
 
+// Interpret only the basis explicitly recorded by the corresponding model.
+function levelBasisCopy(l,part,t){
+  if(part==='stop')return t('Stop basis: ','Stop gerekçesi: ')+
+    (l.stopBasis==='swing'?t('observed price swing (high/low).','gözlenen fiyat salınımı (tepe/dip).'):
+      l.stopBasis==='atr'?t('ATR-based volatility floor.','ATR tabanlı oynaklık mesafesi.'):
+      t('not recorded.','kayıtlı değil.'));
+  return t('Target basis: ','Hedef gerekçesi: ')+
+    (l.targetBasis==='swing'?t('observed price barrier.','gözlenen fiyat bariyeri.'):
+      l.targetBasis==='projection'?t('calculated projection, not an observed price level.','hesaplanan izdüşüm; gözlenen bir fiyat seviyesi değil.'):
+      t('not recorded.','kayıtlı değil.'));
+}
+
+export function studyLevelBasisAnswer(study,{part='both',price,t}){
+  const p=study.selection,l=p?.levels;
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  if(!['conditional','confirmed'].includes(p?.kind)||!l||
+    ![1,-1].includes(l.direction)||![l.entry,l.stop,l.target].every(n=>Number.isFinite(n)&&n>0)||
+    !(l.direction*(l.entry-l.stop)>0&&l.direction*(l.target-l.entry)>0))
+    return head+'\n'+t('No verified plan levels to explain.','Açıklanabilecek doğrulanmış plan seviyesi yok.');
+  const parts=part==='stop'||part==='target'?[part]:['stop','target'];
+  return [head,p.kind==='conditional'?t('Conditional draft; entry not confirmed.','Koşullu taslak; giriş teyit edilmedi.'):
+    t('Recorded chart confirmation; not a filled order.','Kayıtlı grafik teyidi; gerçekleşen emir değil.'),
+    ...parts.map(field=>(field==='stop'?'SL ':'TP ')+price(l[field])+' · '+levelBasisCopy(l,field,t)),
+    t('This is the stored basis, not a new analysis.','Bu kayıtlı gerekçedir; yeni analiz yapmadım.')].join('\n');
+}
+
 // Report the recorded plan's price geometry; cost is the scan's basis-point assumption.
 export function studyRiskDistanceAnswer(study,{price,t}){
   const p=study.selection,l=p?.levels;
@@ -373,14 +403,16 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     return {text:[intro+t('Closed bars','Kapanmış mumlar'),evidence.summary,evidence.band,
       evidence.details[2],...evidence.fx].filter(Boolean).join('\n'),details:details.join('\n')};
   }
-  if(confirmed)details.push(t('Confirmed levels come from the chart model. The comparison below is separate.',
-    'Teyitli seviyeler grafik modelinden gelir. Aşağıdaki karşılaştırma ayrı bir çalışmadır.'));
+  if(confirmed){
+    details.push(t('Confirmed levels come from the chart model. The comparison below is separate.',
+      'Teyitli seviyeler grafik modelinden gelir. Aşağıdaki karşılaştırma ayrı bir çalışmadır.'));
+    details.push(levelBasisCopy(l,'stop',t)+' · '+levelBasisCopy(l,'target',t));
+  }
   else if(l){
     const c=s.choice,dir=c.trend>0?t('up','yukarı'):c.trend<0?t('down','aşağı'):t('flat','yatay');
     details.push(t('Highest eligible score · SMA20 ','En yüksek uygun puan · SMA20 ')+dir+
       t(' · distance ',' · tetiğe ')+round(c.distance,t)+' ATR');
-    details.push(t('Stop ','Stop ')+(l.stopBasis==='swing'?t('swing','salınım'):'ATR')+
-      t(' · Target ',' · Hedef ')+(l.targetBasis==='swing'?t('swing','salınım'):t('projection','izdüşüm')));
+    details.push(levelBasisCopy(l,'stop',t)+' · '+levelBasisCopy(l,'target',t));
     details.push(t('A close in the proposed direction is required. Touching SL first cancels the idea.',
       'Kapanış önerilen yönde olmalı. Önce SL görülürse taslak geçersiz olur.'));
     if(c.past.hit+c.past.stop<5)details.push(t('Fewer than five clear historical outcomes. History added no weight.',

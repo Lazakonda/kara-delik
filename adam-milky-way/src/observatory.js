@@ -1,8 +1,8 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99701';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99702';
 import {auditCopy} from './adam-context-copy.js?v=99673';
 import {auditPrior} from './adam-scenario-context.js?v=99673';
 import {createScenarioScan} from './adam-scenario-study.js?v=99685';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer} from './adam-scenario-view.js?v=99701';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer} from './adam-scenario-view.js?v=99702';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99701";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99702";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9949,7 +9949,7 @@ function studyProjection(){
 }
 function studyDecisionKey(gate){
   const l=gate.levels;
-  return JSON.stringify([gate.status,gate.mode,gate.until,l?.entry,l?.stop,l?.target,l?.management]);
+  return JSON.stringify([gate.status,gate.mode,gate.until,l?.entry,l?.stop,l?.target,l?.management,l?.stopBasis,l?.targetBasis]);
 }
 function removeScenarioLayer(){
   const old=adamScenarioLayer;
@@ -10045,18 +10045,19 @@ function runScenarioRequest(intent){
         previous.key===studyDecisionKey(gate));
       replyAdam(studySourceAnswer(previous,{currentPeriod:loadedInterval,current,t:phrase}));return;
     }
-    if(intent.focus==='plan-risk-distances'&&(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready')){
-      replyAdam(phrase('Open the original single chart to verify the plan distances.',
-        'Plan mesafelerini doğrulamak için kaynak tekli grafiği aç.'));return;
+    if(['plan-risk-distances','plan-level-basis'].includes(intent.focus)&&(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready')){
+      replyAdam(phrase('Open the original single chart to verify the plan levels.',
+        'Plan seviyelerini doğrulamak için kaynak tekli grafiği aç.'));return;
     }
-    if(intent.focus==='plan-risk-distances'||intent.focus==='wait'||intent.focus==='evidence'||intent.focus==='invalidation'||intent.focus==='filtered-options'||intent.focus==='scored-alternatives'){
+    if(intent.focus==='plan-level-basis'||intent.focus==='plan-risk-distances'||intent.focus==='wait'||intent.focus==='evidence'||intent.focus==='invalidation'||intent.focus==='filtered-options'||intent.focus==='scored-alternatives'){
       const gate=studyGate();
       if(!gate.ready||previous.scope!==studyScope()||previous.revision!==studyRevision()||
         previous.key!==studyDecisionKey(gate)){
         replyAdam(phrase('The previous decision is not current on this chart. Ask for a fresh analysis to check again.',
           'Önceki karar bu grafikte artık güncel değil. Yeniden kontrol etmek için yeni bir analiz iste.'));return;
       }
-      replyAdam(intent.focus==='plan-risk-distances'?studyRiskDistanceAnswer(previous,{price:n=>priceText(n,currentSymbol()[0],previous.selection?.levels?.entry),t:phrase}):
+      replyAdam(intent.focus==='plan-level-basis'?studyLevelBasisAnswer(previous,{part:intent.part,price:priceText,t:phrase}):
+        intent.focus==='plan-risk-distances'?studyRiskDistanceAnswer(previous,{price:n=>priceText(n,currentSymbol()[0],previous.selection?.levels?.entry),t:phrase}):
         intent.focus==='evidence'?studyEvidenceAnswer(previous,{t:phrase}):
         intent.focus==='invalidation'?studyInvalidation(previous,{price:priceText,t:phrase}):
         intent.focus==='filtered-options'?studyFilteredOptions(previous,{t:phrase}):

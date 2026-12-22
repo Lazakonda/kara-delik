@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {recipes} from "../src/adam-scenario-study.js";
-import {studyRiskDistanceAnswer,studyFreshnessAnswer,studyClosedAgeAnswer,studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
+import {studyLevelBasisAnswer,studyRiskDistanceAnswer,studyFreshnessAnswer,studyClosedAgeAnswer,studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
 const ctx={price:n=>n.toFixed(2),time:String,t:(_,tr)=>tr};
 const levels={direction:1,entry:100,stop:97,target:106};
 const before={period:'5',closeTime:1000,scan:{cost:2,horizon:12},selection:{kind:'conditional',mode:'pullback',levels}};
@@ -99,3 +99,14 @@ for(const l of [null,{...levels,stop:100},{...levels,target:99},{...levels,direc
   assert.match(distances({kind:'conditional',levels:l}),/doğrulanmış giriş, stop ve hedef mesafeleri yok/);
 }
 for(const kind of ['hold','managed'])assert.match(distances({kind,levels}),/mesafeleri yok/);
+
+const basis=(selection=scoped.selection,part='both')=>studyLevelBasisAnswer({...scoped,selection},{...ctx,part});
+const swing={kind:'conditional',levels:{...levels,stopBasis:'swing',targetBasis:'projection'}};
+assert.match(basis(swing),/Koşullu taslak[\s\S]*SL 97.00 · Stop gerekçesi: gözlenen fiyat salınımı[\s\S]*TP 106.00 · Hedef gerekçesi: hesaplanan izdüşüm; gözlenen bir fiyat seviyesi değil[\s\S]*yeni analiz yapmadım/);
+assert.doesNotMatch(basis(swing,'stop'),/TP |Hedef gerekçesi/);
+assert.doesNotMatch(basis(swing,'target'),/SL |Stop gerekçesi/);
+assert.match(basis({kind:'confirmed',levels:{direction:-1,entry:100,stop:103,target:94,stopBasis:'atr',targetBasis:'swing'}}),/gerçekleşen emir değil[\s\S]*ATR tabanlı[\s\S]*gözlenen fiyat bariyeri/);
+assert.match(basis({kind:'confirmed',levels:{...levels,stopBasis:'bogus'}}),/Stop gerekçesi: kayıtlı değil[\s\S]*Hedef gerekçesi: kayıtlı değil/);
+assert.match(basis({kind:'conditional',levels:{...levels,stopBasis:'atr'}}),/ATR tabanlı[\s\S]*Hedef gerekçesi: kayıtlı değil/);
+for(const selection of [{kind:'hold',levels},{kind:'managed',levels},{kind:'conditional',levels:null},{kind:'conditional',levels:{...levels,stop:110}}])
+  assert.match(basis(selection),/doğrulanmış plan seviyesi yok/);

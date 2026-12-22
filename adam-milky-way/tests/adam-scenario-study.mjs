@@ -171,3 +171,18 @@ for(const line of ['Bu planın risk ödül oranı ne?','Bu planda stop mesafesi 
   assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
   assert.equal(parse(line.slice(0,-1)+' ve çiz',true),null,line);
 }
+
+for(const [line,part] of [['Bu stop neden burada?','stop'],['Stopu neye göre koydun?','stop'],['Hedefi neye göre belirledin?','target'],['Bu planın stop ve hedef seviyelerini neden seçtin?','both']]){
+  for(const context of [true,false])assert.deepEqual(parse(line,context),{kind:'review',focus:'plan-level-basis',part},line);
+  for(const tail of [' ve emir ver',' ve çiz'])assert.equal(parse(line.slice(0,-1)+tail,true),null,line);
+}
+const exactGateLevels={...r.choice.plan,stopBasis:'atr',targetBasis:'swing'};
+const retained=scenarioSelection(r,{...ok,levels:exactGateLevels});
+assert.equal(retained.levels.stopBasis,'atr');
+assert.equal(retained.levels.targetBasis,'swing');
+const unrecorded=scenarioSelection(r,{...ok,levels:{entry:exactGateLevels.entry,target:exactGateLevels.target,stop:exactGateLevels.stop,stopBasis:'bad'}});
+assert.equal(unrecorded.kind,'confirmed');
+assert.equal(unrecorded.levels.stopBasis,undefined);
+assert.equal(unrecorded.levels.targetBasis,undefined);
+const unknownDetails=studyAnswer(r,{...proposal,levels:{...proposal.levels,stopBasis:null,targetBasis:'bad'}},{symbol:'XAU/USD',interval:5,source:'fixture',gate,price:String,time:String,t});
+assert.match(unknownDetails.details,/Stop gerekçesi: kayıtlı değil\. · Hedef gerekçesi: kayıtlı değil/);
