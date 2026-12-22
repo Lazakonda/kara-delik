@@ -7421,7 +7421,9 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false,
   }
   const gestureMarket=name+'|'+interval;
   if(chartGestureMarket!==gestureMarket){
-    chartDrag=null;chart.classList.remove('dragging');chartRightSlots=0;manualPriceRange=null;chartGestureMarket=gestureMarket;}
+    if(typeof chartDrag!=='undefined'&&chartDrag)endChartDrag({pointerId:chartDrag.id});
+    chartRightSlots=0;manualPriceRange=null;chartGestureMarket=gestureMarket;
+  }
   loadedInterval = interval;
   chartBroker = '';
   const key = archiveKey();
