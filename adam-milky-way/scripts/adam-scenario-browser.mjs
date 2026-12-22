@@ -643,32 +643,48 @@ try{
   await page.locator('#clear-history-pan').click();
   await send('Yüklü mumların hepsini okudun mu?');await wait(/No match/);
   await send('Grafiği baştan sona oku');await wait(/720\/820 yüklü mum/);
+  const closeBounds=async (question,count,first,last)=>{
+    await send(question);await wait(/İlk mum kapanışı/);
+    assert.equal(await answer.innerText(),['BTC/USD · 5 dk · Kraken',
+      'İlk mum kapanışı: '+first,'Son mum kapanışı: '+last,'Okunan kapanmış mum: '+count].join('\n'));
+  };
   assert.match(await answer.innerText(),/100 daha eski yüklü mum/);
   assert.doesNotMatch(await answer.innerText(),/kayıt grafik sınırından sonra/);
   const fullDraws=await canvas.getAttribute('data-draws'),fullTrace=await page.locator('#trace').textContent();
   await send('Yüklü mumların hepsini okudun mu?');await wait(/720\/820 yüklü mum.*100 daha eski/);
   await send('Did you read all the loaded candles?');await wait(/720\/820 yüklü mum/);
+  await closeBounds('Tam okuma hangi mumdan hangi muma kadar?',720,1797653100,1797868800);
+  await send('Yüklü mumların hepsini okudun mu?');await wait(/720\/820 yüklü mum/);
   assert.equal(await canvas.getAttribute('data-draws'),fullDraws);
   assert.equal(await page.locator('#trace').textContent(),fullTrace);
   await page.locator('#revise-history').click();
   await send('Yüklü mumların hepsini okudun mu?');await wait(/kayıtlı mum aralığı değişti/);
   assert.doesNotMatch(await answer.innerText(),/720\/820/);
+  await send('Tam okuma hangi mumdan hangi muma kadar?');await wait(/kayıtlı mum aralığı değişti/);
+  assert.doesNotMatch(await answer.innerText(),/1797653100|1797868800/);
   await page.locator('#pan-history').click();
   const pannedDraws=await canvas.getAttribute('data-draws');
   await send('Grafiği baştan sona oku');await wait(/720\/787 yüklü mum/);
   await send('Yüklü mumların kaçı okundu?');await wait(/720\/787 yüklü mum.*67 daha eski.*33 yüklü kayıt/);
+  await closeBounds('What were the first and last candle close times in the full read?',720,1797643200,1797858900);
   assert.equal(await canvas.getAttribute('data-offset'),'33');
   assert.equal(await canvas.getAttribute('data-draws'),pannedDraws);
+  await page.locator('#short-fixture').click();
+  await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 1/);
+  await closeBounds('Tam okumanın ilk ve son mum kapanışı ne?',720,1797642900,1797858900);
+  await page.locator('#short-fixture').click();
   await page.locator('#clear-history-pan').evaluate(el=>el.dataset.load='280');
   await page.locator('#clear-history-pan').click();
   await send('Yüklü mumların hepsini okudun mu?');await wait(/kayıtlı mum aralığı değişti/);
   await send('Grafiği baştan sona oku');await wait(/280\/280 yüklü mum/);
   await send('Yüklü mumların hepsini okudun mu?');await wait(/280\/280 yüklü mum/);
+  await closeBounds('Tam okuma hangi mumdan hangi muma kadar?',280,1797785100,1797868800);
   assert.doesNotMatch(await answer.innerText(),/sınırının dışında|sonra kaldığı/);
   await page.locator('#clear-history-pan').evaluate(el=>{el.dataset.load='820';el.dataset.replay='780';});
   await page.locator('#clear-history-pan').click();
   await send('Grafiği baştan sona oku');await wait(/720\/780 yüklü mum.*60 daha eski.*40 yüklü kayıt/);
   await send('Yüklü mumların hepsini okudun mu?');await wait(/720\/780 yüklü mum/);
+  await closeBounds('Tam okuma hangi mumdan hangi muma kadar?',720,1797641100,1797856800);
   await page.locator('#clear-history-pan').evaluate(el=>delete el.dataset.replay);
   await page.locator('#clear-history-pan').click();
   await send('Yüklü mumların hepsini okudun mu?');await wait(/kayıtlı mum aralığı değişti/);
@@ -679,6 +695,7 @@ try{
   await page.locator('#clear-history-pan').click();
   await send('Ekrandaki mumları oku');await wait(/Görünen aralık/);
   await send('Yüklü mumların hepsini okudun mu?');await wait(/No match/);
+  await send('Tam okuma hangi mumdan hangi muma kadar?');await wait(/No match/);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
@@ -689,6 +706,7 @@ try{
  console.log('Scoped visible reading explanation passed.');
  console.log('Scoped visible reading readiness passed.');
  console.log('Scoped full reading coverage passed.');
+ console.log('Scoped full reading close bounds passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');

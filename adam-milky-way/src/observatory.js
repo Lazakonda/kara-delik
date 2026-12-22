@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99722";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99723";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9908,6 +9908,9 @@ function sameStudyMarket(plan){
 }
 function studyRequest(message){
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*(?:tam okuma hangi mumdan hangi muma kadar|tam okumanin ilk ve son mum kapanisi ne)(?: lutfen)?$/.test(q)||
+     /^what (?:were|are) the first and last candle close times in the full read(?:ing)?$/.test(q)))
+    return {kind:'full-reading-coverage',part:'bounds'};
   if(fullReadingReceipt()&&(/^(?:adam |peki )?(?:yuklu mumlarin (?:hepsini|tamamini) okudun mu|yuklu mumlarin kaci okundu)$/.test(q)||
      /^did you read all (?:the )?loaded candles$/.test(q)))return {kind:'full-reading-coverage'};
   // Explicit visible-range wording must not fall through to the live study.
@@ -10047,11 +10050,20 @@ function fullReadingCoverageCopy({count,earlier,later}){
     later?later+phrase(' loaded records after the chart boundary were not used.',
       ' yüklü kayıt grafik sınırından sonra kaldığı için kullanılmadı.'):''].filter(Boolean).join(' ');
 }
-function replyFullReadingCoverage(){
+function fullReadingBoundsCopy(receipt){
+  // The scope and OHLC must match the recorded sample before reading these indices.
+  const interval=String(loadedInterval),cadence=Number(interval)*60;
+  const first=bars[receipt.earlier][0]+cadence,last=bars[receipt.end-1][0]+cadence;
+  return [currentSymbol()[0]+' · '+interval+phrase('m',' dk')+' · '+source,
+    phrase('First candle close: ','İlk mum kapanışı: ')+timeLabel(first),
+    phrase('Last candle close: ','Son mum kapanışı: ')+timeLabel(last),
+    phrase('Closed candles read: ','Okunan kapanmış mum: ')+receipt.count].join('\n');
+}
+function replyFullReadingCoverage(part){
   const receipt=fullReadingReceipt();
   if(!receipt)return;
   const same=fullReadingMatches(receipt);
-  const answer=same?fullReadingCoverageCopy(receipt):phrase(
+  const answer=same?(part==='bounds'?fullReadingBoundsCopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
     'The chart or the recorded candle range changed. Ask “Read the whole chart” again. I did not run a new reading.',
     'Grafik ya da kayıtlı mum aralığı değişti. Yeniden “Grafiği baştan sona oku” de. Yeni okuma çalıştırmadım.');
   replyAdam(answer,'',chartQuestion?.historyReading,receipt);
@@ -10190,7 +10202,7 @@ function explainVisibleChartReading(receipt,part){
 }
 
 function runScenarioRequest(intent){
-  if(intent.kind==='full-reading-coverage'){replyFullReadingCoverage();return;}
+  if(intent.kind==='full-reading-coverage'){replyFullReadingCoverage(intent.part);return;}
   if(intent.kind==='history-explain'){explainVisibleChartReading(chartQuestion?.historyReading,intent.part);return;}
   if(intent.kind==='history-recheck'){
     const reading=chartQuestion?.historyReading;
