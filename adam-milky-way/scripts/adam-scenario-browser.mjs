@@ -66,6 +66,12 @@ function renderChartAnswer(){
  else if(q?.workspaceReply)output.textContent=q.workspaceReply;
 }
 let phases=new Set(),testBottom=325,draws=0,chartFrame=null,manualPriceRange=null,hovered=null,keyboardCandle=null;
+const chartRuler={read(){
+ const count=Number(chart.dataset.sample);
+ if(!count)return null;
+ const first=chartFrame.closedCount-count,last=chartFrame.closedCount-1;
+ return {first,last,count,from:chartFrame.times[first],to:chartFrame.times[last]};
+}};
 const chartWindow=()=>Number(byId('pan-history').dataset.capacity??50),adamPriceScaleScope=()=>chartTabOwner()+'|'+source;
 const render=()=>draw();
 function draw(){
@@ -250,6 +256,18 @@ try{
   const formingClose=await canvas.getAttribute('data-next-close'),edgeDraws=await canvas.getAttribute('data-draws');
   const viewportTrace=await page.locator('#trace').textContent();
   assert.notEqual(edgeLast,formingClose);
+  await send('Seçtiğim aralığı oku');await wait(/Önce kapanmış mumları seç/);
+  await canvas.evaluate(el=>el.dataset.sample='8');
+  await send('Seçtiğim aralığı oku');await wait(/Seçili aralık · 8 kapanmış mum/);
+  assert.match(await answer.innerText(),/Açılış → kapanış/);
+  assert.match(await answer.innerText(),/24 kesintisiz/);
+  await send('Emin misin?');await wait(/Aynı seçimi yeniden kontrol ettim/);
+  await canvas.evaluate(el=>el.dataset.sample='25');
+  await send('Emin misin?');await wait(/Aynı seçimi doğrulayamadım/);
+  await send('Read the selected range');await wait(/Seçili aralık · 25 kapanmış mum/);
+  assert.match(await answer.innerText(),/Teknik okuma ayrıntılarda/);
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+  await canvas.evaluate(el=>delete el.dataset.sample);
   await send('Sadece ekrandaki kapanmış mumları oku');
   await wait(/Görünen aralık.*mum kapanışları/);
   assert.match(await answer.innerText(),new RegExp(edgeFirst+'.*'+edgeLast));
