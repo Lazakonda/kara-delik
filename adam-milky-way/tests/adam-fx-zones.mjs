@@ -155,3 +155,27 @@ const roof=fxChannelPlotItems(higherStudy.levels,partial,canvasProjection).find(
 assert.equal(roof.points.length,2);
 assert.deepEqual(roof.points.map(d=>d.y),[projection.priceY(109.9),projection.priceY(109.84)]);
 console.log('FX closed-candle evidence, separate channels, exact wick coordinates, scoped language and late retests passed.');
+
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {readScenarioRequest} from '../src/adam-scenario-request.js';
+const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+const route=app.slice(app.indexOf('  // Route exact FX questions'),app.indexOf('  const sloped=chartReadingDock'));
+assert(route.includes('const tradeStudyRequest='));
+const ask=runInNewContext(`(rawMessage,history=false)=>{
+  let result;
+  const chartReadingDock={isOpen:()=>true},submitted=adamChatPhrase(rawMessage);
+  const chartQuestion=history?{watchLevel:{fxReceipt:{key:'fx'}}}:null;
+  const studyRequest=q=>readScenarioRequest(q,()=>null,true),readIndicatorDialogue=()=>null;
+  const answerAdamFx=(mode,prior)=>result=prior?.key==='fx'?'rechecked':mode;
+  const runScenarioRequest=q=>result='study';
+  (()=>{${route}})();
+  return result;
+}`,{adamChatPhrase,readScenarioRequest});
+assert.equal(ask('FX geri test var mı?'),'retest');
+assert.equal(ask('FX kırılım var mı?'),'review');
+assert.equal(ask('FX mesafe'),'distance');
+assert.equal(ask('Emin misin?',true),'rechecked');
+assert.equal(ask('Emin misin?'),'study');
+assert.equal(ask('FX ile işlem öner',true),'study');
+assert.equal(ask('Geri test var mı?'),'study');

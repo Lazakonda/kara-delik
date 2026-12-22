@@ -10593,6 +10593,11 @@ byId('question-form').addEventListener('submit', (event) => {
   const priceAxisEditScope=scopedAction?.id==='chart-price-axis-set'?adamPriceAxisEditScope():null;
   const utcPanScope=scopedAction?.id==='closed-candle-utc-pan'?adamUtcPanScope(scopedAction):null;
   const execute=()=>{
+  // Route exact FX questions before general chart questions such as
+  // “kırılım var mı?”. Plan requests keep their own review flow.
+  if(chartReadingDock?.isOpen()&&(submitted==='FX kontrol'||submitted==='FX geri test')){
+    answerAdamFx(submitted==='FX kontrol'?'review':'retest');return;
+  }
   const fxPrior=chartQuestion?.fxReceipt??chartQuestion?.watchLevel?.fxReceipt;
   if(fxPrior&&chartReadingDock?.isOpen()&&/^(?:adam +)?(?:emin ?misin|tekrar (?:bak|kontrol et)|bir daha bak|yeniden kontrol et|are you sure|recheck)\??$/i.test(
     rawMessage.trim().toLocaleLowerCase('tr').replaceAll('ı','i'))){
@@ -10602,11 +10607,8 @@ byId('question-form').addEventListener('submit', (event) => {
   if(tradeStudyRequest){runScenarioRequest(tradeStudyRequest);return;}
   const indicatorTalk=chartReadingDock?.isOpen()?readIndicatorDialogue(rawMessage,Boolean(chartQuestion?.indicatorDialogue)):null;
   if(indicatorTalk){answerIndicatorDialogue(indicatorTalk);return;}
-  if(chartReadingDock?.isOpen()&&(submitted==='FX hesap yöntemi'||submitted==='FX kontrol')){
-    answerAdamFx(submitted==='FX hesap yöntemi'?'method':'review');return;
-  }
-  if(chartReadingDock?.isOpen()&&(submitted==='FX mesafe'||submitted==='FX geri test')){
-    answerAdamFx(submitted==='FX mesafe'?'distance':'retest');return;
+  if(chartReadingDock?.isOpen()&&(submitted==='FX hesap yöntemi'||submitted==='FX mesafe')){
+    answerAdamFx(submitted==='FX hesap yöntemi'?'method':'distance');return;
   }
   const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;
   if(sloped?.kind==='slopedChannel'){
