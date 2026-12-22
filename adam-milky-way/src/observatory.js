@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99715";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99716";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9908,6 +9908,10 @@ function sameStudyMarket(plan){
 }
 function studyRequest(message){
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  // Explicit visible-range wording must not fall through to the live study.
+  if(/^(?:(?:adam|lutfen) )*(?:(?:sadece|yalnizca) )?(?:ekrandaki|gorunen|su an gorunen|grafikte gorunen) (?:(?:kapanmis|kapanan) )?(?:mumlari|barlari) (?:oku|incele|yorumla|okur musun|okuyabilir misin|inceler misin|inceleyebilir misin)(?: lutfen)?$/.test(q)||
+     /^(?:please )?read (?:only )?(?:the )?visible (?:closed )?candles(?: please)?$/.test(q))
+    return {kind:'scan',focus:'read',viewport:true};
   if(chartQuestion?.historyReading&&/^(?:(?:adam|peki|gercekten|bundan|buna|lutfen) )*(?:emin(?: ?mi(?:sin|siniz|sn|sniz)?| misn)?|eminmi sin|are you sure|double check|recheck|(?:(?:bir daha|yeniden|tekrar|bastan sona|bastan|bir kez daha) )+(?:kontrol et|incele|bak|kontrol eder(?: misin)?|bakar(?: misin)?|bakabilir(?: misin)?))(?: lutfen)?$/.test(q))
     return {kind:'history-recheck'};
   if(/^(?:(?:adam|peki|gercekten|bundan|buna|bu islemden|bu pozisyondan|verdigin pozisyondan|verdigin islemden|lutfen) )*(?:emin ?mi(?:sin|siniz|sn)|emin misn|eminmi sin|are you sure|double check|recheck|(?:(?:bu |verdigin )?(?:islemi|pozisyonu|plani|oneriyi) )?(?:(?:bir daha|yeniden|tekrar|bastan sona|bastan|bir kez daha) )+(?:kontrol et|incele|bak|analiz et|degerlendir))(?: lutfen)?$/.test(q))return {kind:'review'};
@@ -9984,17 +9988,22 @@ function scenarioPlotStatus(study){
   }
   return header+'\n'+result;
 }
-function replyVisibleHistoricalReading(scope,intent,previous=null){
+function replyVisibleChartReading(scope,intent,previous=null){
   const frame=chartFrame,offset=chartOffset,input=bars,stamp=studyScope();
-  const historyReading=previous??Object.freeze({stamp,lens:intent.lens,rows:null});
-  const changed=()=>replyAdam(phrase(
+  const explicit=previous?.explicit??Boolean(intent.viewport);
+  const historyReading=previous??Object.freeze({stamp,lens:intent.lens,explicit,rows:null});
+  const changed=()=>replyAdam(explicit?phrase(
+    'I could not verify the same visible range. Ask “Read the visible candles” to check it again. I left the chart unchanged.',
+    'Aynı görünür pencereyi doğrulayamadım. Yeniden incelemem için “Ekrandaki mumları oku” de. Grafiği değiştirmedim.'):phrase(
     'I could not verify the same historical window. Ask “Read the chart” to check what is visible now. I left the chart unchanged.',
     'Aynı geçmiş pencereyi doğrulayamadım. Şu an görünen kısmı incelemem için “Grafiği oku” de. Grafiği değiştirmedim.'),
     '',historyReading);
   const window=adamVerifiedClosedChartWindow(frame);
-  if(!window||tracked||!offset||scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
+  if(!window||tracked||(!explicit&&!offset)||scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
     if(previous){changed();return;}
-    replyAdam(phrase('The visible historical window could not be verified. I left the chart unchanged.',
+    replyAdam(explicit?phrase('I could not verify the visible range. I left the chart unchanged.',
+      'Görünen aralığı doğrulayamadım. Grafiği değiştirmedim.'):
+      phrase('The visible historical window could not be verified. I left the chart unchanged.',
       'Görünen geçmiş pencereyi doğrulayamadım. Grafiği değiştirmedim.'),'',historyReading);return;
   }
   if(previous&&(previous.stamp!==stamp||!previous.rows)){changed();return;}
@@ -10016,21 +10025,25 @@ function replyVisibleHistoricalReading(scope,intent,previous=null){
     replyAdam(phrase('The chart window changed before I could verify the reading.','Okuma doğrulanmadan grafik penceresi değişti.'),
       '',historyReading);return;
   }
-  const bounds=phrase('Historical window · closed candles: ','Geçmiş pencere · mum kapanışları: ')+
+  const bounds=(explicit?phrase('Visible range · closed candles: ','Görünen aralık · mum kapanışları: '):
+    phrase('Historical window · closed candles: ','Geçmiş pencere · mum kapanışları: '))+
     timeLabel(scan.firstClose)+' – '+timeLabel(scan.at);
-  const checked=previous?phrase('I rechecked the same historical window.','Aynı geçmiş pencereyi yeniden kontrol ettim.'):'';
+  const checked=previous?(explicit?phrase('I rechecked the same visible range.','Aynı görünür pencereyi yeniden kontrol ettim.'):
+    phrase('I rechecked the same historical window.','Aynı geçmiş pencereyi yeniden kontrol ettim.')):'';
+  const count=explicit?phrase('Closed candles read: ','İncelenen kapanmış mum: ')+scan.inputBars+
+    (frame.count>frame.closedCount?phrase(' · Forming candle excluded.',' · Oluşan mum dahil edilmedi.'):''):'';
   const mode=intent.tour?phrase('I kept the historical chart in place and used text instead of an animation.',
     'Geçmiş grafiği yerinde tuttum; animasyon yerine metinle anlattım.'):'';
   const basis=chartType==='heikin'?phrase('The reading uses the underlying OHLC candles, not the transformed candles.',
     'Okuma, dönüşümlü mumlardan değil kaynak OHLC mumlarından yapıldı.'):'';
-  replyAdam([checked,bounds,result.text,mode,basis].filter(Boolean).join('\n'),result.details,
+  replyAdam([checked,bounds,count,result.text,mode,basis].filter(Boolean).join('\n'),result.details,
     previous??Object.freeze({...historyReading,rows:rowKey}));
 }
 
 function runScenarioRequest(intent){
   if(intent.kind==='history-recheck'){
     const reading=chartQuestion?.historyReading;
-    if(reading)replyVisibleHistoricalReading({...currentChartTabScope(),interval:String(loadedInterval)},intent,reading);
+    if(reading)replyVisibleChartReading({...currentChartTabScope(),interval:String(loadedInterval)},intent,reading);
     return;
   }
   const recent=chartQuestion?.comparisonStudy;
@@ -10202,8 +10215,8 @@ function runScenarioRequest(intent){
         'Hangi sembolü inceleyeyim? Tek bir sembol yazabilirsin. Örneğin “XAU/USD işlem önerisi ver”.'));return;
   }
   const scope={symbol:intent.symbol??currentSymbol()[0],interval:intent.interval??String(loadedInterval),type:chartType};
-  if(intent.focus==='read'&&chartOffset>0&&scope.symbol===currentSymbol()[0]&&scope.interval===String(loadedInterval)){
-    replyVisibleHistoricalReading(scope,intent);return;
+  if(intent.focus==='read'&&(intent.viewport||chartOffset>0)&&scope.symbol===currentSymbol()[0]&&scope.interval===String(loadedInterval)){
+    replyVisibleChartReading(scope,intent);return;
   }
   if(!canUseChartTabs()||!chartTabTarget(scope)||byId('pair-compare')?.open||navigator.onLine===false){
     replyAdam(phrase('Use a connected, single live chart. No plan was calculated.',
