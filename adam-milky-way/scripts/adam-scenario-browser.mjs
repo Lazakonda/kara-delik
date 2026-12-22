@@ -15,7 +15,7 @@ import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer} from '/src/adam-scenario-view.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
@@ -162,6 +162,10 @@ try{
   assert.equal(await page.locator('#trace').textContent(),priorTrace);
   assert.equal(await canvas.getAttribute('data-visible'),priorDrawing);
   const lastDrawCount=await canvas.getAttribute('data-draws');
+  await send('Bu plan neden güncel değil?');await wait(/Geçmiş referans olarak etiketlemeyi gerektiren fark bulamadım/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
+
   await send('Bu plandan sonra kaç mum kapandı?');
   await wait(/Plandan sonraki yüklü doğrulanmış mum kapanışı: 0[\s\S]*Oluşan mum hariç/);
   assert.equal(await page.locator('#trace').textContent(),priorTrace);
@@ -213,6 +217,10 @@ try{
   assert.equal(await canvas.getAttribute('data-draws'),sourceDraws);
   await send('Bu plan kaç mum önce hazırlanmıştı?');await wait(/kaynak zaman dilimine dön: 5 dk/);
   assert.equal(await canvas.getAttribute('data-draws'),sourceDraws);
+  await send('Bu plan neden geçmiş referans oldu?');
+  await wait(/Görüntülenen zaman dilimi farklı: 5 dk → 60 dk[\s\S]*Grafik kapsamı kayıtlı plandan farklı[\s\S]*giriş teyidi veya yeni analiz değildir/);
+  assert.equal(await page.locator('#trace').textContent(),sourceTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),sourceDraws);
   await send('Bu plan eski çizim mi?');await wait(/geçmiş referans olarak görünüyor/);
   await send('Son kontrolün sonucunu söyle');await wait(/önceki grafik veya veri durumuna ait/);
   await send('Bu plan hangi koşulda bozulur?');await wait(/Önceki karar bu grafikte artık güncel değil/);
@@ -243,6 +251,7 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan freshness reasons passed.');
  console.log('Scoped plan closed candle age passed.');
  console.log('Scoped plan source provenance passed.');
  console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion, read-only wait explanation, decision evidence, plot receipt, clipped canvas, stale guard and scoped review receipt read-only invalidation scoped filtered options and scored alternatives passed.');

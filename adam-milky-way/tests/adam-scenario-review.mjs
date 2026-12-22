@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {recipes} from "../src/adam-scenario-study.js";
-import {studyClosedAgeAnswer,studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
+import {studyFreshnessAnswer,studyClosedAgeAnswer,studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
 const ctx={price:n=>n.toFixed(2),time:String,t:(_,tr)=>tr};
 const levels={direction:1,entry:100,stop:97,target:106};
 const before={period:'5',closeTime:1000,scan:{cost:2,horizon:12},selection:{kind:'conditional',mode:'pullback',levels}};
@@ -78,3 +78,13 @@ assert.match(age(seq.slice(1)),/Kaynak mum yüklü kapanmış geçmişte bulunmu
 assert.match(age([seq[0],seq[0]]),/doğrulayamadım/);
 assert.match(age(seq,900,{...evidence,scan:{at:1}}),/doğrulayamadım/);
 assert.match(age([seq[0],[baseStamp+300,100,90,95,101],seq[2],seq[3]]),/doğrulayamadım/);
+
+const freshnessPlan={...evidence,scope:'s',revision:'r',key:'k'};
+const freshnessState={period:'5',scope:'s',revision:'r',key:'k',ready:true,lastClosed:evidence.closeTime};
+const fresh=(state={},plan=freshnessPlan)=>studyFreshnessAnswer(plan,{...freshnessState,...state,t:ctx.t});
+assert.match(fresh(),/fark bulamadım[\s\S]*giriş teyidi veya yeni analiz değildir/);
+assert.match(fresh({period:'60',scope:'s2',lastClosed:evidence.closeTime+600}),/zaman dilimi farklı: 5 dk → 60 dk[\s\S]*Grafik kapsamı/);
+assert.doesNotMatch(fresh({period:'60',lastClosed:evidence.closeTime+600}),/Sonraki doğrulanmış mum/);
+assert.match(fresh({lastClosed:evidence.closeTime+300,revision:'r2',key:'k2'}),/Sonraki doğrulanmış mum[\s\S]*revizyonu farklı[\s\S]*karar durumu farklı/);
+assert.match(fresh({ready:false,gateNote:'Piyasa kapalı.'}),/hazır olduğu doğrulanmadı. Piyasa kapalı/);
+assert.match(fresh({}, {...freshnessPlan,key:null}),/durumunu doğrulayamadım/);

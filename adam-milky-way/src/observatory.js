@@ -1,8 +1,8 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99699';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99700';
 import {auditCopy} from './adam-context-copy.js?v=99673';
 import {auditPrior} from './adam-scenario-context.js?v=99673';
 import {createScenarioScan} from './adam-scenario-study.js?v=99685';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer} from './adam-scenario-view.js?v=99699';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer} from './adam-scenario-view.js?v=99700';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99699";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99700";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10010,6 +10010,19 @@ function runScenarioRequest(intent){
     if(intent.focus==='plot-status'){replyAdam(scenarioPlotStatus(previous));return;}
     if(!sameStudyMarket(previous)){
       replyAdam(phrase('Ask for a plan on this chart first.','Bu grafikte kontrol edilecek bir plan yok. Önce işlem önerisi iste.'));return;
+    }
+    if(intent.focus==='plan-freshness'){
+      if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
+        replyAdam(phrase('Open the original single chart to compare its state.',
+          'Durumu karşılaştırmak için kaynak tekli grafiği aç.'));return;
+      }
+      const gate=studyGate(),step=Number(loadedInterval)*60,row=bars.at(-1);
+      const time=row?.[0],valid=Number.isSafeInteger(time)&&time>0&&time+step<=gate.now&&
+        Number.isSafeInteger(step)&&step>0&&row.slice(1,5).length===4&&row.slice(1,5).every(Number.isFinite)&&
+        row[2]>=Math.max(row[1],row[4])&&row[3]<=Math.min(row[1],row[4]);
+      const gateNote=[phrase('Market closed.','Piyasa kapalı.'),phrase('Automatic refresh is paused.','Otomatik yenileme duraklatıldı.')].includes(gate.note)?gate.note:'';
+      replyAdam(studyFreshnessAnswer(previous,{period:loadedInterval,scope:studyScope(),revision:studyRevision(),
+        key:studyDecisionKey(gate),ready:gate.ready,lastClosed:valid?time:null,gateNote,t:phrase}));return;
     }
     if(intent.focus==='plan-closed-age'){
       if(String(loadedInterval)!==previous.period){

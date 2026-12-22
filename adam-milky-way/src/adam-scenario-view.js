@@ -85,6 +85,36 @@ function studyHoldReason(s,t){
   return blocked?.reason&&blocked.reason!=='ready'?reason(blocked.reason,t):'';
 }
 
+export function studyFreshnessAnswer(study,{period,scope,revision,key,ready,lastClosed,gateNote,t}){
+  const step=Number(study?.period)*60;
+  if(!study?.symbol||!study?.provider||!Number.isSafeInteger(step)||step<=0||
+    !Number.isSafeInteger(study.closeTime)||study.closeTime<=0||study.scan?.at!==study.closeTime+step||
+    ![study.scope,study.revision,study.key,scope,revision,key].every(value=>typeof value==='string'&&value.length>0)||
+    !Number.isSafeInteger(Number(period))||Number(period)<=0||typeof ready!=='boolean')
+    return t('I could not verify the saved plan state.','Kayıtlı planın durumunu doğrulayamadım.');
+  const result=[study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider],reasons=[];
+  const samePeriod=String(period)===String(study.period);
+  if(!samePeriod)reasons.push(t('The displayed interval differs: ','Görüntülenen zaman dilimi farklı: ')+
+    study.period+t('m',' dk')+' → '+period+t('m',' dk'));
+  if(samePeriod&&Number.isSafeInteger(lastClosed)&&lastClosed>0&&lastClosed!==study.closeTime){
+    reasons.push(lastClosed>study.closeTime?
+      t('There is a later verified closed candle.','Sonraki doğrulanmış mum kapanışı mevcut.'):
+      t('The loaded closed history ends earlier than the saved plan.','Yüklü kapanmış geçmiş, kayıtlı plandan önce bitiyor.'));
+  }
+  if(study.scope!==scope)reasons.push(t('The chart identity differs from the saved plan.','Grafik kapsamı kayıtlı plandan farklı.'));
+  if(study.revision!==revision)reasons.push(t('The recorded data or settings revision differs.',
+    'Kayıtlı veri ya da ayar revizyonu farklı.'));
+  if(study.key!==key)reasons.push(t('The checked decision state differs.','Kontrol edilen karar durumu farklı.'));
+  if(!ready)reasons.push(t('Current chart readiness is not verified.','Grafiğin güncel veriye hazır olduğu doğrulanmadı.')+
+    (gateNote?' '+gateNote:''));
+  if(reasons.length)result.push(t('Observed differences or blockers:','Gözlenen farklar veya engeller:'),...reasons.map(x=>'• '+x));
+  else result.push(t('No difference requiring a past-reference label was found.',
+    'Geçmiş referans olarak etiketlemeyi gerektiren fark bulamadım.'));
+  result.push(t('This is not an entry confirmation or a new analysis.',
+    'Bu, giriş teyidi veya yeni analiz değildir.'));
+  return result.join('\n');
+}
+
 export function studyClosedAgeAnswer(study,bars,{now,t}){
   const step=Number(study?.period)*60,anchor=study?.closeTime;
   const invalid=()=>t('I could not verify the saved candle sequence.','Kayıtlı mum dizisini doğrulayamadım.');
