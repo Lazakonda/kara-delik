@@ -126,7 +126,7 @@ assert.equal(evidence([trig],'reason'),'');
 const short={...recorded,selection:{kind:'conditional',levels:{direction:-1,entry:100,stop:105,target:90}}};
 assert.match(evidence([candle(1,101,103,96,99),candle(2,89,90,87,88)],'reason',short),/hedef seviyesinin ötesinde açıldı/);
 
-for(const phrase of ['Bu taslağın izleme süresi ne zaman doluyor?','Planı kaç mum daha izliyorsun?','Bu planın izleme süresi doldu mu?']){
+for(const phrase of ['Bu taslağın izleme süresi ne zaman doluyor?','Planı kaç mum daha izliyorsun?','Bu planın izleme süresi doldu mu?','Bu taslak kaç mum geçerliydi?','kaç mum izlendi bu plan?','How many candles was this draft monitored for?']){
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',window:true});
  assert.equal(parse(phrase.slice(0,-1)+' ve alarm kur'),null);
  assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);

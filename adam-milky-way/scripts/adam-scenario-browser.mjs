@@ -645,6 +645,14 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   assert.doesNotMatch(await answer.innerText(),/kontrol gerçekleştirdi|Giriş koşulu/);
   await send('Bu taslağın izleme süresi ne zaman doluyor?');await wait(/Doğrulanmış mum: 2\/6[\s\S]*mum sınırı dolmadan sona erdi/);
+  const windowDraws=await canvas.getAttribute('data-draws');
+  const windowTrace=await page.locator('#trace').textContent();
+  for(const question of ['Bu taslak kaç mum geçerliydi?','How many candles was this draft monitored for?']){
+   await send(question);
+   await wait(/Kayıtlı izleme süresi: 6 kapanmış mum[\s\S]*Doğrulanmış mum: 2\/6[\s\S]*mum sınırı dolmadan sona erdi/);
+   assert.equal(await canvas.getAttribute('data-draws'),windowDraws);
+   assert.equal(await page.locator('#trace').textContent(),windowTrace);
+  }
   await page.locator('#observation').click();
   await send('Planı kaç mum daha izliyorsun?');await wait(/Doğrulanmış mum: 2\/6[\s\S]*kalan mum: 4/);
   assert.doesNotMatch(await answer.innerText(),/süresi doldu|tetik kapanışı var|çıkış görüldü/);
@@ -1233,6 +1241,7 @@ try{
  console.log('Scoped saved conditional draft direction passed.');
  console.log('Scoped plan trigger receipt passed.');
  console.log('Scoped plan observation window passed.');
+ console.log('Natural saved draft observation length passed.');
  console.log('Scoped plan outcome ambiguity passed.');
  console.log('Scoped plan trigger quality passed.');
  console.log('Scoped plan trigger distance passed.');
