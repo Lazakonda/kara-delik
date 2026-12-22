@@ -85,6 +85,38 @@ function studyHoldReason(s,t){
   return blocked?.reason&&blocked.reason!=='ready'?reason(blocked.reason,t):'';
 }
 
+export function studyClosedAgeAnswer(study,bars,{now,t}){
+  const step=Number(study?.period)*60,anchor=study?.closeTime;
+  const invalid=()=>t('I could not verify the saved candle sequence.','Kayıtlı mum dizisini doğrulayamadım.');
+  if(!study?.symbol||!study?.provider||!Number.isSafeInteger(step)||step<=0||
+    !Number.isSafeInteger(anchor)||anchor<=0||study.scan?.at!==anchor+step||
+    !Number.isFinite(now)||anchor+step>now||!Array.isArray(bars))return invalid();
+  let found=false,last=0,count=0,gaps=0;
+  for(const row of bars){
+    const time=row?.[0];
+    if(!Number.isSafeInteger(time)||time<=last||time>now||time>8.64e12)return invalid();
+    const earlier=last;last=time;
+    if(time<anchor||time+step>now)continue;
+    const [,open,high,low,close]=row;
+    if(![open,high,low,close].every(Number.isFinite)||high<Math.max(open,close)||low>Math.min(open,close))return invalid();
+    if(time===anchor){found=true;continue;}
+    if(!found)continue;
+    count++;if(time-earlier!==step)gaps++;
+  }
+  if(!found)return t('The source candle is not in the loaded closed history; I cannot count from it.',
+    'Kaynak mum yüklü kapanmış geçmişte bulunmuyor; ondan itibaren sayamam.');
+  return [
+    study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider,
+    t('Verified loaded candle closes after the plan: ','Plandan sonraki yüklü doğrulanmış mum kapanışı: ')+count,
+    gaps?t('There are gaps: ','Zaman kopukluğu var: ')+gaps+
+      t('; this count is limited to loaded records, not the total elapsed candles.',
+        '; bu sayı yalnız yüklü kayıtları gösterir, geçen tüm mumları değil.'):null,
+    !count?t('No later closed candle is loaded.','Sonraki kapanmış mum yüklü değil.'):null,
+    t('The forming candle is excluded. This is not a validity confirmation or a new analysis.',
+      'Oluşan mum hariç. Bu, planın geçerlilik teyidi veya yeni analiz değildir.')
+  ].filter(Boolean).join('\n');
+}
+
 export function studySourceAnswer(study,{currentPeriod,current, t}){
   const period=Number(study?.period),step=period*60,closing=study?.scan?.at,visible=Number(currentPeriod);
   if(!study||!study.symbol||!study.provider||!Number.isSafeInteger(step)||step<=0||

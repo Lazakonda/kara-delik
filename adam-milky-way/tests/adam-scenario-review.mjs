@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {recipes} from "../src/adam-scenario-study.js";
-import {studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
+import {studyClosedAgeAnswer,studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
 const ctx={price:n=>n.toFixed(2),time:String,t:(_,tr)=>tr};
 const levels={direction:1,entry:100,stop:97,target:106};
 const before={period:'5',closeTime:1000,scan:{cost:2,horizon:12},selection:{kind:'conditional',mode:'pullback',levels}};
@@ -67,3 +67,14 @@ assert.match(provenance(evidence,'60'),/Görüntülenen zaman dilimi: 60 dk[\s\S
 assert.match(provenance(evidence,'5',false),/güncel geçerliliği doğrulanmadı/);
 for(const study of [{...evidence,scan:{...evidence.scan,at:1}},{...evidence,period:'foo'},{...evidence,provider:null}])
   assert.match(provenance(study),/kaynağını doğrulayamadım/);
+
+const baseStamp=evidence.closeTime;
+const seq=[0,300,600,900].map(offset=>[baseStamp+offset,100,105,95,101]);
+const age=(rows=seq,elapsed=900,stud=evidence)=>studyClosedAgeAnswer(stud,rows,{now:baseStamp+elapsed,t:ctx.t});
+assert.match(age(),/kapanışı: 2[\s\S]*Oluşan mum hariç[\s\S]*geçerlilik teyidi/);
+assert.match(age(seq.slice(0,1),300),/kapanışı: 0[\s\S]*Sonraki kapanmış mum yüklü değil/);
+assert.match(age([seq[0],seq[2],seq[3]]),/kapanışı: 1[\s\S]*Zaman kopukluğu var: 1/);
+assert.match(age(seq.slice(1)),/Kaynak mum yüklü kapanmış geçmişte bulunmuyor/);
+assert.match(age([seq[0],seq[0]]),/doğrulayamadım/);
+assert.match(age(seq,900,{...evidence,scan:{at:1}}),/doğrulayamadım/);
+assert.match(age([seq[0],[baseStamp+300,100,90,95,101],seq[2],seq[3]]),/doğrulayamadım/);

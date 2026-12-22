@@ -62,6 +62,11 @@ for(const line of ['Seçilmemiş ama filtreden geçen senaryolar hangileri?', 'H
   assert.deepEqual(parse(line,true),{kind:'review',focus:'scored-alternatives'},line);
   assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
 }
+for(const line of ['Bu plandan sonra kaç mum kapandı?','Bu plan kaç mum önce hazırlanmıştı?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'plan-closed-age'},line);
+  assert.deepEqual(parse(line,false),{kind:'review',focus:'plan-closed-age'},line);
+  assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
+}
 for(const line of ['Bu plan hangi zaman diliminde hazırlanmıştı?','Bu planın kaynak grafiği ne?','Bu karar hangi grafiğe ait?']){
   assert.deepEqual(parse(line,true),{kind:'review',focus:'plan-source'},line);
   assert.deepEqual(parse(line,false),{kind:'review',focus:'plan-source'},line);

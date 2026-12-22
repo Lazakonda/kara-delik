@@ -1,8 +1,8 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99698';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99699';
 import {auditCopy} from './adam-context-copy.js?v=99673';
 import {auditPrior} from './adam-scenario-context.js?v=99673';
 import {createScenarioScan} from './adam-scenario-study.js?v=99685';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer} from './adam-scenario-view.js?v=99698';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer} from './adam-scenario-view.js?v=99699';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99698";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99699";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10010,6 +10010,17 @@ function runScenarioRequest(intent){
     if(intent.focus==='plot-status'){replyAdam(scenarioPlotStatus(previous));return;}
     if(!sameStudyMarket(previous)){
       replyAdam(phrase('Ask for a plan on this chart first.','Bu grafikte kontrol edilecek bir plan yok. Önce işlem önerisi iste.'));return;
+    }
+    if(intent.focus==='plan-closed-age'){
+      if(String(loadedInterval)!==previous.period){
+        replyAdam(phrase('Switch back to the source interval to count its closed candles: ',
+          'Kapanmış mumlarını saymak için kaynak zaman dilimine dön: ')+previous.period+phrase(' min.',' dk.'));return;
+      }
+      if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
+        replyAdam(phrase('Open the original single chart to count its candle closes.',
+          'Mum kapanışlarını saymak için kaynak tekli grafiği aç.'));return;
+      }
+      replyAdam(studyClosedAgeAnswer(previous,bars,{now:Date.now()/1000,t:phrase}));return;
     }
     if(intent.focus==='plan-source'){
       if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){

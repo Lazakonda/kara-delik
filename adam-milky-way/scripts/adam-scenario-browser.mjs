@@ -15,7 +15,7 @@ import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer} from '/src/adam-scenario-view.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
@@ -82,7 +82,7 @@ byId('outcome').onclick=()=>{
  bars=[[anchor,98,100,97,99],[anchor+300,99,104,98,101],
    [anchor+600,101,109,94,100],[anchor+900,100,112,98,110]];
  lastCompletedAdamStudy={symbol:tab,provider:source,broker:chartBroker,period:'5',closeTime:anchor,
-  scan:{horizon:6,window:[bars[0]]},selection:{kind:'conditional',levels:{entry:100,stop:95,target:110,direction:1}}};
+  scan:{at:anchor+300,horizon:6,window:[bars[0]]},selection:{kind:'conditional',levels:{entry:100,stop:95,target:110,direction:1}}};
  chartQuestion=null;
 };
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
@@ -162,6 +162,11 @@ try{
   assert.equal(await page.locator('#trace').textContent(),priorTrace);
   assert.equal(await canvas.getAttribute('data-visible'),priorDrawing);
   const lastDrawCount=await canvas.getAttribute('data-draws');
+  await send('Bu plandan sonra kaç mum kapandı?');
+  await wait(/Plandan sonraki yüklü doğrulanmış mum kapanışı: 0[\s\S]*Oluşan mum hariç/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
+
   await send('Bu planın kaynak grafiği ne?');
   await wait(/Planın kaynağı: XAU\/USD · 5 dk · biquote[\s\S]*2026-12-21 16:00 UTC[\s\S]*Görüntülenen zaman dilimi: 5 dk[\s\S]*Yeni analiz yapmadım/);
   assert.equal(await page.locator('#trace').textContent(),priorTrace);
@@ -206,6 +211,8 @@ try{
   await wait(/Planın kaynağı: XAU\/USD · 5 dk · biquote[\s\S]*Görüntülenen zaman dilimi: 60 dk[\s\S]*geçmiş referanstır, yeni sinyal değildir[\s\S]*Yeni analiz yapmadım/);
   assert.equal(await page.locator('#trace').textContent(),sourceTrace);
   assert.equal(await canvas.getAttribute('data-draws'),sourceDraws);
+  await send('Bu plan kaç mum önce hazırlanmıştı?');await wait(/kaynak zaman dilimine dön: 5 dk/);
+  assert.equal(await canvas.getAttribute('data-draws'),sourceDraws);
   await send('Bu plan eski çizim mi?');await wait(/geçmiş referans olarak görünüyor/);
   await send('Son kontrolün sonucunu söyle');await wait(/önceki grafik veya veri durumuna ait/);
   await send('Bu plan hangi koşulda bozulur?');await wait(/Önceki karar bu grafikte artık güncel değil/);
@@ -228,6 +235,7 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();assert.equal(await canvas.getAttribute('data-hour'),'false');
   await page.locator('#outcome').click();
+  await send('Bu plandan sonra kaç mum kapandı?');await wait(/Plandan sonraki yüklü doğrulanmış mum kapanışı: 2[\s\S]*Oluşan mum hariç/);
   await send('Stopa değdi mi?');await wait(/tetikten sonra SL görüldü/);
   assert.doesNotMatch(await answer.innerText(),/TP görüldü|Giriş koşulu/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -235,6 +243,7 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan closed candle age passed.');
  console.log('Scoped plan source provenance passed.');
  console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion, read-only wait explanation, decision evidence, plot receipt, clipped canvas, stale guard and scoped review receipt read-only invalidation scoped filtered options and scored alternatives passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
