@@ -174,11 +174,12 @@ export function measureGappedVisibleReading(input,{cadence,now}){
 
 function visibleOhlcFacts(input,cadence){
   const counts={up:0,down:0,flat:0};
-  let high=-Infinity,low=Infinity;
-  for(const [,open,h,l,close] of input){
+  let high=-Infinity,low=Infinity,highAt=null,lowAt=null;
+  for(const [at,open,h,l,close] of input){
     counts[close>open?'up':close<open?'down':'flat']++;
-    high=Math.max(high,h);low=Math.min(low,l);
+    if(h>=high){high=h;highAt=at;}
+    if(l<=low){low=l;lowAt=at;}
   }
   return {inputBars:input.length,firstClose:input[0][0]+cadence,at:input.at(-1)[0]+cadence,
-    first:input[0][4],last:input.at(-1)[4],high,low,counts};
+    first:input[0][4],last:input.at(-1)[4],high,low,highAt,lowAt,counts};
 }

@@ -944,6 +944,7 @@ try{
     /İlk mum kapanışı:/,
     /mumlar arasında zaman boşluğu yok/,
     /En yüksek: [0-9]/,
+    /En yüksek fitil: [0-9].*Mum kapanışı:/,
     /Yükselen: [0-9].*Düşen: [0-9].*Yatay: [0-9]/,
     /O rapordaki RSI14:/,
     /Bu tam okumada görülen seviyeler|tekrarlanan dönüşlerle doğrulanmış destek veya direnç bölgesi bulunmadı/,
@@ -965,22 +966,22 @@ try{
   await page.locator('#clear-history-pan').click();
   await send('Grafiği baştan sona oku');await wait(/Kısa pencere/);
   await send(askReadingHelp);await wait(/Aralık kısa olduğu için/);
-  assert.deepEqual(await suggestions(),allPrompts.slice(0,5));
+  assert.deepEqual(await suggestions(),allPrompts.slice(0,6));
   await page.locator('#clear-history-pan').evaluate(el=>delete el.dataset.replay);
   await page.locator('#clear-history-pan').click();
   await page.locator('#pan-history').click();
   await page.locator('#short-fixture').click();
   await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 1/);
   await send(askReadingHelp);await wait(/Zaman boşlukları nedeniyle bu raporda/);
-  assert.deepEqual(await suggestions(),allPrompts.slice(0,5));
+  assert.deepEqual(await suggestions(),allPrompts.slice(0,6));
   await send(allPrompts[2]);await wait(/Boşluk aralıkları/);
   await page.locator('#short-fixture').click();
   await page.locator('#clear-history-pan').evaluate(el=>el.dataset.flat='true');
   await page.locator('#clear-history-pan').click();
   await send('Grafiği baştan sona oku');await wait(/RSI14 —/);
   await send(askReadingHelp);await wait(/Bu rapor için/);
-  assert(!((await suggestions()).includes(allPrompts[5])),'do not advertise an unverified RSI value');
-  assert((await suggestions()).includes(allPrompts[6]),'empty measured zones remain queryable');
+  assert(!((await suggestions()).includes(allPrompts[6])),'do not advertise an unverified RSI value');
+  assert((await suggestions()).includes(allPrompts[7]),'empty measured zones remain queryable');
   await page.goto('http://127.0.0.1:'+server.address().port+'/?lang=en');
   await page.locator('#clear-history-pan').click();
   await send('What can I ask about this full reading?');await wait(/no completed full reading yet.*Read the whole chart/);
@@ -988,7 +989,7 @@ try{
   await send('What can I ask about the full reading?');await wait(/You can ask about this report/);
   const enPrompts=await suggestions();
   const enExpected=[/Reading coverage:/,/First candle close:/,/no time gaps between/,
-    /Highest: [0-9]/,/Up: [0-9].*Down: [0-9].*Flat: [0-9]/,/RSI14 in that report:/,/Levels observed in that full reading|No support or resistance zone/,
+    /Highest: [0-9]/,/Highest wick: [0-9].*Candle close:/,/Up: [0-9].*Down: [0-9].*Flat: [0-9]/,/RSI14 in that report:/,/Levels observed in that full reading|No support or resistance zone/,
     /In that full reading:/,/Closing-price changes in that full reading:/];
   assert.equal(enPrompts.length,enExpected.length);
   for(let i=0;i<enPrompts.length;i++){
@@ -998,13 +999,15 @@ try{
   await page.locator('#clear-history-pan').click();
   const askExtremes='Tam okumada en yüksek ve en düşük fiyat neydi?';
   await send(askExtremes);await wait(/No match/);
-  const extremeFixture=async(mode,cutoff=0)=>{
-    await page.locator('#clear-history-pan').evaluate((el,[v,end])=>{
-      el.dataset.load='80';el.dataset.extremes=v;el.dataset.replay=String(end);
-    },[mode,cutoff]);
+  const askExtremeCandles='Tam okumada tepe ve dip hangi mumdaydı?';
+  await send(askExtremeCandles);await wait(/No match/);
+  const extremeFixture=async(mode,cutoff=0,forming=false)=>{
+    await page.locator('#clear-history-pan').evaluate((el,[v,end,live])=>{
+      el.dataset.load='80';el.dataset.extremes=v;el.dataset.replay=String(end);el.dataset.forming=String(live);
+    },[mode,cutoff,forming]);
     await page.locator('#clear-history-pan').click();
   };
-  const checkExtremes=async({count,low,high,question=askExtremes,hasGaps=false})=>{
+  const checkExtremes=async({count,low,high,highIndex,lowIndex,question=askExtremes,hasGaps=false})=>{
     await send('Grafiği baştan sona oku');await wait(/Okuma kapsamı:/);
     const band=low.toFixed(3)+' – '+high.toFixed(3);
     assert((await answer.innerText()).includes(band),'original extrema: '+await answer.innerText());
@@ -1017,25 +1020,35 @@ try{
       assert(followup.includes('En düşük: '+low.toFixed(3)));
     }
     assert.equal(followup.includes('zaman boşlukları doldurulmadı'),hasGaps);
+    await send(askExtremeCandles);await wait(/En yüksek fitil:.*Mum kapanışı:/);
+    const timeReply=await answer.innerText();
+    const closeAt=i=>Date.UTC(2026,11,21,16)/1000-(79-i)*300;
+    assert(timeReply.includes('En yüksek fitil: '+high.toFixed(3)+' · Mum kapanışı: '+closeAt(highIndex)));
+    assert(timeReply.includes('En düşük fitil: '+low.toFixed(3)+' · Mum kapanışı: '+closeAt(lowIndex)));
+    assert(timeReply.includes('fiyatların görüldüğü an değil'));
+    assert(timeReply.includes('son kaydı gösterdim'));
+    assert.equal(timeReply.includes('zaman boşlukları doldurulmadı'),hasGaps);
     assert.equal(await canvas.getAttribute('data-draws'),draws);
     assert.equal(await page.locator('#trace').textContent(),trace);
   };
-  await extremeFixture('wicks');
-  await checkExtremes({count:80,low:2,high:201});
+  await extremeFixture('wicks',0,true);
+  await checkExtremes({count:80,low:2,high:201,highIndex:75,lowIndex:70});
   await page.locator('#revise-history').click();
   await send(askExtremes);await wait(/kayıtlı mum aralığı değişti/);
   assert.doesNotMatch(await answer.innerText(),/201\.000/);
+  await send(askExtremeCandles);await wait(/kayıtlı mum aralığı değişti/);
+  assert.doesNotMatch(await answer.innerText(),/Mum kapanışı:/);
   await extremeFixture('wicks',60);
-  await checkExtremes({count:60,low:88,high:115,question:'What were the highest and lowest prices in the full reading?'});
+  await checkExtremes({count:60,low:88,high:115,highIndex:5,lowIndex:10,question:'What were the highest and lowest prices in the full reading?'});
   await extremeFixture('wicks',20);
-  await checkExtremes({count:20,low:88,high:115,question:'Tam okumada tepe ve dip kaçtı?'});
+  await checkExtremes({count:20,low:88,high:115,highIndex:5,lowIndex:10,question:'Tam okumada tepe ve dip kaçtı?'});
   await extremeFixture('wicks');
   await page.locator('#pan-history').click();
   await page.locator('#short-fixture').click();
-  await checkExtremes({count:46,low:88,high:115,hasGaps:true});
+  await checkExtremes({count:46,low:88,high:115,highIndex:5,lowIndex:10,hasGaps:true});
   await page.locator('#short-fixture').click();
   await extremeFixture('equal');
-  await checkExtremes({count:80,low:100,high:100});
+  await checkExtremes({count:80,low:100,high:100,highIndex:79,lowIndex:79});
   await page.goto('http://127.0.0.1:'+server.address().port);
   const askDirections='Tam okumada kaç mum yükseldi, düştü ve yatay kaldı?';
   await send(askDirections);await wait(/No match/);
@@ -1093,6 +1106,7 @@ try{
  console.log('Scoped full reading close change passed.');
  console.log('Scoped full reading follow-up help passed.');
  console.log('Scoped full reading price extremes passed.');
+ console.log('Scoped full reading exact extreme candles passed.');
  console.log('Scoped full reading candle direction counts passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
