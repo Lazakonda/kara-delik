@@ -322,6 +322,15 @@ for(const text of ['Son on bir kapanmış mumu listele','Son sıfır kapanmış 
  'Son üç açık mumu listele','Son üç kapanmış mumu listele ve çiz',
  '“Son üç kapanmış mumu listele”','BTC son üç kapanmış mumu listele'])
   assert.equal(readWorkspaceAction(text),null,text);
+for(const [text,count] of [['Son 5 kapanmış mumdan hangileri fitille önceki aralığı aşıp geri kapandı?',5],
+ ['Son beş kapanmış mumda önceki aralığa dönen fitillerin zamanlarını göster',5],
+ ['Son üç kapanan barda önceki aralığa dönen fitillerin zamanlarını göster',3]])
+  assert.deepEqual(readWorkspaceAction(text),{id:'recent-closed-candle-list',count,wickReentry:true,wickEvidence:true},text);
+for(const text of ['Son 11 kapanmış mumda önceki aralığa dönen fitillerin zamanlarını göster',
+ 'Son 5 açık mumda önceki aralığa dönen fitillerin zamanlarını göster',
+ 'Son 5 kapanmış mumda önceki aralığa dönen fitillerin zamanlarını göster ve çiz',
+ '“Son 5 kapanmış mumda önceki aralığa dönen fitillerin zamanlarını göster”'])
+  assert.equal(readWorkspaceAction(text),null,text);
 for(const [text,count] of [['Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış önceki mumun aralığına döndü?',5],
  ['Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü?',5],['Lutfen son 10 kapanmis mumun onceki mum araligina geri kapanan fitillerini say!',10]])
   assert.deepEqual(readWorkspaceAction(text),{id:'recent-closed-candle-list',count,wickReentry:true},text);

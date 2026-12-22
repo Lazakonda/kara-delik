@@ -1598,12 +1598,23 @@ try{
   const wickBackup=await page.evaluate(()=>[[10,14,6,10],[10,15,6,14],[10,15,5,8],[10,16,4,9],[17,18,4,10],[9,19,4,19]]
     .map((prices,i)=>window.setFixtureCandleValues(i-6,prices,i===5)));
   await askAt(wickQuestion,/İstenen: 5 · Karşılaştırılan: 5\nFitili taşan, gövdesi önceki aralıkta kalan mum: 3 · Üstte: 2 · Altta: 2/);
+  const wickEvidenceQuestion='Son beş kapanmış mumda önceki aralığa dönen fitillerin zamanlarını göster';
+  const evidence=await askAt(wickEvidenceQuestion,/Fitili taşan, gövdesi önceki aralıkta kalan mum: 3 · Üstte: 2 · Altta: 2[\s\S]*Eşleşen kapanmış mumlar:/);
+  assert(evidence.includes('UTC açılış: '+(exactBounds.last-1200)+' · Üst fitil · Mum dip–tepe: 6 – 15 · Önceki dip–tepe: 6 – 14'));
+  assert(evidence.includes('UTC açılış: '+(exactBounds.last-900)+' · Alt fitil · Mum dip–tepe: 5 – 15 · Önceki dip–tepe: 6 – 15'));
+  assert(evidence.includes('UTC açılış: '+(exactBounds.last-600)+' · İki taraf · Mum dip–tepe: 4 – 16 · Önceki dip–tepe: 5 – 15'));
+  assert.equal(evidence.split('UTC açılış: ').length-1,3);
+  assert.doesNotMatch(await askAt(wickQuestion,/mum: 3 · Üstte: 2 · Altta: 2/),/Eşleşen kapanmış mumlar:/);
   const wickStamp=await page.evaluate(stamp=>window.fixture.loadedTimeAt(-4,stamp),exactBounds.last-960);
   await askAt(wickQuestion,/İstenen: 5 · Karşılaştırılan: 3\nFitili taşan, gövdesi önceki aralıkta kalan mum: 1 · Üstte: 1 · Altta: 0\nZaman kopukluğu nedeniyle atlanan: 2/);
+  const gapEvidence=await askAt(wickEvidenceQuestion,/Zaman kopukluğu nedeniyle atlanan: 2/);
+  assert.equal(gapEvidence.split('UTC açılış: ').length-1,1);
   await page.evaluate(stamp=>window.fixture.loadedTimeAt(-4,stamp),wickStamp);
   await page.evaluate(values=>values.forEach((prices,i)=>window.setFixtureCandleValues(i-6,prices,i===5)),wickBackup);
   await page.evaluate(()=>window.fixture.retryReplay(true));
   await askAt(wickQuestion,/Tekrarda açığa çıkan kapanmış mumlar\nİstenen: 5 · Karşılaştırılan: 0\nKarşılaştırılabilir ardışık kapanmış mum yok\.\nGeçmiş veri yetersiz olduğu için karşılaştırılamayan: 5/);
+  const replayWickEvidence=await askAt(wickEvidenceQuestion,/Karşılaştırılabilir ardışık kapanmış mum yok/);
+  assert.doesNotMatch(replayWickEvidence,/UTC açılış:/);
   await page.evaluate(()=>{window.fixture.retryReplay(false);window.fixture.redraw();});
   for(const [words,digits,expected] of [
     ['Son üç kapanmış mumu listele','Son 3 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 3/],
@@ -1664,6 +1675,8 @@ try{
   await askAt(bodyShareQuestion,/kullanılamıyor/);
   await askAt(overlapQuestion,/kullanılamıyor/);
   await askAt(wickQuestion,/kullanılamıyor/);
+  await askAt(wickEvidenceQuestion,/kullanılamıyor/);
+  console.log('Scoped closed candle wick evidence passed.');
   console.log('Scoped closed candle wick reentry count passed.');
   console.log('Scoped closed candle price overlap passed.');
   console.log('Scoped closed candle body share comparison passed.');

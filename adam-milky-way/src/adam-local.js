@@ -420,6 +420,8 @@ function readRecentClosedList(input){
   const countedText=text.replace(
     /^((?:(?:adam|lutfen|please) )*(?:(?:penceredeki|grafik penceresindeki) )?son )(bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on)(?= kapanmis mum)/,
     (_,prefix,word)=>prefix+(countWords.indexOf(word)+1));
+  const wickEvidence=/^(?:(?:adam|lutfen|please) )*son (10|[1-9]) kapanmis mum(?:dan hangileri fitille onceki araligi asip geri kapandi|da onceki araliga donen fitillerin zamanlarini goster)$/.exec(countedText);
+  if(wickEvidence)return {id:'recent-closed-candle-list',count:Number(wickEvidence[1]),wickReentry:true,wickEvidence:true};
   const wickReentry=/^(?:(?:adam|lutfen|please) )*son (10|[1-9]) kapanmis mum(?:da kac kez fitil tasti ama kapanis (?:onceki mumun )?araliga dondu|da kac kez fitil tasti ama kapanis onceki mumun araligina dondu|un onceki mum araligina geri kapanan fitillerini say)$/.exec(countedText);
   if(wickReentry)return {id:'recent-closed-candle-list',count:Number(wickReentry[1]),wickReentry:true};
   const widest=/^(?:(?:adam|lutfen|please) )*(?:son (10|[1-9]) kapanmis mum(?:da en genis fiyat araligi hangi mumdaydi|un en genisi hangisi)|(?:show )?(?:the )?widest (?:of )?(?:the )?last (10|[1-9]) closed candles?)$/.exec(countedText);
