@@ -205,7 +205,7 @@ window.oldestSnapshot=()=>({offset:chartOffset,first:chartFrame.first,time:chart
 function draw(){
  if(skipNextDraw){skipNextDraw=false;return;}
  if(tabOnNextDraw){activeTab=activeTab==='primary'?'second':'primary';tabOnNextDraw=false;}
- const scale=manualPriceRange??{min:6,max:12},candleRight=215,bottom=300;
+ const scale=manualPriceRange??{min:6,max:12},candleRight=215,plotRight=candleRight,rightSlots=0,bottom=300;
  const end=(replayEnd??bars.length)-chartOffset,firstVisible=fixtureEdgeWindow?Math.max(0,end-chartWindow()):0;
  const closedBars=sample?.closed??(fixtureEdgeWindow?bars.slice(firstVisible,end):bars);
  const forming=sample?.open??(fixtureEdgeWindow&&chartOffset===0&&replayEnd===null?
