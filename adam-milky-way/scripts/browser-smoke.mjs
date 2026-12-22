@@ -188,16 +188,37 @@ try {
    isMobile:width<=480,hasTouch:width<=480,reducedMotion:'reduce',locale:'en-US' });
  if(process.env.ADAM_LEGACY_ABORT==="1")await context.addInitScript(()=>{delete AbortSignal.any;delete AbortSignal.timeout;});
  const page=await context.newPage();
- if(process.env.ADAM_CHECK_BOOT_RECOVERY==='1'){
+ if(width===390||process.env.ADAM_CHECK_BOOT_RECOVERY==='1'){
+   // A dropped entry file must recover once inside the same sealed session.
+   const rescueContext=await browser.newContext({viewport:{width,height:760},locale:'en-US'});
+   const rescue=await rescueContext.newPage();
+   const tries=[];
+   await rescue.route(/\/src\/observatory\.js\?v=/,route=>{
+     tries.push(new URL(route.request().url()).search);
+     if(tries.length===1)return route.fulfill({status:503,contentType:'text/javascript',body:''});
+     return route.continue();
+   });
+   await rescue.goto('http://127.0.0.1:'+server.address().port+'/');
+   await rescue.getByRole('button',{name:'Türkçe'}).click();
+   await rescue.getByLabel('Parola',{exact:true}).fill(password);
+   await rescue.getByRole('button',{name:'Terminali aç'}).click();
+   await rescue.locator('body[data-fixture=ready]').waitFor({timeout:12000});
+   assert.deepEqual(tries,['?v='+version,'?v='+version+'&bootRetry=1']);
+   assert.equal(await rescue.locator('#adam-entry-wait').count(),0);
+   await rescueContext.close();
+   let failures=0;
    const bootPage=await context.newPage();
    const blocked=/\/src\/observatory\.js\?v=/;
-   await bootPage.route(blocked,route=>route.abort('failed'));
+   await bootPage.route(blocked,route=>{failures++;return route.abort('failed');});
    await bootPage.goto('http://127.0.0.1:'+server.address().port+'/');
    await bootPage.getByRole('button',{name:'Türkçe'}).click();
    await bootPage.getByLabel('Parola',{exact:true}).fill(password);
    await bootPage.getByRole('button',{name:'Terminali aç'}).click();
    const retry=bootPage.getByRole('button',{name:'Giriş ekranına dön'});
-   await retry.waitFor({timeout:3500});
+   await retry.waitFor({timeout:6500});
+   assert.equal(failures,3);
+   assert.match(await bootPage.locator('#adam-entry-status').textContent(),/AÇ-01/);
+   assert.equal(await bootPage.locator('html').getAttribute('data-adam-starting'),'');
    assert.equal(await retry.evaluate(el=>el===document.activeElement),true);
    await retry.click();
    await bootPage.getByLabel('Parola',{exact:true}).waitFor();
@@ -205,6 +226,7 @@ try {
    // Main fixture below also verifies explicit language switching.
    await page.goto('http://127.0.0.1:'+server.address().port+'/');
    await page.evaluate(()=>localStorage.removeItem('adam-language'));
+   seen.length=0;
  }
 
  if(process.env.ADAM_CHECK_BOOT_SLOW==='1'){
