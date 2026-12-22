@@ -1594,6 +1594,17 @@ try{
   await page.evaluate(()=>window.fixture.retryReplay(true));
   await askAt(overlapQuestion,/Tekrarda açığa çıkan kapanmış mumlar\nKarşılaştırmak için doğrulanmış iki kapanmış mum gerekiyor/);
   await page.evaluate(()=>{window.fixture.retryReplay(false);window.fixture.redraw();});
+  const wickQuestion='Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış önceki mumun aralığına döndü?';
+  const wickBackup=await page.evaluate(()=>[[10,14,6,10],[10,15,6,14],[10,15,5,8],[10,16,4,9],[17,18,4,10],[9,19,4,19]]
+    .map((prices,i)=>window.setFixtureCandleValues(i-6,prices,i===5)));
+  await askAt(wickQuestion,/İstenen: 5 · Karşılaştırılan: 5\nFitili taşan, gövdesi önceki aralıkta kalan mum: 3 · Üstte: 2 · Altta: 2/);
+  const wickStamp=await page.evaluate(stamp=>window.fixture.loadedTimeAt(-4,stamp),exactBounds.last-960);
+  await askAt(wickQuestion,/İstenen: 5 · Karşılaştırılan: 3\nFitili taşan, gövdesi önceki aralıkta kalan mum: 1 · Üstte: 1 · Altta: 0\nZaman kopukluğu nedeniyle atlanan: 2/);
+  await page.evaluate(stamp=>window.fixture.loadedTimeAt(-4,stamp),wickStamp);
+  await page.evaluate(values=>values.forEach((prices,i)=>window.setFixtureCandleValues(i-6,prices,i===5)),wickBackup);
+  await page.evaluate(()=>window.fixture.retryReplay(true));
+  await askAt(wickQuestion,/Tekrarda açığa çıkan kapanmış mumlar\nİstenen: 5 · Karşılaştırılan: 0\nKarşılaştırılabilir ardışık kapanmış mum yok\.\nGeçmiş veri yetersiz olduğu için karşılaştırılamayan: 5/);
+  await page.evaluate(()=>{window.fixture.retryReplay(false);window.fixture.redraw();});
   const latestOne=await askAt('Son 1 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 1/);
   assert.equal(latestOne.split('\n').at(-1),exactBounds.last+' · 9 / 22 / 4 / 16');
   const initialWindowList=await askAt(listWindow,/Zaman penceresindeki kapanmış mumlar: 3/);
@@ -1636,6 +1647,8 @@ try{
   await askAt(compositionQuestion,/kullanılamıyor/);
   await askAt(bodyShareQuestion,/kullanılamıyor/);
   await askAt(overlapQuestion,/kullanılamıyor/);
+  await askAt(wickQuestion,/kullanılamıyor/);
+  console.log('Scoped closed candle wick reentry count passed.');
   console.log('Scoped closed candle price overlap passed.');
   console.log('Scoped closed candle body share comparison passed.');
   console.log('Scoped closed candle composition passed.');

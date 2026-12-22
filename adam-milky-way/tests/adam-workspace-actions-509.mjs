@@ -291,6 +291,13 @@ for(const text of ['2026-12-19 14:35 mumu neden yok?','2026-12-19 14:35 UTC mumu
  '“2026-12-19 14:35 UTC mumu neden yok?”','BTC 2026-12-19 14:35 UTC mumu neden yok?'])
  assert.notEqual(readWorkspaceAction(text)?.id,'closed-candle-utc-diagnosis',text);
 
+for(const [text,count] of [['Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış önceki mumun aralığına döndü?',5],
+ ['Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü?',5],['Lutfen son 10 kapanmis mumun onceki mum araligina geri kapanan fitillerini say!',10]])
+  assert.deepEqual(readWorkspaceAction(text),{id:'recent-closed-candle-list',count,wickReentry:true},text);
+for(const text of ['Son 11 kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü?',
+ 'Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü ve çiz',
+ 'Son 5 açık mumda kaç kez fitil taştı ama kapanış aralığa döndü?'])
+  assert.equal(readWorkspaceAction(text),null,text);
 for(const text of ['Son iki kapanmış mumun fiyat aralıkları örtüşüyor mu?',
  'Son iki kapanmış mumun ortak fiyat aralığını göster', 'Lutfen son 2 kapanmis mumun ortak fiyat araligini goster!',
  'Do the price ranges of the last two closed candles overlap?'])
