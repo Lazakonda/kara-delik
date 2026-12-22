@@ -108,6 +108,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Explain the previous wait decision without rerunning or plotting a new plan.
   if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
     return {kind:'review',focus:'wait'};
+  // The saved review horizon is not a request to watch or schedule a new action.
+  if(/^(?:(?:bu )?(?:taslagin|planin|senaryonun) izleme suresi (?:ne zaman doluyor|ne zaman dolar|doldu mu|bitti mi)|(?:bu )?(?:plani|taslagi) kac mum daha izliyorsun|izleme suresi ne kadar kaldi|when does (?:this |the )?plan observation end)$/.test(question))
+    return {kind:'review',focus:'outcome',window:true};
   // Why an outcome is uncertain: inspect only the previous draft's evidence.
   if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) sonucu (?:neden|niye) belirsiz|sonuc neden belirsiz|why is the (?:plan )?outcome uncertain)$/.test(question))
     return {kind:'review',focus:'outcome',evidence:'reason'};

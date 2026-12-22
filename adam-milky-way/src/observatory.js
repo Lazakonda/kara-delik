@@ -1,8 +1,8 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99705';
-import {auditCopy,auditEvidenceCopy} from './adam-context-copy.js?v=99705';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99706';
+import {auditCopy,auditEvidenceCopy,auditWindowCopy} from './adam-context-copy.js?v=99706';
 import {auditPrior} from './adam-scenario-context.js?v=99673';
 import {createScenarioScan} from './adam-scenario-study.js?v=99685';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer} from './adam-scenario-view.js?v=99705';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer} from './adam-scenario-view.js?v=99706';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99705";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99706";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10084,7 +10084,8 @@ function runScenarioRequest(intent){
         (closed.at(-1)?.[0]===plan.closeTime?
           phrase('No later closed candle is available on this chart.','Bu grafikte taslaktan sonraki kapanmış mum henüz yok.'):
           phrase('The outcome could not be verified.','Taslağın sonucu doğrulanamadı.'));
-      const evidence=intent.evidence?auditEvidenceCopy(plan,outcome,closed,{t:phrase,question:intent.evidence}):'';
+      const evidence=intent.window?auditWindowCopy(plan,outcome,closed,step,{time:timeLabel,t:phrase}):
+        intent.evidence?auditEvidenceCopy(plan,outcome,closed,{t:phrase,question:intent.evidence}):'';
       replyAdam(plan.symbol+' · '+plan.period+phrase('m',' dk')+' · '+plan.provider+'\n'+result+(evidence?'\n'+evidence:'')+
         (closed.length?'\n'+phrase('Last available close: ','Eldeki son kapanış: ')+timeLabel(closed.at(-1)[0]+step):''));
       return;

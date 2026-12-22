@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {readContext,contextRisk,auditPrior} from '../src/adam-scenario-context.js';
-import {contextCopy,auditCopy,auditEvidenceCopy} from '../src/adam-context-copy.js';
+import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy} from '../src/adam-context-copy.js';
 import {createScenarioScan} from '../src/adam-scenario-study.js';
 import {scenarioSelection,studyAnswer} from '../src/adam-scenario-view.js';
 const parse=s=>readScenarioRequest(s,x=>['xauusd','altin','xau/usd'].includes(x)?'XAU/USD':null,true);
@@ -101,3 +101,25 @@ assert.equal(evidence([trig,candle(2,101,111,94,105)],'reason',prev),'');
 assert.equal(evidence([trig],'reason'),'');
 const short={...recorded,selection:{kind:'conditional',levels:{direction:-1,entry:100,stop:105,target:90}}};
 assert.match(evidence([candle(1,101,103,96,99),candle(2,89,90,87,88)],'reason',short),/hedef seviyesinin ötesinde açıldı/);
+
+for(const phrase of ['Bu taslağın izleme süresi ne zaman doluyor?','Planı kaç mum daha izliyorsun?','Bu planın izleme süresi doldu mu?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',window:true});
+ assert.equal(parse(phrase.slice(0,-1)+' ve alarm kur'),null);
+ assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
+}
+function windowAnswer(after,draft=recorded,cutoff=now){
+ const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
+ return auditWindowCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{time:String,t:tr});
+}
+const waitingBars=Array.from({length:6},(_,i)=>candle(i+1,98,99,97,98));
+assert.match(windowAnswer([]),/Doğrulanmış mum: 0\/6.*kalan mum: 6/);
+assert.match(windowAnswer([trig,waitingBars[1]],recorded,start+2*step),/Doğrulanmış mum: 1\/6.*kalan mum: 5/);
+assert.match(windowAnswer([trig]),new RegExp('son izleme kapanışı: '+(start+7*step)));
+assert.match(windowAnswer(waitingBars),/Doğrulanmış mum: 6\/6.*kapanışlarıyla doldu/);
+assert.match(windowAnswer([trig,...waitingBars.slice(1)]),/kapanışlarıyla doldu/);
+assert.match(windowAnswer([trig,candle(2,101,111,94,105),waitingBars[2]]),/Doğrulanmış mum: 2\/6.*mum sınırı dolmadan sona erdi/);
+assert.match(windowAnswer([...waitingBars.slice(0,5),candle(6,99,106,94,104)]),/Son izleme mumunda bir sonuç durumu/);
+assert.doesNotMatch(windowAnswer([trig,waitingBars[2]]),/kalan mum|son izleme kapanışı|Doğrulanmış mum:/);
+assert.match(windowAnswer([trig], {...recorded,scan:{horizon:6,window:[candle(0,98,100,96,99)]}}),/ilerlemeyi ya da sürenin dolduğunu doğrulayamıyorum/);
+assert.match(windowAnswer([trig],prev),/ilerlemeyi ya da sürenin dolduğunu doğrulayamıyorum/);
+assert.match(windowAnswer([trig],{...recorded,scan:{...recorded.scan,horizon:2}}),/doğrulanabilir bir izleme süresi kayıtlı değil/);

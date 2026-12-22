@@ -9,10 +9,10 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
 <button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
-<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
+<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
-import {auditCopy,auditEvidenceCopy} from '/src/adam-context-copy.js';
+import {auditCopy,auditEvidenceCopy,auditWindowCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer} from '/src/adam-scenario-view.js';
@@ -89,6 +89,15 @@ byId('ambiguous').onclick=()=>{
  byId('outcome').onclick();
  const time=bars[2][0];
  bars[2]=[time,101,111,94,105];
+};
+byId('observation').onclick=()=>{
+ byId('outcome').onclick();
+ const ending=byId('observation').dataset.ending==='true';
+ const n=ending?6:2;
+ const anchor=marketNow/1000-(n+1)*300;
+ bars=[[anchor,98,100,97,99],...Array.from({length:n},(_,i)=>[anchor+(i+1)*300,98,99,97,98]),
+  [marketNow/1000,98,115,90,110]];
+ lastCompletedAdamStudy={...lastCompletedAdamStudy,closeTime:anchor,scan:{at:anchor+300,horizon:6,window:[bars[0]]}};
 };
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
@@ -289,11 +298,21 @@ try{
   await send('Tetik ve stop aynı mumda mı?');await wait(/Kayıt, sorduğun çakışmayı göstermiyor/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   assert.doesNotMatch(await answer.innerText(),/kontrol gerçekleştirdi|Giriş koşulu/);
+  await send('Bu taslağın izleme süresi ne zaman doluyor?');await wait(/Doğrulanmış mum: 2\/6[\s\S]*mum sınırı dolmadan sona erdi/);
+  await page.locator('#observation').click();
+  await send('Planı kaç mum daha izliyorsun?');await wait(/Doğrulanmış mum: 2\/6[\s\S]*kalan mum: 4/);
+  assert.doesNotMatch(await answer.innerText(),/süresi doldu|tetik kapanışı var|çıkış görüldü/);
+  await page.locator('#observation').evaluate(el=>el.dataset.ending='true');
+  await page.locator('#observation').click();
+  await send('Bu planın izleme süresi doldu mu?');await wait(/Doğrulanmış mum: 6\/6[\s\S]*kapanışlarıyla doldu/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();
+  await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planın sonucu neden belirsiz?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan observation window passed.');
  console.log('Scoped plan outcome ambiguity passed.');
  console.log('Scoped plan trigger quality passed.');
  console.log('Scoped plan trigger distance passed.');

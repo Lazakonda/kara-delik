@@ -108,3 +108,33 @@ export function auditEvidenceCopy(previous,out,closed,{t,question}){
   lines.push(t('These are candle observations, not an intrabar sequence or a confirmed execution.','Kapanmış mum verisinden olayların sırası veya gerçekleşen emir doğrulanamaz.'));
   return lines.join(' ');
 }
+
+// This is the saved candle budget, not a live watcher or a wall-clock expiry.
+export function auditWindowCopy(previous,out,closed,step,{time,t}){
+  const anchor=previous?.closeTime,horizon=previous?.scan?.horizon;
+  if(![6,12,24,48].includes(horizon)||!Number.isSafeInteger(anchor)||!Number.isSafeInteger(step)||step<=0)
+    return t('No verifiable observation window is saved for this draft.','Bu taslak için doğrulanabilir bir izleme süresi kayıtlı değil.');
+  const lines=[t('Saved observation window: ','Kayıtlı izleme süresi: ')+horizon+
+    t(' closed candles after the draft.',' kapanmış mum (taslağın kapanışından sonra).')];
+  if(!previous.scan.window?.length||['gap','revised','invalid'].includes(out?.status)){
+    lines.push(t('I cannot verify progress or expiry from the available candles.','Eldeki mumlarla ilerlemeyi ya da sürenin dolduğunu doğrulayamıyorum.'));
+    return lines.join(' ');
+  }
+  const terminal=['cancelled','target','stop','ambiguous','expired','unresolved'].includes(out?.status);
+  const checked=terminal?(out.outcomeTime-anchor)/step:
+    Math.min(horizon,closed.filter(b=>b[0]>anchor).length);
+  if(!Number.isSafeInteger(checked)||checked<0||checked>horizon)
+    return lines.concat(t('Verified progress is unavailable.','Doğrulanmış ilerleme bilgisi yok.')).join(' ');
+  lines.push(t('Verified candles: ','Doğrulanmış mum: ')+checked+'/'+horizon+'.');
+  if(out?.status==='expired'||out?.status==='unresolved'){
+    lines.push(t('The full window elapsed on verified closed candles.','İzleme süresi doğrulanmış mum kapanışlarıyla doldu.'));
+  }else if(terminal){
+    lines.push(checked<horizon?
+      t('The observation ended before the full window elapsed.','İzleme, mum sınırı dolmadan sona erdi.'):
+      t('An outcome was recorded on the last observation candle.','Son izleme mumunda bir sonuç durumu kaydedildi.'));
+  }else{
+    lines.push(t('Candles still needed to reach the saved limit: ','Kayıtlı sınıra ulaşmak için kalan mum: ')+(horizon-checked)+'.');
+    lines.push(t('Expected last close if data is continuous: ','Veri kesintisiz gelirse son izleme kapanışı: ')+time(anchor+(horizon+1)*step)+'.');
+  }
+  return lines.join(' ');
+}
