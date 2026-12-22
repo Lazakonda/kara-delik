@@ -686,9 +686,16 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await page.locator('#data-gap').click();
   await send('Bu planın kaynak mumları değişti mi?');await wait(/Kaynak pencere kayıtlı mumlarla eşleşiyor/);
+  const dataDraws=await canvas.getAttribute('data-draws'),dataTrace=await page.locator('#trace').textContent();
+  await send('Sonuca karar vermek için veri yeterli mi?');
+  await wait(/Kontrol edilen sonuç mumlarında veri boşluğu bulunmadı[\s\S]*Kaynak pencere kayıtlı mumlarla eşleşiyor/);
+  assert.equal(await canvas.getAttribute('data-draws'),dataDraws);
+  assert.equal(await page.locator('#trace').textContent(),dataTrace);
   await page.locator('#data-gap').evaluate(el=>el.dataset.mode='missing');
   await page.locator('#data-gap').click();
   await send('Planın sonucunu kontrol ederken hangi mum eksik?');await wait(/eksik ilk mum kapanışı: \d+[\s\S]*Sonraki yüklü kapanış: \d+/);
+  await send("Is there enough verified data to check this draft's outcome?");
+  await wait(/eksik ilk mum kapanışı: \d+[\s\S]*Sonraki yüklü kapanış/);
   await page.locator('#data-gap').evaluate(el=>el.dataset.mode='changed');
   await page.locator('#data-gap').click();
   await send('Bu planın kaynak mumları değişti mi?');await wait(/kaynak mumun yüklü değerleri kayıttan farklı/);
@@ -704,6 +711,7 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();
   await send('Bu taslağın sonuç verisinde boşluk nerede?');await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send('Bu taslağın sonucunu doğrulamak için yeterli mum var mı?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu taslakta retest kaydı var mı?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
@@ -1247,6 +1255,7 @@ try{
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
+ console.log('Natural saved draft outcome data questions passed.');
  console.log('Scoped plan retest receipt passed.');
  console.log('Natural saved retest entry confirmation questions passed.');
  console.log('Scoped plan recap passed.');

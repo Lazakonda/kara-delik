@@ -274,7 +274,7 @@ assert.match(auditRetestCopy(pullback,{status:'active',retestTime:touch[0],trigg
 const shortPullback={...short,selection:{kind:'conditional',levels:{...short.selection.levels,mode:'pullback'}}};
 assert.match(retestAnswer([candle(1,99,101,96,100),candle(2,100,101,95,97)],shortPullback),/Ayrı teyit mumu daha sonra kapandı/);
 
-for(const q of ['Planın sonucunu kontrol ederken hangi mum eksik?','Bu taslağın sonuç verisinde boşluk nerede?','Bu planın kaynak mumları değişti mi?']){
+for(const q of ['Planın sonucunu kontrol ederken hangi mum eksik?','Bu taslağın sonuç verisinde boşluk nerede?','Bu planın kaynak mumları değişti mi?','Sonuca karar vermek için veri yeterli mi?','Bu taslağın sonucunu doğrulamak için yeterli mum var mı?','Is there enough verified data to check this draft’s outcome?']){
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',dataReceipt:true});
  assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
  assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);

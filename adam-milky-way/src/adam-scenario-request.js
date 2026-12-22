@@ -135,7 +135,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(/^(?:(?:bu )?plani ne zaman tekrar kontrol etmek mantikli|(?:bu )?plani tekrar kontrol etmek icin hangi kapanisi beklemeliyim|(?:bu )?plani tekrar kontrol etmek icin yeni mum bekleyeyim mi|when should i recheck the plan)$/.test(question))
     return {kind:'review',focus:'recheck-readiness'};
   // Diagnose only the source evidence of a saved outcome.
-  if(/^(?:(?:bu )?planin sonucunu kontrol ederken hangi mum eksik|(?:bu )?taslagin sonuc verisinde bosluk nerede|(?:bu )?planin kaynak mumlari degisti mi|which candle is missing from the plan outcome)$/.test(question))
+  if(/^(?:(?:bu )?planin sonucunu kontrol ederken hangi mum eksik|(?:bu )?taslagin sonuc verisinde bosluk nerede|(?:bu )?planin kaynak mumlari degisti mi|which candle is missing from the plan outcome|sonuca karar vermek icin veri yeterli mi|(?:bu )?(?:taslagin|planin) sonucunu (?:dogrulamak|kontrol etmek) icin yeterli (?:mum|veri) var mi|is there enough (?:verified )?(?:data|candle data) to (?:check|verify) (?:this|the) (?:draft|plan) s outcome)$/.test(question))
     return {kind:'review',focus:'outcome',dataReceipt:true};
   // A prior plan's retest is not a new breakout scan.
   if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) (?:geri testi|retesti) hangi mumda (?:oldu|goruldu)|teyitten once (?:geri test|retest) var miydi|(?:bu )?(?:taslakta|planda) (?:retest|geri test) kaydi var mi|which candle retested the plan|(?:bu (?:planda|taslakta|senaryoda) )?(?:geri test|retest) girisi (?:onayladi|teyit etti|dogruladi) mi|did (?:the )?retest confirm (?:the )?entry for (?:this|the) (?:draft|plan|scenario))$/.test(question))
