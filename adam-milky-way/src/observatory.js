@@ -1,8 +1,8 @@
 import {readScenarioRequest} from './adam-scenario-request.js?v=99714';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99713';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99713';
-import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading} from './adam-scenario-study.js?v=99717';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99717';
+import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99718';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99718';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99717";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99718";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9988,13 +9988,21 @@ function scenarioPlotStatus(study){
   }
   return header+'\n'+result;
 }
-function shortVisibleReadingCopy(scan,scope){
-  const {counts,first,last,high,low,inputBars}=scan;
+function visibleOhlcReadingCopy(scan,scope){
+  const {counts,first,last,high,low,inputBars,gapCount,recentGaps}=scan;
+  const gaps=gapCount?[
+    phrase('Time gaps: ','Zaman boşluğu: ')+gapCount+'. '+phrase(
+      'The cause was not verified. Only visible closed candles were summarized; no gap was filled and no technical signal was produced.',
+      'Nedeni doğrulanmadı. Yalnız görünen kapanmış mumları özetledim; boşlukları doldurmadım ve teknik sinyal üretmedim.'),
+    (gapCount>recentGaps.length?phrase('Most recent gaps: ','En son boşluklar: '):
+      phrase('Gap intervals: ','Boşluk aralıkları: '))+
+      recentGaps.map(({from,to})=>timeLabel(from)+' → '+timeLabel(to)).join(' · '),
+  ]:[];
   const level=n=>priceText(n,scope.symbol);
   return [
     scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+source,
-    phrase('Short range: price movements in these candles only. A full technical read needs at least 24 consecutive closed candles.',
-      'Kısa pencere: Yalnız bu mumlardaki fiyat hareketi. Tam teknik okuma için en az 24 kesintisiz kapanmış mum gerekir.'),
+    ...(gapCount?gaps:[phrase('Short range: price movements in these candles only. A full technical read needs at least 24 consecutive closed candles.',
+      'Kısa pencere: Yalnız bu mumlardaki fiyat hareketi. Tam teknik okuma için en az 24 kesintisiz kapanmış mum gerekir.')]),
     phrase('Up ','Yükselen ')+counts.up+' · '+phrase('Down ','Düşen ')+counts.down+' · '+phrase('Flat ','Yatay ')+counts.flat,
     (inputBars===1?phrase('Close: ','Kapanış: ')+level(last):
       phrase('First and last close: ','İlk ve son kapanış: ')+level(first)+' → '+level(last))+
@@ -10023,19 +10031,21 @@ function replyVisibleChartReading(scope,intent,previous=null){
   const rows=input.slice(window.first,window.last);
   const short=explicit&&rows.length<24;
   const timing={cadence:Number(scope.interval)*60,now:Date.now()/1000};
-  const scan=short?measureShortVisibleReading(rows,timing):measureVisibleHistoricalReading(rows,timing);
+  const continuous=short?measureShortVisibleReading(rows,timing):measureVisibleHistoricalReading(rows,timing);
+  const gapped=explicit&&!continuous?measureGappedVisibleReading(rows,timing):null;
+  const scan=continuous??gapped;
   if(!scan){
     if(previous){changed();return;}
-    replyAdam(short?phrase(
-      'I could not verify a continuous set of valid closed candles in this short range. I did not add candles from outside the view.',
-      'Bu kısa aralıktaki kapanmış mumların geçerli ve kesintisiz olduğunu doğrulayamadım. Ekran dışından mum eklemedim.'):
+    replyAdam(explicit?phrase(
+      'I could not verify the visible closed candles. I did not add candles from outside the view.',
+      'Görünen kapanmış mumları doğrulayamadım. Ekran dışından mum eklemedim.'):
       phrase('The visible window needs at least 24 consecutive closed candles. I left the chart unchanged.',
       'Görünen pencere için en az 24 kesintisiz kapanmış mum gerekiyor. Grafiği değiştirmedim.'),'',historyReading);return;
   }
   // Compare the actual validated closes, not a redraw counter or array identity.
   const rowKey=JSON.stringify(rows.map(row=>row.slice(0,5)));
   if(previous&&rowKey!==previous.rows){changed();return;}
-  const result=short?{text:shortVisibleReadingCopy(scan,scope),details:''}:studyAnswer(scan,{kind:'read',levels:null},{symbol:scope.symbol,interval:scope.interval,source,
+  const result=short||gapped?{text:visibleOhlcReadingCopy(scan,scope),details:''}:studyAnswer(scan,{kind:'read',levels:null},{symbol:scope.symbol,interval:scope.interval,source,
     focus:'read',lens:historyReading.lens,price:priceText,time:timeLabel,t:phrase});
   if(chartFrame!==frame||chartOffset!==offset||bars!==input||studyScope()!==stamp||
      !adamVerifiedClosedChartWindow(frame)){

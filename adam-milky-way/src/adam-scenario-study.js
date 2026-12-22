@@ -139,13 +139,20 @@ export function measureVisibleHistoricalReading(input,{cadence,now}){
 }
 
 
-function validVisibleCloses(input,cadence,now){
+function validVisibleCloses(input,cadence,now,gaps=null){
   if(!Array.isArray(input)||!input.length||!Number.isSafeInteger(cadence)||cadence<=0||
      !Number.isFinite(now))return false;
   for(let i=0;i<input.length;i++){
     const b=input[i];
-    if(!validBar(b)||!Number.isSafeInteger(b[0])||b[0]+cadence>now||b[3]<=0||
-       (i>0&&b[0]-input[i-1][0]!==cadence))return false;
+    if(!validBar(b)||!Number.isSafeInteger(b[0])||b[0]+cadence>now||b[3]<=0)return false;
+    if(i>0){
+      const from=input[i-1][0]+cadence,to=b[0];
+      if(to<from)return false; // Duplicate, reversed or overlapping candles.
+      if(to>from){
+        if(!gaps)return false;
+        gaps.push({from,to});
+      }
+    }
   }
   return true;
 }
@@ -153,6 +160,18 @@ function validVisibleCloses(input,cadence,now){
 // A short viewport supports observable OHLC facts, not the full technical read.
 export function measureShortVisibleReading(input,{cadence,now}){
   if(!Array.isArray(input)||input.length>=24||!validVisibleCloses(input,cadence,now))return null;
+  return visibleOhlcFacts(input,cadence);
+}
+
+// Each included candle is verified. A time jump is an observation, not an
+// inferred session closure, missing candle, or continuous analytic sample.
+export function measureGappedVisibleReading(input,{cadence,now}){
+  const gaps=[];
+  if(!validVisibleCloses(input,cadence,now,gaps)||!gaps.length)return null;
+  return {...visibleOhlcFacts(input,cadence),gapCount:gaps.length,recentGaps:gaps.slice(-3)};
+}
+
+function visibleOhlcFacts(input,cadence){
   const counts={up:0,down:0,flat:0};
   let high=-Infinity,low=Infinity;
   for(const [,open,h,l,close] of input){

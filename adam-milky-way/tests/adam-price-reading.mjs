@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createScenarioScan,measureShortVisibleReading,measureVisibleHistoricalReading} from '../src/adam-scenario-study.js';
+import {createScenarioScan,measureShortVisibleReading,measureVisibleHistoricalReading,measureGappedVisibleReading} from '../src/adam-scenario-study.js';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {scenarioFrame,studyAnswer,paintScenario} from '../src/adam-scenario-view.js';
 
@@ -126,3 +126,21 @@ assert.equal(measureShortVisibleReading(shortRows,{...shortTiming,cadence:0}),nu
 assert.equal(measureVisibleHistoricalReading(shortRows,shortTiming),null);
 assert.equal(measureVisibleHistoricalReading(series(24),shortTiming).inputBars,24);
 console.log('Short viewport uses verified contiguous OHLC facts only.');
+
+
+const gapped=Array.from({length:5},(_,i)=>[start+i*step*3,100,105+i,95-i,99+i]);
+const proof=measureGappedVisibleReading(gapped,shortTiming);
+assert.deepEqual(proof,{inputBars:5,firstClose:start+step,at:start+13*step,first:99,last:103,
+ high:109,low:91,counts:{up:3,down:1,flat:1},gapCount:4,
+ recentGaps:[{from:start+4*step,to:start+6*step},{from:start+7*step,to:start+9*step},{from:start+10*step,to:start+12*step}]});
+assert.equal(measureShortVisibleReading(gapped,shortTiming),null);
+assert.equal(measureVisibleHistoricalReading(series(25).filter((_,i)=>i!==12),{cadence:step,now:start+25*step}),null);
+for(const bad of [shortRows, [gapped[0],gapped[1],gapped[1]], [gapped[2],gapped[0]],
+ [gapped[0],gapped[1],[gapped[1][0]+step/2,100,105,95,101]],
+ [gapped[0],gapped[1],[gapped[2][0],100,98,95,101]],
+ [gapped[0],gapped[1],null],Array(5)]){
+ assert.equal(measureGappedVisibleReading(bad,shortTiming),null);
+}
+assert.equal(measureGappedVisibleReading(gapped,{...shortTiming,now:proof.at-1}),null);
+assert.equal(measureGappedVisibleReading(gapped,{...shortTiming,cadence:0}),null);
+console.log('Gapped viewport separates verified candles from unclassified time gaps.');

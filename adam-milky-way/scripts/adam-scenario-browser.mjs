@@ -14,7 +14,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
-import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading} from '/src/adam-scenario-study.js';
+import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
@@ -161,6 +161,8 @@ byId('short-fixture').onclick=()=>{
  if(shortSaved){bars=shortSaved;shortSaved=null;draw();return;}
  shortSaved=bars;
  const at=bars.length-chartOffset-5;
+ chart.dataset.gapFrom=String(bars[at-1][0]+Number(loadedInterval)*60);
+ chart.dataset.gapTo=String(bars[at+1][0]);
  bars=byId('short-fixture').dataset.variant==='invalid'?
    bars.map((row,i)=>i===at?[row[0],row[1],row[1]-1,row[3],row[4]]:row):
    bars.filter((_,i)=>i!==at);
@@ -269,19 +271,38 @@ try{
   assert.equal(await page.locator('#trace').textContent(),narrowTrace);
   await page.locator('#revise-history').click();
   await send('Emin misin?');await wait(/Aynı görünür pencereyi doğrulayamadım/);
-  for(const variant of ['gap','invalid']){
-    await page.locator('#short-fixture').evaluate((el,v)=>el.dataset.variant=v,variant);
-    await page.locator('#short-fixture').click();
-    await send('Ekrandaki mumları oku');await wait(/geçerli ve kesintisiz olduğunu doğrulayamadım/);
-    assert.doesNotMatch(await answer.innerText(),/İncelenen kapanmış mum:|İlk ve son kapanış/);
-    await page.locator('#short-fixture').click();
-  }
+  await page.locator('#short-fixture').click(); // Gap with otherwise valid visible closes.
+  const gapFrom=await canvas.getAttribute('data-gap-from'),gapTo=await canvas.getAttribute('data-gap-to');
+  const gapDraws=await canvas.getAttribute('data-draws');
+  await send('Ekrandaki mumları oku');await wait(/Zaman boşluğu: 1/);
+  assert.match(await answer.innerText(),new RegExp('Boşluk aralıkları: '+gapFrom+' → '+gapTo));
+  assert.match(await answer.innerText(),/İncelenen kapanmış mum: 20[\s\S]*Nedeni doğrulanmadı/);
+  assert.doesNotMatch(await answer.innerText(),/RSI14|TP |SL |Giriş koşulu|Piyasa kapalı/);
+  await send('Emin misin?');await wait(/Aynı görünür pencereyi yeniden kontrol ettim/);
+  assert.match(await answer.innerText(),/Zaman boşluğu: 1/);
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  assert.equal(await canvas.getAttribute('data-draws'),gapDraws);
+  assert.equal(await page.locator('#trace').textContent(),narrowTrace);
+  await page.locator('#short-fixture').click(); // Restore the missing candle.
+  await send('Emin misin?');await wait(/Aynı görünür pencereyi doğrulayamadım/);
+  await page.locator('#short-fixture').evaluate(el=>el.dataset.variant='invalid');
+  await page.locator('#short-fixture').click();
+  await send('Ekrandaki mumları oku');await wait(/Görünen kapanmış mumları doğrulayamadım/);
+  assert.doesNotMatch(await answer.innerText(),/Zaman boşluğu:|İncelenen kapanmış mum:|İlk ve son kapanış/);
+  await page.locator('#short-fixture').click();
   await send('Grafiği oku');await wait(/24 kesintisiz kapanmış mum gerekiyor/);
   await page.locator('#pan-history').evaluate(el=>el.dataset.capacity='24');
   await page.locator('#pan-history').click();
   await send('Ekrandaki mumları oku');await wait(/İncelenen kapanmış mum: 24/);
   assert.match(await answer.innerText(),/RSI14/);
   assert.doesNotMatch(await answer.innerText(),/Kısa pencere/);
+  await page.locator('#short-fixture').evaluate(el=>el.dataset.variant='gap');
+  await page.locator('#short-fixture').click();
+  await send('Grafiği oku');await wait(/24 kesintisiz kapanmış mum gerekiyor/);
+  await send('Read the visible candles');await wait(/Zaman boşluğu: 1/);
+  assert.match(await answer.innerText(),/İncelenen kapanmış mum: 24/);
+  assert.doesNotMatch(await answer.innerText(),/Kısa pencere|RSI14|TP |SL |Giriş koşulu/);
+  await page.locator('#short-fixture').click();
   assert.equal(await canvas.getAttribute('data-offset'),'33');
   await page.locator('#pan-history').evaluate(el=>delete el.dataset.capacity);
   await page.locator('#clear-history-pan').click();
@@ -574,6 +595,7 @@ try{
  console.log('Scoped historical chart recheck passed.');
  console.log('Explicit visible closed-candle reading passed.');
  console.log('Short visible-range OHLC reading passed.');
+ console.log('Gapped visible-range candle summary passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
