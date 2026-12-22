@@ -127,3 +127,15 @@ export function createScenarioScan(input,{cadence,now,cost=0,horizon=12}={}){
   }
   return {advance};
 }
+
+// Measure only the verified viewport. A historical read is not a strategy
+// scan: it never ranks entries or consumes candles outside the visible window.
+export function measureVisibleHistoricalReading(input,{cadence,now}){
+  if(!Array.isArray(input)||!Number.isSafeInteger(cadence)||cadence<=0||
+     !Number.isFinite(now)||input.length<24||input.some((b,i)=>!validBar(b)||
+       !Number.isSafeInteger(b[0])||b[0]+cadence>now||b[3]<=0||i>0&&b[0]-input[i-1][0]!==cadence))return null;
+  const at=input.at(-1)[0]+cadence;
+  const context=readContext(input,cadence,at);
+  const reading=context&&measureReading(input,cadence,context);
+  return reading?{context,reading,trace:[],at,firstClose:input[0][0]+cadence,inputBars:input.length}:null;
+}

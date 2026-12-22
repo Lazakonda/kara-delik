@@ -8,13 +8,13 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <style>body{background:#141719;color:white;margin:0}canvas{display:block}output{white-space:pre-line}</style>
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
-<button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
+<button id=pan-history>Pan into history</button><button id=clear-history-pan>Back to live</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
-import {createScenarioScan} from '/src/adam-scenario-study.js';
+import {createScenarioScan,measureVisibleHistoricalReading} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
@@ -47,16 +47,24 @@ const readChartTab=async s=>({kind:'ready',bars:makeBars(280,s.interval)});
 const installChartTab=(p,s)=>{tab=s.symbol;loadedInterval=s.interval;source='biquote';bars=p.bars;marketRevision++;return true;};
 const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
-const replyAdam=s=>{chartQuestion=null;output.textContent=s;};
+const replyAdam=s=>{chartQuestion=null;output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
 function renderChartAnswer(){
  const q=chartQuestion;
  if(q?.comparisonStudy)output.textContent=currentStudyAnswer(q.comparisonStudy).text;
  else if(q?.workspaceReply)output.textContent=q.workspaceReply;
 }
-let phases=new Set(),testBottom=325,draws=0;
+let phases=new Set(),testBottom=325,draws=0,chartFrame=null,manualPriceRange=null,hovered=null,keyboardCandle=null;
+const chartWindow=()=>Number(byId('pan-history').dataset.capacity??50),adamPriceScaleScope=()=>chartTabOwner()+'|'+source;
+const render=()=>draw();
 function draw(){
  scenarioPaintReceipt=null;chart.dataset.draws=String(++draws);
- const closedBars=bars.slice(-50),projection=studyProjection(),bottom=testBottom;
+ const end=bars.length-chartOffset,first=Math.max(0,end-chartWindow()),closedBars=bars.slice(first,end);
+ const projection=studyProjection(),bottom=testBottom;
+ byId('lens').value=loadedInterval;
+ chartFrame={first,closedCount:closedBars.length,count:closedBars.length,times:closedBars.map(b=>b[0]),scaleScope:adamPriceScaleScope(),manualScale:false};
+ chart.dataset.offset=String(chartOffset);chart.dataset.firstClose=String((closedBars[0]?.[0]??0)+Number(loadedInterval)*60);
+ chart.dataset.lastClose=String((closedBars.at(-1)?.[0]??0)+Number(loadedInterval)*60);
+ chart.dataset.latestClose=String((bars.at(-1)?.[0]??0)+Number(loadedInterval)*60);
  chart.width=innerWidth-2;
  const context=canvas,marketClip=[8,12,chart.width-14,bottom];
  const position=i=>12+(chart.width-30)*(i+.5)/50,priceY=p=>160-(p-bars.at(-1)[4])*4;
@@ -70,6 +78,7 @@ function draw(){
 }
 ${source('const adamChartSymbolShortcuts=', 'function adamMetalCatalogAnswer(')}
 ${source('async function preflightAdamChart(', 'function readAdamDialogue(')}
+${source('function adamVerifiedClosedChartWindow(', 'function adamRelativePanScope(')}
 ${source('let adamScenarioLayer=null;', 'function liveAdamScenarioProof(')}
 byId('question-form').onsubmit=e=>{
  e.preventDefault();const rawMessage=document.querySelector('input').value;output.textContent='';
@@ -137,6 +146,10 @@ byId('readiness').onclick=()=>{
  if(mode==='forming')bars.push([a+300,100,101,98,99]);
  if(mode==='new'){bars.push([a+300,100,101,98,99]);marketNow+=300000;}
 };
+byId('pan-history').onclick=()=>{chartOffset=33;hovered=18;keyboardCandle=22;draw();
+ chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);
+};
+byId('clear-history-pan').onclick=()=>{chartOffset=0;draw();};
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
@@ -169,6 +182,28 @@ try{
   assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
   await send('Emin misin?');await wait(/Yeniden kontrol ettim.*Aynı kapanış/);
   assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+  await page.locator('#pan-history').click();
+  const firstHistoricalClose=await canvas.getAttribute('data-first-close'),lastHistoricalClose=await canvas.getAttribute('data-last-close');
+  const latestClose=await canvas.getAttribute('data-latest-close');
+  const pastDraws=await canvas.getAttribute('data-draws');
+  assert.notEqual(lastHistoricalClose,latestClose);
+  await send('Grafiği oku');
+  await wait(/Kapanmış mumlar|Geçmiş pencere/);
+  assert.equal(await canvas.getAttribute('data-offset'),'33','A chart read must not jump to the latest candle');
+  assert.match(await answer.innerText(),new RegExp(firstHistoricalClose+'.*'+lastHistoricalClose));
+  assert.doesNotMatch(await answer.innerText(),new RegExp(latestClose+'|TP |SL |Giriş koşulu'));
+  assert.equal(await canvas.getAttribute('data-draws'),pastDraws);
+  assert.equal(await canvas.getAttribute('data-hovered'),'18');
+  assert.equal(await canvas.getAttribute('data-keyboard'),'22');
+  await send('Grafiği animasyonlu oku');await wait(/animasyon yerine metinle anlattım/);
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  assert.equal(await canvas.getAttribute('data-draws'),pastDraws);
+  await page.locator('#pan-history').evaluate(el=>el.dataset.capacity='20');
+  await page.locator('#pan-history').click();
+  await send('Grafiği oku');await wait(/24 kesintisiz kapanmış mum gerekiyor/);
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  await page.locator('#pan-history').evaluate(el=>delete el.dataset.capacity);
+  await page.locator('#clear-history-pan').click();
   if(width===1440){
     await send('işlem önerisi ver');await page.locator('canvas[data-visible="true"]').waitFor({timeout:4000});
     await page.locator('#stop').click();assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -422,6 +457,7 @@ try{
   await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/kaynak zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Visible historical chart read preserves the viewport.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
