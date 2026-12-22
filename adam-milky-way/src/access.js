@@ -1,5 +1,5 @@
 import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99732';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99733';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -149,6 +149,8 @@ form.addEventListener('submit', async (event) => {
     const boot=prepareTerminalBoot(html,{turkish});
     passwordInput.value = '';
     loginGalaxy?.destroy();
+    // Keep diagnostics for late failures in the chart's large module graph.
+    try{globalThis.performance?.setResourceTimingBufferSize?.(768);}catch{}
     document.open();
     document.write(boot);
     document.close();

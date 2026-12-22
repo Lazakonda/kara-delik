@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '99732';
-export const releaseLabel = '5.0.98';
+export const releaseVersion = '99733';
+export const releaseLabel = '5.0.99';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
@@ -48,12 +48,14 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   const missionCss = Number(version) >= 75 ? '<link rel="stylesheet" href="src/mission-shell.css?v=' + version + '">' : '';
   const message = turkish ? 'Yükleniyor…' : 'Loading…';
   const failureCopy = turkish ? {
-    files:'Grafik yüklenemedi: açılış dosyalarından biri alınamadı (AÇ-01).',
+    files:'Grafik yüklenemedi (AÇ-01). Bağlantını kontrol edip giriş ekranından tekrar dene.',
+    recovering:'Grafik dosyaları yeniden yükleniyor',
     startup:'Grafik açılırken uygulama hatası oluştu (AÇ-02).',
     offline:'Bağlantı kesildi. Bağlantı gelirse açılış yeniden kontrol edilecek (AÇ-04).',
     offlineFailed:'Bağlantı kesildi ve açılış dosyası alınamadı. Bağlantı geldikten sonra tekrar dene (AÇ-04).',
   } : {
-    files:'The chart could not load: a startup file was unavailable (BOOT-01).',
+    files:'The chart could not load (BOOT-01). Check your connection and try again from sign-in.',
+    recovering:'Retrying chart files',
     startup:'The application encountered an error while starting the chart (BOOT-02).',
     offline:'Connection lost. Startup will be checked again when you are back online (BOOT-04).',
     offlineFailed:'Connection lost and a startup file did not load. Retry after reconnecting (BOOT-04).',
@@ -70,18 +72,24 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     const status = document.getElementById('adam-entry-status');
     retry.addEventListener('click', () => location.reload());
     const copy=${JSON.stringify(failureCopy)};
-    let failure='', elapsed='loading';
+    let failure='', elapsed='loading',attempts=0,timer=null,entry=null,waiting=false,detail='';
+    const delays=[400,1300];
+    const startAt=(globalThis.performance?.now?.()??0)-1000;
+    const detach=()=>{clearTimeout(timer);timer=null;waiting=false;};
     const loading=()=>document.documentElement.hasAttribute('data-adam-starting')&&status.isConnected;
     const sync=(focus=false)=>{
       if(!loading())return;
       const offline=navigator.onLine===false;
-      const phase=offline?(failure==='files'?'offline-failed':'offline'):failure||elapsed;
+      const recovering=failure==='files'&&waiting;
+      const phase=offline?(failure==='files'&&!recovering?'offline-failed':'offline'):
+        recovering?'recovering':failure||elapsed;
       const messages={loading:${JSON.stringify(message)},slow:${JSON.stringify(slow)},stalled:${JSON.stringify(stalled)},
-        files:copy.files,startup:copy.startup,offline:copy.offline,'offline-failed':copy.offlineFailed};
-      if(status.dataset.phase===phase)return;
+        recovering:copy.recovering+' · '+(attempts+1)+'/'+delays.length+'…',
+        files:copy.files+detail,startup:copy.startup,offline:copy.offline,'offline-failed':copy.offlineFailed};
+      if(status.dataset.phase===phase&&status.textContent===messages[phase])return;
       if(phase==='loading')delete status.dataset.phase;else status.dataset.phase=phase;
       status.textContent=messages[phase];
-      retry.hidden=phase==='loading'||(phase==='offline'&&!failure);
+      retry.hidden=phase==='loading'||(phase==='recovering'&&elapsed==='loading')||(phase==='offline'&&!failure);
       if(focus&&!retry.hidden&&(document.activeElement===document.body||document.activeElement===retry))retry.focus();
     };
     const terminalScript=(src,allowDependency=false)=>{
@@ -95,17 +103,64 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
         return u.pathname.startsWith(own.pathname)&&/^[a-z0-9.-]+[.]js$/i.test(name);
       }catch{return false;}
     };
+    // Resource timing is advisory. Only show a local filename and a real
+    // HTTP error, never a complete URL, password, or the user's chart data.
+    const failedAsset=()=>{
+      try{
+        const files=globalThis.performance?.getEntriesByType?.('resource')??[];
+        for(let i=files.length-1;i>=0;i--){
+          const item=files[i];
+          if(item.initiatorType!=='script'||item.responseStatus<400||!(item.responseStatus<=599)||
+             !terminalScript(item.name,true)||item.responseEnd<startAt)continue;
+          return ' '+new URL(item.name).pathname.split('/').pop()+' · HTTP '+item.responseStatus;
+        }
+      }catch{}
+      return '';
+    };
+    // A script element error means the module graph never ran. Do not
+    // replay runtime errors or slow downloads that may still initialize.
+    const schedule=()=>{
+      if(!loading()||!waiting||timer!==null||navigator.onLine===false)return;
+      timer=setTimeout(()=>{
+        timer=null;
+        if(!loading()||!waiting||failure!=='files'||navigator.onLine===false)return;
+        const url=new URL(entry.src);
+        url.searchParams.set('bootRetry',String(++attempts));
+        const next=document.createElement('script');
+        next.type='module';next.src=url.href;
+        if(entry.integrity)next.integrity=entry.integrity;
+        if(entry.nonce)next.nonce=entry.nonce;
+        if(entry.crossOrigin!==null)next.crossOrigin=entry.crossOrigin;
+        if(entry.referrerPolicy)next.referrerPolicy=entry.referrerPolicy;
+        entry=next;waiting=false;failure='';
+        // Keep feedback visible during the actual transfer, including
+        // when the document was already slow before the first failure.
+        status.textContent=copy.recovering+' · '+attempts+'/'+delays.length+'…';
+        status.dataset.phase='recovering';
+        document.head.appendChild(next);
+      },delays[attempts]);
+    };
     const recordFailure=kind=>{
       if(!loading())return;
+      if(kind==='startup')detach();
       if(failure!=='startup')failure=kind;
-      sync(true);
+      sync(!waiting);
     };
     document.addEventListener('error',event=>{
       const asset=event.target;
-      if(asset?.tagName==='SCRIPT'&&terminalScript(asset.src))recordFailure('files');
+      if(!loading()||failure==='startup'||asset?.tagName!=='SCRIPT'||!terminalScript(asset.src))return;
+      if(entry&&asset!==entry||waiting)return;
+      detail=failedAsset()||detail;
+      if(event.isTrusted&&asset.type==='module'&&attempts<delays.length&&
+        (entry||new URL(asset.src).search==='?v=${version}')){
+        entry=asset;waiting=true;
+      }
+      recordFailure('files');
+      schedule();
     },true);
     window.addEventListener('error',event=>{if(terminalScript(event.filename,true))recordFailure('startup');});
-    for(const event of ['offline','online'])window.addEventListener(event,()=>sync());
+    window.addEventListener('offline',()=>{clearTimeout(timer);timer=null;sync();});
+    window.addEventListener('online',()=>{sync();schedule();});
     setTimeout(() => { elapsed='slow';sync(); }, ${slowDelay});
     setTimeout(() => { elapsed='stalled';sync(); }, ${delay});
     sync();
