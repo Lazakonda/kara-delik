@@ -17,6 +17,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-s
 import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
+import {depthCopy} from '/src/adam-chart-depth.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
 const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready';
@@ -158,6 +159,8 @@ byId('clear-history-pan').onclick=()=>{
  replayEnd=Number(byId('clear-history-pan').dataset.replay)||null;
  const fixture=Number(byId('clear-history-pan').dataset.load);
  if(fixture)bars=makeBars(fixture);
+ if(byId('clear-history-pan').dataset.zones==='true')bars=bars.map(([at],i)=>
+   [at,100,[5,32,65].includes(i)?108:101,[15,45,70].includes(i)?92:99,100]);
  if(byId('clear-history-pan').dataset.flat==='true')bars=bars.map(([at])=>[at,4000,4001,3999,4000]);
  draw();
 };
@@ -763,6 +766,52 @@ try{
   await send('Tam okuma hangi mumdan hangi muma kadar?');await wait(/No match/);
   await send('Tam okumada veri boşluğu nerede?');await wait(/No match/);
   await send('Tam okumada RSI hesapladın mı?');await wait(/No match/);
+  const askZones='Tam okumada hangi destek ve dirençleri gördün?';
+  await send(askZones);await wait(/No match/);
+  await page.locator('#clear-history-pan').evaluate(el=>{el.dataset.load='80';el.dataset.zones='true';});
+  await page.locator('#clear-history-pan').click();
+  const zoneLines=text=>text.split('\n').filter(line=>/^(Destek|Direnç) /.test(line));
+  const checkZones=async(question,pivots)=>{
+    await send('Grafiği baştan sona oku');await wait(/Destek 92\.000.*Direnç 108\.000/s);
+    const expected=zoneLines(await answer.innerText());
+    assert.deepEqual(expected,[
+      'Destek 92.000 · '+pivots+' dönüş · uzaklık 8.000',
+      'Direnç 108.000 · '+pivots+' dönüş · uzaklık 8.000',
+    ]);
+    const draws=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send(question);await wait(/Bu tam okumada görülen seviyeler/);
+    const followup=await answer.innerText();
+    assert.deepEqual(zoneLines(followup),expected);
+    assert.match(followup,/BTC\/USD · 5 dk · Kraken/);
+    assert.match(followup,/işlem hedefi değil/);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+  };
+  await checkZones(askZones,3);
+  await page.locator('#revise-history').click();
+  await send(askZones);await wait(/kayıtlı mum aralığı değişti/);
+  assert.deepEqual(zoneLines(await answer.innerText()),[]);
+  await page.locator('#clear-history-pan').evaluate(el=>el.dataset.replay='60');
+  await page.locator('#clear-history-pan').click();
+  await checkZones('What support and resistance levels did you find in the full reading?',2);
+  await page.locator('#clear-history-pan').evaluate(el=>el.dataset.replay='20');
+  await page.locator('#clear-history-pan').click();
+  await send('Grafiği baştan sona oku');await wait(/Kısa pencere/);
+  await send(askZones);await wait(/20 kapanmış mumu özetledim.*destek veya direnç ölçmedim/);
+  await page.locator('#clear-history-pan').evaluate(el=>delete el.dataset.replay);
+  await page.locator('#clear-history-pan').click();
+  await page.locator('#pan-history').click();
+  await page.locator('#short-fixture').click();
+  await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 1/);
+  await send(askZones);await wait(/Zaman boşlukları nedeniyle.*Destek veya direnç ölçmedim/);
+  assert.deepEqual(zoneLines(await answer.innerText()),[]);
+  await page.locator('#short-fixture').click();
+  await page.locator('#clear-history-pan').evaluate(el=>{delete el.dataset.zones;el.dataset.flat='true';});
+  await page.locator('#clear-history-pan').click();
+  await send('Grafiği baştan sona oku');await wait(/RSI14 —/);
+  await send(askZones);await wait(/tekrarlanan dönüşlerle doğrulanmış destek veya direnç bölgesi bulunmadı/);
+  await page.locator('#forget').click();
+  await send(askZones);await wait(/No match/);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
@@ -776,6 +825,7 @@ try{
  console.log('Scoped full reading close bounds passed.');
  console.log('Scoped full reading data gaps passed.');
  console.log('Scoped full reading RSI evidence passed.');
+ console.log('Scoped full reading reaction zones passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');

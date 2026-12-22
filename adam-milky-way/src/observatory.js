@@ -2,6 +2,7 @@ import {readScenarioRequest} from './adam-scenario-request.js?v=99720';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99723';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99723';
 import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99723';
+import {depthCopy} from './adam-chart-depth.js?v=99720';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99723';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
@@ -162,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99726";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99727";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9882,6 +9883,9 @@ function sameStudyMarket(plan){
 }
 function studyRequest(message){
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada hangi destek ve direncleri (?:gordun|buldun)(?: lutfen)?$/.test(q)||
+     /^what (?:support and resistance|support and resistance levels) did you (?:see|find) in the full read(?:ing)?$/.test(q)))
+    return {kind:'full-reading-coverage',part:'zones'};
   if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada rsi(?: ?14)? (?:hesapladin mi|kullandin mi)(?: lutfen)?$/.test(q)||
      /^did you (?:calculate|use) rsi(?: ?14)? in the full read(?:ing)?$/.test(q)))
     return {kind:'full-reading-coverage',part:'rsi'};
@@ -10070,9 +10074,11 @@ function fullReadingGapsCopy(receipt){
       ranges.join(' · '):'',
     phrase('The cause was not verified.','Nedeni doğrulanmadı.')].filter(Boolean).join('\n');
 }
-function fullReadingRSIEvidence(coverage,scan,mode){
-  const ctx=scan.context;
-  return Object.freeze({...coverage,mode,rsi:mode==='technical'&&Number.isFinite(ctx?.rsi)?ctx.rsi:null,
+function completeFullReadingEvidence(coverage,scan,mode){
+  const ctx=scan.context,depth=mode==='technical'?scan.depth:null;
+  // Retain the exact descriptive lines of the completed report, not live zones.
+  const zones=depth?Object.freeze(depthCopy(depth,{price:priceText,time:timeLabel,t:phrase}).levels):null;
+  return Object.freeze({...coverage,mode,zones,zoneRun:depth?.run??null,rsi:mode==='technical'&&Number.isFinite(ctx?.rsi)?ctx.rsi:null,
     rsiRun:mode==='technical'&&Number.isSafeInteger(ctx?.run)?ctx.run:null});
 }
 function fullReadingRSICopy(receipt){
@@ -10093,12 +10099,34 @@ function fullReadingRSICopy(receipt){
     ' It was reported in the text, not added as a chart indicator.',
     ' Değeri metinde verdim; grafiğe gösterge eklemedim.');
 }
+function fullReadingZonesCopy(receipt){
+  if(receipt.mode==='gap')return phrase(
+    'That full reading only summarized closed-candle prices because of time gaps. It did not measure support or resistance.',
+    'Zaman boşlukları nedeniyle bu tam okumada yalnızca kapanmış mumların fiyatlarını özetledim. Destek veya direnç ölçmedim.');
+  if(receipt.mode==='short')return phrase(
+    'That full reading only summarized '+receipt.count+' closed candles. Its technical section needs 24 consecutive closed candles; it did not measure support or resistance.',
+    'Bu tam okumada yalnızca '+receipt.count+' kapanmış mumu özetledim. Teknik bölüm için 24 kesintisiz kapanmış mum gerekiyor; destek veya direnç ölçmedim.');
+  if(!receipt.zones)return phrase(
+    'Support and resistance evidence was not verified in that report. I did not run a new scan.',
+    'O raporda destek ve direnç kanıtı doğrulanmadı. Yeni tarama yapmadım.');
+  const scope=receipt.zoneRun<receipt.count?phrase(
+    'This check used the final '+receipt.zoneRun+' consecutive closed candles of the recorded range.',
+    'Bu kontrol, kayıtlı aralığın sonundaki '+receipt.zoneRun+' kesintisiz kapanmış mumla yapıldı.'):'';
+  if(!receipt.zones.length)return [phrase(
+    'No support or resistance zone with repeated pivots was verified in that full reading.',
+    'Bu tam okumada tekrarlanan dönüşlerle doğrulanmış destek veya direnç bölgesi bulunmadı.'),scope].filter(Boolean).join(' ');
+  return [currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source,
+    phrase('Levels observed in that full reading:','Bu tam okumada görülen seviyeler:'),...receipt.zones,scope,
+    phrase('These are recorded observations, not trade targets. I did not run a new scan or add drawings.',
+      'Bunlar o okumadaki gözlemler, işlem hedefi değil. Yeni tarama yapmadım veya çizim eklemedim.')].filter(Boolean).join('\n');
+}
 function replyFullReadingCoverage(part){
   const receipt=fullReadingReceipt();
   if(!receipt)return;
   const same=fullReadingMatches(receipt);
   const answer=same?(part==='bounds'?fullReadingBoundsCopy(receipt):
-    part==='gaps'?fullReadingGapsCopy(receipt):part==='rsi'?fullReadingRSICopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
+    part==='gaps'?fullReadingGapsCopy(receipt):part==='rsi'?fullReadingRSICopy(receipt):
+    part==='zones'?fullReadingZonesCopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
     'The chart or the recorded candle range changed. Ask “Read the whole chart” again. I did not run a new reading.',
     'Grafik ya da kayıtlı mum aralığı değişti. Yeniden “Grafiği baştan sona oku” de. Yeni okuma çalıştırmadım.');
   replyAdam(answer,'',chartQuestion?.historyReading,receipt);
@@ -10162,7 +10190,7 @@ function replyVisibleChartReading(scope,intent,previous=null){
     'Geçmiş grafiği yerinde tuttum; animasyon yerine metinle anlattım.'):'';
   const basis=chartType==='heikin'?phrase('The reading uses the underlying OHLC candles, not the transformed candles.',
     'Okuma, dönüşümlü mumlardan değil kaynak OHLC mumlarından yapıldı.'):'';
-  const coverage=whole?fullReadingRSIEvidence(fullReadingCoverage(rows,window.last),scan,gapped?'gap':short?'short':'technical'):null;
+  const coverage=whole?completeFullReadingEvidence(fullReadingCoverage(rows,window.last),scan,gapped?'gap':short?'short':'technical'):null;
   replyAdam([checked,bounds,count,coverage?fullReadingCoverageCopy(coverage):'',result.text,mode,basis].filter(Boolean).join('\n'),result.details,
     (whole?null:previous)??Object.freeze({...historyReading,rows:rowKey,coverage,explanation:explicit?Object.freeze({
       mode:gapped?'gap':short?'short':'technical',count:scan.inputBars,
@@ -10499,7 +10527,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       if(study.key!==studyDecisionKey(current)){changed();return;}
       if(coverage){
         if(coverage.count!==study.scan.inputBars||!fullReadingMatches(coverage)){changed();return;}
-        study.coverage=fullReadingRSIEvidence(coverage,study.scan,'technical');
+        study.coverage=completeFullReadingEvidence(coverage,study.scan,'technical');
       }
       study.running=false;
       if(plot&&!study.visible){fail(phrase('Chart drawing could not be verified.','Çizimi bu grafikte doğrulayamadım.'));return;}
