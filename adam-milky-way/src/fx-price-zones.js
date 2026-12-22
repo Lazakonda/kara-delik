@@ -51,22 +51,34 @@ function zone(rows,sign,low,high,typical){
     (tip-points[i-1].tip)*sign>=0&&(tip-points[i+1].tip)*sign>=0&&
     (tip!==points[i-1].tip||tip!==points[i+1].tip));
   let hits=[];
+  // Separate visits need a retreat into the channel. Multiple flat-topped
+  // candles cannot confirm each other merely by being three bars apart.
+  const retreat=Math.max(tolerance,Math.min(span*.16,typical*.6));
   for(const p of peaks){
     const group=[];
     for(const x of peaks){
       if(Math.abs(x.tip-p.tip)>tolerance)continue;
       const prev=group.at(-1);
-      if(!prev||x.i-prev.i>=3)group.push(x);
+      if(!prev){group.push(x);continue;}
+      const away=x.i-prev.i>=3&&rows.slice(prev.i+1,x.i).some(b=>
+        Math.min(sign*(prev.tip-b[4]),sign*(x.tip-b[4]))>=retreat);
+      if(away)group.push(x);
       else if((x.tip-prev.tip)*sign>0)group[group.length-1]=x;
     }
-    if(group.length>=2&&(group.length>hits.length||group.length===hits.length&&group.at(-1).i>hits.at(-1).i))hits=group;
+    if(group.length<2)continue;
+    // Never pool touches across a closing breach of the outer edge.
+    const edge=Math.max(...group.map(x=>sign*x.tip));
+    const crossed=rows.findLastIndex(b=>sign*b[4]>edge);
+    const intact=group.filter(x=>x.i>crossed);
+    if(intact.length>=2&&Math.max(...intact.map(x=>sign*x.tip))===edge&&
+       (intact.length>hits.length||intact.length===hits.length&&intact.at(-1).i>hits.at(-1).i))hits=intact;
   }
   const confirmed=hits.length>=2;
   if(!confirmed)hits=[points.findLast(p=>p.tip===extreme)];
   const edge=hits.reduce((a,b)=>sign*(a.tip-b.tip)>0?a:b);
   const depth=Math.min(span*.10,typical*.6,Math.max(...hits.map(p=>Math.max(0,sign*(edge.tip-p.body)))));
   return {role:sign===1?'roof':'floor',price:edge.tip,inner:edge.tip-sign*depth,
-    touches:hits.length,anchors:hits.map(p=>p.time),confirmed};
+    touches:hits.length,anchors:hits.map(p=>p.time),tips:hits.map(p=>p.tip),confirmed};
 }
 
 function channel(rows,scope,end,minutes){
@@ -82,21 +94,47 @@ function channel(rows,scope,end,minutes){
   return levels;
 }
 
+// For the local channel, preserve a confirmed boundary from BEFORE its
+// first closing breach. Reconstruct it from the selected prefix so replay,
+// panning and a cold reload see exactly the same event. No active carry
+// across an intervening return, an opposite close or a missing candle.
+function frozenLocal(run,end,interval,step){
+  for(let i=Math.max(12,run.length-12);i<run.length;i++){
+    // Use exactly the local calibration window at the candidate close.
+    // Earlier test wicks are not allowed to move the boundary.
+    const stop=Math.max(12,i-2);
+    const levels=channel(run.slice(Math.max(0,stop-20),stop),'sub',end,interval);
+    if(!levels)continue;
+    const [floor,roof]=levels,close=run[i][4];
+    const side=close>roof.price?1:close<floor.price?-1:0;
+    if(!side||run.slice(Math.min(i-1,stop),i).some(b=>b[4]>roof.price||b[4]<floor.price))continue;
+    const edge=side===1?roof:floor;
+    if(!edge.confirmed||run.slice(i+1,-1).some(b=>side*(b[4]-edge.price)<=0))continue;
+    if(side===1?run.at(-1)[4]<floor.price:run.at(-1)[4]>roof.price)continue;
+    return {levels,event:{...classify(levels,run.slice(i),step),frozen:true}};
+  }
+  return null;
+}
+
 function classify(levels,rows,step){
-  let phase='inside',side=null,breakAt=null,retestAt=null;
+  let phase='inside',side=null,breakAt=null,retestAt=null,returnAt=null;
   const [floor,roof]=levels;
   for(const [time,,high,low,close] of rows){
     const next=close>roof.price?'up':close<floor.price?'down':null;
     if(!next){
-      if(side)phase='returned';
+      if(side&&phase!=='returned'){phase='returned';returnAt=time+step;}
     }else if(next!==side||phase==='returned'){
-      side=next;phase='broken';breakAt=time+step;retestAt=null;
+      side=next;phase='broken';breakAt=time+step;retestAt=null;returnAt=null;
     }else if(next==='up'?low<=roof.price:high>=floor.price){
       if(!retestAt)retestAt=time+step;
       phase='held';
     }
   }
-  return {phase,side,breakAt,retestAt};
+  const last=rows.at(-1),close=last[4];
+  const wickUp=last[2]>roof.price&&close<=roof.price;
+  const wickDown=last[3]<floor.price&&close>=floor.price;
+  return {phase,side,breakAt,retestAt,returnAt,wickUp,wickDown,
+    age:breakAt?(last[0]+step-breakAt)/step:null};
 }
 
 export function fxPriceZones(bars,minutes,now,valid,perChannel=false){
@@ -107,7 +145,8 @@ export function fxPriceZones(bars,minutes,now,valid,perChannel=false){
   const end=run.at(-1)[0];
   // Reserve at least one close so that breaking a level does not move it.
   const reserve=Math.min(3,run.length-12);
-  const local=channel(run.slice(-20-reserve,-reserve),'sub',end,interval);
+  const frozen=frozenLocal(run,end,interval,step);
+  const local=frozen?.levels??channel(run.slice(-20-reserve,-reserve),'sub',end,interval);
   const frame=aggregate(run,step,higher*60);
   let main=frame&&channel(frame.rows,'main',end,higher);
   let testFrom=frame?.testFrom;
@@ -121,8 +160,19 @@ export function fxPriceZones(bars,minutes,now,valid,perChannel=false){
   const duplicate=main&&local&&main.every((l,i)=>l.price===local[i].price&&l.inner===local[i].inner);
   const levels=[...(main??[]),...(!duplicate&&local?local:[])];
   const primary=main?classify(main,run.filter(b=>b[0]>=testFrom),step):null;
-  const secondary=local?classify(local,run.slice(-reserve),step):null;
+  const secondary=frozen?.event??(local?classify(local,run.slice(-reserve),step):null);
+  // Remember the exact lower-period wick that produced each pivot. Never
+  // substitute a different child after zoom clips that wick off screen.
+  for(const level of [...(main??[]),...(local??[])]){
+    const field=level.role==='roof'?2:3;
+    level.wicks=level.anchors.map((time,i)=>{
+      const index=(time-run[0][0])/step;
+      const b=run.slice(index,index+level.minutes/interval).find(row=>row[field]===level.tips[i]);
+      return b?.[0]??null;
+    });
+  }
   const info=primary??secondary;
   return {levels,higher:main?.[0].minutes??null,interval,cutoff:end+step,runLength:run.length,
+    close:run.at(-1)[4],...(perChannel&&duplicate?{localLevels:local}:{}),
     coincident:Boolean(duplicate),subLag:0,...info,...(perChannel?{channels:{main:primary,sub:secondary}}:{})};
 }

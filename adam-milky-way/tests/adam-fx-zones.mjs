@@ -77,3 +77,105 @@ assert(fills.some(([c,x,y,w,h])=>c.includes('66,193,220')&&w>0&&h>0));
 assert(fills.some(([c,x,y,w,h])=>c.includes('245,104,132')&&w>0&&Math.abs(h)>0));
 assert.equal(labels.length,4);
 console.log('FX price zones passed: intent, partial data, closed bars, breaks, retests, labels and canvas shading.');
+
+import {fxSelection,fxReport} from '../src/adam-fx-reading.js';
+import {adamChatPhrase} from '../src/adam-chat-phrases.js';
+import {readContext} from '../src/adam-scenario-context.js';
+for(const [input,mode] of [['FX geri test var mı?','FX geri test'],['FX retest geldi mi?','FX geri test'],
+  ['FX mesafe','FX mesafe'],['FX sınırlarına ne kadar kaldı?','FX mesafe'],['FX oku','FX kontrol'],
+  ['FX kırılım var mı?','FX kontrol'],['FX fitil mi kırılım mı?','FX kontrol']]){
+  assert.equal(adamChatPhrase(input),mode,input);
+  assert.equal(readAdamWatchLevelIntent(adamChatPhrase(input)),null);
+}
+for(const [cmd,part] of [['Sadece FX ana kanalı çiz','main'],['FX ara kanalı çiz','sub'],
+  ['Lütfen FX ana kanalını gösterir misin?','main'],['Draw local FX channel','sub']]){
+  const action=readAdamWatchLevelIntent(adamChatPhrase(cmd));
+  assert.equal(action?.fxPart,part,cmd);
+  const selected=fxSelection(both,part);
+  assert.equal(selected.levels.length,2);
+  assert(selected.levels.every(z=>z.scope===part));
+}
+for(const cmd of ['FX ana kanal çizme','FX ara kanal çiz ve al','FX ara kanalı çiz?','“FX ana kanal çiz”',
+  'FX mesafe ve alarm kur','FX geri test varsa emir ver'])assert(!readAdamWatchLevelIntent(adamChatPhrase(cmd))?.fx,cmd);
+assert.equal(fxSelection(study(candles(20)),'main'),null);
+assert.equal(fxSelection(study(candles(253)),'sub').levels[0].scope,'sub');
+const flatTop=candles(23).map(([t],i)=>[t,101.99,102-(i%4?.01:0),98,101.99]);
+assert.equal(study(flatTop).levels.at(-1).confirmed,false,'a flat plateau is not a sequence of independent tests');
+const canvasProjection={...projection,step:300};
+const explain=(proof,t,mode)=>fxReport(proof,mode,{t,time:String,price:n=>n.toFixed(2),source:'fixture',symbol:'TEST'});
+for(const sign of [1,-1]){
+  const reflect=b=>sign===1?b:[b[0],200-b[1],200-b[3],200-b[2],200-b[4]];
+  const seed=candles(33).map(reflect);
+  const probe=(p,lo,hi)=>seed.push(reflect([start+seed.length*300,p,hi,lo,p]));
+  probe(101,100,104);
+  const wick=study(seed).channels.sub;
+  assert.equal(wick.phase,'inside');
+  assert(sign===1?wick.wickUp:wick.wickDown);
+  probe(104,102,105);
+  const initial=study(seed);
+  assert.equal(initial.channels.sub.phase,'broken');
+  assert(initial.channels.sub.frozen);
+  for(let i=0;i<6;i++)probe(105,104,106);
+  probe(104,101,105);
+  const delayed=study(seed),event=delayed.channels.sub;
+  assert.equal(event.phase,'held');
+  assert.equal(event.age,7);
+  assert.equal(event.breakAt,start+35*300);
+  assert.equal(event.retestAt,start+42*300);
+  assert.deepEqual(delayed.levels.filter(z=>z.scope==='sub').map(z=>z.price),initial.levels.map(z=>z.price));
+  assert.deepEqual(readContext(seed,300,delayed.cutoff).fx,delayed);
+  const points=fxChannelPlotItems(delayed.levels,seed,{...canvasProjection,channels:delayed.channels})
+    .filter(i=>i.channelScope==='sub').flatMap(i=>i.events);
+  assert.deepEqual(points.map(m=>m.kind),['break','retest']);
+  assert.equal(points[0].x,projection.position(34));
+  assert.equal(points[1].y,projection.priceY(seed[41][4]));
+  const current=fxSelection(delayed,'sub');
+  for(const t of [(_,tr)=>tr,en=>en])for(const mode of ['method','review','draw','distance','retest']){
+    const {text,details}=explain(current,t,mode);
+    assert.doesNotMatch(text+details,/undefined|NaN|Infinity|\bTP\b|\bSL\b/);
+    assert(details.includes(String(event.retestAt)));
+  }
+  assert.match(explain(current,(_,tr)=>tr,'distance').text,/2\.00/);
+  const now=delayed.cutoff;
+  probe(100,99,102);
+  assert.deepEqual(study(seed,5,now+299),delayed,'open candle cannot end a frozen retest');
+  const returned=study(seed).channels.sub;
+  assert.equal(returned.phase,'returned');
+  assert.equal(returned.returnAt,now+300);
+  assert(!study(seed.filter((_,i)=>i!==37)),'do not reconstruct a break across a data gap');
+}
+// A higher candle may straddle the left edge. Never move its touch to a
+// different wick when the real touch is no longer visible.
+const range=candles(300);
+for(const i of [5,10,16])range[i*12+2][2]=110-i/100;
+const higherStudy=study(range),high=higherStudy.levels.find(z=>z.scope==='main'&&z.role==='roof');
+assert.equal(high.touches,3);
+const partial=range.slice(5*12+3);
+const roof=fxChannelPlotItems(higherStudy.levels,partial,canvasProjection).find(i=>i.channelScope==='main'&&i.channelRole==='roof');
+assert.equal(roof.points.length,2);
+assert.deepEqual(roof.points.map(d=>d.y),[projection.priceY(109.9),projection.priceY(109.84)]);
+console.log('FX closed-candle evidence, separate channels, exact wick coordinates, scoped language and late retests passed.');
+
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {readScenarioRequest} from '../src/adam-scenario-request.js';
+const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+const route=app.slice(app.indexOf('  // Route exact FX questions'),app.indexOf('  const sloped=chartReadingDock'));
+assert(route.includes('const tradeStudyRequest='));
+const ask=runInNewContext(`(rawMessage,history=false)=>{
+  let result;
+  const chartReadingDock={isOpen:()=>true},submitted=adamChatPhrase(rawMessage);
+  const chartQuestion=history?{watchLevel:{fxReceipt:{key:'fx'}}}:null;
+  const studyRequest=q=>readScenarioRequest(q,()=>null,true),readIndicatorDialogue=()=>null;
+  const answerAdamFx=(mode,prior)=>result=prior?.key==='fx'?'rechecked':mode;
+  const runScenarioRequest=q=>result='study';
+  (()=>{${route}})();
+  return result;
+}`,{adamChatPhrase,readScenarioRequest});
+assert.equal(ask('FX geri test var mı?'),'retest');
+assert.equal(ask('FX kırılım var mı?'),'review');
+assert.equal(ask('FX mesafe'),'distance');
+assert.equal(ask('Emin misin?',true),'rechecked');
+assert.equal(ask('Emin misin?'),'study');
+assert.equal(ask('FX ile işlem öner',true),'study');
+assert.equal(ask('Geri test var mı?'),'study');
