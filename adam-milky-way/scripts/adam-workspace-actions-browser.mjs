@@ -1605,6 +1605,14 @@ try{
   await page.evaluate(()=>window.fixture.retryReplay(true));
   await askAt(wickQuestion,/Tekrarda açığa çıkan kapanmış mumlar\nİstenen: 5 · Karşılaştırılan: 0\nKarşılaştırılabilir ardışık kapanmış mum yok\.\nGeçmiş veri yetersiz olduğu için karşılaştırılamayan: 5/);
   await page.evaluate(()=>{window.fixture.retryReplay(false);window.fixture.redraw();});
+  for(const [words,digits,expected] of [
+    ['Son üç kapanmış mumu listele','Son 3 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 3/],
+    ['Son beş kapanmış mumun kaçı yükseldi?','Son 5 kapanmış mumun kaçı yükseldi?',/Doğrulanan yüklü kapanmış mumlar: 5/],
+    ['Grafik penceresindeki son üç kapanmış mumu listele',listWindow,/Zaman penceresindeki kapanmış mumlar: 3/],
+    ['Son beş kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü?',
+      'Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü?',/İstenen: 5 · Karşılaştırılan: 5/],
+  ]) assert.equal(await askAt(words,expected),await askAt(digits,expected),words);
+  console.log('Scoped Turkish written candle counts passed.');
   const latestOne=await askAt('Son 1 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 1/);
   assert.equal(latestOne.split('\n').at(-1),exactBounds.last+' · 9 / 22 / 4 / 16');
   const initialWindowList=await askAt(listWindow,/Zaman penceresindeki kapanmış mumlar: 3/);

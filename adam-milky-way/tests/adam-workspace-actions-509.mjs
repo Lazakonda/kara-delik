@@ -291,6 +291,20 @@ for(const text of ['2026-12-19 14:35 mumu neden yok?','2026-12-19 14:35 UTC mumu
  '“2026-12-19 14:35 UTC mumu neden yok?”','BTC 2026-12-19 14:35 UTC mumu neden yok?'])
  assert.notEqual(readWorkspaceAction(text)?.id,'closed-candle-utc-diagnosis',text);
 
+for(const [i,word] of ['bir','iki','üç','dört','beş','altı','yedi','sekiz','dokuz','on'].entries()){
+  for(const suffix of ['mumu listele','mumun kaçı yükseldi?','mumun en genişi hangisi?',
+   'mumda en uzun yükseliş ve düşüş serisi kaç?','mumda kaç kez fitil taştı ama kapanış aralığa döndü?']){
+    const numeric=readWorkspaceAction('Son '+(i+1)+' kapanmış '+suffix);
+    assert.equal(numeric?.count,i+1);
+    assert.deepEqual(readWorkspaceAction('ADAM lütfen son '+word+' kapanmış '+suffix),numeric);
+  }
+  assert.deepEqual(readWorkspaceAction('Grafik penceresindeki son '+word+' kapanmış mumu listele'),
+    {id:'recent-closed-candle-list',count:i+1,inWindow:true});
+}
+for(const text of ['Son on bir kapanmış mumu listele','Son sıfır kapanmış mumu listele',
+ 'Son üç açık mumu listele','Son üç kapanmış mumu listele ve çiz',
+ '“Son üç kapanmış mumu listele”','BTC son üç kapanmış mumu listele'])
+  assert.equal(readWorkspaceAction(text),null,text);
 for(const [text,count] of [['Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış önceki mumun aralığına döndü?',5],
  ['Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü?',5],['Lutfen son 10 kapanmis mumun onceki mum araligina geri kapanan fitillerini say!',10]])
   assert.deepEqual(readWorkspaceAction(text),{id:'recent-closed-candle-list',count,wickReentry:true},text);
