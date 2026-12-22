@@ -27,6 +27,13 @@ for(const q of ['Bu taslak hakkında ne sorabilirim?', 'Peki son plan hakkında 
   assert.deepEqual(readScenarioRequest(q,()=>null,false),{kind:'review',focus:'plan-help'});
 }
 assert.equal(parse('Which chart interval was this plan prepared on?')?.focus,'plan-source');
+for(const q of ['Bu taslak alış mı satış mı?','Önceki taslağın yönü neydi?','Was this draft long or short?']){
+ assert.deepEqual(readScenarioRequest(q,()=>null,false),{kind:'review',focus:'plan-direction'},q);
+}
+for(const q of ['Bu taslak alış mı satış mı ve emir ver','Was this draft long or short and submit an order']){
+ assert.equal(parse(q),null,q);
+}
+
 for(const q of ['Bu planı hangi veri sağlayıcıyla hazırladın?',
  'Peki bu taslak hangi kaynaktan?', 'Bu planın veri sağlayıcısı neydi?',
  'Which data provider was used for this plan?', 'What data source was used for my draft?']){

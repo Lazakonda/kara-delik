@@ -74,6 +74,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Questions about an existing drawing must never act like "show it".
   if(context&&/^(?:bu (?:plan|taslak) (?:niye cizilmedi|neden cizilmedi|(?:grafige |grafikte )?cizildi mi|ekranda mi|grafikte mi|eski cizim mi))$/.test(question))
     return {kind:'review',focus:'plot-status'};
+  // Report the stored orientation, never decide a new long or short.
+  if(/^(?:(?:bu |son |onceki )?(?:taslak|plan) (?:alis mi satis mi|long mu short mu)|(?:bu |son |onceki )?(?:taslagin|planin) yonu neydi|(?:please )?was (?:this|the|my|the previous) (?:draft|plan) long or short)$/.test(question))
+    return {kind:'review',focus:'plan-direction'};
   // List available follow-ups for a saved draft without running them.
   if(/^(?:(?:bu |son |onceki )?(?:taslak|plan) hakkinda ne(?:ler)? sorabilirim|(?:(?:please )?what can i ask about (?:this|the|my) (?:draft|plan)))$/.test(question))
     return {kind:'review',focus:'plan-help'};

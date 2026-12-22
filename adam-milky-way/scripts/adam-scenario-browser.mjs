@@ -108,7 +108,7 @@ byId('outcome').onclick=()=>{
  if(byId('outcome').dataset.target==='true')bars[2]=[anchor+600,101,112,96,108];
  if(byId('outcome').dataset.preStop==='true')bars[1]=[anchor+300,99,99.5,94,96];
  lastCompletedAdamStudy={symbol:tab,provider:source,broker:chartBroker,period:'5',closeTime:anchor,
-  scan:{at:anchor+300,horizon:6,window:[bars[0]]},selection:{kind:'conditional',levels:{entry:100,stop:95,target:110,direction:1}}};
+  scan:{at:anchor+300,horizon:6,window:[bars[0]]},selection:{kind:'conditional',levels:{entry:100,stop:95,target:110,direction:Number(byId('outcome').dataset.direction??1)}}};
  chartQuestion=null;
 };
 byId('ambiguous').onclick=()=>{
@@ -1129,6 +1129,33 @@ try{
   // Help itself never checks prices, changes the viewport or draws.
   for(const en of [false,true]){
    await page.goto('http://127.0.0.1:'+server.address().port+(en?'/?lang=en':''));
+   const prompt=en?'Was this draft long or short?':'Bu taslak alış mı satış mı?';
+   const missing=en?/No verified draft direction/:/doğrulanabilir bir taslak yönü kayıtlı değil/;
+   await send(prompt);await wait(missing);
+   for(const direction of [1,-1,0]){
+    await page.locator('#outcome').evaluate((el,d)=>el.dataset.direction=String(d),direction);
+    await page.locator('#outcome').click();
+    const before=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send(prompt);
+    if(!direction)await wait(missing);
+    else{
+     await wait(direction===1?(en?/Long \(buy\)/:/Alış \(long\)/):(en?/Short \(sell\)/:/Satış \(short\)/));
+     assert.match(await answer.textContent(),en?/Source interval: 5 min[\s\S]*not a new signal/:/Kaynak zaman dilimi: 5 dk[\s\S]*yeni sinyal, giriş teyidi veya emir değil/);
+    }
+    assert.equal(await canvas.getAttribute('data-draws'),before);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+   }
+   await page.locator('#outcome').evaluate(el=>delete el.dataset.direction);
+   await page.locator('#outcome').click();
+   await canvas.click();
+   await send(prompt);await wait(en?/past reference/:/geçmiş referans/);
+   await page.locator('#other').evaluate(el=>el.dataset.provider='biquote');
+   await page.locator('#other').click();
+   await send(prompt);await wait(missing);
+   assert.doesNotMatch(await answer.textContent(),/5 min|5 dk|\(long\)|\(short\)/);
+  }
+  for(const en of [false,true]){
+   await page.goto('http://127.0.0.1:'+server.address().port+(en?'/?lang=en':''));
    const prompt=en?'What can I ask about this draft?':'Bu taslak hakkında ne sorabilirim?';
    const noPlan=en?/No saved conditional draft/:/kayıtlı koşullu taslak yok/;
    const askSource=en?'Which data provider was used for this plan?':'Bu planı hangi veri sağlayıcıyla hazırladın?';
@@ -1203,6 +1230,7 @@ try{
  console.log('Scoped verified exit candle count passed.');
  console.log('Scoped conditional draft follow-up help passed.');
  console.log('Scoped saved market data provider questions passed.');
+ console.log('Scoped saved conditional draft direction passed.');
  console.log('Scoped plan trigger receipt passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Scoped plan outcome ambiguity passed.');
