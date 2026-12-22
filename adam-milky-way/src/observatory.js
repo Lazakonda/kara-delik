@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99730";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99731";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9886,6 +9886,9 @@ function studyRequest(message){
   if(/^(?:(?:adam|peki|lutfen) )*(?:bu )?tam okumadan ne(?:ler)? sorabilirim(?: lutfen)?$/.test(q)||
      /^(?:please )?what can i ask about (?:this|the) full read(?:ing)?$/.test(q))
     return {kind:'full-reading-coverage',part:'help'};
+  if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada (?:en yuksek ve en dusuk(?: fiyat)?|tepe ve dip) (?:neydi|kacti)(?: lutfen)?$/.test(q)||
+     /^what were the (?:highest and lowest prices|high and low) in the full read(?:ing)?$/.test(q)))
+    return {kind:'full-reading-coverage',part:'extremes'};
   if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada kapanis(?: fiyati)? (?:ne kadar|yuzde kac) degisti(?: lutfen)?$/.test(q)||
      /^how much did (?:the )?(?:closing price|close) change in the full read(?:ing)?$/.test(q)))
     return {kind:'full-reading-coverage',part:'close-change'};
@@ -10088,7 +10091,10 @@ function completeFullReadingEvidence(coverage,scan,mode){
   // Retain the evidence shown by the completed report, not a new study.
   const report=depth?depthCopy(depth,{price:priceText,time:timeLabel,t:phrase}):null;
   const zones=report?Object.freeze(report.levels):null;
-  return Object.freeze({...coverage,mode,zones,depthRun:depth?.run??null,volatility:report?.volatility||null,movement:report?.movement||null,
+  const observed=mode==='technical'?depth:scan;
+  const extremes=Number.isFinite(observed?.high)&&Number.isFinite(observed?.low)&&observed.high>=observed.low
+    ?Object.freeze({high:observed.high,low:observed.low,gaps:(depth?.gaps??scan.gapCount??0)>0}):null;
+  return Object.freeze({...coverage,mode,zones,extremes,depthRun:depth?.run??null,volatility:report?.volatility||null,movement:report?.movement||null,
     rsi:mode==='technical'&&Number.isFinite(ctx?.rsi)?ctx.rsi:null,
     rsiRun:mode==='technical'&&Number.isSafeInteger(ctx?.run)?ctx.run:null});
 }
@@ -10178,12 +10184,30 @@ function fullReadingCloseChangeCopy(receipt){
     phrase('Each percentage compares the last close in that report with the close that many candles earlier; it is not a live price change.',
       'Her yüzde, o rapordaki son kapanışı belirtilen sayıda mum önceki kapanışla karşılaştırır. Anlık fiyat değişimi değil.')].filter(Boolean).join('\n');
 }
+function fullReadingExtremesCopy(receipt){
+  const range=receipt.extremes;
+  if(!range)return phrase(
+    'That full reading did not verify the highest and lowest prices. I did not run a new scan.',
+    'O tam okumada en yüksek ve en düşük fiyat doğrulanmadı. Yeni tarama yapmadım.');
+  const header=currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source;
+  const scope=phrase('Range of the '+receipt.count+' closed candles read, including wick extremes:',
+    'Okunan '+receipt.count+' kapanmış mumun fiyat aralığı, fitiller dahil:');
+  const lines=range.high===range.low?[phrase('Highest and lowest: ','En yüksek ve en düşük aynı: ')+priceText(range.high)]:[
+    phrase('Highest: ','En yüksek: ')+priceText(range.high),
+    phrase('Lowest: ','En düşük: ')+priceText(range.low),
+  ];
+  const gaps=range.gaps?phrase('Only recorded candles are included; time gaps were not filled.',
+    'Yalnız kaydı olan mumlar dahil; zaman boşlukları doldurulmadı.'):'';
+  return [header,scope,...lines,gaps].filter(Boolean).join('\n');
+}
 function fullReadingHelpCopy(receipt){
   const prompts=[
     phrase('Did you read all the loaded candles?','Yüklü mumların hepsini okudun mu?'),
     phrase('What were the first and last candle close times in the full read?','Tam okuma hangi mumdan hangi muma kadar?'),
     phrase('Where are the data gaps in the full reading?','Tam okumada veri boşluğu nerede?'),
   ];
+  if(receipt.extremes)prompts.push(
+    phrase('What were the highest and lowest prices in the full reading?','Tam okumada en yüksek ve en düşük fiyat neydi?'));
   if(Number.isFinite(receipt.rsi))prompts.push(
     phrase('Did you calculate RSI14 in the full reading?','Tam okumada RSI hesapladın mı?'));
   if(Array.isArray(receipt.zones))prompts.push(
@@ -10215,7 +10239,8 @@ function replyFullReadingCoverage(part){
     part==='zones'?fullReadingZonesCopy(receipt):
     part==='volatility'?fullReadingVolatilityCopy(receipt):
     part==='close-change'?fullReadingCloseChangeCopy(receipt):
-    part==='help'?fullReadingHelpCopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
+    part==='help'?fullReadingHelpCopy(receipt):
+    part==='extremes'?fullReadingExtremesCopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
     'The chart or the recorded candle range changed. Ask “Read the whole chart” again. I did not run a new reading.',
     'Grafik ya da kayıtlı mum aralığı değişti. Yeniden “Grafiği baştan sona oku” de. Yeni okuma çalıştırmadım.');
   replyAdam(answer,'',chartQuestion?.historyReading,receipt);
