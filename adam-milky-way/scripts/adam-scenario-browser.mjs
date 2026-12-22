@@ -9,11 +9,11 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
 <button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
-<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
+<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
-import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy} from '/src/adam-context-copy.js';
-import {auditPrior} from '/src/adam-scenario-context.js';
+import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy} from '/src/adam-context-copy.js';
+import {auditPrior,inspectPriorWindow} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
@@ -108,6 +108,13 @@ byId('retest').onclick=()=>{
  bars[1]=[anchor+300,101,103,99,100];
  bars[2]=pending?[anchor+600,100,101,96,99]:[anchor+600,100,105,98,103];
  lastCompletedAdamStudy.selection.levels.mode='pullback';
+};
+byId('data-gap').onclick=()=>{
+ byId('outcome').onclick();
+ const mode=byId('data-gap').dataset.mode;
+ if(mode==='missing')bars.splice(1,1);
+ if(mode==='changed')bars[0]=[bars[0][0],98,101,97,99];
+ if(mode==='no-anchor')bars.shift();
 };
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
@@ -346,7 +353,17 @@ try{
   await send('Teyitten önce geri test var mıydı?');await wait(/Bu temas tek başına girişi teyit etmedi/);
   assert.doesNotMatch(await answer.innerText(),/Ayrı teyit mumu daha sonra kapandı/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await page.locator('#data-gap').click();
+  await send('Bu planın kaynak mumları değişti mi?');await wait(/Kaynak pencere kayıtlı mumlarla eşleşiyor/);
+  await page.locator('#data-gap').evaluate(el=>el.dataset.mode='missing');
+  await page.locator('#data-gap').click();
+  await send('Planın sonucunu kontrol ederken hangi mum eksik?');await wait(/eksik ilk mum kapanışı: \d+[\s\S]*Sonraki yüklü kapanış: \d+/);
+  await page.locator('#data-gap').evaluate(el=>el.dataset.mode='changed');
+  await page.locator('#data-gap').click();
+  await send('Bu planın kaynak mumları değişti mi?');await wait(/kaynak mumun yüklü değerleri kayıttan farklı/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();
+  await send('Bu taslağın sonuç verisinde boşluk nerede?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu taslakta retest kaydı var mı?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
@@ -357,6 +374,7 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan outcome data diagnosis passed.');
  console.log('Scoped plan retest receipt passed.');
  console.log('Scoped plan recap passed.');
  console.log('Scoped plan exit receipt passed.');

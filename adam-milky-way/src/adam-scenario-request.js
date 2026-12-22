@@ -111,6 +111,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Explain the previous wait decision without rerunning or plotting a new plan.
   if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
     return {kind:'review',focus:'wait'};
+  // Diagnose only the source evidence of a saved outcome.
+  if(/^(?:(?:bu )?planin sonucunu kontrol ederken hangi mum eksik|(?:bu )?taslagin sonuc verisinde bosluk nerede|(?:bu )?planin kaynak mumlari degisti mi|which candle is missing from the plan outcome)$/.test(question))
+    return {kind:'review',focus:'outcome',dataReceipt:true};
   // A prior plan's retest is not a new breakout scan.
   if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) (?:geri testi|retesti) hangi mumda (?:oldu|goruldu)|teyitten once (?:geri test|retest) var miydi|(?:bu )?(?:taslakta|planda) (?:retest|geri test) kaydi var mi|which candle retested the plan)$/.test(question))
     return {kind:'review',focus:'outcome',retestReceipt:true};

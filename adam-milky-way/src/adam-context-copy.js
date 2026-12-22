@@ -1,4 +1,4 @@
-import {contextRisk} from './adam-scenario-context.js?v=99673';
+import {contextRisk} from './adam-scenario-context.js?v=99711';
 
 const direction=(d,t)=>d===1?t('up','yukarı'):d===-1?t('down','aşağı'):t('flat','yatay');
 const period=(n,t)=>n%1440===0?n/1440+t('d',' gün'):n%60===0?n/60+t('h',' sa'):n+t('m',' dk');
@@ -224,4 +224,31 @@ export function auditRetestCopy(previous,out,closed,step,{time,price,t}){
     status,
     t('The exact touch time or execution is not known from candles.','Mum verisi kesin temas anını veya gerçekleşen emri göstermez.')
   ].filter(Boolean).join('\n');
+}
+
+export function auditDataCopy(check,step,{time,t}){
+  const stamp=()=>time(check.at+step);
+  const sourceUnknown=t('No source snapshot is saved, so I cannot check whether its values changed.',
+    'Kaynak pencere kayıtlı değil; değerlerinin değişip değişmediğini doğrulayamıyorum.');
+  switch(check.reason){
+    case 'anchor-missing':return t('The draft’s source candle is not loaded. Its close: ',
+      'Taslağın dayandığı mum yüklü değil. Kapanışı: ')+stamp()+'.';
+    case 'source-unmatched':return t('The loaded source window cannot be matched to the saved candles. A revision is not verified.',
+      'Yüklü kaynak pencere, kayıtlı mumlarla eşleştirilemedi. Mum değerlerinin değiştiği doğrulanmadı.');
+    case 'source-changed':return t('The loaded values differ from the saved values for the source candle that closed at ',
+      'Şu saatte kapanan kaynak mumun yüklü değerleri kayıttan farklı: ')+stamp()+'.';
+    case 'invalid-forward':return t('The candles after the draft contain invalid or out-of-order data.',
+      'Taslak sonrasındaki mumlarda geçersiz veya sıra dışı veri var.');
+    case 'forward-gap':return t('First missing close in the loaded sequence: ',
+      'Yüklü dizide eksik ilk mum kapanışı: ')+stamp()+
+      t('. Next loaded close: ','. Sonraki yüklü kapanış: ')+time(check.later+step)+'.';
+    case 'not-closed':return t('The next candle is not closed yet. Expected close: ',
+      'Sıradaki mum henüz kapanmadı. Beklenen kapanış: ')+stamp()+'.';
+    case 'no-forward':return t('No later closed candle is loaded. I cannot pinpoint a gap without a later candle.',
+      'Sonraki kapanmış mum yüklü değil. Daha ileri bir kayıt olmadan veri boşluğunun yerini doğrulayamıyorum.');
+    case 'ready':return t('No gap was found in the loaded outcome candles checked. ',
+      'Kontrol edilen sonuç mumlarında veri boşluğu bulunmadı. ')+(check.sourceKnown?
+      t('The source window matches its saved snapshot.','Kaynak pencere kayıtlı mumlarla eşleşiyor.'):sourceUnknown);
+    default:return t('The saved outcome data could not be checked.','Kayıtlı sonuç verisini doğrulayamadım.');
+  }
 }

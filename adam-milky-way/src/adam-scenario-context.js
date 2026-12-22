@@ -71,16 +71,39 @@ export function contextRisk(ctx,plan){
   return {barrier,counter,mixed,penalty};
 }
 
-export function auditPrior(previous,bars,step,now){
-  if(previous?.selection?.kind!=='conditional'||!previous.selection.levels)return null;
+
+// Shared source validation: an explanation never asserts more than the
+// outcome audit actually verified. Preserve its existing public statuses.
+export function inspectPriorWindow(previous,bars,step,now){
+  if(previous?.selection?.kind!=='conditional'||!previous.selection.levels)return {reason:'unavailable',audit:null};
   const anchor=previous.closeTime,horizon=previous.scan?.horizon;
-  if(!Number.isSafeInteger(anchor)||![6,12,24,48].includes(horizon)||Number(previous.period)*60!==step)return null;
+  if(!Number.isSafeInteger(anchor)||![6,12,24,48].includes(horizon)||Number(previous.period)*60!==step)
+    return {reason:'unavailable',audit:null};
   const idx=bars.findIndex(b=>b[0]===anchor);
-  if(idx<0)return {status:'gap'};
+  if(idx<0)return {reason:'anchor-missing',at:anchor,audit:'gap'};
   const original=previous.scan.window;
-  if(original?.length&&original.some((bar,k)=>bar.some((v,j)=>v!==bars[idx-original.length+1+k]?.[j])))return {status:'revised'};
+  if(original?.length){
+    const changed=original.findIndex((b,k)=>b.some((v,j)=>v!==bars[idx-original.length+1+k]?.[j]));
+    if(changed>=0){
+      const saved=original[changed],loaded=bars[idx-original.length+1+changed];
+      if(!Number.isSafeInteger(saved[0])||loaded?.[0]!==saved[0]||!validBar(loaded))
+        return {reason:'source-unmatched',audit:'revised'};
+      return {reason:'source-changed',at:saved[0],audit:'revised'};
+    }
+  }
   const forward=bars.slice(idx+1,idx+1+horizon);
-  if(!forward.length)return null;
-  if(forward.some((b,i)=>!validBar(b)||b[0]!==anchor+step*(i+1)||b[0]+step>now))return {status:'gap'};
-  return followScenario(previous.selection.levels,forward,horizon,{cadence:step,anchorTime:anchor});
+  if(!forward.length)return {reason:anchor+2*step>now?'not-closed':'no-forward',
+    at:anchor+step,audit:null,sourceKnown:!!original?.length};
+  for(let i=0;i<forward.length;i++){
+    const b=forward[i],expected=anchor+step*(i+1);
+    if(!validBar(b)||b[0]<expected)return {reason:'invalid-forward',audit:'gap'};
+    if(b[0]!==expected)return {reason:'forward-gap',at:expected,later:b[0],audit:'gap'};
+    if(b[0]+step>now)return {reason:'not-closed',at:expected,audit:'gap'};
+  }
+  return {reason:'ready',anchor,horizon,forward,sourceKnown:!!original?.length};
+}
+export function auditPrior(previous,bars,step,now){
+  const check=inspectPriorWindow(previous,bars,step,now);
+  if(check.reason!=='ready')return check.audit?{status:check.audit}:null;
+  return followScenario(previous.selection.levels,check.forward,check.horizon,{cadence:step,anchorTime:check.anchor});
 }

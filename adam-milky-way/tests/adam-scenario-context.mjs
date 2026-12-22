@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
-import {readContext,contextRisk,auditPrior} from '../src/adam-scenario-context.js';
-import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy} from '../src/adam-context-copy.js';
+import {readContext,contextRisk,auditPrior,inspectPriorWindow} from '../src/adam-scenario-context.js';
+import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy} from '../src/adam-context-copy.js';
 import {createScenarioScan} from '../src/adam-scenario-study.js';
 import {scenarioSelection,studyAnswer,studyRecapAnswer} from '../src/adam-scenario-view.js';
 const parse=s=>readScenarioRequest(s,x=>['xauusd','altin','xau/usd'].includes(x)?'XAU/USD':null,true);
@@ -209,3 +209,26 @@ assert.match(retestAnswer([touch],{...pullback,scan:{...pullback.scan,window:[ca
 assert.match(auditRetestCopy(pullback,{status:'active',retestTime:touch[0],triggerTime:touch[0],triggerPrice:100},[first,touch],step,receiptOptions),/doğrulayamadım/);
 const shortPullback={...short,selection:{kind:'conditional',levels:{...short.selection.levels,mode:'pullback'}}};
 assert.match(retestAnswer([candle(1,99,101,96,100),candle(2,100,101,95,97)],shortPullback),/Ayrı teyit mumu daha sonra kapandı/);
+
+for(const q of ['Planın sonucunu kontrol ederken hangi mum eksik?','Bu taslağın sonuç verisinde boşluk nerede?','Bu planın kaynak mumları değişti mi?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',dataReceipt:true});
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
+ assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
+}
+const diagnose=(bars,draft=recorded,cutoff=now)=>inspectPriorWindow(draft,bars,step,cutoff);
+const printData=check=>auditDataCopy(check,step,receiptOptions);
+assert.equal(diagnose([trig]).reason,'anchor-missing');
+assert.match(printData(diagnose([trig])),new RegExp('Kapanışı: '+(start+step)));
+assert.deepEqual(diagnose([first,candle(2,101,111,96,105)]),{reason:'forward-gap',at:start+step,later:start+2*step,audit:'gap'});
+assert.match(printData(diagnose([first,candle(2,101,111,96,105)])),new RegExp('kapanışı: '+(start+2*step)+'. Sonraki yüklü kapanış: '+(start+3*step)));
+assert.equal(diagnose([first,candle(1,99,90,98,101)]).reason,'invalid-forward');
+assert.equal(diagnose([first,trig,trig]).reason,'invalid-forward');
+assert.equal(diagnose([first],recorded,start+step).reason,'not-closed');
+assert.equal(diagnose([first]).reason,'no-forward');
+assert.equal(diagnose([candle(0,98,103,97,99),trig]).reason,'source-changed');
+const back=candle(-1,97,99,96,98);
+assert.equal(diagnose([first,trig],{...recorded,scan:{horizon:6,window:[back,first]}}).reason,'source-unmatched');
+assert.match(printData(diagnose([first,trig],prev)),/Kaynak pencere kayıtlı değil/);
+assert.match(printData(diagnose([first,trig])),/kayıtlı mumlarla eşleşiyor/);
+assert.equal(auditPrior({...recorded,scan:{horizon:6,window:[back,first]}},[first,trig],step,now).status,'revised');
+assert.equal(auditPrior(recorded,[first,trig,trig],step,now).status,'gap');
