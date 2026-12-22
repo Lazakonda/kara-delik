@@ -142,7 +142,7 @@ import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow }
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
 import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99656';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99397';
-import { mountStructureContext } from './structure-context-view.js?v=99673';
+import { mountStructureContext } from './structure-context-view.js?v=99723';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
 import { installMissionShell } from './mission-shell.js?v=99580';
