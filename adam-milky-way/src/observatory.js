@@ -6097,7 +6097,6 @@ function readAdamActiveWatch(request){
   const levels=channel.lines.filter(line=>!line.historical&&request.roles.includes(line.role));
   return {identity:data.identity,cutoff:data.cutoff,levels,key:JSON.stringify([data.identity,data.cutoff,levels]),state:channel.state};
 }
-const adamFxModes=new Map([['FX hesap yöntemi','method'],['FX kontrol','review'],['FX mesafe','distance'],['FX geri test','retest']]);
 function adamFxText(data,mode){
   return fxReport(data,mode,{symbol:currentSymbol()[0],source,t:phrase,price:priceText,time:timeLabel});
 }
@@ -10603,8 +10602,12 @@ byId('question-form').addEventListener('submit', (event) => {
   if(tradeStudyRequest){runScenarioRequest(tradeStudyRequest);return;}
   const indicatorTalk=chartReadingDock?.isOpen()?readIndicatorDialogue(rawMessage,Boolean(chartQuestion?.indicatorDialogue)):null;
   if(indicatorTalk){answerIndicatorDialogue(indicatorTalk);return;}
-  const fxMode=adamFxModes.get(submitted);
-  if(chartReadingDock?.isOpen()&&fxMode){answerAdamFx(fxMode);return;}
+  if(chartReadingDock?.isOpen()&&(submitted==='FX hesap yöntemi'||submitted==='FX kontrol')){
+    answerAdamFx(submitted==='FX hesap yöntemi'?'method':'review');return;
+  }
+  if(chartReadingDock?.isOpen()&&(submitted==='FX mesafe'||submitted==='FX geri test')){
+    answerAdamFx(submitted==='FX mesafe'?'distance':'retest');return;
+  }
   const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;
   if(sloped?.kind==='slopedChannel'){
     const q={request:sloped,proof:readAdamActiveWatch(sloped),original:submitted.trim()};
