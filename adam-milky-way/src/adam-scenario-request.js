@@ -95,6 +95,12 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Scored alternatives are distinct from filtered-out rows.
   if(/^(?:secilmemis ama filtreden gecen senaryolar hangileri|hangi secenekler elenmedi ama secilmedi)$/.test(question))
     return {kind:'review',focus:'scored-alternatives'};
+  // Questions about the saved trigger rule are read-only; a short follow-up needs plan context.
+  const wickQuestion='(?:igne|fitil) (?:tek basina )?(?:yeter(?:li)? mi|yetiyor mu|teyit sayilir mi)';
+  if(new RegExp('^(?:bu |son |onceki )?(?:planda|taslakta|senaryoda) '+wickQuestion+'$').test(question)||
+    /^(?:does a wick count|is a wick enough) for (?:this|the) (?:draft|plan|scenario)$/.test(question)||
+    (context&&(new RegExp('^'+wickQuestion+'$').test(question)||/^(?:does a wick count|is a wick enough)$/.test(question))))
+    return {kind:'review',focus:'plan-trigger-quality'};
   if(/^(?:tetik icin mum govdesi ne kadar olmali|bu planda asgari mum govdesi ne|tetik payi kac|teyit icin esik kac puan asilmali)$/.test(question))
     return {kind:'review',focus:'plan-trigger-quality'};
   // Remaining distance to a saved entry threshold, not a new entry decision.

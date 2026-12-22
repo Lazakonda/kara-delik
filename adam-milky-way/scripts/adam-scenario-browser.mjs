@@ -499,6 +499,11 @@ try{
   await send('Tetik payı kaç?');await wait(/Fitil tek başına teyit sayılmaz|bekleyen koşullu tetik yok/);
   assert.equal(await page.locator('#trace').textContent(),priorTrace);
   assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
+  for(const q of ['Bu planda iğne yeterli mi?','İğne yetiyor mu?','Does a wick count for this draft?']){
+   await send(q);await wait(/Fitil tek başına teyit sayılmaz|bekleyen koşullu tetik yok/);
+   assert.equal(await page.locator('#trace').textContent(),priorTrace);
+   assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
+  }
   await send('Stopu neye göre koydun?');await wait(/Stop gerekçesi:|doğrulanmış plan seviyesi yok/);
   assert.doesNotMatch(await answer.innerText(),/Hedef gerekçesi:/);
   await send('Hedefi neye göre belirledin?');await wait(/Hedef gerekçesi:|doğrulanmış plan seviyesi yok/);
@@ -575,6 +580,8 @@ try{
   await page.locator('#other').click();assert.equal(await canvas.getAttribute('data-visible'),'false');
   await send('grafiğe yansıt');await wait(/Grafik veya veri değişti/);
   await send('Son kontrolde ne değişti?');await wait(/tamamlanmış bir kontrol kaydı yok/);
+  await send('Bu planda iğne yeterli mi?');await wait(/Bu grafikte kontrol edilecek bir plan yok/);
+  assert.doesNotMatch(await answer.textContent(),/XAU|biquote|Asgari mum/);
   await send('Bu karar hangi grafiğe ait?');await wait(/Bu grafikte kontrol edilecek bir plan yok/);
   await send('Son planı kısaca özetle');await wait(/Bu grafikte özetlenecek tamamlanmış bir plan yok/);
   await send('BTC işlem önerisi ver çizme');await wait(/BTC\/USD.*5 dk/);
@@ -1244,6 +1251,7 @@ try{
  console.log('Natural saved draft observation length passed.');
  console.log('Scoped plan outcome ambiguity passed.');
  console.log('Scoped plan trigger quality passed.');
+ console.log('Natural saved trigger wick questions passed.');
  console.log('Scoped plan trigger distance passed.');
  console.log('Scoped plan level basis passed.');
  console.log('Scoped plan risk distances passed.');

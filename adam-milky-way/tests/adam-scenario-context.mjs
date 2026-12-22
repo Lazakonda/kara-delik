@@ -5,6 +5,17 @@ import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy
 import {createScenarioScan,measureVisibleHistoricalReading} from '../src/adam-scenario-study.js';
 import {scenarioSelection,studyAnswer,studyRecapAnswer} from '../src/adam-scenario-view.js';
 const parse=s=>readScenarioRequest(s,x=>['xauusd','altin','xau/usd'].includes(x)?'XAU/USD':null,true);
+const wickIntent={kind:'review',focus:'plan-trigger-quality'};
+for(const q of ['Bu planda iğne yeterli mi?','Bu taslakta fitil tek başına yeter mi?','Does a wick count for this draft?','Is a wick enough for this plan?']){
+ for(const hasPlan of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,hasPlan),wickIntent,q);
+}
+for(const q of ['İğne yetiyor mu?','Fitil yeter mi?','Is a wick enough?']){
+ assert.deepEqual(parse(q),wickIntent,q);
+ assert.equal(readScenarioRequest(q,()=>null,false),null,q);
+}
+for(const q of ['İğne yeter mi ve çiz','Bu planda iğne yeterli mi ve emir aç','Which wick is higher?','Fitili ölç']){
+ assert.notEqual(parse(q)?.focus,'plan-trigger-quality',q);
+}
 for(const s of ['Emin misin?','tekrar kontrol eder misin','Bu pozisyon hâlâ geçerli mi?',
  'Emin misin tekrar kontrol et','SL geldi mi','teyit geldi mi','pozisyonu tekrar kontrol et',
  'bir daha bak','işlem önerisini kontrol eder misin?','işlem ne durumda','tekrar bakabilir misin'])assert.equal(parse(s)?.kind,'review',s);
