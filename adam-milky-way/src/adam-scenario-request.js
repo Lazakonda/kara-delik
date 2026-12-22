@@ -126,6 +126,10 @@ export function readScenarioRequest(raw,resolve,context=false){
   // A prior plan's retest is not a new breakout scan.
   if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) (?:geri testi|retesti) hangi mumda (?:oldu|goruldu)|teyitten once (?:geri test|retest) var miydi|(?:bu )?(?:taslakta|planda) (?:retest|geri test) kaydi var mi|which candle retested the plan)$/.test(question))
     return {kind:'review',focus:'outcome',retestReceipt:true};
+  // Read the number of recorded closes after confirmation, not a new signal.
+  const exitDuration=question.match(/^(?:tetik teyidinden|teyitten) sonra (hedefe|stopa|cikisa) kadar kac mum gecti$/)||
+    question.match(/^how many (?:closed )?candles passed (?:from|after) confirmation (?:to|until) (?:the )?(target|stop|exit)$/);
+  if(exitDuration)return {kind:'review',focus:'outcome',exitReceipt:({hedefe:'target',stopa:'stop',cikisa:'either',exit:'either'})[exitDuration[1]]??exitDuration[1],exitDuration:true};
   // A stop before a qualifying close cancels the draft; it is not an exit.
   if(/^(?:(?:teyitten|tetik teyidinden) once (?:stopa|sl ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:stop|sl) teyitten once hangi mumda goruldu|which candle touched the stop before confirmation)$/.test(question))
     return {kind:'review',focus:'outcome',exitReceipt:'cancelled'};

@@ -617,9 +617,19 @@ try{
   await page.locator('#outcome').evaluate(el=>el.dataset.target='true');
   await page.locator('#outcome').click();
   await send('Hedefe ne zaman temas etti?');await wait(/Teyitten sonra hedef teması[\s\S]*Mumun en yükseği: 112\.000 · Planlanan hedef: 110\.000/);
+  const askExitDuration='Tetik teyidinden sonra hedefe kadar kaç mum geçti?';
+  const durationDraws=await canvas.getAttribute('data-draws'),durationTrace=await page.locator('#trace').textContent();
+  await send(askExitDuration);await wait(/Teyitten hedef temasına: 1 kapanmış mum[\s\S]*Teyit kapanışı: \d+ · Temas mumunun kapanışı: \d+/);
+  await send('How many closed candles passed from confirmation to exit?');await wait(/Teyitten hedef temasına: 1 kapanmış mum/);
+  await send('Teyitten sonra stopa kadar kaç mum geçti?');await wait(/stop değil, hedef teması kaydetti/);
+  assert.doesNotMatch(await answer.innerText(),/Teyitten (?:hedef|stop) temasına:/);
+  assert.equal(await canvas.getAttribute('data-draws'),durationDraws);
+  assert.equal(await page.locator('#trace').textContent(),durationTrace);
   await page.locator('#outcome').evaluate(el=>el.dataset.target='false');
   await page.locator('#ambiguous').click();
   await send('Çıkış hangi mumda görüldü?');await wait(/sıralama belirsiz, sonuç sayılmadı/);
+  await send(askExitDuration);await wait(/sıralama belirsiz, sonuç sayılmadı/);
+  assert.doesNotMatch(await answer.innerText(),/Teyitten hedef temasına:/);
   assert.doesNotMatch(await answer.innerText(),/Planlanan hedef|Planlanan stop/);
   await send('Planın sonucu neden belirsiz?');
   await wait(/sıralama belirsiz[\s\S]*aynı mum hem stopa hem hedefe temas etti/i);
@@ -1143,6 +1153,7 @@ try{
  console.log('Scoped plan recap passed.');
  console.log('Scoped plan exit receipt passed.');
  console.log('Scoped pre-confirmation cancellation candle receipt passed.');
+ console.log('Scoped verified exit candle count passed.');
  console.log('Scoped plan trigger receipt passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Scoped plan outcome ambiguity passed.');

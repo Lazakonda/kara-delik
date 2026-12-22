@@ -150,11 +150,29 @@ for(const [phrase,exitReceipt] of [['Stopa hangi mumda değdi?','stop'],['Hedefe
  assert.equal(parse(phrase.slice(0,-1)+' ve kapat'),null);
  assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
 }
-function exitAnswer(after,requested='either',draft=recorded,cutoff=now){
+function exitAnswer(after,requested='either',draft=recorded,cutoff=now,duration=false){
  const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
- return auditExitCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,requested});
+ return auditExitCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,requested,duration});
 }
 const stopBar=candle(2,101,109,94,100),targetBar=candle(2,101,111,96,105);
+for(const [q,exitReceipt] of [['Tetik teyidinden sonra hedefe kadar kaç mum geçti?','target'],
+ ['Teyitten sonra stopa kadar kaç mum geçti?','stop'],['How many closed candles passed from confirmation to exit?','either']]){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',exitReceipt,exitDuration:true});
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
+}
+const duration=(rows,requested='target',draft=recorded,cutoff=now)=>exitAnswer(rows,requested,draft,cutoff,true);
+assert.match(duration([trig,targetBar]),/Teyitten hedef temasına: 1 kapanmış mum/);
+assert.match(duration([trig,candle(2,101,108,97,104),candle(3,104,111,101,108)]),
+ /Teyitten hedef temasına: 2 kapanmış mum[\s\S]*Teyit mumu hariç, temas mumu dahil/);
+assert.match(duration([trig,stopBar],'stop'),/Teyitten stop temasına: 1 kapanmış mum/);
+for(const rows of [[trig,stopBar],[candle(1,98,99,94,96)],[trig,candle(2,101,111,94,105)],
+ [trig,candle(3,101,111,96,105)]]){
+ assert.doesNotMatch(duration(rows),/Teyitten (?:hedef|stop) temasına:/);
+}
+assert.match(duration([trig,targetBar],'target',recorded,start+2*step),/çıkış görülmedi/);
+assert.match(duration([trig,targetBar],'target',{...recorded,scan:{...recorded.scan,window:[candle(0,98,100,96,99)]}}),/kayıttan farklı/);
+assert.match(auditExitCopy(recorded,{status:'target',triggerTime:trig[0],outcomeTime:start+3*step},
+ [first,trig,candle(3,104,111,101,108)],step,{...receiptOptions,requested:'target',duration:true}),/kapanmış mumları doğrulayamadım/);
 assert.match(exitAnswer([trig,stopBar],'stop'),new RegExp('mum kapanış saati: '+(start+3*step)+'[\\s\\S]*Mumun en düşüğü: 94 · Planlanan stop: 95'));
 assert.match(exitAnswer([trig,stopBar],'target'),/hedef değil, stop teması kaydetti/);
 assert.match(exitAnswer([trig,targetBar],'stop'),/stop değil, hedef teması kaydetti/);
