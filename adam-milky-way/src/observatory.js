@@ -1,9 +1,9 @@
 import {readScenarioRequest} from './adam-scenario-request.js?v=99720';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99723';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99723';
-import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99734';
+import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99735';
 import {depthCopy} from './adam-chart-depth.js?v=99720';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99734';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99735';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -75,7 +75,7 @@ import {readAdamFvgFollowup,pinAdamFvgFollowup,recheckAdamFvgFollowup,formatAdam
 import {chartPresentations,mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=99568';
 import {paintPriceView,priceViewGeometry} from './chart-price-views.js?v=99568';
 import {symbolBadge} from './symbol-badges.js?v=99455';
-import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from './chart-gestures.js?v=99734';
+import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from './chart-gestures.js?v=99735';
 import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99663';
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99663';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99734";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99735";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9897,6 +9897,9 @@ function studyRequest(message){
   if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada (?:kac mum yukseldi dustu ve yatay kaldi|yukselen dusen ve yatay mum sayisi (?:neydi|kacti))(?: lutfen)?$/.test(q)||
      /^how many candles (?:rose fell and stayed flat|closed (?:up down and flat|higher lower and unchanged)) in the full read(?:ing)?$/.test(q)))
     return {kind:'full-reading-coverage',part:'directions'};
+  if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada (?:tepe ve dip|en yuksek ve en dusuk(?: fiyat)?) hangi mum(?:daydi|larda goruldu)(?: lutfen)?$/.test(q)||
+     /^which candles? (?:made|held) the (?:highest and lowest prices|high and low) in the full read(?:ing)?$/.test(q)))
+    return {kind:'full-reading-coverage',part:'extreme-candles'};
   if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada (?:en yuksek ve en dusuk(?: fiyat)?|tepe ve dip) (?:neydi|kacti)(?: lutfen)?$/.test(q)||
      /^what were the (?:highest and lowest prices|high and low) in the full read(?:ing)?$/.test(q)))
     return {kind:'full-reading-coverage',part:'extremes'};
@@ -10117,11 +10120,15 @@ function completeFullReadingEvidence(coverage,scan,mode){
   const observed=mode==='technical'?depth:scan;
   const extremes=Number.isFinite(observed?.high)&&Number.isFinite(observed?.low)&&observed.high>=observed.low
     ?Object.freeze({high:observed.high,low:observed.low,gaps:(depth?.gaps??scan.gapCount??0)>0}):null;
+  const step=Number(loadedInterval)*60;
+  const extremeCandles=extremes&&Number.isSafeInteger(step)&&step>0&&
+    [observed.highAt,observed.lowAt].every(at=>Number.isSafeInteger(at)&&at>0&&Number.isSafeInteger(at+step))
+    ?Object.freeze({highClose:observed.highAt+step,lowClose:observed.lowAt+step}):null;
   const counts=mode==='technical'?depth:scan.counts;
   const {up,down,flat}=counts??{};
   const directions=[up,down,flat].every(n=>Number.isSafeInteger(n)&&n>=0)&&up+down+flat===coverage.count
     ?Object.freeze({up,down,flat,gaps:(depth?.gaps??scan.gapCount??0)>0}):null;
-  return Object.freeze({...coverage,mode,zones,extremes,directions,depthRun:depth?.run??null,volatility:report?.volatility||null,movement:report?.movement||null,
+  return Object.freeze({...coverage,mode,zones,extremes,extremeCandles,directions,depthRun:depth?.run??null,volatility:report?.volatility||null,movement:report?.movement||null,
     rsi:mode==='technical'&&Number.isFinite(ctx?.rsi)?ctx.rsi:null,
     rsiRun:mode==='technical'&&Number.isSafeInteger(ctx?.run)?ctx.run:null});
 }
@@ -10227,6 +10234,21 @@ function fullReadingExtremesCopy(receipt){
     'Yalnız kaydı olan mumlar dahil; zaman boşlukları doldurulmadı.'):'';
   return [header,scope,...lines,gaps].filter(Boolean).join('\n');
 }
+function fullReadingExtremeCandlesCopy(receipt){
+  const range=receipt.extremes,times=receipt.extremeCandles;
+  if(!range||!times)return phrase(
+    'That full reading did not verify the candles carrying the high and low. I did not run a new scan.',
+    'O tam okumada tepeyi ve dibi taşıyan mumları doğrulayamadım. Yeni tarama çalıştırmadım.');
+  const header=currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source;
+  const label=phrase(' · Candle close: ',' · Mum kapanışı: ');
+  const highs=phrase('Highest wick: ','En yüksek fitil: ')+priceText(range.high)+label+timeLabel(times.highClose);
+  const lows=phrase('Lowest wick: ','En düşük fitil: ')+priceText(range.low)+label+timeLabel(times.lowClose);
+  const timing=phrase('These are candle close times, not the exact times the prices were reached. On a tie, the last recorded candle is shown.',
+    'Bunlar mumların kapanış saatleri, fiyatların görüldüğü an değil. Aynı uca birden fazla mum ulaştıysa son kaydı gösterdim.');
+  const gaps=range.gaps?phrase('Only recorded candles are included; time gaps were not filled.',
+    'Yalnız kaydı olan mumlar dahil; zaman boşlukları doldurulmadı.'):'';
+  return [header,highs,lows,timing,gaps].filter(Boolean).join('\n');
+}
 function fullReadingDirectionsCopy(receipt){
   const counts=receipt.directions;
   if(!counts)return phrase(
@@ -10251,6 +10273,8 @@ function fullReadingHelpCopy(receipt){
   ];
   if(receipt.extremes)prompts.push(
     phrase('What were the highest and lowest prices in the full reading?','Tam okumada en yüksek ve en düşük fiyat neydi?'));
+  if(receipt.extremeCandles)prompts.push(
+    phrase('Which candles held the high and low in the full reading?','Tam okumada tepe ve dip hangi mumdaydı?'));
   if(receipt.directions)prompts.push(
     phrase('How many candles closed up, down and flat in the full reading?','Tam okumada kaç mum yükseldi, düştü ve yatay kaldı?'));
   if(Number.isFinite(receipt.rsi))prompts.push(
@@ -10286,6 +10310,7 @@ function replyFullReadingCoverage(part){
     part==='close-change'?fullReadingCloseChangeCopy(receipt):
     part==='help'?fullReadingHelpCopy(receipt):
     part==='extremes'?fullReadingExtremesCopy(receipt):
+    part==='extreme-candles'?fullReadingExtremeCandlesCopy(receipt):
     part==='directions'?fullReadingDirectionsCopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
     'The chart or the recorded candle range changed. Ask “Read the whole chart” again. I did not run a new reading.',
     'Grafik ya da kayıtlı mum aralığı değişti. Yeniden “Grafiği baştan sona oku” de. Yeni okuma çalıştırmadım.');

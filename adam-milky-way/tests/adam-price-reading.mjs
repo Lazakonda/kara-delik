@@ -113,8 +113,11 @@ const shortTiming={cadence:step,now:start+24*step};
 const shortRows=series(3,[[100,105,95,103],[103,109,94,98],[99,104,96,99]]);
 const shortBefore=structuredClone(shortRows);
 assert.deepEqual(measureShortVisibleReading(shortRows,shortTiming),{inputBars:3,firstClose:start+step,at:start+3*step,
- first:103,last:99,high:109,low:94,counts:{up:1,down:1,flat:1}});
+ first:103,last:99,high:109,low:94,highAt:start+step,lowAt:start+step,counts:{up:1,down:1,flat:1}});
 assert.deepEqual(shortRows,shortBefore);
+const ties=series(3,[[100,105,95,103],[103,108,95,98],[99,108,96,99]]);
+const tieProof=measureShortVisibleReading(ties,shortTiming);
+assert.equal(tieProof.highAt,start+2*step);assert.equal(tieProof.lowAt,start+step);
 const one=measureShortVisibleReading(shortRows.slice(0,1),shortTiming);
 assert.equal(one.firstClose,one.at);assert.equal(one.first,one.last);
 for(const bad of [[],series(24),[shortRows[0],shortRows[2]], [shortRows[0],shortRows[0]],
@@ -131,7 +134,7 @@ console.log('Short viewport uses verified contiguous OHLC facts only.');
 const gapped=Array.from({length:5},(_,i)=>[start+i*step*3,100,105+i,95-i,99+i]);
 const proof=measureGappedVisibleReading(gapped,shortTiming);
 assert.deepEqual(proof,{inputBars:5,firstClose:start+step,at:start+13*step,first:99,last:103,
- high:109,low:91,counts:{up:3,down:1,flat:1},gapCount:4,
+ high:109,low:91,highAt:start+12*step,lowAt:start+12*step,counts:{up:3,down:1,flat:1},gapCount:4,
  recentGaps:[{from:start+4*step,to:start+6*step},{from:start+7*step,to:start+9*step},{from:start+10*step,to:start+12*step}]});
 assert.equal(measureShortVisibleReading(gapped,shortTiming),null);
 assert.equal(measureVisibleHistoricalReading(series(25).filter((_,i)=>i!==12),{cadence:step,now:start+25*step}),null);
