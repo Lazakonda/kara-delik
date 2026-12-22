@@ -291,6 +291,20 @@ for(const text of ['2026-12-19 14:35 mumu neden yok?','2026-12-19 14:35 UTC mumu
  '“2026-12-19 14:35 UTC mumu neden yok?”','BTC 2026-12-19 14:35 UTC mumu neden yok?'])
  assert.notEqual(readWorkspaceAction(text)?.id,'closed-candle-utc-diagnosis',text);
 
+for(const [short,explicit] of [
+ ['Son 5 mumun kaçı yükseldi?','Son 5 kapanmış mumun kaçı yükseldi?'],
+ ['Son üç mumu listele','Son üç kapanmış mumu listele'],
+ ['Son beş mumda en geniş fiyat aralığı hangi mumdaydı?','Son beş kapanmış mumda en geniş fiyat aralığı hangi mumdaydı?'],
+ ['Son iki mumun fiyat aralıkları örtüşüyor mu?','Son iki kapanmış mumun fiyat aralıkları örtüşüyor mu?'],
+ ['Grafik penceresindeki son üç mumu listele','Grafik penceresindeki son üç kapanmış mumu listele']]){
+  const explicitAction=readWorkspaceAction(explicit);
+  assert.equal(explicitAction?.id,'recent-closed-candle-list');
+  assert.deepEqual(readWorkspaceAction(short),{...explicitAction,assumeClosed:true},short);
+}
+for(const text of ['Son bir mumu listele','Son mumu listele','Son on bir mumu listele',
+ 'Son üç açık mumu listele','Son üç oluşan mumu listele','Son üç mumu listele oluşan mum dahil',
+ 'Son üç mumu listele ve çiz','“Son üç mumu listele”','BTC son üç mumu listele'])
+  assert.equal(Boolean(readWorkspaceAction(text)?.assumeClosed),false,text);
 for(const [alias,canonical] of [
  ['Son beş kapanan mumun kaçı yükseldi?','Son 5 kapanmış mumun kaçı yükseldi?'],
  ['Son 3 kapanmış barı listele','Son 3 kapanmış mumu listele'],

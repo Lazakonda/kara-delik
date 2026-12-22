@@ -401,6 +401,14 @@ function readRecentClosedList(input){
   if(typeof input!=='string'||input.length>100)return null;
   const normalized=input.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
     .trim().replace(/[.!?]+$/,'').replace(/ +/g,' ');
+  // Missing adjective is allowed only for an existing multi-candle read intent.
+  const assumed=normalized.replace(
+    /^((?:(?:adam|lutfen|please) )*(?:(?:penceredeki|grafik penceresindeki) )?son (?:10|[2-9]|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on) )(?=mum(?:u|un|da|dan)?(?: |$))/,
+    '$1kapanmis ');
+  if(assumed!==normalized){
+    const read=readRecentClosedList(assumed);
+    return read?.count>=2?{...read,assumeClosed:true}:null;
+  }
   // Normalize only the closed-candle noun phrase at the beginning of read-only queries.
   const candleNouns={mum:'mum',mumu:'mumu',mumun:'mumun',mumda:'mumda',mumdan:'mumdan',
     bar:'mum',bari:'mumu',barin:'mumun',barda:'mumda',bardan:'mumdan'};

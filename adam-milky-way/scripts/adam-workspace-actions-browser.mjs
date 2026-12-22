@@ -1630,6 +1630,19 @@ try{
     ['Son 5 kapanan barda kaç yükseliş ve düşüş var?','Son 5 kapanmış mumda kaç yükseliş ve düşüş var?',/Doğrulanan yüklü kapanmış mumlar: 5/],
     ['Son kapanan bar tepesine mi dibine mi yakın kapandı?',positionQuestion,/Dipten itibaren konum: %66,67/],
   ]) assert.equal(await askAt(alias,expected),await askAt(canonical,expected),alias);
+  const implicitNote='Bu sorguda yalnızca kapanmış mumlar esas alınır; oluşan mum hariç.';
+  for(const [short,explicit,expected] of [
+    ['Son üç mumu listele','Son 3 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 3/],
+    ['Son 5 mumun kaçı yükseldi?','Son 5 kapanmış mumun kaçı yükseldi?',/Doğrulanan yüklü kapanmış mumlar: 5/],
+    ['Son beş mumda en geniş fiyat aralığı hangi mumdaydı?','Son 5 kapanmış mumda en geniş fiyat aralığı hangi mumdaydı?',/En geniş fiyat aralığı: 18/],
+    ['Son iki mumun fiyat aralıkları örtüşüyor mu?',overlapQuestion,/Doğrulanan yüklü kapanmış mumlar/]
+  ]){
+    const shortReply=await askAt(short,expected);
+    const explicitReply=await askAt(explicit,expected);
+    assert.equal(shortReply,implicitNote+'\n'+explicitReply,short);
+    assert(!shortReply.includes(String(exactBounds.last+300)));
+  }
+  console.log('Scoped implicit closed list queries passed.');
   console.log('Scoped Turkish closed bar phrases passed.');
   console.log('Scoped Turkish written candle counts passed.');
   const latestOne=await askAt('Son 1 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 1/);
