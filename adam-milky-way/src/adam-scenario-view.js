@@ -2,6 +2,9 @@ import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99673';
 import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99685';
 
+import {scenarioRuleVersion} from './market.js?v=99341';
+import {measuredPatterns} from './scenario-structures.js?v=99184';
+
 const reasons={
   ready:['eligible','uygun'],trend:['mixed structure','yapı karışık'],range:['no range','yatay bant yok'],
   'no-sweep':['no reclaim','süpürme teyitsiz'],'trigger-side':['passed trigger','tetik geçildi'],
@@ -340,6 +343,35 @@ export function studyRiskDistanceAnswer(study,{price,t}){
       'Oranlar seviyeleri anlatır, olasılık veya kâr garantisi değildir. Yeni analiz yapmadım.')].join('\n');
 }
 
+function triggerQualityCopy(l,t){
+  const directional=l.direction===1?
+    t('The candle must close above both its open and the entry threshold.','Mum hem açılışının hem giriş eşiğinin üstünde kapanmalı.'):
+    t('The candle must close below both its open and the entry threshold.','Mum hem açılışının hem giriş eşiğinin altında kapanmalı.');
+  const wick=t('A wick alone does not qualify.','Fitil tek başına teyit sayılmaz.');
+  if(!Object.hasOwn(l,'pattern'))return [directional,wick,t('No numeric body or clearance minimum is recorded for this rule.',
+    'Bu kuralda kayıtlı sayısal gövde veya kapanış payı alt sınırı yok.')].join(' ');
+  if(l.ruleVersion!==scenarioRuleVersion||!Object.hasOwn(measuredPatterns,l.pattern)||
+    ![l.minBody,l.minClearance].every(n=>Number.isFinite(n)&&n>0))
+    return t('The recorded pattern thresholds could not be verified.','Kayıtlı formasyon eşiklerini doğrulayamadım.');
+  const fmt=new Intl.NumberFormat(t('en-US','tr-TR'),{maximumSignificantDigits:8,useGrouping:false});
+  return [directional,wick,t('Minimum body: ','Asgari mum gövdesi: ')+fmt.format(l.minBody)+
+    t(' · Minimum close beyond trigger: ',' · Tetiği aşan asgari kapanış payı: ')+fmt.format(l.minClearance)+
+    t(' (price units).',' (fiyat birimi).')].join(' ');
+}
+
+export function studyTriggerQualityAnswer(study,{t}){
+  const p=study.selection,l=p?.levels;
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  if(p?.kind!=='conditional'||!l||![1,-1].includes(l.direction)||
+    ![l.entry,l.stop,l.target].every(n=>Number.isFinite(n)&&n>0)||
+    !(l.direction*(l.entry-l.stop)>0&&l.direction*(l.target-l.entry)>0))
+    return head+'\n'+t('No verified pending conditional trigger.','Doğrulanmış, bekleyen koşullu tetik yok.');
+  return [head,triggerQualityCopy(l,t),p.mode==='pullback'?
+    t('A separate prior retest is required.','Önce ayrı bir mumda geri test gerekir.'):null,
+    t('These are saved requirements, not confirmation from a new candle.',
+      'Bunlar kayıtlı koşullar; yeni bir mum için teyit vermedim.')].filter(Boolean).join('\n');
+}
+
 export function studyInvalidation(study,{price,t}){
   const p=study.selection,l=p?.levels;
   const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
@@ -351,7 +383,7 @@ export function studyInvalidation(study,{price,t}){
     const trigger=l.direction===1?'>':'<';
     const required=p.mode==='pullback'?t('Retest, then a separate candle close','Geri test ve ardından ayrı bir mum kapanışı'):
       t('A candle close','Bir mum kapanışı');
-    detail=t('Required to confirm the draft: ','Taslağın teyit koşulu: ')+required+' '+trigger+' '+price(l.entry)+'.\n'+
+    detail=t('Required to confirm the draft: ','Taslağın teyit koşulu: ')+required+' '+trigger+' '+price(l.entry)+'. '+triggerQualityCopy(l,t)+'\n'+
       t('Before confirmation, a price touch at the stop invalidates the draft: ',
         'Teyitten önce fiyat stop seviyesine ulaşırsa taslak geçersiz olur: ')+stopSide+' '+price(l.stop)+'.';
   }else if(p?.kind==='hold'){
@@ -449,7 +481,7 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
       'Kapanış önerilen yönde olmalı. Önce SL görülürse taslak geçersiz olur.'));
     if(c.past.hit+c.past.stop<5)details.push(t('Fewer than five clear historical outcomes. History added no weight.',
       'Beşten az net geçmiş sonuç var. Geçmişe puan vermedim.'));
-    if(l.minBody)details.push(t('Min. body ','Asgari gövde ')+price(l.minBody)+t(' · trigger clearance ',' · tetik payı ')+price(l.minClearance));
+    details.push(triggerQualityCopy(l,t));
   }
   details.push(t('Ranking uses net reward/risk, trend, pressure, distance, structure and a capped historical contribution. Scores are not probabilities.',
     'Puanlama net getiri/risk, eğilim, mum baskısı, mesafe, yapı ve sınırlı geçmiş katkısını kullanır. Puanlar olasılık göstermez.'));

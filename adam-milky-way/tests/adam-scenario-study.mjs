@@ -191,3 +191,8 @@ for(const line of ['Tetiğe kaç kaldı?','Bu planda tetiğe ne kadar kaldı?','
   for(const context of [true,false])assert.deepEqual(parse(line,context),{kind:'review',focus:'plan-trigger-distance'},line);
   for(const tail of [' ve emir ver',' ve çiz'])assert.equal(parse(line.slice(0,-1)+tail,true),null,line);
 }
+
+for(const q of ['Tetik için mum gövdesi ne kadar olmalı?','Bu planda asgari mum gövdesi ne?','Tetik payı kaç?','Teyit için eşik kaç puan aşılmalı?']){
+  for(const context of [true,false])assert.deepEqual(parse(q,context),{kind:'review',focus:'plan-trigger-quality'},q);
+  assert.equal(parse(q.slice(0,-1)+' ve emir ver',true),null,q);
+}

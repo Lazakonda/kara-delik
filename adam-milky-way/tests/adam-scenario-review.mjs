@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {recipes} from "../src/adam-scenario-study.js";
-import {studyTriggerDistanceAnswer,studyLevelBasisAnswer,studyRiskDistanceAnswer,studyFreshnessAnswer,studyClosedAgeAnswer,studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
+import {scenarioRuleVersion} from '../src/market.js';
+import {studyTriggerQualityAnswer,studyTriggerDistanceAnswer,studyLevelBasisAnswer,studyRiskDistanceAnswer,studyFreshnessAnswer,studyClosedAgeAnswer,studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
 const ctx={price:n=>n.toFixed(2),time:String,t:(_,tr)=>tr};
 const levels={direction:1,entry:100,stop:97,target:106};
 const before={period:'5',closeTime:1000,scan:{cost:2,horizon:12},selection:{kind:'conditional',mode:'pullback',levels}};
@@ -136,3 +137,12 @@ assert.match(triggerRead({...validTrigger.plan,selection:{kind:'conditional',lev
 for(const kind of ['hold','managed','confirmed'])assert.match(triggerRead({...validTrigger.plan,selection:{kind,levels}}),/bekleyen koşullu tetik yok/);
 
 assert.match(triggerRead({...validTrigger.plan,scan:{...validTrigger.plan.scan,last:undefined,window:[[triggerAnchor,98,99,97]]}},[triggerAnchor,98,99,97]),/doğrulayamadım/);
+
+const quality=(l,kind='conditional')=>studyTriggerQualityAnswer({...scoped,selection:{kind,levels:l,mode:'pullback'}},ctx);
+const measured={...levels,pattern:'double-bottom',ruleVersion:scenarioRuleVersion,minBody:.18,minClearance:.06};
+assert.match(quality(measured),/üstünde kapanmalı[\s\S]*Fitil tek başına[\s\S]*Asgari mum gövdesi: 0,18 · Tetiği aşan asgari kapanış payı: 0,06[\s\S]*ayrı bir mumda geri test/);
+assert.match(quality({...measured,pattern:'double-top',direction:-1,stop:103,target:94}),/altında kapanmalı/);
+assert.match(quality(levels),/sayısal gövde veya kapanış payı alt sınırı yok/);
+for(const patch of [{pattern:'fake'},{ruleVersion:'old'},{minBody:0},{minClearance:Infinity}])
+  assert.match(quality({...measured,...patch}),/eşiklerini doğrulayamadım/);
+for(const kind of ['hold','confirmed','managed'])assert.match(quality(measured,kind),/bekleyen koşullu tetik yok/);

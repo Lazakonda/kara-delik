@@ -15,7 +15,7 @@ import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer} from '/src/adam-scenario-view.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
@@ -185,6 +185,9 @@ try{
   assert.doesNotMatch(await answer.innerText(),/doğrulayamadım/);
   assert.equal(await page.locator('#trace').textContent(),priorTrace);
   assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
+  await send('Tetik payı kaç?');await wait(/Fitil tek başına teyit sayılmaz|bekleyen koşullu tetik yok/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
   await send('Stopu neye göre koydun?');await wait(/Stop gerekçesi:|doğrulanmış plan seviyesi yok/);
   assert.doesNotMatch(await answer.innerText(),/Hedef gerekçesi:/);
   await send('Hedefi neye göre belirledin?');await wait(/Hedef gerekçesi:|doğrulanmış plan seviyesi yok/);
@@ -245,6 +248,9 @@ try{
   await send('Bu planın tetiğine kaç ATR kaldı?');await wait(/Önceki karar bu grafikte artık güncel değil/);
   assert.equal(await page.locator('#trace').textContent(),sourceTrace);
   assert.equal(await canvas.getAttribute('data-draws'),sourceDraws);
+  await send('Tetik için mum gövdesi ne kadar olmalı?');await wait(/Önceki karar bu grafikte artık güncel değil/);
+  assert.equal(await page.locator('#trace').textContent(),sourceTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),sourceDraws);
   await send('Bu plan eski çizim mi?');await wait(/geçmiş referans olarak görünüyor/);
   await send('Son kontrolün sonucunu söyle');await wait(/önceki grafik veya veri durumuna ait/);
   await send('Bu plan hangi koşulda bozulur?');await wait(/Önceki karar bu grafikte artık güncel değil/);
@@ -275,6 +281,7 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan trigger quality passed.');
  console.log('Scoped plan trigger distance passed.');
  console.log('Scoped plan level basis passed.');
  console.log('Scoped plan risk distances passed.');

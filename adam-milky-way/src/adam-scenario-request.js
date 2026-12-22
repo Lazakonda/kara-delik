@@ -80,6 +80,8 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Scored alternatives are distinct from filtered-out rows.
   if(/^(?:secilmemis ama filtreden gecen senaryolar hangileri|hangi secenekler elenmedi ama secilmedi)$/.test(question))
     return {kind:'review',focus:'scored-alternatives'};
+  if(/^(?:tetik icin mum govdesi ne kadar olmali|bu planda asgari mum govdesi ne|tetik payi kac|teyit icin esik kac puan asilmali)$/.test(question))
+    return {kind:'review',focus:'plan-trigger-quality'};
   // Remaining distance to a saved entry threshold, not a new entry decision.
   if(/^(?:tetige (?:kac|ne kadar) kaldi|bu planda tetige ne kadar kaldi|son kapanis giris seviyesinden ne kadar uzakta|tetik mesafesi kac|bu planin tetigine kac atr kaldi)$/.test(question))
     return {kind:'review',focus:'plan-trigger-distance'};
