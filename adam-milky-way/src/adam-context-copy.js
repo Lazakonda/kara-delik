@@ -1,4 +1,4 @@
-import {contextRisk} from './adam-scenario-context.js?v=99711';
+import {contextRisk} from './adam-scenario-context.js?v=99712';
 
 const direction=(d,t)=>d===1?t('up','yukarı'):d===-1?t('down','aşağı'):t('flat','yatay');
 const period=(n,t)=>n%1440===0?n/1440+t('d',' gün'):n%60===0?n/60+t('h',' sa'):n+t('m',' dk');
@@ -56,6 +56,13 @@ export function contextCopy(scan,selection,{price,time,t}){
 }
 export function auditCopy(out,step,{time,t}){
   if(!out)return '';
+  if(out.status==='revised'){
+    const why=out.sourceReason==='source-unmatched'||out.sourceReason==='source-changed'&&Number.isSafeInteger(out.sourceAt)?
+      auditDataCopy({reason:out.sourceReason,at:out.sourceAt},step,{time,t}):
+      t('The loaded source candles do not match the saved window.','Yüklü kaynak mumlar kayıtlı pencereyle eşleşmiyor.');
+    return t('Previous scenario · ','Önceki taslak · ')+why+' '+
+      t('The outcome could not be verified.','Sonuç doğrulanamadı.');
+  }
   const msg={
     waiting:['no qualifying close yet','henüz tetiklenmedi'],
     active:['trigger close observed, no exit observed','tetik kapanışı var, çıkış görülmedi'],
@@ -65,7 +72,6 @@ export function auditCopy(out,step,{time,t}){
     cancelled:['stop touched before confirmation','teyitten önce stop görüldü, taslak iptal'],
     expired:['expired without trigger','tetiklenmeden süresi doldu'],
     unresolved:['observation ended without an exit','izleme süresi içinde çıkış görülmedi'],
-    revised:['source bars changed, outcome unknown','kaynak mumlar değişti, sonuç belirsiz'],
     gap:['missing candles, outcome unknown','eksik mum var, sonuç belirsiz']
   }[out.status];
   if(!msg)return '';
@@ -76,7 +82,7 @@ export function auditCopy(out,step,{time,t}){
 // Describe only the bar identified by a verified audit; do not reevaluate
 // whether the setup qualified or infer the order of prices inside a candle.
 export function auditEvidenceCopy(previous,out,closed,{t,question}){
-  if(out?.status==='revised')return t('The source candles no longer match the saved draft.','Kaynak mumlar artık kayıtlı taslakla eşleşmiyor.');
+  if(out?.status==='revised')return ''; // The shared outcome copy already states why.
   if(out?.status==='gap')return t('The closed candles needed to check the draft are not continuous or not loaded.','Taslağı izlemek için gereken kapanmış mumlar eksik veya kesintili.');
   if(out?.status!=='ambiguous')return out&&question!=='reason'?
     t('The available outcome record did not flag this overlap.','Eldeki sonuç kaydı bu çakışmayı göstermiyor.'):'';

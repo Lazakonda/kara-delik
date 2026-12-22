@@ -115,6 +115,14 @@ byId('data-gap').onclick=()=>{
  if(mode==='missing')bars.splice(1,1);
  if(mode==='changed')bars[0]=[bars[0][0],98,101,97,99];
  if(mode==='no-anchor')bars.shift();
+ if(mode==='source-missing'||mode==='source-changed'){
+   const a=bars[0][0];
+   const lead=[a-900,98,100,97,99],before=[a-600,98,100,97,99],middle=[a-300,98,100,97,99];
+   lastCompletedAdamStudy.scan.window=[before,middle,bars[0]];
+   if(mode==='source-missing')bars=[lead,before,...bars];
+   else bars=[before,[a-300,98,101,97,99],...bars];
+ }
+
 };
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
@@ -362,6 +370,15 @@ try{
   await page.locator('#data-gap').click();
   await send('Bu planın kaynak mumları değişti mi?');await wait(/kaynak mumun yüklü değerleri kayıttan farklı/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await page.locator('#data-gap').evaluate(el=>el.dataset.mode='source-missing');
+  await page.locator('#data-gap').click();
+  await send('Stopa değdi mi?');await wait(/eşleştirilemedi[\s\S]*değiştiği doğrulanmadı[\s\S]*Sonuç doğrulanamadı/);
+  await send('Bu planın kaynak mumları değişti mi?');await wait(/eşleştirilemedi[\s\S]*değiştiği doğrulanmadı/);
+  await page.locator('#data-gap').evaluate(el=>el.dataset.mode='source-changed');
+  await page.locator('#data-gap').click();
+  await send('Stopa değdi mi?');await wait(/yüklü değerleri kayıttan farklı[\s\S]*Sonuç doğrulanamadı/);
+  await send('Bu planın kaynak mumları değişti mi?');await wait(/yüklü değerleri kayıttan farklı/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();
   await send('Bu taslağın sonuç verisinde boşluk nerede?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu taslakta retest kaydı var mı?');await wait(/ilk zaman dilimine dön: 5 dk/);
@@ -374,6 +391,7 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
  console.log('Scoped plan retest receipt passed.');
  console.log('Scoped plan recap passed.');

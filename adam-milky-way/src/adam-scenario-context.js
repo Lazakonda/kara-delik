@@ -85,10 +85,14 @@ export function inspectPriorWindow(previous,bars,step,now){
   if(original?.length){
     const changed=original.findIndex((b,k)=>b.some((v,j)=>v!==bars[idx-original.length+1+k]?.[j]));
     if(changed>=0){
-      const saved=original[changed],loaded=bars[idx-original.length+1+changed];
-      if(!Number.isSafeInteger(saved[0])||loaded?.[0]!==saved[0]||!validBar(loaded))
-        return {reason:'source-unmatched',audit:'revised'};
-      return {reason:'source-changed',at:saved[0],audit:'revised'};
+      // Check the entire timestamp alignment before attributing anything
+      // to changed values. The outcome is blocked in either case.
+      const aligned=original.every((saved,k)=>{
+        const loaded=bars[idx-original.length+1+k];
+        return Number.isSafeInteger(saved[0])&&loaded?.[0]===saved[0]&&validBar(loaded);
+      });
+      if(!aligned)return {reason:'source-unmatched',audit:'revised'};
+      return {reason:'source-changed',at:original[changed][0],audit:'revised'};
     }
   }
   const forward=bars.slice(idx+1,idx+1+horizon);
@@ -104,6 +108,7 @@ export function inspectPriorWindow(previous,bars,step,now){
 }
 export function auditPrior(previous,bars,step,now){
   const check=inspectPriorWindow(previous,bars,step,now);
+  if(check.audit==='revised')return {status:check.audit,sourceReason:check.reason,sourceAt:check.at??null};
   if(check.reason!=='ready')return check.audit?{status:check.audit}:null;
   return followScenario(previous.selection.levels,check.forward,check.horizon,{cadence:step,anchorTime:check.anchor});
 }

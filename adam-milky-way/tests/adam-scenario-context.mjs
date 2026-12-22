@@ -96,7 +96,7 @@ assert.match(evidence([trig,candle(2,101,111,94,105)],'trigger-stop'),/sorduğun
 assert.match(evidence([trig,candle(2,111,113,110,112)]),/hedef seviyesinin ötesinde açıldı/);
 assert.match(evidence([trig,candle(2,94,96,93,96)]),/stop seviyesinin ötesinde açıldı/);
 assert.match(evidence([trig,candle(3,101,111,94,105)]),/eksik veya kesintili/);
-assert.match(evidence([trig], 'reason',{...recorded,scan:{horizon:6,window:[candle(0,98,100,96,99)]}}),/artık kayıtlı taslakla eşleşmiyor/);
+assert.equal(evidence([trig], 'reason',{...recorded,scan:{horizon:6,window:[candle(0,98,100,96,99)]}}),'');
 assert.equal(evidence([trig,candle(2,101,111,94,105)],'reason',prev),'');
 assert.equal(evidence([trig],'reason'),'');
 const short={...recorded,selection:{kind:'conditional',levels:{direction:-1,entry:100,stop:105,target:90}}};
@@ -141,7 +141,7 @@ assert.doesNotMatch(receipt([trig],recorded,start+step),/Gözlenen tetik/);
 assert.match(receipt([waitingBars[0]]),/henüz tetiklenmedi/);
 assert.match(receipt([trig,waitingBars[2]]),/eksik mum/);
 assert.match(receipt([trig],prev),/Tetik mumunu doğrulayamadım/);
-assert.match(receipt([trig],{...recorded,scan:{...recorded.scan,window:[candle(0,98,100,96,99)]}}),/kaynak mumlar değişti/);
+assert.match(receipt([trig],{...recorded,scan:{...recorded.scan,window:[candle(0,98,100,96,99)]}}),/kaynak mumun yüklü değerleri kayıttan farklı/);
 assert.match(auditTriggerCopy(recorded,{status:'active',triggerTime:trig[0],triggerPrice:105},[first,trig],step,receiptOptions),/Tetik mumunu doğrulayamadım/);
 assert.match(receipt([candle(1,101,103,96,99)],short),/Gözlenen tetik kapanışı: 99 · Planlanan giriş: 100/);
 
@@ -205,7 +205,7 @@ assert.match(retestAnswer([touch,...waitingBars.slice(1)]),/tetiklenmeden süres
 assert.match(retestAnswer([waitingBars[0]]),/geri test teması kaydedilmedi/);
 assert.match(retestAnswer([touch,waitingBars[2]]),/eksik mum/);
 assert.match(retestAnswer([touch,separate],recorded),/ayrı bir geri test koşulu kayıtlı değil/);
-assert.match(retestAnswer([touch],{...pullback,scan:{...pullback.scan,window:[candle(0,98,100,96,99)]}}),/kaynak mumlar değişti/);
+assert.match(retestAnswer([touch],{...pullback,scan:{...pullback.scan,window:[candle(0,98,100,96,99)]}}),/kaynak mumun yüklü değerleri kayıttan farklı/);
 assert.match(auditRetestCopy(pullback,{status:'active',retestTime:touch[0],triggerTime:touch[0],triggerPrice:100},[first,touch],step,receiptOptions),/doğrulayamadım/);
 const shortPullback={...short,selection:{kind:'conditional',levels:{...short.selection.levels,mode:'pullback'}}};
 assert.match(retestAnswer([candle(1,99,101,96,100),candle(2,100,101,95,97)],shortPullback),/Ayrı teyit mumu daha sonra kapandı/);
@@ -232,3 +232,28 @@ assert.match(printData(diagnose([first,trig],prev)),/Kaynak pencere kayıtlı de
 assert.match(printData(diagnose([first,trig])),/kayıtlı mumlarla eşleşiyor/);
 assert.equal(auditPrior({...recorded,scan:{horizon:6,window:[back,first]}},[first,trig],step,now).status,'revised');
 assert.equal(auditPrior(recorded,[first,trig,trig],step,now).status,'gap');
+
+// Missing middle source candle is not an OHLC revision, even with leading history.
+const sourceWindow=[candle(-2,98,100,97,99),candle(-1,98,100,97,99),first];
+const preciseDraft={...recorded,scan:{...recorded.scan,window:sourceWindow}};
+const missingSource=[candle(-3,98,100,97,99),sourceWindow[0],first,trig];
+const changedSource=[sourceWindow[0],candle(-1,98,101,97,99),first,trig];
+const verifySource=(rows,reason)=>{
+ const check=inspectPriorWindow(preciseDraft,rows,step,start+1200);
+ const outcome=auditPrior(preciseDraft,rows,step,start+1200);
+ assert.equal(check.reason,reason);
+ assert.equal(outcome.status,'revised');assert.equal(outcome.sourceReason,reason);
+ assert.equal(outcome.triggerTime,undefined);assert.equal(outcome.outcomeTime,undefined);
+ const expects=reason==='source-unmatched'?/eşleştirilemedi.*değiştiği doğrulanmadı/:/kaynak mumun yüklü değerleri kayıttan farklı/;
+ assert.match(auditDataCopy(check,step,receiptOptions),expects);
+ for(const copy of [
+   auditCopy(outcome,step,receiptOptions),
+   auditTriggerCopy(preciseDraft,outcome,rows,step,receiptOptions),
+   auditExitCopy(preciseDraft,outcome,rows,step,{...receiptOptions,requested:'stop'}),
+   auditRetestCopy({...preciseDraft,selection:{kind:'conditional',levels:{...plan,mode:'pullback'}}},outcome,rows,step,receiptOptions)
+ ]){assert.match(copy,expects);assert.match(copy,/Sonuç doğrulanamadı/);}
+};
+verifySource(missingSource,'source-unmatched');
+verifySource(changedSource,'source-changed');
+verifySource([candle(-3,98,100,97,99),candle(-2,98,101,97,99),first,trig],'source-unmatched');
+assert.match(auditCopy({status:'revised'},step,receiptOptions),/kayıtlı pencereyle eşleşmiyor/);
