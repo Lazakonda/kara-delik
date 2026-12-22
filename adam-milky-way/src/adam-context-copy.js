@@ -193,3 +193,35 @@ export function auditExitCopy(previous,out,closed,step,{time,price,t,requested})
     (stop?t('Planned stop: ','Planlanan stop: '):t('Planned target: ','Planlanan hedef: '))+price(level)+'.\n'+
     t('The exact contact time and executed price cannot be inferred from candle data.','Mum verisi tam temas anını veya gerçekleşen işlem fiyatını göstermez.');
 }
+
+// Describe the first recorded pullback touch, without counting it as
+// confirmation: the audited trigger must be in a distinct later candle.
+export function auditRetestCopy(previous,out,closed,step,{time,price,t}){
+  const unknown=t('I could not verify a retest candle for this draft.','Bu taslak için geri test mumunu doğrulayamadım.');
+  const plan=previous?.selection?.levels;
+  if(!previous?.scan?.window?.length||!Number.isFinite(plan?.entry))return unknown;
+  if(plan.mode!=='pullback')return t('This draft did not record a separate pullback retest as a requirement.',
+    'Bu taslakta ayrı bir geri test koşulu kayıtlı değil.');
+  if(['gap','revised'].includes(out?.status))return auditCopy(out,step,{time,t});
+  if(!out)return closed.at(-1)?.[0]===previous.closeTime?
+    t('No later closed candle is available to verify a retest.','Geri testi doğrulamak için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
+  if(out.status==='invalid')return unknown;
+  const status=auditCopy(out,step,{time,t});
+  const retest=out.retestTime;
+  if(retest===null)return [t('No retest touch was recorded within the verified candles.',
+    'Doğrulanan mumlarda geri test teması kaydedilmedi.'),status].filter(Boolean).join(' ');
+  if(!Number.isSafeInteger(retest)||retest<=previous.closeTime)return unknown;
+  const candle=closed.find(b=>b[0]===retest);
+  if(!candle||![candle[2],candle[3]].every(Number.isFinite)||candle[3]>plan.entry||candle[2]<plan.entry)return unknown;
+  const trigger=out.triggerTime;
+  if(trigger!==null&&(!Number.isSafeInteger(trigger)||trigger<=retest||
+    !closed.some(b=>b[0]===trigger&&b[4]===out.triggerPrice)))return unknown;
+  return [
+    t('Retest candle close: ','Geri test mumunun kapanışı: ')+time(retest+step)+' · '+
+      t('The candle range touched the entry threshold: ','Mum aralığı giriş eşiğine temas etti: ')+price(plan.entry)+'.',
+    trigger!==null?t('A separate confirmation candle closed later: ','Ayrı teyit mumu daha sonra kapandı: ')+time(trigger+step)+'.':
+      t('This touch did not by itself confirm entry.','Bu temas tek başına girişi teyit etmedi.'),
+    status,
+    t('The exact touch time or execution is not known from candles.','Mum verisi kesin temas anını veya gerçekleşen emri göstermez.')
+  ].filter(Boolean).join('\n');
+}

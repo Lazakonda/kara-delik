@@ -9,10 +9,10 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
 <button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
-<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
+<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
-import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy} from '/src/adam-context-copy.js';
+import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
@@ -100,6 +100,14 @@ byId('observation').onclick=()=>{
  bars=[[anchor,98,100,97,99],...Array.from({length:n},(_,i)=>[anchor+(i+1)*300,98,99,97,98]),
   [marketNow/1000,98,115,90,110]];
  lastCompletedAdamStudy={...lastCompletedAdamStudy,closeTime:anchor,scan:{at:anchor+300,horizon:6,window:[bars[0]]}};
+};
+byId('retest').onclick=()=>{
+ byId('outcome').onclick();
+ const anchor=lastCompletedAdamStudy.closeTime;
+ const pending=byId('retest').dataset.pending==='true';
+ bars[1]=[anchor+300,101,103,99,100];
+ bars[2]=pending?[anchor+600,100,101,96,99]:[anchor+600,100,105,98,103];
+ lastCompletedAdamStudy.selection.levels.mode='pullback';
 };
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
@@ -295,6 +303,7 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await send('Bu plandan sonra kaç mum kapandı?');await wait(/Plandan sonraki yüklü doğrulanmış mum kapanışı: 2[\s\S]*Oluşan mum hariç/);
   await send('Stopa değdi mi?');await wait(/tetikten sonra SL görüldü/);
+  await send('Bu planın geri testi hangi mumda oldu?');await wait(/ayrı bir geri test koşulu kayıtlı değil/);
   await send('Stopa hangi mumda değdi?');await wait(/Teyitten sonra stop teması · mum kapanış saati: \d+[\s\S]*Mumun en düşüğü: 94\.000 · Planlanan stop: 95\.000/);
   await send('Hedefe ne zaman temas etti?');await wait(/Taslak hedef değil, stop teması kaydetti/);
   assert.doesNotMatch(await answer.innerText(),/Planlanan hedef/);
@@ -329,7 +338,16 @@ try{
   await page.locator('#observation').click();
   await send('Bu planın izleme süresi doldu mu?');await wait(/Doğrulanmış mum: 6\/6[\s\S]*kapanışlarıyla doldu/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await page.locator('#retest').click();
+  await send('Bu planın geri testi hangi mumda oldu?');
+  await wait(/Geri test mumunun kapanışı: \d+[\s\S]*giriş eşiğine temas etti: 100\.000[\s\S]*Ayrı teyit mumu daha sonra kapandı/);
+  await page.locator('#retest').evaluate(el=>el.dataset.pending='true');
+  await page.locator('#retest').click();
+  await send('Teyitten önce geri test var mıydı?');await wait(/Bu temas tek başına girişi teyit etmedi/);
+  assert.doesNotMatch(await answer.innerText(),/Ayrı teyit mumu daha sonra kapandı/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();
+  await send('Bu taslakta retest kaydı var mı?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Çıkış hangi mumda görüldü?');await wait(/ilk zaman dilimine dön: 5 dk/);
@@ -339,6 +357,7 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan retest receipt passed.');
  console.log('Scoped plan recap passed.');
  console.log('Scoped plan exit receipt passed.');
  console.log('Scoped plan trigger receipt passed.');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {readContext,contextRisk,auditPrior} from '../src/adam-scenario-context.js';
-import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy} from '../src/adam-context-copy.js';
+import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy} from '../src/adam-context-copy.js';
 import {createScenarioScan} from '../src/adam-scenario-study.js';
 import {scenarioSelection,studyAnswer,studyRecapAnswer} from '../src/adam-scenario-view.js';
 const parse=s=>readScenarioRequest(s,x=>['xauusd','altin','xau/usd'].includes(x)?'XAU/USD':null,true);
@@ -184,3 +184,28 @@ assert.match(recap({...summaryPlan,selection:{kind:'managed'}}),/mevcut planı i
 assert.match(recap({...summaryPlan,selection:{kind:'hold'},scan:{...summaryPlan.scan,trace:[],split:true}}),/karar beklemekti.*İki yönün puanları birbirine çok yakın/);
 assert.doesNotMatch(recap({...summaryPlan,selection:{kind:'conditional',levels:{...plan,stop:100}}}),/Giriş: /);
 assert.doesNotMatch(recap({...summaryPlan,scan:{...summaryPlan.scan,at:0}}),/Giriş: |Kaynak mum kapanışı/);
+
+for(const q of ['Bu planın geri testi hangi mumda oldu?','Teyitten önce geri test var mıydı?','Bu taslakta retest kaydı var mı?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',retestReceipt:true});
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
+ assert.equal(parse(q.slice(0,-1)+' ve emir aç'),null);
+}
+const pullback={...recorded,selection:{kind:'conditional',levels:{...plan,mode:'pullback'}}};
+const touch=candle(1,101,103,99,100),separate=candle(2,100,105,98,103);
+function retestAnswer(after,draft=pullback,cutoff=now){
+ const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
+ return auditRetestCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,receiptOptions);
+}
+assert.match(retestAnswer([touch,separate]),new RegExp('Geri test mumunun kapanışı: '+(start+2*step)+'[\\s\\S]*Ayrı teyit mumu daha sonra kapandı: '+(start+3*step)));
+assert.match(retestAnswer([touch,separate],pullback,start+2*step),/tek başına girişi teyit etmedi/);
+assert.doesNotMatch(retestAnswer([touch,separate],pullback,start+2*step),/Ayrı teyit mumu/);
+assert.match(retestAnswer([touch,candle(2,99,104,94,103)]),/tek başına girişi teyit etmedi[\s\S]*sıralama belirsiz/);
+assert.match(retestAnswer([touch,candle(2,98,99,94,96)]),/taslak iptal/);
+assert.match(retestAnswer([touch,...waitingBars.slice(1)]),/tetiklenmeden süresi doldu/);
+assert.match(retestAnswer([waitingBars[0]]),/geri test teması kaydedilmedi/);
+assert.match(retestAnswer([touch,waitingBars[2]]),/eksik mum/);
+assert.match(retestAnswer([touch,separate],recorded),/ayrı bir geri test koşulu kayıtlı değil/);
+assert.match(retestAnswer([touch],{...pullback,scan:{...pullback.scan,window:[candle(0,98,100,96,99)]}}),/kaynak mumlar değişti/);
+assert.match(auditRetestCopy(pullback,{status:'active',retestTime:touch[0],triggerTime:touch[0],triggerPrice:100},[first,touch],step,receiptOptions),/doğrulayamadım/);
+const shortPullback={...short,selection:{kind:'conditional',levels:{...short.selection.levels,mode:'pullback'}}};
+assert.match(retestAnswer([candle(1,99,101,96,100),candle(2,100,101,95,97)],shortPullback),/Ayrı teyit mumu daha sonra kapandı/);
