@@ -161,6 +161,12 @@ byId('clear-history-pan').onclick=()=>{
  if(fixture)bars=makeBars(fixture);
  if(byId('clear-history-pan').dataset.zones==='true')bars=bars.map(([at],i)=>
    [at,100,[5,32,65].includes(i)?108:101,[15,45,70].includes(i)?92:99,100]);
+ const volatility=byId('clear-history-pan').dataset.volatility;
+ if(volatility)bars=bars.map(([at],i)=>{
+   const recent=i>=bars.length-5;
+   const w=volatility==='wide'?(recent?5:1):volatility==='narrow'?(recent?1:5):recent?5:0;
+   return [at,100,100+w,100-w,100];
+ });
  if(byId('clear-history-pan').dataset.flat==='true')bars=bars.map(([at])=>[at,4000,4001,3999,4000]);
  draw();
 };
@@ -812,6 +818,52 @@ try{
   await send(askZones);await wait(/tekrarlanan dönüşlerle doğrulanmış destek veya direnç bölgesi bulunmadı/);
   await page.locator('#forget').click();
   await send(askZones);await wait(/No match/);
+  const askVolatility='Tam okumada oynaklık arttı mı?';
+  await send(askVolatility);await wait(/No match/);
+  const volatilityFixture=async(mode,replay=0)=>{
+    await page.locator('#clear-history-pan').evaluate((el,[v,end])=>{
+      delete el.dataset.flat;el.dataset.load='80';el.dataset.volatility=v;el.dataset.replay=String(end);
+    },[mode,replay]);
+    await page.locator('#clear-history-pan').click();
+  };
+  const matchVolatility=async(text,question=askVolatility)=>{
+    await send('Grafiği baştan sona oku');await wait(/Okuma kapsamı:/);
+    assert((await answer.innerText()).includes(text));
+    const draws=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send(question);await wait(/O tam okumada:/);
+    const followup=await answer.innerText();
+    assert(followup.includes(text));
+    assert.match(followup,/aynı kesintisiz bölümdeki ondan önceki 20 mumla/);
+    assert.match(followup,/sonraki mumların tahmini değil/);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+  };
+  await volatilityFixture('wide');
+  await matchVolatility('Genişleme · Son 5 / önceki 20 · 5,00×');
+  await page.locator('#revise-history').click();
+  await send(askVolatility);await wait(/kayıtlı mum aralığı değişti/);
+  assert.doesNotMatch(await answer.innerText(),/5,00×/);
+  await volatilityFixture('narrow');
+  await matchVolatility('Daralma · Son 5 / önceki 20 · 0,20×','Tam okumada volatilite azaldı mı?');
+  await volatilityFixture('wide',60);
+  await matchVolatility('Benzer oynaklık · Son 5 / önceki 20 · 1,00×','What was volatility like in the full reading?');
+  await volatilityFixture('wide',25);
+  await send('Grafiği baştan sona oku');await wait(/25\/25 yüklü mum/);
+  await send(askVolatility);await wait(/Kesintisiz bölümde 25 kapanmış mum vardı, en az 26 gerekiyor/);
+  await volatilityFixture('wide',20);
+  await send('Grafiği baştan sona oku');await wait(/Kısa pencere/);
+  await send(askVolatility);await wait(/20 kapanmış mumu özetledim.*en az 26 kesintisiz/);
+  await volatilityFixture('zero');
+  await send('Grafiği baştan sona oku');await wait(/80\/80 yüklü mum/);
+  await send(askVolatility);await wait(/oranı doğrulanmadı.*sıfırdan büyük olmalı/);
+  assert.doesNotMatch(await answer.innerText(),/0,00×|Infinity/);
+  await volatilityFixture('wide');
+  await page.locator('#pan-history').click();
+  await page.locator('#short-fixture').click();
+  await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 1/);
+  await send(askVolatility);await wait(/Zaman boşlukları nedeniyle.*Oynaklığı karşılaştırmadım/);
+  await page.locator('#forget').click();
+  await send(askVolatility);await wait(/No match/);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
@@ -826,6 +878,7 @@ try{
  console.log('Scoped full reading data gaps passed.');
  console.log('Scoped full reading RSI evidence passed.');
  console.log('Scoped full reading reaction zones passed.');
+ console.log('Scoped full reading volatility evidence passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
