@@ -60,7 +60,11 @@ function draw(){
  scenarioPaintReceipt=null;chart.dataset.draws=String(++draws);
  const end=bars.length-chartOffset,first=Math.max(0,end-chartWindow()),closedBars=bars.slice(first,end);
  const projection=studyProjection(),bottom=testBottom;
- chartFrame={first,closedCount:closedBars.length,count:closedBars.length,times:closedBars.map(b=>b[0]),scaleScope:adamPriceScaleScope(),manualScale:false};
+ const open=!chartOffset&&byId('clear-history-pan').dataset.forming==='true'?marketNow/1000:null;
+ const times=closedBars.map(b=>b[0]);
+ if(open!==null)times.push(open);
+ chartFrame={first,closedCount:closedBars.length,count:times.length,times,scaleScope:adamPriceScaleScope(),manualScale:false};
+ chart.dataset.nextClose=open===null?'':String(open+Number(loadedInterval)*60);
  chart.dataset.offset=String(chartOffset);chart.dataset.firstClose=String((closedBars[0]?.[0]??0)+Number(loadedInterval)*60);
  chart.dataset.lastClose=String((closedBars.at(-1)?.[0]??0)+Number(loadedInterval)*60);
  chart.dataset.latestClose=String((bars.at(-1)?.[0]??0)+Number(loadedInterval)*60);
@@ -179,6 +183,30 @@ try{
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
   assert.deepEqual(errors,[]);
+  await page.locator('#clear-history-pan').evaluate(el=>el.dataset.forming='true');
+  await page.locator('#clear-history-pan').click();
+  const edgeFirst=await canvas.getAttribute('data-first-close'),edgeLast=await canvas.getAttribute('data-last-close');
+  const formingClose=await canvas.getAttribute('data-next-close'),edgeDraws=await canvas.getAttribute('data-draws');
+  const viewportTrace=await page.locator('#trace').textContent();
+  assert.notEqual(edgeLast,formingClose);
+  await send('Sadece ekrandaki kapanmış mumları oku');
+  await wait(/Görünen aralık.*mum kapanışları/);
+  assert.match(await answer.innerText(),new RegExp(edgeFirst+'.*'+edgeLast));
+  assert.match(await answer.innerText(),/İncelenen kapanmış mum: 50.*Oluşan mum dahil edilmedi/);
+  assert.doesNotMatch(await answer.innerText(),new RegExp(formingClose+'|TP |SL |Giriş koşulu'));
+  assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
+  await send('Emin misin?');await wait(/Aynı görünür pencereyi yeniden kontrol ettim/);
+  assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
+  assert.equal(await page.locator('#trace').textContent(),viewportTrace);
+  await page.locator('#next').click();
+  const refreshedDraws=await canvas.getAttribute('data-draws');
+  await send('Emin misin?');await wait(/Aynı görünür pencereyi doğrulayamadım.*Ekrandaki mumları oku/);
+  assert.equal(await canvas.getAttribute('data-draws'),refreshedDraws);
+  await send('Ekrandaki mumları okuma');assert.equal(await answer.innerText(),'No match');
+  await send('Ekrandaki mumları oku ve emir aç');assert.equal(await answer.innerText(),'No match');
+  assert.equal(await canvas.getAttribute('data-draws'),refreshedDraws);
+  assert.equal(await page.locator('#trace').textContent(),viewportTrace);
+  await page.reload(); // Restore the pinned clock for the legacy plan tests.
   await send('Grafiği oku');await wait(/Kapanmış mumlar/);
   assert.match(await answer.innerText(),/RSI14/);
   assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
@@ -189,6 +217,13 @@ try{
   const latestClose=await canvas.getAttribute('data-latest-close');
   const pastDraws=await canvas.getAttribute('data-draws');
   assert.notEqual(lastHistoricalClose,latestClose);
+  await send('Ekrandaki mumları oku');
+  await wait(/Görünen aralık/);
+  assert.match(await answer.innerText(),new RegExp(firstHistoricalClose+'.*'+lastHistoricalClose));
+  assert.match(await answer.innerText(),/İncelenen kapanmış mum: 50/);
+  assert.doesNotMatch(await answer.innerText(),new RegExp(latestClose+'|Oluşan mum dahil edilmedi'));
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  assert.equal(await canvas.getAttribute('data-draws'),pastDraws);
   await send('Grafiği oku');
   await wait(/Kapanmış mumlar|Geçmiş pencere/);
   assert.equal(await canvas.getAttribute('data-offset'),'33','A chart read must not jump to the latest candle');
@@ -203,6 +238,7 @@ try{
   assert.equal(await canvas.getAttribute('data-draws'),pastDraws);
   await page.locator('#pan-history').evaluate(el=>el.dataset.capacity='20');
   await page.locator('#pan-history').click();
+  await send('Yalnızca görünen kapanmış mumları inceler misin?');await wait(/24 kesintisiz kapanmış mum gerekiyor/);
   await send('Grafiği oku');await wait(/24 kesintisiz kapanmış mum gerekiyor/);
   assert.equal(await canvas.getAttribute('data-offset'),'33');
   await page.locator('#pan-history').evaluate(el=>delete el.dataset.capacity);
@@ -494,6 +530,7 @@ try{
  }
  console.log('Visible historical chart read preserves the viewport.');
  console.log('Scoped historical chart recheck passed.');
+ console.log('Explicit visible closed-candle reading passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
