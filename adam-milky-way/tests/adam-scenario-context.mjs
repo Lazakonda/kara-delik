@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {readContext,contextRisk,auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '../src/adam-scenario-context.js';
 import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '../src/adam-context-copy.js';
-import {createScenarioScan} from '../src/adam-scenario-study.js';
+import {createScenarioScan,measureVisibleHistoricalReading} from '../src/adam-scenario-study.js';
 import {scenarioSelection,studyAnswer,studyRecapAnswer} from '../src/adam-scenario-view.js';
 const parse=s=>readScenarioRequest(s,x=>['xauusd','altin','xau/usd'].includes(x)?'XAU/USD':null,true);
 for(const s of ['Emin misin?','tekrar kontrol eder misin','Bu pozisyon hâlâ geçerli mi?',
@@ -284,3 +284,20 @@ assert.equal(readReady([first,candle(2,99,102,98,100)],{now:start+3*step}).reaso
 assert.equal(readReady([first],{}, {...readyDraft,scan:{...readyDraft.scan,window:[candle(-1,98,100,97,99),first]}}).reason,'source-unmatched');
 assert.match(recheckReadinessCopy(readReady(),receiptOptions),/beklenen sonraki kapanış: .*Yeni analiz yapmadım/);
 assert.doesNotMatch(recheckReadinessCopy(readReady([first],{session:null}),receiptOptions),/beklenen sonraki kapanış/);
+
+const viewRows=bars.slice(120,170),viewAt=viewRows.at(-1)[0]+step;
+const viewRead=measureVisibleHistoricalReading(viewRows,{cadence:step,now});
+assert.equal(viewRead.firstClose,viewRows[0][0]+step);
+assert.equal(viewRead.at,viewAt);
+assert.equal(viewRead.inputBars,50);
+assert.equal(viewRead.reading.candle.close,viewRows.at(-1)[4]);
+assert.equal(viewRead.context.run,50);
+assert.deepEqual(viewRead.trace,[]);
+assert.equal(measureVisibleHistoricalReading(viewRows,{cadence:step,now:viewAt-1}),null);
+assert.equal(measureVisibleHistoricalReading(viewRows.slice(0,23),{cadence:step,now}),null);
+assert.equal(measureVisibleHistoricalReading(viewRows.filter((_,i)=>i!==20),{cadence:step,now}),null);
+const viewAnswer=studyAnswer(viewRead,{kind:'read',levels:null},{symbol:'XAU/USD',interval:'5',source:'fixture',
+ focus:'read',price:String,time:String,t:tr});
+assert.match(viewAnswer.text,/Kapanmış mumlar/);
+assert.match(viewAnswer.details,new RegExp('Son kapanış '+viewRows.at(-1)[4]+' · '+viewAt));
+assert.doesNotMatch(viewAnswer.text,/TP |SL |Giriş koşulu/);

@@ -1,8 +1,8 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99713';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99714';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99713';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99713';
-import {createScenarioScan} from './adam-scenario-study.js?v=99713';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99713';
+import {createScenarioScan,measureVisibleHistoricalReading} from './adam-scenario-study.js?v=99714';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99714';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99713";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99714";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9982,6 +9982,34 @@ function scenarioPlotStatus(study){
   }
   return header+'\n'+result;
 }
+function replyVisibleHistoricalReading(scope,intent){
+  const frame=chartFrame,offset=chartOffset,input=bars,stamp=studyScope();
+  const window=adamVerifiedClosedChartWindow(frame);
+  if(!window||tracked||scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
+    replyAdam(phrase('The visible historical window could not be verified. I left the chart unchanged.',
+      'Görünen geçmiş pencereyi doğrulayamadım. Grafiği değiştirmedim.'));return;
+  }
+  const scan=measureVisibleHistoricalReading(input.slice(window.first,window.last),
+    {cadence:Number(scope.interval)*60,now:Date.now()/1000});
+  if(!scan){
+    replyAdam(phrase('The visible window needs at least 24 consecutive closed candles. I left the chart unchanged.',
+      'Görünen pencere için en az 24 kesintisiz kapanmış mum gerekiyor. Grafiği değiştirmedim.'));return;
+  }
+  const result=studyAnswer(scan,{kind:'read',levels:null},{symbol:scope.symbol,interval:scope.interval,source,
+    focus:'read',lens:intent.lens,price:priceText,time:timeLabel,t:phrase});
+  if(chartFrame!==frame||chartOffset!==offset||bars!==input||studyScope()!==stamp||
+     !adamVerifiedClosedChartWindow(frame)){
+    replyAdam(phrase('The chart window changed before I could verify the reading.','Okuma doğrulanmadan grafik penceresi değişti.'));return;
+  }
+  const bounds=phrase('Historical window · closed candles: ','Geçmiş pencere · mum kapanışları: ')+
+    timeLabel(scan.firstClose)+' – '+timeLabel(scan.at);
+  const mode=intent.tour?phrase('I kept the historical chart in place and used text instead of an animation.',
+    'Geçmiş grafiği yerinde tuttum; animasyon yerine metinle anlattım.'):'';
+  const basis=chartType==='heikin'?phrase('The reading uses the underlying OHLC candles, not the transformed candles.',
+    'Okuma, dönüşümlü mumlardan değil kaynak OHLC mumlarından yapıldı.'):'';
+  replyAdam([bounds,result.text,mode,basis].filter(Boolean).join('\n'),result.details);
+}
+
 function runScenarioRequest(intent){
   const recent=chartQuestion?.comparisonStudy;
   const previous=recent&&recent.focus!=='read'?recent:(sameStudyMarket(lastCompletedAdamStudy)?lastCompletedAdamStudy:adamScenarioLayer);
@@ -10152,6 +10180,9 @@ function runScenarioRequest(intent){
         'Hangi sembolü inceleyeyim? Tek bir sembol yazabilirsin. Örneğin “XAU/USD işlem önerisi ver”.'));return;
   }
   const scope={symbol:intent.symbol??currentSymbol()[0],interval:intent.interval??String(loadedInterval),type:chartType};
+  if(intent.focus==='read'&&chartOffset>0&&scope.symbol===currentSymbol()[0]&&scope.interval===String(loadedInterval)){
+    replyVisibleHistoricalReading(scope,intent);return;
+  }
   if(!canUseChartTabs()||!chartTabTarget(scope)||byId('pair-compare')?.open||navigator.onLine===false){
     replyAdam(phrase('Use a connected, single live chart. No plan was calculated.',
       'Tek bir canlı grafik ve güncel veri gerekiyor. Plan hesaplamadım.'));return;
