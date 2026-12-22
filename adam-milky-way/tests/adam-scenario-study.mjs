@@ -230,3 +230,18 @@ assert(paintScenario(new Proxy({measureText:s=>({width:s.length*5}),fillText:s=>
  {box:[0,0,560,320],bars:data,x:i=>i,y:n=>n,t,price:String}));
 assert.match(stopped.join(' '),/Stopa temas/);
 assert.doesNotMatch(stopped.join(' '),/Long|Short|SL |TP |Tetik/);
+
+const losers=series(280);
+losers.at(-1)[4]+=8;
+losers.at(-1)[2]=Math.max(losers.at(-1)[2],losers.at(-1)[4]+.1);
+const noWins=run(losers);
+assert.equal(noWins.choice,null);
+const historicalBlock=noWins.rows.find(row=>row.reason==='stops-only');
+assert.equal(historicalBlock.past.hit,0);
+assert.equal(historicalBlock.past.stop,13);
+assert.match(studyAnswer(noWins,scenarioSelection(noWins,gate),{symbol:'Fixture',interval:5,source:'fixture',gate,price:String,time:String,t}).text,/13 stop, net sonuçlarda hedef yok/);
+const record=(hit,stop)=>rankCandidates([{mode:'test',direction:1,reason:'ready',strength:2}],
+ new Map([['test|1',{hit,stop,unclear:20,miss:15,open:8,net:-stop+hit*2}]]));
+assert(record(0,4).choice);
+assert.equal(record(0,5).choice,null);
+assert(record(1,5).choice);

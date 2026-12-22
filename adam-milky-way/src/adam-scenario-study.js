@@ -101,6 +101,9 @@ export function rankCandidates(rows,stats,context=null,cost=0){
     if(reason==='ready'){
       if(friction.counter&&friction.mixed)reason='opposing-structure';
       else if(barrier&&!(room>=1.5))reason='fx-room';
+      // Only resolved, disjoint outcomes of this rule and side count.
+      // Use the same minimum as the historical tie-break above.
+      else if(n>=5&&past.hit===0)reason='stops-only';
     }
     return {...row,reason,past,friction,room,score:reason==='ready'?row.strength+adjustment-friction.penalty:null};
   }).sort((a,b)=>(b.score??-Infinity)-(a.score??-Infinity));

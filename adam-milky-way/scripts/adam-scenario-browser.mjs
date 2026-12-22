@@ -52,7 +52,7 @@ const readChartTab=async s=>{
  // The unmodified 280-bar fixture closes outside both range stops.
  // Keep it for the hold test and use an eligible close for the overlay checks.
  if(s.symbol==='XAU/USD'){
-   const last=rows.at(-1);last[4]+=8;last[2]=Math.max(last[2],last[4]+.1);
+   const last=rows.at(-1);last[4]+=10;last[2]=Math.max(last[2],last[4]+.1);
  }
  return {kind:'ready',bars:rows};
 };

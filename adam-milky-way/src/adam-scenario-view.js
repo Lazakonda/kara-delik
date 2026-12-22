@@ -12,6 +12,7 @@ const reasons={
   distance:['too far','tetik uzak'],'wide-stop':['wide stop','stop mesafesi fazla'],cost:['cost or risk','maliyet veya risk'],
   room:['not enough room','hedef alanı dar'],'trend-conflict':['against trend','trende ters'],
   'stop-side':['close at or beyond the stop before entry','tetik gelmeden kapanış stop sınırında veya ötesinde'],
+  'stops-only':['only stops in at least five resolved historical cases','en az beş net geçmiş sonucun tamamı stop'],
   'opposing-structure':['higher trend and swings both oppose the setup','üst zaman eğilimi ve tepe-dip yapısı birlikte ters yönde'],
   'fx-room':['less than 1.5 net reward/risk before the FX zone','ilk teyitli FX bölgesine kadar net getiri/risk 1,50 altında'],
   'structural-tie':['tied','çelişkili yapı'],volatility:['flat','oynaklık yok']
@@ -92,6 +93,8 @@ export function studyReviewAnswer(previous,current,{price,time,t}){
 
 function studyHoldReason(s,t){
   if(!s.choice&&!s.split){
+    const losses=s.rows?.find(row=>row.reason==='stops-only');
+    if(losses)return ruleName(losses.mode,t)+' · '+losses.past.stop+t(' stops, no targets in resolved cases',' stop, net sonuçlarda hedef yok');
     const veto=s.rows?.find(row=>['opposing-structure','fx-room','stop-side'].includes(row.reason));
     if(veto)return ruleName(veto.mode,t)+' · '+reason(veto.reason,t);
   }
@@ -567,6 +570,8 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
       'Beşten az net geçmiş sonuç var. Geçmişe puan vermedim.'));
     details.push(triggerQualityCopy(l,t));
   }
+  details.push(t('I exclude a draft if every resolved case for that rule and direction hit the stop, with at least five such cases.',
+    'Aynı kural ve yönde en az beş net sonuç varsa ve hepsi stopla bittiyse taslağı elerim.'));
   details.push(t('Ranking uses net reward/risk, trend, pressure, distance, structure and a capped historical contribution. Scores are not probabilities.',
     'Puanlama net getiri/risk, eğilim, mum baskısı, mesafe, yapı ve sınırlı geçmiş katkısını kullanır. Puanlar olasılık göstermez.'));
   details.push(t('Draft filters · stop on the wrong side of the close, opposing swings plus higher trend, or less than 1.5 net reward/risk before a confirmed FX zone.',
