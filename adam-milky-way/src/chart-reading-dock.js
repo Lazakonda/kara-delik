@@ -1,5 +1,5 @@
 import {layoutReply} from './adam-answer-layout.js?v=99685';
-import {adamChatPhrase} from './adam-chat-phrases.js?v=99668';
+import {adamChatPhrase} from './adam-chat-phrases.js?v=99723';
 import {mountStudyView} from './adam-study-view.js?v=99668';
 import {mountLocalAdam} from './adam-local.js?v=99697';
 import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99499';

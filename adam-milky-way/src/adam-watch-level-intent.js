@@ -3,6 +3,9 @@ const norm=input=>String(input??'').toLocaleLowerCase('tr').replaceAll('ı','i')
  .replace(/\bgafikte\b/g,'grafikte').replace(/\bgrafikde\b/g,'grafikte');
 export function readAdamWatchLevelIntent(input){
  const text=norm(input).replace(/^(?:adam |lutfen )+/,'').replace(/ (?:lutfen|misin|musun)$/,'');
+ const scope=/^fx (ana|ara) kanal ciz$/.exec(text);
+ if(scope&&typeof input==='string'&&input.length<=80&&!/["'“”‘’«»\x60?;:\n\r]/u.test(input))
+   return {kind:'slopedChannel',fx:true,fxPart:scope[1]==='ana'?'main':'sub',roles:['roof','floor'],trigger:false,wantsChart:true};
  if(typeof input==='string'&&input.length<=80&&!/["'“”‘’«»\x60]|[?;:]/u.test(input)&&
    /^(?:draw fx|(?:(?:bu grafikte|bu grafige|buna|grafikte|grafige) )?(?:(?:fx|fx matik|fxmatik)(?: (?:kanal|kanali|kanallari|kanallarini|bolgeleri|kanal cizgilerini))? (?:ciz|goster|isaretle)|(?:sedat kisi(?:s)?al|fx ?matik) (?:gibi|tarzinda) (?:fx |kanali |kanallari |kanal cizgilerini |cati ve zemini )?(?:ciz|goster|isaretle)))$/.test(text))
    return {kind:'slopedChannel',fx:true,roles:['roof','floor'],trigger:false,wantsChart:true};

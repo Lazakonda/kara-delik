@@ -1,7 +1,7 @@
 import { closedWindow } from './closed-window.js?v=99113';
 import { validBar } from './market.js?v=99341';
 
-import {fxPriceZones} from './fx-price-zones.js?v=99673';
+import {fxPriceZones} from './fx-price-zones.js?v=99723';
 
 const lookback=20,horizon=8;
 const finite=Number.isFinite;
@@ -120,18 +120,29 @@ export function fxChannelPlotItems(levels,closedBars,projection){
     const level=levels.find(l=>l.scope===scope&&l.role===item.channelRole);
     if(!finite(level.inner))return {...item,channelScope:scope};
     const inside=projection.priceY(level.inner);
-    const anchors=[];
-    for(const t of level.anchors){
-      const col=level.role==='roof'?2:3,sign=level.role==='roof'?1:-1;
-      let at=-1;
-      for(let i=0;i<closedBars.length;i++){
-        const bar=closedBars[i];
-        if(bar[0]<t||bar[0]>=t+level.minutes*60)continue;
-        if(at<0||sign*(bar[col]-closedBars[at][col])>0)at=i;
-      }
-      if(at>=0&&sign*(closedBars[at][col]-level.inner)>=0)anchors.push(projection.position(at));
+    const anchors=[],points=[],events=[];
+    const field=level.role==='roof'?2:3;
+    for(let j=0;j<level.anchors.length;j++){
+      // Check the actual producing wick, not the highest visible remnant
+      // of an aggregate candle or the outer line of a multi-price zone.
+      const time=level.wicks?.[j]??level.anchors[j];
+      const i=closedBars.findIndex(b=>b[0]===time);
+      if(i<0||closedBars[i][field]!==level.tips?.[j])continue;
+      const x=projection.position(i),y=projection.priceY(level.tips[j]);
+      if(Number.isFinite(x)&&Number.isFinite(y)){anchors.push(x);points.push({x,y});}
     }
-    return {...item,inside,anchors,channelScope:scope,confirmed:level.confirmed};
+    const ev=projection.channels?.[scope];
+    const side=level.role==='roof'?'up':'down';
+    if(ev?.side===side&&projection.step>0){
+      for(const [kind,at] of [['break',ev.breakAt],['retest',ev.retestAt],['return',ev.returnAt]]){
+        if(!at)continue;
+        const i=closedBars.findIndex(b=>b[0]+projection.step===at);
+        if(i<0)continue;
+        const x=projection.position(i),y=projection.priceY(closedBars[i][4]);
+        if(Number.isFinite(x)&&Number.isFinite(y))events.push({kind,x,y});
+      }
+    }
+    return {...item,inside,anchors,points,events,channelScope:scope,confirmed:level.confirmed};
   }));
   return groups.every(g=>g.length===2)?groups.flat():[];
 }

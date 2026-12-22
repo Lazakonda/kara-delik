@@ -2,6 +2,12 @@
 // Always keep the original message in the composer, history and plan preview.
 const fold=s=>s.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'');
 const questions=[
+  [/^(?:fx|fx ?matik)(?: i| yi| kanallarini| bolgelerini)? (?:oku|incele|analiz et|yorumla|bir daha kontrol et|tekrar kontrol et|kontrol|yeniden hesapla|neden boyle cizdin|fitil mi kirilim mi|kirilim var mi|kirilmis mi|cati kirildi mi|zemin kirildi mi|catida kirilim var mi|zeminde kirilim var mi|kanallarini kontrol et)$/, 'FX kontrol'],
+  [/^(?:fx|fx ?matik)(?: te| de| kanali| kanallarinda)? (?:geri test|retest|geri testi|tekrar test|son kirilim)(?: var mi| geldi mi| oldu mu| tuttu mu| yapti mi| ne zaman| ne durumda| nerede| kontrolu| kontrol et)?$/, 'FX geri test'],
+  [/^(?:fx|fx ?matik)(?: e| te| de| bolgelerine| kanalina| seviyelerine| sinirlarina)? (?:mesafe|mesafeler|uzaklik|ne kadar uzak|ne kadar kaldi|fiyata uzakligi|mesafeyi goster|en yakin seviye|en yakin bolge)(?: nedir| ne| ne kadar| hangisi| kac| nerede)?$/, 'FX mesafe'],
+  [/^(?:read fx|check fx|fx analysis)$/, 'FX kontrol'],
+  [/^(?:fx retest|check fx retest)$/, 'FX geri test'],
+  [/^(?:fx distance|distance to fx zones)$/, 'FX mesafe'],
   [/^(?:ne yapabilirsin|neler yapabiliyorsun|sana ne yazabilirim|komutlari ornekle|ornek komutlar|ornek verir misin|hangi komutlari biliyorsun)$/, 'komut örnekleri'],
   [/^(?:(?:bu|su) )?(?:grafigi|grafige|grafikte|grafik|piyasayi|piyasa|piyasada) (?:bir bak|bir oku|inceleyiver|ne goruyorsun|ne oluyor|neler oluyor|ne anlatiyor|ne durumda|nasil gorunuyor|teknik olarak yorumla|kisaca anlat|ozet gec|yorumlasana|analiz etsene|cozumle)$/, 'teknik özet ver'],
   [/^(?:durum ne|durum nasil|kisa bir analiz|bir analiz yap|son durum ne|kisa ozet gec|teknik bir analiz yap|analiz yapar misin|burada ne goruyorsun)$/, 'teknik özet ver'],
@@ -53,6 +59,10 @@ export function adamChatPhrase(raw){
     if(match&&t[match.index-1]===' '){t=t.slice(0,match.index)+verb;break;}
   }
   t=t.replace(/ (?:grafikte|grafige|grafikten|yeniden|tekrar|bir|bi) (ciz|goster|ekle|ac|kaldir|sil|gec)$/,' $1');
+  const selection=/^(?:(?:sadece|yalnizca) )?(?:fx|fx ?matik|f x)(?: i| yi)? (?:sadece |yalnizca )?(ana|ara|yerel) (?:kanal|kanali|kanalini|bolgeleri|bolgelerini) (?:ciz|goster|ekle|isaretle|yenile)$/.exec(t);
+  if(selection)return selection[1]==='ana'?'FX ana kanal çiz':'FX ara kanal çiz';
+  if(t==='draw main fx channel')return 'FX ana kanal çiz';
+  if(t==='draw local fx channel')return 'FX ara kanal çiz';
   const fx=/^(?:fx|ef iks|f x|fx ?matik|(?:sedat kisi(?:s)?al|fx ?matik) (?:gibi|tarzinda)(?: fx)?)(?: i| yi)?(?: (?:ana ve ara )?(?:kanal|kanallar|kanali|kanalini|kanallari|kanallarini|cizim|cizimi|cizimini|bolgeleri|bolgelerini|cizgilerini|seviyelerini|cati ve zemini|kanal cizgilerini))? (ciz|goster|yap|ac|ekle|isaretle|yenile|guncelle|sil|kaldir|kapat)$/.exec(t);
   if(fx)return /^(sil|kaldir|kapat)$/.test(fx[1])?'FX sil':'FX çiz';
   if(/^(?:fxciz|ciz fx|fx kanal cizimi yap)$/.test(t))return 'FX çiz';

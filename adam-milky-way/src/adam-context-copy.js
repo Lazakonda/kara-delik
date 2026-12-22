@@ -1,4 +1,4 @@
-import {contextRisk} from './adam-scenario-context.js?v=99713';
+import {contextRisk} from './adam-scenario-context.js?v=99723';
 
 const direction=(d,t)=>d===1?t('up','yukarı'):d===-1?t('down','aşağı'):t('flat','yatay');
 const period=(n,t)=>n%1440===0?n/1440+t('d',' gün'):n%60===0?n/60+t('h',' sa'):n+t('m',' dk');
@@ -12,7 +12,9 @@ function phaseName(p,t){
     case 'held':return side+t(' · retest held',' · geri test korundu');
     case 'broken':return side+t(' · waiting for retest',' · geri test bekleniyor');
     case 'returned':return t('back inside','kanala döndü');
-    default:return t('inside','kanal içinde');
+    default:return p.wickUp&&p.wickDown?t('both wicks outside, close inside','iki fitil dışarıda, kapanış içeride'):
+      p.wickUp?t('wick above roof, close inside','fitil çatı üstünde, kapanış içeride'):
+      p.wickDown?t('wick below floor, close inside','fitil zemin altında, kapanış içeride'):t('inside','kanal içinde');
   }
 }
 export function contextCopy(scan,selection,{price,time,t}){
@@ -34,9 +36,12 @@ export function contextCopy(scan,selection,{price,time,t}){
     if(!pair?.length)continue;
     const state=fx.channels[scope],z=pair[0];
     const title='FX · '+(scope==='main'?t('Main','Ana'):t('Local','Ara'))+' '+period(z.minutes,t);
-    zones.push(title+' · '+phaseName(state,t));
+    const provisional=state.side&&pair.some(level=>!level.confirmed&&level.role===(state.side==='up'?'roof':'floor'));
+    zones.push(title+' · '+phaseName(state,t)+(provisional?t(' · single touch',' · tek temas'):''));
+    if(state.frozen)details.push(title+t(' · pre-break range · close ',' · kırılım öncesi kanal · kapanış ')+(state.age+1)+'/12');
     details.push(title+' · '+phaseName(state,t)+(state.breakAt?' · '+time(state.breakAt):'')+
-      (state.retestAt?' → '+time(state.retestAt):''));
+      (state.retestAt?t(' · retest ',' · geri test ')+time(state.retestAt):'')+
+      (state.returnAt?t(' · return ',' · dönüş ')+time(state.returnAt):''));
     for(const level of pair){
       const limits=[level.price,level.inner].sort((a,b)=>a-b).map(v=>price(v));
       details.push(zoneName(level,t)+' '+[...new Set(limits)].join(' – ')+' · '+

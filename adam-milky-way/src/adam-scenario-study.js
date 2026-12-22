@@ -1,6 +1,6 @@
 import {chartDepth} from './adam-chart-depth.js?v=99720';
 import {measureReading} from './adam-price-reading.js?v=99685';
-import {readContext,contextRisk} from './adam-scenario-context.js?v=99713';
+import {readContext,contextRisk} from './adam-scenario-context.js?v=99723';
 import {scenarioFor,followScenario,scenarioOutcomeR,reviewHorizons,validBar} from './market.js?v=99341';
 import {wilderAtr,scenarioTrend} from './scenario-levels.js?v=99125';
 

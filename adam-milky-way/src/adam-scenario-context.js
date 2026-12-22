@@ -1,6 +1,6 @@
 // Closed-candle evidence shared by ADAM's chart reading, plan review and animation.
 import {validBar,followScenario} from './market.js?v=99341';
-import {fxPriceZones} from './fx-price-zones.js?v=99673';
+import {fxPriceZones} from './fx-price-zones.js?v=99723';
 import {wilderAtr,scenarioTrend} from './scenario-levels.js?v=99125';
 
 const mean=(rows,n)=>rows.length<n?null:rows.slice(-n).reduce((sum,b)=>sum+b[4],0)/n;

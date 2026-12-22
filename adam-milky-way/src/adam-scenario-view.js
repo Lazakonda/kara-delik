@@ -1,7 +1,7 @@
 import {depthCopy} from './adam-chart-depth.js?v=99720';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
-import {contextCopy,auditCopy} from './adam-context-copy.js?v=99713';
-import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99720';
+import {contextCopy,auditCopy} from './adam-context-copy.js?v=99723';
+import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99723';
 
 import {scenarioRuleVersion} from './market.js?v=99341';
 import {measuredPatterns} from './scenario-structures.js?v=99184';
@@ -499,7 +499,9 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
       const breaks=fx.levels.filter(z=>{const ev=fx.channels?.[z.scope];
         return z.confirmed&&['broken','held'].includes(ev?.phase)&&z.role===(ev.side==='up'?'roof':'floor');});
       const opposite=breaks.some(z=>(z.role==='roof'?1:-1)!==l.direction);
-      const comment=opposite?t('An FX break opposes this direction.','Bu yöne ters bir FX kırılımı var.'):
+      const mixed=opposite&&breaks.some(z=>(z.role==='roof'?1:-1)===l.direction);
+      const comment=mixed?t('Main and local FX breaks disagree.','Ana ve ara FX kırılımları ters yönde.'):
+        opposite?t('An FX break opposes this direction.','Bu yöne ters bir FX kırılımı var.'):
         breaks.length?t('FX break in the same direction.','FX kırılımı aynı yönde.'):
         t('No independent FX break confirmation.','FX kırılım teyidi yok.');
       text.push(comment);

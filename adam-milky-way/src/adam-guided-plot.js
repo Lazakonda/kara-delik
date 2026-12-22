@@ -128,7 +128,7 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
     c.fillRect(floor.x,roof.inside,(floor.end-floor.x)*a,floor.inside-roof.inside);
   }
   const tags=[];
-  items.forEach(({x,end,y,base,title,channelRole,channelScope,diagonal,inside,anchors,confirmed},i)=>{
+  items.forEach(({x,end,y,base,title,channelRole,channelScope,diagonal,inside,anchors,points,events,confirmed},i)=>{
     const a=frame.amountAt(i);if(!a)return;
     const zone=Number.isFinite(inside),main=channelScope==='main';
     const boundary=zone?(main?'#68b5ff':'#77d8e8'):channelRole==='roof'?'#dec9a3':channelRole==='floor'?'#b8cdc0':null;
@@ -143,6 +143,32 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
     c.strokeStyle=tint;c.lineWidth=main?1.5:1.1;
     c.setLineDash(zone?(confirmed?[]:[4,3]):main?[5,3]:[]);c.beginPath();c.moveTo(x,y);
     c.lineTo(tip,diagonal?mix(y,base,a):y);c.stroke();
+    if(zone){
+      // Reveal actual pivot coordinates as the pointer reaches their bar.
+      c.fillStyle=tint;
+      for(const dot of points??(anchors??[]).map(x=>({x,y}))){
+        if(dot.x<x||dot.x>tip||dot.y<top||dot.y>bottom)continue;
+        c.beginPath();c.arc(dot.x,dot.y,2.3,0,Math.PI*2);c.fill();
+      }
+      c.setLineDash([]);c.lineWidth=1.4;
+      for(const m of events??[]){
+        if(m.x<x||m.x>tip||m.y<top||m.y>bottom)continue;
+        const px=m.x,py=m.y;
+        c.strokeStyle=tint;c.fillStyle='#151618';
+        c.beginPath();
+        if(m.kind==='return'){
+          c.moveTo(px-3,py-3);c.lineTo(px+3,py+3);
+          c.moveTo(px+3,py-3);c.lineTo(px-3,py+3);
+        }else if(m.kind==='retest'){
+          c.arc(px,py,4,0,Math.PI*2);c.fill();
+        }else{
+          const d=channelRole==='roof'?-1:1;
+          c.moveTo(px,py+d*4);c.lineTo(px-3.5,py-d*3);c.lineTo(px+3.5,py-d*3);
+          c.closePath();c.fill();
+        }
+        c.stroke();
+      }
+    }
     if(a<1)return;
     let label=title,cy=y-11,color=boundary?'#303332':'#294351';
     if(zone){
@@ -151,8 +177,6 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
       if(!confirmed)label+=' *';
       // Off-screen prices get a direction cue, never a false line on the edge.
       if(y<top||y>bottom)label=(y<top?'↑ ':'↓ ')+label;
-      c.fillStyle=tint;
-      for(const px of anchors)if(px>=x&&px<=tip){c.beginPath();c.arc(px,y,2.3,0,Math.PI*2);c.fill();}
     }
     if(p){
       const long=p.target>p.entry,dir=long?1:-1;
