@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99721";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99722";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -5887,8 +5887,8 @@ function drawAdamAverage(ctx,{data,firstVisible,ending,position,priceY,right,bot
   });
   ctx.restore();
 }
-function replyAdam(text,details='',historyReading=null){
-  chartQuestion={workspaceReply:text,workspaceDetails:details,...(historyReading?{historyReading}:{})};
+function replyAdam(text,details='',historyReading=null,fullReading=null){
+  chartQuestion={workspaceReply:text,workspaceDetails:details,...(historyReading?{historyReading}:{}),...(fullReading?{fullReading}:{})};
   renderChartAnswer();
 }
 function syncAdamLayers(ids,preset){
@@ -9908,6 +9908,8 @@ function sameStudyMarket(plan){
 }
 function studyRequest(message){
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  if(fullReadingReceipt()&&(/^(?:adam |peki )?(?:yuklu mumlarin (?:hepsini|tamamini) okudun mu|yuklu mumlarin kaci okundu)$/.test(q)||
+     /^did you read all (?:the )?loaded candles$/.test(q)))return {kind:'full-reading-coverage'};
   // Explicit visible-range wording must not fall through to the live study.
   if(/^(?:(?:adam|lutfen) )*(?:(?:sadece|yalnizca) )?(?:ekrandaki|gorunen|su an gorunen|grafikte gorunen) (?:(?:kapanmis|kapanan) )?(?:mumlari|barlari) (?:oku|incele|yorumla|okur musun|okuyabilir misin|inceler misin|inceleyebilir misin)(?: lutfen)?$/.test(q)||
      /^(?:please )?read (?:only )?(?:the )?visible (?:closed )?candles(?: please)?$/.test(q))
@@ -10020,6 +10022,40 @@ function visibleOhlcReadingCopy(scan,scope){
       ' · '+phrase('Low–high: ','En düşük–en yüksek: ')+level(low)+' – '+level(high),
   ].join('\n');
 }
+function fullReadingReceipt(){
+  return chartQuestion?.fullReading??chartQuestion?.historyReading?.coverage??chartQuestion?.comparisonStudy?.coverage;
+}
+function fullReadingKey(rows){
+  return JSON.stringify(rows.map(row=>Array.isArray(row)?row.slice(0,5):null));
+}
+function fullReadingCoverage(rows,end){
+  return Object.freeze({stamp:studyScope(),offset:chartOffset,replay:replayEnd,end,
+    earlier:end-rows.length,later:bars.length-end,count:rows.length,rows:fullReadingKey(rows)});
+}
+function fullReadingMatches(receipt){
+  if(!receipt||receipt.stamp!==studyScope()||receipt.offset!==chartOffset||receipt.replay!==replayEnd||tracked||
+     !adamVerifiedClosedChartWindow(chartFrame))return false;
+  const end=(replayEnd??bars.length)-chartOffset;
+  return end===receipt.end&&bars.length-end===receipt.later&&
+    fullReadingKey(bars.slice(receipt.earlier,end))===receipt.rows;
+}
+function fullReadingCoverageCopy({count,earlier,later}){
+  const summary=phrase('Reading coverage: ','Okuma kapsamı: ')+count+'/'+(count+earlier)+phrase(
+    ' loaded candles read through this chart boundary.',' yüklü mum, grafik sınırına kadar okundu.');
+  return [summary,earlier?earlier+phrase(' older loaded candles were outside the 720-candle limit.',
+    ' daha eski yüklü mum 720 mum sınırının dışında kaldı.'):'',
+    later?later+phrase(' loaded records after the chart boundary were not used.',
+      ' yüklü kayıt grafik sınırından sonra kaldığı için kullanılmadı.'):''].filter(Boolean).join(' ');
+}
+function replyFullReadingCoverage(){
+  const receipt=fullReadingReceipt();
+  if(!receipt)return;
+  const same=fullReadingMatches(receipt);
+  const answer=same?fullReadingCoverageCopy(receipt):phrase(
+    'The chart or the recorded candle range changed. Ask “Read the whole chart” again. I did not run a new reading.',
+    'Grafik ya da kayıtlı mum aralığı değişti. Yeniden “Grafiği baştan sona oku” de. Yeni okuma çalıştırmadım.');
+  replyAdam(answer,'',chartQuestion?.historyReading,receipt);
+}
 function replyVisibleChartReading(scope,intent,previous=null){
   const frame=chartFrame,offset=chartOffset,input=bars,stamp=studyScope();
   const explicit=previous?.explicit??Boolean(intent.viewport&&intent.lens!=='full');
@@ -10079,8 +10115,9 @@ function replyVisibleChartReading(scope,intent,previous=null){
     'Geçmiş grafiği yerinde tuttum; animasyon yerine metinle anlattım.'):'';
   const basis=chartType==='heikin'?phrase('The reading uses the underlying OHLC candles, not the transformed candles.',
     'Okuma, dönüşümlü mumlardan değil kaynak OHLC mumlarından yapıldı.'):'';
-  replyAdam([checked,bounds,count,result.text,mode,basis].filter(Boolean).join('\n'),result.details,
-    previous??Object.freeze({...historyReading,rows:rowKey,explanation:explicit?Object.freeze({
+  const coverage=whole?fullReadingCoverage(rows,window.last):null;
+  replyAdam([checked,bounds,count,coverage?fullReadingCoverageCopy(coverage):'',result.text,mode,basis].filter(Boolean).join('\n'),result.details,
+    (whole?null:previous)??Object.freeze({...historyReading,rows:rowKey,coverage,explanation:explicit?Object.freeze({
       mode:gapped?'gap':short?'short':'technical',count:scan.inputBars,
       gapCount:gapped?.gapCount??0,rsiShown:/\bRSI14\b/.test(result.text),
     }):null}));
@@ -10153,6 +10190,7 @@ function explainVisibleChartReading(receipt,part){
 }
 
 function runScenarioRequest(intent){
+  if(intent.kind==='full-reading-coverage'){replyFullReadingCoverage();return;}
   if(intent.kind==='history-explain'){explainVisibleChartReading(chartQuestion?.historyReading,intent.part);return;}
   if(intent.kind==='history-recheck'){
     const reading=chartQuestion?.historyReading;
@@ -10397,6 +10435,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
         phrase('No current plan.','Güncel plan çıkarmadım.'));return;
     }
     const {total:cost,horizon}=historicalSettings();
+    const coverage=focus==='read'&&options.lens==='full'?fullReadingCoverage(bars.slice(-720),bars.length):null;
     const scan=createScenarioScan(bars,{cadence:Number(scope.interval)*60,now:gate.now,cost,horizon});
     if(!scan){fail(scope.symbol+phrase(' · Need 24 consecutive valid closes.',' · 24 kesintisiz, geçerli mum kapanışı gerekiyor.'));return;}
     const closeTime=bars.at(-1)[0];
@@ -10411,6 +10450,10 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       if(!active()||!valid()){changed();return;}
       const current=studyGate();
       if(study.key!==studyDecisionKey(current)){changed();return;}
+      if(coverage){
+        if(coverage.count!==study.scan.inputBars||!fullReadingMatches(coverage)){changed();return;}
+        study.coverage=coverage;
+      }
       study.running=false;
       if(plot&&!study.visible){fail(phrase('Chart drawing could not be verified.','Çizimi bu grafikte doğrulayamadım.'));return;}
       if(tour){
@@ -10517,6 +10560,7 @@ function currentStudyAnswer(study){
     return {text:studyNotice()};
   }
   const answer=studyAnswer(study.scan,study.selection,{focus:study.focus,lens:study.lens,symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
+  if(study.coverage)answer.text=fullReadingCoverageCopy(study.coverage)+'\n'+answer.text;
   if(study.recheck)answer.text=study.recheck+'\n'+answer.text;
   if(study.review){
     const compact=study.focus==='fx'||study.focus==='explain';

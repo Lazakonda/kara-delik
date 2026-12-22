@@ -19,7 +19,8 @@ import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAns
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
-const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready',replayEnd=null;
+const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready';
+let replayEnd=null;
 const output=document.querySelector('output'),trace=byId('trace'),chart=byId('chart'),clearGuided={};
 const instruments=['BTC/USD','XAU/USD'].map(name=>({name,code:name.replace('/','')}));
 const instrumentsByName=new Map(instruments.map(i=>[i.name,i]));
@@ -47,7 +48,7 @@ const readChartTab=async s=>({kind:'ready',bars:makeBars(280,s.interval)});
 const installChartTab=(p,s)=>{tab=s.symbol;loadedInterval=s.interval;source='biquote';bars=p.bars;marketRevision++;return true;};
 const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
-const replyAdam=(s,details='',historyReading=null)=>{chartQuestion={workspaceReply:s,workspaceDetails:details,historyReading};output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
+const replyAdam=(s,details='',historyReading=null,fullReading=null)=>{chartQuestion={workspaceReply:s,workspaceDetails:details,historyReading,fullReading};output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
 function renderChartAnswer(){
  const q=chartQuestion;
  if(q?.comparisonStudy)output.textContent=currentStudyAnswer(q.comparisonStudy).text;
@@ -58,7 +59,7 @@ const chartWindow=()=>Number(byId('pan-history').dataset.capacity??50),adamPrice
 const render=()=>draw();
 function draw(){
  scenarioPaintReceipt=null;chart.dataset.draws=String(++draws);
- const end=bars.length-chartOffset,first=Math.max(0,end-chartWindow()),closedBars=bars.slice(first,end);
+ const end=(replayEnd??bars.length)-chartOffset,first=Math.max(0,end-chartWindow()),closedBars=bars.slice(first,end);
  const projection=studyProjection(),bottom=testBottom;
  const open=!chartOffset&&byId('clear-history-pan').dataset.forming==='true'?marketNow/1000:null;
  const times=closedBars.map(b=>b[0]);
@@ -152,7 +153,13 @@ byId('readiness').onclick=()=>{
 byId('pan-history').onclick=()=>{chartOffset=33;hovered=18;keyboardCandle=22;draw();
  chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);
 };
-byId('clear-history-pan').onclick=()=>{chartOffset=0;draw();};
+byId('clear-history-pan').onclick=()=>{
+ chartOffset=0;
+ replayEnd=Number(byId('clear-history-pan').dataset.replay)||null;
+ const fixture=Number(byId('clear-history-pan').dataset.load);
+ if(fixture)bars=makeBars(fixture);
+ draw();
+};
 byId('revise-history').onclick=()=>{const i=bars.length-chartOffset-3;
  bars=bars.map((row,n)=>n===i?[row[0],row[1],row[2]+.125,row[3],row[4]]:row);draw();
 };
@@ -630,6 +637,48 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();
   await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/kaynak zaman dilimine dön: 5 dk/);
+  await page.reload();
+  await page.locator('#clear-history-pan').click();
+  await page.locator('#clear-history-pan').evaluate(el=>el.dataset.load='820');
+  await page.locator('#clear-history-pan').click();
+  await send('Yüklü mumların hepsini okudun mu?');await wait(/No match/);
+  await send('Grafiği baştan sona oku');await wait(/720\/820 yüklü mum/);
+  assert.match(await answer.innerText(),/100 daha eski yüklü mum/);
+  assert.doesNotMatch(await answer.innerText(),/kayıt grafik sınırından sonra/);
+  const fullDraws=await canvas.getAttribute('data-draws'),fullTrace=await page.locator('#trace').textContent();
+  await send('Yüklü mumların hepsini okudun mu?');await wait(/720\/820 yüklü mum.*100 daha eski/);
+  await send('Did you read all the loaded candles?');await wait(/720\/820 yüklü mum/);
+  assert.equal(await canvas.getAttribute('data-draws'),fullDraws);
+  assert.equal(await page.locator('#trace').textContent(),fullTrace);
+  await page.locator('#revise-history').click();
+  await send('Yüklü mumların hepsini okudun mu?');await wait(/kayıtlı mum aralığı değişti/);
+  assert.doesNotMatch(await answer.innerText(),/720\/820/);
+  await page.locator('#pan-history').click();
+  const pannedDraws=await canvas.getAttribute('data-draws');
+  await send('Grafiği baştan sona oku');await wait(/720\/787 yüklü mum/);
+  await send('Yüklü mumların kaçı okundu?');await wait(/720\/787 yüklü mum.*67 daha eski.*33 yüklü kayıt/);
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  assert.equal(await canvas.getAttribute('data-draws'),pannedDraws);
+  await page.locator('#clear-history-pan').evaluate(el=>el.dataset.load='280');
+  await page.locator('#clear-history-pan').click();
+  await send('Yüklü mumların hepsini okudun mu?');await wait(/kayıtlı mum aralığı değişti/);
+  await send('Grafiği baştan sona oku');await wait(/280\/280 yüklü mum/);
+  await send('Yüklü mumların hepsini okudun mu?');await wait(/280\/280 yüklü mum/);
+  assert.doesNotMatch(await answer.innerText(),/sınırının dışında|sonra kaldığı/);
+  await page.locator('#clear-history-pan').evaluate(el=>{el.dataset.load='820';el.dataset.replay='780';});
+  await page.locator('#clear-history-pan').click();
+  await send('Grafiği baştan sona oku');await wait(/720\/780 yüklü mum.*60 daha eski.*40 yüklü kayıt/);
+  await send('Yüklü mumların hepsini okudun mu?');await wait(/720\/780 yüklü mum/);
+  await page.locator('#clear-history-pan').evaluate(el=>delete el.dataset.replay);
+  await page.locator('#clear-history-pan').click();
+  await send('Yüklü mumların hepsini okudun mu?');await wait(/kayıtlı mum aralığı değişti/);
+  await send('Grafiği baştan sona oku');await wait(/720\/820 yüklü mum/);
+  await canvas.click();
+  await send('Yüklü mumların hepsini okudun mu?');await wait(/kayıtlı mum aralığı değişti/);
+  await page.reload();
+  await page.locator('#clear-history-pan').click();
+  await send('Ekrandaki mumları oku');await wait(/Görünen aralık/);
+  await send('Yüklü mumların hepsini okudun mu?');await wait(/No match/);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
@@ -639,6 +688,7 @@ try{
  console.log('Gapped visible-range candle summary passed.');
  console.log('Scoped visible reading explanation passed.');
  console.log('Scoped visible reading readiness passed.');
+ console.log('Scoped full reading coverage passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
