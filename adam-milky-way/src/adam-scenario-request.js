@@ -108,6 +108,13 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Explain the previous wait decision without rerunning or plotting a new plan.
   if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
     return {kind:'review',focus:'wait'};
+  // Why an outcome is uncertain: inspect only the previous draft's evidence.
+  if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) sonucu (?:neden|niye) belirsiz|sonuc neden belirsiz|why is the (?:plan )?outcome uncertain)$/.test(question))
+    return {kind:'review',focus:'outcome',evidence:'reason'};
+  if(/^(?:tetik ve (?:stop|sl) ayni mumda mi|teyit mumunda (?:stop|sl) da goruldu mu)$/.test(question))
+    return {kind:'review',focus:'outcome',evidence:'trigger-stop'};
+  if(/^(?:ayni mumda (?:hedef ve stop|stop ve hedef|tp ve sl|sl ve tp) (?:goruldu|geldi) mu|(?:hedef ve stop|tp ve sl) ayni mumda mi)$/.test(question))
+    return {kind:'review',focus:'outcome',evidence:'both-exits'};
   // Outcome questions inspect the original draft, not a fresh setup.
   if(context&&/^(?:(?:onceki|son|bu) (?:plan|taslak|senaryo) )?(?:(?:hedefe|stopa|tp ye|sl ye) (?:geldi mi|degdi mi|ulasti mi|vurdu mu)|tetik (?:calisti mi|geldi mi)|(?:tp|sl|hedef|stop) (?:oldu mu|geldi mi|goruldu mu))$/.test(question))
     return {kind:'review',focus:'outcome'};

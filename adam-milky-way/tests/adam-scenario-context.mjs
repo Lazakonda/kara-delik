@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {readContext,contextRisk,auditPrior} from '../src/adam-scenario-context.js';
-import {contextCopy,auditCopy} from '../src/adam-context-copy.js';
+import {contextCopy,auditCopy,auditEvidenceCopy} from '../src/adam-context-copy.js';
 import {createScenarioScan} from '../src/adam-scenario-study.js';
 import {scenarioSelection,studyAnswer} from '../src/adam-scenario-view.js';
 const parse=s=>readScenarioRequest(s,x=>['xauusd','altin','xau/usd'].includes(x)?'XAU/USD':null,true);
@@ -72,3 +72,32 @@ for(const t of [(en,tr)=>tr,(en,tr)=>en]){
  assert(auditCopy({status:'ambiguous'},step,opts).length>10);
 }
 console.log('ADAM context, FX, review outcomes, read-only questions and intent boundaries passed.');
+
+for(const [phrase,evidence] of [
+ ['Planın sonucu neden belirsiz?','reason'],['Bu taslağın sonucu niye belirsiz?','reason'],
+ ['Tetik ve stop aynı mumda mı?','trigger-stop'],['Aynı mumda hedef ve stop görüldü mü?','both-exits']
+]){
+ for(const context of [false,true])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',evidence});
+ assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
+ assert.equal(parse(phrase.slice(0,-1)+' ve emir ver'),null);
+}
+const tr=(en,tr)=>tr;
+const recorded={...prev,scan:{horizon:6,window:[first]}};
+function evidence(rows,question='reason',draft=recorded){
+ const closed=[first,...rows];
+ const out=auditPrior(draft,closed,step,now);
+ return auditEvidenceCopy(draft,out,closed,{t:tr,question});
+}
+assert.match(evidence([candle(1,99,106,94,104)],'trigger-stop'),/stopa temas etti ve kapanışı tetik/);
+assert.match(evidence([candle(1,99,112,94,104)],'both-exits'),/Mum hedefe de temas etti, ancak tetik teyidi sayılmadı/);
+assert.match(evidence([candle(1,99,112,96,111)]),/hedefte veya hedefin ötesinde kapandı/);
+assert.match(evidence([trig,candle(2,101,111,94,105)],'both-exits'),/aynı mum hem stopa hem hedefe temas etti/);
+assert.match(evidence([trig,candle(2,101,111,94,105)],'trigger-stop'),/sorduğun çakışmayı göstermiyor/);
+assert.match(evidence([trig,candle(2,111,113,110,112)]),/hedef seviyesinin ötesinde açıldı/);
+assert.match(evidence([trig,candle(2,94,96,93,96)]),/stop seviyesinin ötesinde açıldı/);
+assert.match(evidence([trig,candle(3,101,111,94,105)]),/eksik veya kesintili/);
+assert.match(evidence([trig], 'reason',{...recorded,scan:{horizon:6,window:[candle(0,98,100,96,99)]}}),/artık kayıtlı taslakla eşleşmiyor/);
+assert.equal(evidence([trig,candle(2,101,111,94,105)],'reason',prev),'');
+assert.equal(evidence([trig],'reason'),'');
+const short={...recorded,selection:{kind:'conditional',levels:{direction:-1,entry:100,stop:105,target:90}}};
+assert.match(evidence([candle(1,101,103,96,99),candle(2,89,90,87,88)],'reason',short),/hedef seviyesinin ötesinde açıldı/);

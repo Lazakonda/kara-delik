@@ -72,3 +72,39 @@ export function auditCopy(out,step,{time,t}){
   const at=out.outcomeTime??out.triggerTime;
   return t('Previous scenario · ','Önceki taslak · ')+t(...msg)+(Number.isFinite(at)?' · '+time(at+step):'');
 }
+
+// Describe only the bar identified by a verified audit; do not reevaluate
+// whether the setup qualified or infer the order of prices inside a candle.
+export function auditEvidenceCopy(previous,out,closed,{t,question}){
+  if(out?.status==='revised')return t('The source candles no longer match the saved draft.','Kaynak mumlar artık kayıtlı taslakla eşleşmiyor.');
+  if(out?.status==='gap')return t('The closed candles needed to check the draft are not continuous or not loaded.','Taslağı izlemek için gereken kapanmış mumlar eksik veya kesintili.');
+  if(out?.status!=='ambiguous')return out&&question!=='reason'?
+    t('The available outcome record did not flag this overlap.','Eldeki sonuç kaydı bu çakışmayı göstermiyor.'):'';
+  const plan=previous?.selection?.levels;
+  const bar=closed.find(b=>b[0]===out.outcomeTime);
+  if(!previous?.scan?.window?.length||!bar||![1,-1].includes(plan?.direction))return '';
+  const [,open,high,low,close]=bar;
+  const d=plan.direction,stop=d*((d===1?low:high)-plan.stop)<=0;
+  const target=d*((d===1?high:low)-plan.target)>=0;
+  const before=out.triggerTime===null;
+  const beyondStop=d*(open-plan.stop)<0,beyondTarget=d*(open-plan.target)>0;
+  const lines=[];
+  if(before&&stop){
+    lines.push(t('The same candle touched the stop and would otherwise have confirmed the trigger at its close.','Aynı mum stopa temas etti ve kapanışı tetik için gereken koşulları da sağladı.'));
+    if(target)lines.push(t('Its range also includes the target, but no trigger was confirmed.','Mum hedefe de temas etti, ancak tetik teyidi sayılmadı.'));
+  }else if(before&&target){
+    lines.push(d*(close-plan.target)>=0?
+      t('The candidate trigger candle closed at or beyond the target.','Tetik adayı olan mum hedefte veya hedefin ötesinde kapandı.'):
+      t('The candidate trigger candle also touched the target. That is not a verified touch after confirmation.','Tetik adayı olan mum hedefe de temas etti. Bu, teyitten sonra gerçekleşmiş bir hedef teması sayılmaz.'));
+  }else if(!before&&out.triggerTime<out.outcomeTime){
+    if(stop&&target)lines.push(t('After the trigger close, one candle touched both the stop and the target.','Tetik kapanışından sonra aynı mum hem stopa hem hedefe temas etti.'));
+    if(beyondStop||beyondTarget)lines.push(beyondStop?
+      t('The candle opened beyond the stop.','Mum stop seviyesinin ötesinde açıldı.'):
+      t('The candle opened beyond the target.','Mum hedef seviyesinin ötesinde açıldı.'));
+  }
+  if(!lines.length)return '';
+  if((question==='trigger-stop'&&!(before&&stop))||(question==='both-exits'&&!(stop&&target)))
+    lines.unshift(t('The record does not show that specific overlap.','Kayıt, sorduğun çakışmayı göstermiyor.'));
+  lines.push(t('These are candle observations, not an intrabar sequence or a confirmed execution.','Kapanmış mum verisinden olayların sırası veya gerçekleşen emir doğrulanamaz.'));
+  return lines.join(' ');
+}

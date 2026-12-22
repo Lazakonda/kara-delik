@@ -9,10 +9,10 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
 <button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
-<button id=outcome>Load outcome fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
+<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
-import {auditCopy} from '/src/adam-context-copy.js';
+import {auditCopy,auditEvidenceCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer} from '/src/adam-scenario-view.js';
@@ -84,6 +84,11 @@ byId('outcome').onclick=()=>{
  lastCompletedAdamStudy={symbol:tab,provider:source,broker:chartBroker,period:'5',closeTime:anchor,
   scan:{at:anchor+300,horizon:6,window:[bars[0]]},selection:{kind:'conditional',levels:{entry:100,stop:95,target:110,direction:1}}};
  chartQuestion=null;
+};
+byId('ambiguous').onclick=()=>{
+ byId('outcome').onclick();
+ const time=bars[2][0];
+ bars[2]=[time,101,111,94,105];
 };
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
@@ -277,10 +282,19 @@ try{
   await send('Stopa değdi mi?');await wait(/tetikten sonra SL görüldü/);
   assert.doesNotMatch(await answer.innerText(),/TP görüldü|Giriş koşulu/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await page.locator('#ambiguous').click();
+  await send('Planın sonucu neden belirsiz?');
+  await wait(/sıralama belirsiz[\s\S]*aynı mum hem stopa hem hedefe temas etti/i);
+  await send('Aynı mumda hedef ve stop görüldü mü?');await wait(/aynı mum hem stopa hem hedefe temas etti/i);
+  await send('Tetik ve stop aynı mumda mı?');await wait(/Kayıt, sorduğun çakışmayı göstermiyor/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  assert.doesNotMatch(await answer.innerText(),/kontrol gerçekleştirdi|Giriş koşulu/);
   await canvas.click();
+  await send('Planın sonucu neden belirsiz?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan outcome ambiguity passed.');
  console.log('Scoped plan trigger quality passed.');
  console.log('Scoped plan trigger distance passed.');
  console.log('Scoped plan level basis passed.');
