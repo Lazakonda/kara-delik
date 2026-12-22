@@ -1,4 +1,4 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99737';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99738';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99737';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99723';
 import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99735';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99737";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99738";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10497,6 +10497,34 @@ function runScenarioRequest(intent){
         online:navigator.onLine!==false,autoFollow,session,viewOffset:chartOffset});
       replyAdam(completed.symbol+' · '+completed.period+phrase('m',' dk')+' · '+completed.provider+'\n'+
         recheckReadinessCopy(check,{time:timeLabel,t:phrase}));return;
+    }
+    if(intent.focus==='plan-help'){
+      const completed=lastCompletedAdamStudy,plan=completed?.origin??completed;
+      if(!sameStudyMarket(completed)||!sameStudyMarket(plan)||plan.selection?.kind!=='conditional'||
+        !plan.selection.levels||!/^\d+$/.test(String(plan.period))||Number(plan.period)<=0){
+        replyAdam(phrase('No saved conditional draft on this chart.','Bu grafikte kayıtlı koşullu taslak yok.'));return;
+      }
+      if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
+        replyAdam(phrase('Open the original single chart to ask about this draft.',
+          'Bu taslağı sormak için kaynak tekli grafiği aç.'));return;
+      }
+      const examples=[
+        phrase('Summarize the previous plan','Son planı kısaca özetle'),
+        phrase('Which chart interval was this plan prepared on?','Bu plan hangi zaman diliminde hazırlanmıştı?')
+      ];
+      const samePeriod=String(loadedInterval)===String(plan.period);
+      if(samePeriod)examples.push(
+        phrase('Which candle confirmed the plan?','Bu planı hangi mum tetikledi?'),
+        phrase('Which candle touched the stop before confirmation?','Teyitten önce stopa hangi mumda değdi?'),
+        phrase('Which candle showed the exit?','Çıkış hangi mumda görüldü?'),
+        phrase('How many closed candles passed from confirmation to exit?','Teyitten sonra çıkışa kadar kaç mum geçti?')
+      );
+      const note=samePeriod?phrase('Outcome questions need verifiable closed candles.',
+        'Sonuç soruları doğrulanabilir kapanmış mum gerektirir.'):
+        phrase('For confirmation or outcome questions, return to the draft’s source interval: ',
+          'Teyit ve sonuç soruları için taslağın kaynak zaman dilimine dön: ')+plan.period+phrase(' min.',' dk.');
+      replyAdam(phrase('You can ask these about the saved draft:','Kayıtlı taslak için şunları sorabilirsin:')+
+        '\n'+examples.map(q=>'• '+q).join('\n')+'\n'+note);return;
     }
     if(intent.focus==='plan-recap'){
       const completed=lastCompletedAdamStudy;

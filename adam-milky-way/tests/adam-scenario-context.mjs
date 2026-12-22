@@ -22,6 +22,13 @@ for(const s of ['XAUUSD grafiğini oku ve işlem önerisi ver','XAUUSD 5 dk graf
 for(const s of ['FX çiz','FX sil','bu pozisyonu kapat','işlem aç','pozisyon aç','bir lot al','FX ile emir gönder',
  'FX grafiğini oku ve pozisyon aç','neden short aç','tekrar kontrol et ve al','grafiği okuma','FX ile işlem önerme','alarm kur'])assert.equal(parse(s),null,s);
 
+for(const q of ['Bu taslak hakkında ne sorabilirim?', 'Peki son plan hakkında neler sorabilirim?',
+ 'What can I ask about this draft?', 'Please what can I ask about my plan?']){
+  assert.deepEqual(readScenarioRequest(q,()=>null,false),{kind:'review',focus:'plan-help'});
+}
+assert.equal(parse('Which chart interval was this plan prepared on?')?.focus,'plan-source');
+assert.equal(parse('Bu taslak hakkında ne sorabilirim ve emir gönder'),null);
+
 const start=1800000000,step=300;
 const bars=Array.from({length:360},(_,i)=>[start+i*step,100+i,102+i,99+i,101+i]);
 const now=bars.at(-1)[0]+step;

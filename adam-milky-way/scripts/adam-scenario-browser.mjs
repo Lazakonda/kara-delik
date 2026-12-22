@@ -221,7 +221,7 @@ byId('forget').onclick=()=>replyAdam('Başka yanıt');
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
 byId('next').onclick=()=>{marketNow+=300000;bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
 chart.onclick=()=>{chartOffset=1;draw();chart.dataset.reference=String(Boolean(studyProjection()?.reference));chartOffset=0;loadedInterval='60';marketRevision++;draw();chart.dataset.hour=String(Boolean(studyProjection()?.reference));renderChartAnswer();};
-byId('other').onclick=()=>{tab='BTC/USD';source='Kraken';marketRevision++;draw();renderChartAnswer();};
+byId('other').onclick=()=>{tab=byId('other').dataset.symbol??'BTC/USD';source=byId('other').dataset.provider??'Kraken';marketRevision++;draw();renderChartAnswer();};
 </script>`;
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://fixture').pathname;
@@ -1126,6 +1126,37 @@ try{
   await page.locator('#short-fixture').click();
   await directionFixture('flat');
   await checkDirections({up:0,down:0,flat:80});
+  // Help itself never checks prices, changes the viewport or draws.
+  for(const en of [false,true]){
+   await page.goto('http://127.0.0.1:'+server.address().port+(en?'/?lang=en':''));
+   const prompt=en?'What can I ask about this draft?':'Bu taslak hakkında ne sorabilirim?';
+   const noPlan=en?/No saved conditional draft/:/kayıtlı koşullu taslak yok/;
+   await send(prompt);await wait(noPlan);
+   await page.locator('#outcome').click();
+   const drawBefore=await canvas.getAttribute('data-draws'),traceBefore=await page.locator('#trace').textContent();
+   await send(prompt);await wait(en?/You can ask these/:/şunları sorabilirsin/);
+   const commands=(await answer.textContent()).split('\n').filter(x=>x.startsWith('• ')).map(x=>x.slice(2));
+   assert.equal(commands.length,6);
+   assert.doesNotMatch(await answer.textContent(),/\b(?:BTC|Kraken|95\.000|110\.000)\b/);
+   const expected=en?[/Saved plan summary/i,/Plan source:/i,
+     /Trigger candle close/i,/before confirmation/i,/Stop touched|stop contact/i,/1 closed candle/i]:
+     [/Kayıtlı plan özeti/i,/Planın kaynağı:/i,/Tetik mumunun kapanış saati/i,
+      /teyitten önce/i,/stop teması/i,/1 kapanmış mum/i];
+   for(let j=0;j<commands.length;j++){await send(commands[j]);await wait(expected[j]);}
+   assert.equal(await canvas.getAttribute('data-draws'),drawBefore);
+   assert.equal(await page.locator('#trace').textContent(),traceBefore);
+   await canvas.click();
+   await send(prompt);await wait(en?/source interval: 5 min/:/kaynak zaman dilimine dön: 5 dk/);
+   assert.equal((await answer.textContent()).split('\n').filter(x=>x.startsWith('• ')).length,2);
+   await page.locator('#other').evaluate(el=>el.dataset.provider='biquote');
+   await page.locator('#other').click();
+   await send(prompt);await wait(noPlan);
+   assert.doesNotMatch(await answer.textContent(),/Kraken|5 dk|5 min|•/);
+   await page.locator('#outcome').click();
+   await page.locator('#other').evaluate(el=>el.dataset.symbol='XAU/USD');
+   await page.locator('#other').click();
+   await send(prompt);await wait(noPlan);
+  }
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
@@ -1154,6 +1185,7 @@ try{
  console.log('Scoped plan exit receipt passed.');
  console.log('Scoped pre-confirmation cancellation candle receipt passed.');
  console.log('Scoped verified exit candle count passed.');
+ console.log('Scoped conditional draft follow-up help passed.');
  console.log('Scoped plan trigger receipt passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Scoped plan outcome ambiguity passed.');

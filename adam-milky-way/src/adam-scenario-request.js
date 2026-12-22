@@ -74,6 +74,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Questions about an existing drawing must never act like "show it".
   if(context&&/^(?:bu (?:plan|taslak) (?:niye cizilmedi|neden cizilmedi|(?:grafige |grafikte )?cizildi mi|ekranda mi|grafikte mi|eski cizim mi))$/.test(question))
     return {kind:'review',focus:'plot-status'};
+  // List available follow-ups for a saved draft without running them.
+  if(/^(?:(?:bu |son |onceki )?(?:taslak|plan) hakkinda ne(?:ler)? sorabilirim|(?:(?:please )?what can i ask about (?:this|the|my) (?:draft|plan)))$/.test(question))
+    return {kind:'review',focus:'plan-help'};
   // Recap the completed study, without rechecking or restoring a drawing.
   if(/^(?:(?:son|bu|onceki) (?:plani|taslagi) (?:kisaca ozetle|ozetle)|(?:bu |son )?(?:taslagin|planin) kisa ozeti ne(?:dir)?|(?:son |bu )?plani bastan sona hatirlat|summarize the (?:last |previous )?plan)$/.test(question))
     return {kind:'review',focus:'plan-recap'};
@@ -109,7 +112,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(/^(?:bu plandan sonra kac mum kapandi|bu plan kac mum once hazirlanmisti)$/.test(question))
     return {kind:'review',focus:'plan-closed-age'};
   // Exact provenance questions can recall an older plan without refreshing it.
-  if(/^(?:bu plan hangi zaman diliminde hazirlanmisti|bu planin kaynak grafigi ne(?:dir)?|bu karar hangi grafige ait)$/.test(question))
+  if(/^(?:bu plan hangi zaman diliminde hazirlanmisti|bu planin kaynak grafigi ne(?:dir)?|bu karar hangi grafige ait|which chart interval was this plan prepared on)$/.test(question))
     return {kind:'review',focus:'plan-source'};
   // Evidence requests describe the stored input, never schedule a new study.
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
