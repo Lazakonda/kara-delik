@@ -8,7 +8,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <style>body{background:#141719;color:white;margin:0}canvas{display:block}output{white-space:pre-line}</style>
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
-<button id=pan-history>Pan into history</button><button id=clear-history-pan>Back to live</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
+<button id=pan-history>Pan into history</button><button id=clear-history-pan>Back to live</button><button id=revise-history>Revise a visible candle</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
@@ -47,7 +47,7 @@ const readChartTab=async s=>({kind:'ready',bars:makeBars(280,s.interval)});
 const installChartTab=(p,s)=>{tab=s.symbol;loadedInterval=s.interval;source='biquote';bars=p.bars;marketRevision++;return true;};
 const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
-const replyAdam=s=>{chartQuestion=null;output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
+const replyAdam=(s,details='',historyReading=null)=>{chartQuestion={workspaceReply:s,workspaceDetails:details,historyReading};output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
 function renderChartAnswer(){
  const q=chartQuestion;
  if(q?.comparisonStudy)output.textContent=currentStudyAnswer(q.comparisonStudy).text;
@@ -149,6 +149,9 @@ byId('pan-history').onclick=()=>{chartOffset=33;hovered=18;keyboardCandle=22;dra
  chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);
 };
 byId('clear-history-pan').onclick=()=>{chartOffset=0;draw();};
+byId('revise-history').onclick=()=>{const i=bars.length-chartOffset-3;
+ bars=bars.map((row,n)=>n===i?[row[0],row[1],row[2]+.125,row[3],row[4]]:row);draw();
+};
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
@@ -194,6 +197,7 @@ try{
   assert.equal(await canvas.getAttribute('data-draws'),pastDraws);
   assert.equal(await canvas.getAttribute('data-hovered'),'18');
   assert.equal(await canvas.getAttribute('data-keyboard'),'22');
+  await send('Emin misin?');await wait(/Aynı geçmiş pencereyi yeniden kontrol ettim/);
   await send('Grafiği animasyonlu oku');await wait(/animasyon yerine metinle anlattım/);
   assert.equal(await canvas.getAttribute('data-offset'),'33');
   assert.equal(await canvas.getAttribute('data-draws'),pastDraws);
@@ -212,6 +216,38 @@ try{
   assert.match(await answer.innerText(),/2056 kontrol/);
   const phases=await canvas.getAttribute('data-phases');
   if(width===390)assert.equal(phases,'done');else for(const s of ['candles','context','range','rule','levels','done'])assert(phases.includes(s));
+  await page.locator('#pan-history').click();
+  const historicalClose=await canvas.getAttribute('data-last-close');
+  const historyDraws=await canvas.getAttribute('data-draws');
+  const historyTrace=await page.locator('#trace').textContent();
+  await send('Grafiği oku');await wait(/Geçmiş pencere/);
+  await send('Emin misin?');
+  assert.equal(await canvas.getAttribute('data-offset'),'33','A historical recheck must not jump to the live chart');
+  await wait(/Aynı geçmiş pencereyi yeniden kontrol ettim/);
+  assert.match(await answer.innerText(),new RegExp(historicalClose));
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+  assert.equal(await canvas.getAttribute('data-draws'),historyDraws);
+  assert.equal(await page.locator('#trace').textContent(),historyTrace);
+  await send('Bu plan hangi kapanışa dayanıyor?');
+  await wait(/Önceki karar bu grafikte artık güncel değil/);
+  assert.doesNotMatch(await answer.innerText(),/Aynı geçmiş pencereyi yeniden kontrol ettim/);
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  await send('Grafiği oku');await wait(/Geçmiş pencere/);
+  await page.locator('#pan-history').click(); // harmless redraw
+  await send('Bir daha baştan bakar mısın?');await wait(/Aynı geçmiş pencereyi yeniden kontrol ettim/);
+  await page.locator('#revise-history').click();
+  await send('Emin misin?');await wait(/Aynı geçmiş pencereyi doğrulayamadım/);
+  assert.match(await answer.innerText(),/Grafiği oku/);
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  await send('Grafiği oku');await wait(/Geçmiş pencere/);
+  await page.locator('#pan-history').evaluate(el=>el.dataset.capacity='40');
+  await page.locator('#pan-history').click();
+  await send('Emin misin?');await wait(/Aynı geçmiş pencereyi doğrulayamadım/);
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  await page.locator('#pan-history').evaluate(el=>delete el.dataset.capacity);
+  await page.locator('#clear-history-pan').click();
+  await send('Emin misin?');await wait(/Aynı geçmiş pencereyi doğrulayamadım/);
+  assert.equal(await page.locator('#trace').textContent(),historyTrace);
   const visibleBefore=await canvas.getAttribute('data-visible');
   const beforeTour=await canvas.getAttribute('data-draws');
   await send('Grafiği adım adım oku');await wait(/Kapanmış mumlar/);
@@ -457,6 +493,7 @@ try{
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
+ console.log('Scoped historical chart recheck passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');

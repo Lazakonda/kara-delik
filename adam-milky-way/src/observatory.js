@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99714";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99715";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -5887,8 +5887,8 @@ function drawAdamAverage(ctx,{data,firstVisible,ending,position,priceY,right,bot
   });
   ctx.restore();
 }
-function replyAdam(text,details=''){
-  chartQuestion={workspaceReply:text,workspaceDetails:details};
+function replyAdam(text,details='',historyReading=null){
+  chartQuestion={workspaceReply:text,workspaceDetails:details,...(historyReading?{historyReading}:{})};
   renderChartAnswer();
 }
 function syncAdamLayers(ids,preset){
@@ -9908,6 +9908,8 @@ function sameStudyMarket(plan){
 }
 function studyRequest(message){
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  if(chartQuestion?.historyReading&&/^(?:(?:adam|peki|gercekten|bundan|buna|lutfen) )*(?:emin(?: ?mi(?:sin|siniz|sn|sniz)?| misn)?|eminmi sin|are you sure|double check|recheck|(?:(?:bir daha|yeniden|tekrar|bastan sona|bastan|bir kez daha) )+(?:kontrol et|incele|bak|kontrol eder(?: misin)?|bakar(?: misin)?|bakabilir(?: misin)?))(?: lutfen)?$/.test(q))
+    return {kind:'history-recheck'};
   if(/^(?:(?:adam|peki|gercekten|bundan|buna|bu islemden|bu pozisyondan|verdigin pozisyondan|verdigin islemden|lutfen) )*(?:emin ?mi(?:sin|siniz|sn)|emin misn|eminmi sin|are you sure|double check|recheck|(?:(?:bu |verdigin )?(?:islemi|pozisyonu|plani|oneriyi) )?(?:(?:bir daha|yeniden|tekrar|bastan sona|bastan|bir kez daha) )+(?:kontrol et|incele|bak|analiz et|degerlendir))(?: lutfen)?$/.test(q))return {kind:'review'};
   return readScenarioRequest(message,token=>{
     const name=token.toUpperCase();
@@ -9982,35 +9984,55 @@ function scenarioPlotStatus(study){
   }
   return header+'\n'+result;
 }
-function replyVisibleHistoricalReading(scope,intent){
+function replyVisibleHistoricalReading(scope,intent,previous=null){
   const frame=chartFrame,offset=chartOffset,input=bars,stamp=studyScope();
+  const historyReading=previous??Object.freeze({stamp,lens:intent.lens,rows:null});
+  const changed=()=>replyAdam(phrase(
+    'I could not verify the same historical window. Ask “Read the chart” to check what is visible now. I left the chart unchanged.',
+    'Aynı geçmiş pencereyi doğrulayamadım. Şu an görünen kısmı incelemem için “Grafiği oku” de. Grafiği değiştirmedim.'),
+    '',historyReading);
   const window=adamVerifiedClosedChartWindow(frame);
-  if(!window||tracked||scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
+  if(!window||tracked||!offset||scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
+    if(previous){changed();return;}
     replyAdam(phrase('The visible historical window could not be verified. I left the chart unchanged.',
-      'Görünen geçmiş pencereyi doğrulayamadım. Grafiği değiştirmedim.'));return;
+      'Görünen geçmiş pencereyi doğrulayamadım. Grafiği değiştirmedim.'),'',historyReading);return;
   }
-  const scan=measureVisibleHistoricalReading(input.slice(window.first,window.last),
-    {cadence:Number(scope.interval)*60,now:Date.now()/1000});
+  if(previous&&(previous.stamp!==stamp||!previous.rows)){changed();return;}
+  const rows=input.slice(window.first,window.last);
+  const scan=measureVisibleHistoricalReading(rows,{cadence:Number(scope.interval)*60,now:Date.now()/1000});
   if(!scan){
+    if(previous){changed();return;}
     replyAdam(phrase('The visible window needs at least 24 consecutive closed candles. I left the chart unchanged.',
-      'Görünen pencere için en az 24 kesintisiz kapanmış mum gerekiyor. Grafiği değiştirmedim.'));return;
+      'Görünen pencere için en az 24 kesintisiz kapanmış mum gerekiyor. Grafiği değiştirmedim.'),'',historyReading);return;
   }
+  // Compare the actual validated closes, not a redraw counter or array identity.
+  const rowKey=JSON.stringify(rows.map(row=>row.slice(0,5)));
+  if(previous&&rowKey!==previous.rows){changed();return;}
   const result=studyAnswer(scan,{kind:'read',levels:null},{symbol:scope.symbol,interval:scope.interval,source,
-    focus:'read',lens:intent.lens,price:priceText,time:timeLabel,t:phrase});
+    focus:'read',lens:historyReading.lens,price:priceText,time:timeLabel,t:phrase});
   if(chartFrame!==frame||chartOffset!==offset||bars!==input||studyScope()!==stamp||
      !adamVerifiedClosedChartWindow(frame)){
-    replyAdam(phrase('The chart window changed before I could verify the reading.','Okuma doğrulanmadan grafik penceresi değişti.'));return;
+    if(previous){changed();return;}
+    replyAdam(phrase('The chart window changed before I could verify the reading.','Okuma doğrulanmadan grafik penceresi değişti.'),
+      '',historyReading);return;
   }
   const bounds=phrase('Historical window · closed candles: ','Geçmiş pencere · mum kapanışları: ')+
     timeLabel(scan.firstClose)+' – '+timeLabel(scan.at);
+  const checked=previous?phrase('I rechecked the same historical window.','Aynı geçmiş pencereyi yeniden kontrol ettim.'):'';
   const mode=intent.tour?phrase('I kept the historical chart in place and used text instead of an animation.',
     'Geçmiş grafiği yerinde tuttum; animasyon yerine metinle anlattım.'):'';
   const basis=chartType==='heikin'?phrase('The reading uses the underlying OHLC candles, not the transformed candles.',
     'Okuma, dönüşümlü mumlardan değil kaynak OHLC mumlarından yapıldı.'):'';
-  replyAdam([bounds,result.text,mode,basis].filter(Boolean).join('\n'),result.details);
+  replyAdam([checked,bounds,result.text,mode,basis].filter(Boolean).join('\n'),result.details,
+    previous??Object.freeze({...historyReading,rows:rowKey}));
 }
 
 function runScenarioRequest(intent){
+  if(intent.kind==='history-recheck'){
+    const reading=chartQuestion?.historyReading;
+    if(reading)replyVisibleHistoricalReading({...currentChartTabScope(),interval:String(loadedInterval)},intent,reading);
+    return;
+  }
   const recent=chartQuestion?.comparisonStudy;
   const previous=recent&&recent.focus!=='read'?recent:(sameStudyMarket(lastCompletedAdamStudy)?lastCompletedAdamStudy:adamScenarioLayer);
   if(intent.kind==='review'){
