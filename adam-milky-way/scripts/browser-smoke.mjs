@@ -187,10 +187,19 @@ try {
  const context=await browser.newContext({ viewport:{width,height:width<=480?760:900},
    isMobile:width<=480,hasTouch:width<=480,reducedMotion:'reduce',locale:'en-US' });
  if(process.env.ADAM_LEGACY_ABORT==="1")await context.addInitScript(()=>{delete AbortSignal.any;delete AbortSignal.timeout;});
+ const productTowerBadge='https://www.product-tower.com/api/badge/milky-way-adam/featured?theme=light&lang=tr';
+ const badgeMock=async route=>{
+   const request=route.request();
+   assert.equal(request.resourceType(),'image','Product-Tower is authorized for the footer badge only');
+   assert.equal(request.headers().referer,undefined,'The badge must not disclose the page URL');
+   return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lz8AAAAASUVORK5CYII=','base64')});
+ };
+ await context.route(productTowerBadge,badgeMock);
  const page=await context.newPage();
  if(width===390||process.env.ADAM_CHECK_BOOT_RECOVERY==='1'){
    // A dropped entry file must recover once inside the same sealed session.
    const rescueContext=await browser.newContext({viewport:{width,height:760},locale:'en-US'});
+   await rescueContext.route(productTowerBadge,badgeMock);
    const rescue=await rescueContext.newPage();
    const tries=[];
    await rescue.route(/\/src\/observatory\.js\?v=/,route=>{
@@ -264,11 +273,16 @@ try {
  const fixtureOrigin='http://127.0.0.1:'+server.address().port;
  page.on('request',request=>{
    const url=request.url();
-   if(!url.startsWith(fixtureOrigin+'/')&&!url.startsWith('blob:'+fixtureOrigin+'/'))errors.push('Unexpected external request: '+url);
+   if(!(url===productTowerBadge&&request.resourceType()==='image')&&!url.startsWith(fixtureOrigin+'/')&&!url.startsWith('blob:'+fixtureOrigin+'/'))errors.push('Unexpected external request: '+url);
  });
  const errors=[]; page.on('pageerror',error=>errors.push(String(error)));
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
  await page.getByLabel(index.match(/aria-label="(Release [^"]+)"/)[1]).waitFor();
+ const credit=page.locator('footer.access-product-credit img');
+ assert.equal(await credit.count(),1);
+ assert.equal(await credit.getAttribute('referrerpolicy'),'no-referrer');
+ assert.equal(await credit.evaluate(node=>node.naturalWidth),1,'The isolated badge fixture must load');
+
  const box = await page.getByRole('button',{name:'Open terminal'}).boundingBox();
  assert(box && box.height>=44,'The main action must have a large tap area');
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'The login must fit the viewport');
