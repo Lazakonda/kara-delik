@@ -63,7 +63,7 @@ let view='bars',state='ready',source='biquote',chartType='candles',watchlist=[],
 const anchor=Math.floor(Date.now()/1000/300)*300;
 let bars=Array.from({length:42},(_,i)=>[anchor-(42-i)*300,9,10,7,9]);
 let symbol='XAU/USD',loadedInterval='5',items=[],replayActive=false,drawingMode=false;
-let chartBroker='',request=1,chartFrame=null,manualPriceRange=null,feedIssue=null,feedWarning=false,online=true;
+let chartBroker='',request=1,chartFrame=null,chartRightSlots=0,manualPriceRange=null,feedIssue=null,feedWarning=false,online=true;
 Object.defineProperty(navigator,'onLine',{get:()=>online});
 let lockFixture=null;
 const currentSymbol=()=>[symbol],watchKey='watchFixture',marketDrawings={
@@ -173,7 +173,7 @@ const candleKeyboardStatus=document.createElement('output');
 const analysis=null,restingQuote=()=>'',renderSpiderDecision=()=>{},renderMarketBrief=()=>{},
  renderChartScenarioPlan=()=>{},refreshFrozenTradePanel=()=>{},updateNavigation=()=>{},updateBrokerPriceCompare=()=>{},
  renderBenchmark=()=>{},renderHistory=()=>{},renderJournal=()=>{};
-${take('function moveChart(offset,{force=false}={}) {',"chart.addEventListener('pointerdown', (event) => {")}
+${take('function moveChart(offset,',"chart.addEventListener('pointerdown', (event) => {")}
 ${take('function changeZoom() {',"byId('zoom').addEventListener('change',")}
 window.configureHorizontalFixture=(preset,override,offset)=>{
   if(!byId('zoom')){const input=document.createElement('input');input.id='zoom';input.type='hidden';document.body.append(input);}

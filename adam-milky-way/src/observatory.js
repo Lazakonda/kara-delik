@@ -12576,7 +12576,7 @@ mountChartGestures(chart,{
   onClaim(){chartDrag=null;hovered=null;chart.classList.remove('dragging');},
   onReset(zone){
     if(zone==='price'){manualPriceRange=null;draw();}
-    else{manualChartWindow=null;chartRightSlots=0;changeZoom();}
+    else{manualChartWindow=null;changeZoom();}
   },
 });
 touchPriceAxis=mountTouchPriceAxis(chart,{
