@@ -43,14 +43,15 @@ export function fxReport(data,mode,{symbol,source,t,price,time}){
     if(pair.length!==2)continue;
     const [floor,roof]=pair,ev=data.channels[scope];
     const label=scope==='main'?t('Main','Ana'):t('Local','Ara');
-    const title=label+' · '+span(floor.minutes);
+    const title=draw?label+t(' channel (',' kanal (')+span(floor.minutes)+')':label+' · '+span(floor.minutes);
     const side=ev.side==='up'?roof:floor;
     const wick=ev.wickUp&&ev.wickDown?t('Both sides swept, close inside','İki sınır da fitille aşıldı, kapanış içeride'):
       ev.wickUp?t('Wick above roof, close inside','Fitil çatı üstünde, kapanış içeride'):
       ev.wickDown?t('Wick below floor, close inside','Fitil zemin altında, kapanış içeride'):'';
-    const boundary=name(side)+(side.confirmed?'':' *');
+    const boundary=name(side);
+    const provisional=ev.side&&!side.confirmed?t(' · provisional',' · geçici sınır'):'';
     const status=ev.phase==='broken'?boundary+t(' broken on close · waiting for retest',' kapanışla kırıldı · geri test bekleniyor'):
-      ev.phase==='held'?boundary+t(' retested · held outside',' geri testi tuttu · kapanış dışarıda'):
+      ev.phase==='held'?boundary+t(' retested · held outside',' yeniden test edildi · kapanış dışarıda'):
       ev.phase==='returned'?boundary+t(' break · back inside',' kırılımı sonrası kanala döndü'):
       wick||(delta(roof)===0?t('Inside roof zone','Çatı bölgesinde'):delta(floor)===0?t('Inside floor zone','Zemin bölgesinde'):t('Inside channel','Kanal içinde'));
     const distance=z=>name(z)+' '+(delta(z)===0?t('in zone','bölgede'):price(delta(z))+' ('+
@@ -60,14 +61,14 @@ export function fxReport(data,mode,{symbol,source,t,price,time}){
     const eventTimes=[[ev.breakAt,t('Break','Kırılım')],[ev.retestAt,t('Retest','Geri test')],[ev.returnAt,t('Return','Dönüş')]]
       .filter(([at])=>at).map(([at,key])=>key+' '+time(at)).join(' · ');
     if(!method){
-      lines.push(title+' · '+status);
+      lines.push(title+' · '+status+provisional);
       if(mode==='retest'){
         if(eventTimes)lines.push(eventTimes);
         if(!ev.retestAt)lines.push(t('No confirmed retest in this window.','Bu aralıkta teyitli geri test yok.'));
       }
       else lines.push(distances?gap:limits);
     }
-    details.push(title+' · '+floor.count+' × '+span(floor.minutes)+' · '+status,limits,t('Distance · ','Mesafe · ')+gap);
+    details.push(title+' · '+floor.count+' × '+span(floor.minutes)+' · '+status+provisional,limits,t('Distance · ','Mesafe · ')+gap);
     if(ev.frozen)details.push(t('Pre-break local levels · close ','Kırılım öncesi ara seviyeler · kapanış ')+(ev.age+1)+'/12');
     if(eventTimes)details.push(eventTimes);
     for(const z of pair){
@@ -79,6 +80,6 @@ export function fxReport(data,mode,{symbol,source,t,price,time}){
   if(data.coincident)details.push(t('Both ranges overlap. Shown once.','İki kanal çakıştığı için tek katman gösteriliyor.'));
   if(draw)details.push(t('● Pivot · △ ▽ break · ○ retest · × return. Markers use closed candles in view.',
     '● Temas · △ ▽ kırılım · ○ geri test · × dönüş. İşaretler görünür kapanmış mumları kullanır.'));
-  if(!method)details.push(...rules);
+  if(!method&&!draw)details.push(...rules);
   return {text:lines.join('\n'),details:details.join('\n')};
 }

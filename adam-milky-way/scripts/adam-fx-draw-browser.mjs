@@ -10,6 +10,7 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 <form><label>ADAM <input id="question-input" value="FX çiz"></label><button>Gönder</button></form>
 <p><button id=short>Kısa geçmiş</button> <button id=next>Eksik veri senaryosu</button></p><p id=reply role=status>Komutu bekliyorum.</p><p id=proof></p><canvas id=chart width=710 height=360></canvas>
 <script type=module>
+import {fxReport,fxSelection} from '/src/adam-fx-reading.js';
 import {readAdamWatchLevelIntent} from '/src/adam-watch-level-intent.js';
 import {adamChatPhrase} from '/src/adam-chat-phrases.js';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from '/src/sloped-channel.js';
@@ -108,6 +109,18 @@ try{
    await page.evaluate(()=>window.changeView(60,0,false,'OTHER/USD'));
    assert.equal(await ink(),false,'no levels on a different symbol');
    await page.evaluate(()=>window.changeView(5,0));assert(await ink());
+   for(const [request,has,lacks] of [
+     ['FX ara kanalı çiz',/Ara kanal \(5 dk\)/,/Ana kanal \(/],
+     ['FX ana kanalı çiz',/Ana kanal \(1 sa\)/,/Ara kanal \(/]
+   ]){
+     await page.getByRole('textbox',{name:'ADAM'}).fill(request);
+     await page.getByRole('button',{name:'Gönder'}).click();
+     await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
+     const reply=await page.getByRole('status').textContent();
+     assert.match(reply,has);assert.doesNotMatch(reply,lacks);
+     assert.match(reply,/Grafikte tek kanal işaretlendi/);
+     assert(await ink(),'selected channel reached the chart');
+   }
    await page.getByRole('button',{name:'Kısa geçmiş'}).click();
    await page.getByRole('textbox',{name:'ADAM'}).fill('ADAM bana Sedat Kişial gibi çizer misin?');
    await page.getByRole('button',{name:'Gönder'}).click();
