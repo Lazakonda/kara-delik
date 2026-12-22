@@ -12,7 +12,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
-import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy} from '/src/adam-context-copy.js';
+import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer} from '/src/adam-scenario-view.js';
@@ -81,6 +81,7 @@ byId('outcome').onclick=()=>{
  const anchor=marketNow/1000-900;
  bars=[[anchor,98,100,97,99],[anchor+300,99,104,98,101],
    [anchor+600,101,109,94,100],[anchor+900,100,112,98,110]];
+ if(byId('outcome').dataset.target==='true')bars[2]=[anchor+600,101,112,96,108];
  lastCompletedAdamStudy={symbol:tab,provider:source,broker:chartBroker,period:'5',closeTime:anchor,
   scan:{at:anchor+300,horizon:6,window:[bars[0]]},selection:{kind:'conditional',levels:{entry:100,stop:95,target:110,direction:1}}};
  chartQuestion=null;
@@ -290,10 +291,19 @@ try{
   await page.locator('#outcome').click();
   await send('Bu plandan sonra kaç mum kapandı?');await wait(/Plandan sonraki yüklü doğrulanmış mum kapanışı: 2[\s\S]*Oluşan mum hariç/);
   await send('Stopa değdi mi?');await wait(/tetikten sonra SL görüldü/);
+  await send('Stopa hangi mumda değdi?');await wait(/Teyitten sonra stop teması · mum kapanış saati: \d+[\s\S]*Mumun en düşüğü: 94\.000 · Planlanan stop: 95\.000/);
+  await send('Hedefe ne zaman temas etti?');await wait(/Taslak hedef değil, stop teması kaydetti/);
+  assert.doesNotMatch(await answer.innerText(),/Planlanan hedef/);
   await send('Bu planı hangi mum tetikledi?');await wait(/Tetik mumunun kapanış saati: \d+[\s\S]*Gözlenen tetik kapanışı: 101\.000 · Planlanan giriş: 100\.000/);
   assert.doesNotMatch(await answer.innerText(),/TP görüldü|Giriş koşulu/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await page.locator('#outcome').evaluate(el=>el.dataset.target='true');
+  await page.locator('#outcome').click();
+  await send('Hedefe ne zaman temas etti?');await wait(/Teyitten sonra hedef teması[\s\S]*Mumun en yükseği: 112\.000 · Planlanan hedef: 110\.000/);
+  await page.locator('#outcome').evaluate(el=>el.dataset.target='false');
   await page.locator('#ambiguous').click();
+  await send('Çıkış hangi mumda görüldü?');await wait(/sıralama belirsiz, sonuç sayılmadı/);
+  assert.doesNotMatch(await answer.innerText(),/Planlanan hedef|Planlanan stop/);
   await send('Planın sonucu neden belirsiz?');
   await wait(/sıralama belirsiz[\s\S]*aynı mum hem stopa hem hedefe temas etti/i);
   await send('Aynı mumda hedef ve stop görüldü mü?');await wait(/aynı mum hem stopa hem hedefe temas etti/i);
@@ -318,10 +328,12 @@ try{
   await canvas.click();
   await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send('Çıkış hangi mumda görüldü?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planın sonucu neden belirsiz?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan exit receipt passed.');
  console.log('Scoped plan trigger receipt passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Scoped plan outcome ambiguity passed.');

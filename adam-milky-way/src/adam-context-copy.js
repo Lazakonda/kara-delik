@@ -165,3 +165,31 @@ export function auditTriggerCopy(previous,out,closed,step,{time,price,t}){
     t('This is candle evidence, not an executed order or fill price.','Bu, mum verisi; gerçekleşen emir veya işlem fiyatı değil.')+
     (out.status==='ambiguous'?'\n'+t('The later exit remains ambiguous.','Sonraki çıkışın sonucu belirsiz.'):'');
 }
+
+// Report the evidence of a modeled exit; a candle cannot prove a fill or an
+// intrabar timestamp. Cancellation before a trigger is a different outcome.
+export function auditExitCopy(previous,out,closed,step,{time,price,t,requested}){
+  const unknown=t('I could not verify an exit candle for this draft.','Bu taslak için çıkış mumunu doğrulayamadım.');
+  const plan=previous?.selection?.levels;
+  if(!previous?.scan?.window?.length||![1,-1].includes(plan?.direction))return unknown;
+  if(!out)return closed.at(-1)?.[0]===previous.closeTime?
+    t('No later closed candle is available to check the exit.','Çıkışı kontrol etmek için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
+  if(out.status==='cancelled')
+    return t('The stop was seen before confirmation; that cancelled the draft and was not a confirmed exit.','Stopa teyitten önce temas edildi; taslak iptal oldu, bu bir çıkış sayılmadı.');
+  if(!['stop','target'].includes(out.status))return auditCopy(out,step,{time,t})||unknown;
+  if(!Number.isSafeInteger(out.triggerTime)||out.triggerTime<=previous.closeTime||
+     !Number.isSafeInteger(out.outcomeTime)||out.outcomeTime<=out.triggerTime)return unknown;
+  const bar=closed.find(b=>b[0]===out.outcomeTime);
+  const stop=out.status==='stop',high=stop?plan.direction===-1:plan.direction===1;
+  const extreme=bar?.[high?2:3],level=stop?plan.stop:plan.target;
+  if(!Number.isFinite(extreme)||!Number.isFinite(level)||(high?extreme<level:extreme>level))return unknown;
+  const other=requested!=='either'&&requested!==out.status?
+    (stop?t('The draft recorded a stop, not a target.','Taslak hedef değil, stop teması kaydetti.'):
+      t('The draft recorded a target, not a stop.','Taslak stop değil, hedef teması kaydetti.'))+'\n':'';
+  return other+(stop?t('Stop contact after confirmation','Teyitten sonra stop teması'):
+    t('Target contact after confirmation','Teyitten sonra hedef teması'))+' · '+
+    t('candle close: ','mum kapanış saati: ')+time(out.outcomeTime+step)+'\n'+
+    (high?t('Candle high: ','Mumun en yükseği: '):t('Candle low: ','Mumun en düşüğü: '))+price(extreme)+' · '+
+    (stop?t('Planned stop: ','Planlanan stop: '):t('Planned target: ','Planlanan hedef: '))+price(level)+'.\n'+
+    t('The exact contact time and executed price cannot be inferred from candle data.','Mum verisi tam temas anını veya gerçekleşen işlem fiyatını göstermez.');
+}

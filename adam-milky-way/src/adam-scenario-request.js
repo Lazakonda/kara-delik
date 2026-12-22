@@ -108,6 +108,13 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Explain the previous wait decision without rerunning or plotting a new plan.
   if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
     return {kind:'review',focus:'wait'};
+  // Only recall a previous draft's observed exit; never submit one.
+  if(/^(?:(?:stopa|sl ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:stop|sl) hangi mumda goruldu)$/.test(question))
+    return {kind:'review',focus:'outcome',exitReceipt:'stop'};
+  if(/^(?:(?:hedefe|tp ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:hedef|tp) hangi mumda goruldu)$/.test(question))
+    return {kind:'review',focus:'outcome',exitReceipt:'target'};
+  if(/^(?:(?:bu )?planin cikisi hangi mumda goruldu|cikis (?:hangi mumda goruldu|hangi mumdaydi)|which candle showed the exit)$/.test(question))
+    return {kind:'review',focus:'outcome',exitReceipt:'either'};
   // Recall a verified trigger candle, not a new signal or an entry action.
   if(/^(?:(?:bu )?(?:plani|taslagi|senaryoyu) hangi mum tetikledi|(?:bu )?(?:planin|taslagin) tetik kapanisi (?:kacti|neydi)|tetik hangi mumda teyit edildi|hangi mumda tetik teyidi geldi|which candle confirmed (?:the |this )?plan)$/.test(question))
     return {kind:'review',focus:'outcome',receipt:true};
