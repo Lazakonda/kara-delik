@@ -1131,9 +1131,16 @@ try{
    await page.goto('http://127.0.0.1:'+server.address().port+(en?'/?lang=en':''));
    const prompt=en?'What can I ask about this draft?':'Bu taslak hakkında ne sorabilirim?';
    const noPlan=en?/No saved conditional draft/:/kayıtlı koşullu taslak yok/;
+   const askSource=en?'Which data provider was used for this plan?':'Bu planı hangi veri sağlayıcıyla hazırladın?';
+   const sourceNoPlan=en?/Ask for a plan on this chart first/:/Bu grafikte kontrol edilecek bir plan yok/;
+   const sourceDetails=en?/Plan source: BTC\/USD · 5m · Kraken[\s\S]*Last candle close used:/:
+     /Planın kaynağı: BTC\/USD · 5 dk · Kraken[\s\S]*Dayandığı son mum kapanışı:/;
+   await send(askSource);await wait(sourceNoPlan);
    await send(prompt);await wait(noPlan);
    await page.locator('#outcome').click();
    const drawBefore=await canvas.getAttribute('data-draws'),traceBefore=await page.locator('#trace').textContent();
+   await send(askSource);await wait(sourceDetails);
+   if(!en){await send('Peki bu taslak hangi kaynaktan?');await wait(sourceDetails);}
    await send(prompt);await wait(en?/You can ask these/:/şunları sorabilirsin/);
    const commands=(await answer.textContent()).split('\n').filter(x=>x.startsWith('• ')).map(x=>x.slice(2));
    assert.equal(commands.length,6);
@@ -1148,14 +1155,23 @@ try{
    await canvas.click();
    await send(prompt);await wait(en?/source interval: 5 min/:/kaynak zaman dilimine dön: 5 dk/);
    assert.equal((await answer.textContent()).split('\n').filter(x=>x.startsWith('• ')).length,2);
+   const hourDraws=await canvas.getAttribute('data-draws');
+   await send(askSource);await wait(sourceDetails);
+   assert.match(await answer.textContent(),en?/Displayed interval: 60m[\s\S]*past reference/:/Görüntülenen zaman dilimi: 60 dk[\s\S]*geçmiş referans/);
+   assert.equal(await canvas.getAttribute('data-draws'),hourDraws);
+   assert.equal(await page.locator('#trace').textContent(),traceBefore);
    await page.locator('#other').evaluate(el=>el.dataset.provider='biquote');
    await page.locator('#other').click();
    await send(prompt);await wait(noPlan);
    assert.doesNotMatch(await answer.textContent(),/Kraken|5 dk|5 min|•/);
+   await send(askSource);await wait(sourceNoPlan);
+   assert.doesNotMatch(await answer.textContent(),/Kraken|biquote|5 dk|5m/);
    await page.locator('#outcome').click();
    await page.locator('#other').evaluate(el=>el.dataset.symbol='XAU/USD');
    await page.locator('#other').click();
    await send(prompt);await wait(noPlan);
+   await send(askSource);await wait(sourceNoPlan);
+   assert.doesNotMatch(await answer.textContent(),/Kraken|biquote|5 dk|5m/);
   }
   assert.deepEqual(errors,[]);await page.close();
  }
@@ -1186,6 +1202,7 @@ try{
  console.log('Scoped pre-confirmation cancellation candle receipt passed.');
  console.log('Scoped verified exit candle count passed.');
  console.log('Scoped conditional draft follow-up help passed.');
+ console.log('Scoped saved market data provider questions passed.');
  console.log('Scoped plan trigger receipt passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Scoped plan outcome ambiguity passed.');

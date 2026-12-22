@@ -112,6 +112,8 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(/^(?:bu plandan sonra kac mum kapandi|bu plan kac mum once hazirlanmisti)$/.test(question))
     return {kind:'review',focus:'plan-closed-age'};
   // Exact provenance questions can recall an older plan without refreshing it.
+  if(/^(?:(?:bu |son |onceki )?(?:plani|taslagi) hangi veri saglayici(?:yla|siyla| ile|si ile) hazirladin|(?:bu |son |onceki )?(?:plan|taslak) hangi (?:veri )?kaynaktan(?: geliyor| hazirlandi)?|(?:bu |son |onceki )?(?:planin|taslagin) veri saglayicisi (?:ne(?:ydi)?|kim(?:di)?)|(?:please )?(?:which|what) (?:data provider|data source) was used for (?:this|the|my|the previous) (?:plan|draft))$/.test(question))
+    return {kind:'review',focus:'plan-source'};
   if(/^(?:bu plan hangi zaman diliminde hazirlanmisti|bu planin kaynak grafigi ne(?:dir)?|bu karar hangi grafige ait|which chart interval was this plan prepared on)$/.test(question))
     return {kind:'review',focus:'plan-source'};
   // Evidence requests describe the stored input, never schedule a new study.
