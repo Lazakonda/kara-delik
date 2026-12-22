@@ -80,6 +80,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Scored alternatives are distinct from filtered-out rows.
   if(/^(?:secilmemis ama filtreden gecen senaryolar hangileri|hangi secenekler elenmedi ama secilmedi)$/.test(question))
     return {kind:'review',focus:'scored-alternatives'};
+  // Exact provenance questions can recall an older plan without refreshing it.
+  if(/^(?:bu plan hangi zaman diliminde hazirlanmisti|bu planin kaynak grafigi ne(?:dir)?|bu karar hangi grafige ait)$/.test(question))
+    return {kind:'review',focus:'plan-source'};
   // Evidence requests describe the stored input, never schedule a new study.
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
     return {kind:'review',focus:'evidence'};

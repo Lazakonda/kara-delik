@@ -85,6 +85,28 @@ function studyHoldReason(s,t){
   return blocked?.reason&&blocked.reason!=='ready'?reason(blocked.reason,t):'';
 }
 
+export function studySourceAnswer(study,{currentPeriod,current, t}){
+  const period=Number(study?.period),step=period*60,closing=study?.scan?.at,visible=Number(currentPeriod);
+  if(!study||!study.symbol||!study.provider||!Number.isSafeInteger(step)||step<=0||
+    !Number.isSafeInteger(study.closeTime)||study.closeTime<=0||!Number.isSafeInteger(closing)||
+    closing!==study.closeTime+step||closing>8.64e12||
+    !Number.isSafeInteger(visible)||visible<=0)
+    return t('The source of the saved plan could not be verified.','Kayıtlı planın kaynağını doğrulayamadım.');
+  const same=period===visible;
+  return [
+    t('Plan source: ','Planın kaynağı: ')+study.symbol+' · '+period+t('m',' dk')+' · '+study.provider,
+    t('Last candle close used: ','Dayandığı son mum kapanışı: ')+new Date(closing*1000).toISOString().slice(0,16).replace('T',' ')+' UTC',
+    t('Displayed interval: ','Görüntülenen zaman dilimi: ')+visible+t('m',' dk'),
+    !same?t('Different interval; the saved plan is a past reference, not a new signal.',
+      'Zaman dilimi farklı; kayıtlı plan geçmiş referanstır, yeni sinyal değildir.'):
+      current?t('The saved plan belongs to the current chart and checked data state.',
+        'Kayıtlı plan mevcut grafik ve kontrol edilmiş veri durumuna ait.'):
+        t('The saved plan is a past reference; its current validity is unverified.',
+          'Kayıtlı plan geçmiş referanstır; güncel geçerliliği doğrulanmadı.'),
+    t('No new analysis was run.','Yeni analiz yapmadım.')
+  ].join('\n');
+}
+
 export function studyEvidenceAnswer(study,{t}){
   const scan=study.scan,step=Number(study.period)*60;
   if(!scan||!Number.isSafeInteger(step)||step<1||!Number.isSafeInteger(study.closeTime)||

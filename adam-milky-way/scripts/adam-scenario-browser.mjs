@@ -15,7 +15,7 @@ import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives} from '/src/adam-scenario-view.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
@@ -162,6 +162,11 @@ try{
   assert.equal(await page.locator('#trace').textContent(),priorTrace);
   assert.equal(await canvas.getAttribute('data-visible'),priorDrawing);
   const lastDrawCount=await canvas.getAttribute('data-draws');
+  await send('Bu planın kaynak grafiği ne?');
+  await wait(/Planın kaynağı: XAU\/USD · 5 dk · biquote[\s\S]*2026-12-21 16:00 UTC[\s\S]*Görüntülenen zaman dilimi: 5 dk[\s\S]*Yeni analiz yapmadım/);
+  assert.equal(await page.locator('#trace').textContent(),priorTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),lastDrawCount);
+
   await send('Bu plan hangi koşulda bozulur?');
   await wait(/Teyitten önce fiyat stop seviyesine ulaşırsa|gösterilecek geçersizlik seviyesi yok/);
   assert.match(await answer.innerText(),/XAU\/USD · 5 dk · biquote/);
@@ -196,6 +201,11 @@ try{
   assert.equal(await canvas.getAttribute('data-reference'),'true');
   assert.equal(await canvas.getAttribute('data-hour'),'true');
   assert.match(await answer.innerText(),/XAU\/USD · 5 dk · biquote[\s\S]*Önceki plan/);
+  const sourceTrace=await page.locator('#trace').textContent(),sourceDraws=await canvas.getAttribute('data-draws');
+  await send('Bu plan hangi zaman diliminde hazırlanmıştı?');
+  await wait(/Planın kaynağı: XAU\/USD · 5 dk · biquote[\s\S]*Görüntülenen zaman dilimi: 60 dk[\s\S]*geçmiş referanstır, yeni sinyal değildir[\s\S]*Yeni analiz yapmadım/);
+  assert.equal(await page.locator('#trace').textContent(),sourceTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),sourceDraws);
   await send('Bu plan eski çizim mi?');await wait(/geçmiş referans olarak görünüyor/);
   await send('Son kontrolün sonucunu söyle');await wait(/önceki grafik veya veri durumuna ait/);
   await send('Bu plan hangi koşulda bozulur?');await wait(/Önceki karar bu grafikte artık güncel değil/);
@@ -209,6 +219,7 @@ try{
   await page.locator('#other').click();assert.equal(await canvas.getAttribute('data-visible'),'false');
   await send('grafiğe yansıt');await wait(/Grafik veya veri değişti/);
   await send('Son kontrolde ne değişti?');await wait(/tamamlanmış bir kontrol kaydı yok/);
+  await send('Bu karar hangi grafiğe ait?');await wait(/Bu grafikte kontrol edilecek bir plan yok/);
   await send('BTC işlem önerisi ver çizme');await wait(/BTC\/USD.*5 dk/);
   await send('Bu taslak ekranda mı?');await wait(/yalnız metin olarak verildi/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -224,5 +235,6 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan source provenance passed.');
  console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion, read-only wait explanation, decision evidence, plot receipt, clipped canvas, stale guard and scoped review receipt read-only invalidation scoped filtered options and scored alternatives passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

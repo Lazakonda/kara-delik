@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {recipes} from "../src/adam-scenario-study.js";
-import {studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
+import {studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
 const ctx={price:n=>n.toFixed(2),time:String,t:(_,tr)=>tr};
 const levels={direction:1,entry:100,stop:97,target:106};
 const before={period:'5',closeTime:1000,scan:{cost:2,horizon:12},selection:{kind:'conditional',mode:'pullback',levels}};
@@ -60,3 +60,10 @@ for(const patch of [{at:1800000000},{inputBars:279},{tests:-1},{skipped:undefine
   assert.match(studyEvidenceAnswer({...evidence,scan:{...evidence.scan,...patch}},ctx),/doğrulayamadım/);
 }
 console.log('Scenario review: accurate candle times, changed levels only, cost and horizon, withdrawn/reversed plan, no new close.');
+
+const provenance=(study=evidence,currentPeriod='5',current=true)=>studySourceAnswer(study,{...ctx,currentPeriod,current});
+assert.match(provenance(),/Planın kaynağı: XAU\/USD · 5 dk · biquote[\s\S]*2027-01-15 08:05 UTC[\s\S]*Görüntülenen zaman dilimi: 5 dk[\s\S]*kontrol edilmiş veri durumuna ait[\s\S]*Yeni analiz yapmadım/);
+assert.match(provenance(evidence,'60'),/Görüntülenen zaman dilimi: 60 dk[\s\S]*geçmiş referanstır, yeni sinyal değildir/);
+assert.match(provenance(evidence,'5',false),/güncel geçerliliği doğrulanmadı/);
+for(const study of [{...evidence,scan:{...evidence.scan,at:1}},{...evidence,period:'foo'},{...evidence,provider:null}])
+  assert.match(provenance(study),/kaynağını doğrulayamadım/);
