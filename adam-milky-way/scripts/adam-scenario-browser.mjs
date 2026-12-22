@@ -670,9 +670,18 @@ try{
   await page.locator('#retest').click();
   await send('Bu planın geri testi hangi mumda oldu?');
   await wait(/Geri test mumunun kapanışı: \d+[\s\S]*giriş eşiğine temas etti: 100\.000[\s\S]*Ayrı teyit mumu daha sonra kapandı/);
+  const retestDraws=await canvas.getAttribute('data-draws'),retestTrace=await page.locator('#trace').textContent();
+  await send('Geri test girişi onayladı mı?');
+  await wait(/giriş eşiğine temas etti[\s\S]*Ayrı teyit mumu daha sonra kapandı/);
+  assert.equal(await canvas.getAttribute('data-draws'),retestDraws);
+  assert.equal(await page.locator('#trace').textContent(),retestTrace);
   await page.locator('#retest').evaluate(el=>el.dataset.pending='true');
   await page.locator('#retest').click();
   await send('Teyitten önce geri test var mıydı?');await wait(/Bu temas tek başına girişi teyit etmedi/);
+  await send('Did the retest confirm the entry for this draft?');
+  await wait(/Bu temas tek başına girişi teyit etmedi/);
+  assert.equal(await canvas.getAttribute('data-draws'),retestDraws);
+  assert.equal(await page.locator('#trace').textContent(),retestTrace);
   assert.doesNotMatch(await answer.innerText(),/Ayrı teyit mumu daha sonra kapandı/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await page.locator('#data-gap').click();
@@ -1239,6 +1248,7 @@ try{
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
  console.log('Scoped plan retest receipt passed.');
+ console.log('Natural saved retest entry confirmation questions passed.');
  console.log('Scoped plan recap passed.');
  console.log('Scoped plan exit receipt passed.');
  console.log('Scoped pre-confirmation cancellation candle receipt passed.');

@@ -138,7 +138,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(/^(?:(?:bu )?planin sonucunu kontrol ederken hangi mum eksik|(?:bu )?taslagin sonuc verisinde bosluk nerede|(?:bu )?planin kaynak mumlari degisti mi|which candle is missing from the plan outcome)$/.test(question))
     return {kind:'review',focus:'outcome',dataReceipt:true};
   // A prior plan's retest is not a new breakout scan.
-  if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) (?:geri testi|retesti) hangi mumda (?:oldu|goruldu)|teyitten once (?:geri test|retest) var miydi|(?:bu )?(?:taslakta|planda) (?:retest|geri test) kaydi var mi|which candle retested the plan)$/.test(question))
+  if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) (?:geri testi|retesti) hangi mumda (?:oldu|goruldu)|teyitten once (?:geri test|retest) var miydi|(?:bu )?(?:taslakta|planda) (?:retest|geri test) kaydi var mi|which candle retested the plan|(?:bu (?:planda|taslakta|senaryoda) )?(?:geri test|retest) girisi (?:onayladi|teyit etti|dogruladi) mi|did (?:the )?retest confirm (?:the )?entry for (?:this|the) (?:draft|plan|scenario))$/.test(question))
     return {kind:'review',focus:'outcome',retestReceipt:true};
   // Read the number of recorded closes after confirmation, not a new signal.
   const exitDuration=question.match(/^(?:tetik teyidinden|teyitten) sonra (hedefe|stopa|cikisa) kadar kac mum gecti$/)||

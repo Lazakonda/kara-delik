@@ -249,7 +249,7 @@ assert.match(recap({...summaryPlan,selection:{kind:'hold'},scan:{...summaryPlan.
 assert.doesNotMatch(recap({...summaryPlan,selection:{kind:'conditional',levels:{...plan,stop:100}}}),/Giriş: /);
 assert.doesNotMatch(recap({...summaryPlan,scan:{...summaryPlan.scan,at:0}}),/Giriş: |Kaynak mum kapanışı/);
 
-for(const q of ['Bu planın geri testi hangi mumda oldu?','Teyitten önce geri test var mıydı?','Bu taslakta retest kaydı var mı?']){
+for(const q of ['Bu planın geri testi hangi mumda oldu?','Teyitten önce geri test var mıydı?','Bu taslakta retest kaydı var mı?','Geri test girişi onayladı mı?','Retest girişi teyit etti mi?','Bu taslakta retest girişi doğruladı mı?','Did the retest confirm the entry for this draft?']){
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',retestReceipt:true});
  assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
  assert.equal(parse(q.slice(0,-1)+' ve emir aç'),null);
