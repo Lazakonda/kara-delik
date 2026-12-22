@@ -165,3 +165,9 @@ const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 assert(app.includes('if(tradeStudyRequest){runScenarioRequest(tradeStudyRequest);return;}'));
 assert(!app.slice(app.indexOf('function studyScope()'),app.indexOf('function liveAdamScenarioProof(')).includes('createElement('));
 console.log('ADAM study: Turkish requests, safety, mirrored cases, gaps, ranking, expiry, costs, layout and motion checked.');
+
+for(const line of ['Bu planın risk ödül oranı ne?','Bu planda stop mesafesi kaç?','Bu planın giriş ile stop arasındaki mesafesi ne?','Bu planın hedef mesafesi kaç?','Bu planın RR oranı ne?']){
+  for(const context of [true,false])assert.deepEqual(parse(line,context),{kind:'review',focus:'plan-risk-distances'},line);
+  assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
+  assert.equal(parse(line.slice(0,-1)+' ve çiz',true),null,line);
+}

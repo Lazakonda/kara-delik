@@ -250,6 +250,34 @@ export function studyScoredAlternatives(study,{t}){
     rest.length?t('Ranking points do not represent probability.','Sıralama puanları olasılık göstermez.'):''].filter(Boolean).join('\n');
 }
 
+// Report the recorded plan's price geometry; cost is the scan's basis-point assumption.
+export function studyRiskDistanceAnswer(study,{price,t}){
+  const p=study.selection,l=p?.levels;
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  const none=t('No verified entry/stop/target distances are recorded for this decision.',
+    'Bu karar için doğrulanmış giriş, stop ve hedef mesafeleri yok.');
+  if(!['conditional','confirmed'].includes(p?.kind)||!l||
+    ![1,-1].includes(l.direction)||![l.entry,l.stop,l.target].every(n=>Number.isFinite(n)&&n>0))
+    return head+'\n'+none;
+  const risk=l.direction*(l.entry-l.stop),reward=l.direction*(l.target-l.entry),gross=reward/risk;
+  if(!(risk>0&&reward>0&&Number.isFinite(gross)&&gross>0))
+    return head+'\n'+none;
+  const cost=study.scan?.cost,known=Number.isFinite(cost)&&cost>=0;
+  const net=known?netRatio(l,cost):null;
+  const detail=known?
+    t('Recorded cost assumption: ','Kayıtlı maliyet varsayımı: ')+String(cost)+t(' basis points.',' baz puan.')+'\n'+
+      (Number.isFinite(net)&&net>0?t('Net reward/risk: ','Net ödül/risk: ')+round(net,t)+'R':
+        t('No positive net reward/risk is verifiable under that assumption.','Bu varsayım altında pozitif net ödül/risk doğrulanamıyor.')):
+    t('No valid recorded cost; net ratio cannot be verified.','Geçerli kayıtlı maliyet yok; net oranı doğrulayamıyorum.');
+  return [head,p.kind==='conditional'?t('Conditional draft; entry not confirmed.','Koşullu taslak; giriş teyit edilmedi.'):
+    t('Recorded chart confirmation; not a filled order.','Kayıtlı grafik teyidi; gerçekleşen emir değil.'),
+    side(l.direction,t),t('Entry–stop price distance: ','Giriş-stop fiyat mesafesi: ')+price(risk),
+    t('Entry–target price distance: ','Giriş-hedef fiyat mesafesi: ')+price(reward),
+    t('Gross reward/risk: ','Brüt ödül/risk: ')+round(gross,t)+'R',detail,
+    t('Ratios describe levels, not probability or guaranteed profit. No new analysis was run.',
+      'Oranlar seviyeleri anlatır, olasılık veya kâr garantisi değildir. Yeni analiz yapmadım.')].join('\n');
+}
+
 export function studyInvalidation(study,{price,t}){
   const p=study.selection,l=p?.levels;
   const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;

@@ -80,6 +80,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Scored alternatives are distinct from filtered-out rows.
   if(/^(?:secilmemis ama filtreden gecen senaryolar hangileri|hangi secenekler elenmedi ama secilmedi)$/.test(question))
     return {kind:'review',focus:'scored-alternatives'};
+  // Read saved risk geometry only; no new plan or drawing.
+  if(/^(?:bu planin risk odul orani ne|bu planda stop mesafesi kac|bu planin giris ile stop arasindaki mesafesi ne|bu planin hedef mesafesi kac|bu planin rr orani ne)$/.test(question))
+    return {kind:'review',focus:'plan-risk-distances'};
   if(/^(?:bu plan neden guncel degil|bu plan neden gecmis referans oldu|planin guncelligini ne bozdu)$/.test(question))
     return {kind:'review',focus:'plan-freshness'};
   if(/^(?:bu plandan sonra kac mum kapandi|bu plan kac mum once hazirlanmisti)$/.test(question))

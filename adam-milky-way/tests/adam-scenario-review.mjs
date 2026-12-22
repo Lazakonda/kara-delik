@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {recipes} from "../src/adam-scenario-study.js";
-import {studyFreshnessAnswer,studyClosedAgeAnswer,studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
+import {studyRiskDistanceAnswer,studyFreshnessAnswer,studyClosedAgeAnswer,studySourceAnswer,studyScoredAlternatives,studyFilteredOptions,studyInvalidation,studyEvidenceAnswer,studyWaitingReason as waitReason,studyReviewAnswer as review} from '../src/adam-scenario-view.js';
 const ctx={price:n=>n.toFixed(2),time:String,t:(_,tr)=>tr};
 const levels={direction:1,entry:100,stop:97,target:106};
 const before={period:'5',closeTime:1000,scan:{cost:2,horizon:12},selection:{kind:'conditional',mode:'pullback',levels}};
@@ -88,3 +88,14 @@ assert.doesNotMatch(fresh({period:'60',lastClosed:evidence.closeTime+600}),/Sonr
 assert.match(fresh({lastClosed:evidence.closeTime+300,revision:'r2',key:'k2'}),/Sonraki doğrulanmış mum[\s\S]*revizyonu farklı[\s\S]*karar durumu farklı/);
 assert.match(fresh({ready:false,gateNote:'Piyasa kapalı.'}),/hazır olduğu doğrulanmadı. Piyasa kapalı/);
 assert.match(fresh({}, {...freshnessPlan,key:null}),/durumunu doğrulayamadım/);
+
+const distances=(selection=scoped.selection,cost=2)=>studyRiskDistanceAnswer({...scoped,selection,scan:{cost}},ctx);
+assert.match(distances(),/Koşullu taslak; giriş teyit edilmedi[\s\S]*Long[\s\S]*Giriş-stop fiyat mesafesi: 3.00[\s\S]*Giriş-hedef fiyat mesafesi: 6.00[\s\S]*Brüt ödül\/risk: 2,00R[\s\S]*2 baz puan[\s\S]*Net ödül\/risk: 1,98R[\s\S]*Yeni analiz yapmadım/);
+assert.match(distances({kind:'confirmed',levels:{direction:-1,entry:100,stop:103,target:94}},0),/gerçekleşen emir değil[\s\S]*Short[\s\S]*3.00[\s\S]*6.00[\s\S]*Net ödül\/risk: 2,00R/);
+assert.match(studyRiskDistanceAnswer({...scoped,scan:{}},ctx),/Brüt ödül\/risk: 2,00R[\s\S]*maliyet yok; net oranı doğrulayamıyorum/);
+for(const cost of [null,-1,NaN,'2'])assert.match(distances(scoped.selection,cost),/net oranı doğrulayamıyorum/);
+assert.match(distances(scoped.selection,600),/pozitif net ödül\/risk doğrulanamıyor/);
+for(const l of [null,{...levels,stop:100},{...levels,target:99},{...levels,direction:-1},{...levels,entry:NaN},{...levels,stop:0}]){
+  assert.match(distances({kind:'conditional',levels:l}),/doğrulanmış giriş, stop ve hedef mesafeleri yok/);
+}
+for(const kind of ['hold','managed'])assert.match(distances({kind,levels}),/mesafeleri yok/);
