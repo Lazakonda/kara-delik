@@ -131,11 +131,34 @@ export function createScenarioScan(input,{cadence,now,cost=0,horizon=12}={}){
 // Measure only the verified viewport. A historical read is not a strategy
 // scan: it never ranks entries or consumes candles outside the visible window.
 export function measureVisibleHistoricalReading(input,{cadence,now}){
-  if(!Array.isArray(input)||!Number.isSafeInteger(cadence)||cadence<=0||
-     !Number.isFinite(now)||input.length<24||input.some((b,i)=>!validBar(b)||
-       !Number.isSafeInteger(b[0])||b[0]+cadence>now||b[3]<=0||i>0&&b[0]-input[i-1][0]!==cadence))return null;
+  if(!validVisibleCloses(input,cadence,now)||input.length<24)return null;
   const at=input.at(-1)[0]+cadence;
   const context=readContext(input,cadence,at);
   const reading=context&&measureReading(input,cadence,context);
   return reading?{context,reading,trace:[],at,firstClose:input[0][0]+cadence,inputBars:input.length}:null;
+}
+
+
+function validVisibleCloses(input,cadence,now){
+  if(!Array.isArray(input)||!input.length||!Number.isSafeInteger(cadence)||cadence<=0||
+     !Number.isFinite(now))return false;
+  for(let i=0;i<input.length;i++){
+    const b=input[i];
+    if(!validBar(b)||!Number.isSafeInteger(b[0])||b[0]+cadence>now||b[3]<=0||
+       (i>0&&b[0]-input[i-1][0]!==cadence))return false;
+  }
+  return true;
+}
+
+// A short viewport supports observable OHLC facts, not the full technical read.
+export function measureShortVisibleReading(input,{cadence,now}){
+  if(!Array.isArray(input)||input.length>=24||!validVisibleCloses(input,cadence,now))return null;
+  const counts={up:0,down:0,flat:0};
+  let high=-Infinity,low=Infinity;
+  for(const [,open,h,l,close] of input){
+    counts[close>open?'up':close<open?'down':'flat']++;
+    high=Math.max(high,h);low=Math.min(low,l);
+  }
+  return {inputBars:input.length,firstClose:input[0][0]+cadence,at:input.at(-1)[0]+cadence,
+    first:input[0][4],last:input.at(-1)[4],high,low,counts};
 }

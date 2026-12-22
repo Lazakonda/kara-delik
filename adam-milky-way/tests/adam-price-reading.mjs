@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createScenarioScan} from '../src/adam-scenario-study.js';
+import {createScenarioScan,measureShortVisibleReading,measureVisibleHistoricalReading} from '../src/adam-scenario-study.js';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {scenarioFrame,studyAnswer,paintScenario} from '../src/adam-scenario-view.js';
 
@@ -107,3 +107,22 @@ assert(paintScenario(ctx,{...view,scan:retraced,frame:scenarioFrame(4650,true,re
 assert(labels.some(l=>l.includes('Geri test tuttu')));
 assert.equal(paintScenario(ctx,view,{...opts,bars:a.slice(-42,-2)}),false);
 console.log('ADAM chart reading: frozen edges, retests, conflicting and partial frames, input integrity, read-only TR/EN, scope and tour passed.');
+
+
+const shortTiming={cadence:step,now:start+24*step};
+const shortRows=series(3,[[100,105,95,103],[103,109,94,98],[99,104,96,99]]);
+const shortBefore=structuredClone(shortRows);
+assert.deepEqual(measureShortVisibleReading(shortRows,shortTiming),{inputBars:3,firstClose:start+step,at:start+3*step,
+ first:103,last:99,high:109,low:94,counts:{up:1,down:1,flat:1}});
+assert.deepEqual(shortRows,shortBefore);
+const one=measureShortVisibleReading(shortRows.slice(0,1),shortTiming);
+assert.equal(one.firstClose,one.at);assert.equal(one.first,one.last);
+for(const bad of [[],series(24),[shortRows[0],shortRows[2]], [shortRows[0],shortRows[0]],
+ [shortRows[0],[start+step,99,97,95,101]], [[start,100,105,0,100]],Array(3)]){
+ assert.equal(measureShortVisibleReading(bad,shortTiming),null);
+}
+assert.equal(measureShortVisibleReading(shortRows,{...shortTiming,now:start+3*step-1}),null);
+assert.equal(measureShortVisibleReading(shortRows,{...shortTiming,cadence:0}),null);
+assert.equal(measureVisibleHistoricalReading(shortRows,shortTiming),null);
+assert.equal(measureVisibleHistoricalReading(series(24),shortTiming).inputBars,24);
+console.log('Short viewport uses verified contiguous OHLC facts only.');

@@ -1,6 +1,6 @@
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99713';
-import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99714';
+import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99717';
 
 import {scenarioRuleVersion} from './market.js?v=99341';
 import {measuredPatterns} from './scenario-structures.js?v=99184';
