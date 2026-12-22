@@ -158,6 +158,7 @@ byId('clear-history-pan').onclick=()=>{
  replayEnd=Number(byId('clear-history-pan').dataset.replay)||null;
  const fixture=Number(byId('clear-history-pan').dataset.load);
  if(fixture)bars=makeBars(fixture);
+ if(byId('clear-history-pan').dataset.flat==='true')bars=bars.map(([at])=>[at,4000,4001,3999,4000]);
  draw();
 };
 byId('revise-history').onclick=()=>{const i=bars.length-chartOffset-3;
@@ -647,6 +648,7 @@ try{
   await page.locator('#clear-history-pan').click();
   await send('Yüklü mumların hepsini okudun mu?');await wait(/No match/);
   await send('Grafiği baştan sona oku');await wait(/720\/820 yüklü mum/);
+  const liveRSI=(await answer.innerText()).match(/RSI14 ([0-9,]+)/)[1];
   const closeBounds=async (question,count,first,last)=>{
     await send(question);await wait(/İlk mum kapanışı/);
     assert.equal(await answer.innerText(),['BTC/USD · 5 dk · Kraken',
@@ -659,6 +661,12 @@ try{
   await send('Did you read all the loaded candles?');await wait(/720\/820 yüklü mum/);
   await closeBounds('Tam okuma hangi mumdan hangi muma kadar?',720,1797653100,1797868800);
   await send('Tam okumada veri boşluğu nerede?');await wait(/Bu örnekte mumlar arasında zaman boşluğu yok/);
+  const rsiDraws=await canvas.getAttribute('data-draws'),rsiTrace=await page.locator('#trace').textContent();
+  await send('Tam okumada RSI hesapladın mı?');await wait(/Evet\. O rapordaki RSI14/);
+  assert.match(await answer.innerText(),new RegExp('O rapordaki RSI14: '+liveRSI));
+  assert.match(await answer.innerText(),/grafiğe gösterge eklemedim/);
+  assert.equal(await canvas.getAttribute('data-draws'),rsiDraws);
+  assert.equal(await page.locator('#trace').textContent(),rsiTrace);
   await send('Yüklü mumların hepsini okudun mu?');await wait(/720\/820 yüklü mum/);
   assert.equal(await canvas.getAttribute('data-draws'),fullDraws);
   assert.equal(await page.locator('#trace').textContent(),fullTrace);
@@ -667,6 +675,7 @@ try{
   assert.doesNotMatch(await answer.innerText(),/720\/820/);
   await send('Tam okuma hangi mumdan hangi muma kadar?');await wait(/kayıtlı mum aralığı değişti/);
   assert.doesNotMatch(await answer.innerText(),/1797653100|1797868800/);
+  await send('Tam okumada RSI hesapladın mı?');await wait(/kayıtlı mum aralığı değişti/);
   await page.locator('#pan-history').click();
   const pannedDraws=await canvas.getAttribute('data-draws');
   await send('Grafiği baştan sona oku');await wait(/720\/787 yüklü mum/);
@@ -681,6 +690,8 @@ try{
   await send('Tam okumada veri boşluğu nerede?');await wait(/1797857400 → 1797857700/);
   assert.match(await answer.innerText(),/Zaman boşluğu: 1[\s\S]*Kaydı olmayan mum açılışı: 1[\s\S]*Nedeni doğrulanmadı/);
   assert.equal(await canvas.getAttribute('data-draws'),gapQuestionDraws);
+  await send('Did you calculate RSI in the full reading?');await wait(/RSI14 hesaplamadım.*Zaman boşlukları/);
+  assert.doesNotMatch(await answer.innerText(),/O rapordaki RSI14:/);
   await page.locator('#short-fixture').click();
   await send('Tam okumada veri boşluğu nerede?');await wait(/kayıtlı mum aralığı değişti/);
   assert.doesNotMatch(await answer.innerText(),/1797857400|1797857700/);
@@ -728,10 +739,30 @@ try{
   assert.doesNotMatch(await answer.innerText(),/Kaydı olmayan mum açılışı:/);
   await page.locator('#short-fixture').click();
   await page.locator('#short-fixture').evaluate(el=>{delete el.dataset.variant;delete el.dataset.remove;});
+  await page.locator('#short-fixture').evaluate(el=>el.dataset.remove='45');
+  await page.locator('#short-fixture').click();
+  await send('Grafiği baştan sona oku');await wait(/RSI14 [0-9]/);
+  const gappedLiveRSI=(await answer.innerText()).match(/RSI14 ([0-9,]+)/)[1];
+  await send('Tam okumada RSI kullandın mı?');await wait(/sondaki 44 kesintisiz kapanmış mum/);
+  assert.match(await answer.innerText(),new RegExp('O rapordaki RSI14: '+gappedLiveRSI));
+  await page.locator('#short-fixture').click();
+  await page.locator('#short-fixture').evaluate(el=>delete el.dataset.remove);
+  await page.locator('#clear-history-pan').evaluate(el=>el.dataset.replay='20');
+  await page.locator('#clear-history-pan').click();
+  await send('Grafiği baştan sona oku');await wait(/Kısa pencere/);
+  await send('Tam okumada RSI hesapladın mı?');await wait(/RSI14 hesaplamadım.*20 kapanmış mum.*bu raporun teknik bölümü için 24/);
+  await page.locator('#clear-history-pan').evaluate(el=>{delete el.dataset.replay;el.dataset.flat='true';});
+  await page.locator('#clear-history-pan').click();
+  await send('Grafiği baştan sona oku');await wait(/RSI14 —/);
+  await send('Tam okumada RSI hesapladın mı?');await wait(/sayısal bir RSI14 değeri doğrulanmadı/);
+  assert.doesNotMatch(await answer.innerText(),/O rapordaki RSI14:/);
+  await page.locator('#clear-history-pan').evaluate(el=>delete el.dataset.flat);
+  await page.locator('#clear-history-pan').click();
   await send('Ekrandaki mumları oku');await wait(/Görünen aralık/);
   await send('Yüklü mumların hepsini okudun mu?');await wait(/No match/);
   await send('Tam okuma hangi mumdan hangi muma kadar?');await wait(/No match/);
   await send('Tam okumada veri boşluğu nerede?');await wait(/No match/);
+  await send('Tam okumada RSI hesapladın mı?');await wait(/No match/);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
@@ -744,6 +775,7 @@ try{
  console.log('Scoped full reading coverage passed.');
  console.log('Scoped full reading close bounds passed.');
  console.log('Scoped full reading data gaps passed.');
+ console.log('Scoped full reading RSI evidence passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');

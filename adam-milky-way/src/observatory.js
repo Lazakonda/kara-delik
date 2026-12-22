@@ -162,7 +162,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99725";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99726";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9882,6 +9882,9 @@ function sameStudyMarket(plan){
 }
 function studyRequest(message){
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada rsi(?: ?14)? (?:hesapladin mi|kullandin mi)(?: lutfen)?$/.test(q)||
+     /^did you (?:calculate|use) rsi(?: ?14)? in the full read(?:ing)?$/.test(q)))
+    return {kind:'full-reading-coverage',part:'rsi'};
   if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada (?:(?:veri|zaman) )?(?:boslu(?:k|gu) nerede|bosluklar nerede|bosluk var mi)(?: lutfen)?$/.test(q)||
      /^where (?:is the|are the) (?:data )?gaps? in the full read(?:ing)?$/.test(q)))
     return {kind:'full-reading-coverage',part:'gaps'};
@@ -10067,12 +10070,35 @@ function fullReadingGapsCopy(receipt){
       ranges.join(' · '):'',
     phrase('The cause was not verified.','Nedeni doğrulanmadı.')].filter(Boolean).join('\n');
 }
+function fullReadingRSIEvidence(coverage,scan,mode){
+  const ctx=scan.context;
+  return Object.freeze({...coverage,mode,rsi:mode==='technical'&&Number.isFinite(ctx?.rsi)?ctx.rsi:null,
+    rsiRun:mode==='technical'&&Number.isSafeInteger(ctx?.run)?ctx.run:null});
+}
+function fullReadingRSICopy(receipt){
+  if(receipt.mode==='gap')return phrase(
+    'I did not calculate RSI14 in that report. Because the window had time gaps, this reading only summarized observed OHLC.',
+    'Bu okumada RSI14 hesaplamadım. Zaman boşlukları olduğu için yalnızca kapanmış mumların fiyatlarını özetledim.');
+  if(receipt.mode==='short')return phrase(
+    'I did not calculate RSI14 in that report. I read '+receipt.count+' closed candles; this report needs 24 consecutive closed candles for its technical section.',
+    'Bu okumada RSI14 hesaplamadım. '+receipt.count+' kapanmış mum okudum; bu raporun teknik bölümü için 24 kesintisiz kapanmış mum gerekiyor.');
+  if(!Number.isFinite(receipt.rsi))return phrase(
+    'A numeric RSI14 value was not verified for that report. I did not calculate a new value.',
+    'O raporda sayısal bir RSI14 değeri doğrulanmadı. Yeni değer hesaplamadım.');
+  const value=receipt.rsi.toFixed(1).replace('.',phrase('.',','));
+  const section=Number.isSafeInteger(receipt.rsiRun)&&receipt.rsiRun<receipt.count?phrase(
+    ' It used the final uninterrupted stretch of '+receipt.rsiRun+' closed candles, not the older candles across a gap.',
+    ' Hesapta, boşluktan önceki mumlar değil, sondaki '+receipt.rsiRun+' kesintisiz kapanmış mum kullanıldı.'):'';
+  return phrase('Yes. RSI14 in that report: ','Evet. O rapordaki RSI14: ')+value+'.'+section+phrase(
+    ' It was reported in the text, not added as a chart indicator.',
+    ' Değeri metinde verdim; grafiğe gösterge eklemedim.');
+}
 function replyFullReadingCoverage(part){
   const receipt=fullReadingReceipt();
   if(!receipt)return;
   const same=fullReadingMatches(receipt);
   const answer=same?(part==='bounds'?fullReadingBoundsCopy(receipt):
-    part==='gaps'?fullReadingGapsCopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
+    part==='gaps'?fullReadingGapsCopy(receipt):part==='rsi'?fullReadingRSICopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
     'The chart or the recorded candle range changed. Ask “Read the whole chart” again. I did not run a new reading.',
     'Grafik ya da kayıtlı mum aralığı değişti. Yeniden “Grafiği baştan sona oku” de. Yeni okuma çalıştırmadım.');
   replyAdam(answer,'',chartQuestion?.historyReading,receipt);
@@ -10136,7 +10162,7 @@ function replyVisibleChartReading(scope,intent,previous=null){
     'Geçmiş grafiği yerinde tuttum; animasyon yerine metinle anlattım.'):'';
   const basis=chartType==='heikin'?phrase('The reading uses the underlying OHLC candles, not the transformed candles.',
     'Okuma, dönüşümlü mumlardan değil kaynak OHLC mumlarından yapıldı.'):'';
-  const coverage=whole?fullReadingCoverage(rows,window.last):null;
+  const coverage=whole?fullReadingRSIEvidence(fullReadingCoverage(rows,window.last),scan,gapped?'gap':short?'short':'technical'):null;
   replyAdam([checked,bounds,count,coverage?fullReadingCoverageCopy(coverage):'',result.text,mode,basis].filter(Boolean).join('\n'),result.details,
     (whole?null:previous)??Object.freeze({...historyReading,rows:rowKey,coverage,explanation:explicit?Object.freeze({
       mode:gapped?'gap':short?'short':'technical',count:scan.inputBars,
@@ -10473,7 +10499,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       if(study.key!==studyDecisionKey(current)){changed();return;}
       if(coverage){
         if(coverage.count!==study.scan.inputBars||!fullReadingMatches(coverage)){changed();return;}
-        study.coverage=coverage;
+        study.coverage=fullReadingRSIEvidence(coverage,study.scan,'technical');
       }
       study.running=false;
       if(plot&&!study.visible){fail(phrase('Chart drawing could not be verified.','Çizimi bu grafikte doğrulayamadım.'));return;}
