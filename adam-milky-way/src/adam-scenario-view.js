@@ -1,6 +1,7 @@
+import {depthCopy} from './adam-chart-depth.js?v=99720';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99713';
-import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99718';
+import {ruleName,netRatio,recipes} from './adam-scenario-study.js?v=99720';
 
 import {scenarioRuleVersion} from './market.js?v=99341';
 import {measuredPatterns} from './scenario-structures.js?v=99184';
@@ -427,13 +428,39 @@ export function studyInvalidation(study,{price,t}){
   return head+'\n'+detail;
 }
 
+function layeredRead(base,depth,reading,heading,lens,env){
+  if(!depth)return base;
+  const {price,t}=env;
+  const d=depthCopy(depth,env);
+  const zones=d.levels.length?d.levels:[t('No repeated pivot zone found.','Tekrarlanan dönüş bölgesi bulunamadı.')];
+  let lines;
+  if(lens==='full'||lens==='visible'){
+    lines=[heading,reading?.status,d.counts,d.continuity,d.spread,d.movement,d.split,
+      d.volatility,reading?.event,reading?.live?reading.action:'',reading?.live?reading.check:'',...d.levels,
+      t('Close ','Kapanış ')+price(depth.close)+(reading?' · '+reading.rsi:'')];
+  }else if(lens==='reactions'){
+    lines=[heading,d.counts,d.continuity,...zones,reading?.event,t('Close ','Kapanış ')+price(depth.close)];
+  }else if(lens==='pace'){
+    lines=[heading,d.continuity,d.movement,d.split,d.volatility||
+      t('Need 26 consecutive bars and a non-zero baseline.','26 kesintisiz mum ve sıfırdan büyük eski oynaklık gerekir.'),reading?.pressure];
+  }else if(!lens||lens==='trend'){
+    const summary=d.continuity||d.split||(!lens?d.counts:'');
+    lines=[base.text,summary];
+  }else if(lens==='levels')lines=[base.text,...d.levels];
+  const details=[...d.notes,base.details].filter(Boolean).join('\n');
+  return {text:lines?lines.filter(Boolean).join('\n'):base.text,details};
+}
+
 export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,lens}){
   const evidence=contextCopy(s,focus==='read'?null:p,{price,time,t});
   const reading=describeReading(s,{price,time,t,interval});
   const {levels:l,kind}=p, confirmed=kind==='confirmed',name=ruleName(p.mode,t);
   const intro=symbol+' · '+interval+t('m',' dk')+' · ';
-  if(focus==='read'&&reading)
-    return readingAnswer(s,reading,evidence,intro+t('Closed bars','Kapanmış mumlar'),source,lens,{price,time,t});
+  if(focus==='read'&&reading){
+    const heading=intro+t('Closed bars','Kapanmış mumlar'),env={price,time,t};
+    const base=readingAnswer(s,reading,evidence,heading,source,lens,env);
+    return layeredRead(base,s.depth,reading,heading,lens,env);
+  }
   const summary=s.scanned+t(' windows',' pencere')+' × '+s.rows.length+t(' rules',' kural')+' · '+s.tests+t(' checks',' kontrol');
   const head=kind==='managed'?t('Manage existing plan only','Sadece mevcut planı izle'):
     l?side(l.direction,t)+' · '+(confirmed?t('Confirmed','Teyitli'):t('Conditional','Koşullu')):t('Wait','Bekle');
@@ -555,11 +582,13 @@ function cursor(c,x,y,L,T,R,B){
 function stroke(c,x,y,x2,y2,color,dash=[]){
   c.beginPath();c.setLineDash(dash);c.moveTo(x,y);c.lineTo(x2,y2);c.strokeStyle=color;c.stroke();c.setLineDash([]);
 }
-export function scenarioFrame(ms,motion,scan,tour=false){
+export function scenarioFrame(ms,motion,scan,tour=false,full=false){
   const n=scan.trace.length,read=scan.context?980:0,range=1050+read,compare=range+(scan.reading?(tour?1450:780):0);
   if(tour&&ms>=compare){
-    if(motion&&scan.reading?.recent&&ms<compare+1300)
-      return {phase:'range',retest:true,fraction:(ms-compare)/1300};
+    const pause=full&&scan.depth?1900:0;
+    if(motion&&ms<compare+pause)return {phase:'depth',fraction:(ms-compare)/pause};
+    if(motion&&scan.reading?.recent&&ms<compare+pause+1300)
+      return {phase:'range',retest:true,fraction:(ms-compare-pause)/1300};
     return {phase:'done',fraction:1};
   }
   const duration=scan.reading?345:440;
@@ -665,6 +694,35 @@ function rangePass(c,scan,bars,x,y,t,price,box,f){
 }
 // The pointer retraces real chart coordinates. No generated candles, DOM
 // clicks, order actions or hypothetical future price paths.
+// This pass annotates the measured band. Draw dots only for matching
+// pivot timestamps actually inside the plot. Never shift the viewport.
+function paintDepth(c,d,bars,x,y,box,t,price,f){
+  const [L,T,R,B]=box;
+  if(!d||bars.at(-1)?.[0]+d.step!==d.to)return false;
+  const options=d.zones.filter(z=>y(z.hi)>=T&&y(z.lo)<=B);
+  if(!options.length){
+    tag(c,L+7,T+16,d.n+t(' bars · ',' mum · ')+price(d.low)+' – '+price(d.high),ink,R-L-14);
+    return true;
+  }
+  const track=clamp(f)*options.length;
+  const i=Math.min(options.length-1,Math.floor(track)),z=options[i];
+  const color=z.side>0?rose:mint;
+  const points=z.hits.map(([at,value])=>[bars.findIndex(b=>b[0]===at),value]).filter(([k])=>k>=0);
+  const start=z.hits[0][0]<bars[0][0]?L:x(points[0]?.[0]??0);
+  const u=clamp((track-i)*1.3),dest=start+(x(bars.length-1)-start)*u*u*(3-2*u);
+  const centre=y((z.lo+z.hi)/2);
+  c.fillStyle=color+'23';c.fillRect(start,y(z.hi),dest-start,Math.max(1,y(z.lo)-y(z.hi)));
+  stroke(c,start,centre,dest,centre,color,[4,3]);
+  for(const [k,p] of points){
+    if(x(k)>dest)continue;
+    c.beginPath();c.arc(x(k),y(p),3.4,0,Math.PI*2);c.strokeStyle=color;c.stroke();
+  }
+  cursor(c,dest,centre,L,T,R,B);
+  const label=z.side>0?t('Resistance','Direnç'):t('Support','Destek');
+  tag(c,L+7,T+16,label+' · '+z.hits.length+t(' pivots',' dönüş')+' · '+price(z.lo)+
+    (price(z.lo)===price(z.hi)?'':' – '+price(z.hi)),color,R-L-14);
+  return true;
+}
 export function paintScenario(c,study,{box,bars,x,y,t,price}){
   const [L,T,R,B]=box, {scan,selection,frame}=study;
   if(!bars.length||!selection||!frame||R-L<130||B-T<110)return false;
@@ -684,6 +742,9 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
     tag(c,L+7,T+16,t('Close review','Kapanışlar')+' · '+(k-from+1)+' / '+(bars.length-from),ink,width-14);
   }else if(phase==='context'){
     evidencePass(c,scan.context,bars,x,y,t,box,f);
+  }else if(phase==='depth'){
+    const drawn=paintDepth(c,scan.depth,bars,x,y,box,t,price,f);
+    c.restore();return drawn;
   }else if(phase==='range'||(study.tour&&phase==='done')){
     const drawn=frame.retest&&walkBreak(c,scan,bars,x,y,t,price,box,f)||
       rangePass(c,scan,bars,x,y,t,price,box,frame.retest||phase==='done'?1:f);

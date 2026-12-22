@@ -1,8 +1,8 @@
-import {readScenarioRequest} from './adam-scenario-request.js?v=99714';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99720';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99713';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99713';
-import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99718';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99718';
+import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99720';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99720';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99719";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99720";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10019,7 +10019,7 @@ function visibleOhlcReadingCopy(scan,scope){
 }
 function replyVisibleChartReading(scope,intent,previous=null){
   const frame=chartFrame,offset=chartOffset,input=bars,stamp=studyScope();
-  const explicit=previous?.explicit??Boolean(intent.viewport);
+  const explicit=previous?.explicit??Boolean(intent.viewport&&intent.lens!=='full');
   const historyReading=previous??Object.freeze({stamp,lens:intent.lens,explicit,rows:null});
   const changed=()=>replyAdam(explicit?phrase(
     'I could not verify the same visible range. Ask “Read the visible candles” to check it again. I left the chart unchanged.',
@@ -10028,7 +10028,7 @@ function replyVisibleChartReading(scope,intent,previous=null){
     'Aynı geçmiş pencereyi doğrulayamadım. Şu an görünen kısmı incelemem için “Grafiği oku” de. Grafiği değiştirmedim.'),
     '',historyReading);
   const window=adamVerifiedClosedChartWindow(frame);
-  if(!window||tracked||(!explicit&&!offset)||scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
+  if(!window||tracked||(!explicit&&!offset&&historyReading.lens!=='full')||scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
     if(previous){changed();return;}
     replyAdam(explicit?phrase('I could not verify the visible range. I left the chart unchanged.',
       'Görünen aralığı doğrulayamadım. Grafiği değiştirmedim.'):
@@ -10036,11 +10036,14 @@ function replyVisibleChartReading(scope,intent,previous=null){
       'Görünen geçmiş pencereyi doğrulayamadım. Grafiği değiştirmedim.'),'',historyReading);return;
   }
   if(previous&&(previous.stamp!==stamp||!previous.rows)){changed();return;}
-  const rows=input.slice(window.first,window.last);
-  const short=explicit&&rows.length<24;
+  const whole=historyReading.lens==='full';
+  // An explicit full-history read ends at this exact frame. Even replay
+  // must not expose a close to the right of the selected range.
+  const rows=input.slice(whole?Math.max(0,window.last-720):window.first,window.last);
+  const short=(explicit||whole)&&rows.length<24;
   const timing={cadence:Number(scope.interval)*60,now:Date.now()/1000};
   const continuous=short?measureShortVisibleReading(rows,timing):measureVisibleHistoricalReading(rows,timing);
-  const gapped=explicit&&!continuous?measureGappedVisibleReading(rows,timing):null;
+  const gapped=(explicit||whole)&&!continuous?measureGappedVisibleReading(rows,timing):null;
   const scan=continuous??gapped;
   if(!scan){
     if(previous){changed();return;}
@@ -10061,12 +10064,13 @@ function replyVisibleChartReading(scope,intent,previous=null){
     replyAdam(phrase('The chart window changed before I could verify the reading.','Okuma doğrulanmadan grafik penceresi değişti.'),
       '',historyReading);return;
   }
-  const bounds=(explicit?phrase('Visible range · closed candles: ','Görünen aralık · mum kapanışları: '):
+  const bounds=(whole?phrase('Loaded history · closed candles: ','Yüklü geçmiş · mum kapanışları: '):
+    explicit?phrase('Visible range · closed candles: ','Görünen aralık · mum kapanışları: '):
     phrase('Historical window · closed candles: ','Geçmiş pencere · mum kapanışları: '))+
     timeLabel(scan.firstClose)+' – '+timeLabel(scan.at);
   const checked=previous?(explicit?phrase('I rechecked the same visible range.','Aynı görünür pencereyi yeniden kontrol ettim.'):
     phrase('I rechecked the same historical window.','Aynı geçmiş pencereyi yeniden kontrol ettim.')):'';
-  const count=explicit?phrase('Closed candles read: ','İncelenen kapanmış mum: ')+scan.inputBars+
+  const count=explicit&&historyReading.lens!=='visible'?phrase('Closed candles read: ','İncelenen kapanmış mum: ')+scan.inputBars+
     (frame.count>frame.closedCount?phrase(' · Forming candle excluded.',' · Oluşan mum dahil edilmedi.'):''):'';
   const mode=intent.tour?phrase('I kept the historical chart in place and used text instead of an animation.',
     'Geçmiş grafiği yerinde tuttum; animasyon yerine metinle anlattım.'):'';
@@ -10291,6 +10295,18 @@ function runScenarioRequest(intent){
         'Hangi sembolü inceleyeyim? Tek bir sembol yazabilirsin. Örneğin “XAU/USD işlem önerisi ver”.'));return;
   }
   const scope={symbol:intent.symbol??currentSymbol()[0],interval:intent.interval??String(loadedInterval),type:chartType};
+  if(intent.focus==='read'&&intent.lens==='visible'){
+    if(scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
+      replyAdam(phrase('Open the requested chart first.','Önce okumamı istediğin grafiği aç.'));return;
+    }
+    intent={...intent,viewport:true};
+  }
+  if(intent.focus==='read'&&intent.lens==='full'&&(replayEnd!==null||source==='CSV'||!autoFollow||navigator.onLine===false||chartOffset>0)){
+    if(scope.symbol!==currentSymbol()[0]||scope.interval!==String(loadedInterval)){
+      replyAdam(phrase('Open the requested chart first.','Önce okumamı istediğin grafiği aç.'));return;
+    }
+    intent={...intent,viewport:true};
+  }
   if(intent.focus==='read'&&(intent.viewport||chartOffset>0)&&scope.symbol===currentSymbol()[0]&&scope.interval===String(loadedInterval)){
     replyVisibleChartReading(scope,intent);return;
   }
@@ -10381,12 +10397,13 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       const current=studyGate();
       if(study.key!==studyDecisionKey(current)){changed();return;}
       started??=ms;
-      study.frame=scenarioFrame(ms-started,motionAllowed()&&!document.hidden,study.scan,tour);
+      study.frame=scenarioFrame(ms-started,motionAllowed()&&!document.hidden,study.scan,tour,study.lens==='full');
       const frame=study.frame;
       if(phase!==frame.phase){
         phase=frame.phase;
         if(phase==='context')tell('drawing',phrase('Tracing SMA20 and structure','SMA20 ve fiyat yapısı çiziliyor'));
         if(phase==='range')tell('drawing',phrase('Checking the close against the prior 20 bars','Son kapanış önceki 20 mumla karşılaştırılıyor'));
+        if(phase==='depth')tell('drawing',phrase('Reviewing the full range and repeated pivots','Tüm aralık ve tekrarlanan dönüşler inceleniyor'));
         if(phase==='rule')tell('drawing',phrase('Comparing eight setups','Sekiz senaryo karşılaştırılıyor'));
         if(phase==='levels')tell('drawing',study.selection.levels?phrase('Marking the levels','Seviyeler işaretleniyor'):
           phrase('Marking the range','Fiyat bandı işaretleniyor'));
@@ -10413,7 +10430,8 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
         const old=options.recheck;
         if(old.scope!==study.scope||old.closeTime>study.closeTime){changed();return;}
         const fresh=study.closeTime>old.closeTime;
-        const revised=!fresh&&JSON.stringify(old.scan.window)!==JSON.stringify(study.scan.window);
+        const revised=!fresh&&(JSON.stringify(old.scan.window)!==JSON.stringify(study.scan.window)||
+          JSON.stringify(old.scan.depth)!==JSON.stringify(study.scan.depth)||JSON.stringify(old.scan.reading)!==JSON.stringify(study.scan.reading));
         study.recheck=phrase('Rechecked','Yeniden kontrol ettim')+' · '+
           (fresh?phrase('New close','Yeni kapanış'):revised?phrase('Same close, revised candles','Aynı kapanış, düzeltilen mumlar'):
             phrase('Same close','Aynı kapanış'));

@@ -250,6 +250,12 @@ try{
   assert.doesNotMatch(await answer.innerText(),new RegExp(latestClose+'|Oluşan mum dahil edilmedi'));
   assert.equal(await canvas.getAttribute('data-offset'),'33');
   assert.equal(await canvas.getAttribute('data-draws'),pastDraws);
+  await send('Ekrandaki grafiği oku');await wait(/50 kapanmış mum/);
+  assert.doesNotMatch(await answer.innerText(),new RegExp(latestClose+'|TP |SL '));
+  await send('Grafiği baştan sona oku');await wait(/247 kapanmış mum/);
+  assert.match(await answer.innerText(),/Yüklü geçmiş/);
+  assert.doesNotMatch(await answer.innerText(),new RegExp(latestClose+'|TP |SL '));
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
   await send('Grafiği oku');
   await wait(/Kapanmış mumlar|Geçmiş pencere/);
   assert.equal(await canvas.getAttribute('data-offset'),'33','A chart read must not jump to the latest candle');
@@ -373,6 +379,8 @@ try{
   assert.equal(await page.locator('#trace').textContent(),historyTrace);
   const visibleBefore=await canvas.getAttribute('data-visible');
   const beforeTour=await canvas.getAttribute('data-draws');
+  await send('Tüm grafiği adım adım oku');await wait(/280 kapanmış mum/);
+  if(width===1440)assert((await canvas.getAttribute('data-phases')).includes('depth'));
   await send('Grafiği adım adım oku');await wait(/Kapanmış mumlar/);
   assert.equal(await canvas.getAttribute('data-visible'),visibleBefore);
   if(width===390)assert.equal(await canvas.getAttribute('data-draws'),beforeTour);
