@@ -162,7 +162,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99724";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99725";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9882,6 +9882,9 @@ function sameStudyMarket(plan){
 }
 function studyRequest(message){
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada (?:(?:veri|zaman) )?(?:boslu(?:k|gu) nerede|bosluklar nerede|bosluk var mi)(?: lutfen)?$/.test(q)||
+     /^where (?:is the|are the) (?:data )?gaps? in the full read(?:ing)?$/.test(q)))
+    return {kind:'full-reading-coverage',part:'gaps'};
   if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*(?:tam okuma hangi mumdan hangi muma kadar|tam okumanin ilk ve son mum kapanisi ne)(?: lutfen)?$/.test(q)||
      /^what (?:were|are) the first and last candle close times in the full read(?:ing)?$/.test(q)))
     return {kind:'full-reading-coverage',part:'bounds'};
@@ -10033,11 +10036,43 @@ function fullReadingBoundsCopy(receipt){
     phrase('Last candle close: ','Son mum kapanışı: ')+timeLabel(last),
     phrase('Closed candles read: ','Okunan kapanmış mum: ')+receipt.count].join('\n');
 }
+function fullReadingGapsCopy(receipt){
+  // Inspect only the exact closed sample recorded in the completed read.
+  const interval=String(loadedInterval),cadence=Number(interval)*60;
+  const header=currentSymbol()[0]+' · '+interval+phrase('m',' dk')+' · '+source;
+  const gaps=[];
+  let missing=0,aligned=true,tooClose=0;
+  for(let i=receipt.earlier+1;i<receipt.end;i++){
+    const previous=bars[i-1][0],next=bars[i][0],distance=next-previous;
+    if(distance===cadence)continue;
+    if(distance<cadence){tooClose++;aligned=false;continue;}
+    gaps.push([previous+cadence,next]);
+    if(distance%cadence===0)missing+=distance/cadence-1;
+    else aligned=false;
+  }
+  const sample=phrase('Closed candles read: ','Okunan kapanmış mum: ')+receipt.count;
+  if(!gaps.length&&!tooClose)return [header,sample,receipt.count===1?phrase(
+    'There is only one candle; no interval to check.','Tek mum okundu; kontrol edilecek mum aralığı yok.'):phrase(
+    'There are no time gaps between candles in this sample.','Bu örnekte mumlar arasında zaman boşluğu yok.')].join('\n');
+  const ranges=gaps.slice(-3).map(([from,to])=>timeLabel(from)+' → '+timeLabel(to));
+  return [header,sample,phrase('Time gaps: ','Zaman boşluğu: ')+gaps.length,
+    tooClose?tooClose+phrase(' adjacent openings were closer than the chart interval.',
+      ' komşu mumun açılış aralığı grafik süresinden kısa.'):'',
+    aligned?phrase('Unrecorded candle openings: ','Kaydı olmayan mum açılışı: ')+missing:phrase(
+      'Some intervals are off the time grid; the missing candle count was not verified.',
+      'Bazı aralıklar zaman dilimine uymuyor; eksik mum adedini doğrulamadım.'),
+    ranges.length?(gaps.length>3?phrase('Latest 3 gaps (expected open → next recorded open): ',
+      'Son 3 boşluk (beklenen açılış → sonraki kayıtlı açılış): '):phrase(
+      'Gap intervals (expected open → next recorded open): ','Boşluk aralıkları (beklenen açılış → sonraki kayıtlı açılış): '))+
+      ranges.join(' · '):'',
+    phrase('The cause was not verified.','Nedeni doğrulanmadı.')].filter(Boolean).join('\n');
+}
 function replyFullReadingCoverage(part){
   const receipt=fullReadingReceipt();
   if(!receipt)return;
   const same=fullReadingMatches(receipt);
-  const answer=same?(part==='bounds'?fullReadingBoundsCopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
+  const answer=same?(part==='bounds'?fullReadingBoundsCopy(receipt):
+    part==='gaps'?fullReadingGapsCopy(receipt):fullReadingCoverageCopy(receipt)):phrase(
     'The chart or the recorded candle range changed. Ask “Read the whole chart” again. I did not run a new reading.',
     'Grafik ya da kayıtlı mum aralığı değişti. Yeniden “Grafiği baştan sona oku” de. Yeni okuma çalıştırmadım.');
   replyAdam(answer,'',chartQuestion?.historyReading,receipt);

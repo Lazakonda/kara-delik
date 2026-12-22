@@ -168,11 +168,15 @@ byId('short-fixture').onclick=()=>{
  if(shortSaved){bars=shortSaved;shortSaved=null;draw();return;}
  shortSaved=bars;
  const at=bars.length-chartOffset-5;
+ const distances=byId('short-fixture').dataset.remove?.split(',').map(Number);
+ const removed=new Set(distances?.map(n=>bars.length-chartOffset-n)??[at]);
  chart.dataset.gapFrom=String(bars[at-1][0]+Number(loadedInterval)*60);
  chart.dataset.gapTo=String(bars[at+1][0]);
- bars=byId('short-fixture').dataset.variant==='invalid'?
-   bars.map((row,i)=>i===at?[row[0],row[1],row[1]-1,row[3],row[4]]:row):
-   bars.filter((_,i)=>i!==at);
+ const variant=byId('short-fixture').dataset.variant;
+ bars=variant==='invalid'?
+   bars.map((row,i)=>i===at?[row[0],row[1],row[1]-1,row[3],row[4]]:row):variant==='irregular'?
+   bars.map((row,i)=>removed.has(i)?[row[0]+60,...row.slice(1)]:row):
+   bars.filter((_,i)=>!removed.has(i));
  draw();
 };
 byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
@@ -654,6 +658,7 @@ try{
   await send('Yüklü mumların hepsini okudun mu?');await wait(/720\/820 yüklü mum.*100 daha eski/);
   await send('Did you read all the loaded candles?');await wait(/720\/820 yüklü mum/);
   await closeBounds('Tam okuma hangi mumdan hangi muma kadar?',720,1797653100,1797868800);
+  await send('Tam okumada veri boşluğu nerede?');await wait(/Bu örnekte mumlar arasında zaman boşluğu yok/);
   await send('Yüklü mumların hepsini okudun mu?');await wait(/720\/820 yüklü mum/);
   assert.equal(await canvas.getAttribute('data-draws'),fullDraws);
   assert.equal(await page.locator('#trace').textContent(),fullTrace);
@@ -672,7 +677,22 @@ try{
   await page.locator('#short-fixture').click();
   await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 1/);
   await closeBounds('Tam okumanın ilk ve son mum kapanışı ne?',720,1797642900,1797858900);
+  const gapQuestionDraws=await canvas.getAttribute('data-draws');
+  await send('Tam okumada veri boşluğu nerede?');await wait(/1797857400 → 1797857700/);
+  assert.match(await answer.innerText(),/Zaman boşluğu: 1[\s\S]*Kaydı olmayan mum açılışı: 1[\s\S]*Nedeni doğrulanmadı/);
+  assert.equal(await canvas.getAttribute('data-draws'),gapQuestionDraws);
   await page.locator('#short-fixture').click();
+  await send('Tam okumada veri boşluğu nerede?');await wait(/kayıtlı mum aralığı değişti/);
+  assert.doesNotMatch(await answer.innerText(),/1797857400|1797857700/);
+  await page.locator('#short-fixture').evaluate(el=>el.dataset.remove='750,26,20,14,5');
+  await page.locator('#short-fixture').click();
+  await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 4/);
+  await send('Where are the data gaps in the full reading?');await wait(/Son 3 boşluk/);
+  assert.match(await answer.innerText(),/Zaman boşluğu: 4[\s\S]*Kaydı olmayan mum açılışı: 4/);
+  assert.match(await answer.innerText(),/1797852900 → 1797853200 · 1797854700 → 1797855000 · 1797857400 → 1797857700/);
+  assert.doesNotMatch(await answer.innerText(),/1797851100 → 1797851400|Piyasa kapalı/);
+  await page.locator('#short-fixture').click();
+  await page.locator('#short-fixture').evaluate(el=>delete el.dataset.remove);
   await page.locator('#clear-history-pan').evaluate(el=>el.dataset.load='280');
   await page.locator('#clear-history-pan').click();
   await send('Yüklü mumların hepsini okudun mu?');await wait(/kayıtlı mum aralığı değişti/);
@@ -685,6 +705,13 @@ try{
   await send('Grafiği baştan sona oku');await wait(/720\/780 yüklü mum.*60 daha eski.*40 yüklü kayıt/);
   await send('Yüklü mumların hepsini okudun mu?');await wait(/720\/780 yüklü mum/);
   await closeBounds('Tam okuma hangi mumdan hangi muma kadar?',720,1797641100,1797856800);
+  await page.locator('#short-fixture').evaluate(el=>el.dataset.remove='45,10');
+  await page.locator('#short-fixture').click();
+  await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 1/);
+  await send('Tam okumada veri boşluğu nerede?');await wait(/1797855300 → 1797855600/);
+  assert.doesNotMatch(await answer.innerText(),/1797865800/);
+  await page.locator('#short-fixture').click();
+  await page.locator('#short-fixture').evaluate(el=>delete el.dataset.remove);
   await page.locator('#clear-history-pan').evaluate(el=>delete el.dataset.replay);
   await page.locator('#clear-history-pan').click();
   await send('Yüklü mumların hepsini okudun mu?');await wait(/kayıtlı mum aralığı değişti/);
@@ -693,9 +720,18 @@ try{
   await send('Yüklü mumların hepsini okudun mu?');await wait(/kayıtlı mum aralığı değişti/);
   await page.reload();
   await page.locator('#clear-history-pan').click();
+  await page.locator('#short-fixture').evaluate(el=>{el.dataset.variant='irregular';el.dataset.remove='45';});
+  await page.locator('#short-fixture').click();
+  await send('Grafiği baştan sona oku');await wait(/280\/280 yüklü mum/);
+  await send('Tam okumada veri boşluğu nerede?');await wait(/eksik mum adedini doğrulamadım/);
+  assert.match(await answer.innerText(),/Zaman boşluğu: 1[\s\S]*1 komşu[\s\S]*1797855300 → 1797855360/);
+  assert.doesNotMatch(await answer.innerText(),/Kaydı olmayan mum açılışı:/);
+  await page.locator('#short-fixture').click();
+  await page.locator('#short-fixture').evaluate(el=>{delete el.dataset.variant;delete el.dataset.remove;});
   await send('Ekrandaki mumları oku');await wait(/Görünen aralık/);
   await send('Yüklü mumların hepsini okudun mu?');await wait(/No match/);
   await send('Tam okuma hangi mumdan hangi muma kadar?');await wait(/No match/);
+  await send('Tam okumada veri boşluğu nerede?');await wait(/No match/);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
@@ -707,6 +743,7 @@ try{
  console.log('Scoped visible reading readiness passed.');
  console.log('Scoped full reading coverage passed.');
  console.log('Scoped full reading close bounds passed.');
+ console.log('Scoped full reading data gaps passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
