@@ -254,6 +254,38 @@ export function studyScoredAlternatives(study,{t}){
     rest.length?t('Ranking points do not represent probability.','Sıralama puanları olasılık göstermez.'):''].filter(Boolean).join('\n');
 }
 
+// Compare the saved conditional threshold with its verified closing candle.
+export function studyTriggerDistanceAnswer(study,row,{now,price,t}){
+  const p=study.selection,l=p?.levels,s=study.scan;
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  if(p?.kind!=='conditional')return head+'\n'+t('There is no pending conditional threshold in this decision.',
+    'Bu kararda bekleyen koşullu tetik yok.');
+  const step=Number(study.period)*60,anchor=study.closeTime,closing=anchor+step;
+  const saved=s?.window?.at(-1);
+  const invalid=()=>head+'\n'+t('I could not verify the saved threshold and closing candle.',
+    'Kayıtlı tetik ile kaynak mum kapanışını doğrulayamadım.');
+  if(!l||![1,-1].includes(l.direction)||![l.entry,l.stop,l.target].every(n=>Number.isFinite(n)&&n>0)||
+    !(l.direction*(l.entry-l.stop)>0&&l.direction*(l.target-l.entry)>0)||
+    !Number.isSafeInteger(step)||step<=0||!Number.isSafeInteger(anchor)||anchor<=0||
+    !Number.isSafeInteger(closing)||closing>8.64e12||s?.at!==closing||!Number.isFinite(now)||closing>now||
+    !Array.isArray(row)||row.length<5||row[0]!==anchor||row[4]!==s?.last||
+    !row.slice(1,5).every(n=>Number.isFinite(n)&&n>0)||
+    row[2]<Math.max(row[1],row[4])||row[3]>Math.min(row[1],row[4])||
+    !Array.isArray(saved)||!row.slice(0,5).every((n,i)=>saved[i]===n))return invalid();
+  const remaining=l.direction*(l.entry-s.last),distance=Math.abs(remaining),multiple=distance/s.atr;
+  const verdict=remaining>0?t('Distance remaining: ','Tetiğe kalan fiyat mesafesi: ')+price(distance):
+    remaining===0?t('The close equals the threshold.','Kapanış tam tetik eşiğinde.'):
+      t('The close is beyond the threshold by: ','Kapanış tetik eşiğini şu fiyat mesafesiyle aşmış: ')+price(distance);
+  const atr=Number.isFinite(s.atr)&&s.atr>0&&Number.isFinite(multiple)?
+    t('Distance in ATR: approximately ','ATR cinsinden mesafe: yaklaşık ')+round(multiple,t)+' ATR':
+    t('No valid recorded ATR; ATR distance unavailable.','Geçerli kayıtlı ATR yok; ATR mesafesini doğrulayamıyorum.');
+  return [head,side(l.direction,t)+' · '+t('Conditional draft','Koşullu taslak'),
+    t('Source candle close: ','Kaynak mum kapanışı: ')+new Date(closing*1000).toISOString().slice(0,16).replace('T',' ')+' UTC',
+    t('Close price: ','Kapanış fiyatı: ')+price(s.last)+' · '+t('Entry threshold: ','Giriş eşiği: ')+price(l.entry),
+    verdict,atr,t('Threshold proximity or crossing does not confirm entry; the setup rules still apply. No new analysis was run.',
+      'Eşiğe yaklaşmak veya eşiği aşmak giriş teyidi değildir; senaryonun kuralları geçerli. Yeni analiz yapmadım.')].join('\n');
+}
+
 // Interpret only the basis explicitly recorded by the corresponding model.
 function levelBasisCopy(l,part,t){
   if(part==='stop')return t('Stop basis: ','Stop gerekçesi: ')+

@@ -80,6 +80,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Scored alternatives are distinct from filtered-out rows.
   if(/^(?:secilmemis ama filtreden gecen senaryolar hangileri|hangi secenekler elenmedi ama secilmedi)$/.test(question))
     return {kind:'review',focus:'scored-alternatives'};
+  // Remaining distance to a saved entry threshold, not a new entry decision.
+  if(/^(?:tetige (?:kac|ne kadar) kaldi|bu planda tetige ne kadar kaldi|son kapanis giris seviyesinden ne kadar uzakta|tetik mesafesi kac|bu planin tetigine kac atr kaldi)$/.test(question))
+    return {kind:'review',focus:'plan-trigger-distance'};
   // Level provenance is a read-only follow-up, not a new stop or target.
   if(/^(?:bu stop neden burada|(?:bu )?stopu neye gore (?:koydun|sectin|belirledin)|sl neden burada)$/.test(question))
     return {kind:'review',focus:'plan-level-basis',part:'stop'};

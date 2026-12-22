@@ -186,3 +186,8 @@ assert.equal(unrecorded.levels.stopBasis,undefined);
 assert.equal(unrecorded.levels.targetBasis,undefined);
 const unknownDetails=studyAnswer(r,{...proposal,levels:{...proposal.levels,stopBasis:null,targetBasis:'bad'}},{symbol:'XAU/USD',interval:5,source:'fixture',gate,price:String,time:String,t});
 assert.match(unknownDetails.details,/Stop gerekçesi: kayıtlı değil\. · Hedef gerekçesi: kayıtlı değil/);
+
+for(const line of ['Tetiğe kaç kaldı?','Bu planda tetiğe ne kadar kaldı?','Son kapanış giriş seviyesinden ne kadar uzakta?','Tetik mesafesi kaç?','Bu planın tetiğine kaç ATR kaldı?']){
+  for(const context of [true,false])assert.deepEqual(parse(line,context),{kind:'review',focus:'plan-trigger-distance'},line);
+  for(const tail of [' ve emir ver',' ve çiz'])assert.equal(parse(line.slice(0,-1)+tail,true),null,line);
+}
