@@ -2,9 +2,24 @@ const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 
 export function chartGestureZone(frame,x,y){
   if(!frame||!Number.isFinite(x)||!Number.isFinite(y))return null;
-  if(x>=frame.right&&y>=frame.top&&y<=frame.bottom)return 'price';
-  if(y>=frame.bottom&&x>=frame.left&&x<frame.right)return 'time';
-  return x>=frame.left&&x<frame.right&&y>=frame.top&&y<frame.bottom?'plot':null;
+  if(x>=(frame.plotRight??frame.right)&&y>=frame.top&&y<=frame.bottom)return 'price';
+  if(y>=frame.bottom&&x>=frame.left&&x<(frame.plotRight??frame.right))return 'time';
+  return x>=frame.left&&x<(frame.plotRight??frame.right)&&y>=frame.top&&y<frame.bottom?'plot':null;
+}
+
+// Derive both translations from the original pointer-down frame. A drag
+// back to the origin must not compound scale or lose sub-candle movement.
+export function chartPan(frame,offset,dx,dy){
+  if(!frame||![frame.top,frame.bottom,frame.min,frame.max,frame.left,frame.right,dx,dy,offset].every(Number.isFinite)||
+      frame.bottom<=frame.top||frame.max<=frame.min||frame.right<=frame.left||!(frame.count>0))return null;
+  const step=(frame.right-frame.left)/frame.count;
+  const originalSlots=frame.rightSlots??0;
+  const n=offset-originalSlots+Math.round(dx/step);
+  const slots=clamp(-n,0,Math.floor((frame.count+originalSlots)*.35));
+  const shift=dy*(frame.max-frame.min)/(frame.bottom-frame.top);
+  const min=frame.min+shift,max=frame.max+shift;
+  if(!Number.isFinite(min)||!Number.isFinite(max)||max<=min)return null;
+  return {offset:Math.max(0,n),slots:slots||0,range:{min,max}};
 }
 
 export function scaleChartPrices(frame,y,factor){
@@ -133,7 +148,7 @@ export function mountTouchPriceAxis(canvas,{getFrame,onPrice,onReset,onClaim}){
     sync(frame=getFrame()){
       rail.hidden=!frame;
       if(!frame){drag=null;lastTap=null;return;}
-      rail.style.left=frame.right+'px';
+      rail.style.left=(frame.plotRight??frame.right)+'px';
       rail.style.top=frame.top+'px';
       rail.style.height=(frame.bottom-frame.top)+'px';
     },

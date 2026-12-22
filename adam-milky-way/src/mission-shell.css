@@ -1753,3 +1753,8 @@
 @media(max-width:760px){
   #chart-reading-dock .ar-metrics,#chart-reading-dock .ar-frames{font-size:13px}
 }
+
+/* The terminal owns drags on the price plot. The surrounding page and the
+   separate image viewer retain their normal scrolling gestures. */
+.mission-shell #chart.market-chart { touch-action:none; user-select:none; }
+.mission-shell #chart.market-chart.dragging { cursor:grabbing; }
