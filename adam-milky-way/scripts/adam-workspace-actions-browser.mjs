@@ -1612,6 +1612,14 @@ try{
     ['Son beş kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü?',
       'Son 5 kapanmış mumda kaç kez fitil taştı ama kapanış aralığa döndü?',/İstenen: 5 · Karşılaştırılan: 5/],
   ]) assert.equal(await askAt(words,expected),await askAt(digits,expected),words);
+  for(const [alias,canonical,expected] of [
+    ['Son 3 kapanmış barı listele','Son 3 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 3/],
+    ['Son beş kapanan mumun kaçı yükseldi?','Son 5 kapanmış mumun kaçı yükseldi?',/Doğrulanan yüklü kapanmış mumlar: 5/],
+    ['Grafik penceresindeki son üç kapanan barı listele',listWindow,/Zaman penceresindeki kapanmış mumlar: 3/],
+    ['Son 5 kapanan barda kaç yükseliş ve düşüş var?','Son 5 kapanmış mumda kaç yükseliş ve düşüş var?',/Doğrulanan yüklü kapanmış mumlar: 5/],
+    ['Son kapanan bar tepesine mi dibine mi yakın kapandı?',positionQuestion,/Dipten itibaren konum: %66,67/],
+  ]) assert.equal(await askAt(alias,expected),await askAt(canonical,expected),alias);
+  console.log('Scoped Turkish closed bar phrases passed.');
   console.log('Scoped Turkish written candle counts passed.');
   const latestOne=await askAt('Son 1 kapanmış mumu listele',/En son yüklü kapanmış mumlar: 1/);
   assert.equal(latestOne.split('\n').at(-1),exactBounds.last+' · 9 / 22 / 4 / 16');

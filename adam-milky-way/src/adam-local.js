@@ -399,8 +399,14 @@ function exactUtcOpening(date,time,zone){
 }
 function readRecentClosedList(input){
   if(typeof input!=='string'||input.length>100)return null;
-  const text=input.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
+  const normalized=input.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
     .trim().replace(/[.!?]+$/,'').replace(/ +/g,' ');
+  // Normalize only the closed-candle noun phrase at the beginning of read-only queries.
+  const candleNouns={mum:'mum',mumu:'mumu',mumun:'mumun',mumda:'mumda',mumdan:'mumdan',
+    bar:'mum',bari:'mumu',barin:'mumun',barda:'mumda',bardan:'mumdan'};
+  const text=normalized.replace(
+    /^((?:(?:adam|lutfen|please) )*(?:(?:penceredeki|grafik penceresindeki) )?son (?:(?:10|[1-9]|bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on) )?)(?:kapanmis|kapanan) (mum(?:un|da[n]?|u)?|bar(?:in|da[n]?|i)?)(?= |$)/,
+    (_,prefix,noun)=>prefix+'kapanmis '+candleNouns[noun]);
   if(/^(?:(?:adam|lutfen|please) )*(?:son kapanmis mum (?:kendi araliginin neresinde kapandi|tepesine mi dibine mi yakin kapandi)|where did the last closed candle close within its range)$/.test(text))
     return {id:'recent-closed-candle-list',count:1,closePosition:true};
   if(/^(?:(?:adam|lutfen|please) )*(?:son kapanmis mumun (?:govdesi ve fitilleri araligin yuzde kaci|govde ve fitil oranlarini goster)|(?:show )?(?:the )?body and wick proportions of (?:the )?last closed candle)$/.test(text))

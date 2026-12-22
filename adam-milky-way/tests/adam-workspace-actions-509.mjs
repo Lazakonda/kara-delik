@@ -291,6 +291,23 @@ for(const text of ['2026-12-19 14:35 mumu neden yok?','2026-12-19 14:35 UTC mumu
  '“2026-12-19 14:35 UTC mumu neden yok?”','BTC 2026-12-19 14:35 UTC mumu neden yok?'])
  assert.notEqual(readWorkspaceAction(text)?.id,'closed-candle-utc-diagnosis',text);
 
+for(const [alias,canonical] of [
+ ['Son beş kapanan mumun kaçı yükseldi?','Son 5 kapanmış mumun kaçı yükseldi?'],
+ ['Son 3 kapanmış barı listele','Son 3 kapanmış mumu listele'],
+ ['Grafik penceresindeki son üç kapanan barı listele','Grafik penceresindeki son 3 kapanmış mumu listele'],
+ ['Son 5 kapanan barda kaç yükseliş ve düşüş var?','Son 5 kapanmış mumda kaç yükseliş ve düşüş var?'],
+ ['Son iki kapanan bardan hangisinin gövde oranı daha yüksek?','Son iki kapanmış mumdan hangisinin gövde oranı daha yüksek?'],
+ ['Son bir kapanan barın en genişi hangisi?','Son 1 kapanmış mumun en genişi hangisi?'],
+ ['Son kapanan bar tepesine mi dibine mi yakın kapandı?','Son kapanmış mum tepesine mi dibine mi yakın kapandı?'],
+]) {
+  const action=readWorkspaceAction(canonical);
+  assert.equal(action?.id,'recent-closed-candle-list');
+  assert.deepEqual(readWorkspaceAction(alias),action,alias);
+}
+for(const text of ['Son üç açık barı listele','Son üç oluşan barı listele','Son on bir kapanan barı listele',
+ 'Son üç kapanan barı listele ve çiz','“Son üç kapanan barı listele”','BTC son üç kapanan barı listele',
+ 'Son üç kapanan barlarımı listele'])
+  assert.equal(readWorkspaceAction(text),null,text);
 for(const [i,word] of ['bir','iki','üç','dört','beş','altı','yedi','sekiz','dokuz','on'].entries()){
   for(const suffix of ['mumu listele','mumun kaçı yükseldi?','mumun en genişi hangisi?',
    'mumda en uzun yükseliş ve düşüş serisi kaç?','mumda kaç kez fitil taştı ama kapanış aralığa döndü?']){
