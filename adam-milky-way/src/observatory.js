@@ -161,7 +161,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99720";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99721";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9913,6 +9913,9 @@ function studyRequest(message){
      /^(?:please )?read (?:only )?(?:the )?visible (?:closed )?candles(?: please)?$/.test(q))
     return {kind:'scan',focus:'read',viewport:true};
   if(chartQuestion?.historyReading?.explicit){
+    if(/^(?:(?:adam|peki|lutfen) )*(?:tam (?:teknik )?okuma icin (?:daha )?kac (?:mum|bar)(?: daha)? (?:lazim|gerek|gerekiyor)|kac (?:mum|bar) daha (?:lazim|gerek|gerekiyor))(?: lutfen)?$/.test(q)||
+       /^(?:please )?how many(?: more)? (?:closed )?candles (?:do (?:i|we|you) need|are needed) for (?:a |the )?full (?:technical )?read(?:ing)?$/.test(q))
+      return {kind:'history-explain',part:'readiness'};
     if(/^(?:(?:adam|peki|lutfen) )*(?:neden|niye) rsi(?: ?14)?(?: yi)? (?:gostermedin|vermedin|hesaplamadin|yok)$/.test(q)||
        /^why (?:didn['’]?t|did not) you (?:show|calculate) (?:the )?rsi(?: ?14)?$/.test(q))
       return {kind:'history-explain',part:'rsi'};
@@ -10098,6 +10101,36 @@ function explainVisibleChartReading(receipt,part){
       'Grafik ya da görünen mumlar değişti. Yeniden “Ekrandaki mumları oku” de; yeni analiz çalıştırmadım.'));return;
   }
   const {mode,count,gapCount,rsiShown}=detail;
+  if(part==='readiness'){
+    if(mode==='technical'){
+      answer(phrase('No more candles needed. This view already had ','Başka mum gerekmiyor. Bu görünümde zaten ')+count+phrase(
+        ' consecutive closed candles; 24 are required for a full technical read.',
+        ' kesintisiz kapanmış mum vardı; tam teknik okuma için 24 gerekiyor.'));return;
+    }
+    if(mode==='short'){
+      answer(phrase('Consecutive closed candles: ','Kesintisiz kapanmış mum: ')+count+'. '+phrase(
+        'For a full technical read, this range needs ','Tam teknik okuma için bu aralıkta ')+(24-count)+phrase(
+        ' more consecutive closed candles. You can try zooming out.',
+        ' kesintisiz kapanmış mum daha gerekiyor. Biraz uzaklaştırmayı deneyebilirsin.'));return;
+    }
+    // The window guard above matches the already-verified OHLC exactly.
+    const cadence=Number(loadedInterval)*60;
+    let first=window.first,bestFirst=first,bestLast=first;
+    for(let i=first;i<window.last;i++){
+      if(i>first&&bars[i][0]-bars[i-1][0]!==cadence)first=i;
+      if(i-first>=bestLast-bestFirst){bestFirst=first;bestLast=i;}
+    }
+    const longest=bestLast-bestFirst+1;
+    const bounds=timeLabel(bars[bestFirst][0]+cadence)+' – '+timeLabel(bars[bestLast][0]+cadence);
+    const segment=phrase('Longest uninterrupted stretch: ','En uzun kesintisiz bölüm: ')+longest+phrase(
+      ' closed candles (close times: ',' kapanmış mum (kapanış saatleri: ')+bounds+'). ';
+    answer(segment+(longest<24?phrase(
+      'The visible range has time gaps. A continuous stretch needs ','Görünür aralıkta zaman boşluğu var. Kesintisiz bir bölümde ')+(24-longest)+phrase(
+      ' more consecutive closes to reach 24. Try finding a longer continuous stretch.',
+      ' kapanış daha gerekiyor (eşik 24). Daha uzun kesintisiz bir aralık bulmayı deneyebilirsin.'):
+      phrase('That stretch meets the threshold of 24, but the entire view still has gaps. You can focus on that stretch; I did not move the chart.',
+        'Bu bölüm 24 mum eşiğini karşılıyor ama görünümün tamamında boşluk var. O bölüme odaklanabilirsin; grafiği oynatmadım.')));return;
+  }
   const used=count+phrase(' verified closed candles in that view.',' doğrulanmış kapanmış mum vardı.');
   if(mode==='short'){
     answer(phrase('There were ','O görünümde ')+used+' '+phrase(

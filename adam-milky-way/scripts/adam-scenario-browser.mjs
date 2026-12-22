@@ -195,6 +195,7 @@ try{
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
   assert.deepEqual(errors,[]);
+  await send('Tam okuma için kaç mum daha lazım?');assert.equal(await answer.innerText(),'No match');
   await page.locator('#clear-history-pan').evaluate(el=>el.dataset.forming='true');
   await page.locator('#clear-history-pan').click();
   const edgeFirst=await canvas.getAttribute('data-first-close'),edgeLast=await canvas.getAttribute('data-last-close');
@@ -208,6 +209,7 @@ try{
   await send('Neden RSI göstermedin?');await wait(/RSI14 değerini okuma metninde gösterdim/);
   assert.match(await answer.innerText(),/grafiğe yeni bir gösterge eklemedim/);
   await send('Neden sadece özetledin?');await wait(/Rapor yalnız 50 doğrulanmış görünür kapanışı kullandı/);
+  await send('How many more closed candles do I need for a full technical reading?');await wait(/Başka mum gerekmiyor.*50 kesintisiz/);
   await send('Sadece ekrandaki kapanmış mumları oku');await wait(/Görünen aralık/);
   assert.doesNotMatch(await answer.innerText(),new RegExp(formingClose+'|TP |SL |Giriş koşulu'));
   assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
@@ -279,6 +281,7 @@ try{
   await send('Neden sadece özetledin?');await wait(/20 doğrulanmış kapanmış mum vardı/);
   assert.match(await answer.innerText(),/en az 24 kesintisiz kapanmış mum gerekiyor/);
   await send("Why didn't you show RSI?");await wait(/bu modda RSI hesaplamadım/);
+  await send('Tam okuma için kaç mum daha lazım?');await wait(/Kesintisiz kapanmış mum: 20.*4 kesintisiz kapanmış mum daha gerekiyor/);
   assert.equal(await canvas.getAttribute('data-draws'),narrowDraws);
   await send('Emin misin?');await wait(/Aynı görünür pencereyi yeniden kontrol ettim/);
   assert.equal(await canvas.getAttribute('data-draws'),narrowDraws);
@@ -294,12 +297,16 @@ try{
   assert.doesNotMatch(await answer.innerText(),/RSI14|TP |SL |Giriş koşulu|Piyasa kapalı/);
   await send('Neden RSI göstermedin?');await wait(/Zaman boşluğu: 1\. Nedenini doğrulamadım/);
   assert.match(await answer.innerText(),/yalnız görünen mumları özetledim/);
+  await send('Kaç bar daha lazım?');await wait(/En uzun kesintisiz bölüm: 16 kapanmış mum.*8 kapanış daha gerekiyor/);
+  assert.match(await answer.innerText(),new RegExp(await canvas.getAttribute('data-first-close')+' – '+gapFrom));
+  assert.doesNotMatch(await answer.innerText(),/RSI14|TP |SL |Giriş koşulu|Piyasa kapalı/);
   await send('Emin misin?');await wait(/Aynı görünür pencereyi yeniden kontrol ettim/);
   assert.match(await answer.innerText(),/Zaman boşluğu: 1/);
   assert.equal(await canvas.getAttribute('data-offset'),'33');
   assert.equal(await canvas.getAttribute('data-draws'),gapDraws);
   assert.equal(await page.locator('#trace').textContent(),narrowTrace);
   await page.locator('#short-fixture').click(); // Restore the missing candle.
+  await send('Tam okuma için kaç mum daha lazım?');await wait(/Grafik ya da görünen mumlar değişti/);
   await send('Neden sadece özetledin?');await wait(/Grafik ya da görünen mumlar değişti/);
   assert.match(await answer.innerText(),/yeni analiz çalıştırmadım/);
   assert.doesNotMatch(await answer.innerText(),/Zaman boşluğu: 1/);
@@ -309,6 +316,7 @@ try{
   await send('Ekrandaki mumları oku');await wait(/Görünen kapanmış mumları doğrulayamadım/);
   assert.doesNotMatch(await answer.innerText(),/Zaman boşluğu:|İncelenen kapanmış mum:|İlk ve son kapanış/);
   await send('Neden sadece özetledin?');await wait(/doğrulanmış bir görünür okuma yok/);
+  await send('Tam okuma için kaç mum daha lazım?');await wait(/doğrulanmış bir görünür okuma yok/);
   await page.locator('#short-fixture').click();
   await send('Grafiği oku');await wait(/24 kesintisiz kapanmış mum gerekiyor/);
   await page.locator('#pan-history').evaluate(el=>el.dataset.capacity='24');
@@ -343,6 +351,7 @@ try{
   const existingPlanDraws=await canvas.getAttribute('data-draws');
   await send('Ekrandaki mumları oku');await wait(/Zaman boşluğu: 1/);
   await send('Neden sadece özetledin?');await wait(/Zaman boşluğu: 1\. Nedenini doğrulamadım/);
+  await send('Tam teknik okuma için kaç mum gerekiyor?');await wait(/En uzun kesintisiz bölüm: 46 kapanmış mum.*görünümün tamamında boşluk var/);
   assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
   assert.equal(await canvas.getAttribute('data-draws'),existingPlanDraws);
   assert.equal(await canvas.getAttribute('data-offset'),'33');
@@ -629,6 +638,7 @@ try{
  console.log('Short visible-range OHLC reading passed.');
  console.log('Gapped visible-range candle summary passed.');
  console.log('Scoped visible reading explanation passed.');
+ console.log('Scoped visible reading readiness passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
