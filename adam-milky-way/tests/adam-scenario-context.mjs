@@ -3,7 +3,7 @@ import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {readContext,contextRisk,auditPrior} from '../src/adam-scenario-context.js';
 import {contextCopy,auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy} from '../src/adam-context-copy.js';
 import {createScenarioScan} from '../src/adam-scenario-study.js';
-import {scenarioSelection,studyAnswer} from '../src/adam-scenario-view.js';
+import {scenarioSelection,studyAnswer,studyRecapAnswer} from '../src/adam-scenario-view.js';
 const parse=s=>readScenarioRequest(s,x=>['xauusd','altin','xau/usd'].includes(x)?'XAU/USD':null,true);
 for(const s of ['Emin misin?','tekrar kontrol eder misin','Bu pozisyon hâlâ geçerli mi?',
  'Emin misin tekrar kontrol et','SL geldi mi','teyit geldi mi','pozisyonu tekrar kontrol et',
@@ -167,3 +167,20 @@ assert.match(exitAnswer([trig,candle(3,101,111,96,105)]),/eksik mum/);
 assert.match(exitAnswer([trig,stopBar],'stop',prev),/çıkış mumunu doğrulayamadım/);
 assert.match(exitAnswer([trig,stopBar],'stop',recorded,start+2*step),/çıkış görülmedi/);
 assert.match(auditExitCopy(recorded,{status:'stop',triggerTime:trig[0],outcomeTime:targetBar[0]},[first,trig,targetBar],step,{...receiptOptions,requested:'stop'}),/çıkış mumunu doğrulayamadım/);
+
+for(const q of ['Son planı kısaca özetle','Bu taslağın kısa özeti ne?','Planı baştan sona hatırlat']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'plan-recap'});
+ assert.equal(parse(q.replace(/\?$/,'')+' ve çiz'),null);
+ assert.equal(parse(q.replace(/\?$/,'')+' ve emir aç'),null);
+}
+const summaryPlan={...recorded,symbol:'XAU/USD',provider:'fixture',scan:{...recorded.scan,at:start+step}};
+const recapOpts={currentPeriod:'5',current:true,price:String,t:tr};
+const recap=(p=summaryPlan,o=recapOpts)=>studyRecapAnswer(p,o);
+assert.match(recap(),/Kaynak mum kapanışı: .* UTC[\s\S]*yeni analiz yapmadım[\s\S]*giriş teyit edilmemişti[\s\S]*Long · Giriş: 100 · Stop: 95 · Hedef: 110/);
+assert.match(recap(summaryPlan,{...recapOpts,currentPeriod:'60',current:false}),/Grafiğin zaman dilimi farklı.*geçmiş referans/);
+assert.match(recap(summaryPlan,{...recapOpts,current:false}),/güncel geçerliliği kontrol edilmedi/);
+assert.match(recap({...summaryPlan,selection:{kind:'confirmed',levels:short.selection.levels}}),/Grafik teyidi kaydedilmişti[\s\S]*Short · Giriş: 100 · Stop: 105 · Hedef: 90/);
+assert.match(recap({...summaryPlan,selection:{kind:'managed'}}),/mevcut planı izliyordu/);
+assert.match(recap({...summaryPlan,selection:{kind:'hold'},scan:{...summaryPlan.scan,trace:[],split:true}}),/karar beklemekti.*İki yönün puanları birbirine çok yakın/);
+assert.doesNotMatch(recap({...summaryPlan,selection:{kind:'conditional',levels:{...plan,stop:100}}}),/Giriş: /);
+assert.doesNotMatch(recap({...summaryPlan,scan:{...summaryPlan.scan,at:0}}),/Giriş: |Kaynak mum kapanışı/);

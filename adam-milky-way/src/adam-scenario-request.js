@@ -68,6 +68,9 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Questions about an existing drawing must never act like "show it".
   if(context&&/^(?:bu (?:plan|taslak) (?:niye cizilmedi|neden cizilmedi|(?:grafige |grafikte )?cizildi mi|ekranda mi|grafikte mi|eski cizim mi))$/.test(question))
     return {kind:'review',focus:'plot-status'};
+  // Recap the completed study, without rechecking or restoring a drawing.
+  if(/^(?:(?:son|bu|onceki) (?:plani|taslagi) (?:kisaca ozetle|ozetle)|(?:bu |son )?(?:taslagin|planin) kisa ozeti ne(?:dir)?|(?:son |bu )?plani bastan sona hatirlat|summarize the (?:last |previous )?plan)$/.test(question))
+    return {kind:'review',focus:'plan-recap'};
   // Recall the result of the last completed review; this is not a recheck.
   if(/^(?:son kontrolde ne degisti|oncekiyle simdiki plan arasinda ne degisti|son kontrolun sonucunu (?:soyle|goster)|son karsilastirmanin sonucu ne)$/.test(question))
     return {kind:'review',focus:'review-receipt'};

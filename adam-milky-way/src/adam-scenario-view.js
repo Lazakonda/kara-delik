@@ -176,6 +176,37 @@ export function studySourceAnswer(study,{currentPeriod,current, t}){
   ].join('\n');
 }
 
+// A short receipt for the saved decision, not a present trade recommendation.
+export function studyRecapAnswer(study,{currentPeriod,current,price,t}){
+  const step=Number(study?.period)*60,at=study?.scan?.at;
+  if(!study?.symbol||!study?.provider||!Number.isSafeInteger(step)||step<=0||
+    !Number.isSafeInteger(study.closeTime)||study.closeTime<=0||!Number.isSafeInteger(at)||
+    at!==study.closeTime+step||at>8.64e12)
+    return t('I could not verify the source of the saved summary.','Kayıtlı özetin kaynağını doğrulayamadım.');
+  const h=t('Saved plan summary: ','Kayıtlı plan özeti: ')+study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  const stamp=t('Source candle close: ','Kaynak mum kapanışı: ')+new Date(at*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
+  const historical=String(currentPeriod)!==String(study.period)?
+    t('Different chart interval. This is a past reference, not a new signal.','Grafiğin zaman dilimi farklı. Bu, geçmiş referans; yeni sinyal değil.'):
+    !current?t('Past reference; current validity was not checked.','Geçmiş referans; güncel geçerliliği kontrol edilmedi.'):
+      t('Saved decision; no new analysis was run.','Bu, kayıtlı karar; yeni analiz yapmadım.');
+  const p=study.selection,l=p?.levels,known=['confirmed','conditional'].includes(p?.kind);
+  const valid=known&&[1,-1].includes(l?.direction)&&[l.entry,l.stop,l.target].every(n=>Number.isFinite(n)&&n>0)&&
+    l.direction*(l.entry-l.stop)>0&&l.direction*(l.target-l.entry)>0;
+  let summary;
+  if(valid)summary=[
+    p.kind==='conditional'?t('Conditional draft; entry was not confirmed.','Koşullu taslak; giriş teyit edilmemişti.'):
+      t('The chart recorded confirmation; this is not an executed order.','Grafik teyidi kaydedilmişti; gerçekleşen emir değil.'),
+    side(l.direction,t)+' · '+t('Entry: ','Giriş: ')+price(l.entry)+' · '+t('Stop: ','Stop: ')+price(l.stop)+' · '+t('Target: ','Hedef: ')+price(l.target)
+  ].join('\n');
+  else if(p?.kind==='managed')summary=t('The chart was following an existing plan; no new entry levels were recorded.',
+    'Grafik mevcut planı izliyordu; yeni giriş seviyesi kaydedilmedi.');
+  else if(p?.kind==='hold'){
+    const why=Array.isArray(study.scan.trace)?studyHoldReason(study.scan,t):'';
+    summary=t('The saved decision was to wait; no qualifying levels were recorded.','Kayıtlı karar beklemekti; uygun seviye kaydedilmedi.')+(why?' '+why:'');
+  }else summary=t('There is no complete, verifiable set of levels in the record.','Kayıtta doğrulanabilir bir giriş, stop ve hedef seti yok.');
+  return [h,stamp,historical,summary].join('\n');
+}
+
 export function studyEvidenceAnswer(study,{t}){
   const scan=study.scan,step=Number(study.period)*60;
   if(!scan||!Number.isSafeInteger(step)||step<1||!Number.isSafeInteger(study.closeTime)||

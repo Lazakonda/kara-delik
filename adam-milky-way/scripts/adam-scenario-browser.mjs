@@ -15,7 +15,7 @@ import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy} from '/src/adam-context-copy.js';
 import {auditPrior} from '/src/adam-scenario-context.js';
 import {createScenarioScan} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer} from '/src/adam-scenario-view.js';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
@@ -281,6 +281,7 @@ try{
   await send('grafiğe yansıt');await wait(/Grafik veya veri değişti/);
   await send('Son kontrolde ne değişti?');await wait(/tamamlanmış bir kontrol kaydı yok/);
   await send('Bu karar hangi grafiğe ait?');await wait(/Bu grafikte kontrol edilecek bir plan yok/);
+  await send('Son planı kısaca özetle');await wait(/Bu grafikte özetlenecek tamamlanmış bir plan yok/);
   await send('BTC işlem önerisi ver çizme');await wait(/BTC\/USD.*5 dk/);
   await send('Bu taslak ekranda mı?');await wait(/yalnız metin olarak verildi/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -289,6 +290,9 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();assert.equal(await canvas.getAttribute('data-hour'),'false');
   await page.locator('#outcome').click();
+  await send('Son planı kısaca özetle');
+  await wait(/Kayıtlı plan özeti: BTC\/USD · 5 dk · Kraken[\s\S]*Koşullu taslak[\s\S]*Giriş: 100\.000 · Stop: 95\.000 · Hedef: 110\.000/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
   await send('Bu plandan sonra kaç mum kapandı?');await wait(/Plandan sonraki yüklü doğrulanmış mum kapanışı: 2[\s\S]*Oluşan mum hariç/);
   await send('Stopa değdi mi?');await wait(/tetikten sonra SL görüldü/);
   await send('Stopa hangi mumda değdi?');await wait(/Teyitten sonra stop teması · mum kapanış saati: \d+[\s\S]*Mumun en düşüğü: 94\.000 · Planlanan stop: 95\.000/);
@@ -329,10 +333,13 @@ try{
   await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Çıkış hangi mumda görüldü?');await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send('Planı baştan sona hatırlat');await wait(/Grafiğin zaman dilimi farklı/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
   await send('Planın sonucu neden belirsiz?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Scoped plan recap passed.');
  console.log('Scoped plan exit receipt passed.');
  console.log('Scoped plan trigger receipt passed.');
  console.log('Scoped plan observation window passed.');
