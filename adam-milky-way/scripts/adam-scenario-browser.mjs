@@ -18,7 +18,8 @@ import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleRe
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
-const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id);
+const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
+const phrase=(en,tr)=>useEnglish?en:tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
 const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready';
 let replayEnd=null;
@@ -918,6 +919,69 @@ try{
   await send(askCloseChange);await wait(/Zaman boşlukları nedeniyle.*kapanış değişimlerini karşılaştırmadım/);
   await page.locator('#forget').click();
   await send(askCloseChange);await wait(/No match/);
+  await page.reload();
+  await page.locator('#clear-history-pan').click();
+  const askReadingHelp='Bu tam okumadan ne sorabilirim?';
+  const suggestions=async()=> (await answer.innerText()).split('\n').filter(line=>line.startsWith('• ')).map(line=>line.slice(2));
+  await send(askReadingHelp);await wait(/Henüz tamamlanmış bir tam okuma yok.*Grafiği baştan sona oku/);
+  assert.deepEqual(await suggestions(),[]);
+  await send('Grafiği baştan sona oku');await wait(/RSI14 [0-9]/);
+  const helpDraws=await canvas.getAttribute('data-draws'),helpTrace=await page.locator('#trace').textContent();
+  await send(askReadingHelp);await wait(/Bu rapor için şunları sorabilirsin/);
+  const allPrompts=await suggestions();
+  const expected=[
+    /Okuma kapsamı:/,
+    /İlk mum kapanışı:/,
+    /mumlar arasında zaman boşluğu yok/,
+    /O rapordaki RSI14:/,
+    /Bu tam okumada görülen seviyeler|tekrarlanan dönüşlerle doğrulanmış destek veya direnç bölgesi bulunmadı/,
+    /O tam okumada:/,
+    /O tam okumadaki kapanış değişimleri:/,
+  ];
+  assert.equal(allPrompts.length,expected.length);
+  for(let i=0;i<allPrompts.length;i++){
+    await send(allPrompts[i]);await wait(expected[i]);
+  }
+  assert.equal(await canvas.getAttribute('data-draws'),helpDraws);
+  assert.equal(await page.locator('#trace').textContent(),helpTrace);
+  await send('Peki bu tam okumadan neler sorabilirim?');await wait(/Bu rapor için/);
+  assert.deepEqual(await suggestions(),allPrompts);
+  await page.locator('#revise-history').click();
+  await send(askReadingHelp);await wait(/kayıtlı mum aralığı değişti/);
+  assert.deepEqual(await suggestions(),[]);
+  await page.locator('#clear-history-pan').evaluate(el=>el.dataset.replay='20');
+  await page.locator('#clear-history-pan').click();
+  await send('Grafiği baştan sona oku');await wait(/Kısa pencere/);
+  await send(askReadingHelp);await wait(/Aralık kısa olduğu için/);
+  assert.deepEqual(await suggestions(),allPrompts.slice(0,3));
+  await page.locator('#clear-history-pan').evaluate(el=>delete el.dataset.replay);
+  await page.locator('#clear-history-pan').click();
+  await page.locator('#pan-history').click();
+  await page.locator('#short-fixture').click();
+  await send('Grafiği baştan sona oku');await wait(/Zaman boşluğu: 1/);
+  await send(askReadingHelp);await wait(/Zaman boşlukları nedeniyle bu raporda/);
+  assert.deepEqual(await suggestions(),allPrompts.slice(0,3));
+  await send(allPrompts[2]);await wait(/Boşluk aralıkları/);
+  await page.locator('#short-fixture').click();
+  await page.locator('#clear-history-pan').evaluate(el=>el.dataset.flat='true');
+  await page.locator('#clear-history-pan').click();
+  await send('Grafiği baştan sona oku');await wait(/RSI14 —/);
+  await send(askReadingHelp);await wait(/Bu rapor için/);
+  assert(!((await suggestions()).includes(allPrompts[3])),'do not advertise an unverified RSI value');
+  assert((await suggestions()).includes(allPrompts[4]),'empty measured zones remain queryable');
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?lang=en');
+  await page.locator('#clear-history-pan').click();
+  await send('What can I ask about this full reading?');await wait(/no completed full reading yet.*Read the whole chart/);
+  await send('Read the whole chart');await wait(/RSI14 [0-9]/);
+  await send('What can I ask about the full reading?');await wait(/You can ask about this report/);
+  const enPrompts=await suggestions();
+  const enExpected=[/Reading coverage:/,/First candle close:/,/no time gaps between/,
+    /RSI14 in that report:/,/Levels observed in that full reading|No support or resistance zone/,
+    /In that full reading:/,/Closing-price changes in that full reading:/];
+  assert.equal(enPrompts.length,enExpected.length);
+  for(let i=0;i<enPrompts.length;i++){
+    await send(enPrompts[i]);await wait(enExpected[i]);
+  }
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Visible historical chart read preserves the viewport.');
@@ -934,6 +998,7 @@ try{
  console.log('Scoped full reading reaction zones passed.');
  console.log('Scoped full reading volatility evidence passed.');
  console.log('Scoped full reading close change passed.');
+ console.log('Scoped full reading follow-up help passed.');
  console.log('Scoped plan recheck readiness passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
