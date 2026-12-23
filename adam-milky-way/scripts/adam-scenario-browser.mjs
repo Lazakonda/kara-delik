@@ -251,6 +251,8 @@ try{
   assert.deepEqual(errors,[]);
   await send('Tam okuma için kaç mum daha lazım?');assert.equal(await answer.innerText(),'No match');
   const visibleBounds='Bu özetteki ilk ve son mum ne zaman kapandı?';
+  const visibleGaps='Bu özette veri boşluğu var mı?';
+  await send(visibleGaps);await wait(/doğrulanmış bir görünür özet yok/);
   await send(visibleBounds);await wait(/doğrulanmış bir görünür özet yok/);
   await page.locator('#clear-history-pan').evaluate(el=>el.dataset.forming='true');
   await page.locator('#clear-history-pan').click();
@@ -272,6 +274,11 @@ try{
     await send(prompt);await wait(/İlk mum kapanışı:/);
     assert.equal(await answer.innerText(),`İlk mum kapanışı: ${edgeFirst}\nSon mum kapanışı: ${edgeLast}`);
     assert.doesNotMatch(await answer.innerText(),new RegExp(formingClose));
+    assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
+    assert.equal(await page.locator('#trace').textContent(),viewportTrace);
+  }
+  for(const prompt of [visibleGaps,'Were there any gaps in this summary?']){
+    await send(prompt);await wait(/doğrulanmış kapanmış mumlar arasında zaman boşluğu yok/);
     assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
     assert.equal(await page.locator('#trace').textContent(),viewportTrace);
   }
@@ -380,6 +387,10 @@ try{
   assert.match(await answer.innerText(),new RegExp('Boşluk aralıkları: '+gapFrom+' → '+gapTo));
   assert.match(await answer.innerText(),/İncelenen kapanmış mum: 20[\s\S]*Nedeni doğrulanmadı/);
   assert.doesNotMatch(await answer.innerText(),/RSI14|TP |SL |Giriş koşulu|Piyasa kapalı/);
+  await send(visibleGaps);await wait(/zaman boşluğu sayısı: 1\. Nedenini doğrulamadım/);
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  assert.equal(await canvas.getAttribute('data-draws'),gapDraws);
+  assert.equal(await page.locator('#trace').textContent(),narrowTrace);
   await send('Neden RSI göstermedin?');await wait(/Zaman boşluğu: 1\. Nedenini doğrulamadım/);
   assert.match(await answer.innerText(),/yalnız görünen mumları özetledim/);
   await send('Kaç bar daha lazım?');await wait(/En uzun kesintisiz bölüm: 16 kapanmış mum.*8 kapanış daha gerekiyor/);
@@ -391,6 +402,8 @@ try{
   assert.equal(await canvas.getAttribute('data-draws'),gapDraws);
   assert.equal(await page.locator('#trace').textContent(),narrowTrace);
   await page.locator('#short-fixture').click(); // Restore the missing candle.
+  await send(visibleGaps);await wait(/Grafik ya da görünen mumlar değişti/);
+  assert.doesNotMatch(await answer.innerText(),/zaman boşluğu sayısı:/);
   await send('Tam okuma için kaç mum daha lazım?');await wait(/Grafik ya da görünen mumlar değişti/);
   await send('Neden sadece özetledin?');await wait(/Grafik ya da görünen mumlar değişti/);
   assert.match(await answer.innerText(),/yeni analiz çalıştırmadım/);
@@ -1418,6 +1431,7 @@ try{
  console.log('Short visible-range OHLC reading passed.');
  console.log('Gapped visible-range candle summary passed.');
  console.log('Scoped visible reading explanation passed.');
+ console.log('Visible summary gap follow-up reports only the verified window without redrawing.');
  console.log('Visible summary reports exact verified candle close bounds without drawing.');
  console.log('Scoped visible reading readiness passed.');
  console.log('Scoped full reading coverage passed.');
