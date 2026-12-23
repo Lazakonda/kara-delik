@@ -262,6 +262,10 @@ try{
   assert.match(await answer.innerText(),/Yeni çizim yapmadım/);
   assert.match(await answer.innerText(),/“Ekrandaki mumları oku”/);
 
+  const combinedFullTour='Grafiği baştan sona oku ve animasyonlu çiz';
+  await send(combinedFullTour);await wait(/20 geçerli kapanmış mum var/);
+  assert.match(await answer.innerText(),/Yeni çizim yapmadım/);
+  assert.match(await answer.innerText(),/“Ekrandaki mumları oku”/);
   assert.doesNotMatch(await answer.innerText(),/Okuma kapsamı:|RSI14|TP |SL /);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   assert.equal(await canvas.getAttribute('data-offset'),'0');
@@ -298,6 +302,22 @@ try{
   assert.match(await answer.innerText(),/“Read the visible candles”/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.reload();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await loadedFixture.click();
+  const combinedTrace=(await page.locator('#trace').textContent()).length;
+  const combinedDraws=Number(await canvas.getAttribute('data-draws'));
+  await send(combinedFullTour);await wait(/Okuma kapsamı:/);
+  assert.match((await page.locator('#trace').textContent()).slice(combinedTrace),/Çizim grafikte doğrulandı/);
+  assert(Number(await canvas.getAttribute('data-draws'))>combinedDraws);
+  assert.equal(await canvas.getAttribute('data-offset'),'0');
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Yeni çizim yapmadım/);
+  const verifiedDraws=await canvas.getAttribute('data-draws');
+  for(const prompt of ['Grafiği baştan sona oku ve animasyonlu çizme',
+    combinedFullTour+' ve emir aç',combinedFullTour+' ya da boş ver']){
+    await send(prompt);assert.equal(await answer.innerText(),'No match',prompt);
+  }
+  assert.equal(await canvas.getAttribute('data-draws'),verifiedDraws);
   await page.reload();
   // Model visibility changes after the tour has already painted a phase.
   const interruptionNotice=/Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı/;
@@ -1612,6 +1632,7 @@ try{
  console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
+ console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Full reading distinguishes too few valid closes, a recent time gap, and unverified candle data.');
  console.log('Failed full chart reading offers only a verified visible-candle alternative.');
  console.log('Interrupted visible chart tour cleans its overlay and never certifies a partial drawing.');
