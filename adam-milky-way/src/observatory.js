@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99773";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99774";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10869,10 +10869,21 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
   const study={plot,focus,tour,motionDisabled,backgroundAtStart,lens:options.lens,running:true,scope:null,revision:null,frame:null,visible:false};
   const prior=adamScenarioLayer;
   let raf;
+  const restorePrior=()=>{if(adamScenarioLayer===study)adamScenarioLayer=prior;};
+  const noteHidden=()=>{
+    if(!document.hidden||!active())return;
+    study.hiddenDuringTour=true;
+    restorePrior();
+  };
+  const stopWatching=()=>{
+    if(tour)document.removeEventListener('visibilitychange',noteHidden);
+  };
   const abort=()=>{
     cancelAnimationFrame(raf);
-    if(adamScenarioLayer===study)adamScenarioLayer=prior;
+    stopWatching();
+    restorePrior();
   };
+  if(tour)document.addEventListener('visibilitychange',noteHidden);
   controller.signal.addEventListener('abort',abort,{once:true});
   const fail=(message,kind='notice')=>{
     if(!active())return;
@@ -10936,12 +10947,14 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
         study.coverage=completeFullReadingEvidence(coverage,study.scan,'technical');
       }
       study.running=false;
-      if(plot&&!study.visible){fail(phrase('Chart drawing could not be verified.','Çizimi bu grafikte doğrulayamadım.'));return;}
+      const drawn=plot&&!study.hiddenDuringTour;
+      if(drawn&&!study.visible){fail(phrase('Chart drawing could not be verified.','Çizimi bu grafikte doğrulayamadım.'));return;}
       if(tour){
-        if(adamScenarioLayer===study)adamScenarioLayer=prior;
+        restorePrior();
         study.plot=false;study.frame=null;draw();
       }
-      if(!automatic&&plot)dock.recordVerified?.(phrase('Chart overlay rendered','Çizim grafikte doğrulandı'));
+      if(!automatic&&drawn)dock.recordVerified?.(phrase('Chart overlay rendered','Çizim grafikte doğrulandı'));
+      stopWatching();
       controller.signal.removeEventListener('abort',abort);
       if(automatic&&prior?.scope===study.scope)study.origin=prior.origin??prior;
       if(focus!=='read')lastCompletedAdamStudy=study;
@@ -10953,6 +10966,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       if(!valid()){changed();return;}
       const current=studyGate();
       if(study.key!==studyDecisionKey(current)){changed();return;}
+      if(tour){noteHidden();if(study.hiddenDuringTour){complete();return;}}
       started??=ms;
       study.frame=scenarioFrame(ms-started,motionAllowed()&&!document.hidden,study.scan,tour,study.lens==='full');
       const frame=study.frame;
@@ -11003,7 +11017,8 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
         study.review=studyReviewAnswer(review,study,{price:priceText,time:timeLabel,t:phrase});
       }
       countCheck();
-      if(!plot){complete();return;}
+      if(tour)noteHidden();
+      if(!plot||study.hiddenDuringTour){complete();return;}
       if(!automatic)dock.showChart({protectDraft:true});
       adamScenarioLayer=study;
       tell('drawing',phrase('Tracing the closed candles','Kapanışlar grafikte izleniyor'));
@@ -11050,6 +11065,9 @@ function currentStudyAnswer(study){
   else if(study.backgroundAtStart)answer.text+= '\n'+phrase(
     'The tab was in the background when analysis began, so I did not animate the chart. Ask “Analyze” again with the tab in front to see the drawing.',
     'Analiz başladığında sekme arka plandaydı, bu yüzden grafiğe çizmedim. Çizimi görmek için sekme öndeyken yeniden “Analiz et” yaz.');
+  else if(study.hiddenDuringTour)answer.text+= '\n'+phrase(
+    'The chart animation was interrupted when the tab went into the background. To see it in full, ask “Analyze” again with the tab in front.',
+    'Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı. Tamamını görmek için sekme öndeyken yeniden “Analiz et” yaz.');
   if(study.recheck)answer.text=study.recheck+'\n'+answer.text;
   if(study.review){
     const compact=study.focus==='fx'||study.focus==='explain';

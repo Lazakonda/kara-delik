@@ -249,6 +249,31 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  // Model visibility changes after the tour has already painted a phase.
+  const interruptionNotice=/Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı/;
+  for(const resumeImmediately of [false,true]){
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.locator('#clear-history-pan').click();
+    const trace=page.locator('#trace'),before=(await trace.textContent()).length;
+    await send('Analiz et, grafiğe animasyonlu çiz');
+    await page.locator('canvas[data-phases*="context"][data-visible="true"]').waitFor({timeout:7000});
+    await page.evaluate(resume=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      if(resume){delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));}
+    },resumeImmediately);
+    await wait(/Kapanmış mumlar/);
+    const report=await answer.innerText(),receipt=(await trace.textContent()).slice(before);
+    assert.deepEqual({
+      explained:interruptionNotice.test(report),
+      claimedVerified:receipt.includes('Çizim grafikte doğrulandı'),
+      overlay:await canvas.getAttribute('data-visible'),
+    },{explained:true,claimedVerified:false,overlay:'false'},'Analysis stays readable, but a partial tour is never certified: '+receipt);
+    assert.doesNotMatch(report,/TP |SL |sekme arka plandaydı/i);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+    await page.reload();
+  }
   // Model the visibility lifecycle without relying on headless tab focus.
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('#clear-history-pan').click();
@@ -274,6 +299,8 @@ try{
   await send('Analiz et, grafiğe animasyonlu çiz');await wait(/Kapanmış mumlar/);
   assert.doesNotMatch(await answer.innerText(),hiddenNotice);
   assert.match((await page.locator('#trace').textContent()).slice(hiddenTrace),/SMA20 ve fiyat yapısı çiziliyor/);
+  assert.match((await page.locator('#trace').textContent()).slice(hiddenTrace),/Çizim grafikte doğrulandı/);
+  assert.doesNotMatch(await answer.innerText(),interruptionNotice);
   await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
   await page.reload();
   // Disconnect on an already loaded chart; hardware preferences stay untouched.
@@ -1534,6 +1561,7 @@ try{
  console.log('Explicit visible closed-candle reading passed.');
  console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
+ console.log('Interrupted visible chart tour cleans its overlay and never certifies a partial drawing.');
  console.log('Background-started animation explains text fallback; a foreground retry draws without preference changes.');
  console.log('Disabled animation explains the text fallback without changing motion preferences.');
  console.log('Offline live analysis explains disconnect, protects chart, and animates after reconnect.');
