@@ -34,7 +34,8 @@ export function readScenarioRequest(raw,resolve,context=false){
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',lens:'full',tour:true};
   if(/^(?:anali[zs] et(?: (?:ve )?grafikte goster)?|analy[sz]e(?: (?:it|this))?)$/.test(brief)||
      /^anali[zs] et (?:ve )?(?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief)||
-     /^analy[sz]e (?:it |this )?and (?:animate the drawing|draw (?:it )?on the chart)$/.test(brief))
+     /^analy[sz]e (?:it |this )?and (?:animate the drawing|draw (?:it )?on the chart)$/.test(brief)||
+     /^(?:grafige|grafikte) cizerek anali[zs] et$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',tour:true};
   if(/^(?:cizmeden anali[zs] et|anali[zs] et ama cizme|analy[sz]e without drawing)$/.test(brief)||
      /^anali[zs] et (?:(?:ama )?animasyon (?:istemiyorum|yapma)|(?:(?:ve|ama) )?sadece (?:yaziyla|metinle) (?:anlat|acikla))$/.test(brief)||

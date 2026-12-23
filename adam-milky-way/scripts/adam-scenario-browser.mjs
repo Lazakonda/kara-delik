@@ -347,6 +347,31 @@ try{
     assert.equal(await canvas.getAttribute('data-offset'),historicalOffset);
   }
   await page.goto('http://127.0.0.1:'+server.address().port);
+  await loadedFixture.click();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  for(const prompt of ['Grafiğe çizerek analiz et','Grafikte çizerek analiz et']){
+    const trace=await page.locator('#trace').textContent();
+    const drawn=Number(await canvas.getAttribute('data-draws'));
+    const priorVisible=await canvas.getAttribute('data-visible');
+    await send(prompt);await wait(/Kapanmış mumlar/);
+    assert.match((await page.locator('#trace').textContent()).slice(trace.length),/Çizim grafikte doğrulandı/);
+    assert(Number(await canvas.getAttribute('data-draws'))>drawn);
+    assert.equal(await canvas.getAttribute('data-visible'),priorVisible);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.doesNotMatch(await answer.innerText(),/Giriş koşulu|TP |SL |Okuma kapsamı:/);
+  }
+  const restoredDraws=await canvas.getAttribute('data-draws');
+  for(const prompt of ['Grafiğe çizerek analiz etme','Grafiğe çizerek analiz et ve emir aç',
+    'Resmi grafiğe çizerek analiz et','Planı grafikte çizerek analiz et']){
+    await send(prompt);assert.equal(await answer.innerText(),'No match',prompt);
+  }
+  assert.equal(await canvas.getAttribute('data-draws'),restoredDraws);
+  await loadedFixture.evaluate(el=>el.dataset.refresh='off');
+  await loadedFixture.click();
+  await send('Grafiğe çizerek analiz et');
+  await wait(/Canlı grafiği doğrulayamadım; yeni çizim yapmadım/);
+  assert.match(await answer.innerText(),/Otomatik yenileme duraklatıldı/);
+  await page.reload();
   // Model visibility changes after the tour has already painted a phase.
   const interruptionNotice=/Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı/;
   for(const resumeImmediately of [false,true]){
@@ -1686,6 +1711,7 @@ try{
  console.log('Explicit visible closed-candle reading passed.');
  console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
+ console.log('Drawing-first Turkish analysis animates the verified live chart without creating a plan.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
