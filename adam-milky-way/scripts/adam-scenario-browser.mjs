@@ -250,6 +250,8 @@ try{
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
   assert.deepEqual(errors,[]);
   await send('Tam okuma için kaç mum daha lazım?');assert.equal(await answer.innerText(),'No match');
+  const visibleBounds='Bu özetteki ilk ve son mum ne zaman kapandı?';
+  await send(visibleBounds);await wait(/doğrulanmış bir görünür özet yok/);
   await page.locator('#clear-history-pan').evaluate(el=>el.dataset.forming='true');
   await page.locator('#clear-history-pan').click();
   const edgeFirst=await canvas.getAttribute('data-first-close'),edgeLast=await canvas.getAttribute('data-last-close');
@@ -266,6 +268,13 @@ try{
   await wait(/Görünen aralık.*mum kapanışları/);
   assert.match(await answer.innerText(),new RegExp(edgeFirst+'.*'+edgeLast));
   assert.match(await answer.innerText(),/İncelenen kapanmış mum: 50.*Oluşan mum dahil edilmedi/);
+  for(const prompt of [visibleBounds,'When did the first and last candles in this summary close?']){
+    await send(prompt);await wait(/İlk mum kapanışı:/);
+    assert.equal(await answer.innerText(),`İlk mum kapanışı: ${edgeFirst}\nSon mum kapanışı: ${edgeLast}`);
+    assert.doesNotMatch(await answer.innerText(),new RegExp(formingClose));
+    assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
+    assert.equal(await page.locator('#trace').textContent(),viewportTrace);
+  }
   await send('Neden RSI göstermedin?');await wait(/RSI14 değerini okuma metninde gösterdim/);
   assert.match(await answer.innerText(),/grafiğe yeni bir gösterge eklemedim/);
   await send('Neden sadece özetledin?');await wait(/Rapor yalnız 50 doğrulanmış görünür kapanışı kullandı/);
@@ -278,6 +287,8 @@ try{
   assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
   assert.equal(await page.locator('#trace').textContent(),viewportTrace);
   await page.locator('#next').click();
+  await send(visibleBounds);await wait(/görünen mumlar değişti/);
+  assert.doesNotMatch(await answer.innerText(),/İlk mum kapanışı:|Son mum kapanışı:/);
   const refreshedDraws=await canvas.getAttribute('data-draws');
   await send('Emin misin?');await wait(/Aynı görünür pencereyi doğrulayamadım.*Ekrandaki mumları oku/);
   assert.equal(await canvas.getAttribute('data-draws'),refreshedDraws);
@@ -1375,6 +1386,7 @@ try{
  console.log('Short visible-range OHLC reading passed.');
  console.log('Gapped visible-range candle summary passed.');
  console.log('Scoped visible reading explanation passed.');
+ console.log('Visible summary reports exact verified candle close bounds without drawing.');
  console.log('Scoped visible reading readiness passed.');
  console.log('Scoped full reading coverage passed.');
  console.log('Scoped full reading close bounds passed.');

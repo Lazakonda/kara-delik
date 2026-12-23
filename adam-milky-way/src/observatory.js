@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99764";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99765";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10013,6 +10013,9 @@ function studyRequest(message){
   if(/^(?:(?:adam|lutfen) )*(?:(?:sadece|yalnizca) )?(?:ekrandaki|gorunen|su an gorunen|grafikte gorunen) (?:(?:kapanmis|kapanan) )?(?:mumlari|barlari) (?:oku|incele|yorumla|okur musun|okuyabilir misin|inceler misin|inceleyebilir misin)(?: lutfen)?$/.test(q)||
      /^(?:please )?read (?:only )?(?:the )?visible (?:closed )?candles(?: please)?$/.test(q))
     return {kind:'scan',focus:'read',viewport:true};
+  if(/^(?:(?:adam|peki|lutfen) )*(?:bu|o) ozetteki ilk ve son (?:mum|bar) (?:ne zaman|saat kacta) kapandi(?: lutfen)?$/.test(q)||
+     /^(?:please )?when did the first and last candles in (?:this|that) summary close(?: please)?$/.test(q))
+    return {kind:'history-explain',part:'bounds'};
   if(chartQuestion?.historyReading?.explicit){
     if(/^(?:(?:adam|peki|lutfen) )*(?:tam (?:teknik )?okuma icin (?:daha )?kac (?:mum|bar)(?: daha)? (?:lazim|gerek|gerekiyor)|kac (?:mum|bar) daha (?:lazim|gerek|gerekiyor))(?: lutfen)?$/.test(q)||
        /^(?:please )?how many(?: more)? (?:closed )?candles (?:do (?:i|we|you) need|are needed) for (?:a |the )?full (?:technical )?read(?:ing)?$/.test(q))
@@ -10465,12 +10468,17 @@ function replyVisibleChartReading(scope,intent,previous=null){
   replyAdam([checked,bounds,count,coverage?fullReadingCoverageCopy(coverage):'',result.text,mode,basis].filter(Boolean).join('\n'),result.details,
     (whole?null:previous)??Object.freeze({...historyReading,rows:rowKey,coverage,explanation:explicit?Object.freeze({
       mode:gapped?'gap':short?'short':'technical',count:scan.inputBars,
+      firstClose:scan.firstClose,lastClose:scan.at,
       gapCount:gapped?.gapCount??0,rsiShown:/\bRSI14\b/.test(result.text),
     }):null}));
 }
 
 function explainVisibleChartReading(receipt,part){
-  if(!receipt?.explicit)return;
+  if(!receipt?.explicit){
+    if(part==='bounds')replyAdam(phrase('Read the visible candles first; I have no verified visible summary.',
+      'Önce “Ekrandaki mumları oku” de; doğrulanmış bir görünür özet yok.'),'',receipt,fullReadingReceipt());
+    return;
+  }
   const answer=text=>replyAdam(text,'',receipt);
   const detail=receipt.explanation;
   if(!detail||!receipt.rows){
@@ -10484,6 +10492,16 @@ function explainVisibleChartReading(receipt,part){
       'Grafik ya da görünen mumlar değişti. Yeniden “Ekrandaki mumları oku” de; yeni analiz çalıştırmadım.'));return;
   }
   const {mode,count,gapCount,rsiShown}=detail;
+  if(part==='bounds'){
+    const {firstClose,lastClose}=detail;
+    if(!Number.isFinite(firstClose)||!Number.isFinite(lastClose)){
+      answer(phrase('Ask “Read the visible candles” again to verify the close times.',
+        'Kapanış saatlerini doğrulamak için yeniden “Ekrandaki mumları oku” de.'));return;
+    }
+    answer(phrase('First candle close: ','İlk mum kapanışı: ')+timeLabel(firstClose)+'\n'+
+      phrase('Last candle close: ','Son mum kapanışı: ')+timeLabel(lastClose));return;
+  }
+
   if(part==='readiness'){
     if(mode==='technical'){
       answer(phrase('No more candles needed. This view already had ','Başka mum gerekmiyor. Bu görünümde zaten ')+count+phrase(
