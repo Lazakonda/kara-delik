@@ -437,11 +437,24 @@ try{
     // The follow-up describes the actual prior run, not the current setting.
     await page.emulateMedia({reducedMotion:'no-preference'});
     await send(ask);await wait(notice);
-    assert.doesNotMatch(await answer.innerText(),/Kapanmış mumlar|Closed candles|TP |SL /);
+    const reason=await answer.innerText();
+    const equivalent=language==='tr'?"Why didn't you animate?":'Neden animasyon yapmadın?';
+    for(const repeat of [ask,equivalent]){
+      await send(repeat);await wait(notice);
+      assert.equal(await answer.innerText(),reason);
+    }
+    assert.doesNotMatch(reason,/Kapanmış mumlar|Closed candles|TP |SL /);
     assert.equal(await canvas.getAttribute('data-draws'),draws);
     assert.equal(await page.locator('#trace').textContent(),trace);
+    await page.locator('#next').click();
+    await send(ask);await wait(unknown);
     await page.emulateMedia({reducedMotion:'reduce'});
     await send(prompt);await wait(notice);
+    await send(ask);await wait(notice);
+    await page.locator('#forget').click();
+    await send(ask);await wait(unknown);
+    await send(prompt);await wait(notice);
+    await send(ask);await wait(notice);
     await page.locator('#other').evaluate(el=>{el.dataset.symbol='XAU/USD';el.dataset.provider='biquote';});
     await page.locator('#other').click();
     await send(ask);await wait(unknown);
@@ -1822,6 +1835,7 @@ try{
  console.log('Analyze and show in Turkish animates only the verified live chart and preserves historical views.');
  console.log('Explicit Turkish animation wording uses verified chart reading and respects motion settings.');
  console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');
+ console.log('Repeated animation questions keep only the matching transient reason and forget it when context changes.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
