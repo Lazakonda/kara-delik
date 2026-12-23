@@ -172,6 +172,7 @@ byId('pan-history').onclick=()=>{chartOffset=33;hovered=18;keyboardCandle=22;dra
  chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);
 };
 byId('clear-history-pan').onclick=()=>{
+ if(byId('clear-history-pan').dataset.refresh)autoFollow=byId('clear-history-pan').dataset.refresh==='on';
  chartOffset=0;
  replayEnd=Number(byId('clear-history-pan').dataset.replay)||null;
  const fixture=Number(byId('clear-history-pan').dataset.load);
@@ -250,6 +251,27 @@ try{
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
   assert.deepEqual(errors,[]);
   await send('Tam okuma için kaç mum daha lazım?');assert.equal(await answer.innerText(),'No match');
+  const refreshFixture=page.locator('#clear-history-pan');
+  await refreshFixture.evaluate(el=>el.dataset.refresh='off');
+  await refreshFixture.click();
+  const blockedAnalysisVisible=await canvas.getAttribute('data-visible');
+  const blockedAnalysisTrace=(await page.locator('#trace').textContent()).length;
+  await send('Analiz et, grafiğe animasyonlu çiz');
+  await wait(/Canlı grafiği doğrulayamadım; yeni çizim yapmadım/);
+  assert.match(await answer.innerText(),/Otomatik yenileme duraklatıldı/);
+  assert.match(await answer.innerText(),/Ekrandaki mumları oku/);
+  assert.doesNotMatch(await answer.innerText(),/Güncel plan|TP |SL |İncelenen kapanmış mum/);
+  assert.equal(await canvas.getAttribute('data-visible'),blockedAnalysisVisible);
+  assert.equal(await canvas.getAttribute('data-offset'),'0');
+  assert.doesNotMatch((await page.locator('#trace').textContent()).slice(blockedAnalysisTrace),/çiziliyor|pencere ·/);
+  await send('Analiz et, sadece yazıyla anlat');
+  await wait(/Canlı grafiği analiz için doğrulayamadım/);
+  assert.doesNotMatch(await answer.innerText(),/yeni çizim yapmadım|Güncel plan/);
+  await send('BTC/USD işlem önerisi ver');
+  await wait(/Otomatik yenileme duraklatıldı.*Güncel plan çıkarmadım/);
+  assert.doesNotMatch(await answer.innerText(),/Ekrandaki mumları oku/);
+  await send('Ekrandaki mumları oku');await wait(/Görünen aralık/);
+  await page.reload();
   const visibleBounds='Bu özetteki ilk ve son mum ne zaman kapandı?';
   const visibleGaps='Bu özette veri boşluğu var mı?';
   const gapIntervals='Bu özetteki boşluklar nerede?';
@@ -1455,6 +1477,7 @@ try{
  console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
  console.log('Disabled animation explains the text fallback without changing motion preferences.');
+ console.log('Blocked live chart reading explains the actual blocker without calling it a trade plan.');
  console.log('Explicit text-only analysis reads closed candles without drawing or saving preferences.');
  console.log('Natural visible candle correction stays in the selected viewport.');
  console.log('Short visible-range OHLC reading passed.');
