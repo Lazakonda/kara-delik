@@ -486,13 +486,30 @@ try{
   else assert.equal(afterShortAnalysis,shortAnalysisDraws);
   await send('Çizmeden analiz et');await wait(/Kapanmış mumlar/);
   assert.equal(Number(await canvas.getAttribute('data-draws')),afterShortAnalysis);
-  for(const unsafe of ['Analiz etme','Analiz et ve emir aç','Analyze and place an order']){
+  const directDrawRequests=['Analiz et ve animasyonlu çiz','Analiz et, grafiğe animasyonlu çiz','Analyze and draw on the chart'];
+  for(const prompt of directDrawRequests){
+    const draws=Number(await canvas.getAttribute('data-draws'));
+    const traceLength=(await page.locator('#trace').textContent()).length;
+    await send(prompt);await wait(/Kapanmış mumlar/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+    assert.equal(await canvas.getAttribute('data-visible'),shortAnalysisVisible);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    const nextDraws=Number(await canvas.getAttribute('data-draws'));
+    if(width===1440){
+      assert(nextDraws>draws,prompt);
+      assert.match((await page.locator('#trace').textContent()).slice(traceLength),/SMA20 ve fiyat yapısı çiziliyor/);
+    }else assert.equal(nextDraws,draws,prompt);
+  }
+  const afterDirectDrawRequests=await canvas.getAttribute('data-draws');
+  for(const unsafe of ['Analiz etme','Analiz et ve emir aç','Analyze and place an order',
+    'Analiz et ve animasyonlu çizme','Analiz et, grafiğe animasyonlu çiz ve emir aç','Analyze and draw on the chart and place an order']){
     await send(unsafe);assert.equal(await answer.innerText(),'No match',unsafe);
   }
-  assert.equal(Number(await canvas.getAttribute('data-draws')),afterShortAnalysis);
+  assert.equal(await canvas.getAttribute('data-draws'),afterDirectDrawRequests);
   await page.locator('#pan-history').click();
   const pannedShortAnalysisDraws=await canvas.getAttribute('data-draws');
   await send('Analiz et');await wait(/Geçmiş pencere.*mum kapanışları/);
+  await send(directDrawRequests[1]);await wait(/Geçmiş pencere.*mum kapanışları/);
   assert.equal(await canvas.getAttribute('data-offset'),'33');
   assert.equal(await canvas.getAttribute('data-draws'),pannedShortAnalysisDraws);
   await page.locator('#clear-history-pan').click();
@@ -1382,6 +1399,7 @@ try{
  console.log('Scoped historical chart recheck passed.');
  console.log('Explicit visible closed-candle reading passed.');
  console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
+ console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
  console.log('Natural visible candle correction stays in the selected viewport.');
  console.log('Short visible-range OHLC reading passed.');
  console.log('Gapped visible-range candle summary passed.');
