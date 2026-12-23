@@ -152,7 +152,7 @@ export function auditWindowCopy(previous,out,closed,step,{time,t}){
 
 // Only auditPrior can confirm a trigger. Rejoin its receipt to an exact
 // observed source candle and keep the model's reference separate from a fill.
-export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPending=false,wickClose=false,now=null}){
+export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPending=false,bodyOnly=false,wickClose=false,now=null}){
   const unknown=t('I could not verify the trigger candle.','Tetik mumunu doğrulayamadım.');
   const plan=previous?.selection?.levels;
   if(!previous?.scan?.window?.length||!Number.isFinite(plan?.entry))return unknown;
@@ -199,7 +199,12 @@ export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPendi
       if(plan.mode==='pullback'&&(!Number.isSafeInteger(out.retestTime)||out.retestTime>=at))
         reasons.push(t('There was no separate earlier retest.','Daha önce ayrı bir mumda geri test yoktu.'));
       if(!reasons.length)return status+' '+unknown;
-      return status+'\n'+t('Last checked close: ','Son incelenen kapanış: ')+price(close)+' · '+time(at+step)+' · '+
+      const bodyBlocked=body<=0||(Object.hasOwn(plan,'pattern')&&body<plan.minBody);
+      const comparison=bodyOnly?(bodyBlocked?(reasons.length===1?
+        t('Yes. The body was the only missing condition on this candle.','Evet. Bu mumda eksik kalan tek koşul gövdeydi.'):
+        t('No. Other conditions also failed.','Hayır. Gövde dışında da karşılanmayan koşullar vardı.')):
+        t('No. The body met its requirement; another condition failed.','Hayır. Gövde kendi koşulunu karşıladı; başka bir koşul eksikti.'))+'\n':'';
+      return status+'\n'+comparison+t('Last checked close: ','Son incelenen kapanış: ')+price(close)+' · '+time(at+step)+' · '+
         t('Planned entry threshold: ','Planlanan giriş eşiği: ')+price(plan.entry)+'. '+reasons.join(' ');
     }
     if(['waiting','expired','cancelled'].includes(out.status))return status;

@@ -125,6 +125,7 @@ byId('observation').onclick=()=>{
  bars=[[anchor,98,100,97,99],...Array.from({length:n},(_,i)=>[anchor+(i+1)*300,98,99,97,98]),
   [marketNow/1000,98,115,90,110]];
  if(byId('observation').dataset.wick==='true')bars[n]=[anchor+n*300,98,103,97,99];
+ if(byId('observation').dataset.onlyBody==='true')bars[n]=[anchor+n*300,103,105,99,101];
  lastCompletedAdamStudy={...lastCompletedAdamStudy,closeTime:anchor,scan:{at:anchor+300,horizon:6,window:[bars[0]]}};
 };
 byId('retest').onclick=()=>{
@@ -633,6 +634,14 @@ try{
   const whyPending='Kapanış geldi ama neden teyit olmadı?';
   await send(whyPending);await wait(/Son incelenen kapanış: 98\.000[\s\S]*Kapanış giriş eşiğini aşmadı/);
   await send('Why didn’t the close confirm this plan?');await wait(/Kapanış giriş eşiğini aşmadı/);
+  const bodyOnlyQuestion='Teyit için sadece gövde mi eksikti?';
+  await send(bodyOnlyQuestion);await wait(/Gövde dışında da karşılanmayan koşullar[\s\S]*Kapanış giriş eşiğini aşmadı/);
+  await page.locator('#observation').evaluate(el=>el.dataset.onlyBody='true');
+  await page.locator('#observation').click();
+  await send('Was the candle body the only thing missing for confirmation?');
+  await wait(/tek koşul gövdeydi[\s\S]*Mum gövdesi plan yönünde kapanmadı/);
+  await page.locator('#observation').evaluate(el=>delete el.dataset.onlyBody);
+
   const wickThreshold='İğne eşiği geçti mi, mum nerede kapandı?';
   await page.locator('#observation').evaluate(el=>el.dataset.wick='true');
   await page.locator('#observation').click();
@@ -766,6 +775,7 @@ try{
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(triggerQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(whyPending);await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(bodyOnlyQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(wickThreshold);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(completionQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Çıkış hangi mumda görüldü?');await wait(/ilk zaman dilimine dön: 5 dk/);
@@ -1337,6 +1347,7 @@ try{
  console.log('Scoped plan trigger receipt passed.');
  console.log('Natural draft trigger status questions passed.');
  console.log('Natural closing candle without confirmation questions passed.');
+ console.log('Natural body-only confirmation questions passed.');
  console.log('Natural wick versus close threshold questions passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Natural saved draft observation length passed.');

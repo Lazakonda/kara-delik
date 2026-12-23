@@ -179,6 +179,10 @@ for(const q of ['İğne eşiği geçti mi, mum nerede kapandı?','Fitil eşiği 
  assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
  assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
 }
+for(const q of ['Teyit için sadece gövde mi eksikti?','Sadece mum gövdesi mi yetersizdi?','Was the candle body the only thing missing for confirmation?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',receipt:true,whyPending:true,bodyOnly:true});
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
+}
 const receiptOptions={time:String,price:String,t:tr};
 function receipt(after,draft=recorded,cutoff=now){
  const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
@@ -200,12 +204,18 @@ assert.match(wickClose([waitingBars[0]]),/uç fiyatı eşiğe ulaşmadı/);
 assert.match(wickClose([trig]),/gövdesi de eşiğin ötesine geçti.*tek başına teyit ya da gerçekleşen emir/);
 assert.doesNotMatch(wickClose([trig],recorded,start+step),/Giriş eşiği:/);
 assert.match(wickClose([waitingBars[2]]),/eksik mum/);
-const pendingWhy=(after,draft=recorded,cutoff=now)=>{
+const pendingWhy=(after,draft=recorded,cutoff=now,bodyOnly=false)=>{
  const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
- return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,whyPending:true,now:cutoff});
+ return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,whyPending:true,bodyOnly,now:cutoff});
 };
 assert.match(pendingWhy([waitingBars[0]]),/Son incelenen kapanış: 98.*Kapanış giriş eşiğini aşmadı/);
 assert.match(pendingWhy([candle(1,103,105,99,101)]),/Mum gövdesi plan yönünde kapanmadı/);
+assert.match(pendingWhy([candle(1,103,105,99,101)],recorded,now,true),/tek koşul gövdeydi[\s\S]*Mum gövdesi plan yönünde kapanmadı/);
+assert.match(pendingWhy([waitingBars[0]],recorded,now,true),/Gövde dışında da karşılanmayan koşullar[\s\S]*giriş eşiğini aşmadı/);
+assert.match(pendingWhy([candle(1,97,99,97,98)],recorded,now,true),/Gövde kendi koşulunu karşıladı[\s\S]*giriş eşiğini aşmadı/);
+assert.doesNotMatch(pendingWhy([trig],recorded,now,true),/tek koşul gövdeydi/);
+assert.doesNotMatch(pendingWhy([waitingBars[0]],recorded,start+step,true),/tek koşul gövdeydi|Gövde kendi koşulunu/);
+
 assert.doesNotMatch(pendingWhy([trig]),/Son incelenen kapanış:/);
 assert.doesNotMatch(pendingWhy([waitingBars[0]],recorded,start+step),/Son incelenen kapanış:/);
 assert.match(pendingWhy([waitingBars[2]]),/eksik mum/);
