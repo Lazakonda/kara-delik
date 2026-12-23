@@ -34,7 +34,9 @@ export function readScenarioRequest(raw,resolve,context=false){
      /^anali[zs] et (?:ve )?(?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief)||
      /^analy[sz]e (?:it |this )?and (?:animate the drawing|draw (?:it )?on the chart)$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',tour:true};
-  if(/^(?:cizmeden anali[zs] et|anali[zs] et ama cizme|analy[sz]e without drawing)$/.test(brief))
+  if(/^(?:cizmeden anali[zs] et|anali[zs] et ama cizme|analy[sz]e without drawing)$/.test(brief)||
+     /^anali[zs] et (?:(?:ama )?animasyon (?:istemiyorum|yapma)|(?:(?:ve|ama) )?sadece (?:yaziyla|metinle) (?:anlat|acikla))$/.test(brief)||
+     /^analy[sz]e (?:it |this )?(?:and (?:show only text|explain in text only)|but (?:don t|do not) animate)$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
   // Map specific questions to a chart-only read. The remaining symbol,
   // period and restrictions still go through the same closed grammar.

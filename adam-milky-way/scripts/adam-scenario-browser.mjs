@@ -486,6 +486,18 @@ try{
   else assert.equal(afterShortAnalysis,shortAnalysisDraws);
   await send('Çizmeden analiz et');await wait(/Kapanmış mumlar/);
   assert.equal(Number(await canvas.getAttribute('data-draws')),afterShortAnalysis);
+  const textAnalysisTrace=(await page.locator('#trace').textContent()).length;
+  const textAnalysisPrefs=await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
+  for(const prompt of ['Analiz et ama animasyon istemiyorum','Analiz et, sadece yazıyla anlat',
+    'Analyze and show only text','Analyze it but don’t animate']){
+    await send(prompt);await wait(/Kapanmış mumlar/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+    assert.equal(Number(await canvas.getAttribute('data-draws')),afterShortAnalysis,prompt);
+    assert.equal(await canvas.getAttribute('data-visible'),shortAnalysisVisible);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.doesNotMatch((await page.locator('#trace').textContent()).slice(textAnalysisTrace),/çiziliyor|Grafiğe işleniyor/);
+    assert.equal(await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage)))),textAnalysisPrefs);
+  }
   const directDrawRequests=['Analiz et ve animasyonlu çiz','Analiz et, grafiğe animasyonlu çiz','Analyze and draw on the chart'];
   for(const prompt of directDrawRequests){
     const draws=Number(await canvas.getAttribute('data-draws'));
@@ -502,7 +514,8 @@ try{
   }
   const afterDirectDrawRequests=await canvas.getAttribute('data-draws');
   for(const unsafe of ['Analiz etme','Analiz et ve emir aç','Analyze and place an order',
-    'Analiz et ve animasyonlu çizme','Analiz et, grafiğe animasyonlu çiz ve emir aç','Analyze and draw on the chart and place an order']){
+    'Analiz et ve animasyonlu çizme','Analiz et, grafiğe animasyonlu çiz ve emir aç','Analyze and draw on the chart and place an order',
+    'Analiz etme ama sadece yazıyla anlat','Analiz et ama animasyon istemiyorum ve emir aç','Analyze and show only text and place an order']){
     await send(unsafe);assert.equal(await answer.innerText(),'No match',unsafe);
   }
   assert.equal(await canvas.getAttribute('data-draws'),afterDirectDrawRequests);
@@ -1400,6 +1413,7 @@ try{
  console.log('Explicit visible closed-candle reading passed.');
  console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
+ console.log('Explicit text-only analysis reads closed candles without drawing or saving preferences.');
  console.log('Natural visible candle correction stays in the selected viewport.');
  console.log('Short visible-range OHLC reading passed.');
  console.log('Gapped visible-range candle summary passed.');
