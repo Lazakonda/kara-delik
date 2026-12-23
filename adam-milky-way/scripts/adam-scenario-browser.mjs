@@ -256,6 +256,12 @@ try{
   const formingClose=await canvas.getAttribute('data-next-close'),edgeDraws=await canvas.getAttribute('data-draws');
   const viewportTrace=await page.locator('#trace').textContent();
   assert.notEqual(edgeLast,formingClose);
+  await send('Hepsini değil, sadece ekrandaki mumları özetle');
+  assert.match(await answer.innerText(),/Görünen aralık.*mum kapanışları/);
+  assert.match(await answer.innerText(),new RegExp(edgeFirst+'.*'+edgeLast));
+  assert.doesNotMatch(await answer.innerText(),new RegExp(formingClose+'|TP |SL |Giriş koşulu'));
+  assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
+  assert.equal(await page.locator('#trace').textContent(),viewportTrace);
   await send('Sadece ekrandaki kapanmış mumları oku');
   await wait(/Görünen aralık.*mum kapanışları/);
   assert.match(await answer.innerText(),new RegExp(edgeFirst+'.*'+edgeLast));
@@ -312,6 +318,20 @@ try{
   assert.match(await answer.innerText(),/Yüklü geçmiş/);
   assert.doesNotMatch(await answer.innerText(),new RegExp(latestClose+'|TP |SL '));
   assert.equal(await canvas.getAttribute('data-offset'),'33');
+  await send('Not all the loaded candles, summarize only the visible candles');
+  assert.match(await answer.innerText(),/Görünen aralık/);
+  assert.match(await answer.innerText(),new RegExp(firstHistoricalClose+'.*'+lastHistoricalClose));
+  assert.match(await answer.innerText(),/İncelenen kapanmış mum: 50/);
+  assert.doesNotMatch(await answer.innerText(),new RegExp(latestClose+'|Yüklü geçmiş|TP |SL '));
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  assert.equal(await canvas.getAttribute('data-draws'),pastDraws);
+  for(const negative of ['Hepsini değil, sadece ekrandaki mumları özetleme',
+       'Hepsini değil, sadece ekrandaki mumları özetle ve emir aç',
+       'Not all the loaded candles, summarize only the visible candles and open an order']){
+    await send(negative);assert.equal(await answer.innerText(),'No match',negative);
+    assert.equal(await canvas.getAttribute('data-offset'),'33');
+  }
+
   await send('Grafiği oku');
   await wait(/Kapanmış mumlar|Geçmiş pencere/);
   assert.equal(await canvas.getAttribute('data-offset'),'33','A chart read must not jump to the latest candle');
@@ -1326,6 +1346,7 @@ try{
  console.log('Visible historical chart read preserves the viewport.');
  console.log('Scoped historical chart recheck passed.');
  console.log('Explicit visible closed-candle reading passed.');
+ console.log('Natural visible candle correction stays in the selected viewport.');
  console.log('Short visible-range OHLC reading passed.');
  console.log('Gapped visible-range candle summary passed.');
  console.log('Scoped visible reading explanation passed.');

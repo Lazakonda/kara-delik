@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99762";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99763";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10005,6 +10005,10 @@ function studyRequest(message){
     return {kind:'full-reading-coverage',part:'bounds'};
   if(fullReadingReceipt()&&(/^(?:adam |peki )?(?:yuklu mumlarin (?:hepsini|tamamini) okudun mu|yuklu mumlarin kaci okundu)$/.test(q)||
      /^did you read all (?:the )?loaded candles$/.test(q)))return {kind:'full-reading-coverage'};
+  // A scope correction is a whole request, not a prefix for a second action.
+  if(q.length<=170&&(/^(?:(?:adam|lutfen) )*(?:hepsini|tum mumlari|yuklu mumlarin (?:hepsini|tamamini)) degil (?:sadece|yalnizca) (?:ekrandaki|grafikte gorunen|gorunen) (?:(?:kapanmis|kapanan) )?(?:mumlari|barlari) (?:ozetle|ozetler misin|oku)(?: lutfen)?$/.test(q)||
+    /^(?:please )?not all (?:the )?(?:loaded )?candles summari[sz]e only (?:the )?visible (?:closed )?candles(?: please)?$/.test(q)))
+    return {kind:'scan',focus:'read',viewport:true};
   // Explicit visible-range wording must not fall through to the live study.
   if(/^(?:(?:adam|lutfen) )*(?:(?:sadece|yalnizca) )?(?:ekrandaki|gorunen|su an gorunen|grafikte gorunen) (?:(?:kapanmis|kapanan) )?(?:mumlari|barlari) (?:oku|incele|yorumla|okur musun|okuyabilir misin|inceler misin|inceleyebilir misin)(?: lutfen)?$/.test(q)||
      /^(?:please )?read (?:only )?(?:the )?visible (?:closed )?candles(?: please)?$/.test(q))
