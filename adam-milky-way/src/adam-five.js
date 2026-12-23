@@ -1,5 +1,5 @@
 import {normalizeAdam,indicatorEdit} from './adam-conversation.js?v=99663';
-import {correctChartText} from './adam-dialogue.js?v=99663';
+import {correctChartText} from './adam-dialogue.js?v=99754';
 
 const reserved=/\b(?:emir(?! blogu)|emri|hesap|satin|al|sat|pozisyon\w*|alarm\w*|uyari\w*|takip|izleme|gonder\w*|buy|sell|order(?! block)|alert|pine|script|javascript|kod|python|degil|istemiyorum|sakin|olmasin|dokunma|haric|disinda|except|not|dont|don t|without|(?:sil|kaldir|temizle|yap|kur|kapat|ac|gizle|goster|ciz|ekle|et|gec|degistir|ver|uygula)m[ae]\w*)\b/;
 const clean=t=>t.replace(/^(?:(?:adam|lutfen|bana|simdi|benim icin|grafige|grafikten|grafikte|grafikteki) )+/,'')

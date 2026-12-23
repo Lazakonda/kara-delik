@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99753";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99754";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -185,9 +185,9 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
 import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99663';
-import {readFive} from './adam-five.js?v=99663';
+import {readFive} from './adam-five.js?v=99754';
 import {technicalReport,bandSeries} from './adam-technical.js?v=99663';
-import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99663';
+import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99754';
 import {mountImageRoute} from './adam-image-route.js?v=99590';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99439';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99584';
@@ -9679,7 +9679,7 @@ function adamCandlePairChoiceKey(){
   return pair?JSON.stringify([chartTabOwner(),source,chartBroker,chartOffset,display.kind,pair]):null;
 }
 function answerAdamClosedCandle(actionReceipt='',detail='ohlc'){
-  const scopedField=isAdamScopedCandleField(detail);
+  const scopedField=detail==='ohlc'||isAdamScopedCandleField(detail);
   if(scopedField&&(view!=='bars'||state!=='ready'||!['Kraken','biquote','CSV'].includes(source)||
       pairWorkspace?.isOpen()||String(byId('lens')?.value)!==String(loadedInterval))){
     replyAdam(detail==='volume'?phrase('I could not verify a closed candle for a volume check in this view.',

@@ -14,6 +14,11 @@ for(const [patterns,reader] of [
   [['hangi göstergeler devrede','grafikteki indikatörler hangileri'],x=>readFive(x)?.steps[0]?.kind==='inventory']
 ])for(const text of patterns)assert.equal(reader(correctChartText(text)),true,text);
 
+for(const q of ['Son mumun fiyatlarını söyle','Son kapanmış mumun OHLC’sini göster','Show the OHLC of the last closed candle','Bana son kapanms mumun fiyatlarını göster lütfen'])
+ assert.equal(isAdamClosedCandleReading(correctChartText(q)),true,q);
+for(const q of ['Oluşan mumun fiyatlarını söyle','Son mumun fiyatlarını söyle ve alarm kur','Son kapanmış mumun OHLC’sini gösterme'])
+ assert.equal(isAdamClosedCandleReading(correctChartText(q)),false,q);
+
 const resolve=part=>part.toLowerCase().startsWith('eur/usd')?{kind:'resolved',instrument:{name:'EUR/USD'},interval:'5'}:null;
 const interpret=text=>interpretDialogue(text,{},resolve);
 for(const [text,want] of [

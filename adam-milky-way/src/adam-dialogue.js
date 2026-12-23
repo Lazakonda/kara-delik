@@ -28,6 +28,7 @@ const protectedRequest=/\b(?:emir(?! blogu)|emri|alarm\w*|uyari\w*|izleme|takip|
 const negative=/\b(?:degil|olmasin|istemiyorum|silme\w*|kaldirma\w*|temizleme\w*|cizme\w*|yapma\w*|gosterme\w*|kapatma\w*|acma\w*|gecme\w*|kurma\w*|ekleme\w*|gizleme\w*|etme\w*|dokunma|elleme|sakin|asla|isteme|haric|disinda|except|not|dont|don t|without)\b/;
 // Closed, whole-question aliases: these canonical forms already have validated readers.
 const questionAliases=[
+  [/^(?:(?:en )?son (?:(?:kapanmis|kapanan|bitmis) )?mumun (?:fiyatlarini|ohlc(?: si| sini|si|sini| degerlerini)?) (?:soyle|goster|ver)|(?:show|tell me) (?:the )?(?:ohlc|prices) of (?:the )?last closed candle)$/, 'son kapanmış mumu oku'],
   [/^(?:son (?:kapanan|bitmis) mum(?:u)? (?:oku|goster)|(?:son |en son )?(?:kapanan|kapanmis) mumun (?:ohlc|acilis yuksek dusuk kapanis)(?: degerleri| nedir)?)$/, 'son kapanmış mumu oku'],
   [/^(?:son|en son) mum(?:un)? (?:saat kacta kapandi|hangi saatte kapandi|kapanis saati(?: ne| nedir)?)$/, 'son mum ne zaman kapandı'],
   [/^(?:bu )?(?:grafigin|mumlarin|fiyatin) (?:veri kaynagi(?: ne| nedir)?|kaynak(?:i)? ne|verisi nereden geliyor)$/, 'grafik veri kaynağı nedir'],

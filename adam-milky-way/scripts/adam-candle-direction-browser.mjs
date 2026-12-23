@@ -107,6 +107,23 @@ try{
   assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
   const config=q=>page.evaluate(q=>window.fixture.configure(q),q);
   await set(4,5);
+  for(const command of ['Son mumun fiyatlarını söyle','Son kapanmış mumun OHLC’sini göster','Show the OHLC of the last closed candle']){
+    await ask(command);
+    assert.match(await answer.textContent(),/Mum kapanışı: 600.*Açılış: 4.*En yüksek: 10 · En düşük: 1.*Kapanış: 5/s);
+  }
+  await page.evaluate(()=>window.fixture.pair([[300,4,10,1,5],[600,12,14,11,13]],600));
+  await ask('Son mumun fiyatlarını söyle');
+  assert.doesNotMatch(await answer.textContent(),/Kapanış: 13/);
+  await set(4,5);await config({lens:60});
+  await ask('Son kapanmış mumun OHLC’sini göster');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  assert.doesNotMatch(await answer.textContent(),/Açılış:/);
+  await config({lens:5,paired:true});
+  await ask('Son mumun fiyatlarını söyle');assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await config({paired:false});
+  await ask('Son mumun fiyatlarını söyle ve alarm kur');assert.equal(await answer.textContent(),'Başka soru');
+
+  await set(4,5);
   for(const [command,expected] of [
     ['Son kapanan mumun açılış fiyatı kaç?','Açılış: 4'],
     ['Son kapanan mumun en yüksek fiyatı kaç?','En yüksek: 10'],
@@ -290,3 +307,5 @@ try{
  }
  console.log('Last closed candle direction in real ADAM routing: green/red/flat OHLC, rejects open/unverified data, stale redraw and future questions; live quotes require an active scoped and fresh quote, never closed-candle fallback; chart identity refuses stale, unloaded, image and paired views; comparisons distinguish body/range and require consecutive closes, and short follow-ups require the same verified pair; timing keeps candle close, receipt and quote separate without claiming provider latency; forming, missing, historic and closed-session samples do not become a confirmed close.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
+
+console.log('Natural closed candle OHLC requests passed.');
