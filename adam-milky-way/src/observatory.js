@@ -1,9 +1,9 @@
 import {readScenarioRequest} from './adam-scenario-request.js?v=99767';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99753';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99723';
-import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample} from './adam-scenario-study.js?v=99775';
+import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99776';
 import {depthCopy} from './adam-chart-depth.js?v=99720';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99775';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99776';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99758';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99775";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99776";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10931,7 +10931,19 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
     const cadence=Number(scope.interval)*60;
     const scan=createScenarioScan(bars,{cadence,now:gate.now,cost,horizon});
     if(!scan){
-      const reason=scope.symbol+phrase(' · Need 24 consecutive valid closes.',' · 24 kesintisiz, geçerli mum kapanışı gerekiyor.');
+      const block=coverage?scenarioReadDataBlock(bars,{cadence,now:gate.now}):null;
+      const reason=scope.symbol+' · '+(!coverage?phrase(
+        'Need 24 consecutive valid closes.','24 kesintisiz, geçerli mum kapanışı gerekiyor.'):
+        block?.kind==='short'?phrase(
+          'There are '+block.count+' valid closed candles; the technical reading needs 24 consecutive closes.',
+          block.count+' geçerli kapanmış mum var; teknik okuma için 24 kesintisiz kapanış gerekiyor.'):
+        block?.kind==='gap'?phrase('There is a time gap in the latest candles. I did not complete the technical reading.',
+          'Son mumlar arasında zaman boşluğu var. Tam teknik okuma yapmadım.'):
+        block?.kind==='unverified'?phrase('I could not verify part of the candle data. I did not complete the technical reading.',
+          'Mum verilerinden bazılarını doğrulayamadım. Tam teknik okuma yapmadım.'):
+        block?.kind==='stale'?phrase('The latest candle close is not current enough for the technical reading.',
+          'Son mum kapanışı teknik okuma için yeterince güncel değil.'):
+        phrase('I could not verify the full technical reading.','Tam teknik okumayı doğrulayamadım.'));
       const window=coverage&&!tracked?adamVerifiedClosedChartWindow(chartFrame):null;
       const visible=window&&validVisibleReadingSample(bars.slice(window.first,window.last),{cadence,now:gate.now});
       fail(reason+(visible?'\n'+phrase(
