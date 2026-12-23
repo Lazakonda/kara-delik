@@ -337,6 +337,29 @@ try{
     assert.equal(await canvas.getAttribute('data-visible'),overlay);
     assert.equal(await canvas.getAttribute('data-offset'),'0');
     assert.equal(await page.locator('#trace').textContent(),trace);
+    await shortFixture.evaluate(el=>el.dataset.variant='invalid');
+    await shortFixture.click();
+    const beforeFailure=await canvas.getAttribute('data-draws');
+    const overlayBeforeFailure=await canvas.getAttribute('data-visible');
+    const traceBeforeFailure=await page.locator('#trace').textContent();
+    const failure=language==='tr'?/İnternet bağlantısı yok.*Önceden yüklenmiş mumları doğrulayamadım.*Yeni çizim yapmadım/s:
+      /No internet connection.*could not verify the previously loaded candles.*did not add a drawing/s;
+    await send(request);await wait(failure);
+    assert.doesNotMatch(await answer.innerText(),/24|Okuma kapsamı:|Reading coverage:|RSI14|TP |SL /);
+    assert.equal(await canvas.getAttribute('data-draws'),beforeFailure);
+    assert.equal(await canvas.getAttribute('data-visible'),overlayBeforeFailure);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(await page.locator('#trace').textContent(),traceBeforeFailure);
+    await send(language==='tr'?'Grafiği baştan sona oku':'Read the full chart');
+    await wait(language==='tr'?/en az 24 kesintisiz/:/at least 24 consecutive/);
+    assert.doesNotMatch(await answer.innerText(),failure);
+    await shortFixture.click();
+    await shortFixture.evaluate(el=>delete el.dataset.variant);
+    await shortFixture.click();
+    await send(request);await wait(label);
+    assert.match(await answer.innerText(),reason);
+    assert.match(await answer.innerText(),language==='tr'?/Zaman boşluğu: 1/:/Time gaps: 1/);
+    await shortFixture.click();
     await send(language==='tr'?'Grafiği baştan sona oku':'Read the full chart');
     await wait(language==='tr'?/Yüklü geçmiş/:/Loaded history/);
     assert.doesNotMatch(await answer.innerText(),reason);
@@ -1744,6 +1767,7 @@ try{
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
+ console.log('Offline full chart animation distinguishes unverifiable cached candles from a short sample.');
  console.log('Paused live analysis suggests visible candles only when the on-screen OHLC sample is valid.');
  console.log('Offline short analysis only offers a visible-candle read when cached OHLC is valid.');
  console.log('Full reading distinguishes too few valid closes, a recent time gap, and unverified candle data.');

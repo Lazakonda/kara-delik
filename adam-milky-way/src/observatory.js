@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99782";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99783";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10431,6 +10431,9 @@ function replyVisibleChartReading(scope,intent,previous=null){
   }
   if(previous&&(previous.stamp!==stamp||!previous.rows)){changed();return;}
   const whole=historyReading.lens==='full';
+  // A disconnected live chart is not a deliberate historical view.
+  const offlineFullTour=whole&&intent.tour===true&&navigator.onLine===false&&
+    !offset&&autoFollow&&replayEnd===null&&['Kraken','biquote'].includes(source);
   // An explicit full-history read ends at this exact frame. Even replay
   // must not expose a close to the right of the selected range.
   const rows=input.slice(whole?Math.max(0,window.last-720):window.first,window.last);
@@ -10441,6 +10444,10 @@ function replyVisibleChartReading(scope,intent,previous=null){
   const scan=continuous??gapped;
   if(!scan){
     if(previous){changed();return;}
+    if(offlineFullTour){
+      replyAdam(phrase('No internet connection. I could not verify the previously loaded candles. I did not add a drawing.',
+        'İnternet bağlantısı yok. Önceden yüklenmiş mumları doğrulayamadım. Yeni çizim yapmadım.'),'',historyReading);return;
+    }
     replyAdam(explicit?phrase(
       'I could not verify the visible closed candles. I did not add candles from outside the view.',
       'Görünen kapanmış mumları doğrulayamadım. Ekran dışından mum eklemedim.'):
@@ -10458,9 +10465,6 @@ function replyVisibleChartReading(scope,intent,previous=null){
     replyAdam(phrase('The chart window changed before I could verify the reading.','Okuma doğrulanmadan grafik penceresi değişti.'),
       '',historyReading);return;
   }
-  // A disconnected live chart is not a deliberate historical view.
-  const offlineFullTour=whole&&intent.tour===true&&navigator.onLine===false&&
-    !offset&&autoFollow&&replayEnd===null&&['Kraken','biquote'].includes(source);
   const bounds=(offlineFullTour?phrase('Previously loaded closed candles: ','Önceden yüklenmiş kapanmış mumlar: '):
     whole?phrase('Loaded history · closed candles: ','Yüklü geçmiş · mum kapanışları: '):
     explicit?phrase('Visible range · closed candles: ','Görünen aralık · mum kapanışları: '):
