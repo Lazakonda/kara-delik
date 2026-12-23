@@ -28,6 +28,12 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\bislem (?:bulabilir|verebilirmisin|onerirmisin|onerebilirmisin)\b/g,'islem oner')
     .replace(/\b(tum|butun) olasiliklari (?:deneyerek|dene ve|kontrol edip)\b/g,'')
     .replace(/\s+/g,' ').trim();
+  // Exact short requests target the chart already open, not a trade plan.
+  const brief=t.replace(/^(?:(?:adam|bana|lutfen|simdi|please) )+/,'').replace(/ (?:lutfen|please)$/,'');
+  if(/^(?:anali[zs] et(?: (?:ve )?grafikte goster)?|analy[sz]e(?: (?:it|this))?)$/.test(brief))
+    return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',tour:true};
+  if(/^(?:cizmeden anali[zs] et|anali[zs] et ama cizme|analy[sz]e without drawing)$/.test(brief))
+    return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
   // Map specific questions to a chart-only read. The remaining symbol,
   // period and restrictions still go through the same closed grammar.
   let lens=null,tour=false;
