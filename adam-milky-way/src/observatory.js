@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99769";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99770";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10845,14 +10845,16 @@ function runScenarioRequest(intent){
   void runScenarioStudy(scope,intent.plot,false,null,intent.focus,intent);
 }
 async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=null,options={}){
-  const tour=focus==='read'&&options.tour===true&&motionAllowed()&&!document.hidden;
+  const tourRequested=focus==='read'&&options.tour===true;
+  const motionDisabled=tourRequested&&!motionAllowed();
+  const tour=tourRequested&&!motionDisabled&&!document.hidden;
   if(focus==='read')plot=tour;
   const controller=new AbortController(),task={dialogueJob:controller,matchingLocal:true,studyJob:true};
   chartQuestion=task;
   const active=()=>chartQuestion===task&&!controller.signal.aborted;
   const dock=chartReadingDock;
   const tell=(kind,msg)=>{if(!automatic)dock.response(kind,msg);};
-  const study={plot,focus,tour,lens:options.lens,running:true,scope:null,revision:null,frame:null,visible:false};
+  const study={plot,focus,tour,motionDisabled,lens:options.lens,running:true,scope:null,revision:null,frame:null,visible:false};
   const prior=adamScenarioLayer;
   let raf;
   const abort=()=>{
@@ -11021,6 +11023,8 @@ function currentStudyAnswer(study){
       'Teyit gelmeden açık mum stop sınırına ulaştı. Taslak duraklatıldı. Kapanışta yeniden kontrol et.')};
   const answer=studyAnswer(study.scan,study.selection,{focus:study.focus,lens:study.lens,symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
   if(study.coverage)answer.text=fullReadingCoverageCopy(study.coverage)+'\n'+answer.text;
+  if(study.motionDisabled)answer.text+= '\n'+phrase('Animations are off in this view, so I gave the analysis as text.',
+    'Bu görünümde animasyonlar kapalı olduğu için analizi yazıyla verdim.');
   if(study.recheck)answer.text=study.recheck+'\n'+answer.text;
   if(study.review){
     const compact=study.focus==='fx'||study.focus==='explain';
