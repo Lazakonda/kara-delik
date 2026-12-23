@@ -1,5 +1,5 @@
 import {readSpiderIndicators} from './spider-indicators.js?v=75';
-import {readAdamClosedCandle} from './adam-closed-candle-reading.js?v=99663';
+import {readAdamClosedCandle} from './adam-closed-candle-reading.js?v=99761';
 
 const normalize=value=>String(value??'').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')
  .replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,' ').trim().replace(/\b(rsi|atr) 14\b/g,(match,key)=>key+'14');
