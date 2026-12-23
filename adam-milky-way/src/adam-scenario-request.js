@@ -132,6 +132,8 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
     return {kind:'review',focus:'wait'};
   // Ask when evidence may be ready, without running or scheduling a recheck.
+  if(/^(?:bekliyor diyorsun son kapanis ne zaman|(?:bu )?(?:plan|taslak|senaryo) icin son dogrulanmis kapanis ne zaman|when was the last verified close for (?:this|the) (?:plan|draft))$/.test(question))
+    return {kind:'review',focus:'recheck-readiness',closeTime:true};
   if(/^(?:(?:bu )?plani ne zaman tekrar kontrol etmek mantikli|(?:bu )?plani tekrar kontrol etmek icin hangi kapanisi beklemeliyim|(?:bu )?plani tekrar kontrol etmek icin yeni mum bekleyeyim mi|when should i recheck the plan)$/.test(question))
     return {kind:'review',focus:'recheck-readiness'};
   // Diagnose only the source evidence of a saved outcome.

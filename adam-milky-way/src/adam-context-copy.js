@@ -309,7 +309,7 @@ export function auditDataCopy(check,step,{time,t}){
   }
 }
 
-export function recheckReadinessCopy(check,{time,t}){
+export function recheckReadinessCopy(check,{time,t,closeTime=false,loadedClose=null}){
   const messages={
     offline:['Offline. I cannot check for a new close.','Bağlantı yok; yeni kapanışı doğrulayamıyorum.'],
     paused:['Automatic refresh is paused. No new close is confirmed.','Otomatik yenileme duraklatıldı; yeni kapanış teyit edilmedi.'],
@@ -327,6 +327,16 @@ export function recheckReadinessCopy(check,{time,t}){
     'new-close':['A newer verified close is loaded: ','Daha yeni doğrulanmış kapanış yüklü: ']
   };
   const base=t(...(messages[check.reason]??messages.unavailable));
+  if(closeTime){
+    const verified=Number.isSafeInteger(check.lastClose)?check.lastClose:null;
+    const lines=verified===null?[base,t('I could not verify the last close against this plan.',
+      'Son kapanışı bu planın kaynak mumlarıyla doğrulayamadım.')]:
+      [t('Last verified close: ','Son doğrulanmış kapanış: ')+time(verified)+'.'];
+    if(check.reason==='forming')lines.push(base);
+    if(Number.isSafeInteger(loadedClose)&&loadedClose!==verified)
+      lines.push(t('Last loaded close (not verified for this plan): ','Son yüklü kapanış (bu plan için doğrulanmadı): ')+time(loadedClose)+'.');
+    return lines.concat(t('I did not run a new analysis.','Yeni analiz yapmadım.')).join(' ');
+  }
   return base+(check.reason==='new-close'?time(check.lastClose)+'.':'')+
     (Number.isSafeInteger(check.next)?' '+t('If data continues without interruption, expected next close: ',
       'Veri kesintisiz gelirse beklenen sonraki kapanış: ')+time(check.next)+'.':'')+

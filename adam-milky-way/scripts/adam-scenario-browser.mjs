@@ -161,6 +161,7 @@ byId('readiness').onclick=()=>{
  autoFollow=mode!=='paused';
  if(mode==='forming')bars.push([a+300,100,101,98,99]);
  if(mode==='new'){bars.push([a+300,100,101,98,99]);marketNow+=300000;}
+ if(mode==='gap'){bars.push([a+600,100,101,98,99]);marketNow+=600000;}
 };
 byId('pan-history').onclick=()=>{chartOffset=33;hovered=18;keyboardCandle=22;draw();
  chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);
@@ -760,13 +761,26 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await page.locator('#readiness').click();
   await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/hâlâ planın dayandığı mum[\s\S]*beklenen sonraki kapanış: \d+/);
+  const lastCloseQuestion='Bekliyor diyorsun, son kapanış ne zaman?';
+  const readinessTrace=await page.locator('#trace').textContent(),readinessDraws=await canvas.getAttribute('data-draws');
+  await send(lastCloseQuestion);await wait(/Son doğrulanmış kapanış: \d+/);
+  assert.doesNotMatch(await answer.innerText(),/Son yüklü kapanış/);
   await page.locator('#readiness').evaluate(el=>el.dataset.mode='forming');
   await page.locator('#readiness').click();
   await send('Planı tekrar kontrol etmek için yeni mum bekleyeyim mi?');await wait(/Yeni mum henüz oluşuyor/);
   assert.doesNotMatch(await answer.innerText(),/sonraki kapanış:|Daha yeni doğrulanmış/);
+  await send(lastCloseQuestion);await wait(/Son doğrulanmış kapanış: \d+[\s\S]*Yeni mum henüz oluşuyor/);
+  assert.doesNotMatch(await answer.innerText(),/Son yüklü kapanış/);
   await page.locator('#readiness').evaluate(el=>el.dataset.mode='new');
   await page.locator('#readiness').click();
   await send('Bu planı tekrar kontrol etmek için hangi kapanışı beklemeliyim?');await wait(/Daha yeni doğrulanmış kapanış yüklü: \d+/);
+  await send('When was the last verified close for this plan?');await wait(/Son doğrulanmış kapanış: \d+/);
+  await page.locator('#readiness').evaluate(el=>el.dataset.mode='gap');
+  await page.locator('#readiness').click();
+  await send(lastCloseQuestion);await wait(/kesintili[\s\S]*doğrulayamadım[\s\S]*Son yüklü kapanış \(bu plan için doğrulanmadı\): \d+/);
+  assert.doesNotMatch(await answer.innerText(),/Son doğrulanmış kapanış:/);
+  assert.equal(await page.locator('#trace').textContent(),readinessTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),readinessDraws);
   await page.locator('#readiness').evaluate(el=>el.dataset.mode='closed');
   await page.locator('#readiness').click();
   await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/piyasanın kapalı olduğunu bildiriyor/);
@@ -776,6 +790,7 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();
   await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/kaynak zaman dilimine dön: 5 dk/);
+  await send(lastCloseQuestion);await wait(/kaynak zaman dilimine dön: 5 dk/);
   await page.reload();
   await page.locator('#clear-history-pan').click();
   await page.locator('#clear-history-pan').evaluate(el=>el.dataset.load='820');
@@ -1291,6 +1306,7 @@ try{
  console.log('Scoped full reading exact extreme candles passed.');
  console.log('Scoped full reading candle direction counts passed.');
  console.log('Scoped plan recheck readiness passed.');
+ console.log('Natural last verified close questions passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
  console.log('Natural saved draft outcome data questions passed.');

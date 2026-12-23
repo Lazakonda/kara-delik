@@ -333,6 +333,10 @@ for(const q of ['Bu planı ne zaman tekrar kontrol etmek mantıklı?','Bu planı
  assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
  assert.equal(parse(q.slice(0,-1)+' ve alarm kur'),null);
 }
+for(const q of ['Bekliyor diyorsun, son kapanış ne zaman?','Bu plan için son doğrulanmış kapanış ne zaman?','When was the last verified close for this plan?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'recheck-readiness',closeTime:true});
+ assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
+}
 const readyDraft={...recorded,scan:{...recorded.scan,at:start+step}};
 const readReady=(rows=[first],opts={},draft=readyDraft)=>inspectRecheckReadiness(draft,rows,step,{
  now:start+2*step-1,ready:true,online:true,autoFollow:true,session:'open',viewOffset:0,...opts
@@ -354,6 +358,13 @@ assert.equal(readReady([first,candle(2,99,102,98,100)],{now:start+3*step}).reaso
 assert.equal(readReady([first],{}, {...readyDraft,scan:{...readyDraft.scan,window:[candle(-1,98,100,97,99),first]}}).reason,'source-unmatched');
 assert.match(recheckReadinessCopy(readReady(),receiptOptions),/beklenen sonraki kapanış: .*Yeni analiz yapmadım/);
 assert.doesNotMatch(recheckReadinessCopy(readReady([first],{session:null}),receiptOptions),/beklenen sonraki kapanış/);
+
+const closeCopy=(check,loadedClose)=>recheckReadinessCopy(check,{...receiptOptions,closeTime:true,loadedClose});
+assert.match(closeCopy(readReady(),start+step),new RegExp('Son doğrulanmış kapanış: '+(start+step)));
+assert.doesNotMatch(closeCopy(readReady(),start+step),/Son yüklü kapanış|beklenen sonraki/);
+assert.match(closeCopy(readReady([first,trig],{ready:false}),start+step),/Son doğrulanmış kapanış: .*Yeni mum henüz oluşuyor/);
+assert.match(closeCopy({reason:'gap'},start+3*step),/doğrulayamadım.*Son yüklü kapanış \(bu plan için doğrulanmadı\)/);
+assert.doesNotMatch(closeCopy({reason:'gap'},start+3*step),/Son doğrulanmış kapanış:/);
 
 const viewRows=bars.slice(120,170),viewAt=viewRows.at(-1)[0]+step;
 const viewRead=measureVisibleHistoricalReading(viewRows,{cadence:step,now});
