@@ -249,6 +249,45 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    const fixture=page.locator('#clear-history-pan'),trace=page.locator('#trace');
+    await fixture.click();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const tr=language==='tr',ask=tr?'Animasyonu tekrar göster':'Replay the chart animation';
+    const missing=tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/;
+    const disabled=tr?/animasyonlar kapalı/:/Animations are off/;
+    const verified=tr?/Çizim grafikte doğrulandı/:/Chart overlay rendered/;
+    const noDraw=await canvas.getAttribute('data-draws');
+    await send(ask);
+    assert.match(await answer.innerText(),missing,ask);
+    assert.equal(await canvas.getAttribute('data-draws'),noDraw);
+    await send(tr?'Çizmeden analiz et':'Analyze without drawing');
+    await wait(tr?/Kapanmış mumlar/:/Closed bars/);
+    await send(ask);await wait(missing);
+    await send(tr?'Grafiği baştan sona oku ve animasyonlu çiz':'Walk me through the whole chart');
+    await wait(disabled);
+    await send(tr?'Animasyon tamamlandı mı?':'Did the animation finish?');await wait(disabled);
+    const priorTrace=(await trace.textContent()).length;
+    const priorDraws=await canvas.getAttribute('data-draws');
+    await send(ask);await wait(disabled);
+    assert.equal(await canvas.getAttribute('data-draws'),priorDraws);
+    assert.equal((await trace.textContent()).length,priorTrace);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await send(ask);await wait(tr?/Okuma kapsamı:/:/Reading coverage:/);
+    assert.match((await trace.textContent()).slice(priorTrace),verified);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    await page.locator('#next').click();
+    const nextTrace=await trace.textContent(),nextDraws=await canvas.getAttribute('data-draws');
+    await send(ask);await wait(missing);
+    await send(tr?'Animasyonu tekrar göster ve emir aç':'Replay the chart animation and place an order');
+    assert.equal(await answer.innerText(),'No match');
+    assert.equal(await canvas.getAttribute('data-draws'),nextDraws);
+    assert.equal(await trace.textContent(),nextTrace);
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
   // Completion is a read-only receipt for the verified drawing, not the presence of an overlay.
   for(const language of ['tr','en']){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
@@ -1883,6 +1922,7 @@ try{
  console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');
  console.log('Repeated animation questions keep only the matching transient reason and forget it when context changes.');
  console.log('Animation completion requires a verified drawing and never certifies a skipped or interrupted tour.');
+ console.log('Chart animation replay preserves the reading scope and rejects stale or text-only requests.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
