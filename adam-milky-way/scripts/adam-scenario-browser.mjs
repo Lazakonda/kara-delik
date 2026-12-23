@@ -205,7 +205,7 @@ byId('clear-history-pan').onclick=()=>{
  draw();
 };
 byId('revise-history').onclick=()=>{const i=bars.length-chartOffset-3;
- bars=bars.map((row,n)=>n===i?[row[0],row[1],row[2]+.125,row[3],row[4]]:row);draw();
+ bars=bars.map((row,n)=>n===i?[row[0],row[1],row[2]+.125,row[3],row[4]]:row);if(byId('revise-history').dataset.acceptRevision==='true')marketRevision++;draw();
 };
 let shortSaved=null;
 byId('short-fixture').onclick=()=>{
@@ -251,6 +251,39 @@ try{
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
   for(const language of ['tr','en']){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const tr=language==='tr',ask=tr?'Animasyonu tekrar göster':'Replay the chart animation';
+    const analyze=tr?'Analiz et':'Analyze';
+    const disabled=tr?/animasyonlar kapalı/:/Animations are off/;
+    const updated=tr?/mum verisi değişti.*eski animasyonu tekrarlamadım/s:/candle data changed.*did not replay the old animation/s;
+    const closed=tr?/yeni bir mum kapandı.*eski animasyonu tekrarlamadım/s:/a new candle closed.*did not replay the old animation/s;
+    const missing=tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/;
+    const trace=page.locator('#trace');
+    for(const [change,expected] of [['#next',closed],['#revise-history',updated],['#pan-history',missing],['#other',missing],['#forget',missing]]){
+      await page.reload();
+      await page.locator('#clear-history-pan').click();
+      await send(analyze);await wait(disabled);
+      // Also exercise the compact receipt created after a same-chart follow-up.
+      if(change==='#revise-history'){
+        await send(tr?'Animasyon tamamlandı mı?':'Did the animation finish?');await wait(disabled);
+        await page.locator(change).evaluate(el=>el.dataset.acceptRevision='true');
+      }
+      if(change==='#other')await page.locator(change).evaluate(el=>{el.dataset.symbol='XAU/USD';el.dataset.provider='biquote';});
+      await page.locator(change).click();
+      const beforeTrace=await trace.textContent(),beforeDraw=await canvas.getAttribute('data-draws');
+      const offset=await canvas.getAttribute('data-offset');
+      await send(ask);
+      assert.match(await answer.innerText(),expected,language+' '+change);
+      assert.equal(await trace.textContent(),beforeTrace);
+      assert.equal(await canvas.getAttribute('data-draws'),beforeDraw);
+      assert.equal(await canvas.getAttribute('data-offset'),offset);
+    }
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
     const fixture=page.locator('#clear-history-pan'),trace=page.locator('#trace');
     await fixture.click();
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -280,7 +313,7 @@ try{
     assert.equal(await canvas.getAttribute('data-visible'),'false');
     await page.locator('#next').click();
     const nextTrace=await trace.textContent(),nextDraws=await canvas.getAttribute('data-draws');
-    await send(ask);await wait(missing);
+    await send(ask);await wait(tr?/yeni bir mum kapandı/:/a new candle closed/);
     await send(tr?'Animasyonu tekrar göster ve emir aç':'Replay the chart animation and place an order');
     assert.equal(await answer.innerText(),'No match');
     assert.equal(await canvas.getAttribute('data-draws'),nextDraws);
@@ -1923,6 +1956,7 @@ try{
  console.log('Repeated animation questions keep only the matching transient reason and forget it when context changes.');
  console.log('Animation completion requires a verified drawing and never certifies a skipped or interrupted tour.');
  console.log('Chart animation replay preserves the reading scope and rejects stale or text-only requests.');
+ console.log('Replay explains changed candles only in the matching live chart and never redraws stale data.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
