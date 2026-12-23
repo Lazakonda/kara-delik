@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99778";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99779";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10458,7 +10458,11 @@ function replyVisibleChartReading(scope,intent,previous=null){
     replyAdam(phrase('The chart window changed before I could verify the reading.','Okuma doğrulanmadan grafik penceresi değişti.'),
       '',historyReading);return;
   }
-  const bounds=(whole?phrase('Loaded history · closed candles: ','Yüklü geçmiş · mum kapanışları: '):
+  // A disconnected live chart is not a deliberate historical view.
+  const offlineFullTour=whole&&intent.tour===true&&navigator.onLine===false&&
+    !offset&&autoFollow&&replayEnd===null&&['Kraken','biquote'].includes(source);
+  const bounds=(offlineFullTour?phrase('Previously loaded closed candles: ','Önceden yüklenmiş kapanmış mumlar: '):
+    whole?phrase('Loaded history · closed candles: ','Yüklü geçmiş · mum kapanışları: '):
     explicit?phrase('Visible range · closed candles: ','Görünen aralık · mum kapanışları: '):
     phrase('Historical window · closed candles: ','Geçmiş pencere · mum kapanışları: '))+
     timeLabel(scan.firstClose)+' – '+timeLabel(scan.at);
@@ -10466,7 +10470,10 @@ function replyVisibleChartReading(scope,intent,previous=null){
     phrase('I rechecked the same historical window.','Aynı geçmiş pencereyi yeniden kontrol ettim.')):'';
   const count=explicit&&historyReading.lens!=='visible'?phrase('Closed candles read: ','İncelenen kapanmış mum: ')+scan.inputBars+
     (frame.count>frame.closedCount?phrase(' · Forming candle excluded.',' · Oluşan mum dahil edilmedi.'):''):'';
-  const mode=intent.tour?phrase('I kept the historical chart in place and used text instead of an animation.',
+  const mode=offlineFullTour?phrase(
+    'No internet connection. I could not verify live data, so I only read the loaded candles and did not add a drawing.',
+    'İnternet bağlantısı yok. Canlı veriyi doğrulayamadım; yalnız yüklü mumları okudum ve yeni çizim yapmadım.'):
+    intent.tour?phrase('I kept the historical chart in place and used text instead of an animation.',
     'Geçmiş grafiği yerinde tuttum; animasyon yerine metinle anlattım.'):'';
   const basis=chartType==='heikin'?phrase('The reading uses the underlying OHLC candles, not the transformed candles.',
     'Okuma, dönüşümlü mumlardan değil kaynak OHLC mumlarından yapıldı.'):'';

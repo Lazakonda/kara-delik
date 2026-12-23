@@ -319,6 +319,34 @@ try{
   }
   assert.equal(await canvas.getAttribute('data-draws'),verifiedDraws);
   await page.reload();
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await loadedFixture.click();
+    const drawing=await canvas.getAttribute('data-draws');
+    const overlay=await canvas.getAttribute('data-visible');
+    const trace=await page.locator('#trace').textContent();
+    await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
+    const request=language==='tr'?combinedFullTour:'Walk me through the whole chart';
+    const label=language==='tr'?/Önceden yüklenmiş kapanmış mumlar/:/Previously loaded closed candles/;
+    const reason=language==='tr'?/İnternet bağlantısı yok.*Canlı veriyi doğrulayamadım.*yeni çizim yapmadım/s:
+      /No internet connection.*could not verify live data.*did not add a drawing/s;
+    await send(request);await wait(label);
+    assert.match(await answer.innerText(),reason);
+    assert.doesNotMatch(await answer.innerText(),/Geçmiş grafiği yerinde tuttum|kept the historical chart|TP |SL /);
+    assert.equal(await canvas.getAttribute('data-draws'),drawing);
+    assert.equal(await canvas.getAttribute('data-visible'),overlay);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    await send(language==='tr'?'Grafiği baştan sona oku':'Read the full chart');
+    await wait(language==='tr'?/Yüklü geçmiş/:/Loaded history/);
+    assert.doesNotMatch(await answer.innerText(),reason);
+    await page.locator('#pan-history').click();
+    const historicalOffset=await canvas.getAttribute('data-offset');
+    await send(request);await wait(language==='tr'?/Geçmiş grafiği yerinde tuttum/:/kept the historical chart/);
+    assert.doesNotMatch(await answer.innerText(),reason);
+    assert.equal(await canvas.getAttribute('data-offset'),historicalOffset);
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
   // Model visibility changes after the tour has already painted a phase.
   const interruptionNotice=/Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı/;
   for(const resumeImmediately of [false,true]){
@@ -1633,6 +1661,7 @@ try{
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
+ console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
  console.log('Full reading distinguishes too few valid closes, a recent time gap, and unverified candle data.');
  console.log('Failed full chart reading offers only a verified visible-candle alternative.');
  console.log('Interrupted visible chart tour cleans its overlay and never certifies a partial drawing.');
