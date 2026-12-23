@@ -641,6 +641,13 @@ try{
   await send('Planın sonucu neden belirsiz?');
   await wait(/sıralama belirsiz[\s\S]*aynı mum hem stopa hem hedefe temas etti/i);
   await send('Aynı mumda hedef ve stop görüldü mü?');await wait(/aynı mum hem stopa hem hedefe temas etti/i);
+  const orderDraws=await canvas.getAttribute('data-draws'),orderTrace=await page.locator('#trace').textContent();
+  for(const q of ['Aynı mumda stop ve hedef görüldüyse hangisi önceydi?','Which came first, stop or target, in the same candle?']){
+   await send(q);
+   await wait(/sıralama belirsiz, sonuç sayılmadı[\s\S]*hem stopa hem hedefe temas etti[\s\S]*olayların sırası veya gerçekleşen emir doğrulanamaz/i);
+   assert.equal(await canvas.getAttribute('data-draws'),orderDraws);
+   assert.equal(await page.locator('#trace').textContent(),orderTrace);
+  }
   await send('Tetik ve stop aynı mumda mı?');await wait(/Kayıt, sorduğun çakışmayı göstermiyor/);
   await send('Planın tetik kapanışı kaçtı?');await wait(/Gözlenen tetik kapanışı: 101\.000[\s\S]*Sonraki çıkışın sonucu belirsiz/);
   await page.locator('#ambiguous').evaluate(el=>el.dataset.before='true');
@@ -1269,6 +1276,7 @@ try{
  console.log('Scoped plan observation window passed.');
  console.log('Natural saved draft observation length passed.');
  console.log('Scoped plan outcome ambiguity passed.');
+ console.log('Natural same-candle stop-target sequence questions passed.');
  console.log('Scoped plan trigger quality passed.');
  console.log('Natural saved trigger wick questions passed.');
  console.log('Scoped plan trigger distance passed.');

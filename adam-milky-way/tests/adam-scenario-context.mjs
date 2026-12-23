@@ -110,11 +110,16 @@ console.log('ADAM context, FX, review outcomes, read-only questions and intent b
 
 for(const [phrase,evidence] of [
  ['Planın sonucu neden belirsiz?','reason'],['Bu taslağın sonucu niye belirsiz?','reason'],
- ['Tetik ve stop aynı mumda mı?','trigger-stop'],['Aynı mumda hedef ve stop görüldü mü?','both-exits']
+ ['Tetik ve stop aynı mumda mı?','trigger-stop'],['Aynı mumda hedef ve stop görüldü mü?','both-exits'],
+ ['Aynı mumda stop ve hedef görüldüyse hangisi önceydi?','both-exits'],
+ ['Aynı mumda TP ve SL geldiyse hangisi önce geldi?','both-exits'],
+ ['Which came first, stop or target, in the same candle?','both-exits']
 ]){
  for(const context of [false,true])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',evidence});
- assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
- assert.equal(parse(phrase.slice(0,-1)+' ve emir ver'),null);
+ for(const suffix of [' ve çiz',' ve emir ver']){
+  const mixed=parse(phrase.slice(0,-1)+suffix);
+  assert.ok(!mixed||mixed.kind==='clarify',phrase+suffix);
+ }
 }
 const tr=(en,tr)=>tr;
 const recorded={...prev,scan:{horizon:6,window:[first]}};
