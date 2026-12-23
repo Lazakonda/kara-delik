@@ -388,7 +388,8 @@ try{
   await loadedFixture.click();
   await page.emulateMedia({reducedMotion:'no-preference'});
   const analyzeAndShow='Analiz edip grafikte göster';
-  for(const prompt of ['Grafiğe çizerek analiz et','Grafikte çizerek analiz et',analyzeAndShow]){
+  const animateAnalysis='Grafiği animasyonla analiz et';
+  for(const prompt of ['Grafiğe çizerek analiz et','Grafikte çizerek analiz et',analyzeAndShow,animateAnalysis]){
     const trace=await page.locator('#trace').textContent();
     const drawn=Number(await canvas.getAttribute('data-draws'));
     const priorVisible=await canvas.getAttribute('data-visible');
@@ -403,7 +404,8 @@ try{
   for(const prompt of ['Grafiğe çizerek analiz etme','Grafiğe çizerek analiz et ve emir aç',
     'Resmi grafiğe çizerek analiz et','Planı grafikte çizerek analiz et',
     'Analiz edip grafikte gösterme',analyzeAndShow+' ve emir aç','Resmi '+analyzeAndShow.toLocaleLowerCase('tr'),
-    'Planı '+analyzeAndShow.toLocaleLowerCase('tr'),analyzeAndShow+' ve grafiği değiştir']){
+    'Planı '+analyzeAndShow.toLocaleLowerCase('tr'),analyzeAndShow+' ve grafiği değiştir',
+    animateAnalysis+'me',animateAnalysis+' ve emir aç','Diğer '+animateAnalysis.toLocaleLowerCase('tr')]){
     await send(prompt);assert.equal(await answer.innerText(),'No match',prompt);
   }
   assert.equal(await canvas.getAttribute('data-draws'),restoredDraws);
@@ -415,7 +417,7 @@ try{
   assert.equal(await canvas.getAttribute('data-draws'),analyzeHistoryDraws);
   await loadedFixture.evaluate(el=>el.dataset.refresh='off');
   await loadedFixture.click();
-  for(const prompt of ['Grafiğe çizerek analiz et',analyzeAndShow]){
+  for(const prompt of ['Grafiğe çizerek analiz et',analyzeAndShow,animateAnalysis]){
     await send(prompt);await wait(/Canlı grafiği doğrulayamadım; yeni çizim yapmadım/);
     assert.match(await answer.innerText(),/Otomatik yenileme duraklatıldı/);
   }
@@ -870,7 +872,7 @@ try{
     assert.doesNotMatch((await page.locator('#trace').textContent()).slice(textAnalysisTrace),/çiziliyor|Grafiğe işleniyor/);
     assert.equal(await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage)))),textAnalysisPrefs);
   }
-  const directDrawRequests=['Analiz et ve animasyonlu çiz','Analiz et, grafiğe animasyonlu çiz','Analyze and draw on the chart'];
+  const directDrawRequests=['Analiz et ve animasyonlu çiz','Analiz et, grafiğe animasyonlu çiz','Analyze and draw on the chart',animateAnalysis];
   for(const prompt of directDrawRequests){
     const draws=Number(await canvas.getAttribute('data-draws'));
     const traceLength=(await page.locator('#trace').textContent()).length;
@@ -1790,6 +1792,7 @@ try{
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
  console.log('Drawing-first Turkish analysis animates the verified live chart without creating a plan.');
  console.log('Analyze and show in Turkish animates only the verified live chart and preserves historical views.');
+ console.log('Explicit Turkish animation wording uses verified chart reading and respects motion settings.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
