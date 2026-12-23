@@ -11,6 +11,8 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <select id=lens><option>240</option></select>
 <script type=module>
 import {readIndicatorDialogue,indicatorChoiceText} from '/src/adam-indicator-dialogue.js';
+import {readAdamFvgFollowup,readAdamListedFvgFirstTouch,pinAdamFvgFollowup,recheckAdamFvgFollowup,formatAdamFvgFirstTouch} from '/src/adam-fvg-followup.js';
+import {currentPinnedFvgRow,pinFvgRow} from '/src/adam-fvg-selection.js';
 import {fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
 import {readFvgInventory,isMultiFvgRequest,verifiedFvgInventory} from '/src/adam-fvg-inventory.js';
 const priceText=String,timeLabel=String,parseFvgRowSelection=()=>null,isFvgRowWording=()=>false;
@@ -21,7 +23,8 @@ const revealed=()=>bars,currentSymbol=()=>[tab];
 let spotlight='',paired=false,custom=null,adamAverage=null,edits=0;
 const pairWorkspace={isOpen:()=>paired};
 let chartQuestion=null,tab='XAU/USD';
-const chartReadingDock={isOpen:()=>true};
+const chartReadingDock={isOpen:()=>true,showResearchAction(action){if(action)throw Error('Unexpected chart action');}};
+const currentAdamFvgReference=()=>null;
 const chartTabOwner=()=>tab, adamLayerScope=()=>tab,layerSnapshot=()=>({key:tab,custom});
 const objectTreeScope=()=>tab,objectTreeLayers={has:(_,id)=>id==='fvg'&&treeHidden};
 const layerNames={fvg:['FVG','FVG'],sma20:['SMA20','SMA20']};
@@ -31,11 +34,13 @@ const activeAdamLayerControl=id=>{
  return {actual,before:id==='fvg'&&controlMismatch?!actual:actual,scope:adamLayerScope(),ready:true,spotlight};
 };
 ${source('function currentFvgList(request) {','function focusedBreakProofScope(')}
+${source('function pinAdamListedFvgContact(list,index){','function adamFvgContactCandle(')}
 ${source('function currentAdamNamedLayerStatus(id){','function applyAdamLayerCommand(')}
 const changeIndicators=action=>{edits++;control(action.id).setAttribute('aria-pressed','true');return {changed:true,text:'FVG açıldı.'};};
 const replyAdam=text=>{chartQuestion=null;byId('answer').textContent=text;};
 const renderChartAnswer=()=>{
  const present=text=>{byId('answer').textContent=text;};
+ ${source('  if(chartQuestion.fvgFollowup){','  if(chartQuestion.fvgInventory){')}
  ${source('  if(chartQuestion.fvgInventory){','  if(chartQuestion.chartIdentityAnswer){')}
  present(adamIndicatorDialogueReply(chartQuestion.indicatorDialogue).text);
 };
@@ -46,6 +51,7 @@ byId('question-form').addEventListener('submit',e=>{
  e.preventDefault();const rawMessage=byId('question-input').value;
  ${source('  const indicatorTalk=','  if(chartReadingDock?.isOpen()&&(submitted')}
  const input=rawMessage;
+ ${source('  const fvgFollowup=','  if(chartReadingDock?.isOpen()&&isAdamHelp(input))')}
  ${source('  if(chartReadingDock?.isOpen()){\n    const index=parseFvgRowSelection(input);','  if(chartReadingDock?.isOpen()&&isAdamChartDataQuestion(input)){')}
  replyAdam('Eşleşmedi');
 });
@@ -63,6 +69,12 @@ window.emaFixture={
  },
  scope(q){if('tab' in q)tab=q.tab;if('pair' in q)paired=q.pair;renderChartAnswer();},
  far(){bars=bars.concat([[bars.at(-1)[0]+14400,4,7,4,6]]);},
+ two({gap=false}={}){
+   const t=100000,c=14400;
+   bars=[[t,1,3,1,3],[t+c,2,7,2,7],[t+2*c,5,8,5,8],
+     [t+(gap?4:3)*c,4,5,4,5],[t+(gap?5:4)*c,5,8,5,8],[t+(gap?6:5)*c,7,9,7,9]];
+   analysis={marks:[['fvg',5,'FVG',0,3],['fvg',7,'FVG',3,5]]};paired=false;
+ },
  edits:()=>edits
 };
 </script>`;
@@ -147,6 +159,18 @@ try{
   await fvgContext({proof:'forming'});await send(contact);
   assert.match(await answer(),/kapanmış mum penceresini doğrulayamadım/);
   assert.equal(await page.evaluate(()=>window.emaFixture.edits()),1);
+  const rowTwo='Listede 2. FVG’ye ilk ne zaman dokundu?';
+  await send(rowTwo);assert.match(await answer(),/yeniden listele/);
+  await page.evaluate(()=>window.emaFixture.two());
+  await send(contact);
+  await send(rowTwo);assert.match(await answer(),/Liste sırası 2.*İlk temas mumunun kapanışı: 157600.*mum sayısı: 1.*FVG 3 – 5/s);
+  await send('When was FVG 1 first touched on the list?');assert.match(await answer(),/Liste sırası 1.*henüz kapanmış mum yüklenmedi/s);
+  await send(contact);await page.evaluate(()=>window.emaFixture.scope({tab:'ETH/USD'}));
+  await send(rowTwo);assert.match(await answer(),/yeniden listele/);
+  await page.evaluate(()=>window.emaFixture.two({gap:true}));
+  await send(contact);await send(rowTwo);
+  assert.match(await answer(),/görülen ilk temas mumunun kapanışı: 172000.*kaç mum sonra olduğu kesin değil/s);
+  assert.equal(await page.evaluate(()=>window.emaFixture.edits()),1);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM indicator conversation checked at 390 and 1440 px: inventory, typo, selection and stale-chart refusal.');
@@ -154,4 +178,5 @@ try{
  console.log('Read-only EMA visibility diagnosis passed.');
  console.log('Read-only FVG visibility diagnosis passed.');
  console.log('Read-only recent FVG contact summary passed.');
+ console.log('Numbered FVG first touch from the verified list passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

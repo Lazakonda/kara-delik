@@ -16,8 +16,15 @@ const natural={
   contact:/^(?:fiyat )?(?:temas etti mi|temas oldu mu|temas var mi|temas aldi mi|dokundu mu|degdi mi)$/,
   'first-touch':/^(?:ilk temas (?:ne zaman|hangi mumda)(?: oldu)?|(?:ilk )?(?:ne zaman|hangi mumda) (?:dokundu|degdi|temas etti)|kac mum sonra (?:dokundu|degdi|temas etti|temas oldu))$/
 };
+export function readAdamListedFvgFirstTouch(input){
+  const text=normalize(input).replace(/^(?:peki|lutfen|please) +/u,'');
+  const match=/^(?:(?:listedeki|listede) )?([1-3])[.]? fvg(?: ?ye| nin)? (?:ilk ne zaman (?:dokundu|degdi)|ilk temas(?:i)? (?:ne zaman|hangi mumda)(?: oldu)?)$/.exec(text)||
+    /^when (?:was fvg ([1-3]) first touched|did price first touch fvg ([1-3]))(?: (?:on|in) the list)?$/.exec(text);
+  return match?Number(match[1]??match[2]):null;
+}
 export function readAdamFvgFollowup(input,{hasFocus=false}={}){
   const text=normalize(input).replace(/^(?:peki ya|peki|ya) *,? +/u,'');
+  if(readAdamListedFvgFirstTouch(text))return 'listed-first-touch';
   if(filled.has(text))return 'filled';
   if(contact.has(text))return 'contact';
   if(first.has(text))return 'first-touch';

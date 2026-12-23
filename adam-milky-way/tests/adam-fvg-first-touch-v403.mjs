@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {formatAdamFvgFirstTouch,pinAdamFvgFollowup,readAdamFvgFollowup,recheckAdamFvgFollowup} from '../src/adam-fvg-followup.js';
+import {formatAdamFvgFirstTouch,pinAdamFvgFollowup,readAdamFvgFollowup,recheckAdamFvgFollowup,readAdamListedFvgFirstTouch} from '../src/adam-fvg-followup.js';
 import {describeFvgTimeline} from '../src/adam-fvg-evidence.js';
 const bar=(t,lo,hi)=>[t,lo,hi,lo,hi];
 const up=[bar(0,1,3),bar(60,2,7),bar(120,5,8)],mark=['fvg',5,'FVG',0,3],scope='XAU/USD|5|biquote';
@@ -10,6 +10,13 @@ assert.equal(readAdamFvgFollowup('Bu FVG’ye ilk ne zaman dokundu?'),'first-tou
 assert.equal(readAdamFvgFollowup('Bu FVG’ye kaç mum sonra dokundu?'),'first-touch');
 assert.equal(readAdamFvgFollowup('When was this FVG first touched?'),'first-touch');
 assert.equal(readAdamFvgFollowup('Bu FVG’ye ilk ne zaman dokundu ve emir ver'),null);
+assert.equal(readAdamFvgFollowup('Listede 2. FVG’ye ilk ne zaman dokundu?'),'listed-first-touch');
+assert.equal(readAdamListedFvgFirstTouch('2. FVG’ye ilk ne zaman dokundu?'),2);
+assert.equal(readAdamListedFvgFirstTouch('When was FVG 3 first touched on the list?'),3);
+assert.equal(readAdamListedFvgFirstTouch('When did price first touch FVG 1 in the list?'),1);
+for(const q of ['FVG’ye ilk ne zaman dokundu?','BTC grafiğinde 2. FVG’ye ilk ne zaman dokundu?',
+ '4. FVG’ye ilk ne zaman dokundu?', '2. FVG’ye ilk ne zaman dokundu, çiz'])assert.equal(readAdamListedFvgFirstTouch(q),null,q);
+
 assert.equal(checked(up).firstTouch,null);
 assert.match(text(checked(up)),/henüz kapanmış mum yüklenmedi/);
 const first=[...up,bar(180,5,8)];
