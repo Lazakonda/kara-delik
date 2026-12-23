@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99781";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99782";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10846,7 +10846,9 @@ function runScenarioRequest(intent){
      replayEnd===null&&uploadState!=='reading'&&!pairWorkspace?.isOpen?.()&&!byId('pair-compare')?.open&&
      bars.length&&['Kraken','biquote'].includes(source)&&scope.symbol===currentSymbol()[0]&&
      scope.interval===String(loadedInterval)&&scope.interval===String(byId('lens')?.value)){
-    const visible=!tracked&&adamVerifiedClosedChartWindow(chartFrame);
+    const window=!tracked&&adamVerifiedClosedChartWindow(chartFrame);
+    const visible=window&&validVisibleReadingSample(bars.slice(window.first,window.last),
+      {cadence:Number(scope.interval)*60,now:Date.now()/1000});
     replyAdam([phrase('No internet connection. I could not verify the live chart.',
       'İnternet bağlantısı yok. Canlı grafiği doğrulayamadım.'),
       intent.tour?phrase('I did not add a new drawing.','Yeni çizim yapmadım.'):'',

@@ -426,6 +426,35 @@ try{
   assert.doesNotMatch(await answer.innerText(),interruptionNotice);
   await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
   await page.reload();
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await loadedFixture.evaluate(el=>el.dataset.load='80');
+    await loadedFixture.click();
+    await shortFixture.evaluate(el=>el.dataset.variant='invalid');
+    await shortFixture.click();
+    await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
+    const prompt=language==='tr'?'Analiz et':'Analyze';
+    const offline=language==='tr'?/İnternet bağlantısı yok/:/No internet connection/;
+    const noDrawing=language==='tr'?/Yeni çizim yapmadım/:/I did not add a new drawing/;
+    const alternative=language==='tr'?/Ekrandaki mumları oku/:/Read the visible candles/;
+    const originalDraws=await canvas.getAttribute('data-draws');
+    const trace=await page.locator('#trace').textContent();
+    await send(prompt);await wait(offline);
+    assert.match(await answer.innerText(),noDrawing);
+    assert.doesNotMatch(await answer.innerText(),alternative);
+    assert.equal(await canvas.getAttribute('data-draws'),originalDraws);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    await shortFixture.click();
+    await shortFixture.evaluate(el=>delete el.dataset.variant);
+    await shortFixture.click();
+    await send(prompt);await wait(offline);
+    assert.match(await answer.innerText(),alternative);
+    await send(language==='tr'?'Ekrandaki mumları oku':'Read the visible candles');
+    await wait(language==='tr'?/Zaman boşluğu: 1/:/Time gaps: 1/);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
   // Disconnect on an already loaded chart; hardware preferences stay untouched.
   await page.locator("#clear-history-pan").click();
   await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
@@ -1716,6 +1745,7 @@ try{
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
  console.log('Paused live analysis suggests visible candles only when the on-screen OHLC sample is valid.');
+ console.log('Offline short analysis only offers a visible-candle read when cached OHLC is valid.');
  console.log('Full reading distinguishes too few valid closes, a recent time gap, and unverified candle data.');
  console.log('Failed full chart reading offers only a verified visible-candle alternative.');
  console.log('Interrupted visible chart tour cleans its overlay and never certifies a partial drawing.');
