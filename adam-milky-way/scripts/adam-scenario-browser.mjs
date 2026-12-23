@@ -256,6 +256,10 @@ try{
   const incompleteTrace=(await page.locator('#trace').textContent()).length;
   await send('Grafiği baştan sona oku');
   await wait(/20 geçerli kapanmış mum var.*24 kesintisiz/);
+  assert.doesNotMatch(await answer.innerText(),/Yeni çizim yapmadım/);
+  await send('Grafiği baştan sona animasyonlu oku');
+  await wait(/20 geçerli kapanmış mum var/);
+  assert.match(await answer.innerText(),/Yeni çizim yapmadım/);
   assert.match(await answer.innerText(),/“Ekrandaki mumları oku”/);
 
   assert.doesNotMatch(await answer.innerText(),/Okuma kapsamı:|RSI14|TP |SL /);
@@ -285,7 +289,15 @@ try{
   await loadedFixture.evaluate(el=>el.dataset.load='20');
   await loadedFixture.click();
   await send('BTC/USD işlem önerisi ver');await wait(/24 kesintisiz/);
-  assert.doesNotMatch(await answer.innerText(),/Ekrandaki mumları oku/);
+  assert.doesNotMatch(await answer.innerText(),/Ekrandaki mumları oku|Yeni çizim yapmadım/);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?lang=en');
+  await loadedFixture.evaluate(el=>el.dataset.load='20');
+  await loadedFixture.click();
+  await send('Walk me through the whole chart');await wait(/20 valid closed candles/);
+  assert.match(await answer.innerText(),/I did not add a new drawing/);
+  assert.match(await answer.innerText(),/“Read the visible candles”/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await page.goto('http://127.0.0.1:'+server.address().port);
   await page.reload();
   // Model visibility changes after the tour has already painted a phase.
   const interruptionNotice=/Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı/;
@@ -1599,6 +1611,7 @@ try{
  console.log('Explicit visible closed-candle reading passed.');
  console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
+ console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Full reading distinguishes too few valid closes, a recent time gap, and unverified candle data.');
  console.log('Failed full chart reading offers only a verified visible-candle alternative.');
  console.log('Interrupted visible chart tour cleans its overlay and never certifies a partial drawing.');
