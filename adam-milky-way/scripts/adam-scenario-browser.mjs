@@ -249,6 +249,33 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  // Model the visibility lifecycle without relying on headless tab focus.
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.locator('#clear-history-pan').click();
+  const hiddenDraws=await canvas.getAttribute('data-draws'),hiddenTrace=(await page.locator('#trace').textContent()).length;
+  await page.evaluate(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}));
+  await send('Analiz et, grafiğe animasyonlu çiz');
+  await page.evaluate(()=>{delete document.hidden;});
+  await wait(/Kapanmış mumlar/);
+  const hiddenNotice=/Analiz başladığında sekme arka plandaydı/;
+  assert.match(await answer.innerText(),hiddenNotice);
+  assert.doesNotMatch(await answer.innerText(),/animasyonlar kapalı|TP |SL /);
+  assert.equal(await canvas.getAttribute('data-draws'),hiddenDraws);
+  assert.doesNotMatch((await page.locator('#trace').textContent()).slice(hiddenTrace),/çiziliyor|grafikte izleniyor/);
+  await page.evaluate(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}));
+  await send('Çizmeden analiz et');await wait(/Kapanmış mumlar/);
+  assert.doesNotMatch(await answer.innerText(),hiddenNotice);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await send('Analiz et, grafiğe animasyonlu çiz');await wait(/animasyonlar kapalı/);
+  assert.doesNotMatch(await answer.innerText(),hiddenNotice);
+  assert.equal(await canvas.getAttribute('data-draws'),hiddenDraws);
+  await page.evaluate(()=>{delete document.hidden;});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await send('Analiz et, grafiğe animasyonlu çiz');await wait(/Kapanmış mumlar/);
+  assert.doesNotMatch(await answer.innerText(),hiddenNotice);
+  assert.match((await page.locator('#trace').textContent()).slice(hiddenTrace),/SMA20 ve fiyat yapısı çiziliyor/);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+  await page.reload();
   // Disconnect on an already loaded chart; hardware preferences stay untouched.
   await page.locator("#clear-history-pan").click();
   await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
@@ -1507,6 +1534,7 @@ try{
  console.log('Explicit visible closed-candle reading passed.');
  console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
+ console.log('Background-started animation explains text fallback; a foreground retry draws without preference changes.');
  console.log('Disabled animation explains the text fallback without changing motion preferences.');
  console.log('Offline live analysis explains disconnect, protects chart, and animates after reconnect.');
  console.log('Blocked live chart reading explains the actual blocker without calling it a trade plan.');

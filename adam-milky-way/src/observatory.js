@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99772";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99773";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10858,14 +10858,15 @@ function runScenarioRequest(intent){
 async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=null,options={}){
   const tourRequested=focus==='read'&&options.tour===true;
   const motionDisabled=tourRequested&&!motionAllowed();
-  const tour=tourRequested&&!motionDisabled&&!document.hidden;
+  const backgroundAtStart=tourRequested&&!motionDisabled&&document.hidden;
+  const tour=tourRequested&&!motionDisabled&&!backgroundAtStart;
   if(focus==='read')plot=tour;
   const controller=new AbortController(),task={dialogueJob:controller,matchingLocal:true,studyJob:true};
   chartQuestion=task;
   const active=()=>chartQuestion===task&&!controller.signal.aborted;
   const dock=chartReadingDock;
   const tell=(kind,msg)=>{if(!automatic)dock.response(kind,msg);};
-  const study={plot,focus,tour,motionDisabled,lens:options.lens,running:true,scope:null,revision:null,frame:null,visible:false};
+  const study={plot,focus,tour,motionDisabled,backgroundAtStart,lens:options.lens,running:true,scope:null,revision:null,frame:null,visible:false};
   const prior=adamScenarioLayer;
   let raf;
   const abort=()=>{
@@ -11046,6 +11047,9 @@ function currentStudyAnswer(study){
   if(study.coverage)answer.text=fullReadingCoverageCopy(study.coverage)+'\n'+answer.text;
   if(study.motionDisabled)answer.text+= '\n'+phrase('Animations are off in this view, so I gave the analysis as text.',
     'Bu görünümde animasyonlar kapalı olduğu için analizi yazıyla verdim.');
+  else if(study.backgroundAtStart)answer.text+= '\n'+phrase(
+    'The tab was in the background when analysis began, so I did not animate the chart. Ask “Analyze” again with the tab in front to see the drawing.',
+    'Analiz başladığında sekme arka plandaydı, bu yüzden grafiğe çizmedim. Çizimi görmek için sekme öndeyken yeniden “Analiz et” yaz.');
   if(study.recheck)answer.text=study.recheck+'\n'+answer.text;
   if(study.review){
     const compact=study.focus==='fx'||study.focus==='explain';
