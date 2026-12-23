@@ -11,17 +11,25 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <select id=lens><option>240</option></select>
 <script type=module>
 import {readIndicatorDialogue,indicatorChoiceText} from '/src/adam-indicator-dialogue.js';
+import {verifiedFvgInventory} from '/src/adam-fvg-inventory.js';
 const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr;
-const view='bars',state='ready',source='biquote',chartBroker='',bars=[[1]],loadedInterval='240';
+const view='bars',state='ready',source='biquote',chartBroker='',loadedInterval='240',replayEnd=null,chartOffset=0;
+let bars=[[1]],analysis=null,treeHidden=false,controlMismatch=false;
+const revealed=()=>bars,currentSymbol=()=>[tab];
 let spotlight='',paired=false,custom=null,adamAverage=null,edits=0;
 const pairWorkspace={isOpen:()=>paired};
 let chartQuestion=null,tab='XAU/USD';
 const chartReadingDock={isOpen:()=>true};
 const chartTabOwner=()=>tab, adamLayerScope=()=>tab,layerSnapshot=()=>({key:tab,custom});
-const objectTreeScope=()=>tab,objectTreeLayers={has:()=>false};
+const objectTreeScope=()=>tab,objectTreeLayers={has:(_,id)=>id==='fvg'&&treeHidden};
 const layerNames={fvg:['FVG','FVG'],sma20:['SMA20','SMA20']};
 const control=id=>document.querySelector('[data-layer="'+id+'"]');
-const currentAdamNamedLayerStatus=id=>({name:layerNames[id][1],kind:control(id).getAttribute('aria-pressed')==='true'?'on':'off'});
+const activeAdamLayerControl=id=>{
+ const actual=control(id).getAttribute('aria-pressed')==='true';
+ return {actual,before:id==='fvg'&&controlMismatch?!actual:actual,scope:adamLayerScope(),ready:true,spotlight};
+};
+${source('function currentFvgList(request) {','function focusedBreakProofScope(')}
+${source('function currentAdamNamedLayerStatus(id){','function applyAdamLayerCommand(')}
 const changeIndicators=action=>{edits++;control(action.id).setAttribute('aria-pressed','true');return {changed:true,text:'FVG açıldı.'};};
 const replyAdam=text=>{chartQuestion=null;byId('answer').textContent=text;};
 const renderChartAnswer=()=>{byId('answer').textContent=adamIndicatorDialogueReply(chartQuestion.indicatorDialogue).text;};
@@ -37,6 +45,13 @@ byId('switch').addEventListener('click',()=>{tab='EUR/USD';control('fvg').setAtt
 window.emaFixture={
  configure({type,periods,painted,focus='',pair=false}){
    custom=type?{type,periods}:null;adamAverage=painted?{painted}:null;spotlight=focus;paired=pair;
+ },
+ fvg({enabled=true,hidden=false,focus='',proof='',mismatch=false}){
+   custom=null;adamAverage=null;paired=false;spotlight=focus;treeHidden=hidden;controlMismatch=mismatch;
+   control('fvg').setAttribute('aria-pressed',String(enabled));
+   const t=proof==='forming'?Math.floor(Date.now()/1000):100000;
+   bars=[[t-28800,2,4,1,3],[t-14400,4,6,3,5],[t,7,8,6,7]];
+   analysis={marks:proof?[['fvg',proof==='invalid'?7:6,'FVG',0,4]]:[]};
  },
  edits:()=>edits
 };
@@ -93,9 +108,26 @@ try{
   await send(why);assert.match(await answer(),/EMA ayarını doğrulayamadım/);
   assert.equal(await page.evaluate(()=>window.emaFixture.edits()),1);
   assert.equal(await fvg(),'false');
+  const fvgContext=q=>page.evaluate(x=>window.emaFixture.fvg(x),q);
+  const visibility='FVG açık ama niye görünmüyor?';
+  for(const [context,expect] of [
+    [{enabled:false},/FVG katmanı kapalı/],
+    [{hidden:true},/nesne ağacında gizli/],
+    [{focus:'sma20'},/başka bir katman odakta/],
+    [{},/FVG katmanı açık.*işareti doğrulayamadım/],
+    [{proof:'invalid'},/işareti doğrulayamadım/],
+    [{proof:'forming'},/işareti doğrulayamadım/],
+    [{proof:'valid'},/bir FVG doğruladım, ancak ekranda göründüğünü doğrulayamıyorum/],
+    [{mismatch:true},/katmanının durumunu doğrulayamadım/],
+  ]){
+   await fvgContext(context);await send(context.proof==='valid'?'Why can’t I see FVG on the chart?':visibility);
+   assert.match(await answer(),expect);assert.equal(await fvg(),context.enabled===false?'false':'true');
+   assert.equal(await page.evaluate(()=>window.emaFixture.edits()),1);
+  }
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM indicator conversation checked at 390 and 1440 px: inventory, typo, selection and stale-chart refusal.');
  console.log('Active indicator inventory and EMA visibility passed.');
  console.log('Read-only EMA visibility diagnosis passed.');
+ console.log('Read-only FVG visibility diagnosis passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

@@ -19,6 +19,10 @@ for(const text of ['Peki EMA niye görünmüyor?', 'EMA neden grafikte görünm�
   assert.deepEqual(read(text),{kind:'ema-visibility'},text);
 for(const text of ['EMA görünmüyor, aç', 'EMA niye görünmüyor ve alarm kur', 'BTC grafiğinde EMA niye görünmüyor?', 'EMA neden görünmüyor? EMA 20 ekle'])
   assert.equal(read(text,true),null,text);
+for(const text of ['FVG açık ama niye görünmüyor?', 'FVG neden görünmüyor?', 'Why can’t I see FVG on the chart?'])
+  assert.deepEqual(read(text),{kind:'fvg-visibility'},text);
+for(const text of ['FVG açık ama niye görünmüyor, aç', 'FVG neden görünmüyor ve alarm kur', 'BTC grafiğinde FVG niye görünmüyor?'])
+  assert.equal(read(text,true),null,text);
 for(const text of ['göster','grafikte çiz','çizsin','grafiğe yansıt','bakalım']){
   assert.equal(read(text),null,text);
   assert.deepEqual(read(text,true),{kind:'choose'},text);

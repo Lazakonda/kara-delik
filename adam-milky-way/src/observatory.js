@@ -4,7 +4,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scen
 import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99735';
 import {depthCopy} from './adam-chart-depth.js?v=99720';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99753';
-import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99757';
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99758';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99757";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99758";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8074,6 +8074,22 @@ function adamEmaVisibilityText(setup,drawn,{explain=false}={}){
     phrase(' is configured but hidden by layer focus.',' ayarlı, ancak katman odağı nedeniyle gizli.'):
     phrase(' is configured, but I could not verify a visible line.',' ayarlı, ancak çizginin görünür olduğunu doğrulayamadım.'));
 }
+function adamFvgVisibilityReply(){
+  const {kind}=currentAdamNamedLayerStatus('fvg');
+  if(kind==='unavailable')return {text:phrase('I could not verify the FVG layer setting on this chart.',
+    'Bu grafikte FVG katmanının durumunu doğrulayamadım.'),blocked:true};
+  if(kind==='off')return {text:phrase('The FVG layer is off.','FVG katmanı kapalı.')};
+  if(kind==='hidden')return {text:phrase('The FVG layer is on, but hidden in the object tree.',
+    'FVG katmanı açık, ancak nesne ağacında gizli.')};
+  if(kind==='outside-focus')return {text:phrase('The FVG layer is on, but another layer is in focus.',
+    'FVG katmanı açık, ancak başka bir katman odakta olduğu için görünmüyor.')};
+  const data=revealed(),list=adamFvgFollowupScope(data)?currentFvgList({count:1,side:null}):null;
+  return {text:list?.rows.length?phrase(
+    'The FVG layer is on and I verified an FVG in the loaded closed candles. I cannot confirm it is visible on screen.',
+    'FVG katmanı açık. Yüklenen kapanmış mumlarda bir FVG doğruladım, ancak ekranda göründüğünü doğrulayamıyorum.'):
+    phrase('The FVG layer is on, but I could not verify an FVG mark in the loaded closed candles.',
+      'FVG katmanı açık, ancak yüklenen kapanmış mumlarda bir FVG işareti doğrulayamadım.')};
+}
 function adamIndicatorDialogueReply(q){
   if(q.mode==='result')return {text:q.text,details:q.details};
   const scope=q.owner===adamIndicatorDialogueOwner();
@@ -8088,6 +8104,7 @@ function adamIndicatorDialogueReply(q){
     phrase('Custom: EMA, SMA, Bollinger.','Özel: EMA, SMA, Bollinger.'),indicatorChoiceText(q.mode,0,phrase)].join('\n')};
   if(!single)return {text:phrase('Open a ready single candle chart to check what is on.',
     'Şu an açık olanları görmek için verisi hazır bir tekli mum grafiği aç.'),blocked:true};
+  if(q.mode==='fvg-visibility')return adamFvgVisibilityReply();
   if(q.mode==='ema-visibility'){
     const setup=currentAdamCustomSetup();
     const drawn=setup.kind==='configured'&&setup.type==='EMA'&&!setup.focused&&adamCustomIsVisible(setup);
