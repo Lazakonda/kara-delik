@@ -1,9 +1,9 @@
 import {readScenarioRequest} from './adam-scenario-request.js?v=99767';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99753';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99723';
-import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99735';
+import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample} from './adam-scenario-study.js?v=99775';
 import {depthCopy} from './adam-chart-depth.js?v=99720';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99753';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99775';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99758';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99774";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99775";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10928,8 +10928,17 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
     }
     const {total:cost,horizon}=historicalSettings();
     const coverage=focus==='read'&&options.lens==='full'?fullReadingCoverage(bars.slice(-720),bars.length):null;
-    const scan=createScenarioScan(bars,{cadence:Number(scope.interval)*60,now:gate.now,cost,horizon});
-    if(!scan){fail(scope.symbol+phrase(' · Need 24 consecutive valid closes.',' · 24 kesintisiz, geçerli mum kapanışı gerekiyor.'));return;}
+    const cadence=Number(scope.interval)*60;
+    const scan=createScenarioScan(bars,{cadence,now:gate.now,cost,horizon});
+    if(!scan){
+      const reason=scope.symbol+phrase(' · Need 24 consecutive valid closes.',' · 24 kesintisiz, geçerli mum kapanışı gerekiyor.');
+      const window=coverage&&!tracked?adamVerifiedClosedChartWindow(chartFrame):null;
+      const visible=window&&validVisibleReadingSample(bars.slice(window.first,window.last),{cadence,now:gate.now});
+      fail(reason+(visible?'\n'+phrase(
+        'For a reading limited to the closed candles already on screen, ask “Read the visible candles”.',
+        'Yalnız ekrandaki kapanmış mumları incelemem için “Ekrandaki mumları oku” yaz.'):''));
+      return;
+    }
     const closeTime=bars.at(-1)[0];
     if(review&&(!sameStudyMarket(review)||closeTime<review.closeTime)){changed();return;}
     Object.assign(study,{symbol:scope.symbol,provider:source,broker:chartBroker,period:scope.interval,closeTime});

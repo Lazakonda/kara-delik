@@ -180,6 +180,11 @@ function validVisibleCloses(input,cadence,now,gaps=null){
   return true;
 }
 
+// Availability check for an explicit visible-only reading; no scan runs here.
+export function validVisibleReadingSample(input,{cadence,now}){
+  return validVisibleCloses(input,cadence,now,[]);
+}
+
 // A short viewport supports observable OHLC facts, not the full technical read.
 export function measureShortVisibleReading(input,{cadence,now}){
   if(!Array.isArray(input)||input.length>=24||!validVisibleCloses(input,cadence,now))return null;

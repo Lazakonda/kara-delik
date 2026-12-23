@@ -14,7 +14,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
-import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from '/src/adam-scenario-study.js';
+import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
@@ -249,6 +249,43 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  // The current live edge is fresh, but a full technical scan cannot use the sample.
+  const loadedFixture=page.locator('#clear-history-pan'),shortFixture=page.locator('#short-fixture');
+  await loadedFixture.evaluate(el=>el.dataset.load='20');
+  await loadedFixture.click();
+  const incompleteTrace=(await page.locator('#trace').textContent()).length;
+  await send('Grafiği baştan sona oku');
+  await wait(/24 kesintisiz/);
+  assert.match(await answer.innerText(),/“Ekrandaki mumları oku”/);
+
+  assert.doesNotMatch(await answer.innerText(),/Okuma kapsamı:|RSI14|TP |SL /);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  assert.equal(await canvas.getAttribute('data-offset'),'0');
+  assert.doesNotMatch((await page.locator('#trace').textContent()).slice(incompleteTrace),/kontrolü|çiziliyor|doğrulandı/);
+  await send('Tam okuma hangi mumdan hangi muma kadar?');await wait(/No match/);
+  await send('Ekrandaki mumları oku');await wait(/Görünen aralık/);
+  assert.match(await answer.innerText(),/Kısa pencere/);
+  // Gaps in the newest candles can leave a verified descriptive viewport.
+  await loadedFixture.evaluate(el=>el.dataset.load='80');
+  await loadedFixture.click();
+  await shortFixture.click();
+  await send('Grafiği baştan sona oku');await wait(/24 kesintisiz/);
+  assert.match(await answer.innerText(),/“Ekrandaki mumları oku”/);
+  await send('Ekrandaki mumları oku');await wait(/Zaman boşluğu: 1/);
+  await shortFixture.click();
+  // A known invalid candle in this viewport must not be suggested for reading.
+  await shortFixture.evaluate(el=>el.dataset.variant='invalid');
+  await shortFixture.click();
+  await send('Grafiği baştan sona oku');await wait(/24 kesintisiz/);
+  assert.doesNotMatch(await answer.innerText(),/Ekrandaki mumları oku|RSI14|TP |SL /);
+  await send('Ekrandaki mumları oku');await wait(/Görünen kapanmış mumları doğrulayamadım/);
+  await shortFixture.click();
+  await shortFixture.evaluate(el=>delete el.dataset.variant);
+  await loadedFixture.evaluate(el=>el.dataset.load='20');
+  await loadedFixture.click();
+  await send('BTC/USD işlem önerisi ver');await wait(/24 kesintisiz/);
+  assert.doesNotMatch(await answer.innerText(),/Ekrandaki mumları oku/);
+  await page.reload();
   // Model visibility changes after the tour has already painted a phase.
   const interruptionNotice=/Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı/;
   for(const resumeImmediately of [false,true]){
@@ -1561,6 +1598,7 @@ try{
  console.log('Explicit visible closed-candle reading passed.');
  console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
+ console.log('Failed full chart reading offers only a verified visible-candle alternative.');
  console.log('Interrupted visible chart tour cleans its overlay and never certifies a partial drawing.');
  console.log('Background-started animation explains text fallback; a foreground retry draws without preference changes.');
  console.log('Disabled animation explains the text fallback without changing motion preferences.');
