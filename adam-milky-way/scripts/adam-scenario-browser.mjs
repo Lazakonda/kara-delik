@@ -372,7 +372,8 @@ try{
   await page.goto('http://127.0.0.1:'+server.address().port);
   await loadedFixture.click();
   await page.emulateMedia({reducedMotion:'no-preference'});
-  for(const prompt of ['Grafiğe çizerek analiz et','Grafikte çizerek analiz et']){
+  const analyzeAndShow='Analiz edip grafikte göster';
+  for(const prompt of ['Grafiğe çizerek analiz et','Grafikte çizerek analiz et',analyzeAndShow]){
     const trace=await page.locator('#trace').textContent();
     const drawn=Number(await canvas.getAttribute('data-draws'));
     const priorVisible=await canvas.getAttribute('data-visible');
@@ -385,15 +386,24 @@ try{
   }
   const restoredDraws=await canvas.getAttribute('data-draws');
   for(const prompt of ['Grafiğe çizerek analiz etme','Grafiğe çizerek analiz et ve emir aç',
-    'Resmi grafiğe çizerek analiz et','Planı grafikte çizerek analiz et']){
+    'Resmi grafiğe çizerek analiz et','Planı grafikte çizerek analiz et',
+    'Analiz edip grafikte gösterme',analyzeAndShow+' ve emir aç','Resmi '+analyzeAndShow.toLocaleLowerCase('tr'),
+    'Planı '+analyzeAndShow.toLocaleLowerCase('tr'),analyzeAndShow+' ve grafiği değiştir']){
     await send(prompt);assert.equal(await answer.innerText(),'No match',prompt);
   }
   assert.equal(await canvas.getAttribute('data-draws'),restoredDraws);
+  await page.locator('#pan-history').click();
+  const analyzeHistoryOffset=await canvas.getAttribute('data-offset');
+  const analyzeHistoryDraws=await canvas.getAttribute('data-draws');
+  await send(analyzeAndShow);await wait(/Geçmiş grafiği yerinde tuttum/);
+  assert.equal(await canvas.getAttribute('data-offset'),analyzeHistoryOffset);
+  assert.equal(await canvas.getAttribute('data-draws'),analyzeHistoryDraws);
   await loadedFixture.evaluate(el=>el.dataset.refresh='off');
   await loadedFixture.click();
-  await send('Grafiğe çizerek analiz et');
-  await wait(/Canlı grafiği doğrulayamadım; yeni çizim yapmadım/);
-  assert.match(await answer.innerText(),/Otomatik yenileme duraklatıldı/);
+  for(const prompt of ['Grafiğe çizerek analiz et',analyzeAndShow]){
+    await send(prompt);await wait(/Canlı grafiği doğrulayamadım; yeni çizim yapmadım/);
+    assert.match(await answer.innerText(),/Otomatik yenileme duraklatıldı/);
+  }
   await page.reload();
   // Model visibility changes after the tour has already painted a phase.
   const interruptionNotice=/Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı/;
@@ -1764,6 +1774,7 @@ try{
  console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
  console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
  console.log('Drawing-first Turkish analysis animates the verified live chart without creating a plan.');
+ console.log('Analyze and show in Turkish animates only the verified live chart and preserves historical views.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
