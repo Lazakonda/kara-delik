@@ -152,7 +152,7 @@ export function auditWindowCopy(previous,out,closed,step,{time,t}){
 
 // Only auditPrior can confirm a trigger. Rejoin its receipt to an exact
 // observed source candle and keep the model's reference separate from a fill.
-export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPending=false,now=null}){
+export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPending=false,wickClose=false,now=null}){
   const unknown=t('I could not verify the trigger candle.','Tetik mumunu doğrulayamadım.');
   const plan=previous?.selection?.levels;
   if(!previous?.scan?.window?.length||!Number.isFinite(plan?.entry))return unknown;
@@ -160,6 +160,28 @@ export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPendi
   if(['gap','revised'].includes(out?.status))return status;
   if(!out)return closed.at(-1)?.[0]===previous.closeTime?
     t('No later closed candle is available to check the trigger.','Tetiği kontrol etmek için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
+  if(wickClose){
+    if(!['waiting','expired','cancelled','active','stop','target','ambiguous','unresolved'].includes(out.status)||
+       !Number.isFinite(now)||![1,-1].includes(plan.direction))return unknown;
+    const check=inspectPriorWindow(previous,closed,step,now);
+    if(check.reason!=='ready'||!check.sourceKnown)return unknown;
+    const bar=(out.outcomeTime==null?check.forward.at(-1):check.forward.find(b=>b[0]===out.outcomeTime));
+    if(!bar)return unknown;
+    const [at,open,high,low,close]=bar,long=plan.direction===1;
+    const wickEnd=long?high:low,bodyEdge=long?Math.max(open,close):Math.min(open,close);
+    const side=plan.direction,beyond=(n)=>side*(n-plan.entry);
+    const wick=beyond(wickEnd)<0?t('The price extreme did not reach the threshold.','Mumun uç fiyatı eşiğe ulaşmadı.'):
+      beyond(wickEnd)===0?t('The price extreme touched but did not cross the threshold.','Mumun uç fiyatı eşiğe değdi ama aşmadı.'):
+      beyond(bodyEdge)<=0?t('The wick crossed the threshold, but the body stayed on its original side or at the level.','Fitil eşiği geçti, gövde eşiğin ötesine geçmedi.'):
+      t('The candle body also extended beyond the threshold.','Mumun gövdesi de eşiğin ötesine geçti.');
+    const closeSide=beyond(close)>0?t('The close was beyond the threshold in the plan direction.','Kapanış plan yönünde eşiğin ötesinde.'):
+      beyond(close)===0?t('The candle closed exactly at the threshold.','Mum tam eşikte kapandı.'):
+      t('The close stayed on the near side of the threshold.','Kapanış eşiğin gerisinde kaldı.');
+    return t('Last closed candle checked for the draft: ','Taslak için incelenen son mumun kapanış saati: ')+time(at+step)+'\n'+
+      (long?t('High: ','En yüksek: '):t('Low: ','En düşük: '))+price(wickEnd)+' · '+t('Close: ','Kapanış: ')+price(close)+
+      ' · '+t('Entry threshold: ','Giriş eşiği: ')+price(plan.entry)+'. '+wick+' '+closeSide+' '+
+      t('These levels alone do not establish confirmation or execution.','Bu seviyeler tek başına teyit ya da gerçekleşen emir anlamına gelmez.');
+  }
   if(out.triggerTime===null){
     if(out.status==='ambiguous')return t('The would-be trigger candle was ambiguous, so it was not counted as confirmed.','Tetik adayı mum belirsiz olduğu için teyit sayılmadı.');
     if(whyPending&&['waiting','expired'].includes(out.status)){

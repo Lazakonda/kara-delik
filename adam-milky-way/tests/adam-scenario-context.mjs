@@ -174,6 +174,11 @@ for(const q of ['Kapanış geldi ama neden teyit olmadı?','Bu planın son kapan
  assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
  assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
 }
+for(const q of ['İğne eşiği geçti mi, mum nerede kapandı?','Fitil eşiği aştı mı, mum nerede kapandı?','Did the wick cross the threshold and where did the candle close?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',receipt:true,wickClose:true});
+ assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
+}
 const receiptOptions={time:String,price:String,t:tr};
 function receipt(after,draft=recorded,cutoff=now){
  const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
@@ -184,6 +189,17 @@ assert.match(receipt([trig,candle(2,101,111,94,105)]),/Gözlenen tetik kapanış
 assert.match(receipt([candle(1,99,106,94,104)]),/teyit sayılmadı/);
 assert.doesNotMatch(receipt([trig],recorded,start+step),/Gözlenen tetik/);
 assert.match(receipt([waitingBars[0]]),/henüz tetiklenmedi/);
+const wickClose=(after,draft=recorded,cutoff=now)=>{
+ const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
+ return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,wickClose:true,now:cutoff});
+};
+assert.match(wickClose([candle(1,99,102,97,99)]),/En yüksek: 102 · Kapanış: 99 · Giriş eşiği: 100.*Fitil eşiği geçti.*Kapanış eşiğin gerisinde/);
+assert.match(wickClose([candle(1,101,103,98,101)],short),/En düşük: 98 · Kapanış: 101.*Fitil eşiği geçti/);
+assert.match(wickClose([candle(1,99,100,97,100)]),/eşiğe değdi ama aşmadı.*Mum tam eşikte kapandı/);
+assert.match(wickClose([waitingBars[0]]),/uç fiyatı eşiğe ulaşmadı/);
+assert.match(wickClose([trig]),/gövdesi de eşiğin ötesine geçti.*tek başına teyit ya da gerçekleşen emir/);
+assert.doesNotMatch(wickClose([trig],recorded,start+step),/Giriş eşiği:/);
+assert.match(wickClose([waitingBars[2]]),/eksik mum/);
 const pendingWhy=(after,draft=recorded,cutoff=now)=>{
  const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
  return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,whyPending:true,now:cutoff});

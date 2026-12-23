@@ -157,6 +157,8 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(/^(?:(?:bu )?planin cikisi hangi mumda goruldu|cikis (?:hangi mumda goruldu|hangi mumdaydi)|which candle showed the exit)$/.test(question))
     return {kind:'review',focus:'outcome',exitReceipt:'either'};
   // Recall a verified trigger candle, not a new signal or an entry action.
+  if(/^(?:(?:igne|fitil) esigi (?:gecti|asti) mi (?:mum )?nerede kapandi|did the wick cross (?:the )?(?:entry )?threshold and where did the candle close)$/.test(question))
+    return {kind:'review',focus:'outcome',receipt:true,wickClose:true};
   if(/^(?:kapanis geldi ama neden teyit olmadi|(?:bu )?(?:planin|taslagin|senaryonun) son kapanisi neden teyit sayilmadi|why did(?:n t| not) (?:the )?close confirm (?:this|the) (?:plan|draft))$/.test(question))
     return {kind:'review',focus:'outcome',receipt:true,whyPending:true};
   if(/^(?:(?:bu )?(?:plani|taslagi|senaryoyu) hangi mum tetikledi|(?:bu )?(?:planin|taslagin) tetik kapanisi (?:kacti|neydi)|tetik hangi mumda teyit edildi|hangi mumda tetik teyidi geldi|(?:tetik )?teyit(?:i)? geldi mi (?:yoksa )?hala bekliyor mu|(?:bu |son )?(?:plan|taslak|senaryo) tetik teyidi aldi mi|is (?:the )?trigger confirmed or still pending|which candle confirmed (?:the |this )?plan)$/.test(question))

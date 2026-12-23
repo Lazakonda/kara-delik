@@ -124,6 +124,7 @@ byId('observation').onclick=()=>{
  const anchor=marketNow/1000-(n+1)*300;
  bars=[[anchor,98,100,97,99],...Array.from({length:n},(_,i)=>[anchor+(i+1)*300,98,99,97,98]),
   [marketNow/1000,98,115,90,110]];
+ if(byId('observation').dataset.wick==='true')bars[n]=[anchor+n*300,98,103,97,99];
  lastCompletedAdamStudy={...lastCompletedAdamStudy,closeTime:anchor,scan:{at:anchor+300,horizon:6,window:[bars[0]]}};
 };
 byId('retest').onclick=()=>{
@@ -632,6 +633,13 @@ try{
   const whyPending='Kapanış geldi ama neden teyit olmadı?';
   await send(whyPending);await wait(/Son incelenen kapanış: 98\.000[\s\S]*Kapanış giriş eşiğini aşmadı/);
   await send('Why didn’t the close confirm this plan?');await wait(/Kapanış giriş eşiğini aşmadı/);
+  const wickThreshold='İğne eşiği geçti mi, mum nerede kapandı?';
+  await page.locator('#observation').evaluate(el=>el.dataset.wick='true');
+  await page.locator('#observation').click();
+  await send(wickThreshold);await wait(/En yüksek: 103\.000 · Kapanış: 99\.000[\s\S]*Fitil eşiği geçti/);
+  await send('Did the wick cross the threshold and where did the candle close?');await wait(/tek başına teyit ya da gerçekleşen emir/);
+  await page.locator('#observation').evaluate(el=>delete el.dataset.wick);
+
 
   assert.equal(await page.locator('#trace').textContent(),triggerTrace);
   assert.equal(await canvas.getAttribute('data-draws'),triggerDraws);
@@ -758,6 +766,7 @@ try{
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(triggerQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(whyPending);await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(wickThreshold);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(completionQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Çıkış hangi mumda görüldü?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planı baştan sona hatırlat');await wait(/Grafiğin zaman dilimi farklı/);
@@ -1328,6 +1337,7 @@ try{
  console.log('Scoped plan trigger receipt passed.');
  console.log('Natural draft trigger status questions passed.');
  console.log('Natural closing candle without confirmation questions passed.');
+ console.log('Natural wick versus close threshold questions passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Natural saved draft observation length passed.');
  console.log('Natural draft cancellation versus expiry questions passed.');
