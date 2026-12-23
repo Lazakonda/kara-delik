@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99771";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99772";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10834,6 +10834,17 @@ function runScenarioRequest(intent){
   }
   if(intent.focus==='read'&&(intent.viewport||chartOffset>0)&&scope.symbol===currentSymbol()[0]&&scope.interval===String(loadedInterval)){
     replyVisibleChartReading(scope,intent);return;
+  }
+  if(intent.focus==='read'&&navigator.onLine===false&&view==='bars'&&state==='ready'&&
+     replayEnd===null&&uploadState!=='reading'&&!pairWorkspace?.isOpen?.()&&!byId('pair-compare')?.open&&
+     bars.length&&['Kraken','biquote'].includes(source)&&scope.symbol===currentSymbol()[0]&&
+     scope.interval===String(loadedInterval)&&scope.interval===String(byId('lens')?.value)){
+    const visible=!tracked&&adamVerifiedClosedChartWindow(chartFrame);
+    replyAdam([phrase('No internet connection. I could not verify the live chart.',
+      'İnternet bağlantısı yok. Canlı grafiği doğrulayamadım.'),
+      intent.tour?phrase('I did not add a new drawing.','Yeni çizim yapmadım.'):'',
+      visible?phrase('To check only the candles already on screen, ask “Read the visible candles”.',
+        'Yalnız ekrandaki mumları kontrol etmem için “Ekrandaki mumları oku” yaz.'):''].filter(Boolean).join('\n'));return;
   }
   if(!canUseChartTabs()||!chartTabTarget(scope)||byId('pair-compare')?.open||navigator.onLine===false){
     replyAdam(intent.focus==='read'?phrase(
