@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99788";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99789";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9979,6 +9979,9 @@ function studyRequest(message){
   if(/^(?:(?:adam|peki|lutfen) )*neden animasyon yapmadin(?: lutfen)?$/.test(q)||
      /^why (?:did you not|didn['’]t you) animate$/.test(q))
     return {kind:'read-animation-reason'};
+  if(/^(?:(?:adam|peki|lutfen) )*animasyon tamamlandi mi(?: lutfen)?$/.test(q)||
+     /^did the animation finish$/.test(q))
+    return {kind:'read-animation-status'};
   if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada (?:kac mum yukseldi dustu ve yatay kaldi|yukselen dusen ve yatay mum sayisi (?:neydi|kacti))(?: lutfen)?$/.test(q)||
      /^how many candles (?:rose fell and stayed flat|closed (?:up down and flat|higher lower and unchanged)) in the full read(?:ing)?$/.test(q)))
     return {kind:'full-reading-coverage',part:'directions'};
@@ -10611,20 +10614,27 @@ function runScenarioRequest(intent){
     return;
   }
   const recent=chartQuestion?.comparisonStudy;
-  if(intent.kind==='read-animation-reason'){
+  if(intent.kind==='read-animation-reason'||intent.kind==='read-animation-status'){
     const activeView=view==='bars'&&!chartOffset&&replayEnd===null&&!tracked&&
       !byId('pair-compare')?.open&&!pairWorkspace?.isOpen();
-    const scope=studyScope(),revision=studyRevision(),prior=chartQuestion?.animationReason;
+    const scope=studyScope(),revision=studyRevision(),prior=chartQuestion?.animationReceipt;
     const matches=record=>activeView&&record?.scope===scope&&record.revision===revision;
-    const reason=matches(recent)&&recent.focus==='read'&&sameStudyMarket(recent)?studyAnimationNotice(recent):
-      matches(prior)?prior.text:'';
-    if(reason){
-      // Keep only this reply's explanation, not the prior study or canvas state.
-      chartQuestion={workspaceReply:reason,animationReason:Object.freeze({scope,revision,text:reason})};
+    const receipt=matches(recent)&&recent.focus==='read'&&sameStudyMarket(recent)?
+      Object.freeze({scope,revision,completed:recent.animationCompleted===true,reason:studyAnimationNotice(recent)}):
+      matches(prior)?prior:null;
+    const reasonOnly=intent.kind==='read-animation-reason';
+    const text=reasonOnly?(receipt?.reason||phrase('I have no recorded reason for skipping animation on this chart.',
+      'Bu grafikte animasyonun yapılmamasına dair kayıtlı bir neden yok.')):
+      receipt?.completed?phrase('The animation finished. I verified it on this chart and cleared the temporary drawing.',
+        'Animasyon tamamlandı. Bu grafikte çizimi doğruladım ve geçici çizimi temizledim.'):
+      receipt?.reason||phrase('I have no verified record that the animation finished on this chart.',
+        'Bu grafikte animasyonun tamamlandığına dair doğrulanmış bir kayıt yok.');
+    // Keep only this follow-up's scoped receipt, never the prior study or canvas.
+    if(receipt){
+      chartQuestion={workspaceReply:text,animationReceipt:receipt};
       renderChartAnswer();return;
     }
-    replyAdam(phrase('I have no recorded reason for skipping animation on this chart.',
-      'Bu grafikte animasyonun yapılmamasına dair kayıtlı bir neden yok.'));return;
+    replyAdam(text);return;
   }
   const previous=recent&&recent.focus!=='read'?recent:(sameStudyMarket(lastCompletedAdamStudy)?lastCompletedAdamStudy:adamScenarioLayer);
   if(intent.kind==='review'){
@@ -11005,13 +11015,14 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
         study.coverage=completeFullReadingEvidence(coverage,study.scan,'technical');
       }
       study.running=false;
-      const drawn=plot&&!study.hiddenDuringTour;
+      const drawn=plot&&!study.hiddenDuringTour&&!study.motionStoppedDuringTour;
       if(drawn&&!study.visible){fail(phrase('Chart drawing could not be verified.','Çizimi bu grafikte doğrulayamadım.'));return;}
       if(tour){
         restorePrior();
         study.plot=false;study.frame=null;draw();
       }
       if(!automatic&&drawn)dock.recordVerified?.(phrase('Chart overlay rendered','Çizim grafikte doğrulandı'));
+      if(tour&&drawn)study.animationCompleted=true;
       stopWatching();
       controller.signal.removeEventListener('abort',abort);
       if(automatic&&prior?.scope===study.scope)study.origin=prior.origin??prior;
@@ -11024,9 +11035,14 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       if(!valid()){changed();return;}
       const current=studyGate();
       if(study.key!==studyDecisionKey(current)){changed();return;}
-      if(tour){noteHidden();if(study.hiddenDuringTour){complete();return;}}
+      const motion=motionAllowed();
+      if(tour){
+        noteHidden();
+        if(study.hiddenDuringTour){complete();return;}
+        if(!motion){study.motionStoppedDuringTour=true;complete();return;}
+      }
       started??=ms;
-      study.frame=scenarioFrame(ms-started,motionAllowed()&&!document.hidden,study.scan,tour,study.lens==='full');
+      study.frame=scenarioFrame(ms-started,motion&&!document.hidden,study.scan,tour,study.lens==='full');
       const frame=study.frame;
       if(phase!==frame.phase){
         phase=frame.phase;
@@ -11088,6 +11104,8 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
   }
 }
 function studyAnimationNotice(study){
+  if(study.motionStoppedDuringTour)return phrase('Animations were turned off before the chart animation finished.',
+    'Grafik animasyonu tamamlanmadan hareket ayarı kapatıldı.');
   if(study.motionDisabled)return phrase('Animations are off in this view, so I gave the analysis as text.',
     'Bu görünümde animasyonlar kapalı olduğu için analizi yazıyla verdim.');
   if(study.backgroundAtStart)return phrase(

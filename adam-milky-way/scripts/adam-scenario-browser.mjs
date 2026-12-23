@@ -249,6 +249,40 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  // Completion is a read-only receipt for the verified drawing, not the presence of an overlay.
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.locator('#clear-history-pan').click();
+    const ask=language==='tr'?'Animasyon tamamlandı mı?':'Did the animation finish?';
+    const analyze=language==='tr'?'Analiz et':'Analyze';
+    const done=language==='tr'?/Animasyon tamamlandı.*geçici çizim/s:/The animation finished.*temporary drawing/s;
+    const unknown=language==='tr'?/tamamlandığına dair.*kayıt yok/:/no verified record.*finished/;
+    const disabled=language==='tr'?/animasyonlar kapalı/:/Animations are off/;
+    const trace=page.locator('#trace');
+    await send(analyze);await wait(language==='tr'?/Kapanmış mumlar/:/Closed bars/);
+    const priorTrace=await trace.textContent(),draws=await canvas.getAttribute('data-draws');
+    assert.match(priorTrace,/Çizim grafikte doğrulandı|Chart overlay rendered/);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    for(const prompt of [ask,'Animasyon tamamlandı mı?','Did the animation finish?']){
+      await send(prompt);
+      assert.match(await answer.innerText(),done,prompt);
+    }
+    assert.equal(await trace.textContent(),priorTrace);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    await page.locator('#next').click();
+    await send(ask);await wait(unknown);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send(analyze);await wait(disabled);
+    await send(ask);await wait(disabled);
+    assert.doesNotMatch(await answer.innerText(),done);
+    await send(language==='tr'?'Neden animasyon yapmadın?':"Why didn't you animate?");await wait(disabled);
+    await send(ask);await wait(disabled);
+    await send(language==='tr'?'Animasyon tamamlandı mı ve emir aç?':'Did the animation finish and place an order?');
+    assert.equal(await answer.innerText(),'No match');
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
   // The current live edge is fresh, but a full technical scan cannot use the sample.
   const loadedFixture=page.locator('#clear-history-pan'),shortFixture=page.locator('#short-fixture');
   await loadedFixture.evaluate(el=>el.dataset.load='20');
@@ -484,10 +518,22 @@ try{
       overlay:await canvas.getAttribute('data-visible'),
     },{explained:true,claimedVerified:false,overlay:'false'},'Analysis stays readable, but a partial tour is never certified: '+receipt);
     assert.doesNotMatch(report,/TP |SL |sekme arka plandaydı/i);
+    await send('Animasyon tamamlandı mı?');await wait(interruptionNotice);
+    assert.doesNotMatch(await answer.innerText(),/Animasyon tamamlandı/);
     assert.equal(await canvas.getAttribute('data-offset'),'0');
     await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
     await page.reload();
   }
+  await page.locator('#clear-history-pan').click();
+  const beforeMotionStop=(await page.locator('#trace').textContent()).length;
+  await send('Analiz et');
+  await page.locator('canvas[data-phases*="context"][data-visible="true"]').waitFor({timeout:7000});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await wait(/Kapanmış mumlar/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  assert.doesNotMatch((await page.locator('#trace').textContent()).slice(beforeMotionStop),/Çizim grafikte doğrulandı/);
+  await send('Animasyon tamamlandı mı?');await wait(/tamamlanmadan hareket ayarı kapatıldı/);
+  await page.reload();
   // Model the visibility lifecycle without relying on headless tab focus.
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('#clear-history-pan').click();
@@ -1836,6 +1882,7 @@ try{
  console.log('Explicit Turkish animation wording uses verified chart reading and respects motion settings.');
  console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');
  console.log('Repeated animation questions keep only the matching transient reason and forget it when context changes.');
+ console.log('Animation completion requires a verified drawing and never certifies a skipped or interrupted tour.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
