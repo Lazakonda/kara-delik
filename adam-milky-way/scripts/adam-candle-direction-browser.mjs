@@ -7,7 +7,7 @@ const take=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert(i>=0&&j>i)
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <form><label>Mesaj <input></label></form><output></output>
 <script type=module>
-import {readAdamClosedCandleIntent,isAdamScopedCandleField,readAdamCandleComparisonChoice,readAdamClosedCandle,formatAdamClosedCandle,compareAdamClosedCandles,formatAdamClosedCandleComparison,isAdamCandleStateQuestion,formatAdamCandleState} from '/src/adam-closed-candle-reading.js';
+import {readAdamCloseCorrection,readAdamClosedCandleIntent,isAdamScopedCandleField,readAdamCandleComparisonChoice,readAdamClosedCandle,formatAdamClosedCandle,compareAdamClosedCandles,formatAdamClosedCandleComparison,isAdamCandleStateQuestion,formatAdamCandleState} from '/src/adam-closed-candle-reading.js';
 import {interpretDialogue} from '/src/adam-dialogue.js';
 import {readAdamExplicitChartPeriod} from '/src/adam-explicit-chart-period.js';
 import {isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from '/src/adam-chart-data-question.js';
@@ -127,6 +127,29 @@ try{
   await set(4,5,900);await ask('Son mumun kapanış fiyatı nedir?');
   assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
   const config=q=>page.evaluate(q=>window.fixture.configure(q),q);
+  await set(4,5);
+  for(const command of ['Saatini değil, son mumun kapanış fiyatını söyle',
+    'Not the time, tell me the closing price of the last candle']){
+    await ask(command);
+    assert.match(await answer.textContent(),/Son kapanış: 5/,command);
+    assert.doesNotMatch(await answer.textContent(),/Mum kapanış zamanı:|Açılış:|En yüksek:/);
+    assert.match(await answer.textContent(),/canlı kotasyon değildir/);
+  }
+  await set(4,5,0);
+  await ask('Saatini değil, son mumun kapanış fiyatını söyle');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await set(4,5);await config({paired:true});
+  await ask('Saatini değil, son mumun kapanış fiyatını söyle');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await config({paired:false,lens:60});
+  await ask('Saatini değil, son mumun kapanış fiyatını söyle');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await config({lens:5});
+  for(const command of ['Saatini değil, son mumun kapanış fiyatını söyle ve alarm kur',
+    'Saatini değil, son mumun kapanış fiyatını söyleme','Not the time, tell me the closing price of the last candle and buy']){
+    await ask(command);assert.equal(await answer.textContent(),'Başka soru',command);
+  }
+
   await set(4,5);
   for(const command of ['Fiyatı değil, son mumun kapanış saatini söyle','Not the price, tell me when the last candle closed']){
     await ask(command);
@@ -372,3 +395,5 @@ try{
 console.log('Natural closed candle OHLC requests passed.');
 
 console.log('Natural close time correction stays read-only and verified.');
+
+console.log('Natural close price correction excludes timestamps and live quotes.');

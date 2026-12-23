@@ -1,5 +1,5 @@
 import {closedSmaSeries} from "./closed-sma-series.js?v=99503";
-import {readAdamClosedCandle} from "./adam-closed-candle-reading.js?v=99761";
+import {readAdamClosedCandle} from "./adam-closed-candle-reading.js?v=99762";
 
 const normal=value=>String(value??'').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')
   .replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,' ').trim().replace(/\bsma (20|50)\b/g,(_,p)=>'sma'+p);

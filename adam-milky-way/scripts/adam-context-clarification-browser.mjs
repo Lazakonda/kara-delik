@@ -16,7 +16,7 @@ import {metalSymbols} from '/src/instruments.js';
 import {isAdamChartIdentityQuestion,isAdamLiveQuoteQuestion} from '/src/adam-chart-data-question.js';
 import {readAdamDrawingOwnership} from '/src/adam-saved-drawing-intent.js';
 import {readAdamDataTimingQuestion} from '/src/adam-chart-data-question.js';
-import {isAdamCandleStateQuestion,isAdamCandleComparisonQuery,readAdamCandleComparisonChoice,readAdamClosedCandleIntent,isAdamScopedCandleField} from '/src/adam-closed-candle-reading.js';
+import {readAdamCloseCorrection,isAdamCandleStateQuestion,isAdamCandleComparisonQuery,readAdamCandleComparisonChoice,readAdamClosedCandleIntent,isAdamScopedCandleField} from '/src/adam-closed-candle-reading.js';
 import {readAdamBreakConfirmation} from '/src/adam-break-selection.js';
 import {readAdamReadOnlyStudy} from '/src/adam-chart-action.js';
 import {readAdamLayerStatus,readAdamLayerCheckSequence,isAdamLayerStatusFollowup,isAdamCustomSetupQuestion} from '/src/adam-layer-command.js';
@@ -63,7 +63,7 @@ const {getDraftIntent}= {
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();
  const submitted=document.querySelector('input').value;
- document.body.dataset.needsChart=String((readAdamClosedCandleIntent(submitted)==='close-time'||readAdamDrawingOwnership(submitted,normalizeAdam)||isAdamCandleStateQuestion(submitted)||readAdamDataTimingQuestion(submitted)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(submitted)||isAdamCandleComparisonQuery(submitted)||readAdamBreakConfirmation(submitted)||readAdamReadOnlyStudy(submitted)||readAdamRemovalQualifier(submitted)?getDraftIntent(submitted):preflight(submitted)).needsChart);
+ document.body.dataset.needsChart=String((readAdamCloseCorrection(submitted)||readAdamDrawingOwnership(submitted,normalizeAdam)||isAdamCandleStateQuestion(submitted)||readAdamDataTimingQuestion(submitted)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(submitted)||isAdamCandleComparisonQuery(submitted)||readAdamBreakConfirmation(submitted)||readAdamReadOnlyStudy(submitted)||readAdamRemovalQualifier(submitted)?getDraftIntent(submitted):preflight(submitted)).needsChart);
  ${take('  const explanation=chartReadingDock?.isOpen()?readAdamCommandExplanation(submitted):null;','  if(chartReadingDock?.isOpen()&&isAdamAlertRemoval(submitted)){')}
  const result=readAdamDialogue(submitted);
  if(result.issue||result.action||result.steps)runAdamDialogue(result);
@@ -107,6 +107,8 @@ try{
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
   assert.match(await answer.textContent(),/Salt okunur/);
   await ask('Kırılım teyitli mi, yoksa sadece fitil mi?');
+  assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
+  await ask('Saatini değil, son mumun kapanış fiyatını söyle');
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
   await ask('Fiyatı değil, son mumun kapanış saatini söyle');
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
