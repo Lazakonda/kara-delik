@@ -422,6 +422,34 @@ try{
     assert.match(await answer.innerText(),/Otomatik yenileme duraklatıldı/);
   }
   await page.reload();
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await loadedFixture.click();
+    const ask=language==='tr'?'Neden animasyon yapmadın?':"Why didn't you animate?";
+    const prompt=language==='tr'?'Analiz et':'Analyze';
+    const notice=language==='tr'?/animasyonlar kapalı/:/Animations are off/;
+    const unknown=language==='tr'?/kayıtlı bir neden yok/:/no recorded reason/;
+    await send(ask);await wait(unknown);
+    await send(prompt);await wait(notice);
+    const trace=await page.locator('#trace').textContent();
+    const draws=await canvas.getAttribute('data-draws');
+    // The follow-up describes the actual prior run, not the current setting.
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await send(ask);await wait(notice);
+    assert.doesNotMatch(await answer.innerText(),/Kapanmış mumlar|Closed candles|TP |SL /);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send(prompt);await wait(notice);
+    await page.locator('#other').evaluate(el=>{el.dataset.symbol='XAU/USD';el.dataset.provider='biquote';});
+    await page.locator('#other').click();
+    await send(ask);await wait(unknown);
+    assert.doesNotMatch(await answer.innerText(),notice);
+    await send(language==='tr'?'Neden animasyon yapmadın ve emir aç?':'Why did you not animate and place an order?');
+    assert.equal(await answer.innerText(),'No match');
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
   // Model visibility changes after the tour has already painted a phase.
   const interruptionNotice=/Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı/;
   for(const resumeImmediately of [false,true]){
@@ -1793,6 +1821,7 @@ try{
  console.log('Drawing-first Turkish analysis animates the verified live chart without creating a plan.');
  console.log('Analyze and show in Turkish animates only the verified live chart and preserves historical views.');
  console.log('Explicit Turkish animation wording uses verified chart reading and respects motion settings.');
+ console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');

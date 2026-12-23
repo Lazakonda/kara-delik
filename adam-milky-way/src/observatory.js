@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99786";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99787";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9976,6 +9976,9 @@ function studyRequest(message){
   if(/^(?:(?:adam|peki|lutfen) )*(?:bu )?tam okumadan ne(?:ler)? sorabilirim(?: lutfen)?$/.test(q)||
      /^(?:please )?what can i ask about (?:this|the) full read(?:ing)?$/.test(q))
     return {kind:'full-reading-coverage',part:'help'};
+  if(/^(?:(?:adam|peki|lutfen) )*neden animasyon yapmadin(?: lutfen)?$/.test(q)||
+     /^why (?:did you not|didn['’]t you) animate$/.test(q))
+    return {kind:'read-animation-reason'};
   if(fullReadingReceipt()&&(/^(?:(?:adam|peki|lutfen) )*tam okumada (?:kac mum yukseldi dustu ve yatay kaldi|yukselen dusen ve yatay mum sayisi (?:neydi|kacti))(?: lutfen)?$/.test(q)||
      /^how many candles (?:rose fell and stayed flat|closed (?:up down and flat|higher lower and unchanged)) in the full read(?:ing)?$/.test(q)))
     return {kind:'full-reading-coverage',part:'directions'};
@@ -10608,6 +10611,13 @@ function runScenarioRequest(intent){
     return;
   }
   const recent=chartQuestion?.comparisonStudy;
+  if(intent.kind==='read-animation-reason'){
+    const current=recent?.focus==='read'&&!chartOffset&&sameStudyMarket(recent)&&
+      recent.scope===studyScope()&&recent.revision===studyRevision();
+    const reason=current?studyAnimationNotice(recent):'';
+    replyAdam(reason||phrase('I have no recorded reason for skipping animation on this chart.',
+      'Bu grafikte animasyonun yapılmamasına dair kayıtlı bir neden yok.'));return;
+  }
   const previous=recent&&recent.focus!=='read'?recent:(sameStudyMarket(lastCompletedAdamStudy)?lastCompletedAdamStudy:adamScenarioLayer);
   if(intent.kind==='review'){
     if(!intent.focus&&recent?.focus==='read'&&!sameStudyMarket(previous)&&
@@ -11069,6 +11079,17 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
     if(active()){console.error('Study unavailable',error);fail(scope.symbol+phrase(' · Data unavailable. No plan.',' · Veri alınamadı. Plan çıkarmadım.'),'error');}
   }
 }
+function studyAnimationNotice(study){
+  if(study.motionDisabled)return phrase('Animations are off in this view, so I gave the analysis as text.',
+    'Bu görünümde animasyonlar kapalı olduğu için analizi yazıyla verdim.');
+  if(study.backgroundAtStart)return phrase(
+    'The tab was in the background when analysis began, so I did not animate the chart. Ask “Analyze” again with the tab in front to see the drawing.',
+    'Analiz başladığında sekme arka plandaydı, bu yüzden grafiğe çizmedim. Çizimi görmek için sekme öndeyken yeniden “Analiz et” yaz.');
+  if(study.hiddenDuringTour)return phrase(
+    'The chart animation was interrupted when the tab went into the background. To see it in full, ask “Analyze” again with the tab in front.',
+    'Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı. Tamamını görmek için sekme öndeyken yeniden “Analiz et” yaz.');
+  return '';
+}
 function currentStudyAnswer(study){
   if(study.removed)return {text:studyNotice()};
   if(study===adamScenarioLayer&&studyProjection()?.reference&&
@@ -11100,14 +11121,8 @@ function currentStudyAnswer(study){
       'Teyit gelmeden açık mum stop sınırına ulaştı. Taslak duraklatıldı. Kapanışta yeniden kontrol et.')};
   const answer=studyAnswer(study.scan,study.selection,{focus:study.focus,lens:study.lens,symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
   if(study.coverage)answer.text=fullReadingCoverageCopy(study.coverage)+'\n'+answer.text;
-  if(study.motionDisabled)answer.text+= '\n'+phrase('Animations are off in this view, so I gave the analysis as text.',
-    'Bu görünümde animasyonlar kapalı olduğu için analizi yazıyla verdim.');
-  else if(study.backgroundAtStart)answer.text+= '\n'+phrase(
-    'The tab was in the background when analysis began, so I did not animate the chart. Ask “Analyze” again with the tab in front to see the drawing.',
-    'Analiz başladığında sekme arka plandaydı, bu yüzden grafiğe çizmedim. Çizimi görmek için sekme öndeyken yeniden “Analiz et” yaz.');
-  else if(study.hiddenDuringTour)answer.text+= '\n'+phrase(
-    'The chart animation was interrupted when the tab went into the background. To see it in full, ask “Analyze” again with the tab in front.',
-    'Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı. Tamamını görmek için sekme öndeyken yeniden “Analiz et” yaz.');
+  const animation=studyAnimationNotice(study);
+  if(animation)answer.text+='\n'+animation;
   if(study.recheck)answer.text=study.recheck+'\n'+answer.text;
   if(study.review){
     const compact=study.focus==='fx'||study.focus==='explain';
