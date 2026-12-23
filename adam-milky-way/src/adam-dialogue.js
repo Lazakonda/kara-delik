@@ -179,6 +179,18 @@ function step(raw){
   if(/^(?:analiz et|grafigi (?:yorumla|oku|analiz et)|yonu soyle|ozetle)$/.test(t))return {kind:'summary'};
   return null;
 }
+// Canonicalize only the named gold chart + closed-candle read sequence.
+function naturalGoldCandleChain(text){
+  if(/(?:^|\s)[+\-−]\s*\d|\d[.,]\d/u.test(text))return null;
+  // Keep punctuation until the two instructions have been separated.
+  const clauses=text.match(/^(.+?)(?:[,;]\s*(?:(?:ve sonra|ve|sonra|ardından|ardindan|then)\s+)?|\s+(?:ve sonra|ve|sonra|ardından|ardindan|and then|then)\s+)(.+)$/iu);
+  if(!clauses)return null;
+  const left=normalizeAdam(clauses[1]).replace(/^(?:(?:adam|lutfen|please) )+/,'');
+  const hi=/^(?:altinin|ons altinin) (\d{1,4}|dort) saatligini ac$/.exec(left)||
+    /^open (?:the )?(\d{1,4})(?: |-)hour (?:gold|xau\/usd) chart$/.exec(left);
+  if(!hi||readAdamClosedCandleIntent(aliasQuestion(clauses[2]))!=='ohlc')return null;
+  return ['XAU/USD '+(hi[1]==='dort'?'4':hi[1])+' sa aç',clauses[2]];
+}
 export function interpretDialogue(raw,context={},resolveMarket=()=>null){
   const explanation=readAdamCommandExplanation(raw);
   if(explanation)return {issue:'explain-command',explanation};
@@ -193,7 +205,7 @@ export function interpretDialogue(raw,context={},resolveMarket=()=>null){
     const token=normalizeAdam(original.slice(offset).trim().split(/\s+/)[0]);
     return space+({acip:'ac',kurup:'kur',ekleyip:'ekle',cizip:'ciz'}[token]??token)+' sonra';
   });
-  const pieces=chainText.split(/(?<=\b(?:kur|ekle|aç|ac|geç|gec|çiz|ciz|kapat|kaldır|kaldir|göster|goster|yap|oluştur|olustur|ver|et|sil|bul))\s*(?:[,;]\s*(?:(?:ve|sonra|ardından|ardindan|daha sonra)\s+)?|\s+(?:ve sonra|ve ardından|ve ardindan|ve|sonra|ardından|ardindan|daha sonra)\s+)/iu);
+  const pieces=naturalGoldCandleChain(chainText)??chainText.split(/(?<=\b(?:kur|ekle|aç|ac|geç|gec|çiz|ciz|kapat|kaldır|kaldir|göster|goster|yap|oluştur|olustur|ver|et|sil|bul))\s*(?:[,;]\s*(?:(?:ve|sonra|ardından|ardindan|daha sonra)\s+)?|\s+(?:ve sonra|ve ardından|ve ardindan|ve|sonra|ardından|ardindan|daha sonra)\s+)/iu);
   if(pieces.length===1){
     if(protectedRequest.test(t)||negative.test(t))return {text};
     if(/[;=%<>+−-]|\d[.,]\d/.test(text)){

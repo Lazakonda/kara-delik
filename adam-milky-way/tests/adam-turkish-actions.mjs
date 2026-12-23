@@ -1,3 +1,4 @@
+import {readAdamExplicitChartPeriod} from '../src/adam-explicit-chart-period.js';
 import assert from 'node:assert/strict';
 import {correctChartText,interpretDialogue} from '../src/adam-dialogue.js';
 import {isAdamClosedCandleReading} from '../src/adam-closed-candle-reading.js';
@@ -49,3 +50,20 @@ for(const raw of ['FVG czi ama benim çizdiklerime dokunma','grefik açma','Çiz
   assert.equal(correctChartText('grafkte cizgleri kaldır'),'grafikte cizgileri kaldır');
 }
 console.log('Turkish phrases, safe typo correction, read-only aliases, and exact chart-to-study or closed-OHLC compound requests passed.');
+
+const goldResolve=part=>readAdamExplicitChartPeriod(part,{liveIntervals:['5','240'],
+ resolveSymbol:q=>q==='xau/usd ac'?{kind:'resolved',instrument:{name:'XAU/USD'}}:null});
+const goldPlan={target:{kind:'period',interval:'240',instrument:{name:'XAU/USD'}},steps:[{kind:'closedCandle'}]};
+for(const text of ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle',
+ 'Open the 4-hour gold chart, then show the OHLC of the last closed candle']){
+ assert.deepEqual(interpretDialogue(text,{},goldResolve),goldPlan,text);
+ assert.equal(interpretDialogue(text,{},()=>null).issue,'market',text);
+}
+for(const text of ['Altının 3 saatliğini aç, son mumun fiyatlarını söyle',
+ 'Altının +4 saatliğini aç, son mumun fiyatlarını söyle',
+ 'Altının 4 saatliğini aç, oluşan mumun fiyatlarını söyle',
+ 'Altının 4 saatliğini aç, son mumun fiyatlarını gösterme',
+ 'Altının 4 saatliğini aç, son mumun fiyatlarını söyle ve alarm kur',
+ 'Open the 4-hour gold or silver chart, then show the OHLC of the last closed candle']){
+ assert.equal(interpretDialogue(text,{},goldResolve).steps,undefined,text);
+}

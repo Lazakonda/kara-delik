@@ -9,6 +9,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {readAdamClosedCandleIntent,isAdamScopedCandleField,readAdamCandleComparisonChoice,readAdamClosedCandle,formatAdamClosedCandle,compareAdamClosedCandles,formatAdamClosedCandleComparison,isAdamCandleStateQuestion,formatAdamCandleState} from '/src/adam-closed-candle-reading.js';
 import {interpretDialogue} from '/src/adam-dialogue.js';
+import {readAdamExplicitChartPeriod} from '/src/adam-explicit-chart-period.js';
 import {isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from '/src/adam-chart-data-question.js';
 import {describeMarketReadiness} from '/src/market-readiness.js';
 import {visibleLiveQuote,visibleOpenCandle} from '/src/live-market-view.js';
@@ -23,7 +24,24 @@ const pairWorkspace={isOpen:()=>paired};
 const liveViewActive=()=>active&&replayEnd===null;
 const visibleBiquoteMarketStatus=()=>timing?.marketState?{kind:timing.marketState}:null;
 ${take('function currentOpenCandle() {','let priceAlarmPanel=null')}
-const chartReadingDock={isOpen:()=>true},visibleCandleEnd=()=>bars.length;
+const chartReadingDock={isOpen:()=>true,response:(_,text)=>present(text)},visibleCandleEnd=()=>bars.length;
+const chartType='candles',spotlight=false,marketRevision=1;
+const resolve=q=>readAdamExplicitChartPeriod(q,{liveIntervals:['5','240'],
+ resolveSymbol:t=>t==='xau/usd ac'?{kind:'resolved',instrument:{name:'XAU/USD'}}:null});
+let nextPacket;
+const layerSnapshot=()=>({key:symbol}),canUseChartTabs=()=>active&&!paired;
+const chartTabTarget=q=>q.symbol==='XAU/USD'&&q.interval==='240'?{symbol:[q.symbol,null]}:null;
+const adamStudyScope=()=>canUseChartTabs()&&state==='ready'?{symbol,interval:String(loadedInterval),source}:null;
+const feedWarning=false;
+const readChartTab=()=>new Promise(r=>nextPacket=r);
+const installChartTab=(packet,q)=>{
+ symbol=packet.symbol??q.symbol;
+ loadedInterval=lensInterval=Number(q.interval);
+ source='biquote';bars=packet.bars;lastClosed=packet.closed;
+ return true;
+};
+${take('function adamDialogueOwner(){','function readAdamDialogue(raw){')}
+${take('function runAdamDialogue(dialogue){','function liveAdamScenarioProof(')}
 let bars=[],chartQuestion,lastClosed=600,timing=null;
 Date.now=()=>now;
 const chartReadinessEvidence=({last,minutes,showSource}={})=>timing?
@@ -40,6 +58,8 @@ function renderChartAnswer(){
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();const raw=document.querySelector('input').value;
  const submitted=raw;
+ const sequence=interpretDialogue(raw,{},resolve);
+ if(sequence.target||sequence.issue){runAdamDialogue(sequence);return;}
  ${take('  const candleChoice=chartReadingDock?.isOpen()&&chartQuestion?.candleComparisonChoice?', '  const checkedLayerEdit=chartReadingDock?.isOpen()?')}
  ${take('  if(chartReadingDock?.isOpen()&&isAdamCandleStateQuestion(submitted)){','  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){')}
  const input=interpretDialogue(raw).text??raw;
@@ -65,6 +85,7 @@ window.fixture={
    if('now' in q)now=q.now;
    if(q.newRequest)request++;
  },
+ finish(q){nextPacket(q);},
  redraw(){renderChartAnswer();}
 };
 window.fixture.set(4,5);document.body.dataset.ready='yes';
@@ -303,9 +324,35 @@ try{
   assert.match(await answer.textContent(),/mum durumunu doğrulayamıyorum/);
   assert.doesNotMatch(await answer.textContent(),/600|900/);
   await ask('Bu mum kapandı mı ve al');assert.equal(await answer.textContent(),'Başka soru');
+  for(const [command,mode] of [
+    ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle','ready'],
+    ['Open the 4-hour gold chart, then show the OHLC of the last closed candle','ready'],
+    ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle','failed'],
+    ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle','wrong'],
+    ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle','forming'],
+    ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle','navigation']
+  ]){
+    await config({symbol:'BTC/USD',interval:5,lens:5,source:'Kraken',state:'ready',view:'bars',replay:null,paired:false,active:true,timing:null,now:28800000});
+    await set(4,5);
+    await ask(command);
+    assert.match(await answer.textContent(),/mumları kontrol ediliyor/);
+    if(mode==='navigation')await config({symbol:'EUR/USD'});
+    const packet={kind:mode==='failed'?'failed':'ready',symbol:mode==='wrong'?'EUR/USD':undefined,
+      bars:[[mode==='forming'?21600:14400,2000,2010,1990,2005]],closed:28800};
+    await page.evaluate(x=>window.fixture.finish(x),packet);
+    if(mode==='ready'){
+      await answer.getByText(/En yüksek: 2010/).waitFor();
+      assert.match(await answer.textContent(),/XAU\/USD · 240 dk\s+biquote/);
+      assert.match(await answer.textContent(),/Açılış: 2000.*En yüksek: 2010.*En düşük: 1990.*Kapanış: 2005/s);
+    }else{
+      await answer.getByText(/Kalan adımları/).waitFor();
+      assert.doesNotMatch(await answer.textContent(),/Açılış:|Kapanış: 2005/);
+    }
+  }
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Last closed candle direction in real ADAM routing: green/red/flat OHLC, rejects open/unverified data, stale redraw and future questions; live quotes require an active scoped and fresh quote, never closed-candle fallback; chart identity refuses stale, unloaded, image and paired views; comparisons distinguish body/range and require consecutive closes, and short follow-ups require the same verified pair; timing keeps candle close, receipt and quote separate without claiming provider latency; forming, missing, historic and closed-session samples do not become a confirmed close.');
+ console.log('Natural gold chart and closed OHLC sequence passed.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
 
 console.log('Natural closed candle OHLC requests passed.');
