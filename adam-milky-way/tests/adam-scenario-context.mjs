@@ -164,7 +164,7 @@ assert.match(windowAnswer([trig], {...recorded,scan:{horizon:6,window:[candle(0,
 assert.match(windowAnswer([trig],prev),/ilerlemeyi ya da sürenin dolduğunu doğrulayamıyorum/);
 assert.match(windowAnswer([trig],{...recorded,scan:{...recorded.scan,horizon:2}}),/doğrulanabilir bir izleme süresi kayıtlı değil/);
 
-for(const phrase of ['Bu planı hangi mum tetikledi?','Planın tetik kapanışı kaçtı?','Tetik hangi mumda teyit edildi?']){
+for(const phrase of ['Bu planı hangi mum tetikledi?','Planın tetik kapanışı kaçtı?','Tetik hangi mumda teyit edildi?','Teyit geldi mi, yoksa hâlâ bekliyor mu?','Bu taslak tetik teyidi aldı mı?','Is the trigger confirmed or still pending?']){
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',receipt:true});
  assert.equal(parse(phrase.slice(0,-1)+' ve emir ver'),null);
  assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);

@@ -620,6 +620,18 @@ try{
   await send('Stopa hangi mumda değdi?');await wait(/Teyitten sonra stop teması · mum kapanış saati: \d+[\s\S]*Mumun en düşüğü: 94\.000 · Planlanan stop: 95\.000/);
   await send('Hedefe ne zaman temas etti?');await wait(/Taslak hedef değil, stop teması kaydetti/);
   assert.doesNotMatch(await answer.innerText(),/Planlanan hedef/);
+  const triggerQuestion='Teyit geldi mi, yoksa hâlâ bekliyor mu?';
+  const triggerTrace=await page.locator('#trace').textContent();
+  const triggerDraws=await canvas.getAttribute('data-draws');
+  await send(triggerQuestion);await wait(/Gözlenen tetik kapanışı: 101\.000[\s\S]*gerçekleşen emir veya işlem fiyatı değil/);
+  await page.locator('#observation').click();
+  await send(triggerQuestion);await wait(/henüz tetiklenmedi/);
+  assert.doesNotMatch(await answer.innerText(),/Tetik mumunun kapanış saati/);
+  await send('Is the trigger confirmed or still pending?');await wait(/henüz tetiklenmedi/);
+  assert.equal(await page.locator('#trace').textContent(),triggerTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),triggerDraws);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await page.locator('#outcome').click();
   await send('Bu planı hangi mum tetikledi?');await wait(/Tetik mumunun kapanış saati: \d+[\s\S]*Gözlenen tetik kapanışı: 101\.000 · Planlanan giriş: 100\.000/);
   assert.doesNotMatch(await answer.innerText(),/TP görüldü|Giriş koşulu/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -724,6 +736,7 @@ try{
   await send('Bu taslakta retest kaydı var mı?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(triggerQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Çıkış hangi mumda görüldü?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planı baştan sona hatırlat');await wait(/Grafiğin zaman dilimi farklı/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -1276,6 +1289,7 @@ try{
  console.log('Scoped saved market data provider questions passed.');
  console.log('Scoped saved conditional draft direction passed.');
  console.log('Scoped plan trigger receipt passed.');
+ console.log('Natural draft trigger status questions passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Natural saved draft observation length passed.');
  console.log('Scoped plan outcome ambiguity passed.');

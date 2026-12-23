@@ -155,7 +155,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(/^(?:(?:bu )?planin cikisi hangi mumda goruldu|cikis (?:hangi mumda goruldu|hangi mumdaydi)|which candle showed the exit)$/.test(question))
     return {kind:'review',focus:'outcome',exitReceipt:'either'};
   // Recall a verified trigger candle, not a new signal or an entry action.
-  if(/^(?:(?:bu )?(?:plani|taslagi|senaryoyu) hangi mum tetikledi|(?:bu )?(?:planin|taslagin) tetik kapanisi (?:kacti|neydi)|tetik hangi mumda teyit edildi|hangi mumda tetik teyidi geldi|which candle confirmed (?:the |this )?plan)$/.test(question))
+  if(/^(?:(?:bu )?(?:plani|taslagi|senaryoyu) hangi mum tetikledi|(?:bu )?(?:planin|taslagin) tetik kapanisi (?:kacti|neydi)|tetik hangi mumda teyit edildi|hangi mumda tetik teyidi geldi|(?:tetik )?teyit(?:i)? geldi mi (?:yoksa )?hala bekliyor mu|(?:bu |son )?(?:plan|taslak|senaryo) tetik teyidi aldi mi|is (?:the )?trigger confirmed or still pending|which candle confirmed (?:the |this )?plan)$/.test(question))
     return {kind:'review',focus:'outcome',receipt:true};
   // The saved review horizon is not a request to watch or schedule a new action.
   if(/^(?:(?:bu )?(?:taslagin|planin|senaryonun) izleme suresi (?:ne zaman doluyor|ne zaman dolar|doldu mu|bitti mi)|(?:bu )?(?:plani|taslagi) kac mum daha izliyorsun|(?:bu )?(?:taslak|plan|senaryo) kac (?:kapanmis )?mum (?:gecerliydi|izlendi)|kac (?:kapanmis )?mum izlendi (?:bu )?(?:taslak|plan|senaryo)|how many (?:closed )?candles was (?:this |the )?(?:draft|plan|scenario) monitored for|izleme suresi ne kadar kaldi|when does (?:this |the )?plan observation end)$/.test(question))
