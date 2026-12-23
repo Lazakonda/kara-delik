@@ -1,3 +1,4 @@
+import {scenarioRuleVersion} from '../src/market.js';
 import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {readContext,contextRisk,auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '../src/adam-scenario-context.js';
@@ -183,6 +184,10 @@ for(const q of ['Teyit için sadece gövde mi eksikti?','Sadece mum gövdesi mi 
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',receipt:true,whyPending:true,bodyOnly:true});
  assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
 }
+for(const q of ['Kapanış eşiği geçtiyse payı ne kadar eksikti?','Kapanış payı ne kadar eksik kaldı?','How far short was the close of the required clearance?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',receipt:true,clearance:true});
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
+}
 const receiptOptions={time:String,price:String,t:tr};
 function receipt(after,draft=recorded,cutoff=now){
  const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
@@ -204,6 +209,20 @@ assert.match(wickClose([waitingBars[0]]),/uç fiyatı eşiğe ulaşmadı/);
 assert.match(wickClose([trig]),/gövdesi de eşiğin ötesine geçti.*tek başına teyit ya da gerçekleşen emir/);
 assert.doesNotMatch(wickClose([trig],recorded,start+step),/Giriş eşiği:/);
 assert.match(wickClose([waitingBars[2]]),/eksik mum/);
+const clearanceDraft=(draft,levels)=>({...draft,selection:{kind:'conditional',levels:{...levels,
+ pattern:'double-bottom',ruleVersion:scenarioRuleVersion,minBody:1,minClearance:2}}});
+const clearanceCopy=(after,draft,cutoff=now)=>{
+ const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
+ return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,clearance:true,now:cutoff});
+};
+const measuredLong=clearanceDraft(recorded,plan);
+assert.match(clearanceCopy([trig],measuredLong),/kapanış payı: 1 · Kayıtlı alt sınır: 2.*Eksik pay: 1 fiyat birimi/);
+assert.match(clearanceCopy([waitingBars[0]],measuredLong),/payı: -2.*giriş eşiğini aşmadı.*Eksik pay: 4/);
+assert.match(clearanceCopy([candle(1,99,105,97,102)],measuredLong),/payı: 2.*koşulu karşılandı/);
+assert.match(clearanceCopy([candle(1,101,103,96,99)],clearanceDraft(short,short.selection.levels)),/kapanış payı: 1.*Eksik pay: 1/);
+assert.match(clearanceCopy([trig],recorded),/alt sınırı kayıtlı değil/);
+assert.match(clearanceCopy([waitingBars[2]],measuredLong),/eksik mum/);
+assert.doesNotMatch(clearanceCopy([trig],measuredLong,start+step),/Eksik pay:/);
 const pendingWhy=(after,draft=recorded,cutoff=now,bodyOnly=false)=>{
  const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
  return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,whyPending:true,bodyOnly,now:cutoff});

@@ -126,7 +126,10 @@ byId('observation').onclick=()=>{
   [marketNow/1000,98,115,90,110]];
  if(byId('observation').dataset.wick==='true')bars[n]=[anchor+n*300,98,103,97,99];
  if(byId('observation').dataset.onlyBody==='true')bars[n]=[anchor+n*300,103,105,99,101];
+ if(byId('observation').dataset.clearance==='true')bars[n]=[anchor+n*300,98,104,97,101];
  lastCompletedAdamStudy={...lastCompletedAdamStudy,closeTime:anchor,scan:{at:anchor+300,horizon:6,window:[bars[0]]}};
+ if(byId('observation').dataset.clearance==='true')Object.assign(lastCompletedAdamStudy.selection.levels,
+  {pattern:'double-bottom',ruleVersion:'adam-rules-4',minBody:1,minClearance:2});
 };
 byId('retest').onclick=()=>{
  byId('outcome').onclick();
@@ -641,6 +644,14 @@ try{
   await send('Was the candle body the only thing missing for confirmation?');
   await wait(/tek koşul gövdeydi[\s\S]*Mum gövdesi plan yönünde kapanmadı/);
   await page.locator('#observation').evaluate(el=>delete el.dataset.onlyBody);
+  const clearanceQuestion='Kapanış eşiği geçtiyse payı ne kadar eksikti?';
+  await send(clearanceQuestion);await wait(/sayısal kapanış payı alt sınırı kayıtlı değil/);
+  await page.locator('#observation').evaluate(el=>el.dataset.clearance='true');
+  await page.locator('#observation').click();
+  await send(clearanceQuestion);await wait(/Ölçülen yönlü kapanış payı: 1 · Kayıtlı alt sınır: 2[\s\S]*Eksik pay: 1 fiyat birimi/);
+  await send('How far short was the close of the required clearance?');await wait(/Eksik pay: 1 fiyat birimi/);
+  await page.locator('#observation').evaluate(el=>delete el.dataset.clearance);
+
 
   const wickThreshold='İğne eşiği geçti mi, mum nerede kapandı?';
   await page.locator('#observation').evaluate(el=>el.dataset.wick='true');
@@ -776,6 +787,7 @@ try{
   await send(triggerQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(whyPending);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(bodyOnlyQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(clearanceQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(wickThreshold);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(completionQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Çıkış hangi mumda görüldü?');await wait(/ilk zaman dilimine dön: 5 dk/);
@@ -1348,6 +1360,7 @@ try{
  console.log('Natural draft trigger status questions passed.');
  console.log('Natural closing candle without confirmation questions passed.');
  console.log('Natural body-only confirmation questions passed.');
+ console.log('Natural measured clearance shortfall questions passed.');
  console.log('Natural wick versus close threshold questions passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Natural saved draft observation length passed.');

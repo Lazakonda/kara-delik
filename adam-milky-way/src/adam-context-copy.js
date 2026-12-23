@@ -152,7 +152,7 @@ export function auditWindowCopy(previous,out,closed,step,{time,t}){
 
 // Only auditPrior can confirm a trigger. Rejoin its receipt to an exact
 // observed source candle and keep the model's reference separate from a fill.
-export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPending=false,bodyOnly=false,wickClose=false,now=null}){
+export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPending=false,bodyOnly=false,wickClose=false,clearance=false,now=null}){
   const unknown=t('I could not verify the trigger candle.','Tetik mumunu doğrulayamadım.');
   const plan=previous?.selection?.levels;
   if(!previous?.scan?.window?.length||!Number.isFinite(plan?.entry))return unknown;
@@ -160,7 +160,7 @@ export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPendi
   if(['gap','revised'].includes(out?.status))return status;
   if(!out)return closed.at(-1)?.[0]===previous.closeTime?
     t('No later closed candle is available to check the trigger.','Tetiği kontrol etmek için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
-  if(wickClose){
+  if(wickClose||clearance){
     if(!['waiting','expired','cancelled','active','stop','target','ambiguous','unresolved'].includes(out.status)||
        !Number.isFinite(now)||![1,-1].includes(plan.direction))return unknown;
     const check=inspectPriorWindow(previous,closed,step,now);
@@ -168,6 +168,22 @@ export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPendi
     const bar=(out.outcomeTime==null?check.forward.at(-1):check.forward.find(b=>b[0]===out.outcomeTime));
     if(!bar)return unknown;
     const [at,open,high,low,close]=bar,long=plan.direction===1;
+    if(clearance){
+      const margin=plan.direction*(close-plan.entry);
+      if(!Object.hasOwn(plan,'pattern')||!Number.isFinite(plan.minClearance)||plan.minClearance<=0)
+        return t('This draft has no recorded numeric clearance minimum.','Bu taslakta sayısal kapanış payı alt sınırı kayıtlı değil.');
+      const n=new Intl.NumberFormat(t('en-US','tr-TR'),{maximumSignificantDigits:8,useGrouping:false});
+      const shortfall=plan.minClearance-margin;
+      const finding=shortfall<=0?t('The clearance condition was met; other conditions are separate.',
+        'Kapanış payı koşulu karşılandı; diğer teyit koşulları ayrı.'):
+        t('Amount short: ','Eksik pay: ')+n.format(shortfall)+t(' price units.',' fiyat birimi.');
+      return t('Checked candle close time: ','İncelenen mumun kapanış saati: ')+time(at+step)+'\n'+
+        t('Observed directional clearance: ','Ölçülen yönlü kapanış payı: ')+n.format(margin)+' · '+
+        t('Saved minimum: ','Kayıtlı alt sınır: ')+n.format(plan.minClearance)+'. '+
+        (margin<=0?t('The close did not move beyond the entry threshold. ','Kapanış giriş eşiğini aşmadı. '):'')+
+        finding+' '+t('This is not proof of execution.','Bu bir gerçekleşen emir kanıtı değil.');
+    }
+
     const wickEnd=long?high:low,bodyEdge=long?Math.max(open,close):Math.min(open,close);
     const side=plan.direction,beyond=(n)=>side*(n-plan.entry);
     const wick=beyond(wickEnd)<0?t('The price extreme did not reach the threshold.','Mumun uç fiyatı eşiğe ulaşmadı.'):

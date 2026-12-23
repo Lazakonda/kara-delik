@@ -157,6 +157,8 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(/^(?:(?:bu )?planin cikisi hangi mumda goruldu|cikis (?:hangi mumda goruldu|hangi mumdaydi)|which candle showed the exit)$/.test(question))
     return {kind:'review',focus:'outcome',exitReceipt:'either'};
   // Recall a verified trigger candle, not a new signal or an entry action.
+  if(/^(?:kapanis esigi (?:gectiyse|astiysa) payi ne kadar eksikti|kapanis payi ne kadar eksik kaldi|how far short was the close of the required clearance)$/.test(question))
+    return {kind:'review',focus:'outcome',receipt:true,clearance:true};
   if(/^(?:teyit icin (?:sadece|yalnizca) (?:mum )?govde(?:si)? mi eksikti|(?:sadece|yalnizca) mum govdesi mi yetersizdi|was the candle body the only thing missing for confirmation)$/.test(question))
     return {kind:'review',focus:'outcome',receipt:true,whyPending:true,bodyOnly:true};
   if(/^(?:(?:igne|fitil) esigi (?:gecti|asti) mi (?:mum )?nerede kapandi|did the wick cross (?:the )?(?:entry )?threshold and where did the candle close)$/.test(question))
