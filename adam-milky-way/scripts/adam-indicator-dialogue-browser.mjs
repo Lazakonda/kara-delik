@@ -77,10 +77,25 @@ try{
   await send(askList);assert.match(await answer(),/EMA 9 \/ 21 ayarlı, ancak katman odağı nedeniyle gizli/);
   await configure({type:'EMA',periods:[9,21],painted:[true,true],pair:true});
   await send(askList);assert.match(await answer(),/tekli mum grafiği/);
+  const why='Peki EMA niye görünmüyor?';
+  await send(why);assert.match(await answer(),/tekli mum grafiği/);
+  await configure({type:'SMA',periods:[50],painted:[true]});
+  await send(why);assert.match(await answer(),/özel EMA ayarlı değil.*Ayarlı özel gösterge: SMA 50/);
+  await configure({});await send(why);assert.match(await answer(),/özel EMA ayarlı değil/);
+  await configure({type:'EMA',periods:[9,21],painted:[true,true],focus:'fvg'});
+  await send('Why can’t I see the EMA?');
+  assert.match(await answer(),/EMA 9 \/ 21 ayarlı, ancak katman odağı nedeniyle gizli/);
+  await configure({type:'EMA',periods:[9,21],painted:[true,false]});
+  await send(why);assert.match(await answer(),/çizginin görünür olduğunu doğrulayamadım/);
+  await configure({type:'EMA',periods:[9,21],painted:[true,true]});
+  await send(why);assert.match(await answer(),/^Görünür EMA: 9 \/ 21\.$/);
+  await configure({type:'EMA',periods:[0],painted:[true]});
+  await send(why);assert.match(await answer(),/EMA ayarını doğrulayamadım/);
   assert.equal(await page.evaluate(()=>window.emaFixture.edits()),1);
   assert.equal(await fvg(),'false');
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM indicator conversation checked at 390 and 1440 px: inventory, typo, selection and stale-chart refusal.');
  console.log('Active indicator inventory and EMA visibility passed.');
+ console.log('Read-only EMA visibility diagnosis passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

@@ -15,6 +15,10 @@ for(const text of ['Grafikte hangi göstergeler açık, EMA da var mı?', 'Hangi
 for(const text of ['Grafikte hangi göstergeler açık, EMA ekle','EMA aç ve alarm kur',
  'Which indicators are active, and is EMA on? Buy BTC'])
   assert.equal(read(text,true),null,text);
+for(const text of ['Peki EMA niye görünmüyor?', 'EMA neden grafikte görünmüyor?', 'Why can’t I see the EMA?', "Why isn't EMA visible?"])
+  assert.deepEqual(read(text),{kind:'ema-visibility'},text);
+for(const text of ['EMA görünmüyor, aç', 'EMA niye görünmüyor ve alarm kur', 'BTC grafiğinde EMA niye görünmüyor?', 'EMA neden görünmüyor? EMA 20 ekle'])
+  assert.equal(read(text,true),null,text);
 for(const text of ['göster','grafikte çiz','çizsin','grafiğe yansıt','bakalım']){
   assert.equal(read(text),null,text);
   assert.deepEqual(read(text,true),{kind:'choose'},text);

@@ -15,6 +15,9 @@ export function readIndicatorDialogue(input,context=false){
   if(/^(?:(?:grafikte )?hangi (?:gostergeler|indikatorler) (?:acik|aktif) (?:ve )?ema (?:da )?(?:var mi|acik mi|aktif mi)|which indicators are (?:active|on) (?:and )?is ema on)$/.test(query))
     return {kind:'current-ema'};
   const text=normalize(input);
+  const why=normalize(String(input??'').replace(/\bcan['’]t\b/giu,'can not').replace(/\bisn['’]t\b/giu,'is not'));
+  if(/^(?:(?:grafikte )?(?:ema (?:niye|neden) (?:grafikte )?|(?:niye|neden) ema (?:grafikte )?)go(?:runmuyor|zukmuyor)|why (?:can not i see (?:the )?ema|is (?:the )?ema not visible|is not (?:the )?ema visible))$/.test(why))
+    return {kind:'ema-visibility'};
   const item='(?:gosterge|indikator)(?:ler)?(?:i)?';
   if(/^(?:ne var|neler var|su\s?an (?:ne var|neler var|olanlar)|su\s?an acik olanlar|acik olanlari goster|neler acik|hangileri acik|aktif olanlar|su an hangileri var)$/.test(text)||
      new RegExp('^(?:grafikte )?(?:su ?an )?(?:hangi '+item+' (?:acik|var)|acik '+item+'(?: (?:goster|listele))?)$').test(text))return {kind:'current'};
