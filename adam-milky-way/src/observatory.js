@@ -60,7 +60,7 @@ import {isAdamEntryDiagnosis,explainAdamEntryStatus} from './adam-entry-diagnosi
 import {readAdamChannelAttempts,adamChannelAttempts} from './adam-channel-attempts.js?v=99487';
 import {isAdamChannelSummary,adamChannelSummary} from './adam-channel-summary.js?v=99485';
 import {isFvgRowWording,parseFvgRowSelection,pinFvgRow,currentPinnedFvgRow} from './adam-fvg-selection.js?v=99484';
-import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fvg-inventory.js?v=99543';
+import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fvg-inventory.js?v=99759';
 import {isAdamChartDataQuestion,adamChartDataRows,adamPreviousUtcRanges,isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from './adam-chart-data-question.js?v=99663';
 import {isAdamResearchCompareSummary,compareSummaryRows} from './adam-research-compare-summary.js?v=99479';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from './adam-research-compare-intent.js?v=99478';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99758";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99759";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9028,14 +9028,28 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     if(view!=='bars'||state!=='ready'||!analysis||source==='CSV'){
       present(phrase('Open a market candle chart with closed data first.','Önce kapanmış verisi olan bir piyasa mum grafiği aç.'),'blocked');return;
     }
-    const snapshot=q.snapshot??=currentFvgList(q.request);
+    if(q.request.contactSummary&&(q.owner!==chartTabOwner()||q.broker!==chartBroker||pairWorkspace?.isOpen())){
+      present(phrase('Chart context changed. Ask on the active single chart.',
+        'Grafik bağlamı değişti. Aktif tekli grafikte tekrar iste.'),'notice');return;
+    }
+    if(q.request.contactSummary&&(!['Kraken','biquote'].includes(source)||
+        !Number.isSafeInteger(q.end)||q.end+Number(q.interval)*60>Date.now()/1000)){
+      present(phrase('I could not verify a closed-candle window for FVG contact.',
+        'FVG teması için kapanmış mum penceresini doğrulayamadım.'),'blocked');return;
+    }
+    const snapshot=q.request.contactSummary?(q.snapshot=currentFvgList(q.request)):(q.snapshot??=currentFvgList(q.request));
     const rows=snapshot?.rows??[];
     const header=[q.symbol+' · '+q.interval+phrase('m',' dk'),q.feed,phrase('Loaded closed candles','Yüklenen kapanmış mumlar'),
       q.replay!==null?phrase('Replay','Mum tekrarı'):''].filter(Boolean).join(' · ');
     if(!rows.length){
       present(header+'\n'+phrase('No verified matching FVG in this window.','Bu pencerede doğrulanmış eşleşen FVG yok.'),'blocked');return;
     }
-    present([header,...rows.map((row,index)=>[
+    const reached=rows.flatMap((row,index)=>row.evidence.touch==='far-edge'?[index+1]:[]);
+    const contact=q.request.contactSummary?[reached.length?
+      phrase('Far edge reached by a wick: ','Fitilin uzak sınıra ulaştığı FVG: ')+reached.join(', '):
+      phrase('No verified far-edge contact in these rows.','Bu satırlarda doğrulanmış uzak sınır teması yok.'),
+      phrase('Wick contact does not prove a close through the zone.','Fitil teması, bölgenin ötesinde mum kapanışı olduğunu kanıtlamaz.')]:[];
+    present([header,...contact,...rows.map((row,index)=>[
       (index+1)+') '+priceText(row.lower)+' – '+priceText(row.upper),
       timeLabel(row.closedAt),...fvgEvidenceLabels(row.evidence,phrase),
     ].join(' · ')),phrase('List only; nothing was drawn.','Yalnızca liste; grafiğe çizim eklenmedi.')].join('\n'),'ready');
@@ -11630,7 +11644,8 @@ byId('question-form').addEventListener('submit', (event) => {
     const request=readFvgInventory(input);
     if(request||isMultiFvgRequest(input)){
       chartQuestion={fvgInventory:request?{request,symbol:currentSymbol()[0],interval:String(loadedInterval),
-        feed:source,replay:replayEnd,end:revealed().at(-1)?.[0]}:{invalid:true}};
+        feed:source,replay:replayEnd,end:revealed().at(-1)?.[0],
+        ...(request.contactSummary?{owner:chartTabOwner(),broker:chartBroker}:{})}:{invalid:true}};
       renderChartAnswer();return;
     }
   }

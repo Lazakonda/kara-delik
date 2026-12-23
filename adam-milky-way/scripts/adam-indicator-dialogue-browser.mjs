@@ -11,7 +11,9 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <select id=lens><option>240</option></select>
 <script type=module>
 import {readIndicatorDialogue,indicatorChoiceText} from '/src/adam-indicator-dialogue.js';
-import {verifiedFvgInventory} from '/src/adam-fvg-inventory.js';
+import {fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
+import {readFvgInventory,isMultiFvgRequest,verifiedFvgInventory} from '/src/adam-fvg-inventory.js';
+const priceText=String,timeLabel=String,parseFvgRowSelection=()=>null,isFvgRowWording=()=>false;
 const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr;
 const view='bars',state='ready',source='biquote',chartBroker='',loadedInterval='240',replayEnd=null,chartOffset=0;
 let bars=[[1]],analysis=null,treeHidden=false,controlMismatch=false;
@@ -32,13 +34,19 @@ ${source('function currentFvgList(request) {','function focusedBreakProofScope('
 ${source('function currentAdamNamedLayerStatus(id){','function applyAdamLayerCommand(')}
 const changeIndicators=action=>{edits++;control(action.id).setAttribute('aria-pressed','true');return {changed:true,text:'FVG açıldı.'};};
 const replyAdam=text=>{chartQuestion=null;byId('answer').textContent=text;};
-const renderChartAnswer=()=>{byId('answer').textContent=adamIndicatorDialogueReply(chartQuestion.indicatorDialogue).text;};
+const renderChartAnswer=()=>{
+ const present=text=>{byId('answer').textContent=text;};
+ ${source('  if(chartQuestion.fvgInventory){','  if(chartQuestion.chartIdentityAnswer){')}
+ present(adamIndicatorDialogueReply(chartQuestion.indicatorDialogue).text);
+};
 ${source('function adamCustomIsVisible(','function adamPresetControlsMatch(')}
 ${source('function currentAdamCustomSetup(){','function currentAdamNamedLayerStatus(')}
 ${source('function adamIndicatorDialogueOwner(){','function adamLayerScope() {')}
 byId('question-form').addEventListener('submit',e=>{
  e.preventDefault();const rawMessage=byId('question-input').value;
  ${source('  const indicatorTalk=','  if(chartReadingDock?.isOpen()&&(submitted')}
+ const input=rawMessage;
+ ${source('  if(chartReadingDock?.isOpen()){\n    const index=parseFvgRowSelection(input);','  if(chartReadingDock?.isOpen()&&isAdamChartDataQuestion(input)){')}
  replyAdam('Eşleşmedi');
 });
 byId('switch').addEventListener('click',()=>{tab='EUR/USD';control('fvg').setAttribute('aria-pressed','false');});
@@ -53,6 +61,8 @@ window.emaFixture={
    bars=[[t-28800,2,4,1,3],[t-14400,4,6,3,5],[t,7,8,6,7]];
    analysis={marks:proof?[['fvg',proof==='invalid'?7:6,'FVG',0,4]]:[]};
  },
+ scope(q){if('tab' in q)tab=q.tab;if('pair' in q)paired=q.pair;renderChartAnswer();},
+ far(){bars=bars.concat([[bars.at(-1)[0]+14400,4,7,4,6]]);},
  edits:()=>edits
 };
 </script>`;
@@ -124,10 +134,24 @@ try{
    assert.match(await answer(),expect);assert.equal(await fvg(),context.enabled===false?'false':'true');
    assert.equal(await page.evaluate(()=>window.emaFixture.edits()),1);
   }
+  const contact='Son üç FVG’yi listele, hangileri dolmuş?';
+  await fvgContext({proof:'valid'});await send(contact);
+  assert.match(await answer(),/doğrulanmış uzak sınır teması yok.*Yüklenen mumlarda temas yok/s);
+  await page.evaluate(()=>window.emaFixture.scope({tab:'BTC/USD'}));
+  assert.match(await answer(),/Grafik bağlamı değişti/);
+  await page.evaluate(()=>window.emaFixture.far());
+  await send('Which of the last three FVGs have been filled?');
+  assert.match(await answer(),/uzak sınıra ulaştığı FVG: 1.*mum kapanışı olduğunu kanıtlamaz.*Uzak sınıra ulaştı/s);
+  await page.evaluate(()=>window.emaFixture.scope({pair:true}));
+  assert.match(await answer(),/aktif tekli grafikte/i);
+  await fvgContext({proof:'forming'});await send(contact);
+  assert.match(await answer(),/kapanmış mum penceresini doğrulayamadım/);
+  assert.equal(await page.evaluate(()=>window.emaFixture.edits()),1);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM indicator conversation checked at 390 and 1440 px: inventory, typo, selection and stale-chart refusal.');
  console.log('Active indicator inventory and EMA visibility passed.');
  console.log('Read-only EMA visibility diagnosis passed.');
  console.log('Read-only FVG visibility diagnosis passed.');
+ console.log('Read-only recent FVG contact summary passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

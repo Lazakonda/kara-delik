@@ -8,6 +8,10 @@ export function isMultiFvgRequest(value){
 }
 export function readFvgInventory(value){
   const key=words(value);
+  const natural=key.replace(/^(?:adam |lutfen |please )+/,'');
+  const contact=natural.match(/^son (uc|[1-3]) fvg(?: ?yi listele| ?den)? hangileri (?:doldu|dolmus)$/)||
+    natural.match(/^which of the last (three|[1-3]) fvgs? (?:have been filled|were filled)$/);
+  if(contact)return {count:/^(?:uc|three)$/.test(contact[1])?3:Number(contact[1]),side:null,contactSummary:true};
   const tr=key.match(/^son (?:([1-3]) )?(?:(yukselis|dusus) )?fvg(?: ?yi| ?leri)?(?: (?:listele|goster))?$/);
   const en=key.match(/^(?:list )?(?:the )?(?:last|latest) (?:([1-3]) )?(?:(bullish|bearish) )?fvgs?$/);
   const match=tr??en;
