@@ -12,17 +12,21 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {readIndicatorDialogue,indicatorChoiceText} from '/src/adam-indicator-dialogue.js';
 const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr;
-const view='bars',state='ready',source='biquote',chartBroker='',pairWorkspace=null,bars=[[1]],loadedInterval='240',spotlight='';
+const view='bars',state='ready',source='biquote',chartBroker='',bars=[[1]],loadedInterval='240';
+let spotlight='',paired=false,custom=null,adamAverage=null,edits=0;
+const pairWorkspace={isOpen:()=>paired};
 let chartQuestion=null,tab='XAU/USD';
 const chartReadingDock={isOpen:()=>true};
-const chartTabOwner=()=>tab, adamLayerScope=()=>tab,layerSnapshot=()=>({custom:null});
+const chartTabOwner=()=>tab, adamLayerScope=()=>tab,layerSnapshot=()=>({key:tab,custom});
 const objectTreeScope=()=>tab,objectTreeLayers={has:()=>false};
 const layerNames={fvg:['FVG','FVG'],sma20:['SMA20','SMA20']};
 const control=id=>document.querySelector('[data-layer="'+id+'"]');
 const currentAdamNamedLayerStatus=id=>({name:layerNames[id][1],kind:control(id).getAttribute('aria-pressed')==='true'?'on':'off'});
-const changeIndicators=action=>{control(action.id).setAttribute('aria-pressed','true');return {changed:true,text:'FVG açıldı.'};};
+const changeIndicators=action=>{edits++;control(action.id).setAttribute('aria-pressed','true');return {changed:true,text:'FVG açıldı.'};};
 const replyAdam=text=>{chartQuestion=null;byId('answer').textContent=text;};
 const renderChartAnswer=()=>{byId('answer').textContent=adamIndicatorDialogueReply(chartQuestion.indicatorDialogue).text;};
+${source('function adamCustomIsVisible(','function adamPresetControlsMatch(')}
+${source('function currentAdamCustomSetup(){','function currentAdamNamedLayerStatus(')}
 ${source('function adamIndicatorDialogueOwner(){','function adamLayerScope() {')}
 byId('question-form').addEventListener('submit',e=>{
  e.preventDefault();const rawMessage=byId('question-input').value;
@@ -30,6 +34,12 @@ byId('question-form').addEventListener('submit',e=>{
  replyAdam('Eşleşmedi');
 });
 byId('switch').addEventListener('click',()=>{tab='EUR/USD';control('fvg').setAttribute('aria-pressed','false');});
+window.emaFixture={
+ configure({type,periods,painted,focus='',pair=false}){
+   custom=type?{type,periods}:null;adamAverage=painted?{painted}:null;spotlight=focus;paired=pair;
+ },
+ edits:()=>edits
+};
 </script>`;
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://fixture').pathname;
@@ -52,7 +62,25 @@ try{
   await send('FVG');assert.match(await answer(),/FVG açıldı/);assert.equal(await fvg(),'true');
   await page.getByRole('button',{name:'Grafiği değiştir'}).click();
   await send('grafiğe yansıt');assert.match(await answer(),/Grafik değişti/);assert.equal(await fvg(),'false');
+  const configure=q=>page.evaluate(x=>window.emaFixture.configure(x),q);
+  const askList='Grafikte hangi göstergeler açık, EMA da var mı?';
+  await send(askList);assert.match(await answer(),/Şu an açık: SMA20.*özel EMA ayarlı değil/s);
+  await configure({type:'SMA',periods:[9],painted:[true]});
+  await send(askList);assert.match(await answer(),/SMA 9.*özel EMA ayarlı değil/s);
+  await configure({type:'EMA',periods:[9,21],painted:[true,true]});
+  await send('Which indicators are active, and is EMA on?');
+  assert.match(await answer(),/Şu an açık: SMA20 · EMA 9 \/ 21.*Görünür EMA: 9 \/ 21/s);
+  await configure({type:'EMA',periods:[9,21],painted:[true,false]});
+  await send(askList);assert.match(await answer(),/EMA 9 \/ 21 ayarlı, ancak çizginin görünür olduğunu doğrulayamadım/);
+  assert.doesNotMatch(await answer(),/Şu an açık: [^\n]*EMA/);
+  await configure({type:'EMA',periods:[9,21],painted:[true,true],focus:'fvg'});
+  await send(askList);assert.match(await answer(),/EMA 9 \/ 21 ayarlı, ancak katman odağı nedeniyle gizli/);
+  await configure({type:'EMA',periods:[9,21],painted:[true,true],pair:true});
+  await send(askList);assert.match(await answer(),/tekli mum grafiği/);
+  assert.equal(await page.evaluate(()=>window.emaFixture.edits()),1);
+  assert.equal(await fvg(),'false');
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM indicator conversation checked at 390 and 1440 px: inventory, typo, selection and stale-chart refusal.');
+ console.log('Active indicator inventory and EMA visibility passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

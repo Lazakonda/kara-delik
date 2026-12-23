@@ -10,6 +10,10 @@ const normalize = input => {
     .replace(/\bgrfaik(tek[i]?|te|e)?\b/g,(_,suffix)=>suffix?('grafik'+suffix).replace(/ke$/,'ge'):'grafik').trim();
 };
 export function readIndicatorDialogue(input,context=false){
+  // A comma is accepted only for this exact two-part, read-only question.
+  const query=normalize(String(input??'').replace(/, *(?=(?:and is |ve )?ema\b)/iu,' '));
+  if(/^(?:(?:grafikte )?hangi (?:gostergeler|indikatorler) (?:acik|aktif) (?:ve )?ema (?:da )?(?:var mi|acik mi|aktif mi)|which indicators are (?:active|on) (?:and )?is ema on)$/.test(query))
+    return {kind:'current-ema'};
   const text=normalize(input);
   const item='(?:gosterge|indikator)(?:ler)?(?:i)?';
   if(/^(?:ne var|neler var|su\s?an (?:ne var|neler var|olanlar)|su\s?an acik olanlar|acik olanlari goster|neler acik|hangileri acik|aktif olanlar|su an hangileri var)$/.test(text)||

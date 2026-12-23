@@ -9,6 +9,12 @@ for(const text of ['ne var','neler var','bana şu an olanlar','hangi göstergele
   assert.deepEqual(read(text),{kind:'current'},text);
 for(const text of ['hangi göstergeleri açabilirim','mevcut indikatörleri listele','göstergeler neler'])
   assert.deepEqual(read(text),{kind:'catalog'},text);
+for(const text of ['Grafikte hangi göstergeler açık, EMA da var mı?', 'Hangi indikatörler açık ve EMA açık mı?',
+ 'Which indicators are active, and is EMA on?'])
+  assert.deepEqual(read(text),{kind:'current-ema'},text);
+for(const text of ['Grafikte hangi göstergeler açık, EMA ekle','EMA aç ve alarm kur',
+ 'Which indicators are active, and is EMA on? Buy BTC'])
+  assert.equal(read(text,true),null,text);
 for(const text of ['göster','grafikte çiz','çizsin','grafiğe yansıt','bakalım']){
   assert.equal(read(text),null,text);
   assert.deepEqual(read(text,true),{kind:'choose'},text);

@@ -4,7 +4,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scen
 import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from './adam-scenario-study.js?v=99735';
 import {depthCopy} from './adam-chart-depth.js?v=99720';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99753';
-import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99669';
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99756';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99755";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99756";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8081,6 +8081,26 @@ function adamIndicatorDialogueReply(q){
     if(status.kind==='hidden'||status.kind==='outside-focus')hidden.push(status.name);
   }
   const {custom}=layerSnapshot();
+  if(q.mode==='current-ema'){
+    const setup=currentAdamCustomSetup();
+    const configured=setup.kind==='configured';
+    const drawn=configured&&!setup.focused&&adamCustomIsVisible(setup);
+    if(configured){
+      const name=(setup.type==='BB'?'Bollinger':setup.type)+' '+setup.periods.join(' / ');
+      if(setup.focused)hidden.push(name);
+      else if(drawn)active.push(name);
+    }
+    const ema=configured&&setup.type==='EMA';
+    const detail=setup.kind==='unavailable'?phrase('I could not verify the EMA settings on this chart.','Bu grafikte EMA ayarını doğrulayamadım.'):
+      !ema?phrase('No custom EMA is configured on this chart.','Bu grafikte özel EMA ayarlı değil.'):
+      drawn?phrase('Visible EMA: ','Görünür EMA: ')+setup.periods.join(' / ')+'.':
+      'EMA '+setup.periods.join(' / ')+(setup.focused?
+        phrase(' is configured but hidden by layer focus.',' ayarlı, ancak katman odağı nedeniyle gizli.'):
+        phrase(' is configured, but I could not verify a visible line.',' ayarlı, ancak çizginin görünür olduğunu doğrulayamadım.'));
+    return {text:[active.length?phrase('Currently on: ','Şu an açık: ')+active.join(' · '):
+      phrase('I could not verify an active visible indicator.','Görünür bir açık gösterge doğrulayamadım.'),
+      hidden.length?phrase('Enabled but hidden: ','Açık ama gizli: ')+hidden.join(' · '):'',detail].filter(Boolean).join('\n')};
+  }
   if(custom){
     const name=(custom.type==='BB'?'Bollinger':custom.type)+' '+custom.periods.join(' / ');
     (spotlight?hidden:active).push(name+(spotlight||adamCustomIsVisible(custom)?'':
