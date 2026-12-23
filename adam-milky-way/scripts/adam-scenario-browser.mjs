@@ -351,8 +351,14 @@ try{
     assert.equal(await canvas.getAttribute('data-offset'),'0');
     assert.equal(await page.locator('#trace').textContent(),traceBeforeFailure);
     await send(language==='tr'?'Grafiği baştan sona oku':'Read the full chart');
-    await wait(language==='tr'?/en az 24 kesintisiz/:/at least 24 consecutive/);
+    const textFailure=language==='tr'?/Tam okuma için yüklü kapanmış mumları doğrulayamadım.*Grafiği değiştirmedim/s:
+      /could not verify the previously loaded closed candles for a full reading.*left the chart unchanged/s;
+    await wait(textFailure);
+    assert.doesNotMatch(await answer.innerText(),/24|Okuma kapsamı:|Reading coverage:|RSI14|TP |SL /);
     assert.doesNotMatch(await answer.innerText(),failure);
+    assert.equal(await canvas.getAttribute('data-draws'),beforeFailure);
+    assert.equal(await canvas.getAttribute('data-visible'),overlayBeforeFailure);
+    assert.equal(await page.locator('#trace').textContent(),traceBeforeFailure);
     await shortFixture.click();
     await shortFixture.evaluate(el=>delete el.dataset.variant);
     await shortFixture.click();
@@ -368,6 +374,15 @@ try{
     await send(request);await wait(language==='tr'?/Geçmiş grafiği yerinde tuttum/:/kept the historical chart/);
     assert.doesNotMatch(await answer.innerText(),reason);
     assert.equal(await canvas.getAttribute('data-offset'),historicalOffset);
+    await page.evaluate(()=>{delete navigator.onLine;});
+    await shortFixture.evaluate(el=>el.dataset.variant='invalid');
+    await shortFixture.click();
+    const pannedDraws=await canvas.getAttribute('data-draws');
+    await send(language==='tr'?'Grafiği baştan sona oku':'Read the full chart');
+    await wait(textFailure);
+    assert.doesNotMatch(await answer.innerText(),/24|Okuma kapsamı:|Reading coverage:|RSI14|TP |SL /);
+    assert.equal(await canvas.getAttribute('data-offset'),historicalOffset);
+    assert.equal(await canvas.getAttribute('data-draws'),pannedDraws);
   }
   await page.goto('http://127.0.0.1:'+server.address().port);
   await loadedFixture.click();
@@ -1779,6 +1794,7 @@ try{
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
  console.log('Offline full chart animation distinguishes unverifiable cached candles from a short sample.');
+ console.log('Full text reading reports unverifiable loaded candles without changing cached or panned charts.');
  console.log('Paused live analysis suggests visible candles only when the on-screen OHLC sample is valid.');
  console.log('Offline short analysis only offers a visible-candle read when cached OHLC is valid.');
  console.log('Full reading distinguishes too few valid closes, a recent time gap, and unverified candle data.');
