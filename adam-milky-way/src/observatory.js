@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99779";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99780";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10922,7 +10922,9 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
     if(!gate.ready){
       const reason=gate.note||phrase('Live data unavailable.','Canlı veri yok.');
       if(focus==='read'){
-        const visible=!tracked&&adamVerifiedClosedChartWindow(chartFrame);
+        const window=!tracked&&adamVerifiedClosedChartWindow(chartFrame);
+        const visible=window&&validVisibleReadingSample(bars.slice(window.first,window.last),
+          {cadence:Number(scope.interval)*60,now:gate.now});
         fail([scope.symbol+' · '+reason,options.tour?phrase(
           'I could not verify the live chart, so I did not add a drawing.',
           'Canlı grafiği doğrulayamadım; yeni çizim yapmadım.'):phrase(
