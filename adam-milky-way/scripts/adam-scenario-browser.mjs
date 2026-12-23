@@ -683,10 +683,25 @@ try{
   }
   await page.locator('#observation').click();
   await send('Planı kaç mum daha izliyorsun?');await wait(/Doğrulanmış mum: 2\/6[\s\S]*kalan mum: 4/);
+  const completionQuestion='Bu taslak iptal mi oldu, yoksa süresi mi doldu?';
+  await send(completionQuestion);await wait(/henüz tetiklenmedi[\s\S]*kalan mum: 4/);
+  assert.doesNotMatch(await answer.innerText(),/taslak iptal|süresi doldu/);
+  await page.locator('#outcome').evaluate(el=>el.dataset.preStop='true');
+  await page.locator('#outcome').click();
+  await send(completionQuestion);await wait(/teyitten önce stop görüldü, taslak iptal[\s\S]*1\/6[\s\S]*mum sınırı dolmadan/);
+  assert.doesNotMatch(await answer.innerText(),/tetiklenmeden süresi doldu/);
+  await page.locator('#outcome').evaluate(el=>delete el.dataset.preStop);
+
   assert.doesNotMatch(await answer.innerText(),/süresi doldu|tetik kapanışı var|çıkış görüldü/);
   await page.locator('#observation').evaluate(el=>el.dataset.ending='true');
   await page.locator('#observation').click();
   await send('Bu planın izleme süresi doldu mu?');await wait(/Doğrulanmış mum: 6\/6[\s\S]*kapanışlarıyla doldu/);
+  await send('Was this draft cancelled or did it expire?');
+  await wait(/tetiklenmeden süresi doldu[\s\S]*Doğrulanmış mum: 6\/6/);
+  assert.doesNotMatch(await answer.innerText(),/taslak iptal|gerçekleşti/);
+  assert.equal(await canvas.getAttribute('data-draws'),windowDraws);
+  assert.equal(await page.locator('#trace').textContent(),windowTrace);
+
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await page.locator('#retest').click();
   await send('Bu planın geri testi hangi mumda oldu?');
@@ -737,6 +752,7 @@ try{
   await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(triggerQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(completionQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Çıkış hangi mumda görüldü?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planı baştan sona hatırlat');await wait(/Grafiğin zaman dilimi farklı/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -1292,6 +1308,7 @@ try{
  console.log('Natural draft trigger status questions passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Natural saved draft observation length passed.');
+ console.log('Natural draft cancellation versus expiry questions passed.');
  console.log('Scoped plan outcome ambiguity passed.');
  console.log('Natural same-candle stop-target sequence questions passed.');
  console.log('Scoped plan trigger quality passed.');
