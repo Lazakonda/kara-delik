@@ -14,6 +14,13 @@ export function isAdamStructureRequest(input){
     !/\b(?:degil|istemiyorum|yapma|sil|kaldir|cizme\w*|gosterme\w*|isaretleme\w*|sadece|soru|acikla|nedir|dont|don t|do not|without|remove|only|emir|pozisyon|alarm|uyari|order|position|alert|stop|tp|sl|fvg|bos|choch)\b/.test(text);
 }
 
+// A closed command for the active chart's drawings, never a saved set or account.
+export function isAdamClearChart(input){
+  const text=String(input??'').toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD')
+    .replace(/\p{M}/gu,'').replace(/^[\s,]+|[\s.!?]+$/g,'').replace(/[,\s]+/g,' ');
+  return /^(?:(?:adam|lutfen|please) )*(?:temizle|grafigi temizle|temizle grafigi|(?:grafikteki )?(?:tum|butun) cizimleri (?:temizle|sil)|clear (?:the )?chart|clear all (?:chart )?drawings)(?: lutfen| please)?$/.test(text);
+}
+
 // Only recognize removal of this assistant's transient chart overlay.
 export function readAdamOverlayRemoval(input){
   const text=String(input??'').toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD')
@@ -209,12 +216,16 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
 }
 
 export function createGuidedPlayback({paint,allowed,schedule,cancel}){
-  let run=null,raf=null;
+  let run=null,retained=null,raf=null;
   function stop(){
     if(raf!==null)cancel(raf);
     raf=null;run=null;
   }
+  const pair=(left,right)=>Boolean(left?.group&&right.group&&left.group!==right.group&&
+    left.ownerKey===right.ownerKey&&overlayScope(left.identity)&&overlayScope(left.identity)===overlayScope(right.identity));
   function start(request){
+    retained=run?.frame?.done&&!run.running&&!run.reversing&&run.visible&&pair(run,request)?run:
+      pair(retained,request)?retained:null;
     stop();
     const active=run={...request,running:true,start:null,playhead:0,frame:plotFrame(0,request.count)};
     const tick=now=>{
@@ -237,7 +248,12 @@ export function createGuidedPlayback({paint,allowed,schedule,cancel}){
   }
   function clear(target,identity,{animate=false,finish}={}){
     const active=run,result=adamOverlayRemovalResult(target,active,identity);
-    if(result!=='removed')return result;
+    if(result!=='removed'){
+      if(result==='absent'&&adamOverlayRemovalResult(target,retained,identity)==='removed'){
+        retained=null;return 'removed';
+      }
+      return result;
+    }
     if(active.reversing){
       if(finish)active.finishRemoval=finish;
       return 'reversing';
@@ -267,5 +283,13 @@ export function createGuidedPlayback({paint,allowed,schedule,cancel}){
     raf=schedule(tick);
     return 'reversing';
   }
-  return {start,stop,clear,get:()=>run};
+  function clearChart(identity,ownerKey){
+    const owned=item=>item&&(!item.ownerKey||item.ownerKey===ownerKey)&&
+      adamOverlayRemovalResult('latest',item,identity)==='removed';
+    const primary=owned(run),secondary=owned(retained);
+    if(primary)stop();
+    if(secondary)retained=null;
+    return Number(Boolean(primary))+Number(Boolean(secondary));
+  }
+  return {start,stop,clear,clearChart,get:()=>run,getRetained:()=>retained};
 }

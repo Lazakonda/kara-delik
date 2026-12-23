@@ -14,7 +14,8 @@ import {fxReport,fxSelection} from '/src/adam-fx-reading.js';
 import {readAdamWatchLevelIntent} from '/src/adam-watch-level-intent.js';
 import {adamChatPhrase} from '/src/adam-chat-phrases.js';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from '/src/sloped-channel.js';
-import {createGuidedPlayback,paintGuidedPlot} from '/src/adam-guided-plot.js';
+import {createMarketDrawingState,marketDrawingScope,paintManualMarketDrawings} from '/src/manual-market-drawings.js';
+import {createGuidedPlayback,paintGuidedPlot,isAdamClearChart,isAdamStructureRequest} from '/src/adam-guided-plot.js';
 const phrase=(_en,tr)=>tr,priceText=x=>Number(x).toFixed(2),timeLabel=x=>x+' UTC',byId=id=>document.getElementById(id);
 const canvas=byId('chart'),context=canvas.getContext('2d'),clearGuided=document.createElement('button');
 let chartQuestion=null,ready=true,layerMostRecent=false;
@@ -23,28 +24,42 @@ const currentSymbol=()=>[name],view='bars',replayEnd=null,state='ready',source='
 const fixtureStart=Math.floor(Date.now()/3600000-320)*3600;
 const make=(i,extra=0)=>{const p=100+i*.1;return [fixtureStart+i*300,p,Math.max(p,p+extra)+1,Math.min(p,p+extra)-1,p+extra];};
 let bars=Array.from({length:253},(_,i)=>make(i,i===252?1.8:0));
-const scenarioSpider={stop(){}},resetGuided=()=>guided.stop(),marketDrawings={get:()=>({mode:null})};
+const scenarioSpider={stop(){}},resetGuided=()=>guided.stop(),marketDrawings=createMarketDrawingState();
+const objectTreeScope=()=>marketDrawingScope({kind:view,status:state,source,symbol:name,interval:loadedInterval});
+const studyProjection=()=>null,removeScenarioLayer=()=>false;
+function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer();}
+const adamExamples=()=>[{start:bars.length-14,at:bars.length-12,price:bars.at(-12)[4],low:bars.at(-12)[4]-.3,type:'fvg',label:'FVG',side:'up',time:bars.at(-12)[0]+300}];
+window.addManual=()=>{marketDrawings.select('horizontal');marketDrawings.point({time:bars.at(-1)[0],price:114});};
+window.drawingState=()=>({primary:guided.get()?.group,retained:guided.getRetained()?.group,
+ manual:marketDrawings.get().items.length,mode:marketDrawings.get().mode});
 const currentChannelReadiness=()=>ready;
 const motionAllowed=()=>false;
-const chartBroker='',pairWorkspace=null,chartTabOwner=()=>[name,loadedInterval,'fixture'],objectTreeCurrentKey=JSON.stringify;
+const chartBroker='',pairWorkspace=null,chartTabOwner=()=>JSON.stringify([name,loadedInterval,'fixture']),objectTreeCurrentKey=JSON.stringify;
 const lens=document.createElement('input');lens.id='lens';lens.value='5';document.body.append(lens);
 ${exact('function adamChannelWidthSample(){','function readAdamActiveWatch(request){')}
 let dockOpen=true;
 const chartReadingDock={isOpen:()=>dockOpen,response(){},showChart:()=>{if(matchMedia('(max-width:760px)').matches)dockOpen=false;return true;},
  recordVerified:label=>byId('proof').textContent=label,showResearchAction(){}};
+${exact('function runAdamClearChart(){','function guidedIdentity(){')}
+${exact('function askStructure(','let adamAverage=null;')}
 ${exact('function guidedIdentity(){','function runAdamCandleCsv(action){')}
 ${exact('function readAdamActiveWatch(request){','function showSpiderChannel(')}
 const guided=createGuidedPlayback({paint:draw,allowed:()=>false,schedule:requestAnimationFrame,cancel:cancelAnimationFrame});
 function draw(){
  context.clearRect(0,0,710,360);
- const overlay=guided.get();
- refreshAdamFx(overlay);
- if(!overlay||overlay.identity!==guidedIdentity()||!ready||overlay.watch.channel.key!==readAdamActiveWatch(overlay.watch.channel.request)?.key)return;
- const historicPrices=overlay.watch.channel.levels.map(l=>l.price);
+ marketDrawings.setScope(objectTreeScope());
+ const overlay=guided.get(),peer=guided.getRetained();
+ refreshAdamFx(overlay);refreshAdamFx(peer);
+ const overlays=[peer,overlay].filter(item=>item&&item.identity===guidedIdentity()&&ready&&
+   (!item.watch?.channel||item.watch.channel.key===readAdamActiveWatch(item.watch.channel.request)?.key));
+ const historicPrices=overlays.flatMap(item=>item.watch?.channel?.levels.map(l=>l.price)??[]);
  ${exact('    // Fit once when explicitly plotting FX.', '    const scale=manualPriceRange??')}
  const right=690,marketClip=[10,14,right,342],priceY=y=>manualPriceRange?340-(y-manualPriceRange.min)*320/(manualPriceRange.max-manualPriceRange.min):320-(y-100)*6;
- const closedBars=bars.slice(0,bars.length-chartOffset).slice(-60),position=i=>20+i*11,examples=[];
- ${exact('    if(overlay){\n      const {frame,plan,examples,watch,anchor}=overlay;', '    drawingTools?.paintCursor(context);').replace('    if(overlay){','    let guidedPaint=null;\n    if(overlay){')}
+ const firstVisible=Math.max(0,bars.length-chartOffset-60),ending=bars.length-chartOffset;
+ const closedBars=bars.slice(firstVisible,ending),position=i=>20+i*11,candleRight=right-40;
+ paintManualMarketDrawings(context,{frame:{left:10,top:14,right,bottom:342},first:firstVisible,priceY,position},marketDrawings.get());
+ let guidedPaint=null;
+ ${exact('    for(const overlay of overlays){','    drawingTools?.paintCursor(context);')}
  guidedPaint?.();
 }
 const present=(message,status,_action,evidence)=>{byId('reply').textContent=[message,evidence].filter(Boolean).join(' | ');};
@@ -56,7 +71,10 @@ function renderChartAnswer(){
 document.querySelector('form').addEventListener('submit',event=>{
  event.preventDefault();byId('proof').textContent='';
  dockOpen=true;
- const submitted=adamChatPhrase(byId('question-input').value);
+ const rawMessage=byId('question-input').value;
+ const submitted=adamChatPhrase(rawMessage);
+ ${exact('  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))','  // Route exact FX')}
+ if(isAdamStructureRequest(submitted)){askStructure('ict');return;}
  ${exact('  const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;', '  const exactDrawingName=')}
  present('Bu örnek yalnız FX komutunu çalıştırır.');
 });
@@ -66,7 +84,7 @@ window.changeView=(minutes,offset,narrow=false,symbol='TEST/USD')=>{
  bars=original.map(([t,...ohlc],i)=>[fixtureStart+i*minutes*60,...ohlc]);
  manualPriceRange=narrow?{min:120,max:125}:null;
  draw();
- return {visible:guided.get()?.visible,cutoff:guided.get()?.watch.channel.cutoff,interval:guided.get()?.watch.channel.interval};
+ return {visible:guided.get()?.visible,cutoff:guided.get()?.watch?.channel.cutoff,interval:guided.get()?.watch?.channel.interval};
 };
 canvas.addEventListener('click',draw);
 byId('short').addEventListener('click',()=>{bars=bars.slice(-30);guided.stop();draw();byId('proof').textContent='';byId('reply').textContent='';});
@@ -102,6 +120,35 @@ try{
      return data.some((value,i)=>i%4===3&&value>140);
    });
    await page.locator('canvas').click();assert(await ink(),'click retains FX');
+   const send=async value=>{
+     await page.getByRole('textbox',{name:'ADAM'}).fill(value);
+     await page.getByRole('button',{name:'Gönder'}).click();
+   };
+   const fxInk=()=>page.locator('canvas').evaluate(el=>{
+     const p=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+     let ink=0;for(let i=0;i<p.length;i+=4)if(p[i]<155&&p[i+1]>150&&p[i+2]>220&&p[i+3]>165)ink++;
+     return ink>50;
+   });
+   await page.evaluate(()=>window.addManual());
+   await send('ıct çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof')?.textContent.includes('doğrulandı'));
+   assert.deepEqual(await page.evaluate(()=>window.drawingState()),{primary:'structure',retained:'fx',manual:1,mode:''});
+   assert(await fxInk(),'FX pixels remain after the ICT draw');
+   assert.match(await page.getByRole('status').textContent(),/ICT.*FVG/s);
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof')?.textContent.includes('doğrulandı'));
+   assert.equal((await page.evaluate(()=>window.drawingState())).retained,'structure');
+   await page.evaluate(()=>{window.changeView(5,0,false,'OTHER/USD');window.addManual();window.changeView(5,0);});
+   await send('temizle grafiği');
+   assert.match(await page.getByRole('status').textContent(),/çizimleri temizledim/);
+   assert.deepEqual(await page.evaluate(()=>window.drawingState()),{primary:undefined,retained:undefined,manual:0,mode:''});
+   assert.equal(await ink(),false);
+   await page.evaluate(()=>window.changeView(5,0,false,'OTHER/USD'));
+   assert.equal((await page.evaluate(()=>window.drawingState())).manual,1);
+   await page.evaluate(()=>window.changeView(5,0));
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof')?.textContent.includes('doğrulandı'));
+
    const hour=await page.evaluate(()=>window.changeView(60,0));
    assert.equal(hour.interval,60);assert(await ink(),'new timeframe repainted');
    const pan=await page.evaluate(()=>window.changeView(60,4,true));
@@ -135,5 +182,6 @@ try{
    assert.deepEqual(errors,[]);
    await page.close();
  }
+ console.log('FX and ICT coexist; clear chart removes current drawings but keeps the other chart.');
  console.log('Typed FX, click, timeframe, pan, clipped scale, symbol isolation and missing-data refusal passed at 390/1440.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

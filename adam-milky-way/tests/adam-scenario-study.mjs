@@ -245,3 +245,11 @@ const record=(hit,stop)=>rankCandidates([{mode:'test',direction:1,reason:'ready'
 assert(record(0,4).choice);
 assert.equal(record(0,5).choice,null);
 assert(record(1,5).choice);
+
+for(const direction of [1,-1]){
+  const levels={...proposal.levels,entry:100,stop:100-direction*2,target:100+direction*4,direction};
+  const plan=studyAnswer(r,{...proposal,levels},{symbol:'XAU/USD',interval:5,source:'fixture',gate,price:String,time:String,t});
+  assert.match(plan.text,/Teyit bekleniyor: giriş eşiğini fitille aşmak yeterli değil/);
+  assert(plan.text.includes('Teyitten önce SL’ye temas taslağı geçersiz kılar: fiyat '+(direction===1?'≤ ':'≥ ')+levels.stop+' olursa.'));
+  assert.match(plan.text,/Giriş koşulu/);
+}

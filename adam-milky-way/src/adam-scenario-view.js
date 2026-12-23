@@ -494,8 +494,10 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     text.push((confirmed?t('Entry ','Giriş '):t('Entry test · ','Giriş koşulu · ')+condition+(above?' > ':' < '))+price(l.entry));
     text.push((confirmed?'':t('Scenario · ','Taslak · '))+'TP '+price(l.target)+'   SL '+price(l.stop));
     if(!confirmed){
-      text.push(t('Unconfirmed. A stop touch before confirmation cancels the draft.',
-        'Teyit bekleniyor. Önce SL’ye temas edilirse taslak iptal olur.'));
+      text.push(t('Unconfirmed: a wick through the entry threshold is not enough.',
+        'Teyit bekleniyor: giriş eşiğini fitille aşmak yeterli değil.'));
+      text.push(t('A stop touch invalidates the draft before confirmation: price ','Teyitten önce SL’ye temas taslağı geçersiz kılar: fiyat ')+
+        (above?'≤ ':'≥ ')+price(l.stop)+t('.',' olursa.'));
       const h=s.choice.past,n=h.hit+h.stop;
       text.push(t('Base rule history · ','Kural geçmişi · ')+(n?
         h.hit+t(' targets, ',' hedef, ')+h.stop+t(' stops',' stop'):t('no clear outcomes','net sonuç yok'))+

@@ -115,3 +115,6 @@ try{
  }
  console.log('Forward drawing: real legacy/ADAM 5 submit routing, guided callbacks, and progressive canvas pixels at 320/390/1440.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
+
+// The release smoke also exercises coexisting FX/ICT drawings and chart-scoped clearing.
+await import("./adam-fx-draw-browser.mjs");
