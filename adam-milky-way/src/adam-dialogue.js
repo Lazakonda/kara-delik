@@ -1,6 +1,6 @@
 import {readConditionalBreak} from './adam-conditional-break.js?v=99644';
 // Chat-only interpretation. Keep raw messages for history. No free-form code or trade execution.
-import {readAdamClosedCandleIntent} from './adam-closed-candle-reading.js?v=99663';
+import {readAdamClosedCandleIntent} from './adam-closed-candle-reading.js?v=99761';
 import {normalizeAdam,adamRequest,testAverage,hasSplitAdamNegation,readAdamCommandExplanation,readAdamRemovalQualifier} from './adam-conversation.js?v=99663';
 
 const vocabulary=[...new Set(('grafik grafikte grafikten grafige grafigi grafikteki cizdiklerini cizgileri cizimlerini '+

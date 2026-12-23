@@ -58,12 +58,12 @@ function preflight(input){
 }
 const getAdamDraftIntent=preflight,getAdamPlanEvidence=()=>null;
 const {getDraftIntent}= {
- ${take('  getDraftIntent:input=>readAdamDrawingOwnership(input,normalizeAdam)||isAdamCandleStateQuestion(input)||readAdamDataTimingQuestion(input)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(input)||isAdamCandleComparisonQuery(input)||readAdamBreakConfirmation(input)||readAdamReadOnlyStudy(input)||readAdamRemovalQualifier(input)?','  getPlanScope:')}
+ ${take('  getDraftIntent:input=>','  getPlanScope:')}
 };
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();
  const submitted=document.querySelector('input').value;
- document.body.dataset.needsChart=String((readAdamDrawingOwnership(submitted,normalizeAdam)||isAdamCandleStateQuestion(submitted)||readAdamDataTimingQuestion(submitted)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(submitted)||isAdamCandleComparisonQuery(submitted)||readAdamBreakConfirmation(submitted)||readAdamReadOnlyStudy(submitted)||readAdamRemovalQualifier(submitted)?getDraftIntent(submitted):preflight(submitted)).needsChart);
+ document.body.dataset.needsChart=String((readAdamClosedCandleIntent(submitted)==='close-time'||readAdamDrawingOwnership(submitted,normalizeAdam)||isAdamCandleStateQuestion(submitted)||readAdamDataTimingQuestion(submitted)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(submitted)||isAdamCandleComparisonQuery(submitted)||readAdamBreakConfirmation(submitted)||readAdamReadOnlyStudy(submitted)||readAdamRemovalQualifier(submitted)?getDraftIntent(submitted):preflight(submitted)).needsChart);
  ${take('  const explanation=chartReadingDock?.isOpen()?readAdamCommandExplanation(submitted):null;','  if(chartReadingDock?.isOpen()&&isAdamAlertRemoval(submitted)){')}
  const result=readAdamDialogue(submitted);
  if(result.issue||result.action||result.steps)runAdamDialogue(result);
@@ -108,6 +108,9 @@ try{
   assert.match(await answer.textContent(),/Salt okunur/);
   await ask('Kırılım teyitli mi, yoksa sadece fitil mi?');
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
+  await ask('Fiyatı değil, son mumun kapanış saatini söyle');
+  assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
+  assert.deepEqual(await page.evaluate(()=>window.fixture.actions()),[]);
   await ask('Son kapanan mumun hacmi kaç?');
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
   await ask('Son kapanan mum önceki mumdan büyük mü?');

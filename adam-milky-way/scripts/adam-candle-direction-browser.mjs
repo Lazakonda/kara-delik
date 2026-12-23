@@ -128,6 +128,18 @@ try{
   assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
   const config=q=>page.evaluate(q=>window.fixture.configure(q),q);
   await set(4,5);
+  for(const command of ['Fiyatı değil, son mumun kapanış saatini söyle','Not the price, tell me when the last candle closed']){
+    await ask(command);
+    assert.match(await answer.textContent(),/Mum kapanış zamanı: 600/,command);
+    assert.doesNotMatch(await answer.textContent(),/Son kapanış:|Açılış:|Kapanış:|900/);
+  }
+  await set(4,5,0);await ask('Fiyatı değil, son mumun kapanış saatini söyle');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await ask('Fiyatı değil, son mumun kapanış saatini söyle ve alarm kur');
+  assert.doesNotMatch(await answer.textContent(),/Mum kapanış zamanı:/);
+  await ask('Fiyatı değil, son mumun kapanış saatini söyleme');
+  assert.doesNotMatch(await answer.textContent(),/Mum kapanış zamanı:/);
+  await set(4,5);
   for(const command of ['Son mumun fiyatlarını söyle','Son kapanmış mumun OHLC’sini göster','Show the OHLC of the last closed candle']){
     await ask(command);
     assert.match(await answer.textContent(),/Mum kapanışı: 600.*Açılış: 4.*En yüksek: 10 · En düşük: 1.*Kapanış: 5/s);
@@ -141,6 +153,8 @@ try{
   assert.doesNotMatch(await answer.textContent(),/Açılış:/);
   await config({lens:5,paired:true});
   await ask('Son mumun fiyatlarını söyle');assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await ask('Fiyatı değil, son mumun kapanış saatini söyle');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
   await config({paired:false});
   await ask('Son mumun fiyatlarını söyle ve alarm kur');assert.equal(await answer.textContent(),'Başka soru');
 
@@ -356,3 +370,5 @@ try{
 }finally{await browser.close();await new Promise(r=>server.close(r));}
 
 console.log('Natural closed candle OHLC requests passed.');
+
+console.log('Natural close time correction stays read-only and verified.');

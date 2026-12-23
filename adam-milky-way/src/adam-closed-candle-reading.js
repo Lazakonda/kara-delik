@@ -13,6 +13,10 @@ export function readAdamClosedCandleIntent(value){
   if(compare)return (compare[1]??text).includes('govde')||text.startsWith('compare the body')||text.startsWith('compare body')?'body':'range';
   if(/^(?:son (?:kapanan |kapanmis )?mum onceki mumdan (?:daha )?(?:buyuk|kucuk|genis|dar) m[ui]|son iki (?:kapanmis )?mumu karsilastir|is the last closed candle bigger than the previous one)$/.test(text))
     return 'measure';
+  // A correction selects one read-only field; it cannot be the first half of an action.
+  if(typeof value==='string'&&value.length<=140&&!/["“”‘’«»`]/u.test(value)&&
+    /^(?:(?:fiyati|kapanis fiyatini|fiyatini) degil (?:en )?son (?:kapanan |kapanmis )?mumun kapanis (?:saatini|zamanini) (?:soyle|goster|ver)|not (?:the )?(?:price|closing price) (?:tell me|show me) (?:when the last (?:closed )?candle closed|the (?:close time|closing time) of the last (?:closed )?candle))$/.test(text))
+    return 'close-time';
   if(asks.has(text))return 'ohlc';
   if(/^(?:(?:(?:en )?son (?:kapanan |kapanmis )?|kapanmis son )mumun hacmi (?:kac|ne|nedir|ne kadar)|(?:what (?:is|was) the )?volume of the last closed candle|last closed candle volume)$/.test(text))
     return 'volume';
@@ -43,7 +47,7 @@ export function readAdamClosedCandleIntent(value){
   return null;
 }
 export const isAdamClosedCandleReading=value=>readAdamClosedCandleIntent(value)!==null;
-export const isAdamScopedCandleField=detail=>['volume','open','high','low','bounds','upper-wick','lower-wick','both-wicks','single-body','single-range','opening-gap'].includes(detail);
+export const isAdamScopedCandleField=detail=>['close-time','volume','open','high','low','bounds','upper-wick','lower-wick','both-wicks','single-body','single-range','opening-gap'].includes(detail);
 export function readAdamClosedCandle(bar,{interval,verifiedClosedAt,now}={}){
   const cadence=Number(interval)*60;
   if(!Array.isArray(bar)||bar.length<5||!Number.isSafeInteger(cadence)||cadence<=0||
@@ -127,6 +131,7 @@ export function formatAdamClosedCandleComparison(pair,{detail,price=String,time=
 }
 export function formatAdamClosedCandle(candle,{price=String,time=String,phrase=en=>en,detail='ohlc'}={}){
   if(!candle)return null;
+  if(detail==='close-time')return [phrase('Candle closed at: ','Mum kapanış zamanı: ')+time(candle.closedAt)];
   if(detail==='volume')return [
     phrase('The confirmed candle record available to ADAM has no verified volume value. This does not mean zero.',
       'ADAM’ın eriştiği kapanmış mum kaydında doğrulanmış hacim değeri yok. Bu, hacmin sıfır olduğu anlamına gelmez.'),
