@@ -600,7 +600,7 @@ try{
   const askCancellation='Teyitten önce stopa hangi mumda değdi?';
   const pastBefore=await canvas.getAttribute('data-visible'),cancelDraws=await canvas.getAttribute('data-draws');
   const cancelTrace=await page.locator('#trace').textContent();
-  await send(askCancellation);await wait(/teyitten önce stop teması göstermiyor[\s\S]*tetikten sonra SL görüldü/);
+  await send('Teyit gelmeden stop oldu mu?');await wait(/teyitten önce stop teması göstermiyor[\s\S]*tetikten sonra SL görüldü/);
   assert.doesNotMatch(await answer.innerText(),/İptal mumunun kapanış saati|Planlanan stop/);
   await page.locator('#outcome').evaluate(el=>el.dataset.preStop='true');
   await page.locator('#outcome').click();
@@ -609,6 +609,8 @@ try{
   assert.match(await answer.innerText(),/tam temas anını veya gerçekleşen bir emri göstermez/);
   await send('Which candle touched the stop before confirmation?');
   await wait(/İptal mumunun kapanış saati:/);
+  await send('Teyit gelmeden stop oldu mu?');await wait(/taslak iptal oldu, bu bir çıkış sayılmadı/);
+  await send('Did the stop get touched before confirmation?');await wait(/İptal mumunun kapanış saati:/);
   assert.equal(await canvas.getAttribute('data-visible'),pastBefore);
   assert.equal(await canvas.getAttribute('data-draws'),cancelDraws);
   assert.equal(await page.locator('#trace').textContent(),cancelTrace);
@@ -1268,6 +1270,7 @@ try{
  console.log('Scoped plan recap passed.');
  console.log('Scoped plan exit receipt passed.');
  console.log('Scoped pre-confirmation cancellation candle receipt passed.');
+ console.log('Natural pre-confirmation stop touch questions passed.');
  console.log('Scoped verified exit candle count passed.');
  console.log('Scoped conditional draft follow-up help passed.');
  console.log('Scoped saved market data provider questions passed.');

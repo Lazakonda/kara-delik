@@ -145,7 +145,7 @@ export function readScenarioRequest(raw,resolve,context=false){
     question.match(/^how many (?:closed )?candles passed (?:from|after) confirmation (?:to|until) (?:the )?(target|stop|exit)$/);
   if(exitDuration)return {kind:'review',focus:'outcome',exitReceipt:({hedefe:'target',stopa:'stop',cikisa:'either',exit:'either'})[exitDuration[1]]??exitDuration[1],exitDuration:true};
   // A stop before a qualifying close cancels the draft; it is not an exit.
-  if(/^(?:(?:teyitten|tetik teyidinden) once (?:stopa|sl ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:stop|sl) teyitten once hangi mumda goruldu|which candle touched the stop before confirmation)$/.test(question))
+  if(/^(?:(?:teyitten|tetik teyidinden) once (?:stopa|sl ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:stop|sl) teyitten once hangi mumda goruldu|(?:tetik )?(?:teyit|teyidi|onay|onayi) gelmeden (?:(?:stop|sl) oldu|(?:stopa|sl ye) (?:degdi|temas etti)) m[ui]|did (?:the )?stop (?:get touched|level get touched) before (?:trigger )?confirmation|which candle touched the stop before confirmation)$/.test(question))
     return {kind:'review',focus:'outcome',exitReceipt:'cancelled'};
   // Only recall a previous draft's observed exit; never submit one.
   if(/^(?:(?:stopa|sl ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:stop|sl) hangi mumda goruldu)$/.test(question))

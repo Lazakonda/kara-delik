@@ -185,7 +185,7 @@ assert.match(receipt([trig],{...recorded,scan:{...recorded.scan,window:[candle(0
 assert.match(auditTriggerCopy(recorded,{status:'active',triggerTime:trig[0],triggerPrice:105},[first,trig],step,receiptOptions),/Tetik mumunu doğrulayamadım/);
 assert.match(receipt([candle(1,101,103,96,99)],short),/Gözlenen tetik kapanışı: 99 · Planlanan giriş: 100/);
 
-for(const [phrase,exitReceipt] of [['Stopa hangi mumda değdi?','stop'],['Hedefe ne zaman temas etti?','target'],['Çıkış hangi mumda görüldü?','either'],['Teyitten önce stopa hangi mumda değdi?','cancelled'],['Which candle touched the stop before confirmation?','cancelled']]){
+for(const [phrase,exitReceipt] of [['Stopa hangi mumda değdi?','stop'],['Hedefe ne zaman temas etti?','target'],['Çıkış hangi mumda görüldü?','either'],['Teyitten önce stopa hangi mumda değdi?','cancelled'],['Which candle touched the stop before confirmation?','cancelled'],['Teyit gelmeden stop oldu mu?','cancelled'],['Tetik onayı gelmeden stopa değdi mi?','cancelled'],['Did the stop get touched before confirmation?','cancelled']]){
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',exitReceipt});
  assert.equal(parse(phrase.slice(0,-1)+' ve kapat'),null);
  assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
@@ -222,6 +222,7 @@ assert.match(exitAnswer([candle(1,101,103,96,99),candle(2,99,106,91,99)],'stop',
 const preStop=candle(1,98,99,94,96),preShortStop=candle(1,101,105,100,102);
 assert.match(exitAnswer([preStop]),/taslak iptal oldu, bu bir çıkış sayılmadı/);
 assert.match(exitAnswer([preStop],'cancelled'),new RegExp('İptal mumunun kapanış saati: '+(start+2*step)+'[\\s\\S]*Mumun en düşüğü: 94 · Planlanan stop: 95'));
+assert.doesNotMatch(exitAnswer([preStop],'cancelled',recorded,preStop[0]+step-1),/İptal mumunun kapanış saati|Planlanan stop/);
 assert.match(exitAnswer([preShortStop],'cancelled',short),/Mumun en yükseği: 105 · Planlanan stop: 105/);
 assert.doesNotMatch(exitAnswer([candle(1,99,99.5,95.1,96)],'cancelled'),/İptal mumunun kapanış saati|Planlanan stop/);
 assert.match(exitAnswer([trig,stopBar],'cancelled'),/teyitten önce stop teması göstermiyor.*tetikten sonra SL/);
