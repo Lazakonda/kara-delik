@@ -169,6 +169,11 @@ for(const phrase of ['Bu planı hangi mum tetikledi?','Planın tetik kapanışı
  assert.equal(parse(phrase.slice(0,-1)+' ve emir ver'),null);
  assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
 }
+for(const q of ['Kapanış geldi ama neden teyit olmadı?','Bu planın son kapanışı neden teyit sayılmadı?','Why didn’t the close confirm this plan?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',receipt:true,whyPending:true});
+ assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
+}
 const receiptOptions={time:String,price:String,t:tr};
 function receipt(after,draft=recorded,cutoff=now){
  const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
@@ -179,6 +184,17 @@ assert.match(receipt([trig,candle(2,101,111,94,105)]),/Gözlenen tetik kapanış
 assert.match(receipt([candle(1,99,106,94,104)]),/teyit sayılmadı/);
 assert.doesNotMatch(receipt([trig],recorded,start+step),/Gözlenen tetik/);
 assert.match(receipt([waitingBars[0]]),/henüz tetiklenmedi/);
+const pendingWhy=(after,draft=recorded,cutoff=now)=>{
+ const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
+ return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,whyPending:true,now:cutoff});
+};
+assert.match(pendingWhy([waitingBars[0]]),/Son incelenen kapanış: 98.*Kapanış giriş eşiğini aşmadı/);
+assert.match(pendingWhy([candle(1,103,105,99,101)]),/Mum gövdesi plan yönünde kapanmadı/);
+assert.doesNotMatch(pendingWhy([trig]),/Son incelenen kapanış:/);
+assert.doesNotMatch(pendingWhy([waitingBars[0]],recorded,start+step),/Son incelenen kapanış:/);
+assert.match(pendingWhy([waitingBars[2]]),/eksik mum/);
+assert.match(pendingWhy([trig],{...recorded,selection:{kind:'conditional',levels:{...plan,mode:'pullback'}}}),/Daha önce ayrı bir mumda geri test yoktu/);
+
 assert.match(receipt([trig,waitingBars[2]]),/eksik mum/);
 assert.match(receipt([trig],prev),/Tetik mumunu doğrulayamadım/);
 assert.match(receipt([trig],{...recorded,scan:{...recorded.scan,window:[candle(0,98,100,96,99)]}}),/kaynak mumun yüklü değerleri kayıttan farklı/);

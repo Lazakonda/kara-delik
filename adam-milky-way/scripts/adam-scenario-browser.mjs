@@ -629,6 +629,10 @@ try{
   await send(triggerQuestion);await wait(/henüz tetiklenmedi/);
   assert.doesNotMatch(await answer.innerText(),/Tetik mumunun kapanış saati/);
   await send('Is the trigger confirmed or still pending?');await wait(/henüz tetiklenmedi/);
+  const whyPending='Kapanış geldi ama neden teyit olmadı?';
+  await send(whyPending);await wait(/Son incelenen kapanış: 98\.000[\s\S]*Kapanış giriş eşiğini aşmadı/);
+  await send('Why didn’t the close confirm this plan?');await wait(/Kapanış giriş eşiğini aşmadı/);
+
   assert.equal(await page.locator('#trace').textContent(),triggerTrace);
   assert.equal(await canvas.getAttribute('data-draws'),triggerDraws);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -753,6 +757,7 @@ try{
   await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(triggerQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(whyPending);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send(completionQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Çıkış hangi mumda görüldü?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planı baştan sona hatırlat');await wait(/Grafiğin zaman dilimi farklı/);
@@ -1322,6 +1327,7 @@ try{
  console.log('Scoped saved conditional draft direction passed.');
  console.log('Scoped plan trigger receipt passed.');
  console.log('Natural draft trigger status questions passed.');
+ console.log('Natural closing candle without confirmation questions passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Natural saved draft observation length passed.');
  console.log('Natural draft cancellation versus expiry questions passed.');

@@ -1,4 +1,4 @@
-import {contextRisk} from './adam-scenario-context.js?v=99723';
+import {contextRisk,inspectPriorWindow} from './adam-scenario-context.js?v=99723';
 
 const direction=(d,t)=>d===1?t('up','yukarı'):d===-1?t('down','aşağı'):t('flat','yatay');
 const period=(n,t)=>n%1440===0?n/1440+t('d',' gün'):n%60===0?n/60+t('h',' sa'):n+t('m',' dk');
@@ -152,7 +152,7 @@ export function auditWindowCopy(previous,out,closed,step,{time,t}){
 
 // Only auditPrior can confirm a trigger. Rejoin its receipt to an exact
 // observed source candle and keep the model's reference separate from a fill.
-export function auditTriggerCopy(previous,out,closed,step,{time,price,t}){
+export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPending=false,now=null}){
   const unknown=t('I could not verify the trigger candle.','Tetik mumunu doğrulayamadım.');
   const plan=previous?.selection?.levels;
   if(!previous?.scan?.window?.length||!Number.isFinite(plan?.entry))return unknown;
@@ -162,6 +162,24 @@ export function auditTriggerCopy(previous,out,closed,step,{time,price,t}){
     t('No later closed candle is available to check the trigger.','Tetiği kontrol etmek için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
   if(out.triggerTime===null){
     if(out.status==='ambiguous')return t('The would-be trigger candle was ambiguous, so it was not counted as confirmed.','Tetik adayı mum belirsiz olduğu için teyit sayılmadı.');
+    if(whyPending&&['waiting','expired'].includes(out.status)){
+      const check=inspectPriorWindow(previous,closed,step,now),bar=check.forward?.at(-1);
+      if(!check.sourceKnown||!bar||!Number.isFinite(now)||![1,-1].includes(plan.direction))return unknown;
+      const [at,open,,,close]=bar,side=plan.direction;
+      const beyond=side*(close-plan.entry),body=side*(close-open);
+      const reasons=[];
+      if(beyond<=0)reasons.push(t('The close did not go past the entry threshold.','Kapanış giriş eşiğini aşmadı.'));
+      if(body<=0)reasons.push(t('The body did not close in the planned direction.','Mum gövdesi plan yönünde kapanmadı.'));
+      if(Object.hasOwn(plan,'pattern')){
+        if(beyond>0&&beyond<plan.minClearance)reasons.push(t('The close cleared the threshold by too little.','Kapanış eşiği aştı ama gereken payı bırakmadı.'));
+        if(body>0&&body<plan.minBody)reasons.push(t('The directional body was smaller than required.','Plan yönündeki mum gövdesi gereken büyüklüğe ulaşmadı.'));
+      }
+      if(plan.mode==='pullback'&&(!Number.isSafeInteger(out.retestTime)||out.retestTime>=at))
+        reasons.push(t('There was no separate earlier retest.','Daha önce ayrı bir mumda geri test yoktu.'));
+      if(!reasons.length)return status+' '+unknown;
+      return status+'\n'+t('Last checked close: ','Son incelenen kapanış: ')+price(close)+' · '+time(at+step)+' · '+
+        t('Planned entry threshold: ','Planlanan giriş eşiği: ')+price(plan.entry)+'. '+reasons.join(' ');
+    }
     if(['waiting','expired','cancelled'].includes(out.status))return status;
     return unknown;
   }
