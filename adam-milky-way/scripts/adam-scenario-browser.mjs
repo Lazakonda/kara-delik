@@ -703,9 +703,17 @@ try{
     assert.equal(await trace.textContent(),doneTrace);
     assert.equal(await canvas.getAttribute('data-draws'),doneDraws);
     await send(tr?'Animasyonu tekrar göster':'Replay the chart animation');
-    await wait(tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/);
+    assert.match(await answer.innerText(),tr?/Önceki kısmi çizim tamamlandı.*yeniden oynatılamıyor.*yeni çizim yapmadım/is:
+      /The previous partial drawing finished.*cannot be replayed.*did not add a new drawing/is);
+    assert.equal(await canvas.getAttribute('data-draws'),doneDraws);
+    assert.equal(await trace.textContent(),doneTrace);
+    await send(rangeQuestion);
+    assert.match(await answer.innerText(),range);
     assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
     await page.locator('#other').click();
+    await send(tr?'Animasyonu tekrar göster':'Replay the chart animation');
+    await wait(tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/);
+    assert.doesNotMatch(await answer.innerText(),tr?/Önceki kısmi çizim tamamlandı/:/The previous partial drawing finished/);
     await send(rangeQuestion);
     await wait(tr?/doğrulanmış bir mum aralığı yok/:/no verified candle range/);
     assert.doesNotMatch(await answer.innerText(),range);
@@ -2487,6 +2495,7 @@ try{
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('Quoted or questioned drawing choices never start an animation, and Stop clears the choice.');
+ console.log('Replay distinguishes a completed partial animation from a missing recording and leaves the chart unchanged.');
  console.log('A completed partial animation reports its exact closed-candle range without drawing or using stale data.');
  console.log('Offline visible gap readings label loaded closes and never claim live analysis or draw.');
  console.log('A direct analysis gap question reports only verified visible intervals, without drawing or diagnosing the cause.');
