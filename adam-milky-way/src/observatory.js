@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99804";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99805";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6071,8 +6071,10 @@ function isAdamBareDraw(input){
 }
 function readAdamDrawChoice(input){
   const text=normalizeAdam(input);
-  const match=/^(?:(ict|fx) olani|the (ict|fx) one)(?: (.+))?$/.exec(text);
-  return match?{kind:match[1]??match[2],extra:Boolean(match[3])}:null;
+  const match=/^(?:(ict|fx|analiz) olani|the (ict|fx|analysis) one)(?: (.+))?$/.exec(text);
+  if(!match)return null;
+  const kind=match[1]??match[2];
+  return {kind:kind==='analiz'?'analysis':kind,extra:Boolean(match[3])};
 }
 function adamDrawChoiceScope(){
   if(view!=='bars'||state!=='ready'||chartType!=='candles'||!source||!bars.length||
@@ -11474,8 +11476,8 @@ byId('question-form').addEventListener('submit', (event) => {
   }
   const drawingReply=chartReadingDock?.isOpen()?readAdamDrawChoice(rawMessage):null;
   if(drawingReply){
-    const fx=drawingReply.kind==='fx';
-    const command=fx?phrase('Draw FX','FX çiz'):phrase('Draw ICT','ICT çiz');
+    const fx=drawingReply.kind==='fx',analysis=drawingReply.kind==='analysis';
+    const command=analysis?phrase('Analyze','Analiz et'):fx?phrase('Draw FX','FX çiz'):phrase('Draw ICT','ICT çiz');
     if(drawingReply.extra){
       replyAdam(phrase('Send only “'+command+'” if that is what you want. Nothing was drawn.',
         'Yalnız “'+command+'” yaz. Yeni çizim yapmadım.'));return;
@@ -11488,8 +11490,9 @@ byId('question-form').addEventListener('submit', (event) => {
       replyAdam(phrase('The chart or candle data changed, or the view no longer matches. Nothing was drawn. Ask “'+command+'” on the intended chart.',
         'Grafik veya mum verisi değişti ya da görünüm artık eşleşmiyor. Yeni çizim yapmadım. İstediğin grafikte “'+command+'” yaz.'));return;
     }
-    if(!fx)askStructure('ict');
-    else runAdamSlopedDrawing(readAdamWatchLevelIntent(command),command);
+    if(analysis)runScenarioRequest(studyRequest(command));
+    else if(fx)runAdamSlopedDrawing(readAdamWatchLevelIntent(command),command);
+    else askStructure('ict');
     return;
   }
   if(chartReadingDock?.isOpen()&&isAdamFxVsIctQuestion(rawMessage)){

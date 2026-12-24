@@ -12,6 +12,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
+import {normalizeAdam} from '/src/adam-conversation.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
 import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from '/src/adam-scenario-study.js';
@@ -103,8 +104,13 @@ ${source('const adamChartSymbolShortcuts=', 'function adamMetalCatalogAnswer(')}
 ${source('async function preflightAdamChart(', 'function readAdamDialogue(')}
 ${source('function adamVerifiedClosedChartWindow(', 'function adamRelativePanScope(')}
 ${source('let adamScenarioLayer=null;', 'function liveAdamScenarioProof(')}
+const objectTreeCurrentKey=owner=>owner,guidedIdentity=()=>tab+'|'+loadedInterval+'|'+source;
+const isAdamClearChart=()=>false;
+${source('function isAdamBareDraw(', 'function isAdamFxCandleReadiness(')}
 byId('question-form').onsubmit=e=>{
  e.preventDefault();const rawMessage=document.querySelector('input').value;output.textContent='';
+ ${source('  const choiceTurn=chartQuestion,drawChoice=choiceTurn?.drawChoice;', '  const scopedAction=')}
+ ${source('  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))','  if(chartReadingDock?.isOpen()&&isAdamFxVsIctQuestion(rawMessage))')}
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
  replyAdam('No match');
 };
@@ -343,8 +349,23 @@ try{
     await page.emulateMedia({reducedMotion:'no-preference'});
     await fixture.evaluate(el=>{el.dataset.gapTour='partial';el.dataset.forming='true';});
     await fixture.click();
-    const trace=page.locator('#trace');
-    await send(analyze);
+    const trace=page.locator('#trace'),choice=tr?'Analiz olanı':'The analysis one',bare=tr?'çiz':'draw';
+    const prompt=tr?/Ne çizmemi istersin/:/What should I draw/;
+    const noChoice=tr?/Açık bir çizim seçeneği yok/:/no pending drawing choice/;
+    const initialTrace=await trace.textContent();
+    await send(choice);await wait(noChoice);
+    await send(bare);await wait(prompt);
+    await send(choice+(tr?' değil, FX çiz':', no, draw FX'));
+    await wait(tr?/Yeni çizim yapmadım/:/Nothing was drawn/);
+    await send(bare);await wait(prompt);
+    // The next provider revision no longer matches the offered option.
+    await fixture.click();
+    await send(choice);
+    await wait(tr?/Grafik veya mum verisi değişti/:/chart or candle data changed/);
+    assert.equal(await trace.textContent(),initialTrace);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    await send(bare);await wait(prompt);
+    await send(choice);
     await page.locator('canvas[data-gap-visible="true"]').waitFor();
     assert(await canvas.evaluate(el=>el.getContext('2d').getImageData(0,0,el.width,el.height).data
       .some((channel,i,rgba)=>i%4===0&&channel===146&&rgba[i+1]===239&&rgba[i+2]===250&&rgba[i+3]>160)));
@@ -388,7 +409,8 @@ try{
     await fixture.evaluate(el=>el.dataset.gapTour='short');
     await fixture.click();
     const beforeShort=(await trace.textContent()).length;
-    await send(analyze);
+    await send(bare);await wait(prompt);
+    await send(choice);
     await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
     const minimum=tr?/en uzun kesintisiz bölüm.*7 kapanış.*en az 8/:/longest uninterrupted stretch.*7 closed candles.*at least 8/i;
     assert.match(await answer.innerText(),minimum);
@@ -2112,6 +2134,7 @@ try{
  console.log('Background-interrupted visible animation explains its scoped failure without allowing replay.');
  console.log('Verified visible candle animation completion reports its limited scope and cannot be replayed.');
  console.log('Short visible animation refusals retain a scoped reason for follow-ups without allowing replay.');
+ console.log('The short analysis choice uses the verified chart tour and keeps the candle-data guard.');
  console.log('Interrupted NASDAQ candle feeds trace only the verified visible segment without making a live claim.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
