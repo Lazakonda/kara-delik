@@ -5,7 +5,8 @@ const cfg={end:15,interval:5,verifiedClosedAt:4800,now:4800};
 assert.deepEqual(readAdamRsiAtrQuestion('RSI 14 kaç?'),['rsi']);
 assert.deepEqual(readAdamRsiAtrQuestion('ATR değeri'),['atr']);
 assert.deepEqual(readAdamRsiAtrQuestion('RSI14 ve ATR14 kaç?'),['rsi','atr']);
-for(const q of ['RSI nedir?','ATR14 çiz','XAUUSD RSI14 kaç?','RSI21 kaç?'])assert.equal(readAdamRsiAtrQuestion(q),null);
+for(const q of ['Bu ATR kaç?','Bu ATR(14) kaç?','What is the current ATR value?','What is the current ATR(14) value?'])assert.deepEqual(readAdamRsiAtrQuestion(q),['atr'],q);
+for(const q of ['Bu ATR ne?','What is ATR?','Bu ATR kaç ve FX çiz','Do not read the current ATR value','RSI nedir?','ATR14 çiz','XAUUSD RSI14 kaç?','RSI21 kaç?'])assert.equal(readAdamRsiAtrQuestion(q),null);
 for(const [direction,rsi] of [[0,50],[1,100],[-1,0]]){
  const readings=adamRsiAtrEvidence(fixture(direction),['rsi','atr'],cfg);
  assert.equal(readings.values[0][1].value,rsi);

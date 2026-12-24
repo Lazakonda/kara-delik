@@ -13,6 +13,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
+import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '/src/adam-rsi-atr-reading.js';
 import {adamTermExplanations} from '/src/adam-chart-action.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
@@ -67,8 +68,14 @@ const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
 const replyAdam=(s,details='',historyReading=null,fullReading=null)=>{chartQuestion={workspaceReply:s,workspaceDetails:details,historyReading,fullReading};output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
 const present=text=>{output.textContent=text;};
+const visibleCandleEnd=()=>bars.length-chartOffset,format=n=>n.toFixed(3);
+const chartReadinessEvidence=({last,minutes})=>({kind:'ready',lastClosed:last+minutes*60});
+${source('function currentAdamIndicatorReading(', 'function adamPriceAlarmScope(')}
+window.setAtrFixtureGap=()=>{bars.splice(bars.length-5,1);draw();};
 function renderChartAnswer(){
  if(chartQuestion){
+  ${source('  if(chartQuestion.smaReading||chartQuestion.rsiAtrReading||chartQuestion.smaCrossReading){', '  if(chartQuestion.workshopRun){')}
+
   ${source('  if(chartQuestion.termExplanations?.length){','\n  }\n').trim()}
   }
  }
@@ -120,6 +127,7 @@ byId('question-form').onsubmit=e=>{
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
  const input=rawMessage;
  ${source('  const termExplanations=chartReadingDock?.isOpen()?adamTermExplanations(input):[];', '  const earlyGuard=')}
+ ${source('  const rsiAtrTypes=chartReadingDock?.isOpen()?readAdamRsiAtrQuestion(input):null;', '  const smaCrossMode=')}
  replyAdam('No match');
 };
 byId('outcome').onclick=()=>{
@@ -308,6 +316,22 @@ try{
     assert.equal(await canvas.evaluate(el=>el.toDataURL()),before);
     assert.equal(await canvas.getAttribute('data-draws'),draws);
     assert.equal(await trace.textContent(),events);
+    const askValue=tr?'Bu ATR kaç?':'What is the current ATR value?';
+    await send(askValue);
+    await wait(/BTC\/USD · 5 (?:dk)|BTC\/USD · 5m/);
+    await wait(/ATR14: [1-9][0-9]*\.[0-9]{3}/);
+    assert.match(await answer.innerText(),tr?/Mum kapanışı: .*Wilder/s:/Candle closed: .*Wilder/s);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),before);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await trace.textContent(),events);
+    await page.locator('#other').evaluate(el=>el.dataset.symbol='XAU/USD');
+    await page.locator('#other').click();
+    await wait(tr?/RSI\/ATR örneği değişti/:/RSI\/ATR sample changed/);
+    assert.doesNotMatch(await answer.innerText(),/ATR14:/);
+    await page.evaluate(()=>window.setAtrFixtureGap());
+    await send(askValue);
+    await wait(tr?/ATR14: Yeterli geçerli ve ardışık kapanmış mum yok/:/ATR14: Not enough valid consecutive closed candles/);
+    assert.match(await answer.innerText(),/XAU\/USD/);
   }
   for(const language of ['tr','en']){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
@@ -2182,6 +2206,7 @@ try{
  console.log('A same-chart candle revision explains a stale animation reason without redrawing.');
  console.log('A completed analysis corrects a missing-drawing question without starting another chart tour.');
  console.log('High and low ATR are explained relative to the same chart history without a live value or a trade signal.');
+ console.log('Natural ATR value questions report only a scope-checked verified sample and reject gaps.');
  console.log('ATR definition questions explain volatility without reading a value or changing the chart.');
  console.log('Why the analysis was not drawn reports only the scoped animation reason without redrawing.');
  console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');
