@@ -419,6 +419,14 @@ assert.equal(readReady([first,candle(2,99,102,98,100)],{now:start+3*step}).reaso
 assert.equal(readReady([first],{}, {...readyDraft,scan:{...readyDraft.scan,window:[candle(-1,98,100,97,99),first]}}).reason,'source-unmatched');
 assert.match(recheckReadinessCopy(readReady(),receiptOptions),/beklenen sonraki kapanış: .*Yeni analiz yapmadım/);
 assert.doesNotMatch(recheckReadinessCopy(readReady([first],{session:null}),receiptOptions),/beklenen sonraki kapanış/);
+const pausedDraftOptions={...receiptOptions,pausedDraft:true};
+const pausedDraftCopy=recheckReadinessCopy(readReady(),pausedDraftOptions);
+assert.match(pausedDraftCopy,/Son doğrulanmış kapanış: .*Stop teması nedeniyle.*yeni ve doğrulanmış bir kapanış/);
+assert.doesNotMatch(pausedDraftCopy,/beklenen sonraki kapanış/);
+for(const reason of ['closed','offline','source-changed','gap','not-ready']){
+  const guarded=recheckReadinessCopy({reason},pausedDraftOptions);
+  assert.doesNotMatch(guarded,/Stop teması nedeniyle|Son doğrulanmış kapanış:|beklenen sonraki kapanış/);
+}
 
 const closeCopy=(check,loadedClose)=>recheckReadinessCopy(check,{...receiptOptions,closeTime:true,loadedClose});
 assert.match(closeCopy(readReady(),start+step),new RegExp('Son doğrulanmış kapanış: '+(start+step)));

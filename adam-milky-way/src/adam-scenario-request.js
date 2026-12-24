@@ -149,7 +149,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Ask when evidence may be ready, without running or scheduling a recheck.
   if(/^(?:bekliyor diyorsun son kapanis ne zaman|(?:bu )?(?:plan|taslak|senaryo) icin son dogrulanmis kapanis ne zaman|when was the last verified close for (?:this|the) (?:plan|draft))$/.test(question))
     return {kind:'review',focus:'recheck-readiness',closeTime:true};
-  if(/^(?:(?:bu )?plani ne zaman tekrar kontrol etmek mantikli|(?:bu )?plani tekrar kontrol etmek icin hangi kapanisi beklemeliyim|(?:bu )?plani tekrar kontrol etmek icin yeni mum bekleyeyim mi|when should i recheck the plan)$/.test(question))
+  if(/^(?:(?:bu )?plan ne zaman tekrar kontrol edilmeli|(?:bu )?plani ne zaman tekrar kontrol etmek mantikli|(?:bu )?plani tekrar kontrol etmek icin hangi kapanisi beklemeliyim|(?:bu )?plani tekrar kontrol etmek icin yeni mum bekleyeyim mi|when should i recheck the plan)$/.test(question))
     return {kind:'review',focus:'recheck-readiness'};
   // Diagnose only the source evidence of a saved outcome.
   if(/^(?:(?:bu )?planin sonucunu kontrol ederken hangi mum eksik|(?:bu )?taslagin sonuc verisinde bosluk nerede|(?:bu )?planin kaynak mumlari degisti mi|which candle is missing from the plan outcome|sonuca karar vermek icin veri yeterli mi|(?:bu )?(?:taslagin|planin) sonucunu (?:dogrulamak|kontrol etmek) icin yeterli (?:mum|veri) var mi|is there enough (?:verified )?(?:data|candle data) to (?:check|verify) (?:this|the) (?:draft|plan) s outcome)$/.test(question))

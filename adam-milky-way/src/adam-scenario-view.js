@@ -1,6 +1,6 @@
 import {depthCopy} from './adam-chart-depth.js?v=99720';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
-import {contextCopy,auditCopy} from './adam-context-copy.js?v=99753';
+import {contextCopy,auditCopy} from './adam-context-copy.js?v=99823';
 import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99776';
 
 import {scenarioRuleVersion} from './market.js?v=99341';

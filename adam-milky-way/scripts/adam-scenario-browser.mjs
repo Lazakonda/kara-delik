@@ -28,6 +28,7 @@ const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
 const phrase=(en,tr)=>useEnglish?en:tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
 const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready',uploadState='idle';
+window.setTestMarketSession=kind=>{liveState.marketStatus=kind?{kind}:null;};
 let replayEnd=null;
 const output=document.querySelector('output'),trace=byId('trace'),chart=byId('chart'),clearGuided={};
 const instruments=['BTC/USD','XAU/USD'].map(name=>({name,code:name.replace('/','')}));
@@ -347,6 +348,19 @@ try{
       assert.match(await answer.innerText(),tr?/kapanmış mumla yeniden kontrol/:/recheck with a closed candle/);
       assert.doesNotMatch(await answer.innerText(),/Eksik koşul:|Required:|[<>] [0-9]/);
     }
+    const when=tr?'Bu plan ne zaman tekrar kontrol edilmeli?':'When should I recheck the plan?';
+    const pauseClose=tr?/Stop teması nedeniyle taslak duraklatıldı.*yeni ve doğrulanmış bir kapanış/:/The stop touch paused the draft.*new verified close/;
+    await send(when);
+    assert.match(await answer.innerText(),pauseClose);
+    const close=await canvas.getAttribute('data-latest-close');
+    assert.match(await answer.innerText(),new RegExp((tr?'Son doğrulanmış kapanış: ':'Last verified close: ')+close));
+    assert.doesNotMatch(await answer.innerText(),tr?/beklenen sonraki kapanış:/:/expected next close:/);
+    await page.evaluate(()=>window.setTestMarketSession('closed'));
+    await send(when);
+    assert.match(await answer.innerText(),tr?/piyasanın kapalı olduğunu bildiriyor/:/market is closed/);
+    assert.doesNotMatch(await answer.innerText(),new RegExp(close));
+    await page.evaluate(()=>window.setTestMarketSession(null));
+    assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
     await send(tr?'Bu plan neden beklemede ve FX çiz?':'Why is this plan on hold and draw FX?');
     assert.equal(await answer.innerText(),'No match');
     assert.equal(await page.locator('#trace').textContent(),latchedTrace);
@@ -2382,6 +2396,7 @@ try{
   }
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Recheck readiness shows the last verified close for a paused draft without promising a new close.');
  console.log('Wait questions report a recorded pre-confirmation stop touch instead of an entry threshold.');
  console.log('Natural invalidation questions distinguish the recorded rule from a prior stop touch without drawing.');
  console.log('Natural trigger follow-ups explain the recorded close and candle requirements only on the current chart.');

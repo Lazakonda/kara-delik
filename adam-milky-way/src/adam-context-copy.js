@@ -370,7 +370,7 @@ export function auditDataCopy(check,step,{time,t}){
   }
 }
 
-export function recheckReadinessCopy(check,{time,t,closeTime=false,loadedClose=null}){
+export function recheckReadinessCopy(check,{time,t,closeTime=false,loadedClose=null,pausedDraft=false}){
   const messages={
     offline:['Offline. I cannot check for a new close.','Bağlantı yok; yeni kapanışı doğrulayamıyorum.'],
     paused:['Automatic refresh is paused. No new close is confirmed.','Otomatik yenileme duraklatıldı; yeni kapanış teyit edilmedi.'],
@@ -397,6 +397,12 @@ export function recheckReadinessCopy(check,{time,t,closeTime=false,loadedClose=n
     if(Number.isSafeInteger(loadedClose)&&loadedClose!==verified)
       lines.push(t('Last loaded close (not verified for this plan): ','Son yüklü kapanış (bu plan için doğrulanmadı): ')+time(loadedClose)+'.');
     return lines.concat(t('I did not run a new analysis.','Yeni analiz yapmadım.')).join(' ');
+  }
+  if(pausedDraft&&['same-close','forming','not-loaded'].includes(check.reason)&&Number.isSafeInteger(check.lastClose)){
+    return [base,t('Last verified close: ','Son doğrulanmış kapanış: ')+time(check.lastClose)+'.',
+      t('The stop touch paused the draft. Wait for a new verified close before rechecking.',
+        'Stop teması nedeniyle taslak duraklatıldı. Yeniden kontrol için yeni ve doğrulanmış bir kapanış bekle.'),
+      t('I did not run a new analysis.','Yeni analiz yapmadım.')].join(' ');
   }
   return base+(check.reason==='new-close'?time(check.lastClose)+'.':'')+
     (Number.isSafeInteger(check.next)?' '+t('If data continues without interruption, expected next close: ',
