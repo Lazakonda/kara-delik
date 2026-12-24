@@ -65,7 +65,7 @@ const {getDraftIntent}= {
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();
  const submitted=document.querySelector('input').value;
- document.body.dataset.needsChart=String((isAdamBareDraw(submitted)||isAdamFxVsIctQuestion(submitted)||isAdamFxCandleReadiness(submitted)||readAdamCloseCorrection(submitted)||readAdamDrawingOwnership(submitted,normalizeAdam)||isAdamCandleStateQuestion(submitted)||readAdamDataTimingQuestion(submitted)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(submitted)||isAdamCandleComparisonQuery(submitted)||readAdamBreakConfirmation(submitted)||readAdamReadOnlyStudy(submitted)||readAdamRemovalQualifier(submitted)?getDraftIntent(submitted):preflight(submitted)).needsChart);
+ document.body.dataset.needsChart=String((isAdamBareDraw(submitted)||isAdamFxVsIctQuestion(submitted)||isAdamFxCandleShortfall(submitted)||isAdamFxCandleReadiness(submitted)||readAdamCloseCorrection(submitted)||readAdamDrawingOwnership(submitted,normalizeAdam)||isAdamCandleStateQuestion(submitted)||readAdamDataTimingQuestion(submitted)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(submitted)||isAdamCandleComparisonQuery(submitted)||readAdamBreakConfirmation(submitted)||readAdamReadOnlyStudy(submitted)||readAdamRemovalQualifier(submitted)?getDraftIntent(submitted):preflight(submitted)).needsChart);
  ${take('  const explanation=chartReadingDock?.isOpen()?readAdamCommandExplanation(submitted):null;','  if(chartReadingDock?.isOpen()&&isAdamAlertRemoval(submitted)){')}
  const result=readAdamDialogue(submitted);
  if(result.issue||result.action||result.steps)runAdamDialogue(result);
@@ -108,6 +108,8 @@ try{
   await ask('çiz');
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
   await ask('ICT çizdi ama FX neden çizmedi?');
+  assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
+  await ask('FX için kaç mum eksik?');
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
   await ask('FX için yeterli mum var mı?');
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
