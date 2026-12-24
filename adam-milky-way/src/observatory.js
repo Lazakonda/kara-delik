@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99834";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99835";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -11207,9 +11207,16 @@ function runScenarioRequest(intent){
       'Yeni çizim yapmadım. Planı çizmek için “Grafikte göster” yaz.'));return;
   }
   if(intent.kind==='repeat'){
+    const gate=studyGate();
     if(!previous||previous.removed||previous.scope!==studyScope()||previous.revision!==studyRevision()||
-       previous.key!==studyDecisionKey(studyGate())){
+       !gate.ready||previous.key!==studyDecisionKey(gate)){
       replyAdam(studyNotice());return;
+    }
+    // A redraw cannot erase a stop touch observed before confirmation.
+    if(studyStopTouched(previous)){
+      replyAdam(phrase(
+        'The stop touch still pauses this plan. I did not draw it again. Recheck after a verified candle closes.',
+        'Stop teması nedeniyle plan hâlâ duraklatıldı. Yeni çizim yapmadım. Doğrulanmış bir mum kapanışından sonra yeniden kontrol et.'));return;
     }
     intent={kind:'scan',plot:true,focus:previous.focus};
   }

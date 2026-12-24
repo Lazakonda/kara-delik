@@ -386,6 +386,14 @@ try{
     assert.equal(await page.locator('#trace').textContent(),trace);
     assert.equal(await page.evaluate(()=>window.observeDraftStop()),true);
     const latchedDraws=await canvas.getAttribute('data-draws'),latchedTrace=await page.locator('#trace').textContent();
+    const pausedFrame=await canvas.evaluate(el=>el.toDataURL());
+    await send('Grafikte göster');
+    await wait(tr?/Stop teması nedeniyle plan hâlâ duraklatıldı.*Yeni çizim yapmadım/is:
+      /The stop touch still pauses this plan.*I did not draw it again/is);
+    assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
+    assert.equal(await page.locator('#trace').textContent(),latchedTrace);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),pausedFrame);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
     await send(ask);assert.match(await answer.innerText(),reached);
     assert.match(await answer.innerText(),tr?/yeni teyit değil/:/not a new confirmation/);
     assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
@@ -2556,6 +2564,7 @@ try{
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('Quoted or questioned drawing choices never start an animation, and Stop clears the choice.');
+ console.log('An explicit redraw cannot clear a recorded pre-confirmation stop touch.');
  console.log('Questioned plan redraw remains read-only; an explicit command still draws the verified plan.');
  console.log('Show on chart reuses verified visible gap context without showing a trade plan or stale candles.');
  console.log('A candle-range follow-up distinguishes revised data from a missing or interrupted chart animation.');
