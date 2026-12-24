@@ -636,6 +636,18 @@ try{
     await send(bare);await wait(prompt);
     await send(choice+(tr?' değil, FX çiz':', no, draw FX'));
     await wait(tr?/Yeni çizim yapmadım/:/Nothing was drawn/);
+    // Questions and quoted labels are not permission to run an animated analysis.
+    for(const notAnAction of [choice+'?', '“'+choice+'”']){
+      await send(bare);await wait(prompt);
+      await send(notAnAction);
+      assert.match(await answer.textContent(),tr?/Yeni çizim yapmadım/:/Nothing was drawn/,notAnAction);
+      assert.equal(await trace.textContent(),initialTrace,notAnAction);
+      assert.equal(await canvas.getAttribute('data-gap-visible'),'false',notAnAction);
+      await send(choice);await wait(noChoice);
+    }
+    await send(bare);await wait(prompt);
+    await page.locator('#stop').click();
+    await send(choice);await wait(noChoice);
     await send(bare);await wait(prompt);
     // The next provider revision no longer matches the offered option.
     await fixture.click();
@@ -2434,6 +2446,7 @@ try{
  console.log('Natural trigger follow-ups explain the recorded close and candle requirements only on the current chart.');
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
+ console.log('Quoted or questioned drawing choices never start an animation, and Stop clears the choice.');
  console.log('A direct analysis gap question reports only verified visible intervals, without drawing or diagnosing the cause.');
  console.log('Visible historical chart read preserves the viewport.');
  console.log('Scoped historical chart recheck passed.');

@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99824";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99825";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6074,7 +6074,8 @@ function readAdamDrawChoice(input){
   const match=/^(?:(ict|fx|analiz) olani|the (ict|fx|analysis) one)(?: (.+))?$/.exec(text);
   if(!match)return null;
   const kind=match[1]??match[2];
-  return {kind:kind==='analiz'?'analysis':kind,extra:Boolean(match[3])};
+  // Normalization drops punctuation; a question or quoted option is not a drawing command.
+  return {kind:kind==='analiz'?'analysis':kind,extra:Boolean(match[3])||/[?"'“”‘’«»`;:\r\n]/u.test(String(input??''))};
 }
 function adamDrawChoiceScope(){
   if(view!=='bars'||state!=='ready'||chartType!=='candles'||!source||!bars.length||
