@@ -16,6 +16,24 @@ export function checkScreenshotFile(file) {
   return 'type';
 }
 
+const heifBrands=new Set(['mif1','msf1','heic','heix','hevc','hevx','heim','heis','hevm','hevs']);
+export async function screenshotHeaderMatches(file) {
+  const bytes=new Uint8Array(await file.slice(0,64).arrayBuffer());
+  const has=(offset,...signature)=>signature.every((byte,i)=>bytes[offset+i]===byte);
+  const tag=(offset)=>String.fromCharCode(...bytes.subarray(offset,offset+4));
+  const mime=file.type?.toLowerCase()||'';
+  const name=file.name||'';
+  if(mime==='image/png'||!mime&&/\.png$/i.test(name))return has(0,137,80,78,71,13,10,26,10);
+  if(mime==='image/jpeg'||mime==='image/jpg'||!mime&&/\.jpe?g$/i.test(name))return has(0,255,216,255);
+  if(mime==='image/webp'||!mime&&/\.webp$/i.test(name))return tag(0)==='RIFF'&&tag(8)==='WEBP';
+  if(screenshotDecodeFailure(file)!=='decode-heif'||bytes.length<16||tag(4)!=='ftyp')return false;
+  const size=new DataView(bytes.buffer).getUint32(0);
+  if(size<16||size>file.size)return false;
+  if(heifBrands.has(tag(8)))return true;
+  for(let at=16;at+4<=Math.min(bytes.length,size);at+=4)if(heifBrands.has(tag(at)))return true;
+  return false;
+}
+
 export function checkScreenshotDimensions(width, height) {
   if (!(width >= 80 && height >= 80)) return 'small';
   if (width * height > 24_000_000 || Math.max(width, height) > 12000) return 'dimensions';

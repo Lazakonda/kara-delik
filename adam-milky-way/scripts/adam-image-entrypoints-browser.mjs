@@ -13,13 +13,14 @@ import {mountImageRoute,readLocalHeading} from '/src/adam-image-route.js';
 import {detectChartHeading} from '/src/image-axis.js';
 import {screenshotAccept} from '/src/screenshot-input.js';
 const markets=[{name:'BTC/USD',code:'BTCUSD',aliases:['btc']},{name:'XAU/USD',code:'XAUUSD',aliases:['altin']}];
-const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id),stage=byId('stage'),pane=byId('adam');
+let language='tr';
+const phrase=(en,tr)=>language==='tr'?tr:en,byId=id=>document.getElementById(id),stage=byId('stage'),pane=byId('adam');
 const chartReadingDock={open:()=>{pane.hidden=false;}};
-let chart='XAU/USD · 60',updates=0,oldPreviews=0,preflights=0,nextHeading='',lastHeading='',feedReady=true,epoch=0;
+let chart='XAU/USD · 60',updates=0,oldPreviews=0,preflights=0,reads=0,nextHeading='',lastHeading='',feedReady=true,epoch=0;
 const loadScreenshot=()=>{oldPreviews++;};
 const adamImageRoute=mountImageRoute({pane,phrase,instruments:markets,intervals:()=>['5','60'],
  owner:()=>epoch,detect:detectChartHeading,read:async(file,signal,detect)=>{
-  lastHeading=nextHeading||await readLocalHeading(file,signal,detect);
+  reads++;lastHeading=nextHeading||await readLocalHeading(file,signal,detect);
   return lastHeading;
  },resolve:text=>markets.find(m=>m.name===text.trim())?.name,
  open:async({symbol,interval},signal,active)=>{
@@ -30,6 +31,7 @@ const adamImageRoute=mountImageRoute({pane,phrase,instruments:markets,intervals:
  }});
 ${observe.slice(start,end)}
 window.fixture={
+ language(value){language=value;},
  setup(heading='',ready=true){pane.hidden=true;adamImageRoute.dismiss();nextHeading=heading;feedReady=ready;},
  async makeImage(){
   const c=document.createElement('canvas');c.width=1000;c.height=640;const g=c.getContext('2d');
@@ -37,13 +39,13 @@ window.fixture={
   g.fillText('BTCUSD M5',20,62);
   return new File([await new Promise(r=>c.toBlob(r,'image/png'))],'chart.png',{type:'image/png'});
  },
- async send(v){const file=await this.makeImage(),data=new DataTransfer();data.items.add(file);
+ async send(v,plain=false){const file=plain?new File(['chart notes only'],'chart.png',{type:'image/png'}):await this.makeImage(),data=new DataTransfer();data.items.add(file);
   if(v==='picker'){byId('image').files=data.files;byId('image').dispatchEvent(new Event('change',{bubbles:true}));}
   if(v==='drop')stage.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));
   if(v==='paste')document.body.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
   if(v==='editable')return byId('text').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
  },
- state:()=>({chart,updates,oldPreviews,preflights,lastHeading,opened:!pane.hidden})
+ state:()=>({chart,updates,oldPreviews,preflights,reads,lastHeading,opened:!pane.hidden})
 };
 document.body.dataset.ready='yes';
 </script>`;
@@ -66,6 +68,23 @@ try{
   const setup=(heading,ready=true)=>page.evaluate(([h,r])=>window.fixture.setup(h,r),[heading,ready]);
   const send=kind=>page.evaluate(k=>window.fixture.send(k),kind);
   const state=()=>page.evaluate(()=>window.fixture.state());
+  const changeLanguage=language=>page.evaluate(l=>window.fixture.language(l),language);
+  for(const language of ['tr','en']){
+   await changeLanguage(language);
+   const expected=language==='tr'?'Dosya içeriği desteklenen bir görselle eşleşmiyor.':
+    'The file contents do not match a supported image.';
+   for(const entry of ['picker','drop','paste']){
+    await setup('BTCUSD M5');
+    const before=await state();
+    await page.evaluate(entry=>window.fixture.send(entry,true),entry);
+    await status.getByText(expected,{exact:true}).waitFor({timeout:3000});
+    const after=await state();
+    assert.equal(after.reads,before.reads);
+    assert.equal(after.preflights,before.preflights);
+    assert.equal(after.chart,before.chart);
+   }
+  }
+  await changeLanguage('tr');
   await setup(width===1440?'':'BTCUSD M5');await send('picker');
   try{await status.getByText('BTC/USD · 5 dk · Grafik açıldı',{exact:true}).waitFor({timeout:36000});}catch(e){console.log(width,await state(),await status.textContent(),errors);throw e;}
   assert.match((await state()).lastHeading,/BTCUSD\s*M5/i);
@@ -88,5 +107,6 @@ try{
   assert.equal((await state()).updates,4);assert.equal((await state()).oldPreviews,0);
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Mislabeled text files are rejected before screenshot decoding or OCR; the selected chart stays unchanged.');
  console.log('Image picker, drop and paste: shared chart route, actual local heading OCR on synthetic PNG, ambiguity and unchanged chart on data failure.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

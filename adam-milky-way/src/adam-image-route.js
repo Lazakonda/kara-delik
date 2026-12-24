@@ -1,4 +1,4 @@
-import {checkScreenshotFile,checkScreenshotDimensions} from './screenshot-input.js?v=72';
+import {checkScreenshotFile,checkScreenshotDimensions,screenshotHeaderMatches} from './screenshot-input.js?v=99837';
 import {readImageIdentity} from './image-identity.js?v=99148';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 
@@ -81,6 +81,11 @@ export function mountImageRoute({pane,phrase,instruments,intervals,detect,owner,
     }
     notice(phrase('Reading symbol and timeframe locally…','Sembol ve süre cihazda okunuyor…'));
     try{
+      const matches=await withinRequestBudget([current.signal],4000,()=>screenshotHeaderMatches(file)).catch(()=>false);
+      if(!valid(current))return;
+      if(!matches){
+        notice(phrase('The file contents do not match a supported image.','Dosya içeriği desteklenen bir görselle eşleşmiyor.'));return;
+      }
       const heading=await read(file,current.signal,detect);
       if(!valid(current))return;
       const hint=chartFromHeading(heading,instruments,intervals());

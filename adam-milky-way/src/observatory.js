@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99836";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99837";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -172,7 +172,7 @@ import { loadWorkspace, saveWorkspace, mountWorkspaceShortcuts } from './workspa
 import { measureImageStructure, scanScreenshot } from './screenshot-candles.js?v=99341';
 import { keepPreviousReading, readChartAutomatically, screenshotTraceCounts, summarizeVisibleChart } from './auto-chart-reading.js?v=99351';
 import { findObservedChartLines, projectObservedChartLines } from './observed-chart-lines.js?v=72';
-import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotAccept, screenshotDecodeFailure } from './screenshot-input.js?v=72';
+import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screenshotAccept, screenshotDecodeFailure, screenshotHeaderMatches } from './screenshot-input.js?v=99837';
 import { readImageEvidence } from './screenshot-match.js?v=99345';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=99354';
 import { readTradingStyle } from './style-study.js?v=50';
@@ -188,7 +188,7 @@ import {readMarketTask,historicEvidence,historicReport,historyIntent} from './ad
 import {readFive} from './adam-five.js?v=99762';
 import {technicalReport,bandSeries} from './adam-technical.js?v=99663';
 import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99762';
-import {mountImageRoute} from './adam-image-route.js?v=99590';
+import {mountImageRoute} from './adam-image-route.js?v=99837';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99439';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99584';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
@@ -13051,6 +13051,7 @@ async function loadScreenshot(file,{onStatus,onReady}={}) {
     empty: ['The image file is empty.', 'Görsel dosyası boş.'],
     size: ['Choose a screenshot under 12 MB.', '12 MB altında bir ekran görüntüsü seç.'],
     type: ['Choose a PNG, JPEG or WebP screenshot.', 'PNG, JPEG veya WebP ekran görüntüsü seç.'],
+    header: ['The file contents do not match a supported image.', 'Dosya içeriği desteklenen bir görselle eşleşmiyor.'],
     small: ['The image is too small to read a chart. Choose the original screenshot.', 'Görsel bir grafik okumak için fazla küçük. Orijinal ekran görüntüsünü seç.'],
     dimensions: ['The image is very large. Crop the screenshot to the chart.', 'Görsel çok büyük. Ekran görüntüsünü grafik alanına kırp.'],
     decode: ['The image could not be opened. Export a new PNG, JPEG or WebP file.', 'Görsel açılamadı. Yeni bir PNG, JPEG veya WebP dosyası kaydet.'],
@@ -13070,6 +13071,10 @@ async function loadScreenshot(file,{onStatus,onReady}={}) {
   let failure = checkScreenshotFile(file);
   try {
     if (failure) throw new Error(failure);
+    failure = 'header';
+    const matches=await withinRequestBudget([job.signal],4000,()=>screenshotHeaderMatches(file));
+    if(!current())return;
+    if(!matches)throw new Error(failure);
     failure = screenshotDecodeFailure(file);
     url = URL.createObjectURL(file);
     const preview = new Image();
