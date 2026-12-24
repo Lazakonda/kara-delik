@@ -13,6 +13,7 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 import {fxReport,fxSelection} from '/src/adam-fx-reading.js';
 import {readAdamWatchLevelIntent} from '/src/adam-watch-level-intent.js';
 import {adamChatPhrase} from '/src/adam-chat-phrases.js';
+import {normalizeAdam} from '/src/adam-conversation.js';
 import {validBar as validMarketBar} from '/src/market.js';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from '/src/sloped-channel.js';
 import {createMarketDrawingState,marketDrawingScope,paintManualMarketDrawings} from '/src/manual-market-drawings.js';
@@ -40,6 +41,7 @@ window.fxCase=(kind)=>{
  if(kind==='invalid')bars[29]=[bars[29][0],100,99,98,101];
  if(kind==='flat')bars=bars.map(([at])=>[at,100,100,100,100]);
  if(kind==='short')bars=bars.slice(-9);
+ if(kind==='unsupported')loadedInterval=lens.value='7';
  draw();
 };
 window.addManual=()=>{marketDrawings.select('horizontal');marketDrawings.point({time:bars.at(-1)[0],price:114});};
@@ -203,6 +205,18 @@ try{
      assert.equal(await page.locator('#proof').textContent(),'');
      assert.equal(await ink(),false);
    }
+   for(const [kind,pattern] of [['forming',/6 ardışık kapanmış mum.*en az 13.*kesintili/i],
+     ['short',/9 ardışık kapanmış mum.*en az 13/i],['invalid',/kapanmış mum dizisini doğrulayamadım/i],
+     ['flat',/30 ardışık kapanmış mum.*sayı yeterli.*kanal.*garanti/i],
+     ['unsupported',/bu zaman diliminde FX hesaplanmıyor/i]]){
+     await page.evaluate(k=>{window.fxCase(k);window.addManual();},kind);
+     const before=await page.evaluate(()=>window.drawingState());
+     await send('FX için yeterli mum var mı?');
+     assert.match(await page.getByRole('status').textContent(),pattern,kind);
+     assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
+     assert.equal(await page.locator('#proof').textContent(),'');
+   }
+   await page.evaluate(()=>window.fxCase('gap'));
    await page.getByRole('button',{name:'Eksik veri senaryosu'}).click();
    await page.getByRole('button',{name:'Gönder'}).click();
    await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('en az 13 kapanış'));
@@ -219,9 +233,23 @@ try{
      assert.doesNotMatch(await page.getByRole('status').textContent(),/shorter interval/i);
      assert.equal(await page.locator('#proof').textContent(),'');
    }
+   await page.evaluate(()=>window.changeView(5,0));
+   await send('Draw FX');
+   assert(await ink());
+   const before=await page.evaluate(()=>window.drawingState());
+   await send('Are there enough candles for FX?');
+   assert.match(await page.getByRole('status').textContent(),/253 consecutive closed candles.*enough.*does not guarantee an FX channel/i);
+   assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
+   assert(await ink());
+   assert.equal(await page.locator('#proof').textContent(),'');
+   for(const invalid of ['Do not check whether there are enough candles for FX','Are there enough candles for FX? And draw ICT']){
+     await send(invalid);
+     assert.doesNotMatch(await page.getByRole('status').textContent(),/253 consecutive closed candles/i);
+   }
    assert.deepEqual(errors,[]);
    await page.close();
  }
+ console.log('FX candle readiness answers use verified closed candles without drawing or guaranteeing a channel.');
  console.log('FX refusal counts only verified consecutive closures and avoids unsupported shorter periods.');
  console.log('FX and ICT coexist; clear chart removes current drawings but keeps the other chart.');
  console.log('Typed FX, click, timeframe, pan, clipped scale, symbol isolation and missing-data refusal passed at 390/1440.');
