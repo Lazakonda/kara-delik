@@ -248,6 +248,7 @@ export function studyWaitingReason(study,{price,time,t}){
       t('A candle close','Bir mum kapanışı');
     detail=t('Entry had not been confirmed. Required: ','Giriş teyit edilmemişti. Eksik koşul: ')+required+
       (l.direction>0?' > ':' < ')+price(l.entry)+'.';
+    detail+=' '+triggerQualityCopy(l,t);
   }else if(p.kind==='managed'){
     detail=t('The chart was tracking an existing plan instead of proposing a new entry.',
       'Grafik, yeni giriş önermek yerine mevcut planı izliyordu.');

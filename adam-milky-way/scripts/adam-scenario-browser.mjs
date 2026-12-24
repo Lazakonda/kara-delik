@@ -315,6 +315,30 @@ try{
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
     await page.emulateMedia({reducedMotion:'reduce'});
+    const ask=tr?'Tetiklenmesi için ne eksik?':'What is still needed to confirm the entry?';
+    await send(ask);assert.equal(await answer.innerText(),'No match');
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    const draws=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send(ask);
+    assert.match(await answer.innerText(),tr?/Son incelediğim kapanıştaki karar/:/For the decision at the last analyzed close/);
+    assert.match(await answer.innerText(),tr?/Eksik koşul:.*kapanışı.*[<>] [0-9]/:/Required:.*close.*[<>] [0-9]/);
+    assert.match(await answer.innerText(),tr?/Fitil tek başına teyit sayılmaz/:/A wick alone does not qualify/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |2056/);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    await send(tr?'Tetiklenmesi için ne eksik ve FX çiz?':'What is still needed to confirm the entry and draw FX?');
+    assert.equal(await answer.innerText(),'No match');
+    await canvas.click();
+    await send(ask);
+    assert.match(await answer.innerText(),tr?/Önceki karar bu grafikte artık güncel değil/:/The previous decision is not current on this chart/);
+    assert.doesNotMatch(await answer.innerText(),/[<>] [0-9]|Fitil tek başına|A wick alone/);
+    await page.locator('#other').click();
+    await send(ask);assert.equal(await answer.innerText(),'No match');
+  }
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
     await send('XAUUSD işlem önerisi ver');
     await wait(tr?/Koşullu/:/Conditional/);
     assert.equal(await canvas.getAttribute('data-visible'),'true');
@@ -2304,6 +2328,7 @@ try{
   }
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Natural trigger follow-ups explain the recorded close and candle requirements only on the current chart.');
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('A direct analysis gap question reports only verified visible intervals, without drawing or diagnosing the cause.');

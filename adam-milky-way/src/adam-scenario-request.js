@@ -144,7 +144,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
     return {kind:'review',focus:'evidence'};
   // Explain the previous wait decision without rerunning or plotting a new plan.
-  if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
+  if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz)|(?:tetiklenmesi|teyit) icin ne eksik|what is (?:still )?needed to confirm the entry)$/.test(question))
     return {kind:'review',focus:'wait'};
   // Ask when evidence may be ready, without running or scheduling a recheck.
   if(/^(?:bekliyor diyorsun son kapanis ne zaman|(?:bu )?(?:plan|taslak|senaryo) icin son dogrulanmis kapanis ne zaman|when was the last verified close for (?:this|the) (?:plan|draft))$/.test(question))
