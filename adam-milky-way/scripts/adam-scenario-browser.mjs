@@ -286,6 +286,41 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+(tr?'/?lang=tr':'/?lang=en'));
+    const fixture=page.locator('#clear-history-pan'),trace=page.locator('#trace');
+    await fixture.evaluate(el=>{el.dataset.gapTour='partial';el.dataset.forming='true';});
+    await fixture.click();
+    const latest=Number(await canvas.getAttribute('data-latest-close'));
+    const asked=tr?'Analizde veri boşluğu nerede?':'Where is the data gap in the analysis?';
+    const gap=[latest-900,latest-600].join(' → ');
+    const expected=tr?/Görünen aralıktaki veri boşluğu:/:/Observed gap in the visible range:/;
+    const old=await trace.textContent(),draws=await canvas.getAttribute('data-draws'),pixels=await canvas.evaluate(el=>el.toDataURL());
+    await send(asked);
+    assert.match(await answer.innerText(),expected);
+    assert.ok((await answer.innerText()).includes(gap),(await answer.innerText()));
+    assert.match(await answer.innerText(),tr?/Nedenini doğrulamadım/:/did not verify the cause/);
+    assert.doesNotMatch(await answer.innerText(),/RSI14|TP |SL |Piyasa kapalı|Market closed/);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await trace.textContent(),old);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),pixels);
+    await fixture.evaluate(el=>el.dataset.gapTour='short-invalid');
+    await fixture.click();
+    await send(asked);
+    assert.match(await answer.innerText(),tr?/mumları doğrulayamadım/:/could not verify the visible closed candles/);
+    assert.doesNotMatch(await answer.innerText(),/→/);
+    await page.locator('#other').click();
+    await fixture.evaluate(el=>{delete el.dataset.gapTour;el.dataset.load='280';});
+    await fixture.click();
+    await send(asked);
+    assert.match(await answer.innerText(),tr?/doğrulanmış.*zaman boşluğu yok/:/No time gaps between verified closed candles/);
+    assert.doesNotMatch(await answer.innerText(),/→|NASDAQ/);
+    for(const prompt of (tr?['Analizde veri boşluğu nerede ve FX çiz','Analizde veri boşluğu nerede söyleme']:
+       ['Where is the data gap in the analysis and draw FX','Do not tell me where the data gap in the analysis is'])){
+      await send(prompt);
+      assert.doesNotMatch(await answer.innerText(),/zaman boşluğu yok|No time gaps|→/);
+    }
+  }
   for(const language of ['tr','en']){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
     await page.locator('#clear-history-pan').click();
@@ -2204,6 +2239,7 @@ try{
   }
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('A direct analysis gap question reports only verified visible intervals, without drawing or diagnosing the cause.');
  console.log('Visible historical chart read preserves the viewport.');
  console.log('Scoped historical chart recheck passed.');
  console.log('Explicit visible closed-candle reading passed.');

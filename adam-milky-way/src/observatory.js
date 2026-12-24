@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99816";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99817";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10235,6 +10235,9 @@ function studyRequest(message){
   if(/^(?:(?:adam|lutfen) )*(?:(?:sadece|yalnizca) )?(?:ekrandaki|gorunen|su an gorunen|grafikte gorunen) (?:(?:kapanmis|kapanan) )?(?:mumlari|barlari) (?:oku|incele|yorumla|okur musun|okuyabilir misin|inceler misin|inceleyebilir misin)(?: lutfen)?$/.test(q)||
      /^(?:please )?read (?:only )?(?:the )?visible (?:closed )?candles(?: please)?$/.test(q))
     return {kind:'scan',focus:'read',viewport:true};
+  if(/^(?:(?:adam|peki|lutfen) )*(?:analizde|gorunen aralikta) veri boslugu nerede(?: lutfen)?$/.test(q)||
+     /^(?:please )?where is the data gap in (?:the analysis|the visible range)(?: please)?$/.test(q))
+    return {kind:'visible-gap-location'};
   if(/^(?:(?:adam|peki|lutfen) )*(?:bu|o) ozetteki ilk ve son (?:mum|bar) (?:ne zaman|saat kacta) kapandi(?: lutfen)?$/.test(q)||
      /^(?:please )?when did the first and last candles in (?:this|that) summary close(?: please)?$/.test(q))
     return {kind:'history-explain',part:'bounds'};
@@ -10821,7 +10824,31 @@ function explainVisibleChartReading(receipt,part){
       ' doğrulanmış görünür kapanışı kullandı. Bu bir grafik okumasıydı, işlem önerisi değil.'));
 }
 
+function replyVisibleGapLocation(){
+  const window=adamVerifiedClosedChartWindow(chartFrame);
+  const rows=window&&!tracked?bars.slice(window.first,window.last):[];
+  const timing={cadence:Number(loadedInterval)*60,now:Date.now()/1000};
+  const reply=text=>replyAdam(text,'',chartQuestion?.historyReading,fullReadingReceipt());
+  if(rows.length<2||!validVisibleReadingSample(rows,timing)){
+    reply(phrase('I could not verify the visible closed candles needed to locate a gap.',
+      'Boşluğun yerini bulmak için gereken görünen kapanmış mumları doğrulayamadım.'));return;
+  }
+  const observed=measureGappedVisibleReading(rows,timing);
+  if(!observed){
+    reply(phrase('No time gaps between verified closed candles in the visible range.',
+      'Görünen aralıkta doğrulanmış kapanmış mumlar arasında zaman boşluğu yok.'));return;
+  }
+  const label=observed.gapCount>observed.recentGaps.length?
+    phrase('Latest 3 observed gaps in the visible range (total: ','Görünen aralıktaki son 3 veri boşluğu (toplam: ')+observed.gapCount+'): ':
+    observed.gapCount===1?phrase('Observed gap in the visible range: ','Görünen aralıktaki veri boşluğu: '):
+      phrase('Observed gaps in the visible range: ','Görünen aralıktaki veri boşlukları: ');
+  reply(label+observed.recentGaps.map(({from,to})=>timeLabel(from)+' → '+timeLabel(to)).join(' · ')+
+    '\n'+phrase('The times are the preceding candle close and the next candle open. I did not verify the cause.',
+      'Saatler önceki mumun kapanışını ve sonraki mumun açılışını gösterir. Nedenini doğrulamadım.'));
+}
 function runScenarioRequest(intent){
+  if(intent.kind==='visible-gap-location'){replyVisibleGapLocation();return;}
+
   if(intent.kind==='full-reading-coverage'){replyFullReadingCoverage(intent.part);return;}
   if(intent.kind==='history-explain'){explainVisibleChartReading(chartQuestion?.historyReading,intent.part);return;}
   if(intent.kind==='history-recheck'){
