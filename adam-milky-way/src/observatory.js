@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99823";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99824";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10962,8 +10962,9 @@ function runScenarioRequest(intent){
       const check=inspectRecheckReadiness(completed,bars,step,{now:gate.now,ready:gate.ready,
         online:navigator.onLine!==false,autoFollow,session,viewOffset:chartOffset});
       const loadedClose=intent.closeTime?bars.reduce((last,bar)=>{
-        const at=bar?.[0],close=at+step;
-        return Number.isSafeInteger(at)&&at>0&&Number.isSafeInteger(close)&&close<=gate.now&&
+        if(!validMarketBar(bar))return last;
+        const at=bar[0],close=at+step;
+        return Number.isSafeInteger(at)&&Number.isSafeInteger(close)&&close<=gate.now&&
           (last===null||close>last)?close:last;
       },null):null;
       replyAdam(completed.symbol+' · '+completed.period+phrase('m',' dk')+' · '+completed.provider+'\n'+

@@ -22,6 +22,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-s
 import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
+import {validBar as validMarketBar} from '/src/market.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
 import {describeTradeFeedContext} from '/src/trade-feed-context.js';
 const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
@@ -232,6 +233,10 @@ byId('readiness').onclick=()=>{
  if(mode==='forming')bars.push([a+300,100,101,98,99]);
  if(mode==='new'){bars.push([a+300,100,101,98,99]);marketNow+=300000;}
  if(mode==='gap'){bars.push([a+600,100,101,98,99]);marketNow+=600000;}
+ if(mode==='invalid-last'){
+   bars.push([a+600,100,101,98,99],[a+900,100,99,98,101],[a+1200,100,102,98,101]);
+   marketNow+=900000;
+ }
 };
 byId('pan-history').onclick=()=>{chartOffset=33;hovered=18;keyboardCandle=22;draw();
  chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);
@@ -321,6 +326,32 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    const fixture=page.locator('#readiness'),trace=page.locator('#trace');
+    await fixture.evaluate(el=>el.dataset.mode='invalid-last');
+    await fixture.click();
+    const baseline=Date.UTC(2026,11,21,16)/1000;
+    const valid=baseline+600,invalid=baseline+900,forming=baseline+1200;
+    const question=tr?'Bu plan için son doğrulanmış kapanış ne zaman?':'When was the last verified close for this plan?';
+    const loaded=tr?'Son yüklü kapanış (bu plan için doğrulanmadı): ':'Last loaded close (not verified for this plan): ';
+    const drawCount=await canvas.getAttribute('data-draws'),oldTrace=await trace.textContent();
+    await send(question);
+    assert.match(await answer.innerText(),tr?/kesintili veya geçersiz/:/not continuous or valid/);
+    assert.ok((await answer.innerText()).includes(loaded+valid),await answer.innerText());
+    assert.doesNotMatch(await answer.innerText(),new RegExp(invalid+'|'+forming));
+    assert.doesNotMatch(await answer.innerText(),tr?/Son doğrulanmış kapanış:/:/Last verified close:/);
+    assert.equal(await canvas.getAttribute('data-draws'),drawCount);
+    assert.equal(await trace.textContent(),oldTrace);
+    await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
+    await send(question);
+    assert.match(await answer.innerText(),tr?/Bağlantı yok/:/Offline/);
+    assert.doesNotMatch(await answer.innerText(),new RegExp(invalid+'|'+forming));
+    await page.locator('canvas').click();
+    await send(question);
+    assert.match(await answer.innerText(),tr?/kaynak zaman dilimine dön/:/Return to the plan’s source interval/);
+    assert.doesNotMatch(await answer.innerText(),new RegExp(valid+'|'+invalid+'|'+forming));
+  }
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -2396,6 +2427,7 @@ try{
   }
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Loaded-close fallback excludes invalid OHLC rows and forming candles without claiming plan verification.');
  console.log('Recheck readiness shows the last verified close for a paused draft without promising a new close.');
  console.log('Wait questions report a recorded pre-confirmation stop touch instead of an entry threshold.');
  console.log('Natural invalidation questions distinguish the recorded rule from a prior stop touch without drawing.');
