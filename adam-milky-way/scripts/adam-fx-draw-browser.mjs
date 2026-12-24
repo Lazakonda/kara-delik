@@ -26,7 +26,8 @@ const tracked=null,chartType='candles';
 window.bumpRevision=()=>marketRevision++;window.flipMotion=()=>allowMotion=!allowMotion;
 window.resetZoom=()=>{windowLength=60;draw();};window.zoom=()=>{windowLength=45;draw();};
 let name='TEST/USD',loadedInterval='5',chartOffset=0,manualPriceRange={min:120,max:125};
-const currentSymbol=()=>[name],view='bars',replayEnd=null,state='ready',source='Tarayıcı · temsili veri';
+const currentSymbol=()=>[name],view='bars',replayEnd=null,state='ready';
+let source='Tarayıcı · temsili veri';
 const fixtureStart=Math.floor(Date.now()/3600000-320)*3600;
 const make=(i,extra=0)=>{const p=100+i*.1;return [fixtureStart+i*300,p,Math.max(p,p+extra)+1,Math.min(p,p+extra)-1,p+extra];};
 let bars=Array.from({length:253},(_,i)=>make(i,i===252?1.8:0));
@@ -37,6 +38,7 @@ function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer()
 const adamExamples=()=>[{start:bars.length-14,at:bars.length-12,price:bars.at(-12)[4],low:bars.at(-12)[4]-.3,type:'fvg',label:'FVG',side:'up',time:bars.at(-12)[0]+300}];
 window.fxGapCloses=()=>[fixtureStart+23*300,fixtureStart+25*300];
 window.fxCase=(kind)=>{
+ source='biquote';
  name='NASDAQ 100 CFD';loadedInterval=lens.value='5';chartOffset=0;ready=true;
  guided.stop();
  bars=Array.from({length:30},(_,i)=>make(i));
@@ -45,6 +47,10 @@ window.fxCase=(kind)=>{
  if(kind==='invalid')bars[29]=[bars[29][0],100,99,98,101];
  if(kind==='flat')bars=bars.map(([at])=>[at,100,100,100,100]);
  if(kind==='short')bars=bars.slice(-9);
+ if(kind==='other-feed'){
+   source='Kraken';name='BTC/USD';loadedInterval=lens.value='60';
+   bars=Array.from({length:9},(_,i)=>[fixtureStart+i*3600,100,101,99,100]);
+ }
  if(kind==='boundary')bars=bars.slice(-13);
  if(kind==='only-open')bars=[[Date.now()/1000|0,100,101,99,100]];
  if(kind==='unsupported')loadedInterval=lens.value='7';
@@ -200,7 +206,7 @@ try{
    assert.match(await page.locator('#proof').textContent(),/doğrulandı/);
    for(const tr of [true,false]){
      await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
-     for(const kind of ['forming','short','invalid']){
+     for(const kind of ['forming','other-feed','short','invalid']){
        await page.evaluate(k=>{window.fxCase(k);window.addManual();},kind);
        const ranges=await page.evaluate(()=>window.fxGapCloses());
        const before=await page.evaluate(()=>window.drawingState());
@@ -211,9 +217,40 @@ try{
        if(kind==='forming'){
          assert.ok(answer.includes(label+ranges[0]+' UTC → '+ranges[1]+' UTC.'),answer);
          assert.match(answer,tr?/6 ardışık kapanmış mum.*en az 13/i:/6 consecutive closed candles.*at least 13/i);
-       }else assert.ok(!answer.includes(label),answer);
+       }else {
+         assert.ok(!answer.includes(label),answer);
+         if(kind==='other-feed'){
+           assert.match(answer,tr?/60 dk: 9 ardışık kapanmış mum/:/60m: 9 consecutive closed candles/);
+           assert.doesNotMatch(answer,/6 ardışık kapanmış mum|6 consecutive closed candles| UTC/);
+         }
+       }
        assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
        assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),pixels);
+       assert.equal(await page.locator('#proof').textContent(),'');
+     }
+   }
+   for(const tr of [true,false]){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+     for(const [kind,expected] of [['forming',tr?/7 ardışık kapanış daha/:/7 more consecutive closes/],
+       ['other-feed',tr?/60 dk: 9.*4 ardışık kapanış daha/:/60m: 9.*4 more consecutive closes/],
+       ['only-open',tr?/eksik sayısını hesaplayamıyorum/:/cannot calculate the shortfall/]]){
+       await page.evaluate(k=>{window.fxCase(k);window.addManual();},kind);
+       const state=await page.evaluate(()=>window.drawingState());
+       const pixels=await page.locator('canvas').evaluate(el=>el.toDataURL());
+       for(const prompt of (tr?['FX için kaç mum lazım?','FX için kaç mum daha lazım?']:
+         ['How many candles do I need for FX?','How many more candles do I need for FX?'])){
+         await send(prompt);
+         assert.match(await page.getByRole('status').textContent(),expected,prompt);
+         assert.equal(await page.locator('#proof').textContent(),'');
+         assert.deepEqual(await page.evaluate(()=>window.drawingState()),state);
+         assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),pixels);
+       }
+     }
+     await page.evaluate(()=>window.fxCase('forming'));
+     for(const prompt of (tr?['FX için en az kaç mum lazım?','FX için kaç mum lazım sorma','FX için kaç mum lazım ve ICT çiz']:
+       ['What is the minimum number of candles for FX?','Do not tell me how many candles I need for FX','How many candles do I need for FX and draw ICT'])){
+       await send(prompt);
+       assert.doesNotMatch(await page.getByRole('status').textContent(),/7 ardışık kapanış daha|7 more consecutive closes/);
        assert.equal(await page.locator('#proof').textContent(),'');
      }
    }
@@ -516,6 +553,7 @@ try{
    assert.deepEqual(errors,[]);
    await page.close();
  }
+ console.log('Natural FX candle shortfall questions use only the current verified chart, without drawing.');
  console.log('FX candle shortfall uses the verified consecutive close count and does not promise a channel.');
  console.log('ICT versus FX explains distinct evidence and same-view closed candle readiness without drawing.');
  console.log('The short FX choice preserves ICT and uses the unchanged thirteen-close guard.');

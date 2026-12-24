@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99815";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99816";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6090,7 +6090,7 @@ function isAdamFxVsIctQuestion(input){
   return /^(?:adam )?(?:ict (?:cizdi|cizildi) ama fx (?:neden|niye) (?:cizmedi|cizilmedi)|why did ict draw but (?:not fx|fx (?:did not|didn t)))$/.test(normalizeAdam(input));
 }
 function isAdamFxCandleShortfall(input){
-  return /^(?:adam )?(?:fx icin kac (?:kapanmis )?mum eksik|fx icin kac mum daha gerekiyor|how many more (?:closed )?candles does fx need)$/.test(normalizeAdam(input));
+  return /^(?:adam )?(?:fx icin kac (?:kapanmis )?mum eksik|fx icin kac mum daha gerekiyor|(?:bu grafikte )?fx icin kac (?:kapanmis )?mum (?:daha )?lazim|how many more (?:closed )?candles does fx need|how many (?:more )?(?:closed )?candles do i need for fx)$/.test(normalizeAdam(input));
 }
 function adamFxDrawingBlock(sample,mode='draw'){
   if(!sample)return phrase('Open one loaded candle chart and try again.',
