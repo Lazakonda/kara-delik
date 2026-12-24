@@ -15,10 +15,19 @@ export function isAdamStructureRequest(input){
 }
 
 // A closed command for the active chart's drawings, never a saved set or account.
-export function isAdamClearChart(input){
+function matchesAdamClearChart(input){
   const text=String(input??'').toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD')
     .replace(/\p{M}/gu,'').replace(/^[\s,]+|[\s.!?]+$/g,'').replace(/[,\s]+/g,' ');
   return /^(?:(?:adam|lutfen|please) )*(?:temizle|grafigi temizle|temizle grafigi|(?:grafikteki )?(?:tum|butun) cizimleri (?:temizle|sil)|clear (?:the )?chart|clear all (?:chart )?drawings)(?: lutfen| please)?$/.test(text);
+}
+
+const clearChartQualifier=/["'“”‘’«»\x60?]/u;
+export function isAdamClearChart(input){
+  return !clearChartQualifier.test(String(input??''))&&matchesAdamClearChart(input);
+}
+export function isAdamAmbiguousClearChart(input){
+  const text=String(input??'');
+  return clearChartQualifier.test(text)&&matchesAdamClearChart(text.replace(/["'“”‘’«»\x60?]/gu,''));
 }
 
 // Only recognize removal of this assistant's transient chart overlay.

@@ -35,11 +35,17 @@ allow=false;begin();frame(0);assert.equal(done,true);
 allow=true;visible=false;begin();frame(0);assert.equal(done,false);assert.equal(g.get(),null);
 console.log('ADAM · workspace actions, drawing evidence, scope, timing, motion and cancellation OK');
 
-const {isAdamClearChart}=await import('../src/adam-guided-plot.js');
+const {isAdamClearChart,isAdamAmbiguousClearChart}=await import('../src/adam-guided-plot.js');
 for(const command of ['temizle','Temizle grafiği','ADAM, grafiği temizle!','Clear the chart','bütün çizimleri sil'])
   assert.equal(isAdamClearChart(command),true,command);
 for(const command of ['grafiği temizleme','grafiği temizle ve işlem aç','çizim arşivini temizle','geçmişi temizle','FX sil','başka grafiği temizle'])
   assert.equal(isAdamClearChart(command),false,command);
+for(const command of ['Temizle?', '“Temizle grafiği”', 'Clear chart?', '“Clear the chart”', 'Bütün çizimleri sil?']){
+  assert.equal(isAdamClearChart(command),false,command);
+  assert.equal(isAdamAmbiguousClearChart(command),true,command);
+}
+for(const command of ['temizle','Grafiği temizleme?','“Geçmişi temizle”','Grafiği temizle ve işlem aç?'])
+  assert.equal(isAdamAmbiguousClearChart(command),false,command);
 const identity=JSON.stringify(['XAU/USD','5','biquote','bars',null,'ready',300]);
 const fx={identity,group:'fx',ownerKey:'active-chart',watch:{channel:{request:{fx:true}}}};
 const ict={identity,group:'structure',ownerKey:'active-chart',examples:[{}]};

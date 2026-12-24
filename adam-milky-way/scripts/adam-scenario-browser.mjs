@@ -14,7 +14,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '/src/adam-rsi-atr-reading.js';
-import {createGuidedPlayback,isAdamClearChart} from '/src/adam-guided-plot.js';
+import {createGuidedPlayback,isAdamClearChart,isAdamAmbiguousClearChart} from '/src/adam-guided-plot.js';
 import {createMarketDrawingState} from '/src/manual-market-drawings.js';
 import {adamTermExplanations} from '/src/adam-chart-action.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
@@ -443,7 +443,16 @@ try{
     assert.equal(await canvas.getAttribute('data-visible'),'true');
     await page.evaluate(()=>window.seedClearingLayers());
     assert.deepEqual(await page.evaluate(()=>window.clearingState()),{local:1,other:1,archive:1,fx:true,structure:true});
-    await send(tr?'temizle':'Clear the chart');
+    const beforeClear={local:1,other:1,archive:1,fx:true,structure:true};
+    const drawCount=await canvas.getAttribute('data-draws');
+    for(const ambiguous of (tr?['Temizle?', '“Temizle grafiği”']:['Clear chart?', '“Clear the chart”'])){
+      await send(ambiguous);
+      assert.deepEqual(await page.evaluate(()=>window.clearingState()),beforeClear,ambiguous);
+      assert.equal(await canvas.getAttribute('data-visible'),'true',ambiguous);
+      assert.equal(await canvas.getAttribute('data-draws'),drawCount,ambiguous);
+      assert.match(await answer.innerText(),tr?/Grafikte hiçbir şeyi silmedim/:/Nothing was removed from the chart/,ambiguous);
+    }
+    await send(tr?'temizle grafiği':'Clear the chart');
     await wait(tr?/çizimleri temizledim/:/Cleared the drawings/);
     assert.equal(await canvas.getAttribute('data-visible'),'false');
     assert.deepEqual(await page.evaluate(()=>window.clearingState()),{local:0,other:1,archive:1,fx:false,structure:false});
@@ -2455,6 +2464,7 @@ try{
  console.log('Wait questions report a recorded pre-confirmation stop touch instead of an entry threshold.');
  console.log('Natural invalidation questions distinguish the recorded rule from a prior stop touch without drawing.');
  console.log('Natural trigger follow-ups explain the recorded close and candle requirements only on the current chart.');
+ console.log('Clear-chart questions and quotations preserve all drawing layers and the plan.');
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('Quoted or questioned drawing choices never start an animation, and Stop clears the choice.');

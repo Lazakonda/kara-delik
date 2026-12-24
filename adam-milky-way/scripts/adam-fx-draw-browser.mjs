@@ -17,7 +17,7 @@ import {normalizeAdam} from '/src/adam-conversation.js';
 import {validBar as validMarketBar} from '/src/market.js';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from '/src/sloped-channel.js';
 import {createMarketDrawingState,marketDrawingScope,paintManualMarketDrawings} from '/src/manual-market-drawings.js';
-import {createGuidedPlayback,paintGuidedPlot,isAdamClearChart,isAdamStructureRequest} from '/src/adam-guided-plot.js';
+import {createGuidedPlayback,paintGuidedPlot,isAdamClearChart,isAdamAmbiguousClearChart,isAdamStructureRequest} from '/src/adam-guided-plot.js';
 const english=new URLSearchParams(location.search).get('lang')==='en';
 const phrase=(en,tr)=>english?en:tr,priceText=x=>Number(x).toFixed(2),timeLabel=x=>x+' UTC',byId=id=>document.getElementById(id);
 const canvas=byId('chart'),context=canvas.getContext('2d'),clearGuided=document.createElement('button');
