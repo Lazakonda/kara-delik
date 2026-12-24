@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99796";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99797";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6072,6 +6072,9 @@ function isAdamBareDraw(input){
 function isAdamFxCandleReadiness(input){
   return /^(?:adam )?(?:fx icin (?:yeterli mum var mi|mumlar yeterli mi)|are there enough (?:closed )?candles for fx)$/.test(normalizeAdam(input));
 }
+function isAdamFxVsIctQuestion(input){
+  return /^(?:adam )?(?:ict (?:cizdi|cizildi) ama fx (?:neden|niye) (?:cizmedi|cizilmedi)|why did ict draw but (?:not fx|fx (?:did not|didn t)))$/.test(normalizeAdam(input));
+}
 function adamFxDrawingBlock(sample,readOnly=false){
   if(!sample)return phrase('Open one loaded candle chart and try again.',
     'Tek bir mum grafiği aç ve veriler yüklenince tekrar dene.');
@@ -11408,6 +11411,11 @@ byId('question-form').addEventListener('submit', (event) => {
       'Ne çizmemi istersin? Yapı için “ICT çiz”, kanallar için “FX çiz”, animasyonlu grafik okuması için “Analiz et” yaz.'));
     return;
   }
+  if(chartReadingDock?.isOpen()&&isAdamFxVsIctQuestion(rawMessage)){
+    const difference=phrase('ICT marks have their own closing confirmations. An FX channel needs a separate uninterrupted candle sequence and a verified price zone.',
+      'ICT işaretleri kendi kapanış teyitlerine dayanır. FX kanalı için ayrı bir kesintisiz mum dizisi ve doğrulanmış fiyat bölgesi gerekir.');
+    replyAdam(difference+'\n'+phrase('Current view: ','Bu görünümde: ')+adamFxDrawingBlock(adamFxSample(),true));return;
+  }
   if(chartReadingDock?.isOpen()&&isAdamFxCandleReadiness(rawMessage)){
     replyAdam(adamFxDrawingBlock(adamFxSample(),true));return;
   }
@@ -15563,7 +15571,7 @@ chartReadingDock=mountChartReadingDock({
   onIndicatorFavorites:restore=>indicatorToolbar?.openFavorites(restore),
   onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,
   imageUpload:{market:true,accept:screenshotAccept,load:lookupUploadedChart},
-  getDraftIntent:input=>isAdamBareDraw(input)?{needsChart:false,explicitMarket:null}:
+  getDraftIntent:input=>isAdamBareDraw(input)||isAdamFxVsIctQuestion(input)?{needsChart:false,explicitMarket:null}:
     isAdamFxCandleReadiness(input)||readAdamCloseCorrection(input)||readAdamDrawingOwnership(input,normalizeAdam)||isAdamCandleStateQuestion(input)||readAdamDataTimingQuestion(input)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(input)||isAdamCandleComparisonQuery(input)||readAdamBreakConfirmation(input)||readAdamReadOnlyStudy(input)||readAdamRemovalQualifier(input)?getAdamDraftIntent(input):
     historyIntent(input)||readFive(input)||isAdamStructureRequest(input)||readWorkspaceAction(input)||adamRequest(input)||wantsTradePlan(input)?
       {needsChart:true,explicitMarket:null}:getAdamDraftIntent(input),getPlanEvidence:getAdamPlanEvidence,

@@ -216,6 +216,24 @@ try{
      assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
      assert.equal(await page.locator('#proof').textContent(),'');
    }
+   for(const [kind,pattern] of [
+     ['forming',/6 ardışık kapanmış mum.*en az 13.*kesintili/i],
+     ['invalid',/kapanmış mum dizisini doğrulayamadım/i],
+     ['flat',/30 ardışık kapanmış mum.*sayı yeterli.*kanal.*garanti/i],
+     ['unsupported',/bu zaman diliminde FX hesaplanmıyor/i]
+   ]){
+     await page.evaluate(k=>{window.fxCase(k);window.addManual();},kind);
+     const before=await page.evaluate(()=>window.drawingState());
+     const pixels=await page.locator('canvas').evaluate(el=>el.toDataURL());
+     await send('ICT çizdi ama FX neden çizmedi?');
+     const comparison=await page.getByRole('status').textContent();
+     assert.match(comparison,/ICT işaretleri.*kapanış teyitlerine.*FX kanalı.*ayrı/is);
+     assert.match(comparison,pattern,kind);
+     assert.doesNotMatch(comparison,/ICT çizildi|FX fiyat bölgesi doğrulanamadı|7 ardışık/i);
+     assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
+     assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),pixels);
+     assert.equal(await page.locator('#proof').textContent(),'');
+   }
    await page.evaluate(()=>{window.fxCase('gap');window.addManual();});
    await send('FX çiz');
    assert.match(await page.getByRole('status').textContent(),/6 ardışık kapanmış mum/i);
@@ -251,6 +269,7 @@ try{
    }
    await page.evaluate(()=>window.changeView(5,0));
    await send('Draw FX');
+   await page.waitForFunction(()=>document.querySelector('#proof')?.textContent.includes('Drawing verified on the active chart.'));
    assert(await ink());
    const before=await page.evaluate(()=>window.drawingState());
    await send('Are there enough candles for FX?');
@@ -263,13 +282,19 @@ try{
    assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
    assert(await ink(),'a clarification leaves existing FX pixels visible');
    assert.equal(await page.locator('#proof').textContent(),'');
-   for(const invalid of ['Do not check whether there are enough candles for FX','Are there enough candles for FX? And draw ICT']){
+   await send('Why did ICT draw but FX did not?');
+   assert.match(await page.getByRole('status').textContent(),/ICT marks.*own closing confirmations.*FX channel.*separate.*253 consecutive closed candles.*does not guarantee/is);
+   assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
+   assert(await ink(),'comparison does not replace the active FX drawing');
+   assert.equal(await page.locator('#proof').textContent(),'');
+   for(const invalid of ['Do not check whether there are enough candles for FX','Are there enough candles for FX? And draw ICT','Why did ICT draw but FX did not? Then clear chart']){
      await send(invalid);
      assert.doesNotMatch(await page.getByRole('status').textContent(),/253 consecutive closed candles/i);
    }
    assert.deepEqual(errors,[]);
    await page.close();
  }
+ console.log('ICT versus FX explains distinct evidence and same-view closed candle readiness without drawing.');
  console.log('Bare draw offers explicit chart choices without drawing or replaying the preceding FX request.');
  console.log('FX candle readiness answers use verified closed candles without drawing or guaranteeing a channel.');
  console.log('FX refusal counts only verified consecutive closures and avoids unsupported shorter periods.');
