@@ -21,7 +21,10 @@ import {createGuidedPlayback,paintGuidedPlot,isAdamClearChart,isAdamStructureReq
 const english=new URLSearchParams(location.search).get('lang')==='en';
 const phrase=(en,tr)=>english?en:tr,priceText=x=>Number(x).toFixed(2),timeLabel=x=>x+' UTC',byId=id=>document.getElementById(id);
 const canvas=byId('chart'),context=canvas.getContext('2d'),clearGuided=document.createElement('button');
-let chartQuestion=null,ready=true,layerMostRecent=false;
+let chartQuestion=null,ready=true,layerMostRecent=false,marketRevision=0,allowMotion=false,chartFrame=null,windowLength=60;
+const tracked=null,chartType='candles';
+window.bumpRevision=()=>marketRevision++;window.flipMotion=()=>allowMotion=!allowMotion;
+window.resetZoom=()=>{windowLength=60;draw();};window.zoom=()=>{windowLength=45;draw();};
 let name='TEST/USD',loadedInterval='5',chartOffset=0,manualPriceRange={min:120,max:125};
 const currentSymbol=()=>[name],view='bars',replayEnd=null,state='ready',source='Tarayıcı · temsili veri';
 const fixtureStart=Math.floor(Date.now()/3600000-320)*3600;
@@ -50,7 +53,7 @@ window.addManual=()=>{marketDrawings.select('horizontal');marketDrawings.point({
 window.drawingState=()=>({primary:guided.get()?.group,retained:guided.getRetained()?.group,
  manual:marketDrawings.get().items.length,mode:marketDrawings.get().mode});
 const currentChannelReadiness=()=>ready;
-const motionAllowed=()=>false;
+const motionAllowed=()=>allowMotion;
 const chartBroker='',pairWorkspace=null,chartTabOwner=()=>JSON.stringify([name,loadedInterval,'fixture']),objectTreeCurrentKey=JSON.stringify;
 const lens=document.createElement('input');lens.id='lens';lens.value='5';document.body.append(lens);
 ${exact('function adamChannelWidthSample(){','function readAdamActiveWatch(request){')}
@@ -72,8 +75,9 @@ function draw(){
  const historicPrices=overlays.flatMap(item=>item.watch?.channel?.levels.map(l=>l.price)??[]);
  ${exact('    // Fit once when explicitly plotting FX.', '    const scale=manualPriceRange??')}
  const right=690,marketClip=[10,14,right,342],priceY=y=>manualPriceRange?340-(y-manualPriceRange.min)*320/(manualPriceRange.max-manualPriceRange.min):320-(y-100)*6;
- const firstVisible=Math.max(0,bars.length-chartOffset-60),ending=bars.length-chartOffset;
+ const firstVisible=Math.max(0,bars.length-chartOffset-windowLength),ending=bars.length-chartOffset;
  const closedBars=bars.slice(firstVisible,ending),position=i=>20+i*11,candleRight=right-40;
+ chartFrame={first:firstVisible,closedCount:closedBars.length};
  paintManualMarketDrawings(context,{frame:{left:10,top:14,right,bottom:342},first:firstVisible,priceY,position},marketDrawings.get());
  let guidedPaint=null;
  ${exact('    for(const overlay of overlays){','    drawingTools?.paintCursor(context);')}
@@ -90,6 +94,7 @@ document.querySelector('form').addEventListener('submit',event=>{
  dockOpen=true;
  const rawMessage=byId('question-input').value;
  const submitted=adamChatPhrase(rawMessage);
+ ${exact('  const choiceTurn=chartQuestion,drawChoice=choiceTurn?.drawChoice;','  const scopedAction=')}
  ${exact('  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))','  // Route exact FX')}
  if(isAdamStructureRequest(submitted)){askStructure('ict');return;}
  ${exact('  const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;', '  const exactDrawingName=')}
@@ -321,11 +326,68 @@ try{
      await send(invalid);
      assert.doesNotMatch(await page.getByRole('status').textContent(),/253 consecutive closed candles|no candle-count shortfall/i);
    }
+   for(const tr of [true,false]){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+     const bare=tr?'çiz':'Draw',pick=tr?'ICT olanı':'The ICT one',fx=tr?'FX çiz':'Draw FX';
+     const structure=tr?'ICT çiz':'Draw ICT',proof=tr?/doğrulandı/:/Drawing verified/;
+     const options=tr?/Ne çizmemi istersin/:/What should I draw/;
+     const selection=/ICT.*FVG/s;
+     const none=tr?/açık bir çizim seçeneği yok/i:/no pending drawing choice/;
+     const drift=tr?/grafik veya mum verisi değişti/i:/chart or candle data changed/i;
+     await send(fx);
+     await page.locator('#proof').filter({hasText:proof}).waitFor();
+     const getState=()=>page.evaluate(()=>window.drawingState());
+     const fxOnly=await getState();
+     await send(bare);
+     assert.match(await page.getByRole('status').textContent(),options);
+     await send(pick);
+     await page.getByRole('status').filter({hasText:selection}).waitFor();
+     await page.locator('#proof').filter({hasText:proof}).waitFor();
+     assert.deepEqual(await getState(),{...fxOnly,primary:'structure',retained:'fx'});
+     assert(await fxInk(),'the scoped ICT selection preserves the FX pixels');
+     await send(pick);
+     assert.match(await page.getByRole('status').textContent(),none);
+     assert.equal(await page.locator('#proof').textContent(),'');
+     await send(fx);
+     await page.locator('#proof').filter({hasText:proof}).waitFor();
+     const stable=await getState();
+     for(const wrong of (tr?['evet','ilkini','ICT olanı değil','ICT olanı çiz ve grafiği temizle']:
+       ['yes','the first one','the ICT one and draw FX'])){
+       await send(bare);
+       await send(wrong);
+       assert.deepEqual(await getState(),stable,wrong);
+       assert.equal(await page.locator('#proof').textContent(),'');
+       await send(pick);
+       assert.match(await page.getByRole('status').textContent(),none,wrong);
+     }
+     for(const edit of ['period','symbol','revision','pan','zoom','motion']){
+       await page.evaluate(()=>{window.changeView(5,0);window.resetZoom();});
+       await send(bare);
+       await page.evaluate(k=>{
+         if(k==='period')window.changeView(15,0);
+         if(k==='symbol')window.changeView(5,0,false,'OTHER/USD');
+         if(k==='pan')window.changeView(5,12);
+         if(k==='zoom')window.zoom();
+         if(k==='revision')window.bumpRevision();
+         if(k==='motion')window.flipMotion();
+       },edit);
+       const changed=await getState();
+       await send(pick);
+       assert.match(await page.getByRole('status').textContent(),drift,edit);
+       assert.deepEqual(await getState(),changed,edit);
+       assert.equal(await page.locator('#proof').textContent(),'');
+     }
+     await page.evaluate(()=>{window.changeView(5,0);window.flipMotion();});
+     await send(structure);
+     await page.getByRole('status').filter({hasText:selection}).waitFor();
+     await page.locator('#proof').filter({hasText:proof}).waitFor();
+   }
    assert.deepEqual(errors,[]);
    await page.close();
  }
  console.log('FX candle shortfall uses the verified consecutive close count and does not promise a channel.');
  console.log('ICT versus FX explains distinct evidence and same-view closed candle readiness without drawing.');
+ console.log('The short ICT choice uses only its current drawing prompt and preserves existing FX.');
  console.log('Bare draw offers explicit chart choices without drawing or replaying the preceding FX request.');
  console.log('FX candle readiness answers use verified closed candles without drawing or guaranteeing a channel.');
  console.log('FX refusal counts only verified consecutive closures and avoids unsupported shorter periods.');
