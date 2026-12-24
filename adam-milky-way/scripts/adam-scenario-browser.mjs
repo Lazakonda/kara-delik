@@ -398,6 +398,12 @@ try{
     const revisionFixture=page.locator('#revise-history');
     await revisionFixture.evaluate(el=>el.dataset.acceptRevision='true');
     await revisionFixture.click();
+    const revisedDraws=await canvas.getAttribute('data-draws'),revisedTrace=await trace.textContent();
+    await send(tr?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?');
+    await wait(tr?/Mum verisi değişti; önceki çizimin kaydı güncel değil/:/Candle data changed; the previous drawing record is out of date/);
+    assert.doesNotMatch(await answer.innerText(),gapDone);
+    assert.equal(await canvas.getAttribute('data-draws'),revisedDraws);
+    assert.equal(await trace.textContent(),revisedTrace);
     await send(gapStatus);await wait(gapUnknown);
     await fixture.click();
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -516,9 +522,13 @@ try{
     assert.equal(await trace.textContent(),priorTrace);
     assert.equal(await canvas.getAttribute('data-draws'),draws);
     await page.locator('#next').click();
-    await send(ask);await wait(unknown);
+    const revisedDraws=await canvas.getAttribute('data-draws'),revisedTrace=await trace.textContent();
     await send(language==='tr'?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?');
-    await wait(language==='tr'?/kayıtlı bir neden yok/:/no recorded reason/);
+    await wait(language==='tr'?/Mum verisi değişti; önceki çizimin kaydı güncel değil/:/Candle data changed; the previous drawing record is out of date/);
+    assert.doesNotMatch(await answer.innerText(),done);
+    assert.equal(await canvas.getAttribute('data-draws'),revisedDraws);
+    assert.equal(await trace.textContent(),revisedTrace);
+    await send(ask);await wait(unknown);
     await page.emulateMedia({reducedMotion:'reduce'});
     await send(analyze);await wait(disabled);
     await send(ask);await wait(disabled);
@@ -728,7 +738,8 @@ try{
     assert.equal(await canvas.getAttribute('data-draws'),draws);
     assert.equal(await page.locator('#trace').textContent(),trace);
     await page.locator('#next').click();
-    await send(ask);await wait(unknown);
+    await send(ask);
+    await wait(language==='tr'?/Mum verisi değişti; önceki çizimin kaydı güncel değil/:/Candle data changed; the previous drawing record is out of date/);
     await page.emulateMedia({reducedMotion:'reduce'});
     await send(prompt);await wait(notice);
     await send(ask);await wait(notice);
@@ -2129,6 +2140,7 @@ try{
  console.log('Drawing-first Turkish analysis animates the verified live chart without creating a plan.');
  console.log('Analyze and show in Turkish animates only the verified live chart and preserves historical views.');
  console.log('Explicit Turkish animation wording uses verified chart reading and respects motion settings.');
+ console.log('A same-chart candle revision explains a stale animation reason without redrawing.');
  console.log('A completed analysis corrects a missing-drawing question without starting another chart tour.');
  console.log('Why the analysis was not drawn reports only the scoped animation reason without redrawing.');
  console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');

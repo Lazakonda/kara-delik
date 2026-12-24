@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99807";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99808";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10125,7 +10125,7 @@ function runAdamGapTour(scope,onShortfall){
     if(ok||rememberInterruption){
       if(ok)chartReadingDock.recordVerified?.(phrase('Visible candle drawing verified.','Görünür mum çizimi doğrulandı.'));
       chartQuestion={workspaceReply:head+'\n'+(ok?report:reason),animationReceipt:Object.freeze({
-        scope:scopeKey,revision,completed:ok,replayable:false,...(ok?{visibleClosedCount:rows.length}:{reason})
+        scope:scopeKey,revision,dataRevision:marketRevision,completed:ok,replayable:false,...(ok?{visibleClosedCount:rows.length}:{reason})
       })};
       renderChartAnswer();
     }else replyAdam(head+'\n'+reason);
@@ -10868,6 +10868,11 @@ function runScenarioRequest(intent){
       void runScenarioStudy(currentChartTabScope(),false,false,null,'read',{lens:receipt.lens,tour:true});return;
     }
     const reasonOnly=intent.kind==='read-animation-reason';
+    if(reasonOnly&&!receipt&&(scoped?.completed||scoped?.reason)&&
+      Number.isInteger(scoped.dataRevision)&&scoped.dataRevision!==marketRevision){
+      replyAdam(phrase('Candle data changed; the previous drawing record is out of date.',
+        'Mum verisi değişti; önceki çizimin kaydı güncel değil.'));return;
+    }
     const text=receipt?.completed&&Number.isInteger(receipt.visibleClosedCount)?phrase(
         'The animation finished for '+receipt.visibleClosedCount+' visible closed candles only; no live analysis was performed.',
         'Yalnız '+receipt.visibleClosedCount+' görünür kapanışın animasyonu tamamlandı; canlı analiz yapılmadı.'):
@@ -11218,7 +11223,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
           phrase('The longest uninterrupted stretch on screen has '+shortfall.longest+' closed candles; the animation needs at least '+shortfall.minimum+'.',
             'Görünür alandaki en uzun kesintisiz bölüm '+shortfall.longest+' kapanış içeriyor; animasyon için en az '+shortfall.minimum+' gerekiyor.'):'';
         const animationReceipt=shortfallText?Object.freeze({
-          scope:shortfall.scope,revision:shortfall.revision,completed:false,replayable:false,
+          scope:shortfall.scope,revision:shortfall.revision,dataRevision:marketRevision,completed:false,replayable:false,
           reason:phrase('The animation did not start. ','Animasyon başlamadı. ')+shortfallText
         }):null;
         fail([scope.symbol+' · '+reason,options.tour?phrase(
