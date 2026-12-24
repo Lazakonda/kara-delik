@@ -216,9 +216,25 @@ try{
      assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
      assert.equal(await page.locator('#proof').textContent(),'');
    }
+   await page.evaluate(()=>{window.fxCase('gap');window.addManual();});
+   await send('FX çiz');
+   assert.match(await page.getByRole('status').textContent(),/6 ardışık kapanmış mum/i);
+   const afterRefusal=await page.evaluate(()=>window.drawingState());
+   const afterRefusalPixels=await page.locator('canvas').evaluate(el=>el.toDataURL());
+   for(const bare of ['çiz','ÇİZ!','ciz?']){
+     await send(bare);
+     assert.match(await page.getByRole('status').textContent(),/Ne çizmemi istersin.*ICT çiz.*FX çiz.*Analiz et/is);
+     assert.deepEqual(await page.evaluate(()=>window.drawingState()),afterRefusal);
+     assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),afterRefusalPixels);
+     assert.equal(await page.locator('#proof').textContent(),'');
+   }
+   for(const scoped of ['çizme','çiz ve temizle','bunu çiz']){
+     await send(scoped);
+     assert.doesNotMatch(await page.getByRole('status').textContent(),/Ne çizmemi istersin/);
+   }
    await page.evaluate(()=>window.fxCase('gap'));
    await page.getByRole('button',{name:'Eksik veri senaryosu'}).click();
-   await page.getByRole('button',{name:'Gönder'}).click();
+   await send('FX çiz');
    await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('en az 13 kapanış'));
    assert.equal(await page.locator('#proof').textContent(),'');
    assert.deepEqual(errors,[]);
@@ -242,6 +258,11 @@ try{
    assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
    assert(await ink());
    assert.equal(await page.locator('#proof').textContent(),'');
+   await send('Draw.');
+   assert.match(await page.getByRole('status').textContent(),/What should I draw.*Draw ICT.*Draw FX.*Analyze/is);
+   assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
+   assert(await ink(),'a clarification leaves existing FX pixels visible');
+   assert.equal(await page.locator('#proof').textContent(),'');
    for(const invalid of ['Do not check whether there are enough candles for FX','Are there enough candles for FX? And draw ICT']){
      await send(invalid);
      assert.doesNotMatch(await page.getByRole('status').textContent(),/253 consecutive closed candles/i);
@@ -249,6 +270,7 @@ try{
    assert.deepEqual(errors,[]);
    await page.close();
  }
+ console.log('Bare draw offers explicit chart choices without drawing or replaying the preceding FX request.');
  console.log('FX candle readiness answers use verified closed candles without drawing or guaranteeing a channel.');
  console.log('FX refusal counts only verified consecutive closures and avoids unsupported shorter periods.');
  console.log('FX and ICT coexist; clear chart removes current drawings but keeps the other chart.');

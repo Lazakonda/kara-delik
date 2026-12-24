@@ -52,7 +52,7 @@ function set(next){
 }
 ${take('function explicitAdamChartDrawing(input){','function isAdamChartPlot(')}
 const chartReadingDock={isOpen:()=>true};
-${take('function isAdamFxCandleReadiness(input){','function adamFxDrawingBlock(')}
+${take('function isAdamBareDraw(input){','function adamFxDrawingBlock(')}
 function preflight(input){
  ${take('  if(isAdamFxCandleReadiness(input))return {needsChart:false,explicitMarket:null};','  if(readIndicatorDialogue(input,Boolean(chartQuestion?.indicatorDialogue))')}
  ${take('  const notAChartAction={needsChart:false,explicitMarket:null};','  if(readAdamImageMarketAction(input)')}
@@ -65,7 +65,7 @@ const {getDraftIntent}= {
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();
  const submitted=document.querySelector('input').value;
- document.body.dataset.needsChart=String((isAdamFxCandleReadiness(submitted)||readAdamCloseCorrection(submitted)||readAdamDrawingOwnership(submitted,normalizeAdam)||isAdamCandleStateQuestion(submitted)||readAdamDataTimingQuestion(submitted)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(submitted)||isAdamCandleComparisonQuery(submitted)||readAdamBreakConfirmation(submitted)||readAdamReadOnlyStudy(submitted)||readAdamRemovalQualifier(submitted)?getDraftIntent(submitted):preflight(submitted)).needsChart);
+ document.body.dataset.needsChart=String((isAdamBareDraw(submitted)||isAdamFxCandleReadiness(submitted)||readAdamCloseCorrection(submitted)||readAdamDrawingOwnership(submitted,normalizeAdam)||isAdamCandleStateQuestion(submitted)||readAdamDataTimingQuestion(submitted)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(submitted)||isAdamCandleComparisonQuery(submitted)||readAdamBreakConfirmation(submitted)||readAdamReadOnlyStudy(submitted)||readAdamRemovalQualifier(submitted)?getDraftIntent(submitted):preflight(submitted)).needsChart);
  ${take('  const explanation=chartReadingDock?.isOpen()?readAdamCommandExplanation(submitted):null;','  if(chartReadingDock?.isOpen()&&isAdamAlertRemoval(submitted)){')}
  const result=readAdamDialogue(submitted);
  if(result.issue||result.action||result.steps)runAdamDialogue(result);
@@ -104,6 +104,8 @@ try{
   await ask('FVG aç, sonra FVG açık mı?');
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
   await ask('Peki şimdi açık mı?');
+  assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
+  await ask('çiz');
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
   await ask('FX için yeterli mum var mı?');
   assert.equal(await page.locator('body').getAttribute('data-needs-chart'),'false');
