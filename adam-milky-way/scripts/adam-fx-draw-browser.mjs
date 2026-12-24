@@ -395,6 +395,13 @@ try{
        if(!(await page.evaluate(()=>window.drawingState())).manual)await page.evaluate(()=>window.addManual());
        const before=await page.evaluate(()=>window.drawingState());
        const image=await page.locator('canvas').evaluate(el=>el.toDataURL());
+       for(const ambiguous of [command+'?', '“'+command+'”']){
+         await send(ambiguous);
+         assert.deepEqual(await page.evaluate(()=>window.drawingState()),before,ambiguous);
+         assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),image,ambiguous);
+         assert.equal(await page.locator('#proof').textContent(),'',ambiguous);
+         assert.match(await page.getByRole('status').textContent(),tr?/Yeni çizim yapmadım/:/Nothing was drawn/,ambiguous);
+       }
        if(command=== (tr?'ICT işaretlerini de ekle':'Add the ICT marks too')){
          for(const blocked of (tr?['ICT işaretlerini de ekleme','ICT işaretlerini de ekle ve grafiği temizle']:
            ['Do not add the ICT marks too','Add the ICT marks too and clear the chart'])){
@@ -553,6 +560,7 @@ try{
    assert.deepEqual(errors,[]);
    await page.close();
  }
+ console.log('Quoted and questioned additive ICT commands preserve FX and manual drawing pixels.');
  console.log('Natural FX candle shortfall questions use only the current verified chart, without drawing.');
  console.log('FX candle shortfall uses the verified consecutive close count and does not promise a channel.');
  console.log('ICT versus FX explains distinct evidence and same-view closed candle readiness without drawing.');
