@@ -718,9 +718,35 @@ try{
     await wait(tr?/doğrulanmış bir mum aralığı yok/:/no verified candle range/);
     assert.doesNotMatch(await answer.innerText(),range);
     await fixture.click(); // restore the original chart for the revision check.
-    await send(analyze);await wait(receipt);
+    const readVisible=tr?'Ekrandaki mumları oku':'Read the visible candles';
+    const showVisible=tr?'Grafikte göster':'Show on the chart';
+    const gapReading=tr?/Zaman boşluğu: 1/:/Time gaps: 1/;
     const revisionFixture=page.locator('#revise-history');
     await revisionFixture.evaluate(el=>el.dataset.acceptRevision='true');
+    await send(readVisible);await wait(gapReading);
+    for(const ambiguous of [showVisible+'?', '“'+showVisible+'”']){
+      const before=await canvas.getAttribute('data-draws');
+      await send(ambiguous);
+      assert.equal(await canvas.getAttribute('data-draws'),before);
+      assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    }
+    await send(readVisible);await wait(gapReading);
+    await revisionFixture.click();
+    const beforeStaleShow=await canvas.getAttribute('data-draws');
+    await send(showVisible);
+    assert.match(await answer.innerText(),tr?/görünen mumlar değişti.*yeni çizim yapmadım/is:
+      /visible candles changed.*did not add a drawing/is);
+    assert.equal(await canvas.getAttribute('data-draws'),beforeStaleShow);
+    await fixture.click();
+    await send(readVisible);await wait(gapReading);
+    const beforeVisibleTour=(await trace.textContent()).length;
+    await send(showVisible);
+    assert.match(await trace.textContent(),tr?/Yalnız doğrulanmış görünür mumlar çiziliyor/:
+      /Tracing verified visible candles only/);
+    await wait(receipt);
+    assert.match((await trace.textContent()).slice(beforeVisibleTour),tr?/Görünür mum çizimi doğrulandı/:
+      /Visible candle drawing verified/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
     const oldLast=Number(await canvas.getAttribute('data-gap-last'));
     assert(Number.isSafeInteger(oldLast)&&oldLast>0);
     const historicalBounds=[oldLast-23*300,oldLast];
@@ -2511,6 +2537,7 @@ try{
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('Quoted or questioned drawing choices never start an animation, and Stop clears the choice.');
+ console.log('Show on chart reuses verified visible gap context without showing a trade plan or stale candles.');
  console.log('A candle-range follow-up distinguishes revised data from a missing or interrupted chart animation.');
  console.log('Replay distinguishes a completed partial animation from a missing recording and leaves the chart unchanged.');
  console.log('A completed partial animation reports its exact closed-candle range without drawing or using stale data.');
