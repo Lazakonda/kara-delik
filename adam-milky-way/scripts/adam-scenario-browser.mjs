@@ -18,6 +18,7 @@ import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleRe
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
+import {describeTradeFeedContext} from '/src/trade-feed-context.js';
 const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
 const phrase=(en,tr)=>useEnglish?en:tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
@@ -33,7 +34,10 @@ const priceText=n=>n.toFixed(3),timeLabel=String,canvas=chart.getContext('2d');
 const historicalSettings=()=>({total:0,horizon:12});
 const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>true,visibleBiquoteMarketStatus=s=>s.marketStatus??null;
 const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
-const liveCandidateContext=()=>({kind:'ready'}),isExtraChartPeriod=()=>false;
+const liveCandidateContext=()=>byId('clear-history-pan').dataset.gapTour?
+ describeTradeFeedContext({bars:bars.slice(-24),source,interval:loadedInterval,online:navigator.onLine,replay:false},phrase):
+ {kind:'ready'};
+const isExtraChartPeriod=()=>false;
 const currentChartTabScope=()=>({symbol:tab,type:chartType,interval:loadedInterval});
 const adamStudyScope=()=>({symbol:tab,source,interval:loadedInterval});
 const adamDialogueOwner=chartTabOwner;
@@ -90,6 +94,10 @@ function draw(){
   ${source('      comparisonPaint=()=>{','    }\n    const high = Math.max(tick')}
  }
  comparisonPaint?.();chart.dataset.visible=String(!!projection?.visible);
+ const gapTour=chartQuestion?.gapTour;
+ paintAdamGapTour(context,{first,closedBars,position,priceY,box:marketClip});
+ chart.dataset.gapVisible=String(!!gapTour?.painted);
+ if(gapTour?.painted)chart.dataset.gapLast=String(gapTour.rows.at(-1)[0]+Number(loadedInterval)*60);
 }
 ${source('const adamChartSymbolShortcuts=', 'function adamMetalCatalogAnswer(')}
 ${source('async function preflightAdamChart(', 'function readAdamDialogue(')}
@@ -200,6 +208,12 @@ byId('clear-history-pan').onclick=()=>{
      const close=100+i,body=directions==='flat'?0:i%5<2?0.25:i%5===2?-0.25:0;
      return [at,close-body,close+1,close-1,close];
    });
+ }
+ const gap=byId('clear-history-pan').dataset.gapTour;
+ if(gap){
+   tab='NASDAQ 100 CFD';source='biquote';
+   bars=gap==='short'?makeBars(12).filter((b,i)=>i!==5):makeBars(280).filter((b,i)=>i!==277);
+   marketRevision++;
  }
  if(byId('clear-history-pan').dataset.flat==='true')bars=bars.map(([at])=>[at,4000,4001,3999,4000]);
  draw();
@@ -318,6 +332,52 @@ try{
     assert.equal(await answer.innerText(),'No match');
     assert.equal(await canvas.getAttribute('data-draws'),nextDraws);
     assert.equal(await trace.textContent(),nextTrace);
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+  // Reproduce a CFD provider's interrupted recent series with usable older closes.
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    const tr=language==='tr',analyze=tr?'Analiz et':'Analyze',fixture=page.locator('#clear-history-pan');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await fixture.evaluate(el=>{el.dataset.gapTour='partial';el.dataset.forming='true';});
+    await fixture.click();
+    const trace=page.locator('#trace');
+    await send(analyze);
+    await page.locator('canvas[data-gap-visible="true"]').waitFor();
+    assert(await canvas.evaluate(el=>el.getContext('2d').getImageData(0,0,el.width,el.height).data
+      .some((channel,i,rgba)=>i%4===0&&channel===146&&rgba[i+1]===239&&rgba[i+2]===250&&rgba[i+3]>160)));
+    const receipt=tr?/yalnız görünür, kesintisiz 24 kapanış/:/only 24 consecutive visible closed candles/;
+    await wait(receipt);
+    assert.match(await answer.innerText(),tr?/Canlı analiz değil/:/Not a live analysis/);
+    assert.match(await trace.textContent(),tr?/Görünür mum çizimi doğrulandı/:/Visible candle drawing verified/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    assert.equal(Number(await canvas.getAttribute('data-gap-last'))<Number(await canvas.getAttribute('data-latest-close')),true);
+    assert.equal(Number(await canvas.getAttribute('data-gap-last'))<Number(await canvas.getAttribute('data-next-close')),true);
+
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const traceLength=(await trace.textContent()).length;
+    await send(analyze);
+    await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
+    assert.equal((await trace.textContent()).slice(traceLength).includes(tr?'Görünür mum çizimi doğrulandı':'Visible candle drawing verified'),false);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await fixture.evaluate(el=>el.dataset.gapTour='short');
+    await fixture.click();
+    await send(analyze);
+    await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
+    assert.doesNotMatch(await answer.innerText(),receipt);
+    await fixture.evaluate(el=>el.dataset.gapTour='partial');
+    await fixture.click();
+    const beforeChange=(await trace.textContent()).length;
+    await send(analyze);
+    await page.locator('canvas[data-gap-visible="true"]').waitFor();
+    await page.locator('#other').evaluate(el=>{el.dataset.symbol='BTC/USD';el.dataset.provider='Kraken';});
+    await page.locator('#other').click();
+    await wait(tr?/çizimini tamamlamadım/:/did not finish the visible drawing/);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    assert.doesNotMatch((await trace.textContent()).slice(beforeChange),/Görünür mum çizimi doğrulandı|Visible candle drawing verified/);
   }
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
@@ -1957,6 +2017,7 @@ try{
  console.log('Animation completion requires a verified drawing and never certifies a skipped or interrupted tour.');
  console.log('Chart animation replay preserves the reading scope and rejects stale or text-only requests.');
  console.log('Replay explains changed candles only in the matching live chart and never redraws stale data.');
+ console.log('Interrupted NASDAQ candle feeds trace only the verified visible segment without making a live claim.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
  console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');

@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99792";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99793";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6821,6 +6821,7 @@ function draw() {
         }
       };
     }
+    paintAdamGapTour(context,{first:firstVisible,closedBars,position,priceY,box:marketClip});
     drawingTools?.paintCursor(context);
     showOHLC(displayedCandle,{forming:displayedCandle===openBar,gapBefore:gapBeforeIndex(displayedIndex)});
   }
@@ -9997,6 +9998,96 @@ function studyRevision(){
   const {total,horizon}=historicalSettings();
   return JSON.stringify([marketRevision,bars.at(-1)?.[0],total,horizon,currentChartLevelMode()]);
 }
+function runAdamGapTour(scope){
+  if(source!=='biquote'||chartType!=='candles'||!autoFollow||feedWarning||tracked||chartOffset||
+    replayEnd!==null||navigator.onLine===false||scope.symbol!==currentSymbol()[0]||
+    scope.interval!==String(loadedInterval)||!motionAllowed()||document.hidden||
+    liveCandidateContext().kind!=='gap')return false;
+  const window=adamVerifiedClosedChartWindow(chartFrame),cadence=Number(scope.interval)*60;
+  if(!window)return false;
+  const visible=bars.slice(window.first,window.last),now=Date.now()/1000;
+  if(!validVisibleReadingSample(visible,{cadence,now}))return false;
+  // Prefer the most recent usable stretch. Never bridge a missing candle.
+  let end=visible.length,start=end;
+  while(start>0){
+    start--;
+    if(start>0&&visible[start][0]-visible[start-1][0]===cadence)continue;
+    if(end-start>=8)break;
+    end=start;
+  }
+  if(end-start<8)return false;
+  start=Math.max(start,end-24);
+  const rows=visible.slice(start,end).map(row=>row.slice(0,5));
+  const scopeKey=studyScope(),revision=studyRevision(),first=window.first+start;
+  if(!chartReadingDock.showChart({protectDraft:true})||scopeKey!==studyScope()||revision!==studyRevision())return false;
+  const controller=new AbortController(),signal=controller.signal;
+  const tour={rows,first,scopeKey,revision,fraction:0,painted:false};
+  const owner={studyJob:true,matchingLocal:true,dialogueJob:controller,gapTour:tour};
+  chartQuestion=owner;
+  const stillHere=()=>chartQuestion===owner&&tour.scopeKey===studyScope()&&tour.revision===studyRevision()&&
+    !chartOffset&&replayEnd===null&&navigator.onLine!==false&&autoFollow&&!feedWarning&&!tracked&&view==='bars'&&
+    state==='ready'&&liveCandidateContext().kind==='gap'&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&
+    String(byId('lens')?.value)===String(loadedInterval);
+  const bounds=timeLabel(rows[0][0]+cadence)+' – '+timeLabel(rows.at(-1)[0]+cadence);
+  const head=scope.symbol+' · '+phrase('Recent candle sequence is interrupted.','Son mum dizisi kesintili.');
+  const report=phrase('Not a live analysis: I showed only ','Canlı analiz değil: yalnız görünür, kesintisiz ')+
+    rows.length+phrase(' consecutive visible closed candles.',' kapanışı gösterdim.')+' '+bounds;
+  let raf=null,began;
+  const stop=()=>{if(raf!==null)cancelAnimationFrame(raf);document.removeEventListener('visibilitychange',onVisibility);};
+  const finish=(ok,reason='')=>{
+    const mine=chartQuestion===owner;
+    stop();
+    if(!mine)return;
+    if(ok)chartReadingDock.recordVerified?.(phrase('Visible candle drawing verified.','Görünür mum çizimi doğrulandı.'));
+    replyAdam(head+'\n'+(ok?report:reason));draw();
+  };
+  function onVisibility(){
+    if(document.hidden)finish(false,phrase('The tab went to the background; I did not finish the visible drawing.',
+      'Sekme arka plana geçti; görünür mum çizimini tamamlamadım.'));
+  }
+  const tick=ms=>{
+    if(signal.aborted||chartQuestion!==owner){stop();return;}
+    if(!stillHere()||!motionAllowed()||document.hidden){
+      finish(false,phrase('The chart or motion changed. I did not finish the visible drawing.',
+        'Grafik veya hareket ayarı değişti. Görünür mum çizimini tamamlamadım.'));return;
+    }
+    began??=ms;
+    tour.fraction=Math.min(1,(ms-began)/1600);tour.painted=false;draw();
+    if(ms-began>=2000){
+      finish(tour.painted,phrase('I could not verify the visible drawing in this chart view.',
+        'Bu grafik görünümünde mum çizimini doğrulayamadım.'));return;
+    }
+    raf=requestAnimationFrame(tick);
+  };
+  document.addEventListener('visibilitychange',onVisibility);
+  signal.addEventListener('abort',stop,{once:true});
+  chartReadingDock.response('drawing',phrase('Tracing verified visible candles only','Yalnız doğrulanmış görünür mumlar çiziliyor'));
+  raf=requestAnimationFrame(tick);
+  return true;
+}
+function paintAdamGapTour(context,{first,closedBars,position,priceY,box}){
+  const tour=chartQuestion?.gapTour;
+  if(!tour||!box||tour.scopeKey!==studyScope()||tour.revision!==studyRevision()||chartOffset||replayEnd!==null)return;
+  const start=tour.first-first,[left,top,right,bottom]=box;
+  if(start<0||start+tour.rows.length>closedBars.length||right-left<130||bottom-top<110)return;
+  const points=[];
+  for(let i=0;i<tour.rows.length;i++){
+    const row=tour.rows[i],current=closedBars[start+i];
+    if(!current||row.some((n,k)=>n!==current[k]))return;
+    const x=position(start+i),y=priceY(row[4]);
+    if(!Number.isFinite(x)||!Number.isFinite(y)||x<left||x>right||y<top||y>bottom)return;
+    points.push([x,y]);
+  }
+  const amount=tour.fraction*(points.length-1),i=Math.floor(amount),fraction=amount-i;
+  const [x,y]=points[i],[nextX,nextY]=points[i+1]??points[i];
+  const px=x+(nextX-x)*fraction,py=y+(nextY-y)*fraction;
+  context.save();context.beginPath();context.rect(left,top,right-left,bottom-top);context.clip();
+  context.strokeStyle='#92effa';context.lineWidth=2;context.beginPath();
+  context.moveTo(...points[0]);for(let j=1;j<=i;j++)context.lineTo(...points[j]);
+  context.lineTo(px,py);context.stroke();
+  context.fillStyle='#92effa';context.beginPath();context.arc(px,py,3.2,0,2*Math.PI);context.fill();context.restore();
+  tour.painted=true;
+}
 function sameStudyMarket(plan){
   return plan&&!plan.removed&&!plan.running&&plan.symbol===currentSymbol()[0]&&
     plan.provider===source&&plan.broker===chartBroker&&view==='bars'&&replayEnd===null&&!tracked;
@@ -10962,6 +11053,7 @@ function runScenarioRequest(intent){
       phrase('Use a connected, single live chart. No plan was calculated.',
         'Tek bir canlı grafik ve güncel veri gerekiyor. Plan hesaplamadım.'));return;
   }
+  if(intent.focus==='read'&&intent.tour&&runAdamGapTour(scope))return;
   void runScenarioStudy(scope,intent.plot,false,null,intent.focus,intent);
 }
 async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=null,options={}){
