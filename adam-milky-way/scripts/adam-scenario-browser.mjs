@@ -427,6 +427,39 @@ try{
     assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
     await fixture.evaluate(el=>el.dataset.gapTour='partial');
     await fixture.click();
+    const hiddenReason=tr?/Sekme arka plana geçti; görünür mum çizimini tamamlamadım/:
+      /The tab went to the background; I did not finish the visible drawing/;
+    for(const change of ['replay','revision']){
+      const beforeHidden=(await trace.textContent()).length;
+      await send(analyze);
+      await page.locator('canvas[data-gap-visible="true"]').waitFor();
+      await page.evaluate(()=>{
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await wait(hiddenReason);
+      assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+      assert.doesNotMatch((await trace.textContent()).slice(beforeHidden),/Görünür mum çizimi doğrulandı|Visible candle drawing verified/);
+      const afterHiddenTrace=await trace.textContent(),afterHiddenDraws=await canvas.getAttribute('data-draws');
+      for(const prompt of [shortReason,gapStatus,shortReason]){
+        await send(prompt);
+        assert.match(await answer.innerText(),hiddenReason,prompt);
+        assert.doesNotMatch(await answer.innerText(),gapDone);
+      }
+      assert.equal(await trace.textContent(),afterHiddenTrace);
+      assert.equal(await canvas.getAttribute('data-draws'),afterHiddenDraws);
+      if(change==='replay'){
+        await send(shortReplay);
+        await wait(tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/);
+        assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+      }else{
+        await revisionFixture.click();
+        await send(gapStatus);await wait(gapUnknown);
+      }
+      await fixture.click();
+    }
     const beforeChange=(await trace.textContent()).length;
     await send(analyze);
     await page.locator('canvas[data-gap-visible="true"]').waitFor();
@@ -2076,6 +2109,7 @@ try{
  console.log('Chart animation replay preserves the reading scope and rejects stale or text-only requests.');
  console.log('Replay explains changed candles only in the matching live chart and never redraws stale data.');
  console.log('Short interrupted chart sequences explain the verified visible animation minimum without drawing.');
+ console.log('Background-interrupted visible animation explains its scoped failure without allowing replay.');
  console.log('Verified visible candle animation completion reports its limited scope and cannot be replayed.');
  console.log('Short visible animation refusals retain a scoped reason for follow-ups without allowing replay.');
  console.log('Interrupted NASDAQ candle feeds trace only the verified visible segment without making a live claim.');

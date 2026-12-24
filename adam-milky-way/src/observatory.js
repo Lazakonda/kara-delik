@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99801";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99802";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10096,14 +10096,15 @@ function runAdamGapTour(scope,onShortfall){
     rows.length+phrase(' consecutive visible closed candles.',' kapanışı gösterdim.')+' '+bounds;
   let raf=null,began;
   const stop=()=>{if(raf!==null)cancelAnimationFrame(raf);document.removeEventListener('visibilitychange',onVisibility);};
-  const finish=(ok,reason='')=>{
+  const finish=(ok,reason='',backgrounded=false)=>{
     const mine=chartQuestion===owner;
+    const rememberInterruption=backgrounded&&stillHere();
     stop();
     if(!mine)return;
-    if(ok){
-      chartReadingDock.recordVerified?.(phrase('Visible candle drawing verified.','Görünür mum çizimi doğrulandı.'));
-      chartQuestion={workspaceReply:head+'\n'+report,animationReceipt:Object.freeze({
-        scope:scopeKey,revision,completed:true,replayable:false,visibleClosedCount:rows.length
+    if(ok||rememberInterruption){
+      if(ok)chartReadingDock.recordVerified?.(phrase('Visible candle drawing verified.','Görünür mum çizimi doğrulandı.'));
+      chartQuestion={workspaceReply:head+'\n'+(ok?report:reason),animationReceipt:Object.freeze({
+        scope:scopeKey,revision,completed:ok,replayable:false,...(ok?{visibleClosedCount:rows.length}:{reason})
       })};
       renderChartAnswer();
     }else replyAdam(head+'\n'+reason);
@@ -10111,7 +10112,7 @@ function runAdamGapTour(scope,onShortfall){
   };
   function onVisibility(){
     if(document.hidden)finish(false,phrase('The tab went to the background; I did not finish the visible drawing.',
-      'Sekme arka plana geçti; görünür mum çizimini tamamlamadım.'));
+      'Sekme arka plana geçti; görünür mum çizimini tamamlamadım.'),true);
   }
   const tick=ms=>{
     if(signal.aborted||chartQuestion!==owner){stop();return;}
