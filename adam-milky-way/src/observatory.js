@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99835";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99836";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10340,6 +10340,10 @@ function removeScenarioLayer(keepPlan=false){
   if(chartQuestion?.comparisonStudy===old)chartQuestion=null;
   return true;
 }
+function pausedStudyReviewNotice(){
+  return phrase('No newer verified close is available after the stop touch. The draft remains paused. I did not draw a new plan.',
+    'Stop temasından sonra daha yeni doğrulanmış bir kapanış yok. Taslak duraklatılmış durumda. Yeni plan çizmedim.');
+}
 function studyNotice(){
   return phrase('The chart or data changed. Request a fresh comparison.','Grafik veya veri değişti. Yeni bir karşılaştırma iste.');
 }
@@ -11193,7 +11197,12 @@ function runScenarioRequest(intent){
     if(!canUseChartTabs()||byId('pair-compare')?.open||navigator.onLine===false){
       replyAdam(phrase('Live data required.','Güncel veri olmadan planı doğrulayamam.'));return;
     }
-    void runScenarioStudy({...currentChartTabScope(),interval:previous.period},previous.plot&&!previous.plotCleared,false,previous.origin??previous,intent.focus);
+    const sameSourceView=previous.scope===studyScope();
+    const pausedReview=previous.stopTouched||(sameSourceView&&studyStopTouched(previous))?previous:null;
+    if(pausedReview&&sameSourceView&&studyGate().ready&&bars.at(-1)?.[0]<=pausedReview.closeTime){
+      replyAdam(pausedStudyReviewNotice());return;
+    }
+    void runScenarioStudy({...currentChartTabScope(),interval:previous.period},previous.plot&&!previous.plotCleared,false,previous.origin??previous,intent.focus,{pausedReview});
     return;
   }
   if(intent.kind==='remove'){
@@ -11349,6 +11358,10 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
             'Yalnız ekrandaki mumları kontrol etmem için “Ekrandaki mumları oku” yaz.'):''].filter(Boolean).join('\n'),'notice',animationReceipt);return;
       }
       fail(scope.symbol+' · '+reason+' '+phrase('No current plan.','Güncel plan çıkarmadım.'));return;
+    }
+    const pausedReview=options.pausedReview;
+    if(pausedReview?.scope===studyScope()&&bars.at(-1)?.[0]<=pausedReview.closeTime){
+      replyAdam(pausedStudyReviewNotice());return;
     }
     const {total:cost,horizon}=historicalSettings();
     const coverage=focus==='read'&&options.lens==='full'?fullReadingCoverage(bars.slice(-720),bars.length):null;
