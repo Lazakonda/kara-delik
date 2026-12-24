@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99827";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99828";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6077,6 +6077,10 @@ function readAdamDrawChoice(input){
   // Normalization drops punctuation; a question or quoted option is not a drawing command.
   return {kind:kind==='analiz'?'analysis':kind,extra:Boolean(match[3])||/[?"'“”‘’«»`;:\r\n]/u.test(String(input??''))};
 }
+function isAdamAmbiguousDirectIct(input){
+  return /["'“”‘’«»\x60?;:\r\n]/u.test(String(input??''))&&
+    /^(?:ict ciz|draw ict)$/.test(normalizeAdam(input));
+}
 function adamDrawChoiceScope(){
   if(view!=='bars'||state!=='ready'||chartType!=='candles'||!source||!bars.length||
     !Number.isFinite(bars.at(-1)?.[0])||tracked||chartOffset||replayEnd!==null||document.hidden||
@@ -11529,6 +11533,10 @@ byId('question-form').addEventListener('submit', (event) => {
     }
     askStructure('ict');return;
   }
+  if(chartReadingDock?.isOpen()&&isAdamAmbiguousDirectIct(rawMessage)){
+    replyAdam(phrase('To draw ICT marks, send “Draw ICT”. Nothing was drawn.',
+      'ICT işaretlerini çizmek için “ICT çiz” yaz. Yeni çizim yapmadım.'));return;
+  }
   if(chartReadingDock?.isOpen()&&isAdamBareDraw(rawMessage)){
     const workspaceReply=phrase('What should I draw? “Draw ICT” for structure, “Draw FX” for channels, or “Analyze” for an animated chart reading.',
       'Ne çizmemi istersin? Yapı için “ICT çiz”, kanallar için “FX çiz”, animasyonlu grafik okuması için “Analiz et” yaz.');
@@ -15714,7 +15722,7 @@ chartReadingDock=mountChartReadingDock({
   onIndicatorFavorites:restore=>indicatorToolbar?.openFavorites(restore),
   onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,
   imageUpload:{market:true,accept:screenshotAccept,load:lookupUploadedChart},
-  getDraftIntent:input=>isAdamBareDraw(input)||readAdamDrawChoice(input)||isAdamFxVsIctQuestion(input)||isAdamFxCandleShortfall(input)?{needsChart:false,explicitMarket:null}:
+  getDraftIntent:input=>isAdamAmbiguousDirectIct(input)||isAdamBareDraw(input)||readAdamDrawChoice(input)||isAdamFxVsIctQuestion(input)||isAdamFxCandleShortfall(input)?{needsChart:false,explicitMarket:null}:
     isAdamFxCandleReadiness(input)||readAdamCloseCorrection(input)||readAdamDrawingOwnership(input,normalizeAdam)||isAdamCandleStateQuestion(input)||readAdamDataTimingQuestion(input)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(input)||isAdamCandleComparisonQuery(input)||readAdamBreakConfirmation(input)||readAdamReadOnlyStudy(input)||readAdamRemovalQualifier(input)?getAdamDraftIntent(input):
     historyIntent(input)||readFive(input)||isAdamStructureRequest(input)||readWorkspaceAction(input)||adamRequest(input)||wantsTradePlan(input)?
       {needsChart:true,explicitMarket:null}:getAdamDraftIntent(input),getPlanEvidence:getAdamPlanEvidence,
