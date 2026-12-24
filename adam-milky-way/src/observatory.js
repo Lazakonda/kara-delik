@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99799";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99800";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -11149,10 +11149,10 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
   };
   if(tour)document.addEventListener('visibilitychange',noteHidden);
   controller.signal.addEventListener('abort',abort,{once:true});
-  const fail=(message,kind='notice')=>{
+  const fail=(message,kind='notice',animationReceipt=null)=>{
     if(!active())return;
     abort();
-    chartQuestion={workspaceReply:message,studyError:kind==='error'};
+    chartQuestion={workspaceReply:message,studyError:kind==='error',...(animationReceipt?{animationReceipt}:{})};
     draw();renderChartAnswer();
   };
   const changed=()=>fail(studyNotice());
@@ -11186,13 +11186,17 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
         const shortfallText=visible&&tour&&shortfall?.scope===studyScope()&&shortfall.revision===studyRevision()?
           phrase('The longest uninterrupted stretch on screen has '+shortfall.longest+' closed candles; the animation needs at least '+shortfall.minimum+'.',
             'Görünür alandaki en uzun kesintisiz bölüm '+shortfall.longest+' kapanış içeriyor; animasyon için en az '+shortfall.minimum+' gerekiyor.'):'';
+        const animationReceipt=shortfallText?Object.freeze({
+          scope:shortfall.scope,revision:shortfall.revision,completed:false,replayable:false,
+          reason:phrase('The animation did not start. ','Animasyon başlamadı. ')+shortfallText
+        }):null;
         fail([scope.symbol+' · '+reason,options.tour?phrase(
           'I could not verify the live chart, so I did not add a drawing.',
           'Canlı grafiği doğrulayamadım; yeni çizim yapmadım.'):phrase(
           'I could not verify the live chart for analysis.',
           'Canlı grafiği analiz için doğrulayamadım.'),shortfallText,
           visible?phrase('To check only the candles already on screen, ask “Read the visible candles”.',
-            'Yalnız ekrandaki mumları kontrol etmem için “Ekrandaki mumları oku” yaz.'):''].filter(Boolean).join('\n'));return;
+            'Yalnız ekrandaki mumları kontrol etmem için “Ekrandaki mumları oku” yaz.'):''].filter(Boolean).join('\n'),'notice',animationReceipt);return;
       }
       fail(scope.symbol+' · '+reason+' '+phrase('No current plan.','Güncel plan çıkarmadım.'));return;
     }

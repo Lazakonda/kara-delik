@@ -376,6 +376,25 @@ try{
     assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
     assert.equal(await canvas.getAttribute('data-offset'),'0');
     assert.doesNotMatch((await trace.textContent()).slice(beforeShort),/çiziliyor|drawing verified|Tracing verified/i);
+    const shortReason=tr?'Neden animasyon yapmadın?':"Why didn't you animate?";
+    const shortStatus=tr?'Animasyon tamamlandı mı?':'Did the animation finish?';
+    const shortReplay=tr?'Animasyonu tekrar göster':'Replay the chart animation';
+    const shortTrace=await trace.textContent(),shortDraws=await canvas.getAttribute('data-draws');
+    for(const prompt of [shortReason,shortStatus,shortReason]){
+      await send(prompt);
+      assert.match(await answer.innerText(),minimum,prompt);
+      assert.doesNotMatch(await answer.innerText(),/Animasyon tamamlandı|The animation finished/);
+    }
+    assert.equal(await trace.textContent(),shortTrace);
+    assert.equal(await canvas.getAttribute('data-draws'),shortDraws);
+    await send(shortReplay);
+    await wait(tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    await send(analyze);await wait(minimum);
+    await page.locator('#next').click();
+    await send(shortStatus);
+    await wait(tr?/tamamlandığına dair.*kayıt yok/:/no verified record.*finished/);
+    await fixture.click();
     await page.emulateMedia({reducedMotion:'reduce'});
     await send(analyze);await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
     assert.doesNotMatch(await answer.innerText(),minimum);
@@ -2035,6 +2054,7 @@ try{
  console.log('Chart animation replay preserves the reading scope and rejects stale or text-only requests.');
  console.log('Replay explains changed candles only in the matching live chart and never redraws stale data.');
  console.log('Short interrupted chart sequences explain the verified visible animation minimum without drawing.');
+ console.log('Short visible animation refusals retain a scoped reason for follow-ups without allowing replay.');
  console.log('Interrupted NASDAQ candle feeds trace only the verified visible segment without making a live claim.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');
