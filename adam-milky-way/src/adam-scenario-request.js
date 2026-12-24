@@ -237,7 +237,7 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\b(?:5|15|30) dk lik\b/g,m=>m.slice(0,-4))
     .replace(/\s+/g,' ').trim();
   if(!useFx&&context&&/^(?:(?:adam|lutfen|peki|bu|son|islem|islemi|islemin|plani|planini|senaryoyu|bunu|onu|aynisini|tekrar|yeniden|grafikte|grafige|ekrana|de|da) )*(?:goster|isaretle|ciz|cizsene|cizsin|yansit|yansitsana|bakalim|gosterir misin|cizer misin|yansitir misin)$/.test(t))
-    return {kind:'repeat'};
+    return {kind:raw.includes('?')?'repeat-question':'repeat'};
   if(!useFx&&/^(?:(?:adam|lutfen|grafikten|son|bu) )*(?:islem (?:planini|cizimini|seviyelerini|onerisini)|senaryo cizimini|tp ve sl yi) (?:grafikten )?(?:sil|kaldir|temizle)$/.test(t))
     return {kind:'remove'};
   t=t.replace(/\b(?:islemi|islem) (?:grafikte|grafige) (?:ciz|goster|yansit)\b/g,'islem onerisi ver')

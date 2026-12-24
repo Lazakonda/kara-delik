@@ -326,6 +326,25 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  // A question about showing a saved plan is not permission to draw it.
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.locator('#clear-history-pan').click();
+    await send('XAUUSD işlem önerisi ver çizme');
+    await wait(tr?/Koşullu/:/Conditional/);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    const draws=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send('Grafikte göster?');
+    assert.match(await answer.innerText(),tr?/Yeni çizim yapmadım/:/I did not draw the plan/);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    await send('Grafikte göster');
+    await wait(tr?/Koşullu/:/Conditional/);
+    assert.equal(await canvas.getAttribute('data-visible'),'true');
+    assert.doesNotMatch(await answer.innerText(),tr?/Emir açıldı/:/Order placed/);
+  }
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
     const fixture=page.locator('#readiness'),trace=page.locator('#trace');
@@ -2537,6 +2556,7 @@ try{
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('Quoted or questioned drawing choices never start an animation, and Stop clears the choice.');
+ console.log('Questioned plan redraw remains read-only; an explicit command still draws the verified plan.');
  console.log('Show on chart reuses verified visible gap context without showing a trade plan or stale candles.');
  console.log('A candle-range follow-up distinguishes revised data from a missing or interrupted chart animation.');
  console.log('Replay distinguishes a completed partial animation from a missing recording and leaves the chart unchanged.');
