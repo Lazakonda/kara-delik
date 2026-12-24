@@ -32,3 +32,12 @@ for(const q of ['Çizmeden son FVG’yi grafikte çiz','Grafiğe dokunmadan BTC 
  assert.deepEqual(readAdamReadOnlyStudy(q),{study:null},q);
 for(const q of ['Son FVG nerede?', 'Son FVG’yi grafikte çiz', 'FVG, grafik'])
  assert.equal(readAdamReadOnlyStudy(q),null,q);
+
+for(const prompt of ['Neden ATR değerleri farklı?','ATR değerleri neden farklı?','Why are the ATR values different?','Why do ATR values differ?']){
+ const [answer]=adamTermExplanations(prompt);
+ assert.equal(answer?.name,'ATR',prompt);
+ assert.match(answer.tr,/14 gerçek aralığın basit ortalaması.*Wilder.*önceki mumların etkisi.*kesin nedeni/s);
+ assert.match(answer.en,/simple average of 14 true ranges.*Wilder.*earlier candles.*exact cause/s);
+}
+for(const prompt of ['ATR değerleri neden farklı ve FX çiz?','Why are ATR values different and draw FX?','Bu ATR kaç?'])
+ assert.deepEqual(adamTermExplanations(prompt),[],prompt);

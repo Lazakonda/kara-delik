@@ -316,6 +316,15 @@ try{
     assert.equal(await canvas.evaluate(el=>el.toDataURL()),before);
     assert.equal(await canvas.getAttribute('data-draws'),draws);
     assert.equal(await trace.textContent(),events);
+    await send(tr?'Neden ATR değerleri farklı?':'Why are the ATR values different?');
+    await wait(tr?/14 gerçek aralığın basit ortalaması.*Wilder.*kesin nedeni/s:
+      /simple average of 14 true ranges.*Wilder.*exact cause/s);
+    assert.match(await answer.innerText(),tr?/aynı sembol, veri kaynağı, zaman dilimi, ATR dönemi ve kapanış/:
+      /same symbol, data feed, timeframe, ATR period, and candle close/);
+    assert.doesNotMatch(await answer.innerText(),/ATR14:|Mum kapanışı|Candle closed|TP |SL /);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),before);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await trace.textContent(),events);
     const askValue=tr?'Bu ATR kaç?':'What is the current ATR value?';
     await send(askValue);
     await wait(/BTC\/USD · 5 (?:dk)|BTC\/USD · 5m/);
@@ -2206,6 +2215,7 @@ try{
  console.log('A same-chart candle revision explains a stale animation reason without redrawing.');
  console.log('A completed analysis corrects a missing-drawing question without starting another chart tour.');
  console.log('High and low ATR are explained relative to the same chart history without a live value or a trade signal.');
+ console.log('ATR discrepancies explain simple and Wilder methods without claiming the cause or moving the chart.');
  console.log('Natural ATR value questions report only a scope-checked verified sample and reject gaps.');
  console.log('ATR definition questions explain volatility without reading a value or changing the chart.');
  console.log('Why the analysis was not drawn reports only the scoped animation reason without redrawing.');

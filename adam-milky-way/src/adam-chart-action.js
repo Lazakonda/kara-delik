@@ -23,6 +23,10 @@ const glossary=[
 ];
 export function adamTermExplanations(input){
  const text=normalized(input);
+ if(/^(?:neden atr degerleri farkli|atr degerleri neden farkli|why are (?:the )?atr values different|why do (?:the )?atr values differ)$/.test(text))
+   return [{name:'ATR',
+     tr:'Sohbetteki ATR(14), son 14 gerçek aralığın basit ortalaması. ADAM senaryosunda Wilder yumuşatması kullanılır; önceki mumların etkisi kademeli olarak azalır. Önce aynı sembol, veri kaynağı, zaman dilimi, ATR dönemi ve kapanış üzerinden karşılaştır. İki ölçümün verisi ve ayarları görülmeden farkın kesin nedeni bilinmez.',
+     en:'Chat ATR(14) is a simple average of 14 true ranges. ADAM scenarios use Wilder smoothing, so the effect of earlier candles fades gradually. Compare the same symbol, data feed, timeframe, ATR period, and candle close. The exact cause depends on the data and settings behind both readings.'}];
  const atrRange=/^atr (yuksekse|dusukse) (?:ne demek|ne anlama gelir)$/.exec(text)
    ??/^what does (?:a )?(high|low) atr mean$/.exec(text);
  if(atrRange){
