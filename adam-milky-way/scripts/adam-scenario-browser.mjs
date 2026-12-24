@@ -358,6 +358,25 @@ try{
     assert.equal(Number(await canvas.getAttribute('data-gap-last'))<Number(await canvas.getAttribute('data-latest-close')),true);
     assert.equal(Number(await canvas.getAttribute('data-gap-last'))<Number(await canvas.getAttribute('data-next-close')),true);
 
+    const gapStatus=tr?'Animasyon tamamlandı mı?':'Did the animation finish?';
+    const gapDone=tr?/24 görünür kapanışın animasyonu tamamlandı.*canlı analiz yapılmadı/s:
+      /animation finished for 24 visible closed candles.*no live analysis was performed/s;
+    const gapUnknown=tr?/tamamlandığına dair.*kayıt yok/:/no verified record.*finished/;
+    const doneTrace=await trace.textContent(),doneDraws=await canvas.getAttribute('data-draws');
+    for(const prompt of [gapStatus,'Animasyon tamamlandı mı?','Did the animation finish?']){
+      await send(prompt);
+      assert.match(await answer.innerText(),gapDone,prompt);
+      assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
+    }
+    assert.equal(await trace.textContent(),doneTrace);
+    assert.equal(await canvas.getAttribute('data-draws'),doneDraws);
+    await send(tr?'Animasyonu tekrar göster':'Replay the chart animation');
+    await wait(tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    await send(analyze);await wait(receipt);
+    await page.locator('#revise-history').click();
+    await send(gapStatus);await wait(gapUnknown);
+    await fixture.click();
     await page.emulateMedia({reducedMotion:'reduce'});
     const traceLength=(await trace.textContent()).length;
     await send(analyze);
@@ -414,6 +433,7 @@ try{
     await wait(tr?/çizimini tamamlamadım/:/did not finish the visible drawing/);
     assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
     assert.doesNotMatch((await trace.textContent()).slice(beforeChange),/Görünür mum çizimi doğrulandı|Visible candle drawing verified/);
+    await send(gapStatus);await wait(gapUnknown);
   }
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
@@ -2054,6 +2074,7 @@ try{
  console.log('Chart animation replay preserves the reading scope and rejects stale or text-only requests.');
  console.log('Replay explains changed candles only in the matching live chart and never redraws stale data.');
  console.log('Short interrupted chart sequences explain the verified visible animation minimum without drawing.');
+ console.log('Verified visible candle animation completion reports its limited scope and cannot be replayed.');
  console.log('Short visible animation refusals retain a scoped reason for follow-ups without allowing replay.');
  console.log('Interrupted NASDAQ candle feeds trace only the verified visible segment without making a live claim.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
