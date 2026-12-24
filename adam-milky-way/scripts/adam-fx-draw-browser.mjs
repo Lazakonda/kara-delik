@@ -13,10 +13,12 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 import {fxReport,fxSelection} from '/src/adam-fx-reading.js';
 import {readAdamWatchLevelIntent} from '/src/adam-watch-level-intent.js';
 import {adamChatPhrase} from '/src/adam-chat-phrases.js';
+import {validBar as validMarketBar} from '/src/market.js';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from '/src/sloped-channel.js';
 import {createMarketDrawingState,marketDrawingScope,paintManualMarketDrawings} from '/src/manual-market-drawings.js';
 import {createGuidedPlayback,paintGuidedPlot,isAdamClearChart,isAdamStructureRequest} from '/src/adam-guided-plot.js';
-const phrase=(_en,tr)=>tr,priceText=x=>Number(x).toFixed(2),timeLabel=x=>x+' UTC',byId=id=>document.getElementById(id);
+const english=new URLSearchParams(location.search).get('lang')==='en';
+const phrase=(en,tr)=>english?en:tr,priceText=x=>Number(x).toFixed(2),timeLabel=x=>x+' UTC',byId=id=>document.getElementById(id);
 const canvas=byId('chart'),context=canvas.getContext('2d'),clearGuided=document.createElement('button');
 let chartQuestion=null,ready=true,layerMostRecent=false;
 let name='TEST/USD',loadedInterval='5',chartOffset=0,manualPriceRange={min:120,max:125};
@@ -29,6 +31,17 @@ const objectTreeScope=()=>marketDrawingScope({kind:view,status:state,source,symb
 const studyProjection=()=>null,removeScenarioLayer=()=>false;
 function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer();}
 const adamExamples=()=>[{start:bars.length-14,at:bars.length-12,price:bars.at(-12)[4],low:bars.at(-12)[4]-.3,type:'fvg',label:'FVG',side:'up',time:bars.at(-12)[0]+300}];
+window.fxCase=(kind)=>{
+ name='NASDAQ 100 CFD';loadedInterval=lens.value='5';chartOffset=0;ready=true;
+ guided.stop();
+ bars=Array.from({length:30},(_,i)=>make(i));
+ if(kind==='gap'||kind==='forming')bars.splice(23,1);
+ if(kind==='forming')bars.push([Date.now()/1000|0,100,101,99,100]);
+ if(kind==='invalid')bars[29]=[bars[29][0],100,99,98,101];
+ if(kind==='flat')bars=bars.map(([at])=>[at,100,100,100,100]);
+ if(kind==='short')bars=bars.slice(-9);
+ draw();
+};
 window.addManual=()=>{marketDrawings.select('horizontal');marketDrawings.point({time:bars.at(-1)[0],price:114});};
 window.drawingState=()=>({primary:guided.get()?.group,retained:guided.getRetained()?.group,
  manual:marketDrawings.get().items.length,mode:marketDrawings.get().mode});
@@ -175,13 +188,41 @@ try{
    assert.doesNotMatch(await page.getByRole('status').textContent(),/Ana kanal/);
    assert.match(await page.getByRole('status').textContent(),/Çatı kapanışla kırıldı/);
    assert.match(await page.locator('#proof').textContent(),/doğrulandı/);
+   for(const [kind,pattern,never] of [
+     ['gap',/6 ardışık kapanmış mum.*en az 13.*mum dizisi kesintili/i,/daha kısa/i],
+     ['forming',/6 ardışık kapanmış mum.*en az 13.*mum dizisi kesintili/i,/7 ardışık|daha kısa/i],
+     ['short',/9 ardışık kapanmış mum.*en az 13/i,/kesintili|daha kısa/i],
+     ['invalid',/kapanmış mum dizisini doğrulayamadım/i,/\d+ ardışık|daha kısa/i],
+     ['flat',/mum sayısı yeterli.*fiyat bölgesi doğrulanamadı/i,/en az 13|daha kısa/i],
+   ]){
+     await page.evaluate(k=>window.fxCase(k),kind);
+     await send('FX çiz');
+     const reply=await page.getByRole('status').textContent();
+     assert.match(reply,pattern,kind);
+     assert.doesNotMatch(reply,never,kind);
+     assert.equal(await page.locator('#proof').textContent(),'');
+     assert.equal(await ink(),false);
+   }
    await page.getByRole('button',{name:'Eksik veri senaryosu'}).click();
    await page.getByRole('button',{name:'Gönder'}).click();
-   await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('en az 13 geçerli mum'));
+   await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('en az 13 kapanış'));
    assert.equal(await page.locator('#proof').textContent(),'');
+   assert.deepEqual(errors,[]);
+   await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview?lang=en');
+   for(const [kind,pattern] of [['gap',/6 consecutive closed candles verified; FX needs at least 13 closed candles.*a gap/i],
+     ['forming',/6 consecutive closed candles verified/i],
+     ['invalid',/could not verify the closed candle sequence/i],
+     ['flat',/enough consecutive closed candles.*did not verify an FX price zone/i]]){
+     await page.evaluate(k=>window.fxCase(k),kind);
+     await send('Draw FX');
+     assert.match(await page.getByRole('status').textContent(),pattern,kind);
+     assert.doesNotMatch(await page.getByRole('status').textContent(),/shorter interval/i);
+     assert.equal(await page.locator('#proof').textContent(),'');
+   }
    assert.deepEqual(errors,[]);
    await page.close();
  }
+ console.log('FX refusal counts only verified consecutive closures and avoids unsupported shorter periods.');
  console.log('FX and ICT coexist; clear chart removes current drawings but keeps the other chart.');
  console.log('Typed FX, click, timeframe, pan, clipped scale, symbol isolation and missing-data refusal passed at 390/1440.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

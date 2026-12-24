@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99793";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99794";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -176,7 +176,7 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screen
 import { readImageEvidence } from './screenshot-match.js?v=99345';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=99354';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99341';
+import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, validBar as validMarketBar, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99341';
 import { aggregateClosed } from './history.js?v=99341';
 import {readAdamArchiveCsv,checkAdamArchivePlan} from './adam-archive-csv.js?v=99646';
 import { parseCsvFile } from './csv-import.js?v=99646';
@@ -6066,6 +6066,35 @@ function adamFxSample(){
   const closed=bars.slice(Math.max(0,end-720),end).map(b=>Array.isArray(b)?b.slice(0,5):null);
   return {closed,now,interval,signature:JSON.stringify([owner,source,chartBroker,interval,end,closed])};
 }
+function adamFxDrawingBlock(sample){
+  if(!sample)return phrase('Open one loaded candle chart and try again.',
+    'Tek bir mum grafiği aç ve veriler yüklenince tekrar dene.');
+  const period=Number(sample.interval),step=period*60,rows=sample.closed;
+  if(![1,5,15,30,60,120,240,480,720,1440].includes(period))
+    return phrase('FX is not available on this chart interval. Try 5m, 1h or 4h.',
+      'Bu zaman diliminde FX hesaplanmıyor. 5 dk, 1 sa veya 4 sa deneyebilirsin.');
+  let end=rows.length,at,gap=false;
+  // Inspect the same sample as FX, from its last close back to its first gap.
+  // Incomplete trailing candles don't count; bad or overlapping data don't establish a count.
+  while(end&&rows[end-1]?.[0]+step>sample.now)end--;
+  for(at=end;at>0;at--){
+    const row=rows[at-1],next=rows[at];
+    if(!validMarketBar(row)||!Number.isSafeInteger(row[0])||row[3]<=0||
+       row[0]+step>sample.now||(at<end&&next[0]-row[0]<step))
+      return phrase('I could not verify the closed candle sequence. No FX drawing was added.',
+        'Kapanmış mum dizisini doğrulayamadım. FX çizimi yapmadım.');
+    if(at<end&&next[0]-row[0]!==step){gap=true;break;}
+  }
+  const count=end-at;
+  if(count<13){
+    const unit=phrase('m: ',' dk: ');
+    return period+unit+count+phrase(' consecutive closed candles verified; FX needs at least 13 closed candles.',
+      ' ardışık kapanmış mum doğrulandı; FX için en az 13 kapanış gerekiyor.')+
+      (gap?phrase(' The candle sequence has a gap.',' Mum dizisi kesintili.'):'');
+  }
+  return phrase('There are enough consecutive closed candles, but this window did not verify an FX price zone. No drawing was added.',
+    'Ardışık mum sayısı yeterli, ancak bu aralıkta FX fiyat bölgesi doğrulanamadı. Çizim yapmadım.');
+}
 function adamFxScope(){
   // Never transfer a price calculation to another instrument, feed, or replay.
   return JSON.stringify([currentSymbol()[0],source,chartBroker,view,replayEnd===null]);
@@ -8786,13 +8815,10 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       present(phrase('The active channel changed. Ask again for current levels.','Aktif kanal değişti. Güncel seviyeleri tekrar sor.'),'blocked');return;
     }
     if(!read?.levels.length){
-      const fxIssue=!q.request.fx?null:
-        !adamFxSample()?phrase('Open one loaded candle chart and try again.','Tek bir mum grafiği aç ve veriler yüklenince tekrar dene.'):
-        q.request.fxPart&&readAdamActiveWatch({kind:'slopedChannel',fx:true})?
-          phrase('That channel is unavailable in this window. Try “Draw FX” to see available zones.',
-            'Bu aralıkta seçilen kanal hesaplanamadı. Mevcut bölgeler için “FX çiz” yaz.'):
-        phrase('FX needs 13 consecutive closed candles and a measurable range. Try a shorter interval.',
-          'FX için art arda kapanmış en az 13 geçerli mum ve fiyat aralığı gerekiyor. Daha kısa bir zaman dilimi dene.');
+      const fxIssue=!q.request.fx?null:q.request.fxPart&&readAdamActiveWatch({kind:'slopedChannel',fx:true})?
+        phrase('That channel is unavailable in this window. Try “Draw FX” to see available zones.',
+          'Bu aralıkta seçilen kanal hesaplanamadı. Mevcut bölgeler için “FX çiz” yaz.'):
+        adamFxDrawingBlock(adamFxSample());
       present(q.request.fx?fxIssue:
         q.request.history?phrase('No verified previous channel is in this chart window. Nothing was drawn.',
         'Bu görünümde kapanışla kırılmış eski eğimli kanal doğrulanmadı. Çizim yapmadım.'):
