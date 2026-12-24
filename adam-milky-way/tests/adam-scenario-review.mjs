@@ -23,6 +23,9 @@ assert.match(cmp({mode:'push-up'}).text,/senaryo değişti/);
 assert.doesNotMatch(cmp({levels:{...levels,entry:100.001}}).text,/Giriş eşiği/);
 const scoped={...before,symbol:'XAU/USD',provider:'biquote'};
 assert.match(waitReason(scoped,ctx),/XAU\/USD · 5 dk · biquote[\s\S]*1300[\s\S]*Geri test[\s\S]*100.00/);
+const pausedWait=waitReason({...scoped,stopTouched:true},ctx);
+assert.match(pausedWait,/temas kaydedildi.*duraklatıldı.*kapanmış mumla yeniden kontrol/);
+assert.doesNotMatch(pausedWait,/Eksik koşul:|100.00|Fitil tek başına/);
 assert.match(waitReason({...scoped,scan:{trace:[{mode:'push-up',trend:1,reason:'distance'}]},
   selection:{kind:'hold'}},ctx),/giriş yoktu.*tetik uzak/);
 assert.match(waitReason({...scoped,scan:{split:true},selection:{kind:'hold'}},ctx),/İki yönün puanları/);

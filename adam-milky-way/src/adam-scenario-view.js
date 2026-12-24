@@ -243,7 +243,11 @@ export function studyWaitingReason(study,{price,time,t}){
   const stamp=t('For the decision at the last analyzed close: ','Son incelediğim kapanıştaki karar: ')+
     time(study.closeTime+Number(study.period)*60);
   let detail;
-  if(p.kind==='conditional'&&l){
+  if(p.kind==='conditional'&&study.stopTouched===true){
+    detail=t(
+      'A stop touch was recorded before confirmation, so the draft is paused. To check its status again, recheck with a closed candle. This is not an entry confirmation.',
+      'Teyitten önce stop sınırına temas kaydedildi; taslak duraklatıldı. Durumunu öğrenmek için kapanmış mumla yeniden kontrol et. Bu bir giriş teyidi değil.');
+  }else if(p.kind==='conditional'&&l){
     const required=p.mode==='pullback'?t('Retest and then a separate close','Geri test ve ardından ayrı bir mum kapanışı'):
       t('A candle close','Bir mum kapanışı');
     detail=t('Entry had not been confirmed. Required: ','Giriş teyit edilmemişti. Eksik koşul: ')+required+

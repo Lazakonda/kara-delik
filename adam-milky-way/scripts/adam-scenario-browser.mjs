@@ -339,6 +339,17 @@ try{
     assert.match(await answer.innerText(),tr?/yeni teyit değil/:/not a new confirmation/);
     assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
     assert.equal(await page.locator('#trace').textContent(),latchedTrace);
+    const whyWait=tr?'Bu plan neden beklemede?':'Why is this plan on hold?';
+    const paused=tr?/Teyitten önce stop sınırına temas kaydedildi/:/A stop touch was recorded before confirmation/;
+    for(const question of [tr?'Giriş için ne eksik?':'What is still needed to confirm the entry?',whyWait]){
+      await send(question);
+      assert.match(await answer.innerText(),paused);
+      assert.match(await answer.innerText(),tr?/kapanmış mumla yeniden kontrol/:/recheck with a closed candle/);
+      assert.doesNotMatch(await answer.innerText(),/Eksik koşul:|Required:|[<>] [0-9]/);
+    }
+    await send(tr?'Bu plan neden beklemede ve FX çiz?':'Why is this plan on hold and draw FX?');
+    assert.equal(await answer.innerText(),'No match');
+    assert.equal(await page.locator('#trace').textContent(),latchedTrace);
     await send(tr?'Planı ne bozar ve FX çiz?':'What invalidates this plan and draw FX?');
     assert.equal(await answer.innerText(),'No match');
     assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
@@ -346,10 +357,14 @@ try{
     await send(ask);
     assert.match(await answer.innerText(),tr?/artık güncel değil/:/not current on this chart/);
     assert.doesNotMatch(await answer.innerText(),reached);
+    await send(whyWait);
+    assert.match(await answer.innerText(),tr?/artık güncel değil/:/not current on this chart/);
+    assert.doesNotMatch(await answer.innerText(),paused);
     await page.locator('#other').click();
     await send(ask);
     assert.match(await answer.innerText(),tr?/kontrol edilecek bir plan yok/:/Ask for a plan on this chart first/);
     assert.doesNotMatch(await answer.innerText(),reached);
+    await send(whyWait);assert.equal(await answer.innerText(),'No match');
   }
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
@@ -2367,6 +2382,7 @@ try{
   }
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Wait questions report a recorded pre-confirmation stop touch instead of an entry threshold.');
  console.log('Natural invalidation questions distinguish the recorded rule from a prior stop touch without drawing.');
  console.log('Natural trigger follow-ups explain the recorded close and candle requirements only on the current chart.');
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
