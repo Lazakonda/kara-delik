@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99829";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99830";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10118,7 +10118,8 @@ function runAdamGapTour(scope,onShortfall){
     !chartOffset&&replayEnd===null&&navigator.onLine!==false&&autoFollow&&!feedWarning&&!tracked&&view==='bars'&&
     state==='ready'&&liveCandidateContext().kind==='gap'&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&
     String(byId('lens')?.value)===String(loadedInterval);
-  const bounds=timeLabel(rows[0][0]+cadence)+' – '+timeLabel(rows.at(-1)[0]+cadence);
+  const firstClose=rows[0][0]+cadence,lastClose=rows.at(-1)[0]+cadence;
+  const bounds=timeLabel(firstClose)+' – '+timeLabel(lastClose);
   const head=scope.symbol+' · '+phrase('Recent candle sequence is interrupted.','Son mum dizisi kesintili.');
   const report=phrase('Not a live analysis: I showed only ','Canlı analiz değil: yalnız görünür, kesintisiz ')+
     rows.length+phrase(' consecutive visible closed candles.',' kapanışı gösterdim.')+' '+bounds;
@@ -10132,7 +10133,7 @@ function runAdamGapTour(scope,onShortfall){
     if(ok||rememberInterruption){
       if(ok)chartReadingDock.recordVerified?.(phrase('Visible candle drawing verified.','Görünür mum çizimi doğrulandı.'));
       chartQuestion={workspaceReply:head+'\n'+(ok?report:reason),animationReceipt:Object.freeze({
-        scope:scopeKey,revision,dataRevision:marketRevision,completed:ok,replayable:false,...(ok?{visibleClosedCount:rows.length}:{reason})
+        scope:scopeKey,revision,dataRevision:marketRevision,completed:ok,replayable:false,...(ok?{visibleClosedCount:rows.length,firstClose,lastClose}:{reason})
       })};
       renderChartAnswer();
     }else replyAdam(head+'\n'+reason);
@@ -10189,7 +10190,11 @@ function sameStudyMarket(plan){
   return plan&&!plan.removed&&!plan.running&&plan.symbol===currentSymbol()[0]&&
     plan.provider===source&&plan.broker===chartBroker&&view==='bars'&&replayEnd===null&&!tracked;
 }
+function isAdamAnimationRangeQuestion(input){
+  return /^(?:(?:(?:adam|peki|lutfen) )*hangi mumlari cizdin(?: lutfen)?|which candles did you draw)$/.test(normalizeAdam(input));
+}
 function studyRequest(message){
+  if(isAdamAnimationRangeQuestion(message))return {kind:'read-animation-range'};
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
   if(/^(?:(?:adam|peki|lutfen) )*(?:bu )?tam okumadan ne(?:ler)? sorabilirim(?: lutfen)?$/.test(q)||
      /^(?:please )?what can i ask about (?:this|the) full read(?:ing)?$/.test(q))
@@ -10870,7 +10875,7 @@ function runScenarioRequest(intent){
     return;
   }
   const recent=chartQuestion?.comparisonStudy;
-  if(intent.kind==='read-animation-reason'||intent.kind==='read-animation-status'||intent.kind==='read-animation-replay'){
+  if(intent.kind==='read-animation-range'||intent.kind==='read-animation-reason'||intent.kind==='read-animation-status'||intent.kind==='read-animation-replay'){
     const activeView=view==='bars'&&!chartOffset&&replayEnd===null&&!tracked&&
       !byId('pair-compare')?.open&&!pairWorkspace?.isOpen();
     const scope=studyScope(),revision=studyRevision(),prior=chartQuestion?.animationReceipt;
@@ -10881,6 +10886,19 @@ function runScenarioRequest(intent){
         dataRevision:recent.dataRevision,lastCandleAt:recent.closeTime}):
       sameChart(prior)?prior:null;
     const receipt=scoped?.revision===revision?scoped:null;
+    if(intent.kind==='read-animation-range'){
+      if(state!=='ready'||String(byId('lens')?.value)!==String(loadedInterval)||!receipt?.completed||
+        !Number.isInteger(receipt.visibleClosedCount)||!Number.isSafeInteger(receipt.firstClose)||!Number.isSafeInteger(receipt.lastClose)){
+        replyAdam(phrase('There is no verified candle range for a completed animation on this chart.',
+          'Bu grafikte tamamlanmış bir animasyona ait doğrulanmış bir mum aralığı yok.'));return;
+      }
+      const range=timeLabel(receipt.firstClose)+' – '+timeLabel(receipt.lastClose);
+      const count=receipt.visibleClosedCount;
+      chartQuestion={workspaceReply:phrase(
+        'The animation showed '+count+' consecutive visible closed candles. Close times: '+range+'. This was not live analysis.',
+        'Animasyon '+count+' kesintisiz görünür kapanışı gösterdi. Kapanış saatleri: '+range+'. Bu, canlı analiz değildi.'),animationReceipt:receipt};
+      renderChartAnswer();return;
+    }
     if(intent.kind==='read-animation-replay'){
       if(!receipt&&scoped?.replayable&&Number.isInteger(scoped.dataRevision)&&scoped.dataRevision!==marketRevision){
         const last=bars.at(-1),gate=studyGate();
@@ -15726,7 +15744,7 @@ chartReadingDock=mountChartReadingDock({
   onIndicatorFavorites:restore=>indicatorToolbar?.openFavorites(restore),
   onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,
   imageUpload:{market:true,accept:screenshotAccept,load:lookupUploadedChart},
-  getDraftIntent:input=>isAdamAmbiguousDirectIct(input)||isAdamBareDraw(input)||readAdamDrawChoice(input)||isAdamFxVsIctQuestion(input)||isAdamFxCandleShortfall(input)?{needsChart:false,explicitMarket:null}:
+  getDraftIntent:input=>isAdamAnimationRangeQuestion(input)||isAdamAmbiguousDirectIct(input)||isAdamBareDraw(input)||readAdamDrawChoice(input)||isAdamFxVsIctQuestion(input)||isAdamFxCandleShortfall(input)?{needsChart:false,explicitMarket:null}:
     isAdamFxCandleReadiness(input)||readAdamCloseCorrection(input)||readAdamDrawingOwnership(input,normalizeAdam)||isAdamCandleStateQuestion(input)||readAdamDataTimingQuestion(input)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(input)||isAdamCandleComparisonQuery(input)||readAdamBreakConfirmation(input)||readAdamReadOnlyStudy(input)||readAdamRemovalQualifier(input)?getAdamDraftIntent(input):
     historyIntent(input)||readFive(input)||isAdamStructureRequest(input)||readWorkspaceAction(input)||adamRequest(input)||wantsTradePlan(input)?
       {needsChart:true,explicitMarket:null}:getAdamDraftIntent(input),getPlanEvidence:getAdamPlanEvidence,

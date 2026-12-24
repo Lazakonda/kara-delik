@@ -679,6 +679,17 @@ try{
     assert.equal(Number(await canvas.getAttribute('data-gap-last'))<Number(await canvas.getAttribute('data-latest-close')),true);
     assert.equal(Number(await canvas.getAttribute('data-gap-last'))<Number(await canvas.getAttribute('data-next-close')),true);
 
+    const rangeQuestion=tr?'Hangi mumları çizdin?':'Which candles did you draw?';
+    const lastDrawn=Number(await canvas.getAttribute('data-gap-last'));
+    const firstDrawn=lastDrawn-23*300;
+    const range=new RegExp(firstDrawn+' .* '+lastDrawn);
+    const beforeRangeDraws=await canvas.getAttribute('data-draws'),beforeRangeTrace=await trace.textContent();
+    await send(rangeQuestion);
+    assert.match(await answer.innerText(),range,rangeQuestion);
+    assert.match(await answer.innerText(),tr?/24.*görünür kapanış/:/24.*visible closed candles/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
+    assert.equal(await canvas.getAttribute('data-draws'),beforeRangeDraws);
+    assert.equal(await trace.textContent(),beforeRangeTrace);
     const gapStatus=tr?'Animasyon tamamlandı mı?':'Did the animation finish?';
     const gapDone=tr?/24 görünür kapanışın animasyonu tamamlandı.*canlı analiz yapılmadı/s:
       /animation finished for 24 visible closed candles.*no live analysis was performed/s;
@@ -694,6 +705,11 @@ try{
     await send(tr?'Animasyonu tekrar göster':'Replay the chart animation');
     await wait(tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/);
     assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    await page.locator('#other').click();
+    await send(rangeQuestion);
+    await wait(tr?/doğrulanmış bir mum aralığı yok/:/no verified candle range/);
+    assert.doesNotMatch(await answer.innerText(),range);
+    await fixture.click(); // restore the original chart for the revision check.
     await send(analyze);await wait(receipt);
     const revisionFixture=page.locator('#revise-history');
     await revisionFixture.evaluate(el=>el.dataset.acceptRevision='true');
@@ -705,6 +721,9 @@ try{
     assert.equal(await canvas.getAttribute('data-draws'),revisedDraws);
     assert.equal(await trace.textContent(),revisedTrace);
     await send(gapStatus);await wait(gapUnknown);
+    await send(rangeQuestion);
+    await wait(tr?/doğrulanmış bir mum aralığı yok/:/no verified candle range/);
+    assert.doesNotMatch(await answer.innerText(),range);
     await fixture.click();
     await page.emulateMedia({reducedMotion:'reduce'});
     const traceLength=(await trace.textContent()).length;
@@ -2468,6 +2487,7 @@ try{
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('Quoted or questioned drawing choices never start an animation, and Stop clears the choice.');
+ console.log('A completed partial animation reports its exact closed-candle range without drawing or using stale data.');
  console.log('Offline visible gap readings label loaded closes and never claim live analysis or draw.');
  console.log('A direct analysis gap question reports only verified visible intervals, without drawing or diagnosing the cause.');
  console.log('Visible historical chart read preserves the viewport.');
