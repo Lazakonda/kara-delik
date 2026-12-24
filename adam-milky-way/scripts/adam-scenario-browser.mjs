@@ -14,6 +14,8 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '/src/adam-rsi-atr-reading.js';
+import {createGuidedPlayback,isAdamClearChart} from '/src/adam-guided-plot.js';
+import {createMarketDrawingState} from '/src/manual-market-drawings.js';
 import {adamTermExplanations} from '/src/adam-chart-action.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
@@ -117,8 +119,32 @@ ${source('const adamChartSymbolShortcuts=', 'function adamMetalCatalogAnswer(')}
 ${source('async function preflightAdamChart(', 'function readAdamDialogue(')}
 ${source('function adamVerifiedClosedChartWindow(', 'function adamRelativePanScope(')}
 ${source('let adamScenarioLayer=null;', 'function liveAdamScenarioProof(')}
-const objectTreeCurrentKey=owner=>owner,guidedIdentity=()=>tab+'|'+loadedInterval+'|'+source;
-const isAdamClearChart=()=>false;
+const objectTreeCurrentKey=owner=>owner;
+${source('function runAdamClearChart(){','function startGuided(')}
+const marketDrawings=createMarketDrawingState();
+const objectTreeScope=()=>chartTabOwner()+'|'+source;
+const guided=createGuidedPlayback({paint:()=>{if(guided.get())guided.get().visible=true;draw();},
+ allowed:()=>false,schedule:requestAnimationFrame,cancel:cancelAnimationFrame});
+const archives=new Map();
+window.seedClearingLayers=async()=>{
+ const scope=objectTreeScope(),other='other-chart';
+ for(const key of [other,scope]){
+  marketDrawings.setScope(key);marketDrawings.select('horizontal');
+  marketDrawings.point({time:bars.at(-1)[0],price:4140});
+ }
+ archives.set(scope,structuredClone(marketDrawings.get().items));
+ for(const group of ['fx','structure'])await new Promise(finish=>guided.start({
+  group,ownerKey:chartTabOwner(),identity:guidedIdentity(),count:1,
+  ...(group==='fx'?{watch:{channel:{request:{fx:true}}}}:{examples:[{}]}),finish
+ }));
+};
+window.clearingState=()=>{
+ const scope=objectTreeScope(),local=marketDrawings.get().items.length;
+ marketDrawings.setScope('other-chart');
+ const other=marketDrawings.get().items.length;marketDrawings.setScope(scope);
+ return {local,other,archive:archives.get(scope)?.length,fx:[guided.get(),guided.getRetained()].some(x=>x?.group==='fx'),
+  structure:[guided.get(),guided.getRetained()].some(x=>x?.group==='structure')};
+};
 ${source('function isAdamBareDraw(', 'function isAdamFxCandleReadiness(')}
 byId('question-form').onsubmit=e=>{
  e.preventDefault();const rawMessage=document.querySelector('input').value;output.textContent='';
@@ -286,6 +312,29 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    assert.equal(await canvas.getAttribute('data-visible'),'true');
+    await page.evaluate(()=>window.seedClearingLayers());
+    assert.deepEqual(await page.evaluate(()=>window.clearingState()),{local:1,other:1,archive:1,fx:true,structure:true});
+    await send(tr?'temizle':'Clear the chart');
+    await wait(tr?/çizimleri temizledim/:/Cleared the drawings/);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    assert.deepEqual(await page.evaluate(()=>window.clearingState()),{local:0,other:1,archive:1,fx:false,structure:false});
+    await send('Bu plan grafiğe çizildi mi?');
+    await wait(tr?/Planın çizimini temizledim; plan kaydı duruyor/:/Cleared the plan drawing; the plan record was kept/);
+    await send(tr?'Bu taslak alış mı satış mı?':'Was this draft long or short?');
+    await wait(tr?/Kayıtlı koşullu taslağın yönü/:/Saved conditional draft direction/);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    await send(tr?'Emin misin?':'Are you sure?');
+    await wait(tr?/Yeniden kontrol ettim/:/Rechecked/);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+(tr?'/?lang=tr':'/?lang=en'));
     const fixture=page.locator('#clear-history-pan'),trace=page.locator('#trace');
@@ -2255,6 +2304,7 @@ try{
   }
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('A direct analysis gap question reports only verified visible intervals, without drawing or diagnosing the cause.');
  console.log('Visible historical chart read preserves the viewport.');

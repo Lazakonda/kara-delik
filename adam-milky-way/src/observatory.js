@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99818";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99819";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2785,10 +2785,10 @@ function runAdamClearChart(){
       'Çizimleri temizlemek için tek bir mum grafiği aç.'));return;
   }
   const hadDrawings=Boolean(manual.items.length||manual.mode||chartQuestion?.study||chartQuestion?.guidedPending||chartQuestion?.studyJob);
-  const viewport=studyProjection();
   chartQuestion?.dialogueJob?.abort();
+  const viewport=studyProjection();
   const count=guided.clearChart(guidedIdentity(),chartTabOwner());
-  if(viewport)removeScenarioLayer();
+  if(viewport)removeScenarioLayer(true);
   const cleared=marketDrawings.restore(scope,[]);
   if(!cleared)return;
   const visible=marketDrawings.get();
@@ -10315,10 +10315,12 @@ function studyDecisionKey(gate){
   const l=gate.levels;
   return JSON.stringify([gate.status,gate.mode,gate.until,l?.entry,l?.stop,l?.target,l?.management,l?.stopBasis,l?.targetBasis]);
 }
-function removeScenarioLayer(){
+function removeScenarioLayer(keepPlan=false){
   const old=adamScenarioLayer;
   if(!sameStudyMarket(old))return false;
-  old.removed=true;adamScenarioLayer=null;
+  if(keepPlan)old.plotCleared=true;
+  else old.removed=true;
+  adamScenarioLayer=null;
   if(chartQuestion?.comparisonStudy===old)chartQuestion=null;
   return true;
 }
@@ -10330,7 +10332,10 @@ function scenarioPlotStatus(study){
   const header=study.symbol+' · '+study.period+phrase('m',' dk')+' · '+study.provider;
   const shown=studyProjection(),receipt=scenarioPaintReceipt;
   let result;
-  if(!study.plot){
+  if(study.plotCleared){
+    result=phrase('Cleared the plan drawing; the plan record was kept.',
+      'Planın çizimini temizledim; plan kaydı duruyor.');
+  }else if(!study.plot){
     result=phrase('This analysis was shown as text, without a drawing.','Bu analiz yalnız metin olarak verildi; çizim oluşturulmadı.');
   }else if(study===adamScenarioLayer&&shown&&receipt?.layer===study&&
       receipt.scope===studyScope()&&receipt.revision===studyRevision()&&receipt.offset===chartOffset&&
@@ -11123,7 +11128,7 @@ function runScenarioRequest(intent){
     if(!canUseChartTabs()||byId('pair-compare')?.open||navigator.onLine===false){
       replyAdam(phrase('Live data required.','Güncel veri olmadan planı doğrulayamam.'));return;
     }
-    void runScenarioStudy({...currentChartTabScope(),interval:previous.period},previous.plot,false,previous.origin??previous,intent.focus);
+    void runScenarioStudy({...currentChartTabScope(),interval:previous.period},previous.plot&&!previous.plotCleared,false,previous.origin??previous,intent.focus);
     return;
   }
   if(intent.kind==='remove'){
