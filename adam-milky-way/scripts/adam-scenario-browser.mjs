@@ -289,8 +289,19 @@ try{
         /ATR:.*measures price volatility.*14 candles.*direction.*does not predict/s);
       assert.doesNotMatch(await answer.innerText(),/Mum kapanışı|Candle closed|TP |SL /);
     }
-    for(const prompt of (tr?['ATR 14 kaç?','ATR ne ve FX çiz','ATR nedir açıklama yapma']:
-      ['What is ATR and draw FX?','Do not explain what ATR is'])){
+    for(const [prompt,range] of (tr?[
+      ['ATR yüksekse ne demek?',/daha geniş/],['ATR düşükse ne demek?',/daha dar/]
+    ]:[
+      ['What does a high ATR mean?',/wider/],['What does a low ATR mean?',/narrower/]
+    ])){
+      await send(prompt);
+      await wait(tr?/ATR:.*aynı sembol ve zaman dilimi.*geçmiş.*yönü.*eşik/s:
+        /ATR:.*same symbol and timeframe.*past.*direction.*cutoff/s);
+      assert.match(await answer.innerText(),range,prompt);
+      assert.doesNotMatch(await answer.innerText(),/Mum kapanışı|Candle closed|TP |SL /);
+    }
+    for(const prompt of (tr?['ATR 14 kaç?','ATR ne ve FX çiz','ATR nedir açıklama yapma','ATR yüksekse ne demek ve FX çiz']:
+      ['What is ATR and draw FX?','Do not explain what ATR is','Do not explain what a high ATR means','What does a low ATR mean and draw FX?'])){
       await send(prompt);
       assert.doesNotMatch(await answer.innerText(),/^ATR:/);
     }
@@ -2170,6 +2181,7 @@ try{
  console.log('Explicit Turkish animation wording uses verified chart reading and respects motion settings.');
  console.log('A same-chart candle revision explains a stale animation reason without redrawing.');
  console.log('A completed analysis corrects a missing-drawing question without starting another chart tour.');
+ console.log('High and low ATR are explained relative to the same chart history without a live value or a trade signal.');
  console.log('ATR definition questions explain volatility without reading a value or changing the chart.');
  console.log('Why the analysis was not drawn reports only the scoped animation reason without redrawing.');
  console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');

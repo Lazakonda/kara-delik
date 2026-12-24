@@ -23,6 +23,14 @@ const glossary=[
 ];
 export function adamTermExplanations(input){
  const text=normalized(input);
+ const atrRange=/^atr (yuksekse|dusukse) (?:ne demek|ne anlama gelir)$/.exec(text)
+   ??/^what does (?:a )?(high|low) atr mean$/.exec(text);
+ if(atrRange){
+   const high=['yuksekse','high'].includes(atrRange[1]);
+   return [{name:'ATR',
+     tr:'ATR, aynı sembol ve zaman diliminde, dönem sayısı aynı tutularak geçmiş değerleriyle karşılaştırılır. '+(high?'Yüksek ATR daha geniş':'Düşük ATR daha dar')+' fiyat hareketi demektir; fiyatın yönünü göstermez. Her grafik için geçerli sabit bir eşik yoktur.',
+     en:'Compare ATR for the same symbol and timeframe with its past readings, using the same ATR period. A '+(high?'high ATR means wider':'low ATR means narrower')+' price movements. It does not show price direction. There is no universal cutoff.'}];
+ }
  // A definition is not a live indicator lookup or a chart command.
  if(/^(?:(?:bu )?atr(?: ?14)? (?:ne|nedir|ne demek)|bu atr be|what is (?:the )?atr(?: ?14)?|what does atr mean)$/.test(text))
    return [{name:'ATR',
