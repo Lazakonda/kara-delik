@@ -13,6 +13,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
+import {adamTermExplanations} from '/src/adam-chart-action.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
 import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from '/src/adam-scenario-study.js';
@@ -65,7 +66,12 @@ const installChartTab=(p,s)=>{tab=s.symbol;loadedInterval=s.interval;source='biq
 const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
 const replyAdam=(s,details='',historyReading=null,fullReading=null)=>{chartQuestion={workspaceReply:s,workspaceDetails:details,historyReading,fullReading};output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
+const present=text=>{output.textContent=text;};
 function renderChartAnswer(){
+ if(chartQuestion){
+  ${source('  if(chartQuestion.termExplanations?.length){','\n  }\n').trim()}
+  }
+ }
  const q=chartQuestion;
  if(q?.comparisonStudy)output.textContent=currentStudyAnswer(q.comparisonStudy).text;
  else if(q?.workspaceReply)output.textContent=q.workspaceReply;
@@ -112,6 +118,8 @@ byId('question-form').onsubmit=e=>{
  ${source('  const choiceTurn=chartQuestion,drawChoice=choiceTurn?.drawChoice;', '  const scopedAction=')}
  ${source('  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))','  if(chartReadingDock?.isOpen()&&isAdamFxVsIctQuestion(rawMessage))')}
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
+ const input=rawMessage;
+ ${source('  const termExplanations=chartReadingDock?.isOpen()?adamTermExplanations(input):[];', '  const earlyGuard=')}
  replyAdam('No match');
 };
 byId('outcome').onclick=()=>{
@@ -270,6 +278,26 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await page.locator('#clear-history-pan').click();
+    const tr=language==='tr',trace=page.locator('#trace');
+    const before=await canvas.evaluate(el=>el.toDataURL()),draws=await canvas.getAttribute('data-draws'),events=await trace.textContent();
+    for(const prompt of (tr?['Bu ATR ne?','ATR nedir?','Bu Atr be']:['What is ATR?','What is ATR(14)?'])){
+      await send(prompt);
+      await wait(tr?/ATR:.*fiyat oynaklığını ölçer.*14 mum.*yönünü.*tahmin etmez/s:
+        /ATR:.*measures price volatility.*14 candles.*direction.*does not predict/s);
+      assert.doesNotMatch(await answer.innerText(),/Mum kapanışı|Candle closed|TP |SL /);
+    }
+    for(const prompt of (tr?['ATR 14 kaç?','ATR ne ve FX çiz','ATR nedir açıklama yapma']:
+      ['What is ATR and draw FX?','Do not explain what ATR is'])){
+      await send(prompt);
+      assert.doesNotMatch(await answer.innerText(),/^ATR:/);
+    }
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),before);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await trace.textContent(),events);
+  }
   for(const language of ['tr','en']){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -2142,6 +2170,7 @@ try{
  console.log('Explicit Turkish animation wording uses verified chart reading and respects motion settings.');
  console.log('A same-chart candle revision explains a stale animation reason without redrawing.');
  console.log('A completed analysis corrects a missing-drawing question without starting another chart tour.');
+ console.log('ATR definition questions explain volatility without reading a value or changing the chart.');
  console.log('Why the analysis was not drawn reports only the scoped animation reason without redrawing.');
  console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');
  console.log('Repeated animation questions keep only the matching transient reason and forget it when context changes.');

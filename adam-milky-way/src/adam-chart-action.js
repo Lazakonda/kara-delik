@@ -23,6 +23,11 @@ const glossary=[
 ];
 export function adamTermExplanations(input){
  const text=normalized(input);
+ // A definition is not a live indicator lookup or a chart command.
+ if(/^(?:(?:bu )?atr(?: ?14)? (?:ne|nedir|ne demek)|bu atr be|what is (?:the )?atr(?: ?14)?|what does atr mean)$/.test(text))
+   return [{name:'ATR',
+     tr:'Ortalama Gerçek Aralık, fiyat oynaklığını ölçer. ATR(14), fiyat birimiyle ifade edilen 14 mumluk bir ölçümdür. Fiyatın yönünü veya bir sonraki mumun hareketini tahmin etmez.',
+     en:'Average True Range measures price volatility. ATR(14) uses 14 candles and is expressed in the chart’s price units. It does not indicate direction and does not predict the next candle’s move.'}];
  if(!definition.test(text))return [];
  return glossary.filter(([term])=>term.test(text)).map(([,name,tr,en])=>({name,tr,en})).slice(0,3);
 }
