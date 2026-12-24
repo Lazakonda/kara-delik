@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99826";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99827";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10712,6 +10712,9 @@ function replyVisibleChartReading(scope,intent,previous=null){
   const mode=offlineFullTour?phrase(
     'No internet connection. I could not verify live data, so I only read the loaded candles and did not add a drawing.',
     'İnternet bağlantısı yok. Canlı veriyi doğrulayamadım; yalnız yüklü mumları okudum ve yeni çizim yapmadım.'):
+    explicit&&navigator.onLine===false&&['Kraken','biquote'].includes(source)?phrase(
+      'Only the loaded closed candles on screen were read; I did not verify live data or add a drawing.',
+      'Yalnız ekrandaki yüklü kapanışları okudum; canlı veriyi doğrulamadım ve yeni çizim yapmadım.'):
     intent.tour?phrase('I kept the historical chart in place and used text instead of an animation.',
     'Geçmiş grafiği yerinde tuttum; animasyon yerine metinle anlattım.'):'';
   const basis=chartType==='heikin'?phrase('The reading uses the underlying OHLC candles, not the transformed candles.',

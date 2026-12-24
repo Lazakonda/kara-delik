@@ -1154,8 +1154,19 @@ try{
     await shortFixture.click();
     await send(prompt);await wait(offline);
     assert.match(await answer.innerText(),alternative);
+    const beforeVisibleRead=await canvas.getAttribute('data-draws');
     await send(language==='tr'?'Ekrandaki mumları oku':'Read the visible candles');
     await wait(language==='tr'?/Zaman boşluğu: 1/:/Time gaps: 1/);
+    const cached=language==='tr'?/Yalnız ekrandaki yüklü kapanışları okudum; canlı veriyi doğrulamadım ve yeni çizim yapmadım/i:
+      /Only the loaded closed candles on screen were read; I did not verify live data or add a drawing/i;
+    assert.match(await answer.innerText(),cached);
+    assert.doesNotMatch(await answer.innerText(),/RSI14|TP |SL |Giriş koşulu|Entry test/);
+    assert.equal(await canvas.getAttribute('data-draws'),beforeVisibleRead);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    await page.evaluate(()=>{delete navigator.onLine;});
+    await send(language==='tr'?'Ekrandaki mumları oku':'Read the visible candles');
+    await wait(language==='tr'?/Zaman boşluğu: 1/:/Time gaps: 1/);
+    assert.doesNotMatch(await answer.innerText(),cached);
     assert.equal(await canvas.getAttribute('data-offset'),'0');
   }
   await page.goto('http://127.0.0.1:'+server.address().port);
@@ -2447,6 +2458,7 @@ try{
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('Quoted or questioned drawing choices never start an animation, and Stop clears the choice.');
+ console.log('Offline visible gap readings label loaded closes and never claim live analysis or draw.');
  console.log('A direct analysis gap question reports only verified visible intervals, without drawing or diagnosing the cause.');
  console.log('Visible historical chart read preserves the viewport.');
  console.log('Scoped historical chart recheck passed.');
