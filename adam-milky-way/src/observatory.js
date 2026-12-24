@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99814";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99815";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6130,7 +6130,9 @@ function adamFxDrawingBlock(sample,mode='draw'){
     const unit=phrase('m: ',' dk: ');
     return period+unit+count+phrase(' consecutive closed candles verified; FX needs at least 13 closed candles.',
       ' ardışık kapanmış mum doğrulandı; FX için en az 13 kapanış gerekiyor.')+
-      (gap?phrase(' The candle sequence has a gap.',' Mum dizisi kesintili.'):'');
+      (gap?phrase(' The candle sequence has a gap.',' Mum dizisi kesintili.'):'')+
+      (gap&&mode==='draw'?phrase(' Closes on either side of the last observed gap: ',
+        ' Son görülen boşluğun iki yanındaki kapanışlar: ')+timeLabel(rows[at-1][0]+step)+' → '+timeLabel(rows[at][0]+step)+'.':'');
   }
   if(mode==='readiness')return period+phrase('m: ',' dk: ')+count+
     phrase(' consecutive closed candles verified. The count is enough, but it does not guarantee an FX channel.',

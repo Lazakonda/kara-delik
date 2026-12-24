@@ -35,6 +35,7 @@ const objectTreeScope=()=>marketDrawingScope({kind:view,status:state,source,symb
 const studyProjection=()=>null,removeScenarioLayer=()=>false;
 function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer();}
 const adamExamples=()=>[{start:bars.length-14,at:bars.length-12,price:bars.at(-12)[4],low:bars.at(-12)[4]-.3,type:'fvg',label:'FVG',side:'up',time:bars.at(-12)[0]+300}];
+window.fxGapCloses=()=>[fixtureStart+23*300,fixtureStart+25*300];
 window.fxCase=(kind)=>{
  name='NASDAQ 100 CFD';loadedInterval=lens.value='5';chartOffset=0;ready=true;
  guided.stop();
@@ -197,6 +198,26 @@ try{
    assert.doesNotMatch(await page.getByRole('status').textContent(),/Ana kanal/);
    assert.match(await page.getByRole('status').textContent(),/Çatı kapanışla kırıldı/);
    assert.match(await page.locator('#proof').textContent(),/doğrulandı/);
+   for(const tr of [true,false]){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+     for(const kind of ['forming','short','invalid']){
+       await page.evaluate(k=>{window.fxCase(k);window.addManual();},kind);
+       const ranges=await page.evaluate(()=>window.fxGapCloses());
+       const before=await page.evaluate(()=>window.drawingState());
+       const pixels=await page.locator('canvas').evaluate(el=>el.toDataURL());
+       await send(tr?'FX çiz':'Draw FX');
+       const answer=await page.getByRole('status').textContent();
+       const label=tr?'Son görülen boşluğun iki yanındaki kapanışlar: ':'Closes on either side of the last observed gap: ';
+       if(kind==='forming'){
+         assert.ok(answer.includes(label+ranges[0]+' UTC → '+ranges[1]+' UTC.'),answer);
+         assert.match(answer,tr?/6 ardışık kapanmış mum.*en az 13/i:/6 consecutive closed candles.*at least 13/i);
+       }else assert.ok(!answer.includes(label),answer);
+       assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
+       assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),pixels);
+       assert.equal(await page.locator('#proof').textContent(),'');
+     }
+   }
+   await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
    for(const [kind,pattern,never] of [
      ['gap',/6 ardışık kapanmış mum.*en az 13.*mum dizisi kesintili/i,/daha kısa/i],
      ['forming',/6 ardışık kapanmış mum.*en az 13.*mum dizisi kesintili/i,/7 ardışık|daha kısa/i],
@@ -501,6 +522,7 @@ try{
  console.log('The short ICT choice uses only its current drawing prompt and preserves existing FX.');
  console.log('Bare draw offers explicit chart choices without drawing or replaying the preceding FX request.');
  console.log('FX candle readiness answers use verified closed candles without drawing or guaranteeing a channel.');
+ console.log('FX drawing refusal reports the verified closing times around the last observed gap without changing drawings.');
  console.log('FX refusal counts only verified consecutive closures and avoids unsupported shorter periods.');
  console.log('Add FX too preserves ICT and applies the unchanged consecutive-close guard.');
  console.log('Add the ICT marks too preserves the existing FX drawing and manual objects.');
