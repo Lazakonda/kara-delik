@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99800";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99801";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10100,8 +10100,14 @@ function runAdamGapTour(scope,onShortfall){
     const mine=chartQuestion===owner;
     stop();
     if(!mine)return;
-    if(ok)chartReadingDock.recordVerified?.(phrase('Visible candle drawing verified.','Görünür mum çizimi doğrulandı.'));
-    replyAdam(head+'\n'+(ok?report:reason));draw();
+    if(ok){
+      chartReadingDock.recordVerified?.(phrase('Visible candle drawing verified.','Görünür mum çizimi doğrulandı.'));
+      chartQuestion={workspaceReply:head+'\n'+report,animationReceipt:Object.freeze({
+        scope:scopeKey,revision,completed:true,replayable:false,visibleClosedCount:rows.length
+      })};
+      renderChartAnswer();
+    }else replyAdam(head+'\n'+reason);
+    draw();
   };
   function onVisibility(){
     if(document.hidden)finish(false,phrase('The tab went to the background; I did not finish the visible drawing.',
@@ -10842,6 +10848,9 @@ function runScenarioRequest(intent){
     const reasonOnly=intent.kind==='read-animation-reason';
     const text=reasonOnly?(receipt?.reason||phrase('I have no recorded reason for skipping animation on this chart.',
       'Bu grafikte animasyonun yapılmamasına dair kayıtlı bir neden yok.')):
+      receipt?.completed&&Number.isInteger(receipt.visibleClosedCount)?phrase(
+        'The animation finished for '+receipt.visibleClosedCount+' visible closed candles only; no live analysis was performed.',
+        'Yalnız '+receipt.visibleClosedCount+' görünür kapanışın animasyonu tamamlandı; canlı analiz yapılmadı.'):
       receipt?.completed?phrase('The animation finished. I verified it on this chart and cleared the temporary drawing.',
         'Animasyon tamamlandı. Bu grafikte çizimi doğruladım ve geçici çizimi temizledim.'):
       receipt?.reason||phrase('I have no verified record that the animation finished on this chart.',
