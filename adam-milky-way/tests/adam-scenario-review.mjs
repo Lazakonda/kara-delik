@@ -29,6 +29,10 @@ assert.match(waitReason({...scoped,scan:{split:true},selection:{kind:'hold'}},ct
 assert.match(waitReason({...scoped,selection:{kind:'managed'}},ctx),/mevcut planı izliyordu/);
 assert.match(waitReason({...scoped,selection:{kind:'confirmed'}},ctx),/bekleme kararı yoktu/);
 assert.match(studyInvalidation(scoped,ctx),/geri test[\s\S]*> 100.00[\s\S]*Teyitten önce[\s\S]*≤ 97.00/i);
+assert.doesNotMatch(studyInvalidation(scoped,ctx),/temas kaydedildi/);
+assert.match(studyInvalidation({...scoped,stopTouched:true},ctx),/temas kaydedildi.*duraklatıldı.*yeni teyit değil/);
+assert.doesNotMatch(studyInvalidation({...scoped,stopTouched:true,selection:{...scoped.selection,
+  levels:{...levels,stop:0}}},ctx),/temas kaydedildi|100.00|≤ 0.00/);
 const short={...scoped,selection:{kind:'conditional',levels:{direction:-1,entry:100,stop:103}}};
 assert.match(studyInvalidation(short,ctx),/< 100.00[\s\S]*≥ 103.00/);
 assert.match(studyInvalidation({...scoped,selection:{kind:'hold'}},ctx),/geçersizlik seviyesi yok/);
