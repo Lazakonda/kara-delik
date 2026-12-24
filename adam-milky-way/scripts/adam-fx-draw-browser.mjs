@@ -328,6 +328,34 @@ try{
    }
    for(const tr of [true,false]){
      await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+     const proof=tr?/doğrulandı/:/Drawing verified/;
+     const fx=tr?'FX çiz':'Draw FX';
+     const expected={primary:'structure',retained:'fx',manual:1,mode:''};
+     for(const command of (tr?['ICT de çiz','ICT işaretlerini de ekle']:['Draw ICT too','Add the ICT marks too'])){
+       await send(fx);
+       await page.locator('#proof').filter({hasText:proof}).waitFor();
+       if(!(await page.evaluate(()=>window.drawingState())).manual)await page.evaluate(()=>window.addManual());
+       const before=await page.evaluate(()=>window.drawingState());
+       const image=await page.locator('canvas').evaluate(el=>el.toDataURL());
+       if(command=== (tr?'ICT işaretlerini de ekle':'Add the ICT marks too')){
+         for(const blocked of (tr?['ICT işaretlerini de ekleme','ICT işaretlerini de ekle ve grafiği temizle']:
+           ['Do not add the ICT marks too','Add the ICT marks too and clear the chart'])){
+           await send(blocked);
+           assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
+           assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),image);
+           assert.equal(await page.locator('#proof').textContent(),'');
+         }
+       }
+       await send(command);
+       await page.getByRole('status').filter({hasText:/ICT.*FVG/s}).waitFor();
+       await page.locator('#proof').filter({hasText:proof}).waitFor();
+       assert.deepEqual(await page.evaluate(()=>window.drawingState()),expected);
+       assert(await fxInk(),'FX pixels remain visible when ICT marks are added');
+       assert.notEqual(await page.locator('canvas').evaluate(el=>el.toDataURL()),image);
+     }
+   }
+   for(const tr of [true,false]){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
      const bare=tr?'çiz':'Draw',pick=tr?'ICT olanı':'The ICT one',fx=tr?'FX çiz':'Draw FX';
      const structure=tr?'ICT çiz':'Draw ICT',proof=tr?/doğrulandı/:/Drawing verified/;
      const options=tr?/Ne çizmemi istersin/:/What should I draw/;
@@ -435,6 +463,7 @@ try{
  console.log('Bare draw offers explicit chart choices without drawing or replaying the preceding FX request.');
  console.log('FX candle readiness answers use verified closed candles without drawing or guaranteeing a channel.');
  console.log('FX refusal counts only verified consecutive closures and avoids unsupported shorter periods.');
+ console.log('Add the ICT marks too preserves the existing FX drawing and manual objects.');
  console.log('FX and ICT coexist; clear chart removes current drawings but keeps the other chart.');
  console.log('Typed FX, click, timeframe, pan, clipped scale, symbol isolation and missing-data refusal passed at 390/1440.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
