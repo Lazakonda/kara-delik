@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99803";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99804";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6069,10 +6069,10 @@ function adamFxSample(){
 function isAdamBareDraw(input){
   return /^(?:[çc][iı]z|draw)[.!?]*$/.test(String(input??'').trim().normalize('NFC').toLocaleLowerCase('tr'));
 }
-function readAdamIctDrawChoice(input){
+function readAdamDrawChoice(input){
   const text=normalizeAdam(input);
-  const match=/^(?:ict olani|the ict one)(?: (.+))?$/.exec(text);
-  return match?(match[1]?'extra':'pick'):null;
+  const match=/^(?:(ict|fx) olani|the (ict|fx) one)(?: (.+))?$/.exec(text);
+  return match?{kind:match[1]??match[2],extra:Boolean(match[3])}:null;
 }
 function adamDrawChoiceScope(){
   if(view!=='bars'||state!=='ready'||chartType!=='candles'||!source||!bars.length||
@@ -6228,6 +6228,13 @@ function openAdamActiveWatch(q){
     phrase('FX · Mapping price zones','FX · Fiyat bölgeleri çiziliyor'):phrase('Verified channel boundaries','Teyitli kanal sınırları'),
     beforeStart:q.request.kind==='slopedChannel'?()=>readAdamActiveWatch(q.request)?.key===current.key:undefined,
     verify:()=>guided.get()?.watch?.channel?.key===current.key&&readAdamActiveWatch(q.request)?.key===current.key});
+}
+function runAdamSlopedDrawing(request,input){
+  if(request?.kind!=='slopedChannel')return false;
+  const q={request,proof:readAdamActiveWatch(request),original:input.trim()};
+  chartQuestion={watchLevel:q};
+  if(q.proof?.levels.length)openAdamActiveWatch(q);else renderChartAnswer();
+  return true;
 }
 function showSpiderChannel(context,closedBars,{left,right,top,bottom,position,step,priceY}){
   const ready=currentChannelReadiness();
@@ -11465,21 +11472,25 @@ byId('question-form').addEventListener('submit', (event) => {
     chartQuestion={workspaceReply,drawChoice:adamDrawChoiceScope()};
     renderChartAnswer();return;
   }
-  const ictDrawChoice=chartReadingDock?.isOpen()?readAdamIctDrawChoice(rawMessage):null;
-  if(ictDrawChoice){
-    if(ictDrawChoice==='extra'){
-      replyAdam(phrase('Send only “Draw ICT” if that is what you want. Nothing was drawn.',
-        'Yalnız “ICT çiz” yaz. Yeni çizim yapmadım.'));return;
+  const drawingReply=chartReadingDock?.isOpen()?readAdamDrawChoice(rawMessage):null;
+  if(drawingReply){
+    const fx=drawingReply.kind==='fx';
+    const command=fx?phrase('Draw FX','FX çiz'):phrase('Draw ICT','ICT çiz');
+    if(drawingReply.extra){
+      replyAdam(phrase('Send only “'+command+'” if that is what you want. Nothing was drawn.',
+        'Yalnız “'+command+'” yaz. Yeni çizim yapmadım.'));return;
     }
     if(!drawChoice){
-      replyAdam(phrase('There is no pending drawing choice. Ask “Draw ICT” explicitly.',
-        'Açık bir çizim seçeneği yok. İstersen doğrudan “ICT çiz” yaz.'));return;
+      replyAdam(phrase('There is no pending drawing choice. Ask “'+command+'” explicitly.',
+        'Açık bir çizim seçeneği yok. İstersen doğrudan “'+command+'” yaz.'));return;
     }
     if(chartQuestion!==choiceTurn||drawChoice!==adamDrawChoiceScope()){
-      replyAdam(phrase('The chart or candle data changed, or the view no longer matches. Nothing was drawn. Ask “Draw ICT” on the intended chart.',
-        'Grafik veya mum verisi değişti ya da görünüm artık eşleşmiyor. Yeni çizim yapmadım. İstediğin grafikte “ICT çiz” yaz.'));return;
+      replyAdam(phrase('The chart or candle data changed, or the view no longer matches. Nothing was drawn. Ask “'+command+'” on the intended chart.',
+        'Grafik veya mum verisi değişti ya da görünüm artık eşleşmiyor. Yeni çizim yapmadım. İstediğin grafikte “'+command+'” yaz.'));return;
     }
-    askStructure('ict');return;
+    if(!fx)askStructure('ict');
+    else runAdamSlopedDrawing(readAdamWatchLevelIntent(command),command);
+    return;
   }
   if(chartReadingDock?.isOpen()&&isAdamFxVsIctQuestion(rawMessage)){
     const difference=phrase('ICT marks have their own closing confirmations. An FX channel needs a separate uninterrupted candle sequence and a verified price zone.',
@@ -11510,12 +11521,7 @@ byId('question-form').addEventListener('submit', (event) => {
     answerAdamFx(submitted==='FX hesap yöntemi'?'method':'distance');return;
   }
   const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;
-  if(sloped?.kind==='slopedChannel'){
-    const q={request:sloped,proof:readAdamActiveWatch(sloped),original:submitted.trim()};
-    chartQuestion={watchLevel:q};
-    if(q.proof?.levels.length)openAdamActiveWatch(q);else renderChartAnswer();
-    return;
-  }
+  if(runAdamSlopedDrawing(sloped,submitted))return;
   const exactDrawingName=chartReadingDock?.isOpen()?readAdamSavedDrawingIntent(submitted,normalizeAdam):null;
   if(['provide-name','restore-choice'].includes(exactDrawingName?.kind)){runAdamSavedDrawing(exactDrawingName);return;}
   const explanation=chartReadingDock?.isOpen()?readAdamCommandExplanation(submitted):null;
@@ -15644,7 +15650,7 @@ chartReadingDock=mountChartReadingDock({
   onIndicatorFavorites:restore=>indicatorToolbar?.openFavorites(restore),
   onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,
   imageUpload:{market:true,accept:screenshotAccept,load:lookupUploadedChart},
-  getDraftIntent:input=>isAdamBareDraw(input)||readAdamIctDrawChoice(input)||isAdamFxVsIctQuestion(input)||isAdamFxCandleShortfall(input)?{needsChart:false,explicitMarket:null}:
+  getDraftIntent:input=>isAdamBareDraw(input)||readAdamDrawChoice(input)||isAdamFxVsIctQuestion(input)||isAdamFxCandleShortfall(input)?{needsChart:false,explicitMarket:null}:
     isAdamFxCandleReadiness(input)||readAdamCloseCorrection(input)||readAdamDrawingOwnership(input,normalizeAdam)||isAdamCandleStateQuestion(input)||readAdamDataTimingQuestion(input)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(input)||isAdamCandleComparisonQuery(input)||readAdamBreakConfirmation(input)||readAdamReadOnlyStudy(input)||readAdamRemovalQualifier(input)?getAdamDraftIntent(input):
     historyIntent(input)||readFive(input)||isAdamStructureRequest(input)||readWorkspaceAction(input)||adamRequest(input)||wantsTradePlan(input)?
       {needsChart:true,explicitMarket:null}:getAdamDraftIntent(input),getPlanEvidence:getAdamPlanEvidence,

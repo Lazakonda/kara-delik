@@ -381,12 +381,56 @@ try{
      await send(structure);
      await page.getByRole('status').filter({hasText:selection}).waitFor();
      await page.locator('#proof').filter({hasText:proof}).waitFor();
+
+     const fxPick=tr?'FX olanı':'The FX one';
+     const bothZones=tr?/İki kanal da grafikte işaretlendi/:/Both channels marked on the chart/i;
+     const structureBefore=await getState();
+     await send(bare);
+     assert.match(await page.getByRole('status').textContent(),options);
+     await send(fxPick);
+     await page.getByRole('status').filter({hasText:bothZones}).waitFor();
+     await page.locator('#proof').filter({hasText:proof}).waitFor();
+     assert.deepEqual(await getState(),{...structureBefore,primary:'fx',retained:'structure'});
+     assert(await fxInk());
+     await send(fxPick);
+     assert.match(await page.getByRole('status').textContent(),none);
+     assert.equal(await page.locator('#proof').textContent(),'');
+
+     const bothBefore=await getState();
+     for(const wrong of (tr?['evet','ikincisini','FX olanı değil','FX olanı çiz ve temizle']:
+       ['yes','second one','the FX one and draw ICT'])){
+       await send(bare);await send(wrong);
+       assert.deepEqual(await getState(),bothBefore,wrong);
+       assert.equal(await page.locator('#proof').textContent(),'');
+       await send(fxPick);
+       assert.match(await page.getByRole('status').textContent(),none,wrong);
+     }
+     await send(bare);
+     await page.evaluate(()=>window.bumpRevision());
+     await send(fxPick);
+     assert.match(await page.getByRole('status').textContent(),drift);
+     assert.deepEqual(await getState(),bothBefore);
+     assert.equal(await page.locator('#proof').textContent(),'');
+
+     await page.evaluate(()=>window.fxCase('gap'));
+     const missingBefore=await getState();
+     await send(bare);await send(fxPick);
+     const insufficient=tr?/6 ardışık kapanmış mum doğrulandı.*en az 13 kapanış/s:
+       /6 consecutive closed candles verified; FX needs at least 13 closed candles.*a gap/s;
+     const selectedRefusal=await page.getByRole('status').textContent();
+     assert.match(selectedRefusal,insufficient);
+     assert.deepEqual(await getState(),missingBefore);
+     assert.equal(await ink(),false);
+     assert.equal(await page.locator('#proof').textContent(),'');
+     await send(fx);
+     assert.equal(await page.getByRole('status').textContent(),selectedRefusal);
    }
    assert.deepEqual(errors,[]);
    await page.close();
  }
  console.log('FX candle shortfall uses the verified consecutive close count and does not promise a channel.');
  console.log('ICT versus FX explains distinct evidence and same-view closed candle readiness without drawing.');
+ console.log('The short FX choice preserves ICT and uses the unchanged thirteen-close guard.');
  console.log('The short ICT choice uses only its current drawing prompt and preserves existing FX.');
  console.log('Bare draw offers explicit chart choices without drawing or replaying the preceding FX request.');
  console.log('FX candle readiness answers use verified closed candles without drawing or guaranteeing a channel.');
