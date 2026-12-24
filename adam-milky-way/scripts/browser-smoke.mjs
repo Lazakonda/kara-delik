@@ -466,18 +466,27 @@ try {
  assert.equal(backupPreview.conflict.conflicts,1);
  assert.equal(backupPreview.saved[0][4],12);
  await page.evaluate(async()=>{
-   const {chooseRestoreScope}=await import('./src/restore-scope.js');
+   const {chooseRestoreScope,createBackupImportGate}=await import('./src/restore-scope.js');
+   const gate=createBackupImportGate();
+   const buttons=[document.createElement('button'),document.createElement('button')];
+   buttons.forEach(button=>gate.register(button));
+   const release=gate.acquire();
+   window.restoreGates=()=>({blocked:gate.acquire()===null,disabled:buttons.map(button=>button.disabled)});
+   window.restoreChoosers=()=>buttons.map(button=>button.disabled);
    window.restoreFixture=chooseRestoreScope(document,[
      {key:'archives',label:'Arşivler',disabled:true},
      {key:'journal',label:'Günlük'},
      {key:'preferences',label:'Ayarlar'},
-   ],(_,tr)=>tr).then(scope=>scope?[...scope]:null);
+   ],(_,tr)=>tr).then(scope=>scope?[...scope]:null).finally(release);
  });
  const scopeDialog=page.getByRole('dialog',{name:'Geri yüklenecek bölümleri seç'});
  assert(await scopeDialog.getByRole('checkbox',{name:'Arşivler'}).isDisabled());
+ assert.deepEqual(await page.evaluate(()=>window.restoreGates()),{blocked:true,disabled:[true,true]});
  await scopeDialog.getByRole('checkbox',{name:'Ayarlar'}).uncheck();
  await scopeDialog.getByRole('button',{name:'Seçilenleri yükle'}).click();
  assert.deepEqual(await page.evaluate(()=>window.restoreFixture),['journal']);
+ assert.deepEqual(await page.evaluate(()=>window.restoreChoosers()),[false,false]);
+ console.log('Backup import controls share one restore gate and recover after preview.');
  const journalContext=await page.evaluate(async()=>{
    const {makeJournalBackup,parseJournalBackup}=await import('./src/journal-backup.js');
    const {appendJournalDecisionSnapshot}=await import('./src/chart-decision-summary.js');

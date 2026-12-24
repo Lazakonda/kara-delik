@@ -114,7 +114,7 @@ import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisp
 import {autoProfileForChart} from './auto-scan-clock.js?v=99430';
 import {mountExperiencePanel} from './experience-design.js?v=99580';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99345';
-import {beginJournalRestore,chooseRestoreScope,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99323';
+import {beginJournalRestore,chooseRestoreScope,createBackupImportGate,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99839';
 import {pairFetchPolicy} from './pair-refresh.js?v=99337';
 import {readMotionPreference,saveMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99341';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99838";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99839";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -15339,7 +15339,7 @@ function startJournalRestore() {
   return beginJournalRestore(drawer, () => activeDrawer==='journal', {leaveEvent:'journal-preview-leave'});
 }
 
-function installWorkspaceBackup(controls) {
+function installWorkspaceBackup(controls,imports) {
   const workspaceExport = Object.assign(document.createElement('button'), { type:'button' });
   const workspaceImport = Object.assign(document.createElement('button'), { type:'button' });
   const picker = Object.assign(document.createElement('input'), { type:'file', accept:'.json,application/json', hidden:true });
@@ -15394,12 +15394,14 @@ function installWorkspaceBackup(controls) {
       if(journalBackupStatus===progress)setJournalBackupStatus(null);
     }
   });
+  imports.register(workspaceImport);
   workspaceImport.addEventListener('click', () => picker.click());
   picker.addEventListener('change', async () => {
     const file = picker.files[0];
     picker.value = '';
     if (!file) return;
-    workspaceImport.disabled = true;
+    const releaseImport=imports.acquire();
+    if(!releaseImport)return;
     const restore=startJournalRestore();
     let confirmed=false,archiveDone = false;
     try {
@@ -15478,13 +15480,14 @@ function installWorkspaceBackup(controls) {
           'Arşivler geri yüklendi. Günlük başka sekmede değişti. Sayfayı yenileyip aynı yedeği yeniden açabilirsin; yüklenen mumlar tekrar eklenmez.'] : journalChangedMessage) : archiveDone ?
         ['Archives were restored, but the journal could not be saved. Retry after checking browser storage; existing records are kept.', 'Arşivler geri yüklendi ama günlük kaydedilemedi. Tarayıcı depolamasını kontrol edip tekrar dene; mevcut kayıtlar korunur.'] :
         ['The workspace backup could not be restored. Existing records were kept.', 'Çalışma alanı yedeği geri yüklenemedi. Mevcut kayıtlar korundu.']);
-    } finally { restore.dispose();workspaceImport.disabled = false;returnRestoreFocus(document,restore,workspaceImport); }
+    } finally { restore.dispose();releaseImport();returnRestoreFocus(document,restore,workspaceImport); }
   });
   controls.append(workspaceExport, workspaceImport, picker);
   return { workspaceExport, workspaceImport };
 }
 
 function installJournalControls() {
+  const imports=createBackupImportGate();
   const list = byId('journal-list');
   const root = document.createElement('details');
   root.className = 'journal-backup-tools focus-disclosure';
@@ -15526,12 +15529,14 @@ function installJournalControls() {
   picker.type = 'file';
   picker.accept = '.json,application/json';
   picker.hidden = true;
+  imports.register(importButton);
   importButton.addEventListener('click', () => picker.click());
   picker.addEventListener('change', async () => {
     const file = picker.files[0];
     picker.value = '';
     if (!file) return;
-    importButton.disabled = true;
+    const releaseImport=imports.acquire();
+    if(!releaseImport)return;
     const restore=startJournalRestore();
     try {
       if (file.size > maxJournalBytes) throw new Error('size');
@@ -15549,12 +15554,12 @@ function installJournalControls() {
       renderJournal();
     } catch (error) {
       if(restore.current())setJournalBackupStatus(error?.name==='TimeoutError'?restoreTimeoutMessage:journalRestoreError(error?.message || 'storage'));
-    } finally { restore.dispose();importButton.disabled = false;returnRestoreFocus(document,restore,importButton); }
+    } finally { restore.dispose();releaseImport();returnRestoreFocus(document,restore,importButton); }
   });
   controls.append(importButton, picker);
   const workspaceControls = document.createElement('div');
   workspaceControls.className = 'journal-backup-controls';
-  const workspaceBackupControls = installWorkspaceBackup(workspaceControls);
+  const workspaceBackupControls = installWorkspaceBackup(workspaceControls,imports);
   const journalTitle = document.createElement('h3');
   const workspaceTitle = document.createElement('h3');
   const journalNote = document.createElement('p');

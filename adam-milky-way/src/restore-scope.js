@@ -1,5 +1,25 @@
 import {withinRequestBudget} from './request-budget.js?v=99188';
 
+// Journal and workspace imports share the same records and status display.
+export function createBackupImportGate(){
+  const buttons=new Set();
+  let pending=false;
+  return {
+    register(button){buttons.add(button);button.disabled=pending;},
+    acquire(){
+      if(pending)return null;
+      pending=true;
+      for(const button of buttons)button.disabled=true;
+      let released=false;
+      return ()=>{
+        if(released)return;
+        released=true;pending=false;
+        for(const button of buttons)button.disabled=false;
+      };
+    },
+  };
+}
+
 export function readRestorePreview(restore,operation,timeoutMs=15000){
   return withinRequestBudget([restore.signal],timeoutMs,operation);
 }
