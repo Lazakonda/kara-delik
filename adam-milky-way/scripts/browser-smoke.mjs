@@ -313,6 +313,12 @@ try {
  await page.getByText('Çevrimdışısın. Bağlanıp tekrar dene.',{exact:true}).waitFor();
  assert.equal(await loginInput.inputValue(),'retry fixture value');
  await context.setOffline(false);
+ await page.route(payloadRoute,route=>route.fulfill({status:200,contentType:'application/json',body:'{not JSON'}));
+ await page.getByRole('button',{name:'Terminali aç'}).click();
+ await page.getByText('Terminal yüklenemedi. Bağlantını kontrol edip tekrar dene.',{exact:true}).waitFor();
+ assert.equal(await loginInput.inputValue(),'retry fixture value');
+ assert.equal(await loginInput.getAttribute('aria-invalid'),null);
+ await page.unroute(payloadRoute);
  await loginInput.fill('incorrect fixture value');
 
  await page.getByRole('button',{name:'Terminali aç'}).click();
@@ -761,6 +767,7 @@ try {
  assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','XAU/USD','BTC/USD'],'only the expired market is re-read');
  assert.equal(await expired.count(),0);
  assert.deepEqual(errors,[]);
+ console.log('Entry rejects malformed operational payloads without a password error and recovers on retry.');
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, minimal locked terminal, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {
  await browser?.close();

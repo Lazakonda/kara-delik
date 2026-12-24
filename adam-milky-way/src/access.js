@@ -1,5 +1,5 @@
 import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99837';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99838';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -99,6 +99,29 @@ passwordInput.addEventListener('input', () => {
   }
 });
 
+const maxTerminalPayloadBytes = 1024 * 1024;
+async function readTerminalJson(response, limit = maxTerminalPayloadBytes) {
+  const length = response.headers.get('Content-Length');
+  if (length !== null && Number(length) > limit) throw new Error('Terminal payload is too large');
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Terminal payload is unavailable');
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let size = 0, text = '', finished = false;
+  try {
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) { finished = true; break; }
+      size += value.byteLength;
+      if (size > limit) throw new Error('Terminal payload is too large');
+      text += decoder.decode(value, {stream:true});
+    }
+    return JSON.parse(text + decoder.decode());
+  } finally {
+    if (!finished) void reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
+}
+
 let payloadPromise;
 function readPayload() {
   if (!payloadPromise) {
@@ -106,12 +129,13 @@ function readPayload() {
     const timer = setTimeout(() => controller.abort(), 12000);
     payloadPromise = (async () => fetch(payloadUrl, { signal: controller.signal }))().then(async (response) => {
       if (!response.ok) throw new Error('Could not load terminal');
-      const payload = await response.json();
+      const payload = await readTerminalJson(response);
       if (payload.format !== 1) throw new Error('Unsupported terminal format');
       const [salt, iv, ciphertext] = [payload.salt, payload.iv, payload.ciphertext].map(bytes);
       if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 32) throw new Error('Invalid terminal payload');
       return { salt, iv, ciphertext };
     }).catch((error) => {
+      controller.abort();
       payloadPromise = null;
       throw error;
     }).finally(() => clearTimeout(timer));
