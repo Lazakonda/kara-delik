@@ -212,7 +212,8 @@ byId('clear-history-pan').onclick=()=>{
  const gap=byId('clear-history-pan').dataset.gapTour;
  if(gap){
    tab='NASDAQ 100 CFD';source='biquote';
-   bars=gap==='short'?makeBars(12).filter((b,i)=>i!==5):makeBars(280).filter((b,i)=>i!==277);
+   bars=gap==='short'||gap==='short-invalid'?makeBars(14).filter((b,i)=>i!==7&&i!==11):makeBars(280).filter((b,i)=>i!==277);
+   if(gap==='short-invalid')bars[2]=[bars[2][0],100,99,98,101];
    marketRevision++;
  }
  if(byId('clear-history-pan').dataset.flat==='true')bars=bars.map(([at])=>[at,4000,4001,3999,4000]);
@@ -365,9 +366,25 @@ try{
     await page.emulateMedia({reducedMotion:'no-preference'});
     await fixture.evaluate(el=>el.dataset.gapTour='short');
     await fixture.click();
+    const beforeShort=(await trace.textContent()).length;
     await send(analyze);
     await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
+    const minimum=tr?/en uzun kesintisiz bölüm.*7 kapanış.*en az 8/:/longest uninterrupted stretch.*7 closed candles.*at least 8/i;
+    assert.match(await answer.innerText(),minimum);
+    assert.match(await answer.innerText(),tr?/Ekrandaki mumları oku/:/Read the visible candles/);
     assert.doesNotMatch(await answer.innerText(),receipt);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.doesNotMatch((await trace.textContent()).slice(beforeShort),/çiziliyor|drawing verified|Tracing verified/i);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send(analyze);await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
+    assert.doesNotMatch(await answer.innerText(),minimum);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await fixture.evaluate(el=>el.dataset.gapTour='short-invalid');
+    await fixture.click();
+    await send(analyze);await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
+    assert.doesNotMatch(await answer.innerText(),minimum);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
     await fixture.evaluate(el=>el.dataset.gapTour='partial');
     await fixture.click();
     const beforeChange=(await trace.textContent()).length;
@@ -2017,6 +2034,7 @@ try{
  console.log('Animation completion requires a verified drawing and never certifies a skipped or interrupted tour.');
  console.log('Chart animation replay preserves the reading scope and rejects stale or text-only requests.');
  console.log('Replay explains changed candles only in the matching live chart and never redraws stale data.');
+ console.log('Short interrupted chart sequences explain the verified visible animation minimum without drawing.');
  console.log('Interrupted NASDAQ candle feeds trace only the verified visible segment without making a live claim.');
  console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
  console.log('Natural Turkish full read and animation draws only on verified chart data.');

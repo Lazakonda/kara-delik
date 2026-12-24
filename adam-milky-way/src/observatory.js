@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99798";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99799";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10055,7 +10055,7 @@ function studyRevision(){
   const {total,horizon}=historicalSettings();
   return JSON.stringify([marketRevision,bars.at(-1)?.[0],total,horizon,currentChartLevelMode()]);
 }
-function runAdamGapTour(scope){
+function runAdamGapTour(scope,onShortfall){
   if(source!=='biquote'||chartType!=='candles'||!autoFollow||feedWarning||tracked||chartOffset||
     replayEnd!==null||navigator.onLine===false||scope.symbol!==currentSymbol()[0]||
     scope.interval!==String(loadedInterval)||!motionAllowed()||document.hidden||
@@ -10065,14 +10065,19 @@ function runAdamGapTour(scope){
   const visible=bars.slice(window.first,window.last),now=Date.now()/1000;
   if(!validVisibleReadingSample(visible,{cadence,now}))return false;
   // Prefer the most recent usable stretch. Never bridge a missing candle.
-  let end=visible.length,start=end;
+  const minimum=8;
+  let end=visible.length,start=end,longest=0;
   while(start>0){
     start--;
     if(start>0&&visible[start][0]-visible[start-1][0]===cadence)continue;
-    if(end-start>=8)break;
+    longest=Math.max(longest,end-start);
+    if(end-start>=minimum)break;
     end=start;
   }
-  if(end-start<8)return false;
+  if(end-start<minimum){
+    onShortfall?.({scope:studyScope(),revision:studyRevision(),longest,minimum});
+    return false;
+  }
   start=Math.max(start,end-24);
   const rows=visible.slice(start,end).map(row=>row.slice(0,5));
   const scopeKey=studyScope(),revision=studyRevision(),first=window.first+start;
@@ -11110,8 +11115,9 @@ function runScenarioRequest(intent){
       phrase('Use a connected, single live chart. No plan was calculated.',
         'Tek bir canlı grafik ve güncel veri gerekiyor. Plan hesaplamadım.'));return;
   }
-  if(intent.focus==='read'&&intent.tour&&runAdamGapTour(scope))return;
-  void runScenarioStudy(scope,intent.plot,false,null,intent.focus,intent);
+  let gapTourShortfall=null;
+  if(intent.focus==='read'&&intent.tour&&runAdamGapTour(scope,proof=>{gapTourShortfall=proof;}))return;
+  void runScenarioStudy(scope,intent.plot,false,null,intent.focus,gapTourShortfall?{...intent,gapTourShortfall}:intent);
 }
 async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=null,options={}){
   const tourRequested=focus==='read'&&options.tour===true;
@@ -11176,11 +11182,15 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
         const window=!tracked&&adamVerifiedClosedChartWindow(chartFrame);
         const visible=window&&validVisibleReadingSample(bars.slice(window.first,window.last),
           {cadence:Number(scope.interval)*60,now:gate.now});
+        const shortfall=options.gapTourShortfall;
+        const shortfallText=visible&&tour&&shortfall?.scope===studyScope()&&shortfall.revision===studyRevision()?
+          phrase('The longest uninterrupted stretch on screen has '+shortfall.longest+' closed candles; the animation needs at least '+shortfall.minimum+'.',
+            'Görünür alandaki en uzun kesintisiz bölüm '+shortfall.longest+' kapanış içeriyor; animasyon için en az '+shortfall.minimum+' gerekiyor.'):'';
         fail([scope.symbol+' · '+reason,options.tour?phrase(
           'I could not verify the live chart, so I did not add a drawing.',
           'Canlı grafiği doğrulayamadım; yeni çizim yapmadım.'):phrase(
           'I could not verify the live chart for analysis.',
-          'Canlı grafiği analiz için doğrulayamadım.'),
+          'Canlı grafiği analiz için doğrulayamadım.'),shortfallText,
           visible?phrase('To check only the candles already on screen, ask “Read the visible candles”.',
             'Yalnız ekrandaki mumları kontrol etmem için “Ekrandaki mumları oku” yaz.'):''].filter(Boolean).join('\n'));return;
       }
