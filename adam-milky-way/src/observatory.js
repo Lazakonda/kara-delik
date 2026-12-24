@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99809";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99810";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -11473,6 +11473,11 @@ byId('question-form').addEventListener('submit', (event) => {
   const utcPanScope=scopedAction?.id==='closed-candle-utc-pan'?adamUtcPanScope(scopedAction):null;
   const execute=()=>{
   if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage)){runAdamClearChart();return;}
+  if(chartReadingDock?.isOpen()&&rawMessage.length<=80&&!/["'“”‘’«»\x60?;:\r\n]/u.test(rawMessage)&&
+    /^(?:fx de ciz|fx kanallarini da ekle|draw fx too|add the fx channels too)$/.test(normalizeAdam(rawMessage))){
+    const command=phrase('Draw FX','FX çiz');
+    runAdamSlopedDrawing(readAdamWatchLevelIntent(command),command);return;
+  }
   if(chartReadingDock?.isOpen()&&/^(?:ict de ciz|ict isaretlerini de ekle|draw ict too|add the ict marks too)$/.test(normalizeAdam(rawMessage))){
     askStructure('ict');return;
   }

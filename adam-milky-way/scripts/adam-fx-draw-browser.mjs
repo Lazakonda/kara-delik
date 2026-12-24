@@ -453,6 +453,45 @@ try{
      await send(fx);
      assert.equal(await page.getByRole('status').textContent(),selectedRefusal);
    }
+   for(const tr of [true,false]){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+     const proof=tr?/doğrulandı/:/Drawing verified/;
+     const structure=tr?'ICT de çiz':'Draw ICT too',direct=tr?'FX çiz':'Draw FX';
+     const commands=tr?['FX de çiz','FX kanallarını da ekle']:['Draw FX too','Add the FX channels too'];
+     const getState=()=>page.evaluate(()=>window.drawingState());
+     const getPixels=()=>page.locator('canvas').evaluate(el=>el.toDataURL());
+     await page.evaluate(()=>window.addManual());
+     for(const command of commands){
+       await send(structure);
+       await page.locator('#proof').filter({hasText:proof}).waitFor();
+       const prior=await getState();
+       assert.equal(prior.primary,'structure');
+       await send(command);
+       await page.locator('#proof').filter({hasText:proof}).waitFor();
+       assert.deepEqual(await getState(),{...prior,primary:'fx',retained:'structure'});
+       assert(await fxInk(),'added FX is visible on canvas');
+     }
+     await page.evaluate(()=>{window.fxCase('gap');window.addManual();});
+     await send(structure);
+     await page.locator('#proof').filter({hasText:proof}).waitFor();
+     const prior=await getState(),before=await getPixels();
+     const insufficient=tr?/6 ardışık kapanmış mum doğrulandı.*en az 13 kapanış/s:
+       /6 consecutive closed candles verified; FX needs at least 13 closed candles.*a gap/s;
+     for(const command of [...commands,direct]){
+       await send(command);
+       assert.match(await page.getByRole('status').textContent(),insufficient,command);
+       assert.deepEqual(await getState(),prior);
+       assert.equal(await getPixels(),before);
+       assert.equal(await page.locator('#proof').textContent(),'');
+     }
+     for(const command of (tr?['FX de çizme','FX kanallarını da ekle ve grafiği temizle']:
+       ['Do not draw FX too','Add the FX channels too and clear the chart'])){
+       await send(command);
+       assert.deepEqual(await getState(),prior);
+       assert.equal(await getPixels(),before);
+       assert.equal(await page.locator('#proof').textContent(),'');
+     }
+   }
    assert.deepEqual(errors,[]);
    await page.close();
  }
@@ -463,6 +502,7 @@ try{
  console.log('Bare draw offers explicit chart choices without drawing or replaying the preceding FX request.');
  console.log('FX candle readiness answers use verified closed candles without drawing or guaranteeing a channel.');
  console.log('FX refusal counts only verified consecutive closures and avoids unsupported shorter periods.');
+ console.log('Add FX too preserves ICT and applies the unchanged consecutive-close guard.');
  console.log('Add the ICT marks too preserves the existing FX drawing and manual objects.');
  console.log('FX and ICT coexist; clear chart removes current drawings but keeps the other chart.');
  console.log('Typed FX, click, timeframe, pan, clipped scale, symbol isolation and missing-data refusal passed at 390/1440.');
