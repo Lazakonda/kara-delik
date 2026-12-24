@@ -384,7 +384,7 @@ try{
       /animation finished for 24 visible closed candles.*no live analysis was performed/s;
     const gapUnknown=tr?/tamamlandığına dair.*kayıt yok/:/no verified record.*finished/;
     const doneTrace=await trace.textContent(),doneDraws=await canvas.getAttribute('data-draws');
-    for(const prompt of [gapStatus,'Animasyon tamamlandı mı?','Did the animation finish?']){
+    for(const prompt of [tr?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?',gapStatus]){
       await send(prompt);
       assert.match(await answer.innerText(),gapDone,prompt);
       assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
@@ -509,7 +509,7 @@ try{
     const priorTrace=await trace.textContent(),draws=await canvas.getAttribute('data-draws');
     assert.match(priorTrace,/Çizim grafikte doğrulandı|Chart overlay rendered/);
     assert.equal(await canvas.getAttribute('data-visible'),'false');
-    for(const prompt of [ask,'Animasyon tamamlandı mı?','Did the animation finish?']){
+    for(const prompt of [language==='tr'?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?',ask]){
       await send(prompt);
       assert.match(await answer.innerText(),done,prompt);
     }
@@ -517,6 +517,8 @@ try{
     assert.equal(await canvas.getAttribute('data-draws'),draws);
     await page.locator('#next').click();
     await send(ask);await wait(unknown);
+    await send(language==='tr'?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?');
+    await wait(language==='tr'?/kayıtlı bir neden yok/:/no recorded reason/);
     await page.emulateMedia({reducedMotion:'reduce'});
     await send(analyze);await wait(disabled);
     await send(ask);await wait(disabled);
@@ -2127,6 +2129,7 @@ try{
  console.log('Drawing-first Turkish analysis animates the verified live chart without creating a plan.');
  console.log('Analyze and show in Turkish animates only the verified live chart and preserves historical views.');
  console.log('Explicit Turkish animation wording uses verified chart reading and respects motion settings.');
+ console.log('A completed analysis corrects a missing-drawing question without starting another chart tour.');
  console.log('Why the analysis was not drawn reports only the scoped animation reason without redrawing.');
  console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');
  console.log('Repeated animation questions keep only the matching transient reason and forget it when context changes.');

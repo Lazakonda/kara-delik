@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99806";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99807";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10868,15 +10868,15 @@ function runScenarioRequest(intent){
       void runScenarioStudy(currentChartTabScope(),false,false,null,'read',{lens:receipt.lens,tour:true});return;
     }
     const reasonOnly=intent.kind==='read-animation-reason';
-    const text=reasonOnly?(receipt?.reason||phrase('I have no recorded reason for skipping animation on this chart.',
-      'Bu grafikte animasyonun yapılmamasına dair kayıtlı bir neden yok.')):
-      receipt?.completed&&Number.isInteger(receipt.visibleClosedCount)?phrase(
+    const text=receipt?.completed&&Number.isInteger(receipt.visibleClosedCount)?phrase(
         'The animation finished for '+receipt.visibleClosedCount+' visible closed candles only; no live analysis was performed.',
         'Yalnız '+receipt.visibleClosedCount+' görünür kapanışın animasyonu tamamlandı; canlı analiz yapılmadı.'):
       receipt?.completed?phrase('The animation finished. I verified it on this chart and cleared the temporary drawing.',
         'Animasyon tamamlandı. Bu grafikte çizimi doğruladım ve geçici çizimi temizledim.'):
-      receipt?.reason||phrase('I have no verified record that the animation finished on this chart.',
-        'Bu grafikte animasyonun tamamlandığına dair doğrulanmış bir kayıt yok.');
+      receipt?.reason||(reasonOnly?phrase('I have no recorded reason for skipping animation on this chart.',
+        'Bu grafikte animasyonun yapılmamasına dair kayıtlı bir neden yok.'):
+        phrase('I have no verified record that the animation finished on this chart.',
+          'Bu grafikte animasyonun tamamlandığına dair doğrulanmış bir kayıt yok.'));
     // Keep only this follow-up's scoped receipt, never the prior study or canvas.
     if(receipt){
       chartQuestion={workspaceReply:text,animationReceipt:receipt};
