@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99831";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99832";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10887,8 +10887,14 @@ function runScenarioRequest(intent){
       sameChart(prior)?prior:null;
     const receipt=scoped?.revision===revision?scoped:null;
     if(intent.kind==='read-animation-range'){
-      if(state!=='ready'||String(byId('lens')?.value)!==String(loadedInterval)||!receipt?.completed||
-        !Number.isInteger(receipt.visibleClosedCount)||!Number.isSafeInteger(receipt.firstClose)||!Number.isSafeInteger(receipt.lastClose)){
+      const rangeReady=state==='ready'&&String(byId('lens')?.value)===String(loadedInterval);
+      const hasRange=record=>record?.completed&&Number.isInteger(record.visibleClosedCount)&&
+        Number.isSafeInteger(record.firstClose)&&Number.isSafeInteger(record.lastClose);
+      if(rangeReady&&!receipt&&hasRange(scoped)&&Number.isInteger(scoped.dataRevision)&&scoped.dataRevision!==marketRevision){
+        replyAdam(phrase('Candle data changed, so I am not showing the old close range. Ask “Analyze” to check the current chart.',
+          'Mum verisi değişti, bu yüzden eski kapanış aralığını göstermiyorum. Güncel grafiği incelemek için “Analiz et” yaz.'));return;
+      }
+      if(!rangeReady||!hasRange(receipt)){
         replyAdam(phrase('There is no verified candle range for a completed animation on this chart.',
           'Bu grafikte tamamlanmış bir animasyona ait doğrulanmış bir mum aralığı yok.'));return;
       }

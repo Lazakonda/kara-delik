@@ -721,6 +721,19 @@ try{
     await send(analyze);await wait(receipt);
     const revisionFixture=page.locator('#revise-history');
     await revisionFixture.evaluate(el=>el.dataset.acceptRevision='true');
+    const oldLast=Number(await canvas.getAttribute('data-gap-last'));
+    assert(Number.isSafeInteger(oldLast)&&oldLast>0);
+    const historicalBounds=[oldLast-23*300,oldLast];
+    await revisionFixture.click();
+    const staleDraws=await canvas.getAttribute('data-draws'),staleTrace=await trace.textContent();
+    await send(rangeQuestion);
+    assert.match(await answer.innerText(),tr?/Mum verisi değişti.*eski kapanış aralığını göstermiyorum/is:
+      /Candle data changed.*not showing the old close range/is);
+    for(const bound of historicalBounds)assert.equal((await answer.innerText()).includes(String(bound)),false);
+    assert.equal(await canvas.getAttribute('data-draws'),staleDraws);
+    assert.equal(await trace.textContent(),staleTrace);
+    await fixture.click();
+    await send(analyze);await wait(receipt);
     await revisionFixture.click();
     const revisedDraws=await canvas.getAttribute('data-draws'),revisedTrace=await trace.textContent();
     await send(tr?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?');
@@ -827,6 +840,9 @@ try{
         assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
       }else{
         await revisionFixture.click();
+        await send(rangeQuestion);
+        await wait(tr?/doğrulanmış bir mum aralığı yok/:/no verified candle range/);
+        assert.doesNotMatch(await answer.innerText(),range);
         await send(gapStatus);await wait(gapUnknown);
       }
       await fixture.click();
@@ -2495,6 +2511,7 @@ try{
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('Quoted or questioned drawing choices never start an animation, and Stop clears the choice.');
+ console.log('A candle-range follow-up distinguishes revised data from a missing or interrupted chart animation.');
  console.log('Replay distinguishes a completed partial animation from a missing recording and leaves the chart unchanged.');
  console.log('A completed partial animation reports its exact closed-candle range without drawing or using stale data.');
  console.log('Offline visible gap readings label loaded closes and never claim live analysis or draw.');
