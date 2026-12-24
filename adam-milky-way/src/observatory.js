@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99794";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99795";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6066,7 +6066,10 @@ function adamFxSample(){
   const closed=bars.slice(Math.max(0,end-720),end).map(b=>Array.isArray(b)?b.slice(0,5):null);
   return {closed,now,interval,signature:JSON.stringify([owner,source,chartBroker,interval,end,closed])};
 }
-function adamFxDrawingBlock(sample){
+function isAdamFxCandleReadiness(input){
+  return /^(?:adam )?(?:fx icin (?:yeterli mum var mi|mumlar yeterli mi)|are there enough (?:closed )?candles for fx)$/.test(normalizeAdam(input));
+}
+function adamFxDrawingBlock(sample,readOnly=false){
   if(!sample)return phrase('Open one loaded candle chart and try again.',
     'Tek bir mum grafiği aç ve veriler yüklenince tekrar dene.');
   const period=Number(sample.interval),step=period*60,rows=sample.closed;
@@ -6081,7 +6084,9 @@ function adamFxDrawingBlock(sample){
     const row=rows[at-1],next=rows[at];
     if(!validMarketBar(row)||!Number.isSafeInteger(row[0])||row[3]<=0||
        row[0]+step>sample.now||(at<end&&next[0]-row[0]<step))
-      return phrase('I could not verify the closed candle sequence. No FX drawing was added.',
+      return readOnly?phrase('I could not verify the closed candle sequence, so I cannot confirm FX candle readiness.',
+        'Kapanmış mum dizisini doğrulayamadım; FX için yeterli mum olup olmadığı belirsiz.'):
+        phrase('I could not verify the closed candle sequence. No FX drawing was added.',
         'Kapanmış mum dizisini doğrulayamadım. FX çizimi yapmadım.');
     if(at<end&&next[0]-row[0]!==step){gap=true;break;}
   }
@@ -6092,6 +6097,10 @@ function adamFxDrawingBlock(sample){
       ' ardışık kapanmış mum doğrulandı; FX için en az 13 kapanış gerekiyor.')+
       (gap?phrase(' The candle sequence has a gap.',' Mum dizisi kesintili.'):'');
   }
+  if(readOnly)return period+phrase('m: ',' dk: ')+count+
+    phrase(' consecutive closed candles verified. The count is enough, but it does not guarantee an FX channel.',
+      ' ardışık kapanmış mum doğrulandı. Sayı yeterli, ancak bu bir FX kanalını garanti etmez.')+
+    (gap?phrase(' There is a gap before this run.',' Bu diziden önce veri kesintisi var.'):'');
   return phrase('There are enough consecutive closed candles, but this window did not verify an FX price zone. No drawing was added.',
     'Ardışık mum sayısı yeterli, ancak bu aralıkta FX fiyat bölgesi doğrulanamadı. Çizim yapmadım.');
 }
@@ -9679,6 +9688,7 @@ function hasAdamBreakReference(){
     chartQuestion?.breakPick?.pin??chartQuestion?.breakExplanation?.pin);
 }
 function getAdamDraftIntent(input){
+  if(isAdamFxCandleReadiness(input))return {needsChart:false,explicitMarket:null};
   if(readIndicatorDialogue(input,Boolean(chartQuestion?.indicatorDialogue))||readAdamListedFvgFirstTouch(input))return {needsChart:false,explicitMarket:null};
   const notAChartAction={needsChart:false,explicitMarket:null};
   if(readAdamMetalCatalog(input)||isAdamScopedCandleField(readAdamClosedCandleIntent(input)))return notAChartAction;
@@ -11390,6 +11400,9 @@ byId('question-form').addEventListener('submit', (event) => {
   const utcPanScope=scopedAction?.id==='closed-candle-utc-pan'?adamUtcPanScope(scopedAction):null;
   const execute=()=>{
   if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage)){runAdamClearChart();return;}
+  if(chartReadingDock?.isOpen()&&isAdamFxCandleReadiness(rawMessage)){
+    replyAdam(adamFxDrawingBlock(adamFxSample(),true));return;
+  }
   // Route exact FX questions before general chart questions such as
   // “kırılım var mı?”. Plan requests keep their own review flow.
   if(chartReadingDock?.isOpen()&&(submitted==='FX kontrol'||submitted==='FX geri test')){
@@ -15542,7 +15555,7 @@ chartReadingDock=mountChartReadingDock({
   onIndicatorFavorites:restore=>indicatorToolbar?.openFavorites(restore),
   onArchiveCsv:openArchiveCsvPicker,onResearchPanel:openAdamResearchPanel,
   imageUpload:{market:true,accept:screenshotAccept,load:lookupUploadedChart},
-  getDraftIntent:input=>readAdamCloseCorrection(input)||readAdamDrawingOwnership(input,normalizeAdam)||isAdamCandleStateQuestion(input)||readAdamDataTimingQuestion(input)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(input)||isAdamCandleComparisonQuery(input)||readAdamBreakConfirmation(input)||readAdamReadOnlyStudy(input)||readAdamRemovalQualifier(input)?getAdamDraftIntent(input):
+  getDraftIntent:input=>isAdamFxCandleReadiness(input)||readAdamCloseCorrection(input)||readAdamDrawingOwnership(input,normalizeAdam)||isAdamCandleStateQuestion(input)||readAdamDataTimingQuestion(input)||chartQuestion?.candleComparisonChoice&&readAdamCandleComparisonChoice(input)||isAdamCandleComparisonQuery(input)||readAdamBreakConfirmation(input)||readAdamReadOnlyStudy(input)||readAdamRemovalQualifier(input)?getAdamDraftIntent(input):
     historyIntent(input)||readFive(input)||isAdamStructureRequest(input)||readWorkspaceAction(input)||adamRequest(input)||wantsTradePlan(input)?
       {needsChart:true,explicitMarket:null}:getAdamDraftIntent(input),getPlanEvidence:getAdamPlanEvidence,
   getPlanScope:()=>view==='bars'&&state==='ready'&&bars.length&&loadedInterval&&source&&source!=='CSV'?
