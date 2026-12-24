@@ -419,7 +419,7 @@ try{
     assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
     assert.equal(await canvas.getAttribute('data-offset'),'0');
     assert.doesNotMatch((await trace.textContent()).slice(beforeShort),/çiziliyor|drawing verified|Tracing verified/i);
-    const shortReason=tr?'Neden animasyon yapmadın?':"Why didn't you animate?";
+    const shortReason=tr?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?';
     const shortStatus=tr?'Animasyon tamamlandı mı?':'Did the animation finish?';
     const shortReplay=tr?'Animasyonu tekrar göster':'Replay the chart animation';
     const shortTrace=await trace.textContent(),shortDraws=await canvas.getAttribute('data-draws');
@@ -705,7 +705,7 @@ try{
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
     await page.emulateMedia({reducedMotion:'reduce'});
     await loadedFixture.click();
-    const ask=language==='tr'?'Neden animasyon yapmadın?':"Why didn't you animate?";
+    const ask=language==='tr'?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?';
     const prompt=language==='tr'?'Analiz et':'Analyze';
     const notice=language==='tr'?/animasyonlar kapalı/:/Animations are off/;
     const unknown=language==='tr'?/kayıtlı bir neden yok/:/no recorded reason/;
@@ -717,7 +717,7 @@ try{
     await page.emulateMedia({reducedMotion:'no-preference'});
     await send(ask);await wait(notice);
     const reason=await answer.innerText();
-    const equivalent=language==='tr'?"Why didn't you animate?":'Neden animasyon yapmadın?';
+    const equivalent=language==='tr'?'Neden animasyon yapmadın?':"Why didn't you animate?";
     for(const repeat of [ask,equivalent]){
       await send(repeat);await wait(notice);
       assert.equal(await answer.innerText(),reason);
@@ -739,6 +739,8 @@ try{
     await send(ask);await wait(unknown);
     assert.doesNotMatch(await answer.innerText(),notice);
     await send(language==='tr'?'Neden animasyon yapmadın ve emir aç?':'Why did you not animate and place an order?');
+    assert.equal(await answer.innerText(),'No match');
+    await send(language==='tr'?'Analizi neden çizmedin ve FX çiz?':'Why did you not draw the analysis and draw FX?');
     assert.equal(await answer.innerText(),'No match');
   }
   await page.goto('http://127.0.0.1:'+server.address().port);
@@ -2125,6 +2127,7 @@ try{
  console.log('Drawing-first Turkish analysis animates the verified live chart without creating a plan.');
  console.log('Analyze and show in Turkish animates only the verified live chart and preserves historical views.');
  console.log('Explicit Turkish animation wording uses verified chart reading and respects motion settings.');
+ console.log('Why the analysis was not drawn reports only the scoped animation reason without redrawing.');
  console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');
  console.log('Repeated animation questions keep only the matching transient reason and forget it when context changes.');
  console.log('Animation completion requires a verified drawing and never certifies a skipped or interrupted tour.');
