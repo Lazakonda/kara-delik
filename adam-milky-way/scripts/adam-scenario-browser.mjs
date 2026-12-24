@@ -557,9 +557,25 @@ try{
     await page.emulateMedia({reducedMotion:'no-preference'});
     await fixture.evaluate(el=>el.dataset.gapTour='short-invalid');
     await fixture.click();
+    const invalidTrace=await trace.textContent();
+    const invalidPixels=await canvas.evaluate(el=>el.toDataURL());
+    const invalid=tr?/Görünen kapanmış mumları da doğrulayamadım/:/I could not verify the visible closed candles either/;
     await send(analyze);await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
+    assert.match(await answer.innerText(),invalid);
     assert.doesNotMatch(await answer.innerText(),minimum);
+    assert.doesNotMatch(await answer.innerText(),tr?/Ekrandaki mumları oku/:/Read the visible candles/);
+    for(const question of [shortReason,shortStatus,shortReason]){
+      await send(question);
+      assert.match(await answer.innerText(),invalid);
+      assert.match(await answer.innerText(),tr?/Animasyon başlamadı/:/The animation did not start/);
+    }
     assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),invalidPixels);
+    assert.doesNotMatch((await trace.textContent()).slice(invalidTrace.length),/çiziliyor|drawing verified|Tracing verified/i);
+    await page.locator('#next').click();
+    await send(shortReason);
+    await wait(tr?/önceki çizimin kaydı güncel değil/:/previous drawing record is out of date/);
+    assert.doesNotMatch(await answer.innerText(),invalid);
     await fixture.evaluate(el=>el.dataset.gapTour='partial');
     await fixture.click();
     const hiddenReason=tr?/Sekme arka plana geçti; görünür mum çizimini tamamlamadım/:
@@ -2239,6 +2255,7 @@ try{
   }
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
  console.log('A direct analysis gap question reports only verified visible intervals, without drawing or diagnosing the cause.');
  console.log('Visible historical chart read preserves the viewport.');
  console.log('Scoped historical chart recheck passed.');

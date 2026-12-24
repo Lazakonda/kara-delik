@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99817";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99818";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -11251,15 +11251,19 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
         const shortfallText=visible&&tour&&shortfall?.scope===studyScope()&&shortfall.revision===studyRevision()?
           phrase('The longest uninterrupted stretch on screen has '+shortfall.longest+' closed candles; the animation needs at least '+shortfall.minimum+'.',
             'Görünür alandaki en uzun kesintisiz bölüm '+shortfall.longest+' kapanış içeriyor; animasyon için en az '+shortfall.minimum+' gerekiyor.'):'';
-        const animationReceipt=shortfallText?Object.freeze({
-          scope:shortfall.scope,revision:shortfall.revision,dataRevision:marketRevision,completed:false,replayable:false,
-          reason:phrase('The animation did not start. ','Animasyon başlamadı. ')+shortfallText
+        const invalidVisibleText=tour&&window&&window.last>window.first&&!visible?phrase(
+          'I could not verify the visible closed candles either.',
+          'Görünen kapanmış mumları da doğrulayamadım.'):'';
+        const blockedAnimation=shortfallText||invalidVisibleText;
+        const animationReceipt=blockedAnimation?Object.freeze({
+          scope:studyScope(),revision:studyRevision(),dataRevision:marketRevision,completed:false,replayable:false,
+          reason:phrase('The animation did not start. ','Animasyon başlamadı. ')+blockedAnimation
         }):null;
         fail([scope.symbol+' · '+reason,options.tour?phrase(
           'I could not verify the live chart, so I did not add a drawing.',
           'Canlı grafiği doğrulayamadım; yeni çizim yapmadım.'):phrase(
           'I could not verify the live chart for analysis.',
-          'Canlı grafiği analiz için doğrulayamadım.'),shortfallText,
+          'Canlı grafiği analiz için doğrulayamadım.'),blockedAnimation,
           visible?phrase('To check only the candles already on screen, ask “Read the visible candles”.',
             'Yalnız ekrandaki mumları kontrol etmem için “Ekrandaki mumları oku” yaz.'):''].filter(Boolean).join('\n'),'notice',animationReceipt);return;
       }
