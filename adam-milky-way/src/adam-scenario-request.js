@@ -102,7 +102,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(/^(?:son kontrolde ne degisti|oncekiyle simdiki plan arasinda ne degisti|son kontrolun sonucunu (?:soyle|goster)|son karsilastirmanin sonucu ne)$/.test(question))
     return {kind:'review',focus:'review-receipt'};
   // Explain the recorded rule, not whether it has already occurred.
-  if(/^(?:bu plan (?:ne zaman gecersiz olur|hangi kosulda bozulur)|bu (?:senaryoyu|plani) ne gecersiz kilar)$/.test(question))
+  if(/^(?:bu plan (?:ne zaman gecersiz olur|hangi kosulda bozulur)|bu (?:senaryoyu|plani) ne gecersiz kilar|(?:bu )?plani ne bozar|what (?:would invalidate|invalidates) (?:this|the) plan)$/.test(question))
     return {kind:'review',focus:'invalidation'};
   // Report filtered scenarios from the saved comparison, never rerun it.
   if(/^(?:eledigin secenekler hangileri|son planda hangi alternatifleri eledin|hangi senaryolar filtreden gecmedi)$/.test(question))

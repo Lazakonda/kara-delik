@@ -55,7 +55,15 @@ function makeBars(n,period=loadedInterval){
  return [now-(n-i)*step,o,Math.max(o,c)+2,Math.min(o,c)-2,c];});
 }
 let bars=makeBars(280);
-const currentOpenCandle=()=>null,currentLiveQuote=()=>null;
+let testOpen=null;
+const currentOpenCandle=()=>testOpen,currentLiveQuote=()=>null;
+window.observeDraftStop=()=>{
+ const plan=lastCompletedAdamStudy,stop=plan.selection.levels.stop;
+ testOpen=[plan.scan.at,stop,stop,stop,stop];
+ draw(); // Normal chart repaint records the touch without another scan.
+ testOpen=null;
+ return plan.stopTouched===true;
+};
 const readChartTab=async s=>{
  const rows=makeBars(280,s.interval);
  // The unmodified 280-bar fixture closes outside both range stops.
@@ -312,6 +320,37 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const ask=tr?'Planı ne bozar?':'What invalidates this plan?';
+    const reached=tr?/Daha önce stop sınırına temas kaydedildi/:/A touch at the stop boundary was already recorded/;
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    const before=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send(ask);
+    assert.match(await answer.innerText(),tr?/Teyitten önce fiyat stop seviyesine ulaşırsa/:/Before confirmation, a price touch/);
+    assert.doesNotMatch(await answer.innerText(),reached);
+    assert.equal(await canvas.getAttribute('data-draws'),before);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    assert.equal(await page.evaluate(()=>window.observeDraftStop()),true);
+    const latchedDraws=await canvas.getAttribute('data-draws'),latchedTrace=await page.locator('#trace').textContent();
+    await send(ask);assert.match(await answer.innerText(),reached);
+    assert.match(await answer.innerText(),tr?/yeni teyit değil/:/not a new confirmation/);
+    assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
+    assert.equal(await page.locator('#trace').textContent(),latchedTrace);
+    await send(tr?'Planı ne bozar ve FX çiz?':'What invalidates this plan and draw FX?');
+    assert.equal(await answer.innerText(),'No match');
+    assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
+    await page.locator('#next').click();
+    await send(ask);
+    assert.match(await answer.innerText(),tr?/artık güncel değil/:/not current on this chart/);
+    assert.doesNotMatch(await answer.innerText(),reached);
+    await page.locator('#other').click();
+    await send(ask);
+    assert.match(await answer.innerText(),tr?/kontrol edilecek bir plan yok/:/Ask for a plan on this chart first/);
+    assert.doesNotMatch(await answer.innerText(),reached);
+  }
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -2328,6 +2367,7 @@ try{
   }
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Natural invalidation questions distinguish the recorded rule from a prior stop touch without drawing.');
  console.log('Natural trigger follow-ups explain the recorded close and candle requirements only on the current chart.');
  console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
  console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');

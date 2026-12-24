@@ -420,7 +420,7 @@ export function studyInvalidation(study,{price,t}){
   const p=study.selection,l=p?.levels;
   const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
   const stopSide=l?.direction===1?'≤':l?.direction===-1?'≥':null;
-  const ordered=stopSide&&[l.entry,l.stop].every(Number.isFinite)&&l.direction*(l.entry-l.stop)>0&&
+  const ordered=stopSide&&[l.entry,l.stop].every(n=>Number.isFinite(n)&&n>0)&&l.direction*(l.entry-l.stop)>0&&
     price(l.entry)!==price(l.stop);
   let detail;
   if(p?.kind==='conditional'&&ordered){
@@ -430,6 +430,9 @@ export function studyInvalidation(study,{price,t}){
     detail=t('Required to confirm the draft: ','Taslağın teyit koşulu: ')+required+' '+trigger+' '+price(l.entry)+'. '+triggerQualityCopy(l,t)+'\n'+
       t('Before confirmation, a price touch at the stop invalidates the draft: ',
         'Teyitten önce fiyat stop seviyesine ulaşırsa taslak geçersiz olur: ')+stopSide+' '+price(l.stop)+'.';
+    if(study.stopTouched===true)detail+='\n'+t(
+      'A touch at the stop boundary was already recorded before confirmation. The draft is paused pending a closed-candle review; this is not a new confirmation.',
+      'Daha önce stop sınırına temas kaydedildi. Taslak, kapanmış mumla yeniden kontrol edilene kadar duraklatıldı; bu yeni teyit değil.');
   }else if(p?.kind==='hold'){
     detail=t('There was no qualifying draft, so there is no invalidation level to show.',
       'Koşulları karşılayan taslak yoktu; gösterilecek geçersizlik seviyesi yok.');
