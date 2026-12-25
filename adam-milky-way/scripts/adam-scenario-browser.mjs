@@ -30,12 +30,13 @@ const phrase=(en,tr)=>useEnglish?en:tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
 const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready',uploadState='idle';
 window.setTestMarketSession=kind=>{liveState.marketStatus=kind?{kind}:null;};
-let replayEnd=null;
+let replayEnd=null,fixtureRequest=0;
+const revisionFixture=new URLSearchParams(location.search).has('scope-reload');
 const output=document.querySelector('output'),trace=byId('trace'),chart=byId('chart'),clearGuided={};
 const instruments=['BTC/USD','XAU/USD'].map(name=>({name,code:name.replace('/','')}));
 const instrumentsByName=new Map(instruments.map(i=>[i.name,i]));
 const resolveChartQuestion=name=>{const choices=instruments.filter(i=>i.code===name.replace('/','').toUpperCase());return {instrument:choices[0],choices};};
-const currentSymbol=()=>[tab],chartTabOwner=()=>tab+'|'+loadedInterval,chartTabTarget=s=>({symbol:[s.symbol,s.symbol==='BTC/USD']});
+const currentSymbol=()=>[tab],chartTabOwner=()=>tab+'|'+loadedInterval+(revisionFixture?'|'+fixtureRequest:''),chartTabTarget=s=>({symbol:[s.symbol,s.symbol==='BTC/USD']});
 const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const priceText=n=>n.toFixed(3),timeLabel=String,canvas=chart.getContext('2d');
 const historicalSettings=()=>({total:0,horizon:12});
@@ -75,7 +76,7 @@ const readChartTab=async s=>{
  }
  return {kind:'ready',bars:rows};
 };
-const installChartTab=(p,s)=>{tab=s.symbol;loadedInterval=s.interval;source='biquote';bars=p.bars;marketRevision++;return true;};
+const installChartTab=(p,s)=>{fixtureRequest++;tab=s.symbol;loadedInterval=s.interval;source='biquote';bars=p.bars;marketRevision++;if(revisionFixture)draw();return true;};
 const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
 const replyAdam=(s,details='',historyReading=null,fullReading=null)=>{chartQuestion={workspaceReply:s,workspaceDetails:details,historyReading,fullReading};output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
@@ -120,6 +121,7 @@ function draw(){
   ${source('      comparisonPaint=()=>{','    }\n    const high = Math.max(tick')}
  }
  comparisonPaint?.();chart.dataset.visible=String(!!projection?.visible);
+ chart.dataset.referenceOnly=String(projection?.reference===true);
  const gapTour=chartQuestion?.gapTour;
  paintAdamGapTour(context,{first,closedBars,position,priceY,box:marketClip});
  chart.dataset.gapVisible=String(!!gapTour?.painted);
@@ -304,7 +306,7 @@ byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
 byId('next').onclick=()=>{marketNow+=300000;bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
-chart.onclick=()=>{chartOffset=1;draw();chart.dataset.reference=String(Boolean(studyProjection()?.reference));chartOffset=0;loadedInterval='60';marketRevision++;draw();chart.dataset.hour=String(Boolean(studyProjection()?.reference));renderChartAnswer();};
+chart.onclick=()=>{chartOffset=1;draw();chart.dataset.reference=String(Boolean(studyProjection()?.reference));chartOffset=0;loadedInterval='60';fixtureRequest++;marketRevision++;draw();chart.dataset.hour=String(Boolean(studyProjection()?.reference));renderChartAnswer();};
 byId('other').onclick=()=>{tab=byId('other').dataset.symbol??'BTC/USD';source=byId('other').dataset.provider??'Kraken';marketRevision++;draw();renderChartAnswer();};
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -326,6 +328,25 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?scope-reload&lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const trace=page.locator('#trace');
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    const anchor=await canvas.getAttribute('data-latest-close');
+    assert.equal(await page.evaluate(()=>window.observeDraftStop()),true);
+    await canvas.click(); // Change 5m to 60m; chart owner generation also changes.
+    const oldTrace=await trace.textContent();
+    await send('Emin misin?'); // Reopens the 5m source with a new owner generation.
+    await wait(tr?/Daha yeni doğrulanmış bir kapanış yok.*Taslak duraklatılmış durumda/is:
+      /No newer verified close.*The draft remains paused/is);
+    assert.equal(await canvas.getAttribute('data-latest-close'),anchor);
+    assert.equal(await canvas.getAttribute('data-reference-only'),'true','only the historical reference may remain');
+    assert.doesNotMatch((await trace.textContent()).slice(oldTrace.length),/kapanmış mum kontrolü|checks on closed candles|Çizim grafikte doğrulandı|Chart overlay rendered/i);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Entry test|Giriş koşulu|Koşullu|Conditional/);
+  }
+  console.log('A reloaded source interval cannot revive a paused ADAM plan on the same close at '+width+'px.');
   // A question about showing a saved plan is not permission to draw it.
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
