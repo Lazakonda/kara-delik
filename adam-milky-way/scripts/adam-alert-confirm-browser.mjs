@@ -9,8 +9,9 @@ const excerpt=(from,to)=>{
  return production.slice(a,b);
 };
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<form id=chat><label>ADAM <input id=message></label><button>Sor</button></form><output id=reply></output><p id=detail></p><button id=confirm-removal hidden></button><div id=panel></div>
+<form id=chat><label>ADAM <input id=message></label><button>Sor</button></form><output id=reply></output><p id=detail></p><button id=confirm-removal hidden></button><div id=chart-panel><div id=panel></div></div>
 <script type=module>
+import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
 import {isAdamAlertConfirmation,isAdamAlertRemoval,confirmAdamAlert} from '/src/adam-alert-confirm.js';
 import {readScopedAdamAlertDraft,evaluateAdamAlertDraft,formatAdamAlertDraft} from '/src/adam-alert-preview.js';
@@ -33,7 +34,12 @@ const scope=()=>({symbol,source,interval:period});
 const baseline=()=>({key,...scope(),price:closedPrice,kind:'closed',basis:'provider-close',accepted:true,verified:true,
  discontinuous:false,at:Math.floor(clock/(Number(period)*60000))*Number(period)*60000});
 const refresh=(ready=true)=>priceAlarmPanel.update({key,...scope(),ready,baseline:baseline()},{language:'tr'});
-const currentAdamAlertStatus=()=>({key,scope:scope(),status:priceAlarmPanel.readStatus(scope(),true)});
+const request=1,chartPanel=byId('chart-panel'),alarmPauseReason=()=>null;
+const currentSymbol=()=>[symbol];let feedWarning=null;
+${excerpt('function objectTreeCurrentKey(scope){','function objectTreeAdamKey(active){')}
+${excerpt('function adamPriceAlarmScope(){','function runAdamAlertRemoval(original){')}
+const tabs=mountChartTabs({before:byId('panel'),phrase,getScope:()=>({symbol,interval:period,type:'candles'}),
+ allowed:()=>true,owner:()=>key,read:async()=>null,install:()=>false,openSearch:()=>{}});
 const present=text=>{document.querySelector('#reply').textContent=text;};
 function replyAdam(text,detail=''){
  chartQuestion={workspaceReply:text};
@@ -57,7 +63,7 @@ ${excerpt("  const alertDraft=chartReadingDock?.isOpen()?readScopedAdamAlertDraf
  chartQuestion=null;
 });
 const quote=(price)=>{clock++;priceAlarmPanel.feed({key,...scope(),kind:'quote',verified:true,basis:'mid',at:clock,price},'stream');};
-window.fixture={quote,
+window.fixture={quote,addIdentical(){return tabs.add(symbol,{focus:false});},
  nextClose(price){closedPrice=price;clock=Math.floor(clock/300000)*300000+301000;refresh();priceAlarmPanel.feed(baseline());},
  pair(value){paired=value;},
  nativeArm(price){const el=document.querySelector('.price-alert');el.open=true;
@@ -117,6 +123,18 @@ try{
   assert.match(await alarm.textContent(),/Alarm kurulu.*EUR\/USD.*106/);
   await action('remove');await priceField.fill('');await action('switchBack');
   console.log('ADAM edited alarm form cannot arm on a different market at '+width+'px.');
+  const sibling=await action('addIdentical');
+  assert.equal(sibling.kind,'ready');
+  assert.equal(await page.getByRole('tab',{name:'XAU/USD · 5 dk',exact:true}).count(),2);
+  const switchIdentical=async()=>{
+   const active=page.locator('[data-chart-tab][aria-selected=true]');
+   const id=await active.getAttribute('data-chart-tab');
+   await page.locator('[data-chart-tab][aria-selected=false]').click();
+   assert.notEqual(await active.getAttribute('data-chart-tab'),id);
+  };
+  await ask(draft);assert.match(await reply.textContent(),/90 saniye/);
+  await switchIdentical();await ask(confirm);
+  assert.equal((await action('status')).kind,'none','Alarm preview cannot arm after switching to an identical chart tab');
   await ask(draft);await action('advance',91000);await ask(confirm);assert.match(await reply.textContent(),/Alarm kurulmadı/);
   await ask(draft);await action('switchBack');await ask(confirm);assert.equal(await alarm.textContent(),'');
   await ask(draft);await action('offline');await action('restore');await ask(confirm);assert.equal(await alarm.textContent(),'');
@@ -153,7 +171,11 @@ try{
   await action('pair',false);await ask(remove);await action('nextClose',131);await approve.click();
   assert.match(await reply.textContent(),/Hiçbir alarm kaldırılmadı/);assert.equal((await status()).kind,'fired');
   await action('nativeArm',140);
+  await ask(remove);await switchIdentical();await approve.click();
+  assert.match(await reply.textContent(),/Hiçbir alarm kaldırılmadı/);
+  assert.equal((await status()).level,140,'A stale removal cannot delete an alarm from an identical chart tab');
   await ask(remove);await approve.click();
+  console.log('ADAM pending alarm actions do not cross identical chart tabs at '+width+'px.');
   assert.match(await reply.textContent(),/Fiyat alarmı kaldırıldı.*kayıtları korundu/);
   assert.equal((await status()).kind,'none');
   assert.equal(await page.getByLabel('Fiyat',{exact:true}).inputValue(),'140');
