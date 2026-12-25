@@ -29,7 +29,9 @@ import {visibleBiquoteMarketStatus} from '/src/biquote-market-status.js';
 const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
 const phrase=(en,tr)=>useEnglish?en:tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
-const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready',uploadState='idle';
+const chartType='candles',chartBroker='',tracked=null,liveState={},pairWorkspace=null,view='bars',state='ready',uploadState='idle';
+let feedWarning=false;
+window.setRetainedFeed=(failed)=>{feedWarning=failed;};
 const liveScopeKey=()=>[tab,source,loadedInterval,fixtureRequest].join('|');
 window.setTestMarketSession=(kind,age=0,matches=true)=>{
  liveState.marketStatus=kind?{kind,checkedAt:Date.now()-age}:null;
@@ -49,7 +51,7 @@ const currentSymbol=()=>[tab],chartTabOwner=()=>tab+'|'+loadedInterval+(revision
 const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const priceText=n=>n.toFixed(3),timeLabel=String,canvas=chart.getContext('2d');
 const historicalSettings=()=>({total:0,horizon:12});
-const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>true;
+const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>!feedWarning;
 const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
 ${source('function liveCandidateContext(', 'function frozenChartDecision(')}
 const originalLiveCandidateContext=liveCandidateContext;
@@ -678,10 +680,33 @@ try{
     assert.match(await answer.textContent(),tr?/zaman boşluğu yok/:/No time gaps/);
     assert.doesNotMatch(await answer.textContent(),closed);
     assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    await page.evaluate(()=>window.setRetainedFeed(true));
+    const retainedPixels=await canvas.evaluate(el=>el.toDataURL());
+    await send(analyze);
+    const retained=tr?/Piyasa verisini yenileyemedim/:/I could not refresh market data/;
+    assert.match(await answer.textContent(),retained);
+    await checkFacts(await answer.textContent(),false);
+    for(const request of (tr?['XAU/USD işlem önerisi ver','XAU/USD grafiği derinlemesine analiz et']:
+      ['XAU/USD trade plan','Analyze the chart XAU/USD'])){
+      await send(request);
+      assert.doesNotMatch(await answer.textContent(),visibleFacts);
+      assert.doesNotMatch(await answer.textContent(),liveAction);
+      assert.equal(await canvas.evaluate(el=>el.toDataURL()),retainedPixels);
+    }
+    await page.evaluate(()=>window.setRetainedFeed(false));
+    await send(analyze);
+    assert.match(await answer.textContent(),staleHeadline);
+    assert.doesNotMatch(await answer.textContent(),retained);
+    console.log('A failed quote refresh keeps NASDAQ chart analysis read-only at '+width+'px '+(tr?'TR':'EN')+'.');
     await fixture.evaluate(el=>{el.dataset.gapTour='short-invalid';});
     await fixture.click();
     await send(analyze);
     assert.doesNotMatch(await answer.textContent(),tr?/Son görünen kapanış:|Ekrandaki \d+ kapanmış mum/:/Last visible close:|\d+ visible closed candles/);
+    await page.evaluate(()=>window.setRetainedFeed(true));
+    await send(analyze);
+    assert.match(await answer.textContent(),retained);
+    assert.doesNotMatch(await answer.textContent(),tr?/Son görünen kapanış:|Ekrandaki \d+ kapanmış mum/:/Last visible close:|\d+ visible closed candles/);
+    await page.evaluate(()=>window.setRetainedFeed(false));
     console.log('Unavailable NASDAQ live analysis reports only verified visible candle facts at '+width+'px '+(tr?'TR':'EN')+'.');
   }
   console.log('NASDAQ analysis trusts only a current chart session and separates observed gaps, stale data and offline at '+width+'px.');
