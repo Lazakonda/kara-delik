@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {makeWorkspaceBackup} from '../src/workspace-backup.js';
+import {makeJournalBackup} from '../src/journal-backup.js';
+
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const app=await readFile('src/observatory.js','utf8');
+function code(start,end){
+  const a=app.indexOf(start),b=app.indexOf(end,a+start.length);
+  assert(a>=0&&b>a,start);
+  return app.slice(a,b);
+}
+const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<details id="drawer" open><summary>Journal</summary><div id="controls"></div></details>
+<button id="pin-symbol">Toggle gold favorite</button><button id="language">Toggle language</button>
+<output id="status"></output><output id="favorites"></output>
+<script type="module">
+import {makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore} from '/src/workspace-backup.js';
+import {beginJournalRestore, readRestorePreview, chooseRestoreScope, returnRestoreFocus, createBackupImportGate} from '/src/restore-scope.js';
+import {restoreArchiveEntries, previewArchiveRestore} from '/src/archive-store.js';
+import {mergeJournalBackup, mergePaperBackup} from '/src/journal-backup.js';
+const tr=new URLSearchParams(location.search).get('lang')==='tr';
+const byId=id=>document.getElementById(id),phrase=(en,t)=>tr?t:en;
+const watchKey='adam-milky-way-watchlist-v1',chartDisplayKey='adam-chart-display-v1',reviewSettingsKey='adam-review-settings-v1';
+let language=tr?1:0,chartHeight=null,wideChart=false;
+let watchlist=JSON.parse(localStorage.getItem(watchKey)??'["XAU/USD","EUR/USD","BTC/USD"]');
+const renderSymbols=()=>byId('favorites').textContent=watchlist.join(', ');
+const refreshLabels=renderSymbols,renderChartDisplay=()=>{},applyReviewPreferences=()=>{};
+const currentSymbol=()=>['XAU/USD'],knownWorkspaceSymbol=name=>['XAU/USD','EUR/USD','BTC/USD','ETH/USD'].includes(name);
+const drawer=byId('drawer'),activeDrawer='journal',archives=new Map(),journal=[],journalPaperOutcomes={},backedUpPaperDecisions=[];
+const readPaperDecisions=()=>[],ensureCurrentJournal=()=>{},allJournalOutcomes=()=>({}),journalControls=null;
+const setJournalBackupStatus=message=>{byId('status').textContent=message?phrase(...message):'';};
+const renderJournal=()=>{},tradeDesk={};
+${code('function prepareJournalRestore(', 'function installJournalControls(')}
+${code("byId('pin-symbol').addEventListener('click',", "byId('lock-terminal').addEventListener('click',")}
+const controls=installWorkspaceBackup(byId('controls'),createBackupImportGate());
+controls.workspaceImport.textContent='Import';
+renderSymbols();document.body.dataset.ready='yes';
+</script>`;
+const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://fixture').pathname;
+  if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
+  if(!/^\/src\/[a-z0-9.-]+\.js$/.test(path))return res.writeHead(404).end();
+  try{return res.setHeader('content-type','text/javascript').end(await readFile('.'+path));}
+  catch{return res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+  for(const width of [320,390,1440]){
+    for(const tr of [true,false]){
+      const context=await browser.newContext({viewport:{width,height:740},hasTouch:width<500,isMobile:width<500});
+      const errors=[];
+      const open=async()=>{const p=await context.newPage();p.on('pageerror',e=>errors.push(e.message));
+        await p.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+        await p.locator('body[data-ready=yes]').waitFor({timeout:6000});return p;};
+      const peer=await open();
+      const pin=peer.getByRole('button',{name:'Toggle gold favorite'});
+      await pin.click();await pin.click(); // Persist the normal default list through ordinary controls.
+      const page=await open();
+      const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('adam-milky-way-watchlist-v1')));
+      const file={name:'workspace.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(
+        makeWorkspaceBackup(makeJournalBackup([],{}),[],undefined,{favorites:['XAU/USD','ETH/USD']})))};
+      const dialog=page.getByRole('dialog'),picker=page.locator('input[type=file]'),status=page.locator('#status');
+      const preview=async()=>{await picker.setInputFiles(file);await dialog.waitFor({timeout:6000});};
+      const restore=async()=>{await dialog.getByRole('button',{name:tr?'Seçilenleri yükle':'Restore selected'}).click();
+        await page.getByRole('button',{name:'Import',exact:true}).filter({visible:true}).waitFor();
+        await status.filter({hasText:tr?/günlük kaydı/:/journal entries/}).waitFor({timeout:6000});};
+      assert.deepEqual(await saved(),['EUR/USD','BTC/USD','XAU/USD']);
+      await preview();
+      await pin.click(); // A newer explicit removal must survive the older restore.
+      assert.deepEqual(await saved(),['EUR/USD','BTC/USD']);
+      await restore();
+      assert.deepEqual(await saved(),['EUR/USD','BTC/USD'],'older preview must not re-add the removed favorite');
+      assert.equal(await page.locator('#favorites').textContent(),'EUR/USD, BTC/USD');
+      assert.match(await status.textContent(),tr?/Favoriler önizlemeden sonra değişti/:/Favorites changed after preview/);
+      await preview();
+      await peer.getByRole('button',{name:'Toggle language'}).click();
+      await restore(); // A different, unselected preference cannot invalidate a refreshed favorites preview.
+      assert.deepEqual(await saved(),['EUR/USD','BTC/USD','XAU/USD','ETH/USD']);
+      assert.doesNotMatch(await status.textContent(),tr?/Favoriler önizlemeden sonra değişti/:/Favorites changed after preview/);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('adam-language')),tr?'en':'tr');
+      assert.deepEqual(errors,[]);
+      await context.close();
+    }
+    console.log('Workspace restore cannot resurrect a favorite removed in another tab after preview at '+width+'px.');
+  }
+}finally{await browser.close();server.close();}

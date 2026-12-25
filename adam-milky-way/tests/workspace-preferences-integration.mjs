@@ -28,5 +28,5 @@ items.delete('display');
 env.localStorage.setItem=()=>{throw Error('no storage');};
 assert.deepEqual(run({chartDisplay:{height:500,wide:false}}),{applied:0,kept:0,failed:1});
 assert.equal(env.chartHeight,430);
-assert.match(source,/applyJournalRestore\(plan\);[\s\S]*?const settings=restoreWorkspacePreferences\(preferences\);/);
+assert.match(source,/applyJournalRestore\(plan\);[\s\S]*?const settings=restoreWorkspacePreferences\(preferences,favoritePreview\);/);
 console.log('Workspace restore keeps existing browser selections, merges known favorites, and reports a failed optional write.');
