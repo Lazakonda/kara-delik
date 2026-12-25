@@ -75,6 +75,7 @@ let activeTab='primary',retryOptions=[],finishRetry=null,uploadState='',refreshD
 let autoFollow=true,refreshBusy=false,hiddenFixture=false,refreshClicks=0,denyFollowStorage=false,shiftOnFollow=false;
 Object.defineProperty(document,'hidden',{get:()=>hiddenFixture});
 const chartDisplayKey='adam-chart-display-v1';
+const updateWorkspaceShortcuts={};
 let wideChart=false,wideWrites=0,chartHeight=450,denyWideSave=false,shiftBeforeWideEdit=false;
 const minChartHeight=280,maxChartHeight=1400;
 let resizeDrag=null,shiftBeforeHeightEdit=false;
@@ -97,7 +98,7 @@ window.chartHeightSnapshot=()=>({label:byId('chart-size').textContent,style:stag
  chartHeight,wideWrites,chartShows,active:document.activeElement?.id});
 
 ${take('var workspacePreferenceWriteFailures;', 'function snapshotSavedWorkspacePreferences(')}
-${take('function persistChartDisplay() {','const compactChartViewport =').replace('function persistChartDisplay() {','function persistChartDisplay() {wideWrites++;')}
+${take('function persistChartDisplay(field, previousWide) {','const compactChartViewport =').replace('function persistChartDisplay(field, previousWide) {','function persistChartDisplay(field, previousWide) {wideWrites++;')}
 window.wideFixtureFaults=({deny=false,shift=false}={})=>{denyWideSave=deny;shiftBeforeWideEdit=shift;};
 function renderChartDisplay(){
  const fitted=chartPanel.classList.contains('compact-chart-focus');

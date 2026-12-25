@@ -12,7 +12,7 @@ function code(start,end){
 }
 const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <details id="drawer" open><summary>Journal</summary><div id="controls"></div></details>
-<select id="symbol" aria-label="Active symbol"><option>XAU/USD</option><option>ETH/USD</option><option>EUR/USD</option></select><button id="pin-symbol">Toggle gold favorite</button><button id="language">Toggle language</button><button id="chart-wide">Toggle wide chart</button>
+<select id="symbol" aria-label="Active symbol"><option>XAU/USD</option><option>ETH/USD</option><option>EUR/USD</option></select><button id="pin-symbol">Toggle gold favorite</button><button id="language">Toggle language</button><button id="chart-wide">Toggle wide chart</button><button id="height-down">Shorter</button><button id="height-up">Taller</button><button id="height-reset">Reset display</button><div id="chart-panel"></div>
 <output id="favorite-status"></output><output id="status"></output><output id="favorites"></output>
 <script type="module">
 import {collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore} from '/src/workspace-backup.js';
@@ -27,7 +27,8 @@ const minChartHeight=280,maxChartHeight=1400;
 let language=tr?1:0,chartHeight=null,wideChart=false;
 let watchlist=JSON.parse(localStorage.getItem(watchKey)??'["XAU/USD","EUR/USD","BTC/USD"]');
 const renderSymbols=()=>byId('favorites').textContent=watchlist.join(', ');
-const refreshLabels=renderSymbols,renderChartDisplay=()=>{},applyReviewPreferences=()=>{};
+const chartPanel=byId('chart-panel'),stage={get offsetHeight(){return chartHeight??400;}};
+const refreshLabels=renderSymbols,renderChartDisplay=()=>byId('chart-wide').setAttribute('aria-pressed',String(wideChart)),applyReviewPreferences=()=>{};
 const updateWorkspaceShortcuts={setStatus:text=>byId('favorite-status').textContent=text};
 const defaultWorkspaceFavorites=['XAU/USD','EUR/USD','BTC/USD'];
 const currentSymbol=()=>[byId('symbol').value],knownWorkspaceSymbol=name=>['XAU/USD','EUR/USD','BTC/USD','ETH/USD'].includes(name);
@@ -36,8 +37,9 @@ const readPaperDecisions=()=>[],ensureCurrentJournal=()=>{},allJournalOutcomes=(
 let journalBackupStatus=null;
 const setJournalBackupStatus=message=>{journalBackupStatus=message;byId('status').textContent=message?phrase(...message):'';};
 const renderJournal=()=>{},tradeDesk={watchBackupSnapshot:()=>[]};
-${code('function persistChartDisplay() {','const compactChartViewport =')}
-${code("byId('chart-wide').addEventListener('click',","byId('height-down').addEventListener('click',")}
+${code('function persistChartDisplay(field, previousWide) {','const compactChartViewport =')}
+${code('function setChartHeight(height, persist = true) {','function closeChartFocus() {')}
+${code("byId('chart-wide').addEventListener('click',","const compactChartExit=")}
 ${code('function prepareJournalRestore(', 'function installJournalControls(')}
 ${code("byId('pin-symbol').addEventListener('click',", "byId('lock-terminal').addEventListener('click',")}
 const controls=installWorkspaceBackup(byId('controls'),createBackupImportGate());
@@ -66,9 +68,12 @@ try{
       const trigger=page.getByRole('button',{name:'Export',exact:true});
       const status=page.locator('#status');
       const download=async()=>{
+        await page.locator('#export-workspace:not(:disabled)').waitFor({timeout:6000});
         const [saved]=await Promise.all([page.waitForEvent('download',{timeout:6000}),trigger.click()]);
         assert.equal(saved.suggestedFilename(),'adam-milky-way-workspace.json');
-        return parseWorkspaceBackup(await readFile(await saved.path(),'utf8')).preferences;
+        const prefs=parseWorkspaceBackup(await readFile(await saved.path(),'utf8')).preferences;
+        await page.locator('#export-workspace:not(:disabled)').waitFor({timeout:6000});
+        return prefs;
       };
       const initial=await download();
       assert.deepEqual(initial.favorites,['XAU/USD','EUR/USD','BTC/USD']);
@@ -100,6 +105,25 @@ try{
       await pin(page).click();
       assert.deepEqual((await download()).favorites,['BTC/USD','ETH/USD','EUR/USD']);
       await selectSymbol(page,'XAU/USD');
+      const wide=tab=>tab.getByRole('button',{name:'Toggle wide chart'});
+      const taller=tab=>tab.getByRole('button',{name:'Taller'});
+      const reset=tab=>tab.getByRole('button',{name:'Reset display'});
+      await reset(peer).click();
+      await taller(peer).click();
+      await wide(page).click();
+      assert.deepEqual((await download()).chartDisplay,{height:500,wide:true},
+        'wide toggle in an old tab must preserve the height saved by another tab');
+      await taller(peer).click();
+      assert.deepEqual((await download()).chartDisplay,{height:600,wide:true},
+        'height changes must preserve a newer saved wide preference');
+      await wide(peer).click();
+      assert.match(await peer.locator('#favorite-status').textContent(),tr?/başka sekmede/:/another tab/);
+      assert.equal(await wide(peer).getAttribute('aria-pressed'),'true');
+      assert.deepEqual((await download()).chartDisplay,{height:600,wide:true});
+      await wide(peer).click();
+      assert.deepEqual((await download()).chartDisplay,{height:600,wide:false});
+      await reset(page).click();
+      assert.deepEqual((await download()).chartDisplay,{height:null,wide:false},'explicit reset may reset both');
       const attempted=[];
       page.on('download',d=>attempted.push(d.suggestedFilename()));
       await page.evaluate(()=>{
@@ -118,9 +142,31 @@ try{
       await page.evaluate(()=>window.restoreFixtureWrites());
       await page.getByRole('button',{name:'Toggle gold favorite'}).click();
       assert.deepEqual((await download()).favorites,['BTC/USD','ETH/USD','EUR/USD','XAU/USD']);
+      await page.evaluate(()=>{
+        const write=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(key,value){
+          if(key==='adam-chart-display-v1'){
+            Storage.prototype.setItem=write;
+            throw new DOMException('fixture blocked','QuotaExceededError');
+          }
+          return write.call(this,key,value);
+        };
+      });
+      await taller(page).click();
+      assert.match(await page.locator('#favorite-status').textContent(),tr?/kaydedilemedi/:/not saved/);
+      await wide(page).click();
+      assert.deepEqual(await peer.evaluate(()=>JSON.parse(localStorage.getItem('adam-chart-display-v1'))),{height:null,wide:true},
+        'a successful wide change must not commit an unsaved local height');
+      const received=attempted.length;
+      await trigger.click();
+      await status.filter({hasText:tr?/kaydedilmemiş ayar/:/unsaved settings/}).waitFor({timeout:6000});
+      assert.equal(attempted.length,received,'writing one field must not clear a failed save for the other field');
+      await taller(page).click();
+      assert.deepEqual((await download()).chartDisplay,{height:600,wide:true});
       assert.deepEqual(errors,[]);
       await context.close();
     }
+    console.log('Native chart display controls preserve independent saved settings across tabs at '+width+'px.');
     console.log('Native favorite clicks preserve newer additions and removals across tabs at '+width+'px.');
     console.log('Workspace download uses current saved preferences and refuses unsaved local changes at '+width+'px.');
   }

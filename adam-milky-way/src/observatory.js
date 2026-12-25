@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99866";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99867";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -537,8 +537,40 @@ try {
   wideChart = saved.wide === true;
 } catch {}
 
-function persistChartDisplay() {
-  persistWorkspacePreference(chartDisplayKey,JSON.stringify({height:chartHeight,wide:wideChart}));
+function persistChartDisplay(field, previousWide) {
+  const fields=field==='all'?['height','wide']:[field];
+  const key=name=>chartDisplayKey+':'+name;
+  const note=(en,tr)=>updateWorkspaceShortcuts.setStatus?.(phrase(en,tr));
+  const clear=()=>fields.forEach(name=>workspacePreferenceWriteFailures?.delete(key(name)));
+  let next={height:chartHeight,wide:wideChart};
+  try {
+    if(field!=='all'){
+      const raw=localStorage.getItem(chartDisplayKey);
+      const saved=raw===null?{
+        height:workspacePreferenceWriteFailures?.has(key('height'))?null:chartHeight,
+        wide:field==='wide'?previousWide:workspacePreferenceWriteFailures?.has(key('wide'))?false:wideChart
+      }:JSON.parse(raw);
+      if(!saved||typeof saved!=='object'||Array.isArray(saved)||
+         (saved.height!=null&&!Number.isFinite(saved.height))||
+         (saved.wide!==undefined&&typeof saved.wide!=='boolean'))throw Error('chart-display');
+      if(localStorage.getItem(chartDisplayKey)!==raw)throw Error('chart-display-changed');
+      const lastWide=saved.wide===true;
+      if(field==='wide'&&lastWide!==previousWide){
+        wideChart=lastWide;
+        clear();
+        note('Wide view changed in another tab. Check the current setting before trying again.',
+          'Geniş görünüm başka sekmede değişti. Tekrar denemeden önce güncel ayarı kontrol et.');
+        return;
+      }
+      next=field==='height'?{height:chartHeight,wide:lastWide}:{height:saved.height??null,wide:wideChart};
+    }
+    localStorage.setItem(chartDisplayKey,JSON.stringify(next));
+    clear();
+    if(!['height','wide'].some(name=>workspacePreferenceWriteFailures?.has(key(name))))updateWorkspaceShortcuts.setStatus?.('');
+  }catch{
+    for(const name of fields)(workspacePreferenceWriteFailures??=new Set()).add(key(name));
+    note('Chart display change was not saved. Try again.','Grafik görünümü değişikliği kaydedilemedi. Tekrar dene.');
+  }
 }
 
 const compactChartViewport = matchMedia('(max-height: 550px)');
@@ -579,7 +611,7 @@ function renderChartDisplay() {
 function setChartHeight(height, persist = true) {
   chartPanel.classList.add('mw-sized');
   chartHeight = Math.max(minChartHeight, Math.min(maxChartHeight, Math.round(height)));
-  if (persist) persistChartDisplay();
+  if (persist) persistChartDisplay('height');
   renderChartDisplay();
 }
 
@@ -593,8 +625,9 @@ function closeChartFocus() {
 }
 
 byId('chart-wide').addEventListener('click', () => {
+  const previousWide=wideChart;
   wideChart = !wideChart;
-  persistChartDisplay();
+  persistChartDisplay('wide',previousWide);
   renderChartDisplay();
 });
 byId('height-down').addEventListener('click', () => setChartHeight(stage.offsetHeight - 100));
@@ -603,7 +636,7 @@ byId('height-reset').addEventListener('click', () => {
   chartPanel.classList.remove('mw-sized');
   chartHeight = null;
   wideChart = false;
-  persistChartDisplay();
+  persistChartDisplay('all');
   renderChartDisplay();
 });
 
@@ -635,7 +668,7 @@ chartGrip.addEventListener('pointermove', (event) => {
 chartGrip.addEventListener('lostpointercapture', () => {
   if (!resizeDrag) return;
   resizeDrag = null;
-  persistChartDisplay();
+  persistChartDisplay('height');
 });
 chartGrip.addEventListener('keydown', (event) => {
   const sizes = { ArrowUp: stage.offsetHeight - 50, ArrowDown: stage.offsetHeight + 50, Home: minChartHeight, End: maxChartHeight };
@@ -3434,7 +3467,7 @@ function runAdamWideChartEdit(value,initial){
   let saved=false;
   try{
     const record=JSON.parse(localStorage.getItem(chartDisplayKey));
-    saved=record?.wide===value&&record.height===after.height;
+    saved=record?.wide===value;
   }catch{}
   const result=value?phrase('Wide chart view is now on.','Geniş grafik görünümünü açtım.'):
     phrase('Wide chart view is now off.','Geniş grafik görünümünü kapattım.');
@@ -3477,7 +3510,7 @@ function runAdamChartHeightEdit(value,initial){
     // The existing display reset also clears wide mode; this command changes height only.
     chartPanel.classList.remove('mw-sized');
     chartHeight=null;
-    persistChartDisplay();
+    persistChartDisplay('height');
     renderChartDisplay();
   }else setChartHeight(value);
   const after=adamChartHeightScope();
@@ -3494,7 +3527,7 @@ function runAdamChartHeightEdit(value,initial){
   let saved=false;
   try{
     const record=JSON.parse(localStorage.getItem(chartDisplayKey));
-    saved=record?.height===value&&record.wide===after.wide;
+    saved=record?.height===value;
   }catch{}
   return saved?result:result+' '+phrase('I could not verify that the setting was saved.',
     'Ayarın bu tarayıcıya kaydedildiğini doğrulayamadım.');
