@@ -375,6 +375,33 @@ try{
     assert.equal(await canvas.getAttribute('data-reference-only'),'false');
   }
   console.log('A same-close data revision cannot auto-refresh a paused ADAM draft; a new close can at '+width+'px.');
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    const anchor=await canvas.getAttribute('data-latest-close');
+    assert(await page.evaluate(()=>window.observeDraftStop()));
+    const trace=page.locator('#trace');
+    const paused=tr?/aynı taslak.*daha yeni doğrulanmış kapanış/i:/same draft.*newer verified close/i;
+    for(const command of ['XAUUSD işlem önerisi ver çizme','XAUUSD işlem önerisi ver']){
+      await page.locator('#forget').click();
+      const oldTrace=await trace.textContent();
+      await send(command);
+      await wait(tr?/aynı taslak|koşullu/i:/same draft|conditional/i);
+      assert.match(await answer.innerText(),paused,'a new request must not present the same stopped draft as a new proposal');
+      assert.doesNotMatch(await answer.innerText(),/TP |SL |Entry test|Giriş koşulu|Koşullu|Conditional/);
+      assert.doesNotMatch((await trace.textContent()).slice(oldTrace.length),/Çizim grafikte doğrulandı|Chart overlay rendered/);
+      assert.equal(await page.evaluate(()=>window.getFixtureStudy().paused),true);
+      assert.equal(await canvas.getAttribute('data-latest-close'),anchor);
+    }
+    await page.locator('#next').click();
+    await send('XAUUSD işlem önerisi ver çizme');
+    const oldOpen=Number(anchor)-300;
+    await page.waitForFunction(at=>window.getFixtureStudy().close>at&&!window.getFixtureStudy().running,oldOpen);
+    assert.doesNotMatch(await answer.innerText(),paused);
+  }
+  console.log('A fresh ADAM request cannot reissue the same stopped draft on the same close at '+width+'px.');
   // A question about showing a saved plan is not permission to draw it.
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
