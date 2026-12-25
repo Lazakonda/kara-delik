@@ -51,6 +51,7 @@ function loadMarket({verifiedTabBars}={}){
  chartTabs?.refresh();
 }
 const refreshLabels=()=>chartTabs?.refresh(),renderMarketSearch=()=>{};
+const onChartCsvTabChange=()=>{};
 function selectInstrument(row){groupIndex=row.group;symbolIndex=row.symbol;loadMarket();}
 ${take('function openMarketSearchMatch(instrument) {','function renderMarketSearch() {')}
 ${take('function openWorkspaceSymbolSearch(add=null){','document.addEventListener(\'fullscreenchange\',()=>{\n  const root=document.fullscreenElement===chartPanel?chartPanel:document.body;')}

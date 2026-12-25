@@ -10,6 +10,7 @@ const get=(from,to)=>{
  return sourceCode.slice(a,b);
 };
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<div><div id="chart-tabs-anchor"></div></div>
 <input id="archive" type="file" aria-label="CSV dosyası" multiple>
 <input id="csv" type="file" aria-label="Grafik CSV"><output id="csv-status"></output>
 <button id="chart-accept" type="button">Grafik CSV onayla</button>
@@ -21,6 +22,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <select id=lens><option selected value=5>5 dk</option></select>
 <script type=module>
 import {readAdamArchiveCsv,checkAdamArchivePlan} from '/src/adam-archive-csv.js';
+import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {parseCsvFile} from '/src/csv-import.js';
 import {loadArchive,replaceArchiveIfUnchanged} from '/src/archive-store.js';
 import {planArchiveImport,sameSeries} from '/src/data-audit.js';
@@ -33,6 +35,8 @@ let archiveFilesToPreview=null,archiveRead=0,chartQuestion,historyMessage,lastAr
 let clock=Date.now();Date.now=()=>clock;
 const pendingImports={archive:null,chart:null},archives=new Map(),contextSeries=new Map(),currentSymbol=()=>[symbol],pairWorkspace={isOpen:()=>false};
 const archiveKey=()=>symbol+'|5',chartTabOwner=()=>symbol,brokerFields=()=>['',''];
+const chartTabs=mountChartTabs({before:byId('chart-tabs-anchor'),phrase,getScope:()=>({symbol,interval:'5',type:'candles'}),
+ allowed:()=>true,owner:chartTabOwner,openSearch:()=>{},read:()=>{},install:()=>false,onActiveChange:onChartCsvTabChange});
 const sameArchiveFileScope=s=>!!s&&s.symbol===symbol&&s.interval===5;
 const showBrokerChart=(series,label,interval)=>{lastChart={series,label,interval};};
 const log=()=>{};
@@ -48,7 +52,7 @@ ${get('async function previewArchiveFiles(', 'function adamArchiveScope(')}
 ${get('function adamArchiveScope(', 'function renderDataImports(')}
 ${get('function cancelDataImport(', 'function exportPreImport(')}
 ${get('async function applyDataImport(', 'async function undoDataImport(')}
-${get("byId('csv').addEventListener('change', async (event) => {", 'function useImageResult(')}
+${get('let chartCsvRead=null;', 'function useImageResult(')}
 byId('chart-accept').addEventListener('click',()=>applyDataImport('chart'));
 byId('archive-preview').addEventListener('click',()=>previewArchiveFiles());
 byId('archive-accept').addEventListener('click',()=>applyDataImport('archive'));
@@ -62,6 +66,16 @@ document.querySelector('form').addEventListener('submit',e=>{
  if(command)void runAdamArchiveCsv(command);else chartQuestion=null;
 });
 window.fixture={switch(){symbol='EUR/USD';},back(){symbol='XAU/USD';},advance(ms){clock+=ms;},
+ addIdentical:()=>chartTabs.add(symbol,{focus:false}),
+ switchOnRead(){
+  const method=FileReader.prototype.readAsArrayBuffer;
+  FileReader.prototype.readAsArrayBuffer=function(...args){
+   FileReader.prototype.readAsArrayBuffer=method;
+   this.addEventListener('abort',()=>{document.body.dataset.chartReadAborted='yes';},{once:true});
+   method.apply(this,args);
+   document.querySelector('[role=tab][aria-selected=false]').click();
+  };
+ },
  armAbort(kind){
   const readerMethod=FileReader.prototype.readAsArrayBuffer,blobMethod=Blob.prototype.arrayBuffer;
   delete document.body.dataset.csvReadAborted;
@@ -106,6 +120,22 @@ try{
   const attach=async f=>page.getByLabel('CSV dosyası').setInputFiles(f);
   const act=(name,v)=>page.evaluate(([name,v])=>window.fixture[name](v),[name,v]);
   const approve='CSV aktarımını onayla';
+  const chartPicker=page.getByLabel('Grafik CSV');
+  const chartApply=page.getByRole('button',{name:'Grafik CSV onayla'});
+  await act('addIdentical');
+  await act('switchOnRead');
+  await chartPicker.setInputFiles(fixture());
+  await page.waitForFunction(()=>document.body.dataset.chartReadAborted||window.fixture.debug().pendingChart);
+  assert.equal(await page.locator('body').getAttribute('data-chart-read-aborted'),'yes',
+    'switching to the other identical chart must stop the in-flight read');
+  await chartApply.click();
+  assert.equal((await act('debug')).lastChart,null);
+  await chartPicker.setInputFiles(fixture());
+  await page.waitForFunction(()=>window.fixture.debug().pendingChart);
+  await page.locator('[role=tab][aria-selected=false]').click();
+  await chartApply.click();
+  assert.equal((await act('debug')).lastChart,null,'a ready preview cannot be applied on the other identical chart');
+  console.log('Chart CSV reading and preview stay with their originating identical native tab at '+width+'.');
   // Native manual import must respect identity even outside ADAM chat.
   await page.getByLabel('Grafik CSV').setInputFiles(fixture('EUR/USD'));
   await page.waitForFunction(()=>!window.fixture.debug().pendingChart&&!!document.querySelector('#csv-status').textContent,
