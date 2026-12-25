@@ -10,6 +10,7 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 <div id=tabs-anchor></div><form><label>ADAM <input id="question-input" value="FX çiz"></label><button>Gönder</button></form>
 <p><button id=short>Kısa geçmiş</button> <button id=next>Eksik veri senaryosu</button></p><p id=reply role=status>Komutu bekliyorum.</p><p id=proof></p><canvas id=chart width=710 height=360></canvas>
 <script type=module>
+import {heikinAshiBars} from '/src/chart-presentation.js';
 import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {fxReport,fxSelection} from '/src/adam-fx-reading.js';
 import {readAdamWatchLevelIntent} from '/src/adam-watch-level-intent.js';
@@ -23,7 +24,9 @@ const english=new URLSearchParams(location.search).get('lang')==='en';
 const phrase=(en,tr)=>english?en:tr,priceText=x=>Number(x).toFixed(2),timeLabel=x=>x+' UTC',byId=id=>document.getElementById(id);
 const canvas=byId('chart'),context=canvas.getContext('2d'),clearGuided=document.createElement('button');
 let chartQuestion=null,ready=true,layerMostRecent=false,marketRevision=0,allowMotion=false,chartFrame=null,windowLength=60;
-const tracked=null,chartType='candles';
+const tracked=null;
+let chartType='candles';
+window.fxPresentation=type=>{chartType=type;draw();return [bars.at(-1)[4],heikinAshiBars(bars,loadedInterval).at(-1)[4]].map(priceText);};
 window.bumpRevision=()=>marketRevision++;window.flipMotion=()=>allowMotion=!allowMotion;
 window.resetZoom=()=>{windowLength=60;draw();};window.zoom=()=>{windowLength=45;draw();};
 let name='TEST/USD',loadedInterval='5',chartOffset=0,manualPriceRange={min:120,max:125};
@@ -262,6 +265,31 @@ try{
        }finally{if(kind==='offline')await page.context().setOffline(false);}
      }
      console.log('FX names the candle context and exact close used in historical or disconnected views at '+width+'px '+(tr?'TR':'EN')+'.');
+   }
+   await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
+
+   for(const tr of [true,false]){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+     const command=tr?'FX kontrol':'Check FX',drawCommand=tr?'FX çiz':'Draw FX';
+     const label=tr?'Heikin Ashi görünümü; hesap kaynak OHLC mumlarından.':'Heikin Ashi view; calculated from source OHLC candles.';
+     await send(command);
+     const baseline=await page.locator('#reply').textContent();
+     const [raw,transformed]=await page.evaluate(()=>window.fxPresentation('heikin'));
+     assert.notEqual(raw,transformed);
+     await send(command);
+     let reply=await page.locator('#reply').textContent();
+     assert.ok(reply.includes(label),reply);
+     assert.equal(reply.replace(label+' · ',''),baseline);
+     assert.ok(reply.includes((tr?'Kapanış ':'Close ')+raw));
+     assert.ok(!reply.includes((tr?'Kapanış ':'Close ')+transformed));
+     await send(drawCommand);
+     await page.waitForFunction(()=>document.querySelector('#proof').textContent.length>0);
+     reply=await page.locator('#reply').textContent();
+     assert.ok(reply.includes(label),reply);
+     assert(await fxInk(),'FX still draws the source levels in Heikin Ashi view');
+     console.log('Heikin Ashi FX labels preserve the underlying source candle calculation at '+width+'px '+(tr?'TR':'EN')+'.');
    }
    await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
    await send('FX çiz');

@@ -11,6 +11,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <button id=pan-history>Pan into history</button><button id=clear-history-pan>Back to live</button><button id=revise-history>Revise a visible candle</button><button id=short-fixture>Modify short test sample</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
+import {heikinAshiBars} from '/src/chart-presentation.js';
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '/src/adam-rsi-atr-reading.js';
@@ -29,8 +30,10 @@ import {visibleBiquoteMarketStatus} from '/src/biquote-market-status.js';
 const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
 const phrase=(en,tr)=>useEnglish?en:tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
-const chartType='candles',chartBroker='',tracked=null,liveState={},pairWorkspace=null,view='bars',state='ready',uploadState='idle';
+let chartType='candles';
+const chartBroker='',tracked=null,liveState={},pairWorkspace=null,view='bars',state='ready',uploadState='idle';
 let feedWarning=false;
+window.setTestPresentation=type=>{chartType=type;draw();return [bars.at(-1)[4],heikinAshiBars(bars,loadedInterval).at(-1)[4]].map(priceText);};
 window.setRetainedFeed=(failed)=>{feedWarning=failed;};
 const liveScopeKey=()=>[tab,source,loadedInterval,fixtureRequest].join('|');
 window.setTestMarketSession=(kind,age=0,matches=true)=>{
@@ -141,6 +144,7 @@ function draw(){
  if(gapTour?.painted)chart.dataset.gapLast=String(gapTour.rows.at(-1)[0]+Number(loadedInterval)*60);
 }
 ${source('const adamChartSymbolShortcuts=', 'function adamMetalCatalogAnswer(')}
+${source('function adamHeikinSourceBasis(', 'function adamFxText(')}
 ${source('async function preflightAdamChart(', 'function readAdamDialogue(')}
 ${source('function adamVerifiedClosedChartWindow(', 'function adamRelativePanScope(')}
 ${source('let adamScenarioLayer=null;', 'function liveAdamScenarioProof(')}
@@ -680,6 +684,19 @@ try{
     assert.match(await answer.textContent(),tr?/zaman boşluğu yok/:/No time gaps/);
     assert.doesNotMatch(await answer.textContent(),closed);
     assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    const [original,heikin]=await page.evaluate(()=>window.setTestPresentation('heikin'));
+    assert.notEqual(original,heikin);
+    await send(analyze);
+    const transformedView=await answer.textContent();
+    const basis=tr?'Heikin Ashi görünümü; hesap kaynak OHLC mumlarından.':'Heikin Ashi view; calculated from source OHLC candles.';
+    const lastSource=tr?'Son kaynak mum kapanışı: ':'Last source candle close: ';
+    const at=await canvas.getAttribute('data-last-close');
+    assert.ok(transformedView.includes(basis),transformedView);
+    assert.ok(transformedView.includes(lastSource+at+' · '+original),transformedView);
+    assert.ok(!transformedView.includes(lastFact),transformedView);
+    assert.doesNotMatch(transformedView,liveAction);
+    await page.evaluate(()=>window.setTestPresentation('candles'));
+    console.log('Heikin Ashi fallback distinguishes displayed and source candle closes at '+width+'px '+(tr?'TR':'EN')+'.');
     await page.evaluate(()=>window.setRetainedFeed(true));
     const retainedPixels=await canvas.evaluate(el=>el.toDataURL());
     await send(analyze);

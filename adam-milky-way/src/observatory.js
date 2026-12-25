@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99882";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99883";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6266,6 +6266,10 @@ function readAdamActiveWatch(request){
   const levels=channel.lines.filter(line=>!line.historical&&request.roles.includes(line.role));
   return {identity:data.identity,cutoff:data.cutoff,levels,key:JSON.stringify([data.identity,data.cutoff,levels]),state:channel.state};
 }
+function adamHeikinSourceBasis(){
+  return chartType==='heikin'?phrase('Heikin Ashi view; calculated from source OHLC candles.',
+    'Heikin Ashi görünümü; hesap kaynak OHLC mumlarından.'):'';
+}
 function adamFxText(data,mode){
   const report=fxReport(data,mode,{symbol:currentSymbol()[0],source,t:phrase,price:priceText,time:timeLabel});
   if(!data)return report;
@@ -6275,7 +6279,7 @@ function adamFxText(data,mode){
     !autoFollow?phrase('Chart following paused','Grafik takibi duraklatıldı'):
     feedWarning?phrase('Last loaded candles; refresh not verified','Son yüklenen mumlar; veri yenilemesi doğrulanmadı'):'';
   const offline=navigator.onLine===false&&source!=='CSV'?phrase('Offline','Çevrimdışı'):'';
-  const basis=[context,offline,phrase('Last close used: ','Son esas alınan kapanış: ')+timeLabel(data.cutoff)].filter(Boolean);
+  const basis=[context,offline,adamHeikinSourceBasis(),phrase('Last close used: ','Son esas alınan kapanış: ')+timeLabel(data.cutoff)].filter(Boolean);
   return {...report,text:basis.join(' · ')+'\n'+report.text};
 }
 function adamFxActiveTab(){
@@ -10986,7 +10990,10 @@ function adamVisibleFallbackFacts(now){
       break;
     }
   }
-  return [summary,phrase('Last visible close: ','Son görünen kapanış: ')+timeLabel(last[0]+cadence)+' · '+priceText(last[4])+'.',gap]
+  const basis=adamHeikinSourceBasis();
+  const closeLabel=basis?phrase('Last source candle close: ','Son kaynak mum kapanışı: '):
+    phrase('Last visible close: ','Son görünen kapanış: ');
+  return [summary,basis,closeLabel+timeLabel(last[0]+cadence)+' · '+priceText(last[4])+'.',gap]
     .filter(Boolean).join('\n');
 }
 function runScenarioRequest(intent){
