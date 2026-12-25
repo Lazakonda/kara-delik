@@ -5,8 +5,9 @@ const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
 const take=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i+1);assert(i>=0&&j>i,a);return source.slice(i,j);};
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<form><label>ADAM <input id=message></label><button>Sor</button></form><output id=question-answer></output><canvas width=180 height=100></canvas>
+<div id=tabs-anchor></div><form><label>ADAM <input id=message></label><button>Sor</button></form><output id=question-answer></output><canvas width=180 height=100></canvas>
 <script type=module>
+import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {readAdamAnchorDrawing,isAdamAnchorFailureQuestion,isAdamAnchorVisibilityQuestion,isAdamAnchorDetailQuestion,isAdamDrawingKeepAmbiguous,readAdamOwnAnchorVisibilityEdit,proveAdamAnchorDrawing,anchorDrawingItem} from '/src/adam-anchor-drawing.js';
 import {createGuidedPlayback,paintGuidedPlot,readAdamOverlayRemoval} from '/src/adam-guided-plot.js';
 const phrase=(en,tr)=>tr,priceText=String,timeLabel=t=>'Mum '+t;
@@ -15,11 +16,15 @@ const form=document.querySelector('form'),answer=document.querySelector('#questi
 let bars=[[300,50,80,20,60],[600,60,85,50,70]];const revealed=()=>bars;
 const source='biquote',loadedInterval='5';let chartFrame={times:[300,600],min:0,max:100};
 const marketDrawings={get:()=>({mode:''})},pairWorkspace={isOpen:()=>false},scenarioSpider={stop(){}};
-const chartReadingDock={isOpen:()=>true,showChart(){},response(){}};
+let verified=0;
+const chartReadingDock={isOpen:()=>true,showChart(){},response(){},recordVerified(){verified++;}};
 let symbol='XAU/USD',tab=1,frame=null,chartQuestion={},layerMostRecent=false,chartOffset=0,feedWarning=false,clipPlot=false,objectTreeAdamRun=null;
 const hiddenAdamRuns=new WeakSet();
 const objectTreeScope=()=>symbol;
-const chartPanel={querySelector:()=>({dataset:{chartTab:String(tab)}})};
+const chartPanel={querySelector:()=>({dataset:{chartTab:tab+':'+nativeTabs.list().find(t=>t.active)?.id}})};
+const nativeTabs=mountChartTabs({before:byId('tabs-anchor'),phrase,getScope:()=>({symbol,interval:loadedInterval,type:'candles'}),
+ allowed:()=>true,owner:()=>symbol,read:()=>{throw Error('Same market must not reload');},install:()=>false,openSearch(){}});
+const objectTreeCurrentKey=scope=>JSON.stringify([scope,nativeTabs.list().find(t=>t.active)?.id]);
 const currentSymbol=()=>[symbol],adamChainProof=()=>!feedWarning,chartTabOwner=()=>symbol,
  guidedIdentity=()=>JSON.stringify([symbol,loadedInterval,source,'bars',null,'ready',600]);
 const gui={xFor:t=>t===300?30:t===600?150:NaN,yFor:p=>100-p,left:10,right:170,top:5,bottom:96};
@@ -46,6 +51,8 @@ form.addEventListener('submit',e=>{
  if(remove){guided.clear(remove,guidedIdentity(),{animate:true});draw();}
 });
 window.fixture={
+ async addSameTab(){await nativeTabs.add(symbol);return nativeTabs.list().map(row=>row.id);},
+ verifyCount:()=>verified,
  tick(t){const fn=frame;frame=null;fn?.(t);},
  pixel(x,y){return Math.max(...[[-1,-1],[0,0],[1,0],[0,1]].map(([dx,dy])=>c.getImageData(x+dx,y+dy,1,1).data[3]))>0;},
  setSymbol(s){symbol=s;},running:()=>Boolean(guided.get()?.running),
@@ -184,6 +191,21 @@ try{
   await ask('Neden grafikte çizmedin?');
   assert.match(await page.locator('#question-answer').textContent(),/neden çizilmediğini doğrulayamıyorum/);
   assert.equal(await pixel(145,35),false);assert(await pixel(2,2));
+  const ids=await page.evaluate(()=>window.fixture.addSameTab());
+  const origin=page.locator('[data-chart-tab="'+ids[0]+'"]'),other=page.locator('[data-chart-tab="'+ids[1]+'"]');
+  await origin.click();
+  const proofCount=await page.evaluate(()=>window.fixture.verifyCount());
+  await ask('65 seviyesine yatay çizgi çiz');
+  await other.click();
+  assert.equal(await other.getAttribute('aria-selected'),'true');
+  const rendered=await page.evaluate(()=>{window.fixture.tick(17000);return window.fixture.running();});
+  assert.equal(rendered,false,'The first frame after switching an identical tab must cancel the draw.');
+  assert.equal(await page.evaluate(()=>window.fixture.verifyCount()),proofCount);
+  assert.equal(await pixel(145,35),false);assert(await pixel(2,2));
+  assert.match(await page.locator('#question-answer').textContent(),/Çizimi doğrulayamadan grafik değişti/);
+  await ask('65 seviyesine yatay çizgi çiz');await tick(18000);await tick(20000);
+  assert(await pixel(145,35));assert.equal(await page.evaluate(()=>window.fixture.verifyCount()),proofCount+1);
+  console.log('ADAM in-flight drawing stops before painting on a different identical tab at '+width+'px.');
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM anchored horizontal, vertical and trend canvas drawing/undo passed at 320/390/1440.');

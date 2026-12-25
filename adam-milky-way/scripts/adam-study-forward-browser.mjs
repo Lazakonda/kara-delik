@@ -15,6 +15,7 @@ import {readFive} from '/src/adam-five.js';
 import {adamChartDrawingProof} from '/src/adam-chart-reference.js';
 const phrase=(en,tr)=>tr,priceText=String;
 const form=document.querySelector('form'),answer=document.querySelector('#answer'),canvas=document.querySelector('canvas').getContext('2d');
+const chartTabOwner=()=>currentSymbol()[0],objectTreeCurrentKey=String;
 const loadedInterval=5,view='bars',state='ready',request=1,marketRevision=0,chartBroker='';
 const byId=()=>({value:'5'}),pairWorkspace={isOpen:()=>false},visibleCandleEnd=()=>revealed().length-chartOffset;
 const currentSymbol=()=>['XAU/USD'],name='XAU/USD',cadence=300,

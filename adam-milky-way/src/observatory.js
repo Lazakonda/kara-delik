@@ -32,7 +32,7 @@ import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99723';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from './sloped-channel.js?v=99723';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99663';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from './adam-symbol-intent.js?v=99663';
-import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval,isAdamClearChart,isAdamAmbiguousClearChart} from './adam-guided-plot.js?v=99829';
+import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval,isAdamClearChart,isAdamAmbiguousClearChart} from './adam-guided-plot.js?v=99849';
 import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99697';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99848";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99849";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2805,10 +2805,12 @@ function guidedIdentity(){
 function startGuided({plan=null,examples=null,watch=null,anchor=null,label,verify,beforeStart}){
   layerMostRecent=false;
   const owner=chartQuestion,identity=guidedIdentity(),anchorScope=anchor?adamAnchorFailureScope():null;
+  const key=objectTreeCurrentKey(chartTabOwner());
+  const canContinue=()=>key===objectTreeCurrentKey(chartTabOwner());
   owner.focusWhenReady=false;owner.guidedPending=true;
   if(!chartReadingDock.isOpen()){owner.guidedPending=false;return;}
   if(beforeStart){
-    if(!chartReadingDock.showChart({protectDraft:true})||owner!==chartQuestion||identity!==guidedIdentity()||!beforeStart()){
+    if(!chartReadingDock.showChart({protectDraft:true})||owner!==chartQuestion||!canContinue()||identity!==guidedIdentity()||!beforeStart()){
       owner.guidedPending=false;
       if(owner===chartQuestion){owner.watchLevel.changed=true;owner.watchLevel.started=false;renderChartAnswer();}
       return;
@@ -2818,12 +2820,12 @@ function startGuided({plan=null,examples=null,watch=null,anchor=null,label,verif
   chartReadingDock.response('drawing',label);
   if(!beforeStart)chartReadingDock.showChart({protectDraft:true});
   const group=watch?.channel?.request?.fx?'fx':owner.studyOverlay&&examples?'structure':null;
-  guided.start({plan,examples,watch,anchor,anchorScope,identity,owner,group,
+  guided.start({plan,examples,watch,anchor,anchorScope,identity,owner,group,canContinue,
     ownerKey:group?chartTabOwner():null,count:plan?3:examples?.length??watch?.channel?.levels.length??1,
     finish:visible=>{
       owner.guidedPending=false;
       if(owner!==chartQuestion){resetGuided();draw();return;}
-      const same=identity===guidedIdentity()&&(!anchor||anchorScope===adamAnchorFailureScope());
+      const same=canContinue()&&identity===guidedIdentity()&&(!anchor||anchorScope===adamAnchorFailureScope());
       if(!visible||!same||!verify()){
         resetGuided();
         if(anchor&&same)chartQuestion=adamAnchorFailureReply(visible?'finish-proof':'finish-display',anchorScope);
@@ -6510,7 +6512,7 @@ function draw() {
     }
     const active=guided.get();
     refreshAdamFx(active);
-    const relevant=active=>active&&active.identity===guidedIdentity()&&
+    const relevant=active=>active&&(!active.running||active.canContinue?.()!==false)&&active.identity===guidedIdentity()&&
       (active.anchor?!chartOffset&&!feedWarning&&active.anchor.proof.points.every(p=>
         p.time===undefined||closedBars.some(bar=>bar[0]===p.time&&
           p.row.every((value,k)=>bar[k]===value))):

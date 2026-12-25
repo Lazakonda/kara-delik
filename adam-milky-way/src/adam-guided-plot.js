@@ -240,6 +240,7 @@ export function createGuidedPlayback({paint,allowed,schedule,cancel}){
     const tick=now=>{
       if(active!==run)return;
       raf=null;
+      if(active.canContinue?.()===false){stop();active.finish(false);return;}
       active.start??=now;
       active.playhead=Math.min(620+active.count*670,allowed()?now-active.start:1e6);
       active.frame=plotFrame(active.playhead,active.count);
