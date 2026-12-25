@@ -55,6 +55,7 @@ const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const priceText=n=>n.toFixed(3),timeLabel=String,canvas=chart.getContext('2d');
 const historicalSettings=()=>({total:0,horizon:12});
 const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>!feedWarning;
+const adamFxActiveTab=()=>null; // This scenario fixture has no native chart-tab strip.
 const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
 ${source('function liveCandidateContext(', 'function frozenChartDecision(')}
 const originalLiveCandidateContext=liveCandidateContext;
@@ -164,7 +165,7 @@ window.seedClearingLayers=async()=>{
  archives.set(scope,structuredClone(marketDrawings.get().items));
  for(const group of ['fx','structure'])await new Promise(finish=>guided.start({
   group,ownerKey:chartTabOwner(),identity:guidedIdentity(),count:1,
-  ...(group==='fx'?{watch:{channel:{request:{fx:true}}}}:{examples:[{}]}),finish
+  ...(group==='fx'?{watch:{channel:{request:{fx:true},fxTab:null}}}:{examples:[{}]}),finish
  }));
 };
 window.clearingState=()=>{

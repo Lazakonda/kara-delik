@@ -256,10 +256,10 @@ export function createGuidedPlayback({paint,allowed,schedule,cancel}){
     };
     raf=schedule(tick);
   }
-  function clear(target,identity,{animate=false,finish}={}){
-    const active=run,result=adamOverlayRemovalResult(target,active,identity);
+  function clear(target,identity,{animate=false,finish,eligible=()=>true}={}){
+    const active=eligible(run)?run:null,result=adamOverlayRemovalResult(target,active,identity);
     if(result!=='removed'){
-      if(result==='absent'&&adamOverlayRemovalResult(target,retained,identity)==='removed'){
+      if(result==='absent'&&eligible(retained)&&adamOverlayRemovalResult(target,retained,identity)==='removed'){
         retained=null;return 'removed';
       }
       return result;
@@ -293,8 +293,8 @@ export function createGuidedPlayback({paint,allowed,schedule,cancel}){
     raf=schedule(tick);
     return 'reversing';
   }
-  function clearChart(identity,ownerKey){
-    const owned=item=>item&&(!item.ownerKey||item.ownerKey===ownerKey)&&
+  function clearChart(identity,ownerKey,eligible=()=>true){
+    const owned=item=>item&&eligible(item)&&(!item.ownerKey||item.ownerKey===ownerKey)&&
       adamOverlayRemovalResult('latest',item,identity)==='removed';
     const primary=owned(run),secondary=owned(retained);
     if(primary)stop();
