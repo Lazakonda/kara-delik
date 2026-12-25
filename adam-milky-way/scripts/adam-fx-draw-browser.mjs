@@ -70,6 +70,7 @@ window.fxCase=(kind)=>{
  if(kind==='unsupported')loadedInterval=lens.value='7';
  draw();
 };
+window.keepFxRows=count=>{bars=bars.slice(-count);draw();};
 window.addFxClose=()=>bars=[...bars,make(bars.length)];
 window.addManual=()=>{marketDrawings.select('horizontal');marketDrawings.point({time:bars.at(-1)[0],price:114});};
 window.drawingState=()=>({primary:guided.get()?.group,retained:guided.getRetained()?.group,
@@ -290,6 +291,33 @@ try{
      assert.ok(reply.includes(label),reply);
      assert(await fxInk(),'FX still draws the source levels in Heikin Ashi view');
      console.log('Heikin Ashi FX labels preserve the underlying source candle calculation at '+width+'px '+(tr?'TR':'EN')+'.');
+   }
+   await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
+
+   for(const tr of [true,false]){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+     const check=tr?'FX kontrol':'Check FX';
+     const aggregation=tr?'Ana kanal: 5 dk mumlardan oluşturulan 1 sa mumları.':
+       'Main channel: 1h candles built from 5m candles.';
+     const samePeriod=tr?'Ana kanal: üst zaman dilimi yerine daha geniş 5 dk aralığı.':
+       'Main channel: a wider 5m range, not a higher timeframe.';
+     await send(check);
+     assert.ok((await page.locator('#reply').textContent()).includes(aggregation),await page.locator('#reply').textContent());
+     await send('FX ara kanalı çiz');
+     await page.waitForFunction(()=>document.querySelector('#proof').textContent.length>0);
+     assert.ok(!(await page.locator('#reply').textContent()).includes(aggregation));
+     await page.evaluate(()=>window.keepFxRows(60));
+     await send(check);
+     const shortened=await page.locator('#reply').textContent();
+     assert.ok(shortened.includes(samePeriod),shortened);
+     assert.ok(!shortened.includes(aggregation),shortened);
+     await send(tr?'FX çiz':'Draw FX');
+     await page.waitForFunction(()=>document.querySelector('#proof').textContent.length>0);
+     assert.ok((await page.locator('#reply').textContent()).includes(samePeriod));
+     assert(await fxInk(),'Existing channel stays visible');
+     console.log('FX identifies aggregated and same-timeframe main channel evidence at '+width+'px '+(tr?'TR':'EN')+'.');
    }
    await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
    await send('FX çiz');

@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99883";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99884";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6280,7 +6280,15 @@ function adamFxText(data,mode){
     feedWarning?phrase('Last loaded candles; refresh not verified','Son yüklenen mumlar; veri yenilemesi doğrulanmadı'):'';
   const offline=navigator.onLine===false&&source!=='CSV'?phrase('Offline','Çevrimdışı'):'';
   const basis=[context,offline,adamHeikinSourceBasis(),phrase('Last close used: ','Son esas alınan kapanış: ')+timeLabel(data.cutoff)].filter(Boolean);
-  return {...report,text:basis.join(' · ')+'\n'+report.text};
+  const main=data.levels.find(level=>level.scope==='main');
+  const period=n=>n%1440===0?n/1440+phrase('D',' gün'):n%60===0?n/60+phrase('h',' sa'):n+phrase('m',' dk');
+  const chartPeriod=period(data.interval);
+  const mainBasis=!main?'':main.minutes>data.interval?phrase(
+    'Main channel: '+period(main.minutes)+' candles built from '+chartPeriod+' candles.',
+    'Ana kanal: '+chartPeriod+' mumlardan oluşturulan '+period(main.minutes)+' mumları.'):
+    phrase('Main channel: a wider '+chartPeriod+' range, not a higher timeframe.',
+      'Ana kanal: üst zaman dilimi yerine daha geniş '+chartPeriod+' aralığı.');
+  return {...report,text:[basis.join(' · '),report.text,mainBasis].filter(Boolean).join('\n')};
 }
 function adamFxActiveTab(){
   return chartTabs?.list().find(tab=>tab.active)?.id??null;
