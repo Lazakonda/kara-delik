@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99884";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99885";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6194,20 +6194,23 @@ function adamFxDrawingBlock(sample,mode='draw'){
       (gap?phrase(' There is a gap before this run.',' Bu diziden önce veri kesintisi var.'):'')+
       phrase(' Meeting the minimum does not guarantee an FX channel.',' Bu sayıya ulaşmak FX kanalını garanti etmez.');
   }
+  if(mode==='review'&&!count)return phrase('There are no verified closed candles in this view.',
+    'Bu görünümde doğrulanmış kapanmış mum yok.');
   if(count<minimum){
     const unit=phrase('m: ',' dk: ');
     return period+unit+count+phrase(' consecutive closed candles verified; FX needs at least 13 closed candles.',
       ' ardışık kapanmış mum doğrulandı; FX için en az 13 kapanış gerekiyor.')+
       (gap?phrase(' The candle sequence has a gap.',' Mum dizisi kesintili.'):'')+
-      (gap&&mode==='draw'?phrase(' Closes on either side of the last observed gap: ',
+      (gap&&(mode==='draw'||mode==='review')?phrase(' Closes on either side of the last observed gap: ',
         ' Son görülen boşluğun iki yanındaki kapanışlar: ')+timeLabel(rows[at-1][0]+step)+' → '+timeLabel(rows[at][0]+step)+'.':'');
   }
   if(mode==='readiness')return period+phrase('m: ',' dk: ')+count+
     phrase(' consecutive closed candles verified. The count is enough, but it does not guarantee an FX channel.',
       ' ardışık kapanmış mum doğrulandı. Sayı yeterli, ancak bu bir FX kanalını garanti etmez.')+
     (gap?phrase(' There is a gap before this run.',' Bu diziden önce veri kesintisi var.'):'');
-  return phrase('There are enough consecutive closed candles, but this window did not verify an FX price zone. No drawing was added.',
-    'Ardışık mum sayısı yeterli, ancak bu aralıkta FX fiyat bölgesi doğrulanamadı. Çizim yapmadım.');
+  return phrase('There are enough consecutive closed candles, but this window did not verify an FX price zone.',
+    'Ardışık mum sayısı yeterli, ancak bu aralıkta FX fiyat bölgesi doğrulanamadı.')+
+    (mode==='draw'?phrase(' No drawing was added.',' Çizim yapmadım.'):'');
 }
 function adamFxScope(){
   // Never transfer a price calculation to another instrument, feed, or replay.
@@ -6315,6 +6318,9 @@ function answerAdamFx(mode,prior=null){
     replyAdam(phrase('I cannot verify that FX channel in this window.','Bu aralıkta seçili FX kanalını doğrulayamadım.'));return;
   }
   const message=adamFxText(data,mode);
+  if(!data&&mode==='review'){
+    replyAdam(adamFxDrawingBlock(adamFxSample(),'review'),message.details);return;
+  }
   const status=prior&&data?(data.cutoff>prior.cutoff?phrase('New close','Yeni kapanış'):
     data.cutoff<prior.cutoff?phrase('Earlier close','Daha eski kapanış'):
     data.key===prior.key?phrase('Same candles and levels','Mumlar ve seviyeler aynı'):

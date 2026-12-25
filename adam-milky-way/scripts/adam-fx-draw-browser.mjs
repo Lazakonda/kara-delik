@@ -323,6 +323,36 @@ try{
    await send('FX çiz');
    await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
 
+   for(const tr of [true,false]){
+     for(const [kind,expected] of [
+       ['forming',tr?/6 ardışık kapanmış mum.*en az 13/:/6 consecutive closed candles.*at least 13/],
+       ['flat',tr?/mum sayısı yeterli.*FX fiyat bölgesi doğrulanamadı/:/enough consecutive closed candles.*did not verify an FX price zone/],
+       ['invalid',tr?/Kapanmış mum dizisini doğrulayamadım/:/could not verify the closed candle sequence/],
+       ['unsupported',tr?/Bu zaman diliminde FX hesaplanmıyor/:/FX is not available on this chart interval/],
+       ['only-open',tr?/doğrulanmış kapanmış mum yok/:/no verified closed candles/]
+     ]){
+       await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+       await page.evaluate(k=>{window.fxCase(k);window.addManual();},kind);
+       const before=await page.evaluate(()=>window.drawingState());
+       const pixels=await page.locator('canvas').evaluate(el=>el.toDataURL());
+       await send(tr?'FX kontrol':'Check FX');
+       const reply=await page.locator('#reply').textContent();
+       assert.match(reply,expected,kind);
+       if(kind==='forming'){
+         const [from,to]=await page.evaluate(()=>window.fxGapCloses());
+         assert.ok(reply.includes(from+' UTC → '+to+' UTC'),reply);
+       }else assert.doesNotMatch(reply,/→/);
+       assert.doesNotMatch(reply,/No drawing was added|Çizim yapmadım|FX rechecked|FX yeniden kontrol edildi/);
+       assert.equal(await page.locator('#proof').textContent(),'');
+       assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
+       assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),pixels);
+     }
+     console.log('Blocked FX checks explain the verified candle or price-zone shortfall without drawing at '+width+'px '+(tr?'TR':'EN')+'.');
+   }
+   await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
+
    const hour=await page.evaluate(()=>window.changeView(60,0));
    assert.equal(hour.interval,60);assert(await ink(),'new timeframe repainted');
    const pan=await page.evaluate(()=>window.changeView(60,4,true));
