@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {parseWorkspaceBackup} from '../src/workspace-backup.js';
+
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const app=await readFile('src/observatory.js','utf8');
+function code(start,end){
+  const a=app.indexOf(start),b=app.indexOf(end,a+start.length);
+  assert(a>=0&&b>a,start);
+  return app.slice(a,b);
+}
+const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<details id="drawer" open><summary>Journal</summary><div id="controls"></div></details>
+<button id="pin-symbol">Toggle gold favorite</button><button id="language">Toggle language</button><button id="chart-wide">Toggle wide chart</button>
+<output id="status"></output><output id="favorites"></output>
+<script type="module">
+import {collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore} from '/src/workspace-backup.js';
+import {beginJournalRestore, readRestorePreview, chooseRestoreScope, returnRestoreFocus, createBackupImportGate} from '/src/restore-scope.js';
+import {restoreArchiveEntries, previewArchiveRestore, listArchiveEntries} from '/src/archive-store.js';
+import {readReviewSettings,normalizeReviewSettings} from '/src/review-settings.js';
+import {makeJournalBackup, mergeJournalBackup, mergePaperBackup} from '/src/journal-backup.js';
+const tr=new URLSearchParams(location.search).get('lang')==='tr';
+const byId=id=>document.getElementById(id),phrase=(en,t)=>tr?t:en;
+const watchKey='adam-milky-way-watchlist-v1',chartDisplayKey='adam-chart-display-v1',reviewSettingsKey='adam-review-settings-v1';
+const minChartHeight=280,maxChartHeight=1400;
+let language=tr?1:0,chartHeight=null,wideChart=false;
+let watchlist=JSON.parse(localStorage.getItem(watchKey)??'["XAU/USD","EUR/USD","BTC/USD"]');
+const renderSymbols=()=>byId('favorites').textContent=watchlist.join(', ');
+const refreshLabels=renderSymbols,renderChartDisplay=()=>{},applyReviewPreferences=()=>{};
+const currentSymbol=()=>['XAU/USD'],knownWorkspaceSymbol=name=>['XAU/USD','EUR/USD','BTC/USD','ETH/USD'].includes(name);
+const drawer=byId('drawer'),activeDrawer='journal',archives=new Map(),journal=[],journalPaperOutcomes={},backedUpPaperDecisions=[];
+const readPaperDecisions=()=>[],ensureCurrentJournal=()=>{},allJournalOutcomes=()=>({}),journalControls=null;
+let journalBackupStatus=null;
+const setJournalBackupStatus=message=>{journalBackupStatus=message;byId('status').textContent=message?phrase(...message):'';};
+const renderJournal=()=>{},tradeDesk={watchBackupSnapshot:()=>[]};
+${code('function persistChartDisplay() {','const compactChartViewport =')}
+${code("byId('chart-wide').addEventListener('click',","byId('height-down').addEventListener('click',")}
+${code('function prepareJournalRestore(', 'function installJournalControls(')}
+${code("byId('pin-symbol').addEventListener('click',", "byId('lock-terminal').addEventListener('click',")}
+const controls=installWorkspaceBackup(byId('controls'),createBackupImportGate());
+controls.workspaceExport.id='export-workspace';controls.workspaceExport.textContent='Export';
+renderSymbols();document.body.dataset.ready='yes';
+</script>`;
+const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://fixture').pathname;
+  if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
+  if(!/^\/src\/[a-z0-9.-]+\.js$/.test(path))return res.writeHead(404).end();
+  try{return res.setHeader('content-type','text/javascript').end(await readFile('.'+path));}
+  catch{return res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+  for(const width of [320,390,1440]){
+    for(const tr of [true,false]){
+      const context=await browser.newContext({viewport:{width,height:740},hasTouch:width<500,isMobile:width<500});
+      const errors=[];
+      const open=async()=>{const p=await context.newPage();p.on('pageerror',e=>errors.push(e.message));p.on('console',e=>{if(e.type()==='error')console.log(e.text());});
+        await p.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+        await p.locator('body[data-ready=yes]').waitFor({timeout:6000});return p;};
+      const peer=await open();
+      const page=await open();
+      const trigger=page.getByRole('button',{name:'Export',exact:true});
+      const status=page.locator('#status');
+      const download=async()=>{
+        const [saved]=await Promise.all([page.waitForEvent('download',{timeout:6000}),trigger.click()]);
+        assert.equal(saved.suggestedFilename(),'adam-milky-way-workspace.json');
+        return parseWorkspaceBackup(await readFile(await saved.path(),'utf8')).preferences;
+      };
+      const initial=await download();
+      assert.deepEqual(initial.favorites,['XAU/USD','EUR/USD','BTC/USD']);
+      assert.equal(initial.language,tr?'tr':'en');
+      assert.deepEqual(initial.chartDisplay,{height:null,wide:false});
+      await peer.getByRole('button',{name:'Toggle gold favorite'}).click();
+      await peer.getByRole('button',{name:'Toggle language'}).click();
+      await peer.getByRole('button',{name:'Toggle wide chart'}).click();
+      const newer=await download();
+      assert.deepEqual(newer.favorites,['EUR/USD','BTC/USD'],'backup must use the favorites saved by the other tab');
+      assert.equal(newer.language,tr?'en':'tr');
+      assert.deepEqual(newer.chartDisplay,{height:null,wide:true});
+      assert.equal(await page.locator('#favorites').textContent(),'XAU/USD, EUR/USD, BTC/USD','export is read-only');
+      const attempted=[];
+      page.on('download',d=>attempted.push(d.suggestedFilename()));
+      await page.evaluate(()=>{
+        const write=Storage.prototype.setItem;
+        window.restoreFixtureWrites=()=>{Storage.prototype.setItem=write;};
+        Storage.prototype.setItem=function(key,value){
+          if(key==='adam-milky-way-watchlist-v1')throw new DOMException('fixture blocked','QuotaExceededError');
+          return write.call(this,key,value);
+        };
+      });
+      await page.getByRole('button',{name:'Toggle gold favorite'}).click();
+      await trigger.click();
+      await status.filter({hasText:tr?/kaydedilmemiş ayar/:/unsaved settings/}).waitFor({timeout:6000});
+      assert.deepEqual(attempted,[],'a local failed save must not silently become a backup of different data');
+      await page.evaluate(()=>window.restoreFixtureWrites());
+      await page.getByRole('button',{name:'Toggle gold favorite'}).click();
+      assert.deepEqual((await download()).favorites,['EUR/USD','BTC/USD','XAU/USD']);
+      assert.deepEqual(errors,[]);
+      await context.close();
+    }
+    console.log('Workspace download uses current saved preferences and refuses unsaved local changes at '+width+'px.');
+  }
+}finally{await browser.close();server.close();}

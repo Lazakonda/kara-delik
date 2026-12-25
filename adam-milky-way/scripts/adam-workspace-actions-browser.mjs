@@ -96,6 +96,7 @@ window.chartHeightFixture=({height=371.6,hidden=false,stale=false,custom=false,f
 window.chartHeightSnapshot=()=>({label:byId('chart-size').textContent,style:stage.style.cssText,
  chartHeight,wideWrites,chartShows,active:document.activeElement?.id});
 
+${take('var workspacePreferenceWriteFailures;', 'function snapshotSavedWorkspacePreferences(')}
 ${take('function persistChartDisplay() {','const compactChartViewport =').replace('function persistChartDisplay() {','function persistChartDisplay() {wideWrites++;')}
 window.wideFixtureFaults=({deny=false,shift=false}={})=>{denyWideSave=deny;shiftBeforeWideEdit=shift;};
 function renderChartDisplay(){

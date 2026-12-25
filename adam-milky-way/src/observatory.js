@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99864";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99865";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -537,7 +537,7 @@ try {
 } catch {}
 
 function persistChartDisplay() {
-  try { localStorage.setItem(chartDisplayKey, JSON.stringify({ height: chartHeight, wide: wideChart })); } catch {}
+  persistWorkspacePreference(chartDisplayKey,JSON.stringify({height:chartHeight,wide:wideChart}));
 }
 
 const compactChartViewport = matchMedia('(max-height: 550px)');
@@ -1279,7 +1279,7 @@ function saveReviewPreferences(){
   const value=currentReviewPreferences();
   if(!value)return;
   lastValidReviewPreferences=value;
-  try{localStorage.setItem(reviewSettingsKey,JSON.stringify(value));}catch{}
+  persistWorkspacePreference(reviewSettingsKey,JSON.stringify(value));
 }
 
 function historicalSettings() {
@@ -15359,6 +15359,38 @@ function applyJournalRestore({ merged, paper, nativeIds }) {
   }
 }
 
+var workspacePreferenceWriteFailures;
+function persistWorkspacePreference(key,text){
+  try{
+    localStorage.setItem(key,text);
+    workspacePreferenceWriteFailures?.delete(key);
+    return true;
+  }catch{
+    (workspacePreferenceWriteFailures??=new Set()).add(key);
+    return false;
+  }
+}
+
+function snapshotSavedWorkspacePreferences(){
+  if(workspacePreferenceWriteFailures?.size)throw Error('workspace-settings-session');
+  try{
+    // Follow persisted preferences, not the stale display of an already open tab.
+    const favoriteRaw=localStorage.getItem(watchKey),langRaw=localStorage.getItem('adam-language');
+    const displayRaw=localStorage.getItem(chartDisplayKey),reviewRaw=localStorage.getItem(reviewSettingsKey);
+    const favorites=favoriteRaw===null?watchlist:JSON.parse(favoriteRaw);
+    const selectedLanguage=langRaw??(language?'tr':'en');
+    const display=displayRaw===null?{height:chartHeight,wide:wideChart}:JSON.parse(displayRaw);
+    const review=reviewRaw===null?null:normalizeReviewSettings(JSON.parse(reviewRaw));
+    if(!Array.isArray(favorites)||!favorites.every(name=>typeof name==='string')||
+       !['tr','en'].includes(selectedLanguage)||!display||Array.isArray(display)||
+       typeof display!=='object'||(display.wide!==undefined&&typeof display.wide!=='boolean')||
+       (display.height!=null&&!Number.isFinite(display.height))||(reviewRaw!==null&&!review))throw Error('settings');
+    return {favorites:favorites.filter(knownWorkspaceSymbol),language:selectedLanguage,
+      chartDisplay:{height:display.height==null?null:Math.max(minChartHeight,Math.min(maxChartHeight,display.height)),wide:display.wide===true},
+      reviewSettings:review};
+  }catch{throw Error('workspace-settings-unavailable');}
+}
+
 function snapshotWorkspaceWatch() {
   try{return JSON.stringify(tradeDesk.watchBackupSnapshot());}catch{return null;}
 }
@@ -15398,7 +15430,7 @@ function restoreWorkspacePreferences(preferences,favoritePreview) {
           if(name==='favorites'&&favoritePreview!==undefined)summary.favoritesChanged=true;else summary.kept++;
           continue;
         }
-        localStorage.setItem(keys[name],name==='language'?value:JSON.stringify(value));
+        if(!persistWorkspacePreference(keys[name],name==='language'?value:JSON.stringify(value)))throw Error('workspace-preference-write');
         summary.applied++;
         if(name==='favorites')watchlist=value;
         if(name==='language')language=value==='tr'?1:0;
@@ -15435,7 +15467,7 @@ function installWorkspaceBackup(controls,imports) {
       ensureCurrentJournal();
       const backup = makeWorkspaceBackup(makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
         readPaperDecisions(localStorage), journalPaperOutcomes), files, undefined,
-        {favorites:watchlist,language:language?'tr':'en',chartDisplay:{height:chartHeight,wide:wideChart},reviewSettings:readReviewSettings(localStorage)},tradeDesk.watchBackupSnapshot());
+        snapshotSavedWorkspacePreferences(),tradeDesk.watchBackupSnapshot());
       const blob = new Blob([JSON.stringify(backup)], { type:'application/json' });
       if (blob.size > maxWorkspaceBackupBytes) throw new Error('size');
       const download = document.createElement('a');
@@ -15456,6 +15488,12 @@ function installWorkspaceBackup(controls,imports) {
           'Arşivler zamanında okunamadı. Yedek indirilmedi. Tekrar dene.']:
         error.message==='journal-changed'?journalExportChanged:
         error.message==='journal-unavailable'?journalExportUnavailable:
+        error.message==='workspace-settings-session'?
+          ['This tab has unsaved settings. No backup was downloaded. Save the settings and try again.',
+            'Bu sekmede kaydedilmemiş ayarlar var. Yedek indirilmedi. Ayarları kaydedip tekrar dene.']:
+        error.message==='workspace-settings-unavailable'?
+          ['Saved settings could not be verified. No backup was downloaded.',
+            'Kayıtlı ayarlar doğrulanamadı. Yedek indirilmedi.']:
         error.message==='watch-backup-session'?
           ['Watched scenarios have unsaved changes in this tab. No workspace backup was created; saved and session records were kept.',
             'Bu sekmede kaydedilememiş takip değişiklikleri var. Çalışma alanı yedeği oluşturulmadı; kayıtlı ve oturumdaki veriler korundu.']:
@@ -15754,12 +15792,12 @@ byId('market-results').addEventListener('keydown',event=>{
 byId('pin-symbol').addEventListener('click', () => {
   const symbol = currentSymbol()[0];
   watchlist = watchlist.includes(symbol) ? watchlist.filter((name) => name !== symbol) : [...watchlist, symbol];
-  try { localStorage.setItem(watchKey, JSON.stringify(watchlist)); } catch {}
+  persistWorkspacePreference(watchKey,JSON.stringify(watchlist));
   renderSymbols();
 });
 byId('language').addEventListener('click', () => {
   language = 1 - language;
-  try { localStorage.setItem('adam-language', language ? 'tr' : 'en'); } catch {}
+  persistWorkspacePreference('adam-language',language?'tr':'en');
   refreshLabels();
 });
 byId('lock-terminal').addEventListener('click', () => location.reload());

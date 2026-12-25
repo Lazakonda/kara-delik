@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {planWorkspacePreferencesRestore} from '../src/workspace-backup.js';
 const source=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
-const implementation=source.slice(source.indexOf('function restoreWorkspacePreferences('),source.indexOf('function installWorkspaceBackup('));
+const implementation=source.slice(source.indexOf('var workspacePreferenceWriteFailures;'),source.indexOf('function installWorkspaceBackup('));
 const items=new Map();
 const env={
   watchKey:'favorites',chartDisplayKey:'display',reviewSettingsKey:'review',applyReviewPreferences(){},knownWorkspaceSymbol:name=>['XAU/USD','BTC/USD'].includes(name),
