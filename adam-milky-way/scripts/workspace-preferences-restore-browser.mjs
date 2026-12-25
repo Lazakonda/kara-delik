@@ -27,6 +27,7 @@ let language=tr?1:0,chartHeight=null,wideChart=false;
 let watchlist=JSON.parse(localStorage.getItem(watchKey)??'["XAU/USD","EUR/USD","BTC/USD"]');
 const renderSymbols=()=>byId('favorites').textContent=watchlist.join(', ');
 const refreshLabels=renderSymbols,renderChartDisplay=()=>{},applyReviewPreferences=()=>{};
+const defaultWorkspaceFavorites=['XAU/USD','EUR/USD','BTC/USD'],updateWorkspaceShortcuts={};
 const currentSymbol=()=>['XAU/USD'],knownWorkspaceSymbol=name=>['XAU/USD','EUR/USD','BTC/USD','ETH/USD'].includes(name);
 const drawer=byId('drawer'),activeDrawer='journal',archives=new Map(),journal=[],journalPaperOutcomes={},backedUpPaperDecisions=[];
 const readPaperDecisions=()=>[],ensureCurrentJournal=()=>{},allJournalOutcomes=()=>({}),journalControls=null;

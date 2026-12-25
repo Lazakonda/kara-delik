@@ -12,8 +12,8 @@ function code(start,end){
 }
 const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <details id="drawer" open><summary>Journal</summary><div id="controls"></div></details>
-<button id="pin-symbol">Toggle gold favorite</button><button id="language">Toggle language</button><button id="chart-wide">Toggle wide chart</button>
-<output id="status"></output><output id="favorites"></output>
+<select id="symbol" aria-label="Active symbol"><option>XAU/USD</option><option>ETH/USD</option><option>EUR/USD</option></select><button id="pin-symbol">Toggle gold favorite</button><button id="language">Toggle language</button><button id="chart-wide">Toggle wide chart</button>
+<output id="favorite-status"></output><output id="status"></output><output id="favorites"></output>
 <script type="module">
 import {collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore} from '/src/workspace-backup.js';
 import {beginJournalRestore, readRestorePreview, chooseRestoreScope, returnRestoreFocus, createBackupImportGate} from '/src/restore-scope.js';
@@ -28,7 +28,9 @@ let language=tr?1:0,chartHeight=null,wideChart=false;
 let watchlist=JSON.parse(localStorage.getItem(watchKey)??'["XAU/USD","EUR/USD","BTC/USD"]');
 const renderSymbols=()=>byId('favorites').textContent=watchlist.join(', ');
 const refreshLabels=renderSymbols,renderChartDisplay=()=>{},applyReviewPreferences=()=>{};
-const currentSymbol=()=>['XAU/USD'],knownWorkspaceSymbol=name=>['XAU/USD','EUR/USD','BTC/USD','ETH/USD'].includes(name);
+const updateWorkspaceShortcuts={setStatus:text=>byId('favorite-status').textContent=text};
+const defaultWorkspaceFavorites=['XAU/USD','EUR/USD','BTC/USD'];
+const currentSymbol=()=>[byId('symbol').value],knownWorkspaceSymbol=name=>['XAU/USD','EUR/USD','BTC/USD','ETH/USD'].includes(name);
 const drawer=byId('drawer'),activeDrawer='journal',archives=new Map(),journal=[],journalPaperOutcomes={},backedUpPaperDecisions=[];
 const readPaperDecisions=()=>[],ensureCurrentJournal=()=>{},allJournalOutcomes=()=>({}),journalControls=null;
 let journalBackupStatus=null;
@@ -80,6 +82,24 @@ try{
       assert.equal(newer.language,tr?'en':'tr');
       assert.deepEqual(newer.chartDisplay,{height:null,wide:true});
       assert.equal(await page.locator('#favorites').textContent(),'XAU/USD, EUR/USD, BTC/USD','export is read-only');
+      const pin=tab=>tab.getByRole('button',{name:'Toggle gold favorite'});
+      const selectSymbol=(tab,value)=>tab.getByRole('combobox',{name:'Active symbol'}).selectOption(value);
+      await selectSymbol(page,'ETH/USD');
+      await pin(page).click();
+      assert.deepEqual((await download()).favorites,['EUR/USD','BTC/USD','ETH/USD'],
+        'a stale tab adding ETH must not resurrect XAU removed in the other tab');
+      await selectSymbol(peer,'EUR/USD');
+      await pin(peer).click();
+      assert.deepEqual((await download()).favorites,['BTC/USD','ETH/USD'],
+        'removing EUR from the peer must not drop ETH added in the other tab');
+      await selectSymbol(page,'EUR/USD');
+      await pin(page).click();
+      assert.match(await page.locator('#favorite-status').textContent(),tr?/başka sekmede/:/another tab/);
+      assert.deepEqual((await download()).favorites,['BTC/USD','ETH/USD'],
+        'the first stale same-symbol click must not flip the new membership');
+      await pin(page).click();
+      assert.deepEqual((await download()).favorites,['BTC/USD','ETH/USD','EUR/USD']);
+      await selectSymbol(page,'XAU/USD');
       const attempted=[];
       page.on('download',d=>attempted.push(d.suggestedFilename()));
       await page.evaluate(()=>{
@@ -93,13 +113,15 @@ try{
       await page.getByRole('button',{name:'Toggle gold favorite'}).click();
       await trigger.click();
       await status.filter({hasText:tr?/kaydedilmemiş ayar/:/unsaved settings/}).waitFor({timeout:6000});
+      assert.match(await page.locator('#favorite-status').textContent(),tr?/kaydedilemedi/:/not saved/);
       assert.deepEqual(attempted,[],'a local failed save must not silently become a backup of different data');
       await page.evaluate(()=>window.restoreFixtureWrites());
       await page.getByRole('button',{name:'Toggle gold favorite'}).click();
-      assert.deepEqual((await download()).favorites,['EUR/USD','BTC/USD','XAU/USD']);
+      assert.deepEqual((await download()).favorites,['BTC/USD','ETH/USD','EUR/USD','XAU/USD']);
       assert.deepEqual(errors,[]);
       await context.close();
     }
+    console.log('Native favorite clicks preserve newer additions and removals across tabs at '+width+'px.');
     console.log('Workspace download uses current saved preferences and refuses unsaved local changes at '+width+'px.');
   }
 }finally{await browser.close();server.close();}

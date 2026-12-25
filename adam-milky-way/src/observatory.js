@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99865";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99866";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -374,7 +374,8 @@ try { adamContextStore=localStorage; } catch {}
 const adamContext=createAdamLocalContext(adamContextStore);
 let chartReadingDock,focusWorkspace;
 const watchKey = 'adam-milky-way-watchlist-v1';
-let watchlist = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
+const defaultWorkspaceFavorites = ['XAU/USD', 'EUR/USD', 'BTC/USD'];
+let watchlist = [...defaultWorkspaceFavorites];
 let favoriteWatchKey='',favoriteQuoteExpiry=null;
 try {
   const saved = JSON.parse(localStorage.getItem(watchKey) || 'null');
@@ -15790,9 +15791,35 @@ byId('market-results').addEventListener('keydown',event=>{
   else buttons[Math.min(buttons.length-1,next)].focus();
 });
 byId('pin-symbol').addEventListener('click', () => {
-  const symbol = currentSymbol()[0];
-  watchlist = watchlist.includes(symbol) ? watchlist.filter((name) => name !== symbol) : [...watchlist, symbol];
-  persistWorkspacePreference(watchKey,JSON.stringify(watchlist));
+  const symbol = currentSymbol()[0], wasPinned=watchlist.includes(symbol);
+  const note=(en,tr)=>updateWorkspaceShortcuts.setStatus?.(phrase(en,tr));
+  let raw,saved;
+  try {
+    raw=localStorage.getItem(watchKey);
+    saved=raw===null?defaultWorkspaceFavorites:JSON.parse(raw);
+    if(!Array.isArray(saved)||!saved.every(name=>typeof name==='string'))throw Error('favorites');
+    if(localStorage.getItem(watchKey)!==raw){
+      note('Favorites are changing in another tab. Try again.','Favoriler başka sekmede değişiyor. Tekrar dene.');
+      return;
+    }
+  }catch{
+    note('Could not read saved favorites. No change was made.','Kayıtlı favoriler okunamadı. Değişiklik yapılmadı.');
+    return;
+  }
+  if(saved.includes(symbol)!==wasPinned){
+    watchlist=[...saved];
+    renderSymbols();
+    note('This favorite changed in another tab. Check the updated star before trying again.',
+      'Bu favori başka sekmede değişti. Tekrar denemeden önce güncel yıldızı kontrol et.');
+    return;
+  }
+  const next=wasPinned?saved.filter(name=>name!==symbol):[...saved,symbol];
+  if(!persistWorkspacePreference(watchKey,JSON.stringify(next))){
+    note('Favorite change was not saved. Try again.','Favori değişikliği kaydedilemedi. Tekrar dene.');
+    return;
+  }
+  watchlist=next;
+  updateWorkspaceShortcuts.setStatus?.('');
   renderSymbols();
 });
 byId('language').addEventListener('click', () => {
