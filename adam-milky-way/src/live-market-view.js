@@ -27,7 +27,7 @@ export function createLiveMarketView(load,onChange,{
 }={}){
   let target=null,timer=null,job=null,failures=0,empties=0,lastState={kind:'idle'};
   let endStream=null,reconnect=null,streamAt=null,streamFailures=0,quote=null,lastQuoteAt=null,suspended=false;
-  let marketStatus=null,statusDue=0,statusJob=null,activeStream=null;
+  let marketStatus=null,statusDue=0,statusJob=null,activeStream=null,lastAlarmQuoteAt=0;
   const publish=state=>{
     lastState={...state};
     if(quote)lastState.quote=quote;else delete lastState.quote;
@@ -53,7 +53,6 @@ export function createLiveMarketView(load,onChange,{
     if(!target||suspended||!connect||endStream)return;
     const captured=target;
     const token={};
-    let observedAt=0;
     activeStream=token;
     endStream=connect(captured,bar=>{
       if(target!==captured||activeStream!==token)return;
@@ -80,9 +79,11 @@ export function createLiveMarketView(load,onChange,{
       const time=now();
       if(target!==captured||activeStream!==token||suspended||
         !Number.isFinite(next?.price)||next.price<=0||
-        !Number.isSafeInteger(next?.timestamp)||next.timestamp<=observedAt||
+        !Number.isSafeInteger(next?.timestamp)||next.timestamp<=lastAlarmQuoteAt||
         next.timestamp>time||time-next.timestamp>15000)return;
-      observedAt=next.timestamp;
+      // Reconnects may start with the previous provider snapshot. A new
+      // connection is not a new observation of the same chart timestamp.
+      lastAlarmQuoteAt=next.timestamp;
       onQuoteSample(next,captured,token);
     }:undefined);
   }
@@ -135,7 +136,7 @@ export function createLiveMarketView(load,onChange,{
       pause=Boolean(next&&pause);
       if(sameScope&&suspended===pause)return;
       stop();
-      if(!sameScope)lastQuoteAt=null;
+      if(!sameScope){lastQuoteAt=null;lastAlarmQuoteAt=0;}
       // A new identity fences pending callbacks even if the same key is resumed.
       target=next?{...next}:null;suspended=pause;
       publish(next?{kind:pause?'suspended':'loading',key:next.key}:{kind:'idle'});
