@@ -137,8 +137,8 @@ for(const kind of ['open','closed']){
   else assert.equal(slow.sessionCheckedAt,stamp,'keep the actually verified closure');
 }
 
-// A full provider history must still fit the slow scan, including split UTF-8.
-{
+// A full provider history must fit both scan paths, including split UTF-8.
+for(const scanRetry of [true,false]){
   const boundary=512*1024;
   const now=Math.floor(Date.now()/300000)*300;
   const bar=i=>({openTime:(now-(720-i)*300)*1000,open:'2345.012345',high:'2346.012345',
@@ -148,7 +148,7 @@ for(const kind of ['open','closed']){
   const wire=encode(normal), split=wire.lastIndexOf(195)+1;
   assert(split>0&&wire.length<boundary);
   const reply=(...parts)=>new Response(new ReadableStream({start(c){for(const part of parts)c.enqueue(part);c.close();}}));
-  const scan=signal=>fetchScanMarketCandles(market,'5',signal,{scanRetry:true});
+  const scan=signal=>fetchScanMarketCandles(market,'5',signal,{scanRetry});
   let calls=[];
   try{
     globalThis.fetch=async url=>{
@@ -200,5 +200,5 @@ for(const kind of ['open','closed']){
     await assert.rejects(pending,{name:'AbortError'});
     assert.equal(canceled,1,'a canceled scan releases its body even before the next chunk');
   }finally{globalThis.fetch=original;}
+  console.log(`Biquote ${scanRetry?'slow':'initial'} scan accepts full closed history and cancels the bounded response without changing retry routing.`);
 }
-console.log('Biquote slow scan accepts full closed history and cancels the bounded response without changing retry routing.');

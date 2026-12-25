@@ -18,12 +18,15 @@ function responseRetryAfterAt(response,now=Date.now()){
 }
 
 export async function requestBiquoteScanJson(path,signal,init={}){
+  const isCandles=/^\/api\/[A-Z0-9]+\/ohlc\?/.test(path);
   let retryAfterAt=0;
   try{
     return await requestBiquoteJson(path,signal,async (url,options)=>{
       const response=await globalThis.fetch(url,{...options,...init});
       retryAfterAt=responseRetryAfterAt(response);
-      return response; // keep the upstream route's 429/no-fallback behavior
+      // Let the request budget classify HTTP errors before consuming a body.
+      if(!response.ok||!isCandles)return response;
+      return {ok:true,status:response.status,json:()=>readScanCandlesJson(response,options.signal)};
     });
   }catch(error){
     if(retryAfterAt&&error?.message==='HTTP 429')error.retryAfterAt=retryAfterAt;
@@ -31,11 +34,11 @@ export async function requestBiquoteScanJson(path,signal,init={}){
   }
 }
 
-// A slow scan requests at most 720 OHLC records. Bound both the advertised
+// Both candle scan paths request at most 720 OHLC records. Bound both the advertised
 // size and the decoded stream: the header may be omitted or compressed.
-const maxSlowScanBytes=512*1024;
-async function readSlowScanJson(response,signal){
-  if(signal.aborted || Number(response.headers.get('Content-Length'))>maxSlowScanBytes){
+const maxScanCandleBytes=512*1024;
+async function readScanCandlesJson(response,signal){
+  if(signal.aborted || Number(response.headers.get('Content-Length'))>maxScanCandleBytes){
     void response.body?.cancel().catch(()=>{});
     signal.throwIfAborted();
     throw Error('Market response too large');
@@ -53,7 +56,7 @@ async function readSlowScanJson(response,signal){
       signal.throwIfAborted();
       if(done){finished=true;break;}
       size+=value.byteLength;
-      if(size>maxSlowScanBytes)throw Error('Market response too large');
+      if(size>maxScanCandleBytes)throw Error('Market response too large');
       text+=decoder.decode(value,{stream:true});
     }
     return JSON.parse(text+decoder.decode());
@@ -91,7 +94,7 @@ export async function fetchScanMarketCandles(instrument, interval, signal,{scanR
           if(retryAfterAt)error.retryAfterAt=retryAfterAt;
           throw error;
         }
-        return readSlowScanJson(response,active);
+        return readScanCandlesJson(response,active);
       });
     }catch(error){
       signal?.throwIfAborted();
