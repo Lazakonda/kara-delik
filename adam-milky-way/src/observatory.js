@@ -136,12 +136,12 @@ import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart
 import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99408';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99341';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99408';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99851';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99864';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99255';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99342';
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99851';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99864';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99397';
 import { mountStructureContext } from './structure-context-view.js?v=99723';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
@@ -159,11 +159,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav, isWorkspaceLinkActivation } from './workspace-nav.js?v=99303';
 import { mountWorkshopLab } from './workshop-lab.js?v=99590';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99851';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99864';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99863";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99864";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -190,7 +190,7 @@ import {technicalReport,bandSeries} from './adam-technical.js?v=99663';
 import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99762';
 import {mountImageRoute} from './adam-image-route.js?v=99861';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99840';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99851';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99864';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99353';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -15359,6 +15359,10 @@ function applyJournalRestore({ merged, paper, nativeIds }) {
   }
 }
 
+function snapshotWorkspaceWatch() {
+  try{return JSON.stringify(tradeDesk.watchBackupSnapshot());}catch{return null;}
+}
+
 function snapshotWorkspaceFavorites() {
   try{return {raw:localStorage.getItem(watchKey)};}catch{return null;}
 }
@@ -15507,6 +15511,7 @@ function installWorkspaceBackup(controls,imports) {
       if(fileWatch?.length)groups.push({key:'watch',label:phrase('Watched scenarios: ','Takiptekiler: ')+fileWatch.length});
       if(filePreferences)groups.push({key:'preferences',label:phrase('Preferences (existing settings kept)','Ayarlar (mevcut tercihler korunur)')});
       const favoritePreview=filePreferences?.favorites?snapshotWorkspaceFavorites():undefined;
+      const watchPreview=fileWatch?.length?snapshotWorkspaceWatch():null;
       const scope=await chooseRestoreScope(document,groups,phrase,{signal:restore.signal});
       if(!scope||!restore.current())return;
       confirmed=true;restore.dispose();
@@ -15531,10 +15536,10 @@ function installWorkspaceBackup(controls,imports) {
       const trSettings=preferences?' Ayarlar: '+settings.applied+' uygulandı, '+settings.kept+' korundu, '+settings.failed+' kaydedilemedi.':'';
       const enFavorite=settings.favoritesChanged?' Favorites changed after preview. No favorites were restored; reopen the backup to review.':'';
       const trFavorite=settings.favoritesChanged?' Favoriler önizlemeden sonra değişti; favoriler geri yüklenmedi. Yeniden incelemek için yedeği tekrar aç.':'';
-      const watch=tradeWatch?tradeDesk.restoreWatch(tradeWatch.filter(row=>instrumentsByName.has(row.plan.symbol))):null;
+      const watch=tradeWatch?tradeDesk.restoreWatch(tradeWatch.filter(row=>instrumentsByName.has(row.plan.symbol)),watchPreview):null;
       const missing=watch?tradeWatch.length-watch.added-watch.kept-watch.full-watch.session:0;
-      const enWatch=watch?' Watching: '+watch.added+' added, '+watch.kept+' kept, '+watch.full+' skipped (list full), '+missing+' unknown markets, '+watch.session+' session only.':'';
-      const trWatch=watch?' Takiptekiler: '+watch.added+' eklendi, '+watch.kept+' korundu, '+watch.full+' atlandı (liste dolu), '+missing+' bilinmeyen piyasa, '+watch.session+' yalnız bu oturumda.':'';
+      const enWatch=watch?.changed?' Watch list changed after preview or could not be verified. No scenarios were restored; reopen the backup to review.':watch?' Watching: '+watch.added+' added, '+watch.kept+' kept, '+watch.full+' skipped (list full), '+missing+' unknown markets, '+watch.session+' session only.':'';
+      const trWatch=watch?.changed?' Takip listesi önizlemeden sonra değişti ya da doğrulanamadı. Senaryolar geri yüklenmedi; yeniden incelemek için yedeği tekrar aç.':watch?' Takiptekiler: '+watch.added+' eklendi, '+watch.kept+' korundu, '+watch.full+' atlandı (liste dolu), '+missing+' bilinmeyen piyasa, '+watch.session+' yalnız bu oturumda.':'';
       setJournalBackupStatus([
         archive.added + ' candles, ' + plan.merged.added + ' journal entries and ' + plan.paper.added + ' paper decisions added; ' + conflicts + ' conflicts kept as-is.' + enSettings + enFavorite + enWatch,
         archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.' + trSettings + trFavorite + trWatch,

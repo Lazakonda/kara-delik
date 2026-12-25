@@ -138,9 +138,9 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
     if(!items)throw Error('watch-backup-unavailable');
     return compactTradeWatch(validatedRows(items));
   }
-  function write(rows) {
+  function write(rows,durableOnly=false) {
     rows=compactTradeWatch(rows);
-    memory=rows;
+    if(!durableOnly)memory=rows;
     try {
       const storage=getStorage();
       if(!storage)throw Error('storage');
@@ -150,9 +150,9 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
           (priorBaseline==null&&storage.getItem(legacyTradeWatchKey)!==legacyBaseline))))throw Error('storage-changed');
       const text=JSON.stringify({version:3,items:rows});
       storage.setItem(tradeWatchKey,text);
-      diskBaseline=text;writesBlocked=false;
+      diskBaseline=text;writesBlocked=false;memory=rows;
       return true;
-    } catch {writesBlocked=true;return false;}
+    } catch {if(!durableOnly)writesBlocked=true;return false;}
   }
   function add(plan,savedAt=Math.floor(Date.now()/1000),displayMode) {
     plan=normalized(plan);
@@ -179,8 +179,18 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
     });
     return changed?write(next):true;
   }
-  function restore(incoming) {
-    const rows=read(), known=new Set(rows.map(row=>row.key)), next=[...rows];
+  function restore(incoming,expectedSnapshot) {
+    const rows=read(),guarded=expectedSnapshot!==undefined;
+    const notRestored=()=>({added:0,session:0,kept:0,full:0,changed:true});
+    if(guarded){
+      try{
+        // Verify both the rows read for merging and the current durable list.
+        // The compare-before-write below remains the final guard.
+        if(expectedSnapshot===null||JSON.stringify(rows)!==expectedSnapshot||
+           JSON.stringify(backupSnapshot())!==expectedSnapshot)return notRestored();
+      }catch{return notRestored();}
+    }
+    const known=new Set(rows.map(row=>row.key)), next=[...rows];
     let added=0, kept=0, full=0;
     for(const row of cleanTradeWatchItems(incoming).sort((a,b)=>a.savedAt-b.savedAt)){
       if(known.has(row.key)||!row.lastOutcome&&next.some(existing=>!existing.lastOutcome&&lane(existing.plan)===lane(row.plan))){
@@ -191,7 +201,7 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
       // Keep destination outcomes untouched; import is an additive operation.
       known.add(row.key);next.push(row);added++;
     }
-    if(added&&!write(next))return {added:0,session:added,kept,full};
+    if(added&&!write(next,guarded))return guarded?notRestored():{added:0,session:added,kept,full};
     return {added,session:0,kept,full};
   }
   function state(plan,checkedAt=Math.floor(Date.now()/1000),displayMode){
@@ -676,8 +686,8 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     renderSavedChanges();return r.kind;
   }
   render();
-  function restore(items){
-    const result=store.restore(items);if(result.session)persistWarning=true;
+  function restore(items,expectedSnapshot){
+    const result=store.restore(items,expectedSnapshot);if(result.session)persistWarning=true;
     renderSavedChanges();return result;
   }
   return {render,show,add,state:store.state,cancel,restore,snapshot:store.read,backupSnapshot:store.backupSnapshot,exactSaved,showSaved, filter};

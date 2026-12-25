@@ -237,3 +237,24 @@ assert.ok(!watchedSymbols(blockedBackupTab.read()).includes('GBP/USD'));
 assert.throws(()=>snapshot(blockedBackupTab),{message:'watch-backup-session'});
 assert.ok(watchedSymbols(snapshot(backupPeer)).includes('GBP/USD'));
 assert.ok(watchedSymbols(blockedBackupTab.read()).includes('XAU/USD'),'A blocked export preserves session changes');
+
+// A confirmed workspace preview must never create a session-only substitute.
+const guardedDisk=disk();
+let restoreBlocked=false,checkedStorage=false;
+const guarded=createTradeWatchStore(()=>({
+  getItem(key){if(checkedStorage)throw Error('fixture read failure');return guardedDisk.getItem(key);},
+  setItem(key,value){if(restoreBlocked)throw Error('fixture quota');guardedDisk.setItem(key,value);},
+}));
+assert.equal(guarded.add(make(),at+10).kind,'saved');
+const beforeRestore=guarded.backupSnapshot(),expectedRestore=JSON.stringify(beforeRestore);
+const incomingGuarded=cleanTradeWatchItems([asRow(make('EUR/USD'))]);
+restoreBlocked=true;
+assert.deepEqual(guarded.restore(incomingGuarded,expectedRestore),{added:0,session:0,kept:0,full:0,changed:true});
+assert.deepEqual(guarded.read(),beforeRestore);
+assert.deepEqual(guarded.backupSnapshot(),beforeRestore);
+restoreBlocked=false;checkedStorage=true;
+assert.equal(guarded.restore(incomingGuarded,expectedRestore).changed,true);
+assert.deepEqual(guarded.read(),beforeRestore);
+checkedStorage=false;
+assert.deepEqual(guarded.restore(incomingGuarded,expectedRestore),{added:1,session:0,kept:0,full:0});
+console.log('Guarded watch restore preserves durable rows and never publishes a session fallback.');
