@@ -541,6 +541,45 @@ try {
    assert.deepEqual(checked.unchanged,[[1800000300,10,12,9,11]]);
    assert.deepEqual(checked.retried,prepared);
    console.log('Archive restore rejects a stale preview even when another tab preserves the totals.');
+   const watchReady=await page.evaluate(async()=>{
+     const {createTradeWatchStore}=await import('./src/trade-watch.js');
+     const {freezeTradePlan}=await import('./src/trade-follow.js');
+     const at=1740000000,prefix='backup-watch-fixture:';
+     const plan=symbol=>freezeTradePlan(symbol,'5',{source:'Kraken',closedAt:at,
+       mode:'breakout',direction:1,entry:100,stop:95,target:112},12);
+     const storage={getItem:key=>localStorage.getItem(prefix+key),setItem:(key,value)=>{
+       if(window.watchQuotaFixture)throw new DOMException('fixture quota','QuotaExceededError');
+       localStorage.setItem(prefix+key,value);
+     }};
+     const store=createTradeWatchStore(()=>storage);
+     const saved=store.add(plan('BTC/USD'),at+10).kind;
+     window.watchQuotaFixture=true;
+     const session=store.add(plan('XAU/USD'),at+11).kind;
+     window.backupWatchFixture=store;
+     return {saved,session};
+   });
+   assert.deepEqual(watchReady,{saved:'saved',session:'session'});
+   const peerSaved=await archivePeer.evaluate(async()=>{
+     const {createTradeWatchStore}=await import('./src/trade-watch.js');
+     const {freezeTradePlan}=await import('./src/trade-follow.js');
+     const at=1740000000,store=createTradeWatchStore(()=>({
+       getItem:key=>localStorage.getItem('backup-watch-fixture:'+key),
+       setItem:(key,value)=>localStorage.setItem('backup-watch-fixture:'+key,value),
+     }));
+     const saved=store.add(freezeTradePlan('EUR/USD','5',{source:'Kraken',closedAt:at,
+       mode:'breakout',direction:1,entry:100,stop:95,target:112},12),at+12).kind;
+     return {saved,scenarios:(store.backupSnapshot?.()??store.read()).map(row=>row.plan.symbol)};
+   });
+   assert.deepEqual(peerSaved,{saved:'saved',scenarios:['EUR/USD','BTC/USD']});
+   const watchChecked=await page.evaluate(()=>{
+     const store=window.backupWatchFixture;
+     let outcome;
+     try {outcome=(store.backupSnapshot?.()??store.read()).map(row=>row.plan.symbol);}
+     catch(error){outcome=error.message;}
+     return {outcome,session:store.read().map(row=>row.plan.symbol)};
+   });
+   assert.deepEqual(watchChecked,{outcome:'watch-backup-session',session:['XAU/USD','BTC/USD']});
+   console.log('Workspace backup refuses to replace saved watched scenarios with a session-only snapshot.');
  }finally{await archivePeer.close();}
  await page.evaluate(async()=>{
    const {chooseRestoreScope,createBackupImportGate}=await import('./src/restore-scope.js');

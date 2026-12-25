@@ -61,11 +61,13 @@ function settledOutcome(raw,plan) {
   if(['stop','target','unresolved'].includes(raw.status)&&(triggerTime===null||triggerPrice===null))return null;
   return {status:raw.status,checkedAt:raw.checkedAt,outcomeTime:raw.outcomeTime,triggerTime,triggerPrice,observed:raw.observed};
 }
-export function readTradeWatch(raw) {
+function decodeTradeWatch(raw) {
   let root;
-  try {if(typeof raw!=='string'||raw.length>64000)return [];root=JSON.parse(raw);}catch{return [];}
-  if(![1,2,3].includes(root?.version)||!Array.isArray(root.items))return [];
-  return compactTradeWatch(validatedRows(root.items));
+  try {if(typeof raw!=='string'||raw.length>64000)return null;root=JSON.parse(raw);}catch{return null;}
+  return [1,2,3].includes(root?.version)&&Array.isArray(root.items)?root.items:null;
+}
+export function readTradeWatch(raw) {
+  return compactTradeWatch(validatedRows(decodeTradeWatch(raw)??[]));
 }
 function validatedRows(items) {
   const seen=new Set(),rows=[];
@@ -122,6 +124,19 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
       legacyBaseline=raw===null&&priorBaseline==null?storage.getItem(legacyTradeWatchKey):undefined;
       memory=readTradeWatch(raw??priorBaseline??legacyBaseline);return memory;
     } catch {return memory;}
+  }
+  function backupSnapshot() {
+    if(writesBlocked)throw Error('watch-backup-session');
+    let raw;
+    try {
+      const storage=getStorage();
+      if(!storage)throw Error('storage');
+      raw=storage.getItem(tradeWatchKey)??storage.getItem(priorTradeWatchKey)??storage.getItem(legacyTradeWatchKey);
+    } catch {throw Error('watch-backup-unavailable');}
+    if(raw===null)return [];
+    const items=decodeTradeWatch(raw);
+    if(!items)throw Error('watch-backup-unavailable');
+    return compactTradeWatch(validatedRows(items));
   }
   function write(rows) {
     rows=compactTradeWatch(rows);
@@ -188,7 +203,7 @@ export function createTradeWatchStore(getStorage=()=>globalThis.localStorage) {
     const active=rows.find(row=>!row.lastOutcome&&!endedUnknown(row.plan,checkedAt)&&lane(row.plan)===lane(clean));
     return active?(isAdaptive(active)===(displayMode==='adaptive')?'watching':'other-mode'):null;
   }
-  return {read,add,remove,record,restore,state};
+  return {read,backupSnapshot,add,remove,record,restore,state};
 }
 export function tradeWatchEntry(plan,result,costBps=0,checkedAt=result?.checkedAt){
   if(!result || result.status!=='active')return result;
@@ -665,5 +680,5 @@ export function mountTradeWatch(doc,{phrase,anchor,host,load,openChart,formatPri
     const result=store.restore(items);if(result.session)persistWarning=true;
     renderSavedChanges();return result;
   }
-  return {render,show,add,state:store.state,cancel,restore,snapshot:store.read,exactSaved,showSaved, filter};
+  return {render,show,add,state:store.state,cancel,restore,snapshot:store.read,backupSnapshot:store.backupSnapshot,exactSaved,showSaved, filter};
 }

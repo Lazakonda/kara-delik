@@ -136,12 +136,12 @@ import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart
 import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99408';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99341';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99408';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99584';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99851';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99255';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99342';
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
-import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99656';
+import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99851';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99397';
 import { mountStructureContext } from './structure-context-view.js?v=99723';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
@@ -159,11 +159,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav, isWorkspaceLinkActivation } from './workspace-nav.js?v=99303';
 import { mountWorkshopLab } from './workshop-lab.js?v=99590';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99584';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99851';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99850";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99851";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -190,7 +190,7 @@ import {technicalReport,bandSeries} from './adam-technical.js?v=99663';
 import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99762';
 import {mountImageRoute} from './adam-image-route.js?v=99837';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99840';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99850';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99851';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99353';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
@@ -15396,7 +15396,7 @@ function installWorkspaceBackup(controls,imports) {
       ensureCurrentJournal();
       const backup = makeWorkspaceBackup(makeJournalBackup(journal, allJournalOutcomes(), new Date().toISOString(),
         readPaperDecisions(localStorage), journalPaperOutcomes), files, undefined,
-        {favorites:watchlist,language:language?'tr':'en',chartDisplay:{height:chartHeight,wide:wideChart},reviewSettings:readReviewSettings(localStorage)},tradeDesk.watchSnapshot());
+        {favorites:watchlist,language:language?'tr':'en',chartDisplay:{height:chartHeight,wide:wideChart},reviewSettings:readReviewSettings(localStorage)},tradeDesk.watchBackupSnapshot());
       const blob = new Blob([JSON.stringify(backup)], { type:'application/json' });
       if (blob.size > maxWorkspaceBackupBytes) throw new Error('size');
       const download = document.createElement('a');
@@ -15417,6 +15417,12 @@ function installWorkspaceBackup(controls,imports) {
           'Arşivler zamanında okunamadı. Yedek indirilmedi. Tekrar dene.']:
         error.message==='journal-changed'?journalExportChanged:
         error.message==='journal-unavailable'?journalExportUnavailable:
+        error.message==='watch-backup-session'?
+          ['Watched scenarios have unsaved changes in this tab. No workspace backup was created; saved and session records were kept.',
+            'Bu sekmede kaydedilememiş takip değişiklikleri var. Çalışma alanı yedeği oluşturulmadı; kayıtlı ve oturumdaki veriler korundu.']:
+        error.message==='watch-backup-unavailable'?
+          ['Saved watched scenarios could not be read. No workspace backup was created. Try again.',
+            'Kayıtlı takip listesi okunamadı. Çalışma alanı yedeği oluşturulmadı. Tekrar dene.']:
         error.message==='archive-phase-conflict'?
           ['The session and saved archive use different candle boundaries. Existing records were kept.',
             'Oturum arşiviyle kayıtlı arşivin mum başlangıç saatleri farklı. Mevcut kayıtlar korundu.']:
