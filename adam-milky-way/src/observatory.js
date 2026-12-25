@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99840";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99841";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6020,20 +6020,30 @@ function applyAdamRequest(action,actionReceipt=''){
 }
 
 async function suggestAdamTool(input){
-  const scope=guidedIdentity(),owner=chartQuestion={matchingLocal:true};
+  const scope=adamSuggestedToolScope(),owner=chartQuestion={matchingLocal:true};
   chartReadingDock.response('matching',phrase('Matching a tool on this device…','Cihazda uygun aracı seçiyorum…'));
   const id=await chartReadingDock.local.match(input);
   if(chartQuestion!==owner)return;
-  const available=id&&scope===guidedIdentity()&&chartReadingDock.isOpen();
-  chartQuestion={workspaceReply:available?phrase('Suggested tool · ','Önerilen araç · ')+phrase(...adamTools[id]):
+  const open=chartReadingDock.isOpen();
+  if(open&&scope!==adamSuggestedToolScope()){
+    chartQuestion={scopeNotice:true};renderChartAnswer();return;
+  }
+  const available=id&&open&&Object.hasOwn(adamTools,id);
+  const suggestion=chartQuestion={workspaceReply:available?phrase('Suggested tool · ','Önerilen araç · ')+phrase(...adamTools[id]):
     phrase('Tell me what you want to see on the current chart. For example: “Draw the channel lines” or “Show the latest FVG”.',
       'Bu grafikte neyi görmek istediğini yaz. Örneğin “kanalın çizgilerini çiz” veya “son FVG’yi göster”.')};
   renderChartAnswer();
   if(available)chartReadingDock.offerAction(()=>{
-    if(scope!==guidedIdentity()){chartQuestion={scopeNotice:true};renderChartAnswer();return;}
+    if(chartQuestion!==suggestion||!chartReadingDock.isOpen())return;
+    if(scope!==adamSuggestedToolScope()){chartQuestion={scopeNotice:true};renderChartAnswer();return;}
     if(adamQueries.has(id))chartReadingDock.ask(phrase(...adamTools[id]));
     else{chartQuestion={workspaceReply:runAdamWorkspace({id})};renderChartAnswer();}
   },phrase('Use tool','Aracı kullan'));
+}
+
+function adamSuggestedToolScope(){
+  const activeTab=chartTabs?.list().find(tab=>tab.active)?.id??null;
+  return JSON.stringify([activeTab,chartTabOwner(),guidedIdentity(),chartBroker,Boolean(pairWorkspace?.isOpen())]);
 }
 
 const adamStatReports=createAdamLocalStatReports({
