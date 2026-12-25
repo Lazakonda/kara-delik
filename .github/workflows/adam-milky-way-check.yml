@@ -77,6 +77,7 @@ jobs:
           node scripts/workspace-preferences-restore-browser.mjs
           node scripts/workspace-watch-restore-browser.mjs
           node scripts/workspace-preferences-export-browser.mjs
+          node scripts/startup-privacy-browser.mjs
           node scripts/chart-tabs-browser.mjs
           node scripts/adam-workshop-run-browser.mjs
           node scripts/adam-journal-access-browser.mjs

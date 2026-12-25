@@ -7,6 +7,34 @@ export function notificationCapability(value){
     {publicKey:value.publicKey}:null;
 }
 
+const maxPersonalResponseBytes=1_500_000;
+async function readPersonalJson(response,signal){
+  const reported=response.headers.get('Content-Length');
+  if(reported!==null&&Number(reported)>maxPersonalResponseBytes){
+    void response.body?.cancel().catch(()=>{});
+    throw Error('service');
+  }
+  const reader=response.body?.getReader();
+  if(!reader)throw Error('service');
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  let size=0,text='',finished=false;
+  try{
+    while(true){
+      signal.throwIfAborted();
+      const {done,value}=await reader.read();
+      signal.throwIfAborted();
+      if(done){finished=true;break;}
+      size+=value.byteLength;
+      if(size>maxPersonalResponseBytes)throw Error('service');
+      text+=decoder.decode(value,{stream:true});
+    }
+    return JSON.parse(text+decoder.decode());
+  }finally{
+    if(!finished)void reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
+}
+
 export function createPersonalClient(address,token,fetcher=globalThis.fetch){
   let base;
   try {base=new URL(address);}catch{throw Error('setup');}
@@ -22,9 +50,7 @@ export function createPersonalClient(address,token,fetcher=globalThis.fetch){
     });
     if(!response.ok)throw Error(['401','403','404','409'].includes(String(response.status))?String(response.status):'service');
     if(response.status===204)return null;
-    const body=await response.text();
-    if(body.length>1_500_000)throw Error('service');
-    return JSON.parse(body);
+    return readPersonalJson(response,active);
     });
   }
   return {
