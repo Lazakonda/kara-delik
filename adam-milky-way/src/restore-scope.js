@@ -30,6 +30,14 @@ export function readRestoreBackupFile(restore,file,timeoutMs=15000){
 }
 
 export function readLocalUtf8File(file,signal){
+  return readLocalFile(signal,reader=>reader.readAsText(file,'UTF-8'));
+}
+
+export function readLocalFileBytes(file,signal){
+  return readLocalFile(signal,reader=>reader.readAsArrayBuffer(file));
+}
+
+function readLocalFile(signal,start){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted();
     const reader=new FileReader();
@@ -46,7 +54,7 @@ export function readLocalUtf8File(file,signal){
     reader.onerror=()=>{const error=reader.error??new Error('file-read');cleanup();reject(error);};
     reader.onabort=()=>{cleanup();reject(new DOMException('File read aborted','AbortError'));};
     signal.addEventListener('abort',cancel,{once:true});
-    try{reader.readAsText(file,'UTF-8');}
+    try{start(reader);}
     catch(error){cleanup();reject(error);}
   });
 }
