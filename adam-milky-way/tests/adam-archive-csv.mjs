@@ -6,7 +6,10 @@ import {parseImportedCsv} from '../src/csv-import.js';
 for(const [text,intent] of [
  ['ADAM, CSV içe aktar','select'],['CSV önizle','preview'],['CSV aktarımını onayla','apply'],
  ['CSV önizlemesini iptal et','cancel'],['Evet',null],['CSV indir',null],
- ['Grafiği sil, CSV aktarımını onayla',null]
+ ['Grafiği sil, CSV aktarımını onayla',null],
+ ['CSV aktarımını onayla?','clarify'],['CSV aktarımını onayla？','clarify'],
+ ['“Confirm CSV import”','clarify'],['«CSV aktarımını onayla»','clarify'],
+ ['CSV önizlemesini iptal et?','clarify'],['Confirm CSV import!','apply']
 ])assert.equal(readAdamArchiveCsv(text,normalizeAdam),intent,text);
 const series=Array.from({length:40},(_,i)=>[1700000100+i*300,99,102,97,100]);
 const {csv}=buildAdamCandleCsv(series,{symbol:'XAU/USD',source:'biquote',interval:5,now:1750000000});

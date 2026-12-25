@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99877";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99878";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -178,7 +178,7 @@ import { makeImageEvidenceReport } from './image-evidence-report.js?v=99354';
 import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, validBar as validMarketBar, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99341';
 import { aggregateClosed } from './history.js?v=99341';
-import {readAdamArchiveCsv,checkAdamArchivePlan} from './adam-archive-csv.js?v=99646';
+import {readAdamArchiveCsv,checkAdamArchivePlan} from './adam-archive-csv.js?v=99878';
 import { parseCsvFile } from './csv-import.js?v=99876';
 import { educationFor, nyWindow } from './education.js?v=99341';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
@@ -11858,7 +11858,7 @@ byId('question-form').addEventListener('submit', (event) => {
   if(workshopRun){void runAdamWorkshop(workshopRun,submitted);return;}
   const tabCommand=chartReadingDock?.isOpen()?readAdamChartTab(submitted,normalizeAdam):null;
   if(tabCommand){void runAdamChartTab(tabCommand);return;}
-  const archiveCommand=chartReadingDock?.isOpen()?readAdamArchiveCsv(submitted,normalizeAdam):null;
+  const archiveCommand=chartReadingDock?.isOpen()?readAdamArchiveCsv(rawMessage,normalizeAdam):null;
   if(archiveCommand){void runAdamArchiveCsv(archiveCommand);return;}
   const csv=chartReadingDock?.isOpen()?readAdamCandleCsvIntent(submitted,normalizeAdam):null;
   if(csv){runAdamCandleCsv(csv);return;}
@@ -14431,6 +14431,16 @@ async function runAdamArchiveCsv(command){
   };
   if(!scope){say('Open a single ready candle chart first. No archive changed.',
     'Önce tek bir hazır mum grafiği aç. Arşiv değişmedi.');return;}
+  if(command==='clarify'){
+    const previous=chartQuestion?.archiveCsv;
+    if(previous?.kind==='working')return;
+    const receipt=previous?.record&&previous.scope===scope&&
+      previous.record===dataImportControls('archive').pending?
+      {record:previous.record,scope:previous.scope,selection:previous.selection,at:previous.at}:{};
+    say('No command was applied. To save a current preview, send Confirm CSV import as a command, without quotes or a question mark.',
+      'Komut uygulanmadı. Güncel önizlemeyi kaydetmek için CSV aktarımını onayla komutunu tırnak ve soru işareti olmadan yaz.',
+      'notice',receipt);return;
+  }
   if(command==='select'){
     const opened=openArchiveCsvPicker();
     say(opened?'Choose a CSV for this chart, return to chat, then say “Preview CSV”. Saving requires a separate confirmation.':

@@ -187,7 +187,17 @@ try{
   await act('advance',181000);await ask(approve);await text(/geçerli ve güncel önizleme yok/);
   assert.equal((await act('stored')).length,0);
   await ask('CSV önizle');await text(/40 yeni mum/);
+  for(const uncertain of ['CSV aktarımını onayla?','Confirm CSV import?', 'CSV aktarımını onayla？', '“CSV aktarımını onayla”', 'CSV önizlemesini iptal et?']){
+   const before=(await act('debug')).pending;
+   assert(before);
+   await ask(uncertain);
+   await page.waitForFunction(async()=>document.querySelector('form + output').textContent.includes('Komut uygulanmadı')||
+    (await window.fixture.stored()).length>0);
+   assert.equal((await act('stored')).length,0,'a CSV question or quotation must not save');
+   assert.deepEqual((await act('debug')).pending,before,'a question leaves the preview unchanged');
+  }
   await ask(approve);await text(/Arşiv bu cihaza kaydedildi/);
+  console.log('Quoted and question-form archive CSV commands do not write or consume the preview at '+width+'.');
   const rows=await act('stored');assert.equal(rows.length,40);assert.equal(rows.at(-1)[4],100);
   await attach(fixture('XAU/USD',10,40,101));await ask('CSV önizle');await text(/üzerine yazmayacağım/);
   await ask(approve);await text(/geçerli ve güncel önizleme yok/);
