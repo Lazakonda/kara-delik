@@ -32,7 +32,7 @@ import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99723';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from './sloped-channel.js?v=99723';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99663';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from './adam-symbol-intent.js?v=99663';
-import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval,isAdamClearChart,isAdamAmbiguousClearChart} from './adam-guided-plot.js?v=99849';
+import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval,isAdamClearChart,isAdamAmbiguousClearChart} from './adam-guided-plot.js?v=99886';
 import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99858';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99885";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99886";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2815,13 +2815,13 @@ function resetGuided(){
 }
 clearGuided.addEventListener('click',()=>{
   const result=clearAdamGuided('latest');
-  if(result==='absent')resetGuided();
+  if(result==='absent'&&adamFxLayerMatchesTab(guided.get()))resetGuided();
   draw();chart.focus({preventScroll:true});
 });
 function clearAdamGuided(target,finish){
   if(target==='latest'&&removeScenarioLayer())return 'removed';
   const active=guided.get();
-  return guided.clear(target,guidedIdentity(),{animate:active&&!hiddenAdamRuns.has(active),finish});
+  return guided.clear(target,guidedIdentity(),{animate:active&&!hiddenAdamRuns.has(active),finish,eligible:adamFxLayerMatchesTab});
 }
 function runAdamClearChart(){
   const scope=objectTreeScope(),manual=marketDrawings.get();
@@ -2832,7 +2832,7 @@ function runAdamClearChart(){
   const hadDrawings=Boolean(manual.items.length||manual.mode||chartQuestion?.study||chartQuestion?.guidedPending||chartQuestion?.studyJob);
   chartQuestion?.dialogueJob?.abort();
   const viewport=studyProjection();
-  const count=guided.clearChart(guidedIdentity(),chartTabOwner());
+  const count=guided.clearChart(guidedIdentity(),chartTabOwner(),adamFxLayerMatchesTab);
   if(viewport)removeScenarioLayer(true);
   const cleared=marketDrawings.restore(scope,[]);
   if(!cleared)return;
@@ -2843,6 +2843,10 @@ function runAdamClearChart(){
       phrase('This chart has no drawings to clear.','Bu grafikte temizlenecek çizim yok.'):
     phrase('Could not verify that all drawings were cleared.','Çizimlerin tamamen temizlendiğini doğrulayamadım.'));
   draw();
+}
+function adamFxLayerMatchesTab(layer){
+  const channel=layer?.watch?.channel;
+  return !channel?.request?.fx||channel.fxTab===adamFxActiveTab();
 }
 function guidedIdentity(){
   return JSON.stringify([currentSymbol()[0],loadedInterval,source,view,replayEnd,state,bars.at(-1)?.[0]]);
@@ -6220,7 +6224,7 @@ let lastFxStudy=null;
 function refreshAdamFx(active){
   const channel=active?.watch?.channel;
   if(!channel?.request?.fx||active.running||active.reversing)return;
-  if(channel.fxScope!==adamFxScope())return;
+  if(!adamFxLayerMatchesTab(active)||channel.fxScope!==adamFxScope())return;
   const current=readAdamActiveWatch(channel.request);
   if(!current){active.visible=false;return;}
   active.ownerKey=chartTabOwner();
@@ -6254,7 +6258,7 @@ function readAdamActiveWatch(request){
       const earliest=chartFrame?.times?.[0];
       if(!Number.isSafeInteger(earliest)||end<=earliest||end>last)return null;
     }
-    const verified={...proof,...(request.fx?{fxScope:adamFxScope()}:{}),key:JSON.stringify([sample.signature,proof])};
+    const verified={...proof,...(request.fx?{fxScope:adamFxScope(),fxTab:adamFxActiveTab()}:{}),key:JSON.stringify([sample.signature,proof])};
     if(request.fx)lastFxStudy={key:cacheKey,proof:verified};
     return verified;
   }
@@ -6594,7 +6598,7 @@ function draw() {
     }
     const active=guided.get();
     refreshAdamFx(active);
-    const relevant=active=>active&&(!active.running||active.canContinue?.()!==false)&&active.identity===guidedIdentity()&&
+    const relevant=active=>active&&adamFxLayerMatchesTab(active)&&(!active.running||active.canContinue?.()!==false)&&active.identity===guidedIdentity()&&
       (active.anchor?!chartOffset&&!feedWarning&&active.anchor.proof.points.every(p=>
         p.time===undefined||closedBars.some(bar=>bar[0]===p.time&&
           p.row.every((value,k)=>bar[k]===value))):

@@ -19,7 +19,7 @@ import {normalizeAdam} from '/src/adam-conversation.js';
 import {validBar as validMarketBar} from '/src/market.js';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from '/src/sloped-channel.js';
 import {createMarketDrawingState,marketDrawingScope,paintManualMarketDrawings} from '/src/manual-market-drawings.js';
-import {createGuidedPlayback,paintGuidedPlot,isAdamClearChart,isAdamAmbiguousClearChart,isAdamStructureRequest} from '/src/adam-guided-plot.js';
+import {createGuidedPlayback,paintGuidedPlot as paintRawGuidedPlot,isAdamClearChart,isAdamAmbiguousClearChart,isAdamStructureRequest} from '/src/adam-guided-plot.js';
 const english=new URLSearchParams(location.search).get('lang')==='en';
 const phrase=(en,tr)=>english?en:tr,priceText=x=>Number(x).toFixed(2),timeLabel=x=>x+' UTC',byId=id=>document.getElementById(id);
 const canvas=byId('chart'),context=canvas.getContext('2d'),clearGuided=document.createElement('button');
@@ -38,7 +38,7 @@ const make=(i,extra=0)=>{const p=100+i*.1;return [fixtureStart+i*300,p,Math.max(
 let bars=Array.from({length:253},(_,i)=>make(i,i===252?1.8:0));
 const scenarioSpider={stop(){}},resetGuided=()=>guided.stop(),marketDrawings=createMarketDrawingState();
 const objectTreeScope=()=>marketDrawingScope({kind:view,status:state,source,symbol:name,interval:loadedInterval});
-const studyProjection=()=>null,removeScenarioLayer=()=>false;
+const studyProjection=()=>null,removeScenarioLayer=()=>false,hiddenAdamRuns=new WeakSet();
 function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer();}
 const adamExamples=()=>[{start:bars.length-14,at:bars.length-12,price:bars.at(-12)[4],low:bars.at(-12)[4]-.3,type:'fvg',label:'FVG',side:'up',time:bars.at(-12)[0]+300}];
 window.setFxBasis=kind=>{
@@ -71,6 +71,7 @@ window.fxCase=(kind)=>{
  draw();
 };
 window.keepFxRows=count=>{bars=bars.slice(-count);draw();};
+window.fxLayerKey=()=>[guided.get(),guided.getRetained()].find(layer=>layer?.group==='fx')?.watch?.channel?.key;
 window.addFxClose=()=>bars=[...bars,make(bars.length)];
 window.addManual=()=>{marketDrawings.select('horizontal');marketDrawings.point({time:bars.at(-1)[0],price:114});};
 window.drawingState=()=>({primary:guided.get()?.group,retained:guided.getRetained()?.group,
@@ -86,12 +87,19 @@ ${exact('function adamChannelWidthSample(){','function readAdamActiveWatch(reque
 let dockOpen=true;
 const chartReadingDock={isOpen:()=>dockOpen,response(){},showChart:()=>{if(matchMedia('(max-width:760px)').matches)dockOpen=false;return true;},
  recordVerified:label=>byId('proof').textContent=label,showResearchAction(){}};
-${exact('function runAdamClearChart(){','function guidedIdentity(){')}
+${exact('function clearAdamGuided(target,finish){','function guidedIdentity(){')}
+window.removeFxInCurrentTab=()=>clearAdamGuided('fx');
 ${exact('function askStructure(','let adamAverage=null;')}
 ${exact('function guidedIdentity(){','function runAdamCandleCsv(action){')}
 ${exact('function readAdamActiveWatch(request){','function showSpiderChannel(')}
 const guided=createGuidedPlayback({paint:draw,allowed:()=>false,schedule:requestAnimationFrame,cancel:cancelAnimationFrame});
+function paintGuidedPlot(ctx,option){
+ const painted=paintRawGuidedPlot(ctx,option);
+ if(painted&&option.items.some(item=>['main','sub'].includes(item.channelScope)))window.fixtureFxPainted=true;
+ return painted;
+}
 function draw(){
+ window.fixtureFxPainted=false;
  context.clearRect(0,0,710,360);
  marketDrawings.setScope(objectTreeScope());
  const overlay=guided.get(),peer=guided.getRetained();
@@ -348,6 +356,43 @@ try{
        assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),pixels);
      }
      console.log('Blocked FX checks explain the verified candle or price-zone shortfall without drawing at '+width+'px '+(tr?'TR':'EN')+'.');
+   }
+   await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
+
+   for(const tr of [true,false]){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+     const [first,second]=await page.evaluate(()=>window.sameFxTab());
+     const firstTab=page.locator('[data-chart-tab="'+first+'"]'),secondTab=page.locator('[data-chart-tab="'+second+'"]');
+     for(const retained of [false,true]){
+       await firstTab.click();
+       await send(tr?'FX çiz':'Draw FX');
+       await page.waitForFunction(()=>document.querySelector('#proof').textContent.length>0);
+       if(retained){
+         await send('ICT çiz');
+         await page.waitForFunction(()=>document.querySelector('#proof').textContent.length>0);
+         assert.equal((await page.evaluate(()=>window.drawingState())).retained,'fx');
+       }
+       const originKey=await page.evaluate(()=>window.fxLayerKey());
+       assert.ok(originKey);
+       assert(await fxInk(),'FX is visible in its original tab');
+       await secondTab.click();
+       await page.locator('canvas').click();
+       assert.equal(await secondTab.getAttribute('aria-selected'),'true');
+       assert.equal(await secondTab.textContent(),await firstTab.textContent());
+       assert.equal(await page.evaluate(()=>window.fixtureFxPainted),false,'Completed FX must not paint in an identical neighboring chart tab');
+       if(!retained)assert.equal(await fxInk(),false,'The chart without another overlay has no FX pixels');
+       assert.equal(await page.evaluate(()=>window.fxLayerKey()),originKey,'The neighboring tab must not recompute the FX layer');
+       assert.equal(await page.evaluate(()=>window.removeFxInCurrentTab()),'absent');
+       await send('Temizle grafiği');
+       assert.equal(await page.evaluate(()=>window.fxLayerKey()),originKey,'Clearing the neighboring tab must keep the original FX layer');
+       await firstTab.click();
+       await page.locator('canvas').click();
+       assert(await page.evaluate(()=>window.fixtureFxPainted),'The original FX remains visible after returning to its tab');
+       assert.equal(await page.evaluate(()=>window.fxLayerKey()),originKey);
+     }
+     console.log('Completed FX stays on its original native chart tab at '+width+'px '+(tr?'TR':'EN')+'.');
    }
    await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
    await send('FX çiz');
