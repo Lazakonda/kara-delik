@@ -51,7 +51,9 @@ jobs:
           node-version: '24'
       - name: Install pinned Playwright and headless Chromium
         run: |
-          npm install --prefix "$RUNNER_TEMP/adam-e2e" playwright@1.62.1 --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/adam-e2e"
+          cp "$GITHUB_WORKSPACE/.github/ci/milky-way-browser/"{package.json,package-lock.json} "$RUNNER_TEMP/adam-e2e/"
+          npm ci --prefix "$RUNNER_TEMP/adam-e2e" --include=dev --ignore-scripts --no-audit --no-fund
           for attempt in 1 2; do
             if "$RUNNER_TEMP/adam-e2e/node_modules/.bin/playwright" install --with-deps --only-shell chromium; then
               exit 0
