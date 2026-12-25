@@ -5,17 +5,43 @@ const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
 const dispatch=source.split('\n').find(line=>line.includes('chartReadingDock.prepare(execute)'));
 assert(dispatch,'Production ADAM submit dispatch must be tested');
+const cut=(start,end)=>{
+ const from=source.indexOf(start),to=source.indexOf(end,from+1);
+ assert(from>=0&&to>from);return source.slice(from,to);
+};
+const suggestion=cut('async function suggestAdamTool(', 'const adamStatReports=');
+const guided=cut('function guidedIdentity()', 'function startGuided(');
+const tabOwner=cut('function currentChartTabScope()', 'function chartTabTarget(');
+
 const html=`<!doctype html><html class="mw-focus mission-shell"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
-<main id=terminal><div class=workbench-shell><div id=chart-panel><header><button id=anchor>Grafik</button></header><canvas id=chart tabindex=0></canvas></div>
+<main id=terminal><div class=workbench-shell><div id=chart-panel><header><button id=anchor>Grafik</button></header><select id=lens hidden><option value=15>15</option></select><canvas id=chart tabindex=0></canvas></div>
 <details class=market-question open><form id=question-form><label>Mesaj <input id=question-input></label><button>Sor</button></form><p id=question-answer role=status></p></details></div></main>
 <script type=module>
 import {mountChartReadingDock} from '/src/chart-reading-dock.js';
+import {mountChartTabs} from '/src/chart-tabs-view.js';
 const get=id=>document.getElementById(id),answer=get('question-answer'),form=get('question-form');
 let stops=0;
 const dock=mountChartReadingDock({chart:get('chart-panel'),launcherAnchor:get('anchor'),form,answer,phrase:(en,tr)=>tr,getContext:()=>'EUR/USD · 15 dk',onStop:()=>{stops++;}});
 dock.open({focus:false});
 const chartReadingDock=dock;dock.workspace={};
+const phrase=(_,tr)=>tr,byId=get,currentSymbol=()=>['EUR/USD'];
+const loadedInterval='15',source='biquote',view='bars',replayEnd=null,state='ready',bars=[[1800000000]],request=1,chartUpload='',chartType='candles';
+let chartQuestion=null,chartBroker='Default',pairOpen=false,finishMatch=null,applied=[];
+const pairWorkspace={isOpen:()=>pairOpen};
+const adamTools={closer:['Zoom in','Yakınlaştır']},adamQueries=new Set();
+${guided}
+${tabOwner}
+const chartTabs=mountChartTabs({before:document.querySelector('#chart-panel header'),phrase,getScope:currentChartTabScope,
+  owner:chartTabOwner,allowed:()=>true,read:async()=>{throw Error('Same-market tab must not read the feed');},install:()=>false,openSearch:()=>{}});
+const runAdamWorkspace=({id})=>{applied.push([id,chartTabs.list().find(tab=>tab.active)?.id]);return 'Uygulandı';};
+const renderChartAnswer=()=>{
+  answer.textContent=chartQuestion?.scopeNotice?'Grafik bağlamı değişti.':chartQuestion?.workspaceReply??'';
+  dock.response('ready');
+};
+dock.local.match=()=>new Promise(resolve=>{finishMatch=resolve;});
+${suggestion}
+
 form.addEventListener('submit',event=>{event.preventDefault();const text=get('question-input').value;
  if(text==='Hızlı kapatılan istek'){dock.prepare(()=>dock.response('working','Hızlı işlem hazırlanıyor'));return;}
  if(text==='XAU/USD grafiğini beş dakikalık aç ve kapanışa bak'){
@@ -24,13 +50,19 @@ form.addEventListener('submit',event=>{event.preventDefault();const text=get('qu
    else execute();
    return;
  }
+ if(text==='Bu görünümü biraz büyütebilir miyiz'){void suggestAdamTool(text);return;}
  if(text==='FX çiz'){answer.textContent=text;dock.response('ready');return;}
  if(text==='hemen'){answer.textContent='Hızlı yanıt';dock.response('ready');return;}
  if(text==='belirsiz'){answer.textContent='Sembolü seç';dock.response('clarify');return;}
  dock.response('working','Seçilen grafik yükleniyor…');
 });
 window.fixture={event:(kind,text)=>{if(!['working','drawing'].includes(kind))answer.textContent=text||'';dock.response(kind,text);},
- check:(text)=>dock.recordVerified(text),stops:()=>stops,handoff:()=>dock.showChart({protectDraft:true})};
+ check:(text)=>dock.recordVerified(text),stops:()=>stops,handoff:()=>dock.showChart({protectDraft:true}),
+ finishMatch:()=>{const resolve=finishMatch;finishMatch=null;resolve?.('closer');},
+ addTab:async()=>{const result=await chartTabs.add('EUR/USD',{focus:false});return result.kind;},
+ reopenTab:async()=>{const target=chartTabs.list().find(tab=>!tab.active);return (await chartTabs.select(target.id,null,{focus:false})).kind;},
+ broker:()=>{chartBroker='Other';},pair:()=>{pairOpen=true;},resetPair:()=>{pairOpen=false;},applied:()=>applied};
+
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async (req,res)=>{
@@ -148,6 +180,35 @@ try{
   assert.equal(await reply.locator('.ar-audit').count(),1);
   await ask('FX çiz');
   assert.equal(await reply.locator('.ar-body').count(),0);
+
+  const suggest=()=>ask('Bu görünümü biraz büyütebilir miyiz');
+  const finish=()=>page.evaluate(()=>window.fixture.finishMatch());
+  const action=page.getByRole('button',{name:'Aracı kullan',exact:true});
+  await suggest();
+  assert.equal(await page.evaluate(()=>window.fixture.addTab()),'ready');
+  assert.equal(await page.locator('[data-chart-tab]').count(),2);
+  await finish();
+  assert.equal(await reply.textContent(),'Grafik bağlamı değişti.','late result must not cross into an identical-looking tab');
+  assert.equal(await action.isVisible(),false);
+  await suggest();await finish();await action.waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.fixture.applied()),[],'proposal must not act on its own');
+  assert.equal(await page.evaluate(()=>window.fixture.reopenTab()),'ready');
+  await action.click();
+  assert.equal(await reply.textContent(),'Grafik bağlamı değişti.');
+  assert.deepEqual(await page.evaluate(()=>window.fixture.applied()),[],'a stale approval must not mutate the other tab');
+  await suggest();await finish();await action.waitFor();
+  await page.evaluate(()=>window.fixture.broker());await action.click();
+  assert.deepEqual(await page.evaluate(()=>window.fixture.applied()),[],'a stale approval must not cross brokers');
+  await suggest();await page.evaluate(()=>window.fixture.pair());await finish();
+  assert.equal(await reply.textContent(),'Grafik bağlamı değişti.');
+  assert.equal(await action.isVisible(),false);
+  await page.evaluate(()=>window.fixture.resetPair());
+  await suggest();await finish();await action.waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.fixture.applied()),[]);
+  await action.click();
+  assert.equal(await reply.textContent(),'Uygulandı');
+  assert.equal((await page.evaluate(()=>window.fixture.applied())).length,1);
+  console.log('ADAM tool suggestions stay with the original chart tab, broker and comparison context at '+width+'px.');
   assert.deepEqual(errors,[]);
   await page.close();
  }

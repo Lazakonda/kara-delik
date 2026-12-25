@@ -233,7 +233,11 @@ try {
      assert.equal(await pairPage.locator(selector+' a[href*="www.tradingview.com"]').count(),1);
    }
    assert.deepEqual(externalPairRequests,[]);
-   assert(seen.some(path=>path===pairAsset+'?v='+version));
+   const pairImport=sourceAssets.get('/src/pair-chart.js')[1].match(
+     /import\(\s*['"](\.\/vendor\/lightweight-charts-5\.0\.9\.standalone\.production\.mjs\?v=\d+)['"]\s*\)/);
+   assert(pairImport,'production comparison engine must retain an explicit asset revision');
+   const expectedPairAsset=new URL(pairImport[1],pairOrigin+'/src/pair-chart.js');
+   assert(seen.includes(expectedPairAsset.pathname+expectedPairAsset.search));
    console.log('Both comparison panes render from the pinned local chart engine with external requests blocked.');
  }finally{await pairPage.close();}
 
