@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99842";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99843";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -5711,8 +5711,11 @@ function adamPresetControlsMatch(active){
       return matches.length===1&&readLayerState(matches[0])===(active===id);
     });
 }
+function adamIndicatorApprovalScope(){
+  return JSON.stringify([chartTabs?.list().find(tab=>tab.active)?.id??null,chartTabOwner(),adamLayerScope()]);
+}
 function runAdamIndicatorPreset(id,original){
-  const before=layerSnapshot(),scope=adamLayerScope();
+  const before=layerSnapshot(),scope=adamIndicatorApprovalScope();
   const button=byId('chart-presets').querySelector('button[data-preset="'+id+'"]');
   const ready=()=>Boolean(layerSnapshot().key&&!spotlight&&!pairWorkspace?.isOpen()&&
     String(byId('lens').value)===String(loadedInterval)&&button?.isConnected&&!button.disabled&&
@@ -5735,8 +5738,8 @@ function runAdamIndicatorPreset(id,original){
   const owner=chartQuestion;
   chartReadingDock.showResearchAction(()=>{
     if(chartQuestion!==owner||!chartReadingDock.isOpen())return;
-    if(!ready()||adamLayerScope()!==scope||JSON.stringify(layerSnapshot())!==JSON.stringify(before)){
-      replyAdam(phrase('The chart or layers changed. Nothing applied.','Grafik veya göstergeler değişti. Set uygulanmadı.'));return;
+    if(!ready()||adamIndicatorApprovalScope()!==scope||JSON.stringify(layerSnapshot())!==JSON.stringify(before)){
+      replyAdam(phrase('The chart tab or layers changed. Nothing applied.','Grafik sekmesi veya göstergeler değişti. Set uygulanmadı.'));return;
     }
     const expected={...before,preset:id,ids};
     const painted=Boolean(before.custom&&adamCustomIsVisible(before.custom));
@@ -5748,7 +5751,7 @@ function runAdamIndicatorPreset(id,original){
   },original,phrase('Apply preset','Seti uygula'));
 }
 function runAdamCustomPeriods(requested,original){
-  const before=layerSnapshot(),scope=adamLayerScope();
+  const before=layerSnapshot(),scope=adamIndicatorApprovalScope();
   const ready=()=>Boolean(layerSnapshot().key&&!spotlight&&!pairWorkspace?.isOpen()&&
     String(byId('lens').value)===String(loadedInterval)&&adamPresetControlsMatch(activePreset));
   if(!ready()){
@@ -5775,8 +5778,8 @@ function runAdamCustomPeriods(requested,original){
   const owner=chartQuestion;
   chartReadingDock.showResearchAction(()=>{
     if(chartQuestion!==owner||!chartReadingDock.isOpen())return;
-    if(!ready()||adamLayerScope()!==scope||JSON.stringify(layerSnapshot())!==JSON.stringify(before)){
-      replyAdam(phrase('The chart or indicator changed. Nothing applied.','Grafik veya gösterge değişti. Yeni dönem uygulanmadı.'));return;
+    if(!ready()||adamIndicatorApprovalScope()!==scope||JSON.stringify(layerSnapshot())!==JSON.stringify(before)){
+      replyAdam(phrase('The chart tab or indicator changed. Nothing applied.','Grafik sekmesi veya gösterge değişti. Yeni dönem uygulanmadı.'));return;
     }
     const expected={...before,custom:{type,periods}};
     const spec={key:before.key,type,periods,painted:[]};
