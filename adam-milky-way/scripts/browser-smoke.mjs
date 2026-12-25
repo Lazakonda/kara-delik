@@ -169,6 +169,7 @@ const server=http.createServer((request,response)=>{
  const url = new URL(request.url,'http://localhost');
  seen.push(url.pathname+url.search);
  const entries = {
+  '/archive-restore-peer':['text/html','<!doctype html><title>Archive restore test tab</title>'],
   '/pair-fixture':['text/html','<!doctype html><meta name="viewport" content="width=device-width"><div id="left" style="height:220px"></div><div id="right" style="height:220px"></div>'],
   '/':['text/html',index.replace(/<link[^>]+fonts\.googleapis[^>]*>/,'')],
   '/src/access.css':['text/css',accessStyles],
@@ -510,6 +511,37 @@ try {
  assert.equal(backupPreview.untouched,undefined);
  assert.equal(backupPreview.conflict.conflicts,1);
  assert.equal(backupPreview.saved[0][4],12);
+ const archivePeer=await context.newPage();
+ try {
+   await archivePeer.goto(fixtureOrigin+'/archive-restore-peer');
+   const prepared=await page.evaluate(async()=>{
+     const api=await import('./src/archive-store.js'),key='XAU/USD|5',rows=[
+       [1800000000,10,13,9,12],[1800000300,10,13,9,12]];
+     await api.restoreArchiveEntries([{key,series:[[1800000000,10,12,9,11]]}]);
+     const input=[{key,series:rows}];
+     window.restoreArchiveSnapshot={key,input,preview:await api.previewArchiveRestore(input)};
+     return window.restoreArchiveSnapshot.preview;
+   });
+   await archivePeer.evaluate(async()=>{
+     const {replaceArchiveIfUnchanged}=await import('./src/archive-store.js');
+     await replaceArchiveIfUnchanged('XAU/USD|5',[[1800000000,10,12,9,11]],[[1800000300,10,12,9,11]]);
+   });
+   const checked=await page.evaluate(async()=>{
+     const {key,input,preview}=window.restoreArchiveSnapshot;
+     const api=await import('./src/archive-store.js');
+     const current=await api.previewArchiveRestore(input);
+     const trial=await api.restoreArchiveEntries(input,preview).then(()=>null,error=>error.message);
+     const unchanged=await api.loadArchive(key);
+     if(trial!=='archive-preview-changed')return {current,trial,unchanged};
+     const retried=await api.restoreArchiveEntries(input,current);
+     return {current,trial,unchanged,retried};
+   });
+   assert.deepEqual(checked.current,prepared,'another tab did not change the totals');
+   assert.equal(checked.trial,'archive-preview-changed');
+   assert.deepEqual(checked.unchanged,[[1800000300,10,12,9,11]]);
+   assert.deepEqual(checked.retried,prepared);
+   console.log('Archive restore rejects a stale preview even when another tab preserves the totals.');
+ }finally{await archivePeer.close();}
  await page.evaluate(async()=>{
    const {chooseRestoreScope,createBackupImportGate}=await import('./src/restore-scope.js');
    const gate=createBackupImportGate();
