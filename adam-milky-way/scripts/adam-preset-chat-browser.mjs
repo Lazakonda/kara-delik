@@ -25,7 +25,7 @@ import {adamLayerTransaction} from '/src/adam-layer-transaction.js';
 import {createLayerHistory} from '/src/adam-conversation.js';
 const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr,currentSymbol=()=>['BTC/USD'];
 let source='Kraken',loadedInterval=5,chartBroker='',view='bars',state='ready',replayEnd=null,chartOffset=0,spotlight='',pair=false,chartQuestion=null,disturb=false,blockDraw=false;
-const pairWorkspace={isOpen:()=>pair},analysis=null,indicatorToolbar=null;
+const chartTabs=null,pairWorkspace={isOpen:()=>pair},analysis=null,indicatorToolbar=null;
 const bars=[[1,2,3,4,5]],chartTabOwner=()=>JSON.stringify([source,loadedInterval,view]);
 const names={basic:'Sade',structure:'Yapı ve likidite',ict:'ICT inceleme',gann:'Gann & Fibonacci'};
 ${take('const layerNames =','const majorCurrencies =')}
