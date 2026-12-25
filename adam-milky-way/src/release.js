@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '99858';
-export const releaseLabel = '5.1.123';
+export const releaseVersion = '99859';
+export const releaseLabel = '5.1.124';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
@@ -74,7 +74,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     const copy=${JSON.stringify(failureCopy)};
     let failure='', elapsed='loading',attempts=0,timer=null,entry=null,waiting=false,detail='';
     const delays=[400,1300];
-    const startAt=(globalThis.performance?.now?.()??0)-1000;
+    let attemptStart=(globalThis.performance?.now?.()??0)-1000;
     const detach=()=>{clearTimeout(timer);timer=null;waiting=false;};
     const loading=()=>document.documentElement.hasAttribute('data-adam-starting')&&status.isConnected;
     const sync=(focus=false)=>{
@@ -105,17 +105,22 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     };
     // Resource timing is advisory. Only show a local filename and a real
     // HTTP error, never a complete URL, password, or the user's chart data.
-    const failedAsset=()=>{
+    const failedAsset=rootUrl=>{
       try{
         const files=globalThis.performance?.getEntriesByType?.('resource')??[];
+        const root=files.findLast(item=>item.initiatorType==='script'&&item.name===rootUrl&&item.startTime>=attemptStart);
         for(let i=files.length-1;i>=0;i--){
           const item=files[i];
           if(item.initiatorType!=='script'||item.responseStatus<400||!(item.responseStatus<=599)||
-             !terminalScript(item.name,true)||item.responseEnd<startAt)continue;
-          return ' '+new URL(item.name).pathname.split('/').pop()+' · HTTP '+item.responseStatus;
+             !terminalScript(item.name,true)||item.startTime<attemptStart)continue;
+          const name=new URL(item.name).pathname.split('/').pop();
+          // A successful root followed by a failed nested import stays failed in
+          // this document's module map. A new root URL cannot retry that import.
+          const nested=name!=='observatory.js'&&root?.responseStatus>=200&&root.responseStatus<300&&item.startTime>=root.startTime;
+          return {detail:' '+name+' · HTTP '+item.responseStatus,nested};
         }
       }catch{}
-      return '';
+      return null;
     };
     // A script element error means the module graph never ran. Do not
     // replay runtime errors or slow downloads that may still initialize.
@@ -137,6 +142,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
         // when the document was already slow before the first failure.
         status.textContent=copy.recovering+' · '+attempts+'/'+delays.length+'…';
         status.dataset.phase='recovering';
+        attemptStart=globalThis.performance?.now?.()??0;
         document.head.appendChild(next);
       },delays[attempts]);
     };
@@ -150,8 +156,9 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
       const asset=event.target;
       if(!loading()||failure==='startup'||asset?.tagName!=='SCRIPT'||!terminalScript(asset.src))return;
       if(entry&&asset!==entry||waiting)return;
-      detail=failedAsset()||detail;
-      if(event.isTrusted&&asset.type==='module'&&attempts<delays.length&&
+      const evidence=failedAsset(asset.src);
+      detail=evidence?.detail??'';
+      if(event.isTrusted&&!evidence?.nested&&asset.type==='module'&&attempts<delays.length&&
         (entry||new URL(asset.src).search==='?v=${version}')){
         entry=asset;waiting=true;
       }

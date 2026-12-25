@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {prepareTerminalBoot} from '../src/release.js';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const fixture='<!doctype html><html><head><script type="module" src="src/observatory.js?v=100"></script></head><body><main>Grafik hazır</main></body></html>';
-let respondSlow=()=>{};
+let respondSlow=()=>{},onceRoot=0,onceDependency=0;
 const server=createServer((request,response)=>{
  const url=new URL(request.url,'http://localhost');
  if(url.pathname==='/'){
@@ -14,6 +14,10 @@ const server=createServer((request,response)=>{
  if(url.pathname.endsWith('.css'))return response.setHeader('Content-Type','text/css').end('');
  const mode=request.headers.cookie?.match(/fixture-mode=([a-z-]+)/)?.[1];
  if(url.pathname.endsWith('dependency.js')){
+  if(mode==='dependency-once'){
+   if(++onceDependency===1)return response.writeHead(503,{'Cache-Control':'no-store'}).end();
+   return response.setHeader('Content-Type','text/javascript').end('document.documentElement.removeAttribute("data-adam-starting");document.getElementById("adam-entry-wait").remove();');
+  }
   if(mode==='dependency-runtime')return response.setHeader('Content-Type','text/javascript').end('throw new Error("test-private-value");');
   return response.writeHead(503).end();
  }
@@ -22,6 +26,7 @@ const server=createServer((request,response)=>{
   if(mode==='files')return response.writeHead(503).end();
   response.setHeader('Content-Type','text/javascript');
   if(mode==='runtime')return response.end('throw new Error("test-private-value");');
+  if(mode==='dependency-once')onceRoot++;
   if(mode.startsWith('dependency'))return response.end('import "./dependency.js";');
   if(mode==='slow'){
    respondSlow=()=>response.end('document.documentElement.removeAttribute("data-adam-starting");document.getElementById("adam-entry-wait").remove();');
@@ -48,6 +53,17 @@ try{
    assert(await retry.evaluate(element=>element===document.activeElement));
    assert.equal(await page.getByText('Grafik hazır').isVisible(),false);
   }
+  onceRoot=onceDependency=0;
+  await page.goto(url+'/?mode=dependency-once',{waitUntil:'commit'});
+  await page.waitForSelector('#adam-entry-status[data-phase=files]');
+  assert.match(await page.locator('#adam-entry-status').textContent(),/dependency[.]js · HTTP 503/);
+  assert.equal(onceDependency,1,'the module map retains the failed nested import in this document');
+  assert.equal(onceRoot,1,'confirmed nested failures must not repeat the root download in the same document');
+  const reload=page.getByRole('button',{name:'Giriş ekranına dön'});
+  assert(await reload.isVisible());await reload.click();
+  await page.getByText('Grafik hazır').waitFor();
+  assert.equal(onceRoot,2);assert.equal(onceDependency,2,'a new document retries the dependency');
+  console.log('Confirmed nested startup failure offers a fresh-document retry without redundant root downloads at '+width);
   await page.goto(url+'/?mode=slow',{waitUntil:'commit'});
   await page.waitForSelector('#adam-entry-status[data-phase=slow]');
   await page.waitForSelector('#adam-entry-status[data-phase=stalled]');
