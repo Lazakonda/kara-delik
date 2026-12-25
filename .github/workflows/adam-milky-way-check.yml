@@ -38,7 +38,7 @@ jobs:
   browser:
     name: Browser smoke (mobile and desktop)
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: adam-milky-way
@@ -81,6 +81,7 @@ jobs:
           node scripts/adam-workspace-actions-browser.mjs
           node scripts/adam-indicator-dialogue-browser.mjs
           node scripts/adam-scenario-browser.mjs
+          node scripts/adam-fx-draw-browser.mjs
           node scripts/adam-image-entrypoints-browser.mjs
           node scripts/adaptive-experience-smoke.mjs
           node scripts/entry-motion-browser-smoke.mjs

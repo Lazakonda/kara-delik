@@ -28,3 +28,7 @@ assert.equal(packages['node_modules/playwright'].optionalDependencies.fsevents,p
 assert.deepEqual(packages['node_modules/fsevents'].os,['darwin']);
 assert.equal(packages['node_modules/fsevents'].optional,true);
 console.log('Browser release dependencies install from the committed npm integrity lock.');
+
+assert.match(workflow, /^ +node scripts\/adam-fx-draw-browser\.mjs[ \t]*$/m,
+  'the release browser job must check FX and ICT coexistence, chart clearing and missing-data refusal');
+console.log('Release browser job includes the ADAM FX and ICT safety suite.');
