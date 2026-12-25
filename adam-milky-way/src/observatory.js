@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99844";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99845";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -11539,12 +11539,15 @@ function currentStudyAnswer(study){
   if(!gate.ready)return {text:chartOffset?phrase('Return to the latest candle to see the plan.','Plan için son muma dön.'):
     (gate.note||studyNotice())+' '+phrase('Plan paused.','Plan duraklatıldı.')};
   if(study.revision!==studyRevision()||study.key!==studyDecisionKey(gate)){
+    // A corrected candle or changed setting is not a newer verified close.
+    const stillPaused=()=>study.stopTouched===true&&!(bars.at(-1)?.[0]>study.closeTime);
+    if(stillPaused())return {text:pausedStudyReviewNotice()};
     if(study.plot&&study===adamScenarioLayer&&!study.queued){
       study.queued=true;
       queueMicrotask(()=>{
         study.queued=false;
         if(chartQuestion?.comparisonStudy!==study||study!==adamScenarioLayer||study.scope!==studyScope()||
-          !studyGate().ready||document.hidden||chartReadingDock?.isPreparing?.()||byId('question-form').hasAttribute('data-adam-busy'))return;
+          !studyGate().ready||stillPaused()||document.hidden||chartReadingDock?.isPreparing?.()||byId('question-form').hasAttribute('data-adam-busy'))return;
         void runScenarioStudy(currentChartTabScope(),true,true,null,study.focus);
       });
     }

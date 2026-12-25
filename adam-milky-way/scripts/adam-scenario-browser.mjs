@@ -84,6 +84,8 @@ const present=text=>{output.textContent=text;};
 const visibleCandleEnd=()=>bars.length-chartOffset,format=n=>n.toFixed(3);
 const chartReadinessEvidence=({last,minutes})=>({kind:'ready',lastClosed:last+minutes*60});
 ${source('function currentAdamIndicatorReading(', 'function adamPriceAlarmScope(')}
+window.getFixtureStudy=()=>({close:lastCompletedAdamStudy?.closeTime,paused:lastCompletedAdamStudy?.stopTouched===true,
+ running:chartQuestion?.studyJob===true});
 window.setAtrFixtureGap=()=>{bars.splice(bars.length-5,1);draw();};
 function renderChartAnswer(){
  if(chartQuestion){
@@ -285,6 +287,7 @@ byId('clear-history-pan').onclick=()=>{
 };
 byId('revise-history').onclick=()=>{const i=bars.length-chartOffset-3;
  bars=bars.map((row,n)=>n===i?[row[0],row[1],row[2]+.125,row[3],row[4]]:row);if(byId('revise-history').dataset.acceptRevision==='true')marketRevision++;draw();
+ if(byId('revise-history').dataset.refreshAnswer==='true')renderChartAnswer();
 };
 let shortSaved=null;
 byId('short-fixture').onclick=()=>{
@@ -347,6 +350,31 @@ try{
     assert.doesNotMatch(await answer.innerText(),/TP |SL |Entry test|Giriş koşulu|Koşullu|Conditional/);
   }
   console.log('A reloaded source interval cannot revive a paused ADAM plan on the same close at '+width+'px.');
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    const anchor=await canvas.getAttribute('data-latest-close');
+    assert(await page.evaluate(()=>window.observeDraftStop()));
+    const revised=page.locator('#revise-history');
+    await revised.evaluate(el=>{el.dataset.acceptRevision='true';el.dataset.refreshAnswer='true';});
+    await revised.click();
+    const paused=tr?/Daha yeni doğrulanmış bir kapanış yok.*Taslak duraklatılmış durumda/is:
+      /No newer verified close.*The draft remains paused/is;
+    await wait(tr?/taslak duraklatılmış durumda|sekiz senaryo|koşullu|yeni bir karşılaştırma iste/i:
+      /draft remains paused|conditional|request a fresh comparison/i);
+    await page.waitForFunction(()=>!window.getFixtureStudy().running);
+    assert.match(await answer.innerText(),paused,'a same-close OHLC revision must not reactivate a stopped draft');
+    assert.equal(await canvas.getAttribute('data-latest-close'),anchor);
+    assert.equal(await canvas.getAttribute('data-reference-only'),'true');
+    assert.equal(await page.evaluate(()=>window.getFixtureStudy().paused),true);
+    await page.locator('#next').click();
+    await page.waitForFunction(at=>window.getFixtureStudy().close+300>Number(at)&&!window.getFixtureStudy().running,anchor);
+    assert.doesNotMatch(await answer.innerText(),paused);
+    assert.equal(await canvas.getAttribute('data-reference-only'),'false');
+  }
+  console.log('A same-close data revision cannot auto-refresh a paused ADAM draft; a new close can at '+width+'px.');
   // A question about showing a saved plan is not permission to draw it.
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
