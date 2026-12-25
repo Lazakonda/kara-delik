@@ -14,6 +14,8 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <input id="csv" type="file" aria-label="Grafik CSV"><output id="csv-status"></output>
 <button id="chart-accept" type="button">Grafik CSV onayla</button>
 <button id="archive-preview" type="button">Arşiv CSV önizle</button>
+<button id="archive-preview-cancel" type="button">Önizlemeyi durdur</button>
+<button id="chat-stop" type="button">Yanıtı durdur</button>
 <button id="archive-accept" type="button">Arşiv CSV onayla</button>
 <form><label>ADAM <input id="message"></label><button>Sor</button></form><output></output>
 <select id=lens><option selected value=5>5 dk</option></select>
@@ -27,8 +29,7 @@ import {withinRequestBudget} from '/src/request-budget.js';
 const phrase=(en,tr)=>tr,language=1,byId=id=>document.getElementById(id);
 let view='bars',state='ready',replayEnd=null,chartOffset=0,loadedInterval='5',symbol='XAU/USD';
 let chartUpload=0,csvMessage,source='biquote',bars=[],lastChart=null;
-let archiveFilesToPreview=null,archiveRead=0,archivePreviewJob=null,archivePreviewCancelled=false,
-    archivePreviewTimedOut=false,archivePreviewOffsetChanged=false,chartQuestion,historyMessage,lastArchiveImport=null;
+let archiveFilesToPreview=null,archiveRead=0,chartQuestion,historyMessage,lastArchiveImport=null;
 let clock=Date.now();Date.now=()=>clock;
 const pendingImports={archive:null,chart:null},archives=new Map(),contextSeries=new Map(),currentSymbol=()=>[symbol],pairWorkspace={isOpen:()=>false};
 const archiveKey=()=>symbol+'|5',chartTabOwner=()=>symbol,brokerFields=()=>['',''];
@@ -40,7 +41,9 @@ const renderChartAnswer=()=>document.querySelector('form + output').textContent=
 const clearHistory=()=>{historyMessage=null;};
 const renderDataImports=()=>{},renderHistory=()=>{},labelArchivePicker=()=>{},updateNavigation=()=>{},renderBenchmark=()=>{},revealed=()=>[];
 const brokerImportIssue=e=>e.message==='csv-identity'?['CSV identity mismatch','CSV kimliği uyuşmuyor']:null;
-const stopArchivePreview=()=>{const job=archivePreviewJob;archivePreviewJob=null;job?.controller.abort();};
+const archivePreviewButton=byId('archive-preview');
+${get('let archivePreviewJob=null','// UTC offset changes')}
+byId('chat-stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;};
 ${get('async function previewArchiveFiles(', 'function adamArchiveScope(')}
 ${get('function adamArchiveScope(', 'function renderDataImports(')}
 ${get('function cancelDataImport(', 'function exportPreImport(')}
@@ -59,7 +62,21 @@ document.querySelector('form').addEventListener('submit',e=>{
  if(command)void runAdamArchiveCsv(command);else chartQuestion=null;
 });
 window.fixture={switch(){symbol='EUR/USD';},back(){symbol='XAU/USD';},advance(ms){clock+=ms;},
- debug:()=>({historyMessage,pending:pendingImports.archive,lastArchiveImport,pendingChart:pendingImports.chart,lastChart}),stored:()=>loadArchive('XAU/USD|5').then(x=>x??[]),
+ armAbort(kind){
+  const readerMethod=FileReader.prototype.readAsArrayBuffer,blobMethod=Blob.prototype.arrayBuffer;
+  delete document.body.dataset.csvReadAborted;
+  const cancel=()=>byId(kind==='chat'?'chat-stop':'archive-preview-cancel').click();
+  const restore=()=>{FileReader.prototype.readAsArrayBuffer=readerMethod;Blob.prototype.arrayBuffer=blobMethod;};
+  Blob.prototype.arrayBuffer=function(...args){
+   restore();const pending=blobMethod.apply(this,args);cancel();return pending;
+  };
+  FileReader.prototype.readAsArrayBuffer=function(...args){
+   restore();
+   this.addEventListener('abort',()=>{document.body.dataset.csvReadAborted=kind;},{once:true});
+   readerMethod.apply(this,args);cancel();
+  };
+ },
+ debug:()=>({previewReading:Boolean(archivePreviewJob),previewCancelled:archivePreviewCancelled,historyMessage,pending:pendingImports.archive,lastArchiveImport,pendingChart:pendingImports.chart,lastChart}),stored:()=>loadArchive('XAU/USD|5').then(x=>x??[]),
 };
 document.body.dataset.ready='yes';
 </script>`;
@@ -118,7 +135,19 @@ try{
   await ask('CSV içe aktar');await text(/CSV’yi seç/);
   await attach(fixture('EUR/USD'));await ask('CSV önizle');await text(/kimliği uyuşmuyor/);
   assert.equal((await act('stored')).length,0);
-  await attach(fixture());await ask('CSV önizle');await text(/40 yeni mum/);
+  await attach(fixture());
+  for(const kind of ['native','chat']){
+   await act('armAbort',kind);
+   if(kind==='native')await page.getByRole('button',{name:'Arşiv CSV önizle'}).click();
+   else await ask('CSV önizle');
+   await page.waitForFunction(()=>window.fixture.debug().previewCancelled&&!window.fixture.debug().previewReading);
+   assert.equal(await page.locator('body').getAttribute('data-csv-read-aborted'),kind,
+    'Stopping an archive preview must abort the browser file read');
+   assert.equal((await act('debug')).pending,null);
+   assert.equal((await act('stored')).length,0);
+  }
+  await ask('CSV önizle');await text(/40 yeni mum/);
+  console.log('Native and chat archive cancellation aborts the CSV read and retains the selected file at '+width+'.');
   assert.equal((await act('stored')).length,0);
   await ask('CSV önizlemesini iptal et');await text(/Dosya seçimin duruyor/);
   await ask(approve);await text(/geçerli ve güncel önizleme yok/);
