@@ -26,7 +26,11 @@ export function readRestorePreview(restore,operation,timeoutMs=15000){
 
 // A preview deadline must stop the browser's read, not just ignore its result.
 export function readRestoreBackupFile(restore,file,timeoutMs=15000){
-  return readRestorePreview(restore,signal=>new Promise((resolve,reject)=>{
+  return readRestorePreview(restore,signal=>readLocalUtf8File(file,signal),timeoutMs);
+}
+
+export function readLocalUtf8File(file,signal){
+  return new Promise((resolve,reject)=>{
     signal.throwIfAborted();
     const reader=new FileReader();
     const cleanup=()=>{
@@ -44,7 +48,7 @@ export function readRestoreBackupFile(restore,file,timeoutMs=15000){
     signal.addEventListener('abort',cancel,{once:true});
     try{reader.readAsText(file,'UTF-8');}
     catch(error){cleanup();reject(error);}
-  }),timeoutMs);
+  });
 }
 
 // Leaving the source panel cancels a pending preview, not a confirmed write.

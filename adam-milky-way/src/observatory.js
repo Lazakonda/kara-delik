@@ -114,7 +114,7 @@ import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisp
 import {autoProfileForChart} from './auto-scan-clock.js?v=99430';
 import {mountExperiencePanel} from './experience-design.js?v=99580';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99345';
-import {beginJournalRestore,chooseRestoreScope,createBackupImportGate,readRestoreBackupFile,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99874';
+import {beginJournalRestore,chooseRestoreScope,createBackupImportGate,readLocalUtf8File,readRestoreBackupFile,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99875';
 import {pairFetchPolicy} from './pair-refresh.js?v=99337';
 import {readMotionPreference,saveMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99341';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99874";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99875";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -1597,7 +1597,7 @@ async function rerunPortableResearch(file){
   try{
     if(file.size>maxPortableBytes)throw Error('research-packet');
     const {settings,candles,sha256,secondMode}=await withinRequestBudget([controller.signal],15000,async signal=>{
-      const raw=await file.text();
+      const raw=await readLocalUtf8File(file,signal);
       signal.throwIfAborted();
       return readPortableResearch(raw);
     });
