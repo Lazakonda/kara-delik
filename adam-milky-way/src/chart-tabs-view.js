@@ -1,7 +1,7 @@
 import {createChartTabs} from './chart-tabs-state.js?v=99567';
 import {createChartTabTransition} from './chart-tab-transition.js?v=99567';
 
-export function mountChartTabs({before,phrase,getScope,allowed,read,install,owner,openSearch}){
+export function mountChartTabs({before,phrase,getScope,allowed,read,install,owner,openSearch,onActiveChange}){
  const doc=before?.ownerDocument,initial=getScope();
  if(!doc||!initial)return null;
  const tabs=createChartTabs(initial);
@@ -14,7 +14,7 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
  const reserve=()=>panel?.style.setProperty('--mw-tabs-height',wrap.offsetHeight+'px');
  const observer=doc.defaultView.ResizeObserver?new doc.defaultView.ResizeObserver(reserve):null;
  observer?.observe(wrap);reserve();
- let key='',operation=null,installing=false;
+ let key='',operation=null,installing=false,activeId=tabs.list().find(row=>row.active)?.id;
  const text=(en,tr)=>phrase(en,tr),buttonFor=id=>list.querySelector('[data-chart-tab="'+id+'"]');
  const transition=createChartTabTransition({read,owner,eligible:allowed,notify({kind,scope}){
   if(kind==='loading')status.textContent=text('Loading ','Yükleniyor: ')+scope.symbol;
@@ -39,6 +39,8 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
   const can=allowed(),busy=Boolean(transition.pending());
   if(can&&!busy)tabs.sync(getScope());
   const rows=tabs.list(),current=JSON.stringify([rows,can,busy,text('Charts','Grafikler')]);
+  const nextId=rows.find(row=>row.active)?.id;
+  if(nextId!==activeId){activeId=nextId;onActiveChange?.();}
   if(current===key)return;
   const focus=doc.activeElement?.dataset?.chartTab;
   key=current;

@@ -21,7 +21,7 @@ import {mountCandleDataView} from './candle-data-view.js?v=99573';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=99572';
 import {renderWatchListCards} from './watch-list-cards.js?v=99569';
 import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=99569';
-import {mountChartTabs} from './chart-tabs-view.js?v=99647';
+import {mountChartTabs} from './chart-tabs-view.js?v=99877';
 import {mountChartSelectPopover} from './chart-select-popover.js?v=99566';
 import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
 import {readScanSymbolCoverage,formatScanSymbolCoverage} from './adam-scan-symbol-coverage.js?v=99656';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99876";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99877";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -7533,6 +7533,7 @@ function resetTrace() {
 
 function renewMarketRequest() {
   cancelWorkspaceResume();
+  cancelChartCsvRead();
   marketRequest.abort();
   marketRequest = new AbortController();
   stopHistorySearch();
@@ -12970,28 +12971,48 @@ function showBrokerChart(data, label, interval, initialReplay=null) {
   trace();
 }
 
+let chartCsvRead=null;
+function activeChartCsvTab(){
+  return chartTabs?.list().find(tab=>tab.active)?.id??null;
+}
+function cancelChartCsvRead(){
+  const job=chartCsvRead;
+  chartCsvRead=null;
+  job?.abort();
+}
+function onChartCsvTabChange(){
+  cancelChartCsvRead();
+  pendingImports.chart=null;
+  csvMessage=null;
+  byId('csv-status').textContent='';
+  renderDataImports();
+}
 byId('csv').addEventListener('change', async (event) => {
   const file = event.target.files[0];
   event.target.value = '';
   if (!file) return;
-  const selected = ++chartUpload;
+  cancelChartCsvRead();
+  const controller=chartCsvRead=new AbortController();
+  const tab=activeChartCsvTab(),selected=++chartUpload;
   pendingImports.chart = null;
   renderDataImports();
   const symbol = currentSymbol()[0], interval = Number(byId('lens').value);
   const inputs = brokerFields('chart');
+  const current=()=>!controller.signal.aborted&&selected===chartUpload&&tab===activeChartCsvTab()&&
+    currentSymbol()[0]===symbol&&Number(byId('lens').value)===interval;
   csvMessage = null;
   byId('csv-status').textContent = '';
   try {
     if (file.size > 3000000) throw new Error('size');
-    const incoming = await parseCsvFile(file, interval, inputs, false, undefined, symbol);
-    if (selected !== chartUpload || currentSymbol()[0] !== symbol || Number(byId('lens').value) !== interval) return;
+    const incoming = await parseCsvFile(file, interval, inputs, false, controller.signal, symbol);
+    if (!current()) return;
     pendingImports.chart = {
-      symbol, version: selected, interval, inputs, label: inputs[0],
+      symbol, tab, version: selected, interval, inputs, label: inputs[0],
       zone: inputs[1] || 'UTC', before: source === 'CSV' ? bars : [], plan: planArchiveImport([], [incoming], interval),
     };
     renderDataImports();
   } catch (error) {
-    if (selected !== chartUpload || currentSymbol()[0] !== symbol || Number(byId('lens').value) !== interval) return;
+    if (!current()) return;
     const issues = {
       'csv-identity': ['The declared CSV symbol, source, timeframe or UTC setting does not match this chart.',
         'CSV’de yazan sembol, kaynak, zaman dilimi veya UTC ayarı bu grafikle uyuşmuyor.'],
@@ -13000,6 +13021,8 @@ byId('csv').addEventListener('change', async (event) => {
     };
     csvMessage = issues[error.message] ?? brokerImportIssue(error) ?? ['Check CSV dates, duplicate rows and OHLC values.', 'CSV tarihlerini, yinelenen satırları ve OHLC değerlerini kontrol et.'];
     byId('csv-status').textContent = csvMessage[language];
+  } finally {
+    if(chartCsvRead===controller)chartCsvRead=null;
   }
 });
 
@@ -14490,7 +14513,7 @@ async function runAdamArchiveCsv(command){
 
 function currentImportScope(record, role) {
   return record.symbol === currentSymbol()[0] && record.interval === Number(byId('lens').value) &&
-    (role === 'chart' ? record.version === chartUpload : record.key === archiveKey() && record.version === archiveRead) &&
+    (role === 'chart' ? record.version === chartUpload && record.tab === activeChartCsvTab() : record.key === archiveKey() && record.version === archiveRead) &&
     brokerFields(role).every((value, index) => value === record.inputs[index]);
 }
 
@@ -16251,7 +16274,7 @@ function installChartTab(packet,scope){
   return state==='ready'&&currentSymbol()[0]===scope.symbol&&String(loadedInterval)===scope.interval&&chartType===scope.type;
 }
 chartTabs=mountChartTabs({before:chartPanel.querySelector('.terminal-header'),phrase,getScope:currentChartTabScope,
-  allowed:canUseChartTabs,owner:chartTabOwner,read:readChartTab,install:installChartTab,openSearch:openWorkspaceSymbolSearch});
+  allowed:canUseChartTabs,owner:chartTabOwner,read:readChartTab,install:installChartTab,openSearch:openWorkspaceSymbolSearch,onActiveChange:onChartCsvTabChange});
 
 byId('image-next-step').addEventListener('click', (event) => {
   const action = event.currentTarget.dataset.action;
