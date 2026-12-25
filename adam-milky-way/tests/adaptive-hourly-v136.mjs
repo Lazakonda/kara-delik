@@ -80,7 +80,7 @@ assert.equal(inspectAdaptiveLiveSearch(roll,{...withNative,feedPaused:true},opts
 const code=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 const logic=code.slice(code.indexOf('let adaptiveHourly=null;'),code.indexOf('function recentChartPlan(){'));
 let complete, calls=0, redraws=0, market=new AbortController();
-const env={scope, selected:['EUR/USD'], chartLevelMode:'adaptive', currentChartLevelMode:()=>env.chartLevelMode, request:1, document:{hidden:false},
+const env={scope, selected:['EUR/USD'], chartLevelMode:'adaptive', currentChartLevelMode:()=>env.chartLevelMode, request:1,marketConnectionEpoch:0,feedWarning:false, document:{hidden:false},
   navigator:{onLine:true},view:'bars',state:'ready',chartOffset:0,replayEnd:null, marketRequest:market,
   Date:{now:()=>(cutoff+2)*1000},withinRequestBudget,supportsNativeAdaptive,nativeAdaptiveInterval,currentSymbol:()=>env.selected,
   fetchBars:(_symbol,interval)=>{assert.equal(interval,'60');calls++;return new Promise(resolve=>{complete=resolve;});},
@@ -103,3 +103,44 @@ complete({source:'biquote',series:native});await new Promise(setImmediate);
 assert.equal(redraws,1,'late response must not redraw a different chart');
 assert.equal(run('adaptiveContextInput(scope,at).nativeAdaptive'),undefined);
 console.log('Adaptive hourly: same source/symbol and overlap equality, no missing-hour or open-bar inference, standard/replay gates unchanged.');
+
+
+const handlers={};
+Object.assign(env,{
+  source:'biquote',bars:roll,feedWarning:false,feedIssue:'',refreshDue:0,
+  refreshConnectionRequest:null,comparisonController:null,customPair:null,
+  window:{addEventListener:(event,fn)=>{handlers[event]=fn;}},
+  updateConnectionDisplay:()=>{},canRetryMarket:()=>false,
+  followCandles:()=>{env.feedWarning=false;},
+});
+const start=code.indexOf("window.addEventListener('offline',()=>{");
+const endEvents=code.indexOf('const startupHash=location.hash;',start);
+assert(start>=0&&endEvents>start);
+run(code.slice(start,endEvents));
+const disconnect=()=>{env.navigator.onLine=false;handlers.offline();};
+const reconnect=()=>{env.navigator.onLine=true;handlers.online();};
+const read=()=>run('adaptiveContextInput(scope,at)');
+const lookup=()=>run('requestAdaptiveHourly(scope,at)');
+const settle=()=>new Promise(setImmediate);
+lookup();
+assert.equal(calls,3);
+disconnect();assert.equal(env.feedWarning,true);
+reconnect();assert.equal(env.feedWarning,false,'the visible chart recovered first');
+complete({source:'biquote',series:native});await settle();
+assert.equal(read().nativeAdaptive,undefined,'an upper-period read from before a disconnect cannot certify the recovered chart');
+assert.equal(inspectAdaptiveLiveSearch(roll,read(),opts).kind,'no-context');
+assert.equal(redraws,1,'discarded context cannot repaint analysis');
+lookup();assert.equal(calls,4,'a stale slot must not delay a fresh request');
+complete({source:'biquote',series:native});await settle();
+assert.equal(inspectAdaptiveLiveSearch(roll,read(),opts).kind,'found');
+assert.equal(redraws,2);
+disconnect();assert.equal(read().nativeAdaptive,undefined,'offline contexts cannot reuse an earlier verified slot');
+reconnect();assert.equal(read().nativeAdaptive,undefined,'recovery does not re-verify the old slot');
+lookup();const obsolete=complete;assert.equal(calls,5);
+disconnect();reconnect();
+lookup();assert.equal(calls,6,'a pre-disconnect pending slot cannot block a new lookup');
+complete({source:'biquote',series:native});await settle();
+obsolete({source:'biquote',series:[]});await settle();
+assert.equal(inspectAdaptiveLiveSearch(roll,read(),opts).kind,'found','late completion cannot replace the fresh context');
+assert.equal(redraws,3);
+console.log('Adaptive hourly rejects cached and delayed context across a disconnect; a fresh verified read restores analysis.');

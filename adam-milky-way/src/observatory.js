@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99855";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99856";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2446,25 +2446,30 @@ const frozenKey=plan=>plan?[plan.symbol,plan.source,plan.interval,plan.mode,plan
 let autoPin=false, frozenAutoMode='', dismissedConfirmation='',explicitChartModeScope='';
 const chartModeScope=()=>[currentSymbol()[0],loadedInterval].join('|');
 let adaptiveHourly=null;
+const adaptiveHourlyKey=(context,now)=>JSON.stringify([
+  marketConnectionEpoch,request,context.symbol,context.source,String(context.interval),Math.floor(now/3600),
+]);
 function adaptiveContextInput(context,now){
-  if(!supportsNativeAdaptive(context)||context.replay||context.panned||context.feedPaused||context.view!=='bars'||
+  if(navigator.onLine===false||feedWarning||!supportsNativeAdaptive(context)||context.replay||context.panned||context.feedPaused||context.view!=='bars'||
     context.state!=='ready'||currentChartLevelMode()!=='adaptive')return context;
-  const key=[request,context.symbol,context.interval,Math.floor(now/3600)].join('|');
+  const key=adaptiveHourlyKey(context,now);
   return adaptiveHourly?.key===key&&adaptiveHourly.data&&now-adaptiveHourly.fetchedAt<300?
     {...context,nativeAdaptive:adaptiveHourly.data}:context;
 }
 function requestAdaptiveHourly(context,now){
   const nativeInterval=nativeAdaptiveInterval(context);
-  if(!nativeInterval||document.hidden||navigator.onLine===false)return;
+  if(!nativeInterval||document.hidden||navigator.onLine===false||feedWarning)return;
   const [symbol]=currentSymbol();
-  const selected=request;
-  const key=[selected,symbol,context.interval,Math.floor(now/3600)].join('|');
+  const selected=request,connectionEpoch=marketConnectionEpoch;
+  const key=adaptiveHourlyKey(context,now);
   if(adaptiveHourly?.key===key&&(adaptiveHourly.pending||now-adaptiveHourly.fetchedAt<300))return;
   const slot=adaptiveHourly={key,pending:true,fetchedAt:now};
   const {signal}=marketRequest;
   const instrument=currentSymbol();
   void withinRequestBudget([signal],9000,active=>fetchBars(instrument,nativeInterval,active)).then(data=>{
-    if(adaptiveHourly!==slot||request!==selected||signal.aborted||data.source!==context.source)return;
+    // Recovering the visible chart does not validate an older higher-timeframe read.
+    if(adaptiveHourly!==slot||request!==selected||signal.aborted||data.source!==context.source||
+       navigator.onLine===false||connectionEpoch!==marketConnectionEpoch)return;
     slot.data={symbol,source:data.source,interval:nativeInterval,series:data.series};
     if(currentChartLevelMode()==='adaptive'&&view==='bars'&&state==='ready'&&!chartOffset&&replayEnd===null)render();
   }).catch(()=>{}).finally(()=>{
