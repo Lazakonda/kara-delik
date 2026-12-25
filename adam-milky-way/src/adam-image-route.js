@@ -60,11 +60,12 @@ export function mountImageRoute({pane,phrase,instruments,intervals,detect,owner,
   }
   async function route(hint,current){
     if(!valid(current))return;
+    const origin=owner();
     controls.hidden=true;
     const label=hint.symbol+' · '+hint.interval+phrase('m',' dk');
     notice(label+phrase(' · Loading candles…',' · Mumlar yükleniyor…'));
     let result;
-    try{result=await open(hint,current.signal,()=>valid(current));}catch{result='failed';}
+    try{result=await open(hint,current.signal,()=>valid(current),()=>owner()===origin);}catch{result='failed';}
     if(!valid(current))return;
     if(result==='ready'){
       notice(label+phrase(' · Chart open',' · Grafik açıldı'));

@@ -5,10 +5,13 @@ const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const observe=await readFile('src/observatory.js','utf8');
 const start=observe.indexOf('function lookupUploadedChart('),end=observe.indexOf('function restingQuote()',start);
 assert(start>=0&&end>start);
+const imageOwner=observe.match(/function adamImageRouteOwner\(\)\{[^}]+\}/)?.[0]??
+ 'function adamImageRouteOwner(){return adamDialogueOwner();}';
 const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<button id="quick-image">Görsel seç</button><input type="file" id="image"><div id="stage" style="width:220px;height:100px">Canlı grafik</div>
+<button id="quick-image">Görsel seç</button><input type="file" id="image"><div id="chart-panel"><div id="stage" style="width:220px;height:100px">Canlı grafik</div></div>
 <section id="adam" hidden><div class="adam-context-row"></div></section><textarea id="text"></textarea>
 <script type="module">
+import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {mountImageRoute,readLocalHeading} from '/src/adam-image-route.js';
 import {detectChartHeading} from '/src/image-axis.js';
 import {screenshotAccept} from '/src/screenshot-input.js';
@@ -18,20 +21,36 @@ const phrase=(en,tr)=>language==='tr'?tr:en,byId=id=>document.getElementById(id)
 const chartReadingDock={open:()=>{pane.hidden=false;}};
 let chart='XAU/USD · 60',updates=0,oldPreviews=0,preflights=0,reads=0,nextHeading='',lastHeading='',feedReady=true,epoch=0;
 const loadScreenshot=()=>{oldPreviews++;};
+const chartPanel=byId('chart-panel'),adamDialogueOwner=()=>epoch,pairWorkspace=null;
+const objectTreeCurrentKey=scope=>JSON.stringify([scope,epoch,chartPanel.querySelector('[data-chart-tab][aria-selected=true]')?.dataset.chartTab||'primary']);
+${imageOwner}
+const tabs=mountChartTabs({before:stage,phrase,getScope:()=>{const [symbol,interval]=chart.split(' · ');return {symbol,interval,type:'candles'};},
+ allowed:()=>true,owner:adamDialogueOwner,read:async()=>null,install:()=>false,openSearch:()=>{}});
+let readGate=null,openGate=null;
+const gate=()=>{const g={waiting:false};g.promise=new Promise(r=>g.release=r);return g;};
 const adamImageRoute=mountImageRoute({pane,phrase,instruments:markets,intervals:()=>['5','60'],
- owner:()=>epoch,detect:detectChartHeading,read:async(file,signal,detect)=>{
-  reads++;lastHeading=nextHeading||await readLocalHeading(file,signal,detect);
+ owner:adamImageRouteOwner,detect:detectChartHeading,read:async(file,signal,detect)=>{
+  reads++;
+  const delay=readGate;
+  if(delay){delay.waiting=true;await delay.promise;}
+  lastHeading=nextHeading||await readLocalHeading(file,signal,detect);
   return lastHeading;
  },resolve:text=>markets.find(m=>m.name===text.trim())?.name,
- open:async({symbol,interval},signal,active)=>{
+ open:async({symbol,interval},signal,active,sameOrigin)=>{
   preflights++;signal.throwIfAborted();
-  if(!active())return 'changed';
+  const delay=openGate;
+  if(delay){delay.waiting=true;await delay.promise;}
+  if(!active()||sameOrigin&&!sameOrigin())return 'changed';
   if(!feedReady)return 'failed';
   chart=symbol+' · '+interval;updates++;epoch++;return 'ready';
  }});
 ${observe.slice(start,end)}
 window.fixture={
  language(value){language=value;},
+ addIdentical(){return tabs.add(chart.split(' · ')[0],{focus:false});},
+ delay(which){if(which==='read')readGate=gate();else openGate=gate();},
+ waiting(which){return Boolean((which==='read'?readGate:openGate)?.waiting);},
+ release(which){const held=which==='read'?readGate:openGate;if(which==='read')readGate=null;else openGate=null;held.release();},
  setup(heading='',ready=true){pane.hidden=true;adamImageRoute.dismiss();nextHeading=heading;feedReady=ready;},
  async makeImage(){
   const c=document.createElement('canvas');c.width=1000;c.height=640;const g=c.getContext('2d');
@@ -105,6 +124,32 @@ try{
   await status.getByText(/Mumlar alınamadı/).waitFor();
   assert.equal((await state()).chart,'XAU/USD · 60');
   assert.equal((await state()).updates,4);assert.equal((await state()).oldPreviews,0);
+  const sibling=await page.evaluate(()=>window.fixture.addIdentical());
+  assert.equal(sibling.kind,'ready');
+  assert.equal(await page.getByRole('tab',{name:'XAU/USD · 1 sa',exact:true}).count(),2);
+  const handoff=async(which,destination)=>{
+   await page.evaluate(which=>window.fixture.delay(which),which);
+   await send('picker');
+   await page.waitForFunction(which=>window.fixture.waiting(which),which);
+   const previous=(await page.locator('[data-chart-tab][aria-selected=true]').getAttribute('data-chart-tab'));
+   await page.locator('[data-chart-tab][aria-selected=false]').click();
+   assert.notEqual(await page.locator('[data-chart-tab][aria-selected=true]').getAttribute('data-chart-tab'),previous);
+   await page.evaluate(which=>window.fixture.release(which),which);
+   try{await status.getByText(destination,{exact:true}).waitFor({timeout:3500});}
+   catch(error){console.log('Image lookup outcome:',which,width,await state(),await status.textContent());throw error;}
+   assert.equal((await state()).chart,'XAU/USD · 60');
+   assert.equal((await state()).updates,4);
+  };
+  await setup('BTCUSD M5');
+  await handoff('read','Sembol ve süreyi kontrol et.');
+  assert.equal((await state()).preflights,5,'A late heading must not preflight from an identical sibling tab');
+  await setup('BTCUSD M5');
+  await handoff('open','Grafik değişti. Seçimini kontrol et.');
+  assert.equal((await state()).preflights,6);
+  await page.getByRole('button',{name:'Grafiği aç',exact:true}).click();
+  await status.getByText('BTC/USD · 5 dk · Grafik açıldı',{exact:true}).waitFor();
+  assert.equal((await state()).updates,5,'Explicit review on the selected tab remains available');
+  console.log('ADAM image lookup requires review after switching to an identical chart tab at '+width+'px.');
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Mislabeled text files are rejected before screenshot decoding or OCR; the selected chart stays unchanged.');
