@@ -670,7 +670,7 @@ export function mountLocalAdam({doc,form,phrase}){
     if(!view.navigator.gpu||!view.Worker){fail();return;}
     mode='loading';display(phrase('Downloading Qwen3…','Qwen3 indiriliyor…'));
     try{
-      const engine=worker=new view.Worker(new URL('./adam-device-worker.js?v=99857',import.meta.url),{type:'module'});
+      const engine=worker=new view.Worker(new URL('./adam-device-worker.js?v=99858',import.meta.url),{type:'module'});
       timer=view.setTimeout(fail,600000);
       engine.onerror=()=>{if(worker===engine)fail();};
       engine.onmessage=({data})=>{

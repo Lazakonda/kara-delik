@@ -9,6 +9,8 @@ self.onmessage=async({data})=>{
       const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
       env.allowLocalModels=false;
       generator=await pipeline('text-generation','onnx-community/Qwen3-0.6B-ONNX',{
+        // Keep weights, tokenizer and configuration on one audited model snapshot.
+        revision:'79346d370dfae34801d26993fda9ae2372900fd0',
         device:'webgpu',dtype:'q4f16',progress_callback:p=>{
           if(p.status==='progress'&&p.file.endsWith('.onnx')&&Number.isFinite(p.progress))
             self.postMessage({kind:'load',percent:Math.floor(p.progress)});
