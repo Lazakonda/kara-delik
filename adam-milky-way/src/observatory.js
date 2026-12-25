@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99862";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99863";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -15359,7 +15359,11 @@ function applyJournalRestore({ merged, paper, nativeIds }) {
   }
 }
 
-function restoreWorkspacePreferences(preferences) {
+function snapshotWorkspaceFavorites() {
+  try{return {raw:localStorage.getItem(watchKey)};}catch{return null;}
+}
+
+function restoreWorkspacePreferences(preferences,favoritePreview) {
   const summary={applied:0,kept:0,failed:0};
   if(!preferences)return summary;
   try{
@@ -15370,13 +15374,26 @@ function restoreWorkspacePreferences(preferences) {
       const list=JSON.parse(raw.favorites);
       if(Array.isArray(list)&&list.every(knownWorkspaceSymbol))favorites=list;
     } catch {}
-    const {patch,skipped}=planWorkspacePreferencesRestore(preferences,{
+    let selected=preferences;
+    if(preferences.favorites&&favoritePreview!==undefined&&favoritePreview?.raw!==raw.favorites){
+      // A stale additive restore would silently undo a newer removal in another tab.
+      selected={...preferences};delete selected.favorites;
+      summary.favoritesChanged=true;
+      if(favorites!==null&&localStorage.getItem(watchKey)===raw.favorites){
+        watchlist=favorites;
+        renderSymbols();
+      }
+    }
+    const {patch,skipped}=planWorkspacePreferencesRestore(selected,{
       favorites,hasFavorites:raw.favorites!==null,hasLanguage:raw.language!==null,hasChartDisplay:raw.chartDisplay!==null,hasReviewSettings:raw.reviewSettings!==null,
     },knownWorkspaceSymbol);
     summary.kept=skipped.length;
     for(const [name,value] of Object.entries(patch)){
       try {
-        if(localStorage.getItem(keys[name])!==raw[name]){summary.kept++;continue;}
+        if(localStorage.getItem(keys[name])!==raw[name]){
+          if(name==='favorites'&&favoritePreview!==undefined)summary.favoritesChanged=true;else summary.kept++;
+          continue;
+        }
         localStorage.setItem(keys[name],name==='language'?value:JSON.stringify(value));
         summary.applied++;
         if(name==='favorites')watchlist=value;
@@ -15489,6 +15506,7 @@ function installWorkspaceBackup(controls,imports) {
         phrase('Journal unavailable: reload after changes in another tab.','Günlük hazır değil: başka sekmedeki değişiklikler için sayfayı yenile.')});
       if(fileWatch?.length)groups.push({key:'watch',label:phrase('Watched scenarios: ','Takiptekiler: ')+fileWatch.length});
       if(filePreferences)groups.push({key:'preferences',label:phrase('Preferences (existing settings kept)','Ayarlar (mevcut tercihler korunur)')});
+      const favoritePreview=filePreferences?.favorites?snapshotWorkspaceFavorites():undefined;
       const scope=await chooseRestoreScope(document,groups,phrase,{signal:restore.signal});
       if(!scope||!restore.current())return;
       confirmed=true;restore.dispose();
@@ -15508,16 +15526,18 @@ function installWorkspaceBackup(controls,imports) {
       const conflicts=plan.merged.conflicts+plan.paper.conflicts+archive.conflicts;
       const preferences=scope.has('preferences')?filePreferences:null;
       const tradeWatch=scope.has('watch')?fileWatch:null;
-      const settings=restoreWorkspacePreferences(preferences);
+      const settings=restoreWorkspacePreferences(preferences,favoritePreview);
       const enSettings=preferences?' Preferences: '+settings.applied+' applied, '+settings.kept+' kept, '+settings.failed+' failed.':'';
       const trSettings=preferences?' Ayarlar: '+settings.applied+' uygulandı, '+settings.kept+' korundu, '+settings.failed+' kaydedilemedi.':'';
+      const enFavorite=settings.favoritesChanged?' Favorites changed after preview. No favorites were restored; reopen the backup to review.':'';
+      const trFavorite=settings.favoritesChanged?' Favoriler önizlemeden sonra değişti; favoriler geri yüklenmedi. Yeniden incelemek için yedeği tekrar aç.':'';
       const watch=tradeWatch?tradeDesk.restoreWatch(tradeWatch.filter(row=>instrumentsByName.has(row.plan.symbol))):null;
       const missing=watch?tradeWatch.length-watch.added-watch.kept-watch.full-watch.session:0;
       const enWatch=watch?' Watching: '+watch.added+' added, '+watch.kept+' kept, '+watch.full+' skipped (list full), '+missing+' unknown markets, '+watch.session+' session only.':'';
       const trWatch=watch?' Takiptekiler: '+watch.added+' eklendi, '+watch.kept+' korundu, '+watch.full+' atlandı (liste dolu), '+missing+' bilinmeyen piyasa, '+watch.session+' yalnız bu oturumda.':'';
       setJournalBackupStatus([
-        archive.added + ' candles, ' + plan.merged.added + ' journal entries and ' + plan.paper.added + ' paper decisions added; ' + conflicts + ' conflicts kept as-is.' + enSettings + enWatch,
-        archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.' + trSettings + trWatch,
+        archive.added + ' candles, ' + plan.merged.added + ' journal entries and ' + plan.paper.added + ' paper decisions added; ' + conflicts + ' conflicts kept as-is.' + enSettings + enFavorite + enWatch,
+        archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.' + trSettings + trFavorite + trWatch,
       ]);
       renderJournal();
     } catch(error) {
