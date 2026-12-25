@@ -19,7 +19,7 @@ const phrase=(_,tr)=>tr,priceText=String,timeLabel=String,formatClosedAlarmRefer
 const byId=id=>id==='lens'?lens:document.getElementById(id);
 let paired=false,state='ready',view='bars',replayEnd=null,chartOffset=0,loadedInterval='5';
 const lens={value:'5'};
-const chartReadingDock={isOpen:()=>true,showResearchAction(callback,original,label){
+const chartReadingDock={isOpen:()=>true,showChart(){},showResearchAction(callback,original,label){
  const button=byId('confirm-removal');button.hidden=!callback;button.textContent=label??'';button.onclick=callback;
 }},pairWorkspace={isOpen:()=>paired};
 
@@ -40,8 +40,11 @@ function replyAdam(text,detail=''){
  present(text);byId('detail').textContent=detail;chartReadingDock.showResearchAction(null);
 }
 ${excerpt('function runAdamAlertRemoval(original){','function focusAdamPriceAlertForm(){')}
+const focusAdamPriceAlertForm=()=>{};
+${excerpt('function transferAdamAlertPreview(q){','function openAdamMemorySettings(q){')}
 function renderChartAnswer(){
 ${excerpt('  if(chartQuestion.alertConfirmation){','  if(chartQuestion.alertTransfer){')}
+${excerpt('  if(chartQuestion.alertTransfer){','  if(chartQuestion.alertModeStatus){')}
 ${excerpt('  if(chartQuestion.alertPreview){','  if(chartQuestion.alarmDiagnosis){')}
 }
 document.querySelector('#chat').addEventListener('submit',e=>{
@@ -64,6 +67,7 @@ window.fixture={quote,
  advance(ms){clock+=ms;},
  remove(){document.querySelector('.price-alert button[type=submit]').parentElement.querySelector('button[type=button]').click();},
  close(price){closedPrice=price;clock+=300000;refresh();priceAlarmPanel.feed(baseline());},
+ switchMarket(){key='other';symbol='EUR/USD';refresh();},
  switchBack(){key='other';symbol='EUR/USD';refresh();key='gold';symbol='XAU/USD';refresh();},
  offline(){refresh(false);},
  restore(){refresh();},
@@ -99,6 +103,20 @@ try{
     await ask(question);assert.equal((await action('status')).kind,'none',question);
   }
   console.log('ADAM price alarm questions cannot arm a preview at '+width+'px.');
+  await ask(draft);
+  await page.getByRole('button',{name:'Ayarları forma aktar',exact:true}).click();
+  const priceField=page.getByLabel('Fiyat',{exact:true});
+  const armNew=page.getByRole('button',{name:'Alarmı kur',exact:true});
+  await priceField.fill('105');
+  await action('switchMarket');
+  assert.equal(await priceField.inputValue(),'105');
+  await page.evaluate(()=>document.querySelector('.price-alert form').requestSubmit());
+  assert.equal((await action('status')).kind,'none','A copied then edited draft cannot arm on a new market.');
+  assert.equal(await armNew.isEnabled(),false);
+  await priceField.fill('106');await armNew.click();
+  assert.match(await alarm.textContent(),/Alarm kurulu.*EUR\/USD.*106/);
+  await action('remove');await priceField.fill('');await action('switchBack');
+  console.log('ADAM edited alarm form cannot arm on a different market at '+width+'px.');
   await ask(draft);await action('advance',91000);await ask(confirm);assert.match(await reply.textContent(),/Alarm kurulmadı/);
   await ask(draft);await action('switchBack');await ask(confirm);assert.equal(await alarm.textContent(),'');
   await ask(draft);await action('offline');await action('restore');await ask(confirm);assert.equal(await alarm.textContent(),'');
