@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99878";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99879";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6269,7 +6269,18 @@ function readAdamActiveWatch(request){
 function adamFxText(data,mode){
   return fxReport(data,mode,{symbol:currentSymbol()[0],source,t:phrase,price:priceText,time:timeLabel});
 }
+function adamFxActiveTab(){
+  return chartTabs?.list().find(tab=>tab.active)?.id??null;
+}
+function adamFxReceipt(data,part){
+  return {tab:adamFxActiveTab(),fxScope:data.fxScope,interval:data.interval,offset:chartOffset,
+    replay:replayEnd,cutoff:data.cutoff,key:data.key,part};
+}
 function answerAdamFx(mode,prior=null){
+  if(prior&&prior.tab!==adamFxActiveTab()){
+    replyAdam(phrase('The FX chart tab changed. Ask “Check FX” in this tab.',
+      'FX grafik sekmesi değişti. Bu sekmeyi incelemek için “FX kontrol” yaz.'));return;
+  }
   if(prior&&(prior.fxScope!==adamFxScope()||String(prior.interval)!==String(loadedInterval)||
       prior.offset!==chartOffset||prior.replay!==replayEnd)){
     replyAdam(phrase('The FX chart or its end changed. Ask “Check FX” on the current chart.',
@@ -6288,8 +6299,7 @@ function answerAdamFx(mode,prior=null){
     data.key===prior.key?phrase('Same candles and levels','Mumlar ve seviyeler aynı'):
     phrase('Same close, recalculated','Aynı kapanışı yeniden hesapladım')):'';
   replyAdam((status?phrase('FX rechecked · ','FX yeniden kontrol edildi · ')+status+'\n':'')+message.text,message.details);
-  if(data&&chartQuestion)chartQuestion.fxReceipt={fxScope:data.fxScope,interval:data.interval,offset:chartOffset,
-    replay:replayEnd,cutoff:data.cutoff,key:data.key,part};
+  if(data&&chartQuestion)chartQuestion.fxReceipt=adamFxReceipt(data,part);
 }
 function openAdamActiveWatch(q){
   if(chartQuestion?.watchLevel!==q||!chartReadingDock?.isOpen())return;
@@ -8955,8 +8965,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     const drawn=Boolean(q.started&&guided.get()?.visible&&guided.get().watch?.channel?.key===read.key);
     if(q.request.fx){
       const report=adamFxText(read,'draw'),details=[report.details];
-      if(drawn&&!q.fxReceipt)q.fxReceipt={fxScope:read.fxScope,interval:read.interval,offset:chartOffset,
-        replay:replayEnd,cutoff:read.cutoff,key:read.key,part:q.request.fxPart};
+      if(drawn&&!q.fxReceipt)q.fxReceipt=adamFxReceipt(read,q.request.fxPart);
       if(q.fit)details.push(phrase('Price scale was fitted to the FX range.','Fiyat ölçeği FX bölgelerini gösterecek şekilde ayarlandı.'));
       if(drawn)details.push(read.levels.length===4?phrase('Both channels marked on the chart.','İki kanal da grafikte işaretlendi.'):
         phrase('One channel marked on the chart.','Grafikte tek kanal işaretlendi.'));

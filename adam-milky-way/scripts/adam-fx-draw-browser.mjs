@@ -7,9 +7,10 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 <title>ADAM FX çiz • Tarayıcı testi</title>
 <style>body{font:16px system-ui;padding:16px;background:#141819;color:#f3f3f0}canvas{background:#212526;max-width:100%;border-radius:8px}input,button{padding:8px;font:inherit} label{margin-right:4px} #reply{max-width:740px}</style>
 <h1>ADAM: FX çiz</h1><p>Tarayıcı testi • temsili, kapanmış mumlar • canlı site değil</p>
-<form><label>ADAM <input id="question-input" value="FX çiz"></label><button>Gönder</button></form>
+<div id=tabs-anchor></div><form><label>ADAM <input id="question-input" value="FX çiz"></label><button>Gönder</button></form>
 <p><button id=short>Kısa geçmiş</button> <button id=next>Eksik veri senaryosu</button></p><p id=reply role=status>Komutu bekliyorum.</p><p id=proof></p><canvas id=chart width=710 height=360></canvas>
 <script type=module>
+import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {fxReport,fxSelection} from '/src/adam-fx-reading.js';
 import {readAdamWatchLevelIntent} from '/src/adam-watch-level-intent.js';
 import {adamChatPhrase} from '/src/adam-chat-phrases.js';
@@ -56,12 +57,16 @@ window.fxCase=(kind)=>{
  if(kind==='unsupported')loadedInterval=lens.value='7';
  draw();
 };
+window.addFxClose=()=>bars=[...bars,make(bars.length)];
 window.addManual=()=>{marketDrawings.select('horizontal');marketDrawings.point({time:bars.at(-1)[0],price:114});};
 window.drawingState=()=>({primary:guided.get()?.group,retained:guided.getRetained()?.group,
  manual:marketDrawings.get().items.length,mode:marketDrawings.get().mode});
 const currentChannelReadiness=()=>ready;
 const motionAllowed=()=>allowMotion;
-const chartBroker='',pairWorkspace=null,chartTabOwner=()=>JSON.stringify([name,loadedInterval,'fixture']),objectTreeCurrentKey=JSON.stringify;
+const chartBroker='',pairWorkspace=null,chartTabOwner=()=>JSON.stringify([name,loadedInterval,'fixture']),objectTreeCurrentKey=scope=>JSON.stringify([scope,chartTabs.list().find(tab=>tab.active)?.id]);
+const chartTabs=mountChartTabs({before:byId('tabs-anchor'),phrase,getScope:()=>({symbol:name,interval:loadedInterval,type:chartType}),
+ allowed:()=>true,owner:chartTabOwner,read:()=>{throw Error('Identical tabs must not refetch');},install:()=>false,openSearch(){}});
+window.sameFxTab=async()=>{const origin=chartTabs.list().find(tab=>tab.active).id;const next=await chartTabs.add(name);return [origin,next.id];};
 const lens=document.createElement('input');lens.id='lens';lens.value='5';document.body.append(lens);
 ${exact('function adamChannelWidthSample(){','function readAdamActiveWatch(request){')}
 let dockOpen=true;
@@ -104,6 +109,7 @@ document.querySelector('form').addEventListener('submit',event=>{
  ${exact('  const choiceTurn=chartQuestion,drawChoice=choiceTurn?.drawChoice;','  const scopedAction=')}
  ${exact('  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))','  // Route exact FX')}
  if(isAdamStructureRequest(submitted)){askStructure('ict');return;}
+ ${exact('  // Route exact FX questions before general chart questions', '  const tradeStudyRequest=')}
  ${exact('  const sloped=chartReadingDock?.isOpen()?readAdamWatchLevelIntent(submitted):null;', '  const exactDrawingName=')}
  present('Bu örnek yalnız FX komutunu çalıştırır.');
 });
@@ -137,7 +143,7 @@ try{
    await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
    await page.getByRole('button',{name:'Gönder'}).click();
    await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('İki kanal da grafikte işaretlendi.'));
-   assert.match(await page.getByRole('status').textContent(),/Ana kanal \(1 sa\).*Ara kanal \(5 dk\).*Çatı yeniden test edildi/s);
+   assert.match(await page.locator('#reply').textContent(),/Ana kanal \(1 sa\).*Ara kanal \(5 dk\).*Çatı yeniden test edildi/s);
    assert.match(await page.locator('#proof').textContent(),/doğrulandı/);
    assert(await page.locator('canvas').evaluate(el=>{
      const p=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
@@ -163,13 +169,13 @@ try{
    await page.waitForFunction(()=>document.querySelector('#proof')?.textContent.includes('doğrulandı'));
    assert.deepEqual(await page.evaluate(()=>window.drawingState()),{primary:'structure',retained:'fx',manual:1,mode:''});
    assert(await fxInk(),'FX pixels remain after the ICT draw');
-   assert.match(await page.getByRole('status').textContent(),/ICT.*FVG/s);
+   assert.match(await page.locator('#reply').textContent(),/ICT.*FVG/s);
    await send('FX çiz');
    await page.waitForFunction(()=>document.querySelector('#proof')?.textContent.includes('doğrulandı'));
    assert.equal((await page.evaluate(()=>window.drawingState())).retained,'structure');
    await page.evaluate(()=>{window.changeView(5,0,false,'OTHER/USD');window.addManual();window.changeView(5,0);});
    await send('temizle grafiği');
-   assert.match(await page.getByRole('status').textContent(),/çizimleri temizledim/);
+   assert.match(await page.locator('#reply').textContent(),/çizimleri temizledim/);
    assert.deepEqual(await page.evaluate(()=>window.drawingState()),{primary:undefined,retained:undefined,manual:0,mode:''});
    assert.equal(await ink(),false);
    await page.evaluate(()=>window.changeView(5,0,false,'OTHER/USD'));
@@ -177,6 +183,48 @@ try{
    await page.evaluate(()=>window.changeView(5,0));
    await send('FX çiz');
    await page.waitForFunction(()=>document.querySelector('#proof')?.textContent.includes('doğrulandı'));
+
+   for(const tr of [true,false]){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+     const [first,second]=await page.evaluate(()=>window.sameFxTab());
+     const firstTab=page.locator('[data-chart-tab="'+first+'"]'),secondTab=page.locator('[data-chart-tab="'+second+'"]');
+     const cmd=tr?'FX kontrol':'Check FX',recheck=tr?'Emin misin?':'Are you sure?';
+     const repeated=tr?/FX yeniden kontrol edildi/:/FX rechecked/;
+     const blocked=tr?/FX grafik sekmesi değişti/:/FX chart.*changed/;
+     for(const origin of ['check','draw']){
+       await firstTab.click();
+       if(origin==='check')await send(cmd);
+       else{
+         await send(tr?'FX çiz':'Draw FX');
+         await page.waitForFunction(()=>document.querySelector('#proof').textContent.length>0);
+       }
+       await send(recheck);assert.match(await page.locator('#reply').textContent(),repeated);
+       // Re-establish each type of receipt before moving, not just the text receipt created by rechecking.
+       if(origin==='check')await send(cmd);
+       else{
+         await send(tr?'FX çiz':'Draw FX');
+         await page.waitForFunction(()=>document.querySelector('#proof').textContent.length>0);
+       }
+       await secondTab.click();
+       assert.equal(await secondTab.getAttribute('aria-selected'),'true');
+       assert.equal(await firstTab.textContent(),await secondTab.textContent());
+       const before=await page.locator('canvas').evaluate(el=>el.toDataURL());
+       await send(recheck);
+       const reply=await page.locator('#reply').textContent();
+       assert.match(reply,blocked,origin+' receipt in identical neighboring tab');
+       assert.doesNotMatch(reply,repeated);
+       assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),before);
+       await send(cmd);await send(recheck);
+       assert.match(await page.locator('#reply').textContent(),repeated);
+     }
+     await page.evaluate(()=>window.addFxClose());
+     await send(recheck);
+     assert.match(await page.locator('#reply').textContent(),tr?/Yeni kapanış/:/New close/);
+     console.log('FX rechecks stay in the originating native chart tab at '+width+'px '+(tr?'TR':'EN')+'.');
+   }
+   await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
 
    const hour=await page.evaluate(()=>window.changeView(60,0));
    assert.equal(hour.interval,60);assert(await ink(),'new timeframe repainted');
@@ -192,7 +240,7 @@ try{
      await page.getByRole('textbox',{name:'ADAM'}).fill(request);
      await page.getByRole('button',{name:'Gönder'}).click();
      await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
-     const reply=await page.getByRole('status').textContent();
+     const reply=await page.locator('#reply').textContent();
      assert.match(reply,has);assert.doesNotMatch(reply,lacks);
      assert.match(reply,/Grafikte tek kanal işaretlendi/);
      assert(await ink(),'selected channel reached the chart');
@@ -201,8 +249,8 @@ try{
    await page.getByRole('textbox',{name:'ADAM'}).fill('ADAM bana Sedat Kişial gibi çizer misin?');
    await page.getByRole('button',{name:'Gönder'}).click();
    await page.waitForFunction(()=>document.querySelector('#reply')?.textContent.includes('Grafikte tek kanal işaretlendi.'));
-   assert.doesNotMatch(await page.getByRole('status').textContent(),/Ana kanal/);
-   assert.match(await page.getByRole('status').textContent(),/Çatı kapanışla kırıldı/);
+   assert.doesNotMatch(await page.locator('#reply').textContent(),/Ana kanal/);
+   assert.match(await page.locator('#reply').textContent(),/Çatı kapanışla kırıldı/);
    assert.match(await page.locator('#proof').textContent(),/doğrulandı/);
    for(const tr of [true,false]){
      await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
@@ -212,7 +260,7 @@ try{
        const before=await page.evaluate(()=>window.drawingState());
        const pixels=await page.locator('canvas').evaluate(el=>el.toDataURL());
        await send(tr?'FX çiz':'Draw FX');
-       const answer=await page.getByRole('status').textContent();
+       const answer=await page.locator('#reply').textContent();
        const label=tr?'Son görülen boşluğun iki yanındaki kapanışlar: ':'Closes on either side of the last observed gap: ';
        if(kind==='forming'){
          assert.ok(answer.includes(label+ranges[0]+' UTC → '+ranges[1]+' UTC.'),answer);
@@ -240,7 +288,7 @@ try{
        for(const prompt of (tr?['FX için kaç mum lazım?','FX için kaç mum daha lazım?']:
          ['How many candles do I need for FX?','How many more candles do I need for FX?'])){
          await send(prompt);
-         assert.match(await page.getByRole('status').textContent(),expected,prompt);
+         assert.match(await page.locator('#reply').textContent(),expected,prompt);
          assert.equal(await page.locator('#proof').textContent(),'');
          assert.deepEqual(await page.evaluate(()=>window.drawingState()),state);
          assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),pixels);
@@ -250,7 +298,7 @@ try{
      for(const prompt of (tr?['FX için en az kaç mum lazım?','FX için kaç mum lazım sorma','FX için kaç mum lazım ve ICT çiz']:
        ['What is the minimum number of candles for FX?','Do not tell me how many candles I need for FX','How many candles do I need for FX and draw ICT'])){
        await send(prompt);
-       assert.doesNotMatch(await page.getByRole('status').textContent(),/7 ardışık kapanış daha|7 more consecutive closes/);
+       assert.doesNotMatch(await page.locator('#reply').textContent(),/7 ardışık kapanış daha|7 more consecutive closes/);
        assert.equal(await page.locator('#proof').textContent(),'');
      }
    }
@@ -264,7 +312,7 @@ try{
    ]){
      await page.evaluate(k=>window.fxCase(k),kind);
      await send('FX çiz');
-     const reply=await page.getByRole('status').textContent();
+     const reply=await page.locator('#reply').textContent();
      assert.match(reply,pattern,kind);
      assert.doesNotMatch(reply,never,kind);
      assert.equal(await page.locator('#proof').textContent(),'');
@@ -277,7 +325,7 @@ try{
      await page.evaluate(k=>{window.fxCase(k);window.addManual();},kind);
      const before=await page.evaluate(()=>window.drawingState());
      await send('FX için yeterli mum var mı?');
-     assert.match(await page.getByRole('status').textContent(),pattern,kind);
+     assert.match(await page.locator('#reply').textContent(),pattern,kind);
      assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
      assert.equal(await page.locator('#proof').textContent(),'');
    }
@@ -291,7 +339,7 @@ try{
      const before=await page.evaluate(()=>window.drawingState());
      const pixels=await page.locator('canvas').evaluate(el=>el.toDataURL());
      await send('ICT çizdi ama FX neden çizmedi?');
-     const comparison=await page.getByRole('status').textContent();
+     const comparison=await page.locator('#reply').textContent();
      assert.match(comparison,/ICT işaretleri.*kapanış teyitlerine.*FX kanalı.*ayrı/is);
      assert.match(comparison,pattern,kind);
      assert.doesNotMatch(comparison,/ICT çizildi|FX fiyat bölgesi doğrulanamadı|7 ardışık/i);
@@ -311,7 +359,7 @@ try{
      const before=await page.evaluate(()=>window.drawingState());
      const pixels=await page.locator('canvas').evaluate(el=>el.toDataURL());
      await send('FX için kaç mum eksik?');
-     const answer=await page.getByRole('status').textContent();
+     const answer=await page.locator('#reply').textContent();
      assert.match(answer,pattern,kind);assert.doesNotMatch(answer,lacks,kind);
      assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
      assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),pixels);
@@ -319,19 +367,19 @@ try{
    }
    await page.evaluate(()=>{window.fxCase('gap');window.addManual();});
    await send('FX çiz');
-   assert.match(await page.getByRole('status').textContent(),/6 ardışık kapanmış mum/i);
+   assert.match(await page.locator('#reply').textContent(),/6 ardışık kapanmış mum/i);
    const afterRefusal=await page.evaluate(()=>window.drawingState());
    const afterRefusalPixels=await page.locator('canvas').evaluate(el=>el.toDataURL());
    for(const bare of ['çiz','ÇİZ!','ciz?']){
      await send(bare);
-     assert.match(await page.getByRole('status').textContent(),/Ne çizmemi istersin.*ICT çiz.*FX çiz.*Analiz et/is);
+     assert.match(await page.locator('#reply').textContent(),/Ne çizmemi istersin.*ICT çiz.*FX çiz.*Analiz et/is);
      assert.deepEqual(await page.evaluate(()=>window.drawingState()),afterRefusal);
      assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),afterRefusalPixels);
      assert.equal(await page.locator('#proof').textContent(),'');
    }
    for(const scoped of ['çizme','çiz ve temizle','bunu çiz']){
      await send(scoped);
-     assert.doesNotMatch(await page.getByRole('status').textContent(),/Ne çizmemi istersin/);
+     assert.doesNotMatch(await page.locator('#reply').textContent(),/Ne çizmemi istersin/);
    }
    await page.evaluate(()=>window.fxCase('gap'));
    await page.getByRole('button',{name:'Eksik veri senaryosu'}).click();
@@ -346,13 +394,13 @@ try{
      ['flat',/enough consecutive closed candles.*did not verify an FX price zone/i]]){
      await page.evaluate(k=>window.fxCase(k),kind);
      await send('Draw FX');
-     assert.match(await page.getByRole('status').textContent(),pattern,kind);
-     assert.doesNotMatch(await page.getByRole('status').textContent(),/shorter interval/i);
+     assert.match(await page.locator('#reply').textContent(),pattern,kind);
+     assert.doesNotMatch(await page.locator('#reply').textContent(),/shorter interval/i);
      assert.equal(await page.locator('#proof').textContent(),'');
    }
    await page.evaluate(()=>window.fxCase('gap'));
    await send('How many more closed candles does FX need?');
-   assert.match(await page.getByRole('status').textContent(),/6 consecutive closed candles.*13-candle minimum.*7 more consecutive closes.*gap.*not guarantee/is);
+   assert.match(await page.locator('#reply').textContent(),/6 consecutive closed candles.*13-candle minimum.*7 more consecutive closes.*gap.*not guarantee/is);
    assert.equal(await ink(),false);
    assert.equal(await page.locator('#proof').textContent(),'');
    await page.evaluate(()=>window.changeView(5,0));
@@ -361,28 +409,28 @@ try{
    assert(await ink());
    const before=await page.evaluate(()=>window.drawingState());
    await send('Are there enough candles for FX?');
-   assert.match(await page.getByRole('status').textContent(),/253 consecutive closed candles.*enough.*does not guarantee an FX channel/i);
+   assert.match(await page.locator('#reply').textContent(),/253 consecutive closed candles.*enough.*does not guarantee an FX channel/i);
    assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
    assert(await ink());
    assert.equal(await page.locator('#proof').textContent(),'');
    await send('Draw.');
-   assert.match(await page.getByRole('status').textContent(),/What should I draw.*Draw ICT.*Draw FX.*Analyze/is);
+   assert.match(await page.locator('#reply').textContent(),/What should I draw.*Draw ICT.*Draw FX.*Analyze/is);
    assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
    assert(await ink(),'a clarification leaves existing FX pixels visible');
    assert.equal(await page.locator('#proof').textContent(),'');
    await send('Why did ICT draw but FX did not?');
-   assert.match(await page.getByRole('status').textContent(),/ICT marks.*own closing confirmations.*FX channel.*separate.*253 consecutive closed candles.*does not guarantee/is);
+   assert.match(await page.locator('#reply').textContent(),/ICT marks.*own closing confirmations.*FX channel.*separate.*253 consecutive closed candles.*does not guarantee/is);
    assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
    assert(await ink(),'comparison does not replace the active FX drawing');
    assert.equal(await page.locator('#proof').textContent(),'');
    await send('How many more closed candles does FX need?');
-   assert.match(await page.getByRole('status').textContent(),/253 consecutive closed candles.*no candle-count shortfall.*verified separately/is);
+   assert.match(await page.locator('#reply').textContent(),/253 consecutive closed candles.*no candle-count shortfall.*verified separately/is);
    assert.deepEqual(await page.evaluate(()=>window.drawingState()),before);
    assert(await ink());
    assert.equal(await page.locator('#proof').textContent(),'');
    for(const invalid of ['Do not check whether there are enough candles for FX','Are there enough candles for FX? And draw ICT','Why did ICT draw but FX did not? Then clear chart','How many more closed candles does FX need? Then draw FX']){
      await send(invalid);
-     assert.doesNotMatch(await page.getByRole('status').textContent(),/253 consecutive closed candles|no candle-count shortfall/i);
+     assert.doesNotMatch(await page.locator('#reply').textContent(),/253 consecutive closed candles|no candle-count shortfall/i);
    }
    for(const tr of [true,false]){
      await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
@@ -400,7 +448,7 @@ try{
          assert.deepEqual(await page.evaluate(()=>window.drawingState()),before,ambiguous);
          assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),image,ambiguous);
          assert.equal(await page.locator('#proof').textContent(),'',ambiguous);
-         assert.match(await page.getByRole('status').textContent(),tr?/Yeni çizim yapmadım/:/Nothing was drawn/,ambiguous);
+         assert.match(await page.locator('#reply').textContent(),tr?/Yeni çizim yapmadım/:/Nothing was drawn/,ambiguous);
        }
        if(command===(tr?'ICT de çiz':'Draw ICT too')){
          for(const ambiguous of (tr?['ICT çiz?', '“ICT çiz”']:['Draw ICT?', '“Draw ICT”'])){
@@ -408,7 +456,7 @@ try{
            assert.deepEqual(await page.evaluate(()=>window.drawingState()),before,ambiguous);
            assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),image,ambiguous);
            assert.equal(await page.locator('#proof').textContent(),'',ambiguous);
-           assert.match(await page.getByRole('status').textContent(),tr?/Yeni çizim yapmadım/:/Nothing was drawn/,ambiguous);
+           assert.match(await page.locator('#reply').textContent(),tr?/Yeni çizim yapmadım/:/Nothing was drawn/,ambiguous);
          }
        }
        if(command=== (tr?'ICT işaretlerini de ekle':'Add the ICT marks too')){
@@ -421,7 +469,7 @@ try{
          }
        }
        await send(command);
-       await page.getByRole('status').filter({hasText:/ICT.*FVG/s}).waitFor();
+       await page.locator('#reply').filter({hasText:/ICT.*FVG/s}).waitFor();
        await page.locator('#proof').filter({hasText:proof}).waitFor();
        assert.deepEqual(await page.evaluate(()=>window.drawingState()),expected);
        assert(await fxInk(),'FX pixels remain visible when ICT marks are added');
@@ -441,14 +489,14 @@ try{
      const getState=()=>page.evaluate(()=>window.drawingState());
      const fxOnly=await getState();
      await send(bare);
-     assert.match(await page.getByRole('status').textContent(),options);
+     assert.match(await page.locator('#reply').textContent(),options);
      await send(pick);
-     await page.getByRole('status').filter({hasText:selection}).waitFor();
+     await page.locator('#reply').filter({hasText:selection}).waitFor();
      await page.locator('#proof').filter({hasText:proof}).waitFor();
      assert.deepEqual(await getState(),{...fxOnly,primary:'structure',retained:'fx'});
      assert(await fxInk(),'the scoped ICT selection preserves the FX pixels');
      await send(pick);
-     assert.match(await page.getByRole('status').textContent(),none);
+     assert.match(await page.locator('#reply').textContent(),none);
      assert.equal(await page.locator('#proof').textContent(),'');
      await send(fx);
      await page.locator('#proof').filter({hasText:proof}).waitFor();
@@ -460,7 +508,7 @@ try{
        assert.deepEqual(await getState(),stable,wrong);
        assert.equal(await page.locator('#proof').textContent(),'');
        await send(pick);
-       assert.match(await page.getByRole('status').textContent(),none,wrong);
+       assert.match(await page.locator('#reply').textContent(),none,wrong);
      }
      for(const edit of ['period','symbol','revision','pan','zoom','motion']){
        await page.evaluate(()=>{window.changeView(5,0);window.resetZoom();});
@@ -475,27 +523,27 @@ try{
        },edit);
        const changed=await getState();
        await send(pick);
-       assert.match(await page.getByRole('status').textContent(),drift,edit);
+       assert.match(await page.locator('#reply').textContent(),drift,edit);
        assert.deepEqual(await getState(),changed,edit);
        assert.equal(await page.locator('#proof').textContent(),'');
      }
      await page.evaluate(()=>{window.changeView(5,0);window.flipMotion();});
      await send(structure);
-     await page.getByRole('status').filter({hasText:selection}).waitFor();
+     await page.locator('#reply').filter({hasText:selection}).waitFor();
      await page.locator('#proof').filter({hasText:proof}).waitFor();
 
      const fxPick=tr?'FX olanı':'The FX one';
      const bothZones=tr?/İki kanal da grafikte işaretlendi/:/Both channels marked on the chart/i;
      const structureBefore=await getState();
      await send(bare);
-     assert.match(await page.getByRole('status').textContent(),options);
+     assert.match(await page.locator('#reply').textContent(),options);
      await send(fxPick);
-     await page.getByRole('status').filter({hasText:bothZones}).waitFor();
+     await page.locator('#reply').filter({hasText:bothZones}).waitFor();
      await page.locator('#proof').filter({hasText:proof}).waitFor();
      assert.deepEqual(await getState(),{...structureBefore,primary:'fx',retained:'structure'});
      assert(await fxInk());
      await send(fxPick);
-     assert.match(await page.getByRole('status').textContent(),none);
+     assert.match(await page.locator('#reply').textContent(),none);
      assert.equal(await page.locator('#proof').textContent(),'');
 
      const bothBefore=await getState();
@@ -505,12 +553,12 @@ try{
        assert.deepEqual(await getState(),bothBefore,wrong);
        assert.equal(await page.locator('#proof').textContent(),'');
        await send(fxPick);
-       assert.match(await page.getByRole('status').textContent(),none,wrong);
+       assert.match(await page.locator('#reply').textContent(),none,wrong);
      }
      await send(bare);
      await page.evaluate(()=>window.bumpRevision());
      await send(fxPick);
-     assert.match(await page.getByRole('status').textContent(),drift);
+     assert.match(await page.locator('#reply').textContent(),drift);
      assert.deepEqual(await getState(),bothBefore);
      assert.equal(await page.locator('#proof').textContent(),'');
 
@@ -519,13 +567,13 @@ try{
      await send(bare);await send(fxPick);
      const insufficient=tr?/6 ardışık kapanmış mum doğrulandı.*en az 13 kapanış/s:
        /6 consecutive closed candles verified; FX needs at least 13 closed candles.*a gap/s;
-     const selectedRefusal=await page.getByRole('status').textContent();
+     const selectedRefusal=await page.locator('#reply').textContent();
      assert.match(selectedRefusal,insufficient);
      assert.deepEqual(await getState(),missingBefore);
      assert.equal(await ink(),false);
      assert.equal(await page.locator('#proof').textContent(),'');
      await send(fx);
-     assert.equal(await page.getByRole('status').textContent(),selectedRefusal);
+     assert.equal(await page.locator('#reply').textContent(),selectedRefusal);
    }
    for(const tr of [true,false]){
      await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
@@ -553,7 +601,7 @@ try{
        /6 consecutive closed candles verified; FX needs at least 13 closed candles.*a gap/s;
      for(const command of [...commands,direct]){
        await send(command);
-       assert.match(await page.getByRole('status').textContent(),insufficient,command);
+       assert.match(await page.locator('#reply').textContent(),insufficient,command);
        assert.deepEqual(await getState(),prior);
        assert.equal(await getPixels(),before);
        assert.equal(await page.locator('#proof').textContent(),'');
