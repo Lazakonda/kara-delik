@@ -150,6 +150,24 @@ try{
   await status.getByText('BTC/USD · 5 dk · Grafik açıldı',{exact:true}).waitFor();
   assert.equal((await state()).updates,5,'Explicit review on the selected tab remains available');
   console.log('ADAM image lookup requires review after switching to an identical chart tab at '+width+'px.');
+  // The descriptive heading supplies an H1 hint for gold, not for a manually selected BTC chart.
+  await setup('Gold vs US Dollar H1');await send('picker');
+  await status.getByText('Sembol ve süreyi kontrol et.',{exact:true}).waitFor();
+  const symbol=page.getByRole('textbox',{name:'Sembol',exact:true});
+  const period=page.getByRole('combobox',{name:'Zaman dilimi'});
+  const open=page.getByRole('button',{name:'Grafiği aç',exact:true});
+  assert.equal(await symbol.inputValue(),'XAU/USD');
+  assert.equal(await period.inputValue(),'60');
+  const before=await state();
+  await symbol.fill('BTC/USD');
+  assert.equal(await period.inputValue(),'','changing the instrument must drop its old OCR timeframe');
+  await open.click();
+  await status.getByText('Listede olan bir sembol ve geçerli süre seç.',{exact:true}).waitFor();
+  assert.equal((await state()).preflights,before.preflights);
+  await period.selectOption('5');await open.click();
+  await status.getByText('BTC/USD · 5 dk · Grafik açıldı',{exact:true}).waitFor();
+  assert.equal((await state()).updates,before.updates+1);
+  console.log('A manual image symbol change cannot inherit the previous OCR timeframe at '+width+'px.');
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Mislabeled text files are rejected before screenshot decoding or OCR; the selected chart stays unchanged.');

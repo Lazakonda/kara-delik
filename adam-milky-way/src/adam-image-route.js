@@ -37,11 +37,17 @@ export function mountImageRoute({pane,phrase,instruments,intervals,detect,owner,
   symbol.type='text';symbol.maxLength=32;symbol.autocomplete='off';symbol.placeholder='BTC/USD';
   controls.append(symbol,period,go);box.append(status,close,controls);
   pane.querySelector('.adam-context-row').after(box);
-  let job=null;
+  let job=null,inferredPeriodOwner='';
+  // A time read beside one ticker is not evidence for a different ticker.
+  function dropInferredPeriod(name){
+    if(inferredPeriodOwner&&name!==inferredPeriodOwner){
+      period.value='';inferredPeriodOwner='';
+    }
+  }
   const valid=current=>current===job&&!current.signal.aborted&&!pane.hidden;
   function dismiss(){
     job?.abort();job=null;box.hidden=controls.hidden=true;
-    status.textContent=symbol.value='';period.replaceChildren();
+    status.textContent=symbol.value=inferredPeriodOwner='';period.replaceChildren();
   }
   function notice(message){status.textContent=message;box.hidden=false;}
   function choose(hint={},message){
@@ -53,6 +59,7 @@ export function mountImageRoute({pane,phrase,instruments,intervals,detect,owner,
       option.textContent=value?value+phrase('m',' dk'):phrase('Period','Süre');period.append(option);
     }
     symbol.value=hint.symbol??'';period.value=hint.interval??'';
+    inferredPeriodOwner=period.value?symbol.value:'';
     symbol.setAttribute('aria-label',phrase('Symbol','Sembol'));
     period.setAttribute('aria-label',phrase('Timeframe','Zaman dilimi'));
     go.textContent=phrase('Open chart','Grafiği aç');
@@ -99,12 +106,15 @@ export function mountImageRoute({pane,phrase,instruments,intervals,detect,owner,
   function submit(){
     if(controls.hidden||!job)return;
     const name=resolve(symbol.value.trim());
+    dropInferredPeriod(name);
     if(!name||!intervals().includes(period.value)){
       notice(phrase('Select a listed symbol and a supported period.','Listede olan bir sembol ve geçerli süre seç.'));
       (!name?symbol:period).focus();return;
     }
     void route({symbol:name,interval:period.value},job);
   }
+  symbol.addEventListener('input',()=>dropInferredPeriod(resolve(symbol.value.trim())));
+  period.addEventListener('change',()=>{inferredPeriodOwner='';});
   close.addEventListener('click',dismiss);go.addEventListener('click',submit);
   box.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss();}
