@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99853";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99854";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -465,6 +465,7 @@ let drawingTools,indicatorToolbar,plotDetails,chartOrbit;
 let view = 'bars';
 let state = 'loading';
 let feedWarning = false;
+let marketConnectionEpoch = 0;
 let feedIssue = null;
 let touchPriceAxis=null;
 let hovered = null, chartFrame=null, pendingHoverDraw=0, keyboardCandle=null;
@@ -7534,6 +7535,8 @@ async function updateDefaultComparison(interval,selected,signal){
 }
 
 async function loadMarket({ keepCurrent = false, remember = true, retry = false, verifiedTabBars = null } = {}) {
+  const connectionEpoch=marketConnectionEpoch,startedOnline=navigator.onLine!==false;
+  const currentConnection=()=>startedOnline&&navigator.onLine!==false&&connectionEpoch===marketConnectionEpoch;
   feedIssue=null;
   const retained = keepCurrent && state === 'ready' && source !== 'CSV' && bars.length ? bars : null;
   stopReplay();stopHistorySearch();
@@ -7594,6 +7597,8 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false,
     const requestStartedAt=Date.now();
     const result = verifiedTabBars??await withinRequestBudget([signal],12000,active=>fetchBars(symbol,interval,active));
     if (selected !== request) return;
+    // A successful response from before a disconnect cannot certify the current feed.
+    if(!currentConnection())throw Error('Market connection changed');
     const revision = retained ? compareFeedRevision(retained,result.series) : 'new';
     if(retained&&source!==result.source)throw Error('Market response identity mismatch');
     if(retained&&revision==='older')throw Error('Older feed');
@@ -7610,7 +7615,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false,
     state = 'ready';
   } catch(error) {
     if (selected !== request) return;
-    feedIssue=scanFailureReason(signal.aborted?signal.reason:error);
+    feedIssue=currentConnection()?scanFailureReason(signal.aborted?signal.reason:error):'browser';
     feedWarning = Boolean(retained);
     state = retained ? 'ready' : 'error';
     refreshDue=Date.now()+retryDelay(++refreshFailures);
@@ -16742,6 +16747,7 @@ function updateConnectionDisplay() {
   draw();
 }
 window.addEventListener('offline',()=>{
+  marketConnectionEpoch++;
   refreshConnectionRequest?.abort();
   // An older response cannot certify a peer after a connection break.
   if(comparisonController){
