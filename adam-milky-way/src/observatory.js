@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99841";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99842";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -5876,10 +5876,13 @@ function changeIndicators(action){
       'İşlem seviyeleri korundu. Yalnızca verisi olan göstergeler görünür.'),changed:true};
 }
 function suggestLayerUndo(kind='undo'){
-  const expected=layerSnapshot(),owner=chartQuestion;
+  const scope=()=>JSON.stringify([chartTabs?.list().find(tab=>tab.active)?.id??null,
+    chartTabOwner(),Boolean(pairWorkspace?.isOpen()),layerSnapshot()]);
+  const expected=scope(),owner=chartQuestion;
   chartReadingDock.offerAction(()=>{
-    if(chartQuestion!==owner||JSON.stringify(layerSnapshot())!==JSON.stringify(expected)){
-      replyAdam(phrase('Chart or layers changed. Nothing applied.','Grafik veya katmanlar değişti. İşlem yapmadım.'));return;
+    if(chartQuestion!==owner||!chartReadingDock.isOpen())return;
+    if(scope()!==expected){
+      replyAdam(phrase('Chart tab, view, or layers changed. Nothing applied.','Grafik sekmesi, görünüm veya katmanlar değişti. İşlem yapmadım.'));return;
     }
     applyAdamRequest({kind});
   },kind==='undo'?phrase('Undo','Geri al'):phrase('Redo','Yeniden yap'));

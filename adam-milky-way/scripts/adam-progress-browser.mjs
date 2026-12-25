@@ -9,6 +9,8 @@ const cut=(start,end)=>{
  const from=source.indexOf(start),to=source.indexOf(end,from+1);
  assert(from>=0&&to>from);return source.slice(from,to);
 };
+const undo=cut('function suggestLayerUndo(', 'function drawAdamAverage(');
+const snapshot=cut('function layerSnapshot()', 'function trackIndicatorEdit(');
 const suggestion=cut('async function suggestAdamTool(', 'const adamStatReports=');
 const guided=cut('function guidedIdentity()', 'function startGuided(');
 const tabOwner=cut('function currentChartTabScope()', 'function chartTabTarget(');
@@ -20,6 +22,7 @@ const html=`<!doctype html><html class="mw-focus mission-shell"><meta charset=ut
 <script type=module>
 import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {mountChartTabs} from '/src/chart-tabs-view.js';
+import {createLayerHistory} from '/src/adam-conversation.js';
 const get=id=>document.getElementById(id),answer=get('question-answer'),form=get('question-form');
 let stops=0;
 const dock=mountChartReadingDock({chart:get('chart-panel'),launcherAnchor:get('anchor'),form,answer,phrase:(en,tr)=>tr,getContext:()=>'EUR/USD · 15 dk',onStop:()=>{stops++;}});
@@ -41,6 +44,23 @@ const renderChartAnswer=()=>{
 };
 dock.local.match=()=>new Promise(resolve=>{finishMatch=resolve;});
 ${suggestion}
+${undo}
+${snapshot}
+let adamAverage=null,activePreset=null,enabled=new Set();
+const layerHistory=createLayerHistory(),layerApplied=[];
+function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer();}
+function applyAdamRequest({kind}){
+ const next=layerHistory.move(kind,layerSnapshot());
+ if(!next)return;
+ enabled=new Set(next.ids);
+ layerApplied.push(kind);replyAdam('Katman değişti.');
+ suggestLayerUndo(kind==='undo'?'redo':'undo');
+}
+function addFixtureLayer(){
+ const before=layerSnapshot();
+ enabled.add('sma20');layerHistory.record(before,layerSnapshot());
+ replyAdam('SMA 20 açık.');suggestLayerUndo();
+}
 
 form.addEventListener('submit',event=>{event.preventDefault();const text=get('question-input').value;
  if(text==='Hızlı kapatılan istek'){dock.prepare(()=>dock.response('working','Hızlı işlem hazırlanıyor'));return;}
@@ -51,6 +71,7 @@ form.addEventListener('submit',event=>{event.preventDefault();const text=get('qu
    return;
  }
  if(text==='Bu görünümü biraz büyütebilir miyiz'){void suggestAdamTool(text);return;}
+ if(text==='SMA 20 aç'){addFixtureLayer();return;}
  if(text==='FX çiz'){answer.textContent=text;dock.response('ready');return;}
  if(text==='hemen'){answer.textContent='Hızlı yanıt';dock.response('ready');return;}
  if(text==='belirsiz'){answer.textContent='Sembolü seç';dock.response('clarify');return;}
@@ -61,7 +82,7 @@ window.fixture={event:(kind,text)=>{if(!['working','drawing'].includes(kind))ans
  finishMatch:()=>{const resolve=finishMatch;finishMatch=null;resolve?.('closer');},
  addTab:async()=>{const result=await chartTabs.add('EUR/USD',{focus:false});return result.kind;},
  reopenTab:async()=>{const target=chartTabs.list().find(tab=>!tab.active);return (await chartTabs.select(target.id,null,{focus:false})).kind;},
- broker:()=>{chartBroker='Other';},pair:()=>{pairOpen=true;},resetPair:()=>{pairOpen=false;},applied:()=>applied};
+ broker:()=>{chartBroker='Other';},pair:()=>{pairOpen=true;},resetPair:()=>{pairOpen=false;},applied:()=>applied,layerApplied:()=>layerApplied,layerIds:()=>layerSnapshot().ids};
 
 document.body.dataset.ready='yes';
 </script>`;
@@ -209,6 +230,32 @@ try{
   assert.equal(await reply.textContent(),'Uygulandı');
   assert.equal((await page.evaluate(()=>window.fixture.applied())).length,1);
   console.log('ADAM tool suggestions stay with the original chart tab, broker and comparison context at '+width+'px.');
+  const undoAction=page.getByRole('button',{name:'Geri al',exact:true});
+  const redoAction=page.getByRole('button',{name:'Yeniden yap',exact:true});
+  const layerState=()=>page.evaluate(()=>({ids:window.fixture.layerIds(),moves:window.fixture.layerApplied()}));
+  await ask('SMA 20 aç');await undoAction.waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.reopenTab()),'ready');
+  await undoAction.click();
+  assert.deepEqual(await layerState(),{ids:['sma20'],moves:[]},'chat undo must not change layers from a different tab');
+  assert.match(await reply.textContent(),/İşlem yapmadım/);
+
+  await page.reload();await page.locator('body[data-ready=yes]').waitFor();
+  await ask('SMA 20 aç');await undoAction.click();
+  assert.deepEqual(await layerState(),{ids:[],moves:['undo']});
+  await redoAction.click();
+  assert.deepEqual(await layerState(),{ids:['sma20'],moves:['undo','redo']});
+
+  await page.reload();await page.locator('body[data-ready=yes]').waitFor();
+  await ask('SMA 20 aç');await undoAction.click();await redoAction.waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.addTab()),'ready');
+  await redoAction.click();
+  assert.deepEqual(await layerState(),{ids:[],moves:['undo']},'chat redo must not restore layers into a different tab');
+
+  await page.reload();await page.locator('body[data-ready=yes]').waitFor();
+  await ask('SMA 20 aç');await undoAction.waitFor();
+  await page.evaluate(()=>window.fixture.pair());await undoAction.click();
+  assert.deepEqual(await layerState(),{ids:['sma20'],moves:[]},'pair mode must invalidate the pending single-chart offer');
+  console.log('ADAM chat undo and redo apply only to the original chart tab and view at '+width+'px.');
   assert.deepEqual(errors,[]);
   await page.close();
  }
