@@ -17,7 +17,7 @@ const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="
 <output id="status"></output><output id="favorites"></output>
 <script type="module">
 import {makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore} from '/src/workspace-backup.js';
-import {beginJournalRestore, readRestorePreview, chooseRestoreScope, returnRestoreFocus, createBackupImportGate} from '/src/restore-scope.js';
+import {beginJournalRestore, readRestoreBackupFile, readRestorePreview, chooseRestoreScope, returnRestoreFocus, createBackupImportGate} from '/src/restore-scope.js';
 import {restoreArchiveEntries, previewArchiveRestore} from '/src/archive-store.js';
 import {mergeJournalBackup, mergePaperBackup} from '/src/journal-backup.js';
 const tr=new URLSearchParams(location.search).get('lang')==='tr';
@@ -74,6 +74,20 @@ try{
         await status.filter({hasText:tr?/günlük kaydı/:/journal entries/}).waitFor({timeout:6000});
       };
       assert.deepEqual(await saved(),['EUR/USD','BTC/USD','XAU/USD']);
+      // Cancel the ordinary native read once, then exercise the same picker again.
+      await page.evaluate(()=>{
+        const native=FileReader.prototype.readAsText;
+        FileReader.prototype.readAsText=function(...args){
+          FileReader.prototype.readAsText=native;
+          this.addEventListener('abort',()=>document.body.dataset.fileReadAborted='yes',{once:true});
+          native.apply(this,args);
+          document.getElementById('drawer').dispatchEvent(new Event('journal-preview-leave'));
+        };
+      });
+      await picker.setInputFiles(file);
+      await page.locator('body[data-file-read-aborted=yes]').waitFor({timeout:6000});
+      assert(!await dialog.isVisible());
+      assert(!await page.getByRole('button',{name:'Import',exact:true}).isDisabled());
       await preview();
       await pin.click(); // A newer explicit removal must survive the older restore.
       assert.deepEqual(await saved(),['EUR/USD','BTC/USD']);
@@ -90,6 +104,7 @@ try{
       assert.deepEqual(errors,[]);
       await context.close();
     }
+    console.log('Native backup read aborts when its preview panel is left, then retries at '+width+'px.');
     console.log('Workspace restore cannot resurrect a favorite removed in another tab after preview at '+width+'px.');
   }
 }finally{await browser.close();server.close();}

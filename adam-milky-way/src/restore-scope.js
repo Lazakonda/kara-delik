@@ -24,6 +24,29 @@ export function readRestorePreview(restore,operation,timeoutMs=15000){
   return withinRequestBudget([restore.signal],timeoutMs,operation);
 }
 
+// A preview deadline must stop the browser's read, not just ignore its result.
+export function readRestoreBackupFile(restore,file,timeoutMs=15000){
+  return readRestorePreview(restore,signal=>new Promise((resolve,reject)=>{
+    signal.throwIfAborted();
+    const reader=new FileReader();
+    const cleanup=()=>{
+      signal.removeEventListener('abort',cancel);
+      reader.onload=reader.onerror=reader.onabort=null;
+    };
+    const cancel=()=>{
+      cleanup();
+      if(reader.readyState===1)reader.abort();
+      reject(signal.reason);
+    };
+    reader.onload=()=>{const value=reader.result;cleanup();resolve(value);};
+    reader.onerror=()=>{const error=reader.error??new Error('file-read');cleanup();reject(error);};
+    reader.onabort=()=>{cleanup();reject(new DOMException('File read aborted','AbortError'));};
+    signal.addEventListener('abort',cancel,{once:true});
+    try{reader.readAsText(file,'UTF-8');}
+    catch(error){cleanup();reject(error);}
+  }),timeoutMs);
+}
+
 // Leaving the source panel cancels a pending preview, not a confirmed write.
 export function beginJournalRestore(owner,isCurrent,{leaveEvent}={}){
   const controller=new AbortController();

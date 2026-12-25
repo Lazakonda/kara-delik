@@ -16,7 +16,7 @@ const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="
 <output id="favorite-status"></output><output id="status"></output><output id="favorites"></output>
 <script type="module">
 import {collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore} from '/src/workspace-backup.js';
-import {beginJournalRestore, readRestorePreview, chooseRestoreScope, returnRestoreFocus, createBackupImportGate} from '/src/restore-scope.js';
+import {beginJournalRestore, readRestoreBackupFile, readRestorePreview, chooseRestoreScope, returnRestoreFocus, createBackupImportGate} from '/src/restore-scope.js';
 import {restoreArchiveEntries, previewArchiveRestore, listArchiveEntries} from '/src/archive-store.js';
 import {readReviewSettings,normalizeReviewSettings} from '/src/review-settings.js';
 import {makeJournalBackup, mergeJournalBackup, mergePaperBackup} from '/src/journal-backup.js';

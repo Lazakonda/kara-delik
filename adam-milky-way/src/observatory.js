@@ -114,7 +114,7 @@ import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisp
 import {autoProfileForChart} from './auto-scan-clock.js?v=99430';
 import {mountExperiencePanel} from './experience-design.js?v=99580';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99345';
-import {beginJournalRestore,chooseRestoreScope,createBackupImportGate,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99839';
+import {beginJournalRestore,chooseRestoreScope,createBackupImportGate,readRestoreBackupFile,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99874';
 import {pairFetchPolicy} from './pair-refresh.js?v=99337';
 import {readMotionPreference,saveMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99341';
@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99873";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99874";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -15560,7 +15560,7 @@ function installWorkspaceBackup(controls,imports) {
     let confirmed=false,archiveDone = false;
     try {
       if (file.size > maxWorkspaceBackupBytes) throw new Error('size');
-      const {journalBackup:incoming,archives:fileEntries,preferences:filePreferences,tradeWatch:fileWatch}=parseWorkspaceBackup(await readRestorePreview(restore,()=>file.text()));
+      const {journalBackup:incoming,archives:fileEntries,preferences:filePreferences,tradeWatch:fileWatch}=parseWorkspaceBackup(await readRestoreBackupFile(restore,file));
       if(!restore.current())return;
       const sessionOverlap=()=>fileEntries.some(({key})=>archives.get(key)?.memoryOnly&&archives.get(key)?.series?.length);
       let phaseConflict=false;
@@ -15698,7 +15698,7 @@ function installJournalControls() {
     const restore=startJournalRestore();
     try {
       if (file.size > maxJournalBytes) throw new Error('size');
-      const incoming = parseJournalBackup(await readRestorePreview(restore,()=>file.text()));
+      const incoming = parseJournalBackup(await readRestoreBackupFile(restore,file));
       if(!restore.current())return;
       const plan = prepareJournalRestore(incoming);
       const { merged, paper } = plan;

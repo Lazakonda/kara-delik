@@ -18,7 +18,7 @@ const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="
 <output id="status"></output><output id="favorites"></output>
 <script type="module">
 import {makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore} from '/src/workspace-backup.js';
-import {beginJournalRestore, readRestorePreview, chooseRestoreScope, returnRestoreFocus, createBackupImportGate} from '/src/restore-scope.js';
+import {beginJournalRestore, readRestoreBackupFile, readRestorePreview, chooseRestoreScope, returnRestoreFocus, createBackupImportGate} from '/src/restore-scope.js';
 import {restoreArchiveEntries, previewArchiveRestore} from '/src/archive-store.js';
 import {mergeJournalBackup, mergePaperBackup} from '/src/journal-backup.js';
 import {createTradeWatchStore,mountTradeWatch} from '/src/trade-watch.js';
