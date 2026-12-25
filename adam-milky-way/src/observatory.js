@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99861";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99862";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2431,8 +2431,13 @@ function currentChartLevelMode(){
 }
 function liveCandidateContext(){
   const scope=describeTradeFeedContext({bars:bars.slice(-24),source,interval:loadedInterval,online:navigator.onLine,
-    replay:replayEnd!==null,providerState:visibleBiquoteMarketStatus(liveState)},phrase);
+    replay:replayEnd!==null,providerState:currentBiquoteSession()},phrase);
   return scope;
+}
+function currentBiquoteSession(){
+  // During a chart transition the last published status may still describe another view.
+  if(source!=='biquote'||navigator.onLine===false||!autoFollow||!liveState?.marketStatus||liveState.key!==liveScopeKey())return null;
+  return visibleBiquoteMarketStatus(liveState);
 }
 function frozenChartDecision(plan){
   const matching=matchingTradePlan(plan,{symbol:currentSymbol()[0],interval:loadedInterval,source,view,replay:replayEnd!==null});
@@ -10318,7 +10323,7 @@ function studyGate(){
   const input=chartDecisionInput(),shown=describeChartDecision(input,phrase),feed=liveCandidateContext();
   const extra=isExtraChartPeriod(String(loadedInterval));
   const now=Date.now()/1000,step=Number(loadedInterval)*60,last=bars.at(-1)?.[0];
-  const closed=source==='biquote'&&visibleBiquoteMarketStatus(liveState)?.kind==='closed';
+  const closed=currentBiquoteSession()?.kind==='closed';
   const ready=canUseChartTabs()&&!tracked&&!chartOffset&&!feedWarning&&autoFollow&&!closed&&
     !byId('pair-compare')?.open&&navigator.onLine!==false&&last+step<=now&&now-last-step<=step+120&&
     (extra||feed.kind==='ready'&&shown?.data==='ready');
@@ -11062,7 +11067,7 @@ function runScenarioRequest(intent){
       if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
         replyAdam(phrase('Open the original single chart first.','Önce kaynak tekli grafiği aç.'));return;
       }
-      const gate=studyGate(),session=source==='biquote'?visibleBiquoteMarketStatus(liveState)?.kind:null;
+      const gate=studyGate(),session=currentBiquoteSession()?.kind??null;
       const step=Number(loadedInterval)*60;
       const check=inspectRecheckReadiness(completed,bars,step,{now:gate.now,ready:gate.ready,
         online:navigator.onLine!==false,autoFollow,session,viewOffset:chartOffset});
