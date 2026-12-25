@@ -1,5 +1,3 @@
-const chartModule = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.9/dist/lightweight-charts.standalone.production.mjs';
-
 const point = ([time, open, high, low, close]) => ({ time, open, high, low, close });
 
 export function alignedCandles(primary, peer, limit = 120) {
@@ -51,7 +49,7 @@ export function translatePairRange(previous, next, range) {
 }
 
 export async function createPairCharts(elements, onCursor, library) {
-  const { createChart, CandlestickSeries } = library ?? await import(chartModule);
+  const { createChart, CandlestickSeries } = library ?? await import('./vendor/lightweight-charts-5.0.9.standalone.production.mjs?v=99840');
   const panes = elements.map((element) => {
     const chart = createChart(element, {
       autoSize: true,

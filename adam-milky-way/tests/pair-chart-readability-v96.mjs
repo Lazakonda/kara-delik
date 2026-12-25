@@ -1,5 +1,17 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import { alignedCandles, createPairCharts, translatePairRange, pairCoverage, pairedPriceKey } from '../src/pair-chart.js';
+// The same standalone distribution used by the previous versioned CDN URL.
+for(const [name,sha] of [
+  ['lightweight-charts-5.0.9.standalone.production.mjs','680b84e43263c5f6a2f48757f20d9410070d13f74033de0feb32cacd3b37bd36'],
+  ['TradingView-Lightweight-Charts-LICENSE.txt','70c9d5382506dd184465425c08a99ad9bd6d9ac1313c252968ba0b585e5ef823'],
+  ['TradingView-NOTICE.txt','f76c6afab94884448f0426e30d6e9d555ca7247894cd3484e477d2f87513036e'],
+]){
+  const bytes=readFileSync(new URL('../src/vendor/'+name,import.meta.url));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),sha,'pinned TradingView asset: '+name);
+}
+
 const primary = Array.from({length:8},(_,i)=>[300*(i+1),100+i,102+i,98+i,101+i]);
 const peer = primary.map(([t,o,h,l,c])=>[t,2*o,2*h,2*l,2*c]);
 const data=alignedCandles(primary,peer,6);
@@ -107,7 +119,6 @@ assert.deepEqual(chartHistoryPrefix(primary,2),primary.slice(0,-2));
 assert.deepEqual(chartHistoryPrefix(primary.slice(0,6),2),primary.slice(0,4));
 assert.deepEqual(chartHistoryPrefix(primary,primary.length+1),[]);
 assert.equal(alignedCandles(chartHistoryPrefix(primary.slice(0,6),2),peer)[0].at(-1).time,primary[3][0]);
-const {readFileSync}=await import('node:fs');
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 const move=app.slice(app.indexOf('function moveChart('),app.indexOf("chart.addEventListener('pointerdown'"));
 assert.match(move,/renderPairView\(\)/);

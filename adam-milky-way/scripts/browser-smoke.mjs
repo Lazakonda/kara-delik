@@ -20,6 +20,12 @@ const ciphertext=Buffer.concat([cipher.update(clear,'utf8'),cipher.final(),ciphe
 const payload=JSON.stringify({format:1,salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')});
 const seen=[];
 const sourceAssets=new Map(await Promise.all((await readdir(join(root,'src'))).filter(name=>/^[a-z][a-z0-9-]*\.js$/.test(name)&&name!=='observatory.js').map(async name=>['/src/'+name,['text/javascript',await readFile(join(root,'src',name),'utf8')]])));
+const pairAsset='/src/vendor/lightweight-charts-5.0.9.standalone.production.mjs';
+const pairBytes=await readFile(join(root,pairAsset.slice(1))).catch(error=>{
+ if(error.code==='ENOENT')return null;
+ throw error;
+});
+if(pairBytes)sourceAssets.set(pairAsset,['text/javascript',pairBytes]);
 const scenarioFixture=`
 import { finishTerminalBoot } from './release.js?v=${version}';
 import { mountTradeDesk } from './trade-desk.js';
@@ -163,6 +169,7 @@ const server=http.createServer((request,response)=>{
  const url = new URL(request.url,'http://localhost');
  seen.push(url.pathname+url.search);
  const entries = {
+  '/pair-fixture':['text/html','<!doctype html><meta name="viewport" content="width=device-width"><div id="left" style="height:220px"></div><div id="right" style="height:220px"></div>'],
   '/':['text/html',index.replace(/<link[^>]+fonts\.googleapis[^>]*>/,'')],
   '/src/access.css':['text/css',accessStyles],
   '/src/mission-shell.css':['text/css',missionStyles],
@@ -196,6 +203,40 @@ try {
  };
  await context.route(productTowerBadge,badgeMock);
  const page=await context.newPage();
+ const pairPage=await context.newPage();
+ const pairOrigin='http://127.0.0.1:'+server.address().port;
+ const externalPairRequests=[];
+ await pairPage.route('**/*',route=>{
+   const url=new URL(route.request().url());
+   if(url.origin===pairOrigin)return route.continue();
+   externalPairRequests.push(url.hostname);
+   return route.abort('failed');
+ });
+ try{
+   await pairPage.goto(pairOrigin+'/pair-fixture');
+   await pairPage.evaluate(async()=>{
+     const {alignedCandles,createPairCharts,pairCoverage}=await import('/src/pair-chart.js');
+     const panes=[document.querySelector('#left'),document.querySelector('#right')];
+     const points=Array.from({length:16},(_,i)=>[1710000000+300*i,100+i,104+i,98+i,103+i]);
+     const peer=points.map(([t,...ohlc])=>[t,...ohlc.map(n=>n+60)]);
+     const data=alignedCandles(points,peer);
+     if(pairCoverage(data[0],300).matched!==16)throw Error('Missing fixture candles');
+     const pair=await createPairCharts(panes,()=>{});
+     pair.setData(data,[n=>n.toFixed(2),n=>n.toFixed(2)],'fixture');
+   });
+   for(const selector of ['#left','#right']){
+     await pairPage.waitForFunction(id=>Array.from(document.querySelectorAll(id+' canvas')).some(canvas=>{
+       if(canvas.width<10||canvas.height<10)return false;
+       const context=canvas.getContext('2d');
+       return context&&context.getImageData(0,0,canvas.width,canvas.height).data.some(value=>value!==0);
+     }),selector);
+     assert.equal(await pairPage.locator(selector+' a[href*="www.tradingview.com"]').count(),1);
+   }
+   assert.deepEqual(externalPairRequests,[]);
+   assert(seen.some(path=>path===pairAsset+'?v='+version));
+   console.log('Both comparison panes render from the pinned local chart engine with external requests blocked.');
+ }finally{await pairPage.close();}
+
  if(width===390||process.env.ADAM_CHECK_BOOT_RECOVERY==='1'){
    // A dropped entry file must recover once inside the same sealed session.
    const rescueContext=await browser.newContext({viewport:{width,height:760},locale:'en-US'});

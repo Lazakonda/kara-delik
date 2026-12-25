@@ -2,7 +2,7 @@ import {readFileSync,existsSync} from 'node:fs';
 import {resolve,posix} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const project=fileURLToPath(new URL('../',import.meta.url));
-const modules=/(?:\bfrom\s+|\bimport\s*(?:\(\s*)?|\bnew\s+URL\(\s*)['"](\.{1,2}\/[^'"?]+\.js)(\?v=\d+)?['"]/g;
+const modules=/(?:\bfrom\s+|\bimport\s*(?:\(\s*)?|\bnew\s+URL\(\s*)['"](\.{1,2}\/[^'"?]+\.m?js)(\?v=\d+)?['"]/g;
 const css=/(?:@import\s+(?:url\(\s*)?['"]|href=["'])([^'"?]+\.css)(\?v=\d+)?['"]/g;
 const links=/<script\b[^>]*src=["']([^'"?]+\.js)(\?v=\d+)?["']/g;
 
