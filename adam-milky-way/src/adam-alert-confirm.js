@@ -2,8 +2,9 @@
 function alertWords(value){
  const raw=String(value??'').trim();
  if(raw.length>75)return '';
+ // A question is not permission to set or remove an alarm.
  return raw.normalize('NFKC').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')
-   .replace(/\p{M}/gu,'').replace(/[.!?]+$/,'').trim().replace(/\s+/g,' ');
+   .replace(/\p{M}/gu,'').replace(/[.!]+$/,'').trim().replace(/\s+/g,' ');
 }
 export function isAdamAlertRemoval(value){
  return /^(?:(?:bu|acik|aktif|mevcut) (?:fiyat )?alarmi(?:ni)? (?:sil|kaldir|iptal et)|(?:remove|delete|cancel) (?:this|the current) (?:price )?alarm)$/.test(alertWords(value));

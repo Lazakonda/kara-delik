@@ -94,6 +94,11 @@ try{
   await ask(draft);assert.match(await reply.textContent(),/Alarm kurulmadı.*90 saniye/s);
   await ask('evet');assert.equal(await alarm.textContent(),'');
   await ask(confirm);assert.match(await reply.textContent(),/taslak yok/);
+  for(const question of ['Bu alarmı onayla?', 'Bu alarmı kur？！', 'Confirm this alarm?']){
+    await ask(draft);assert.match(await reply.textContent(),/90 saniye/);
+    await ask(question);assert.equal((await action('status')).kind,'none',question);
+  }
+  console.log('ADAM price alarm questions cannot arm a preview at '+width+'px.');
   await ask(draft);await action('advance',91000);await ask(confirm);assert.match(await reply.textContent(),/Alarm kurulmadı/);
   await ask(draft);await action('switchBack');await ask(confirm);assert.equal(await alarm.textContent(),'');
   await ask(draft);await action('offline');await action('restore');await ask(confirm);assert.equal(await alarm.textContent(),'');
