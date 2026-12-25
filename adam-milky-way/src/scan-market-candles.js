@@ -31,6 +31,39 @@ export async function requestBiquoteScanJson(path,signal,init={}){
   }
 }
 
+// A slow scan requests at most 720 OHLC records. Bound both the advertised
+// size and the decoded stream: the header may be omitted or compressed.
+const maxSlowScanBytes=512*1024;
+async function readSlowScanJson(response,signal){
+  if(signal.aborted || Number(response.headers.get('Content-Length'))>maxSlowScanBytes){
+    void response.body?.cancel().catch(()=>{});
+    signal.throwIfAborted();
+    throw Error('Market response too large');
+  }
+  const reader=response.body?.getReader();
+  if(!reader)throw Error('Market response unavailable');
+  const cancel=()=>{void reader.cancel().catch(()=>{});};
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  let size=0,text='',finished=false;
+  signal.addEventListener('abort',cancel,{once:true});
+  try{
+    while(true){
+      signal.throwIfAborted();
+      const {done,value}=await reader.read();
+      signal.throwIfAborted();
+      if(done){finished=true;break;}
+      size+=value.byteLength;
+      if(size>maxSlowScanBytes)throw Error('Market response too large');
+      text+=decoder.decode(value,{stream:true});
+    }
+    return JSON.parse(text+decoder.decode());
+  }finally{
+    signal.removeEventListener('abort',cancel);
+    if(!finished)cancel();
+    reader.releaseLock();
+  }
+}
+
 // Let a single transport retry wait for slow OHLC from the same public
 // hosts. Ordinary chart data and Kraken remain unchanged.
 export async function fetchScanMarketCandles(instrument, interval, signal,{scanRetry=false}={}){
@@ -58,7 +91,7 @@ export async function fetchScanMarketCandles(instrument, interval, signal,{scanR
           if(retryAfterAt)error.retryAfterAt=retryAfterAt;
           throw error;
         }
-        return response.json();
+        return readSlowScanJson(response,active);
       });
     }catch(error){
       signal?.throwIfAborted();
