@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99880";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99881";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10970,6 +10970,25 @@ function replyVisibleGapLocation(){
     '\n'+phrase('The times are the preceding candle close and the next candle open. I did not verify the cause.',
       'Saatler önceki mumun kapanışını ve sonraki mumun açılışını gösterir. Nedenini doğrulamadım.'));
 }
+function adamVisibleFallbackFacts(now){
+  const window=!tracked&&adamVerifiedClosedChartWindow(chartFrame);
+  if(!window)return '';
+  const cadence=Number(loadedInterval)*60,rows=bars.slice(window.first,window.last);
+  if(!validVisibleReadingSample(rows,{cadence,now}))return '';
+  const last=rows.at(-1),summary=phrase(
+    rows.length+' visible closed candles on '+currentSymbol()[0]+' · '+loadedInterval+'m · '+source+'.',
+    currentSymbol()[0]+' · '+loadedInterval+' dk · '+source+' · Ekrandaki '+rows.length+' kapanmış mum.');
+  let gap='';
+  for(let i=rows.length-1;i>0;i--){
+    const from=rows[i-1][0]+cadence,to=rows[i][0];
+    if(to>from){
+      gap=phrase('Last observed data gap: ','Son görülen veri boşluğu: ')+timeLabel(from)+' → '+timeLabel(to)+'.';
+      break;
+    }
+  }
+  return [summary,phrase('Last visible close: ','Son görünen kapanış: ')+timeLabel(last[0]+cadence)+' · '+priceText(last[4])+'.',gap]
+    .filter(Boolean).join('\n');
+}
 function runScenarioRequest(intent){
   if(intent.kind==='show-visible-gap'){
     const reading=chartQuestion.historyReading,window=adamVerifiedClosedChartWindow(chartFrame);
@@ -11350,13 +11369,11 @@ function runScenarioRequest(intent){
      replayEnd===null&&uploadState!=='reading'&&!pairWorkspace?.isOpen?.()&&!byId('pair-compare')?.open&&
      bars.length&&['Kraken','biquote'].includes(source)&&scope.symbol===currentSymbol()[0]&&
      scope.interval===String(loadedInterval)&&scope.interval===String(byId('lens')?.value)){
-    const window=!tracked&&adamVerifiedClosedChartWindow(chartFrame);
-    const visible=window&&validVisibleReadingSample(bars.slice(window.first,window.last),
-      {cadence:Number(scope.interval)*60,now:Date.now()/1000});
+    const visible=adamVisibleFallbackFacts(Date.now()/1000);
     replyAdam([phrase('No internet connection. I could not verify the live chart.',
       'İnternet bağlantısı yok. Canlı grafiği doğrulayamadım.'),
       intent.tour?phrase('I did not add a new drawing.','Yeni çizim yapmadım.'):'',
-      visible?phrase('To check only the candles already on screen, ask “Read the visible candles”.',
+      visible,visible?phrase('To check only the candles already on screen, ask “Read the visible candles”.',
         'Yalnız ekrandaki mumları kontrol etmem için “Ekrandaki mumları oku” yaz.'):''].filter(Boolean).join('\n'));return;
   }
   if(!canUseChartTabs()||!chartTabTarget(scope)||byId('pair-compare')?.open||navigator.onLine===false){
@@ -11431,8 +11448,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       const reason=gate.note||phrase('Live data unavailable.','Canlı veri yok.');
       if(focus==='read'){
         const window=!tracked&&adamVerifiedClosedChartWindow(chartFrame);
-        const visible=window&&validVisibleReadingSample(bars.slice(window.first,window.last),
-          {cadence:Number(scope.interval)*60,now:gate.now});
+        const visible=adamVisibleFallbackFacts(gate.now);
         const shortfall=options.gapTourShortfall;
         const shortfallText=visible&&tour&&shortfall?.scope===studyScope()&&shortfall.revision===studyRevision()?
           phrase('The longest uninterrupted stretch on screen has '+shortfall.longest+' closed candles; the animation needs at least '+shortfall.minimum+'.',
@@ -11449,7 +11465,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
           'I could not verify the live chart, so I did not add a drawing.',
           'Canlı grafiği doğrulayamadım; yeni çizim yapmadım.'):phrase(
           'I could not verify the live chart for analysis.',
-          'Canlı grafiği analiz için doğrulayamadım.'),blockedAnimation,
+          'Canlı grafiği analiz için doğrulayamadım.'),blockedAnimation,visible,
           visible?phrase('To check only the candles already on screen, ask “Read the visible candles”.',
             'Yalnız ekrandaki mumları kontrol etmem için “Ekrandaki mumları oku” yaz.'):''].filter(Boolean).join('\n'),'notice',animationReceipt);return;
       }

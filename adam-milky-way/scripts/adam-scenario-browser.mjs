@@ -634,6 +634,17 @@ try{
     const staleHeadline=tr?/Kapanmış mumlar güncel değil/:/Closed candles are not up to date/;
     const offline=tr?/İnternet bağlantısı yok/:/No internet connection/;
     const liveAction=/TP |SL |Giriş koşulu|Entry test|Grafiğe çiziliyor|Tracing verified/i;
+    const visibleFacts=tr?/Ekrandaki 50 kapanmış mum/:/50 visible closed candles/;
+    const lastFact=tr?'Son görünen kapanış: ':'Last visible close: ';
+    const observedGap=tr?/Son görülen veri boşluğu: .* → /:/Last observed data gap: .* → /;
+    const checkFacts=async(reply,hasGap)=>{
+      assert.match(reply,visibleFacts);
+      const last=await canvas.getAttribute('data-last-close');
+      assert.ok(reply.includes(lastFact+last),reply);
+      if(hasGap)assert.match(reply,observedGap);
+      else assert.doesNotMatch(reply,observedGap);
+      assert.doesNotMatch(reply,liveAction);
+    };
     const pixels=await canvas.evaluate(el=>el.toDataURL());
     for(const [matches,age,expected] of [[false,0,gapHeadline],[true,120000,gapHeadline],[true,0,closed]]){
       await page.evaluate(([matches,age])=>window.setTestMarketSession('closed',age,matches),[matches,age]);
@@ -641,7 +652,7 @@ try{
       const attempt=await answer.textContent();
       assert.match(attempt,expected);
       if(expected!==closed)assert.doesNotMatch(attempt,closed);
-      assert.doesNotMatch(attempt,liveAction);
+      await checkFacts(attempt,true);
       const before=await trace.textContent();
       await send(gap);
       assert.match(await answer.textContent(),/→/);
@@ -652,6 +663,8 @@ try{
     await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
     await send(analyze);
     assert.match(await answer.textContent(),offline);
+    await checkFacts(await answer.textContent(),true);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),pixels);
     assert.doesNotMatch(await answer.textContent(),closed);
     await send(gap);
     assert.match(await answer.textContent(),/→/);
@@ -659,11 +672,17 @@ try{
     await page.evaluate(()=>{delete navigator.onLine;window.setTestMarketSession('closed',120000);window.ageGapFixture();});
     await send(analyze);
     assert.match(await answer.textContent(),staleHeadline);
+    await checkFacts(await answer.textContent(),false);
     assert.doesNotMatch(await answer.textContent(),closed);
     await send(gap);
     assert.match(await answer.textContent(),tr?/zaman boşluğu yok/:/No time gaps/);
     assert.doesNotMatch(await answer.textContent(),closed);
     assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    await fixture.evaluate(el=>{el.dataset.gapTour='short-invalid';});
+    await fixture.click();
+    await send(analyze);
+    assert.doesNotMatch(await answer.textContent(),tr?/Son görünen kapanış:|Ekrandaki \d+ kapanmış mum/:/Last visible close:|\d+ visible closed candles/);
+    console.log('Unavailable NASDAQ live analysis reports only verified visible candle facts at '+width+'px '+(tr?'TR':'EN')+'.');
   }
   console.log('NASDAQ analysis trusts only a current chart session and separates observed gaps, stale data and offline at '+width+'px.');
   for(const language of ['tr','en']){
