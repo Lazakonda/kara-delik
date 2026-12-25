@@ -3,14 +3,8 @@ name: Milky Way release checks
 on:
   push:
     branches: [main, 'adam-*']
-    paths:
-      - 'adam-milky-way/**'
-      - '.github/workflows/adam-milky-way-check.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'adam-milky-way/**'
-      - '.github/workflows/adam-milky-way-check.yml'
   workflow_dispatch:
 
 permissions:
