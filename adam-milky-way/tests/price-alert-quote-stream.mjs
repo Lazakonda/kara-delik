@@ -6,7 +6,7 @@ const t=1800000000000, sep='\u001e';
 const scope={key:'gold',symbol:['XAU/USD','','','XAUUSD'],interval:'5'};
 const spec={symbol:'XAU/USD',source:'biquote',basis:'mid',interval:'5',level:101,mode:'touch',direction:'up'};
 let clock=t,ws,current,stops=0;
-const displays=[], alerts=[], events=[];
+const displays=[], alerts=[], events=[], ended=[];
 let alarm=armPriceAlert(spec,t);
 const timers=new Map();let seq=0;
 const setTimer=fn=>{timers.set(++seq,fn);return seq;},cancelTimer=id=>timers.delete(id);
@@ -17,7 +17,7 @@ class Socket{
  call(message){this.onmessage({data:JSON.stringify(message)+sep});}
 }
 const live=createLiveMarketView(async()=>null,()=>{},{
- now:()=>clock,setTimer,cancelTimer,
+ now:()=>clock,setTimer,cancelTimer,onQuoteStreamEnd:scope=>ended.push(scope.key),
  connect:(scope,_onBar,down,view,raw)=>{
   current={down,raw};
   const stop=subscribeBiquoteQuotes(scope,quote=>{displays.push(quote);view(quote);},down,
@@ -44,11 +44,17 @@ tick(110,105);assert.equal(events.length,3,'same timestamp does not rearm or pro
 const old=current;
 live.set(scope,{suspended:true});old.raw({price:103,timestamp:clock+1});
 assert.equal(stops,1);assert.equal(events.length,3,'obsolete callbacks cannot cross a suspension');
+assert.deepEqual(ended,['gold'],'explicit suspension ends the current quote reference once');
+old.down();
+assert.deepEqual(ended,['gold'],'an obsolete disconnect cannot invalidate another quote reference');
 live.set(scope);clock+=400;old.raw({price:103,timestamp:clock});
 assert.equal(events.length,3,'same-key restart still fences old stream token');
 current.down(); current.raw({price:103,timestamp:clock});
 assert.equal(events.length,3,'disconnected stream cannot emit further samples');
+assert.deepEqual(ended,['gold','gold'],'only the current disconnect invalidates the reference');
 live.set(null);
+assert.deepEqual(ended,['gold','gold'],'clearing an already disconnected chart does not re-notify');
+console.log('Only the active Biquote quote stream can invalidate its alarm reference on disconnect or suspension.');
 console.log('Price alarm samples a brief verified crossing between chart paints without another subscription; offline stream callbacks are fenced.');
 
 // A socket reconnect can deliver a snapshot of the same quote before its next

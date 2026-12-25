@@ -23,7 +23,7 @@ export function visibleOpenCandle(state, closed, minutes, now=Date.now()/1000) {
 }
 
 export function createLiveMarketView(load,onChange,{
-  delay=12000,timeout=9500,setTimer=setTimeout,cancelTimer=clearTimeout,now=Date.now,connect,loadStatus,onQuoteSample,
+  delay=12000,timeout=9500,setTimer=setTimeout,cancelTimer=clearTimeout,now=Date.now,connect,loadStatus,onQuoteSample,onQuoteStreamEnd,
 }={}){
   let target=null,timer=null,job=null,failures=0,empties=0,lastState={kind:'idle'};
   let endStream=null,reconnect=null,streamAt=null,streamFailures=0,quote=null,lastQuoteAt=null,suspended=false;
@@ -37,10 +37,15 @@ export function createLiveMarketView(load,onChange,{
   };
   const same=(a,b)=>a?.key===b?.key;
   const streamFresh=()=>streamAt!==null&&now()-streamAt<22000;
+  function notifyQuoteStreamEnd(scope){
+    if(scope?.symbol&&!scope.symbol[1])onQuoteStreamEnd?.(scope);
+  }
   function stop(){
     if(timer!==null)cancelTimer(timer);
     if(reconnect!==null)cancelTimer(reconnect);
+    const ended=activeStream;
     activeStream=null;
+    if(ended)notifyQuoteStreamEnd(target);
     job?.abort();statusJob?.abort();endStream?.();
     statusJob=null;marketStatus=null;statusDue=0;
     timer=null;job=null;reconnect=null;endStream=null;streamAt=null;failures=0;empties=0;streamFailures=0;quote=null;
@@ -61,6 +66,7 @@ export function createLiveMarketView(load,onChange,{
     },()=>{
       if(target!==captured||activeStream!==token)return;
       activeStream=null;endStream=null;streamAt=null;
+      notifyQuoteStreamEnd(captured);
       const hadQuote=quote!==null;quote=null;
       if(lastState.mode==='stream')publish({kind:'loading',key:captured.key});
       else if(hadQuote)publish(lastState);

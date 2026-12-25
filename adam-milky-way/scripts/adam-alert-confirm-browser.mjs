@@ -13,6 +13,8 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
+import {createLiveMarketView} from '/src/live-market-view.js';
+import {subscribeBiquoteQuotes} from '/src/biquote-live-quotes.js';
 import {isAdamAlertConfirmation,isAdamAlertRemoval,confirmAdamAlert} from '/src/adam-alert-confirm.js';
 import {readScopedAdamAlertDraft,evaluateAdamAlertDraft,formatAdamAlertDraft} from '/src/adam-alert-preview.js';
 import {formatAdamAlertStatus} from '/src/adam-alert-status.js';
@@ -63,7 +65,32 @@ ${excerpt("  const alertDraft=chartReadingDock?.isOpen()?readScopedAdamAlertDraf
  chartQuestion=null;
 });
 const quote=(price)=>{clock++;priceAlarmPanel.feed({key,...scope(),kind:'quote',verified:true,basis:'mid',at:clock,price},'stream');};
-window.fixture={quote,addIdentical(){return tabs.add(symbol,{focus:false});},
+const liveScopeKey=()=>key, liveViewScope=()=>true, loadBiquoteMarketStatus=undefined;
+let localSocket,retryQuote;
+class LocalQuoteSocket{
+ constructor(){localSocket=this;}
+ send(){}
+ close(){}
+ call(value){this.onmessage({data:JSON.stringify(value)+String.fromCharCode(30)});}
+}
+const quoteView=createLiveMarketView(async()=>null,()=>{},
+${excerpt('{loadStatus:loadBiquoteMarketStatus,',',connect:(scope,onBar,onDisconnect,onQuote,onSample)=>{')},
+ now:()=>clock,setTimer(fn,ms){if(ms===15000)retryQuote=fn;return 1;},cancelTimer(){},
+ connect(scope,_bar,down,paint,raw){
+  return subscribeBiquoteQuotes(scope,paint,down,{
+   socket:LocalQuoteSocket,now:()=>clock,setTimer:()=>1,cancelTimer:()=>{},onSample:raw
+  });
+ }});
+const openQuoteSocket=()=>{localSocket.onopen();localSocket.call({});};
+const sendQuote=mid=>localSocket.call({type:1,target:'ReceiveTick',arguments:[
+ {symbol:'XAUUSD',bid:mid-.01,ask:mid+.01,mid,timestamp:new Date(++clock).toISOString()}
+]});
+window.fixture={quote,
+ startQuoteLane(price){quoteView.set({key,symbol:[symbol,'','','XAUUSD'],interval:period});openQuoteSocket();sendQuote(price);},
+ dropQuoteLane(){localSocket.onclose();},
+ rejoinQuoteLane(price){clock+=15000;retryQuote();openQuoteSocket();sendQuote(price);},
+ stopQuoteLane(){quoteView.set(null);},
+ addIdentical(){return tabs.add(symbol,{focus:false});},
  nextClose(price){closedPrice=price;clock=Math.floor(clock/300000)*300000+301000;refresh();priceAlarmPanel.feed(baseline());},
  pair(value){paired=value;},
  nativeArm(price){const el=document.querySelector('.price-alert');el.open=true;
@@ -152,6 +179,27 @@ try{
   await action('quote',102);await action('quote',100);await ask(confirm);assert.equal(await alarm.textContent(),'');
   await ask(touch);await action('quote',100.5);await ask(confirm);assert.match(await alarm.textContent(),/Alarm kurulu.*101/);
   await action('quote',101);assert.match(await alarm.textContent(),/Alarm çaldı.*101/);
+  const clearForQuote=async()=>{
+    await action('remove');await page.getByLabel('Fiyat',{exact:true}).fill('');
+    await page.getByLabel('Koşul').selectOption('close');
+  };
+  await clearForQuote();await action('startQuoteLane',100);await ask(touch);
+  assert.match(await reply.textContent(),/90 saniye/);
+  await action('dropQuoteLane');await ask(confirm);
+  assert.equal((await action('status')).kind,'none','a socket drop must invalidate the touch ticket immediately');
+  await action('rejoinQuoteLane',100);await ask(touch);assert.match(await reply.textContent(),/90 saniye/);
+  await action('dropQuoteLane');await action('rejoinQuoteLane',100.5);await ask(confirm);
+  assert.equal((await action('status')).kind,'none','a fresh quote cannot revive the preceding stream ticket');
+  await ask(touch);await ask(confirm);
+  assert.match(await alarm.textContent(),/Alarm kurulu.*101/);
+  await action('dropQuoteLane');
+  assert.equal((await action('status')).kind,'armed','a socket drop must not erase an already set alarm');
+  await clearForQuote();await action('rejoinQuoteLane',100);
+  await ask('120 üstü kapanışta alarm kur');assert.match(await reply.textContent(),/90 saniye/);
+  await action('dropQuoteLane');await ask(confirm);
+  assert.equal((await action('status')).level,120,'quote disconnect is not a stale closed-candle ticket');
+  await action('stopQuoteLane');await clearForQuote();
+  console.log('ADAM touch alarm requires a new preview after a quote stream ends at '+width+'px.');
   const remove='Bu alarmı kaldır',approve=page.getByRole('button',{name:'Alarmı kaldırmayı onayla',exact:true});
   const status=()=>action('status');
   await ask(remove);assert.match(await reply.textContent(),/etkin bir fiyat alarmı yok/);assert.equal(await approve.isVisible(),false);

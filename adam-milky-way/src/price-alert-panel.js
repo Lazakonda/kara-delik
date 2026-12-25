@@ -146,6 +146,13 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     }
     redraw();
   }
+  function forgetQuoteReference(key){
+    if(chart?.key!==key||chart.source!=='biquote')return;
+    lastQuote=null;
+    // Once the quote stream ends, only a new touch preview can be confirmed.
+    // Closed candles and already-armed alerts are independent.
+    if(confirmation?.mode==='touch')confirmation=null;
+  }
   function feed(sample,streamToken){
     if(chart?.ready&&sample?.key===chart.key&&sample?.kind==='quote'&&sample?.verified===true&&
        sample.online!==false&&!sample.replay&&sample.basis==='mid'&&sample.symbol===chart.symbol&&
@@ -286,7 +293,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   }
   roof.addEventListener('click',()=>choose(band?.roof,'up'));
   floor.addEventListener('click',()=>choose(band?.floor,'down'));
-  return {element:panel,update,feed,draftSlot,transferDraft,prepareConfirmation,confirmPreview,prepareRemoval,confirmRemoval,previewReference(scope,preview){
+  return {element:panel,update,feed,forgetQuoteReference,draftSlot,transferDraft,prepareConfirmation,confirmPreview,prepareRemoval,confirmRemoval,previewReference(scope,preview){
     return chart?.ready&&scope&&['symbol','interval','source'].every(key=>scope[key]===chart[key])?
       closedAlarmReference(scope,preview,chart.baseline,{now:Date.now()}):null;
   },readStatus(scope,readable){
