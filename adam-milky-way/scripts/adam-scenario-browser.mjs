@@ -25,11 +25,20 @@ import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 import {validBar as validMarketBar} from '/src/market.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
 import {describeTradeFeedContext} from '/src/trade-feed-context.js';
+import {visibleBiquoteMarketStatus} from '/src/biquote-market-status.js';
 const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
 const phrase=(en,tr)=>useEnglish?en:tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
 const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready',uploadState='idle';
-window.setTestMarketSession=kind=>{liveState.marketStatus=kind?{kind}:null;};
+const liveScopeKey=()=>[tab,source,loadedInterval,fixtureRequest].join('|');
+window.setTestMarketSession=(kind,age=0,matches=true)=>{
+ liveState.marketStatus=kind?{kind,checkedAt:Date.now()-age}:null;
+ liveState.key=matches?liveScopeKey():'previous-chart';
+};
+window.ageGapFixture=()=>{
+ bars=makeBars(280).map(row=>[row[0]-1800,...row.slice(1)]);
+ testOpen=null;marketRevision++;draw();
+};
 let replayEnd=null,fixtureRequest=0;
 const revisionFixture=new URLSearchParams(location.search).has('scope-reload');
 const output=document.querySelector('output'),trace=byId('trace'),chart=byId('chart'),clearGuided={};
@@ -40,11 +49,11 @@ const currentSymbol=()=>[tab],chartTabOwner=()=>tab+'|'+loadedInterval+(revision
 const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const priceText=n=>n.toFixed(3),timeLabel=String,canvas=chart.getContext('2d');
 const historicalSettings=()=>({total:0,horizon:12});
-const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>true,visibleBiquoteMarketStatus=s=>s.marketStatus??null;
+const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>true;
 const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
-const liveCandidateContext=()=>byId('clear-history-pan').dataset.gapTour?
- describeTradeFeedContext({bars:bars.slice(-24),source,interval:loadedInterval,online:navigator.onLine,replay:false},phrase):
- {kind:'ready'};
+${source('function liveCandidateContext(', 'function frozenChartDecision(')}
+const originalLiveCandidateContext=liveCandidateContext;
+liveCandidateContext=()=>byId('clear-history-pan').dataset.gapTour?originalLiveCandidateContext():{kind:'ready'};
 const isExtraChartPeriod=()=>false;
 const currentChartTabScope=()=>({symbol:tab,type:chartType,interval:loadedInterval});
 const adamStudyScope=()=>({symbol:tab,source,interval:loadedInterval});
@@ -232,7 +241,6 @@ byId('readiness').onclick=()=>{
  const here=[a,98,100,97,99];
  bars=[here];
  lastCompletedAdamStudy={...lastCompletedAdamStudy,closeTime:a,scan:{at:a+300,horizon:6,window:[here]}};
- liveState.marketStatus={kind:mode==='closed'?'closed':'open'};
  autoFollow=mode!=='paused';
  if(mode==='forming')bars.push([a+300,100,101,98,99]);
  if(mode==='new'){bars.push([a+300,100,101,98,99]);marketNow+=300000;}
@@ -241,6 +249,7 @@ byId('readiness').onclick=()=>{
    bars.push([a+600,100,101,98,99],[a+900,100,99,98,101],[a+1200,100,102,98,101]);
    marketNow+=900000;
  }
+ window.setTestMarketSession(mode==='closed'?'closed':'open');
 };
 byId('pan-history').onclick=()=>{chartOffset=33;hovered=18;keyboardCandle=22;draw();
  chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);
@@ -612,6 +621,51 @@ try{
       assert.doesNotMatch(await answer.innerText(),/zaman boşluğu yok|No time gaps|→/);
     }
   }
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+(tr?'/?lang=tr':'/?lang=en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const fixture=page.locator('#clear-history-pan'),trace=page.locator('#trace');
+    await fixture.evaluate(el=>{el.dataset.gapTour='partial';});
+    await fixture.click();
+    const analyze=tr?'Analiz et':'Analyze';
+    const gap=tr?'Analizde veri boşluğu nerede?':'Where is the data gap in the analysis?';
+    const closed=tr?/Piyasa kapalı/:/Market closed/;
+    const gapHeadline=tr?/Son mum dizisi kesintili/:/Recent candle sequence is interrupted/;
+    const staleHeadline=tr?/Kapanmış mumlar güncel değil/:/Closed candles are not up to date/;
+    const offline=tr?/İnternet bağlantısı yok/:/No internet connection/;
+    const liveAction=/TP |SL |Giriş koşulu|Entry test|Grafiğe çiziliyor|Tracing verified/i;
+    const pixels=await canvas.evaluate(el=>el.toDataURL());
+    for(const [matches,age,expected] of [[false,0,gapHeadline],[true,120000,gapHeadline],[true,0,closed]]){
+      await page.evaluate(([matches,age])=>window.setTestMarketSession('closed',age,matches),[matches,age]);
+      await send(analyze);
+      const attempt=await answer.textContent();
+      assert.match(attempt,expected);
+      if(expected!==closed)assert.doesNotMatch(attempt,closed);
+      assert.doesNotMatch(attempt,liveAction);
+      const before=await trace.textContent();
+      await send(gap);
+      assert.match(await answer.textContent(),/→/);
+      assert.doesNotMatch(await answer.textContent(),closed);
+      assert.equal(await trace.textContent(),before);
+      assert.equal(await canvas.evaluate(el=>el.toDataURL()),pixels);
+    }
+    await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
+    await send(analyze);
+    assert.match(await answer.textContent(),offline);
+    assert.doesNotMatch(await answer.textContent(),closed);
+    await send(gap);
+    assert.match(await answer.textContent(),/→/);
+    assert.doesNotMatch(await answer.textContent(),closed);
+    await page.evaluate(()=>{delete navigator.onLine;window.setTestMarketSession('closed',120000);window.ageGapFixture();});
+    await send(analyze);
+    assert.match(await answer.textContent(),staleHeadline);
+    assert.doesNotMatch(await answer.textContent(),closed);
+    await send(gap);
+    assert.match(await answer.textContent(),tr?/zaman boşluğu yok/:/No time gaps/);
+    assert.doesNotMatch(await answer.textContent(),closed);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+  }
+  console.log('NASDAQ analysis trusts only a current chart session and separates observed gaps, stale data and offline at '+width+'px.');
   for(const language of ['tr','en']){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
     await page.locator('#clear-history-pan').click();
