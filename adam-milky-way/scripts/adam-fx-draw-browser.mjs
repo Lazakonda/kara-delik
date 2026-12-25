@@ -27,7 +27,8 @@ const tracked=null,chartType='candles';
 window.bumpRevision=()=>marketRevision++;window.flipMotion=()=>allowMotion=!allowMotion;
 window.resetZoom=()=>{windowLength=60;draw();};window.zoom=()=>{windowLength=45;draw();};
 let name='TEST/USD',loadedInterval='5',chartOffset=0,manualPriceRange={min:120,max:125};
-const currentSymbol=()=>[name],view='bars',replayEnd=null,state='ready';
+const currentSymbol=()=>[name],view='bars',state='ready';
+let replayEnd=null,autoFollow=true,feedWarning=false;
 let source='Tarayıcı · temsili veri';
 const fixtureStart=Math.floor(Date.now()/3600000-320)*3600;
 const make=(i,extra=0)=>{const p=100+i*.1;return [fixtureStart+i*300,p,Math.max(p,p+extra)+1,Math.min(p,p+extra)-1,p+extra];};
@@ -37,6 +38,15 @@ const objectTreeScope=()=>marketDrawingScope({kind:view,status:state,source,symb
 const studyProjection=()=>null,removeScenarioLayer=()=>false;
 function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer();}
 const adamExamples=()=>[{start:bars.length-14,at:bars.length-12,price:bars.at(-12)[4],low:bars.at(-12)[4]-.3,type:'fvg',label:'FVG',side:'up',time:bars.at(-12)[0]+300}];
+window.setFxBasis=kind=>{
+ replayEnd=kind==='replay'?bars.length-20:null;
+ chartOffset=kind==='panned'?8:0;
+ autoFollow=kind!=='paused';
+ feedWarning=kind==='retained';
+ source=kind==='archive'?'CSV':'Kraken';
+ draw();
+ return (bars[(replayEnd??bars.length)-chartOffset-1][0]+300)+' UTC';
+};
 window.fxGapCloses=()=>[fixtureStart+23*300,fixtureStart+25*300];
 window.fxCase=(kind)=>{
  source='biquote';
@@ -221,6 +231,37 @@ try{
      await send(recheck);
      assert.match(await page.locator('#reply').textContent(),tr?/Yeni kapanış/:/New close/);
      console.log('FX rechecks stay in the originating native chart tab at '+width+'px '+(tr?'TR':'EN')+'.');
+   }
+   await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
+
+   for(const tr of [true,false]){
+     for(const [kind,label] of [
+       ['replay',tr?/Mum tekrarı/:/Candle replay/],
+       ['panned',tr?/Geçmişe kaydırılmış grafik/:/Panned historical chart/],
+       ['archive',tr?/CSV arşivi/:/CSV archive/],
+       ['paused',tr?/Grafik takibi duraklatıldı/:/Chart following paused/],
+       ['retained',tr?/Son yüklenen mumlar/:/Last loaded candles/],
+       ['offline',tr?/Çevrimdışı/:/Offline/]
+     ]){
+       await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview'+(tr?'':'?lang=en'));
+       const last=await page.evaluate(k=>window.setFxBasis(k),kind);
+       if(kind==='offline')await page.context().setOffline(true);
+       try{
+         await send(tr?'FX kontrol':'Check FX');
+         let answer=await page.locator('#reply').textContent();
+         assert.match(answer,label,kind);
+         const timestamp=(tr?'Son esas alınan kapanış: ':'Last close used: ')+last;
+         assert.ok(answer.includes(timestamp),answer);
+         await send(tr?'FX çiz':'Draw FX');
+         await page.waitForFunction(()=>document.querySelector('#proof').textContent.length>0);
+         answer=await page.locator('#reply').textContent();
+         assert.match(answer,label,kind);
+         assert.ok(answer.includes(timestamp),answer);
+       }finally{if(kind==='offline')await page.context().setOffline(false);}
+     }
+     console.log('FX names the candle context and exact close used in historical or disconnected views at '+width+'px '+(tr?'TR':'EN')+'.');
    }
    await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
    await send('FX çiz');
