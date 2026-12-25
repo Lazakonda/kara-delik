@@ -163,7 +163,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99859";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99860";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -12938,26 +12938,28 @@ byId('csv').addEventListener('change', async (event) => {
   const selected = ++chartUpload;
   pendingImports.chart = null;
   renderDataImports();
-  const interval = Number(byId('lens').value);
+  const symbol = currentSymbol()[0], interval = Number(byId('lens').value);
   const inputs = brokerFields('chart');
   csvMessage = null;
   byId('csv-status').textContent = '';
   try {
     if (file.size > 3000000) throw new Error('size');
-    const incoming = await parseCsvFile(file, interval, inputs, false);
-    if (selected !== chartUpload) return;
+    const incoming = await parseCsvFile(file, interval, inputs, false, undefined, symbol);
+    if (selected !== chartUpload || currentSymbol()[0] !== symbol || Number(byId('lens').value) !== interval) return;
     pendingImports.chart = {
-      symbol: currentSymbol()[0], version: selected, interval, inputs, label: inputs[0],
+      symbol, version: selected, interval, inputs, label: inputs[0],
       zone: inputs[1] || 'UTC', before: source === 'CSV' ? bars : [], plan: planArchiveImport([], [incoming], interval),
     };
     renderDataImports();
   } catch (error) {
-    if (selected !== chartUpload) return;
+    if (selected !== chartUpload || currentSymbol()[0] !== symbol || Number(byId('lens').value) !== interval) return;
     const issues = {
+      'csv-identity': ['The declared CSV symbol, source, timeframe or UTC setting does not match this chart.',
+        'CSV’de yazan sembol, kaynak, zaman dilimi veya UTC ayarı bu grafikle uyuşmuyor.'],
       interval: ['CSV interval differs from the chart. Choose the matching timeframe first.', 'CSV zaman dilimi grafikle uyuşmuyor. Önce uygun zaman dilimini seç.'],
       size: ['Choose a CSV under 3 MB.', '3 MB altında bir CSV seç.'],
     };
-    csvMessage = brokerImportIssue(error) ?? issues[error.message] ?? ['Check CSV dates, duplicate rows and OHLC values.', 'CSV tarihlerini, yinelenen satırları ve OHLC değerlerini kontrol et.'];
+    csvMessage = issues[error.message] ?? brokerImportIssue(error) ?? ['Check CSV dates, duplicate rows and OHLC values.', 'CSV tarihlerini, yinelenen satırları ve OHLC değerlerini kontrol et.'];
     byId('csv-status').textContent = csvMessage[language];
   }
 });
@@ -14309,7 +14311,7 @@ async function previewArchiveFiles({fromAdam=false,signal}={}){
     if (files.reduce((size, file) => size + file.size, 0) > 20000000) throw new Error('size');
     const parsed = [];
     for (const file of files) {
-      const incoming = await parseCsvFile(file, interval, inputs, true, job.controller.signal,fromAdam?selection.symbol:undefined);
+      const incoming = await parseCsvFile(file, interval, inputs, true, job.controller.signal, selection.symbol);
       if (!current()) return;
       parsed.push(incoming);job.done++;labelArchivePicker();
     }

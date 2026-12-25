@@ -11,6 +11,10 @@ const get=(from,to)=>{
 };
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <input id="archive" type="file" aria-label="CSV dosyası" multiple>
+<input id="csv" type="file" aria-label="Grafik CSV"><output id="csv-status"></output>
+<button id="chart-accept" type="button">Grafik CSV onayla</button>
+<button id="archive-preview" type="button">Arşiv CSV önizle</button>
+<button id="archive-accept" type="button">Arşiv CSV onayla</button>
 <form><label>ADAM <input id="message"></label><button>Sor</button></form><output></output>
 <select id=lens><option selected value=5>5 dk</option></select>
 <script type=module>
@@ -22,23 +26,29 @@ import {normalizeAdam} from '/src/adam-conversation.js';
 import {withinRequestBudget} from '/src/request-budget.js';
 const phrase=(en,tr)=>tr,language=1,byId=id=>document.getElementById(id);
 let view='bars',state='ready',replayEnd=null,chartOffset=0,loadedInterval='5',symbol='XAU/USD';
+let chartUpload=0,csvMessage,source='biquote',bars=[],lastChart=null;
 let archiveFilesToPreview=null,archiveRead=0,archivePreviewJob=null,archivePreviewCancelled=false,
     archivePreviewTimedOut=false,archivePreviewOffsetChanged=false,chartQuestion,historyMessage,lastArchiveImport=null;
 let clock=Date.now();Date.now=()=>clock;
-const pendingImports={archive:null},archives=new Map(),contextSeries=new Map(),currentSymbol=()=>[symbol],pairWorkspace={isOpen:()=>false};
+const pendingImports={archive:null,chart:null},archives=new Map(),contextSeries=new Map(),currentSymbol=()=>[symbol],pairWorkspace={isOpen:()=>false};
 const archiveKey=()=>symbol+'|5',chartTabOwner=()=>symbol,brokerFields=()=>['',''];
 const sameArchiveFileScope=s=>!!s&&s.symbol===symbol&&s.interval===5;
-const dataImportControls=()=>({pending:pendingImports.archive?.key===archiveKey()?pendingImports.archive:null});
+const showBrokerChart=(series,label,interval)=>{lastChart={series,label,interval};};
+const log=()=>{};
 const openArchiveCsvPicker=()=>{byId('archive').focus();return true;};
-const renderChartAnswer=()=>document.querySelector('output').textContent=chartQuestion.archiveCsv.text;
+const renderChartAnswer=()=>document.querySelector('form + output').textContent=chartQuestion.archiveCsv.text;
 const clearHistory=()=>{historyMessage=null;};
 const renderDataImports=()=>{},renderHistory=()=>{},labelArchivePicker=()=>{},updateNavigation=()=>{},renderBenchmark=()=>{},revealed=()=>[];
 const brokerImportIssue=e=>e.message==='csv-identity'?['CSV identity mismatch','CSV kimliği uyuşmuyor']:null;
 const stopArchivePreview=()=>{const job=archivePreviewJob;archivePreviewJob=null;job?.controller.abort();};
 ${get('async function previewArchiveFiles(', 'function adamArchiveScope(')}
-${get('function adamArchiveScope(', 'function dataImportControls(')}
+${get('function adamArchiveScope(', 'function renderDataImports(')}
 ${get('function cancelDataImport(', 'function exportPreImport(')}
 ${get('async function applyDataImport(', 'async function undoDataImport(')}
+${get("byId('csv').addEventListener('change', async (event) => {", 'function useImageResult(')}
+byId('chart-accept').addEventListener('click',()=>applyDataImport('chart'));
+byId('archive-preview').addEventListener('click',()=>previewArchiveFiles());
+byId('archive-accept').addEventListener('click',()=>applyDataImport('archive'));
 byId('archive').addEventListener('change',e=>{
  archiveRead++;pendingImports.archive=null;
  archiveFilesToPreview={symbol,interval:5,files:[...e.target.files]};
@@ -49,11 +59,8 @@ document.querySelector('form').addEventListener('submit',e=>{
  if(command)void runAdamArchiveCsv(command);else chartQuestion=null;
 });
 window.fixture={switch(){symbol='EUR/USD';},back(){symbol='XAU/USD';},advance(ms){clock+=ms;},
- debug:()=>({historyMessage,pending:pendingImports.archive,lastArchiveImport}),stored:()=>loadArchive('XAU/USD|5').then(x=>x??[]),
- externalEdit:async()=>{const key=archiveKey();const rows=await loadArchive(key);
-   const patch=rows.concat([[rows.at(-1)[0]+300,100,150,99,140]]);
-   await replaceArchiveIfUnchanged(key,rows,patch);
- }};
+ debug:()=>({historyMessage,pending:pendingImports.archive,lastArchiveImport,pendingChart:pendingImports.chart,lastChart}),stored:()=>loadArchive('XAU/USD|5').then(x=>x??[]),
+};
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -72,15 +79,41 @@ const fixture=(symbol='XAU/USD',start=0,count=40,n=100)=>{
 };
 try{
  for(const width of [320,390,1440]){
-  const page=await browser.newPage({viewport:{width,height:700},hasTouch:width<500,isMobile:width<500});
+  const context=await browser.newContext({viewport:{width,height:700},hasTouch:width<500,isMobile:width<500});
+  const page=await context.newPage();
   const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e);});
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.locator('body[data-ready=yes]').waitFor({timeout:8000});
   const ask=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByRole('button',{name:'Sor'}).click();};
-  const text=async pattern=>{try{await page.getByText(pattern).waitFor({timeout:5000});}catch(e){console.error('Reply:',await page.locator('output').textContent(),await page.evaluate(()=>window.fixture.debug()));throw e;}};
+  const text=async pattern=>{try{await page.getByText(pattern).waitFor({timeout:5000});}catch(e){console.error('Reply:',await page.locator('form + output').textContent(),await page.evaluate(()=>window.fixture.debug()));throw e;}};
   const attach=async f=>page.getByLabel('CSV dosyası').setInputFiles(f);
   const act=(name,v)=>page.evaluate(([name,v])=>window.fixture[name](v),[name,v]);
   const approve='CSV aktarımını onayla';
+  // Native manual import must respect identity even outside ADAM chat.
+  await page.getByLabel('Grafik CSV').setInputFiles(fixture('EUR/USD'));
+  await page.waitForFunction(()=>!window.fixture.debug().pendingChart&&!!document.querySelector('#csv-status').textContent,
+    null,{timeout:3500}).catch(async()=>{
+    assert.equal((await act('debug')).pendingChart,null,'a EUR/USD export cannot become an XAU/USD chart preview');
+    throw new Error('Expected chart CSV identity feedback');
+  });
+  await page.getByRole('button',{name:'Grafik CSV onayla'}).click();
+  assert.equal((await act('debug')).lastChart,null);
+  await page.getByLabel('Grafik CSV').setInputFiles(fixture());
+  await page.waitForFunction(()=>window.fixture.debug().pendingChart?.symbol==='XAU/USD');
+  await page.getByRole('button',{name:'Grafik CSV onayla'}).click();
+  assert.equal((await act('debug')).lastChart.series.length,40);
+  const legacy=fixture();
+  legacy.buffer=Buffer.from(legacy.buffer.toString().trim().split('\r\n').map(line=>line.split(',').slice(0,5).join(',')).join('\r\n'));
+  await page.getByLabel('Grafik CSV').setInputFiles(legacy);
+  await page.waitForFunction(()=>window.fixture.debug().pendingChart?.symbol==='XAU/USD');
+  await page.getByRole('button',{name:'Grafik CSV onayla'}).click();
+  assert.equal((await act('debug')).lastChart.series.length,40,'legacy OHLC files still follow manual selection');
+  await attach(fixture('EUR/USD'));
+  await page.getByRole('button',{name:'Arşiv CSV önizle'}).click();
+  await page.waitForFunction(()=>window.fixture.debug().historyMessage?.[1].includes('kimliği uyuşmuyor'));
+  await page.getByRole('button',{name:'Arşiv CSV onayla'}).click();
+  assert.equal((await act('stored')).length,0);
+  console.log('Native chart and archive CSV reject a different declared symbol at '+width);
   await ask(approve);await text(/geçerli ve güncel önizleme yok/);
   await ask('CSV içe aktar');await text(/CSV’yi seç/);
   await attach(fixture('EUR/USD'));await ask('CSV önizle');await text(/kimliği uyuşmuyor/);
@@ -101,9 +134,20 @@ try{
   await ask(approve);await text(/geçerli ve güncel önizleme yok/);
   assert.deepEqual(await act('stored'),rows);
   await attach(fixture('XAU/USD',10,40));await ask('CSV önizle');await text(/10 yeni mum/);
-  await act('externalEdit');await ask(approve);await text(/Arşiv kaydı doğrulanmadı/);
-  assert.equal((await act('stored')).length,41);assert.equal((await act('stored')).at(-1)[4],140);
-  assert.deepEqual(errors,[]);await page.close();
+  const other=await page.context().newPage();
+  await other.goto('http://127.0.0.1:'+server.address().port);
+  await other.locator('body[data-ready=yes]').waitFor();
+  await other.getByLabel('CSV dosyası').setInputFiles(fixture('XAU/USD',1,40,100));
+  await other.getByRole('button',{name:'Arşiv CSV önizle'}).click();
+  await other.waitForFunction(()=>window.fixture.debug().pending?.plan?.newBars===1);
+  await other.getByRole('button',{name:'Arşiv CSV onayla'}).click();
+  await other.waitForFunction(()=>!!window.fixture.debug().lastArchiveImport);
+  await other.close();
+  await ask(approve);await text(/Arşiv kaydı doğrulanmadı/);
+  const after=await act('stored');
+  assert.deepEqual(after,[...rows,[rows.at(-1)[0]+300,100,150,90,100]]);
+  console.log('An older CSV archive preview cannot overwrite a confirmed import from another browser tab at '+width);
+  assert.deepEqual(errors,[]);await context.close();
  }
  console.log('ADAM archive CSV: actual worker parsing and IndexedDB write, mismatched, expired, cancelled and conflicting archives at 320/390/1440.');
 }finally{await browser.close();server.close();}
