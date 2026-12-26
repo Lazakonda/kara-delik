@@ -22,6 +22,7 @@ ${take('function chartTabOwner(){','function chartTabTarget(')}
 let chartBroker='',source='Kraken',symbol='BTC/USD',replayEnd=null,request=1,paired=false,active=true,now=600000,liveState={};
 const pairWorkspace={isOpen:()=>paired};
 const liveViewActive=()=>active&&replayEnd===null;
+const liveCandleScope=liveViewActive,liveScopeReady=liveViewActive,canFollow=liveViewActive;
 const visibleBiquoteMarketStatus=()=>timing?.marketState?{kind:timing.marketState}:null;
 ${take('function currentOpenCandle(','let priceAlarmPanel=null')}
 const chartReadingDock={isOpen:()=>true,response:(_,text)=>present(text)},visibleCandleEnd=()=>bars.length;
