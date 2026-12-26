@@ -820,23 +820,31 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
       [l.stop,'SL',rose],[l.target,'TP',mint]]:[[scan.high[2],t('High','Tepe'),gold],[scan.low[3],t('Low','Dip'),ink]];
     const start=Math.max(L+5,Math.min(left,R-width*.45));
     const tags=[];
+    // Reveal each line first; the corresponding risk/reward band then
+    // fades in and the label follows. Keep the final/static plot identical.
+    const stages=levels.map((_,i)=>clamp(f*levels.length-i));
     if(l){
-      for(const [p,,color] of levels.slice(1)){
+      for(const [i,[p,,color]] of levels.entries()){
+        if(!i)continue;
+        const set=clamp((stages[i]-.78)/.22);
+        if(!set)continue;
         const a=clamp(y(l.entry),T,B),b=clamp(y(p),T,B);
-        c.fillStyle=color+'14';c.fillRect(start,Math.min(a,b),(end-start)*f,Math.abs(a-b));
+        c.save();c.globalAlpha*=set*set*(3-2*set);
+        c.fillStyle=color+'14';c.fillRect(start,Math.min(a,b),end-start,Math.abs(a-b));c.restore();
       }
     }
     for(const [i,[p,label,color]] of levels.entries()){
-      const amount=clamp(f*levels.length-i);
+      const step=stages[i],amount=clamp(step/.78);
       if(!amount)continue;
-      const real=y(p),v=clamp(real,T+2,B-2),dest=start+(end-start)*amount;
+      const glide=amount*amount*(3-2*amount);
+      const real=y(p),v=clamp(real,T+2,B-2),dest=start+(end-start)*glide;
       if(v===real)stroke(c,start,v,dest,v,color,study.reference||conditional||!l?[5,4]:[]);
       if(amount<1){
         cursor(c,dest,v,L,T,R,B);
         c.beginPath();c.arc(dest,v,3+amount*6,0,Math.PI*2);c.strokeStyle=color+'99';c.stroke();
       }
       const arrow=real<T?'↑ ':real>B?'↓ ':'';
-      if(amount===1)tags.push({v,label:arrow+label+'  '+price(p),color});
+      if(step===1)tags.push({v,label:arrow+label+'  '+price(p),color});
     }
     const floor=T+44;
     tags.sort((a,b)=>a.v-b.v);

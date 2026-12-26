@@ -254,3 +254,29 @@ for(const direction of [1,-1]){
   assert(plan.text.includes('Teyitten önce SL’ye temas taslağı geçersiz kılar: fiyat '+(direction===1?'≤ ':'≥ ')+levels.stop+' olursa.'));
   assert.match(plan.text,/Giriş koşulu/);
 }
+
+const {scenarioHistoricalAnalogs}=await import('../src/adam-scenario-study.js');
+const {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs}=await import('../src/adam-history-summary.js');
+for(const q of ['Geçmişe bak','gecmise bk','Eskiden aynı yerlere bak','Eskiden aynı yerlerde ne olmuş?',
+ 'Eskiden böyle olunca ne olmuş?', 'Bunun benzeri daha önce olmuş mu?', 'Bu kurulum geçmişte çalışmış mı?',
+ 'Bunu eski mumlarda dene','Şuna bi backtest at','Lütfen geçmişe bak', 'Backtest this plan'])
+  assert(isAdamHistoricalAnalogs(q),q);
+for(const q of ['Geçmişe bakma','“Geçmişe bak”','Geçmişe bak ve grafiğe çiz','Geçmiş test özeti','4s kırılım testi',
+ 'XAUUSD grafiğine geç','Geçmişe bak ve emir gönder','Bunu eski mumlarda deneme'])
+  assert(!isAdamHistoricalAnalogs(q),q);
+const ref={cadence:300,closeTime:data.at(-1)[0],horizon:12,mode:r.choice.mode,levels:r.choice.plan,cost:0};
+const matches=scenarioHistoricalAnalogs(data,ref);
+assert(matches.total>0);
+assert.equal(matches.total,Object.values(matches.counts).reduce((a,b)=>a+b,0));
+assert.equal(matches.finished,matches.counts.target+matches.counts.stop+matches.counts.timeLimit);
+assert.equal(matches.barCount,719);
+assert(matches.anchorTimes.every((t,i,a)=>t<ref.closeTime&&(!i||t-a[i-1]>=13*300)));
+const future=[...data,[ref.closeTime+300,100,101,99,100]];
+assert.equal(scenarioHistoricalAnalogs(future,ref),null);
+assert.equal(scenarioHistoricalAnalogs(data,{...ref,levels:{...ref.levels,stop:500}}),null);
+assert.equal(scenarioHistoricalAnalogs(gap,ref),null);
+const word=(en,tr)=>tr,textFormat={phrase:word,format:String,time:String,percent:v=>(v*100).toFixed(1).replace('.',',')+'%'};
+const expected={...matches,finished:40,total:42,rate:21/40,counts:{target:21,stop:14,timeLimit:5,noTrigger:1,cancelled:0,ambiguous:1,incomplete:0}};
+const chartRef={symbol:'BTC/USD',provider:'Kraken',period:'5'};
+assert.match(formatAdamHistoricalAnalogs(chartRef,expected,textFormat),/52,5% \(21 \/ 40\)/);
+assert.match(formatAdamHistoricalAnalogs(chartRef,{...expected,rate:null},textFormat),/Oran vermek için/);

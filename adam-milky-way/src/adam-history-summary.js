@@ -31,3 +31,30 @@ export function formatAdamReviewSummary({stats,context,costs,horizon,mode,side,p
    meanNet===null?'':phrase('Estimated net mean: ','Tahmini net ortalama: ')+format(meanNet)+'R';
  return [heading,body,costs,sample,phrase('Existing closed-candle simulation; no new test was started.','Mevcut kapanmış mum simülasyonu; yeni test başlatılmadı.')].filter(Boolean).join('\n');
 }
+
+// A closed, read-only command family. Do not infer a replay or chart action.
+export function isAdamHistoricalAnalogs(input){
+  if(typeof input!=='string'||input.length>160||/["“”‘’«»`\r\n;:]/u.test(input))return false;
+  const key=normalize(input).replace(/^(?:(?:adam|lutfen|peki|bi|bir) )+/,'')
+    .replace(/ (?:lutfen|please)$/,'');
+  return /^(?:gecmise (?:bak|bk|baksana|bakar misin|bakabilir misin)|gecmise bakip (?:soyle|hesapla)|eski mumlara bak|eskiden (?:(?:ayni|benzer) yer(?:e|lere|lerde) (?:bak|ne olmus)|boyle olunca (?:ne olmus|nereye gitmis)|ne olmus)|(?:bunun|bu planin|bu kurulumun) benzeri (?:daha once )?olmus mu|bu kurulum gecmiste calismis mi|bunu eski mumlarda dene|(?:(?:suna|buna|bu plana|bunu) )?(?:(?:bir|bi) )?backtest (?:at|yap)|look at similar past setups|backtest this plan)$/.test(key);
+}
+
+export function formatAdamHistoricalAnalogs(reference,result,{phrase,format,time,percent}){
+  const t=phrase,heading=[reference.symbol,reference.period+t('m',' dk'),reference.provider].join(' · ');
+  if(!result)return [heading,t('I could not verify the candles or rules for that plan. No rate calculated.',
+    'Bu planın mumlarını veya kurallarını doğrulayamadım. Oran hesaplamadım.')].join('\n');
+  const {counts:c,total,finished,rate,firstClose,lastClose,barCount}=result;
+  return [heading,t('Historical matches','Geçmiş benzerlik')+' · '+barCount+t(' loaded closed candles',' yüklü kapanmış mum')+
+      ' · '+time(firstClose)+' → '+time(lastClose),
+    total+t(' similar cases',' benzer durum')+' · '+finished+t(' measurable entries',' sonucu ölçülen giriş'),
+    [t('Target ','Hedef ')+c.target,t('Stop ','Stop ')+c.stop,t('Time limit ','Süre dolumu ')+c.timeLimit].join(' · '),
+    [t('No trigger ','Tetik yok ')+c.noTrigger,t('Cancelled before entry ','Girişten önce iptal ')+c.cancelled,
+      t('Ambiguous ','Belirsiz ')+c.ambiguous,t('Incomplete follow-up ','Takip eksik ')+c.incomplete].join(' · '),
+    rate===null?t('Too few measurable entries to show a rate.','Oran vermek için sonucu ölçülen giriş sayısı az.'):
+      t('Historical target rate: ','Geçmişte hedefe ulaşma oranı: ')+percent(rate)+
+        ' ('+format(c.target)+' / '+format(finished)+').',
+    t('Same setup, side and trend class; similar ATR-scaled trigger, stop and target distances. Historical simulation, not today’s chance or a real fill.',
+      'Aynı kurulum, yön ve trend sınıfı; ATR’ye göre benzer tetik, stop ve hedef mesafeleri. Geçmiş simülasyon, bugünkü ihtimal veya gerçek dolum değil.'),
+  ].join('\n');
+}
