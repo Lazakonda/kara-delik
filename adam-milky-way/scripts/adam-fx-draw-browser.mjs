@@ -116,7 +116,7 @@ function draw(){
  const overlay=guided.get(),peer=guided.getRetained();
  refreshAdamFx(overlay);refreshAdamFx(peer);
  const overlays=[peer,overlay].filter(item=>item&&item.identity===guidedIdentity()&&ready&&
-   (!item.watch?.channel||item.watch.channel.key===readAdamActiveWatch(item.watch.channel.request)?.key));
+   (!item.watch?.channel||adamFxPannedSnapshot(item)||item.watch.channel.key===readAdamActiveWatch(item.watch.channel.request)?.key));
  const historicPrices=overlays.flatMap(item=>item.watch?.channel?.levels.map(l=>l.price)??[]);
  ${exact('    // Fit once when explicitly plotting FX.', '    const scale=manualPriceRange??')}
  const right=690,marketClip=[10,14,right,342],priceY=y=>manualPriceRange?340-(y-manualPriceRange.min)*320/(manualPriceRange.max-manualPriceRange.min):320-(y-100)*6;
@@ -152,7 +152,7 @@ window.changeView=(minutes,offset,narrow=false,symbol='TEST/USD')=>{
  bars=original.map(([t,...ohlc],i)=>[fixtureStart+i*minutes*60,...ohlc]);
  manualPriceRange=narrow?{min:120,max:125}:null;
  draw();
- return {visible:guided.get()?.visible,cutoff:guided.get()?.watch?.channel.cutoff,interval:guided.get()?.watch?.channel.interval};
+ return {visible:guided.get()?.visible,cutoff:guided.get()?.watch?.channel.cutoff,interval:guided.get()?.watch?.channel.interval,events:guided.get()?.watch?.channel.fxEvents};
 };
 canvas.addEventListener('click',draw);
 byId('short').addEventListener('click',()=>{bars=bars.slice(-30);guided.stop();draw();byId('proof').textContent='';byId('reply').textContent='';});
@@ -424,7 +424,11 @@ try{
    const hour=await page.evaluate(()=>window.changeView(60,0));
    assert.equal(hour.interval,60);assert(await ink(),'new timeframe repainted');
    const pan=await page.evaluate(()=>window.changeView(60,4,true));
-   assert.equal(hour.cutoff-pan.cutoff,4*3600);assert(await ink(),'panned and manually zoomed');
+   assert.equal(pan.cutoff,hour.cutoff,'viewport motion leaves the verified cutoff unchanged');
+   assert.deepEqual(pan.events,hour.events);
+   assert(await ink(),'panning clips the existing zone rather than rebuilding it');
+   const rewind=await page.evaluate(()=>window.changeView(60,0));
+   assert.deepEqual(rewind.events,hour.events);
    await page.evaluate(()=>window.changeView(60,0,false,'OTHER/USD'));
    assert.equal(await ink(),false,'no levels on a different symbol');
    await page.evaluate(()=>window.changeView(5,0));assert(await ink());

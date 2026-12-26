@@ -217,11 +217,15 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
   c.setLineDash([]);
   for(const t of tags)tag(c,t.label,t.x,t.y,t.color,t.anchor);
   const mainEvents=frame.done?items.flatMap(item=>item.marketEvents??[]):[];
-  const picked=[];
+  const picked=new Set();
+  const eventIdentity=({time,side,kind,price})=>Number.isSafeInteger(time)?
+    [time,side,['break-high','break-low'].includes(kind)?'break':kind,price].join('|'):null;
+  let placed=0;
   for(const event of [...mainEvents.map(m=>({...m,priority:1,color:m.kind==='return'?'#e99bb7':'#8adce6'})),...candleTags]
-    .sort((a,b)=>b.priority-a.priority||b.x-a.x)){
+    .sort((a,b)=>b.priority-a.priority||(b.time??b.x)-(a.time??a.x))){
     const {x,y,label,color}=event;
-    if(!label||x<left||x>right||y<top||y>bottom||picked.some(p=>Math.abs(p-x)<7))continue;
+    const identity=eventIdentity(event);
+    if(!label||x<left||x>right||y<top||y>bottom||identity&&picked.has(identity))continue;
     const width=Math.min(right-left-10,c.measureText(label).width+10);
     const cx=Math.max(left+width/2+2,Math.min(right-width/2-2,x));
     const cy=[-15,15,-34,34,-53,53].map(d=>y+d).find(v=>v>=top+9&&v<=bottom-9&&
@@ -234,8 +238,8 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
     }
     c.font='650 11px system-ui';c.strokeStyle='#14171b';c.lineWidth=3;c.fillStyle='#f5f7fa';
     c.strokeText(label,cx,cy,width);c.fillText(label,cx,cy,width);
-    tags.push({x:cx,y:cy,w:width});picked.push(x);
-    if(picked.length>=2)break;
+    tags.push({x:cx,y:cy,w:width});if(identity)picked.add(identity);
+    if(++placed>=2)break;
   }
   if(animate&&frame.space===1&&!frame.done){
     const item=items[frame.index],prev=items[frame.index-1];

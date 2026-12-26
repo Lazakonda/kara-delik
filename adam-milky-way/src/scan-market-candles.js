@@ -1,4 +1,4 @@
-import {fetchBars,parseMarketCandles} from './market.js?v=99341';
+import {fetchBars,parseMarketCandles} from './market.js?v=99895';
 import {matchesMarketResponse,requestBiquoteJson} from './quote-integrity.js?v=99188';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 

@@ -20,7 +20,8 @@ for(const q of ['İğne yeter mi ve çiz','Bu planda iğne yeterli mi ve emir a�
 for(const s of ['Emin misin?','tekrar kontrol eder misin','Bu pozisyon hâlâ geçerli mi?',
  'Emin misin tekrar kontrol et','SL geldi mi','teyit geldi mi','pozisyonu tekrar kontrol et',
  'bir daha bak','işlem önerisini kontrol eder misin?','işlem ne durumda','tekrar bakabilir misin'])assert.equal(parse(s)?.kind,'review',s);
-for(const s of ['neden bu yön','niye','neden short','ters senaryo ne','neden bekliyoruz'])assert.equal(parse(s)?.focus,'explain',s);
+for(const s of ['neden bu yön','niye','neden short','ters senaryo ne'])assert.equal(parse(s)?.focus,'explain',s);
+assert.deepEqual(parse('neden bekliyoruz'),{kind:'review',focus:'wait'});
 for(const s of ['XAUUSD grafiğini oku','altın için grafik ne diyor','XAU/USD teknik analiz yap','FX ile grafiği oku']){
   const q=parse(s);assert.equal(q?.focus,'read',s);assert.equal(q.plot,false);
 }

@@ -1,5 +1,5 @@
-import {fingerprintCandles,maxResearchCandles,researchVersion} from './research-review.js?v=99341';
-import {scenarioRuleVersion,validBar} from './market.js?v=99341';
+import {fingerprintCandles,maxResearchCandles,researchVersion} from './research-review.js?v=99895';
+import {scenarioRuleVersion,validBar} from './market.js?v=99895';
 
 export const maxPortableBytes=6_000_000;
 const format='ADAM-Milky-Way-Local-Research';

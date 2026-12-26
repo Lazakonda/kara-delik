@@ -21,6 +21,35 @@ assert.match(review({...before,selection:{...before.selection,kind:'confirmed'}}
 assert.match(cmp({levels:{...levels,direction:-1,stop:103,target:94}}).text,/Yön değişti/);
 assert.match(cmp({mode:'push-up'}).text,/senaryo değişti/);
 assert.doesNotMatch(cmp({levels:{...levels,entry:100.001}}).text,/Giriş eşiği/);
+const sourceWindow=[[700,100,103,97,101],[1000,101,104,98,102]];
+const recorded={...before,scope:'local-tab|BTC/USD|Kraken|5',dataRevision:3,levelMode:'standard',
+  scan:{...before.scan,window:sourceWindow}};
+const settings={...recorded,scan:{...recorded.scan,cost:25}};
+const costOnly=review(recorded,settings,ctx);
+assert.equal(costOnly.costOnly,true);
+assert.match(costOnly.text,/Mum verisi aynı|mum verisi aynı/);
+assert.match(costOnly.text,/maliyet varsayımı değişti; yeni tetik veya çizim yok/);
+assert.match(costOnly.details,/Maliyet 2,00 → 25,00/);
+const rejectedOnCost=review(recorded,{...settings,selection:{kind:'hold',levels:null}},ctx);
+assert.equal(rejectedOnCost.costOnly,true);
+assert.match(rejectedOnCost.text,/Eski seviyeler güncel değil/);
+assert.doesNotMatch(rejectedOnCost.text,/TP|SL|100.00/);
+const newlyEligible=review({...recorded,selection:{kind:'hold',levels:null}},settings,ctx);
+assert.match(newlyEligible.text,/Güncellenen ayarla.*Yeni piyasa teyidi yok/);
+assert.doesNotMatch(newlyEligible.text,/Yeni bir senaryo oluştu|Güncel grafik teyit/);
+const revisedWindow=[sourceWindow[0],[1000,101,104,98,103]];
+const corrected=review(recorded,{...settings,dataRevision:4,scan:{...settings.scan,window:revisedWindow}},ctx);
+assert.equal(corrected.costOnly,false);
+assert.match(corrected.text,/Aynı kapanış, kaynak mum kaydı farklı/);
+assert.match(corrected.text,/Maliyet varsayımı da değişti.*yeni mum teyidi değil/);
+for(const changes of [{scope:'other tab'},{closeTime:1300},{dataRevision:4},
+  {levelMode:'adaptive'},{scan:{...settings.scan,horizon:18}}])
+  assert.equal(review(recorded,{...settings,...changes},ctx).costOnly,false);
+const cancelled=review(recorded,{...recorded,closeTime:1300,audit:{status:'cancelled',outcomeTime:1300},
+  selection:{kind:'hold',levels:null}},ctx);
+assert.match(cancelled.text,/taslak iptal[\s\S]*Yeni giriş yok[\s\S]*ters yönde sinyal değildir/);
+assert.doesNotMatch(cancelled.text,/100.00|97.00|106.00/);
+
 const scoped={...before,symbol:'XAU/USD',provider:'biquote'};
 assert.match(waitReason(scoped,ctx),/XAU\/USD · 5 dk · biquote[\s\S]*1300[\s\S]*Geri test[\s\S]*100.00/);
 const pausedWait=waitReason({...scoped,stopTouched:true},ctx);
@@ -28,7 +57,16 @@ assert.match(pausedWait,/temas kaydedildi.*duraklatıldı.*kapanmış mumla yeni
 assert.doesNotMatch(pausedWait,/Eksik koşul:|100.00|Fitil tek başına/);
 assert.match(waitReason({...scoped,scan:{trace:[{mode:'push-up',trend:1,reason:'distance'}]},
   selection:{kind:'hold'}},ctx),/giriş yoktu.*tetik uzak/);
-assert.match(waitReason({...scoped,scan:{split:true},selection:{kind:'hold'}},ctx),/İki yönün puanları/);
+const splitWait=waitReason({...scoped,scan:{split:true},selection:{kind:'hold'}},ctx);
+assert.match(splitWait,/İki yönün puanları[\s\S]*doğrulanmış giriş seviyesi kaydedilmedi[\s\S]*yeni analiz veya çizim yapmadım/);
+assert.doesNotMatch(splitWait,/100.00|97.00|106.00/);
+const blockedWait=waitReason({...scoped,scan:{split:true},gateStatus:'cost-impossible',selection:{kind:'hold'}},ctx);
+assert.match(blockedWait,/maliyet varsayımına göre riski karşılamıyor/);
+assert.doesNotMatch(blockedWait,/İki yönün puanları|100.00|97.00|106.00/);
+
+assert.match(waitReason({...scoped,scan:{trace:[],rows:[{reason:'cost',score:null},{reason:'cost',score:null}]},
+  selection:{kind:'hold'}},ctx),/maliyet veya risk/);
+
 assert.match(waitReason({...scoped,selection:{kind:'managed'}},ctx),/mevcut planı izliyordu/);
 assert.match(waitReason({...scoped,selection:{kind:'confirmed'}},ctx),/bekleme kararı yoktu/);
 assert.match(studyInvalidation(scoped,ctx),/geri test[\s\S]*> 100.00[\s\S]*Teyitten önce[\s\S]*≤ 97.00/i);

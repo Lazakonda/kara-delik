@@ -1,12 +1,12 @@
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
-import {manageExperimentalPlan} from './experimental-management.js?v=99341';
+import {manageExperimentalPlan} from './experimental-management.js?v=99895';
 import {closedWindow} from './closed-window.js?v=99113';
-import {scenarioFor,closedScenarioRules} from './market.js?v=99341';
+import {scenarioFor,closedScenarioRules} from './market.js?v=99895';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99584';
 import {contextualScenario} from './scenario-regime.js?v=99135';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99186';
-import {pinnedTradeView} from './trade-follow.js?v=99342';
-import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99341';
+import {pinnedTradeView} from './trade-follow.js?v=99895';
+import {confirmedChartDecision,confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99895';
 
 export function adaptiveObservation(plan,context,bars,{now,cost,baseline,latestContext}={}){
   if(!plan||!baseline?.canStudy)return null;

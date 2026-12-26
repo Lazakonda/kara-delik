@@ -56,7 +56,9 @@ const resolveChartQuestion=name=>{const choices=instruments.filter(i=>i.code===n
 const currentSymbol=()=>[tab],chartTabOwner=()=>tab+'|'+loadedInterval+(revisionFixture?'|'+fixtureRequest:''),chartTabTarget=s=>({symbol:[s.symbol,s.symbol==='BTC/USD']});
 const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const priceText=n=>n.toFixed(3),timeLabel=String,canvas=chart.getContext('2d');
-const historicalSettings=()=>({total:0,horizon:12});
+let fixtureCost=0;
+window.setFixtureCost=cost=>{fixtureCost=cost;};
+const historicalSettings=()=>({total:fixtureCost,horizon:12});
 const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>!feedWarning;
 const isAdamH4Auto=input=>new URLSearchParams(location.search).has('h4')&&readH4Auto(input);
 const marketConnectionEpoch=0,withinRequestBudget=async(signals,timeout,callback)=>callback(signals[0]);
@@ -411,6 +413,30 @@ try{
   await wait(/Son teyitli kapanış ve karar aynı/);
   assert.deepEqual(errors,[]);
   console.log('ADAM reads the newly loaded period and never rolls a rejected trade into a range drawing at',width);
+
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await send('İşlem sun');
+  await wait(/Giriş, stop veya hedef vermedim/);
+  const noTradeDraws=await canvas.getAttribute('data-draws');
+  await send('Neyi takip edeceğim?');
+  await wait(/Takip edilecek doğrulanmış giriş seviyesi kaydedilmedi/);
+  await send('Neresi bozuldu?');
+  await wait(/gösterilecek geçersizlik seviyesi yok/);
+  assert.equal(await canvas.getAttribute('data-draws'),noTradeDraws);
+
+  await send('XAUUSD işlem önerisi ver');
+  await wait(/XAU\/USD.*Koşullu/);
+  const traceBeforeCost=await page.locator('#trace').textContent();
+  const closeBeforeCost=await canvas.getAttribute('data-latest-close');
+  await page.evaluate(()=>window.setFixtureCost(2));
+  await send('Emin misin?');
+  await wait(/Yalnız maliyet varsayımı değişti; yeni tetik veya çizim yok/);
+  assert.equal(await canvas.getAttribute('data-latest-close'),closeBeforeCost);
+  assert.doesNotMatch((await page.locator('#trace').textContent()).slice(traceBeforeCost.length),/Çizim grafikte doğrulandı/);
+  assert.deepEqual(errors,[]);
+  console.log('Natural read-only no-trade and cost-only review without new drawing passed at',width);
+
 
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?scope-reload&lang='+(tr?'tr':'en'));

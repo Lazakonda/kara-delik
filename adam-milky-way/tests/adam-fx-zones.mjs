@@ -188,3 +188,40 @@ assert.equal(ask('Emin misin?',true),'rechecked');
 assert.equal(ask('Emin misin?'),'study');
 assert.equal(ask('FX ile işlem öner',true),'study');
 assert.equal(ask('Geri test var mı?'),'study');
+
+const frozen=readFxChannelDrawing(fixtureBreak,5,start+102*300,{zones:true,events:true});
+const marketEvents=frozen.fxEvents.filter(e=>e.scope==='market');
+assert.deepEqual(marketEvents.map(e=>[e.time,e.price,e.label]),[
+  [start+100*300,104,'100-bar High Breakout'],[start+101*300,101,'Failed Breakout'],
+]);
+const stablePlot=(visible,width=6)=>fxChannelPlotItems(frozen.levels,visible,{
+  ...projection,position:i=>20+i*width,channels:frozen.channels,step:300,cutoff:frozen.cutoff,
+  annotated:true,fxEvents:frozen.fxEvents,clipEndpoint:true,
+});
+const observed=items=>items.flatMap(i=>i.marketEvents??[]).map(({time,price,kind})=>({time,price,kind}));
+assert.deepEqual(observed(stablePlot(fixtureBreak.slice(-40))),observed(stablePlot(fixtureBreak.slice(-16),12)));
+const panned=stablePlot(fixtureBreak.slice(-40,-1));
+assert(panned.length,'an overlapping channel stays visible, clipped to the last visible candle');
+assert.deepEqual(observed(panned).map(e=>e.kind),['break-high'],'offscreen return is hidden, not recalculated');
+assert.deepEqual(observed(stablePlot(fixtureBreak.slice(-40,-2))),[],'no substitute from a panned viewport');
+const corrected=fixtureBreak.map((row,i)=>i===100?[row[0],103,105,102,103]:row);
+assert.deepEqual(observed(stablePlot(corrected.slice(-40))).map(e=>e.kind),['return'],'a revised source candle cannot inherit its old event');
+assert.equal(frozen.fxEvents.find(e=>e.kind==='break-high').sourceCandle[4],104,'projection never mutates stored proof');
+
+const detailed=explain(frozen,(_,tr)=>tr,'draw').details;
+assert.match(detailed,/Teyitli mum olayları · kapanış[\s\S]*100-bar High Breakout[\s\S]*Failed Breakout/);
+assert.doesNotMatch(explain(fxSelection(frozen,'sub'),(_,tr)=>tr,'draw').details,/100-bar High Breakout/);
+
+const drawnLabels=[];
+const sameMark={scope:'sub',role:'roof',side:1,time:fixtureBreak[100][0],price:104,x:160,y:150};
+const compareMarkers={...panned.find(i=>i.channelScope==='sub'),x:20,end:270,y:190,inside:191,base:190,
+  events:[{...sameMark,kind:'break',label:'Confirmed Breakout'},
+    {...sameMark,kind:'retest',label:'Resistance Tested'}],
+  marketEvents:[{...sameMark,kind:'break-high',label:'100-bar High Breakout'}]};
+const labelCtx=new Proxy({measureText:t=>({width:t.length*5}),fillText:t=>drawnLabels.push(t)},
+  {get:(obj,k)=>obj[k]??(()=>{})});
+assert(paintGuidedPlot(labelCtx,{items:[compareMarkers],box:[10,4,340,370],frame:{amountAt:()=>1,done:true}}));
+assert(drawnLabels.includes('100-bar High Breakout'));
+assert(drawnLabels.includes('Resistance Tested'),'same coordinate does not make different events duplicates');
+assert(!drawnLabels.includes('Confirmed Breakout'),'the same plotted break uses the more specific label');
+console.log('FX verified event identity survives clipping and zoom; corrected evidence is not silently reused.');

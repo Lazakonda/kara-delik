@@ -40,6 +40,24 @@ export function isAdamHistoricalAnalogs(input){
   return /^(?:gecmise (?:bak|bk|baksana|bakar misin|bakabilir misin)|gecmise bakip (?:soyle|hesapla)|eski mumlara bak|eskiden (?:(?:ayni|benzer) yer(?:e|lere|lerde) (?:bak|ne olmus)|boyle olunca (?:ne olmus|nereye gitmis)|ne olmus)|(?:bunun|bu planin|bu kurulumun) benzeri (?:daha once )?olmus mu|bu kurulum gecmiste calismis mi|bunu eski mumlarda dene|(?:(?:suna|buna|bu plana|bunu) )?(?:(?:bir|bi) )?backtest (?:at|yap)|look at similar past setups|backtest this plan)$/.test(key);
 }
 
+function analogComparisonLine(result,t,percent,format){
+  const c=result.comparison;
+  if(!c)return '';
+  if(c.rate===null)return t(
+    'Too few measurable entries in either the similar or comparison group; no comparison rate.',
+    'Benzer veya kıyas grubunda sonucu ölçülen giriş az; kıyas oranı gösterilmiyor.');
+  const points=Math.round(c.difference*10000)/100;
+  const delta=(points>0?'+':'')+format(points)+t(' percentage points',' yüzde puan');
+  const note=c.sensitivity==='changes'?t('Direction changes at nearby similarity thresholds.',
+    'Yakın benzerlik eşiklerinde farkın yönü değişiyor.'):
+    c.sensitivity==='insufficient'?t('Nearby thresholds lack enough examples for a stability check.',
+      'Yakın eşiklerde sağlamlık kontrolüne yetecek örnek yok.'):
+    c.difference<=0?t('No higher historical target rate observed.','Geçmiş örneklerde daha yüksek hedef oranı görülmedi.'):
+    t('Observed difference only; not a verified trading edge.','Bu yalnız gözlenen fark; doğrulanmış işlem avantajı değil.');
+  return t('Other eligible cases (same rule, direction and trend): ','Diğer uygun örnekler (aynı kural, yön ve trend): ')+
+    percent(c.rate)+' ('+format(c.counts.target)+' / '+format(c.finished)+') · '+delta+'. '+note;
+}
+
 export function formatAdamHistoricalAnalogs(reference,result,{phrase,format,time,percent}){
   const t=phrase,heading=[reference.symbol,reference.period+t('m',' dk'),reference.provider].join(' · ');
   if(!result)return [heading,t('I could not verify the candles or rules for that plan. No rate calculated.',
@@ -54,7 +72,10 @@ export function formatAdamHistoricalAnalogs(reference,result,{phrase,format,time
     rate===null?t('Too few measurable entries to show a rate.','Oran vermek için sonucu ölçülen giriş sayısı az.'):
       t('Historical target rate: ','Geçmişte hedefe ulaşma oranı: ')+percent(rate)+
         ' ('+format(c.target)+' / '+format(finished)+').',
+    t('Rate denominator: target + stop + fully observed time limit. No trigger, cancellation, ambiguous order and incomplete follow-up are excluded.',
+      'Oranın paydası: hedef + stop + tam izlenmiş süre dolumu. Tetiklenmeyen, iptal, sırası belirsiz ve takibi eksik örnekler hariç.'),
+    analogComparisonLine(result,t,percent,format),
     t('Same setup, side and trend class; similar ATR-scaled trigger, stop and target distances. Historical simulation, not today’s chance or a real fill.',
       'Aynı kurulum, yön ve trend sınıfı; ATR’ye göre benzer tetik, stop ve hedef mesafeleri. Geçmiş simülasyon, bugünkü ihtimal veya gerçek dolum değil.'),
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }

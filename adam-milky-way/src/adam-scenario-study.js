@@ -1,7 +1,7 @@
-import {chartDepth} from './adam-chart-depth.js?v=99720';
+import {chartDepth} from './adam-chart-depth.js?v=99895';
 import {measureReading} from './adam-price-reading.js?v=99685';
-import {readContext,contextRisk} from './adam-scenario-context.js?v=99723';
-import {scenarioFor,followScenario,scenarioOutcomeR,reviewHorizons,validBar} from './market.js?v=99341';
+import {readContext,contextRisk} from './adam-scenario-context.js?v=99895';
+import {scenarioFor,followScenario,scenarioOutcomeR,reviewHorizons,validBar} from './market.js?v=99895';
 import {wilderAtr,scenarioTrend} from './scenario-levels.js?v=99125';
 
 export const recipes=[
@@ -237,8 +237,22 @@ function analogFeatures(plan,close,atr){
   const values=[d*(plan.entry-close),d*(plan.entry-plan.stop),d*(plan.target-plan.entry)].map(v=>v/atr);
   return values[1]>0&&values[2]>0?values:null;
 }
-function comparableFeatures(a,b){
-  return a.every((v,i)=>Math.abs(v-b[i])<=Math.max(.20,Math.abs(v)*.45));
+function analogDistance(a,b){
+  return Math.max(...a.map((v,i)=>Math.abs(v-b[i])/Math.max(.20,Math.abs(v)*.45)));
+}
+function analogCounts(){
+  return {target:0,stop:0,timeLimit:0,noTrigger:0,cancelled:0,ambiguous:0,incomplete:0};
+}
+function analogMeasured(c){
+  return c.target+c.stop+c.timeLimit;
+}
+function measureAnalogSplit(windows,threshold){
+  const similar=analogCounts(),comparison=analogCounts();
+  for(const {distance,category} of windows)(distance<=threshold?similar:comparison)[category]++;
+  const finished=analogMeasured(similar),comparisonFinished=analogMeasured(comparison);
+  return {similar,comparison,finished,comparisonFinished,
+    difference:finished>=ANALOG_MIN&&comparisonFinished>=ANALOG_MIN?
+      similar.target/finished-comparison.target/comparisonFinished:null};
 }
 export function scenarioHistoricalAnalogs(input,ref){
   if(!Array.isArray(input)||!ref||!Number.isSafeInteger(ref.cadence)||ref.cadence<=0||
@@ -271,20 +285,29 @@ export function scenarioHistoricalAnalogs(input,ref){
     if(!(a>0)||scenarioTrend(w,a)!==trend)continue;
     const row=candidates(w,cadence,cost,mode).find(r=>r.mode===mode&&r.reason==='ready'&&r.direction===levels.direction);
     const features=row&&analogFeatures(row.plan,w.at(-1)[4],a);
-    if(!features||!comparableFeatures(shape,features))continue;
-    anchors.push({index:i,plan:row.plan});
+    if(!features)continue;
+    // Choose one chronological schedule before inspecting any outcome or
+    // flagging similarity. Both groups are exclusive on this fixed schedule.
+    anchors.push({index:i,plan:row.plan,distance:analogDistance(shape,features)});
     next=i+horizon+1;
   }
-  const counts={target:0,stop:0,timeLimit:0,noTrigger:0,cancelled:0,ambiguous:0,incomplete:0};
-  for(const {index,plan} of anchors){
+  const windows=anchors.map(({index,plan,distance})=>{
     const forward=data.slice(index+1,Math.min(index+horizon+1,data.length-1));
     const result=followScenario(plan,forward,horizon,{cadence,anchorTime:data[index][0]});
     const category={target:'target',stop:'stop',unresolved:'timeLimit',expired:'noTrigger',
       cancelled:'cancelled',ambiguous:'ambiguous',gap:'incomplete',active:'incomplete',waiting:'incomplete'}[result.status]??'ambiguous';
-    counts[category]++;
-  }
-  const finished=counts.target+counts.stop+counts.timeLimit;
-  return {counts,total:anchors.length,finished,rate:finished>=ANALOG_MIN?counts.target/finished:null,
+    return {index,distance,category};
+  });
+  const split=measureAnalogSplit(windows,1);
+  const {similar:counts,finished,comparison,comparisonFinished,difference}=split;
+  const sensitivities=[.8,1.2].map(threshold=>measureAnalogSplit(windows,threshold).difference);
+  const sensitivity=difference===null||sensitivities.includes(null)?'insufficient':
+    sensitivities.some(change=>Math.sign(change)!==Math.sign(difference))?'changes':'stable';
+  const total=c=>Object.values(c).reduce((sum,count)=>sum+count,0);
+  return {counts,total:total(counts),finished,rate:finished>=ANALOG_MIN?counts.target/finished:null,
+    comparison:{counts:comparison,total:total(comparison),finished:comparisonFinished,
+      rate:difference===null?null:comparison.target/comparisonFinished,difference,sensitivity},
     firstClose:data[0][0]+cadence,lastClose:closeTime,barCount:data.length-1,
-    anchorTimes:anchors.map(x=>data[x.index][0])};
+    anchorTimes:windows.filter(x=>x.distance<=1).map(x=>data[x.index][0]),
+    comparisonAnchorTimes:windows.filter(x=>x.distance>1).map(x=>data[x.index][0])};
 }

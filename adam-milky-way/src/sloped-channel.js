@@ -1,5 +1,5 @@
 import { closedWindow } from './closed-window.js?v=99113';
-import { validBar } from './market.js?v=99341';
+import { validBar } from './market.js?v=99895';
 
 import {fxPriceZones} from './fx-price-zones.js?v=99723';
 
@@ -45,15 +45,15 @@ export function readSlopedChannelDrawing(bars,minutes,cutoff){
 }
 
 // Restrict a drawn segment to the candle window, with no forward extension.
-export function slopedChannelPlotItems(levels,closedBars,{position,priceY,title}){
+export function slopedChannelPlotItems(levels,closedBars,{position,priceY,title,clipEndpoint=false}){
   if(levels?.length!==2||new Set(levels.map(l=>l.role)).size!==2||!closedBars?.length)return [];
   const from=closedBars[0][0], items=[];
   for(const {role,start,end,startPrice,price} of levels){
     if(!['roof','floor'].includes(role)||![from,start,end,startPrice,price].every(finite)||end<=start)return [];
-    const visible=Math.max(from,start);
-    const a=closedBars.findIndex(b=>b[0]===visible),b=closedBars.findIndex(row=>row[0]===end);
+    const visible=Math.max(from,start),through=clipEndpoint?Math.min(end,closedBars.at(-1)[0]):end;
+    const a=closedBars.findIndex(b=>b[0]===visible),b=closedBars.findIndex(row=>row[0]===through);
     if(a<0||b<=a)return [];
-    const x=position(a),tip=position(b),y=priceY(startPrice+(price-startPrice)*(visible-start)/(end-start)),base=priceY(price);
+    const x=position(a),tip=position(b),y=priceY(startPrice+(price-startPrice)*(visible-start)/(end-start)),base=priceY(startPrice+(price-startPrice)*(through-start)/(end-start));
     if(![x,tip,y,base].every(finite)||tip<=x)return [];
     items.push({x,end:tip,y,base,channelRole:role,diagonal:true,title:title(role,price)});
   }
@@ -62,8 +62,12 @@ export function slopedChannelPlotItems(levels,closedBars,{position,priceY,title}
 
 // Build both bands using only consecutive closed candles from the current
 // source. A missing child candle invalidates the whole required higher window.
-export function readFxChannelDrawing(bars,minutes,cutoff,{zones=false}={}){
-  if(zones)return fxPriceZones(bars,minutes,cutoff,validBar,true);
+export function readFxChannelDrawing(bars,minutes,cutoff,{zones=false,events=false}={}){
+  if(zones){
+    const zones=fxPriceZones(bars,minutes,cutoff,validBar,true);
+    if(!zones||!events)return zones;
+    return {...zones,fxEvents:captureFxCandleEvents(bars,zones)};
+  }
   const interval=Number(minutes),higher=({5:60,60:240,240:1440})[interval];
   if(!higher||!Array.isArray(bars)||!finite(cutoff))return null;
   const step=interval*60,big=higher*60,ratio=big/step;
@@ -141,10 +145,49 @@ export function fxBreakoutCandles(rows,step,cutoff){
   return [];
 }
 
+// Facts belong to the verified FX sample, not to the canvas window.
+function captureFxCandleEvents(bars,proof){
+  const step=proof.interval*60,cutoff=proof.cutoff;
+  const rows=bars.filter(row=>validBar(row)&&row[0]+step<=cutoff);
+  const byTime=new Map(rows.map(row=>[row[0],row]));
+  const facts=[];
+  const record=(event,scope,role)=>{
+    const row=byTime.get(event.time);
+    if(row)facts.push({...event,scope,role,sourceCandle:row.slice(0,5)});
+  };
+  for(const scope of ['main','sub']){
+    const proofEvent=proof.channels?.[scope];
+    if(!proofEvent?.side)continue;
+    const role=proofEvent.side==='up'?'roof':'floor';
+    // The explicit local-channel selection can expose a coincident local band.
+    const level=[...proof.levels,...(proof.localLevels??[])].find(l=>l.scope===scope&&l.role===role);
+    if(!level)continue;
+    for(const [kind,at] of [['break',proofEvent.breakAt],['retest',proofEvent.retestAt],['return',proofEvent.returnAt]]){
+      if(!Number.isSafeInteger(at))continue;
+      const time=at-step,price=byTime.get(time)?.[4];
+      if(!finite(price))continue;
+      record({time,price,kind,side:role==='roof'?1:-1,label:level.confirmed?(kind==='break'?'Confirmed Breakout':
+        kind==='return'?'Failed Breakout':role==='roof'?'Resistance Tested':'Support Tested'):''},scope,role);
+    }
+  }
+  for(const event of fxBreakoutCandles(rows,step,cutoff))record(event,'market',null);
+  return facts;
+}
+
 export function fxChannelPlotItems(levels,closedBars,projection){
   if(![2,4].includes(levels?.length)||levels.length===2&&!levels.every(l=>finite(l.inner)))return [];
   const scopes=['main','sub'].filter(scope=>levels.some(l=>l.scope===scope));
   if(scopes.length*2!==levels.length)return [];
+  const frozen=Array.isArray(projection.fxEvents);
+  const project=event=>{
+    const i=closedBars.findIndex(row=>row[0]===event.time&&
+      event.sourceCandle?.every((value,index)=>value===row[index]));
+    if(i<0)return [];
+    const x=projection.position(i),y=projection.priceY(event.price);
+    if(!finite(x)||!finite(y))return [];
+    const {sourceCandle,...item}=event;
+    return [{...item,x,y}];
+  };
   const groups=scopes.map(scope=>slopedChannelPlotItems(levels.filter(l=>l.scope===scope),closedBars,{
     ...projection,title:(role,price)=>projection.title(role,price,scope)
   }).map(item=>{
@@ -164,7 +207,10 @@ export function fxChannelPlotItems(levels,closedBars,projection){
     }
     const ev=projection.channels?.[scope];
     const side=level.role==='roof'?'up':'down';
-    if(ev?.side===side&&projection.step>0){
+    if(frozen){
+      for(const event of projection.fxEvents.filter(e=>e.scope===scope&&e.role===level.role))
+        events.push(...project({...event,label:projection.annotated?event.label:''}));
+    }else if(ev?.side===side&&projection.step>0){
       for(const [kind,at] of [['break',ev.breakAt],['retest',ev.retestAt],['return',ev.returnAt]]){
         if(!at)continue;
         const i=closedBars.findIndex(b=>b[0]+projection.step===at);
@@ -180,13 +226,8 @@ export function fxChannelPlotItems(levels,closedBars,projection){
   if(!groups.every(g=>g.length===2))return [];
   const items=groups.flat();
   if(projection.annotated&&items.length){
-    items[0].marketEvents=fxBreakoutCandles(projection.analysisRows,projection.step,projection.cutoff)
-      .flatMap(event=>{
-        const index=closedBars.findIndex(b=>b[0]===event.time);
-        if(index<0)return [];
-        const x=projection.position(index),y=projection.priceY(event.price);
-        return Number.isFinite(x)&&Number.isFinite(y)?[{...event,x,y}]:[];
-      });
+    // A drawing without a verified snapshot must not infer events from its viewport.
+    items[0].marketEvents=frozen?projection.fxEvents.filter(event=>event.scope==='market').flatMap(project):[];
   }
   return items;
 }

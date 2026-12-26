@@ -5,7 +5,7 @@ export function fxSelection(proof,scope){
   const levels=scope==='sub'&&proof.coincident?proof.localLevels:proof.levels.filter(z=>z.scope===scope);
   const event=proof.channels?.[scope];
   if(!event||levels?.length!==2)return null;
-  return {...proof,...event,levels,coincident:false,higher:scope==='main'?proof.higher:null};
+  return {...proof,...event,levels,selectedPart:scope,coincident:false,higher:scope==='main'?proof.higher:null};
 }
 
 export function fxReport(data,mode,{symbol,source,t,price,time}){
@@ -78,6 +78,12 @@ export function fxReport(data,mode,{symbol,source,t,price,time}){
   }
   if(!method&&levels.some(z=>!z.confirmed))lines.push(t('* Single touch, provisional.','* Tek temaslı, geçici sınır.'));
   if(data.coincident)details.push(t('Both ranges overlap. Shown once.','İki kanal çakıştığı için tek katman gösteriliyor.'));
+  if(data.fxEvents?.length){
+    const recorded=data.fxEvents.filter(e=>e.label&&
+      (e.scope==='market'?!data.selectedPart:levels.some(z=>z.scope===e.scope&&z.role===e.role)));
+    if(recorded.length)details.push(t('Verified candle events · close','Teyitli mum olayları · kapanış')+'\n'+
+      recorded.map(e=>e.label+' · '+time(e.time+step)+' · '+price(e.price)).join('\n'));
+  }
   if(draw)details.push(t('● Pivot · △ ▽ break · ○ retest · × return. Markers use closed candles in view.',
     '● Temas · △ ▽ kırılım · ○ geri test · × dönüş. İşaretler görünür kapanmış mumları kullanır.'));
   if(!method&&!draw)details.push(...rules);

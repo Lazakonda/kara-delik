@@ -1,9 +1,9 @@
-import {depthCopy} from './adam-chart-depth.js?v=99720';
+import {depthCopy} from './adam-chart-depth.js?v=99895';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
-import {contextCopy,auditCopy} from './adam-context-copy.js?v=99823';
-import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99890';
+import {contextCopy,auditCopy} from './adam-context-copy.js?v=99895';
+import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99895';
 
-import {scenarioRuleVersion,validBar} from './market.js?v=99341';
+import {scenarioRuleVersion,validBar} from './market.js?v=99895';
 import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
 import {describeFvgEvidence} from './adam-fvg-evidence.js?v=99543';
 import {measuredPatterns} from './scenario-structures.js?v=99184';
@@ -49,12 +49,31 @@ export function scenarioSelection(scan,gate){
   return {kind:'conditional',mode:row.mode,levels:row.plan,ratio:row.ratio};
 }
 
+// Compare recorded data independently of the preference revision. That
+// revision includes both the price data and the cost setting.
+function reviewDataState(previous,current){
+  if(previous.closeTime!==current.closeTime||previous.scope!==current.scope||!previous.scope)return 'unknown';
+  const a=previous.scan?.window,b=current.scan?.window;
+  if(Array.isArray(a)&&Array.isArray(b)&&a.length&&a.length===b.length&&
+    a.every((row,i)=>validBar(row)&&validBar(b[i])&&row[0]===b[i][0])&&
+    a.some((row,i)=>row.slice(1,5).some((value,k)=>value!==b[i][k+1])))return 'revised';
+  return Number.isSafeInteger(previous.dataRevision)&&previous.dataRevision>=0&&
+    current.dataRevision===previous.dataRevision?'same':'unknown';
+}
+
 // A review explains the delta between two analyses, not a fresh order.
 export function studyReviewAnswer(previous,current,{price,time,t}){
   const a=previous.selection,b=current.selection;
   const before=a.levels,after=b.levels;
   const fresh=current.closeTime>previous.closeTime;
-  const stamp=fresh?t('New close','Yeni kapanış'):t('Same close','Aynı kapanış');
+  const data=reviewDataState(previous,current);
+  const oldScan=previous.scan,newScan=current.scan;
+  const costChanged=Number.isFinite(oldScan?.cost)&&Number.isFinite(newScan?.cost)&&oldScan.cost!==newScan.cost;
+  const sameEvaluation=Number.isSafeInteger(oldScan?.horizon)&&oldScan.horizon>0&&oldScan.horizon===newScan?.horizon&&
+    typeof previous.levelMode==='string'&&previous.levelMode!==''&&previous.levelMode===current.levelMode;
+  const costOnly=data==='same'&&costChanged&&sameEvaluation;
+  const stamp=fresh?t('New close','Yeni kapanış'):data==='revised'?
+    t('Same close, different recorded candles','Aynı kapanış, kaynak mum kaydı farklı'):t('Same close','Aynı kapanış');
   const header=t('Rechecked','Yeniden kontrol ettim')+' · '+stamp;
   const columns=[
     ['entry',t('Entry threshold','Giriş eşiği')],['stop','SL'],['target','TP'],
@@ -65,14 +84,23 @@ export function studyReviewAnswer(previous,current,{price,time,t}){
     return old===next?[]:[label+' '+old+' → '+next];
   }):[];
   let verdict;
-  if(!after)verdict=before?t('Previous plan no longer qualifies. Do not treat its levels as current.',
+  if(!after&&current.audit?.status==='cancelled')verdict=t(
+    'No new entry. The cancelled draft is not a signal in the opposite direction.',
+    'Yeni giriş yok. İptal edilen taslak ters yönde sinyal değildir.');
+  else if(!after)verdict=before?t('Previous plan no longer qualifies. Do not treat its levels as current.',
     'Önceki plan artık koşulları karşılamıyor. Eski seviyeler güncel değil.'):t('Still no qualifying entry.','Hâlâ koşulları karşılayan giriş yok.');
+  else if(costOnly&&!before)verdict=t('A setup qualifies under the updated settings. No new market confirmation.',
+    'Güncellenen ayarla bir taslak koşulları karşılıyor. Yeni piyasa teyidi yok.');
   else if(!before)verdict=t('A new scenario appeared. Its confirmation status is below.','Yeni bir senaryo oluştu. Teyit durumu aşağıda.');
-  else if(before.direction!==after.direction)verdict=t('Direction reversed. Discard the old plan.','Yön değişti. Eski planı dikkate alma.');
+  else if(before.direction!==after.direction)verdict=costOnly?
+    t('The recalculation selected a different direction; this is not a market reversal.',
+      'Yeniden hesaplama farklı yön seçti. Bu, piyasada yön değişimi teyidi değil.'):
+    t('Direction reversed. The other direction was evaluated separately; do not use the old levels.',
+      'Yön değişti. Ters yön ayrı değerlendirildi; eski seviyeleri kullanma.');
   else if(a.mode!==b.mode)verdict=t('Same direction, different setup.','Yön aynı, senaryo değişti.');
   else if(changes.length)verdict=t('Same direction, revised levels.','Yön aynı, seviyeler değişti.');
   else verdict=t('Direction and displayed levels unchanged.','Yön ve görünen seviyeler aynı.');
-  if(before&&after&&a.kind!==b.kind)verdict+=' '+(b.kind==='confirmed'?
+  if(!costOnly&&before&&after&&a.kind!==b.kind)verdict+=' '+(b.kind==='confirmed'?
     t('The current chart now confirms it.','Güncel grafik teyit veriyor.'):
     t('The confirmation is no longer valid.','Teyit artık geçerli değil.'));
   const step=Number(current.period)*60;
@@ -80,20 +108,34 @@ export function studyReviewAnswer(previous,current,{price,time,t}){
     [previous.closeTime,current.closeTime].every(Number.isFinite);
   const closeNote=validCloseTimes?t('Candle close: ','Mum kapanışı: ')+time(previous.closeTime+step)+
     (fresh?' → '+time(current.closeTime+step):''):'';
-  const oldScan=previous.scan,newScan=current.scan;
   const settings=[];
-  if(Number.isFinite(oldScan?.cost)&&Number.isFinite(newScan?.cost)&&oldScan.cost!==newScan.cost)
+  if(costChanged)
     settings.push(t('Cost ','Maliyet ')+round(oldScan.cost,t)+' → '+round(newScan.cost,t)+t(' bps',' baz puan'));
   if(Number.isFinite(oldScan?.horizon)&&Number.isFinite(newScan?.horizon)&&oldScan.horizon!==newScan.horizon)
     settings.push(t('Evaluation window ','Değerlendirme süresi ')+oldScan.horizon+' → '+newScan.horizon+t(' bars',' mum'));
   return {
-    text:[header,auditCopy(current.audit,step,{time,t}),verdict,changes.join(' · '),!fresh?t('No new closed candle since the previous analysis.',
+    text:[header,auditCopy(current.audit,step,{time,t}),costOnly?t(
+      'The closed candle data is unchanged. Only the recorded cost assumption changed; no new trigger or drawing.',
+      'Kapanmış mum verisi aynı. Yalnız maliyet varsayımı değişti; yeni tetik veya çizim yok.'):
+      costChanged&&!fresh?t('The cost assumption also changed. This is not a new candle confirmation.',
+        'Maliyet varsayımı da değişti. Bu, yeni mum teyidi değil.'):'',verdict,changes.join(' · '),!fresh?t('No new closed candle since the previous analysis.',
       'Önceki analizden beri yeni mum kapanmadı.'):''].filter(Boolean).join('\n'),
     details:[closeNote,...settings].filter(Boolean).join('\n'),
+    costOnly,
   };
 }
 
-function studyHoldReason(s,t){
+const hardGateReasons={
+  'cost-impossible':['The target does not cover risk after estimated costs.','Hedef, maliyet varsayımına göre riski karşılamıyor.'],
+  risk:['The chart risk rules did not pass.','Grafiğin risk koşulları karşılanmadı.'],
+  gap:['The data needed for an entry has a gap.','Giriş için gereken veride boşluk var.'],
+  'candle-gap':['Continuity of the required closed candles was not verified.','Gereken kapanmış mumların kesintisiz olduğu doğrulanmadı.'],
+  'source-mismatch':['The required candles do not match the chart source.','Gereken mumlar grafik kaynağıyla eşleşmiyor.'],
+  ambiguous:['The chart could not verify a clear entry decision.','Grafik net bir giriş kararı doğrulayamadı.']
+};
+
+function studyHoldReason(s,t,gateStatus){
+  if(Object.hasOwn(hardGateReasons,gateStatus))return t(...hardGateReasons[gateStatus]);
   if(!s.choice&&!s.split){
     const losses=s.rows?.find(row=>row.reason==='stops-only');
     if(losses)return ruleName(losses.mode,t)+' · '+losses.past.stop+t(' stops, no targets in resolved cases',' stop, net sonuçlarda hedef yok');
@@ -101,9 +143,15 @@ function studyHoldReason(s,t){
     if(veto)return ruleName(veto.mode,t)+' · '+reason(veto.reason,t);
   }
   if(s.split)return t('Opposing setups scored too closely.','İki yönün puanları birbirine çok yakın.');
-  const bias=s.trace.find(r=>r.trend)?.trend??0;
+  const bias=s.trace?.find(r=>r.trend)?.trend??0;
   const blocked=bias&&s.trace.find(r=>r.mode===(bias<0?'push-down':'push-up'));
-  return blocked?.reason&&blocked.reason!=='ready'?reason(blocked.reason,t):'';
+  if(blocked?.reason&&blocked.reason!=='ready')return reason(blocked.reason,t);
+  // A neutral chart may still have one common exclusion. Never choose a
+  // direction (or invent a trigger price) to explain that exclusion.
+  const filtered=Array.isArray(s.rows)?s.rows.filter(r=>r.score===null):[];
+  const common=filtered[0]?.reason;
+  return common&&Object.hasOwn(reasons,common)&&common!=='ready'&&filtered.every(r=>r.reason===common)?
+    reason(common,t):'';
 }
 
 export function studyFreshnessAnswer(study,{period,scope,revision,key,ready,lastClosed,gateNote,t}){
@@ -215,7 +263,7 @@ export function studyRecapAnswer(study,{currentPeriod,current,price,t}){
   else if(p?.kind==='managed')summary=t('The chart was following an existing plan; no new entry levels were recorded.',
     'Grafik mevcut planı izliyordu; yeni giriş seviyesi kaydedilmedi.');
   else if(p?.kind==='hold'){
-    const why=Array.isArray(study.scan.trace)?studyHoldReason(study.scan,t):'';
+    const why=Array.isArray(study.scan.trace)?studyHoldReason(study.scan,t,study.gateStatus):'';
     summary=t('The saved decision was to wait; no qualifying levels were recorded.','Kayıtlı karar beklemekti; uygun seviye kaydedilmedi.')+(why?' '+why:'');
   }else summary=t('There is no complete, verifiable set of levels in the record.','Kayıtta doğrulanabilir bir giriş, stop ve hedef seti yok.');
   return [h,stamp,historical,summary].join('\n');
@@ -249,7 +297,7 @@ export function studyWaitingReason(study,{price,time,t}){
     detail=t(
       'A stop touch was recorded before confirmation, so the draft is paused. To check its status again, recheck with a closed candle. This is not an entry confirmation.',
       'Teyitten önce stop sınırına temas kaydedildi; taslak duraklatıldı. Durumunu öğrenmek için kapanmış mumla yeniden kontrol et. Bu bir giriş teyidi değil.');
-  }else if(p.kind==='conditional'&&l){
+  }else if(p.kind==='conditional'&&l&&[1,-1].includes(l.direction)&&Number.isFinite(l.entry)&&l.entry>0){
     const required=p.mode==='pullback'?t('Retest and then a separate close','Geri test ve ardından ayrı bir mum kapanışı'):
       t('A candle close','Bir mum kapanışı');
     detail=t('Entry had not been confirmed. Required: ','Giriş teyit edilmemişti. Eksik koşul: ')+required+
@@ -262,10 +310,12 @@ export function studyWaitingReason(study,{price,time,t}){
     detail=t('That analysis had a confirmed entry, not a wait decision.',
       'Bu analizde bekleme kararı yoktu; giriş teyitliydi.');
   }else{
-    const why=studyHoldReason(s,t);
-    detail=t('No qualifying entry was found.','Kontrollerden geçen bir giriş yoktu.')+(why?' '+why:'');
+    const why=studyHoldReason(s,t,study.gateStatus);
+    detail=t('No qualifying entry was found.','Kontrollerden geçen bir giriş yoktu.')+(why?' '+why:'')+' '+
+      t('No verified entry level was recorded to follow.','Takip edilecek doğrulanmış giriş seviyesi kaydedilmedi.');
   }
-  return [head,stamp,detail].join('\n');
+  return [head,stamp,detail,t('I only explained the saved decision; no new analysis or drawing.',
+    'Yalnız kayıtlı kararı açıkladım; yeni analiz veya çizim yapmadım.')].join('\n');
 }
 
 function recordedScenarioRows(scan){
@@ -521,11 +571,12 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     text.push(kind==='managed'?t('No new entry.','Yeni giriş yok.'):s.split?
       t('Opposing setups scored too closely.','İki yönün puanları birbirine çok yakın.'):
       t('No qualifying entry after the checks.','Kontrollerden geçen bir giriş yok.'));
-    const why=!s.split&&kind==='hold'?studyHoldReason(s,t):'';
+    const why=kind==='hold'&&(!s.split||Object.hasOwn(hardGateReasons,gate.status))?studyHoldReason(s,t,gate.status):'';
     text.push(trendLine+(why?' · '+why:''));
     // A market observation is not an entry. Keep levels out of the answer
     // when the decision has no qualified setup.
-    const condition=reading?.live&&(reading.check||reading.action);
+    const watchable=!s.split&&!['gap','candle-gap','source-mismatch','ambiguous'].includes(gate.status);
+    const condition=watchable&&reading?.live&&(reading.check||reading.action);
     if(condition&&kind!=='managed')text.push(t('Watching · ','Takip koşulu · ')+condition);
     if(kind!=='managed')text.push(t('No entry, stop or target issued.','Giriş, stop veya hedef vermedim.'));
   }

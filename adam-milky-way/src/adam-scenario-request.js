@@ -106,6 +106,8 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Explain the recorded rule, not whether it has already occurred.
   if(/^(?:bu plan (?:ne zaman gecersiz olur|hangi kosulda bozulur)|bu (?:senaryoyu|plani) ne gecersiz kilar|(?:bu )?plani ne bozar|what (?:would invalidate|invalidates) (?:this|the) plan)$/.test(question))
     return {kind:'review',focus:'invalidation'};
+  if(context&&/^(?:neresi bozuldu|ne gecersiz kildi|neden gecersiz saydin|bu (?:planin|taslagin) neresi bozuldu|what invalidated (?:it|the plan))$/.test(question))
+    return {kind:'review',focus:'invalidation'};
   // Report filtered scenarios from the saved comparison, never rerun it.
   if(/^(?:eledigin secenekler hangileri|son planda hangi alternatifleri eledin|hangi senaryolar filtreden gecmedi)$/.test(question))
     return {kind:'review',focus:'filtered-options'};
@@ -146,7 +148,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
     return {kind:'review',focus:'evidence'};
   // Explain the previous wait decision without rerunning or plotting a new plan.
-  if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz)|(?:tetiklenmesi|teyit) icin ne eksik|(?:bu )?plan neden beklemede|why is (?:this|the) plan on hold|what is (?:still )?needed to confirm the entry)$/.test(question))
+  if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz)|(?:tetiklenmesi|teyit) icin ne eksik|(?:bu )?plan neden beklemede|why is (?:this|the) plan on hold|what is (?:still )?needed to confirm the entry|ne(?:yi)? bekliyoruz|neyi takip edecegim|neyi izlemeliyim|hangi kosulu bekliyorsun|(?:neden|niye) bekliyoruz|what are we waiting for|what should i watch next)$/.test(question))
     return {kind:'review',focus:'wait'};
   // Ask when evidence may be ready, without running or scheduling a recheck.
   if(/^(?:bekliyor diyorsun son kapanis ne zaman|(?:bu )?(?:plan|taslak|senaryo) icin son dogrulanmis kapanis ne zaman|when was the last verified close for (?:this|the) (?:plan|draft))$/.test(question))

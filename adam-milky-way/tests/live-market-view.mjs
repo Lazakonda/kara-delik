@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fetchOpenMarketCandle,parseMarketCandles,parseOpenMarketCandle} from '../src/market.js';
+import {fetchOpenMarketCandle,parseMarketCandles,parseOpenMarketCandle,supportsOpenMarketDisplay} from '../src/market.js';
 import {createLiveMarketView,visibleOpenCandle} from '../src/live-market-view.js';
 const t=1_704_067_200, interval=60;
 const open={openTime:t+3600,open:5.61,high:5.64,low:5.60,close:5.625,isOpen:true};
@@ -59,7 +59,7 @@ const a=wiring.indexOf('function canFollow()');
 const b=wiring.indexOf('let priceAlarmPanel',a);
 const instant=(t+3660)*1000;
 const e={view:'bars',state:'ready',bars:history,source:'biquote',replayEnd:null,chartOffset:0,
-  autoFollow:true,loadedInterval:60,request:1,isLiveInterval:()=>true,currentSymbol:()=>['HG'],
+  autoFollow:true,loadedInterval:60,request:1,isLiveInterval:value=>['5','60','240'].includes(String(value)),supportsOpenMarketDisplay,currentSymbol:()=>['HG'],
   document:{hidden:false},navigator:{onLine:true},liveState:{...s,key:'1|HG|60|biquote'},
   visibleOpenCandle:(state,bar,period)=>visibleOpenCandle(state,bar,period,instant/1000),
   visibleBiquoteMarketStatus:()=>null,visibleLiveQuote:()=>null};
@@ -76,3 +76,28 @@ e.request=1;e.navigator.onLine=false;assert.equal(e.getOpen({panned:true}),null)
 e.navigator.onLine=true;e.autoFollow=false;assert.equal(e.getOpen({panned:true}),null);
 assert.equal(history.length,1,'the forming bar never mutates the closed series');
 assert(wiring.includes('loadStatus:loadBiquoteMarketStatus,delay:6000'));
+
+for(const mins of [15,30,1440]){
+ const boundary=Math.floor(t/(mins*60))*mins*60;
+ const bar=[boundary,100,103,99,102];
+ const last=[boundary-mins*60,95,101,94,100];
+ const live={kind:'ready',receivedAt:boundary+1,bar,key:'9|BTC/USD|'+mins+'|Kraken'};
+ assert.deepEqual(parseOpenMarketCandle({result:{XXBTZUSD:[last,bar]}},mins,true,boundary+2),bar);
+ assert.equal(parseOpenMarketCandle({result:{XXBTZUSD:[last,bar]}},mins,true,boundary+mins*60),null);
+ const g={...e,source:'Kraken',loadedInterval:mins,bars:[last],autoFollow:true,view:'bars',state:'ready',
+   request:9,navigator:{onLine:true},document:{hidden:false},chartOffset:0,liveState:live,
+   currentSymbol:()=>['BTC/USD','XBTUSD'],visibleOpenCandle:(state,closed,interval)=>visibleOpenCandle(state,closed,interval,boundary+2)};
+ runInNewContext(wiring.slice(a,b)+';this.getOpen=currentOpenCandle;this.getSignalScope=liveViewScope;',g);
+ assert.deepEqual(g.getOpen(),bar);
+ assert.equal(g.getSignalScope(),false,'extra timeframes may paint, never activate alerts or trading');
+ g.chartOffset=4;
+ assert.equal(g.getOpen(),null);
+ assert.deepEqual(g.getOpen({panned:true}),bar);
+ g.liveState={...live,key:'8|BTC/USD|5|Kraken'};
+ assert.equal(g.getOpen({panned:true}),null,'late former-period update is discarded');
+ g.liveState=live;g.bars=[bar];
+ assert.equal(g.getOpen({panned:true}),null,'once closed, candle is not drawn twice');
+ assert.equal(g.bars.length,1);
+}
+for(const mins of [1,120,480,720])assert.equal(supportsOpenMarketDisplay(mins),false);
+console.log('15m, 30m and daily open candles are display-only; stale scope and duplicates never paint.');

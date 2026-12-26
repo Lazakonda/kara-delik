@@ -1,4 +1,4 @@
-import {contextRisk,inspectPriorWindow} from './adam-scenario-context.js?v=99723';
+import {contextRisk,inspectPriorWindow} from './adam-scenario-context.js?v=99895';
 
 const direction=(d,t)=>d===1?t('up','yukarı'):d===-1?t('down','aşağı'):t('flat','yatay');
 const period=(n,t)=>n%1440===0?n/1440+t('d',' gün'):n%60===0?n/60+t('h',' sa'):n+t('m',' dk');

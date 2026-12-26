@@ -33,11 +33,11 @@ for(const line of ['önceki plan hedefe geldi mi','stopa değdi mi','tetik çal�
 }
 for(const line of ['BTC stopa değdi mi','stopa değdi mi ve emir aç','tetik çalıştı mı ve alarm kur','stopa değmedi mi'])
   assert.equal(parse(line,true),null,line);
-for(const line of ['neden işlem önermedin','neden bekle dedin','giriş için ne eksik','giriş için neyi bekliyoruz']){
+for(const line of ['neden işlem önermedin','neden bekle dedin','giriş için ne eksik','giriş için neyi bekliyoruz','Ne bekliyoruz?','Neyi takip edeceğim?','Neyi izlemeliyim?','What should I watch next?']){
   assert.deepEqual(parse(line,true),{kind:'review',focus:'wait'},line);
   assert.equal(parse(line),null,line);
 }
-for(const line of ['BTC için neden işlem önermedin','neden bekle dedin ve emir aç','neden pozisyon açmadın'])
+for(const line of ['BTC için neden işlem önermedin','neden bekle dedin ve emir aç','neden pozisyon açmadın','Neyi takip edeceğim ve emir aç?','Neyi izlemeliyim ve grafikte çiz?','XAUUSD ne bekliyoruz?'])
   assert.equal(parse(line,true),null,line);
 for(const line of ['bu kararı hangi mumda verdin','bu plan hangi kapanışa dayanıyor','Kararı ne zaman verdin?','Karar verirken kaç mum inceledin?']){
   assert.deepEqual(parse(line,true),{kind:'review',focus:'evidence'},line);
@@ -54,6 +54,11 @@ for(const line of ['Son kontrolde ne değişti ve emir ver', 'Son kontrolün son
 }
 for(const line of ['Bu plan ne zaman geçersiz olur?', 'Bu plan hangi koşulda bozulur?', 'Bu senaryoyu ne geçersiz kılar?']){
   assert.deepEqual(parse(line,true),{kind:'review',focus:'invalidation'},line);
+  assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
+}
+for(const line of ['Neresi bozuldu?', 'Ne geçersiz kıldı?', 'Bu taslağın neresi bozuldu?','What invalidated it?']){
+  assert.deepEqual(parse(line,true),{kind:'review',focus:'invalidation'},line);
+  assert.equal(parse(line),null,line);
   assert.equal(parse(line.slice(0,-1)+' ve emir ver',true),null,line);
 }
 assert.deepEqual(parse('Bu plan bozuldu mu?',true),{kind:'review'});
@@ -274,6 +279,16 @@ assert.equal(matches.total,Object.values(matches.counts).reduce((a,b)=>a+b,0));
 assert.equal(matches.finished,matches.counts.target+matches.counts.stop+matches.counts.timeLimit);
 assert.equal(matches.barCount,719);
 assert(matches.anchorTimes.every((t,i,a)=>t<ref.closeTime&&(!i||t-a[i-1]>=13*300)));
+const allAnalogAnchors=[...matches.anchorTimes,...matches.comparisonAnchorTimes].sort((a,b)=>a-b);
+assert(allAnalogAnchors.every((t,i,a)=>t<ref.closeTime&&(!i||t-a[i-1]>=13*300)),
+ 'similar and comparison groups share one disjoint outcome schedule');
+assert.equal(allAnalogAnchors.length,matches.total+matches.comparison.total);
+assert.equal(matches.comparison.finished,matches.comparison.counts.target+
+ matches.comparison.counts.stop+matches.comparison.counts.timeLimit);
+if(matches.finished<20||matches.comparison.finished<20){
+  assert.equal(matches.comparison.rate,null);
+  assert.equal(matches.comparison.difference,null);
+}
 const future=[...data,[ref.closeTime+300,100,101,99,100]];
 assert.equal(scenarioHistoricalAnalogs(future,ref),null);
 assert.equal(scenarioHistoricalAnalogs(data,{...ref,levels:{...ref.levels,stop:500}}),null);
@@ -283,6 +298,17 @@ const expected={...matches,finished:40,total:42,rate:21/40,counts:{target:21,sto
 const chartRef={symbol:'BTC/USD',provider:'Kraken',period:'5'};
 assert.match(formatAdamHistoricalAnalogs(chartRef,expected,textFormat),/52,5% \(21 \/ 40\)/);
 assert.match(formatAdamHistoricalAnalogs(chartRef,{...expected,rate:null},textFormat),/Oran vermek için/);
+const summary=formatAdamHistoricalAnalogs(chartRef,expected,textFormat);
+assert.match(summary,/hedef \+ stop \+ tam izlenmiş süre dolumu/);
+assert.match(summary,/sırası belirsiz ve takibi eksik örnekler hariç/);
+const compare={rate:.545,finished:200,counts:{target:109},difference:.525-.545,sensitivity:'stable'};
+const withComparison={...expected,comparison:compare};
+assert.match(formatAdamHistoricalAnalogs(chartRef,withComparison,textFormat),
+ /54,5% \(109 \/ 200\) · -2 yüzde puan\. Geçmiş örneklerde daha yüksek hedef oranı görülmedi/);
+assert.match(formatAdamHistoricalAnalogs(chartRef,{...withComparison,comparison:{...compare,sensitivity:'changes'}},textFormat),
+ /farkın yönü değişiyor/);
+assert.match(formatAdamHistoricalAnalogs(chartRef,{...withComparison,comparison:{...compare,rate:null}},textFormat),
+ /kıyas oranı gösterilmiyor/);
 
 const {buildAnalysisMarkup,analysisMarkupCopy}=await import('../src/adam-scenario-view.js');
 const sample=Array.from({length:110},(_,i)=>[1800000000+i*300,100,110,90,100]);
