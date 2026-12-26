@@ -115,7 +115,7 @@ export function rankCandidates(rows,stats,context=null,cost=0){
 const scenarioSample=input=>input.slice(-720).map(b=>Array.isArray(b)?b.slice(0,5):null);
 function checkScenarioSample(data,cadence,now){
   if(data.some((b,i)=>!validBar(b)||b[3]<=0||!Number.isSafeInteger(b[0])||
-      b[0]+cadence>now||i>0&&b[0]<=data[i-1][0]))return {kind:'unverified'};
+      b[0]+cadence>now||i>0&&b[0]-data[i-1][0]<cadence))return {kind:'unverified'};
   if(data.length<24)return {kind:'short',count:data.length};
   if(now-data.at(-1)[0]-cadence>cadence+120)return {kind:'stale'};
   const recent=data.slice(-24);
@@ -126,18 +126,39 @@ function checkScenarioSample(data,cadence,now){
   return null;
 }
 
-export function scenarioReadDataBlock(input,{cadence,now}={}){
+export function scenarioReadDataBlock(input,{cadence,now,sessionClosed=false}={}){
   if(!Array.isArray(input)||!Number.isSafeInteger(cadence)||cadence<=0||!Number.isFinite(now))return null;
-  return checkScenarioSample(scenarioSample(input),cadence,now);
+  const blocked=checkScenarioSample(scenarioSample(input),cadence,now);
+  // Only a verified provider session can label a closure. Do not explain a
+  // hole *in* a delivered series as a scheduled break from its size alone.
+  return sessionClosed&&!['unverified','gap','short'].includes(blocked?.kind)?{kind:'session'}:blocked;
 }
 
 // One pass for every eligible rolling anchor, including the current close.
 // Batch boundaries are for cooperative scheduling, never for sampling bars.
-export function createScenarioScan(input,{cadence,now,cost=0,horizon=12}={}){
+export function createScenarioScan(input,{cadence,now,cost=0,horizon=12,readOnly=false,costKnown=cost>0}={}){
   if(!Array.isArray(input)||!Number.isSafeInteger(cadence)||cadence<=0||!Number.isFinite(now)||
     !Number.isFinite(cost)||cost<0||!reviewHorizons.includes(horizon))return null;
   const data=scenarioSample(input);
   if(checkScenarioSample(data,cadence,now))return null;
+  // A chart reading has no candidate selection, forward test or rule score.
+  // Keep the same cooperative interface so the UI can cancel it before paint.
+  if(readOnly){
+    let result;
+    return {advance(){
+      if(!result){
+        let begin=data.length-24;
+        while(begin>0&&data[begin][0]-data[begin-1][0]===cadence)begin--;
+        const reading=measureVisibleHistoricalReading(data.slice(begin),{cadence,now});
+        if(!reading)throw new Error('Invalid closed-candle reading');
+        const window=data.slice(-24),recent=window.slice(-20);
+        result={...reading,depth:begin?chartDepth(data,cadence,now):reading.depth,window,high:extreme(recent,1),low:extreme(recent,-1),last:window.at(-1)[4],
+          samples:data.slice(begin).map(b=>[b[0],b[4]]),atr:wilderAtr(window),
+          firstClose:data[0][0]+cadence,inputBars:data.length,horizon,scanned:0,tests:0,skipped:0,rows:[],history:[],choice:null};
+      }
+      return {done:true,progress:1,scanned:0,tests:0,result};
+    }};
+  }
   const stats=new Map(),samples=[];
   let scanned=0,skipped=0,index=23,result=null;
   function advance(batch=16){
@@ -158,7 +179,7 @@ export function createScenarioScan(input,{cadence,now,cost=0,horizon=12}={}){
         const context=readContext(data,cadence,now);
         const summary=rankCandidates(rows,stats,context,cost),recent=window.slice(-20);
         const trace=rows.map(r=>summary.rows.find(item=>item.mode===r.mode));
-        result={...summary,context,reading:measureReading(data,cadence,context),depth:chartDepth(data,cadence,now),inputBars:data.length,scanned,skipped,tests:scanned*recipes.length,samples,cost,horizon,at:anchor+cadence,
+        result={...summary,context,reading:measureReading(data,cadence,context),depth:chartDepth(data,cadence,now),inputBars:data.length,scanned,skipped,tests:scanned*recipes.length,samples,cost,costKnown:Boolean(costKnown),horizon,at:anchor+cadence,
           last:data[index][4],atr:wilderAtr(window),high:extreme(recent,1),low:extreme(recent,-1),
           trace,window,history:[...stats.entries()]};
       }
@@ -231,6 +252,53 @@ function visibleOhlcFacts(input,cadence){
 // Compare the actual selected recipe against windows that precede its close.
 // Selection uses only observable features; outcomes run in a separate pass.
 const ANALOG_MIN=20, ANALOG_LIMIT=720;
+export function recordSetup(study,input,{tab,chartType,contract,original}={}){
+  const {symbol,provider,broker,period,selection,scan,closeTime}=study;
+  if(!['candles','hollow'].includes(chartType)||!selection?.levels||!Array.isArray(input)||!scan||!symbol||!provider)return null;
+  const confirmed=selection.kind==='confirmed',step=Number(period)*60;
+  // For an already confirmed decision the original setup pre-dates the
+  // confirmation. It cannot be substituted with today's best research row.
+  if(confirmed&&(!original||original.symbol!==symbol||original.source!==provider||
+    String(original.interval)!==String(period)||original.mode!==selection.mode))return null;
+  const plan=confirmed?original:selection.levels;
+  const horizon=confirmed?plan.horizon:scan.horizon,mode=selection.mode;
+  const anchor=confirmed?plan.closedAt-step:closeTime;
+  if(!['confirmed','conditional'].includes(selection.kind)||!reviewHorizons.includes(horizon)||
+    !recipes.some(([name])=>name===mode)||!Number.isSafeInteger(anchor)||anchor>closeTime||
+    !Number.isSafeInteger(step)||step<=0||scan.at!==closeTime+step||
+    !['entry','target','stop','direction'].every(k=>plan[k]===selection.levels[k]))return null;
+  const index=input.findIndex(b=>b?.[0]===anchor);
+  if(index<23)return null;
+  const rows=input.slice(Math.max(0,index+1-ANALOG_LIMIT),index+1).map(b=>b?.slice(0,5));
+  if(!validVisibleReadingSample(rows,{cadence:step,now:anchor+step})||!sameStep(rows.slice(-24),step))return null;
+  const levels=Object.freeze({entry:plan.entry,stop:plan.stop,target:plan.target,direction:plan.direction,
+    pattern:plan.pattern??null,ruleVersion:plan.ruleVersion??null});
+  return Object.freeze({symbol,provider,period,broker,tab,chartType,contract,mode,levels,cadence:step,
+    closeTime:anchor,horizon,cost:scan.cost,rows:Object.freeze(rows.map(row=>Object.freeze(row)))});
+}
+
+// Reuse the live close/retest and conservative same-bar ordering rules.
+// A trigger is not a fill. Simulate the next open only inside SL and TP,
+// within the original horizon measured from the setup, never the signal bar.
+export function measureMatch(plan,forward,horizon,step,anchor){
+  const out=followScenario(plan,forward,horizon,{cadence:step,anchorTime:anchor});
+  const triggered=Number.isFinite(out.triggerTime);
+  const result=(status,filled=false)=>({category:status,triggered,filled});
+  if(!triggered){
+    if(['expired','cancelled'].includes(out.status))return result(out.status==='expired'?'noTrigger':'cancelled');
+    return result(out.status==='ambiguous'?'ambiguous':'incomplete');
+  }
+  const signal=forward.findIndex(b=>b?.[0]===out.triggerTime);
+  if(signal<0)return result('incomplete');
+  if(signal+1>=horizon)return result('unfilled');
+  const fill=forward[signal+1];
+  if(!validBar(fill)||fill[0]!==out.triggerTime+step||fill[3]<=0)return result('incomplete');
+  const d=plan.direction;
+  if(d*(fill[1]-plan.stop)<=0||d*(plan.target-fill[1])<=0)return result('unfilled');
+  const status=out.status==='unresolved'?'timeLimit':
+    ['target','stop','ambiguous'].includes(out.status)?out.status:'incomplete';
+  return result(status,true);
+}
 function analogFeatures(plan,close,atr){
   const d=plan?.direction;
   if(![1,-1].includes(d)||!(atr>0)||![close,plan.entry,plan.stop,plan.target].every(Number.isFinite))return null;
@@ -241,21 +309,28 @@ function analogDistance(a,b){
   return Math.max(...a.map((v,i)=>Math.abs(v-b[i])/Math.max(.20,Math.abs(v)*.45)));
 }
 function analogCounts(){
-  return {target:0,stop:0,timeLimit:0,noTrigger:0,cancelled:0,ambiguous:0,incomplete:0};
+  return {target:0,stop:0,timeLimit:0,noTrigger:0,cancelled:0,unfilled:0,ambiguous:0,incomplete:0};
 }
 function analogMeasured(c){
   return c.target+c.stop+c.timeLimit;
 }
-function measureAnalogSplit(windows,threshold){
+export function measureAnalogSplit(windows,threshold){
   const similar=analogCounts(),comparison=analogCounts();
-  for(const {distance,category} of windows)(distance<=threshold?similar:comparison)[category]++;
+  let triggered=0,filled=0;
+  for(const row of windows){
+    if(row.distance>threshold){comparison[row.category]++;continue;}
+    similar[row.category]++;
+    if(row.triggered)triggered++;
+    if(row.filled)filled++;
+  }
   const finished=analogMeasured(similar),comparisonFinished=analogMeasured(comparison);
-  return {similar,comparison,finished,comparisonFinished,
+  const rates=finished>=ANALOG_MIN?[similar.target,similar.stop,similar.timeLimit].map(n=>n/finished):null;
+  return {similar,comparison,finished,comparisonFinished,triggered,filled,rates,
     difference:finished>=ANALOG_MIN&&comparisonFinished>=ANALOG_MIN?
       similar.target/finished-comparison.target/comparisonFinished:null};
 }
 export function scenarioHistoricalAnalogs(input,ref){
-  if(!Array.isArray(input)||!ref||!Number.isSafeInteger(ref.cadence)||ref.cadence<=0||
+  if(!Array.isArray(input)||!ref||(ref.chartType&&!['candles','hollow'].includes(ref.chartType))||!Number.isSafeInteger(ref.cadence)||ref.cadence<=0||
      !Number.isSafeInteger(ref.closeTime)||!reviewHorizons.includes(ref.horizon)||
      !Number.isFinite(ref.cost)||ref.cost<0||!recipes.some(([mode])=>mode===ref.mode))return null;
   const {cadence,closeTime,horizon,cost,mode,levels}=ref;
@@ -263,7 +338,7 @@ export function scenarioHistoricalAnalogs(input,ref){
   // but none of the historical outcomes may use that candle or a later one.
   const data=input.slice(-ANALOG_LIMIT);
   if(data.length<24||data.at(-1)?.[0]!==closeTime||
-     data.some((b,i)=>!validBar(b)||b[3]<=0||!Number.isSafeInteger(b[0])||i>0&&b[0]<=data[i-1][0]))return null;
+     data.some((b,i)=>!validBar(b)||b[3]<=0||!Number.isSafeInteger(b[0])||i>0&&b[0]-data[i-1][0]<cadence))return null;
   const current=data.slice(-24);
   if(!sameStep(current,cadence))return null;
   const atr=wilderAtr(current);
@@ -284,7 +359,8 @@ export function scenarioHistoricalAnalogs(input,ref){
     const a=wilderAtr(w);
     if(!(a>0)||scenarioTrend(w,a)!==trend)continue;
     const row=candidates(w,cadence,cost,mode).find(r=>r.mode===mode&&r.reason==='ready'&&r.direction===levels.direction);
-    const features=row&&analogFeatures(row.plan,w.at(-1)[4],a);
+    if(!row||(row.plan.pattern??null)!==(actual.plan.pattern??null)||row.plan.ruleVersion!==actual.plan.ruleVersion)continue;
+    const features=analogFeatures(row.plan,w.at(-1)[4],a);
     if(!features)continue;
     // Choose one chronological schedule before inspecting any outcome or
     // flagging similarity. Both groups are exclusive on this fixed schedule.
@@ -293,10 +369,7 @@ export function scenarioHistoricalAnalogs(input,ref){
   }
   const windows=anchors.map(({index,plan,distance})=>{
     const forward=data.slice(index+1,Math.min(index+horizon+1,data.length-1));
-    const result=followScenario(plan,forward,horizon,{cadence,anchorTime:data[index][0]});
-    const category={target:'target',stop:'stop',unresolved:'timeLimit',expired:'noTrigger',
-      cancelled:'cancelled',ambiguous:'ambiguous',gap:'incomplete',active:'incomplete',waiting:'incomplete'}[result.status]??'ambiguous';
-    return {index,distance,category};
+    return {index,distance,...measureMatch(plan,forward,horizon,cadence,data[index][0])};
   });
   const split=measureAnalogSplit(windows,1);
   const {similar:counts,finished,comparison,comparisonFinished,difference}=split;
@@ -304,10 +377,10 @@ export function scenarioHistoricalAnalogs(input,ref){
   const sensitivity=difference===null||sensitivities.includes(null)?'insufficient':
     sensitivities.some(change=>Math.sign(change)!==Math.sign(difference))?'changes':'stable';
   const total=c=>Object.values(c).reduce((sum,count)=>sum+count,0);
-  return {counts,total:total(counts),finished,rate:finished>=ANALOG_MIN?counts.target/finished:null,
+  return {counts,total:total(counts),finished,triggered:split.triggered,filled:split.filled,rates:split.rates,rate:finished>=ANALOG_MIN?counts.target/finished:null,
     comparison:{counts:comparison,total:total(comparison),finished:comparisonFinished,
       rate:difference===null?null:comparison.target/comparisonFinished,difference,sensitivity},
-    firstClose:data[0][0]+cadence,lastClose:closeTime,barCount:data.length-1,
+    firstClose:data[0][0]+cadence,lastClose:data.at(-2)[0]+cadence,barCount:data.length-1,
     anchorTimes:windows.filter(x=>x.distance<=1).map(x=>data[x.index][0]),
     comparisonAnchorTimes:windows.filter(x=>x.distance>1).map(x=>data[x.index][0])};
 }

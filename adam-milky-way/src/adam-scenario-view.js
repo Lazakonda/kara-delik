@@ -434,7 +434,7 @@ export function studyRiskDistanceAnswer(study,{price,t}){
   const risk=l.direction*(l.entry-l.stop),reward=l.direction*(l.target-l.entry),gross=reward/risk;
   if(!(risk>0&&reward>0&&Number.isFinite(gross)&&gross>0))
     return head+'\n'+none;
-  const cost=study.scan?.cost,known=Number.isFinite(cost)&&cost>=0;
+  const cost=study.scan?.cost,known=study.scan?.costKnown!==false&&Number.isFinite(cost)&&cost>=0;
   const net=known?netRatio(l,cost):null;
   const detail=known?
     t('Recorded cost assumption: ','Kayıtlı maliyet varsayımı: ')+String(cost)+t(' basis points.',' baz puan.')+'\n'+
@@ -540,12 +540,23 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
   if(focus==='read'&&reading){
     const heading=intro+t('Closed bars','Kapanmış mumlar'),env={price,time,t};
     const base=readingAnswer(s,reading,evidence,heading,source,lens,env);
-    return layeredRead(base,s.depth,reading,heading,lens,env);
+    const complete=layeredRead(base,s.depth,reading,heading,lens,env);
+    if(lens||s.tests!==0)return complete;
+    // One structure observation, one boundary event, and (when supported)
+    // one separate four-hour observation in the caller. Correlated measures
+    // are context for the same move, not additional votes for a direction.
+    const levels=s.context,high=levels.highs.at(-1),low=levels.lows.at(-1);
+    const pivot=high&&low?t('Last swing low/high ','Son dönüş dibi/tepesi ')+price(low[1])+' / '+price(high[1]):reading.edge;
+    const line=[reading.trend,t('Close ','Kapanış ')+price(s.last),reading.rsi,'ATR14 '+price(s.atr)].join(' · ');
+    return {text:[heading+' · '+source+' · '+time(s.at),line,
+      [reading.event,pivot,s.reading.recent?reading.action:''].filter(Boolean).join(' · ')].join('\n'),
+      details:[complete.text,complete.details].filter(Boolean).join('\n')};
   }
   const summary=s.scanned+t(' windows',' pencere')+' × '+s.rows.length+t(' rules',' kural')+' · '+s.tests+t(' checks',' kontrol');
   const head=kind==='managed'?t('Manage existing plan only','Sadece mevcut planı izle'):
     l?side(l.direction,t)+' · '+(confirmed?t('Confirmed','Teyitli'):t('Conditional','Koşullu')):t('Wait','Bekle');
-  const text=[intro+head];
+  const state=l?(confirmed?t('Confirmed','Teyit edildi'):t('Waiting for trigger','Tetik bekleniyor')):t('No trade','İşlem yok');
+  const text=[state+' · '+intro+head];
   const bias=s.trace.find(r=>r.trend)?.trend??0;
   const tilt=bias===1?t('up','yukarı'):bias===-1?t('down','aşağı'):t('flat','yatay');
   const trendLine=t('SMA20 bias ','SMA20 eğilimi ')+tilt;
@@ -553,7 +564,10 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     const above=l.direction===1;
     const condition=(p.mode==='pullback'?t('Retest, then a separate ','Geri test, ardından ayrı bir '):'')+
       (above?t('Bullish close','Yeşil mum kapanışı'):t('Bearish close','Kırmızı mum kapanışı'));
-    text.push(name+' · '+t('Net reward/risk ','Net getiri/risk ')+round(p.ratio,t));
+    const gross=netRatio(l,0),net=s.costKnown?netRatio(l,s.cost):null;
+    const ratios=t('Gross reward/risk ','Brüt getiri/risk ')+round(gross,t)+'R · '+
+      (net===null?t('Net ratio unavailable','Net oran hesaplanamadı'):t('Net ','Net ')+round(net,t)+'R');
+    text.push(name+' · '+ratios);
     const facts=[trendLine];
     const ctx=s.context;
     if(ctx?.higher)facts.push(ctx.higher.minutes+t('m ',' dk ')+(ctx.higher.trend===0?t('flat','yatay'):
@@ -561,13 +575,15 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     if(ctx?.structure)facts.push(ctx.structure===l.direction?t('swings aligned','tepe-dip uyumlu'):t('swings opposed','tepe-dip ters'));
     if(!confirmed)facts.push(round(s.choice.distance,t)+t(' ATR to trigger',' ATR mesafe'));
     text.push(facts.join(' · '));
-    text.push((confirmed?t('Entry ','Giriş '):t('Entry test · ','Giriş koşulu · ')+condition+(above?' > ':' < '))+price(l.entry));
+    text.push((confirmed?t('Confirmed threshold ','Teyitli eşik '):t('Entry test · ','Giriş koşulu · '))+
+      condition+(above?' > ':' < ')+price(l.entry));
     text.push((confirmed?'':t('Scenario · ','Taslak · '))+'TP '+price(l.target)+'   SL '+price(l.stop));
     if(!confirmed){
       text.push(t('Unconfirmed: a wick through the entry threshold is not enough.',
         'Teyit bekleniyor: giriş eşiğini fitille aşmak yeterli değil.'));
       text.push(t('A stop touch invalidates the draft before confirmation: price ','Teyitten önce SL’ye temas taslağı geçersiz kılar: fiyat ')+
         (above?'≤ ':'≥ ')+price(l.stop)+t('.',' olursa.'));
+      text.push(t('Review at each close, up to ','Her kapanışta kontrol et · en fazla ')+s.horizon+t(' bars from setup.',' mum geçerli.'));
       const h=s.choice.past,n=h.hit+h.stop;
       text.push(t('Base rule history · ','Kural geçmişi · ')+(n?
         h.hit+t(' targets, ',' hedef, ')+h.stop+t(' stops',' stop'):t('no clear outcomes','net sonuç yok'))+
@@ -621,8 +637,24 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
   text.push(summary);
   const details=[source+' · '+time(s.at),gate.note,
     t('Last close ','Son kapanış ')+price(s.last)+' · ATR 14 '+price(s.atr),
-    t('Cost ','Maliyet ')+s.cost+t(' bps',' baz puan')+' · '+s.horizon+t(' bars forward',' mum izleme')+
+    (s.costKnown?t('Round trip ','Gidiş-dönüş ')+s.cost+t(' bps',' baz puan'):
+      t('Incomplete costs. Screening uses only supplied amounts.','Maliyet bilgisi eksik. Elemede yalnız girilen tutarlar kullanıldı.'))+' · '+s.horizon+t(' bars forward',' mum izleme')+
       (s.skipped?t(' · skipped gaps ',' · kesintili pencere ')+s.skipped:'')];
+  if(l){
+    const basis={
+      'push-up':['six-bar high + 0.08 ATR','6 mumun tepesinin 0,08 ATR üstü'],
+      'push-down':['six-bar low − 0.08 ATR','6 mumun dibinin 0,08 ATR altı'],
+      'sweep-up':['high of the reclaim bar + 0.08 ATR','süpürme mumunun tepesinin 0,08 ATR üstü'],
+      'sweep-down':['low of the rejection bar − 0.08 ATR','süpürme mumunun dibinin 0,08 ATR altı'],
+      pullback:['a retested level, then a separate directional close','geri test edilen seviyeden sonra ayrı bir yönlü kapanış'],
+      breakout:['a close beyond the structural break level','yapısal kırılım eşiği dışında kapanış'],
+      'range-up':['close above the upper band threshold','üst bant eşiğinin üzerinde kapanış'],
+      'range-down':['close below the lower band threshold','alt bant eşiğinin altında kapanış']
+    }[p.mode];
+    if(basis)details.push(t('Entry basis · ','Giriş dayanağı · ')+t(...basis)+' · '+price(l.entry));
+    details.push(t('Recheck when a candle closes or a boundary is touched. Confirmation does not establish execution.',
+      'Yeni kapanışta veya sınıra temasta yeniden kontrol et. Teyit, emrin gerçekleştiğini göstermez.'));
+  }
   details.push(...evidence.details);
   if(!l&&s.low&&s.high)details.push(t('20-bar range ','20 mumluk bant ')+price(s.low[3])+' – '+price(s.high[2]));
   if(reading)details.push(...reading.details.filter(line=>!details.includes(line)));
@@ -669,7 +701,7 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
   if(l&&(focus==='explain'||focus==='fx')){
     // Keep calculation details and all levels available without repeating the whole card.
     const compact=[text[0],...text.slice(planLines,-1)];
-    if(focus==='explain')compact.splice(1,0,trendLine+' · '+t('Net reward/risk ','Net getiri/risk ')+round(p.ratio,t));
+    if(focus==='explain')compact.splice(1,0,trendLine+' · '+text[1]);
     return {text:compact.join('\n'),details:[...text.slice(1,planLines),summary,...details].filter(Boolean).join('\n')};
   }
   return {text:text.join('\n'),details:details.filter(Boolean).join('\n')};
@@ -886,7 +918,9 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
     const conditional=selection.kind==='conditional';
     const levels=l?[[l.entry,conditional?t('Trigger','Tetik'):t('Entry','Giriş'),conditional?gold:ink],
       [l.stop,'SL',rose],[l.target,'TP',mint]]:[[scan.high[2],t('High','Tepe'),gold],[scan.low[3],t('Low','Dip'),ink]];
-    const start=Math.max(L+5,Math.min(left,R-width*.45));
+    const origin=scan.window?.[0]?.[0];
+    const anchor=Number.isFinite(origin)?bars.findIndex(b=>b[0]>=origin):first;
+    const start=clamp(anchor<0?left:x(anchor),L+5,end-1);
     const tags=[];
     // Reveal each line first; the corresponding risk/reward band then
     // fades in and the label follows. Keep the final/static plot identical.
@@ -902,14 +936,14 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
       }
     }
     for(const [i,[p,label,color]] of levels.entries()){
-      const step=stages[i],amount=clamp(step/.78);
-      if(!amount)continue;
+      const step=stages[i],amount=clamp((step-.10)/.68);
+      if(!step)continue;
       const glide=amount*amount*(3-2*amount);
       const real=y(p),v=clamp(real,T+2,B-2),dest=start+(end-start)*glide;
-      if(v===real)stroke(c,start,v,dest,v,color,study.reference||conditional||!l?[5,4]:[]);
-      if(amount<1){
-        cursor(c,dest,v,L,T,R,B);
-        c.beginPath();c.arc(dest,v,3+amount*6,0,Math.PI*2);c.strokeStyle=color+'99';c.stroke();
+      if(v===real&&amount)stroke(c,start,v,dest,v,color,study.reference||conditional||!l?[5,4]:[]);
+      if(amount<1&&v===real){
+        c.beginPath();c.arc(start,v,2.6,0,Math.PI*2);c.fillStyle=color;c.fill();
+        if(amount)cursor(c,dest,v,L,T,R,B);
       }
       const arrow=real<T?'↑ ':real>B?'↓ ':'';
       if(step===1)tags.push({v,label:arrow+label+'  '+price(p),color});
@@ -1115,30 +1149,36 @@ export function analysisMarkupCopy(item,_t,price){
   const end=Number.isFinite(item.inner)?Math.max(item.inner,item.price):item.level??item.price;
   return label+' · '+(start!==null?price(start)+'–':'')+price(end);
 }
-export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=1}){
+export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=markup?.progress??1}){
   if(!markup?.items?.length||!bars?.length||!box)return 0;
   const [L,T,R,B]=box;
   if(R-L<130||B-T<110)return 0;
   const lookup=new Map(bars.map((b,i)=>[b[0],i])),available=[];
   c.save();c.beginPath();c.rect(L,T,R-L,B-T);c.clip();c.lineWidth=1.3;
   for(const [i,item] of markup.items.entries()){
-    const p=clamp(progress*markup.items.length-i);
+    const count=Math.min(3,markup.items.length);
+    const p=i<count?clamp(progress*count-i):Number(progress>=1);
     if(!p||item.end<bars[0][0]||item.at>bars.at(-1)[0])continue;
     const source=lookup.get(item.at),target=lookup.get(item.end),labelAt=lookup.get(item.tagAt);
     const x0=source===undefined?L:x(source),x1=target===undefined?R-5:x(target),v=y(item.price);
     if(!Number.isFinite(v)||v<T||v>B)continue;
     const color=/(?:down|high)$/.test(item.id)?rose:/(?:up|low)$/.test(item.id)?mint:gold;
-    const u=clamp(p/.79),ease=u*u*(3-2*u),head=x0+(Math.max(x0,x1)-x0)*ease;
+    const u=clamp((p-.10)/.66),ease=u*u*(3-2*u),head=x0+(Math.max(x0,x1)-x0)*ease;
+    const fill=clamp((p-.76)/.19);
+    if(item.kind!=='pin'&&u)stroke(c,x0,v,head,v,color,item.id.startsWith('range')?[5,4]:[]);
     if(item.kind==='zone'){
       const lower=clamp(y(item.low),T,B);
-      c.fillStyle=color+'24';c.fillRect(x0,v,Math.max(1,head-x0),Math.max(1,lower-v));
-      stroke(c,x0,lower,head,lower,color,[3,3]);
+      if(u)stroke(c,x0,lower,head,lower,color,[3,3]);
+      if(fill){
+        c.save();c.globalAlpha*=fill;c.fillStyle=color+'24';
+        c.fillRect(x0,v,Math.max(1,head-x0),Math.max(1,lower-v));c.restore();
+      }
     }
-    if(Number.isFinite(item.inner)){
+    if(fill&&Number.isFinite(item.inner)){
       const inner=clamp(y(item.inner),T,B);
-      c.fillStyle='#bb477935';c.fillRect(x0,Math.min(v,inner),Math.max(1,head-x0),Math.max(1,Math.abs(v-inner)));
+      c.save();c.globalAlpha*=fill;c.fillStyle='#bb477935';
+      c.fillRect(x0,Math.min(v,inner),Math.max(1,head-x0),Math.max(1,Math.abs(v-inner)));c.restore();
     }
-    if(item.kind!=='pin')stroke(c,x0,v,head,v,color,item.id.startsWith('range')?[5,4]:[]);
     if(source!==undefined){
       c.fillStyle=item.kind==='pin'?(/fail|ambiguous/.test(item.id)?'#ec86c3':'#79dbf9'):color;c.beginPath();
       if(item.kind==='pin'){
@@ -1148,8 +1188,8 @@ export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=1}){
       }else c.arc(x0,v,2.8,0,Math.PI*2);
       c.fill();
     }
-    if(p<1&&u<1)cursor(c,head,v,L,T,R,B);
-    if(p>=.80)available.push({x:labelAt===undefined?head:x(labelAt),v,copy:analysisMarkupCopy(item,t,price),color});
+    if(u>0&&u<1&&item.kind!=='pin')cursor(c,head,v,L,T,R,B);
+    if(p>=.95)available.push({x:labelAt===undefined?head:x(labelAt),v,copy:analysisMarkupCopy(item,t,price),color});
   }
   // Pack labels at their real anchors and use short leaders to avoid overlap.
   const labels=[];
