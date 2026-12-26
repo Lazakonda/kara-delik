@@ -1,4 +1,4 @@
-import { ensureCompatibleArchivePhases, maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=99896';
+import { ensureCompatibleArchivePhases, maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=99898';
 
 let archiveDatabase;
 

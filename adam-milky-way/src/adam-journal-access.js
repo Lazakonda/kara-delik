@@ -1,4 +1,4 @@
-import {validateJournalEntry,validatePaperEntry} from './journal-backup.js?v=99343';
+import {validateJournalEntry,validatePaperEntry} from './journal-backup.js?v=99898';
 
 export function readAdamJournalAccess(text,normalize){
  if(typeof text!=='string'||text.length>130)return null;

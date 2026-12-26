@@ -14,20 +14,29 @@ export function readAdamDataTimingQuestion(value){
   const text=key(value).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
   if(/^(?:(?:bu )?(?:grafik|grafik verisi|veri|veriler) gecikmeli mi|(?:grafik verisi|fiyat verisi|veri) kac (?:dakika|saniye) gecikiyor|gecikme var mi|veri gecikmesi (?:ne kadar|kac)|is (?:this |the )?(?:chart|data|feed) delayed|how delayed is (?:the )?(?:chart|data|feed))$/.test(text))
     return 'delay';
-  if(/^(?:(?:grafikteki )?son veri ne zaman (?:geldi|alindi)|veri (?:en son )?ne zaman (?:geldi|alindi)|when was (?:the )?(?:last )?data received)$/.test(text))
+  if(/^(?:(?:grafikteki )?son veri ne zaman (?:geldi|alindi)|veri (?:en son )?ne zaman (?:geldi|alindi)|when was (?:the )?(?:last )?data received|(?:son |canli |son canli )?kotasyon (?:ne zaman geldi|ne zaman alindi)|when did (?:the )?(?:last |live )?quote arrive)$/.test(text))
     return 'received';
   return null;
 }
 
-export function adamDataTimingRows({symbol,interval,readiness,quoteTime,checkedAt},phrase,timeLabel){
+export function adamDataTimingRows({symbol,interval,readiness,quoteTime,quoteReceivedAt,checkedTime,checkedAt,closedWindowGap},phrase,timeLabel){
   if(!symbol||!interval||!readiness?.visible)return [phrase('There is no single readable candle chart in this view.',
     'Bu görünümde okunabilecek tek bir mum grafiği yok.')];
+  const quote=Number.isFinite(quoteTime)&&quoteTime>0;
+  const quoteReceipt=quote&&Number.isFinite(quoteReceivedAt)&&quoteReceivedAt>0&&
+    Number.isFinite(checkedTime)&&quoteReceivedAt<=checkedTime;
   return [symbol+' · '+interval+phrase('m',' dk'),readiness.headline,readiness.detail,
-    Number.isFinite(quoteTime)&&quoteTime>0?phrase('Live quote at check: ','Kontrol sırasındaki canlı kotasyon: ')+timeLabel(quoteTime):
+    closedWindowGap===true?phrase(
+      'The recent closed-candle sequence has a gap. Its cause is not verified; this is not evidence the market is closed.',
+      'Son kapanmış mum dizisinde boşluk var. Sebebi doğrulanmadı; bu durum piyasanın kapalı olduğunu göstermez.'):'',
+    quote?phrase('Live quote at check: ','Kontrol sırasındaki canlı kotasyon: ')+timeLabel(quoteTime)+
+      phrase(' (provider event time)',' (sağlayıcının fiyat olay saati)'):
       phrase('No verified live quote at check.','Kontrol sırasında doğrulanmış canlı kotasyon yok.'),
+    quoteReceipt?phrase('Same quote received by this browser: ','Aynı kotasyonun tarayıcıya geliş saati: ')+timeLabel(quoteReceivedAt):'',
     checkedAt?phrase('Checked: ','Kontrol: ')+checkedAt:'',
-    phrase('Candle close, receipt time, and quote time are different. Provider latency was not measured.',
-      'Mum kapanışı, verinin alındığı saat ve kotasyon saati farklıdır. Sağlayıcı gecikmesi ölçülmedi.'),
+    Number.isFinite(readiness.fetchedAt)?phrase('The data receipt above is for the closed-candle series, not the quote.',
+      'Verinin alındığı saat kapanmış mum dizisine aittir, kotasyona değil.'):'',
+    phrase('Provider latency was not measured.','Sağlayıcı gecikmesi ölçülmedi.'),
   ].filter(Boolean);
 }
 

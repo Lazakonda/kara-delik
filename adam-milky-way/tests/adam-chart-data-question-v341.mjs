@@ -28,15 +28,26 @@ assert.equal(adamChartIdentityText({kind:'chart',symbol:'XAU/USD',interval:'240'
 assert.match(adamChartIdentityText({kind:'unavailable'},tr),/doğrulayamıyorum/);
 assert.match(adamChartIdentityText({kind:'paired'},tr),/iki grafik açık/);
 for(const [q,kind] of [['Bu grafik gecikmeli mi?','delay'],['Veri kaç dakika gecikiyor?','delay'],
- ['When was the last data received?','received'],['Son veri ne zaman geldi?','received']])
+ ['When was the last data received?','received'],['Son veri ne zaman geldi?','received'],['Canlı kotasyon ne zaman geldi?','received'],['When did the quote arrive?','received']])
  assert.equal(readAdamDataTimingQuestion(q),kind,q);
-for(const q of ['Şu an fiyat kaç?', 'Grafik canlı mı?', 'Grafik gecikmeli mi ve BTC aç', 'Veriyi yenile'])
+for(const q of ['Şu an fiyat kaç?', 'Grafik canlı mı?', 'Grafik gecikmeli mi ve BTC aç', 'Canlı kotasyon ne zaman geldi ve al', 'Veriyi yenile'])
  assert.equal(readAdamDataTimingQuestion(q),null,q);
 const timing=describeMarketReadiness({symbol:'BTC/USD',source:'biquote',view:'bars',state:'ready',
  interval:5,lastOpen:300,fetchedAt:606,now:610},tr,{timeLabel:String});
 const details=adamDataTimingRows({symbol:'BTC/USD',interval:'5',readiness:timing,quoteTime:608,checkedAt:'610'},tr,String).join(' ');
 assert.match(details,/Son mum kapanışı: 600.*Verinin alındığı saat: 606.*canlı kotasyon: 608.*Kontrol: 610/);
 assert.match(details,/Sağlayıcı gecikmesi ölçülmedi/);
+const receipt={symbol:'BTC/USD',interval:'5',readiness:timing,quoteTime:608,quoteReceivedAt:609,checkedTime:610,checkedAt:'610'};
+const stamped=adamDataTimingRows(receipt,tr,String).join(' ');
+assert.match(stamped,/kapanışı: 600.*alındığı saat: 606.*canlı kotasyon: 608.*sağlayıcının fiyat olay saati.*geliş saati: 609.*Kontrol: 610/);
+assert.doesNotMatch(stamped,/gecikme: [0-9]/);
+for(const patch of [{quoteReceivedAt:null},{quoteReceivedAt:611},{quoteTime:null},{checkedTime:null}]){
+  assert.doesNotMatch(adamDataTimingRows({...receipt,...patch},tr,String).join(' '),/kotasyonun tarayıcıya geliş saati/);
+}
+const gap=adamDataTimingRows({...receipt,closedWindowGap:true},tr,String).join(' ');
+assert.match(gap,/dizisinde boşluk var.*Sebebi doğrulanmadı.*kapalı olduğunu göstermez/);
+assert.match(gap,/canlı kotasyon: 608/);
+
 const offline=describeMarketReadiness({source:'biquote',view:'bars',interval:5,lastOpen:300,now:2000,online:false},tr,{timeLabel:String});
 assert.match(adamDataTimingRows({symbol:'BTC/USD',interval:'5',readiness:offline,quoteTime:null},tr,String).join(' '),/Çevrimdışı.*doğrulanmış canlı kotasyon yok/);
 const base={symbol:'XAU/USD',interval:'5',readiness:{

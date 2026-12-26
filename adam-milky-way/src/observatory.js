@@ -7,7 +7,7 @@ import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalRea
 import {depthCopy} from './adam-chart-depth.js?v=99896';
 import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99897';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99758';
-import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
+import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
 import {readAdamCandleCsvIntent,buildAdamCandleCsv} from './adam-candle-csv.js?v=99644';
@@ -63,7 +63,7 @@ import {readAdamChannelAttempts,adamChannelAttempts} from './adam-channel-attemp
 import {isAdamChannelSummary,adamChannelSummary} from './adam-channel-summary.js?v=99485';
 import {isFvgRowWording,parseFvgRowSelection,pinFvgRow,currentPinnedFvgRow} from './adam-fvg-selection.js?v=99484';
 import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fvg-inventory.js?v=99759';
-import {isAdamChartDataQuestion,adamChartDataRows,adamPreviousUtcRanges,isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from './adam-chart-data-question.js?v=99663';
+import {isAdamChartDataQuestion,adamChartDataRows,adamPreviousUtcRanges,isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from './adam-chart-data-question.js?v=99898';
 import {isAdamResearchCompareSummary,compareSummaryRows} from './adam-research-compare-summary.js?v=99479';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from './adam-research-compare-intent.js?v=99478';
 import {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs,isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=99895';
@@ -139,7 +139,7 @@ import { chartEntryStatus, chartEntryLine, selectRecentChartPlan } from './chart
 import { recentScanConfirmation } from './trade-scan-confirmation.js?v=99896';
 import { runPositionEvidence } from './position-evidence-runner.js?v=99896';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99896';
-import { mountPersonalWorkspace } from './personal-workspace.js?v=99896';
+import { mountPersonalWorkspace } from './personal-workspace.js?v=99898';
 import { mountWorkspaceSafety } from './workspace-safety.js?v=86';
 import { labelLocalBackup, mountLocalBackupShortcut } from './workspace-backup-ui.js?v=99255';
 import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow } from './trade-follow.js?v=99896';
@@ -151,7 +151,7 @@ import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
 import { installMissionShell } from './mission-shell.js?v=99580';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
-import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
+import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99898';
 import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99896';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99871';
 import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99896';
@@ -162,11 +162,11 @@ import { compareFeedRevision, mergeFeedCandles, formatMarketPrice, quoteBasis, r
 import { simplifyWorkspaceNav, isWorkspaceLinkActivation } from './workspace-nav.js?v=99303';
 import { mountWorkshopLab } from './workshop-lab.js?v=99590';
 import { formatAdamReport } from '../lab/report-summary.js?v=99148';
-import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99896';
+import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore } from './workspace-backup.js?v=99898';
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99897";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99898";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -187,21 +187,21 @@ import { educationFor, nyWindow } from './education.js?v=99896';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
-import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99895';
+import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99898';
 import {readFive} from './adam-five.js?v=99895';
 import {technicalReport,bandSeries} from './adam-technical.js?v=99895';
 import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99895';
 import {mountImageRoute} from './adam-image-route.js?v=99861';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99840';
-import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99896';
+import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99898';
 import { drawScanInspection, inspectionGuides, scanGaps } from './scan-inspection.js?v=50';
 import { createScanReview, scanMatchLimitCopy } from './scan-review.js?v=99353';
 import { brokerArchiveKey, isLiveInterval, normalizeBroker } from './broker-data.js?v=50';
 import { localizeBrokerControls, mountBrokerControls } from './broker-controls.js?v=50';
-import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=99343';
+import { makePaperDecision, matchesPaperAnchor, paperOutcome, paperReplayEvent, readPaperDecisions, storePaperDecision } from './paper-replay.js?v=99898';
 import { equivalentJournalScenario, indexLinkedJournalRecords, journalInterval, linkedJournalRecords, makeJournalBackup,
   maxJournalBytes, maxJournalEntries, mergeJournalBackup, mergePaperBackup, parseJournalBackup, validateJournalEntry,
-  validateJournalOutcome } from './journal-backup.js?v=99343';
+  validateJournalOutcome } from './journal-backup.js?v=99898';
 
 import { ageState, alignClosedContext, contextIntervals, planArchiveImport, sameSeries } from './data-audit.js?v=99104';
 import { mountDataAudit, updateImportAudit, updateMatchAudit, updateProvenance } from './data-audit-view.js?v=99297';
@@ -10066,10 +10066,14 @@ function answerAdamCandleState(){
 function answerAdamDataTiming(){
   const symbol=currentSymbol()[0],interval=String(loadedInterval),scope=adamDataTimingScope();
   const singleChart=view==='bars'&&!pairWorkspace?.isOpen()&&interval===String(byId('lens')?.value);
+  const checkedTime=Date.now()/1000,minutes=Number(interval);
   const quote=singleChart?currentLiveQuote():null;
-  const readiness=singleChart?chartReadinessEvidence({last:bars[visibleCandleEnd()-1]?.[0],minutes:Number(interval),showSource:true,tick:quote}):null;
-  chartQuestion={dataTimingAnswer:{scope,symbol,interval,readiness,quoteTime:quote?quote.timestamp/1000:null,
-    checkedAt:timeLabel(Date.now()/1000)}};
+  const readiness=singleChart?chartReadinessEvidence({last:bars[visibleCandleEnd()-1]?.[0],minutes,showSource:true,tick:quote}):null;
+  const closedWindowGap=readiness?.kind==='latest'&&state==='ready'&&['Kraken','biquote'].includes(source)&&
+    scenarioReadDataBlock(bars,{cadence:minutes*60,now:checkedTime})?.kind==='gap';
+  chartQuestion={dataTimingAnswer:{scope,symbol,interval,readiness,closedWindowGap,
+    quoteTime:quote?quote.timestamp/1000:null,quoteReceivedAt:quote?quote.receivedAt/1000:null,
+    checkedTime,checkedAt:timeLabel(checkedTime)}};
   renderChartAnswer();
 }
 function currentAdamChartIdentity(){

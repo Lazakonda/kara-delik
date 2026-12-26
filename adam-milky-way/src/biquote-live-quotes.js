@@ -44,6 +44,7 @@ export function subscribeBiquoteQuotes({symbol,interval},onQuote,onDisconnect,{
   ws.onopen=()=>{if(!closed)send({protocol:'json',version:1});};
   ws.onmessage=({data})=>{
     if(closed||typeof data!=='string')return;
+    const receivedAt=now();
     if(record.length+data.length>maxRecord){fail();return;}
     const chunks=(record+data).split(separator);
     record=chunks.pop();
@@ -61,7 +62,7 @@ export function subscribeBiquoteQuotes({symbol,interval},onQuote,onDisconnect,{
       if(message.type===7||(message.type===3&&message.invocationId==='1'&&message.error)){fail();return;}
       arm(45000);
       if(message.type!==1||String(message.target).toLowerCase()!=='receivetick')continue;
-      const next=readBiquoteTick(message.arguments?.[0],code,now());
+      const next=readBiquoteTick(message.arguments?.[0],code,receivedAt);
       if(!next||next.timestamp<stamp||(next.timestamp===stamp&&next.price===price))continue;
       // Heartbeats prove the socket is reachable, not that this symbol is updating.
       // Arm only after a real quote; a closed or quiet market need not send an initial one.
@@ -70,7 +71,8 @@ export function subscribeBiquoteQuotes({symbol,interval},onQuote,onDisconnect,{
         quoteDeadline=setTimer(fail,45000);
       }
       const newer=next.timestamp>stamp;
-      stamp=next.timestamp;price=next.price;seen=next;
+      // Store the receipt of this quote, not a heartbeat or the later paint tick.
+      stamp=next.timestamp;price=next.price;seen={...next,receivedAt};
       // A short crossing can be hidden by the visual throttle. This tap does not
       // change painting, subscriptions, or how same-time corrections render.
       if(newer&&onSample)try{onSample(next);}catch{/* Alerts must not interrupt chart updates. */}

@@ -12,6 +12,7 @@ import {interpretDialogue} from '/src/adam-dialogue.js';
 import {readAdamExplicitChartPeriod} from '/src/adam-explicit-chart-period.js';
 import {isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from '/src/adam-chart-data-question.js';
 import {describeMarketReadiness} from '/src/market-readiness.js';
+import {scenarioReadDataBlock} from '/src/adam-scenario-study.js';
 import {visibleLiveQuote,visibleOpenCandle} from '/src/live-market-view.js';
 const phrase=(_,tr)=>tr,priceText=String,timeLabel=String;
 const chartOffset=0,currentSymbol=()=>[symbol];
@@ -327,11 +328,18 @@ try{
   }
   await ask('Hangi paritedeyiz, BTC aç'); assert.equal(await answer.textContent(),'Başka soru');
   await config({source:'biquote',interval:5,lens:5,view:'bars',state:'ready',paired:false,
-    active:true,replay:null,now:610000,quote:{price:12.34,timestamp:608000},timing:{fetchedAt:606}});
+    active:true,replay:null,now:610000,quote:{price:12.34,timestamp:608000,receivedAt:609000},timing:{fetchedAt:606}});
   await set(4,5);await ask('Bu grafik gecikmeli mi?');
-  assert.match(await answer.textContent(),/Son mum kapanışı: 600.*Verinin alındığı saat: 606.*canlı kotasyon: 608.*Kontrol: 610/s);
+  assert.match(await answer.textContent(),/Son mum kapanışı: 600.*Verinin alındığı saat: 606.*canlı kotasyon: 608.*sağlayıcının fiyat olay saati.*kotasyonun tarayıcıya geliş saati: 609.*Kontrol: 610/s);
   assert.match(await answer.textContent(),/Sağlayıcı gecikmesi ölçülmedi/);
   assert.doesNotMatch(await answer.textContent(),/12.34/);
+  await config({now:9000000,quote:{price:12.34,timestamp:8940000,receivedAt:8999000},timing:{fetchedAt:8999}});
+  await page.evaluate(()=>window.fixture.pair(Array.from({length:25},(_,i)=>[1500+i*300,4,10,1,5]).filter((_,i)=>i!==21),9000));
+  await ask('Son kotasyon ne zaman geldi?');
+  assert.match(await answer.textContent(),/Son mum kapanışı: 9000.*dizisinde boşluk var.*Sebebi doğrulanmadı.*doğrulanmış canlı kotasyon yok/s);
+  assert.doesNotMatch(await answer.textContent(),/kotasyonun tarayıcıya geliş saati|Piyasa kapalı ·/);
+  await config({now:610000,quote:{price:12.34,timestamp:608000,receivedAt:609000},timing:{fetchedAt:606}});
+  await set(4,5);
   await config({newRequest:true});await page.evaluate(()=>window.fixture.redraw());
   assert.match(await answer.textContent(),/Grafik bağlamı değişti/);
   await config({active:false,now:1100000,timing:{fetchedAt:606,online:false}});

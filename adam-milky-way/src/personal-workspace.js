@@ -1,5 +1,5 @@
 import {withinRequestBudget} from './request-budget.js?v=99188';
-import {makeJournalBackup,mergeJournalBackup,mergePaperBackup,parseJournalBackup} from './journal-backup.js?v=99343';
+import {makeJournalBackup,mergeJournalBackup,mergePaperBackup,parseJournalBackup} from './journal-backup.js?v=99898';
 import {cleanTradeWatchItems,tradeWatchMax,tradeWatchHistoryMax} from './trade-watch.js?v=99896';
 
 export function notificationCapability(value){

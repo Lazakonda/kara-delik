@@ -30,10 +30,21 @@ assert.deepEqual(sent[1],{type:1,invocationId:'1',target:'Subscribe',arguments:[
 const frame=row=>JSON.stringify({type:1,target:'ReceiveTick',arguments:[row]})+sep;
 ws.message(frame({...quote,symbol:'XCUUSD'})+frame(quote));
 assert.equal(events.length,1);assert.equal(events[0].price,5.6535);
-clock=t+400;
+assert.equal(events[0].timestamp,t);assert.equal(events[0].receivedAt,t);
+clock=t+100;
+ws.message(frame({...quote,timestamp:new Date(t+20).toISOString(),bid:5.654,ask:5.656,mid:5.655}));
+assert.equal(events.length,1,'the paint throttle has not run');
+const deferred=[...timers].find(([,item])=>item.ms===200);
+assert(deferred,'a paint is pending');
+clock=t+300;timers.delete(deferred[0]);deferred[1].fn();
+assert.equal(events.length,2);
+assert.equal(events.at(-1).timestamp,t+20);
+assert.equal(events.at(-1).receivedAt,t+100,'record packet receipt, not deferred paint time');
+
+clock=t+700;
 ws.message(frame({...quote,timestamp:new Date(t-1000).toISOString(),bid:5.7,ask:5.8,mid:5.75}));
-assert.equal(events.length,1);
-ws.message(frame({...quote,bid:5.655,ask:5.657,mid:5.656}));
+assert.equal(events.length,2);
+ws.message(frame({...quote,timestamp:new Date(t+20).toISOString(),bid:5.655,ask:5.657,mid:5.656}));
 assert.equal(events.at(-1).price,5.656);
 ws.message(JSON.stringify({type:7})+sep);
 assert.equal(events.at(-1),'disconnected');assert(ws.closed);assert.equal(timers.size,0);stop();
@@ -46,6 +57,9 @@ const live=createLiveMarketView(()=>new Promise(resolve=>{pending=resolve;}),x=>
 live.set(scope);
 sendQuote({price:5.66,timestamp:clock});
 assert.equal(last.quote.price,5.66);assert.equal(last.bar,undefined);
+sendQuote({price:5.66,timestamp:clock-31001,receivedAt:clock});
+assert.equal(last.quote.timestamp,clock,'a recent receipt cannot revive an expired quote event');
+
 const serverBar=[t/1000,5.61,5.64,5.59,5.60];
 pending(serverBar);await new Promise(setImmediate);
 assert.equal(last.bar,serverBar);assert.equal(last.bar[4],5.60);assert.equal(last.quote.price,5.66);

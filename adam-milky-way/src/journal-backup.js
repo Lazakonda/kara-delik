@@ -68,11 +68,15 @@ export function validateJournalEntry(input) {
   };
 }
 
+// A saved chart decision context is provenance, not a trackable trade.
+const readOnlyDecisionNote = entry => entry?.side===0 && Array.isArray(entry.levels) &&
+  entry.levels.length===0 && Boolean(entry.decisionContext);
+
 export function validateJournalOutcome(input, entry) {
   if (!isObject(input) || !outcomes.has(input.status) || !validTime(input.outcomeTime) ||
       !Number.isInteger(input.observed) || input.observed < 0 || input.observed > 240 ||
       (input.triggerTime !== null && !validTime(input.triggerTime))) return null;
-  if (entry && (entry.origin === 'image' || input.outcomeTime <= entry.time ||
+  if (entry && (entry.origin === 'image' || readOnlyDecisionNote(entry) || input.outcomeTime <= entry.time ||
       (Number.isInteger(entry.horizon) && entry.horizon > 0 && input.observed > entry.horizon) ||
       (input.triggerTime !== null && input.triggerTime <= entry.time))) return null;
   if (input.triggerTime !== null && input.triggerTime > input.outcomeTime) return null;
@@ -157,6 +161,8 @@ export function mergeJournalBackup(existing, priorResults, imported) {
     if (key) byFingerprint.set(key, entry);
   }
   const results = Object.assign(Object.create(null), priorResults);
+  // Keep the receipt, but do not carry an old invalid outcome forward.
+  for(const entry of existing)if(readOnlyDecisionNote(entry))delete results[entry.id];
   let kept = 0, added = 0, conflicts = 0, restoredResults = 0;
   for (const entry of imported.entries) {
     const key = fingerprint(entry);
