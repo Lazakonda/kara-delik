@@ -23,7 +23,7 @@ import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCo
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
 import {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs} from '/src/adam-history-summary.js';
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from '/src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
+import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 import {validBar as validMarketBar} from '/src/market.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
@@ -154,6 +154,10 @@ function draw(){
   ${source('      comparisonPaint=()=>{','    }\n    const high = Math.max(tick')}
  }
  comparisonPaint?.();chart.dataset.visible=String(!!projection?.visible);
+ const retained=retainedAnalysisMarkup();
+ const painted=retained?paintAnalysisMarkup(context,retained,{box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText}):0;
+ chart.dataset.markup=String(painted);
+ chart.dataset.markupCount=String(retained?.items.length??0);
  chart.dataset.referenceOnly=String(projection?.reference===true);
  const gapTour=chartQuestion?.gapTour;
  paintAdamGapTour(context,{first,closedBars,position,priceY,box:marketClip});
@@ -195,7 +199,7 @@ ${source('function isAdamBareDraw(', 'function isAdamFxCandleReadiness(')}
 byId('question-form').onsubmit=e=>{
  e.preventDefault();const rawMessage=document.querySelector('input').value;output.textContent='';
  ${source('  const choiceTurn=chartQuestion,drawChoice=choiceTurn?.drawChoice;', '  const scopedAction=')}
- ${source('  if(chartReadingDock?.isOpen()&&isAdamHistoricalAnalogs(rawMessage))', '  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))')}
+ ${source('  if(chartReadingDock?.isOpen()&&rawMessage.length<=100', '  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))')}
  ${source('  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))','  if(chartReadingDock?.isOpen()&&isAdamFxVsIctQuestion(rawMessage))')}
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
  const input=rawMessage;
@@ -364,6 +368,15 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await send('Analiz et');
+  await wait(/Grafikteki işaretler/i);
+  assert(Number(await canvas.getAttribute('data-markup'))>0);
+  assert(Number(await canvas.getAttribute('data-markup-count'))<=4);
+  await send('Analiz işaretlerini kaldır');
+  await wait(/Analiz işaretlerini kaldırdım/);
+  assert.equal(await canvas.getAttribute('data-markup-count'),'0');
+  console.log('Compact FX analysis labels stay after animation and clear separately at',width);
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?scope-reload&lang='+(tr?'tr':'en'));
     await page.emulateMedia({reducedMotion:'reduce'});
