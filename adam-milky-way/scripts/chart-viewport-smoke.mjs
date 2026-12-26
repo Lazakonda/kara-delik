@@ -59,7 +59,7 @@ const server=createServer(async(req,res)=>{
  body{margin:0;background:#09111c;color:#fff;font:14px system-ui}#chart.market-chart{display:block;width:100vw;height:300px}
  </style><div class="chart-context"></div><canvas id="chart" class="market-chart" aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
  import * as chartTools from '/viewport.js';
- import {chartCandleBodyWidth,chartMarketTabTitle} from '/inspection.js';
+ import {chartCandleBodyWidth,chartMarketTabTitle,marketCandleStyle,paintLiveCandlePreview} from '/inspection.js';
  const byId=id=>document.getElementById(id),pairWorkspace=null;
  let activeSymbol='BTC/USD',view='bars',source='Kraken',state='ready',replayEnd=null,chartOffset=0,feedWarning=false,loadedInterval=5;
  const currentSymbol=()=>[activeSymbol],currentLiveQuote=()=>null,priceText=n=>n.toLocaleString('tr-TR');
@@ -71,6 +71,16 @@ const server=createServer(async(req,res)=>{
   if('replay' in update)replayEnd=update.replay?1:null;
   if('warning' in update)feedWarning=Boolean(update.warning);
   syncTabMarketTitle();return document.title;
+ };
+ window.liveCandleFixture=(open,close)=>{
+   const c=document.createElement('canvas');c.width=180;c.height=110;
+   const ctx=c.getContext('2d'),style=marketCandleStyle('hollow',true,open,close);
+   const accepted=paintLiveCandlePreview(ctx,[4,open,110,90,close],[0,0,180,110],{label:'Açık mum',price:String});
+   const image=ctx.getImageData(0,0,180,110).data;
+   const rgb=style.color==='#0ba994'?[11,169,148]:[243,77,93];
+   let pixels=0;
+   for(let i=0;i<image.length;i+=4)if(image[i]===rgb[0]&&image[i+1]===rgb[1]&&image[i+2]===rgb[2]&&image[i+3]===255)pixels++;
+   return {accepted,style,pixels};
  };
  window.bodyFixture=step=>{
    const c=document.createElement('canvas');c.width=120;c.height=20;
@@ -140,6 +150,12 @@ try{
    const body=await page.evaluate(x=>window.bodyFixture(x),slot);
    assert(body.w>=slot*.75&&body.w<slot);assert.equal(body.center,255);assert(body.blank<50);
   }
+  const up=await page.evaluate(()=>window.liveCandleFixture(96,104));
+  const down=await page.evaluate(()=>window.liveCandleFixture(104,96));
+  assert.deepEqual(up.style,{color:'#0ba994',hollow:false});
+  assert.deepEqual(down.style,{color:'#f34d5d',hollow:false});
+  assert(up.accepted&&down.accepted&&up.pixels>20&&down.pixels>20);
+  console.log('Filled live candle and separate pan preview passed at',width);
   console.log('Chart tab title and proportional candle spacing passed at',width);
   const origin=page.locator('.chart-price-origin');
   const diagnosis=page.locator('.chart-decision-summary');

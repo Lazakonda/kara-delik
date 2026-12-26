@@ -23,7 +23,7 @@ let chartBroker='',source='Kraken',symbol='BTC/USD',replayEnd=null,request=1,pai
 const pairWorkspace={isOpen:()=>paired};
 const liveViewActive=()=>active&&replayEnd===null;
 const visibleBiquoteMarketStatus=()=>timing?.marketState?{kind:timing.marketState}:null;
-${take('function currentOpenCandle() {','let priceAlarmPanel=null')}
+${take('function currentOpenCandle(','let priceAlarmPanel=null')}
 const chartReadingDock={isOpen:()=>true,response:(_,text)=>present(text)},visibleCandleEnd=()=>bars.length;
 const chartType='candles',spotlight=false,marketRevision=1;
 const resolve=q=>readAdamExplicitChartPeriod(q,{liveIntervals:['5','240'],
