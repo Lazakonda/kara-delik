@@ -2,9 +2,9 @@ import {H4_SECONDS,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGan
 import {readScenarioRequest} from './adam-scenario-request.js?v=99834';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99823';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99723';
-import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99776';
+import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99890';
 import {depthCopy} from './adam-chart-depth.js?v=99720';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99823';
+import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99890';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99758';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -65,7 +65,7 @@ import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fv
 import {isAdamChartDataQuestion,adamChartDataRows,adamPreviousUtcRanges,isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from './adam-chart-data-question.js?v=99663';
 import {isAdamResearchCompareSummary,compareSummaryRows} from './adam-research-compare-summary.js?v=99479';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from './adam-research-compare-intent.js?v=99478';
-import {isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=99476';
+import {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs,isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=99890';
 import {explainAdamMark} from './adam-teach.js?v=99473';
 import {adamPlanEvidence} from './adam-plan-evidence.js?v=99472';
 import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
@@ -165,7 +165,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99889";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99890";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10222,6 +10222,7 @@ function runAdamDialogue(dialogue){
 // frozen trade, FX overlay, chart objects, alarms or order state.
 let adamScenarioLayer=null;
 let lastCompletedAdamStudy=null;
+let lastAdamAnalogReference=null;
 let scenarioPaintReceipt=null;
 function studyScope(){
   return JSON.stringify([chartTabOwner(),source,chartBroker,loadedInterval]);
@@ -11744,7 +11745,17 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       stopWatching();
       controller.signal.removeEventListener('abort',abort);
       if(automatic&&prior?.scope===study.scope)study.origin=prior.origin??prior;
-      if(focus!=='read')lastCompletedAdamStudy=study;
+      if(focus!=='read'){
+        lastCompletedAdamStudy=study;
+        if(!automatic){
+          const levels=study.selection?.levels;
+          lastAdamAnalogReference=levels?{
+            symbol:study.symbol,provider:study.provider,period:study.period,mode:study.selection.mode,
+            cadence,closeTime,horizon,cost,levels:{entry:levels.entry,stop:levels.stop,target:levels.target,direction:levels.direction},
+            rows:bars.slice(-720).map(b=>b.slice(0,5))
+          }:null;
+        }
+      }
       if(options.h4Context&&study.h4?.isH4&&installAdamH4Overlay(study.h4))draw();
       chartQuestion={comparisonStudy:study};
       renderChartAnswer();
@@ -11945,6 +11956,18 @@ byId('question-form').addEventListener('submit', (event) => {
   const priceAxisEditScope=scopedAction?.id==='chart-price-axis-set'?adamPriceAxisEditScope():null;
   const utcPanScope=scopedAction?.id==='closed-candle-utc-pan'?adamUtcPanScope(scopedAction):null;
   const execute=()=>{
+  if(chartReadingDock?.isOpen()&&isAdamHistoricalAnalogs(rawMessage)){
+    const ref=lastAdamAnalogReference;
+    if(!ref){
+      replyAdam(phrase('Which ADAM plan should I compare? Ask for a plan first, then say “Look at similar past setups”.',
+        'Hangi ADAM planına bakayım? Önce bir plan iste, ardından “Geçmişe bak” de.'));
+      return;
+    }
+    const result=Object.hasOwn(ref,'result')?ref.result:(ref.result=scenarioHistoricalAnalogs(ref.rows,ref));
+    const percent=new Intl.NumberFormat(language==='tr'?'tr-TR':'en-US',{style:'percent',maximumFractionDigits:1});
+    replyAdam(formatAdamHistoricalAnalogs(ref,result,{phrase,format,time:timeLabel,percent:value=>percent.format(value)}));
+    return;
+  }
   if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage)){runAdamClearChart();return;}
   if(chartReadingDock?.isOpen()&&isAdamAmbiguousClearChart(rawMessage)){
     replyAdam(phrase('To clear the drawings, send “Clear the chart”. Nothing was removed from the chart.',

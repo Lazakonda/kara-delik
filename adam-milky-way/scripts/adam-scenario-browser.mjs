@@ -21,7 +21,8 @@ import {createMarketDrawingState} from '/src/manual-market-drawings.js';
 import {adamTermExplanations} from '/src/adam-chart-action.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
-import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from '/src/adam-scenario-study.js';
+import {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs} from '/src/adam-history-summary.js';
+import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 import {validBar as validMarketBar} from '/src/market.js';
@@ -29,6 +30,7 @@ import {depthCopy} from '/src/adam-chart-depth.js';
 import {describeTradeFeedContext} from '/src/trade-feed-context.js';
 import {visibleBiquoteMarketStatus} from '/src/biquote-market-status.js';
 const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
+const language=useEnglish?'en':'tr';
 const phrase=(en,tr)=>useEnglish?en:tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
 let chartType='candles';
@@ -193,6 +195,7 @@ ${source('function isAdamBareDraw(', 'function isAdamFxCandleReadiness(')}
 byId('question-form').onsubmit=e=>{
  e.preventDefault();const rawMessage=document.querySelector('input').value;output.textContent='';
  ${source('  const choiceTurn=chartQuestion,drawChoice=choiceTurn?.drawChoice;', '  const scopedAction=')}
+ ${source('  if(chartReadingDock?.isOpen()&&isAdamHistoricalAnalogs(rawMessage))', '  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))')}
  ${source('  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))','  if(chartReadingDock?.isOpen()&&isAdamFxVsIctQuestion(rawMessage))')}
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
  const input=rawMessage;
@@ -368,6 +371,13 @@ try{
     await send('XAUUSD işlem önerisi ver');
     await wait(tr?/Koşullu/:/Conditional/);
     const anchor=await canvas.getAttribute('data-latest-close');
+    const before=await canvas.getAttribute('data-draws');
+    await send(tr?'Eskiden aynı yerlerde ne olmuş?':'Look at similar past setups');
+    await wait(tr?/Geçmiş benzerlik/:/Historical matches/);
+    assert.equal(await canvas.getAttribute('data-latest-close'),anchor);
+    assert.equal(await canvas.getAttribute('data-draws'),before);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Chart overlay rendered/);
+    console.log('ADAM historical analogs answer in chat without moving or repainting at',width,tr);
     assert.equal(await page.evaluate(()=>window.observeDraftStop()),true);
     await canvas.click(); // Change 5m to 60m; chart owner generation also changes.
     const oldTrace=await trace.textContent();

@@ -52,14 +52,14 @@ export function draftBoundary(plan,close){
   if(d*(plan.entry-close)<=0)return 'trigger-side';
   return null;
 }
-function candidates(window,cadence,cost){
+function candidates(window,cadence,cost,only=null){
   const atr=wilderAtr(window);
   if(!(atr>0))return recipes.map(([mode])=>({mode,reason:'volatility'}));
   const trend=scenarioTrend(window,atr), close=window.at(-1)[4];
   const fast=window.slice(-5).reduce((s,b)=>s+b[4]/5,0);
   const slow=window.slice(-20).reduce((s,b)=>s+b[4]/20,0);
   const pressure=cap(window.slice(-6).reduce((s,b)=>s+(b[4]-b[1])/atr,0)/3,-1,1);
-  return recipes.map(([mode])=>{
+  return (only?recipes.filter(([mode])=>mode===only):recipes).map(([mode])=>{
     const p=native.has(mode)?scenarioFor(window,mode,{cadence}):localRule(window,mode,atr);
     const ratio=netRatio(p,cost), d=p?.direction, distance=Math.abs(p?.entry-close)/atr;
     const reason=!p?.setup?p?.levelStatus??'trend':!ratio||ratio<1.5?'cost':
@@ -226,4 +226,65 @@ function visibleOhlcFacts(input,cadence){
   }
   return {inputBars:input.length,firstClose:input[0][0]+cadence,at:input.at(-1)[0]+cadence,
     first:input[0][4],last:input.at(-1)[4],high,low,highAt,lowAt,counts};
+}
+
+// Compare the actual selected recipe against windows that precede its close.
+// Selection uses only observable features; outcomes run in a separate pass.
+const ANALOG_MIN=20, ANALOG_LIMIT=720;
+function analogFeatures(plan,close,atr){
+  const d=plan?.direction;
+  if(![1,-1].includes(d)||!(atr>0)||![close,plan.entry,plan.stop,plan.target].every(Number.isFinite))return null;
+  const values=[d*(plan.entry-close),d*(plan.entry-plan.stop),d*(plan.target-plan.entry)].map(v=>v/atr);
+  return values[1]>0&&values[2]>0?values:null;
+}
+function comparableFeatures(a,b){
+  return a.every((v,i)=>Math.abs(v-b[i])<=Math.max(.20,Math.abs(v)*.45));
+}
+export function scenarioHistoricalAnalogs(input,ref){
+  if(!Array.isArray(input)||!ref||!Number.isSafeInteger(ref.cadence)||ref.cadence<=0||
+     !Number.isSafeInteger(ref.closeTime)||!reviewHorizons.includes(ref.horizon)||
+     !Number.isFinite(ref.cost)||ref.cost<0||!recipes.some(([mode])=>mode===ref.mode))return null;
+  const {cadence,closeTime,horizon,cost,mode,levels}=ref;
+  // Candle timestamps are opens. The reference candle has already closed,
+  // but none of the historical outcomes may use that candle or a later one.
+  const data=input.slice(-ANALOG_LIMIT);
+  if(data.length<24||data.at(-1)?.[0]!==closeTime||
+     data.some((b,i)=>!validBar(b)||b[3]<=0||!Number.isSafeInteger(b[0])||i>0&&b[0]<=data[i-1][0]))return null;
+  const current=data.slice(-24);
+  if(!sameStep(current,cadence))return null;
+  const atr=wilderAtr(current);
+  if(!(atr>0))return null;
+  const trend=scenarioTrend(current,atr);
+  const shape=analogFeatures(levels,current.at(-1)[4],atr);
+  if(!shape)return null;
+  // Only provide rates when this is the rule that produced the displayed
+  // plan. Do not attribute a separately confirmed plan to another recipe.
+  const actual=candidates(current,cadence,cost,mode).find(r=>r.mode===mode&&r.direction===levels.direction);
+  if(!actual?.plan||!['entry','stop','target'].every(k=>actual.plan[k]===levels[k]))return null;
+  const anchors=[];
+  let next=23;
+  for(let i=23;i<data.length-1;i++){
+    if(i<next)continue;
+    const w=data.slice(i-23,i+1);
+    if(!sameStep(w,cadence))continue;
+    const a=wilderAtr(w);
+    if(!(a>0)||scenarioTrend(w,a)!==trend)continue;
+    const row=candidates(w,cadence,cost,mode).find(r=>r.mode===mode&&r.reason==='ready'&&r.direction===levels.direction);
+    const features=row&&analogFeatures(row.plan,w.at(-1)[4],a);
+    if(!features||!comparableFeatures(shape,features))continue;
+    anchors.push({index:i,plan:row.plan});
+    next=i+horizon+1;
+  }
+  const counts={target:0,stop:0,timeLimit:0,noTrigger:0,cancelled:0,ambiguous:0,incomplete:0};
+  for(const {index,plan} of anchors){
+    const forward=data.slice(index+1,Math.min(index+horizon+1,data.length-1));
+    const result=followScenario(plan,forward,horizon,{cadence,anchorTime:data[index][0]});
+    const category={target:'target',stop:'stop',unresolved:'timeLimit',expired:'noTrigger',
+      cancelled:'cancelled',ambiguous:'ambiguous',gap:'incomplete',active:'incomplete',waiting:'incomplete'}[result.status]??'ambiguous';
+    counts[category]++;
+  }
+  const finished=counts.target+counts.stop+counts.timeLimit;
+  return {counts,total:anchors.length,finished,rate:finished>=ANALOG_MIN?counts.target/finished:null,
+    firstClose:data[0][0]+cadence,lastClose:closeTime,barCount:data.length-1,
+    anchorTimes:anchors.map(x=>data[x.index][0])};
 }
