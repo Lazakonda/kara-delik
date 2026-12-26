@@ -28,6 +28,7 @@ import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 import {validBar as validMarketBar} from '/src/market.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
 import {describeTradeFeedContext} from '/src/trade-feed-context.js';
+import {describeChartDecision as realChartDecision} from '/src/chart-decision-summary.js';
 import {visibleBiquoteMarketStatus} from '/src/biquote-market-status.js';
 const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
 const language=useEnglish?'en':'tr';
@@ -94,7 +95,15 @@ ${source('let adamPeriodRefresh=0;', "byId('symbols').addEventListener('change'"
 window.switchPeriod=p=>{byId('lens').value=p;byId('lens').dispatchEvent(new Event('change'));};
 window.otherNativeTab=()=>{nativeTab='other';};
 
-const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
+let fixtureConfirmation=null;
+const chartDecisionInput=now=>fixtureConfirmation?{...fixtureConfirmation,now:now??Date.now()/1000}:{};
+const describeChartDecision=(input,t)=>fixtureConfirmation?realChartDecision(input,t):{data:'ready',entry:'no-match'};
+window.confirmFixtureDecision=()=>{
+ const entry=bars.at(-1)[4];
+ fixtureConfirmation={readiness:'latest',feedKind:'ready',validUntil:Date.now()/1000+2,planMode:'breakout',
+   decision:{kind:'standard',reason:'technical',levels:{entry,stop:entry-8,target:entry+20}}};
+};
+window.expireFixtureDecision=()=>{marketNow=fixtureConfirmation.validUntil*1000;};
 ${source('function liveCandidateContext(', 'function frozenChartDecision(')}
 const originalLiveCandidateContext=liveCandidateContext;
 liveCandidateContext=()=>byId('clear-history-pan').dataset.gapTour?originalLiveCandidateContext():{kind:'ready'};
@@ -435,6 +444,35 @@ try{
   await send('O zaman neden bekledin?');
   await wait(/önceki karar kaydı yok/);
   console.log('Recorded decision survives a candle correction without exposing its previous threshold as current at',width);
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await send('İşlem sun');
+  await wait(/Giriş, stop veya hedef vermedim/);
+  const separationDraws=await canvas.getAttribute('data-draws');
+  await send('Şimdi ne değişirse karar değişir?');
+  await wait(/Veri doğrulandı, ancak kurallara uyan giriş yok/);
+  await page.evaluate(()=>window.setRetainedFeed(true));
+  await send('Şimdi ne değişirse karar değişir?');
+  await wait(/Güncel mum verisi doğrulanamadı/);
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |süresi doldu/);
+  assert.equal(await canvas.getAttribute('data-draws'),separationDraws);
+  await page.evaluate(()=>{window.setRetainedFeed(false);window.confirmFixtureDecision();});
+  await send('İşlem sun');
+  await wait(/Teyitli/);
+  const confirmedDraws=await canvas.getAttribute('data-draws');
+  await send('O zamanki kararın neydi?');
+  await wait(/giriş teyitliydi/);
+  const historicalDecision=await answer.innerText();
+  await page.evaluate(()=>window.expireFixtureDecision());
+  await send('Şimdi ne değişirse karar değişir?');
+  await wait(/Önceki grafik teyidinin süresi doldu/);
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |verisi doğrulanamadı/);
+  await send('O zamanki kararın neydi?');
+  await wait(/giriş teyitliydi/);
+  assert.equal(await answer.innerText(),historicalDecision);
+  assert.equal(await canvas.getAttribute('data-draws'),confirmedDraws);
+  console.log('Verified no-entry, missing data and exactly expired confirmation remain distinct at',width);
+
   await page.emulateMedia({reducedMotion:'no-preference'});
 
   await page.goto('http://127.0.0.1:'+server.address().port+'/?period-follow');
