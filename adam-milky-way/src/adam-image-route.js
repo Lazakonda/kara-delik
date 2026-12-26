@@ -1,4 +1,4 @@
-import {checkScreenshotFile,checkScreenshotDimensions} from './screenshot-input.js?v=72';
+import {checkScreenshotFile,checkScreenshotDimensions,screenshotHeaderMatches} from './screenshot-input.js?v=99837';
 import {readImageIdentity} from './image-identity.js?v=99148';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 
@@ -37,11 +37,17 @@ export function mountImageRoute({pane,phrase,instruments,intervals,detect,owner,
   symbol.type='text';symbol.maxLength=32;symbol.autocomplete='off';symbol.placeholder='BTC/USD';
   controls.append(symbol,period,go);box.append(status,close,controls);
   pane.querySelector('.adam-context-row').after(box);
-  let job=null;
+  let job=null,inferredPeriodOwner='';
+  // A time read beside one ticker is not evidence for a different ticker.
+  function dropInferredPeriod(name){
+    if(inferredPeriodOwner&&name!==inferredPeriodOwner){
+      period.value='';inferredPeriodOwner='';
+    }
+  }
   const valid=current=>current===job&&!current.signal.aborted&&!pane.hidden;
   function dismiss(){
     job?.abort();job=null;box.hidden=controls.hidden=true;
-    status.textContent=symbol.value='';period.replaceChildren();
+    status.textContent=symbol.value=inferredPeriodOwner='';period.replaceChildren();
   }
   function notice(message){status.textContent=message;box.hidden=false;}
   function choose(hint={},message){
@@ -53,6 +59,7 @@ export function mountImageRoute({pane,phrase,instruments,intervals,detect,owner,
       option.textContent=value?value+phrase('m',' dk'):phrase('Period','Süre');period.append(option);
     }
     symbol.value=hint.symbol??'';period.value=hint.interval??'';
+    inferredPeriodOwner=period.value?symbol.value:'';
     symbol.setAttribute('aria-label',phrase('Symbol','Sembol'));
     period.setAttribute('aria-label',phrase('Timeframe','Zaman dilimi'));
     go.textContent=phrase('Open chart','Grafiği aç');
@@ -60,11 +67,12 @@ export function mountImageRoute({pane,phrase,instruments,intervals,detect,owner,
   }
   async function route(hint,current){
     if(!valid(current))return;
+    const origin=owner();
     controls.hidden=true;
     const label=hint.symbol+' · '+hint.interval+phrase('m',' dk');
     notice(label+phrase(' · Loading candles…',' · Mumlar yükleniyor…'));
     let result;
-    try{result=await open(hint,current.signal,()=>valid(current));}catch{result='failed';}
+    try{result=await open(hint,current.signal,()=>valid(current),()=>owner()===origin);}catch{result='failed';}
     if(!valid(current))return;
     if(result==='ready'){
       notice(label+phrase(' · Chart open',' · Grafik açıldı'));
@@ -81,6 +89,11 @@ export function mountImageRoute({pane,phrase,instruments,intervals,detect,owner,
     }
     notice(phrase('Reading symbol and timeframe locally…','Sembol ve süre cihazda okunuyor…'));
     try{
+      const matches=await withinRequestBudget([current.signal],4000,()=>screenshotHeaderMatches(file)).catch(()=>false);
+      if(!valid(current))return;
+      if(!matches){
+        notice(phrase('The file contents do not match a supported image.','Dosya içeriği desteklenen bir görselle eşleşmiyor.'));return;
+      }
       const heading=await read(file,current.signal,detect);
       if(!valid(current))return;
       const hint=chartFromHeading(heading,instruments,intervals());
@@ -93,12 +106,15 @@ export function mountImageRoute({pane,phrase,instruments,intervals,detect,owner,
   function submit(){
     if(controls.hidden||!job)return;
     const name=resolve(symbol.value.trim());
+    dropInferredPeriod(name);
     if(!name||!intervals().includes(period.value)){
       notice(phrase('Select a listed symbol and a supported period.','Listede olan bir sembol ve geçerli süre seç.'));
       (!name?symbol:period).focus();return;
     }
     void route({symbol:name,interval:period.value},job);
   }
+  symbol.addEventListener('input',()=>dropInferredPeriod(resolve(symbol.value.trim())));
+  period.addEventListener('change',()=>{inferredPeriodOwner='';});
   close.addEventListener('click',dismiss);go.addEventListener('click',submit);
   box.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss();}

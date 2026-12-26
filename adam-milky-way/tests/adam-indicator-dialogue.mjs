@@ -9,6 +9,20 @@ for(const text of ['ne var','neler var','bana şu an olanlar','hangi göstergele
   assert.deepEqual(read(text),{kind:'current'},text);
 for(const text of ['hangi göstergeleri açabilirim','mevcut indikatörleri listele','göstergeler neler'])
   assert.deepEqual(read(text),{kind:'catalog'},text);
+for(const text of ['Grafikte hangi göstergeler açık, EMA da var mı?', 'Hangi indikatörler açık ve EMA açık mı?',
+ 'Which indicators are active, and is EMA on?'])
+  assert.deepEqual(read(text),{kind:'current-ema'},text);
+for(const text of ['Grafikte hangi göstergeler açık, EMA ekle','EMA aç ve alarm kur',
+ 'Which indicators are active, and is EMA on? Buy BTC'])
+  assert.equal(read(text,true),null,text);
+for(const text of ['Peki EMA niye görünmüyor?', 'EMA neden grafikte görünmüyor?', 'Why can’t I see the EMA?', "Why isn't EMA visible?"])
+  assert.deepEqual(read(text),{kind:'ema-visibility'},text);
+for(const text of ['EMA görünmüyor, aç', 'EMA niye görünmüyor ve alarm kur', 'BTC grafiğinde EMA niye görünmüyor?', 'EMA neden görünmüyor? EMA 20 ekle'])
+  assert.equal(read(text,true),null,text);
+for(const text of ['FVG açık ama niye görünmüyor?', 'FVG neden görünmüyor?', 'Why can’t I see FVG on the chart?'])
+  assert.deepEqual(read(text),{kind:'fvg-visibility'},text);
+for(const text of ['FVG açık ama niye görünmüyor, aç', 'FVG neden görünmüyor ve alarm kur', 'BTC grafiğinde FVG niye görünmüyor?'])
+  assert.equal(read(text,true),null,text);
 for(const text of ['göster','grafikte çiz','çizsin','grafiğe yansıt','bakalım']){
   assert.equal(read(text),null,text);
   assert.deepEqual(read(text,true),{kind:'choose'},text);

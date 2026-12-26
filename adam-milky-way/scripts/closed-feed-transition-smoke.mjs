@@ -11,6 +11,7 @@ const fixture=`<!doctype html><meta charset=utf-8><meta name=viewport content="w
 <script>
 const el=id=>document.getElementById(id);
 const pane={open:false},byId=id=>id==='pair-compare'?pane:el(id);
+let marketConnectionEpoch=0;
 let comparisonBars=[],pairChoice='',comparisonState='ready',comparisonLastStarted=0,peers=0,comparisonController=null,customPair=null;
 const updateDefaultComparison=(interval,selected,signal)=>{
  if(interval!==loadedInterval||selected!==request||signal.aborted)throw Error('wrong peer scope');
@@ -90,7 +91,43 @@ window.check=async value=>{
 updateNavigation();refreshFrozenTradePanel();renderScenarioComparison();draw();
 document.body.dataset.ready='yes';
 </script>`;
-const server=createServer((_,res)=>res.setHeader('content-type','text/html').end(fixture));
+const loadWiring=source.slice(source.indexOf('async function loadMarket('),source.indexOf('function canFollow()'));
+const loadingFixture=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<select id=lens><option value=5>5</option></select><output id=status></output>
+<script>
+let feedIssue=null,feedWarning=false,state='ready',source='Kraken',chartUpload=0,request=0,loadedInterval='5',chartBroker='';
+let refreshDue=0,refreshFailures=0,marketRevision=0,uploadMessage=null,marketFetchedAt=10,view='bars',marketConnectionEpoch=0;
+let pairChoice='',frozenTradePlan=null,chartGestureMarket='',chartRightSlots=0,manualPriceRange=null;
+let comparisonBars=[],comparisonSource='',comparisonScope='',comparisonState='error',customPair=null;
+let historyResult=null,historyMatch=null,historyMessage=null,replayEnd=null,chartOffset=0,hovered=null,keyboardCandle=null;
+let refreshConnectionRequest=null,comparisonController=null,comparisonLastStarted=0,marketRequest=new AbortController();
+let pending=null,online=true,historyWrites=0;
+Object.defineProperty(navigator,'onLine',{get:()=>online});
+const old=[[1800000000,100,105,99,102]],incoming=[[1800000300,102,107,101,106]];
+let bars=old;
+const byId=id=>document.getElementById(id),currentSymbol=()=>['BTC/USD'];
+const isChartMarketPeriod=()=>true,isLiveInterval=()=>true,archiveKey=()=>'',restoreArchive=async()=>null;
+const stopReplay=()=>{},stopHistorySearch=()=>{},resetTrace=()=>{},rememberWorkspace=()=>{},releaseScreenshot=()=>{};
+const renewMarketRequest=()=>{marketRequest.abort();marketRequest=new AbortController();return ++request;};
+const updateDefaultComparison=()=>{},compareFeedRevision=()=> 'new',mergeFeedCandles=(old,next)=>[...old,...next];
+const withinRequestBudget=(_sources,_ms,work)=>work(),fetchBars=()=>new Promise(resolve=>pending=()=>resolve({source,series:incoming}));
+const rememberPositionHistory=()=>{historyWrites++;};
+const scanFailureReason=error=>error.message, retryDelay=()=>1000, trace=()=>{},log=()=>{};
+const render=()=>{byId('status').textContent=state+' / '+(feedWarning?'stale':'no warning');};
+const syncPriceAlarm=()=>{},updateNavigation=()=>{},renderPairView=()=>{},refreshFrozenTradePanel=()=>{};
+const renderScenarioComparison=()=>{},draw=()=>{};
+const canRetryMarket=()=>state==='error',followCandles=()=>{};
+${loadWiring}
+${connection}
+window.fixture={
+ begin(keep){window.load=loadMarket({keepCurrent:keep});},
+ network(value){online=value;window.dispatchEvent(new Event(value?'online':'offline'));},
+ async finish(){pending();await window.load;return this.snapshot();},
+ snapshot(){return {state,warning:feedWarning,issue:feedIssue,latest:bars.at(-1)?.[4]??null,historyWrites};}
+};
+document.body.dataset.ready='yes';
+</script>`;
+const server=createServer((req,res)=>res.setHeader('content-type','text/html').end(req.url==='/loading'?loadingFixture:fixture));
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
 try{
@@ -149,6 +186,20 @@ try{
    'an in-flight read is not overlapped and one later closed-only check covers the new boundary');
   assert.deepEqual(errors,[]);
   console.log(width+'px: timeout/network/wrong-source/older remove active lines immediately; matching unchanged bars recover without replacing them.');
+  for(const retained of [true,false]){
+   await page.goto('http://127.0.0.1:'+server.address().port+'/loading');
+   await page.locator('body[data-ready=yes]').waitFor({timeout:5000});
+   const interrupted=await page.evaluate(async retained=>{
+    fixture.begin(retained);fixture.network(false);fixture.network(true);
+    return fixture.finish();
+   },retained);
+   assert.deepEqual(interrupted,{state:retained?'ready':'error',warning:retained,issue:'browser',latest:retained?102:null,historyWrites:0},
+    'A load started before a disconnect cannot certify or archive the late response');
+   const renewed=await page.evaluate(async keep=>{fixture.begin(keep);return fixture.finish();},retained);
+   assert.deepEqual(renewed,{state:'ready',warning:false,issue:null,latest:106,historyWrites:1});
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Initial and retained candle loads reject responses from before a disconnect at '+width+'px.');
   await page.close();
  }
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

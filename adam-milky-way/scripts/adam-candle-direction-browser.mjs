@@ -7,8 +7,9 @@ const take=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert(i>=0&&j>i)
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <form><label>Mesaj <input></label></form><output></output>
 <script type=module>
-import {readAdamClosedCandleIntent,isAdamScopedCandleField,readAdamCandleComparisonChoice,readAdamClosedCandle,formatAdamClosedCandle,compareAdamClosedCandles,formatAdamClosedCandleComparison,isAdamCandleStateQuestion,formatAdamCandleState} from '/src/adam-closed-candle-reading.js';
+import {readAdamCloseCorrection,readAdamClosedCandleIntent,isAdamScopedCandleField,readAdamCandleComparisonChoice,readAdamClosedCandle,formatAdamClosedCandle,compareAdamClosedCandles,formatAdamClosedCandleComparison,isAdamCandleStateQuestion,formatAdamCandleState} from '/src/adam-closed-candle-reading.js';
 import {interpretDialogue} from '/src/adam-dialogue.js';
+import {readAdamExplicitChartPeriod} from '/src/adam-explicit-chart-period.js';
 import {isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from '/src/adam-chart-data-question.js';
 import {describeMarketReadiness} from '/src/market-readiness.js';
 import {visibleLiveQuote,visibleOpenCandle} from '/src/live-market-view.js';
@@ -23,7 +24,24 @@ const pairWorkspace={isOpen:()=>paired};
 const liveViewActive=()=>active&&replayEnd===null;
 const visibleBiquoteMarketStatus=()=>timing?.marketState?{kind:timing.marketState}:null;
 ${take('function currentOpenCandle() {','let priceAlarmPanel=null')}
-const chartReadingDock={isOpen:()=>true},visibleCandleEnd=()=>bars.length;
+const chartReadingDock={isOpen:()=>true,response:(_,text)=>present(text)},visibleCandleEnd=()=>bars.length;
+const chartType='candles',spotlight=false,marketRevision=1;
+const resolve=q=>readAdamExplicitChartPeriod(q,{liveIntervals:['5','240'],
+ resolveSymbol:t=>t==='xau/usd ac'?{kind:'resolved',instrument:{name:'XAU/USD'}}:null});
+let nextPacket;
+const layerSnapshot=()=>({key:symbol}),canUseChartTabs=()=>active&&!paired;
+const chartTabTarget=q=>q.symbol==='XAU/USD'&&q.interval==='240'?{symbol:[q.symbol,null]}:null;
+const adamStudyScope=()=>canUseChartTabs()&&state==='ready'?{symbol,interval:String(loadedInterval),source}:null;
+const feedWarning=false;
+const readChartTab=()=>new Promise(r=>nextPacket=r);
+const installChartTab=(packet,q)=>{
+ symbol=packet.symbol??q.symbol;
+ loadedInterval=lensInterval=Number(q.interval);
+ source='biquote';bars=packet.bars;lastClosed=packet.closed;
+ return true;
+};
+${take('function adamDialogueOwner(){','function readAdamDialogue(raw){')}
+${take('function runAdamDialogue(dialogue){','function liveAdamScenarioProof(')}
 let bars=[],chartQuestion,lastClosed=600,timing=null;
 Date.now=()=>now;
 const chartReadinessEvidence=({last,minutes,showSource}={})=>timing?
@@ -40,6 +58,8 @@ function renderChartAnswer(){
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();const raw=document.querySelector('input').value;
  const submitted=raw;
+ const sequence=interpretDialogue(raw,{},resolve);
+ if(sequence.target||sequence.issue){runAdamDialogue(sequence);return;}
  ${take('  const candleChoice=chartReadingDock?.isOpen()&&chartQuestion?.candleComparisonChoice?', '  const checkedLayerEdit=chartReadingDock?.isOpen()?')}
  ${take('  if(chartReadingDock?.isOpen()&&isAdamCandleStateQuestion(submitted)){','  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){')}
  const input=interpretDialogue(raw).text??raw;
@@ -65,6 +85,7 @@ window.fixture={
    if('now' in q)now=q.now;
    if(q.newRequest)request++;
  },
+ finish(q){nextPacket(q);},
  redraw(){renderChartAnswer();}
 };
 window.fixture.set(4,5);document.body.dataset.ready='yes';
@@ -106,6 +127,60 @@ try{
   await set(4,5,900);await ask('Son mumun kapanış fiyatı nedir?');
   assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
   const config=q=>page.evaluate(q=>window.fixture.configure(q),q);
+  await set(4,5);
+  for(const command of ['Saatini değil, son mumun kapanış fiyatını söyle',
+    'Not the time, tell me the closing price of the last candle']){
+    await ask(command);
+    assert.match(await answer.textContent(),/Son kapanış: 5/,command);
+    assert.doesNotMatch(await answer.textContent(),/Mum kapanış zamanı:|Açılış:|En yüksek:/);
+    assert.match(await answer.textContent(),/canlı kotasyon değildir/);
+  }
+  await set(4,5,0);
+  await ask('Saatini değil, son mumun kapanış fiyatını söyle');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await set(4,5);await config({paired:true});
+  await ask('Saatini değil, son mumun kapanış fiyatını söyle');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await config({paired:false,lens:60});
+  await ask('Saatini değil, son mumun kapanış fiyatını söyle');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await config({lens:5});
+  for(const command of ['Saatini değil, son mumun kapanış fiyatını söyle ve alarm kur',
+    'Saatini değil, son mumun kapanış fiyatını söyleme','Not the time, tell me the closing price of the last candle and buy']){
+    await ask(command);assert.equal(await answer.textContent(),'Başka soru',command);
+  }
+
+  await set(4,5);
+  for(const command of ['Fiyatı değil, son mumun kapanış saatini söyle','Not the price, tell me when the last candle closed']){
+    await ask(command);
+    assert.match(await answer.textContent(),/Mum kapanış zamanı: 600/,command);
+    assert.doesNotMatch(await answer.textContent(),/Son kapanış:|Açılış:|Kapanış:|900/);
+  }
+  await set(4,5,0);await ask('Fiyatı değil, son mumun kapanış saatini söyle');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await ask('Fiyatı değil, son mumun kapanış saatini söyle ve alarm kur');
+  assert.doesNotMatch(await answer.textContent(),/Mum kapanış zamanı:/);
+  await ask('Fiyatı değil, son mumun kapanış saatini söyleme');
+  assert.doesNotMatch(await answer.textContent(),/Mum kapanış zamanı:/);
+  await set(4,5);
+  for(const command of ['Son mumun fiyatlarını söyle','Son kapanmış mumun OHLC’sini göster','Show the OHLC of the last closed candle']){
+    await ask(command);
+    assert.match(await answer.textContent(),/Mum kapanışı: 600.*Açılış: 4.*En yüksek: 10 · En düşük: 1.*Kapanış: 5/s);
+  }
+  await page.evaluate(()=>window.fixture.pair([[300,4,10,1,5],[600,12,14,11,13]],600));
+  await ask('Son mumun fiyatlarını söyle');
+  assert.doesNotMatch(await answer.textContent(),/Kapanış: 13/);
+  await set(4,5);await config({lens:60});
+  await ask('Son kapanmış mumun OHLC’sini göster');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  assert.doesNotMatch(await answer.textContent(),/Açılış:/);
+  await config({lens:5,paired:true});
+  await ask('Son mumun fiyatlarını söyle');assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await ask('Fiyatı değil, son mumun kapanış saatini söyle');
+  assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
+  await config({paired:false});
+  await ask('Son mumun fiyatlarını söyle ve alarm kur');assert.equal(await answer.textContent(),'Başka soru');
+
   await set(4,5);
   for(const [command,expected] of [
     ['Son kapanan mumun açılış fiyatı kaç?','Açılış: 4'],
@@ -286,7 +361,39 @@ try{
   assert.match(await answer.textContent(),/mum durumunu doğrulayamıyorum/);
   assert.doesNotMatch(await answer.textContent(),/600|900/);
   await ask('Bu mum kapandı mı ve al');assert.equal(await answer.textContent(),'Başka soru');
+  for(const [command,mode] of [
+    ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle','ready'],
+    ['Open the 4-hour gold chart, then show the OHLC of the last closed candle','ready'],
+    ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle','failed'],
+    ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle','wrong'],
+    ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle','forming'],
+    ['Altının 4 saatliğini aç, son mumun fiyatlarını söyle','navigation']
+  ]){
+    await config({symbol:'BTC/USD',interval:5,lens:5,source:'Kraken',state:'ready',view:'bars',replay:null,paired:false,active:true,timing:null,now:28800000});
+    await set(4,5);
+    await ask(command);
+    assert.match(await answer.textContent(),/mumları kontrol ediliyor/);
+    if(mode==='navigation')await config({symbol:'EUR/USD'});
+    const packet={kind:mode==='failed'?'failed':'ready',symbol:mode==='wrong'?'EUR/USD':undefined,
+      bars:[[mode==='forming'?21600:14400,2000,2010,1990,2005]],closed:28800};
+    await page.evaluate(x=>window.fixture.finish(x),packet);
+    if(mode==='ready'){
+      await answer.getByText(/En yüksek: 2010/).waitFor();
+      assert.match(await answer.textContent(),/XAU\/USD · 240 dk\s+biquote/);
+      assert.match(await answer.textContent(),/Açılış: 2000.*En yüksek: 2010.*En düşük: 1990.*Kapanış: 2005/s);
+    }else{
+      await answer.getByText(/Kalan adımları/).waitFor();
+      assert.doesNotMatch(await answer.textContent(),/Açılış:|Kapanış: 2005/);
+    }
+  }
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Last closed candle direction in real ADAM routing: green/red/flat OHLC, rejects open/unverified data, stale redraw and future questions; live quotes require an active scoped and fresh quote, never closed-candle fallback; chart identity refuses stale, unloaded, image and paired views; comparisons distinguish body/range and require consecutive closes, and short follow-ups require the same verified pair; timing keeps candle close, receipt and quote separate without claiming provider latency; forming, missing, historic and closed-session samples do not become a confirmed close.');
+ console.log('Natural gold chart and closed OHLC sequence passed.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
+
+console.log('Natural closed candle OHLC requests passed.');
+
+console.log('Natural close time correction stays read-only and verified.');
+
+console.log('Natural close price correction excludes timestamps and live quotes.');

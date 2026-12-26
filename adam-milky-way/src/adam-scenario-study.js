@@ -112,15 +112,32 @@ export function rankCandidates(rows,stats,context=null,cost=0){
   return {rows:sorted,choice:split?null:first??null,split};
 }
 
+const scenarioSample=input=>input.slice(-720).map(b=>Array.isArray(b)?b.slice(0,5):null);
+function checkScenarioSample(data,cadence,now){
+  if(data.some((b,i)=>!validBar(b)||b[3]<=0||!Number.isSafeInteger(b[0])||
+      b[0]+cadence>now||i>0&&b[0]<=data[i-1][0]))return {kind:'unverified'};
+  if(data.length<24)return {kind:'short',count:data.length};
+  if(now-data.at(-1)[0]-cadence>cadence+120)return {kind:'stale'};
+  const recent=data.slice(-24);
+  if(!sameStep(recent,cadence)){
+    const gap=recent.every((b,i)=>!i||b[0]-recent[i-1][0]>=cadence);
+    return {kind:gap?'gap':'unverified'};
+  }
+  return null;
+}
+
+export function scenarioReadDataBlock(input,{cadence,now}={}){
+  if(!Array.isArray(input)||!Number.isSafeInteger(cadence)||cadence<=0||!Number.isFinite(now))return null;
+  return checkScenarioSample(scenarioSample(input),cadence,now);
+}
+
 // One pass for every eligible rolling anchor, including the current close.
 // Batch boundaries are for cooperative scheduling, never for sampling bars.
 export function createScenarioScan(input,{cadence,now,cost=0,horizon=12}={}){
   if(!Array.isArray(input)||!Number.isSafeInteger(cadence)||cadence<=0||!Number.isFinite(now)||
     !Number.isFinite(cost)||cost<0||!reviewHorizons.includes(horizon))return null;
-  const data=input.slice(-720).map(b=>Array.isArray(b)?b.slice(0,5):null);
-  if(data.length<24||data.some((b,i)=>!validBar(b)||b[3]<=0||!Number.isSafeInteger(b[0])||
-      b[0]+cadence>now||i>0&&b[0]<=data[i-1][0])||
-      now-data.at(-1)[0]-cadence>cadence+120||!sameStep(data.slice(-24),cadence))return null;
+  const data=scenarioSample(input);
+  if(checkScenarioSample(data,cadence,now))return null;
   const stats=new Map(),samples=[];
   let scanned=0,skipped=0,index=23,result=null;
   function advance(batch=16){
@@ -178,6 +195,11 @@ function validVisibleCloses(input,cadence,now,gaps=null){
     }
   }
   return true;
+}
+
+// Availability check for an explicit visible-only reading; no scan runs here.
+export function validVisibleReadingSample(input,{cadence,now}){
+  return validVisibleCloses(input,cadence,now,[]);
 }
 
 // A short viewport supports observable OHLC facts, not the full technical read.

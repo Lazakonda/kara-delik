@@ -204,3 +204,57 @@ const cancelledPoll=readTradeWatchStatuses([fastRow],async()=>{
 },abortPoll.signal,{now:()=>at+601,onLane:lane=>abortedProgress.push(lane)});
 await assert.rejects(cancelledPoll,{name:'AbortError'});
 assert.deepEqual(abortedProgress,[],'Cancelled provider replies cannot publish a lane');
+
+// A failed local write leaves session rows visible, but the workspace export
+// must not silently skip records added in another tab or the session changes.
+const sharedBackupDisk=disk();
+let backupUnavailable=false;
+const backupTab=createTradeWatchStore(()=>({
+  getItem(key){if(backupUnavailable)throw Error('fixture read failure');return sharedBackupDisk.getItem(key);},
+  setItem(key,value){
+    sharedBackupDisk.setItem(key,value);
+  },
+}));
+const backupPeer=createTradeWatchStore(()=>sharedBackupDisk);
+const snapshot=tab=>tab.backupSnapshot?.()??tab.read();
+const watchedSymbols=rows=>rows.map(row=>row.plan.symbol);
+assert.equal(backupTab.add(make('BTC/USD'),at+10).kind,'saved');
+assert.deepEqual(watchedSymbols(snapshot(backupTab)),['BTC/USD']);
+assert.equal(backupPeer.add(make('EUR/USD'),at+11).kind,'saved');
+assert.deepEqual(watchedSymbols(snapshot(backupTab)),['EUR/USD','BTC/USD'],'Export reads the latest saved rows');
+backupUnavailable=true;
+assert.throws(()=>snapshot(backupTab),{message:'watch-backup-unavailable'});
+backupUnavailable=false;
+assert.deepEqual(watchedSymbols(snapshot(backupTab)),['EUR/USD','BTC/USD']);
+const blockedBackupTab=createTradeWatchStore(()=>({
+  getItem:sharedBackupDisk.getItem,
+  setItem(){throw Error('fixture quota');},
+}));
+assert.equal(blockedBackupTab.add(make('XAU/USD'),at+12).kind,'session');
+assert.equal(backupPeer.add(make('GBP/USD'),at+13).kind,'saved');
+assert.ok(watchedSymbols(blockedBackupTab.read()).includes('XAU/USD'));
+assert.ok(!watchedSymbols(blockedBackupTab.read()).includes('GBP/USD'));
+assert.throws(()=>snapshot(blockedBackupTab),{message:'watch-backup-session'});
+assert.ok(watchedSymbols(snapshot(backupPeer)).includes('GBP/USD'));
+assert.ok(watchedSymbols(blockedBackupTab.read()).includes('XAU/USD'),'A blocked export preserves session changes');
+
+// A confirmed workspace preview must never create a session-only substitute.
+const guardedDisk=disk();
+let restoreBlocked=false,checkedStorage=false;
+const guarded=createTradeWatchStore(()=>({
+  getItem(key){if(checkedStorage)throw Error('fixture read failure');return guardedDisk.getItem(key);},
+  setItem(key,value){if(restoreBlocked)throw Error('fixture quota');guardedDisk.setItem(key,value);},
+}));
+assert.equal(guarded.add(make(),at+10).kind,'saved');
+const beforeRestore=guarded.backupSnapshot(),expectedRestore=JSON.stringify(beforeRestore);
+const incomingGuarded=cleanTradeWatchItems([asRow(make('EUR/USD'))]);
+restoreBlocked=true;
+assert.deepEqual(guarded.restore(incomingGuarded,expectedRestore),{added:0,session:0,kept:0,full:0,changed:true});
+assert.deepEqual(guarded.read(),beforeRestore);
+assert.deepEqual(guarded.backupSnapshot(),beforeRestore);
+restoreBlocked=false;checkedStorage=true;
+assert.equal(guarded.restore(incomingGuarded,expectedRestore).changed,true);
+assert.deepEqual(guarded.read(),beforeRestore);
+checkedStorage=false;
+assert.deepEqual(guarded.restore(incomingGuarded,expectedRestore),{added:1,session:0,kept:0,full:0});
+console.log('Guarded watch restore preserves durable rows and never publishes a session fallback.');

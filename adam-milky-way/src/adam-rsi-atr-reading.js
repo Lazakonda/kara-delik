@@ -1,10 +1,11 @@
 import {readSpiderIndicators} from './spider-indicators.js?v=75';
-import {readAdamClosedCandle} from './adam-closed-candle-reading.js?v=99663';
+import {readAdamClosedCandle} from './adam-closed-candle-reading.js?v=99762';
 
 const normalize=value=>String(value??'').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')
  .replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,' ').trim().replace(/\b(rsi|atr) 14\b/g,(match,key)=>key+'14');
 export function readAdamRsiAtrQuestion(value){
  const key=normalize(value);
+ if(/^(?:bu atr(?:14)? kac|what is the current atr(?:14)? value)$/.test(key))return ['atr'];
  const one=/^(?:grafikte )?(rsi|atr)(?:14)? (?:kac|degeri(?: kac)?|oku|degerini oku)$/.exec(key);
  if(one)return [one[1]];
  if(/^(?:grafikte )?(?:rsi(?:14)? (?:ve )?atr(?:14)?|atr(?:14)? (?:ve )?rsi(?:14)?) (?:kac|degerleri(?: kac)?|oku)$/.test(key))return ['rsi','atr'];

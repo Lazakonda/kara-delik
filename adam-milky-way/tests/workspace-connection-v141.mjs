@@ -7,7 +7,7 @@ const start=js.indexOf('function updateConnectionDisplay()');
 const end=js.indexOf('const startupHash=',start);
 assert(start>=0&&end>start);
 const events=new Map(), calls=[];
-const env={view:'bars',state:'ready',source:'Kraken',bars:[[1]],feedIssue:null,refreshConnectionRequest:new AbortController(),comparisonController:null,customPair:null,refreshDue:999,feedWarning:false,retry:false,
+const env={marketConnectionEpoch:0,view:'bars',state:'ready',source:'Kraken',bars:[[1]],feedIssue:null,refreshConnectionRequest:new AbortController(),comparisonController:null,customPair:null,refreshDue:999,feedWarning:false,retry:false,
   window:{addEventListener:(key,fn)=>events.set(key,fn)},
   syncPriceAlarm:()=>calls.push('alarm'),
   updateNavigation:()=>calls.push('navigation'),

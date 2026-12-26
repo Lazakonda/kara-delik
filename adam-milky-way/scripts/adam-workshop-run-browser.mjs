@@ -9,7 +9,7 @@ const take=(from,to)=>{
 };
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <form><label>ADAM <input id="message"></label><button>Sor</button></form><output></output>
-<button id=stop>Durdur</button><input type=checkbox id=benchmark-archive>
+<button id=stop>Durdur</button><div id=workshop></div><input type=checkbox id=benchmark-archive>
 <select id=lens><option selected value=5>5 dk</option><option value=15>15 dk</option></select>
 <script type=module>
 import {readAdamWorkshopRun,adamWorkshopRunGate} from '/src/adam-workshop-run.js';
@@ -17,8 +17,10 @@ import {readAdamResearchPreflight,formatAdamResearchPreflight} from '/src/adam-r
 import {normalizeAdam} from '/src/adam-conversation.js';
 import {maxResearchCandles,researchSampleCeiling,researchSampleRange} from '/src/research-review.js';
 import {mountWorkshopPairControls,optionalWorkshopMode,compareWorkshopReports} from '/src/workshop-comparison.js';
-import {makePortableResearch} from '/src/research-portable.js';
+import {makePortableResearch,readPortableResearch,maxPortableBytes} from '/src/research-portable.js';
 import {runResearchReport as actualRun} from '/src/research-report-runner.js';
+import {withinRequestBudget} from '/src/request-budget.js';
+import {readLocalUtf8File} from '/src/restore-scope.js';
 import {formatWorkshopEvidence} from '/src/workshop-evidence.js';
 const phrase=(_,tr)=>tr,language=1,byId=id=>document.getElementById(id);
 const chartReadingDock={isOpen:()=>true,showResearchAction(){}},pairWorkspace={isOpen:()=>false};
@@ -40,9 +42,10 @@ const runResearchReport=(candles,settings,signal)=>{
  return new Promise((_,reject)=>{signal.addEventListener('abort',()=>reject(signal.reason),{once:true});});
 };
 Date.now=()=>clock;
-${take('let researchControls = null;','function mountResearchControls(')}
-function focusResearchControl(){}
-${take('async function runResearchFromChart(','async function rerunPortableResearch(')}
+const mountWorkshopContextCard=()=>({}),openChartDrawer=()=>{};
+${take('let researchControls = null;','function downloadResearchJSON(')}
+function exportResearchReport(){}
+mountResearchControls(byId('workshop'));
 ${take('function currentAdamResearchPreflight(){','function currentAdamComparisonReport(){')}
 const present=text=>document.querySelector('output').textContent=text;
 function renderChartAnswer(){
@@ -56,6 +59,29 @@ document.querySelector('form').addEventListener('submit',e=>{
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;present('Durduruldu');};
 window.fixture={
  runs:()=>runs, report:()=>researchSaved?.report??null, busy:()=>researchBusy,
+ exported:async()=>{
+  const candles=data();
+  const settings={symbol:'XAU/USD',source:'CSV',broker:'Local',interval:5,mode:'breakout',horizon:12,
+   cost:{total:12,spread:0,fee:0,slippage:0,split:false},cap:maxResearchCandles,cutoff:null,createdAt:'2026-12-25T00:00:00.000Z'};
+  return makePortableResearch(await actualRun(candles,settings),candles);
+ },
+ cancelled:()=>researchCancelled, imported:()=>researchSaved?.imported===true,
+ armCancelRead:()=>{
+  const fallback=Blob.prototype.text,read=FileReader.prototype.readAsText;
+  const restore=()=>{Blob.prototype.text=fallback;FileReader.prototype.readAsText=read;};
+  Blob.prototype.text=function(...args){
+   restore();
+   const result=fallback.apply(this,args);
+   researchControls.cancel.click();
+   return result;
+  };
+  FileReader.prototype.readAsText=function(...args){
+   restore();
+   this.addEventListener('abort',()=>document.body.dataset.portableReadAborted='yes',{once:true});
+   read.apply(this,args);
+   researchControls.cancel.click();
+  };
+ },
  cost:n=>{cost=n;}, data:()=>{bars=data();}, symbol:v=>{symbol=v;}, archive:v=>{byId('benchmark-archive').checked=v;},
  tick:m=>{clock+=m;}, hold:()=>{held=true;}
 };
@@ -98,10 +124,27 @@ try{
   assert.equal(good.source.symbol,'XAU/USD');assert.equal(good.source.intervalMinutes,5);
   assert.equal(good.settings.cost.total,12);assert.equal(good.input.candles,380);assert.equal(await f('runs'),1);
   await ask(confirm);await reply(/güncel test önizlemesi yok/);assert.equal(await f('runs'),1);
+  const exported=await f('exported');
+  assert(exported);
+  const packet={name:'research.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))};
+  const picker=page.locator('#workshop').locator('..').locator('input[type=file]');
+  await f('armCancelRead');
+  await picker.setInputFiles(packet);
+  await page.waitForFunction(()=>window.fixture.cancelled()&&!window.fixture.busy());
+  assert.equal(await page.locator('body').getAttribute('data-portable-read-aborted'),'yes',
+   'Cancelling via the Workshop control must abort the native file read');
+  assert.deepEqual(await f('report'),good);assert.equal(await f('runs'),1);
+  await picker.setInputFiles(packet);
+  await page.waitForFunction(()=>window.fixture.imported()&&!window.fixture.busy());
+  const imported=await f('report');
+  assert.equal(imported.source.symbol,good.source.symbol);assert.equal(imported.source.provider,'CSV');
+  assert.equal(imported.input.candles,good.input.candles);
+  assert.equal(await f('runs'),2);
+  console.log('Workshop portable import aborts the native file read and retries at '+width+'.');
   await f('hold');await ask(prepare);await ask(confirm);await reply(/geçmiş test çalışıyor/);
   await page.getByRole('button',{name:'Durdur',exact:true}).click();
   await page.waitForFunction(()=>!window.fixture.busy());await reply(/Durduruldu/);
-  assert.deepEqual(await f('report'),good);assert.deepEqual(errors,[]);await page.close();
+  assert.deepEqual(await f('report'),imported);assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM Workshop chat: actual simulation worker, exact source, costs and candles, stale/absent/expired preview and cancellation at 320/390/1440.');
 }finally{await browser.close();server.close();}

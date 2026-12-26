@@ -11,7 +11,7 @@ import { readScanConfirmation } from './trade-scan-confirmation.js?v=99408';
 import {previewCandles,scenarioPreview} from './scenario-preview.js?v=99372';
 import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-plan-view.js?v=99342';
 import { freezeTradePlan } from './trade-follow.js?v=99342';
-import { mountTradeWatch } from './trade-watch.js?v=99584';
+import { mountTradeWatch } from './trade-watch.js?v=99864';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99408';
 import {scenarioFor} from './market.js?v=99341';
 
@@ -2185,5 +2185,5 @@ export function mountTradeDesk(doc,{anchor,watchAnchor,phrase,symbols,otherSymbo
     return {total,interval:style?tradeProfiles[style].interval:null,coverage,canExportAudit:scanAuditAvailable(),
       confirmed:counts.confirmed,waiting:counts.waiting,technical:counts.technical,results,dataReasons:adamScanCoverageDataReasons(current),symbolStatus:adamScanSymbolStatus(current,scanCatalog)};
   }
-  return {open,close:closeDesk,refresh,beginAutoScan,adamScanSnapshot,saveScanAudit,restoreWatch:watch.restore,watchSnapshot:watch.snapshot};
+  return {open,close:closeDesk,refresh,beginAutoScan,adamScanSnapshot,saveScanAudit,restoreWatch:watch.restore,watchSnapshot:watch.snapshot,watchBackupSnapshot:watch.backupSnapshot};
 }

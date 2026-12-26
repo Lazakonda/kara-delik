@@ -1,4 +1,4 @@
-import { ensureCompatibleArchivePhases, maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=99584';
+import { ensureCompatibleArchivePhases, maxWorkspaceArchiveBars, maxWorkspaceArchives, maxWorkspaceTotalBars, validateWorkspaceArchives } from './workspace-backup.js?v=99864';
 
 let archiveDatabase;
 
@@ -146,15 +146,15 @@ export async function listArchiveEntries() {
   });
 }
 
-function combineArchiveRestore(existing, backup) {
+function combineArchiveRestore(existing, backup, decisions) {
   if (!Array.isArray(existing) || existing.length > maxWorkspaceArchiveBars) throw new Error('archive-rows');
   const rows = new Map(existing.map(bar => [bar[0], bar]));
   let added = 0, kept = 0, conflicts = 0;
-  for (const bar of backup) {
-    const old = rows.get(bar[0]);
+  for (let i=0;i<backup.length;i++) {
+    const bar=backup[i],old=rows.get(bar[0]);
     if (old) {
-      if (bar.every((value, i) => value === old[i])) kept++;
-      else conflicts++;
+      if (bar.every((value, column) => value === old[column])) {decisions[i]=1;kept++;}
+      else {decisions[i]=2;conflicts++;}
       continue;
     }
     rows.set(bar[0], bar);
@@ -164,6 +164,10 @@ function combineArchiveRestore(existing, backup) {
   return { series: added ? [...rows.values()].sort((a, b) => a[0] - b[0]) : existing, added, kept, conflicts };
 }
 
+// A preview's totals are for display. Keep each candle decision privately so
+// offsetting changes in another tab cannot make an old approval appear valid.
+const archivePreviewDecisions=new WeakMap();
+
 /** Non-destructive, all-or-nothing within IndexedDB, even if an individual archive exceeds its cap. */
 export function previewArchiveRestore(entries) {return applyArchiveRestore(entries,false);}
 export function restoreArchiveEntries(entries,expected) {return applyArchiveRestore(entries,true,expected);}
@@ -171,6 +175,9 @@ async function applyArchiveRestore(entries,write,expected) {
   validateWorkspaceArchives(entries);
   const totals = { archives: entries.length, added: 0, kept: 0, conflicts: 0 };
   if (!entries.length) return totals;
+  const baseline=expected?archivePreviewDecisions.get(expected):null;
+  if(expected&&(!baseline||baseline.size!==entries.length))throw new Error('archive-preview-changed');
+  const preview=write?null:new Map();
   const database = await openArchiveDatabase();
   return new Promise((resolve, reject) => {
     const transaction = database.transaction('archives', write?'readwrite':'readonly');
@@ -184,7 +191,14 @@ async function applyArchiveRestore(entries,write,expected) {
           const existing = request.result ?? [];
           if (existing.length) validateWorkspaceArchives([{ key, series: existing }]);
           ensureCompatibleArchivePhases(key,existing,series);
-          const merged = combineArchiveRestore(existing, series);
+          const decisions=new Uint8Array(series.length);
+          const merged = combineArchiveRestore(existing,series,decisions);
+          if (baseline) {
+            const prior=baseline.get(key);
+            if(!prior||prior.length!==decisions.length||decisions.some((value,i)=>value!==prior[i]))
+              throw new Error('archive-preview-changed');
+          }
+          preview?.set(key,decisions);
           totals.added += merged.added;
           totals.kept += merged.kept;
           totals.conflicts += merged.conflicts;
@@ -197,7 +211,10 @@ async function applyArchiveRestore(entries,write,expected) {
         }
       };
     }
-    transaction.oncomplete = () => resolve(totals);
+    transaction.oncomplete = () => {
+      if(preview)archivePreviewDecisions.set(totals,preview);
+      resolve(totals);
+    };
     transaction.onabort = () => reject(failure || transaction.error || new Error('archive-unavailable'));
   });
 }

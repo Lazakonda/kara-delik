@@ -6,6 +6,7 @@ const html=`<!doctype html><meta name="viewport" content="width=device-width,ini
 <link rel="stylesheet" href="/src/observatory.css"><link rel="stylesheet" href="/src/mission-shell.css"><main id="terminal"><section id="chart-context"></section></main>
 <script type=module>
 import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
+import {createLiveMarketView} from '/src/live-market-view.js';
 let clock=1800000000000;Date.now=()=>clock;
 let enabled=false,tones=0;
 const p=mountPriceAlertPanel(document.getElementById('chart-context'),{phrase:(_,tr)=>tr,
@@ -22,6 +23,27 @@ window.prepareClose=()=>{clock=Math.ceil(clock/300000)*300000+5000;
  const prev=clock-5000,fields={...ctx,kind:'closed',basis:'provider-close',verified:true,accepted:true};
  p.update({...ctx,baseline:{...fields,price:100,at:prev}},{language:1});
  window.publishClose=()=>{clock=prev+300000+1200;p.feed({...fields,at:prev+300000,price:102});};
+};
+let reconnectView,quoteCallbacks,oldAt,reconnectJob;
+window.quoteFlow=()=>{
+ const onQuoteSample=(sample,_,token)=>p.feed({...ctx,kind:'quote',verified:true,basis:'mid',price:sample.price,at:sample.timestamp},token);
+ reconnectView=createLiveMarketView(async()=>null,()=>{},{
+  now:()=>clock,connect:(_scope,_bar,down,_paint,raw)=>{quoteCallbacks={down,raw};return ()=>{};},
+  onQuoteSample,setTimer:(fn,ms)=>{if(ms===15000)reconnectJob=fn;return 1;},cancelTimer:()=>{}
+ });
+ reconnectView.set({key:ctx.key,symbol:[ctx.symbol,'','','XAUUSD'],interval:ctx.interval});
+ oldAt=++clock;quoteCallbacks.raw({price:100,timestamp:oldAt});
+};
+window.reconnectReplay=()=>{
+ quoteCallbacks.down();clock=oldAt+15000;reconnectJob();
+ quoteCallbacks.raw({price:100,timestamp:oldAt});
+ quoteCallbacks.raw({price:100.25,timestamp:oldAt});
+ quoteCallbacks.raw({price:102,timestamp:++clock});
+};
+window.freshCrossing=()=>{
+ quoteCallbacks.raw({price:100,timestamp:++clock});
+ quoteCallbacks.raw({price:102,timestamp:++clock});
+ reconnectView.set(null);
 };
 window.count=()=>tones;window.refresh();document.body.dataset.ready='yes';
 </script>`;
@@ -89,6 +111,17 @@ try{
   assert.match(await alarm.locator('output').textContent(),/Alarm çaldı/);
   await log(3).click();assert.equal(await rows.count(),3);
   assert.match(await rows.first().innerText(),/Mum kapanışı/);
+  await alarm.getByRole('button',{name:'Alarmı sil'}).click();
+  await alarm.getByLabel('Fiyat',{exact:true}).fill('101');
+  await alarm.getByLabel('Koşul').selectOption('touch');
+  await alarm.getByRole('button',{name:'Alarmı kur',exact:true}).click();
+  await page.evaluate(()=>{window.quoteFlow();window.reconnectReplay();});
+  assert.match(await alarm.locator('output').textContent(),/Alarm kurulu/);
+  assert.equal(await log(3).count(),1,'a replay across streams must not write a false alarm record');
+  await page.evaluate(()=>window.freshCrossing());
+  assert.match(await alarm.locator('output').textContent(),/Alarm çaldı/);
+  assert.equal(await log(4).count(),1,'a fresh crossing still writes one alarm record');
+  console.log('Browser price alarm ignores a replayed same-chart quote after reconnect and accepts a fresh crossing at '+width+'px.');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
   console.log(width+' px: fixed boundary, one-shot, active/paused/fired tabs, real tab log, visual-only and delete.');

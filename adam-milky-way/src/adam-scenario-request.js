@@ -28,6 +28,21 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\bislem (?:bulabilir|verebilirmisin|onerirmisin|onerebilirmisin)\b/g,'islem oner')
     .replace(/\b(tum|butun) olasiliklari (?:deneyerek|dene ve|kontrol edip)\b/g,'')
     .replace(/\s+/g,' ').trim();
+  // Exact short requests target the chart already open, not a trade plan.
+  const brief=t.replace(/^(?:(?:adam|bana|lutfen|simdi|please) )+/,'').replace(/ (?:lutfen|please)$/,'');
+  if(/^grafigi bastan sona oku ve (?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief))
+    return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',lens:'full',tour:true};
+  if(/^(?:anali[zs] et(?: (?:ve )?grafikte goster)?|analy[sz]e(?: (?:it|this))?)$/.test(brief)||
+     /^anali[zs] et (?:ve )?(?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief)||
+     /^analy[sz]e (?:it |this )?and (?:animate the drawing|draw (?:it )?on the chart)$/.test(brief)||
+     /^(?:grafige|grafikte) cizerek anali[zs] et$/.test(brief)||
+     /^anali[zs] edip grafikte goster$/.test(brief)||
+     /^grafigi animasyonla anali[zs] et$/.test(brief))
+    return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',tour:true};
+  if(/^(?:cizmeden anali[zs] et|anali[zs] et ama cizme|analy[sz]e without drawing)$/.test(brief)||
+     /^anali[zs] et (?:(?:ama )?animasyon (?:istemiyorum|yapma)|(?:(?:ve|ama) )?sadece (?:yaziyla|metinle) (?:anlat|acikla))$/.test(brief)||
+     /^analy[sz]e (?:it |this )?(?:and (?:show only text|explain in text only)|but (?:don t|do not) animate)$/.test(brief))
+    return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
   // Map specific questions to a chart-only read. The remaining symbol,
   // period and restrictions still go through the same closed grammar.
   let lens=null,tour=false;
@@ -87,7 +102,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(/^(?:son kontrolde ne degisti|oncekiyle simdiki plan arasinda ne degisti|son kontrolun sonucunu (?:soyle|goster)|son karsilastirmanin sonucu ne)$/.test(question))
     return {kind:'review',focus:'review-receipt'};
   // Explain the recorded rule, not whether it has already occurred.
-  if(/^(?:bu plan (?:ne zaman gecersiz olur|hangi kosulda bozulur)|bu (?:senaryoyu|plani) ne gecersiz kilar)$/.test(question))
+  if(/^(?:bu plan (?:ne zaman gecersiz olur|hangi kosulda bozulur)|bu (?:senaryoyu|plani) ne gecersiz kilar|(?:bu )?plani ne bozar|what (?:would invalidate|invalidates) (?:this|the) plan)$/.test(question))
     return {kind:'review',focus:'invalidation'};
   // Report filtered scenarios from the saved comparison, never rerun it.
   if(/^(?:eledigin secenekler hangileri|son planda hangi alternatifleri eledin|hangi senaryolar filtreden gecmedi)$/.test(question))
@@ -129,13 +144,15 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(context&&/^(?:(?:bu )?karari (?:hangi mumda verdin|ne zaman verdin)|(?:bu )?plan hangi kapanisa dayaniyor|karar verirken kac mum inceledin)$/.test(question))
     return {kind:'review',focus:'evidence'};
   // Explain the previous wait decision without rerunning or plotting a new plan.
-  if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz))$/.test(question))
+  if(context&&/^(?:neden (?:islem onermedin|bekle dedin)|giris icin (?:ne eksik|neyi bekliyoruz)|(?:tetiklenmesi|teyit) icin ne eksik|(?:bu )?plan neden beklemede|why is (?:this|the) plan on hold|what is (?:still )?needed to confirm the entry)$/.test(question))
     return {kind:'review',focus:'wait'};
   // Ask when evidence may be ready, without running or scheduling a recheck.
-  if(/^(?:(?:bu )?plani ne zaman tekrar kontrol etmek mantikli|(?:bu )?plani tekrar kontrol etmek icin hangi kapanisi beklemeliyim|(?:bu )?plani tekrar kontrol etmek icin yeni mum bekleyeyim mi|when should i recheck the plan)$/.test(question))
+  if(/^(?:bekliyor diyorsun son kapanis ne zaman|(?:bu )?(?:plan|taslak|senaryo) icin son dogrulanmis kapanis ne zaman|when was the last verified close for (?:this|the) (?:plan|draft))$/.test(question))
+    return {kind:'review',focus:'recheck-readiness',closeTime:true};
+  if(/^(?:(?:bu )?plan ne zaman tekrar kontrol edilmeli|(?:bu )?plani ne zaman tekrar kontrol etmek mantikli|(?:bu )?plani tekrar kontrol etmek icin hangi kapanisi beklemeliyim|(?:bu )?plani tekrar kontrol etmek icin yeni mum bekleyeyim mi|when should i recheck the plan)$/.test(question))
     return {kind:'review',focus:'recheck-readiness'};
   // Diagnose only the source evidence of a saved outcome.
-  if(/^(?:(?:bu )?planin sonucunu kontrol ederken hangi mum eksik|(?:bu )?taslagin sonuc verisinde bosluk nerede|(?:bu )?planin kaynak mumlari degisti mi|which candle is missing from the plan outcome)$/.test(question))
+  if(/^(?:(?:bu )?planin sonucunu kontrol ederken hangi mum eksik|(?:bu )?taslagin sonuc verisinde bosluk nerede|(?:bu )?planin kaynak mumlari degisti mi|which candle is missing from the plan outcome|sonuca karar vermek icin veri yeterli mi|(?:bu )?(?:taslagin|planin) sonucunu (?:dogrulamak|kontrol etmek) icin yeterli (?:mum|veri) var mi|is there enough (?:verified )?(?:data|candle data) to (?:check|verify) (?:this|the) (?:draft|plan) s outcome)$/.test(question))
     return {kind:'review',focus:'outcome',dataReceipt:true};
   // A prior plan's retest is not a new breakout scan.
   if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) (?:geri testi|retesti) hangi mumda (?:oldu|goruldu)|teyitten once (?:geri test|retest) var miydi|(?:bu )?(?:taslakta|planda) (?:retest|geri test) kaydi var mi|which candle retested the plan|(?:bu (?:planda|taslakta|senaryoda) )?(?:geri test|retest) girisi (?:onayladi|teyit etti|dogruladi) mi|did (?:the )?retest confirm (?:the )?entry for (?:this|the) (?:draft|plan|scenario))$/.test(question))
@@ -145,7 +162,7 @@ export function readScenarioRequest(raw,resolve,context=false){
     question.match(/^how many (?:closed )?candles passed (?:from|after) confirmation (?:to|until) (?:the )?(target|stop|exit)$/);
   if(exitDuration)return {kind:'review',focus:'outcome',exitReceipt:({hedefe:'target',stopa:'stop',cikisa:'either',exit:'either'})[exitDuration[1]]??exitDuration[1],exitDuration:true};
   // A stop before a qualifying close cancels the draft; it is not an exit.
-  if(/^(?:(?:teyitten|tetik teyidinden) once (?:stopa|sl ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:stop|sl) teyitten once hangi mumda goruldu|which candle touched the stop before confirmation)$/.test(question))
+  if(/^(?:(?:teyitten|tetik teyidinden) once (?:stopa|sl ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:stop|sl) teyitten once hangi mumda goruldu|(?:tetik )?(?:teyit|teyidi|onay|onayi) gelmeden (?:(?:stop|sl) oldu|(?:stopa|sl ye) (?:degdi|temas etti)) m[ui]|did (?:the )?stop (?:get touched|level get touched) before (?:trigger )?confirmation|which candle touched the stop before confirmation)$/.test(question))
     return {kind:'review',focus:'outcome',exitReceipt:'cancelled'};
   // Only recall a previous draft's observed exit; never submit one.
   if(/^(?:(?:stopa|sl ye) (?:hangi mumda|ne zaman) (?:degdi|temas etti)|(?:stop|sl) hangi mumda goruldu)$/.test(question))
@@ -155,17 +172,25 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(/^(?:(?:bu )?planin cikisi hangi mumda goruldu|cikis (?:hangi mumda goruldu|hangi mumdaydi)|which candle showed the exit)$/.test(question))
     return {kind:'review',focus:'outcome',exitReceipt:'either'};
   // Recall a verified trigger candle, not a new signal or an entry action.
-  if(/^(?:(?:bu )?(?:plani|taslagi|senaryoyu) hangi mum tetikledi|(?:bu )?(?:planin|taslagin) tetik kapanisi (?:kacti|neydi)|tetik hangi mumda teyit edildi|hangi mumda tetik teyidi geldi|which candle confirmed (?:the |this )?plan)$/.test(question))
+  if(/^(?:kapanis esigi (?:gectiyse|astiysa) payi ne kadar eksikti|kapanis payi ne kadar eksik kaldi|how far short was the close of the required clearance)$/.test(question))
+    return {kind:'review',focus:'outcome',receipt:true,clearance:true};
+  if(/^(?:teyit icin (?:sadece|yalnizca) (?:mum )?govde(?:si)? mi eksikti|(?:sadece|yalnizca) mum govdesi mi yetersizdi|was the candle body the only thing missing for confirmation)$/.test(question))
+    return {kind:'review',focus:'outcome',receipt:true,whyPending:true,bodyOnly:true};
+  if(/^(?:(?:igne|fitil) esigi (?:gecti|asti) mi (?:mum )?nerede kapandi|did the wick cross (?:the )?(?:entry )?threshold and where did the candle close)$/.test(question))
+    return {kind:'review',focus:'outcome',receipt:true,wickClose:true};
+  if(/^(?:kapanis geldi ama neden teyit olmadi|(?:bu )?(?:planin|taslagin|senaryonun) son kapanisi neden teyit sayilmadi|why did(?:n t| not) (?:the )?close confirm (?:this|the) (?:plan|draft))$/.test(question))
+    return {kind:'review',focus:'outcome',receipt:true,whyPending:true};
+  if(/^(?:(?:bu )?(?:plani|taslagi|senaryoyu) hangi mum tetikledi|(?:bu )?(?:planin|taslagin) tetik kapanisi (?:kacti|neydi)|tetik hangi mumda teyit edildi|hangi mumda tetik teyidi geldi|(?:tetik )?teyit(?:i)? geldi mi (?:yoksa )?hala bekliyor mu|(?:bu |son )?(?:plan|taslak|senaryo) tetik teyidi aldi mi|is (?:the )?trigger confirmed or still pending|which candle confirmed (?:the |this )?plan)$/.test(question))
     return {kind:'review',focus:'outcome',receipt:true};
   // The saved review horizon is not a request to watch or schedule a new action.
-  if(/^(?:(?:bu )?(?:taslagin|planin|senaryonun) izleme suresi (?:ne zaman doluyor|ne zaman dolar|doldu mu|bitti mi)|(?:bu )?(?:plani|taslagi) kac mum daha izliyorsun|(?:bu )?(?:taslak|plan|senaryo) kac (?:kapanmis )?mum (?:gecerliydi|izlendi)|kac (?:kapanmis )?mum izlendi (?:bu )?(?:taslak|plan|senaryo)|how many (?:closed )?candles was (?:this |the )?(?:draft|plan|scenario) monitored for|izleme suresi ne kadar kaldi|when does (?:this |the )?plan observation end)$/.test(question))
+  if(/^(?:(?:bu )?(?:taslagin|planin|senaryonun) izleme suresi (?:ne zaman doluyor|ne zaman dolar|doldu mu|bitti mi)|(?:bu )?(?:plani|taslagi) kac mum daha izliyorsun|(?:bu )?(?:taslak|plan|senaryo) kac (?:kapanmis )?mum (?:gecerliydi|izlendi)|kac (?:kapanmis )?mum izlendi (?:bu )?(?:taslak|plan|senaryo)|how many (?:closed )?candles was (?:this |the )?(?:draft|plan|scenario) monitored for|izleme suresi ne kadar kaldi|when does (?:this |the )?plan observation end|(?:bu |son )?(?:taslak|plan|senaryo) iptal mi oldu (?:yoksa )?suresi mi doldu|was (?:this |the )?(?:draft|plan|scenario) cancel(?:l)?ed or did it expire)$/.test(question))
     return {kind:'review',focus:'outcome',window:true};
   // Why an outcome is uncertain: inspect only the previous draft's evidence.
   if(/^(?:(?:bu )?(?:planin|taslagin|senaryonun) sonucu (?:neden|niye) belirsiz|sonuc neden belirsiz|why is the (?:plan )?outcome uncertain)$/.test(question))
     return {kind:'review',focus:'outcome',evidence:'reason'};
   if(/^(?:tetik ve (?:stop|sl) ayni mumda mi|teyit mumunda (?:stop|sl) da goruldu mu)$/.test(question))
     return {kind:'review',focus:'outcome',evidence:'trigger-stop'};
-  if(/^(?:ayni mumda (?:hedef ve stop|stop ve hedef|tp ve sl|sl ve tp) (?:goruldu|geldi) mu|(?:hedef ve stop|tp ve sl) ayni mumda mi)$/.test(question))
+  if(/^(?:ayni mumda (?:hedef ve stop|stop ve hedef|tp ve sl|sl ve tp) (?:goruldu|geldi) mu|(?:hedef ve stop|tp ve sl) ayni mumda mi|ayni mumda (?:hedef ve stop|stop ve hedef|tp ve sl|sl ve tp) (?:gorulduyse|geldiyse) hangisi once(?:ydi| geldi| goruldu)|which came first (?:stop or target|target or stop|sl or tp|tp or sl) in the same candle)$/.test(question))
     return {kind:'review',focus:'outcome',evidence:'both-exits'};
   // Outcome questions inspect the original draft, not a fresh setup.
   if(context&&/^(?:(?:onceki|son|bu) (?:plan|taslak|senaryo) )?(?:(?:hedefe|stopa|tp ye|sl ye) (?:geldi mi|degdi mi|ulasti mi|vurdu mu)|tetik (?:calisti mi|geldi mi)|(?:tp|sl|hedef|stop) (?:oldu mu|geldi mi|goruldu mu))$/.test(question))
@@ -212,7 +237,7 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\b(?:5|15|30) dk lik\b/g,m=>m.slice(0,-4))
     .replace(/\s+/g,' ').trim();
   if(!useFx&&context&&/^(?:(?:adam|lutfen|peki|bu|son|islem|islemi|islemin|plani|planini|senaryoyu|bunu|onu|aynisini|tekrar|yeniden|grafikte|grafige|ekrana|de|da) )*(?:goster|isaretle|ciz|cizsene|cizsin|yansit|yansitsana|bakalim|gosterir misin|cizer misin|yansitir misin)$/.test(t))
-    return {kind:'repeat'};
+    return {kind:raw.includes('?')?'repeat-question':'repeat'};
   if(!useFx&&/^(?:(?:adam|lutfen|grafikten|son|bu) )*(?:islem (?:planini|cizimini|seviyelerini|onerisini)|senaryo cizimini|tp ve sl yi) (?:grafikten )?(?:sil|kaldir|temizle)$/.test(t))
     return {kind:'remove'};
   t=t.replace(/\b(?:islemi|islem) (?:grafikte|grafige) (?:ciz|goster|yansit)\b/g,'islem onerisi ver')

@@ -23,11 +23,11 @@ export function visibleOpenCandle(state, closed, minutes, now=Date.now()/1000) {
 }
 
 export function createLiveMarketView(load,onChange,{
-  delay=12000,timeout=9500,setTimer=setTimeout,cancelTimer=clearTimeout,now=Date.now,connect,loadStatus,onQuoteSample,
+  delay=12000,timeout=9500,setTimer=setTimeout,cancelTimer=clearTimeout,now=Date.now,connect,loadStatus,onQuoteSample,onQuoteStreamEnd,
 }={}){
   let target=null,timer=null,job=null,failures=0,empties=0,lastState={kind:'idle'};
   let endStream=null,reconnect=null,streamAt=null,streamFailures=0,quote=null,lastQuoteAt=null,suspended=false;
-  let marketStatus=null,statusDue=0,statusJob=null,activeStream=null;
+  let marketStatus=null,statusDue=0,statusJob=null,activeStream=null,lastAlarmQuoteAt=0;
   const publish=state=>{
     lastState={...state};
     if(quote)lastState.quote=quote;else delete lastState.quote;
@@ -37,10 +37,15 @@ export function createLiveMarketView(load,onChange,{
   };
   const same=(a,b)=>a?.key===b?.key;
   const streamFresh=()=>streamAt!==null&&now()-streamAt<22000;
+  function notifyQuoteStreamEnd(scope){
+    if(scope?.symbol&&!scope.symbol[1])onQuoteStreamEnd?.(scope);
+  }
   function stop(){
     if(timer!==null)cancelTimer(timer);
     if(reconnect!==null)cancelTimer(reconnect);
+    const ended=activeStream;
     activeStream=null;
+    if(ended)notifyQuoteStreamEnd(target);
     job?.abort();statusJob?.abort();endStream?.();
     statusJob=null;marketStatus=null;statusDue=0;
     timer=null;job=null;reconnect=null;endStream=null;streamAt=null;failures=0;empties=0;streamFailures=0;quote=null;
@@ -53,7 +58,6 @@ export function createLiveMarketView(load,onChange,{
     if(!target||suspended||!connect||endStream)return;
     const captured=target;
     const token={};
-    let observedAt=0;
     activeStream=token;
     endStream=connect(captured,bar=>{
       if(target!==captured||activeStream!==token)return;
@@ -62,6 +66,7 @@ export function createLiveMarketView(load,onChange,{
     },()=>{
       if(target!==captured||activeStream!==token)return;
       activeStream=null;endStream=null;streamAt=null;
+      notifyQuoteStreamEnd(captured);
       const hadQuote=quote!==null;quote=null;
       if(lastState.mode==='stream')publish({kind:'loading',key:captured.key});
       else if(hadQuote)publish(lastState);
@@ -80,9 +85,11 @@ export function createLiveMarketView(load,onChange,{
       const time=now();
       if(target!==captured||activeStream!==token||suspended||
         !Number.isFinite(next?.price)||next.price<=0||
-        !Number.isSafeInteger(next?.timestamp)||next.timestamp<=observedAt||
+        !Number.isSafeInteger(next?.timestamp)||next.timestamp<=lastAlarmQuoteAt||
         next.timestamp>time||time-next.timestamp>15000)return;
-      observedAt=next.timestamp;
+      // Reconnects may start with the previous provider snapshot. A new
+      // connection is not a new observation of the same chart timestamp.
+      lastAlarmQuoteAt=next.timestamp;
       onQuoteSample(next,captured,token);
     }:undefined);
   }
@@ -135,7 +142,7 @@ export function createLiveMarketView(load,onChange,{
       pause=Boolean(next&&pause);
       if(sameScope&&suspended===pause)return;
       stop();
-      if(!sameScope)lastQuoteAt=null;
+      if(!sameScope){lastQuoteAt=null;lastAlarmQuoteAt=0;}
       // A new identity fences pending callbacks even if the same key is resumed.
       target=next?{...next}:null;suspended=pause;
       publish(next?{kind:pause?'suspended':'loading',key:next.key}:{kind:'idle'});

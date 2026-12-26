@@ -136,3 +136,69 @@ for(const kind of ['open','closed']){
   if(kind==='open')assert.equal(audit.items.find(item=>item.symbol==='SLOW').latestRecordedCheck,null);
   else assert.equal(slow.sessionCheckedAt,stamp,'keep the actually verified closure');
 }
+
+// A full provider history must fit both scan paths, including split UTF-8.
+for(const scanRetry of [true,false]){
+  const boundary=512*1024;
+  const now=Math.floor(Date.now()/300000)*300;
+  const bar=i=>({openTime:(now-(720-i)*300)*1000,open:'2345.012345',high:'2346.012345',
+    low:'2344.012345',close:'2345.512345',volume:'100.012345',isOpen:i===720});
+  const encode=value=>new TextEncoder().encode(JSON.stringify(value));
+  const normal={symbol:'XAUUSD',interval:'5m',bars:Array.from({length:721},(_,i)=>bar(i)),note:'Ç'};
+  const wire=encode(normal), split=wire.lastIndexOf(195)+1;
+  assert(split>0&&wire.length<boundary);
+  const reply=(...parts)=>new Response(new ReadableStream({start(c){for(const part of parts)c.enqueue(part);c.close();}}));
+  const scan=signal=>fetchScanMarketCandles(market,'5',signal,{scanRetry});
+  let calls=[];
+  try{
+    globalThis.fetch=async url=>{
+      calls.push(new URL(url).hostname);
+      return calls.length===1?new Response(null,{status:503}):reply(wire.slice(0,split),wire.slice(split));
+    };
+    const result=await scan();
+    assert.equal(result.series.length,720);
+    assert.equal(result.series.at(-1)[0],now-300);
+    assert.deepEqual(calls,['biquote.io','api.biquote.io']);
+    globalThis.fetch=async()=>reply(encode({...normal,symbol:'EURUSD'}));
+    await assert.rejects(scan(),/identity mismatch/);
+    for (const mode of ['length','stream']){
+      let canceled=0;
+      calls=[];
+      globalThis.fetch=async url=>{
+        calls.push(url);
+        return new Response(new ReadableStream({
+          start(c){
+            if(mode==='stream'){
+              c.enqueue(new Uint8Array(boundary).fill(32));
+              c.enqueue(Uint8Array.of(32));
+            }
+          },
+          cancel(){canceled++;}
+        }),{headers:mode==='length'?{'Content-Length':String(boundary+1)}:{}});
+      };
+      const stop=new AbortController();
+      const timer=setTimeout(()=>stop.abort(),150);
+      try{await assert.rejects(scan(stop.signal),/Market response too large/);}
+      finally{clearTimeout(timer);}
+      assert.equal(canceled,1);
+      assert.equal(calls.length,1);
+    }
+    const stop=new AbortController();
+    let release,started;
+    const entered=new Promise(resolve=>{started=resolve;});
+    let pulls=0,canceled=0;
+    globalThis.fetch=async()=>new Response(new ReadableStream({
+      pull(c){
+        if(++pulls===1){c.enqueue(wire.slice(0,split));return;}
+        return new Promise(resolve=>{release=resolve;started();});
+      },
+      cancel(){canceled++;release?.();}
+    }));
+    const pending=scan(stop.signal);
+    await entered;
+    stop.abort();
+    await assert.rejects(pending,{name:'AbortError'});
+    assert.equal(canceled,1,'a canceled scan releases its body even before the next chunk');
+  }finally{globalThis.fetch=original;}
+  console.log(`Biquote ${scanRetry?'slow':'initial'} scan accepts full closed history and cancels the bounded response without changing retry routing.`);
+}

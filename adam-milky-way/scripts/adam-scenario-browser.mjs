@@ -11,29 +11,64 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <button id=pan-history>Pan into history</button><button id=clear-history-pan>Back to live</button><button id=revise-history>Revise a visible candle</button><button id=short-fixture>Modify short test sample</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
+import {isAdamH4Auto as readH4Auto,formatH4BreakoutReading,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann} from '/src/h4-breakout-gann.js';
+import {heikinAshiBars} from '/src/chart-presentation.js';
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
+import {normalizeAdam} from '/src/adam-conversation.js';
+import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '/src/adam-rsi-atr-reading.js';
+import {createGuidedPlayback,isAdamClearChart,isAdamAmbiguousClearChart} from '/src/adam-guided-plot.js';
+import {createMarketDrawingState} from '/src/manual-market-drawings.js';
+import {adamTermExplanations} from '/src/adam-chart-action.js';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from '/src/adam-context-copy.js';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
-import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading} from '/src/adam-scenario-study.js';
+import {createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from '/src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
+import {validBar as validMarketBar} from '/src/market.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
+import {describeTradeFeedContext} from '/src/trade-feed-context.js';
+import {visibleBiquoteMarketStatus} from '/src/biquote-market-status.js';
 const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
 const phrase=(en,tr)=>useEnglish?en:tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
-const chartType='candles',chartBroker='',tracked=null,feedWarning=false,liveState={},pairWorkspace=null,view='bars',state='ready';
-let replayEnd=null;
+let chartType='candles';
+const chartBroker='',tracked=null,liveState={},pairWorkspace=null,view='bars',state='ready',uploadState='idle';
+let feedWarning=false;
+window.setTestPresentation=type=>{chartType=type;draw();return [bars.at(-1)[4],heikinAshiBars(bars,loadedInterval).at(-1)[4]].map(priceText);};
+window.setRetainedFeed=(failed)=>{feedWarning=failed;};
+const liveScopeKey=()=>[tab,source,loadedInterval,fixtureRequest].join('|');
+window.setTestMarketSession=(kind,age=0,matches=true)=>{
+ liveState.marketStatus=kind?{kind,checkedAt:Date.now()-age}:null;
+ liveState.key=matches?liveScopeKey():'previous-chart';
+};
+window.ageGapFixture=()=>{
+ bars=makeBars(280).map(row=>[row[0]-1800,...row.slice(1)]);
+ testOpen=null;marketRevision++;draw();
+};
+let replayEnd=null,fixtureRequest=0;
+const revisionFixture=new URLSearchParams(location.search).has('scope-reload');
 const output=document.querySelector('output'),trace=byId('trace'),chart=byId('chart'),clearGuided={};
 const instruments=['BTC/USD','XAU/USD'].map(name=>({name,code:name.replace('/','')}));
 const instrumentsByName=new Map(instruments.map(i=>[i.name,i]));
 const resolveChartQuestion=name=>{const choices=instruments.filter(i=>i.code===name.replace('/','').toUpperCase());return {instrument:choices[0],choices};};
-const currentSymbol=()=>[tab],chartTabOwner=()=>tab+'|'+loadedInterval,chartTabTarget=s=>({symbol:[s.symbol,s.symbol==='BTC/USD']});
+const currentSymbol=()=>[tab],chartTabOwner=()=>tab+'|'+loadedInterval+(revisionFixture?'|'+fixtureRequest:''),chartTabTarget=s=>({symbol:[s.symbol,s.symbol==='BTC/USD']});
 const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const priceText=n=>n.toFixed(3),timeLabel=String,canvas=chart.getContext('2d');
 const historicalSettings=()=>({total:0,horizon:12});
-const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>true,visibleBiquoteMarketStatus=s=>s.marketStatus??null;
+const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>!feedWarning;
+const isAdamH4Auto=input=>new URLSearchParams(location.search).has('h4')&&readH4Auto(input);
+const marketConnectionEpoch=0,withinRequestBudget=async(signals,timeout,callback)=>callback(signals[0]);
+const fetchBars=async([name],period)=>{
+ if(name!==tab||period!=='240')throw Error('Wrong H4 request');
+ const edge=Math.floor(Date.now()/14400000)*14400;
+ return {source,series:Array.from({length:120},(_,i)=>[edge-(120-i)*14400,100,102,98,101])};
+};
+const adamFxActiveTab=()=>null; // This scenario fixture has no native chart-tab strip.
 const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
-const liveCandidateContext=()=>({kind:'ready'}),isExtraChartPeriod=()=>false;
+${source('function liveCandidateContext(', 'function frozenChartDecision(')}
+const originalLiveCandidateContext=liveCandidateContext;
+liveCandidateContext=()=>byId('clear-history-pan').dataset.gapTour?originalLiveCandidateContext():{kind:'ready'};
+const isExtraChartPeriod=()=>false;
 const currentChartTabScope=()=>({symbol:tab,type:chartType,interval:loadedInterval});
 const adamStudyScope=()=>({symbol:tab,source,interval:loadedInterval});
 const adamDialogueOwner=chartTabOwner;
@@ -46,7 +81,15 @@ function makeBars(n,period=loadedInterval){
  return [now-(n-i)*step,o,Math.max(o,c)+2,Math.min(o,c)-2,c];});
 }
 let bars=makeBars(280);
-const currentOpenCandle=()=>null,currentLiveQuote=()=>null;
+let testOpen=null;
+const currentOpenCandle=()=>testOpen,currentLiveQuote=()=>null;
+window.observeDraftStop=()=>{
+ const plan=lastCompletedAdamStudy,stop=plan.selection.levels.stop;
+ testOpen=[plan.scan.at,stop,stop,stop,stop];
+ draw(); // Normal chart repaint records the touch without another scan.
+ testOpen=null;
+ return plan.stopTouched===true;
+};
 const readChartTab=async s=>{
  const rows=makeBars(280,s.interval);
  // The unmodified 280-bar fixture closes outside both range stops.
@@ -56,11 +99,24 @@ const readChartTab=async s=>{
  }
  return {kind:'ready',bars:rows};
 };
-const installChartTab=(p,s)=>{tab=s.symbol;loadedInterval=s.interval;source='biquote';bars=p.bars;marketRevision++;return true;};
+const installChartTab=(p,s)=>{fixtureRequest++;tab=s.symbol;loadedInterval=s.interval;source='biquote';bars=p.bars;marketRevision++;if(revisionFixture)draw();return true;};
 const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
 const replyAdam=(s,details='',historyReading=null,fullReading=null)=>{chartQuestion={workspaceReply:s,workspaceDetails:details,historyReading,fullReading};output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
+const present=text=>{output.textContent=text;};
+const visibleCandleEnd=()=>bars.length-chartOffset,format=n=>n.toFixed(3);
+const chartReadinessEvidence=({last,minutes})=>({kind:'ready',lastClosed:last+minutes*60});
+${source('function currentAdamIndicatorReading(', 'function adamPriceAlarmScope(')}
+window.getFixtureStudy=()=>({close:lastCompletedAdamStudy?.closeTime,paused:lastCompletedAdamStudy?.stopTouched===true,
+ running:chartQuestion?.studyJob===true});
+window.setAtrFixtureGap=()=>{bars.splice(bars.length-5,1);draw();};
 function renderChartAnswer(){
+ if(chartQuestion){
+  ${source('  if(chartQuestion.smaReading||chartQuestion.rsiAtrReading||chartQuestion.smaCrossReading){', '  if(chartQuestion.workshopRun){')}
+
+  ${source('  if(chartQuestion.termExplanations?.length){','\n  }\n').trim()}
+  }
+ }
  const q=chartQuestion;
  if(q?.comparisonStudy)output.textContent=currentStudyAnswer(q.comparisonStudy).text;
  else if(q?.workspaceReply)output.textContent=q.workspaceReply;
@@ -96,14 +152,52 @@ function draw(){
   ${source('      comparisonPaint=()=>{','    }\n    const high = Math.max(tick')}
  }
  comparisonPaint?.();chart.dataset.visible=String(!!projection?.visible);
+ chart.dataset.referenceOnly=String(projection?.reference===true);
+ const gapTour=chartQuestion?.gapTour;
+ paintAdamGapTour(context,{first,closedBars,position,priceY,box:marketClip});
+ chart.dataset.gapVisible=String(!!gapTour?.painted);
+ if(gapTour?.painted)chart.dataset.gapLast=String(gapTour.rows.at(-1)[0]+Number(loadedInterval)*60);
 }
 ${source('const adamChartSymbolShortcuts=', 'function adamMetalCatalogAnswer(')}
+${source('function adamHeikinSourceBasis(', 'function adamFxText(')}
 ${source('async function preflightAdamChart(', 'function readAdamDialogue(')}
 ${source('function adamVerifiedClosedChartWindow(', 'function adamRelativePanScope(')}
 ${source('let adamScenarioLayer=null;', 'function liveAdamScenarioProof(')}
+const objectTreeCurrentKey=owner=>owner;
+${source('function runAdamClearChart(){','function startGuided(')}
+const marketDrawings=createMarketDrawingState();
+const objectTreeScope=()=>chartTabOwner()+'|'+source;
+const guided=createGuidedPlayback({paint:()=>{if(guided.get())guided.get().visible=true;draw();},
+ allowed:()=>false,schedule:requestAnimationFrame,cancel:cancelAnimationFrame});
+const archives=new Map();
+window.seedClearingLayers=async()=>{
+ const scope=objectTreeScope(),other='other-chart';
+ for(const key of [other,scope]){
+  marketDrawings.setScope(key);marketDrawings.select('horizontal');
+  marketDrawings.point({time:bars.at(-1)[0],price:4140});
+ }
+ archives.set(scope,structuredClone(marketDrawings.get().items));
+ for(const group of ['fx','structure'])await new Promise(finish=>guided.start({
+  group,ownerKey:chartTabOwner(),identity:guidedIdentity(),count:1,
+  ...(group==='fx'?{watch:{channel:{request:{fx:true},fxTab:null}}}:{examples:[{}]}),finish
+ }));
+};
+window.clearingState=()=>{
+ const scope=objectTreeScope(),local=marketDrawings.get().items.length;
+ marketDrawings.setScope('other-chart');
+ const other=marketDrawings.get().items.length;marketDrawings.setScope(scope);
+ return {local,other,archive:archives.get(scope)?.length,fx:[guided.get(),guided.getRetained()].some(x=>x?.group==='fx'),
+  structure:[guided.get(),guided.getRetained()].some(x=>x?.group==='structure')};
+};
+${source('function isAdamBareDraw(', 'function isAdamFxCandleReadiness(')}
 byId('question-form').onsubmit=e=>{
  e.preventDefault();const rawMessage=document.querySelector('input').value;output.textContent='';
+ ${source('  const choiceTurn=chartQuestion,drawChoice=choiceTurn?.drawChoice;', '  const scopedAction=')}
+ ${source('  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))','  if(chartReadingDock?.isOpen()&&isAdamFxVsIctQuestion(rawMessage))')}
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
+ const input=rawMessage;
+ ${source('  const termExplanations=chartReadingDock?.isOpen()?adamTermExplanations(input):[];', '  const earlyGuard=')}
+ ${source('  const rsiAtrTypes=chartReadingDock?.isOpen()?readAdamRsiAtrQuestion(input):null;', '  const smaCrossMode=')}
  replyAdam('No match');
 };
 byId('outcome').onclick=()=>{
@@ -130,7 +224,12 @@ byId('observation').onclick=()=>{
  const anchor=marketNow/1000-(n+1)*300;
  bars=[[anchor,98,100,97,99],...Array.from({length:n},(_,i)=>[anchor+(i+1)*300,98,99,97,98]),
   [marketNow/1000,98,115,90,110]];
+ if(byId('observation').dataset.wick==='true')bars[n]=[anchor+n*300,98,103,97,99];
+ if(byId('observation').dataset.onlyBody==='true')bars[n]=[anchor+n*300,103,105,99,101];
+ if(byId('observation').dataset.clearance==='true')bars[n]=[anchor+n*300,98,104,97,101];
  lastCompletedAdamStudy={...lastCompletedAdamStudy,closeTime:anchor,scan:{at:anchor+300,horizon:6,window:[bars[0]]}};
+ if(byId('observation').dataset.clearance==='true')Object.assign(lastCompletedAdamStudy.selection.levels,
+  {pattern:'double-bottom',ruleVersion:'adam-rules-4',minBody:1,minClearance:2});
 };
 byId('retest').onclick=()=>{
  byId('outcome').onclick();
@@ -163,15 +262,21 @@ byId('readiness').onclick=()=>{
  const here=[a,98,100,97,99];
  bars=[here];
  lastCompletedAdamStudy={...lastCompletedAdamStudy,closeTime:a,scan:{at:a+300,horizon:6,window:[here]}};
- liveState.marketStatus={kind:mode==='closed'?'closed':'open'};
  autoFollow=mode!=='paused';
  if(mode==='forming')bars.push([a+300,100,101,98,99]);
  if(mode==='new'){bars.push([a+300,100,101,98,99]);marketNow+=300000;}
+ if(mode==='gap'){bars.push([a+600,100,101,98,99]);marketNow+=600000;}
+ if(mode==='invalid-last'){
+   bars.push([a+600,100,101,98,99],[a+900,100,99,98,101],[a+1200,100,102,98,101]);
+   marketNow+=900000;
+ }
+ window.setTestMarketSession(mode==='closed'?'closed':'open');
 };
 byId('pan-history').onclick=()=>{chartOffset=33;hovered=18;keyboardCandle=22;draw();
  chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);
 };
 byId('clear-history-pan').onclick=()=>{
+ if(byId('clear-history-pan').dataset.refresh)autoFollow=byId('clear-history-pan').dataset.refresh==='on';
  chartOffset=0;
  replayEnd=Number(byId('clear-history-pan').dataset.replay)||null;
  const fixture=Number(byId('clear-history-pan').dataset.load);
@@ -200,11 +305,19 @@ byId('clear-history-pan').onclick=()=>{
      return [at,close-body,close+1,close-1,close];
    });
  }
+ const gap=byId('clear-history-pan').dataset.gapTour;
+ if(gap){
+   tab='NASDAQ 100 CFD';source='biquote';
+   bars=gap==='short'||gap==='short-invalid'?makeBars(14).filter((b,i)=>i!==7&&i!==11):makeBars(280).filter((b,i)=>i!==277);
+   if(gap==='short-invalid')bars[2]=[bars[2][0],100,99,98,101];
+   marketRevision++;
+ }
  if(byId('clear-history-pan').dataset.flat==='true')bars=bars.map(([at])=>[at,4000,4001,3999,4000]);
  draw();
 };
 byId('revise-history').onclick=()=>{const i=bars.length-chartOffset-3;
- bars=bars.map((row,n)=>n===i?[row[0],row[1],row[2]+.125,row[3],row[4]]:row);draw();
+ bars=bars.map((row,n)=>n===i?[row[0],row[1],row[2]+.125,row[3],row[4]]:row);if(byId('revise-history').dataset.acceptRevision==='true')marketRevision++;draw();
+ if(byId('revise-history').dataset.refreshAnswer==='true')renderChartAnswer();
 };
 let shortSaved=null;
 byId('short-fixture').onclick=()=>{
@@ -226,7 +339,7 @@ byId('clip').onclick=()=>{testBottom=testBottom===325?80:325;draw();};
 byId('forget').onclick=()=>replyAdam('Başka yanıt');
 byId('stop').onclick=()=>{chartQuestion?.dialogueJob?.abort();chartQuestion=null;draw();output.textContent='Cancelled';};
 byId('next').onclick=()=>{marketNow+=300000;bars=makeBars(300);marketRevision++;draw();renderChartAnswer();};
-chart.onclick=()=>{chartOffset=1;draw();chart.dataset.reference=String(Boolean(studyProjection()?.reference));chartOffset=0;loadedInterval='60';marketRevision++;draw();chart.dataset.hour=String(Boolean(studyProjection()?.reference));renderChartAnswer();};
+chart.onclick=()=>{chartOffset=1;draw();chart.dataset.reference=String(Boolean(studyProjection()?.reference));chartOffset=0;loadedInterval='60';fixtureRequest++;marketRevision++;draw();chart.dataset.hour=String(Boolean(studyProjection()?.reference));renderChartAnswer();};
 byId('other').onclick=()=>{tab=byId('other').dataset.symbol??'BTC/USD';source=byId('other').dataset.provider??'Kraken';marketRevision++;draw();renderChartAnswer();};
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -248,8 +361,1226 @@ try{
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?scope-reload&lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const trace=page.locator('#trace');
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    const anchor=await canvas.getAttribute('data-latest-close');
+    assert.equal(await page.evaluate(()=>window.observeDraftStop()),true);
+    await canvas.click(); // Change 5m to 60m; chart owner generation also changes.
+    const oldTrace=await trace.textContent();
+    await send('Emin misin?'); // Reopens the 5m source with a new owner generation.
+    await wait(tr?/Daha yeni doğrulanmış bir kapanış yok.*Taslak duraklatılmış durumda/is:
+      /No newer verified close.*The draft remains paused/is);
+    assert.equal(await canvas.getAttribute('data-latest-close'),anchor);
+    assert.equal(await canvas.getAttribute('data-reference-only'),'true','only the historical reference may remain');
+    assert.doesNotMatch((await trace.textContent()).slice(oldTrace.length),/kapanmış mum kontrolü|checks on closed candles|Çizim grafikte doğrulandı|Chart overlay rendered/i);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Entry test|Giriş koşulu|Koşullu|Conditional/);
+  }
+  console.log('A reloaded source interval cannot revive a paused ADAM plan on the same close at '+width+'px.');
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    const anchor=await canvas.getAttribute('data-latest-close');
+    assert(await page.evaluate(()=>window.observeDraftStop()));
+    const revised=page.locator('#revise-history');
+    await revised.evaluate(el=>{el.dataset.acceptRevision='true';el.dataset.refreshAnswer='true';});
+    await revised.click();
+    const paused=tr?/Daha yeni doğrulanmış bir kapanış yok.*Taslak duraklatılmış durumda/is:
+      /No newer verified close.*The draft remains paused/is;
+    await wait(tr?/taslak duraklatılmış durumda|sekiz senaryo|koşullu|yeni bir karşılaştırma iste/i:
+      /draft remains paused|conditional|request a fresh comparison/i);
+    await page.waitForFunction(()=>!window.getFixtureStudy().running);
+    assert.match(await answer.innerText(),paused,'a same-close OHLC revision must not reactivate a stopped draft');
+    assert.equal(await canvas.getAttribute('data-latest-close'),anchor);
+    assert.equal(await canvas.getAttribute('data-reference-only'),'true');
+    assert.equal(await page.evaluate(()=>window.getFixtureStudy().paused),true);
+    await page.locator('#next').click();
+    await page.waitForFunction(at=>window.getFixtureStudy().close+300>Number(at)&&!window.getFixtureStudy().running,anchor);
+    assert.doesNotMatch(await answer.innerText(),paused);
+    assert.equal(await canvas.getAttribute('data-reference-only'),'false');
+  }
+  console.log('A same-close data revision cannot auto-refresh a paused ADAM draft; a new close can at '+width+'px.');
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    const anchor=await canvas.getAttribute('data-latest-close');
+    assert(await page.evaluate(()=>window.observeDraftStop()));
+    const trace=page.locator('#trace');
+    const paused=tr?/aynı taslak.*daha yeni doğrulanmış kapanış/i:/same draft.*newer verified close/i;
+    for(const command of ['XAUUSD işlem önerisi ver çizme','XAUUSD işlem önerisi ver']){
+      await page.locator('#forget').click();
+      const oldTrace=await trace.textContent();
+      await send(command);
+      await wait(tr?/aynı taslak|koşullu/i:/same draft|conditional/i);
+      assert.match(await answer.innerText(),paused,'a new request must not present the same stopped draft as a new proposal');
+      assert.doesNotMatch(await answer.innerText(),/TP |SL |Entry test|Giriş koşulu|Koşullu|Conditional/);
+      assert.doesNotMatch((await trace.textContent()).slice(oldTrace.length),/Çizim grafikte doğrulandı|Chart overlay rendered/);
+      assert.equal(await page.evaluate(()=>window.getFixtureStudy().paused),true);
+      assert.equal(await canvas.getAttribute('data-latest-close'),anchor);
+    }
+    await page.locator('#next').click();
+    await send('XAUUSD işlem önerisi ver çizme');
+    const oldOpen=Number(anchor)-300;
+    await page.waitForFunction(at=>window.getFixtureStudy().close>at&&!window.getFixtureStudy().running,oldOpen);
+    assert.doesNotMatch(await answer.innerText(),paused);
+  }
+  console.log('A fresh ADAM request cannot reissue the same stopped draft on the same close at '+width+'px.');
+  // A question about showing a saved plan is not permission to draw it.
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.locator('#clear-history-pan').click();
+    await send('XAUUSD işlem önerisi ver çizme');
+    await wait(tr?/Koşullu/:/Conditional/);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    const draws=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send('Grafikte göster?');
+    assert.match(await answer.innerText(),tr?/Yeni çizim yapmadım/:/I did not draw the plan/);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    await send('Grafikte göster');
+    await wait(tr?/Koşullu/:/Conditional/);
+    assert.equal(await canvas.getAttribute('data-visible'),'true');
+    assert.doesNotMatch(await answer.innerText(),tr?/Emir açıldı/:/Order placed/);
+  }
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    const fixture=page.locator('#readiness'),trace=page.locator('#trace');
+    await fixture.evaluate(el=>el.dataset.mode='invalid-last');
+    await fixture.click();
+    const baseline=Date.UTC(2026,11,21,16)/1000;
+    const valid=baseline+600,invalid=baseline+900,forming=baseline+1200;
+    const question=tr?'Bu plan için son doğrulanmış kapanış ne zaman?':'When was the last verified close for this plan?';
+    const loaded=tr?'Son yüklü kapanış (bu plan için doğrulanmadı): ':'Last loaded close (not verified for this plan): ';
+    const drawCount=await canvas.getAttribute('data-draws'),oldTrace=await trace.textContent();
+    await send(question);
+    assert.match(await answer.innerText(),tr?/kesintili veya geçersiz/:/not continuous or valid/);
+    assert.ok((await answer.innerText()).includes(loaded+valid),await answer.innerText());
+    assert.doesNotMatch(await answer.innerText(),new RegExp(invalid+'|'+forming));
+    assert.doesNotMatch(await answer.innerText(),tr?/Son doğrulanmış kapanış:/:/Last verified close:/);
+    assert.equal(await canvas.getAttribute('data-draws'),drawCount);
+    assert.equal(await trace.textContent(),oldTrace);
+    await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
+    await send(question);
+    assert.match(await answer.innerText(),tr?/Bağlantı yok/:/Offline/);
+    assert.doesNotMatch(await answer.innerText(),new RegExp(invalid+'|'+forming));
+    await page.locator('canvas').click();
+    await send(question);
+    assert.match(await answer.innerText(),tr?/kaynak zaman dilimine dön/:/Return to the plan’s source interval/);
+    assert.doesNotMatch(await answer.innerText(),new RegExp(valid+'|'+invalid+'|'+forming));
+  }
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const ask=tr?'Planı ne bozar?':'What invalidates this plan?';
+    const reached=tr?/Daha önce stop sınırına temas kaydedildi/:/A touch at the stop boundary was already recorded/;
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    const before=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send(ask);
+    assert.match(await answer.innerText(),tr?/Teyitten önce fiyat stop seviyesine ulaşırsa/:/Before confirmation, a price touch/);
+    assert.doesNotMatch(await answer.innerText(),reached);
+    assert.equal(await canvas.getAttribute('data-draws'),before);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    assert.equal(await page.evaluate(()=>window.observeDraftStop()),true);
+    const latchedDraws=await canvas.getAttribute('data-draws'),latchedTrace=await page.locator('#trace').textContent();
+    const pausedFrame=await canvas.evaluate(el=>el.toDataURL());
+    await send('Grafikte göster');
+    await wait(tr?/Stop teması nedeniyle plan hâlâ duraklatıldı.*Yeni çizim yapmadım/is:
+      /The stop touch still pauses this plan.*I did not draw it again/is);
+    assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
+    assert.equal(await page.locator('#trace').textContent(),latchedTrace);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),pausedFrame);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
+    await send('Emin misin?');
+    await wait(tr?/Daha yeni doğrulanmış bir kapanış yok.*Taslak duraklatılmış durumda/is:
+      /No newer verified close.*The draft remains paused/is);
+    assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
+    assert.equal(await page.locator('#trace').textContent(),latchedTrace);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),pausedFrame);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test|Koşullu|Conditional/);
+    await send(ask);assert.match(await answer.innerText(),reached);
+    assert.match(await answer.innerText(),tr?/yeni teyit değil/:/not a new confirmation/);
+    assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
+    assert.equal(await page.locator('#trace').textContent(),latchedTrace);
+    const whyWait=tr?'Bu plan neden beklemede?':'Why is this plan on hold?';
+    const paused=tr?/Teyitten önce stop sınırına temas kaydedildi/:/A stop touch was recorded before confirmation/;
+    for(const question of [tr?'Giriş için ne eksik?':'What is still needed to confirm the entry?',whyWait]){
+      await send(question);
+      assert.match(await answer.innerText(),paused);
+      assert.match(await answer.innerText(),tr?/kapanmış mumla yeniden kontrol/:/recheck with a closed candle/);
+      assert.doesNotMatch(await answer.innerText(),/Eksik koşul:|Required:|[<>] [0-9]/);
+    }
+    const when=tr?'Bu plan ne zaman tekrar kontrol edilmeli?':'When should I recheck the plan?';
+    const pauseClose=tr?/Stop teması nedeniyle taslak duraklatıldı.*yeni ve doğrulanmış bir kapanış/:/The stop touch paused the draft.*new verified close/;
+    await send(when);
+    assert.match(await answer.innerText(),pauseClose);
+    const close=await canvas.getAttribute('data-latest-close');
+    assert.match(await answer.innerText(),new RegExp((tr?'Son doğrulanmış kapanış: ':'Last verified close: ')+close));
+    assert.doesNotMatch(await answer.innerText(),tr?/beklenen sonraki kapanış:/:/expected next close:/);
+    await page.evaluate(()=>window.setTestMarketSession('closed'));
+    await send(when);
+    assert.match(await answer.innerText(),tr?/piyasanın kapalı olduğunu bildiriyor/:/market is closed/);
+    assert.doesNotMatch(await answer.innerText(),new RegExp(close));
+    await page.evaluate(()=>window.setTestMarketSession(null));
+    assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
+    await send(tr?'Bu plan neden beklemede ve FX çiz?':'Why is this plan on hold and draw FX?');
+    assert.equal(await answer.innerText(),'No match');
+    assert.equal(await page.locator('#trace').textContent(),latchedTrace);
+    await send(tr?'Planı ne bozar ve FX çiz?':'What invalidates this plan and draw FX?');
+    assert.equal(await answer.innerText(),'No match');
+    assert.equal(await canvas.getAttribute('data-draws'),latchedDraws);
+    await page.locator('#next').click();
+    await send(ask);
+    assert.match(await answer.innerText(),tr?/artık güncel değil/:/not current on this chart/);
+    assert.doesNotMatch(await answer.innerText(),reached);
+    await send(whyWait);
+    assert.match(await answer.innerText(),tr?/artık güncel değil/:/not current on this chart/);
+    assert.doesNotMatch(await answer.innerText(),paused);
+    await page.locator('#other').click();
+    await send(ask);
+    assert.match(await answer.innerText(),tr?/kontrol edilecek bir plan yok/:/Ask for a plan on this chart first/);
+    assert.doesNotMatch(await answer.innerText(),reached);
+    await send(whyWait);assert.equal(await answer.innerText(),'No match');
+  }
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const ask=tr?'Tetiklenmesi için ne eksik?':'What is still needed to confirm the entry?';
+    await send(ask);assert.equal(await answer.innerText(),'No match');
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    const draws=await canvas.getAttribute('data-draws'),trace=await page.locator('#trace').textContent();
+    await send(ask);
+    assert.match(await answer.innerText(),tr?/Son incelediğim kapanıştaki karar/:/For the decision at the last analyzed close/);
+    assert.match(await answer.innerText(),tr?/Eksik koşul:.*kapanışı.*[<>] [0-9]/:/Required:.*close.*[<>] [0-9]/);
+    assert.match(await answer.innerText(),tr?/Fitil tek başına teyit sayılmaz/:/A wick alone does not qualify/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |2056/);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    await send(tr?'Tetiklenmesi için ne eksik ve FX çiz?':'What is still needed to confirm the entry and draw FX?');
+    assert.equal(await answer.innerText(),'No match');
+    await canvas.click();
+    await send(ask);
+    assert.match(await answer.innerText(),tr?/Önceki karar bu grafikte artık güncel değil/:/The previous decision is not current on this chart/);
+    assert.doesNotMatch(await answer.innerText(),/[<>] [0-9]|Fitil tek başına|A wick alone/);
+    await page.locator('#other').click();
+    await send(ask);assert.equal(await answer.innerText(),'No match');
+  }
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+(tr?'tr':'en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send('XAUUSD işlem önerisi ver');
+    await wait(tr?/Koşullu/:/Conditional/);
+    assert.equal(await canvas.getAttribute('data-visible'),'true');
+    await page.evaluate(()=>window.seedClearingLayers());
+    assert.deepEqual(await page.evaluate(()=>window.clearingState()),{local:1,other:1,archive:1,fx:true,structure:true});
+    const beforeClear={local:1,other:1,archive:1,fx:true,structure:true};
+    const drawCount=await canvas.getAttribute('data-draws');
+    for(const ambiguous of (tr?['Temizle?', '“Temizle grafiği”']:['Clear chart?', '“Clear the chart”'])){
+      await send(ambiguous);
+      assert.deepEqual(await page.evaluate(()=>window.clearingState()),beforeClear,ambiguous);
+      assert.equal(await canvas.getAttribute('data-visible'),'true',ambiguous);
+      assert.equal(await canvas.getAttribute('data-draws'),drawCount,ambiguous);
+      assert.match(await answer.innerText(),tr?/Grafikte hiçbir şeyi silmedim/:/Nothing was removed from the chart/,ambiguous);
+    }
+    await send(tr?'temizle grafiği':'Clear the chart');
+    await wait(tr?/çizimleri temizledim/:/Cleared the drawings/);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    assert.deepEqual(await page.evaluate(()=>window.clearingState()),{local:0,other:1,archive:1,fx:false,structure:false});
+    await send('Bu plan grafiğe çizildi mi?');
+    await wait(tr?/Planın çizimini temizledim; plan kaydı duruyor/:/Cleared the plan drawing; the plan record was kept/);
+    await send(tr?'Bu taslak alış mı satış mı?':'Was this draft long or short?');
+    await wait(tr?/Kayıtlı koşullu taslağın yönü/:/Saved conditional draft direction/);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    await send(tr?'Emin misin?':'Are you sure?');
+    await wait(tr?/Yeniden kontrol ettim/:/Rechecked/);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+(tr?'/?lang=tr':'/?lang=en'));
+    const fixture=page.locator('#clear-history-pan'),trace=page.locator('#trace');
+    await fixture.evaluate(el=>{el.dataset.gapTour='partial';el.dataset.forming='true';});
+    await fixture.click();
+    const latest=Number(await canvas.getAttribute('data-latest-close'));
+    const asked=tr?'Analizde veri boşluğu nerede?':'Where is the data gap in the analysis?';
+    const gap=[latest-900,latest-600].join(' → ');
+    const expected=tr?/Görünen aralıktaki veri boşluğu:/:/Observed gap in the visible range:/;
+    const old=await trace.textContent(),draws=await canvas.getAttribute('data-draws'),pixels=await canvas.evaluate(el=>el.toDataURL());
+    await send(asked);
+    assert.match(await answer.innerText(),expected);
+    assert.ok((await answer.innerText()).includes(gap),(await answer.innerText()));
+    assert.match(await answer.innerText(),tr?/Nedenini doğrulamadım/:/did not verify the cause/);
+    assert.doesNotMatch(await answer.innerText(),/RSI14|TP |SL |Piyasa kapalı|Market closed/);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await trace.textContent(),old);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),pixels);
+    await fixture.evaluate(el=>el.dataset.gapTour='short-invalid');
+    await fixture.click();
+    await send(asked);
+    assert.match(await answer.innerText(),tr?/mumları doğrulayamadım/:/could not verify the visible closed candles/);
+    assert.doesNotMatch(await answer.innerText(),/→/);
+    await page.locator('#other').click();
+    await fixture.evaluate(el=>{delete el.dataset.gapTour;el.dataset.load='280';});
+    await fixture.click();
+    await send(asked);
+    assert.match(await answer.innerText(),tr?/doğrulanmış.*zaman boşluğu yok/:/No time gaps between verified closed candles/);
+    assert.doesNotMatch(await answer.innerText(),/→|NASDAQ/);
+    for(const prompt of (tr?['Analizde veri boşluğu nerede ve FX çiz','Analizde veri boşluğu nerede söyleme']:
+       ['Where is the data gap in the analysis and draw FX','Do not tell me where the data gap in the analysis is'])){
+      await send(prompt);
+      assert.doesNotMatch(await answer.innerText(),/zaman boşluğu yok|No time gaps|→/);
+    }
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?lang=tr&h4=1');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await send('Analiz et');
+  await wait(/Aynı kaynaktan 4s kırılım ve Gann kontrol edildi/);
+  assert.doesNotMatch(await answer.innerText(),/Giriş koşulu|TP |SL /);
+  console.log('ADAM chart analysis adds the standalone H4 Gann check without changing a trade plan at '+width+'px.');
+  for(const tr of [true,false]){
+    await page.goto('http://127.0.0.1:'+server.address().port+(tr?'/?lang=tr':'/?lang=en'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const fixture=page.locator('#clear-history-pan'),trace=page.locator('#trace');
+    await fixture.evaluate(el=>{el.dataset.gapTour='partial';});
+    await fixture.click();
+    const analyze=tr?'Analiz et':'Analyze';
+    const gap=tr?'Analizde veri boşluğu nerede?':'Where is the data gap in the analysis?';
+    const closed=tr?/Piyasa kapalı/:/Market closed/;
+    const gapHeadline=tr?/Son mum dizisi kesintili/:/Recent candle sequence is interrupted/;
+    const staleHeadline=tr?/Kapanmış mumlar güncel değil/:/Closed candles are not up to date/;
+    const offline=tr?/İnternet bağlantısı yok/:/No internet connection/;
+    const liveAction=/TP |SL |Giriş koşulu|Entry test|Grafiğe çiziliyor|Tracing verified/i;
+    const visibleFacts=tr?/Ekrandaki 50 kapanmış mum/:/50 visible closed candles/;
+    const lastFact=tr?'Son görünen kapanış: ':'Last visible close: ';
+    const observedGap=tr?/Son görülen veri boşluğu: .* → /:/Last observed data gap: .* → /;
+    const checkFacts=async(reply,hasGap)=>{
+      assert.match(reply,visibleFacts);
+      const last=await canvas.getAttribute('data-last-close');
+      assert.ok(reply.includes(lastFact+last),reply);
+      if(hasGap)assert.match(reply,observedGap);
+      else assert.doesNotMatch(reply,observedGap);
+      assert.doesNotMatch(reply,liveAction);
+    };
+    const pixels=await canvas.evaluate(el=>el.toDataURL());
+    for(const [matches,age,expected] of [[false,0,gapHeadline],[true,120000,gapHeadline],[true,0,closed]]){
+      await page.evaluate(([matches,age])=>window.setTestMarketSession('closed',age,matches),[matches,age]);
+      await send(analyze);
+      const attempt=await answer.textContent();
+      assert.match(attempt,expected);
+      if(expected!==closed)assert.doesNotMatch(attempt,closed);
+      await checkFacts(attempt,true);
+      const before=await trace.textContent();
+      await send(gap);
+      assert.match(await answer.textContent(),/→/);
+      assert.doesNotMatch(await answer.textContent(),closed);
+      assert.equal(await trace.textContent(),before);
+      assert.equal(await canvas.evaluate(el=>el.toDataURL()),pixels);
+    }
+    await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
+    await send(analyze);
+    assert.match(await answer.textContent(),offline);
+    await checkFacts(await answer.textContent(),true);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),pixels);
+    assert.doesNotMatch(await answer.textContent(),closed);
+    await send(gap);
+    assert.match(await answer.textContent(),/→/);
+    assert.doesNotMatch(await answer.textContent(),closed);
+    await page.evaluate(()=>{delete navigator.onLine;window.setTestMarketSession('closed',120000);window.ageGapFixture();});
+    await send(analyze);
+    assert.match(await answer.textContent(),staleHeadline);
+    await checkFacts(await answer.textContent(),false);
+    assert.doesNotMatch(await answer.textContent(),closed);
+    await send(gap);
+    assert.match(await answer.textContent(),tr?/zaman boşluğu yok/:/No time gaps/);
+    assert.doesNotMatch(await answer.textContent(),closed);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    const [original,heikin]=await page.evaluate(()=>window.setTestPresentation('heikin'));
+    assert.notEqual(original,heikin);
+    await send(analyze);
+    const transformedView=await answer.textContent();
+    const basis=tr?'Heikin Ashi görünümü; hesap kaynak OHLC mumlarından.':'Heikin Ashi view; calculated from source OHLC candles.';
+    const lastSource=tr?'Son kaynak mum kapanışı: ':'Last source candle close: ';
+    const at=await canvas.getAttribute('data-last-close');
+    assert.ok(transformedView.includes(basis),transformedView);
+    assert.ok(transformedView.includes(lastSource+at+' · '+original),transformedView);
+    assert.ok(!transformedView.includes(lastFact),transformedView);
+    assert.doesNotMatch(transformedView,liveAction);
+    await page.evaluate(()=>window.setTestPresentation('candles'));
+    console.log('Heikin Ashi fallback distinguishes displayed and source candle closes at '+width+'px '+(tr?'TR':'EN')+'.');
+    await page.evaluate(()=>window.setRetainedFeed(true));
+    const retainedPixels=await canvas.evaluate(el=>el.toDataURL());
+    await send(analyze);
+    const retained=tr?/Piyasa verisini yenileyemedim/:/I could not refresh market data/;
+    assert.match(await answer.textContent(),retained);
+    await checkFacts(await answer.textContent(),false);
+    for(const request of (tr?['XAU/USD işlem önerisi ver','XAU/USD grafiği derinlemesine analiz et']:
+      ['XAU/USD trade plan','Analyze the chart XAU/USD'])){
+      await send(request);
+      assert.doesNotMatch(await answer.textContent(),visibleFacts);
+      assert.doesNotMatch(await answer.textContent(),liveAction);
+      assert.equal(await canvas.evaluate(el=>el.toDataURL()),retainedPixels);
+    }
+    await page.evaluate(()=>window.setRetainedFeed(false));
+    await send(analyze);
+    assert.match(await answer.textContent(),staleHeadline);
+    assert.doesNotMatch(await answer.textContent(),retained);
+    console.log('A failed quote refresh keeps NASDAQ chart analysis read-only at '+width+'px '+(tr?'TR':'EN')+'.');
+    await fixture.evaluate(el=>{el.dataset.gapTour='short-invalid';});
+    await fixture.click();
+    await send(analyze);
+    assert.doesNotMatch(await answer.textContent(),tr?/Son görünen kapanış:|Ekrandaki \d+ kapanmış mum/:/Last visible close:|\d+ visible closed candles/);
+    await page.evaluate(()=>window.setRetainedFeed(true));
+    await send(analyze);
+    assert.match(await answer.textContent(),retained);
+    assert.doesNotMatch(await answer.textContent(),tr?/Son görünen kapanış:|Ekrandaki \d+ kapanmış mum/:/Last visible close:|\d+ visible closed candles/);
+    await page.evaluate(()=>window.setRetainedFeed(false));
+    console.log('Unavailable NASDAQ live analysis reports only verified visible candle facts at '+width+'px '+(tr?'TR':'EN')+'.');
+  }
+  console.log('NASDAQ analysis trusts only a current chart session and separates observed gaps, stale data and offline at '+width+'px.');
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await page.locator('#clear-history-pan').click();
+    const tr=language==='tr',trace=page.locator('#trace');
+    const before=await canvas.evaluate(el=>el.toDataURL()),draws=await canvas.getAttribute('data-draws'),events=await trace.textContent();
+    for(const prompt of (tr?['Bu ATR ne?','ATR nedir?','Bu Atr be']:['What is ATR?','What is ATR(14)?'])){
+      await send(prompt);
+      await wait(tr?/ATR:.*fiyat oynaklığını ölçer.*14 mum.*yönünü.*tahmin etmez/s:
+        /ATR:.*measures price volatility.*14 candles.*direction.*does not predict/s);
+      assert.doesNotMatch(await answer.innerText(),/Mum kapanışı|Candle closed|TP |SL /);
+    }
+    for(const [prompt,range] of (tr?[
+      ['ATR yüksekse ne demek?',/daha geniş/],['ATR düşükse ne demek?',/daha dar/]
+    ]:[
+      ['What does a high ATR mean?',/wider/],['What does a low ATR mean?',/narrower/]
+    ])){
+      await send(prompt);
+      await wait(tr?/ATR:.*aynı sembol ve zaman dilimi.*geçmiş.*yönü.*eşik/s:
+        /ATR:.*same symbol and timeframe.*past.*direction.*cutoff/s);
+      assert.match(await answer.innerText(),range,prompt);
+      assert.doesNotMatch(await answer.innerText(),/Mum kapanışı|Candle closed|TP |SL /);
+    }
+    for(const prompt of (tr?['ATR 14 kaç?','ATR ne ve FX çiz','ATR nedir açıklama yapma','ATR yüksekse ne demek ve FX çiz']:
+      ['What is ATR and draw FX?','Do not explain what ATR is','Do not explain what a high ATR means','What does a low ATR mean and draw FX?'])){
+      await send(prompt);
+      assert.doesNotMatch(await answer.innerText(),/^ATR:/);
+    }
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),before);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await trace.textContent(),events);
+    await send(tr?'Neden ATR değerleri farklı?':'Why are the ATR values different?');
+    await wait(tr?/14 gerçek aralığın basit ortalaması.*Wilder.*kesin nedeni/s:
+      /simple average of 14 true ranges.*Wilder.*exact cause/s);
+    assert.match(await answer.innerText(),tr?/aynı sembol, veri kaynağı, zaman dilimi, ATR dönemi ve kapanış/:
+      /same symbol, data feed, timeframe, ATR period, and candle close/);
+    assert.doesNotMatch(await answer.innerText(),/ATR14:|Mum kapanışı|Candle closed|TP |SL /);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),before);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await trace.textContent(),events);
+    const askValue=tr?'Bu ATR kaç?':'What is the current ATR value?';
+    await send(askValue);
+    await wait(/BTC\/USD · 5 (?:dk)|BTC\/USD · 5m/);
+    await wait(/ATR14: [1-9][0-9]*\.[0-9]{3}/);
+    assert.match(await answer.innerText(),tr?/Mum kapanışı: .*Wilder/s:/Candle closed: .*Wilder/s);
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),before);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await trace.textContent(),events);
+    await page.locator('#other').evaluate(el=>el.dataset.symbol='XAU/USD');
+    await page.locator('#other').click();
+    await wait(tr?/RSI\/ATR örneği değişti/:/RSI\/ATR sample changed/);
+    assert.doesNotMatch(await answer.innerText(),/ATR14:/);
+    await page.evaluate(()=>window.setAtrFixtureGap());
+    await send(askValue);
+    await wait(tr?/ATR14: Yeterli geçerli ve ardışık kapanmış mum yok/:/ATR14: Not enough valid consecutive closed candles/);
+    assert.match(await answer.innerText(),/XAU\/USD/);
+  }
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const tr=language==='tr',ask=tr?'Animasyonu tekrar göster':'Replay the chart animation';
+    const analyze=tr?'Analiz et':'Analyze';
+    const disabled=tr?/animasyonlar kapalı/:/Animations are off/;
+    const updated=tr?/mum verisi değişti.*eski animasyonu tekrarlamadım/s:/candle data changed.*did not replay the old animation/s;
+    const closed=tr?/yeni bir mum kapandı.*eski animasyonu tekrarlamadım/s:/a new candle closed.*did not replay the old animation/s;
+    const missing=tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/;
+    const trace=page.locator('#trace');
+    for(const [change,expected] of [['#next',closed],['#revise-history',updated],['#pan-history',missing],['#other',missing],['#forget',missing]]){
+      await page.reload();
+      await page.locator('#clear-history-pan').click();
+      await send(analyze);await wait(disabled);
+      // Also exercise the compact receipt created after a same-chart follow-up.
+      if(change==='#revise-history'){
+        await send(tr?'Animasyon tamamlandı mı?':'Did the animation finish?');await wait(disabled);
+        await page.locator(change).evaluate(el=>el.dataset.acceptRevision='true');
+      }
+      if(change==='#other')await page.locator(change).evaluate(el=>{el.dataset.symbol='XAU/USD';el.dataset.provider='biquote';});
+      await page.locator(change).click();
+      const beforeTrace=await trace.textContent(),beforeDraw=await canvas.getAttribute('data-draws');
+      const offset=await canvas.getAttribute('data-offset');
+      await send(ask);
+      assert.match(await answer.innerText(),expected,language+' '+change);
+      assert.equal(await trace.textContent(),beforeTrace);
+      assert.equal(await canvas.getAttribute('data-draws'),beforeDraw);
+      assert.equal(await canvas.getAttribute('data-offset'),offset);
+    }
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    const fixture=page.locator('#clear-history-pan'),trace=page.locator('#trace');
+    await fixture.click();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const tr=language==='tr',ask=tr?'Animasyonu tekrar göster':'Replay the chart animation';
+    const missing=tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/;
+    const disabled=tr?/animasyonlar kapalı/:/Animations are off/;
+    const verified=tr?/Çizim grafikte doğrulandı/:/Chart overlay rendered/;
+    const noDraw=await canvas.getAttribute('data-draws');
+    await send(ask);
+    assert.match(await answer.innerText(),missing,ask);
+    assert.equal(await canvas.getAttribute('data-draws'),noDraw);
+    await send(tr?'Çizmeden analiz et':'Analyze without drawing');
+    await wait(tr?/Kapanmış mumlar/:/Closed bars/);
+    await send(ask);await wait(missing);
+    await send(tr?'Grafiği baştan sona oku ve animasyonlu çiz':'Walk me through the whole chart');
+    await wait(disabled);
+    await send(tr?'Animasyon tamamlandı mı?':'Did the animation finish?');await wait(disabled);
+    const priorTrace=(await trace.textContent()).length;
+    const priorDraws=await canvas.getAttribute('data-draws');
+    await send(ask);await wait(disabled);
+    assert.equal(await canvas.getAttribute('data-draws'),priorDraws);
+    assert.equal((await trace.textContent()).length,priorTrace);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await send(ask);await wait(tr?/Okuma kapsamı:/:/Reading coverage:/);
+    assert.match((await trace.textContent()).slice(priorTrace),verified);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    await page.locator('#next').click();
+    const nextTrace=await trace.textContent(),nextDraws=await canvas.getAttribute('data-draws');
+    await send(ask);await wait(tr?/yeni bir mum kapandı/:/a new candle closed/);
+    await send(tr?'Animasyonu tekrar göster ve emir aç':'Replay the chart animation and place an order');
+    assert.equal(await answer.innerText(),'No match');
+    assert.equal(await canvas.getAttribute('data-draws'),nextDraws);
+    assert.equal(await trace.textContent(),nextTrace);
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+  // Reproduce a CFD provider's interrupted recent series with usable older closes.
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    const tr=language==='tr',analyze=tr?'Analiz et':'Analyze',fixture=page.locator('#clear-history-pan');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await fixture.evaluate(el=>{el.dataset.gapTour='partial';el.dataset.forming='true';});
+    await fixture.click();
+    const trace=page.locator('#trace'),choice=tr?'Analiz olanı':'The analysis one',bare=tr?'çiz':'draw';
+    const prompt=tr?/Ne çizmemi istersin/:/What should I draw/;
+    const noChoice=tr?/Açık bir çizim seçeneği yok/:/no pending drawing choice/;
+    const initialTrace=await trace.textContent();
+    await send(choice);await wait(noChoice);
+    await send(bare);await wait(prompt);
+    await send(choice+(tr?' değil, FX çiz':', no, draw FX'));
+    await wait(tr?/Yeni çizim yapmadım/:/Nothing was drawn/);
+    // Questions and quoted labels are not permission to run an animated analysis.
+    for(const notAnAction of [choice+'?', '“'+choice+'”']){
+      await send(bare);await wait(prompt);
+      await send(notAnAction);
+      assert.match(await answer.textContent(),tr?/Yeni çizim yapmadım/:/Nothing was drawn/,notAnAction);
+      assert.equal(await trace.textContent(),initialTrace,notAnAction);
+      assert.equal(await canvas.getAttribute('data-gap-visible'),'false',notAnAction);
+      await send(choice);await wait(noChoice);
+    }
+    await send(bare);await wait(prompt);
+    await page.locator('#stop').click();
+    await send(choice);await wait(noChoice);
+    await send(bare);await wait(prompt);
+    // The next provider revision no longer matches the offered option.
+    await fixture.click();
+    await send(choice);
+    await wait(tr?/Grafik veya mum verisi değişti/:/chart or candle data changed/);
+    assert.equal(await trace.textContent(),initialTrace);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    await send(bare);await wait(prompt);
+    await send(choice);
+    await page.locator('canvas[data-gap-visible="true"]').waitFor();
+    assert(await canvas.evaluate(el=>el.getContext('2d').getImageData(0,0,el.width,el.height).data
+      .some((channel,i,rgba)=>i%4===0&&channel===146&&rgba[i+1]===239&&rgba[i+2]===250&&rgba[i+3]>160)));
+    const receipt=tr?/yalnız görünür, kesintisiz 24 kapanış/:/only 24 consecutive visible closed candles/;
+    await wait(receipt);
+    assert.match(await answer.innerText(),tr?/Canlı analiz değil/:/Not a live analysis/);
+    assert.match(await trace.textContent(),tr?/Görünür mum çizimi doğrulandı/:/Visible candle drawing verified/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    assert.equal(Number(await canvas.getAttribute('data-gap-last'))<Number(await canvas.getAttribute('data-latest-close')),true);
+    assert.equal(Number(await canvas.getAttribute('data-gap-last'))<Number(await canvas.getAttribute('data-next-close')),true);
+
+    const rangeQuestion=tr?'Hangi mumları çizdin?':'Which candles did you draw?';
+    const lastDrawn=Number(await canvas.getAttribute('data-gap-last'));
+    const firstDrawn=lastDrawn-23*300;
+    const range=new RegExp(firstDrawn+' .* '+lastDrawn);
+    const beforeRangeDraws=await canvas.getAttribute('data-draws'),beforeRangeTrace=await trace.textContent();
+    await send(rangeQuestion);
+    assert.match(await answer.innerText(),range,rangeQuestion);
+    assert.match(await answer.innerText(),tr?/24.*görünür kapanış/:/24.*visible closed candles/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
+    assert.equal(await canvas.getAttribute('data-draws'),beforeRangeDraws);
+    assert.equal(await trace.textContent(),beforeRangeTrace);
+    const gapStatus=tr?'Animasyon tamamlandı mı?':'Did the animation finish?';
+    const gapDone=tr?/24 görünür kapanışın animasyonu tamamlandı.*canlı analiz yapılmadı/s:
+      /animation finished for 24 visible closed candles.*no live analysis was performed/s;
+    const gapUnknown=tr?/tamamlandığına dair.*kayıt yok/:/no verified record.*finished/;
+    const doneTrace=await trace.textContent(),doneDraws=await canvas.getAttribute('data-draws');
+    for(const prompt of [tr?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?',gapStatus]){
+      await send(prompt);
+      assert.match(await answer.innerText(),gapDone,prompt);
+      assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
+    }
+    assert.equal(await trace.textContent(),doneTrace);
+    assert.equal(await canvas.getAttribute('data-draws'),doneDraws);
+    await send(tr?'Animasyonu tekrar göster':'Replay the chart animation');
+    assert.match(await answer.innerText(),tr?/Önceki kısmi çizim tamamlandı.*yeniden oynatılamıyor.*yeni çizim yapmadım/is:
+      /The previous partial drawing finished.*cannot be replayed.*did not add a new drawing/is);
+    assert.equal(await canvas.getAttribute('data-draws'),doneDraws);
+    assert.equal(await trace.textContent(),doneTrace);
+    await send(rangeQuestion);
+    assert.match(await answer.innerText(),range);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    await page.locator('#other').click();
+    await send(tr?'Animasyonu tekrar göster':'Replay the chart animation');
+    await wait(tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/);
+    assert.doesNotMatch(await answer.innerText(),tr?/Önceki kısmi çizim tamamlandı/:/The previous partial drawing finished/);
+    await send(rangeQuestion);
+    await wait(tr?/doğrulanmış bir mum aralığı yok/:/no verified candle range/);
+    assert.doesNotMatch(await answer.innerText(),range);
+    await fixture.click(); // restore the original chart for the revision check.
+    const readVisible=tr?'Ekrandaki mumları oku':'Read the visible candles';
+    const showVisible=tr?'Grafikte göster':'Show on the chart';
+    const gapReading=tr?/Zaman boşluğu: 1/:/Time gaps: 1/;
+    const revisionFixture=page.locator('#revise-history');
+    await revisionFixture.evaluate(el=>el.dataset.acceptRevision='true');
+    await send(readVisible);await wait(gapReading);
+    for(const ambiguous of [showVisible+'?', '“'+showVisible+'”']){
+      const before=await canvas.getAttribute('data-draws');
+      await send(ambiguous);
+      assert.equal(await canvas.getAttribute('data-draws'),before);
+      assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    }
+    await send(readVisible);await wait(gapReading);
+    await revisionFixture.click();
+    const beforeStaleShow=await canvas.getAttribute('data-draws');
+    await send(showVisible);
+    assert.match(await answer.innerText(),tr?/görünen mumlar değişti.*yeni çizim yapmadım/is:
+      /visible candles changed.*did not add a drawing/is);
+    assert.equal(await canvas.getAttribute('data-draws'),beforeStaleShow);
+    await fixture.click();
+    await send(readVisible);await wait(gapReading);
+    const beforeVisibleTour=(await trace.textContent()).length;
+    await send(showVisible);
+    assert.match(await trace.textContent(),tr?/Yalnız doğrulanmış görünür mumlar çiziliyor/:
+      /Tracing verified visible candles only/);
+    await wait(receipt);
+    assert.match((await trace.textContent()).slice(beforeVisibleTour),tr?/Görünür mum çizimi doğrulandı/:
+      /Visible candle drawing verified/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Entry test/);
+    const oldLast=Number(await canvas.getAttribute('data-gap-last'));
+    assert(Number.isSafeInteger(oldLast)&&oldLast>0);
+    const historicalBounds=[oldLast-23*300,oldLast];
+    await revisionFixture.click();
+    const staleDraws=await canvas.getAttribute('data-draws'),staleTrace=await trace.textContent();
+    await send(rangeQuestion);
+    assert.match(await answer.innerText(),tr?/Mum verisi değişti.*eski kapanış aralığını göstermiyorum/is:
+      /Candle data changed.*not showing the old close range/is);
+    for(const bound of historicalBounds)assert.equal((await answer.innerText()).includes(String(bound)),false);
+    assert.equal(await canvas.getAttribute('data-draws'),staleDraws);
+    assert.equal(await trace.textContent(),staleTrace);
+    await fixture.click();
+    await send(analyze);await wait(receipt);
+    await revisionFixture.click();
+    const revisedDraws=await canvas.getAttribute('data-draws'),revisedTrace=await trace.textContent();
+    await send(tr?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?');
+    await wait(tr?/Mum verisi değişti; önceki çizimin kaydı güncel değil/:/Candle data changed; the previous drawing record is out of date/);
+    assert.doesNotMatch(await answer.innerText(),gapDone);
+    assert.equal(await canvas.getAttribute('data-draws'),revisedDraws);
+    assert.equal(await trace.textContent(),revisedTrace);
+    await send(gapStatus);await wait(gapUnknown);
+    await send(rangeQuestion);
+    await wait(tr?/doğrulanmış bir mum aralığı yok/:/no verified candle range/);
+    assert.doesNotMatch(await answer.innerText(),range);
+    await fixture.click();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const traceLength=(await trace.textContent()).length;
+    await send(analyze);
+    await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
+    assert.equal((await trace.textContent()).slice(traceLength).includes(tr?'Görünür mum çizimi doğrulandı':'Visible candle drawing verified'),false);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await fixture.evaluate(el=>el.dataset.gapTour='short');
+    await fixture.click();
+    const beforeShort=(await trace.textContent()).length;
+    await send(bare);await wait(prompt);
+    await send(choice);
+    await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
+    const minimum=tr?/en uzun kesintisiz bölüm.*7 kapanış.*en az 8/:/longest uninterrupted stretch.*7 closed candles.*at least 8/i;
+    assert.match(await answer.innerText(),minimum);
+    assert.match(await answer.innerText(),tr?/Ekrandaki mumları oku/:/Read the visible candles/);
+    assert.doesNotMatch(await answer.innerText(),receipt);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.doesNotMatch((await trace.textContent()).slice(beforeShort),/çiziliyor|drawing verified|Tracing verified/i);
+    const shortReason=tr?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?';
+    const shortStatus=tr?'Animasyon tamamlandı mı?':'Did the animation finish?';
+    const shortReplay=tr?'Animasyonu tekrar göster':'Replay the chart animation';
+    const shortTrace=await trace.textContent(),shortDraws=await canvas.getAttribute('data-draws');
+    for(const prompt of [shortReason,shortStatus,shortReason]){
+      await send(prompt);
+      assert.match(await answer.innerText(),minimum,prompt);
+      assert.doesNotMatch(await answer.innerText(),/Animasyon tamamlandı|The animation finished/);
+    }
+    assert.equal(await trace.textContent(),shortTrace);
+    assert.equal(await canvas.getAttribute('data-draws'),shortDraws);
+    await send(shortReplay);
+    await wait(tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    await send(analyze);await wait(minimum);
+    await page.locator('#next').click();
+    await send(shortStatus);
+    await wait(tr?/tamamlandığına dair.*kayıt yok/:/no verified record.*finished/);
+    await fixture.click();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send(analyze);await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
+    assert.doesNotMatch(await answer.innerText(),minimum);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await fixture.evaluate(el=>el.dataset.gapTour='short-invalid');
+    await fixture.click();
+    const invalidTrace=await trace.textContent();
+    const invalidPixels=await canvas.evaluate(el=>el.toDataURL());
+    const invalid=tr?/Görünen kapanmış mumları da doğrulayamadım/:/I could not verify the visible closed candles either/;
+    await send(analyze);await wait(tr?/yeni çizim yapmadım/:/did not add a drawing/);
+    assert.match(await answer.innerText(),invalid);
+    assert.doesNotMatch(await answer.innerText(),minimum);
+    assert.doesNotMatch(await answer.innerText(),tr?/Ekrandaki mumları oku/:/Read the visible candles/);
+    for(const question of [shortReason,shortStatus,shortReason]){
+      await send(question);
+      assert.match(await answer.innerText(),invalid);
+      assert.match(await answer.innerText(),tr?/Animasyon başlamadı/:/The animation did not start/);
+    }
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    assert.equal(await canvas.evaluate(el=>el.toDataURL()),invalidPixels);
+    assert.doesNotMatch((await trace.textContent()).slice(invalidTrace.length),/çiziliyor|drawing verified|Tracing verified/i);
+    await page.locator('#next').click();
+    await send(shortReason);
+    await wait(tr?/önceki çizimin kaydı güncel değil/:/previous drawing record is out of date/);
+    assert.doesNotMatch(await answer.innerText(),invalid);
+    await fixture.evaluate(el=>el.dataset.gapTour='partial');
+    await fixture.click();
+    const hiddenReason=tr?/Sekme arka plana geçti; görünür mum çizimini tamamlamadım/:
+      /The tab went to the background; I did not finish the visible drawing/;
+    for(const change of ['replay','revision']){
+      const beforeHidden=(await trace.textContent()).length;
+      await send(analyze);
+      await page.locator('canvas[data-gap-visible="true"]').waitFor();
+      await page.evaluate(()=>{
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await wait(hiddenReason);
+      assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+      assert.doesNotMatch((await trace.textContent()).slice(beforeHidden),/Görünür mum çizimi doğrulandı|Visible candle drawing verified/);
+      const afterHiddenTrace=await trace.textContent(),afterHiddenDraws=await canvas.getAttribute('data-draws');
+      for(const prompt of [shortReason,gapStatus,shortReason]){
+        await send(prompt);
+        assert.match(await answer.innerText(),hiddenReason,prompt);
+        assert.doesNotMatch(await answer.innerText(),gapDone);
+      }
+      assert.equal(await trace.textContent(),afterHiddenTrace);
+      assert.equal(await canvas.getAttribute('data-draws'),afterHiddenDraws);
+      if(change==='replay'){
+        await send(shortReplay);
+        await wait(tr?/yeniden gösterilecek bir animasyon kaydı yok/:/no matching chart animation to replay/);
+        assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+      }else{
+        await revisionFixture.click();
+        await send(rangeQuestion);
+        await wait(tr?/doğrulanmış bir mum aralığı yok/:/no verified candle range/);
+        assert.doesNotMatch(await answer.innerText(),range);
+        await send(gapStatus);await wait(gapUnknown);
+      }
+      await fixture.click();
+    }
+    const beforeChange=(await trace.textContent()).length;
+    await send(analyze);
+    await page.locator('canvas[data-gap-visible="true"]').waitFor();
+    await page.locator('#other').evaluate(el=>{el.dataset.symbol='BTC/USD';el.dataset.provider='Kraken';});
+    await page.locator('#other').click();
+    await wait(tr?/çizimini tamamlamadım/:/did not finish the visible drawing/);
+    assert.equal(await canvas.getAttribute('data-gap-visible'),'false');
+    assert.doesNotMatch((await trace.textContent()).slice(beforeChange),/Görünür mum çizimi doğrulandı|Visible candle drawing verified/);
+    await send(gapStatus);await wait(gapUnknown);
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+  // Completion is a read-only receipt for the verified drawing, not the presence of an overlay.
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.locator('#clear-history-pan').click();
+    const ask=language==='tr'?'Animasyon tamamlandı mı?':'Did the animation finish?';
+    const analyze=language==='tr'?'Analiz et':'Analyze';
+    const done=language==='tr'?/Animasyon tamamlandı.*geçici çizim/s:/The animation finished.*temporary drawing/s;
+    const unknown=language==='tr'?/tamamlandığına dair.*kayıt yok/:/no verified record.*finished/;
+    const disabled=language==='tr'?/animasyonlar kapalı/:/Animations are off/;
+    const trace=page.locator('#trace');
+    await send(analyze);await wait(language==='tr'?/Kapanmış mumlar/:/Closed bars/);
+    const priorTrace=await trace.textContent(),draws=await canvas.getAttribute('data-draws');
+    assert.match(priorTrace,/Çizim grafikte doğrulandı|Chart overlay rendered/);
+    assert.equal(await canvas.getAttribute('data-visible'),'false');
+    for(const prompt of [language==='tr'?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?',ask]){
+      await send(prompt);
+      assert.match(await answer.innerText(),done,prompt);
+    }
+    assert.equal(await trace.textContent(),priorTrace);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    await page.locator('#next').click();
+    const revisedDraws=await canvas.getAttribute('data-draws'),revisedTrace=await trace.textContent();
+    await send(language==='tr'?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?');
+    await wait(language==='tr'?/Mum verisi değişti; önceki çizimin kaydı güncel değil/:/Candle data changed; the previous drawing record is out of date/);
+    assert.doesNotMatch(await answer.innerText(),done);
+    assert.equal(await canvas.getAttribute('data-draws'),revisedDraws);
+    assert.equal(await trace.textContent(),revisedTrace);
+    await send(ask);await wait(unknown);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send(analyze);await wait(disabled);
+    await send(ask);await wait(disabled);
+    assert.doesNotMatch(await answer.innerText(),done);
+    await send(language==='tr'?'Neden animasyon yapmadın?':"Why didn't you animate?");await wait(disabled);
+    await send(ask);await wait(disabled);
+    await send(language==='tr'?'Animasyon tamamlandı mı ve emir aç?':'Did the animation finish and place an order?');
+    assert.equal(await answer.innerText(),'No match');
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+  // The current live edge is fresh, but a full technical scan cannot use the sample.
+  const loadedFixture=page.locator('#clear-history-pan'),shortFixture=page.locator('#short-fixture');
+  await loadedFixture.evaluate(el=>el.dataset.load='20');
+  await loadedFixture.click();
+  const incompleteTrace=(await page.locator('#trace').textContent()).length;
+  await send('Grafiği baştan sona oku');
+  await wait(/20 geçerli kapanmış mum var.*24 kesintisiz/);
+  assert.doesNotMatch(await answer.innerText(),/Yeni çizim yapmadım/);
+  await send('Grafiği baştan sona animasyonlu oku');
+  await wait(/20 geçerli kapanmış mum var/);
+  assert.match(await answer.innerText(),/Yeni çizim yapmadım/);
+  assert.match(await answer.innerText(),/“Ekrandaki mumları oku”/);
+
+  const combinedFullTour='Grafiği baştan sona oku ve animasyonlu çiz';
+  await send(combinedFullTour);await wait(/20 geçerli kapanmış mum var/);
+  assert.match(await answer.innerText(),/Yeni çizim yapmadım/);
+  assert.match(await answer.innerText(),/“Ekrandaki mumları oku”/);
+  assert.doesNotMatch(await answer.innerText(),/Okuma kapsamı:|RSI14|TP |SL /);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  assert.equal(await canvas.getAttribute('data-offset'),'0');
+  assert.doesNotMatch((await page.locator('#trace').textContent()).slice(incompleteTrace),/kontrolü|çiziliyor|doğrulandı/);
+  await send('Tam okuma hangi mumdan hangi muma kadar?');await wait(/No match/);
+  await send('Ekrandaki mumları oku');await wait(/Görünen aralık/);
+  assert.match(await answer.innerText(),/Kısa pencere/);
+  // Gaps in the newest candles can leave a verified descriptive viewport.
+  await loadedFixture.evaluate(el=>el.dataset.load='80');
+  await loadedFixture.click();
+  await shortFixture.click();
+  await send('Grafiği baştan sona oku');await wait(/Son mumlar arasında zaman boşluğu var.*Tam teknik okuma yapmadım/);
+  assert.match(await answer.innerText(),/“Ekrandaki mumları oku”/);
+  await send('Ekrandaki mumları oku');await wait(/Zaman boşluğu: 1/);
+  await shortFixture.click();
+  // A known invalid candle in this viewport must not be suggested for reading.
+  await shortFixture.evaluate(el=>el.dataset.variant='invalid');
+  await shortFixture.click();
+  await send('Grafiği baştan sona oku');await wait(/Mum verilerinden bazılarını doğrulayamadım.*Tam teknik okuma yapmadım/);
+  assert.doesNotMatch(await answer.innerText(),/24 kesintisiz|zaman boşluğu/);
+  assert.doesNotMatch(await answer.innerText(),/Ekrandaki mumları oku|RSI14|TP |SL /);
+  await send('Ekrandaki mumları oku');await wait(/Görünen kapanmış mumları doğrulayamadım/);
+  await shortFixture.click();
+  await shortFixture.evaluate(el=>delete el.dataset.variant);
+  await loadedFixture.evaluate(el=>el.dataset.load='20');
+  await loadedFixture.click();
+  await send('BTC/USD işlem önerisi ver');await wait(/24 kesintisiz/);
+  assert.doesNotMatch(await answer.innerText(),/Ekrandaki mumları oku|Yeni çizim yapmadım/);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?lang=en');
+  await loadedFixture.evaluate(el=>el.dataset.load='20');
+  await loadedFixture.click();
+  await send('Walk me through the whole chart');await wait(/20 valid closed candles/);
+  assert.match(await answer.innerText(),/I did not add a new drawing/);
+  assert.match(await answer.innerText(),/“Read the visible candles”/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.reload();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await loadedFixture.click();
+  const combinedTrace=(await page.locator('#trace').textContent()).length;
+  const combinedDraws=Number(await canvas.getAttribute('data-draws'));
+  await send(combinedFullTour);await wait(/Okuma kapsamı:/);
+  assert.match((await page.locator('#trace').textContent()).slice(combinedTrace),/Çizim grafikte doğrulandı/);
+  assert(Number(await canvas.getAttribute('data-draws'))>combinedDraws);
+  assert.equal(await canvas.getAttribute('data-offset'),'0');
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu|Yeni çizim yapmadım/);
+  const verifiedDraws=await canvas.getAttribute('data-draws');
+  for(const prompt of ['Grafiği baştan sona oku ve animasyonlu çizme',
+    combinedFullTour+' ve emir aç',combinedFullTour+' ya da boş ver']){
+    await send(prompt);assert.equal(await answer.innerText(),'No match',prompt);
+  }
+  assert.equal(await canvas.getAttribute('data-draws'),verifiedDraws);
+  await page.reload();
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await loadedFixture.click();
+    const drawing=await canvas.getAttribute('data-draws');
+    const overlay=await canvas.getAttribute('data-visible');
+    const trace=await page.locator('#trace').textContent();
+    await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
+    const request=language==='tr'?combinedFullTour:'Walk me through the whole chart';
+    const label=language==='tr'?/Önceden yüklenmiş kapanmış mumlar/:/Previously loaded closed candles/;
+    const reason=language==='tr'?/İnternet bağlantısı yok.*Canlı veriyi doğrulayamadım.*yeni çizim yapmadım/s:
+      /No internet connection.*could not verify live data.*did not add a drawing/s;
+    await send(request);await wait(label);
+    assert.match(await answer.innerText(),reason);
+    assert.doesNotMatch(await answer.innerText(),/Geçmiş grafiği yerinde tuttum|kept the historical chart|TP |SL /);
+    assert.equal(await canvas.getAttribute('data-draws'),drawing);
+    assert.equal(await canvas.getAttribute('data-visible'),overlay);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    await shortFixture.evaluate(el=>el.dataset.variant='invalid');
+    await shortFixture.click();
+    const beforeFailure=await canvas.getAttribute('data-draws');
+    const overlayBeforeFailure=await canvas.getAttribute('data-visible');
+    const traceBeforeFailure=await page.locator('#trace').textContent();
+    const failure=language==='tr'?/İnternet bağlantısı yok.*Önceden yüklenmiş mumları doğrulayamadım.*Yeni çizim yapmadım/s:
+      /No internet connection.*could not verify the previously loaded candles.*did not add a drawing/s;
+    await send(request);await wait(failure);
+    assert.doesNotMatch(await answer.innerText(),/24|Okuma kapsamı:|Reading coverage:|RSI14|TP |SL /);
+    assert.equal(await canvas.getAttribute('data-draws'),beforeFailure);
+    assert.equal(await canvas.getAttribute('data-visible'),overlayBeforeFailure);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(await page.locator('#trace').textContent(),traceBeforeFailure);
+    await send(language==='tr'?'Grafiği baştan sona oku':'Read the full chart');
+    const textFailure=language==='tr'?/Tam okuma için yüklü kapanmış mumları doğrulayamadım.*Grafiği değiştirmedim/s:
+      /could not verify the previously loaded closed candles for a full reading.*left the chart unchanged/s;
+    await wait(textFailure);
+    assert.doesNotMatch(await answer.innerText(),/24|Okuma kapsamı:|Reading coverage:|RSI14|TP |SL /);
+    assert.doesNotMatch(await answer.innerText(),failure);
+    assert.equal(await canvas.getAttribute('data-draws'),beforeFailure);
+    assert.equal(await canvas.getAttribute('data-visible'),overlayBeforeFailure);
+    assert.equal(await page.locator('#trace').textContent(),traceBeforeFailure);
+    await shortFixture.click();
+    await shortFixture.evaluate(el=>delete el.dataset.variant);
+    await shortFixture.click();
+    await send(request);await wait(label);
+    assert.match(await answer.innerText(),reason);
+    assert.match(await answer.innerText(),language==='tr'?/Zaman boşluğu: 1/:/Time gaps: 1/);
+    await shortFixture.click();
+    await send(language==='tr'?'Grafiği baştan sona oku':'Read the full chart');
+    await wait(language==='tr'?/Yüklü geçmiş/:/Loaded history/);
+    assert.doesNotMatch(await answer.innerText(),reason);
+    await page.locator('#pan-history').click();
+    const historicalOffset=await canvas.getAttribute('data-offset');
+    await send(request);await wait(language==='tr'?/Geçmiş grafiği yerinde tuttum/:/kept the historical chart/);
+    assert.doesNotMatch(await answer.innerText(),reason);
+    assert.equal(await canvas.getAttribute('data-offset'),historicalOffset);
+    await page.evaluate(()=>{delete navigator.onLine;});
+    await shortFixture.evaluate(el=>el.dataset.variant='invalid');
+    await shortFixture.click();
+    const pannedDraws=await canvas.getAttribute('data-draws');
+    await send(language==='tr'?'Grafiği baştan sona oku':'Read the full chart');
+    await wait(textFailure);
+    assert.doesNotMatch(await answer.innerText(),/24|Okuma kapsamı:|Reading coverage:|RSI14|TP |SL /);
+    assert.equal(await canvas.getAttribute('data-offset'),historicalOffset);
+    assert.equal(await canvas.getAttribute('data-draws'),pannedDraws);
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await loadedFixture.click();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const analyzeAndShow='Analiz edip grafikte göster';
+  const animateAnalysis='Grafiği animasyonla analiz et';
+  for(const prompt of ['Grafiğe çizerek analiz et','Grafikte çizerek analiz et',analyzeAndShow,animateAnalysis]){
+    const trace=await page.locator('#trace').textContent();
+    const drawn=Number(await canvas.getAttribute('data-draws'));
+    const priorVisible=await canvas.getAttribute('data-visible');
+    await send(prompt);await wait(/Kapanmış mumlar/);
+    assert.match((await page.locator('#trace').textContent()).slice(trace.length),/Çizim grafikte doğrulandı/);
+    assert(Number(await canvas.getAttribute('data-draws'))>drawn);
+    assert.equal(await canvas.getAttribute('data-visible'),priorVisible);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.doesNotMatch(await answer.innerText(),/Giriş koşulu|TP |SL |Okuma kapsamı:/);
+  }
+  const restoredDraws=await canvas.getAttribute('data-draws');
+  for(const prompt of ['Grafiğe çizerek analiz etme','Grafiğe çizerek analiz et ve emir aç',
+    'Resmi grafiğe çizerek analiz et','Planı grafikte çizerek analiz et',
+    'Analiz edip grafikte gösterme',analyzeAndShow+' ve emir aç','Resmi '+analyzeAndShow.toLocaleLowerCase('tr'),
+    'Planı '+analyzeAndShow.toLocaleLowerCase('tr'),analyzeAndShow+' ve grafiği değiştir',
+    animateAnalysis+'me',animateAnalysis+' ve emir aç','Diğer '+animateAnalysis.toLocaleLowerCase('tr')]){
+    await send(prompt);assert.equal(await answer.innerText(),'No match',prompt);
+  }
+  assert.equal(await canvas.getAttribute('data-draws'),restoredDraws);
+  await page.locator('#pan-history').click();
+  const analyzeHistoryOffset=await canvas.getAttribute('data-offset');
+  const analyzeHistoryDraws=await canvas.getAttribute('data-draws');
+  await send(analyzeAndShow);await wait(/Geçmiş grafiği yerinde tuttum/);
+  assert.equal(await canvas.getAttribute('data-offset'),analyzeHistoryOffset);
+  assert.equal(await canvas.getAttribute('data-draws'),analyzeHistoryDraws);
+  await loadedFixture.evaluate(el=>el.dataset.refresh='off');
+  await loadedFixture.click();
+  for(const prompt of ['Grafiğe çizerek analiz et',analyzeAndShow,animateAnalysis]){
+    await send(prompt);await wait(/Canlı grafiği doğrulayamadım; yeni çizim yapmadım/);
+    assert.match(await answer.innerText(),/Otomatik yenileme duraklatıldı/);
+  }
+  await page.reload();
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await loadedFixture.click();
+    const ask=language==='tr'?'Analizi neden çizmedin?':'Why didn’t you draw the analysis?';
+    const prompt=language==='tr'?'Analiz et':'Analyze';
+    const notice=language==='tr'?/animasyonlar kapalı/:/Animations are off/;
+    const unknown=language==='tr'?/kayıtlı bir neden yok/:/no recorded reason/;
+    await send(ask);await wait(unknown);
+    await send(prompt);await wait(notice);
+    const trace=await page.locator('#trace').textContent();
+    const draws=await canvas.getAttribute('data-draws');
+    // The follow-up describes the actual prior run, not the current setting.
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await send(ask);await wait(notice);
+    const reason=await answer.innerText();
+    const equivalent=language==='tr'?'Neden animasyon yapmadın?':"Why didn't you animate?";
+    for(const repeat of [ask,equivalent]){
+      await send(repeat);await wait(notice);
+      assert.equal(await answer.innerText(),reason);
+    }
+    assert.doesNotMatch(reason,/Kapanmış mumlar|Closed candles|TP |SL /);
+    assert.equal(await canvas.getAttribute('data-draws'),draws);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    await page.locator('#next').click();
+    await send(ask);
+    await wait(language==='tr'?/Mum verisi değişti; önceki çizimin kaydı güncel değil/:/Candle data changed; the previous drawing record is out of date/);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await send(prompt);await wait(notice);
+    await send(ask);await wait(notice);
+    await page.locator('#forget').click();
+    await send(ask);await wait(unknown);
+    await send(prompt);await wait(notice);
+    await send(ask);await wait(notice);
+    await page.locator('#other').evaluate(el=>{el.dataset.symbol='XAU/USD';el.dataset.provider='biquote';});
+    await page.locator('#other').click();
+    await send(ask);await wait(unknown);
+    assert.doesNotMatch(await answer.innerText(),notice);
+    await send(language==='tr'?'Neden animasyon yapmadın ve emir aç?':'Why did you not animate and place an order?');
+    assert.equal(await answer.innerText(),'No match');
+    await send(language==='tr'?'Analizi neden çizmedin ve FX çiz?':'Why did you not draw the analysis and draw FX?');
+    assert.equal(await answer.innerText(),'No match');
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  // Model visibility changes after the tour has already painted a phase.
+  const interruptionNotice=/Sekme arka plana geçtiği için grafik animasyonu yarıda kaldı/;
+  for(const resumeImmediately of [false,true]){
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.locator('#clear-history-pan').click();
+    const trace=page.locator('#trace'),before=(await trace.textContent()).length;
+    await send('Analiz et, grafiğe animasyonlu çiz');
+    await page.locator('canvas[data-phases*="context"][data-visible="true"]').waitFor({timeout:7000});
+    await page.evaluate(resume=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      if(resume){delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));}
+    },resumeImmediately);
+    await wait(/Kapanmış mumlar/);
+    const report=await answer.innerText(),receipt=(await trace.textContent()).slice(before);
+    assert.deepEqual({
+      explained:interruptionNotice.test(report),
+      claimedVerified:receipt.includes('Çizim grafikte doğrulandı'),
+      overlay:await canvas.getAttribute('data-visible'),
+    },{explained:true,claimedVerified:false,overlay:'false'},'Analysis stays readable, but a partial tour is never certified: '+receipt);
+    assert.doesNotMatch(report,/TP |SL |sekme arka plandaydı/i);
+    await send('Animasyon tamamlandı mı?');await wait(interruptionNotice);
+    assert.doesNotMatch(await answer.innerText(),/Animasyon tamamlandı/);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+    await page.reload();
+  }
+  await page.locator('#clear-history-pan').click();
+  const beforeMotionStop=(await page.locator('#trace').textContent()).length;
+  await send('Analiz et');
+  await page.locator('canvas[data-phases*="context"][data-visible="true"]').waitFor({timeout:7000});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await wait(/Kapanmış mumlar/);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  assert.doesNotMatch((await page.locator('#trace').textContent()).slice(beforeMotionStop),/Çizim grafikte doğrulandı/);
+  await send('Animasyon tamamlandı mı?');await wait(/tamamlanmadan hareket ayarı kapatıldı/);
+  await page.reload();
+  // Model the visibility lifecycle without relying on headless tab focus.
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.locator('#clear-history-pan').click();
+  const hiddenDraws=await canvas.getAttribute('data-draws'),hiddenTrace=(await page.locator('#trace').textContent()).length;
+  await page.evaluate(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}));
+  await send('Analiz et, grafiğe animasyonlu çiz');
+  await page.evaluate(()=>{delete document.hidden;});
+  await wait(/Kapanmış mumlar/);
+  const hiddenNotice=/Analiz başladığında sekme arka plandaydı/;
+  assert.match(await answer.innerText(),hiddenNotice);
+  assert.doesNotMatch(await answer.innerText(),/animasyonlar kapalı|TP |SL /);
+  assert.equal(await canvas.getAttribute('data-draws'),hiddenDraws);
+  assert.doesNotMatch((await page.locator('#trace').textContent()).slice(hiddenTrace),/çiziliyor|grafikte izleniyor/);
+  await page.evaluate(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}));
+  await send('Çizmeden analiz et');await wait(/Kapanmış mumlar/);
+  assert.doesNotMatch(await answer.innerText(),hiddenNotice);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await send('Analiz et, grafiğe animasyonlu çiz');await wait(/animasyonlar kapalı/);
+  assert.doesNotMatch(await answer.innerText(),hiddenNotice);
+  assert.equal(await canvas.getAttribute('data-draws'),hiddenDraws);
+  await page.evaluate(()=>{delete document.hidden;});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await send('Analiz et, grafiğe animasyonlu çiz');await wait(/Kapanmış mumlar/);
+  assert.doesNotMatch(await answer.innerText(),hiddenNotice);
+  assert.match((await page.locator('#trace').textContent()).slice(hiddenTrace),/SMA20 ve fiyat yapısı çiziliyor/);
+  assert.match((await page.locator('#trace').textContent()).slice(hiddenTrace),/Çizim grafikte doğrulandı/);
+  assert.doesNotMatch(await answer.innerText(),interruptionNotice);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+  await page.reload();
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await loadedFixture.evaluate(el=>el.dataset.load='80');
+    await loadedFixture.click();
+    await shortFixture.evaluate(el=>el.dataset.variant='invalid');
+    await shortFixture.click();
+    await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
+    const prompt=language==='tr'?'Analiz et':'Analyze';
+    const offline=language==='tr'?/İnternet bağlantısı yok/:/No internet connection/;
+    const noDrawing=language==='tr'?/Yeni çizim yapmadım/:/I did not add a new drawing/;
+    const alternative=language==='tr'?/Ekrandaki mumları oku/:/Read the visible candles/;
+    const originalDraws=await canvas.getAttribute('data-draws');
+    const trace=await page.locator('#trace').textContent();
+    await send(prompt);await wait(offline);
+    assert.match(await answer.innerText(),noDrawing);
+    assert.doesNotMatch(await answer.innerText(),alternative);
+    assert.equal(await canvas.getAttribute('data-draws'),originalDraws);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    await shortFixture.click();
+    await shortFixture.evaluate(el=>delete el.dataset.variant);
+    await shortFixture.click();
+    await send(prompt);await wait(offline);
+    assert.match(await answer.innerText(),alternative);
+    const beforeVisibleRead=await canvas.getAttribute('data-draws');
+    await send(language==='tr'?'Ekrandaki mumları oku':'Read the visible candles');
+    await wait(language==='tr'?/Zaman boşluğu: 1/:/Time gaps: 1/);
+    const cached=language==='tr'?/Yalnız ekrandaki yüklü kapanışları okudum; canlı veriyi doğrulamadım ve yeni çizim yapmadım/i:
+      /Only the loaded closed candles on screen were read; I did not verify live data or add a drawing/i;
+    assert.match(await answer.innerText(),cached);
+    assert.doesNotMatch(await answer.innerText(),/RSI14|TP |SL |Giriş koşulu|Entry test/);
+    assert.equal(await canvas.getAttribute('data-draws'),beforeVisibleRead);
+    assert.equal(await page.locator('#trace').textContent(),trace);
+    await page.evaluate(()=>{delete navigator.onLine;});
+    await send(language==='tr'?'Ekrandaki mumları oku':'Read the visible candles');
+    await wait(language==='tr'?/Zaman boşluğu: 1/:/Time gaps: 1/);
+    assert.doesNotMatch(await answer.innerText(),cached);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  // Disconnect on an already loaded chart; hardware preferences stay untouched.
+  await page.locator("#clear-history-pan").click();
+  await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
+  const offlineDraws=await canvas.getAttribute('data-draws'),offlineTrace=await page.locator('#trace').textContent();
+  await send('Analiz et, grafiğe animasyonlu çiz');
+  await wait(/İnternet bağlantısı yok/);
+  assert.match(await answer.innerText(),/Yeni çizim yapmadım/);
+  assert.match(await answer.innerText(),/Ekrandaki mumları oku/);
+  await send('Analiz et, sadece yazıyla anlat');
+  await wait(/İnternet bağlantısı yok/);
+  assert.doesNotMatch(await answer.innerText(),/Yeni çizim yapmadım/);
+  // Change the requested window without repainting its frame to invalidate the proof.
+  const panFixture=page.locator('#pan-history');
+  await panFixture.evaluate(el=>el.dataset.capacity='40');
+  await send('Analiz et');await wait(/İnternet bağlantısı yok/);
+  assert.doesNotMatch(await answer.innerText(),/Ekrandaki mumları oku/);
+  await panFixture.evaluate(el=>delete el.dataset.capacity);
+  await page.evaluate(()=>document.querySelector('#pair-compare').setAttribute('open',''));
+  await send('Analiz et');await wait(/Tek bir mum grafiği aç/);
+  await page.evaluate(()=>document.querySelector('#pair-compare').removeAttribute('open'));
+  await send('BTC/USD işlem önerisi ver');await wait(/Plan hesaplamadım/);
+  await send('Ekrandaki mumları oku');await wait(/Görünen aralık/);
+  assert.equal(await canvas.getAttribute('data-draws'),offlineDraws);
+  assert.equal(await page.locator('#trace').textContent(),offlineTrace);
+  assert.equal(await canvas.getAttribute('data-offset'),'0');
+  await page.evaluate(()=>{delete navigator.onLine;});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await send('Analiz et, grafiğe animasyonlu çiz');await wait(/Kapanmış mumlar/);
+  assert.match((await page.locator('#trace').textContent()).slice(offlineTrace.length),/SMA20 ve fiyat yapısı çiziliyor/);
+  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+  await page.reload();
   assert.deepEqual(errors,[]);
   await send('Tam okuma için kaç mum daha lazım?');assert.equal(await answer.innerText(),'No match');
+  const refreshFixture=page.locator('#clear-history-pan');
+  await refreshFixture.evaluate(el=>el.dataset.refresh='off');
+  await refreshFixture.click();
+  const blockedAnalysisVisible=await canvas.getAttribute('data-visible');
+  const blockedAnalysisTrace=(await page.locator('#trace').textContent()).length;
+  await send('Analiz et, grafiğe animasyonlu çiz');
+  await wait(/Canlı grafiği doğrulayamadım; yeni çizim yapmadım/);
+  assert.match(await answer.innerText(),/Otomatik yenileme duraklatıldı/);
+  assert.match(await answer.innerText(),/Ekrandaki mumları oku/);
+  assert.doesNotMatch(await answer.innerText(),/Güncel plan|TP |SL |İncelenen kapanmış mum/);
+  assert.equal(await canvas.getAttribute('data-visible'),blockedAnalysisVisible);
+  assert.equal(await canvas.getAttribute('data-offset'),'0');
+  assert.doesNotMatch((await page.locator('#trace').textContent()).slice(blockedAnalysisTrace),/çiziliyor|pencere ·/);
+  await send('Analiz et, sadece yazıyla anlat');
+  await wait(/Canlı grafiği analiz için doğrulayamadım/);
+  assert.doesNotMatch(await answer.innerText(),/yeni çizim yapmadım|Güncel plan/);
+  await send('BTC/USD işlem önerisi ver');
+  await wait(/Otomatik yenileme duraklatıldı.*Güncel plan çıkarmadım/);
+  assert.doesNotMatch(await answer.innerText(),/Ekrandaki mumları oku/);
+  await send('Ekrandaki mumları oku');await wait(/Görünen aralık/);
+  await page.reload();
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    await loadedFixture.evaluate(el=>{el.dataset.refresh='off';el.dataset.load='80';});
+    await loadedFixture.click();
+    const prompt=language==='tr'?'Analiz et':'Analyze';
+    const paused=language==='tr'?/Otomatik yenileme duraklatıldı/:/Automatic refresh is paused/;
+    const noDrawing=language==='tr'?/yeni çizim yapmadım/:/did not add a drawing/;
+    const alternative=language==='tr'?/Ekrandaki mumları oku/:/Read the visible candles/;
+    await shortFixture.evaluate(el=>el.dataset.variant='invalid');
+    await shortFixture.click();
+    const trace=await page.locator('#trace').textContent();
+    const visibility=await canvas.getAttribute('data-visible');
+    await send(prompt);await wait(paused);
+    assert.match(await answer.innerText(),noDrawing);
+    assert.doesNotMatch(await answer.innerText(),alternative);
+    assert.equal(await canvas.getAttribute('data-visible'),visibility);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.doesNotMatch((await page.locator('#trace').textContent()).slice(trace.length),/çiziliyor|doğrulandı|rendered|Tracing/);
+    await shortFixture.click();
+    await shortFixture.evaluate(el=>delete el.dataset.variant);
+    await shortFixture.click();
+    await send(prompt);await wait(paused);
+    assert.match(await answer.innerText(),alternative);
+    await send(language==='tr'?'Ekrandaki mumları oku':'Read the visible candles');
+    await wait(language==='tr'?/Zaman boşluğu: 1/:/Time gaps: 1/);
+  }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  const visibleBounds='Bu özetteki ilk ve son mum ne zaman kapandı?';
+  const visibleGaps='Bu özette veri boşluğu var mı?';
+  const gapIntervals='Bu özetteki boşluklar nerede?';
+  await send(gapIntervals);await wait(/doğrulanmış bir görünür özet yok/);
+  await send(visibleGaps);await wait(/doğrulanmış bir görünür özet yok/);
+  await send(visibleBounds);await wait(/doğrulanmış bir görünür özet yok/);
   await page.locator('#clear-history-pan').evaluate(el=>el.dataset.forming='true');
   await page.locator('#clear-history-pan').click();
   const edgeFirst=await canvas.getAttribute('data-first-close'),edgeLast=await canvas.getAttribute('data-last-close');
@@ -268,10 +1599,28 @@ try{
   assert.match(await answer.innerText(),/Teknik okuma ayrıntılarda/);
   assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
   await canvas.evaluate(el=>delete el.dataset.sample);
+  await send('Hepsini değil, sadece ekrandaki mumları özetle');
+  assert.match(await answer.innerText(),/Görünen aralık.*mum kapanışları/);
+  assert.match(await answer.innerText(),new RegExp(edgeFirst+'.*'+edgeLast));
+  assert.doesNotMatch(await answer.innerText(),new RegExp(formingClose+'|TP |SL |Giriş koşulu'));
+  assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
+  assert.equal(await page.locator('#trace').textContent(),viewportTrace);
   await send('Sadece ekrandaki kapanmış mumları oku');
   await wait(/Görünen aralık.*mum kapanışları/);
   assert.match(await answer.innerText(),new RegExp(edgeFirst+'.*'+edgeLast));
   assert.match(await answer.innerText(),/İncelenen kapanmış mum: 50.*Oluşan mum dahil edilmedi/);
+  for(const prompt of [visibleBounds,'When did the first and last candles in this summary close?']){
+    await send(prompt);await wait(/İlk mum kapanışı:/);
+    assert.equal(await answer.innerText(),`İlk mum kapanışı: ${edgeFirst}\nSon mum kapanışı: ${edgeLast}`);
+    assert.doesNotMatch(await answer.innerText(),new RegExp(formingClose));
+    assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
+    assert.equal(await page.locator('#trace').textContent(),viewportTrace);
+  }
+  for(const prompt of [visibleGaps,'Were there any gaps in this summary?',gapIntervals]){
+    await send(prompt);await wait(/doğrulanmış kapanmış mumlar arasında zaman boşluğu yok/);
+    assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
+    assert.equal(await page.locator('#trace').textContent(),viewportTrace);
+  }
   await send('Neden RSI göstermedin?');await wait(/RSI14 değerini okuma metninde gösterdim/);
   assert.match(await answer.innerText(),/grafiğe yeni bir gösterge eklemedim/);
   await send('Neden sadece özetledin?');await wait(/Rapor yalnız 50 doğrulanmış görünür kapanışı kullandı/);
@@ -284,6 +1633,8 @@ try{
   assert.equal(await canvas.getAttribute('data-draws'),edgeDraws);
   assert.equal(await page.locator('#trace').textContent(),viewportTrace);
   await page.locator('#next').click();
+  await send(visibleBounds);await wait(/görünen mumlar değişti/);
+  assert.doesNotMatch(await answer.innerText(),/İlk mum kapanışı:|Son mum kapanışı:/);
   const refreshedDraws=await canvas.getAttribute('data-draws');
   await send('Emin misin?');await wait(/Aynı görünür pencereyi doğrulayamadım.*Ekrandaki mumları oku/);
   assert.equal(await canvas.getAttribute('data-draws'),refreshedDraws);
@@ -324,6 +1675,20 @@ try{
   assert.match(await answer.innerText(),/Yüklü geçmiş/);
   assert.doesNotMatch(await answer.innerText(),new RegExp(latestClose+'|TP |SL '));
   assert.equal(await canvas.getAttribute('data-offset'),'33');
+  await send('Not all the loaded candles, summarize only the visible candles');
+  assert.match(await answer.innerText(),/Görünen aralık/);
+  assert.match(await answer.innerText(),new RegExp(firstHistoricalClose+'.*'+lastHistoricalClose));
+  assert.match(await answer.innerText(),/İncelenen kapanmış mum: 50/);
+  assert.doesNotMatch(await answer.innerText(),new RegExp(latestClose+'|Yüklü geçmiş|TP |SL '));
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  assert.equal(await canvas.getAttribute('data-draws'),pastDraws);
+  for(const negative of ['Hepsini değil, sadece ekrandaki mumları özetleme',
+       'Hepsini değil, sadece ekrandaki mumları özetle ve emir aç',
+       'Not all the loaded candles, summarize only the visible candles and open an order']){
+    await send(negative);assert.equal(await answer.innerText(),'No match',negative);
+    assert.equal(await canvas.getAttribute('data-offset'),'33');
+  }
+
   await send('Grafiği oku');
   await wait(/Kapanmış mumlar|Geçmiş pencere/);
   assert.equal(await canvas.getAttribute('data-offset'),'33','A chart read must not jump to the latest candle');
@@ -361,6 +1726,16 @@ try{
   assert.match(await answer.innerText(),new RegExp('Boşluk aralıkları: '+gapFrom+' → '+gapTo));
   assert.match(await answer.innerText(),/İncelenen kapanmış mum: 20[\s\S]*Nedeni doğrulanmadı/);
   assert.doesNotMatch(await answer.innerText(),/RSI14|TP |SL |Giriş koşulu|Piyasa kapalı/);
+  await send(visibleGaps);await wait(/zaman boşluğu sayısı: 1\. Nedenini doğrulamadım/);
+  for(const prompt of [gapIntervals,'Where were the gaps in this summary?']){
+    await send(prompt);await wait(/O özetteki boşluk aralıkları:/);
+    assert.equal((await answer.innerText()).split('\n')[0],'O özetteki boşluk aralıkları: '+gapFrom+' → '+gapTo);
+    assert.match(await answer.innerText(),/önceki mumun kapanışını ve sonraki mumun açılışını.*Nedenini doğrulamadım/);
+    assert.doesNotMatch(await answer.innerText(),/eksik mum|Piyasa kapalı/);
+  }
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  assert.equal(await canvas.getAttribute('data-draws'),gapDraws);
+  assert.equal(await page.locator('#trace').textContent(),narrowTrace);
   await send('Neden RSI göstermedin?');await wait(/Zaman boşluğu: 1\. Nedenini doğrulamadım/);
   assert.match(await answer.innerText(),/yalnız görünen mumları özetledim/);
   await send('Kaç bar daha lazım?');await wait(/En uzun kesintisiz bölüm: 16 kapanmış mum.*8 kapanış daha gerekiyor/);
@@ -372,11 +1747,27 @@ try{
   assert.equal(await canvas.getAttribute('data-draws'),gapDraws);
   assert.equal(await page.locator('#trace').textContent(),narrowTrace);
   await page.locator('#short-fixture').click(); // Restore the missing candle.
+  await send(visibleGaps);await wait(/Grafik ya da görünen mumlar değişti/);
+  await send(gapIntervals);await wait(/Grafik ya da görünen mumlar değişti/);
+  assert.doesNotMatch(await answer.innerText(),/O özetteki boşluk aralıkları:/);
+  assert.doesNotMatch(await answer.innerText(),/zaman boşluğu sayısı:/);
   await send('Tam okuma için kaç mum daha lazım?');await wait(/Grafik ya da görünen mumlar değişti/);
   await send('Neden sadece özetledin?');await wait(/Grafik ya da görünen mumlar değişti/);
   assert.match(await answer.innerText(),/yeni analiz çalıştırmadım/);
   assert.doesNotMatch(await answer.innerText(),/Zaman boşluğu: 1/);
   await send('Emin misin?');await wait(/Aynı görünür pencereyi doğrulayamadım/);
+  await page.locator('#short-fixture').evaluate(el=>el.dataset.remove='18,14,10,6');
+  await page.locator('#short-fixture').click();
+  await send('Ekrandaki mumları oku');await wait(/Zaman boşluğu: 4/);
+  const savedRecent=(await answer.innerText()).match(/En son boşluklar: (.*)/)[1];
+  assert.equal(savedRecent.split(' → ').length,4);
+  const manyGapDraws=await canvas.getAttribute('data-draws');
+  await send(gapIntervals);await wait(/Toplam 4 boşluktan son 3’ü:/);
+  assert.equal((await answer.innerText()).split('\n')[0],'Toplam 4 boşluktan son 3’ü: '+savedRecent);
+  assert.equal(await canvas.getAttribute('data-draws'),manyGapDraws);
+  assert.equal(await page.locator('#trace').textContent(),narrowTrace);
+  await page.locator('#short-fixture').click();
+  await page.locator('#short-fixture').evaluate(el=>delete el.dataset.remove);
   await page.locator('#short-fixture').evaluate(el=>el.dataset.variant='invalid');
   await page.locator('#short-fixture').click();
   await send('Ekrandaki mumları oku');await wait(/Görünen kapanmış mumları doğrulayamadım/);
@@ -453,6 +1844,66 @@ try{
   await page.locator('#clear-history-pan').click();
   await send('Emin misin?');await wait(/Aynı geçmiş pencereyi doğrulayamadım/);
   assert.equal(await page.locator('#trace').textContent(),historyTrace);
+  const motionNotice=/Bu görünümde animasyonlar kapalı olduğu için analizi yazıyla verdim/;
+  const shortAnalysisVisible=await canvas.getAttribute('data-visible');
+  const shortAnalysisDraws=Number(await canvas.getAttribute('data-draws'));
+  const shortAnalysisTrace=(await page.locator('#trace').textContent()).length;
+  await send('Analiz et');
+  assert.notEqual(await answer.innerText(),'No match','“Analiz et” must use the active chart.');
+  await wait(/Kapanmış mumlar/);
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+  assert.equal(await canvas.getAttribute('data-visible'),shortAnalysisVisible);
+  const afterShortAnalysis=Number(await canvas.getAttribute('data-draws'));
+  const shortAnalysisReport=(await page.locator('#trace').textContent()).slice(shortAnalysisTrace);
+  if(width===1440){assert(afterShortAnalysis>shortAnalysisDraws);assert.match(shortAnalysisReport,/SMA20 ve fiyat yapısı çiziliyor/);}
+  else assert.equal(afterShortAnalysis,shortAnalysisDraws);
+  assert.equal(motionNotice.test(await answer.innerText()),width===390);
+  await send('Çizmeden analiz et');await wait(/Kapanmış mumlar/);
+  assert.doesNotMatch(await answer.innerText(),motionNotice);
+  assert.equal(Number(await canvas.getAttribute('data-draws')),afterShortAnalysis);
+  const textAnalysisTrace=(await page.locator('#trace').textContent()).length;
+  const textAnalysisPrefs=await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
+  for(const prompt of ['Analiz et ama animasyon istemiyorum','Analiz et, sadece yazıyla anlat',
+    'Analyze and show only text','Analyze it but don’t animate']){
+    await send(prompt);await wait(/Kapanmış mumlar/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+    assert.equal(Number(await canvas.getAttribute('data-draws')),afterShortAnalysis,prompt);
+    assert.equal(await canvas.getAttribute('data-visible'),shortAnalysisVisible);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.doesNotMatch((await page.locator('#trace').textContent()).slice(textAnalysisTrace),/çiziliyor|Grafiğe işleniyor/);
+    assert.equal(await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage)))),textAnalysisPrefs);
+  }
+  const directDrawRequests=['Analiz et ve animasyonlu çiz','Analiz et, grafiğe animasyonlu çiz','Analyze and draw on the chart',animateAnalysis];
+  for(const prompt of directDrawRequests){
+    const draws=Number(await canvas.getAttribute('data-draws'));
+    const traceLength=(await page.locator('#trace').textContent()).length;
+    await send(prompt);await wait(/Kapanmış mumlar/);
+    assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+    assert.equal(await canvas.getAttribute('data-visible'),shortAnalysisVisible);
+    assert.equal(await canvas.getAttribute('data-offset'),'0');
+    assert.equal(motionNotice.test(await answer.innerText()),width===390,prompt);
+    const nextDraws=Number(await canvas.getAttribute('data-draws'));
+    if(width===1440){
+      assert(nextDraws>draws,prompt);
+      assert.match((await page.locator('#trace').textContent()).slice(traceLength),/SMA20 ve fiyat yapısı çiziliyor/);
+    }else assert.equal(nextDraws,draws,prompt);
+  }
+  const afterDirectDrawRequests=await canvas.getAttribute('data-draws');
+  for(const unsafe of ['Analiz etme','Analiz et ve emir aç','Analyze and place an order',
+    'Analiz et ve animasyonlu çizme','Analiz et, grafiğe animasyonlu çiz ve emir aç','Analyze and draw on the chart and place an order',
+    'Analiz etme ama sadece yazıyla anlat','Analiz et ama animasyon istemiyorum ve emir aç','Analyze and show only text and place an order']){
+    await send(unsafe);assert.equal(await answer.innerText(),'No match',unsafe);
+  }
+  assert.equal(await canvas.getAttribute('data-draws'),afterDirectDrawRequests);
+  await page.locator('#pan-history').click();
+  const pannedShortAnalysisDraws=await canvas.getAttribute('data-draws');
+  await send('Analiz et');await wait(/Geçmiş pencere.*mum kapanışları/);
+  await send(directDrawRequests[1]);await wait(/Geçmiş pencere.*mum kapanışları/);
+  assert.match(await answer.innerText(),/Geçmiş grafiği yerinde tuttum/);
+  assert.doesNotMatch(await answer.innerText(),motionNotice);
+  assert.equal(await canvas.getAttribute('data-offset'),'33');
+  assert.equal(await canvas.getAttribute('data-draws'),pannedShortAnalysisDraws);
+  await page.locator('#clear-history-pan').click();
   const visibleBefore=await canvas.getAttribute('data-visible');
   const beforeTour=await canvas.getAttribute('data-draws');
   await send('Tüm grafiği adım adım oku');await wait(/280 kapanmış mum/);
@@ -618,7 +2069,7 @@ try{
   const askCancellation='Teyitten önce stopa hangi mumda değdi?';
   const pastBefore=await canvas.getAttribute('data-visible'),cancelDraws=await canvas.getAttribute('data-draws');
   const cancelTrace=await page.locator('#trace').textContent();
-  await send(askCancellation);await wait(/teyitten önce stop teması göstermiyor[\s\S]*tetikten sonra SL görüldü/);
+  await send('Teyit gelmeden stop oldu mu?');await wait(/teyitten önce stop teması göstermiyor[\s\S]*tetikten sonra SL görüldü/);
   assert.doesNotMatch(await answer.innerText(),/İptal mumunun kapanış saati|Planlanan stop/);
   await page.locator('#outcome').evaluate(el=>el.dataset.preStop='true');
   await page.locator('#outcome').click();
@@ -627,6 +2078,8 @@ try{
   assert.match(await answer.innerText(),/tam temas anını veya gerçekleşen bir emri göstermez/);
   await send('Which candle touched the stop before confirmation?');
   await wait(/İptal mumunun kapanış saati:/);
+  await send('Teyit gelmeden stop oldu mu?');await wait(/taslak iptal oldu, bu bir çıkış sayılmadı/);
+  await send('Did the stop get touched before confirmation?');await wait(/İptal mumunun kapanış saati:/);
   assert.equal(await canvas.getAttribute('data-visible'),pastBefore);
   assert.equal(await canvas.getAttribute('data-draws'),cancelDraws);
   assert.equal(await page.locator('#trace').textContent(),cancelTrace);
@@ -636,6 +2089,45 @@ try{
   await send('Stopa hangi mumda değdi?');await wait(/Teyitten sonra stop teması · mum kapanış saati: \d+[\s\S]*Mumun en düşüğü: 94\.000 · Planlanan stop: 95\.000/);
   await send('Hedefe ne zaman temas etti?');await wait(/Taslak hedef değil, stop teması kaydetti/);
   assert.doesNotMatch(await answer.innerText(),/Planlanan hedef/);
+  const triggerQuestion='Teyit geldi mi, yoksa hâlâ bekliyor mu?';
+  const triggerTrace=await page.locator('#trace').textContent();
+  const triggerDraws=await canvas.getAttribute('data-draws');
+  await send(triggerQuestion);await wait(/Gözlenen tetik kapanışı: 101\.000[\s\S]*gerçekleşen emir veya işlem fiyatı değil/);
+  await page.locator('#observation').click();
+  await send(triggerQuestion);await wait(/henüz tetiklenmedi/);
+  assert.doesNotMatch(await answer.innerText(),/Tetik mumunun kapanış saati/);
+  await send('Is the trigger confirmed or still pending?');await wait(/henüz tetiklenmedi/);
+  const whyPending='Kapanış geldi ama neden teyit olmadı?';
+  await send(whyPending);await wait(/Son incelenen kapanış: 98\.000[\s\S]*Kapanış giriş eşiğini aşmadı/);
+  await send('Why didn’t the close confirm this plan?');await wait(/Kapanış giriş eşiğini aşmadı/);
+  const bodyOnlyQuestion='Teyit için sadece gövde mi eksikti?';
+  await send(bodyOnlyQuestion);await wait(/Gövde dışında da karşılanmayan koşullar[\s\S]*Kapanış giriş eşiğini aşmadı/);
+  await page.locator('#observation').evaluate(el=>el.dataset.onlyBody='true');
+  await page.locator('#observation').click();
+  await send('Was the candle body the only thing missing for confirmation?');
+  await wait(/tek koşul gövdeydi[\s\S]*Mum gövdesi plan yönünde kapanmadı/);
+  await page.locator('#observation').evaluate(el=>delete el.dataset.onlyBody);
+  const clearanceQuestion='Kapanış eşiği geçtiyse payı ne kadar eksikti?';
+  await send(clearanceQuestion);await wait(/sayısal kapanış payı alt sınırı kayıtlı değil/);
+  await page.locator('#observation').evaluate(el=>el.dataset.clearance='true');
+  await page.locator('#observation').click();
+  await send(clearanceQuestion);await wait(/Ölçülen yönlü kapanış payı: 1 · Kayıtlı alt sınır: 2[\s\S]*Eksik pay: 1 fiyat birimi/);
+  await send('How far short was the close of the required clearance?');await wait(/Eksik pay: 1 fiyat birimi/);
+  await page.locator('#observation').evaluate(el=>delete el.dataset.clearance);
+
+
+  const wickThreshold='İğne eşiği geçti mi, mum nerede kapandı?';
+  await page.locator('#observation').evaluate(el=>el.dataset.wick='true');
+  await page.locator('#observation').click();
+  await send(wickThreshold);await wait(/En yüksek: 103\.000 · Kapanış: 99\.000[\s\S]*Fitil eşiği geçti/);
+  await send('Did the wick cross the threshold and where did the candle close?');await wait(/tek başına teyit ya da gerçekleşen emir/);
+  await page.locator('#observation').evaluate(el=>delete el.dataset.wick);
+
+
+  assert.equal(await page.locator('#trace').textContent(),triggerTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),triggerDraws);
+  assert.equal(await canvas.getAttribute('data-visible'),'false');
+  await page.locator('#outcome').click();
   await send('Bu planı hangi mum tetikledi?');await wait(/Tetik mumunun kapanış saati: \d+[\s\S]*Gözlenen tetik kapanışı: 101\.000 · Planlanan giriş: 100\.000/);
   assert.doesNotMatch(await answer.innerText(),/TP görüldü|Giriş koşulu/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -659,6 +2151,13 @@ try{
   await send('Planın sonucu neden belirsiz?');
   await wait(/sıralama belirsiz[\s\S]*aynı mum hem stopa hem hedefe temas etti/i);
   await send('Aynı mumda hedef ve stop görüldü mü?');await wait(/aynı mum hem stopa hem hedefe temas etti/i);
+  const orderDraws=await canvas.getAttribute('data-draws'),orderTrace=await page.locator('#trace').textContent();
+  for(const q of ['Aynı mumda stop ve hedef görüldüyse hangisi önceydi?','Which came first, stop or target, in the same candle?']){
+   await send(q);
+   await wait(/sıralama belirsiz, sonuç sayılmadı[\s\S]*hem stopa hem hedefe temas etti[\s\S]*olayların sırası veya gerçekleşen emir doğrulanamaz/i);
+   assert.equal(await canvas.getAttribute('data-draws'),orderDraws);
+   assert.equal(await page.locator('#trace').textContent(),orderTrace);
+  }
   await send('Tetik ve stop aynı mumda mı?');await wait(/Kayıt, sorduğun çakışmayı göstermiyor/);
   await send('Planın tetik kapanışı kaçtı?');await wait(/Gözlenen tetik kapanışı: 101\.000[\s\S]*Sonraki çıkışın sonucu belirsiz/);
   await page.locator('#ambiguous').evaluate(el=>el.dataset.before='true');
@@ -680,10 +2179,25 @@ try{
   }
   await page.locator('#observation').click();
   await send('Planı kaç mum daha izliyorsun?');await wait(/Doğrulanmış mum: 2\/6[\s\S]*kalan mum: 4/);
+  const completionQuestion='Bu taslak iptal mi oldu, yoksa süresi mi doldu?';
+  await send(completionQuestion);await wait(/henüz tetiklenmedi[\s\S]*kalan mum: 4/);
+  assert.doesNotMatch(await answer.innerText(),/taslak iptal|süresi doldu/);
+  await page.locator('#outcome').evaluate(el=>el.dataset.preStop='true');
+  await page.locator('#outcome').click();
+  await send(completionQuestion);await wait(/teyitten önce stop görüldü, taslak iptal[\s\S]*1\/6[\s\S]*mum sınırı dolmadan/);
+  assert.doesNotMatch(await answer.innerText(),/tetiklenmeden süresi doldu/);
+  await page.locator('#outcome').evaluate(el=>delete el.dataset.preStop);
+
   assert.doesNotMatch(await answer.innerText(),/süresi doldu|tetik kapanışı var|çıkış görüldü/);
   await page.locator('#observation').evaluate(el=>el.dataset.ending='true');
   await page.locator('#observation').click();
   await send('Bu planın izleme süresi doldu mu?');await wait(/Doğrulanmış mum: 6\/6[\s\S]*kapanışlarıyla doldu/);
+  await send('Was this draft cancelled or did it expire?');
+  await wait(/tetiklenmeden süresi doldu[\s\S]*Doğrulanmış mum: 6\/6/);
+  assert.doesNotMatch(await answer.innerText(),/taslak iptal|gerçekleşti/);
+  assert.equal(await canvas.getAttribute('data-draws'),windowDraws);
+  assert.equal(await page.locator('#trace').textContent(),windowTrace);
+
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await page.locator('#retest').click();
   await send('Bu planın geri testi hangi mumda oldu?');
@@ -704,9 +2218,16 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await page.locator('#data-gap').click();
   await send('Bu planın kaynak mumları değişti mi?');await wait(/Kaynak pencere kayıtlı mumlarla eşleşiyor/);
+  const dataDraws=await canvas.getAttribute('data-draws'),dataTrace=await page.locator('#trace').textContent();
+  await send('Sonuca karar vermek için veri yeterli mi?');
+  await wait(/Kontrol edilen sonuç mumlarında veri boşluğu bulunmadı[\s\S]*Kaynak pencere kayıtlı mumlarla eşleşiyor/);
+  assert.equal(await canvas.getAttribute('data-draws'),dataDraws);
+  assert.equal(await page.locator('#trace').textContent(),dataTrace);
   await page.locator('#data-gap').evaluate(el=>el.dataset.mode='missing');
   await page.locator('#data-gap').click();
   await send('Planın sonucunu kontrol ederken hangi mum eksik?');await wait(/eksik ilk mum kapanışı: \d+[\s\S]*Sonraki yüklü kapanış: \d+/);
+  await send("Is there enough verified data to check this draft's outcome?");
+  await wait(/eksik ilk mum kapanışı: \d+[\s\S]*Sonraki yüklü kapanış/);
   await page.locator('#data-gap').evaluate(el=>el.dataset.mode='changed');
   await page.locator('#data-gap').click();
   await send('Bu planın kaynak mumları değişti mi?');await wait(/kaynak mumun yüklü değerleri kayıttan farklı/);
@@ -722,9 +2243,16 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();
   await send('Bu taslağın sonuç verisinde boşluk nerede?');await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send('Bu taslağın sonucunu doğrulamak için yeterli mum var mı?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu taslakta retest kaydı var mı?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planı kaç mum daha izliyorsun?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Bu planı hangi mum tetikledi?');await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(triggerQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(whyPending);await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(bodyOnlyQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(clearanceQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(wickThreshold);await wait(/ilk zaman dilimine dön: 5 dk/);
+  await send(completionQuestion);await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Çıkış hangi mumda görüldü?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await send('Planı baştan sona hatırlat');await wait(/Grafiğin zaman dilimi farklı/);
   assert.equal(await canvas.getAttribute('data-visible'),'false');
@@ -732,13 +2260,26 @@ try{
   await send('Önceki plan hedefe geldi mi?');await wait(/ilk zaman dilimine dön: 5 dk/);
   await page.locator('#readiness').click();
   await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/hâlâ planın dayandığı mum[\s\S]*beklenen sonraki kapanış: \d+/);
+  const lastCloseQuestion='Bekliyor diyorsun, son kapanış ne zaman?';
+  const readinessTrace=await page.locator('#trace').textContent(),readinessDraws=await canvas.getAttribute('data-draws');
+  await send(lastCloseQuestion);await wait(/Son doğrulanmış kapanış: \d+/);
+  assert.doesNotMatch(await answer.innerText(),/Son yüklü kapanış/);
   await page.locator('#readiness').evaluate(el=>el.dataset.mode='forming');
   await page.locator('#readiness').click();
   await send('Planı tekrar kontrol etmek için yeni mum bekleyeyim mi?');await wait(/Yeni mum henüz oluşuyor/);
   assert.doesNotMatch(await answer.innerText(),/sonraki kapanış:|Daha yeni doğrulanmış/);
+  await send(lastCloseQuestion);await wait(/Son doğrulanmış kapanış: \d+[\s\S]*Yeni mum henüz oluşuyor/);
+  assert.doesNotMatch(await answer.innerText(),/Son yüklü kapanış/);
   await page.locator('#readiness').evaluate(el=>el.dataset.mode='new');
   await page.locator('#readiness').click();
   await send('Bu planı tekrar kontrol etmek için hangi kapanışı beklemeliyim?');await wait(/Daha yeni doğrulanmış kapanış yüklü: \d+/);
+  await send('When was the last verified close for this plan?');await wait(/Son doğrulanmış kapanış: \d+/);
+  await page.locator('#readiness').evaluate(el=>el.dataset.mode='gap');
+  await page.locator('#readiness').click();
+  await send(lastCloseQuestion);await wait(/kesintili[\s\S]*doğrulayamadım[\s\S]*Son yüklü kapanış \(bu plan için doğrulanmadı\): \d+/);
+  assert.doesNotMatch(await answer.innerText(),/Son doğrulanmış kapanış:/);
+  assert.equal(await page.locator('#trace').textContent(),readinessTrace);
+  assert.equal(await canvas.getAttribute('data-draws'),readinessDraws);
   await page.locator('#readiness').evaluate(el=>el.dataset.mode='closed');
   await page.locator('#readiness').click();
   await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/piyasanın kapalı olduğunu bildiriyor/);
@@ -748,6 +2289,7 @@ try{
   assert.equal(await canvas.getAttribute('data-visible'),'false');
   await canvas.click();
   await send('Bu planı ne zaman tekrar kontrol etmek mantıklı?');await wait(/kaynak zaman dilimine dön: 5 dk/);
+  await send(lastCloseQuestion);await wait(/kaynak zaman dilimine dön: 5 dk/);
   await page.reload();
   await page.locator('#clear-history-pan').click();
   await page.locator('#clear-history-pan').evaluate(el=>el.dataset.load='820');
@@ -1244,12 +2786,72 @@ try{
   }
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Loaded-close fallback excludes invalid OHLC rows and forming candles without claiming plan verification.');
+ console.log('Recheck readiness shows the last verified close for a paused draft without promising a new close.');
+ console.log('Wait questions report a recorded pre-confirmation stop touch instead of an entry threshold.');
+ console.log('Natural invalidation questions distinguish the recorded rule from a prior stop touch without drawing.');
+ console.log('Natural trigger follow-ups explain the recorded close and candle requirements only on the current chart.');
+ console.log('Clear-chart questions and quotations preserve all drawing layers and the plan.');
+ console.log('Clearing FX, ICT, manual and plan drawings preserves the plan for rechecks without restoring its overlay.');
+ console.log('Invalid visible candles block animation and retain the reason only for the same chart revision.');
+ console.log('Quoted or questioned drawing choices never start an animation, and Stop clears the choice.');
+ console.log('A same-close recheck preserves the stop pause without issuing a new draft.');
+ console.log('An explicit redraw cannot clear a recorded pre-confirmation stop touch.');
+ console.log('Questioned plan redraw remains read-only; an explicit command still draws the verified plan.');
+ console.log('Show on chart reuses verified visible gap context without showing a trade plan or stale candles.');
+ console.log('A candle-range follow-up distinguishes revised data from a missing or interrupted chart animation.');
+ console.log('Replay distinguishes a completed partial animation from a missing recording and leaves the chart unchanged.');
+ console.log('A completed partial animation reports its exact closed-candle range without drawing or using stale data.');
+ console.log('Offline visible gap readings label loaded closes and never claim live analysis or draw.');
+ console.log('A direct analysis gap question reports only verified visible intervals, without drawing or diagnosing the cause.');
  console.log('Visible historical chart read preserves the viewport.');
  console.log('Scoped historical chart recheck passed.');
  console.log('Explicit visible closed-candle reading passed.');
+ console.log('Bare analysis uses a verified chart tour, never a trade or a viewport jump.');
+ console.log('Natural animation requests draw the verified chart tour, with no order or viewport change.');
+ console.log('Drawing-first Turkish analysis animates the verified live chart without creating a plan.');
+ console.log('Analyze and show in Turkish animates only the verified live chart and preserves historical views.');
+ console.log('Explicit Turkish animation wording uses verified chart reading and respects motion settings.');
+ console.log('A same-chart candle revision explains a stale animation reason without redrawing.');
+ console.log('A completed analysis corrects a missing-drawing question without starting another chart tour.');
+ console.log('High and low ATR are explained relative to the same chart history without a live value or a trade signal.');
+ console.log('ATR discrepancies explain simple and Wilder methods without claiming the cause or moving the chart.');
+ console.log('Natural ATR value questions report only a scope-checked verified sample and reject gaps.');
+ console.log('ATR definition questions explain volatility without reading a value or changing the chart.');
+ console.log('Why the analysis was not drawn reports only the scoped animation reason without redrawing.');
+ console.log('Animation follow-up reports the last same-chart reason without re-running analysis.');
+ console.log('Repeated animation questions keep only the matching transient reason and forget it when context changes.');
+ console.log('Animation completion requires a verified drawing and never certifies a skipped or interrupted tour.');
+ console.log('Chart animation replay preserves the reading scope and rejects stale or text-only requests.');
+ console.log('Replay explains changed candles only in the matching live chart and never redraws stale data.');
+ console.log('Short interrupted chart sequences explain the verified visible animation minimum without drawing.');
+ console.log('Background-interrupted visible animation explains its scoped failure without allowing replay.');
+ console.log('Verified visible candle animation completion reports its limited scope and cannot be replayed.');
+ console.log('Short visible animation refusals retain a scoped reason for follow-ups without allowing replay.');
+ console.log('The short analysis choice uses the verified chart tour and keeps the candle-data guard.');
+ console.log('Interrupted NASDAQ candle feeds trace only the verified visible segment without making a live claim.');
+ console.log('Undrawn full chart tour explicitly reports no new overlay in both languages.');
+ console.log('Natural Turkish full read and animation draws only on verified chart data.');
+ console.log('Offline complete chart tours label cached candles and report no drawing in both languages.');
+ console.log('Offline full chart animation distinguishes unverifiable cached candles from a short sample.');
+ console.log('Full text reading reports unverifiable loaded candles without changing cached or panned charts.');
+ console.log('Paused live analysis suggests visible candles only when the on-screen OHLC sample is valid.');
+ console.log('Offline short analysis only offers a visible-candle read when cached OHLC is valid.');
+ console.log('Full reading distinguishes too few valid closes, a recent time gap, and unverified candle data.');
+ console.log('Failed full chart reading offers only a verified visible-candle alternative.');
+ console.log('Interrupted visible chart tour cleans its overlay and never certifies a partial drawing.');
+ console.log('Background-started animation explains text fallback; a foreground retry draws without preference changes.');
+ console.log('Disabled animation explains the text fallback without changing motion preferences.');
+ console.log('Offline live analysis explains disconnect, protects chart, and animates after reconnect.');
+ console.log('Blocked live chart reading explains the actual blocker without calling it a trade plan.');
+ console.log('Explicit text-only analysis reads closed candles without drawing or saving preferences.');
+ console.log('Natural visible candle correction stays in the selected viewport.');
  console.log('Short visible-range OHLC reading passed.');
  console.log('Gapped visible-range candle summary passed.');
  console.log('Scoped visible reading explanation passed.');
+ console.log('Visible summary gap follow-up reports only the verified window without redrawing.');
+ console.log('Visible summary gap intervals come from the unchanged receipt and list at most three.');
+ console.log('Visible summary reports exact verified candle close bounds without drawing.');
  console.log('Scoped visible reading readiness passed.');
  console.log('Scoped full reading coverage passed.');
  console.log('Scoped full reading close bounds passed.');
@@ -1263,21 +2865,31 @@ try{
  console.log('Scoped full reading exact extreme candles passed.');
  console.log('Scoped full reading candle direction counts passed.');
  console.log('Scoped plan recheck readiness passed.');
+ console.log('Natural last verified close questions passed.');
  console.log('Scoped source continuity wording passed.');
  console.log('Scoped plan outcome data diagnosis passed.');
+ console.log('Natural saved draft outcome data questions passed.');
  console.log('Scoped plan retest receipt passed.');
  console.log('Natural saved retest entry confirmation questions passed.');
  console.log('Scoped plan recap passed.');
  console.log('Scoped plan exit receipt passed.');
  console.log('Scoped pre-confirmation cancellation candle receipt passed.');
+ console.log('Natural pre-confirmation stop touch questions passed.');
  console.log('Scoped verified exit candle count passed.');
  console.log('Scoped conditional draft follow-up help passed.');
  console.log('Scoped saved market data provider questions passed.');
  console.log('Scoped saved conditional draft direction passed.');
  console.log('Scoped plan trigger receipt passed.');
+ console.log('Natural draft trigger status questions passed.');
+ console.log('Natural closing candle without confirmation questions passed.');
+ console.log('Natural body-only confirmation questions passed.');
+ console.log('Natural measured clearance shortfall questions passed.');
+ console.log('Natural wick versus close threshold questions passed.');
  console.log('Scoped plan observation window passed.');
  console.log('Natural saved draft observation length passed.');
+ console.log('Natural draft cancellation versus expiry questions passed.');
  console.log('Scoped plan outcome ambiguity passed.');
+ console.log('Natural same-candle stop-target sequence questions passed.');
  console.log('Scoped plan trigger quality passed.');
  console.log('Natural saved trigger wick questions passed.');
  console.log('Scoped plan trigger distance passed.');

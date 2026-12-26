@@ -162,7 +162,8 @@ for(const width of [280,1100]){
 assert.equal(scenarioFrame(0,false,r).phase,'done');
 for(const label of ['Tetik','TP','SL','Kapanışlar','FX · fiyat bölgeleri','SMA20 · dönüş noktaları'])assert(labels.some(v=>v.includes(label)));
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
-assert(app.includes('if(tradeStudyRequest){runScenarioRequest(tradeStudyRequest);return;}'));
+assert(app.includes("if(tradeStudyRequest){runScenarioRequest(isAdamH4Auto(rawMessage)&&tradeStudyRequest.focus==='read'?"));
+assert(app.includes('{...tradeStudyRequest,h4Context:true}:tradeStudyRequest);return;}'));
 assert(!app.slice(app.indexOf('function studyScope()'),app.indexOf('function liveAdamScenarioProof(')).includes('createElement('));
 console.log('ADAM study: Turkish requests, safety, mirrored cases, gaps, ranking, expiry, costs, layout and motion checked.');
 
@@ -245,3 +246,11 @@ const record=(hit,stop)=>rankCandidates([{mode:'test',direction:1,reason:'ready'
 assert(record(0,4).choice);
 assert.equal(record(0,5).choice,null);
 assert(record(1,5).choice);
+
+for(const direction of [1,-1]){
+  const levels={...proposal.levels,entry:100,stop:100-direction*2,target:100+direction*4,direction};
+  const plan=studyAnswer(r,{...proposal,levels},{symbol:'XAU/USD',interval:5,source:'fixture',gate,price:String,time:String,t});
+  assert.match(plan.text,/Teyit bekleniyor: giriş eşiğini fitille aşmak yeterli değil/);
+  assert(plan.text.includes('Teyitten önce SL’ye temas taslağı geçersiz kılar: fiyat '+(direction===1?'≤ ':'≥ ')+levels.stop+' olursa.'));
+  assert.match(plan.text,/Giriş koşulu/);
+}

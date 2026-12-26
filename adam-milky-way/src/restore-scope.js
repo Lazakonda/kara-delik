@@ -1,7 +1,62 @@
 import {withinRequestBudget} from './request-budget.js?v=99188';
 
+// Journal and workspace imports share the same records and status display.
+export function createBackupImportGate(){
+  const buttons=new Set();
+  let pending=false;
+  return {
+    register(button){buttons.add(button);button.disabled=pending;},
+    acquire(){
+      if(pending)return null;
+      pending=true;
+      for(const button of buttons)button.disabled=true;
+      let released=false;
+      return ()=>{
+        if(released)return;
+        released=true;pending=false;
+        for(const button of buttons)button.disabled=false;
+      };
+    },
+  };
+}
+
 export function readRestorePreview(restore,operation,timeoutMs=15000){
   return withinRequestBudget([restore.signal],timeoutMs,operation);
+}
+
+// A preview deadline must stop the browser's read, not just ignore its result.
+export function readRestoreBackupFile(restore,file,timeoutMs=15000){
+  return readRestorePreview(restore,signal=>readLocalUtf8File(file,signal),timeoutMs);
+}
+
+export function readLocalUtf8File(file,signal){
+  return readLocalFile(signal,reader=>reader.readAsText(file,'UTF-8'));
+}
+
+export function readLocalFileBytes(file,signal){
+  return readLocalFile(signal,reader=>reader.readAsArrayBuffer(file));
+}
+
+function readLocalFile(signal,start){
+  return new Promise((resolve,reject)=>{
+    signal.throwIfAborted();
+    const reader=new FileReader();
+    const cleanup=()=>{
+      signal.removeEventListener('abort',cancel);
+      reader.onload=reader.onerror=reader.onabort=null;
+    };
+    const cancel=()=>{
+      cleanup();
+      if(reader.readyState===1)reader.abort();
+      reject(signal.reason);
+    };
+    reader.onload=()=>{const value=reader.result;cleanup();resolve(value);};
+    reader.onerror=()=>{const error=reader.error??new Error('file-read');cleanup();reject(error);};
+    reader.onabort=()=>{cleanup();reject(new DOMException('File read aborted','AbortError'));};
+    signal.addEventListener('abort',cancel,{once:true});
+    try{start(reader);}
+    catch(error){cleanup();reject(error);}
+  });
 }
 
 // Leaving the source panel cancels a pending preview, not a confirmed write.

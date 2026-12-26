@@ -20,6 +20,12 @@ const ciphertext=Buffer.concat([cipher.update(clear,'utf8'),cipher.final(),ciphe
 const payload=JSON.stringify({format:1,salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')});
 const seen=[];
 const sourceAssets=new Map(await Promise.all((await readdir(join(root,'src'))).filter(name=>/^[a-z][a-z0-9-]*\.js$/.test(name)&&name!=='observatory.js').map(async name=>['/src/'+name,['text/javascript',await readFile(join(root,'src',name),'utf8')]])));
+const pairAsset='/src/vendor/lightweight-charts-5.0.9.standalone.production.mjs';
+const pairBytes=await readFile(join(root,pairAsset.slice(1))).catch(error=>{
+ if(error.code==='ENOENT')return null;
+ throw error;
+});
+if(pairBytes)sourceAssets.set(pairAsset,['text/javascript',pairBytes]);
 const scenarioFixture=`
 import { finishTerminalBoot } from './release.js?v=${version}';
 import { mountTradeDesk } from './trade-desk.js';
@@ -163,6 +169,8 @@ const server=http.createServer((request,response)=>{
  const url = new URL(request.url,'http://localhost');
  seen.push(url.pathname+url.search);
  const entries = {
+  '/archive-restore-peer':['text/html','<!doctype html><title>Archive restore test tab</title>'],
+  '/pair-fixture':['text/html','<!doctype html><meta name="viewport" content="width=device-width"><div id="left" style="height:220px"></div><div id="right" style="height:220px"></div>'],
   '/':['text/html',index.replace(/<link[^>]+fonts\.googleapis[^>]*>/,'')],
   '/src/access.css':['text/css',accessStyles],
   '/src/mission-shell.css':['text/css',missionStyles],
@@ -196,6 +204,44 @@ try {
  };
  await context.route(productTowerBadge,badgeMock);
  const page=await context.newPage();
+ const pairPage=await context.newPage();
+ const pairOrigin='http://127.0.0.1:'+server.address().port;
+ const externalPairRequests=[];
+ await pairPage.route('**/*',route=>{
+   const url=new URL(route.request().url());
+   if(url.origin===pairOrigin)return route.continue();
+   externalPairRequests.push(url.hostname);
+   return route.abort('failed');
+ });
+ try{
+   await pairPage.goto(pairOrigin+'/pair-fixture');
+   await pairPage.evaluate(async()=>{
+     const {alignedCandles,createPairCharts,pairCoverage}=await import('/src/pair-chart.js');
+     const panes=[document.querySelector('#left'),document.querySelector('#right')];
+     const points=Array.from({length:16},(_,i)=>[1710000000+300*i,100+i,104+i,98+i,103+i]);
+     const peer=points.map(([t,...ohlc])=>[t,...ohlc.map(n=>n+60)]);
+     const data=alignedCandles(points,peer);
+     if(pairCoverage(data[0],300).matched!==16)throw Error('Missing fixture candles');
+     const pair=await createPairCharts(panes,()=>{});
+     pair.setData(data,[n=>n.toFixed(2),n=>n.toFixed(2)],'fixture');
+   });
+   for(const selector of ['#left','#right']){
+     await pairPage.waitForFunction(id=>Array.from(document.querySelectorAll(id+' canvas')).some(canvas=>{
+       if(canvas.width<10||canvas.height<10)return false;
+       const context=canvas.getContext('2d');
+       return context&&context.getImageData(0,0,canvas.width,canvas.height).data.some(value=>value!==0);
+     }),selector);
+     assert.equal(await pairPage.locator(selector+' a[href*="www.tradingview.com"]').count(),1);
+   }
+   assert.deepEqual(externalPairRequests,[]);
+   const pairImport=sourceAssets.get('/src/pair-chart.js')[1].match(
+     /import\(\s*['"](\.\/vendor\/lightweight-charts-5\.0\.9\.standalone\.production\.mjs\?v=\d+)['"]\s*\)/);
+   assert(pairImport,'production comparison engine must retain an explicit asset revision');
+   const expectedPairAsset=new URL(pairImport[1],pairOrigin+'/src/pair-chart.js');
+   assert(seen.includes(expectedPairAsset.pathname+expectedPairAsset.search));
+   console.log('Both comparison panes render from the pinned local chart engine with external requests blocked.');
+ }finally{await pairPage.close();}
+
  if(width===390||process.env.ADAM_CHECK_BOOT_RECOVERY==='1'){
    // A dropped entry file must recover once inside the same sealed session.
    const rescueContext=await browser.newContext({viewport:{width,height:760},locale:'en-US'});
@@ -313,6 +359,12 @@ try {
  await page.getByText('Çevrimdışısın. Bağlanıp tekrar dene.',{exact:true}).waitFor();
  assert.equal(await loginInput.inputValue(),'retry fixture value');
  await context.setOffline(false);
+ await page.route(payloadRoute,route=>route.fulfill({status:200,contentType:'application/json',body:'{not JSON'}));
+ await page.getByRole('button',{name:'Terminali aç'}).click();
+ await page.getByText('Terminal yüklenemedi. Bağlantını kontrol edip tekrar dene.',{exact:true}).waitFor();
+ assert.equal(await loginInput.inputValue(),'retry fixture value');
+ assert.equal(await loginInput.getAttribute('aria-invalid'),null);
+ await page.unroute(payloadRoute);
  await loginInput.fill('incorrect fixture value');
 
  await page.getByRole('button',{name:'Terminali aç'}).click();
@@ -459,19 +511,98 @@ try {
  assert.equal(backupPreview.untouched,undefined);
  assert.equal(backupPreview.conflict.conflicts,1);
  assert.equal(backupPreview.saved[0][4],12);
+ const archivePeer=await context.newPage();
+ try {
+   await archivePeer.goto(fixtureOrigin+'/archive-restore-peer');
+   const prepared=await page.evaluate(async()=>{
+     const api=await import('./src/archive-store.js'),key='XAU/USD|5',rows=[
+       [1800000000,10,13,9,12],[1800000300,10,13,9,12]];
+     await api.restoreArchiveEntries([{key,series:[[1800000000,10,12,9,11]]}]);
+     const input=[{key,series:rows}];
+     window.restoreArchiveSnapshot={key,input,preview:await api.previewArchiveRestore(input)};
+     return window.restoreArchiveSnapshot.preview;
+   });
+   await archivePeer.evaluate(async()=>{
+     const {replaceArchiveIfUnchanged}=await import('./src/archive-store.js');
+     await replaceArchiveIfUnchanged('XAU/USD|5',[[1800000000,10,12,9,11]],[[1800000300,10,12,9,11]]);
+   });
+   const checked=await page.evaluate(async()=>{
+     const {key,input,preview}=window.restoreArchiveSnapshot;
+     const api=await import('./src/archive-store.js');
+     const current=await api.previewArchiveRestore(input);
+     const trial=await api.restoreArchiveEntries(input,preview).then(()=>null,error=>error.message);
+     const unchanged=await api.loadArchive(key);
+     if(trial!=='archive-preview-changed')return {current,trial,unchanged};
+     const retried=await api.restoreArchiveEntries(input,current);
+     return {current,trial,unchanged,retried};
+   });
+   assert.deepEqual(checked.current,prepared,'another tab did not change the totals');
+   assert.equal(checked.trial,'archive-preview-changed');
+   assert.deepEqual(checked.unchanged,[[1800000300,10,12,9,11]]);
+   assert.deepEqual(checked.retried,prepared);
+   console.log('Archive restore rejects a stale preview even when another tab preserves the totals.');
+   const watchReady=await page.evaluate(async()=>{
+     const {createTradeWatchStore}=await import('./src/trade-watch.js');
+     const {freezeTradePlan}=await import('./src/trade-follow.js');
+     const at=1740000000,prefix='backup-watch-fixture:';
+     const plan=symbol=>freezeTradePlan(symbol,'5',{source:'Kraken',closedAt:at,
+       mode:'breakout',direction:1,entry:100,stop:95,target:112},12);
+     const storage={getItem:key=>localStorage.getItem(prefix+key),setItem:(key,value)=>{
+       if(window.watchQuotaFixture)throw new DOMException('fixture quota','QuotaExceededError');
+       localStorage.setItem(prefix+key,value);
+     }};
+     const store=createTradeWatchStore(()=>storage);
+     const saved=store.add(plan('BTC/USD'),at+10).kind;
+     window.watchQuotaFixture=true;
+     const session=store.add(plan('XAU/USD'),at+11).kind;
+     window.backupWatchFixture=store;
+     return {saved,session};
+   });
+   assert.deepEqual(watchReady,{saved:'saved',session:'session'});
+   const peerSaved=await archivePeer.evaluate(async()=>{
+     const {createTradeWatchStore}=await import('./src/trade-watch.js');
+     const {freezeTradePlan}=await import('./src/trade-follow.js');
+     const at=1740000000,store=createTradeWatchStore(()=>({
+       getItem:key=>localStorage.getItem('backup-watch-fixture:'+key),
+       setItem:(key,value)=>localStorage.setItem('backup-watch-fixture:'+key,value),
+     }));
+     const saved=store.add(freezeTradePlan('EUR/USD','5',{source:'Kraken',closedAt:at,
+       mode:'breakout',direction:1,entry:100,stop:95,target:112},12),at+12).kind;
+     return {saved,scenarios:(store.backupSnapshot?.()??store.read()).map(row=>row.plan.symbol)};
+   });
+   assert.deepEqual(peerSaved,{saved:'saved',scenarios:['EUR/USD','BTC/USD']});
+   const watchChecked=await page.evaluate(()=>{
+     const store=window.backupWatchFixture;
+     let outcome;
+     try {outcome=(store.backupSnapshot?.()??store.read()).map(row=>row.plan.symbol);}
+     catch(error){outcome=error.message;}
+     return {outcome,session:store.read().map(row=>row.plan.symbol)};
+   });
+   assert.deepEqual(watchChecked,{outcome:'watch-backup-session',session:['XAU/USD','BTC/USD']});
+   console.log('Workspace backup refuses to replace saved watched scenarios with a session-only snapshot.');
+ }finally{await archivePeer.close();}
  await page.evaluate(async()=>{
-   const {chooseRestoreScope}=await import('./src/restore-scope.js');
+   const {chooseRestoreScope,createBackupImportGate}=await import('./src/restore-scope.js');
+   const gate=createBackupImportGate();
+   const buttons=[document.createElement('button'),document.createElement('button')];
+   buttons.forEach(button=>gate.register(button));
+   const release=gate.acquire();
+   window.restoreGates=()=>({blocked:gate.acquire()===null,disabled:buttons.map(button=>button.disabled)});
+   window.restoreChoosers=()=>buttons.map(button=>button.disabled);
    window.restoreFixture=chooseRestoreScope(document,[
      {key:'archives',label:'Arşivler',disabled:true},
      {key:'journal',label:'Günlük'},
      {key:'preferences',label:'Ayarlar'},
-   ],(_,tr)=>tr).then(scope=>scope?[...scope]:null);
+   ],(_,tr)=>tr).then(scope=>scope?[...scope]:null).finally(release);
  });
  const scopeDialog=page.getByRole('dialog',{name:'Geri yüklenecek bölümleri seç'});
  assert(await scopeDialog.getByRole('checkbox',{name:'Arşivler'}).isDisabled());
+ assert.deepEqual(await page.evaluate(()=>window.restoreGates()),{blocked:true,disabled:[true,true]});
  await scopeDialog.getByRole('checkbox',{name:'Ayarlar'}).uncheck();
  await scopeDialog.getByRole('button',{name:'Seçilenleri yükle'}).click();
  assert.deepEqual(await page.evaluate(()=>window.restoreFixture),['journal']);
+ assert.deepEqual(await page.evaluate(()=>window.restoreChoosers()),[false,false]);
+ console.log('Backup import controls share one restore gate and recover after preview.');
  const journalContext=await page.evaluate(async()=>{
    const {makeJournalBackup,parseJournalBackup}=await import('./src/journal-backup.js');
    const {appendJournalDecisionSnapshot}=await import('./src/chart-decision-summary.js');
@@ -761,6 +892,7 @@ try {
  assert.deepEqual(await page.evaluate(()=>window.wideReads),['BTC/USD','XAU/USD','BTC/USD'],'only the expired market is re-read');
  assert.equal(await expired.count(),0);
  assert.deepEqual(errors,[]);
+ console.log('Entry rejects malformed operational payloads without a password error and recovers on retry.');
  console.log('Chromium entry fixture: '+width+'px, Turkish switch, wrong password, correct unlock, versioned assets, minimal locked terminal, touch target, no overflow, real scan and watch controls, closed retest handoff, same scan/watch handoff, exact adaptive scan/chart/pinned levels, interrupted pair retention and focus preservation.');
 } finally {
  await browser?.close();

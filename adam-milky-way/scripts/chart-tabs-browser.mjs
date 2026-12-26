@@ -22,7 +22,8 @@ const symbolLaunch=byId('workspace-symbol-launch'),symbolDialog=byId('workspace-
 symbolClose=byId('symbol-close'),symbolPills=[];
 const markets=[{symbols:[['BTC/USD','XBTUSD'],['ETH/USD','ETHUSD'],['XAU/USD',''],['WTI','']]}],instrumentsByName=new Map(markets[0].symbols.map(([name],symbol)=>[name,{name,group:0,symbol}]));
 let groupIndex=0,symbolIndex=0,view='bars',state='ready',replayEnd=null,uploadState='',chartTabs=null,chartType='candles',
- chartTabSearch=null,feedWarning=false,bars=[[300,1,3,1,2]],source='Kraken',request=1,chartUpload=0,
+ chartTabSearch=null,marketConnectionEpoch=0,feedIssue='',refreshDue=0,refreshConnectionRequest=null,
+ comparisonController=null,comparisonState='',comparisonLastStarted=0,customPair=null,feedWarning=false,bars=[[300,1,3,1,2]],source='Kraken',request=1,chartUpload=0,
  loadedInterval='5',pairWorkspace=null,resumeRead=null,chartOffset=0,chartQuestion=null;
 const readAdamMarketSwitch=text=>readAdamSymbolSwitch(text,target=>{
  const instrument=[...instrumentsByName.values()].find(row=>normalizeAdam(row.name)===normalizeAdam(target));
@@ -33,6 +34,9 @@ const renderChartAnswer=()=>{byId('adam-tab-test').querySelector('output').textC
 const currentSymbol=()=>markets[groupIndex].symbols[symbolIndex];
 const withinRequestBudget=([signal],ms,action)=>action(signal),isChartMarketPeriod=x=>['5','15'].includes(String(x));
 const seen=[],applied=[];
+let online=true;Object.defineProperty(navigator,'onLine',{get:()=>online});
+const updateConnectionDisplay=()=>chartTabs.refresh(),canRetryMarket=()=>false;
+const followCandles=async()=>{feedWarning=false;feedIssue='';updateConnectionDisplay();};
 let delayed=false,failed=false,foreign=false;
 const fetchBars=(symbol,interval,signal)=>{
  const name=symbol[0],run={name,interval,signal};seen.push(run);
@@ -47,11 +51,13 @@ function loadMarket({verifiedTabBars}={}){
  chartTabs?.refresh();
 }
 const refreshLabels=()=>chartTabs?.refresh(),renderMarketSearch=()=>{};
+const onChartCsvTabChange=()=>{};
 function selectInstrument(row){groupIndex=row.group;symbolIndex=row.symbol;loadMarket();}
 ${take('function openMarketSearchMatch(instrument) {','function renderMarketSearch() {')}
 ${take('function openWorkspaceSymbolSearch(add=null){','document.addEventListener(\'fullscreenchange\',()=>{\n  const root=document.fullscreenElement===chartPanel?chartPanel:document.body;')}
 ${take('async function runAdamChartTab(command){','function currentChartTabScope(){')}
 ${take('function currentChartTabScope(){',"byId('image-next-step').addEventListener('click', (event) => {")}
+${take("window.addEventListener('offline',()=>{", 'const startupHash=location.hash;')}
 for(const button of symbolDialog.querySelectorAll('[data-market]'))
  button.addEventListener('click',()=>openMarketSearchMatch([...instrumentsByName.values()][Number(button.dataset.market)]));
 byId('lens').addEventListener('change',()=>loadMarket());
@@ -65,6 +71,7 @@ window.fixture={
  get:()=>({scope:currentChartTabScope(),seen:seen.map(({name,interval})=>[name,interval]),applied,source}),
  set:(mode)=>{delayed=mode==='delay';failed=mode==='failure';foreign=mode==='foreign';},
  release:()=>resumeRead?.(),
+ connection:value=>{online=value;window.dispatchEvent(new Event(value?'online':'offline'));},
  manual:(symbol)=>selectInstrument(instrumentsByName.get(symbol)),
  blocked:(reason)=>{view=reason==='image'?'image':'bars';replayEnd=reason==='replay'?10:null;source=reason==='CSV'?'CSV':reason?'Kraken':source;chartTabs.refresh();}
 };
@@ -95,7 +102,17 @@ try{
   assert.equal(await tabs.count(),1);await assertActive(/BTC/);assert.equal((await get()).applied.length,0);
   await set('foreign');await pick('ETH/USD');await page.getByText('Mum bulunamadı. Grafik değişmedi.').waitFor();assert.equal((await get()).applied.length,0);
   await set('delay');await pick('ETH/USD');await page.getByText('Yükleniyor: ETH/USD').waitFor();await assertActive(/BTC/);
-  await page.evaluate(()=>window.fixture.release());await active.filter({hasText:'ETH/USD'}).waitFor();
+  await page.evaluate(()=>window.fixture.connection(false));assert(await plus.isDisabled());
+  // The current chart recovered first; the still-pending target response predates the disconnect.
+  await page.evaluate(()=>window.fixture.connection(true));assert(!(await plus.isDisabled()));
+  await page.evaluate(()=>window.fixture.release());
+  await status.filter({hasText:/Grafik değişmedi|Grafik bağlamı değişti/}).waitFor({timeout:1500}).catch(async()=>{
+   assert.equal((await get()).scope.symbol,'BTC/USD','Pre-disconnect target candles must not replace the recovered chart');
+   throw new Error('Expected a declined tab change after reconnection');
+  });
+  await assertActive(/BTC/);assert.equal(await tabs.count(),1);assert.equal((await get()).applied.length,0);
+  await set('normal');await pick('ETH/USD');await active.filter({hasText:'ETH/USD'}).waitFor();
+  console.log('Native tab preloads reject a response from before a disconnect at '+width);
   assert.equal(await tabs.count(),2);assert.equal((await get()).scope.symbol,'ETH/USD');
   await page.locator('#lens').selectOption('15');await page.locator('#chart-types select').selectOption('line');
   await assertActive(/ETH\/USD · 15 dk/);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {combineChartBars,isExtraChartPeriod,mountChartPeriods,readExtraChartBars} from '../src/chart-periods.js';
+import {combineChartBars,fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods,readExtraChartBars} from '../src/chart-periods.js';
 const select={value:'5',ownerDocument:{createElement:()=>({dataset:{}})},replaceChildren(...options){this.options=options;}};
 mountChartPeriods(select);
 assert.equal(select.value,'5');
@@ -20,3 +20,45 @@ const hourly=[[utc,2,5,1,3],[utc+hour,3,7,2,6],[utc+2*hour,6,8,5,7]];
 assert.deepEqual(combineChartBars(hourly,60,120),[[utc,2,7,1,6]]);
 assert.deepEqual(combineChartBars([hourly[0],hourly[2]],60,120),[]);
 console.log('Chart-only periods: readable labels, closed candles, gaps, conflicts and matching provider identity.');
+
+const fixtureBudget=512*1024;
+const instrument=['BTC/USD','XBTUSD'];
+const originalFetch=globalThis.fetch;
+const utcNow=Math.floor(Date.now()/1000);
+function completeReply(minutes){
+  const span=Number(minutes)*60, tail=Math.floor(utcNow/span)*span;
+  const rows=Array.from({length:721},(_,i)=>[tail-(720-i)*span,
+    '100.123456789012345678','106.123456789012345678','98.123456789012345678','104.123456789012345678',
+    '103.123456789012345678','1234567.123456789012345678',1234567]);
+  return {error:[],result:{XXBTZUSD:rows,last:rows.at(-1)[0]}};
+}
+try{
+  const data=completeReply('15'), bytes=new TextEncoder().encode(JSON.stringify(data)).byteLength;
+  assert(bytes>90_000&&bytes<fixtureBudget/3,'full history should fit with substantial headroom');
+  globalThis.fetch=async()=>new Response(JSON.stringify(data),{headers:{'Content-Length':String(fixtureBudget+1)}});
+  await assert.rejects(fetchExtraChartBars(instrument,'15'),/Market response too large/);
+  for(const minutes of ['15','30','1440']){
+    const reply=completeReply(minutes),controller=new AbortController();
+    globalThis.fetch=async(url,{signal})=>{
+      assert.equal(signal,controller.signal);
+      assert.equal(new URL(url).origin,'https://api.kraken.com');
+      assert.equal(new URL(url).searchParams.get('interval'),minutes);
+      return Response.json(reply);
+    };
+    const closed=await fetchExtraChartBars(instrument,minutes,controller.signal);
+    assert.equal(closed.source,'Kraken');
+    assert.equal(closed.series.length,720);
+    assert.equal(closed.series.at(-1)[0],reply.result.last-Number(minutes)*60);
+  }
+  let cancelled=false;
+  const stream=new ReadableStream({
+    start(controller){controller.enqueue(new Uint8Array(fixtureBudget+1));},
+    cancel(){cancelled=true;},
+  });
+  globalThis.fetch=async()=>new Response(stream,{headers:{'Content-Length':'500'}});
+  await assert.rejects(fetchExtraChartBars(instrument,'30'),/Market response too large/);
+  assert(cancelled);
+  globalThis.fetch=async()=>new Response(null,{status:429});
+  await assert.rejects(fetchExtraChartBars(instrument,'1440'),/HTTP 429/);
+}finally{globalThis.fetch=originalFetch;}
+console.log('Kraken custom periods accept full closed history and cancel oversized response streams without changing HTTP 429.');

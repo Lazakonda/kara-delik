@@ -1,3 +1,4 @@
+import {scenarioRuleVersion} from '../src/market.js';
 import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {readContext,contextRisk,auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '../src/adam-scenario-context.js';
@@ -110,11 +111,16 @@ console.log('ADAM context, FX, review outcomes, read-only questions and intent b
 
 for(const [phrase,evidence] of [
  ['Planın sonucu neden belirsiz?','reason'],['Bu taslağın sonucu niye belirsiz?','reason'],
- ['Tetik ve stop aynı mumda mı?','trigger-stop'],['Aynı mumda hedef ve stop görüldü mü?','both-exits']
+ ['Tetik ve stop aynı mumda mı?','trigger-stop'],['Aynı mumda hedef ve stop görüldü mü?','both-exits'],
+ ['Aynı mumda stop ve hedef görüldüyse hangisi önceydi?','both-exits'],
+ ['Aynı mumda TP ve SL geldiyse hangisi önce geldi?','both-exits'],
+ ['Which came first, stop or target, in the same candle?','both-exits']
 ]){
  for(const context of [false,true])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',evidence});
- assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
- assert.equal(parse(phrase.slice(0,-1)+' ve emir ver'),null);
+ for(const suffix of [' ve çiz',' ve emir ver']){
+  const mixed=parse(phrase.slice(0,-1)+suffix);
+  assert.ok(!mixed||mixed.kind==='clarify',phrase+suffix);
+ }
 }
 const tr=(en,tr)=>tr;
 const recorded={...prev,scan:{horizon:6,window:[first]}};
@@ -137,7 +143,7 @@ assert.equal(evidence([trig],'reason'),'');
 const short={...recorded,selection:{kind:'conditional',levels:{direction:-1,entry:100,stop:105,target:90}}};
 assert.match(evidence([candle(1,101,103,96,99),candle(2,89,90,87,88)],'reason',short),/hedef seviyesinin ötesinde açıldı/);
 
-for(const phrase of ['Bu taslağın izleme süresi ne zaman doluyor?','Planı kaç mum daha izliyorsun?','Bu planın izleme süresi doldu mu?','Bu taslak kaç mum geçerliydi?','kaç mum izlendi bu plan?','How many candles was this draft monitored for?']){
+for(const phrase of ['Bu taslağın izleme süresi ne zaman doluyor?','Planı kaç mum daha izliyorsun?','Bu planın izleme süresi doldu mu?','Bu taslak kaç mum geçerliydi?','kaç mum izlendi bu plan?','How many candles was this draft monitored for?','Bu taslak iptal mi oldu, yoksa süresi mi doldu?','Was this draft cancelled or did it expire?','Was the plan canceled or did it expire?']){
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',window:true});
  assert.equal(parse(phrase.slice(0,-1)+' ve alarm kur'),null);
  assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
@@ -159,10 +165,28 @@ assert.match(windowAnswer([trig], {...recorded,scan:{horizon:6,window:[candle(0,
 assert.match(windowAnswer([trig],prev),/ilerlemeyi ya da sürenin dolduğunu doğrulayamıyorum/);
 assert.match(windowAnswer([trig],{...recorded,scan:{...recorded.scan,horizon:2}}),/doğrulanabilir bir izleme süresi kayıtlı değil/);
 
-for(const phrase of ['Bu planı hangi mum tetikledi?','Planın tetik kapanışı kaçtı?','Tetik hangi mumda teyit edildi?']){
+for(const phrase of ['Bu planı hangi mum tetikledi?','Planın tetik kapanışı kaçtı?','Tetik hangi mumda teyit edildi?','Teyit geldi mi, yoksa hâlâ bekliyor mu?','Bu taslak tetik teyidi aldı mı?','Is the trigger confirmed or still pending?']){
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',receipt:true});
  assert.equal(parse(phrase.slice(0,-1)+' ve emir ver'),null);
  assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
+}
+for(const q of ['Kapanış geldi ama neden teyit olmadı?','Bu planın son kapanışı neden teyit sayılmadı?','Why didn’t the close confirm this plan?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',receipt:true,whyPending:true});
+ assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
+}
+for(const q of ['İğne eşiği geçti mi, mum nerede kapandı?','Fitil eşiği aştı mı, mum nerede kapandı?','Did the wick cross the threshold and where did the candle close?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',receipt:true,wickClose:true});
+ assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
+}
+for(const q of ['Teyit için sadece gövde mi eksikti?','Sadece mum gövdesi mi yetersizdi?','Was the candle body the only thing missing for confirmation?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',receipt:true,whyPending:true,bodyOnly:true});
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
+}
+for(const q of ['Kapanış eşiği geçtiyse payı ne kadar eksikti?','Kapanış payı ne kadar eksik kaldı?','How far short was the close of the required clearance?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',receipt:true,clearance:true});
+ assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
 }
 const receiptOptions={time:String,price:String,t:tr};
 function receipt(after,draft=recorded,cutoff=now){
@@ -174,13 +198,55 @@ assert.match(receipt([trig,candle(2,101,111,94,105)]),/Gözlenen tetik kapanış
 assert.match(receipt([candle(1,99,106,94,104)]),/teyit sayılmadı/);
 assert.doesNotMatch(receipt([trig],recorded,start+step),/Gözlenen tetik/);
 assert.match(receipt([waitingBars[0]]),/henüz tetiklenmedi/);
+const wickClose=(after,draft=recorded,cutoff=now)=>{
+ const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
+ return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,wickClose:true,now:cutoff});
+};
+assert.match(wickClose([candle(1,99,102,97,99)]),/En yüksek: 102 · Kapanış: 99 · Giriş eşiği: 100.*Fitil eşiği geçti.*Kapanış eşiğin gerisinde/);
+assert.match(wickClose([candle(1,101,103,98,101)],short),/En düşük: 98 · Kapanış: 101.*Fitil eşiği geçti/);
+assert.match(wickClose([candle(1,99,100,97,100)]),/eşiğe değdi ama aşmadı.*Mum tam eşikte kapandı/);
+assert.match(wickClose([waitingBars[0]]),/uç fiyatı eşiğe ulaşmadı/);
+assert.match(wickClose([trig]),/gövdesi de eşiğin ötesine geçti.*tek başına teyit ya da gerçekleşen emir/);
+assert.doesNotMatch(wickClose([trig],recorded,start+step),/Giriş eşiği:/);
+assert.match(wickClose([waitingBars[2]]),/eksik mum/);
+const clearanceDraft=(draft,levels)=>({...draft,selection:{kind:'conditional',levels:{...levels,
+ pattern:'double-bottom',ruleVersion:scenarioRuleVersion,minBody:1,minClearance:2}}});
+const clearanceCopy=(after,draft,cutoff=now)=>{
+ const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
+ return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,clearance:true,now:cutoff});
+};
+const measuredLong=clearanceDraft(recorded,plan);
+assert.match(clearanceCopy([trig],measuredLong),/kapanış payı: 1 · Kayıtlı alt sınır: 2.*Eksik pay: 1 fiyat birimi/);
+assert.match(clearanceCopy([waitingBars[0]],measuredLong),/payı: -2.*giriş eşiğini aşmadı.*Eksik pay: 4/);
+assert.match(clearanceCopy([candle(1,99,105,97,102)],measuredLong),/payı: 2.*koşulu karşılandı/);
+assert.match(clearanceCopy([candle(1,101,103,96,99)],clearanceDraft(short,short.selection.levels)),/kapanış payı: 1.*Eksik pay: 1/);
+assert.match(clearanceCopy([trig],recorded),/alt sınırı kayıtlı değil/);
+assert.match(clearanceCopy([waitingBars[2]],measuredLong),/eksik mum/);
+assert.doesNotMatch(clearanceCopy([trig],measuredLong,start+step),/Eksik pay:/);
+const pendingWhy=(after,draft=recorded,cutoff=now,bodyOnly=false)=>{
+ const closed=[first,...after].filter(b=>b[0]+step<=cutoff);
+ return auditTriggerCopy(draft,auditPrior(draft,closed,step,cutoff),closed,step,{...receiptOptions,whyPending:true,bodyOnly,now:cutoff});
+};
+assert.match(pendingWhy([waitingBars[0]]),/Son incelenen kapanış: 98.*Kapanış giriş eşiğini aşmadı/);
+assert.match(pendingWhy([candle(1,103,105,99,101)]),/Mum gövdesi plan yönünde kapanmadı/);
+assert.match(pendingWhy([candle(1,103,105,99,101)],recorded,now,true),/tek koşul gövdeydi[\s\S]*Mum gövdesi plan yönünde kapanmadı/);
+assert.match(pendingWhy([waitingBars[0]],recorded,now,true),/Gövde dışında da karşılanmayan koşullar[\s\S]*giriş eşiğini aşmadı/);
+assert.match(pendingWhy([candle(1,97,99,97,98)],recorded,now,true),/Gövde kendi koşulunu karşıladı[\s\S]*giriş eşiğini aşmadı/);
+assert.doesNotMatch(pendingWhy([trig],recorded,now,true),/tek koşul gövdeydi/);
+assert.doesNotMatch(pendingWhy([waitingBars[0]],recorded,start+step,true),/tek koşul gövdeydi|Gövde kendi koşulunu/);
+
+assert.doesNotMatch(pendingWhy([trig]),/Son incelenen kapanış:/);
+assert.doesNotMatch(pendingWhy([waitingBars[0]],recorded,start+step),/Son incelenen kapanış:/);
+assert.match(pendingWhy([waitingBars[2]]),/eksik mum/);
+assert.match(pendingWhy([trig],{...recorded,selection:{kind:'conditional',levels:{...plan,mode:'pullback'}}}),/Daha önce ayrı bir mumda geri test yoktu/);
+
 assert.match(receipt([trig,waitingBars[2]]),/eksik mum/);
 assert.match(receipt([trig],prev),/Tetik mumunu doğrulayamadım/);
 assert.match(receipt([trig],{...recorded,scan:{...recorded.scan,window:[candle(0,98,100,96,99)]}}),/kaynak mumun yüklü değerleri kayıttan farklı/);
 assert.match(auditTriggerCopy(recorded,{status:'active',triggerTime:trig[0],triggerPrice:105},[first,trig],step,receiptOptions),/Tetik mumunu doğrulayamadım/);
 assert.match(receipt([candle(1,101,103,96,99)],short),/Gözlenen tetik kapanışı: 99 · Planlanan giriş: 100/);
 
-for(const [phrase,exitReceipt] of [['Stopa hangi mumda değdi?','stop'],['Hedefe ne zaman temas etti?','target'],['Çıkış hangi mumda görüldü?','either'],['Teyitten önce stopa hangi mumda değdi?','cancelled'],['Which candle touched the stop before confirmation?','cancelled']]){
+for(const [phrase,exitReceipt] of [['Stopa hangi mumda değdi?','stop'],['Hedefe ne zaman temas etti?','target'],['Çıkış hangi mumda görüldü?','either'],['Teyitten önce stopa hangi mumda değdi?','cancelled'],['Which candle touched the stop before confirmation?','cancelled'],['Teyit gelmeden stop oldu mu?','cancelled'],['Tetik onayı gelmeden stopa değdi mi?','cancelled'],['Did the stop get touched before confirmation?','cancelled']]){
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(phrase,()=>null,context),{kind:'review',focus:'outcome',exitReceipt});
  assert.equal(parse(phrase.slice(0,-1)+' ve kapat'),null);
  assert.equal(parse(phrase.slice(0,-1)+' ve çiz'),null);
@@ -217,6 +283,7 @@ assert.match(exitAnswer([candle(1,101,103,96,99),candle(2,99,106,91,99)],'stop',
 const preStop=candle(1,98,99,94,96),preShortStop=candle(1,101,105,100,102);
 assert.match(exitAnswer([preStop]),/taslak iptal oldu, bu bir çıkış sayılmadı/);
 assert.match(exitAnswer([preStop],'cancelled'),new RegExp('İptal mumunun kapanış saati: '+(start+2*step)+'[\\s\\S]*Mumun en düşüğü: 94 · Planlanan stop: 95'));
+assert.doesNotMatch(exitAnswer([preStop],'cancelled',recorded,preStop[0]+step-1),/İptal mumunun kapanış saati|Planlanan stop/);
 assert.match(exitAnswer([preShortStop],'cancelled',short),/Mumun en yükseği: 105 · Planlanan stop: 105/);
 assert.doesNotMatch(exitAnswer([candle(1,99,99.5,95.1,96)],'cancelled'),/İptal mumunun kapanış saati|Planlanan stop/);
 assert.match(exitAnswer([trig,stopBar],'cancelled'),/teyitten önce stop teması göstermiyor.*tetikten sonra SL/);
@@ -274,7 +341,7 @@ assert.match(auditRetestCopy(pullback,{status:'active',retestTime:touch[0],trigg
 const shortPullback={...short,selection:{kind:'conditional',levels:{...short.selection.levels,mode:'pullback'}}};
 assert.match(retestAnswer([candle(1,99,101,96,100),candle(2,100,101,95,97)],shortPullback),/Ayrı teyit mumu daha sonra kapandı/);
 
-for(const q of ['Planın sonucunu kontrol ederken hangi mum eksik?','Bu taslağın sonuç verisinde boşluk nerede?','Bu planın kaynak mumları değişti mi?']){
+for(const q of ['Planın sonucunu kontrol ederken hangi mum eksik?','Bu taslağın sonuç verisinde boşluk nerede?','Bu planın kaynak mumları değişti mi?','Sonuca karar vermek için veri yeterli mi?','Bu taslağın sonucunu doğrulamak için yeterli mum var mı?','Is there enough verified data to check this draft’s outcome?']){
  for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'outcome',dataReceipt:true});
  assert.equal(parse(q.slice(0,-1)+' ve çiz'),null);
  assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
@@ -327,6 +394,10 @@ for(const q of ['Bu planı ne zaman tekrar kontrol etmek mantıklı?','Bu planı
  assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
  assert.equal(parse(q.slice(0,-1)+' ve alarm kur'),null);
 }
+for(const q of ['Bekliyor diyorsun, son kapanış ne zaman?','Bu plan için son doğrulanmış kapanış ne zaman?','When was the last verified close for this plan?']){
+ for(const context of [true,false])assert.deepEqual(readScenarioRequest(q,()=>null,context),{kind:'review',focus:'recheck-readiness',closeTime:true});
+ assert.equal(parse(q.slice(0,-1)+' ve emir ver'),null);
+}
 const readyDraft={...recorded,scan:{...recorded.scan,at:start+step}};
 const readReady=(rows=[first],opts={},draft=readyDraft)=>inspectRecheckReadiness(draft,rows,step,{
  now:start+2*step-1,ready:true,online:true,autoFollow:true,session:'open',viewOffset:0,...opts
@@ -348,6 +419,21 @@ assert.equal(readReady([first,candle(2,99,102,98,100)],{now:start+3*step}).reaso
 assert.equal(readReady([first],{}, {...readyDraft,scan:{...readyDraft.scan,window:[candle(-1,98,100,97,99),first]}}).reason,'source-unmatched');
 assert.match(recheckReadinessCopy(readReady(),receiptOptions),/beklenen sonraki kapanış: .*Yeni analiz yapmadım/);
 assert.doesNotMatch(recheckReadinessCopy(readReady([first],{session:null}),receiptOptions),/beklenen sonraki kapanış/);
+const pausedDraftOptions={...receiptOptions,pausedDraft:true};
+const pausedDraftCopy=recheckReadinessCopy(readReady(),pausedDraftOptions);
+assert.match(pausedDraftCopy,/Son doğrulanmış kapanış: .*Stop teması nedeniyle.*yeni ve doğrulanmış bir kapanış/);
+assert.doesNotMatch(pausedDraftCopy,/beklenen sonraki kapanış/);
+for(const reason of ['closed','offline','source-changed','gap','not-ready']){
+  const guarded=recheckReadinessCopy({reason},pausedDraftOptions);
+  assert.doesNotMatch(guarded,/Stop teması nedeniyle|Son doğrulanmış kapanış:|beklenen sonraki kapanış/);
+}
+
+const closeCopy=(check,loadedClose)=>recheckReadinessCopy(check,{...receiptOptions,closeTime:true,loadedClose});
+assert.match(closeCopy(readReady(),start+step),new RegExp('Son doğrulanmış kapanış: '+(start+step)));
+assert.doesNotMatch(closeCopy(readReady(),start+step),/Son yüklü kapanış|beklenen sonraki/);
+assert.match(closeCopy(readReady([first,trig],{ready:false}),start+step),/Son doğrulanmış kapanış: .*Yeni mum henüz oluşuyor/);
+assert.match(closeCopy({reason:'gap'},start+3*step),/doğrulayamadım.*Son yüklü kapanış \(bu plan için doğrulanmadı\)/);
+assert.doesNotMatch(closeCopy({reason:'gap'},start+3*step),/Son doğrulanmış kapanış:/);
 
 const viewRows=bars.slice(120,170),viewAt=viewRows.at(-1)[0]+step;
 const viewRead=measureVisibleHistoricalReading(viewRows,{cadence:step,now});

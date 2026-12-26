@@ -10,7 +10,16 @@ const normalize = input => {
     .replace(/\bgrfaik(tek[i]?|te|e)?\b/g,(_,suffix)=>suffix?('grafik'+suffix).replace(/ke$/,'ge'):'grafik').trim();
 };
 export function readIndicatorDialogue(input,context=false){
+  // A comma is accepted only for this exact two-part, read-only question.
+  const query=normalize(String(input??'').replace(/, *(?=(?:and is |ve )?ema\b)/iu,' '));
+  if(/^(?:(?:grafikte )?hangi (?:gostergeler|indikatorler) (?:acik|aktif) (?:ve )?ema (?:da )?(?:var mi|acik mi|aktif mi)|which indicators are (?:active|on) (?:and )?is ema on)$/.test(query))
+    return {kind:'current-ema'};
   const text=normalize(input);
+  const why=normalize(String(input??'').replace(/\bcan['’]t\b/giu,'can not').replace(/\bisn['’]t\b/giu,'is not'));
+  if(/^(?:(?:grafikte )?(?:ema (?:niye|neden) (?:grafikte )?|(?:niye|neden) ema (?:grafikte )?)go(?:runmuyor|zukmuyor)|why (?:can not i see (?:the )?ema|is (?:the )?ema not visible|is not (?:the )?ema visible))$/.test(why))
+    return {kind:'ema-visibility'};
+  if(/^(?:(?:grafikte )?(?:fvg (?:acik ama )?(?:niye|neden) (?:grafikte )?|(?:niye|neden) fvg (?:grafikte )?)go(?:runmuyor|zukmuyor)|why (?:can not i see (?:the )?fvg(?: on the chart)?|is (?:the )?fvg not visible|is not (?:the )?fvg visible))$/.test(why))
+    return {kind:'fvg-visibility'};
   const item='(?:gosterge|indikator)(?:ler)?(?:i)?';
   if(/^(?:ne var|neler var|su\s?an (?:ne var|neler var|olanlar)|su\s?an acik olanlar|acik olanlari goster|neler acik|hangileri acik|aktif olanlar|su an hangileri var)$/.test(text)||
      new RegExp('^(?:grafikte )?(?:su ?an )?(?:hangi '+item+' (?:acik|var)|acik '+item+'(?: (?:goster|listele))?)$').test(text))return {kind:'current'};

@@ -23,12 +23,19 @@ assert.match(cmp({mode:'push-up'}).text,/senaryo değişti/);
 assert.doesNotMatch(cmp({levels:{...levels,entry:100.001}}).text,/Giriş eşiği/);
 const scoped={...before,symbol:'XAU/USD',provider:'biquote'};
 assert.match(waitReason(scoped,ctx),/XAU\/USD · 5 dk · biquote[\s\S]*1300[\s\S]*Geri test[\s\S]*100.00/);
+const pausedWait=waitReason({...scoped,stopTouched:true},ctx);
+assert.match(pausedWait,/temas kaydedildi.*duraklatıldı.*kapanmış mumla yeniden kontrol/);
+assert.doesNotMatch(pausedWait,/Eksik koşul:|100.00|Fitil tek başına/);
 assert.match(waitReason({...scoped,scan:{trace:[{mode:'push-up',trend:1,reason:'distance'}]},
   selection:{kind:'hold'}},ctx),/giriş yoktu.*tetik uzak/);
 assert.match(waitReason({...scoped,scan:{split:true},selection:{kind:'hold'}},ctx),/İki yönün puanları/);
 assert.match(waitReason({...scoped,selection:{kind:'managed'}},ctx),/mevcut planı izliyordu/);
 assert.match(waitReason({...scoped,selection:{kind:'confirmed'}},ctx),/bekleme kararı yoktu/);
 assert.match(studyInvalidation(scoped,ctx),/geri test[\s\S]*> 100.00[\s\S]*Teyitten önce[\s\S]*≤ 97.00/i);
+assert.doesNotMatch(studyInvalidation(scoped,ctx),/temas kaydedildi/);
+assert.match(studyInvalidation({...scoped,stopTouched:true},ctx),/temas kaydedildi.*duraklatıldı.*yeni teyit değil/);
+assert.doesNotMatch(studyInvalidation({...scoped,stopTouched:true,selection:{...scoped.selection,
+  levels:{...levels,stop:0}}},ctx),/temas kaydedildi|100.00|≤ 0.00/);
 const short={...scoped,selection:{kind:'conditional',levels:{direction:-1,entry:100,stop:103}}};
 assert.match(studyInvalidation(short,ctx),/< 100.00[\s\S]*≥ 103.00/);
 assert.match(studyInvalidation({...scoped,selection:{kind:'hold'}},ctx),/geçersizlik seviyesi yok/);
@@ -140,6 +147,11 @@ assert.match(triggerRead({...validTrigger.plan,scan:{...validTrigger.plan.scan,l
 
 const quality=(l,kind='conditional')=>studyTriggerQualityAnswer({...scoped,selection:{kind,levels:l,mode:'pullback'}},ctx);
 const measured={...levels,pattern:'double-bottom',ruleVersion:scenarioRuleVersion,minBody:.18,minClearance:.06};
+const measuredWait=l=>waitReason({...scoped,selection:{...scoped.selection,levels:l}},ctx);
+assert.match(measuredWait(measured),/Fitil tek başına.*Asgari mum gövdesi: 0,18.*kapanış payı: 0,06/);
+const unverifiableWait=measuredWait({...measured,ruleVersion:'old'});
+assert.match(unverifiableWait,/Kayıtlı formasyon eşiklerini doğrulayamadım/);
+assert.doesNotMatch(unverifiableWait,/0,18|0,06/);
 assert.match(quality(measured),/üstünde kapanmalı[\s\S]*Fitil tek başına[\s\S]*Asgari mum gövdesi: 0,18 · Tetiği aşan asgari kapanış payı: 0,06[\s\S]*ayrı bir mumda geri test/);
 assert.match(quality({...measured,pattern:'double-top',direction:-1,stop:103,target:94}),/altında kapanmalı/);
 assert.match(quality(levels),/sayısal gövde veya kapanış payı alt sınırı yok/);

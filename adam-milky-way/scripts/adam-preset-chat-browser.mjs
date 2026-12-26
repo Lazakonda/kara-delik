@@ -23,10 +23,15 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 import {readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,readLayerState} from '/src/adam-layer-command.js';
 import {adamLayerTransaction} from '/src/adam-layer-transaction.js';
 import {createLayerHistory} from '/src/adam-conversation.js';
+import {mountChartTabs} from '/src/chart-tabs-view.js';
 const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr,currentSymbol=()=>['BTC/USD'];
 let source='Kraken',loadedInterval=5,chartBroker='',view='bars',state='ready',replayEnd=null,chartOffset=0,spotlight='',pair=false,chartQuestion=null,disturb=false,blockDraw=false;
 const pairWorkspace={isOpen:()=>pair},analysis=null,indicatorToolbar=null;
 const bars=[[1,2,3,4,5]],chartTabOwner=()=>JSON.stringify([source,loadedInterval,view]);
+const chartTabs=mountChartTabs({before:document.querySelector('form'),phrase,
+ getScope:()=>({symbol:currentSymbol()[0],interval:String(loadedInterval),type:'candles'}),
+ owner:chartTabOwner,allowed:()=>true,read:async()=>{throw Error('Identical tab must not reload');},
+ install:()=>false,openSearch:()=>{}});
 const names={basic:'Sade',structure:'Yapı ve likidite',ict:'ICT inceleme',gann:'Gann & Fibonacci'};
 ${take('const layerNames =','const majorCurrencies =')}
 ${take('let adamAverage=null;','function indicatorEditState()')}
@@ -64,7 +69,7 @@ function ask(submitted){
  replyAdam('Başka komut');
 }
 document.querySelector('form').onsubmit=e=>{e.preventDefault();ask(document.querySelector('form input').value);};
-window.fixture={redraw:renderChartAnswer,setFocus:v=>spotlight=v,setPair:v=>pair=v,setOffset:v=>chartOffset=v,setDisturb:v=>disturb=v,setBlockDraw:v=>blockDraw=v,setType:type=>{adamAverage=type?{key:adamAverageKey(),type,periods:[20],painted:[true]}:null;},getState:layerSnapshot,catalog:chartPresets};
+window.fixture={addTab:async()=> (await chartTabs.add('BTC/USD',{focus:false})).kind,redraw:renderChartAnswer,setFocus:v=>spotlight=v,setPair:v=>pair=v,setOffset:v=>chartOffset=v,setDisturb:v=>disturb=v,setBlockDraw:v=>blockDraw=v,setType:type=>{adamAverage=type?{key:adamAverageKey(),type,periods:[20],painted:[true]}:null;},getState:layerSnapshot,catalog:chartPresets};
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -77,7 +82,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
- for(const width of [390,1440]){
+ for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500,isMobile:width<500});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:'+server.address().port);
@@ -103,6 +108,21 @@ try{
    await ask(command);await apply.click();await matched(id);
    await ask(command);assert.match(await answer.textContent(),/zaten açık/);assert.equal(await apply.isVisible(),false);
   }
+  const previous=await state();
+  await ask('ICT setini uygula');await apply.waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.addTab()),'ready');
+  assert.equal(await page.locator('[data-chart-tab]').count(),2);
+  await apply.click();
+  assert.deepEqual(await state(),previous,'preset confirmation must not cross tabs with identical symbol/interval');
+  assert.match(await answer.textContent(),/Set uygulanmadı/);
+
+  await ask('Özel göstergenin dönemlerini 9 ve 21 yap');await apply.waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.addTab()),'ready');
+  assert.equal(await page.locator('[data-chart-tab]').count(),3);
+  await apply.click();
+  assert.deepEqual(await state(),previous,'custom period confirmation must not cross tabs with identical symbol/interval');
+  assert.match(await answer.textContent(),/Yeni dönem uygulanmadı/);
+  console.log('ADAM indicator preset and period confirmations remain on the originating chart tab at '+width+'px.');
   await ask('ICT setini uygula');await page.evaluate(()=>window.fixture.setPair(true));await apply.click();
   await matched('basic');assert.match(await answer.textContent(),/uygulanmadı/);
   await page.evaluate(()=>window.fixture.setPair(false));await ask('ICT setini uygula');
@@ -159,5 +179,5 @@ try{
   assert.doesNotMatch(await answer.textContent(),/Dönem: 20/);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Four existing indicator presets via real ADAM routing and guarded transaction; preview, DOM controls, custom preservation, undo and rollback at 390/1440; custom EMA/SMA/BB period edits preserve presets and reject invalid/stale requests; read-only config rejects stale/paired scope and never verifies a line.');
+ console.log('Four existing indicator presets via real ADAM routing and guarded transaction; preview, DOM controls, custom preservation, undo and rollback at 320/390/1440; custom EMA/SMA/BB period edits preserve presets and reject invalid/stale requests; read-only config rejects stale/paired scope and never verifies a line.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

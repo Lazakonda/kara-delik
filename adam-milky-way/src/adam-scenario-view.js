@@ -1,7 +1,7 @@
 import {depthCopy} from './adam-chart-depth.js?v=99720';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
-import {contextCopy,auditCopy} from './adam-context-copy.js?v=99737';
-import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99735';
+import {contextCopy,auditCopy} from './adam-context-copy.js?v=99823';
+import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99776';
 
 import {scenarioRuleVersion} from './market.js?v=99341';
 import {measuredPatterns} from './scenario-structures.js?v=99184';
@@ -243,11 +243,16 @@ export function studyWaitingReason(study,{price,time,t}){
   const stamp=t('For the decision at the last analyzed close: ','Son incelediğim kapanıştaki karar: ')+
     time(study.closeTime+Number(study.period)*60);
   let detail;
-  if(p.kind==='conditional'&&l){
+  if(p.kind==='conditional'&&study.stopTouched===true){
+    detail=t(
+      'A stop touch was recorded before confirmation, so the draft is paused. To check its status again, recheck with a closed candle. This is not an entry confirmation.',
+      'Teyitten önce stop sınırına temas kaydedildi; taslak duraklatıldı. Durumunu öğrenmek için kapanmış mumla yeniden kontrol et. Bu bir giriş teyidi değil.');
+  }else if(p.kind==='conditional'&&l){
     const required=p.mode==='pullback'?t('Retest and then a separate close','Geri test ve ardından ayrı bir mum kapanışı'):
       t('A candle close','Bir mum kapanışı');
     detail=t('Entry had not been confirmed. Required: ','Giriş teyit edilmemişti. Eksik koşul: ')+required+
       (l.direction>0?' > ':' < ')+price(l.entry)+'.';
+    detail+=' '+triggerQualityCopy(l,t);
   }else if(p.kind==='managed'){
     detail=t('The chart was tracking an existing plan instead of proposing a new entry.',
       'Grafik, yeni giriş önermek yerine mevcut planı izliyordu.');
@@ -419,7 +424,7 @@ export function studyInvalidation(study,{price,t}){
   const p=study.selection,l=p?.levels;
   const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
   const stopSide=l?.direction===1?'≤':l?.direction===-1?'≥':null;
-  const ordered=stopSide&&[l.entry,l.stop].every(Number.isFinite)&&l.direction*(l.entry-l.stop)>0&&
+  const ordered=stopSide&&[l.entry,l.stop].every(n=>Number.isFinite(n)&&n>0)&&l.direction*(l.entry-l.stop)>0&&
     price(l.entry)!==price(l.stop);
   let detail;
   if(p?.kind==='conditional'&&ordered){
@@ -429,6 +434,9 @@ export function studyInvalidation(study,{price,t}){
     detail=t('Required to confirm the draft: ','Taslağın teyit koşulu: ')+required+' '+trigger+' '+price(l.entry)+'. '+triggerQualityCopy(l,t)+'\n'+
       t('Before confirmation, a price touch at the stop invalidates the draft: ',
         'Teyitten önce fiyat stop seviyesine ulaşırsa taslak geçersiz olur: ')+stopSide+' '+price(l.stop)+'.';
+    if(study.stopTouched===true)detail+='\n'+t(
+      'A touch at the stop boundary was already recorded before confirmation. The draft is paused pending a closed-candle review; this is not a new confirmation.',
+      'Daha önce stop sınırına temas kaydedildi. Taslak, kapanmış mumla yeniden kontrol edilene kadar duraklatıldı; bu yeni teyit değil.');
   }else if(p?.kind==='hold'){
     detail=t('There was no qualifying draft, so there is no invalidation level to show.',
       'Koşulları karşılayan taslak yoktu; gösterilecek geçersizlik seviyesi yok.');
@@ -494,8 +502,10 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     text.push((confirmed?t('Entry ','Giriş '):t('Entry test · ','Giriş koşulu · ')+condition+(above?' > ':' < '))+price(l.entry));
     text.push((confirmed?'':t('Scenario · ','Taslak · '))+'TP '+price(l.target)+'   SL '+price(l.stop));
     if(!confirmed){
-      text.push(t('Unconfirmed. A stop touch before confirmation cancels the draft.',
-        'Teyit bekleniyor. Önce SL’ye temas edilirse taslak iptal olur.'));
+      text.push(t('Unconfirmed: a wick through the entry threshold is not enough.',
+        'Teyit bekleniyor: giriş eşiğini fitille aşmak yeterli değil.'));
+      text.push(t('A stop touch invalidates the draft before confirmation: price ','Teyitten önce SL’ye temas taslağı geçersiz kılar: fiyat ')+
+        (above?'≤ ':'≥ ')+price(l.stop)+t('.',' olursa.'));
       const h=s.choice.past,n=h.hit+h.stop;
       text.push(t('Base rule history · ','Kural geçmişi · ')+(n?
         h.hit+t(' targets, ',' hedef, ')+h.stop+t(' stops',' stop'):t('no clear outcomes','net sonuç yok'))+

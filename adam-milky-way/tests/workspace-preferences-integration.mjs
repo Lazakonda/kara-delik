@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {planWorkspacePreferencesRestore} from '../src/workspace-backup.js';
 const source=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
-const implementation=source.slice(source.indexOf('function restoreWorkspacePreferences('),source.indexOf('function installWorkspaceBackup('));
+const implementation=source.slice(source.indexOf('var workspacePreferenceWriteFailures;'),source.indexOf('function installWorkspaceBackup('));
 const items=new Map();
 const env={
   watchKey:'favorites',chartDisplayKey:'display',reviewSettingsKey:'review',applyReviewPreferences(){},knownWorkspaceSymbol:name=>['XAU/USD','BTC/USD'].includes(name),
@@ -28,5 +28,5 @@ items.delete('display');
 env.localStorage.setItem=()=>{throw Error('no storage');};
 assert.deepEqual(run({chartDisplay:{height:500,wide:false}}),{applied:0,kept:0,failed:1});
 assert.equal(env.chartHeight,430);
-assert.match(source,/applyJournalRestore\(plan\);[\s\S]*?const settings=restoreWorkspacePreferences\(preferences\);/);
+assert.match(source,/applyJournalRestore\(plan\);[\s\S]*?const settings=restoreWorkspacePreferences\(preferences,favoritePreview\);/);
 console.log('Workspace restore keeps existing browser selections, merges known favorites, and reports a failed optional write.');

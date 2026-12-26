@@ -3,14 +3,8 @@ name: Milky Way release checks
 on:
   push:
     branches: [main, 'adam-*']
-    paths:
-      - 'adam-milky-way/**'
-      - '.github/workflows/adam-milky-way-check.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'adam-milky-way/**'
-      - '.github/workflows/adam-milky-way-check.yml'
   workflow_dispatch:
 
 permissions:
@@ -26,11 +20,11 @@ jobs:
         shell: bash
     steps:
       - name: Check out release candidate
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
       - name: Run release checks
@@ -38,20 +32,22 @@ jobs:
   browser:
     name: Browser smoke (mobile and desktop)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: adam-milky-way
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
       - name: Install pinned Playwright and headless Chromium
         run: |
-          npm install --prefix "$RUNNER_TEMP/adam-e2e" playwright@1.62.1 --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/adam-e2e"
+          cp "$GITHUB_WORKSPACE/.github/ci/milky-way-browser/"{package.json,package-lock.json} "$RUNNER_TEMP/adam-e2e/"
+          npm ci --prefix "$RUNNER_TEMP/adam-e2e" --include=dev --ignore-scripts --no-audit --no-fund
           for attempt in 1 2; do
             if "$RUNNER_TEMP/adam-e2e/node_modules/.bin/playwright" install --with-deps --only-shell chromium; then
               exit 0
@@ -72,6 +68,11 @@ jobs:
           node scripts/adam-candle-csv-browser.mjs
           node scripts/adam-alert-confirm-browser.mjs
           node scripts/adam-archive-csv-browser.mjs
+          node scripts/workspace-preferences-restore-browser.mjs
+          node scripts/workspace-watch-restore-browser.mjs
+          node scripts/workspace-preferences-export-browser.mjs
+          node scripts/startup-privacy-browser.mjs
+          node scripts/chart-period-menu-smoke.mjs
           node scripts/chart-tabs-browser.mjs
           node scripts/adam-workshop-run-browser.mjs
           node scripts/adam-journal-access-browser.mjs
@@ -79,9 +80,12 @@ jobs:
           node scripts/adam-workspace-actions-browser.mjs
           node scripts/adam-indicator-dialogue-browser.mjs
           node scripts/adam-scenario-browser.mjs
+          node scripts/adam-h4-breakout-browser.mjs
+          node scripts/adam-fx-draw-browser.mjs
           node scripts/adam-image-entrypoints-browser.mjs
           node scripts/adaptive-experience-smoke.mjs
           node scripts/entry-motion-browser-smoke.mjs
+          node scripts/entry-failure-reasons-browser.mjs
           node scripts/access-eye-browser.mjs
           node scripts/chart-orbit-browser.mjs
           node scripts/closed-feed-transition-smoke.mjs

@@ -13,11 +13,15 @@ const password = randomBytes(20).toString('hex');
 const salt = randomBytes(16), iv = randomBytes(12);
 const aes = createCipheriv('aes-256-gcm',pbkdf2Sync(password,salt,600000,32,'sha256'),iv);
 const ciphertext = Buffer.concat([aes.update(clear),aes.final(),aes.getAuthTag()]);
-let fetched = 0;
+let fetched = 0, openedOversizedBody=false;
+const fixturePayload={format:1,salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')};
 globalThis.fetch = async (url) => {
   assert.equal(new URL(url).pathname,'/src/terminal.v31.enc.json');
   fetched++;
-  return {ok:true,json:async()=>({format:1,salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')})};
+  if(fetched===1)return {ok:true,headers:new Headers({'Content-Length':String(1024*1024+1)}),
+    json:async()=>{openedOversizedBody=true;return fixturePayload;},
+    get body(){openedOversizedBody=true;return new Response(JSON.stringify(fixturePayload)).body;}};
+  return new Response(JSON.stringify(fixturePayload),{headers:{'Content-Type':'application/json'}});
 };
 
 class Node {
@@ -41,13 +45,33 @@ globalThis.document = {
   close(){this.closed=true;},
 };
 globalThis.location = {hash:''};
-await import(moduleUrl(source('access.js').replace(/'\.\/motion-preference\.js\?v=\d+'/, "'"+motion+"'").replace(/'\.\/release\.js\?v=\d+'/,"'"+release+"'").replaceAll('import.meta.url',"'https://fixture.example/src/access.js'")));
+const {readTerminalJson} = await import(moduleUrl((source('access.js')+'\nexport {readTerminalJson};').replace(/'\.\/motion-preference\.js\?v=\d+'/, "'"+motion+"'").replace(/'\.\/release\.js\?v=\d+'/,"'"+release+"'").replaceAll('import.meta.url',"'https://fixture.example/src/access.js'")));
+const raw = new TextEncoder().encode('{"language":"Türkçe"}');
+const pieces = [raw.slice(0,15),raw.slice(15)];
+const streamResponse = new Response(new ReadableStream({start(controller){
+  for(const piece of pieces)controller.enqueue(piece);
+  controller.close();
+}}));
+assert.deepEqual(await readTerminalJson(streamResponse,raw.length),{language:'Türkçe'});
+let cancelled=false;
+const smallInvalid = new Response(new ReadableStream({start(controller){
+  controller.enqueue(new Uint8Array([123,34,97]));controller.enqueue(new Uint8Array([34,125]));
+},cancel(){cancelled=true;}}));
+await assert.rejects(readTerminalJson(smallInvalid,4),/too large/);
+assert.equal(cancelled,true,'crossing a small test budget cancels the unfinished stream');
+await assert.rejects(readTerminalJson(new Response('{not JSON')),SyntaxError);
 const submit = elements.get('access-form').listeners.get('submit');
 elements.get('access-language').listeners.get('click')();
+input.value=password;
+await submit({preventDefault(){}});
+assert.equal(openedOversizedBody,false,'oversized announced response must not enter parsing');
+assert.equal(written,undefined);
+assert.equal(elements.get('access-status').textContent,'Terminal yüklenemedi. Bağlantını kontrol edip tekrar dene.');
+assert.equal(input.attrs.has('aria-invalid'),false);
 input.value = 'incorrect';
-assert.equal(fetched,0);
+assert.equal(fetched,1);
 input.listeners.get('input')();
-assert.equal(fetched,1,'typing warms only the encrypted payload');
+assert.equal(fetched,2,'typing warms only the encrypted payload');
 assert.equal(written,undefined);
 await submit({preventDefault(){}});
 assert.equal(written,undefined);
@@ -55,7 +79,7 @@ assert.equal(input.attrs.get('aria-invalid'),'true');
 assert.equal(elements.get('access-status').textContent,'Parola yanlış.');
 input.value = password;
 await submit({preventDefault(){}});
-assert.equal(fetched,1);
+assert.equal(fetched,2);
 assert(document.closed);
 assert.equal(input.value,'');
 assert(written.includes('src/observatory.js?v='+version));
@@ -65,4 +89,4 @@ assert(written.indexOf('id="adam-entry-style"') < written.indexOf('observatory.c
 assert(written.indexOf('id="adam-entry-wait"') < written.indexOf('<h1>Fixture'));
 assert(written.includes('Yükleniyor…') && written.includes('Giriş ekranına dön'));
 assert(!written.includes(password));
-console.log('Access launcher: restored Turkish UI, rejected bad fixture password, unlocked valid fixture and versioned both entry assets.');
+console.log('Access launcher: bounded terminal stream before parsing, rejects invalid or oversized replies, survives retry, and preserves authentication and versioned entry assets.');

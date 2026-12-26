@@ -55,3 +55,9 @@ assert.match(app,/const scope=await chooseRestoreScope\(document,groups,phrase,\
 assert.match(app,/const entries=scope.has\('archives'\)\?fileEntries:\[\]/);
 assert.match(app,/if\(scope.has\('journal'\)\)applyJournalRestore\(plan\)/);
 console.log('Local backup UX: EN/TR scope, click-only alternate entries, one focused shared panel, and separated operations.');
+
+const workspaceExportCode=app.slice(app.indexOf('function installWorkspaceBackup'),app.indexOf('imports.register(workspaceImport)'));
+assert.match(workspaceExportCode,/tradeDesk\.watchBackupSnapshot\(\)[\s\S]*download\.click\(\)/);
+assert.doesNotMatch(workspaceExportCode,/tradeDesk\.watchSnapshot\(/);
+assert.match(workspaceExportCode,/watch-backup-session[\s\S]*kaydedilememiş takip değişiklikleri/);
+assert.match(workspaceExportCode,/watch-backup-unavailable[\s\S]*Kayıtlı takip listesi okunamadı/);

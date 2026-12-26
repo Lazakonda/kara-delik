@@ -1,7 +1,8 @@
+import {mountH4BreakoutReport} from './h4-breakout-report-view.js?v=99888';
 import {layoutReply} from './adam-answer-layout.js?v=99685';
 import {adamChatPhrase} from './adam-chat-phrases.js?v=99723';
 import {mountStudyView} from './adam-study-view.js?v=99668';
-import {mountLocalAdam} from './adam-local.js?v=99697';
+import {mountLocalAdam} from './adam-local.js?v=99858';
 import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99499';
 import {mountAdamAnswerCopy} from './adam-answer-copy.js?v=99490';
 import {adamPlanEvidenceMatches} from './adam-plan-evidence.js?v=99472';
@@ -292,6 +293,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   });
   const slash=input?mountAdamSlashMenu({input,phrase,isPending:()=>pending}):null;
   const studies=mountStudyView({doc,phrase});
+  const h4Report=mountH4BreakoutReport({doc,phrase,timeLabel:reportTime??(at=>new Date(at*1000).toISOString())});
   const sync=()=>{
     const scopeKind=refreshDraftScope();refreshPlan();
     if(submit)submit.disabled=pending||scopeKind!=='ok'||!input?.value.trim()||adamSlashMatches(input.value)!==null;
@@ -592,7 +594,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function open({focus=true}={}){
     if(!pane.hidden)return;
     if(singleDisclosure){originalHidden=singleDisclosure.hidden;singleDisclosure.hidden=true;}
-    scroll.append(answer,studies.panel,evidence,copyAnswer.element,retry);pane.append(form);
+    scroll.append(answer,studies.panel,h4Report.root,evidence,copyAnswer.element,retry);pane.append(form);
     pane.hidden=false;frame.classList.add('reader-open');launch.setAttribute('aria-expanded','true');
     refresh();sync();
     if(focus){title.focus({preventScroll:true});title.scrollIntoView({block:'nearest',behavior:'instant'});}
@@ -671,5 +673,5 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     if(!input||input.value.trim()||pending||pane.hidden)return;
     input.value=text;input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));form.requestSubmit();
   }
-  return {commandText:adamChatPhrase,prepare,showStudies:studies.show,isPreparing:()=>preparing,local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,showWorkspacePanel,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
+  return {commandText:adamChatPhrase,prepare,showStudies:studies.show,showH4Report:h4Report.show,isPreparing:()=>preparing,local,offerAction,ask,showReports,refresh,open,showChart,showChartMemory,showWorkspacePanel,response,recordVerified,showEvidence,showResearchAction,refreshReports:()=>reports?.refresh(),isOpen:()=>!pane.hidden,teachingEnabled:()=>teachMode};
 }

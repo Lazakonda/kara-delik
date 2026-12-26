@@ -1,6 +1,6 @@
 import {readConditionalBreak} from './adam-conditional-break.js?v=99644';
 // Chat-only interpretation. Keep raw messages for history. No free-form code or trade execution.
-import {readAdamClosedCandleIntent} from './adam-closed-candle-reading.js?v=99663';
+import {readAdamClosedCandleIntent} from './adam-closed-candle-reading.js?v=99762';
 import {normalizeAdam,adamRequest,testAverage,hasSplitAdamNegation,readAdamCommandExplanation,readAdamRemovalQualifier} from './adam-conversation.js?v=99663';
 
 const vocabulary=[...new Set(('grafik grafikte grafikten grafige grafigi grafikteki cizdiklerini cizgileri cizimlerini '+
@@ -28,6 +28,7 @@ const protectedRequest=/\b(?:emir(?! blogu)|emri|alarm\w*|uyari\w*|izleme|takip|
 const negative=/\b(?:degil|olmasin|istemiyorum|silme\w*|kaldirma\w*|temizleme\w*|cizme\w*|yapma\w*|gosterme\w*|kapatma\w*|acma\w*|gecme\w*|kurma\w*|ekleme\w*|gizleme\w*|etme\w*|dokunma|elleme|sakin|asla|isteme|haric|disinda|except|not|dont|don t|without)\b/;
 // Closed, whole-question aliases: these canonical forms already have validated readers.
 const questionAliases=[
+  [/^(?:(?:en )?son (?:(?:kapanmis|kapanan|bitmis) )?mumun (?:fiyatlarini|ohlc(?: si| sini|si|sini| degerlerini)?) (?:soyle|goster|ver)|(?:show|tell me) (?:the )?(?:ohlc|prices) of (?:the )?last closed candle)$/, 'son kapanmış mumu oku'],
   [/^(?:son (?:kapanan|bitmis) mum(?:u)? (?:oku|goster)|(?:son |en son )?(?:kapanan|kapanmis) mumun (?:ohlc|acilis yuksek dusuk kapanis)(?: degerleri| nedir)?)$/, 'son kapanmış mumu oku'],
   [/^(?:son|en son) mum(?:un)? (?:saat kacta kapandi|hangi saatte kapandi|kapanis saati(?: ne| nedir)?)$/, 'son mum ne zaman kapandı'],
   [/^(?:bu )?(?:grafigin|mumlarin|fiyatin) (?:veri kaynagi(?: ne| nedir)?|kaynak(?:i)? ne|verisi nereden geliyor)$/, 'grafik veri kaynağı nedir'],
@@ -178,6 +179,18 @@ function step(raw){
   if(/^(?:analiz et|grafigi (?:yorumla|oku|analiz et)|yonu soyle|ozetle)$/.test(t))return {kind:'summary'};
   return null;
 }
+// Canonicalize only the named gold chart + closed-candle read sequence.
+function naturalGoldCandleChain(text){
+  if(/(?:^|\s)[+\-−]\s*\d|\d[.,]\d/u.test(text))return null;
+  // Keep punctuation until the two instructions have been separated.
+  const clauses=text.match(/^(.+?)(?:[,;]\s*(?:(?:ve sonra|ve|sonra|ardından|ardindan|then)\s+)?|\s+(?:ve sonra|ve|sonra|ardından|ardindan|and then|then)\s+)(.+)$/iu);
+  if(!clauses)return null;
+  const left=normalizeAdam(clauses[1]).replace(/^(?:(?:adam|lutfen|please) )+/,'');
+  const hi=/^(?:altinin|ons altinin) (\d{1,4}|dort) saatligini ac$/.exec(left)||
+    /^open (?:the )?(\d{1,4})(?: |-)hour (?:gold|xau\/usd) chart$/.exec(left);
+  if(!hi||readAdamClosedCandleIntent(aliasQuestion(clauses[2]))!=='ohlc')return null;
+  return ['XAU/USD '+(hi[1]==='dort'?'4':hi[1])+' sa aç',clauses[2]];
+}
 export function interpretDialogue(raw,context={},resolveMarket=()=>null){
   const explanation=readAdamCommandExplanation(raw);
   if(explanation)return {issue:'explain-command',explanation};
@@ -192,7 +205,7 @@ export function interpretDialogue(raw,context={},resolveMarket=()=>null){
     const token=normalizeAdam(original.slice(offset).trim().split(/\s+/)[0]);
     return space+({acip:'ac',kurup:'kur',ekleyip:'ekle',cizip:'ciz'}[token]??token)+' sonra';
   });
-  const pieces=chainText.split(/(?<=\b(?:kur|ekle|aç|ac|geç|gec|çiz|ciz|kapat|kaldır|kaldir|göster|goster|yap|oluştur|olustur|ver|et|sil|bul))\s*(?:[,;]\s*(?:(?:ve|sonra|ardından|ardindan|daha sonra)\s+)?|\s+(?:ve sonra|ve ardından|ve ardindan|ve|sonra|ardından|ardindan|daha sonra)\s+)/iu);
+  const pieces=naturalGoldCandleChain(chainText)??chainText.split(/(?<=\b(?:kur|ekle|aç|ac|geç|gec|çiz|ciz|kapat|kaldır|kaldir|göster|goster|yap|oluştur|olustur|ver|et|sil|bul))\s*(?:[,;]\s*(?:(?:ve|sonra|ardından|ardindan|daha sonra)\s+)?|\s+(?:ve sonra|ve ardından|ve ardindan|ve|sonra|ardından|ardindan|daha sonra)\s+)/iu);
   if(pieces.length===1){
     if(protectedRequest.test(t)||negative.test(t))return {text};
     if(/[;=%<>+−-]|\d[.,]\d/.test(text)){

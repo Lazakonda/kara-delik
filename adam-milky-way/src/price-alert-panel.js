@@ -57,12 +57,15 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   function clearDraftUndo(){
     undoCopy=null;undo.hidden=true;draftNotice.hidden=true;set(draftNotice,'');
   }
+  const formOrigin=()=>manualOrigin??ownedCopy?.scope;
+  const staleFormOrigin=()=>Boolean(level.value.trim()&&differentAlarmFormScope(formOrigin(),chart));
   function renderFormOrigin(){
-    const stale=Boolean(level.value.trim()&&chart&&differentAlarmFormScope(manualOrigin,chart));
+    const stale=staleFormOrigin(),origin=formOrigin();
+    arm.disabled=!chart?.ready||stale;
     originNotice.hidden=!stale;
-    set(originNotice,stale?phrase('This price was entered on a different chart. Review it before setting the alarm.',
-      'Bu fiyat başka bir grafikte girildi. Alarmı kurmadan önce kontrol et.')+' · '+
-      [manualOrigin.symbol,manualOrigin.interval+phrase('m',' dk'),manualOrigin.source].join(' · '):'');
+    set(originNotice,stale?phrase('This price was entered on a different chart. Enter a price for this chart to set the alarm.',
+      'Bu fiyat başka bir grafikte girildi. Alarmı kurmak için bu grafikte fiyatı yeniden gir.')+' · '+
+      [origin.symbol,origin.interval+phrase('m',' dk'),origin.source].join(' · '):'');
   }
   function redraw(){
     renderFormOrigin();
@@ -73,7 +76,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     const touchEnabled=Boolean(chart?.source==='biquote');
     touch.disabled=!touchEnabled;
     if(!touchEnabled&&mode.value==='touch')mode.value='close';
-    arm.disabled=!permitted;remove.disabled=!current;
+    remove.disabled=!current;
     bounds.hidden=!permitted||!band;
     if(band){
       set(roof,phrase('Use roof','Çatıyı seç')+' · '+format(band.roof));
@@ -110,6 +113,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   }
   form.addEventListener('submit',event=>{
     event.preventDefault();
+    if(staleFormOrigin()){renderFormOrigin();return;}
     void activate(level.value.trim(),mode.value,direction.value,sound.checked);
   });
   function removeCurrent(){
@@ -141,6 +145,13 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
       current=resumePriceAlert(current,Date.now());stream=null;
     }
     redraw();
+  }
+  function forgetQuoteReference(key){
+    if(chart?.key!==key||chart.source!=='biquote')return;
+    lastQuote=null;
+    // Once the quote stream ends, only a new touch preview can be confirmed.
+    // Closed candles and already-armed alerts are independent.
+    if(confirmation?.mode==='touch')confirmation=null;
   }
   function feed(sample,streamToken){
     if(chart?.ready&&sample?.key===chart.key&&sample?.kind==='quote'&&sample?.verified===true&&
@@ -282,7 +293,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   }
   roof.addEventListener('click',()=>choose(band?.roof,'up'));
   floor.addEventListener('click',()=>choose(band?.floor,'down'));
-  return {element:panel,update,feed,draftSlot,transferDraft,prepareConfirmation,confirmPreview,prepareRemoval,confirmRemoval,previewReference(scope,preview){
+  return {element:panel,update,feed,forgetQuoteReference,draftSlot,transferDraft,prepareConfirmation,confirmPreview,prepareRemoval,confirmRemoval,previewReference(scope,preview){
     return chart?.ready&&scope&&['symbol','interval','source'].every(key=>scope[key]===chart[key])?
       closedAlarmReference(scope,preview,chart.baseline,{now:Date.now()}):null;
   },readStatus(scope,readable){

@@ -1,4 +1,4 @@
-import {combineChartBars} from './chart-periods.js?v=99663';
+import {combineChartBars} from './chart-periods.js?v=99869';
 import {validBar} from './market.js?v=99341';
 const higher={'15':60,'30':120,'120':240,'480':1440,'720':1440,'1440':null};
 export function observeChartOnlyPeriod({bars,interval,now=Date.now()/1000}={}){

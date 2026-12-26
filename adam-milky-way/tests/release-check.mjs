@@ -3,8 +3,11 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyPublicationPaths } from '../scripts/release-publication-guard.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+verifyPublicationPaths(join(root,'..'));
+console.log('Release publication paths passed the private-artifact gate.');
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name.localeCompare(b.name))
   .flatMap((entry) => entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)]);
 const sourceFiles = files(join(root, 'src')).filter((file) => file.endsWith('.js'));

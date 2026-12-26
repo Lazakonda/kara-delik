@@ -23,6 +23,23 @@ const glossary=[
 ];
 export function adamTermExplanations(input){
  const text=normalized(input);
+ if(/^(?:neden atr degerleri farkli|atr degerleri neden farkli|why are (?:the )?atr values different|why do (?:the )?atr values differ)$/.test(text))
+   return [{name:'ATR',
+     tr:'Sohbetteki ATR(14), son 14 gerçek aralığın basit ortalaması. ADAM senaryosunda Wilder yumuşatması kullanılır; önceki mumların etkisi kademeli olarak azalır. Önce aynı sembol, veri kaynağı, zaman dilimi, ATR dönemi ve kapanış üzerinden karşılaştır. İki ölçümün verisi ve ayarları görülmeden farkın kesin nedeni bilinmez.',
+     en:'Chat ATR(14) is a simple average of 14 true ranges. ADAM scenarios use Wilder smoothing, so the effect of earlier candles fades gradually. Compare the same symbol, data feed, timeframe, ATR period, and candle close. The exact cause depends on the data and settings behind both readings.'}];
+ const atrRange=/^atr (yuksekse|dusukse) (?:ne demek|ne anlama gelir)$/.exec(text)
+   ??/^what does (?:a )?(high|low) atr mean$/.exec(text);
+ if(atrRange){
+   const high=['yuksekse','high'].includes(atrRange[1]);
+   return [{name:'ATR',
+     tr:'ATR, aynı sembol ve zaman diliminde, dönem sayısı aynı tutularak geçmiş değerleriyle karşılaştırılır. '+(high?'Yüksek ATR daha geniş':'Düşük ATR daha dar')+' fiyat hareketi demektir; fiyatın yönünü göstermez. Her grafik için geçerli sabit bir eşik yoktur.',
+     en:'Compare ATR for the same symbol and timeframe with its past readings, using the same ATR period. A '+(high?'high ATR means wider':'low ATR means narrower')+' price movements. It does not show price direction. There is no universal cutoff.'}];
+ }
+ // A definition is not a live indicator lookup or a chart command.
+ if(/^(?:(?:bu )?atr(?: ?14)? (?:ne|nedir|ne demek)|bu atr be|what is (?:the )?atr(?: ?14)?|what does atr mean)$/.test(text))
+   return [{name:'ATR',
+     tr:'Ortalama Gerçek Aralık, fiyat oynaklığını ölçer. ATR(14), fiyat birimiyle ifade edilen 14 mumluk bir ölçümdür. Fiyatın yönünü veya bir sonraki mumun hareketini tahmin etmez.',
+     en:'Average True Range measures price volatility. ATR(14) uses 14 candles and is expressed in the chart’s price units. It does not indicate direction and does not predict the next candle’s move.'}];
  if(!definition.test(text))return [];
  return glossary.filter(([term])=>term.test(text)).map(([,name,tr,en])=>({name,tr,en})).slice(0,3);
 }

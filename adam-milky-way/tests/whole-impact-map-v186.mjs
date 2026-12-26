@@ -6,4 +6,5 @@ assert(Object.values(report.surfaces).every(row=>row.reachable));
 assert(report.affectedEntryPoints.includes('terminal'));
 for(const name of ['Tarama','Takiptekiler','Arşiv'])assert(report.surfaces[name].affected,name);
 assert(measureImpact(undefined,['src/workshop-comparison.js']).surfaces['Atölye'].affected);
+assert(measureImpact(undefined,['src/vendor/lightweight-charts-5.0.9.standalone.production.mjs']).affectedEntryPoints.includes('terminal'));
 console.log('Runtime dependency map: '+report.runtimeAssets+' assets, '+report.edges+' connections, '+Object.keys(report.surfaces).length+' reachable critical surfaces, no split cache keys.');

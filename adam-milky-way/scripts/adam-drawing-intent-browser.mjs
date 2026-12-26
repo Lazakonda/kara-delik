@@ -18,8 +18,9 @@ const phrase=(en,tr)=>tr, el=id=>document.getElementById(id);
 let symbol='XAU/USD',chartQuestion=null,draws=0,shown=0,frameCallback=null;
 const canvas=el('canvas').getContext('2d'),hiddenAdamRuns=new WeakSet();
 const chartReadingDock={isOpen:()=>true,showChart(){shown++;}};
-const clearGuided={hidden:false},guided=createGuidedPlayback({paint,allowed:()=>!matchMedia('(prefers-reduced-motion: reduce)').matches,
+const removeScenarioLayer=()=>false,clearGuided={hidden:false},guided=createGuidedPlayback({paint,allowed:()=>!matchMedia('(prefers-reduced-motion: reduce)').matches,
  schedule:cb=>(frameCallback=cb,cb),cancel:()=>{frameCallback=null;}});
+let adamH4Overlay=null;
 ${take('function clearAdamGuided(','function guidedIdentity()')}
 function paint(){
  canvas.clearRect(0,0,180,100);
@@ -30,7 +31,7 @@ function paint(){
 const loadedInterval='5',source='biquote',view='bars',replayEnd=null,currentSymbol=()=>[symbol];
 const guidedIdentity=()=>JSON.stringify([symbol,loadedInterval,source,view,replayEnd,'ready',300]);
 const state='ready',bars=[[300,1,2,0,1]],chartBroker='',byId=()=>({value:loadedInterval});
-let request=1,paired=false,objectTreeAdamRun=null,objectTreeAdamSerial=0,spotlight='';
+let request=1,paired=false,objectTreeAdamRun=null,objectTreeAdamPeer=null,objectTreeAdamSerial=0,spotlight='';
 const pairWorkspace={isOpen:()=>paired},chartPanel=document.body;
 const layerNames={fvg:['FVG','FVG']},enabled=new Set(['fvg']),objectTreeLayers=createScopedLayerMask(),adamRunKeys=new WeakMap();
 const manual=createMarketDrawingState(),marketDrawings=manual;

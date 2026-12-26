@@ -3,7 +3,17 @@ const key=value=>String(value??'').toLocaleLowerCase('tr').replace(/ı/g,'i').no
 const asks=new Set(['son kapanmis mumu oku','son kapanmis mumun ohlc si','son mumun ohlc si',
   'son mumun ohlc degerleri','son kapanmis mumun fiyatlari','son kapanmis mum acilis kapanis',
   'read the last closed candle','last closed candle ohlc','last candle ohlc']);
+// Corrections select exactly one readable field, never an action chain.
+export function readAdamCloseCorrection(value){
+  if(typeof value!=='string'||value.length>140||/["'“”‘’«»`]/u.test(value))return null;
+  const text=key(value).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
+  if(/^(?:(?:fiyati|kapanis fiyatini|fiyatini) degil (?:en )?son (?:kapanan |kapanmis )?mumun kapanis (?:saatini|zamanini) (?:soyle|goster|ver)|not (?:the )?(?:price|closing price) (?:tell me|show me) (?:when the last (?:closed )?candle closed|the (?:close time|closing time) of the last (?:closed )?candle))$/.test(text))return 'close-time';
+  if(/^(?:(?:saatini|zamanini|kapanis saatini|kapanis zamanini) degil (?:en )?son (?:kapanan |kapanmis )?mumun kapanis (?:fiyatini|degerini) (?:soyle|goster|ver)|not (?:the )?(?:(?:close|closing) )?time (?:tell me|show me) (?:the )?(?:close|closing) price of (?:the )?last (?:closed )?candle)$/.test(text))
+    return 'close-price-only';
+  return null;
+}
 export function readAdamClosedCandleIntent(value){
+  const correction=readAdamCloseCorrection(value);if(correction)return correction;
   const text=key(value).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
   if(/^(?:son (?:kapanan |kapanmis )?mum onceki (?:mumun )?kapanis(?:a gore|ina gore|indan) (?:bosluklu mu|yukarida mi|asagida mi) acildi|son (?:kapanan |kapanmis )?mumun onceki kapanisa gore acilis farki (?:kac|ne|nedir|ne kadar)|(?:did the last closed candle (?:gap at the open|open (?:above|below) the previous close)|last closed candle opening gap))$/.test(text))
     return 'opening-gap';
@@ -43,7 +53,7 @@ export function readAdamClosedCandleIntent(value){
   return null;
 }
 export const isAdamClosedCandleReading=value=>readAdamClosedCandleIntent(value)!==null;
-export const isAdamScopedCandleField=detail=>['volume','open','high','low','bounds','upper-wick','lower-wick','both-wicks','single-body','single-range','opening-gap'].includes(detail);
+export const isAdamScopedCandleField=detail=>['close-time','close-price-only','volume','open','high','low','bounds','upper-wick','lower-wick','both-wicks','single-body','single-range','opening-gap'].includes(detail);
 export function readAdamClosedCandle(bar,{interval,verifiedClosedAt,now}={}){
   const cadence=Number(interval)*60;
   if(!Array.isArray(bar)||bar.length<5||!Number.isSafeInteger(cadence)||cadence<=0||
@@ -127,6 +137,12 @@ export function formatAdamClosedCandleComparison(pair,{detail,price=String,time=
 }
 export function formatAdamClosedCandle(candle,{price=String,time=String,phrase=en=>en,detail='ohlc'}={}){
   if(!candle)return null;
+  if(detail==='close-time')return [phrase('Candle closed at: ','Mum kapanış zamanı: ')+time(candle.closedAt)];
+  if(detail==='close-price-only')return [
+    phrase('Last close: ','Son kapanış: ')+price(candle.close),
+    phrase('Closed candle, not a live quote.','Kapanmış mumdur; canlı kotasyon değildir.')
+  ];
+
   if(detail==='volume')return [
     phrase('The confirmed candle record available to ADAM has no verified volume value. This does not mean zero.',
       'ADAM’ın eriştiği kapanmış mum kaydında doğrulanmış hacim değeri yok. Bu, hacmin sıfır olduğu anlamına gelmez.'),

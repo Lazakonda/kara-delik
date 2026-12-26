@@ -6,6 +6,7 @@ const first=source.indexOf('async function loadMarket(');
 const last=source.indexOf('function canFollow()',first);
 assert(first>=0&&last>first);
 const fixture=`
+const navigator={onLine:true};let marketConnectionEpoch=0;
 let feedIssue,feedWarning,uploadMessage,request=1,chartUpload=0,refreshDue,refreshFailures=0,pairChoice='',state='ready',
  frozenTradePlan,frozenReport,chartLevelOrigin,autoPin,frozenAutoMode,dismissedConfirmation,chartGestureMarket,manualPriceRange,
  loadedInterval='5',chartBroker,comparisonBars=[],comparisonSource='',comparisonScope='',comparisonState,customPair,

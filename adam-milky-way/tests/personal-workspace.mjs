@@ -55,3 +55,31 @@ assert.equal(j.uploaded,1);assert.equal(j.conflicts,1);assert.equal(synced.revis
 assert.equal(synced.journal.entries.find(x=>x.id==='j1').note,'Server note');
 assert.equal(synced.journal.entries.find(x=>x.id==='j2').note,'Second device note');
 assert.throws(()=>validatePersonalFeed({...feed,brokerSymbol:'COPPERUSDT'},'XAU/USD','5',at+600),/feed/);
+
+const byteLimit=1_500_000, encode=value=>new TextEncoder().encode(value);
+const localReply=response=>createPersonalClient('https://fixture.invalid',secret,async()=>response).watch();
+const declaration=new Response('{"revision":0,"items":[]}',{headers:{'Content-Length':String(byteLimit+1)}});
+await assert.rejects(localReply(declaration),/service/,'an over-limit declaration is rejected before decoding');
+const good=encode(JSON.stringify({revision:0,items:[],note:'çağrı'}));
+const split=good.indexOf(0xc3)+1;
+assert(split>0);
+const utf8Stream=new ReadableStream({start(controller){
+  controller.enqueue(good.subarray(0,split));
+  controller.enqueue(good.subarray(split));
+  controller.close();
+}});
+assert.equal((await localReply(new Response(utf8Stream))).note,'çağrı');
+const envelope='{"note":""}';
+const noteSize=(byteLimit-encode(envelope).length);
+const atLimit=new Response(JSON.stringify({note:'a'.repeat(noteSize)}));
+assert.equal((await localReply(atLimit)).note.length,noteSize);
+let cancelled=false;
+const beyond=new ReadableStream({
+  start(controller){
+    controller.enqueue(encode(JSON.stringify({note:'ş'.repeat(Math.ceil(noteSize/2))+'a'})));
+  },
+  cancel(){cancelled=true;},
+});
+await assert.rejects(localReply(new Response(beyond,{headers:{'Content-Length':'100'}})),/service/);
+assert(cancelled,'the stream is cancelled immediately if decoded bytes cross the limit');
+console.log('Private workspace response limit is enforced before decoding and cancels the stream at the byte boundary.');

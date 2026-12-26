@@ -1,4 +1,4 @@
-import {contextRisk} from './adam-scenario-context.js?v=99723';
+import {contextRisk,inspectPriorWindow} from './adam-scenario-context.js?v=99723';
 
 const direction=(d,t)=>d===1?t('up','yukarı'):d===-1?t('down','aşağı'):t('flat','yatay');
 const period=(n,t)=>n%1440===0?n/1440+t('d',' gün'):n%60===0?n/60+t('h',' sa'):n+t('m',' dk');
@@ -152,7 +152,7 @@ export function auditWindowCopy(previous,out,closed,step,{time,t}){
 
 // Only auditPrior can confirm a trigger. Rejoin its receipt to an exact
 // observed source candle and keep the model's reference separate from a fill.
-export function auditTriggerCopy(previous,out,closed,step,{time,price,t}){
+export function auditTriggerCopy(previous,out,closed,step,{time,price,t,whyPending=false,bodyOnly=false,wickClose=false,clearance=false,now=null}){
   const unknown=t('I could not verify the trigger candle.','Tetik mumunu doğrulayamadım.');
   const plan=previous?.selection?.levels;
   if(!previous?.scan?.window?.length||!Number.isFinite(plan?.entry))return unknown;
@@ -160,8 +160,69 @@ export function auditTriggerCopy(previous,out,closed,step,{time,price,t}){
   if(['gap','revised'].includes(out?.status))return status;
   if(!out)return closed.at(-1)?.[0]===previous.closeTime?
     t('No later closed candle is available to check the trigger.','Tetiği kontrol etmek için taslaktan sonraki kapanmış mum henüz yok.'):unknown;
+  if(wickClose||clearance){
+    if(!['waiting','expired','cancelled','active','stop','target','ambiguous','unresolved'].includes(out.status)||
+       !Number.isFinite(now)||![1,-1].includes(plan.direction))return unknown;
+    const check=inspectPriorWindow(previous,closed,step,now);
+    if(check.reason!=='ready'||!check.sourceKnown)return unknown;
+    const bar=(out.outcomeTime==null?check.forward.at(-1):check.forward.find(b=>b[0]===out.outcomeTime));
+    if(!bar)return unknown;
+    const [at,open,high,low,close]=bar,long=plan.direction===1;
+    if(clearance){
+      const margin=plan.direction*(close-plan.entry);
+      if(!Object.hasOwn(plan,'pattern')||!Number.isFinite(plan.minClearance)||plan.minClearance<=0)
+        return t('This draft has no recorded numeric clearance minimum.','Bu taslakta sayısal kapanış payı alt sınırı kayıtlı değil.');
+      const n=new Intl.NumberFormat(t('en-US','tr-TR'),{maximumSignificantDigits:8,useGrouping:false});
+      const shortfall=plan.minClearance-margin;
+      const finding=shortfall<=0?t('The clearance condition was met; other conditions are separate.',
+        'Kapanış payı koşulu karşılandı; diğer teyit koşulları ayrı.'):
+        t('Amount short: ','Eksik pay: ')+n.format(shortfall)+t(' price units.',' fiyat birimi.');
+      return t('Checked candle close time: ','İncelenen mumun kapanış saati: ')+time(at+step)+'\n'+
+        t('Observed directional clearance: ','Ölçülen yönlü kapanış payı: ')+n.format(margin)+' · '+
+        t('Saved minimum: ','Kayıtlı alt sınır: ')+n.format(plan.minClearance)+'. '+
+        (margin<=0?t('The close did not move beyond the entry threshold. ','Kapanış giriş eşiğini aşmadı. '):'')+
+        finding+' '+t('This is not proof of execution.','Bu bir gerçekleşen emir kanıtı değil.');
+    }
+
+    const wickEnd=long?high:low,bodyEdge=long?Math.max(open,close):Math.min(open,close);
+    const side=plan.direction,beyond=(n)=>side*(n-plan.entry);
+    const wick=beyond(wickEnd)<0?t('The price extreme did not reach the threshold.','Mumun uç fiyatı eşiğe ulaşmadı.'):
+      beyond(wickEnd)===0?t('The price extreme touched but did not cross the threshold.','Mumun uç fiyatı eşiğe değdi ama aşmadı.'):
+      beyond(bodyEdge)<=0?t('The wick crossed the threshold, but the body stayed on its original side or at the level.','Fitil eşiği geçti, gövde eşiğin ötesine geçmedi.'):
+      t('The candle body also extended beyond the threshold.','Mumun gövdesi de eşiğin ötesine geçti.');
+    const closeSide=beyond(close)>0?t('The close was beyond the threshold in the plan direction.','Kapanış plan yönünde eşiğin ötesinde.'):
+      beyond(close)===0?t('The candle closed exactly at the threshold.','Mum tam eşikte kapandı.'):
+      t('The close stayed on the near side of the threshold.','Kapanış eşiğin gerisinde kaldı.');
+    return t('Last closed candle checked for the draft: ','Taslak için incelenen son mumun kapanış saati: ')+time(at+step)+'\n'+
+      (long?t('High: ','En yüksek: '):t('Low: ','En düşük: '))+price(wickEnd)+' · '+t('Close: ','Kapanış: ')+price(close)+
+      ' · '+t('Entry threshold: ','Giriş eşiği: ')+price(plan.entry)+'. '+wick+' '+closeSide+' '+
+      t('These levels alone do not establish confirmation or execution.','Bu seviyeler tek başına teyit ya da gerçekleşen emir anlamına gelmez.');
+  }
   if(out.triggerTime===null){
     if(out.status==='ambiguous')return t('The would-be trigger candle was ambiguous, so it was not counted as confirmed.','Tetik adayı mum belirsiz olduğu için teyit sayılmadı.');
+    if(whyPending&&['waiting','expired'].includes(out.status)){
+      const check=inspectPriorWindow(previous,closed,step,now),bar=check.forward?.at(-1);
+      if(!check.sourceKnown||!bar||!Number.isFinite(now)||![1,-1].includes(plan.direction))return unknown;
+      const [at,open,,,close]=bar,side=plan.direction;
+      const beyond=side*(close-plan.entry),body=side*(close-open);
+      const reasons=[];
+      if(beyond<=0)reasons.push(t('The close did not go past the entry threshold.','Kapanış giriş eşiğini aşmadı.'));
+      if(body<=0)reasons.push(t('The body did not close in the planned direction.','Mum gövdesi plan yönünde kapanmadı.'));
+      if(Object.hasOwn(plan,'pattern')){
+        if(beyond>0&&beyond<plan.minClearance)reasons.push(t('The close cleared the threshold by too little.','Kapanış eşiği aştı ama gereken payı bırakmadı.'));
+        if(body>0&&body<plan.minBody)reasons.push(t('The directional body was smaller than required.','Plan yönündeki mum gövdesi gereken büyüklüğe ulaşmadı.'));
+      }
+      if(plan.mode==='pullback'&&(!Number.isSafeInteger(out.retestTime)||out.retestTime>=at))
+        reasons.push(t('There was no separate earlier retest.','Daha önce ayrı bir mumda geri test yoktu.'));
+      if(!reasons.length)return status+' '+unknown;
+      const bodyBlocked=body<=0||(Object.hasOwn(plan,'pattern')&&body<plan.minBody);
+      const comparison=bodyOnly?(bodyBlocked?(reasons.length===1?
+        t('Yes. The body was the only missing condition on this candle.','Evet. Bu mumda eksik kalan tek koşul gövdeydi.'):
+        t('No. Other conditions also failed.','Hayır. Gövde dışında da karşılanmayan koşullar vardı.')):
+        t('No. The body met its requirement; another condition failed.','Hayır. Gövde kendi koşulunu karşıladı; başka bir koşul eksikti.'))+'\n':'';
+      return status+'\n'+comparison+t('Last checked close: ','Son incelenen kapanış: ')+price(close)+' · '+time(at+step)+' · '+
+        t('Planned entry threshold: ','Planlanan giriş eşiği: ')+price(plan.entry)+'. '+reasons.join(' ');
+    }
     if(['waiting','expired','cancelled'].includes(out.status))return status;
     return unknown;
   }
@@ -309,7 +370,7 @@ export function auditDataCopy(check,step,{time,t}){
   }
 }
 
-export function recheckReadinessCopy(check,{time,t}){
+export function recheckReadinessCopy(check,{time,t,closeTime=false,loadedClose=null,pausedDraft=false}){
   const messages={
     offline:['Offline. I cannot check for a new close.','Bağlantı yok; yeni kapanışı doğrulayamıyorum.'],
     paused:['Automatic refresh is paused. No new close is confirmed.','Otomatik yenileme duraklatıldı; yeni kapanış teyit edilmedi.'],
@@ -327,6 +388,22 @@ export function recheckReadinessCopy(check,{time,t}){
     'new-close':['A newer verified close is loaded: ','Daha yeni doğrulanmış kapanış yüklü: ']
   };
   const base=t(...(messages[check.reason]??messages.unavailable));
+  if(closeTime){
+    const verified=Number.isSafeInteger(check.lastClose)?check.lastClose:null;
+    const lines=verified===null?[base,t('I could not verify the last close against this plan.',
+      'Son kapanışı bu planın kaynak mumlarıyla doğrulayamadım.')]:
+      [t('Last verified close: ','Son doğrulanmış kapanış: ')+time(verified)+'.'];
+    if(check.reason==='forming')lines.push(base);
+    if(Number.isSafeInteger(loadedClose)&&loadedClose!==verified)
+      lines.push(t('Last loaded close (not verified for this plan): ','Son yüklü kapanış (bu plan için doğrulanmadı): ')+time(loadedClose)+'.');
+    return lines.concat(t('I did not run a new analysis.','Yeni analiz yapmadım.')).join(' ');
+  }
+  if(pausedDraft&&['same-close','forming','not-loaded'].includes(check.reason)&&Number.isSafeInteger(check.lastClose)){
+    return [base,t('Last verified close: ','Son doğrulanmış kapanış: ')+time(check.lastClose)+'.',
+      t('The stop touch paused the draft. Wait for a new verified close before rechecking.',
+        'Stop teması nedeniyle taslak duraklatıldı. Yeniden kontrol için yeni ve doğrulanmış bir kapanış bekle.'),
+      t('I did not run a new analysis.','Yeni analiz yapmadım.')].join(' ');
+  }
   return base+(check.reason==='new-close'?time(check.lastClose)+'.':'')+
     (Number.isSafeInteger(check.next)?' '+t('If data continues without interruption, expected next close: ',
       'Veri kesintisiz gelirse beklenen sonraki kapanış: ')+time(check.next)+'.':'')+
