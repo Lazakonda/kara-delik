@@ -2,7 +2,7 @@
  // indicator math, candle archive or alert evaluation uses this state.
 const defaults=Object.freeze({watermark:true,ohlc:true,candleChange:true,smaLegend:true,
  priceLine:true,priceLabel:true,horizontalGrid:true,verticalGrid:true,
- gridColor:'#24262a',axisText:'#a4a9b2',axisBackground:'#151719',axisLabelSize:11,zone:'UTC'});
+ gridColor:'#24262a',axisText:'#a4a9b2',axisBackground:'#151719',axisLabelSize:12,zone:'UTC'});
 const colors=new Set(['gridColor','axisText','axisBackground']);
 const zones=new Set(['UTC','Europe/Istanbul','Europe/London','America/New_York']);
 const encodedColor=/^#[0-9a-f]{6}$/i;

@@ -4,6 +4,8 @@ const store=new Map();
 const storage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
 const prefs=createAppearancePrefs(storage);
 assert.equal(prefs.read().horizontalGrid,true);
+assert.equal(prefs.read().axisLabelSize,12);
+assert.equal(normalizeAppearance({axisLabelSize:11}).axisLabelSize,11);
 assert.equal(prefs.set('horizontalGrid',false).saved,true);
 assert.equal(prefs.set('horizontalGrid','false').kind,'invalid');
 assert.equal(prefs.set('ohlc',false).kind,'changed');

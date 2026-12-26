@@ -787,7 +787,7 @@ try{
   const beforeRead=await readPrefs();
   await ask('Eksen yazı boyutu kaç?');assert.match(await answer(),/Eksen yazı boyutu: 13 px/);
   await ask('Izgara açık mı?');assert.match(await answer(),/Yatay ızgara: Açık\nDikey ızgara: Kapalı/);
-  await askDiff(/Dikey ızgara: Kapalı \(varsayılan: Açık\).*\nEksen yazı boyutu: 13 px \(varsayılan: 11 px\)/);
+  await askDiff(/Dikey ızgara: Kapalı \(varsayılan: Açık\).*\nEksen yazı boyutu: 13 px \(varsayılan: 12 px\)/);
   assert.doesNotMatch(await answer(),/Yatay ızgara|SMA/);
   await ask('Son fiyat çizgisi açık mı?');assert.match(await answer(),/Son fiyat çizgisi: Açık/);
   await ask('Grafiğin saat dilimi ne?');assert.match(await answer(),/saat dilimi: UTC/);
@@ -1187,7 +1187,7 @@ try{
     assert.deepEqual(await readPrefs(),before);
   };
   await askDefault(checkGridDefault,/Izgara rengi: şu an #808080 · varsayılan #24262a \(farklı\)/);
-  await askDefault(checkAxisDefault,/Eksen yazı boyutu: şu an 13 px · varsayılan 11 px \(farklı\)/);
+  await askDefault(checkAxisDefault,/Eksen yazı boyutu: şu an 13 px · varsayılan 12 px \(farklı\)/);
   await askDefault('Grafiğin eksen yazı renginin varsayılanı nedir?',/#ffffff · varsayılan #a4a9b2 \(farklı\)/);
   await askDefault('What is the default axis background color?',/#000000 · varsayılan #151719 \(farklı\)/);
   await page.evaluate(()=>window.fixture.setPaired(true));
@@ -1217,7 +1217,7 @@ try{
     [resetGridOnly,'gridColor','#24262a'],
     ['Eksen yazı rengini varsayılana döndür','axisText','#a4a9b2'],
     ['Eksen arka planını varsayılana döndür','axisBackground','#151719'],
-    ['Eksen yazı boyutunu varsayılana döndür','axisLabelSize',11],
+    ['Eksen yazı boyutunu varsayılana döndür','axisLabelSize',12],
   ]){
     const before=await readColorPrefs();
     await ask(prompt);assert.match(await answer(),/varsayılana döndü/);
@@ -1228,7 +1228,7 @@ try{
     assert.deepEqual(await readColorPrefs(),after.prefs);
   }
   await askDefault(checkGridDefault,/#24262a · varsayılan #24262a \(aynı\)/);
-  await askDefault(checkAxisDefault,/11 px · varsayılan 11 px \(aynı\)/);
+  await askDefault(checkAxisDefault,/12 px · varsayılan 12 px \(aynı\)/);
   await ask('Eksen yazı boyutunu 13 yap');
   await ask('Izgara rengini #31343A yap');
   await ask('Eksen yazı rengini #d2d6db ayarla');

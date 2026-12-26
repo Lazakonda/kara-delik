@@ -1,4 +1,12 @@
 import assert from 'node:assert/strict';
+import {chartBrandTitle,chartMarketTabTitle,chartCandleBodyWidth} from '../src/chart-inspection.js';
+for(const slot of [1,2,4,9,14,24,36,50,72,100,200]){
+ const width=chartCandleBodyWidth(slot);
+ assert(width>0&&width<slot&&width<=48);
+ if(slot>=9&&slot<=50)assert(width>=slot*.75);
+}
+assert(Math.abs(chartCandleBodyWidth(30)-23.4)<1e-9);
+assert.equal(chartCandleBodyWidth(Infinity),0);
 import {chartPriceAt,chartAxisText,paddedZoom,inspectRange,rulerCaption,mountChartRuler} from '../src/chart-inspection.js';
 import {chartPan,scaleChartPrices} from '../src/chart-gestures.js';
 import {candleZoomAnchor} from '../src/chart-viewport.js';
@@ -60,3 +68,24 @@ assert.equal(ruler.read().delta,10);
 owner='XAU';assert.equal(ruler.read(),null);
 ruler.paint(null);owner='BTC';assert.equal(ruler.read(),null);
 console.log('Chart coordinates, precise labels, zoom, closed-candle ruler and market isolation passed.');
+
+const live={symbol:'BTC/USD',view:'bars',source:'Kraken',state:'ready',last:[1200,49800,50500,49700,50018.52],
+  cadence:300,now:1501,price:n=>n.toLocaleString('tr-TR')};
+assert.equal(chartMarketTabTitle(live),'BTC/USD 50.018,52 · ADAM — Milky Way');
+assert.match(chartMarketTabTitle({...live,source:'biquote',quote:{price:50022}}),/50.022/);
+for(const override of [{replay:true},{offset:3},{warning:true},{state:'loading'},
+  {last:[1200,49800,50500,49700,50018.52],now:1499},{now:1921},{offline:true}])
+ assert.equal(chartMarketTabTitle({...live,...override}),'BTC/USD · ADAM — Milky Way');
+for(const override of [{view:'image'},{source:'CSV'},{paired:true}])
+ assert.equal(chartMarketTabTitle({...live,...override}),chartBrandTitle);
+assert.equal(chartMarketTabTitle({...live,symbol:'XAU/USD',state:'loading'}),'XAU/USD · ADAM — Milky Way');
+const {readFileSync}=await import('node:fs');
+const {prepareTerminalBoot,releaseVersion}=await import('../src/release.js');
+const iconPath='media/adam-tab.svg?v='+releaseVersion;
+const file=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+assert(file('index.html').includes('rel="icon" type="image/svg+xml" href="'+iconPath+'"'));
+const boot=prepareTerminalBoot('<html><head><title>ADAM</title></head><body></body></html>');
+assert(boot.includes('rel="icon" type="image/svg+xml" href="'+iconPath+'"'));
+const icon=file('media/adam-tab.svg');
+assert.match(icon,/viewBox="0 0 32 32"/);
+assert.doesNotMatch(icon,/<script\b|\b(?:href|onload)\s*=/i);

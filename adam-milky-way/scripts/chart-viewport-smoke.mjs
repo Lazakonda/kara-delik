@@ -8,6 +8,10 @@ const pw=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const app=await readFile('src/observatory.js','utf8');
 const dragStart=app.indexOf('function moveChart(offset,'),dragEnd=app.indexOf('function useChartImagePoint(',dragStart);
 assert(dragStart>=0&&dragEnd>dragStart);
+const titleStart=app.indexOf('  const symbol=currentSymbol()[0];',app.indexOf('function draw() {'));
+const titleEnd=app.indexOf('  scenarioPaintReceipt=null;',titleStart);
+assert(titleStart>=0&&titleEnd>titleStart);
+const titleCode=app.slice(titleStart,titleEnd);
 const panFixture=`<!doctype html><html class="mission-shell"><meta name=viewport content="width=device-width,initial-scale=1">
 <style>body{margin:0}canvas{display:block;width:100vw;height:300px}.chart-touch-price-axis{display:none}
 ${(await readFile('src/mission-shell.css','utf8')).split('\n').filter(line=>line.startsWith('.mission-shell #chart.market-chart')).join('\n')}
@@ -55,6 +59,25 @@ const server=createServer(async(req,res)=>{
  body{margin:0;background:#09111c;color:#fff;font:14px system-ui}#chart.market-chart{display:block;width:100vw;height:300px}
  </style><div class="chart-context"></div><canvas id="chart" class="market-chart" aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
  import * as chartTools from '/viewport.js';
+ import {chartCandleBodyWidth,chartMarketTabTitle} from '/inspection.js';
+ const byId=id=>document.getElementById(id),pairWorkspace=null;
+ let activeSymbol='BTC/USD',view='bars',source='Kraken',state='ready',replayEnd=null,chartOffset=0,feedWarning=false,loadedInterval=5;
+ const currentSymbol=()=>[activeSymbol],currentLiveQuote=()=>null,priceText=n=>n.toLocaleString('tr-TR');
+ function syncTabMarketTitle(){${titleCode}}
+ window.tabFixture=(update={})=>{
+  if('view' in update)view=update.view;
+  if('symbol' in update)activeSymbol=update.symbol;
+  if('state' in update)state=update.state;
+  if('replay' in update)replayEnd=update.replay?1:null;
+  if('warning' in update)feedWarning=Boolean(update.warning);
+  syncTabMarketTitle();return document.title;
+ };
+ window.bodyFixture=step=>{
+   const c=document.createElement('canvas');c.width=120;c.height=20;
+   const ctx=c.getContext('2d'),w=chartCandleBodyWidth(step);
+   ctx.fillRect(30-w/2,5,w,8);ctx.fillRect(30+step-w/2,5,w,8);
+   return {w,center:ctx.getImageData(30,8,1,1).data[3],blank:ctx.getImageData(30+Math.round(step/2),8,1,1).data[3]};
+ };
  import {mountChartGestures} from '/gestures.js';
  import {chartPriceOrigin,mountChartPriceOrigin} from '/price-origin.js';
  import {mountChartDecision} from '/decision-summary.js';
@@ -65,7 +88,9 @@ const server=createServer(async(req,res)=>{
  window.setDecision=input=>summary(input,tr);
  window.setDecision({readiness:'latest',feedKind:'ready',decision:{kind:'standard',reason:'waiting'}});
  const line=document.querySelector('canvas'),ctx=line.getContext('2d'),out=document.querySelector('output');
- const bars=Array.from({length:90},(_,i)=>[1000+(i+(i>=77?3:0))*300,100,115,90,100+(i%7)]);
+ const edge=Math.floor(Date.now()/300000)*300;
+ const bars=Array.from({length:90},(_,i)=>[edge+(i-93+(i>=77?3:0))*300,100,115,90,100+(i%7)]);
+ syncTabMarketTitle();
  let windowSize=32,offset=0,frame,breaks=[],drag=null;
  function draw(){
   line.width=line.clientWidth;line.height=300;
@@ -106,6 +131,16 @@ try{
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>document.querySelector('output').value.length>0);
+  assert.equal(await page.title(),'BTC/USD 105 · ADAM — Milky Way');
+  assert.equal(await page.evaluate(()=>window.tabFixture({warning:true})),'BTC/USD · ADAM — Milky Way');
+  assert.equal(await page.evaluate(()=>window.tabFixture({warning:false,symbol:'XAU/USD',state:'loading'})),'XAU/USD · ADAM — Milky Way');
+  assert.equal(await page.evaluate(()=>window.tabFixture({state:'ready',replay:true})),'XAU/USD · ADAM — Milky Way');
+  assert.equal(await page.evaluate(()=>window.tabFixture({view:'image'})),'ADAM — Milky Way');
+  for(const slot of [8,20,36]){
+   const body=await page.evaluate(x=>window.bodyFixture(x),slot);
+   assert(body.w>=slot*.75&&body.w<slot);assert.equal(body.center,255);assert(body.blank<50);
+  }
+  console.log('Chart tab title and proportional candle spacing passed at',width);
   const origin=page.locator('.chart-price-origin');
   const diagnosis=page.locator('.chart-decision-summary');
   assert.equal(await diagnosis.textContent(),'Veri: Güncel kapanmış mumlar · Giriş: Teyit için mum kapanışı bekleniyor');

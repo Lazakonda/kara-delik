@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '99890';
-export const releaseLabel = '5.1.155';
+export const releaseVersion = '99891';
+export const releaseLabel = '5.1.156';
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
@@ -46,6 +46,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   if (/\sdata-adam-starting(?:\s|>)/i.test(shell)) return shell;
   if (!/<html\b[^>]*>/i.test(shell) || !/<head\b[^>]*>/i.test(shell) || !/<body\b[^>]*>/i.test(shell)) return shell;
   const missionCss = Number(version) >= 75 ? '<link rel="stylesheet" href="src/mission-shell.css?v=' + version + '">' : '';
+  const tabIcon = Number(version) >= 99891 ? '<link rel="icon" type="image/svg+xml" href="media/adam-tab.svg?v=' + version + '">' : '';
   const message = turkish ? 'Yükleniyor…' : 'Loading…';
   const failureCopy = turkish ? {
     files:'Grafik yüklenemedi (AÇ-01). Bağlantını kontrol edip giriş ekranından tekrar dene.',
@@ -176,7 +177,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   return shell
     .replace(/<html\b/i, '<html data-adam-starting')
     .replace(/<head\b[^>]*>/i, head => head + startStyle)
-    .replace(/<\/head>/i, '<link rel="stylesheet" href="src/classic-quality.css?v=' + version + '">' + missionCss + '</head>')
+    .replace(/<\/head>/i, '<link rel="stylesheet" href="src/classic-quality.css?v=' + version + '">' + missionCss + tabIcon + '</head>')
     .replace(/<body\b[^>]*>/i, body => body + gate);
 }
 

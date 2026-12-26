@@ -15,7 +15,7 @@ import {readAdamAnchorDrawing,isAdamAnchorFailureQuestion,isAdamAnchorVisibility
 import {readAdamSavedDrawingIntent,readAdamDrawingOwnership,adamDrawingOwnershipRows} from './adam-saved-drawing-intent.js?v=99663';
 import {evaluateConditionalBreak} from './adam-conditional-break.js?v=99644';
 import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,hasSplitAdamNegation,readAdamCommandExplanation,readAdamRemovalQualifier,wantsTradePlan,isChartSummary,verifiedBlock,averageSeries,crosses,shortSetup} from './adam-conversation.js?v=99663';
-import {createAppearancePrefs,axisCandleLabel,normalizeAppearance} from './chart-appearance-prefs.js?v=99575';
+import {createAppearancePrefs,axisCandleLabel,normalizeAppearance} from './chart-appearance-prefs.js?v=99891';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99575';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
 import {mountCandleDataView} from './candle-data-view.js?v=99573';
@@ -77,7 +77,7 @@ import {chartPresentations,mountChartPresentations,heikinAshiBars} from './chart
 import {paintPriceView,priceViewGeometry} from './chart-price-views.js?v=99568';
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from './chart-gestures.js?v=99735';
-import {chartPriceAt,chartAxisText,paddedZoom,mountChartRuler} from './chart-inspection.js?v=99889';
+import {chartBrandTitle,chartMarketTabTitle,chartCandleBodyWidth,chartPriceAt,chartAxisText,paddedZoom,mountChartRuler} from './chart-inspection.js?v=99891';
 import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99869';
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99869';
@@ -165,7 +165,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99890";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99891";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6415,6 +6415,13 @@ function drawClosedSmaLayers(context,{data,firstVisible,ending,position,priceY,r
   }));
 }
 function draw() {
+  const symbol=currentSymbol()[0];
+  const browsingReplay=replayEnd!==null,paired=Boolean(pairWorkspace?.isOpen()||byId('pair-compare')?.open);
+  const quoteAtLiveEdge=view==='bars'&&!chartOffset&&!browsingReplay?currentLiveQuote():null;
+  const title=chartMarketTabTitle({symbol,view,source,state,paired,replay:browsingReplay,offset:chartOffset,
+    warning:feedWarning,offline:navigator.onLine===false,last:bars.at(-1),cadence:Number(loadedInterval)*60,
+    now:Date.now()/1000,quote:quoteAtLiveEdge,price:n=>priceText(n,symbol,n)});
+  if(document.title!==title)document.title=title;
   scenarioPaintReceipt=null;
   const { context, width, height } = surface(chart);
   tracePoints = [];
@@ -6561,7 +6568,7 @@ function draw() {
     const closedBars = data.slice(firstVisible, ending);
     // Analysis, replay, and storage continue reading only the closed data.
     const openBar = !chartOffset && replayEnd===null ? currentOpenCandle() : null;
-    const tick = !chartOffset && replayEnd===null ? currentLiveQuote() : null;
+    const tick = quoteAtLiveEdge;
     const visibleBars = openBar ? [...closedBars, openBar] : closedBars;
     const priceBars=chartType==='heikin'?heikinAshiBars(openBar?[...data.slice(0,ending),openBar]:data.slice(0,ending),loadedInterval).slice(firstVisible):visibleBars;
     const bottom = height - 28;
@@ -6876,7 +6883,7 @@ function draw() {
       const forming = openBar && index === visibleBars.length-1;
       context.fillStyle = forming ? '#a3d6ff' : close >= open ? '#0ba994' : '#f34d5d';
       context.fillRect(horizontal - .5, priceY(highValue), 1, Math.max(1, priceY(lowValue) - priceY(highValue)));
-      const bodyWidth = Math.max(1.25, Math.min(15, step * .68));
+      const bodyWidth = chartCandleBodyWidth(step);
       const bodyHeight=Math.max(1.5,priceY(Math.min(open,close))-top);
       if(chartType==='ohlc'){
         context.fillRect(horizontal-bodyWidth/2,priceY(open),bodyWidth/2,1.4);
@@ -16187,7 +16194,7 @@ byId('language').addEventListener('click', () => {
   persistWorkspacePreference('adam-language',language?'tr':'en');
   refreshLabels();
 });
-byId('lock-terminal').addEventListener('click', () => location.reload());
+byId('lock-terminal').addEventListener('click', () => {document.title=chartBrandTitle;location.reload();});
 const drawer = byId('chart-drawer');
 const drawerSections = [...drawer.querySelectorAll('[data-drawer-panel]')];
 const drawerButtons = [...byId('drawer-nav').querySelectorAll('button')];

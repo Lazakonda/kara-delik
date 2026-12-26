@@ -1,6 +1,14 @@
 // Coordinates are in CSS pixels, just like the canvas frame. Market data
 // and the chart's manual price range are never mutated by this module.
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
+
+// Draw the body in the existing time slot. At close zoom the old 15px
+// cap left most of each slot empty. At far zoom never overlap adjacent
+// bodies; keep the wick and original timestamp centred in the same place.
+export function chartCandleBodyWidth(slot){
+  if(!Number.isFinite(slot)||slot<=0)return 0;
+  return Math.min(48,slot*.86,Math.max(1.25,slot*.78));
+}
 export function chartPriceAt(frame,y){
   if(!frame||![frame.min,frame.max,frame.top,frame.bottom,y].every(Number.isFinite)||
      !(frame.max>frame.min&&frame.bottom>frame.top)||y<frame.top||y>frame.bottom)return null;
@@ -223,4 +231,23 @@ export function mountChartRuler(canvas,{getFrame,getCadence,scope,getCursor,getC
     },
     clear:reset
   };
+}
+
+export const chartBrandTitle='ADAM — Milky Way';
+
+// Show only the current public market. Do not publish archive prices, a
+// replay cursor, screenshots, stale values or account data in the tab.
+export function chartMarketTabTitle({symbol,view,source,state,paired,replay,offset,warning,offline,
+  last,cadence,now,quote,price}={}){
+  if(view!=='bars'||paired||typeof symbol!=='string'||!symbol.trim()||source==='CSV')return chartBrandTitle;
+  const plain=symbol+' · '+chartBrandTitle;
+  if(state!=='ready'||replay||offset||warning||offline||!['Kraken','biquote'].includes(source)||
+     typeof price!=='function')return plain;
+  const valid=n=>Number.isFinite(n)&&n>0;
+  if(valid(quote?.price))return symbol+' '+price(quote.price)+' · '+chartBrandTitle;
+  if(!Array.isArray(last)||!valid(cadence)||!valid(now)||
+     !valid(last[0])||!last.slice(1,5).every(valid)||last.length<5||
+     last[2]<Math.max(last[1],last[4])||last[3]>Math.min(last[1],last[4])||
+     now<last[0]+cadence||now-last[0]-cadence>cadence+120)return plain;
+  return symbol+' '+price(last[4])+' · '+chartBrandTitle;
 }
