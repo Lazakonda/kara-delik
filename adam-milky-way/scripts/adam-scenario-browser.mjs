@@ -1850,7 +1850,7 @@ try{
   await page.locator('#pan-history').evaluate(el=>delete el.dataset.capacity);
   await page.locator('#clear-history-pan').click();
   if(width===1440){
-    await send('işlem önerisi ver');await page.locator('canvas[data-visible="true"]').waitFor({timeout:4000});
+    await send('Analiz et');await page.locator('canvas[data-visible="true"]').waitFor({timeout:4000});
     await page.locator('#stop').click();assert.equal(await canvas.getAttribute('data-visible'),'false');
   }
   await send('xausd işlem öbnerisi ver');await wait(/XAU\/USD.*5 dk/);
