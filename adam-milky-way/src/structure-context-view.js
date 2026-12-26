@@ -1,7 +1,7 @@
 import {readBreakoutContext,breakoutContextText} from './breakout-context.js?v=99214';
 import {scenarioRegime} from './scenario-regime.js?v=99135';
 import {closedWindow} from './closed-window.js?v=99113';
-import {readSlopedChannel} from './sloped-channel.js?v=99896';
+import {readSlopedChannel} from './sloped-channel.js?v=99897';
 import {readSpiderStructure} from './spider-structure.js?v=99896';
 
 const finite=Number.isFinite;

@@ -218,8 +218,8 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
   for(const t of tags)tag(c,t.label,t.x,t.y,t.color,t.anchor);
   const mainEvents=frame.done?items.flatMap(item=>item.marketEvents??[]):[];
   const picked=new Set();
-  const eventIdentity=({time,side,kind,price})=>Number.isSafeInteger(time)?
-    [time,side,['break-high','break-low'].includes(kind)?'break':kind,price].join('|'):null;
+  const eventIdentity=({time,side,breakoutSide=side,kind,price})=>Number.isSafeInteger(time)?
+    [time,breakoutSide,['break-high','break-low'].includes(kind)?'break':kind,price].join('|'):null;
   let placed=0;
   for(const event of [...mainEvents.map(m=>({...m,priority:1,color:m.kind==='return'?'#e99bb7':'#8adce6'})),...candleTags]
     .sort((a,b)=>b.priority-a.priority||(b.time??b.x)-(a.time??a.x))){

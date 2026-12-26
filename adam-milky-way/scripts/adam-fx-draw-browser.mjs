@@ -17,6 +17,7 @@ import {fxReport,fxSelection} from '/src/adam-fx-reading.js';
 import {readAdamWatchLevelIntent} from '/src/adam-watch-level-intent.js';
 import {adamChatPhrase} from '/src/adam-chat-phrases.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
+import {fxVerifiedPriceText} from '/src/kraken-fx-price-step.js';
 import {validBar as validMarketBar} from '/src/market.js';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from '/src/sloped-channel.js';
 import {createMarketDrawingState,marketDrawingScope,paintManualMarketDrawings} from '/src/manual-market-drawings.js';
@@ -26,6 +27,9 @@ const phrase=(en,tr)=>english?en:tr,priceText=x=>Number(x).toFixed(2),timeLabel=
 const canvas=byId('chart'),context=canvas.getContext('2d'),clearGuided=document.createElement('button');
 let chartQuestion=null,ready=true,layerMostRecent=false,marketRevision=0,allowMotion=false,chartFrame=null,windowLength=60;
 const tracked=null;
+let priceStepFixture=null;
+const createKrakenFxPriceSteps=()=>({read:()=>priceStepFixture});
+window.setFxMetadata=step=>{priceStepFixture=step;draw();};
 let chartType='candles';
 window.fxPresentation=type=>{chartType=type;draw();return [bars.at(-1)[4],heikinAshiBars(bars,loadedInterval).at(-1)[4]].map(priceText);};
 window.bumpRevision=()=>marketRevision++;window.flipMotion=()=>allowMotion=!allowMotion;
@@ -89,7 +93,7 @@ const chartTabs=mountChartTabs({before:byId('tabs-anchor'),phrase,getScope:()=>(
 window.fxTabRapid=(...ids)=>{for(const id of ids)void chartTabs.select(id);};
 window.sameFxTab=async()=>{const origin=chartTabs.list().find(tab=>tab.active).id;const next=await chartTabs.add(name);return [origin,next.id];};
 const lens=document.createElement('input');lens.id='lens';lens.value='5';document.body.append(lens);
-${exact('function adamChannelWidthSample(){','function readAdamActiveWatch(request){')}
+${exact('function adamChannelWidthSample(){','function readAdamActiveWatch(')}
 let adamH4Overlay=null;
 let dockOpen=true;
 const chartReadingDock={isOpen:()=>dockOpen,response(){},showChart:()=>{if(matchMedia('(max-width:760px)').matches)dockOpen=false;return true;},
@@ -98,7 +102,7 @@ ${exact('function clearAdamGuided(target,finish){','function guidedIdentity(){')
 window.removeFxInCurrentTab=()=>clearAdamGuided('fx');
 ${exact('function askStructure(','let adamAverage=null;')}
 ${exact('function guidedIdentity(){','function runAdamCandleCsv(action){')}
-${exact('function readAdamActiveWatch(request){','function showSpiderChannel(')}
+${exact('function readAdamActiveWatch(','function showSpiderChannel(')}
 const guided=createGuidedPlayback({paint:draw,allowed:()=>false,schedule:requestAnimationFrame,cancel:cancelAnimationFrame});
 function paintGuidedPlot(ctx,option){
  const painted=paintRawGuidedPlot(ctx,option);
@@ -116,7 +120,7 @@ function draw(){
  const overlay=guided.get(),peer=guided.getRetained();
  refreshAdamFx(overlay);refreshAdamFx(peer);
  const overlays=[peer,overlay].filter(item=>item&&item.identity===guidedIdentity()&&ready&&
-   (!item.watch?.channel||adamFxPannedSnapshot(item)||item.watch.channel.key===readAdamActiveWatch(item.watch.channel.request)?.key));
+   (!item.watch?.channel||adamFxPannedSnapshot(item)||item.watch.channel.key===readAdamActiveWatch(item.watch.channel.request,item.watch.channel)?.key));
  const historicPrices=overlays.flatMap(item=>item.watch?.channel?.levels.map(l=>l.price)??[]);
  ${exact('    // Fit once when explicitly plotting FX.', '    const scale=manualPriceRange??')}
  const right=690,marketClip=[10,14,right,342],priceY=y=>manualPriceRange?340-(y-manualPriceRange.min)*320/(manualPriceRange.max-manualPriceRange.min):320-(y-100)*6;
@@ -417,6 +421,26 @@ try{
      console.log('Identical chart-tab switches repaint FX once without an extra chart click at '+width+'px '+(tr?'TR':'EN')+'.');
      console.log('Completed FX stays on its original native chart tab at '+width+'px '+(tr?'TR':'EN')+'.');
    }
+   await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
+
+   await page.evaluate(()=>window.setFxBasis('live'));
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));
+   const initialFx=await page.evaluate(()=>window.fxLayerKey());
+   assert(initialFx);
+   await page.evaluate(()=>window.setFxMetadata({increment:.25,decimals:2,source:'Kraken',symbol:'TEST/USD'}));
+   assert.equal(await page.evaluate(()=>window.fxLayerKey()),initialFx,'optional metadata does not change existing proof');
+   assert(await ink(),'new metadata does not hide an existing drawing');
+   await send('FX çiz');
+   await page.waitForFunction(()=>document.querySelector('#reply').textContent.includes('Kraken fiyat adımı: 0,25')&&
+     document.querySelector('#proof').textContent.includes('doğrulandı'));
+   const withStep=await page.evaluate(()=>window.fxLayerKey());
+   assert.notEqual(withStep,initialFx,'a fresh FX drawing can use verified new metadata');
+   await page.evaluate(()=>window.setFxMetadata(null));
+   assert.equal(await page.evaluate(()=>window.fxLayerKey()),withStep);
+   assert(await ink(),'loss of optional metadata does not hide an existing verified drawing');
    await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');
    await send('FX çiz');
    await page.waitForFunction(()=>document.querySelector('#proof').textContent.includes('doğrulandı'));

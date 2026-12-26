@@ -1,10 +1,11 @@
+import {createKrakenFxPriceSteps,fxVerifiedPriceText} from './kraken-fx-price-step.js?v=99897';
 import {H4_SECONDS,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann,isAdamH4Auto,readAdamH4Command,formatH4BreakoutReading,paintH4GannBands} from './h4-breakout-gann.js?v=99888';
 import {readScenarioRequest} from './adam-scenario-request.js?v=99895';
-import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99896';
-import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99896';
-import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99896';
+import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99897';
+import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99897';
+import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99897';
 import {depthCopy} from './adam-chart-depth.js?v=99896';
-import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99896';
+import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99897';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99758';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -30,10 +31,10 @@ import {asksAdamScanCoverage,formatAdamScanCoverage} from './adam-scan-coverage.
 import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=99565';
 import {fxSelection,fxReport} from './adam-fx-reading.js?v=99895';
 import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99723';
-import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from './sloped-channel.js?v=99896';
+import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from './sloped-channel.js?v=99897';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99663';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from './adam-symbol-intent.js?v=99663';
-import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval,isAdamClearChart,isAdamAmbiguousClearChart} from './adam-guided-plot.js?v=99895';
+import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval,isAdamClearChart,isAdamAmbiguousClearChart} from './adam-guided-plot.js?v=99897';
 import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99858';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
@@ -145,7 +146,7 @@ import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow }
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
 import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99896';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99896';
-import { mountStructureContext } from './structure-context-view.js?v=99896';
+import { mountStructureContext } from './structure-context-view.js?v=99897';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
 import { installMissionShell } from './mission-shell.js?v=99580';
@@ -165,7 +166,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99896";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99897";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6234,6 +6235,7 @@ function adamFxScope(){
   // Never transfer a price calculation to another instrument, feed, or replay.
   return JSON.stringify([currentSymbol()[0],source,chartBroker,view,replayEnd===null]);
 }
+const krakenFxPriceSteps=createKrakenFxPriceSteps();
 let lastFxStudy=null;
 function adamFxPannedSnapshot(active){
   const channel=active?.watch?.channel;
@@ -6247,7 +6249,7 @@ function refreshAdamFx(active){
   if(!channel?.request?.fx||active.running||active.reversing)return;
   if(!adamFxLayerMatchesTab(active)||channel.fxScope!==adamFxScope())return;
   if(adamFxPannedSnapshot(active)){active.identity=guidedIdentity();return;}
-  const current=readAdamActiveWatch(channel.request);
+  const current=readAdamActiveWatch(channel.request,channel);
   if(!current){active.visible=false;return;}
   active.ownerKey=chartTabOwner();
   if(current.key===channel.key){active.identity=guidedIdentity();return;}
@@ -6265,14 +6267,18 @@ function refreshAdamFx(active){
     });
   }
 }
-function readAdamActiveWatch(request){
+function readAdamActiveWatch(request,previousFxProof){
   if(request.kind==='slopedChannel'){
     const sample=request.fx?adamFxSample():adamChannelWidthSample();
     if(!sample||(!request.fx&&marketDrawings.get().mode))return null;
+    // The explicit provider and pair must match; an unverified step changes nothing.
+    const pinned=request.fx&&previousFxProof?.fxScope===adamFxScope()?previousFxProof:null;
+    const priceStep=request.fx&&source==='Kraken'?
+      (pinned?pinned.priceStep??null:krakenFxPriceSteps.read(currentSymbol())):null;
     // Chart moves and pointer events invalidate pixels, not unchanged OHLC.
-    const cacheKey=request.fx?adamFxScope()+'|'+(request.fxPart??'both')+'|'+sample.signature+'|'+Math.floor(sample.now/(Number(sample.interval)*60)):null;
+    const cacheKey=request.fx?adamFxScope()+'|'+(request.fxPart??'both')+'|'+sample.signature+'|'+(priceStep?.increment??'')+'|'+Math.floor(sample.now/(Number(sample.interval)*60)):null;
     if(request.fx&&lastFxStudy?.key===cacheKey)return lastFxStudy.proof;
-    const calculation=(request.fx?readFxChannelDrawing:request.history?readPreviousSlopedChannelDrawing:readSlopedChannelDrawing)(sample.closed,sample.interval,sample.now,{zones:!!request.fx,events:!!request.fx});
+    const calculation=(request.fx?readFxChannelDrawing:request.history?readPreviousSlopedChannelDrawing:readSlopedChannelDrawing)(sample.closed,sample.interval,sample.now,{zones:!!request.fx,events:!!request.fx,priceStep});
     const proof=request.fx?fxSelection(calculation,request.fxPart):calculation;
     if(!proof||request.direction&&request.direction!==proof.direction)return null;
     if(request.history){
@@ -6300,7 +6306,8 @@ function adamHeikinSourceBasis(){
     'Heikin Ashi görünümü; hesap kaynak OHLC mumlarından.'):'';
 }
 function adamFxText(data,mode){
-  const report=fxReport(data,mode,{symbol:currentSymbol()[0],source,t:phrase,price:priceText,time:timeLabel});
+  const price=value=>fxVerifiedPriceText(value,data?.priceStep,phrase('en-US','tr-TR'),priceText);
+  const report=fxReport(data,mode,{symbol:currentSymbol()[0],source,t:phrase,price,time:timeLabel});
   if(!data)return report;
   const context=replayEnd!==null?phrase('Candle replay','Mum tekrarı'):
     source==='CSV'?phrase('CSV archive','CSV arşivi'):
@@ -6317,7 +6324,9 @@ function adamFxText(data,mode){
     'Ana kanal: '+chartPeriod+' mumlardan oluşturulan '+period(main.minutes)+' mumları.'):
     phrase('Main channel: a wider '+chartPeriod+' range, not a higher timeframe.',
       'Ana kanal: üst zaman dilimi yerine daha geniş '+chartPeriod+' aralığı.');
-  return {...report,text:[basis.join(' · '),report.text,mainBasis].filter(Boolean).join('\n')};
+  const step=data.priceStep?phrase('Kraken price increment: ','Kraken fiyat adımı: ')+price(data.priceStep.increment):'';
+  return {...report,text:[basis.join(' · '),report.text,mainBasis].filter(Boolean).join('\n'),
+    details:[report.details,step].filter(Boolean).join('\n')};
 }
 function adamFxActiveTab(){
   return chartTabs?.list().find(tab=>tab.active)?.id??null;
@@ -6356,13 +6365,13 @@ function answerAdamFx(mode,prior=null){
 }
 function openAdamActiveWatch(q){
   if(chartQuestion?.watchLevel!==q||!chartReadingDock?.isOpen())return;
-  const current=readAdamActiveWatch(q.request);
+  const current=readAdamActiveWatch(q.request,q.proof);
   if(!current?.levels.length||current.key!==q.proof?.key){q.changed=true;renderChartAnswer();return;}
   q.started=true;
   startGuided({watch:{channel:{...current,request:q.request}},label:q.request.fx?
     phrase('FX · Mapping price zones','FX · Fiyat bölgeleri çiziliyor'):phrase('Verified channel boundaries','Teyitli kanal sınırları'),
-    beforeStart:q.request.kind==='slopedChannel'?()=>readAdamActiveWatch(q.request)?.key===current.key:undefined,
-    verify:()=>guided.get()?.watch?.channel?.key===current.key&&readAdamActiveWatch(q.request)?.key===current.key});
+    beforeStart:q.request.kind==='slopedChannel'?()=>readAdamActiveWatch(q.request,current)?.key===current.key:undefined,
+    verify:()=>guided.get()?.watch?.channel?.key===current.key&&readAdamActiveWatch(q.request,current)?.key===current.key});
 }
 function runAdamSlopedDrawing(request,input){
   if(request?.kind!=='slopedChannel')return false;
@@ -6633,7 +6642,7 @@ function draw() {
         p.time===undefined||closedBars.some(bar=>bar[0]===p.time&&
           p.row.every((value,k)=>bar[k]===value))):
         active.plan?!chartOffset&&sameSetup(active.plan,currentScenarioWeave):
-        active.watch?.channel?(adamFxPannedSnapshot(active)||readAdamActiveWatch(active.watch.channel.request)?.key===active.watch.channel.key):
+        active.watch?.channel?(adamFxPannedSnapshot(active)||readAdamActiveWatch(active.watch.channel.request,active.watch.channel)?.key===active.watch.channel.key):
         active.watch?!chartOffset&&currentScenarioWeave?.key===active.watch.key&&!approved&&
           model?.trigger===active.watch.price:
           active.examples.every(e=>data[e.start]?.[0]===e.origin&&data[e.at]?.[0]+Number(loadedInterval)*60===e.time&&e.start>=firstVisible&&e.at<ending));
@@ -7053,7 +7062,8 @@ function draw() {
           channels:watch.channel.channels,step:watch.channel.interval*60,cutoff:watch.channel.cutoff,
           annotated:!watch.channel.request.fxPart,fxEvents:watch.channel.fxEvents,clipEndpoint:chartOffset>0,
           position,priceY,title:(role,price,scope)=>(scope==='main'?phrase('Main','Ana'):phrase('Local','Ara'))+' · '+
-            (role==='roof'?phrase('Resistance','Direnç'):phrase('Support','Destek'))+' '+priceText(price)}):
+            (role==='roof'?phrase('Resistance','Direnç'):phrase('Support','Destek'))+' '+
+              fxVerifiedPriceText(price,watch.channel.priceStep,phrase('en-US','tr-TR'),priceText)}):
         watch?.channel?.request?.kind==='slopedChannel'?slopedChannelPlotItems(watch.channel.levels,closedBars,{
           position,priceY,title:(role,price)=>(role==='roof'?phrase('Roof','Çatı'):phrase('Floor','Zemin'))+' · '+priceText(price)}):
         watch?.channel?watch.channel.levels.map(({role,price,name})=>({x:16,end:right,y:priceY(price),base:priceY(price),channelRole:role,
@@ -7440,6 +7450,9 @@ function render() {
   chartReadingDock?.refresh();
   focusWorkspace?.refresh();
   draw();
+  if(chartQuestion?.periodReading&&chartQuestion.periodReading.request!==null&&!sameAdamPeriodReading(chartQuestion)){
+    chartQuestion={periodReadingCancelled:true};renderChartAnswer();
+  }
   if(chartQuestion?.marketCompare||chartQuestion?.symbolSwitch||chartQuestion?.historicalRange||chartQuestion?.layerCommand||chartQuestion?.layerInventory||chartQuestion?.namedLayerStatus||chartQuestion?.customSetupAnswer||chartQuestion?.statEvidence||chartQuestion?.streakStudy||chartQuestion?.candleStats||chartQuestion?.closedCandleReading||chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading||chartQuestion?.alertStatus||chartQuestion?.alarmDiagnosis||chartQuestion?.scopedMemoryRead||chartQuestion?.alertPreview||chartQuestion?.entryDiagnosis||chartQuestion?.channelSummary||chartQuestion?.fvgFollowup||chartQuestion?.fvgPick||chartQuestion?.fvgInventory||chartQuestion?.breakInventory||chartQuestion?.breakPick||chartQuestion?.breakExplanation||chartQuestion?.chartDataAnswer||chartQuestion?.dataTimingAnswer||chartQuestion?.candleStateAnswer||chartQuestion?.liveQuoteAnswer||chartQuestion?.chartIdentityAnswer||chartQuestion?.drawingOwnershipAnswer||chartQuestion?.plot||chartQuestion?.study||chartQuestion?.tradeProfile||chartQuestion?.imageMarket||chartQuestion?.imageMarketOrigin||chartQuestion?.historySummary||chartQuestion?.researchPreflight||chartQuestion?.researchCompare||chartQuestion?.pairSummary)renderChartAnswer(undefined,{afterDraw:true});
 }
 
@@ -7824,6 +7837,8 @@ function syncPriceAlarm({closed=false}={}){
   if(closed&&reading)priceAlarmPanel.feed(reading);
 }
 function syncLiveMarketView() {
+  if(view==='bars'&&source==='Kraken'&&state==='ready'&&!document.hidden&&navigator.onLine!==false)
+    void krakenFxPriceSteps.warm(currentSymbol());
   syncPriceAlarm();
   const scope=liveCandleScope()?{key:liveScopeKey(),symbol:currentSymbol(),interval:loadedInterval}:null;
   liveMarketView?.set(scope,{suspended:document.hidden||navigator.onLine===false});
@@ -8622,6 +8637,12 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     present('','empty');
     return;
   }
+  if(chartQuestion.periodReadingCancelled){present('','notice');return;}
+  if(chartQuestion.periodReading){
+    const p=chartQuestion.periodReading;
+    if(!sameAdamPeriodReading(chartQuestion)){present('','notice');return;}
+    present(p.text,p.kind);return;
+  }
   if(chartQuestion.guidedPending||chartQuestion.matchingLocal)return;
   if(chartQuestion.studyError){present(chartQuestion.workspaceReply,'error');return;}
   if(chartQuestion.comparisonStudy){
@@ -9058,7 +9079,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   if(chartQuestion.watchLevel){
     const q=chartQuestion.watchLevel;
     const overlay=guided.get();
-    const read=q.started&&overlay?.owner===chartQuestion&&adamFxPannedSnapshot(overlay)?q.proof:readAdamActiveWatch(q.request);
+    const read=q.started&&overlay?.owner===chartQuestion&&adamFxPannedSnapshot(overlay)?q.proof:readAdamActiveWatch(q.request,q.proof);
     if(q.changed||read?.key!==q.proof?.key){
       present(phrase('The active channel changed. Ask again for current levels.','Aktif kanal değişti. Güncel seviyeleri tekrar sor.'),'blocked');return;
     }
@@ -11679,7 +11700,8 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
   const active=()=>chartQuestion===task&&!controller.signal.aborted;
   const dock=chartReadingDock;
   const tell=(kind,msg)=>{if(!automatic)dock.response(kind,msg);};
-  const study={plot,focus,tour,motionDisabled,backgroundAtStart,lens:options.lens,running:true,scope:null,revision:null,frame:null,visible:false};
+  const study={plot,focus,tour,motionDisabled,backgroundAtStart,lens:options.lens,
+    periodRefresh:focus==='read'&&options.periodRefresh===true,running:true,scope:null,revision:null,frame:null,visible:false};
   const prior=adamScenarioLayer;
   let raf;
   const restorePrior=()=>{if(adamScenarioLayer===study)adamScenarioLayer=prior;};
@@ -12000,6 +12022,8 @@ function currentStudyAnswer(study){
     phrase('The live candle reached the draft stop before confirmation. The plan is paused until a closed-candle review.',
       'Teyit gelmeden açık mum stop sınırına ulaştı. Taslak duraklatıldı. Kapanışta yeniden kontrol et.')};
   const answer=studyAnswer(study.scan,study.selection,{focus:study.focus,lens:study.lens,symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
+  if(study.periodRefresh)answer.text=phrase('Analysis updated with the new timeframe’s closed candles.',
+    'Analiz, yeni zaman diliminin kapanmış mumlarıyla güncellendi.')+'\n'+answer.text;
   if(study.sameDecision)answer.text+='\n'+phrase(
     'Same verified close and decision. I did not invent a new setup.',
     'Son teyitli kapanış ve karar aynı; yeni kurulum oluşmadı.');
@@ -16242,33 +16266,61 @@ byId('return').addEventListener('click', returnToMarket);
 byId('refresh').addEventListener('click', () => loadMarket({ keepCurrent: view === 'bars' }));
 // A period click repeats only the latest explicit reading, never a trade
 // plan. Wait for this exact load and keep the provider and native tab fixed.
-let adamPeriodRefresh=0,adamPeriodPending=null;
+let adamPeriodRefresh=0;
+function adamPeriodReadingLabel(interval){
+  const n=Number(interval);
+  return n===1440?phrase('1 day','1 gün'):n%60===0?n/60+phrase(' h',' sa'):n+phrase(' min',' dk');
+}
+function sameAdamPeriodReading(owner){
+  const p=owner?.periodReading,carry=owner?.periodCarry;
+  return Boolean(p&&carry&&chartQuestion===owner&&p.serial===adamPeriodRefresh&&p.request===request&&
+    !document.hidden&&view==='bars'&&replayEnd===null&&!tracked&&!chartOffset&&autoFollow&&
+    uploadState!=='reading'&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&
+    carry.provider===source&&carry.tab===adamFxActiveTab()&&carry.symbol===currentSymbol()[0]&&
+    carry.type===chartType&&String(loadedInterval)===p.interval&&String(byId('lens').value)===p.interval);
+}
 async function loadAdamChartPeriod(){
   const next=String(byId('lens').value),previous=String(loadedInterval),turn=chartQuestion;
+  if(turn?.periodReading?.kind==='working'&&next===turn.periodReading.interval&&sameAdamPeriodReading(turn))return;
   const serial=++adamPeriodRefresh;
-  const last=turn?.periodCarry;
-  const carried=adamPeriodPending?.turn===turn?adamPeriodPending.carry:last;
+  const carried=turn?.periodCarry;
   const tab=adamFxActiveTab(),symbol=currentSymbol()[0],type=chartType;
-  const carry=next!==previous&&carried&&tab!==null&&carried.tab===tab&&carried.symbol===symbol&&
+  const retry=turn?.periodReading?.kind==='error'&&next===previous&&sameAdamPeriodReading(turn);
+  const carry=(next!==previous||retry)&&carried&&tab!==null&&carried.tab===tab&&carried.symbol===symbol&&
     carried.provider===source&&carried.type===type&&type==='candles'&&view==='bars'&&replayEnd===null&&
-    !tracked&&autoFollow&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&
+    !document.hidden&&!tracked&&autoFollow&&uploadState!=='reading'&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&
     ['Kraken','biquote'].includes(source)&&isChartMarketPeriod(next)?carried:null;
   // Cancel only the explicit tour we intend to replace. Do not cancel a
   // workspace or tab command that happens to dispatch a period change.
-  if(carry&&turn?.periodCarry)turn.dialogueJob?.abort();
-  adamPeriodPending=carry?{turn,carry}:null;
-  const load=loadMarket();
-  const expected=request;
-  await load;
+  if(carry)turn.dialogueJob?.abort();
+  const label=adamPeriodReadingLabel(next);
+  const owner=carry?{periodCarry:carry,periodReading:{serial,interval:next,request:null,kind:'working',
+    text:phrase(label+' · Waiting for closed candles…',label+' · Kapanmış mumlar bekleniyor…')}}:null;
+  if(owner||turn?.periodReading)chartQuestion=owner??{periodReadingCancelled:true};
+  let failed=false;
+  try{
+    const load=loadMarket();
+    if(owner){
+      owner.periodReading.request=request;
+      if(sameAdamPeriodReading(owner))renderChartAnswer();
+    }else if(turn?.periodReading&&chartQuestion?.periodReadingCancelled)renderChartAnswer();
+    await load;
+  }catch{failed=true;}
   if(serial!==adamPeriodRefresh)return;
-  adamPeriodPending=null;
-  if(!carry||chartQuestion!==turn||expected!==request||document.hidden||
-    source!==carry.provider||tab!==adamFxActiveTab()||symbol!==currentSymbol()[0]||
-    type!==chartType||String(loadedInterval)!==next||String(byId('lens').value)!==next||
-    !canUseChartTabs()||!autoFollow||tracked||chartOffset||byId('pair-compare')?.open)return;
+  if(!owner||chartQuestion!==owner)return;
+  if(!sameAdamPeriodReading(owner)){
+    // A superseded context can clear its own waiting card, but cannot publish.
+    chartQuestion={periodReadingCancelled:true};renderChartAnswer();return;
+  }
+  if(failed||state!=='ready'||!bars.length||feedWarning||!canUseChartTabs()){
+    owner.periodReading.kind='error';
+    owner.periodReading.text=phrase(label+' · Could not load closed candles. I did not draw a new analysis.',
+      label+' · Kapanmış mumlar yüklenemedi. Yeni analiz çizmedim.');
+    renderChartAnswer();return;
+  }
   // Use freshly loaded closed candles. Do not reuse the previous canvas
   // evidence or activate any saved entry when the interval changes.
-  runScenarioRequest({kind:'scan',symbol:null,interval:null,focus:'read',tour:true,
+  runScenarioRequest({kind:'scan',symbol:null,interval:null,focus:'read',tour:true,periodRefresh:true,
     lens:carry.lens,h4Context:carry.h4Context});
 }
 byId('lens').addEventListener('change',loadAdamChartPeriod);

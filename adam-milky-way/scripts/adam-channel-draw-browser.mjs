@@ -33,7 +33,7 @@ const readSpiderChannel=({symbol})=>({identity:symbol,cutoff:1740000300,snapshot
 const chartReadingDock={isOpen:()=>open,response:(_,label)=>labels.push(label),showChart:()=>{open=false;},
  recordVerified:label=>notes.push(label),showResearchAction(){}};
 ${exact('function guidedIdentity(){','function runAdamWorkspace(action){')}
-${exact('function readAdamActiveWatch(request){','function showSpiderChannel(')}
+${exact('function readAdamActiveWatch(','function showSpiderChannel(')}
 const present=text=>{byId('reply').textContent=text;};
 function renderChartAnswer(){
  if(!chartQuestion)return;

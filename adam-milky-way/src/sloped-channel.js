@@ -1,7 +1,7 @@
 import { closedWindow } from './closed-window.js?v=99113';
 import { validBar } from './market.js?v=99896';
 
-import {fxPriceZones} from './fx-price-zones.js?v=99723';
+import {fxPriceZones} from './fx-price-zones.js?v=99897';
 
 const lookback=20,horizon=8;
 const finite=Number.isFinite;
@@ -62,11 +62,11 @@ export function slopedChannelPlotItems(levels,closedBars,{position,priceY,title,
 
 // Build both bands using only consecutive closed candles from the current
 // source. A missing child candle invalidates the whole required higher window.
-export function readFxChannelDrawing(bars,minutes,cutoff,{zones=false,events=false}={}){
+export function readFxChannelDrawing(bars,minutes,cutoff,{zones=false,events=false,priceStep=null}={}){
   if(zones){
-    const zones=fxPriceZones(bars,minutes,cutoff,validBar,true);
+    const zones=fxPriceZones(bars,minutes,cutoff,validBar,true,priceStep);
     if(!zones||!events)return zones;
-    return {...zones,fxEvents:captureFxCandleEvents(bars,zones)};
+    return {...zones,...(priceStep?{priceStep}:{}),fxEvents:captureFxCandleEvents(bars,zones)};
   }
   const interval=Number(minutes),higher=({5:60,60:240,240:1440})[interval];
   if(!higher||!Array.isArray(bars)||!finite(cutoff))return null;
@@ -136,7 +136,7 @@ export function fxBreakoutCandles(rows,step,cutoff){
       const failure=side*(c[4]-boundary)<=0;
       const reach=target>0&&side*(c[side>0?2:3]-target)>=0;
       if(!failure&&!reach)continue;
-      events.push({time:c[0],price:failure?c[4]:target,side:failure?-side:side,
+      events.push({time:c[0],price:failure?c[4]:target,side:failure?-side:side,breakoutSide:side,
         kind:failure?'return':'target',label:reach&&failure?'Both Levels Touched':failure?'Failed Breakout':'Target Reached'});
       break;
     }
@@ -223,7 +223,7 @@ export function fxChannelPlotItems(levels,closedBars,projection){
     }
     return {...item,inside,anchors,points,events,channelScope:scope,confirmed:level.confirmed};
   }));
-  if(!groups.every(g=>g.length===2))return [];
+  if(!projection.clipEndpoint&&!groups.every(g=>g.length===2))return [];
   const items=groups.flat();
   if(projection.annotated&&items.length){
     // A drawing without a verified snapshot must not infer events from its viewport.

@@ -9,7 +9,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
 <button id=pan-history>Pan into history</button><button id=clear-history-pan>Back to live</button><button id=revise-history>Revise a visible candle</button><button id=short-fixture>Modify short test sample</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
-<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>15</option><option>60</option></select>
+<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>15</option><option>30</option><option>60</option></select>
 <script type=module>
 import {isAdamH4Auto as readH4Auto,formatH4BreakoutReading,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann} from '/src/h4-breakout-gann.js';
 import {heikinAshiBars} from '/src/chart-presentation.js';
@@ -34,7 +34,8 @@ const language=useEnglish?'en':'tr';
 const phrase=(en,tr)=>useEnglish?en:tr,byId=id=>document.getElementById(id);
 let tab='BTC/USD',source='Kraken',loadedInterval='5',marketRevision=1,autoFollow=true,chartOffset=0,chartQuestion=null;
 let chartType='candles';
-const chartBroker='',tracked=null,liveState={},pairWorkspace=null,view='bars',state='ready',uploadState='idle';
+const chartBroker='',tracked=null,liveState={},pairWorkspace=null,view='bars',uploadState='idle';
+let state='ready';
 let feedWarning=false;
 window.setTestPresentation=type=>{chartType=type;draw();return [bars.at(-1)[4],heikinAshiBars(bars,loadedInterval).at(-1)[4]].map(priceText);};
 window.setRetainedFeed=(failed)=>{feedWarning=failed;};
@@ -70,15 +71,21 @@ const fetchBars=async([name],period)=>{
 const periodFixture=new URLSearchParams(location.search).has('period-follow');
 let nativeTab='main',request=0;
 const adamFxActiveTab=()=>periodFixture?nativeTab:null;
-const isChartMarketPeriod=p=>['5','15','60'].includes(String(p));
+const isChartMarketPeriod=p=>['5','15','30','60'].includes(String(p));
+const requestedFixturePeriods=[],fixturePeriodResults=new Map();
+window.setFixturePeriodResult=(period,ms,failed=false)=>fixturePeriodResults.set(period,{ms,failed});
+window.requestedFixturePeriods=()=>[...requestedFixturePeriods];
 async function loadMarket(){
  const selected=++request,interval=byId('lens').value;
- loadedInterval=interval;
- await new Promise(r=>setTimeout(r,interval==='60'?65:15));
+ const {ms,failed}=fixturePeriodResults.get(interval)??{ms:interval==='60'?65:15,failed:false};
+ requestedFixturePeriods.push(interval);
+ loadedInterval=interval;state='loading';chartOffset=0;bars=[];
+ await new Promise(r=>setTimeout(r,ms));
  if(selected!==request)return;
- bars=makeBars(280,interval);marketRevision++;draw();
+ if(failed){state='error';draw();return;}
+ state='ready';bars=makeBars(280,interval);marketRevision++;draw();
 }
-${source('let adamPeriodRefresh=0,adamPeriodPending=null;', "byId('symbols').addEventListener('change'")}
+${source('let adamPeriodRefresh=0;', "byId('symbols').addEventListener('change'")}
 window.switchPeriod=p=>{byId('lens').value=p;byId('lens').dispatchEvent(new Event('change'));};
 window.otherNativeTab=()=>{nativeTab='other';};
 
@@ -136,6 +143,12 @@ function renderChartAnswer(){
   }
  }
  const q=chartQuestion;
+ if(q?.periodReadingCancelled){output.textContent='';return;}
+ if(q?.periodReading){
+  if(!sameAdamPeriodReading(q)){output.textContent='';return;}
+  const {kind,text}=q.periodReading;
+  output.textContent=text;chartReadingDock.response(kind,text);return;
+ }
  if(q?.comparisonStudy)output.textContent=currentStudyAnswer(q.comparisonStudy).text;
  else if(q?.workspaceReply)output.textContent=q.workspaceReply;
 }
@@ -399,11 +412,44 @@ try{
   await page.evaluate(()=>{window.switchPeriod('60');window.switchPeriod('15');});
   await wait(/BTC\/USD · 15 dk[\s\S]*Grafikteki işaretler/i);
   assert(Number(await canvas.getAttribute('data-markup'))>0,'new interval must be painted');
-  const traceBefore=await page.locator('#trace').textContent();
-  await page.evaluate(()=>{window.switchPeriod('60');window.otherNativeTab();});
+  const traceBefore=await page.evaluate(()=>{
+    window.switchPeriod('60');window.otherNativeTab();
+    return document.querySelector('#trace').textContent;
+  });
   await page.waitForTimeout(140);
-  assert.equal(await page.locator('#trace').textContent(),traceBefore,'do not start a tour in another tab');
+  assert.equal(await page.locator('#trace').textContent(),traceBefore,'do not post a result in another tab');
   assert.equal(await canvas.getAttribute('data-markup-count'),'0');
+
+  // Use the actual picker control with a controlled provider response order.
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?period-follow');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await send('Analiz et');
+  await wait(/BTC\/USD · 5 dk.*Kapanmış mumlar/);
+  await page.evaluate(()=>{window.setFixturePeriodResult('15',250,true);window.setFixturePeriodResult('30',65);});
+  const period=page.locator('#lens'),trace=page.locator('#trace');
+  await period.selectOption('15');
+  await wait(/15 dk · Kapanmış mumlar bekleniyor/);
+  await period.selectOption('30');
+  await wait(/Analiz, yeni zaman diliminin kapanmış mumlarıyla güncellendi[\s\S]*BTC\/USD · 30 dk/);
+  await page.waitForTimeout(260);
+  assert.doesNotMatch(await trace.textContent(),/15 dk · Kapanmış mumlar yüklenemedi/);
+  assert.match(await answer.innerText(),/BTC\/USD · 30 dk/);
+  await page.evaluate(()=>window.setFixturePeriodResult('60',100,true));
+  await period.selectOption('60');
+  await wait(/1 sa · Kapanmış mumlar bekleniyor/);
+  await page.evaluate(()=>window.switchPeriod('60')); // Duplicate events are ignored while waiting.
+  await wait(/1 sa · Kapanmış mumlar yüklenemedi.*Yeni analiz çizmedim/);
+  assert.deepEqual(await page.evaluate(()=>window.requestedFixturePeriods()),['15','30','60']);
+  assert.equal(await canvas.getAttribute('data-markup-count'),'0');
+  await period.selectOption('5');
+  await wait(/Analiz, yeni zaman diliminin kapanmış mumlarıyla güncellendi[\s\S]*BTC\/USD · 5 dk/);
+  assert.doesNotMatch(await answer.innerText(),/1 sa · Kapanmış mumlar yüklenemedi|Grafikteki işaretler/);
+  await period.selectOption('15');
+  await wait(/15 dk · Kapanmış mumlar bekleniyor/);
+  await page.locator('#forget').click();
+  await page.waitForTimeout(260);
+  assert.equal(await answer.innerText(),'Başka yanıt','a late failure must not replace an unrelated reply');
+  console.log('Period picker waiting, latest-only result, failure and recovery passed at',width);
   await page.goto('http://127.0.0.1:'+server.address().port+'/?period-follow');
   await page.emulateMedia({reducedMotion:'reduce'});
   await send('İşlem sun');

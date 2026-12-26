@@ -1,3 +1,5 @@
+import {withinFxTipTolerance} from './kraken-fx-price-step.js?v=99897';
+
 // Retrospective, horizontal FX studies. A price zone is a wick-to-body
 // interval, not a trade signal. A second touch needs a separate swing.
 const bigger=new Map([[1,5],[5,60],[15,60],[30,240],[60,240],[120,480],
@@ -41,7 +43,7 @@ function aggregate(data,step,span){
   return {rows:rows.slice(0,-1),testFrom:complete-span};
 }
 
-function zone(rows,sign,low,high,typical){
+function zone(rows,sign,low,high,typical,priceStep){
   const span=high-low;
   const tolerance=Math.min(span*.09,typical*.45);
   const points=rows.map((b,i)=>({i,time:b[0],tip:sign===1?b[2]:b[3],
@@ -57,7 +59,7 @@ function zone(rows,sign,low,high,typical){
   for(const p of peaks){
     const group=[];
     for(const x of peaks){
-      if(Math.abs(x.tip-p.tip)>tolerance)continue;
+      if(!withinFxTipTolerance(x.tip,p.tip,tolerance,priceStep))continue;
       const prev=group.at(-1);
       if(!prev){group.push(x);continue;}
       const away=x.i-prev.i>=3&&rows.slice(prev.i+1,x.i).some(b=>
@@ -81,13 +83,13 @@ function zone(rows,sign,low,high,typical){
     touches:hits.length,anchors:hits.map(p=>p.time),tips:hits.map(p=>p.tip),confirmed};
 }
 
-function channel(rows,scope,end,minutes){
+function channel(rows,scope,end,minutes,priceStep){
   const ranges=rows.map(b=>b[2]-b[3]).sort((a,b)=>a-b);
   const low=Math.min(...rows.map(b=>b[3])),high=Math.max(...rows.map(b=>b[2]));
   if(!(high>low))return null;
   const typical=ranges[Math.floor(ranges.length/2)];
   const levels=[-1,1].map(sign=>{
-    const z=zone(rows,sign,low,high,typical);
+    const z=zone(rows,sign,low,high,typical,priceStep);
     return {...z,scope,start:rows[0][0],end,startPrice:z.price,minutes,count:rows.length};
   });
   if(levels[0].inner>=levels[1].inner)return null;
@@ -98,12 +100,12 @@ function channel(rows,scope,end,minutes){
 // first closing breach. Reconstruct it from the selected prefix so replay,
 // panning and a cold reload see exactly the same event. No active carry
 // across an intervening return, an opposite close or a missing candle.
-function frozenLocal(run,end,interval,step){
+function frozenLocal(run,end,interval,step,priceStep){
   for(let i=Math.max(12,run.length-12);i<run.length;i++){
     // Use exactly the local calibration window at the candidate close.
     // Earlier test wicks are not allowed to move the boundary.
     const stop=Math.max(12,i-2);
-    const levels=channel(run.slice(Math.max(0,stop-20),stop),'sub',end,interval);
+    const levels=channel(run.slice(Math.max(0,stop-20),stop),'sub',end,interval,priceStep);
     if(!levels)continue;
     const [floor,roof]=levels,close=run[i][4];
     const side=close>roof.price?1:close<floor.price?-1:0;
@@ -137,7 +139,7 @@ function classify(levels,rows,step){
     age:breakAt?(last[0]+step-breakAt)/step:null};
 }
 
-export function fxPriceZones(bars,minutes,now,valid,perChannel=false){
+export function fxPriceZones(bars,minutes,now,valid,perChannel=false,priceStep=null){
   const interval=Number(minutes),higher=bigger.get(interval);
   if(!higher)return null;
   const step=interval*60,run=recentRun(bars,step,now,valid);
@@ -145,14 +147,14 @@ export function fxPriceZones(bars,minutes,now,valid,perChannel=false){
   const end=run.at(-1)[0];
   // Reserve at least one close so that breaking a level does not move it.
   const reserve=Math.min(3,run.length-12);
-  const frozen=frozenLocal(run,end,interval,step);
-  const local=frozen?.levels??channel(run.slice(-20-reserve,-reserve),'sub',end,interval);
+  const frozen=frozenLocal(run,end,interval,step,priceStep);
+  const local=frozen?.levels??channel(run.slice(-20-reserve,-reserve),'sub',end,interval,priceStep);
   const frame=aggregate(run,step,higher*60);
-  let main=frame&&channel(frame.rows,'main',end,higher);
+  let main=frame&&channel(frame.rows,'main',end,higher,priceStep);
   let testFrom=frame?.testFrom;
   if(!main&&run.length>=37){
     const window=run.slice(-100,-3);
-    main=channel(window,'main',end,interval);
+    main=channel(window,'main',end,interval,priceStep);
     testFrom=run.at(-3)[0];
   }
   if(!main&&!local)return null;
