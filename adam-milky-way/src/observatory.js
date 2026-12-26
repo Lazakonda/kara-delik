@@ -77,7 +77,7 @@ import {chartPresentations,mountChartPresentations,heikinAshiBars} from './chart
 import {paintPriceView,priceViewGeometry} from './chart-price-views.js?v=99568';
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from './chart-gestures.js?v=99735';
-import {chartBrandTitle,chartMarketTabTitle,chartCandleBodyWidth,chartPriceAt,chartAxisText,paddedZoom,mountChartRuler} from './chart-inspection.js?v=99891';
+import {chartBrandTitle,chartMarketTabTitle,chartCandleBodyWidth,marketCandleStyle,paintLiveCandlePreview,chartPriceAt,chartAxisText,paddedZoom,mountChartRuler} from './chart-inspection.js?v=99892';
 import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99869';
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99869';
@@ -165,7 +165,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99891";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99892";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6881,14 +6881,15 @@ function draw() {
       const horizontal = position(index);
       const top = priceY(Math.max(open, close));
       const forming = openBar && index === visibleBars.length-1;
-      context.fillStyle = forming ? '#a3d6ff' : close >= open ? '#0ba994' : '#f34d5d';
+      const {color,hollow}=marketCandleStyle(chartType,forming,open,close);
+      context.fillStyle = color;
       context.fillRect(horizontal - .5, priceY(highValue), 1, Math.max(1, priceY(lowValue) - priceY(highValue)));
       const bodyWidth = chartCandleBodyWidth(step);
       const bodyHeight=Math.max(1.5,priceY(Math.min(open,close))-top);
       if(chartType==='ohlc'){
         context.fillRect(horizontal-bodyWidth/2,priceY(open),bodyWidth/2,1.4);
         context.fillRect(horizontal,priceY(close),bodyWidth/2,1.4);
-      }else if(forming||chartType==='hollow'&&close>=open){
+      }else if(hollow){
         context.strokeStyle=context.fillStyle;
         context.strokeRect(horizontal-bodyWidth/2,top,bodyWidth,bodyHeight);
       } else context.fillRect(horizontal-bodyWidth/2,top,bodyWidth,bodyHeight);
@@ -7172,6 +7173,10 @@ function draw() {
   guidedPaint?.();
   comparisonPaint?.();
   chartRuler.paint(context);
+  if(view==='bars'&&chartOffset>0&&!paired&&marketClip&&['candles','hollow','heikin','ohlc'].includes(chartType)){
+    const latest=currentOpenCandle({panned:true});
+    if(latest)paintLiveCandlePreview(context,latest,marketClip,{label:phrase('Open candle','Açık mum'),price:priceText});
+  }
   objectTreePanel?.refresh();
 }
 
@@ -7764,9 +7769,15 @@ function canRetryMarket() {
 }
 
 const liveViewScope=()=>autoFollow&&canFollow()&&isLiveInterval(loadedInterval);
-const liveViewActive=()=>liveViewScope()&&!document.hidden&&navigator.onLine!==false&&liveState.key===liveScopeKey();
-function currentOpenCandle() {
-  if(!liveViewActive()||source==='biquote'&&visibleBiquoteMarketStatus(liveState)?.kind==='closed'&&!currentLiveQuote())return null;
+const liveScopeReady=()=>!document.hidden&&navigator.onLine!==false&&liveState.key===liveScopeKey();
+const liveViewActive=()=>liveViewScope()&&liveScopeReady();
+// Chart scrolling may pause history refresh, but must not disconnect the
+// scoped live candle. Alert and scenario gates still use liveViewScope.
+const liveCandleScope=()=>autoFollow&&view==='bars'&&state==='ready'&&bars.length&&
+  ['biquote','Kraken'].includes(source)&&replayEnd===null&&isLiveInterval(loadedInterval);
+function currentOpenCandle({panned=false}={}) {
+  const eligible=panned?liveCandleScope()&&liveScopeReady():liveViewActive();
+  if(!eligible||source==='biquote'&&visibleBiquoteMarketStatus(liveState)?.kind==='closed'&&!visibleLiveQuote(liveState))return null;
   return visibleOpenCandle(liveState,bars.at(-1),loadedInterval);
 }
 function currentLiveQuote() {
@@ -7791,7 +7802,7 @@ function syncPriceAlarm({closed=false}={}){
 }
 function syncLiveMarketView() {
   syncPriceAlarm();
-  const scope=liveViewScope()?{key:liveScopeKey(),symbol:currentSymbol(),interval:loadedInterval}:null;
+  const scope=liveCandleScope()?{key:liveScopeKey(),symbol:currentSymbol(),interval:loadedInterval}:null;
   liveMarketView?.set(scope,{suspended:document.hidden||navigator.onLine===false});
 }
 
@@ -7816,7 +7827,7 @@ function repaintClosedFeedState(wasWarning,previousIssue) {
 }
 
 function probeLiveClosedBoundary() {
-  if (refreshBusy || refreshFailures || feedWarning) return;
+  if (refreshBusy || refreshFailures || feedWarning || !canFollow()) return;
   const forming = currentOpenCandle();
   if (!forming || forming[0] <= bars.at(-1)[0] + Number(loadedInterval) * 60) return;
   const identity = liveState.key + '|' + forming[0];
@@ -17174,7 +17185,7 @@ liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketC
     livePaint=0;
     if(view==='bars'){ renderQuoteReadiness(); draw(); }
   });
-},{loadStatus:loadBiquoteMarketStatus,onQuoteStreamEnd:scope=>{
+},{loadStatus:loadBiquoteMarketStatus,delay:6000,onQuoteStreamEnd:scope=>{
   priceAlarmPanel?.forgetQuoteReference(scope.key);
 },onQuoteSample:(sample,scope,streamToken)=>{
   if(!priceAlarmPanel||source!=='biquote'||scope.key!==liveScopeKey()||!liveViewScope()||

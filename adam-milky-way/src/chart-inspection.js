@@ -251,3 +251,33 @@ export function chartMarketTabTitle({symbol,view,source,state,paired,replay,offs
      now<last[0]+cadence||now-last[0]-cadence>cadence+120)return plain;
   return symbol+' '+price(last[4])+' · '+chartBrandTitle;
 }
+
+export function marketCandleStyle(type,forming,open,close){
+  return {color:close>=open?'#0ba994':'#f34d5d',hollow:!forming&&type==='hollow'&&close>=open};
+}
+
+// When history is in view a live candle belongs outside its time axis.
+// Show the same candle in a clearly separate corner preview, never as a
+// historical bar, a chart marker, a quote, or a closed signal.
+export function paintLiveCandlePreview(ctx,bar,box,{label,price}){
+  if(!Array.isArray(bar)||bar.length!==5||!bar.every(Number.isFinite)||!box||
+    typeof price!=='function'||typeof label!=='string')return false;
+  const [left,top,right,bottom]=box;
+  if(right-left<105||bottom-top<80)return false;
+  const [,open,high,low,close]=bar;
+  if(high<Math.max(open,close)||low>Math.min(open,close))return false;
+  ctx.save();ctx.font='500 11px system-ui';
+  const detail=label+' · '+price(close);
+  const width=Math.min(right-left-12,Math.ceil(ctx.measureText(detail).width)+30);
+  const x=right-width-6,y=top+7,h=26;
+  ctx.beginPath();ctx.rect(x,y,width,h);ctx.clip();
+  ctx.fillStyle='#181b20';ctx.fillRect(x,y,width,h);
+  ctx.strokeStyle='#373d47';ctx.strokeRect(x+.5,y+.5,width-1,h-1);
+  const scale=v=>y+5+(high-v)/(high-low||1)*16;
+  ctx.fillStyle=marketCandleStyle('candles',true,open,close).color;
+  ctx.fillRect(x+12,scale(high),1,Math.max(1,scale(low)-scale(high)));
+  ctx.fillRect(x+9,scale(Math.max(open,close)),7,Math.max(2,Math.abs(scale(open)-scale(close))));
+  ctx.fillStyle='#e3e7ef';ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.fillText(detail,x+22,y+h/2,width-26);ctx.restore();
+  return true;
+}

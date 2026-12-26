@@ -49,3 +49,30 @@ view.set(null);
 assert.equal(timers.size,0);
 assert.equal(view.state().kind,'idle');
 console.log('Open candle: strict scope and window, unchanged closed series, no stale or duplicate candle, 12-second polling, cancellation and backoff.');
+
+// Exercise the actual chart gates: historical pan retains only the preview
+// stream, not live alarms or a forming candle inside the historical series.
+const {readFileSync}=await import('node:fs');
+const {runInNewContext}=await import('node:vm');
+const wiring=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+const a=wiring.indexOf('function canFollow()');
+const b=wiring.indexOf('let priceAlarmPanel',a);
+const instant=(t+3660)*1000;
+const e={view:'bars',state:'ready',bars:history,source:'biquote',replayEnd:null,chartOffset:0,
+  autoFollow:true,loadedInterval:60,request:1,isLiveInterval:()=>true,currentSymbol:()=>['HG'],
+  document:{hidden:false},navigator:{onLine:true},liveState:{...s,key:'1|HG|60|biquote'},
+  visibleOpenCandle:(state,bar,period)=>visibleOpenCandle(state,bar,period,instant/1000),
+  visibleBiquoteMarketStatus:()=>null,visibleLiveQuote:()=>null};
+runInNewContext(wiring.slice(a,b)+';this.getOpen=currentOpenCandle;this.getCandleScope=liveCandleScope;this.getSignalScope=liveViewScope;',e);
+assert.deepEqual(e.getOpen(),s.bar);
+e.chartOffset=1;
+assert.equal(e.getSignalScope(),false);
+assert(e.getCandleScope());
+assert.equal(e.getOpen(),null,'the old chart cannot plot a current candle as an old one');
+assert.deepEqual(e.getOpen({panned:true}),s.bar);
+e.replayEnd=1;assert.equal(e.getOpen({panned:true}),null);
+e.replayEnd=null;e.request=2;assert.equal(e.getOpen({panned:true}),null);
+e.request=1;e.navigator.onLine=false;assert.equal(e.getOpen({panned:true}),null);
+e.navigator.onLine=true;e.autoFollow=false;assert.equal(e.getOpen({panned:true}),null);
+assert.equal(history.length,1,'the forming bar never mutates the closed series');
+assert(wiring.includes('loadStatus:loadBiquoteMarketStatus,delay:6000'));
