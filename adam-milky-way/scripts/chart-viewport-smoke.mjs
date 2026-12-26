@@ -14,8 +14,9 @@ ${(await readFile('src/mission-shell.css','utf8')).split('\n').filter(line=>line
 </style><canvas id=chart class=market-chart></canvas><output></output><script type=module>
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from '/gestures.js';
 import {candleIndexAt,candleZoomAnchor,anchoredChartOffset,panIntent} from '/viewport.js';
+import {paddedZoom,mountChartRuler} from '/inspection.js';
 const chart=document.querySelector('canvas'),out=document.querySelector('output');
-const bars=Array.from({length:80},(_,i)=>[i+1]),source='fixture',view='bars',replayEnd=null;
+const bars=Array.from({length:80},(_,i)=>[(i+1)*60]),source='fixture',view='bars',replayEnd=null;
 let chartDrag=null,viewportDrag=null,chartOffset=0,chartRightSlots=0,manualPriceRange=null,
  chartFrame=null,hovered=null,keyboardCandle=null,touchPriceAxis=null,pendingHoverDraw=0,orbit=0,manualChartWindow=null;
 const marketDrawings={get:()=>({mode:false})},chartOrbit={open:()=>orbit++};
@@ -23,17 +24,26 @@ const chartWindow=()=>30,maximumOffset=()=>50,candleKeyboardStatus={},analysis={
 const noop=()=>{},renderSpiderDecision=noop,renderMarketBrief=noop,renderChartScenarioPlan=noop,
  refreshFrozenTradePanel=noop,resetTrace=noop,restingQuote=noop,updateNavigation=noop,updateBrokerPriceCompare=noop,
  renderFeedControl=noop,renderPairView=noop;
+chart.tabIndex=0;
+chart.width=innerWidth;chart.height=300;
+const probe=mountChartRuler(chart,{getFrame:getGestureFrame,scope:()=>view,getCadence:()=>60,
+ getCursor:()=>null,getClose:i=>100+i/10,claim:()=>{chartDrag=null;hovered=null;},
+ redraw:draw,announce:label=>chart.dataset.summary=label,t:en=>en});
+window.readProbe=()=>probe.read();
 function draw(){
  const count=30-chartRightSlots,first=80-chartOffset-count;
  chartFrame={left:10,right:10+count*10,plotRight:310,rightSlots:chartRightSlots,top:10,bottom:260,
  first,count,closedCount:count,times:bars.slice(first,first+count).map(b=>b[0]),
  manualScale:!!manualPriceRange,...(manualPriceRange??{min:100,max:150})};
+ const ctx=chart.getContext('2d');
+ ctx.clearRect(0,0,chart.width,chart.height);probe.paint(ctx);
  out.value=JSON.stringify([chartOffset,chartRightSlots,chartFrame.min,chartFrame.max,orbit]);
 }
 draw();
 ${app.slice(dragStart,dragEnd)}
 </script></html>`;
 const server=createServer(async(req,res)=>{
+ if(req.url==='/inspection.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-inspection.js'));return;}
  if(req.url==='/pan'){res.writeHead(200,{'content-type':'text/html'}).end(panFixture);return;}
  if(req.url==='/decision-summary.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-decision-summary.js'));return;}
  if(req.url==='/price-origin.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-price-origin.js'));return;}
@@ -165,6 +175,12 @@ try{
    await finger('touchStart',125,130);await finger('touchMove',125,180);
    await finger('touchEnd');
    assert.deepEqual(await readPan(),[0,0,110,160,0]);
+   await finger('touchStart',125,130);
+   await page.waitForFunction(()=>document.querySelector('canvas').hasPointerCapture&&
+     document.querySelector('canvas').getContext('2d').getImageData(125,130,1,1).data[3]>0,null,{timeout:4000});
+   await finger('touchMove',205,80);await finger('touchEnd');
+   assert.equal((await page.evaluate(()=>readProbe())).count,9);
+   assert.deepEqual(await readPan(),[0,0,110,160,0]);
   }else{
    const drag=async(dx,dy)=>{
     await page.mouse.move(125,130);await page.mouse.down();
@@ -175,6 +191,15 @@ try{
    await drag(-70,0);assert.deepEqual(await readPan(),[0,3,105,155,0]);
    await drag(30,-25);assert.deepEqual(await readPan(),[0,0,100,150,0]);
    await page.mouse.dblclick(330,135);assert.deepEqual(await readPan(),[0,0,100,150,0]);
+   await page.keyboard.down('Shift');await drag(80,-50);await page.keyboard.up('Shift');
+   const selected=await page.evaluate(()=>readProbe());
+   assert.equal(selected.count,9);assert.equal(selected.delta,10);assert.equal(selected.seconds,540);
+   assert.match(await page.locator('canvas').getAttribute('data-summary'),/9 bars/);
+   assert.deepEqual(await readPan(),[0,0,100,150,0]);
+   await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>readProbe()),null);
+   await page.keyboard.press('Shift+ArrowLeft');assert.equal((await page.evaluate(()=>readProbe())).count,2);
+   await page.keyboard.press('Shift+Home');assert.equal((await page.evaluate(()=>readProbe())).count,30);
+   await page.keyboard.press('Escape');await drag(0,50);assert.deepEqual(await readPan(),[0,0,110,160,0]);
   }
   assert.deepEqual(errors,[]);
   await page.close();console.log(width+'px: real canvas gap, anchored zoom, touch intent'+(width<500?', chart-only pinch zoom.':'.'));

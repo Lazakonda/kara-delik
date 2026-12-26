@@ -14,6 +14,7 @@ const html=`<!doctype html><meta name="viewport" content="width=device-width,ini
 <script type="module">
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices} from '/src/chart-gestures.js';
 import {candleZoomAnchor,anchoredChartOffset} from '/src/chart-viewport.js';
+import {paddedZoom} from '/src/chart-inspection.js';
 const chart=document.querySelector('#chart'),bars=Array(500).fill(0),marketDrawings={get:()=>({mode:false})};
 const view='bars',replayEnd=null;
 let chartDrag=null,hovered=null,manualChartWindow=null,manualPriceRange=null,chartOffset=0;

@@ -77,6 +77,7 @@ import {chartPresentations,mountChartPresentations,heikinAshiBars} from './chart
 import {paintPriceView,priceViewGeometry} from './chart-price-views.js?v=99568';
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from './chart-gestures.js?v=99735';
+import {chartPriceAt,chartAxisText,paddedZoom,mountChartRuler} from './chart-inspection.js?v=99889';
 import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99869';
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99869';
@@ -164,7 +165,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99888";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99889";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -526,6 +527,16 @@ try {
   }
 } catch { journalReadStatus='unavailable'; }
 const phrase = (english, turkish) => language ? turkish : english;
+const chartRuler=mountChartRuler(chart,{
+  getFrame:()=>state==='ready'?getGestureFrame():null,
+  getCadence:()=>Number(loadedInterval)*60,scope:studyScope,
+  getCursor:()=>keyboardCandle,getClose:index=>bars[index]?.[4],
+  claim(){
+    chartDrag=null;hovered=null;keyboardCandle=null;
+    chart.classList.remove('dragging');
+  },
+  redraw:scheduleChartHover,announce:label=>{candleKeyboardStatus.textContent=label;},t:phrase
+});
 const chartDisplayKey = 'adam-chart-display-v1';
 const minChartHeight = 280;
 const maxChartHeight = 1400;
@@ -6649,8 +6660,11 @@ function draw() {
     const scale=manualPriceRange??{min:low-span*.05,max:high+span*.05};
     const axisFont=chartAppearance.axisLabelSize+'px ui-monospace, monospace';
     context.font=axisFont;
-    const axisWidth = Math.max(63, Math.ceil(Math.max(context.measureText(priceText(scale.min)).width,
-      context.measureText(priceText(scale.max)).width)) + 14);
+    const tickCount = Math.max(4, Math.min(14, Math.floor(height / 49)));
+    const priceStep = priceTickStep(scale.max-scale.min, tickCount);
+    const axisPrice=chartAxisText(scale.min,priceStep,language?'tr-TR':'en-US',priceText);
+    const axisWidth = Math.max(63, Math.ceil(Math.max(...[priceText(scale.min),priceText(scale.max),
+      axisPrice(scale.min),axisPrice(scale.max)].map(s=>context.measureText(s).width))) + 14);
     const right = Math.max(96, width - axisWidth);
     context.font='11px ui-monospace, monospace';
     marketClip=[10,14,right,bottom];
@@ -6672,8 +6686,7 @@ function draw() {
     const leftEdgeGap=firstVisible>0&&chartDiscontinuities(
       [data[firstVisible-1],visibleBars[0]],loadedInterval).length>0;
     const gapBeforeIndex=index=>index===0?leftEdgeGap:breaks.includes(index);
-    const tickCount = Math.max(4, Math.min(14, Math.floor(height / 49)));
-    const labelCount = Math.min(tickCount, visibleBars.length);
+    const labelCount = Math.min(visibleBars.length,Math.max(2,Math.min(20,1+Math.floor((candleRight-16)/92))));
     const timeTicks = Array.from({ length: labelCount }, (_, index) =>
       Math.round(index * (visibleBars.length - 1) / Math.max(1, labelCount - 1)));
     const visibleTimeTicks = width < 510 ? [0, visibleBars.length - 1] : timeTicks;
@@ -6746,7 +6759,13 @@ function draw() {
       context.fillStyle = chartAppearance.gridColor;
       context.fillRect(position(tick), 14, 1, bottom - 14);
     }
-    const priceStep = priceTickStep(scaledSpan, tickCount);
+    // Reserve space for the user's levels before printing the ordinary ticks.
+    const levelLabels=[];
+    for(const value of new Set(band)){
+      const y=priceY(value);
+      if(Number.isFinite(value)&&y>=14&&y<=bottom&&levelLabels.every(label=>Math.abs(y-label.y)>=16))
+        levelLabels.push({value,y});
+    }
     const firstTick = Math.ceil(scale.min / priceStep);
     const lastTick = Math.floor(scale.max / priceStep);
     for (let tick = firstTick; tick <= lastTick && tick - firstTick < 20; tick++) {
@@ -6755,7 +6774,8 @@ function draw() {
       context.save();
       context.font=axisFont;
       context.fillStyle=chartAppearance.axisText;
-      context.fillText(priceText(value), right + 6, vertical + 4);
+      if(levelLabels.every(label=>Math.abs(vertical-label.y)>=16))
+        context.fillText(axisPrice(value), right + 6, vertical + 4);
       context.restore();
       if(chartAppearance.horizontalGrid){
         context.fillStyle=chartAppearance.gridColor;
@@ -6774,14 +6794,16 @@ function draw() {
       context.save();
       context.strokeStyle = '#ac99e0';
       context.setLineDash([5, 4]);
-      for (const value of band) {
+      for (const value of new Set(band)) {
         const vertical = priceY(value);
+        if(!Number.isFinite(value)||vertical<14||vertical>bottom)continue;
         context.beginPath();
         context.moveTo(10, vertical);
         context.lineTo(right, vertical);
         context.stroke();
         context.fillStyle = '#c9bcf7';
-        context.fillText(priceText(value), right + 6, vertical + 4);
+        if(levelLabels.some(label=>label.value===value))
+          context.fillText(axisPrice(value), right + 6, vertical + 4);
       }
       context.restore();
     }
@@ -6963,13 +6985,13 @@ function draw() {
       context.lineTo(right, cursor.y);
       context.stroke();
       context.setLineDash([]);
-      const price = high + span * .05 - (cursor.y - 14) * span * 1.1 / (bottom - 14);
-      const marker=distinctTagY(cursor.y,lastY,{top:10,bottom:bottom-10});
+      const price=chartPriceAt(chartFrame,cursor.y);
+      const marker=distinctTagY(cursor.y,chartAppearance.priceLabel&&lastY>=23&&lastY<=bottom-10?lastY:-100,{top:10,bottom:bottom-10});
       if(marker!==null){
         context.fillStyle='#334863';
         context.fillRect(right+2,marker-9,width-right-2,18);
         context.fillStyle='#fff';
-        context.fillText(priceText(price),right+6,marker+4);
+        context.fillText(axisPrice(price),right+6,marker+4);
       }
       const hoverTime = axisCandleLabel(bar[0],language?'tr-TR':'en-GB',chartAppearance.zone);
       const tagWidth = context.measureText(hoverTime).width + 12;
@@ -7142,6 +7164,7 @@ function draw() {
   byId('undo').disabled = !manualLines.length;
   guidedPaint?.();
   comparisonPaint?.();
+  chartRuler.paint(context);
   objectTreePanel?.refresh();
 }
 
@@ -7312,6 +7335,9 @@ function render() {
     chart.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight Home End');
     candleKeyboardGuide.textContent=phrase('Use left and right arrows to read closed candles. Home and End select the first and last visible closed candles.',
       'Kapanmış mumları okumak için sağ ve sol okları kullan. Home ve End görünen ilk ve son kapanmış mumu seçer.');
+    candleKeyboardGuide.textContent+=phrase(
+      ' Shift-drag or long press and drag to measure. Shift with arrows measures closes. Escape clears the measurement.',
+      ' Ölçmek için Shift ile sürükle veya basılı tutup kaydır. Shift ile oklar kapanışları ölçer. Esc ölçümü temizler.');
     described.add(candleKeyboardGuide.id);
   }else{
     chart.removeAttribute('aria-keyshortcuts');
@@ -10323,6 +10349,9 @@ function studyRequest(message){
   if(isAdamVisibleGapShowRequest(message))return {kind:'show-visible-gap'};
   if(isAdamAnimationRangeQuestion(message))return {kind:'read-animation-range'};
   const q=String(message).toLowerCase().replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,…]/g,' ').trim().replace(/\s+/g,' ');
+  if(/^(?:(?:adam|lutfen) )*(?:sectigim|secili|olctugum|isaretledigim) (?:mumlari|araligi|bolgeyi|kismi) (?:oku|incele|analiz et|yorumla)(?: lutfen)?$/.test(q)||
+     /^(?:read|analy[sz]e) (?:the )?(?:selected|measured) (?:candles|range)$/.test(q))
+    return {kind:'ruler-read'};
   if(/^(?:(?:adam|peki|lutfen) )*(?:bu )?tam okumadan ne(?:ler)? sorabilirim(?: lutfen)?$/.test(q)||
      /^(?:please )?what can i ask about (?:this|the) full read(?:ing)?$/.test(q))
     return {kind:'full-reading-coverage',part:'help'};
@@ -11112,7 +11141,59 @@ function adamVisibleFallbackFacts(now){
   return [summary,basis,closeLabel+timeLabel(last[0]+cadence)+' · '+priceText(last[4])+'.',gap]
     .filter(Boolean).join('\n');
 }
+// The ruler measures arbitrary pointer prices. Chat reports the underlying
+// OHLC sample bounded by the selected timestamps, without padding the input.
+function replyRulerReading(previous=null){
+  const frame=chartFrame,window=adamVerifiedClosedChartWindow(frame);
+  const selection=chartRuler.read(),stamp=studyScope();
+  const receipt=previous??Object.freeze({ruler:true,stamp,rows:null});
+  const reject=()=>replyAdam(previous?phrase(
+    'I cannot verify the same selection. Ask me to read the selected range again.',
+    'Aynı seçimi doğrulayamadım. Yeni seçim için “Seçtiğim aralığı oku” yaz.'):phrase(
+    'Select closed candles first. Shift-drag on the chart or long press and drag on touch, then ask again.',
+    'Önce kapanmış mumları seç. Grafikte Shift ile sürükle veya dokunmatik ekranda basılı tutup kaydır. Ardından tekrar sor.'),'',receipt);
+  if(!window||tracked||!selection||previous&&previous.stamp!==stamp)return reject();
+  const {first,last,from,to,count}=selection;
+  if(!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||first<0||last<first||
+    last>=frame.closedCount||frame.times[first]!==from||frame.times[last]!==to)return reject();
+  const rows=bars.slice(window.first+first,window.first+last+1);
+  if(rows.length!==count||rows[0]?.[0]!==from||rows.at(-1)?.[0]!==to)return reject();
+  const timing={cadence:Number(loadedInterval)*60,now:Date.now()/1000};
+  const short=count<24;
+  const continuous=short?measureShortVisibleReading(rows,timing):measureVisibleHistoricalReading(rows,timing);
+  const scan=continuous??measureGappedVisibleReading(rows,timing);
+  if(!scan||scan.inputBars!==count){
+    replyAdam(phrase('I could not verify these closed candles. I did not expand the selection.',
+      'Seçilen kapanışları doğrulayamadım. Aralık dışından mum eklemedim.'),'',receipt);return;
+  }
+  const key=JSON.stringify(rows.map(row=>row.slice(0,5)));
+  if(previous&&key!==previous.rows)return reject();
+  const symbol=currentSymbol()[0],open=rows[0][1],close=rows.at(-1)[4];
+  const pct=new Intl.NumberFormat(phrase('en-US','tr-TR'),{
+    style:'percent',signDisplay:'exceptZero',maximumFractionDigits:3
+  }).format((close-open)/open);
+  const high=Math.max(...rows.map(row=>row[2])),low=Math.min(...rows.map(row=>row[3]));
+  const up=rows.filter(row=>row[4]>row[1]).length,down=rows.filter(row=>row[4]<row[1]).length;
+  const result=continuous&&!short?studyAnswer(scan,{kind:'read',levels:null},{
+    symbol,interval:loadedInterval,source,focus:'read',lens:'visible',price:priceText,time:timeLabel,t:phrase
+  }):null;
+  const details=[timeLabel(from)+' – '+timeLabel(to+timing.cadence),
+    phrase('Up ','Yükselen ')+up+phrase(' · Down ',' · Düşen ')+down+phrase(' · Flat ',' · Yatay ')+(count-up-down),
+    result?.text,result?.details].filter(Boolean).join('\n');
+  replyAdam([previous?phrase('I rechecked the same selection.','Aynı seçimi yeniden kontrol ettim.'):'',
+    symbol+' · '+loadedInterval+phrase('m',' dk')+' · '+source,
+    phrase('Selected range · ','Seçili aralık · ')+count+phrase(' closed candles',' kapanmış mum'),
+    phrase('Open → close  ','Açılış → kapanış  ')+priceText(open)+' → '+priceText(close)+'  ('+pct+')',
+    phrase('Low ','Dip ')+priceText(low)+phrase(' · High ',' · Tepe ')+priceText(high),
+    scan.gapCount?phrase('Time gaps · ','Zaman boşluğu · ')+scan.gapCount+phrase(' · OHLC summary only',' · Yalnızca mum özeti'):
+      short?phrase('A technical read needs 24 consecutive closes.','Teknik okuma için 24 kesintisiz kapanış gerekiyor.'):
+      phrase('Technical reading in details.','Teknik okuma ayrıntılarda.'),
+    chartType==='heikin'?phrase('Based on source OHLC.','Kaynak OHLC verisi kullanıldı.'):''
+  ].filter(Boolean).join('\n'),details,Object.freeze({ruler:true,stamp,rows:key}));
+}
+
 function runScenarioRequest(intent){
+  if(intent.kind==='ruler-read'){replyRulerReading();return;}
   if(intent.kind==='show-visible-gap'){
     const reading=chartQuestion.historyReading,window=adamVerifiedClosedChartWindow(chartFrame);
     const answer=text=>replyAdam(text,'',reading);
@@ -11136,6 +11217,7 @@ function runScenarioRequest(intent){
   if(intent.kind==='history-explain'){explainVisibleChartReading(chartQuestion?.historyReading,intent.part);return;}
   if(intent.kind==='history-recheck'){
     const reading=chartQuestion?.historyReading;
+    if(reading?.ruler){replyRulerReading(reading);return;}
     if(reading)replyVisibleChartReading({...currentChartTabScope(),interval:String(loadedInterval)},intent,reading);
     return;
   }
@@ -13669,8 +13751,10 @@ function zoomVisibleCandles(target,anchor,x){
   const previous=chartWindow();
   manualChartWindow=next;
   const focus=anchor&&Number.isFinite(x)?{...anchor,fraction:(x-frame.left)/(frame.right-frame.left)}:anchor;
-  const offset=anchoredChartOffset(focus,total,next,{mayShowOpen:Boolean(currentOpenCandle())})??chartOffset;
-  if(next!==previous||offset!==chartOffset)moveChart(offset,{force:true});
+  const open=Boolean(currentOpenCandle());
+  const standard=anchoredChartOffset(focus,total,next,{mayShowOpen:open})??chartOffset;
+  const {offset,slots}=paddedZoom(frame,anchor,x,total,next,open,standard);
+  if(next!==previous||offset!==chartOffset||slots!==(frame.rightSlots??0))moveChart(offset,{force:true,slots});
 }
 function setChartPriceRange(range){
   if(!range)return;
