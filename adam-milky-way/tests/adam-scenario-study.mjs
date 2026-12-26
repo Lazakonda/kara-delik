@@ -5,6 +5,9 @@ import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from '../src/
 import {readFileSync} from 'node:fs';
 const resolve=q=>({'xauusd':'XAU/USD','xau/usd':'XAU/USD',altin:'XAU/USD',btc:'BTC/USD'}[q]);
 const parse=(s,context=false)=>readScenarioRequest(s,resolve,context);
+for(const line of ['işlem sun','bana işlem sunsana','adam işlem sunabilir misin?','işlem önerisi sun'])
+  assert.deepEqual(parse(line),{kind:'scan',symbol:null,interval:null,plot:true},line);
+
 for(const line of ['xausd işlem öbnerisi ver','XAU/USD işlem önerisi ver ve grafikte göster',
   'ADAM, bana ons altın için işlem önerir misin?', 'XAUUSD işlem ver','altın için entry TP SL ver',
   'XAUUSD long mı short mu?', 'Altın için bir işlem fikri ver', 'XAUUSD trade plan','XAUUSD yön ne?', 'XAUUSD için önerin var mı?', 'XAUUSD işlemi grafikte göster', 'XAUUSD işlem önerisi ver ve grafik üzerinde göster', 'Altın işlem tavsiyesi ver','XAUUSD işlem bulabilir misin?']){

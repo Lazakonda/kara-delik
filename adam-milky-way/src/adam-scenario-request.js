@@ -30,6 +30,8 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\s+/g,' ').trim();
   // Exact short requests target the chart already open, not a trade plan.
   const brief=t.replace(/^(?:(?:adam|bana|lutfen|simdi|please) )+/,'').replace(/ (?:lutfen|please)$/,'');
+  if(/^(?:islem|pozisyon) (?:sun|sunsana|sunar misin|sunabilir misin|onersene|versene)(?: lutfen)?$/.test(brief))
+    return {kind:'scan',symbol:null,interval:null,plot:true};
   if(/^grafigi bastan sona oku ve (?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',lens:'full',tour:true};
   if(/^(?:anali[zs] et(?: (?:ve )?grafikte goster)?|analy[sz]e(?: (?:it|this))?)$/.test(brief)||

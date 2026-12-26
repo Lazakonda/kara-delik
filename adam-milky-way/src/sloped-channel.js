@@ -110,6 +110,37 @@ export function readFxChannelDrawing(bars,minutes,cutoff,{zones=false}={}){
   return {levels:[...main.levels,...sub.levels],higher,interval,cutoff:end+step,phase,side,breakAt,subLag};
 }
 
+// Supplemental price-action markers use the same finite, closed sample as
+// FX. A measured target is an observation, not an executable order.
+export function fxBreakoutCandles(rows,step,cutoff){
+  if(!Array.isArray(rows)||!Number.isSafeInteger(step)||step<=0||!Number.isSafeInteger(cutoff))return [];
+  const end=rows.length;
+  if(end<101||rows.at(-1)?.[0]+step!==cutoff)return [];
+  let first=end-1;
+  while(first>0&&end-first<113&&rows[first]?.[0]-rows[first-1]?.[0]===step)first--;
+  const run=rows.slice(first);
+  if(run.length<101||run.some(b=>!validBar(b)||b[3]<=0))return [];
+  for(let i=run.length-1;i>=Math.max(100,run.length-13);i--){
+    const past=run.slice(i-100,i),b=run[i];
+    const high=Math.max(...past.map(k=>k[2])),low=Math.min(...past.map(k=>k[3]));
+    const side=b[4]>high?1:b[4]<low?-1:0;
+    if(!side||high===low)continue;
+    const boundary=side>0?high:low,target=boundary+side*(high-low);
+    const events=[{time:b[0],price:b[4],kind:side>0?'break-high':'break-low',
+      label:side>0?'100-bar High Breakout':'100-bar Low Breakout',side}];
+    for(const c of run.slice(i+1)){
+      const failure=side*(c[4]-boundary)<=0;
+      const reach=target>0&&side*(c[side>0?2:3]-target)>=0;
+      if(!failure&&!reach)continue;
+      events.push({time:c[0],price:failure?c[4]:target,side:failure?-side:side,
+        kind:failure?'return':'target',label:reach&&failure?'Both Levels Touched':failure?'Failed Breakout':'Target Reached'});
+      break;
+    }
+    return events;
+  }
+  return [];
+}
+
 export function fxChannelPlotItems(levels,closedBars,projection){
   if(![2,4].includes(levels?.length)||levels.length===2&&!levels.every(l=>finite(l.inner)))return [];
   const scopes=['main','sub'].filter(scope=>levels.some(l=>l.scope===scope));
@@ -139,12 +170,25 @@ export function fxChannelPlotItems(levels,closedBars,projection){
         const i=closedBars.findIndex(b=>b[0]+projection.step===at);
         if(i<0)continue;
         const x=projection.position(i),y=projection.priceY(closedBars[i][4]);
-        if(Number.isFinite(x)&&Number.isFinite(y))events.push({kind,x,y});
+        if(Number.isFinite(x)&&Number.isFinite(y))events.push({kind,x,y,
+          ...(projection.annotated&&level.confirmed?{label:kind==='break'?'Confirmed Breakout':
+            kind==='return'?'Failed Breakout':level.role==='roof'?'Resistance Tested':'Support Tested'}:{})});
       }
     }
     return {...item,inside,anchors,points,events,channelScope:scope,confirmed:level.confirmed};
   }));
-  return groups.every(g=>g.length===2)?groups.flat():[];
+  if(!groups.every(g=>g.length===2))return [];
+  const items=groups.flat();
+  if(projection.annotated&&items.length){
+    items[0].marketEvents=fxBreakoutCandles(projection.analysisRows,projection.step,projection.cutoff)
+      .flatMap(event=>{
+        const index=closedBars.findIndex(b=>b[0]===event.time);
+        if(index<0)return [];
+        const x=projection.position(index),y=projection.priceY(event.price);
+        return Number.isFinite(x)&&Number.isFinite(y)?[{...event,x,y}]:[];
+      });
+  }
+  return items;
 }
 
 // Fit to prior bars only. Freeze the chosen boundaries when a closed candle

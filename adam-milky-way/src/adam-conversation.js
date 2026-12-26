@@ -89,7 +89,7 @@ export function adamRequest(value){
 export function wantsTradePlan(text){
   const t=normalizeAdam(text);
   return !/\b(?:acma|istemiyorum|acikla|nedir|nasil|degil|iptal|sil|verme|onerme|emir)\b/.test(t)&&
-    /\b(?:islem (?:oner\w*|fikri|plani|senaryosu|ver|firsati)|bir islem (?:bul|soyle)|long mu short mu|al mi sat mi|trade setup|trade idea|giris nerede|nereden (?:gireyim|girilir))\b/.test(t);
+    /\b(?:islem (?:oner\w*|fikri|plani|senaryosu|ver|sun|sunsana|firsati)|bir islem (?:bul|soyle)|long mu short mu|al mi sat mi|trade setup|trade idea|giris nerede|nereden (?:gireyim|girilir))\b/.test(t);
 }
 export function isChartSummary(text){
   return /\b(?:yon\w*|trend\w*|ozet\w*|analiz\w*|yorumla\w*|incele\w*|son mum\w*|grafik nasil|piyasa nasil|durum ne|ne goruyorsun|summary|overview|analyze|analyse|review|price action|fiyat\w*|close|son kapanis\w*)\b/.test(normalizeAdam(text));

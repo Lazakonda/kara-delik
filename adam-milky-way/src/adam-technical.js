@@ -1,5 +1,5 @@
 // Technical studies run entirely on the selected market's candle snapshot.
-import {averageSeries} from './adam-conversation.js?v=99663';
+import {averageSeries} from './adam-conversation.js?v=99894';
 
 const isPeriod=n=>Number.isInteger(n)&&n>=2&&n<=200;
 const blank=n=>Array(n).fill(null);

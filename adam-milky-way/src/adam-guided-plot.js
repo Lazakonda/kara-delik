@@ -143,7 +143,7 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
     c.fillStyle='rgba(66,193,220,0.075)';
     c.fillRect(floor.x,roof.inside,(floor.end-floor.x)*a,floor.inside-roof.inside);
   }
-  const tags=[];
+  const tags=[],candleTags=[];
   items.forEach(({x,end,y,base,title,channelRole,channelScope,diagonal,inside,anchors,points,events,confirmed},i)=>{
     const a=frame.amountAt(i);if(!a)return;
     const zone=Number.isFinite(inside),main=channelScope==='main';
@@ -170,6 +170,7 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
       for(const m of events??[]){
         if(m.x<x||m.x>tip||m.y<top||m.y>bottom)continue;
         const px=m.x,py=m.y;
+        if(m.label&&a>=.80)candleTags.push({...m,color:tint,priority:0});
         c.strokeStyle=tint;c.fillStyle='#151618';
         c.beginPath();
         if(m.kind==='return'){
@@ -215,6 +216,27 @@ export function paintGuidedPlot(c,{frame,items,box,plan,priceText,phrase,animate
   });
   c.setLineDash([]);
   for(const t of tags)tag(c,t.label,t.x,t.y,t.color,t.anchor);
+  const mainEvents=frame.done?items.flatMap(item=>item.marketEvents??[]):[];
+  const picked=[];
+  for(const event of [...mainEvents.map(m=>({...m,priority:1,color:m.kind==='return'?'#e99bb7':'#8adce6'})),...candleTags]
+    .sort((a,b)=>b.priority-a.priority||b.x-a.x)){
+    const {x,y,label,color}=event;
+    if(!label||x<left||x>right||y<top||y>bottom||picked.some(p=>Math.abs(p-x)<7))continue;
+    const width=Math.min(right-left-10,c.measureText(label).width+10);
+    const cx=Math.max(left+width/2+2,Math.min(right-width/2-2,x));
+    const cy=[-15,15,-34,34,-53,53].map(d=>y+d).find(v=>v>=top+9&&v<=bottom-9&&
+      tags.every(t=>Math.abs(v-t.y)>=16||Math.abs(cx-t.x)>(width+t.w)/2));
+    if(cy===undefined)continue;
+    if(event.priority){
+      c.fillStyle=color;c.beginPath();
+      const d=event.side>0?1:-1;
+      c.moveTo(x,y);c.lineTo(x-4,y+7*d);c.lineTo(x+4,y+7*d);c.closePath();c.fill();
+    }
+    c.font='650 11px system-ui';c.strokeStyle='#14171b';c.lineWidth=3;c.fillStyle='#f5f7fa';
+    c.strokeText(label,cx,cy,width);c.fillText(label,cx,cy,width);
+    tags.push({x:cx,y:cy,w:width});picked.push(x);
+    if(picked.length>=2)break;
+  }
   if(animate&&frame.space===1&&!frame.done){
     const item=items[frame.index],prev=items[frame.index-1];
     const x=frame.travel<1?mix(prev?.end??item.x-20,item.x,frame.travel):mix(item.x,item.end,frame.amount);

@@ -9,7 +9,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form id=question-form><input aria-label="ADAM"><button>Send</button></form>
 <canvas id=chart height=348></canvas><output></output><pre id=trace></pre>
 <button id=pan-history>Pan into history</button><button id=clear-history-pan>Back to live</button><button id=revise-history>Revise a visible candle</button><button id=short-fixture>Modify short test sample</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
-<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
+<button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>15</option><option>60</option></select>
 <script type=module>
 import {isAdamH4Auto as readH4Auto,formatH4BreakoutReading,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann} from '/src/h4-breakout-gann.js';
 import {heikinAshiBars} from '/src/chart-presentation.js';
@@ -65,7 +65,21 @@ const fetchBars=async([name],period)=>{
  const edge=Math.floor(Date.now()/14400000)*14400;
  return {source,series:Array.from({length:120},(_,i)=>[edge-(120-i)*14400,100,102,98,101])};
 };
-const adamFxActiveTab=()=>null; // This scenario fixture has no native chart-tab strip.
+const periodFixture=new URLSearchParams(location.search).has('period-follow');
+let nativeTab='main',request=0;
+const adamFxActiveTab=()=>periodFixture?nativeTab:null;
+const isChartMarketPeriod=p=>['5','15','60'].includes(String(p));
+async function loadMarket(){
+ const selected=++request,interval=byId('lens').value;
+ loadedInterval=interval;
+ await new Promise(r=>setTimeout(r,interval==='60'?65:15));
+ if(selected!==request)return;
+ bars=makeBars(280,interval);marketRevision++;draw();
+}
+${source('let adamPeriodRefresh=0,adamPeriodPending=null;', "byId('symbols').addEventListener('change'")}
+window.switchPeriod=p=>{byId('lens').value=p;byId('lens').dispatchEvent(new Event('change'));};
+window.otherNativeTab=()=>{nativeTab='other';};
+
 const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
 ${source('function liveCandidateContext(', 'function frozenChartDecision(')}
 const originalLiveCandidateContext=liveCandidateContext;
@@ -377,6 +391,27 @@ try{
   await wait(/Analiz işaretlerini kaldırdım/);
   assert.equal(await canvas.getAttribute('data-markup-count'),'0');
   console.log('Compact FX analysis labels stay after animation and clear separately at',width);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?period-follow');
+  await send('Analiz et');
+  await wait(/BTC\/USD · 5 dk[\s\S]*Grafikteki işaretler/i);
+  await page.evaluate(()=>{window.switchPeriod('60');window.switchPeriod('15');});
+  await wait(/BTC\/USD · 15 dk[\s\S]*Grafikteki işaretler/i);
+  assert(Number(await canvas.getAttribute('data-markup'))>0,'new interval must be painted');
+  const traceBefore=await page.locator('#trace').textContent();
+  await page.evaluate(()=>{window.switchPeriod('60');window.otherNativeTab();});
+  await page.waitForTimeout(140);
+  assert.equal(await page.locator('#trace').textContent(),traceBefore,'do not start a tour in another tab');
+  assert.equal(await canvas.getAttribute('data-markup-count'),'0');
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?period-follow');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await send('İşlem sun');
+  await wait(/Giriş, stop veya hedef vermedim/);
+  assert.doesNotMatch(await answer.innerText(),/20 mumluk bant|TP |SL /);
+  await send('İşlem sun');
+  await wait(/Son teyitli kapanış ve karar aynı/);
+  assert.deepEqual(errors,[]);
+  console.log('ADAM reads the newly loaded period and never rolls a rejected trade into a range drawing at',width);
+
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?scope-reload&lang='+(tr?'tr':'en'));
     await page.emulateMedia({reducedMotion:'reduce'});

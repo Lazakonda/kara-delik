@@ -466,7 +466,10 @@ function layeredRead(base,depth,reading,heading,lens,env){
       t('Need 26 consecutive bars and a non-zero baseline.','26 kesintisiz mum ve sıfırdan büyük eski oynaklık gerekir.'),reading?.pressure];
   }else if(!lens||lens==='trend'){
     const summary=d.continuity||d.split||(!lens?d.counts:'');
-    lines=[base.text,summary];
+    lines=lens?[base.text,summary]:[base.text,summary,
+      d.volatility||reading?.pressure,
+      reading?.live&&reading.check!==reading.action?reading.check:'',
+      ...d.levels.filter(Boolean).slice(0,2)];
   }else if(lens==='levels')lines=[base.text,...d.levels];
   const details=[...d.notes,base.details].filter(Boolean).join('\n');
   return {text:lines?lines.filter(Boolean).join('\n'):base.text,details};
@@ -520,7 +523,11 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
       t('No qualifying entry after the checks.','Kontrollerden geçen bir giriş yok.'));
     const why=!s.split&&kind==='hold'?studyHoldReason(s,t):'';
     text.push(trendLine+(why?' · '+why:''));
-    text.push(t('20-bar range ','20 mumluk bant ')+price(s.low[3])+' – '+price(s.high[2]));
+    // A market observation is not an entry. Keep levels out of the answer
+    // when the decision has no qualified setup.
+    const condition=reading?.live&&(reading.check||reading.action);
+    if(condition&&kind!=='managed')text.push(t('Watching · ','Takip koşulu · ')+condition);
+    if(kind!=='managed')text.push(t('No entry, stop or target issued.','Giriş, stop veya hedef vermedim.'));
   }
   const planLines=text.length;
   if(evidence.risks.length)text.push(t('Risk · ','Risk · ')+evidence.risks[0]);
@@ -559,6 +566,7 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     t('Cost ','Maliyet ')+s.cost+t(' bps',' baz puan')+' · '+s.horizon+t(' bars forward',' mum izleme')+
       (s.skipped?t(' · skipped gaps ',' · kesintili pencere ')+s.skipped:'')];
   details.push(...evidence.details);
+  if(!l&&s.low&&s.high)details.push(t('20-bar range ','20 mumluk bant ')+price(s.low[3])+' – '+price(s.high[2]));
   if(reading)details.push(...reading.details.filter(line=>!details.includes(line)));
   if(focus==='read'){
     return {text:[intro+t('Closed bars','Kapanmış mumlar'),evidence.summary,evidence.band,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFxChannelDrawing,fxChannelPlotItems} from '../src/sloped-channel.js';
+import {readFxChannelDrawing,fxChannelPlotItems,fxBreakoutCandles} from '../src/sloped-channel.js';
 import {readAdamWatchLevelIntent} from '../src/adam-watch-level-intent.js';
 import {paintGuidedPlot,readAdamOverlayRemoval,adamOverlayRemovalResult} from '../src/adam-guided-plot.js';
 
@@ -101,6 +101,13 @@ assert.equal(fxSelection(study(candles(20)),'main'),null);
 assert.equal(fxSelection(study(candles(253)),'sub').levels[0].scope,'sub');
 const flatTop=candles(23).map(([t],i)=>[t,101.99,102-(i%4?.01:0),98,101.99]);
 assert.equal(study(flatTop).levels.at(-1).confirmed,false,'a flat plateau is not a sequence of independent tests');
+const fixtureBreak=candles(100);
+fixtureBreak.push([start+100*300,103,105,102,104],[start+101*300,103,105,99,101]);
+assert.deepEqual(fxBreakoutCandles(fixtureBreak,300,start+102*300).map(e=>e.label),['100-bar High Breakout','Failed Breakout']);
+assert.deepEqual(fxBreakoutCandles(fixtureBreak,300,start+101*300),[],'forming close does not count');
+assert.deepEqual(fxBreakoutCandles(fixtureBreak.filter((_,i)=>i!==20),300,start+102*300),[],'no 100-bar label across a gap');
+const bothReached=fixtureBreak.map((b,i)=>i===101?[b[0],103,108,99,101]:b);
+assert.equal(fxBreakoutCandles(bothReached,300,start+102*300).at(-1)?.label,'Both Levels Touched');
 const canvasProjection={...projection,step:300};
 const explain=(proof,t,mode)=>fxReport(proof,mode,{t,time:String,price:n=>n.toFixed(2),source:'fixture',symbol:'TEST'});
 for(const sign of [1,-1]){
