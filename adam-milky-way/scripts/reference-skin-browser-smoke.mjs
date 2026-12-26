@@ -4,8 +4,10 @@ import {createServer} from 'node:http';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const current=await readFile('src/observatory.css','utf8');
 const baseline=process.env.ADAM_SKIN_BASELINE?await readFile(process.env.ADAM_SKIN_BASELINE,'utf8'):null;
-const js=await readFile('src/observatory.js','utf8');
-assert.match(js,/close >= open \? '#0ba994' : '#f34d5d'/);
+const {marketCandleStyle}=await import('../src/chart-inspection.js');
+assert.deepEqual(marketCandleStyle('hollow',true,10,11),{color:'#0ba994',hollow:false});
+assert.deepEqual(marketCandleStyle('hollow',true,10,9),{color:'#f34d5d',hollow:false});
+assert.deepEqual(marketCandleStyle('hollow',false,10,11),{color:'#0ba994',hollow:true});
 const template=`<!doctype html><html class="mission-shell" lang=tr><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
 <header class=site-header><div class=top><span>Samanyolu</span><button id=language>TR</button></div></header>

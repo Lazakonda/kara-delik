@@ -40,6 +40,7 @@ let bars=Array.from({length:253},(_,i)=>make(i,i===252?1.8:0));
 const scenarioSpider={stop(){}},resetGuided=()=>guided.stop(),marketDrawings=createMarketDrawingState();
 const objectTreeScope=()=>marketDrawingScope({kind:view,status:state,source,symbol:name,interval:loadedInterval});
 const studyProjection=()=>null,removeScenarioLayer=()=>false,hiddenAdamRuns=new WeakSet();
+const clearAnalysisMarkup=()=>false; // This FX-only fixture has no scenario annotation layer.
 function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer();}
 const adamExamples=()=>[{start:bars.length-14,at:bars.length-12,price:bars.at(-12)[4],low:bars.at(-12)[4]-.3,type:'fvg',label:'FVG',side:'up',time:bars.at(-12)[0]+300}];
 window.setFxBasis=kind=>{

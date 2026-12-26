@@ -213,7 +213,7 @@ function draw(){
  const forming=sample?.open??(fixtureEdgeWindow&&chartOffset===0&&replayEnd===null?
    [bars.at(-1)[0]+300,9,90,1,9]:null);
  const visibleBars=forming?[...closedBars,forming]:closedBars,priceBars=visibleBars;
- ${take('    chartFrame={first:firstVisible,closedCount:closedBars.length,count:visibleBars.length,','    const breaks=chartDiscontinuities(')}
+ ${take('    chartFrame={first:firstVisible,closedCount:closedBars.length,count:visibleBars.length,','    const savedAnalysis=')}
 }
 ${take('function setChartPriceRange(range){','mountChartGestures(chart,{')}
 let pinClicks=0;
