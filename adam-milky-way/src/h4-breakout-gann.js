@@ -185,12 +185,13 @@ export function compareH4BreakoutGann(input,{now,settings={},rules={},from=null,
   });
   if(legs.some(x=>!Number.isFinite(x.net)||!Number.isFinite(x.drawdown)))return {kind:'unverified'};
   return {kind:'ready',first:rows[first][0]+H4_SECONDS,last:rows[last][0]+H4_SECONDS,observations:last-first+1,
+    sameTrades:JSON.stringify(legs[0].trades)===JSON.stringify(legs[1].trades),
     rules:p,settings:config,base:legs[0],filtered:legs[1],candidateBars,withinWindows,gaps:sample.gaps};
 }
 
 const fold=text=>String(text??'').normalize('NFD').toLocaleLowerCase('tr').replace(/[\u0300-\u036f]/g,'').replaceAll('ı','i').trim();
 export function isAdamH4Auto(text){
-  return /^(?:(?:adam|lutfen) )*(?:analiz et|analiz et ve animasyonlu ciz|analy[sz]e(?: this)?)\s*[.!]?$/.test(fold(text));
+  return /^(?:(?:adam|lutfen) )*(?:analiz et|anliz et|anlaiz et|analiz etsene|grafige (?:bak|bk|bakar misin|baksana)|sunu incele|burada ne goruyorsun|analiz et ve animasyonlu ciz|analy[sz]e(?: this)?)\s*[.!?]?$/.test(fold(text));
 }
 
 // Exact commands only: observing/configuring the simulation never permits live orders.

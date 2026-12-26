@@ -30,6 +30,17 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\s+/g,' ').trim();
   // Exact short requests target the chart already open, not a trade plan.
   const brief=t.replace(/^(?:(?:adam|bana|lutfen|simdi|please) )+/,'').replace(/ (?:lutfen|please)$/,'');
+  // Whole utterances only. Quoted examples, negations and instructions with
+  // an unrelated second action must not be reduced to an affirmative command.
+  const q=brief.replace(/^(?:abi |ya |hadi |bi |bir )+/,'').replace(/ (?:bi|bir) bak$/,' bak');
+  if(!/^['’]|['’]$/.test(raw.trim())){
+    if(/^(?:sunu incele|burada ne goruyorsun|grafige (?:bak|bk|baksana|bakar misin)|anal[iy]z etsene|anliz et|anlaiz et)$/.test(q))
+      return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',tour:true};
+    if(/^(?:(?:burada|burda) (?:bir |bi )?kurulum var mi|(?:suna|buna) (?:bir |bi )?plan (?:cikar|cikart|hazirla)|islem onerisi sunar misin)$/.test(q))
+      return {kind:'scan',symbol:null,interval:null,plot:true};
+    if(/^(?:bir daha bak|tekrar bakar misin|bu plan hala gecerli mi)$/.test(q))
+      return {kind:'review'};
+  }else return null;
   if(/^(?:islem|pozisyon) (?:sun|sunsana|sunar misin|sunabilir misin|onersene|versene)(?: lutfen)?$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:true};
   if(/^grafigi bastan sona oku ve (?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief))
@@ -247,7 +258,7 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\s+/g,' ').trim();
   if(!useFx&&context&&/^(?:(?:adam|lutfen|peki|bu|son|islem|islemi|islemin|plani|planini|senaryoyu|bunu|onu|aynisini|tekrar|yeniden|grafikte|grafige|ekrana|de|da) )*(?:goster|isaretle|ciz|cizsene|cizsin|yansit|yansitsana|bakalim|gosterir misin|cizer misin|yansitir misin)$/.test(t))
     return {kind:raw.includes('?')?'repeat-question':'repeat'};
-  if(!useFx&&/^(?:(?:adam|lutfen|grafikten|son|bu) )*(?:islem (?:planini|cizimini|seviyelerini|onerisini)|senaryo cizimini|tp ve sl yi) (?:grafikten )?(?:sil|kaldir|temizle)$/.test(t))
+  if(!useFx&&/^(?:(?:adam|lutfen|grafikten|son|bu) )*(?:islem (?:planini|cizimini|seviyelerini|onerisini)|senaryo cizimini|tp ve sl yi) (?:grafikten )?(?:sil|kaldir|temizle|geri al)$/.test(t))
     return {kind:'remove'};
   t=t.replace(/\b(?:islemi|islem) (?:grafikte|grafige) (?:ciz|goster|yansit)\b/g,'islem onerisi ver')
     .replace(/\b(altin|altina|btc|eth|xauusd|xau\/usd|bitcoin|gold) (?:icin )?(?:islem )?(?:oneri|onerin) var mi\b/g,'$1 islem onerisi ver');
