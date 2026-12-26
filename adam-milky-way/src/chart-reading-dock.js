@@ -1,4 +1,4 @@
-import {mountH4BreakoutReport} from './h4-breakout-report-view.js?v=99888';
+import {mountH4BreakoutReport} from './h4-breakout-report-view.js?v=99889';
 import {layoutReply} from './adam-answer-layout.js?v=99685';
 import {adamChatPhrase} from './adam-chat-phrases.js?v=99723';
 import {mountStudyView} from './adam-study-view.js?v=99668';

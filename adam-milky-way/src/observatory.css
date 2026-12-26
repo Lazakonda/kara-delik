@@ -2979,6 +2979,23 @@ body:has(#chart-drawer[open]) { overflow: hidden; }
  display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;color:#aeb6c1;font:500 11px/1.5 system-ui;font-variant-numeric:tabular-nums
 }
 :root.mw-focus #terminal #chart-reading-dock .adam-five-plot output{color:#eef1f5;font:inherit}
+/* The historical-report card is taller, without changing other studies. */
+:root.mw-focus #terminal #chart-reading-dock [data-adam-h4-report] .adam-five-stage{
+ height:clamp(142px,24vw,218px);background:#171b20;border-radius:7px;
+}
+:root.mw-focus #terminal #chart-reading-dock [data-adam-h4-report] table{
+ width:100%;table-layout:fixed;border-collapse:collapse;text-align:start;
+ font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+:root.mw-focus #terminal #chart-reading-dock [data-adam-h4-report] :is(th,td){
+ padding:6px 4px;border-bottom:1px solid #353a42;text-align:start;vertical-align:top;
+}
+:root.mw-focus #terminal #chart-reading-dock [data-adam-h4-report] :is(th,td):first-child{width:39%}
+:root.mw-focus #terminal #chart-reading-dock [data-h4-axis]{
+ display:flex;justify-content:space-between;gap:8px;color:#aeb6c1;font-size:11px;
+}
+:root.mw-focus #terminal #chart-reading-dock [data-h4-axis]>span:last-child{text-align:end}
+
 @media(max-width:760px){
  :root.mw-focus #terminal .workbench-shell #chart-reading-dock :is(.adam-five-tabs,.adam-context-row) button{min-height:40px}
 }

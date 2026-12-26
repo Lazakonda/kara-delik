@@ -5,8 +5,8 @@ const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const app=await readFile('src/observatory.js','utf8');
 const start=app.indexOf('let adamH4Settings='),end=app.indexOf('function studyGate(){',start);
 assert(start>=0&&end>start);
-const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
-<form><label>ADAM <input></label><button>Send</button></form>
+const html=`<!doctype html><html class=mw-focus><meta charset=utf-8><link rel=stylesheet href=/src/observatory.css><meta name=viewport content="width=device-width, initial-scale=1">
+<div id=terminal><section id=chart-reading-dock></section></div><form><label>ADAM <input></label><button>Send</button></form>
 <output id=result style="white-space:pre-line"></output><canvas id=plot width=260 height=120></canvas><select id=lens><option>5</option><option>240</option></select><dialog id=pair-compare></dialog><script type=module>
 import {withinRequestBudget} from '/src/request-budget.js';
 import {normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann,readAdamH4Command,formatH4BreakoutReading,paintH4GannBands} from '/src/h4-breakout-gann.js';
@@ -29,7 +29,7 @@ const fetchBars=async (instrument,period)=>{
  if(route==='slow')await new Promise(r=>setTimeout(r,180));
  return {source:route==='wrong'?'wrong':original,series:route==='short'?sample.slice(0,100):sample};
 };
-const reportView=mountH4BreakoutReport({doc:document,phrase,timeLabel});document.body.append(reportView.root);
+const reportView=mountH4BreakoutReport({doc:document,phrase,timeLabel});byId('chart-reading-dock').append(reportView.root);
 const draw=()=>{
  const ctx=byId('plot').getContext('2d');ctx.clearRect(0,0,260,120);
  if(adamH4Overlay?.scope===adamH4Scope())
@@ -46,7 +46,7 @@ function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer()
 ${app.slice(start,end)}
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();
- const req=readAdamH4Command(document.querySelector('input').value);
+ const req=readAdamH4Command(e.target.querySelector('input').value);
  if(req)askAdamH4(req);else replyAdam('not a study');
 };
 window.fixture=(next={})=>{
@@ -61,8 +61,8 @@ window.fixture=(next={})=>{
 const server=createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://test').pathname;
  if(pathname==='/')return res.setHeader('Content-Type','text/html').end(html);
- if(!/^\/src\/[a-z0-9.-]+\.js$/.test(pathname))return res.writeHead(404).end();
- try{return res.setHeader('Content-Type','text/javascript').end(await readFile('.'+pathname));}catch{return res.writeHead(404).end();}
+ if(!/^\/src\/[a-z0-9.-]+\.(?:js|css)$/.test(pathname))return res.writeHead(404).end();
+ try{return res.setHeader('Content-Type',pathname.endsWith('.css')?'text/css':'text/javascript').end(await readFile('.'+pathname));}catch{return res.writeHead(404).end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
@@ -98,6 +98,13 @@ try{
   assert.match(await panel.innerText(),/XAU\/USD.*CSV/s);
   assert.match(await panel.innerText(),tr?/Kapanan işlem.*Net sonuç.*Kâr faktörü/s:/Closed trades.*Net result.*Profit factor/s);
   assert.equal(await panel.locator('svg polyline').count(),2);
+  assert.ok((await panel.locator('.adam-five-stage').boundingBox()).height>=132,'A report has a readable chart in the actual site theme');
+  const closedPath=await panel.locator('svg polyline').first().getAttribute('points');
+  const coordinates=closedPath.split(/\s+/).map(pair=>pair.split(',').map(Number));
+  assert.ok(coordinates.slice(1).every(([x,y],i)=>x===coordinates[i][0]||y===coordinates[i][1]),
+    'Realized PnL changes only at trade-close steps');
+  assert.equal(await panel.locator('[data-h4-axis]').count(),1);
+  assert.equal(await panel.locator('input[type=range]').count(),1);
   assert.equal((await page.evaluate(()=>window.fixture())).fetches.length,before);
   await send(tr?'Gann zaman pencerelerini çiz':'Draw H4 Gann windows');
   await wait('XAU/USD');

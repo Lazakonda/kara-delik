@@ -9,11 +9,14 @@ export function mountH4BreakoutReport({doc,phrase:t,timeLabel}){
   const title=node('h3',t('4h breakout backtest','4 saatlik kırılım geçmiş testi'));
   const description=node('p'),costs=node('p'),warnings=node('p'),data=node('table'),stage=node('div'),legend=node('p');
   stage.className='adam-five-stage';
-  const graph=svg('svg',{viewBox:'0 0 360 148',role:'img','aria-label':t('Cumulative closed-trade profit or loss','Kapanan işlemlerin kümülatif kârı veya zararı')});
-  const slider=node('input'),selection=node('output');
+  const graph=svg('svg',{viewBox:'0 0 360 148',preserveAspectRatio:'none',role:'img','aria-label':t('Cumulative closed-trade profit or loss','Kapanan işlemlerin kümülatif kârı veya zararı')});
+  const slider=node('input'),selection=node('output'),axis=node('div');
+  axis.dataset.h4Axis='';
+  const firstDate=node('span'),lastDate=node('span');
+  axis.append(firstDate,lastDate);
   slider.type='range';slider.min='0';slider.step='1';
   slider.setAttribute('aria-label',t('Inspect backtest time','Geçmiş test zamanını incele'));
-  stage.append(graph,slider);root.append(title,description,costs,data,legend,stage,selection,warnings);
+  stage.append(graph,slider);root.append(title,description,costs,data,legend,stage,axis,selection,warnings);
   let previous=null;
   const locale=t('en-US','tr-TR');
   const format=(n,max=2)=>Number.isFinite(n)?n.toLocaleString(locale,{maximumFractionDigits:max}):n===Infinity?'∞':'—';
@@ -61,6 +64,7 @@ export function mountH4BreakoutReport({doc,phrase:t,timeLabel}){
     const values=[0,...series.flatMap(items=>items.map(p=>p.value))];
     const lo=Math.min(...values),hi=Math.max(...values),span=Math.max(1,hi-lo);
     const first=stamps[0],last=stamps.at(-1);
+    firstDate.textContent=timeLabel(first);lastDate.textContent=timeLabel(last);
     const x=at=>10+340*(at-first)/Math.max(1,last-first),y=v=>132-116*(v-lo)/span;
     const zero=y(0),baseTone='#35c4ac',filteredTone='#c6a5f4';
     const defs=svg('defs',{}),fill=svg('linearGradient',{id:'adam-h4-net-fill',x1:'0',x2:'0',y1:16,y2:132,gradientUnits:'userSpaceOnUse'});
@@ -70,7 +74,10 @@ export function mountH4BreakoutReport({doc,phrase:t,timeLabel}){
     defs.append(fill);
     graph.append(defs,svg('line',{x1:10,x2:350,y1:zero,y2:zero,stroke:'#727780','stroke-dasharray':'3 4'}));
     series.forEach((leg,i)=>{
-      const coords=leg.map(p=>x(p.at)+','+y(p.value));
+      // Realized equity is flat between trades; do not interpolate a
+      // profit or loss during bars where nothing closed.
+      const coords=leg.flatMap((p,j)=>j?[x(p.at)+','+y(leg[j-1].value),x(p.at)+','+y(p.value)]:
+        [x(p.at)+','+y(p.value)]);
       if(i===0)graph.append(svg('polygon',{points:[x(leg[0].at)+','+zero,...coords,x(leg.at(-1).at)+','+zero].join(' '),fill:'url(#adam-h4-net-fill)'}));
       graph.append(svg('polyline',{points:coords.join(' '),fill:'none',stroke:i?filteredTone:baseTone,'stroke-width':2,
         'stroke-dasharray':i?'4 3':'none','vector-effect':'non-scaling-stroke'}));
