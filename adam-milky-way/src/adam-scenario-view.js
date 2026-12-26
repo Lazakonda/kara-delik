@@ -3,7 +3,9 @@ import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99823';
 import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99890';
 
-import {scenarioRuleVersion} from './market.js?v=99341';
+import {scenarioRuleVersion,validBar} from './market.js?v=99341';
+import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
+import {describeFvgEvidence} from './adam-fvg-evidence.js?v=99543';
 import {measuredPatterns} from './scenario-structures.js?v=99184';
 
 const reasons={
@@ -859,4 +861,248 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
     tag(c,L+7,T+16,title,l&&!conditional&&!study.reference?ink:gold,Math.max(100,width-18));
   }
   c.restore();return true;
+}
+
+// A compact, closed-candle-only analysis overlay. Anchors are UTC candle
+// opens and genuine prices; no data is written back to the chart or plans.
+export function buildAnalysisMarkup(scan,rows,marks=[]){
+  const tail=scan?.window?.at(-1),step=scan?.at-tail?.[0],run=scan?.context?.run;
+  if(!Number.isSafeInteger(step)||step<=0||!Number.isInteger(run)||run<24||
+    !Array.isArray(rows)||rows.at(-1)?.[0]!==tail[0]||!scan?.reading?.band)return null;
+  const from=Math.max(0,rows.length-Math.min(run,720)),verified=rows.slice(from);
+  if(verified.length<24||verified.some((b,i)=>!validBar(b)||b[3]<=0||
+    !Number.isSafeInteger(b[0])||i>0&&b[0]-verified[i-1][0]!==step))return null;
+  const index=new Map(verified.map((b,i)=>[b[0],i+from]));
+  const current=verified.at(-1)[0],band=scan.reading.band,out=[];
+  function line(id,at,end,p,tagAt=end){
+    const first=rows[index.get(at)],endBar=rows[index.get(end)];
+    if(!first||!endBar||end<at||!index.has(tagAt)||!Number.isFinite(p)||p<=0)return;
+    if(!id.startsWith('range')&&out.some(s=>s.price===p&&s.kind==='line'))return;
+    out.push({id,kind:'line',at,end,tagAt,price:p});
+  }
+  function pin(id,at,p,level=p){
+    const b=rows[index.get(at)];
+    if(!b||!Number.isFinite(p)||p<b[3]||p>b[2])return;
+    out.push({id,kind:'pin',at,end:at,tagAt:at,price:p,level});
+  }
+
+  // Reuse the confirmed FX zone prices and the exact chart-period
+  // wick timestamps supplied by the FX reader; never re-fit or guess.
+  const fx=scan.context.fx, levels=fx?.levels??[];
+  function fxBoundary(z){
+    if(!z?.confirmed||!['roof','floor'].includes(z.role)||!Array.isArray(z.wicks))return null;
+    const field=z.role==='roof'?2:3;
+    const at=z.wicks.find(time=>rows[index.get(time)]?.[field]===z.price);
+    return at===undefined?null:{z,at};
+  }
+  const last=verified.at(-1),previous=verified.at(-2),close=last[4];
+  const nearest={};
+  const evidence=[];
+  for(const role of ['floor','roof']){
+    const sign=role==='roof'?1:-1;
+    const found=levels.filter(z=>z.role===role).map(fxBoundary).filter(Boolean)
+      .filter(({z})=>Number.isFinite(z.inner)&&sign*(z.price-close)>=0&&sign*(z.price-z.inner)>=0)
+      .map(q=>({...q,distance:Math.max(0,sign*(q.z.inner-close))}))
+      .sort((a,b)=>a.distance-b.distance||
+        Math.abs(a.z.price-close)-Math.abs(b.z.price-close)||
+        (b.z.touches??0)-(a.z.touches??0)||
+        Number(b.z.scope==='sub')-Number(a.z.scope==='sub'))[0];
+    if(!found)continue;
+    const {z,at,distance}=found;
+    const id=role==='roof'?'fx-roof':'fx-floor';
+    nearest[role]={z,at};
+    line(id,at,current,z.price,current);
+    const entry=out.at(-1);
+    if(entry?.id===id&&z.inner!==z.price)entry.inner=z.inner;
+    evidence.push({role,scope:z.scope,touches:z.touches??z.wicks.length,distance});
+    const low=Math.min(z.inner,z.price),high=Math.max(z.inner,z.price);
+    const overlap=b=>b[3]<=high&&b[2]>=low;
+    if(overlap(last)&&!overlap(previous)&&sign*(last[4]-z.price)<=0)
+      pin(role==='roof'?'resistance-tested':'support-tested',current,last[4],z.price);
+  }
+
+  // Historical tests, breaks and failures remain tied to the exact FX
+  // boundary they happened at, even if a different zone is now nearest.
+  for(const scope of ['sub','main']){
+    const event=fx?.channels?.[scope],side=event?.side;
+    const d=side==='up'?1:side==='down'?-1:0;
+    const boundary=fxBoundary(levels.find(z=>z.scope===scope&&z.role===(d>0?'roof':'floor')));
+    if(!boundary||!d)continue;
+    const edge=boundary.z.price;
+    function hit(closeAt,kind){
+      const at=closeAt-step,b=rows[index.get(at)];
+      if(!b)return;
+      const price=kind==='fx-test'?edge:b[4];
+      const confirmed=kind==='fx-test'?b[3]<=edge&&b[2]>=edge&&d*(b[4]-edge)>0:
+        kind==='fx-fail'?d*(b[4]-edge)<=0:d*(b[4]-edge)>0;
+      if(confirmed)pin(kind,at,price,edge);
+    }
+    if(event.phase==='returned'){
+      hit(event.returnAt,'fx-fail');hit(event.retestAt,'fx-test');
+    }else{
+      hit(event.retestAt,'fx-test');hit(event.breakAt,'fx-break');
+    }
+  }
+
+  // Select the most recent provable BOS/CHoCH and FVG. Validate the
+  // underlying actual candles and never copy an analysis mark blindly.
+  const recent=marks.filter(m=>Array.isArray(m)).slice().reverse();
+  const structure=recent.map(m=>({m,p:describeBreakEvidence(m,rows,step)}))
+    .find(({m,p})=>p&&m[3]>=from&&m[5]>=rows.length-25);
+  if(structure){
+    const {m,p}=structure;
+    line(p.kind+(p.side==='up'?'-up':'-down'),rows[m[3]][0],rows[m[5]][0],p.level);
+  }
+  const breakout=scan.reading.recent;
+  if(breakout){
+    const stamp=breakout.at-step,first=rows[index.get(breakout.anchor)],b=rows[index.get(stamp)];
+    if(first&&b&&(breakout.direction===1?first[2]===breakout.level&&b[4]>breakout.level:
+      breakout.direction===-1&&first[3]===breakout.level&&b[4]<breakout.level)){
+      const end=[breakout.ended,breakout.tested,breakout.at].find(x=>index.has(x-step))-step;
+      line(breakout.direction===1?'break-up':'break-down',breakout.anchor,end,breakout.level,stamp);
+      if(index.has(breakout.tested-step))pin('retest',breakout.tested-step,breakout.level);
+      const failure=rows[index.get(breakout.ended-step)];
+      if(failure&&breakout.phase==='lost')pin('failed-break',failure[0],failure[4],breakout.level);
+      else if(!breakout.ended&&index.get(stamp)-from>=20){
+        // A range-width projection is contextual, not a trade recommendation.
+        const previous=rows.slice(index.get(stamp)-20,index.get(stamp));
+        const span=Math.max(...previous.map(v=>v[2]))-Math.min(...previous.map(v=>v[3]));
+        const target=breakout.level+breakout.direction*span;
+        const observed=rows.slice(index.get(stamp));
+        if(span>0&&target>0&&observed.every(v=>breakout.direction*(target-v[breakout.direction>0?2:3])>0))
+          line('measured-target',stamp,current,target);
+      }
+    }
+  }
+  for(const [id,field,time,p] of [['range-high',2,band.highAt,band.high],['range-low',3,band.lowAt,band.low]]){
+    if(rows[index.get(time)]?.[field]===p)line(id,time,current,p,time);
+  }
+  // Match the reference's 100-bar breakout label only when more than
+  // 100 real preceding closed candles exist on THIS chart's interval.
+  for(let i=verified.length-1;i>=Math.max(100,verified.length-13);i--){
+    const prior=verified.slice(i-100,i),b=verified[i];
+    const high=Math.max(...prior.map(x=>x[2])),low=Math.min(...prior.map(x=>x[3]));
+    if(b[4]<=high||prior.at(-1)[4]>high)continue;
+    pin('high-100',b[0],b[4],high);
+    const target=high+(high-low);
+    if(target>high)line('measured-target',b[0],current,target);
+    for(const next of verified.slice(i+1)){
+      const failed=next[4]<=high,hit=target>high&&next[2]>=target;
+      if(failed&&hit){pin('ambiguous-exit',next[0],next[4],high);break;}
+      if(failed){pin('failed-break',next[0],next[4],high);break;}
+      if(hit){pin('target-touched',next[0],target,target);break;}
+    }
+    break;
+  }
+  const fvg=recent.map(m=>({m,p:describeFvgEvidence(m,rows,step)}))
+    .find(({m,p})=>p?.complete&&p.touch!=='far-edge'&&p.touch!=='unknown'&&m[3]>=rows.length-26&&m[3]>=from);
+  if(fvg){
+    const {m,p}=fvg,at=rows[m[3]+2][0];
+    out.push({id:p.side==='up'?'fvg-up':'fvg-down',kind:'zone',at,end:current,tagAt:at,price:m[1],low:m[4]});
+  }
+  // In a quiet range, mark the recent confirmed swing in addition to both extremes.
+  if(out.length<4){
+    const s=[scan.context.highs?.at(-1),scan.context.lows?.at(-1)].filter(Boolean).sort((a,b)=>b[0]-a[0]);
+    for(const [time,p] of s){
+      if(out.length>=5)break;
+      if(!out.some(m=>m.at===time&&m.price===p))pin(rows[index.get(time)]?.[2]===p?'swing-high':'swing-low',time,p);
+    }
+  }
+  const lines=[nearest.floor?'fx-floor':'range-low',nearest.roof?'fx-roof':'range-high']
+    .flatMap(id=>out.filter(m=>m.id===id).slice(0,1));
+  const highlighted=new Set(['high-100','target-touched','ambiguous-exit']);
+  const pins=out.filter(m=>m.kind==='pin').sort((a,b)=>{
+    const score=m=>highlighted.has(m.id)?3:m.id.endsWith('fail')||m.id==='failed-break'?2:m.id.startsWith('fx-')?1:0;
+    return score(b)-score(a)||b.at-a.at;
+  });
+  // For a structure event without an existing event tag, expose its
+  // confirmed candle rather than adding a third line.
+  for(const item of out.filter(m=>m.kind==='line'&&/^(BOS|CHoCH|break-)/.test(m.id))){
+    const b=rows[index.get(item.tagAt)];
+    if(b&&!pins.some(p=>p.at===b[0]))pins.push({...item,kind:'pin',at:b[0],end:b[0],price:b[4],level:item.price});
+  }
+  const items=[...lines,...pins.filter((p,i,a)=>a.findIndex(q=>q.at===p.at)===i).slice(0,2)];
+  return items.length?{items,details:out.slice(0,10),proof:verified.map(b=>b.slice(0,5)),evidence,asOf:current+step}:null;
+}
+
+export function analysisMarkupCopy(item,_t,price){
+  // Candle-attached event labels remain English. Price levels and zones
+  // use Turkish so the chart matches the requested mixed-language layout.
+  const eventLabel=({
+    'range-high':'Range High','range-low':'Range Low',
+    'break-up':'Breakout ↑','break-down':'Breakout ↓','retest':'Level Tested',
+    'fx-roof':'Near Resistance','fx-floor':'Near Support',
+    'fx-test':'Level Tested','fx-break':'Confirmed Breakout','fx-fail':'Failed Breakout',
+    'resistance-tested':'Resistance Tested','support-tested':'Support Tested',
+    'failed-break':'Failed Breakout','measured-target':'Measured Target',
+    'high-100':'100-bar High Breakout','target-touched':'Target Reached',
+    'ambiguous-exit':'Both Levels Touched',
+    'BOS-up':'BOS ↑','BOS-down':'BOS ↓','CHoCH-up':'CHoCH ↑','CHoCH-down':'CHoCH ↓',
+    'fvg-up':'FVG ↑','fvg-down':'FVG ↓','swing-high':'Swing High','swing-low':'Swing Low'
+  })[item.id]??'Chart Event';
+  const levelLabel=({'range-high':'Bant tepesi','range-low':'Bant dibi','fx-roof':'Yakın direnç',
+    'fx-floor':'Yakın destek','measured-target':'Ölçülen hedef','break-up':'Yukarı kırılım','break-down':'Aşağı kırılım',
+    'fvg-up':'Yükseliş FVG','fvg-down':'Düşüş FVG','BOS-up':'BOS ↑','BOS-down':'BOS ↓',
+    'CHoCH-up':'CHoCH ↑','CHoCH-down':'CHoCH ↓'})[item.id]??'Grafik seviyesi';
+  const label=item.kind==='pin'?eventLabel:levelLabel;
+  const start=item.kind==='zone'?item.low:Number.isFinite(item.inner)?Math.min(item.inner,item.price):null;
+  const end=Number.isFinite(item.inner)?Math.max(item.inner,item.price):item.level??item.price;
+  return label+' · '+(start!==null?price(start)+'–':'')+price(end);
+}
+export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=1}){
+  if(!markup?.items?.length||!bars?.length||!box)return 0;
+  const [L,T,R,B]=box;
+  if(R-L<130||B-T<110)return 0;
+  const lookup=new Map(bars.map((b,i)=>[b[0],i])),available=[];
+  c.save();c.beginPath();c.rect(L,T,R-L,B-T);c.clip();c.lineWidth=1.3;
+  for(const [i,item] of markup.items.entries()){
+    const p=clamp(progress*markup.items.length-i);
+    if(!p||item.end<bars[0][0]||item.at>bars.at(-1)[0])continue;
+    const source=lookup.get(item.at),target=lookup.get(item.end),labelAt=lookup.get(item.tagAt);
+    const x0=source===undefined?L:x(source),x1=target===undefined?R-5:x(target),v=y(item.price);
+    if(!Number.isFinite(v)||v<T||v>B)continue;
+    const color=/(?:down|high)$/.test(item.id)?rose:/(?:up|low)$/.test(item.id)?mint:gold;
+    const u=clamp(p/.79),ease=u*u*(3-2*u),head=x0+(Math.max(x0,x1)-x0)*ease;
+    if(item.kind==='zone'){
+      const lower=clamp(y(item.low),T,B);
+      c.fillStyle=color+'24';c.fillRect(x0,v,Math.max(1,head-x0),Math.max(1,lower-v));
+      stroke(c,x0,lower,head,lower,color,[3,3]);
+    }
+    if(Number.isFinite(item.inner)){
+      const inner=clamp(y(item.inner),T,B);
+      c.fillStyle='#bb477935';c.fillRect(x0,Math.min(v,inner),Math.max(1,head-x0),Math.max(1,Math.abs(v-inner)));
+    }
+    if(item.kind!=='pin')stroke(c,x0,v,head,v,color,item.id.startsWith('range')?[5,4]:[]);
+    if(source!==undefined){
+      c.fillStyle=item.kind==='pin'?(/fail|ambiguous/.test(item.id)?'#ec86c3':'#79dbf9'):color;c.beginPath();
+      if(item.kind==='pin'){
+        const up=/(?:up|break$|100$|touched$)/.test(item.id)&&item.id!=='failed-break';
+        const direction=up?1:-1;
+        c.moveTo(x0,v);c.lineTo(x0-4,v+direction*7);c.lineTo(x0+4,v+direction*7);c.closePath();
+      }else c.arc(x0,v,2.8,0,Math.PI*2);
+      c.fill();
+    }
+    if(p<1&&u<1)cursor(c,head,v,L,T,R,B);
+    if(p>=.80)available.push({x:labelAt===undefined?head:x(labelAt),v,copy:analysisMarkupCopy(item,t,price),color});
+  }
+  // Pack labels at their real anchors and use short leaders to avoid overlap.
+  const labels=[];
+  const labelWidth=Math.min(207,R-L-14);
+  for(const entry of available){
+    const labelX=clamp(entry.x+6,L+5,R-labelWidth-5);
+    const near=labels.filter(last=>Math.abs(last.x-labelX)<labelWidth);
+    let py=clamp(entry.v-15,T+12,B-12);
+    for(const delta of [0,-22,22,-44,44,-66,66]){
+      const candidate=clamp(entry.v-15+delta,T+12,B-12);
+      if(near.every(last=>Math.abs(last.y-candidate)>=22)){py=candidate;break;}
+    }
+    if(near.some(last=>Math.abs(last.y-py)<21))continue;
+    stroke(c,entry.x,entry.v,labelX,py,entry.color+'75');
+    c.save();c.font='650 12px system-ui';c.textAlign='left';c.textBaseline='middle';
+    c.lineJoin='round';c.lineWidth=3;c.strokeStyle='#13171cf2';c.fillStyle='#f5f7fa';
+    c.strokeText(entry.copy,labelX,py,labelWidth);c.fillText(entry.copy,labelX,py,labelWidth);c.restore();
+    labels.push({x:labelX,y:py});
+  }
+  c.restore();
+  return labels.length;
 }

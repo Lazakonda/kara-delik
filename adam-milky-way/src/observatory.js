@@ -4,7 +4,7 @@ import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCo
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99723';
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99890';
 import {depthCopy} from './adam-chart-depth.js?v=99720';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99890';
+import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99893';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99758';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -165,7 +165,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99892";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99893";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2826,7 +2826,7 @@ function resetGuided(){
   guided.stop();clearGuided.hidden=true;
 }
 clearGuided.addEventListener('click',()=>{
-  const result=clearAdamGuided('latest');
+  const result=clearGuided.dataset.analysis==='true'&&clearAnalysisMarkup()?'removed':clearAdamGuided('latest');
   if(result==='absent'&&adamFxLayerMatchesTab(guided.get()))resetGuided();
   draw();chart.focus({preventScroll:true});
 });
@@ -2842,7 +2842,7 @@ function runAdamClearChart(){
       'Çizimleri temizlemek için tek bir mum grafiği aç.'));return;
   }
   const h4Owned=adamH4Overlay?.scope&&adamH4Overlay.scope===adamH4Scope();
-  const hadDrawings=Boolean(h4Owned||manual.items.length||manual.mode||chartQuestion?.study||chartQuestion?.guidedPending||chartQuestion?.studyJob);
+  const hadDrawings=Boolean(clearAnalysisMarkup()||h4Owned||manual.items.length||manual.mode||chartQuestion?.study||chartQuestion?.guidedPending||chartQuestion?.studyJob);
   if(h4Owned)adamH4Overlay=null;
   chartQuestion?.dialogueJob?.abort();
   const viewport=studyProjection();
@@ -6425,8 +6425,9 @@ function draw() {
   scenarioPaintReceipt=null;
   const { context, width, height } = surface(chart);
   tracePoints = [];
-  let screenshotClip = null, marketClip=null, guidedPaint=null, comparisonPaint=null;
+  let screenshotClip = null, marketClip=null, guidedPaint=null, comparisonPaint=null, markupPaint=null;
   clearGuided.hidden=true;
+  delete clearGuided.dataset.analysis;
   chartFrame=null;objectTreeAdamRun=null;objectTreeAdamPeer=null;
   marketDrawings.setScope(replayEnd===null&&bars.length?
     marketDrawingScope({kind:view,status:state,source,symbol:currentSymbol()[0],interval:loadedInterval,broker:chartBroker}):'');
@@ -6645,7 +6646,10 @@ function draw() {
     const band = [...(!chartOffset&&showStyleRange?styleRange??[]:[]),...historicPrices,...(projection?.reference?[]:studyPrices)];
     if(projection){
       comparisonPaint=()=>{
-        projection.visible=paintScenario(context,projection,{box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText});
+        const axes={box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText};
+        projection.visible=projection.frame.phase==='markup'?
+          paintAnalysisMarkup(context,projection.markup,{...axes,progress:projection.frame.fraction})>0:
+          paintScenario(context,projection,axes);
         if(projection.visible&&projection.frame.phase==='done'){
           scenarioPaintReceipt={layer:adamScenarioLayer,scope:studyScope(),revision:studyRevision(),
             offset:chartOffset,reference:Boolean(projection.reference)};
@@ -6688,6 +6692,15 @@ function draw() {
       scaleScope:adamPriceScaleScope(),manualScale:Boolean(manualPriceRange),
       visibleCandles:['candles','hollow','heikin'].includes(chartType)&&candleRight>16&&bottom>14?
         adamVisibleCandleCount(priceBars,closedBars.length,scale):null};
+    const savedAnalysis=projection?.frame.phase==='markup'?null:retainedAnalysisMarkup();
+    if(savedAnalysis)markupPaint=()=>{
+      const painted=paintAnalysisMarkup(context,savedAnalysis,{box:marketClip,bars:closedBars,
+        x:position,y:priceY,t:phrase,price:priceText});
+      if(!painted||!clearGuided.hidden)return;
+      clearGuided.hidden=false;
+      clearGuided.dataset.analysis='true';
+      clearGuided.textContent=phrase('Clear analysis marks ×','Analiz işaretlerini kaldır ×');
+    };
     const breaks=chartDiscontinuities(visibleBars,loadedInterval);
     // A candle's reading retains its known preceding gap even when zoom hides that predecessor.
     const leftEdgeGap=firstVisible>0&&chartDiscontinuities(
@@ -7172,6 +7185,7 @@ function draw() {
   byId('undo').disabled = !manualLines.length;
   guidedPaint?.();
   comparisonPaint?.();
+  markupPaint?.();
   chartRuler.paint(context);
   if(view==='bars'&&chartOffset>0&&!paired&&marketClip&&['candles','hollow','heikin','ohlc'].includes(chartType)){
     const latest=currentOpenCandle({panned:true});
@@ -10242,6 +10256,29 @@ let adamScenarioLayer=null;
 let lastCompletedAdamStudy=null;
 let lastAdamAnalogReference=null;
 let scenarioPaintReceipt=null;
+const savedAnalysisMarkups=new Map();
+function retainedAnalysisKey(){
+  const native=adamFxActiveTab();
+  if(view!=='bars'||replayEnd!==null||tracked||chartType!=='candles'||
+    pairWorkspace?.isOpen?.()||byId('pair-compare')?.open||!['Kraken','biquote'].includes(source))return null;
+  return JSON.stringify([native??chartTabOwner(),currentSymbol()[0],source,loadedInterval,chartType]);
+}
+function clearAnalysisMarkup(){
+  const key=retainedAnalysisKey();
+  return key!==null&&savedAnalysisMarkups.delete(key);
+}
+function retainedAnalysisMarkup(){
+  const key=retainedAnalysisKey(),saved=key&&savedAnalysisMarkups.get(key);
+  if(!saved||feedWarning||state!=='ready')return null;
+  if(saved.revision!==marketRevision){
+    const first=bars.findIndex(b=>b[0]===saved.markup.proof[0][0]);
+    if(first<0||!saved.markup.proof.every((b,i)=>b.every((v,j)=>bars[first+i]?.[j]===v))){
+      savedAnalysisMarkups.delete(key);return null;
+    }
+    saved.revision=marketRevision;
+  }
+  return saved.markup;
+}
 function studyScope(){
   return JSON.stringify([chartTabOwner(),source,chartBroker,loadedInterval]);
 }
@@ -11755,6 +11792,13 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       const drawn=plot&&!study.hiddenDuringTour&&!study.motionStoppedDuringTour;
       if(drawn&&!study.visible){fail(phrase('Chart drawing could not be verified.','Çizimi bu grafikte doğrulayamadım.'));return;}
       if(tour){
+        const key=retainedAnalysisKey();
+        if(drawn&&study.markup&&study.markupVerified&&key===study.markupKey){
+          savedAnalysisMarkups.delete(key);
+          savedAnalysisMarkups.set(key,{markup:study.markup,revision:marketRevision});
+          if(savedAnalysisMarkups.size>16)savedAnalysisMarkups.delete(savedAnalysisMarkups.keys().next().value);
+          study.markupSaved=true;
+        }
         restorePrior();
         study.plot=false;study.frame=null;draw();
       }
@@ -11778,7 +11822,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       chartQuestion={comparisonStudy:study};
       renderChartAnswer();
     };
-    let started=null,phase='';
+    let started=null,phase='',markupStart=null;
     function animate(ms){
       if(!valid()){changed();return;}
       const current=studyGate();
@@ -11801,7 +11845,21 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
         if(phase==='levels')tell('drawing',study.selection.levels?phrase('Marking the levels','Seviyeler işaretleniyor'):
           phrase('Marking the range','Fiyat bandı işaretleniyor'));
       }
-      if(tour&&frame.phase==='done'){complete();return;}
+      if(tour&&frame.phase==='done'){
+        if(!study.markup||study.markupKey!==retainedAnalysisKey()){complete();return;}
+        if(markupStart===null){
+          study.tourBaseVisible=study.visible;
+          markupStart=ms;
+          tell('drawing',phrase('Marking FX levels and verified candles','FX seviyeleri ve teyitli mumlar işaretleniyor'));
+        }
+        const fraction=Math.min(1,(ms-markupStart)/(240*study.markup.items.length));
+        study.frame={phase:'markup',fraction};
+        study.visible=false;draw();
+        if(fraction<1){after(animate);return;}
+        study.markupVerified=study.visible;
+        study.visible=study.visible||study.tourBaseVisible;
+        complete();return;
+      }
       study.visible=false;
       draw();
       if(frame.phase==='done')complete();else after(animate);
@@ -11816,6 +11874,11 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       }
       if(!step.done){after(process);return;}
       study.scan=step.result;
+      if(tour){
+        study.markupKey=retainedAnalysisKey();
+        if(study.markupKey)study.markup=buildAnalysisMarkup(study.scan,bars,
+          typeof analysis==='undefined'?[]:(analysis?.marks??[]));
+      }
       const latest=studyGate();
       study.key=studyDecisionKey(latest);
       study.selection=focus==='read'?{kind:'read',levels:null}:scenarioSelection(study.scan,latest);
@@ -11903,6 +11966,19 @@ function currentStudyAnswer(study){
       'Teyit gelmeden açık mum stop sınırına ulaştı. Taslak duraklatıldı. Kapanışta yeniden kontrol et.')};
   const answer=studyAnswer(study.scan,study.selection,{focus:study.focus,lens:study.lens,symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
   if(study.coverage)answer.text=fullReadingCoverageCopy(study.coverage)+'\n'+answer.text;
+  if(study.markupSaved&&retainedAnalysisMarkup()===study.markup){
+    answer.text+='\n'+phrase('Chart annotations: ','Grafikteki işaretler: ')+
+      study.markup.items.map(item=>analysisMarkupCopy(item,phrase,priceText)).join(' | ');
+    const extras=study.markup.details.filter(item=>!study.markup.items.some(mark=>mark.id===item.id&&mark.tagAt===item.tagAt));
+    const proof=(study.markup.evidence??[]).map(z=>
+      (z.role==='roof'?phrase('Resistance','Direnç'):phrase('Support','Destek'))+' · '+
+      z.touches+phrase(' confirmed FX touches',' teyitli FX teması')+' · '+
+      (z.distance>0?phrase('distance from close: ','kapanışa mesafe: ')+format(z.distance):
+        phrase('the close is in the zone','kapanış bölgenin içinde')));
+    answer.details=[answer.details,proof.join('\n'),extras.length?
+      phrase('Other observations (not plotted)','Diğer gözlemler (grafiğe çizilmedi)')+'\n'+
+      extras.map(item=>analysisMarkupCopy(item,phrase,priceText)).join('\n'):''].filter(Boolean).join('\n');
+  }
   const h4=study.h4;
   if(h4&&(h4.kind!=='ready'||h4.scope===adamH4Scope())){
     const reading=adamH4Copy(h4);
@@ -11974,6 +12050,13 @@ byId('question-form').addEventListener('submit', (event) => {
   const priceAxisEditScope=scopedAction?.id==='chart-price-axis-set'?adamPriceAxisEditScope():null;
   const utcPanScope=scopedAction?.id==='closed-candle-utc-pan'?adamUtcPanScope(scopedAction):null;
   const execute=()=>{
+  if(chartReadingDock?.isOpen()&&rawMessage.length<=100&&!/["'“”‘’«»?;:\r\n]/u.test(rawMessage)&&
+    /^(?:(?:adam|lutfen) )*(?:analiz (?:isaretlerini|cizimlerini) (?:kaldir|sil)|clear analysis marks)$/.test(normalizeAdam(rawMessage))){
+    const cleared=clearAnalysisMarkup();draw();
+    replyAdam(cleared?phrase('I removed the analysis marks. Your other drawings remain.','Analiz işaretlerini kaldırdım. Diğer çizimlere dokunmadım.'):
+      phrase('There are no saved analysis marks on this chart.','Bu grafikte kayıtlı analiz işareti yok.'));
+    return;
+  }
   if(chartReadingDock?.isOpen()&&isAdamHistoricalAnalogs(rawMessage)){
     const ref=lastAdamAnalogReference;
     if(!ref){

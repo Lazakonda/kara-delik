@@ -280,3 +280,44 @@ const expected={...matches,finished:40,total:42,rate:21/40,counts:{target:21,sto
 const chartRef={symbol:'BTC/USD',provider:'Kraken',period:'5'};
 assert.match(formatAdamHistoricalAnalogs(chartRef,expected,textFormat),/52,5% \(21 \/ 40\)/);
 assert.match(formatAdamHistoricalAnalogs(chartRef,{...expected,rate:null},textFormat),/Oran vermek için/);
+
+const {buildAnalysisMarkup,analysisMarkupCopy}=await import('../src/adam-scenario-view.js');
+const sample=Array.from({length:110},(_,i)=>[1800000000+i*300,100,110,90,100]);
+sample[103]=[sample[103][0],102,116,101,114]; // close clears the prior 100 candle highs
+sample[104]=[sample[104][0],114,118,105,107]; // confirmed close back below the level
+const frame={at:sample.at(-1)[0]+300,window:sample.slice(-24),
+ context:{run:110,fx:{levels:[
+  {scope:'sub',role:'floor',price:90,inner:93,confirmed:true,wicks:[sample[85][0]]},
+  {scope:'sub',role:'roof',price:110,inner:108,confirmed:true,wicks:[sample[93][0]]},
+ ],channels:{sub:{side:'up',phase:'returned',breakAt:sample[103][0]+300,returnAt:sample[104][0]+300}}}},
+ reading:{band:{high:118,highAt:sample[104][0],low:90,lowAt:sample[89][0]},recent:null}};
+const markup=buildAnalysisMarkup(frame,sample);
+assert.deepEqual(markup.items.slice(0,2).map(x=>[x.id,x.at,x.price,x.inner]),[
+ ['fx-floor',sample[85][0],90,93],['fx-roof',sample[93][0],110,108]]);
+assert.equal(markup.items.length,4);
+assert(markup.details.some(x=>x.id==='high-100'&&x.at===sample[103][0]&&x.level===110));
+assert(markup.details.some(x=>x.id==='failed-break'&&x.at===sample[104][0]&&x.level===110));
+assert(markup.details.some(x=>x.id==='measured-target'&&x.price===130));
+assert.match(analysisMarkupCopy(markup.items[1],word,String),/Yakın direnç.*108–110/);
+assert.match(analysisMarkupCopy(markup.items.find(m=>m.id==='high-100'),word,String),/100-bar High Breakout/);
+assert.match(analysisMarkupCopy(markup.items.find(m=>m.id==='failed-break'||m.id==='fx-fail'),word,String),/Failed Breakout/);
+assert.equal(buildAnalysisMarkup(frame,sample.filter((_,i)=>i!==98)),null);
+const noClose=sample.map((b,i)=>i===103?[b[0],102,116,101,109]:b);
+assert(!buildAnalysisMarkup(frame,noClose).details.some(x=>x.id==='high-100'));
+console.log('Compact FX chart markup: exact price zones, closed 100-bar breakout and failed return, four visible marks, rejects gaps and wick-only breaks.');
+const tNear=sample.map(b=>b.slice());
+tNear.at(-1).splice(1,4,111,116,110,113);
+tNear[80][2]=126;tNear[84][2]=121;
+const nearFrame={...frame,window:tNear.slice(-24),context:{...frame.context,fx:{
+  ...frame.context.fx,levels:[...frame.context.fx.levels,
+    {scope:'main',role:'roof',price:126,inner:124,confirmed:true,wicks:[tNear[80][0]],touches:3},
+    {scope:'main',role:'roof',price:121,inner:119,confirmed:false,wicks:[tNear[84][0]],touches:1}]
+}}};
+const near=buildAnalysisMarkup(nearFrame,tNear);
+assert.equal(near.items.find(x=>x.id==='fx-roof').price,126,'expired 110 resistance and provisional 121 cannot win');
+nearFrame.context.fx.levels.at(-1).confirmed=true;
+nearFrame.context.fx.levels.at(-1).touches=2;
+const closer=buildAnalysisMarkup(nearFrame,tNear);
+assert.equal(closer.items.find(x=>x.id==='fx-roof').price,121,'closest verified resistance wins over higher-touch but distant zone');
+assert.equal(closer.evidence.find(x=>x.role==='roof').distance,6);
+assert(analysisMarkupCopy(closer.items[1],word,String).includes('119–121'));
