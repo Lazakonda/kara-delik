@@ -1,6 +1,6 @@
-import {closedScenarioRules} from './market.js?v=99895';
+import {closedScenarioRules} from './market.js?v=99896';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
-import { allowsConditionalLevels, scenarioCandidateKey } from './scenario-selection.js?v=99895';
+import { allowsConditionalLevels, scenarioCandidateKey } from './scenario-selection.js?v=99896';
 
 const finite=Number.isFinite;
 const stamp=Number.isSafeInteger;

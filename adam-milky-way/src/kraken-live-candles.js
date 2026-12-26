@@ -1,4 +1,4 @@
-import {parseOhlcNumber, parseOhlcTime, validBar} from './market.js?v=99895';
+import {parseOhlcNumber, parseOhlcTime, validBar} from './market.js?v=99896';
 
 const supported = new Set(['BTC/USD','ETH/USD','SOL/USD']);
 const intervals = [5,15,30,60,240,1440];

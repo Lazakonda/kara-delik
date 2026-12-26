@@ -1,5 +1,5 @@
 import { csvRecords } from './csv-input.js?v=50';
-import { parseOhlcNumber, parseOhlcTime, validBar } from './market.js?v=99895';
+import { parseOhlcNumber, parseOhlcTime, validBar } from './market.js?v=99896';
 
 export const forwardCount = 12;
 const lookback = 24;

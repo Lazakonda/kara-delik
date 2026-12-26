@@ -1,5 +1,5 @@
 // Descriptive OHLC evidence. Do not use these levels to qualify or rank a trade.
-import {validBar} from './market.js?v=99895';
+import {validBar} from './market.js?v=99896';
 import {wilderAtr} from './scenario-levels.js?v=99125';
 
 // Exclude the candle under inspection. A pivot is known only after two later

@@ -1,5 +1,5 @@
 // Closed-candle evidence shared by ADAM's chart reading, plan review and animation.
-import {validBar,followScenario} from './market.js?v=99895';
+import {validBar,followScenario} from './market.js?v=99896';
 import {fxPriceZones} from './fx-price-zones.js?v=99723';
 import {wilderAtr,scenarioTrend} from './scenario-levels.js?v=99125';
 

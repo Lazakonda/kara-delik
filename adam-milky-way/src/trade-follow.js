@@ -1,10 +1,10 @@
 import {measuredPatterns,measuredScenarioCopy} from './scenario-structures.js?v=99184';
 import {adaptiveDisplayMessage} from './chart-level-display.js?v=99185';
-import {chartEntryLine} from './chart-entry-status.js?v=99895';
-import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99895';
-import {scenarioCandidateKey} from './scenario-selection.js?v=99895';
+import {chartEntryLine} from './chart-entry-status.js?v=99896';
+import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99896';
+import {scenarioCandidateKey} from './scenario-selection.js?v=99896';
 import {scenarioBranch,tradingWindowText,formatHistoricalEvidence} from './scenario-plan-view.js?v=99342';
-import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion,closedScenarioRules} from './market.js?v=99895';
+import {closedScenarioTrigger,followScenario,reviewScenarios,scenarioRuleVersion,closedScenarioRules} from './market.js?v=99896';
 
 export function freezeTradePlan(symbol,interval,plan,horizon=12) {
   const n=Number(interval);

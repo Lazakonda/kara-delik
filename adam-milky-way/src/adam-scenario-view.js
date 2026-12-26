@@ -1,9 +1,9 @@
-import {depthCopy} from './adam-chart-depth.js?v=99895';
+import {depthCopy} from './adam-chart-depth.js?v=99896';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
-import {contextCopy,auditCopy} from './adam-context-copy.js?v=99895';
-import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99895';
+import {contextCopy,auditCopy} from './adam-context-copy.js?v=99896';
+import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99896';
 
-import {scenarioRuleVersion,validBar} from './market.js?v=99895';
+import {scenarioRuleVersion,validBar} from './market.js?v=99896';
 import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
 import {describeFvgEvidence} from './adam-fvg-evidence.js?v=99543';
 import {measuredPatterns} from './scenario-structures.js?v=99184';
@@ -115,8 +115,8 @@ export function studyReviewAnswer(previous,current,{price,time,t}){
     settings.push(t('Evaluation window ','Değerlendirme süresi ')+oldScan.horizon+' → '+newScan.horizon+t(' bars',' mum'));
   return {
     text:[header,auditCopy(current.audit,step,{time,t}),costOnly?t(
-      'The closed candle data is unchanged. Only the recorded cost assumption changed; no new trigger or drawing.',
-      'Kapanmış mum verisi aynı. Yalnız maliyet varsayımı değişti; yeni tetik veya çizim yok.'):
+      'The closed candle data is unchanged. The recorded cost assumption changed; no new trigger or drawing.',
+      'Kapanmış mum verisi aynı; maliyet varsayımı değişti. Yeni tetik veya çizim yok.'):
       costChanged&&!fresh?t('The cost assumption also changed. This is not a new candle confirmation.',
         'Maliyet varsayımı da değişti. Bu, yeni mum teyidi değil.'):'',verdict,changes.join(' · '),!fresh?t('No new closed candle since the previous analysis.',
       'Önceki analizden beri yeni mum kapanmadı.'):''].filter(Boolean).join('\n'),
@@ -303,6 +303,9 @@ export function studyWaitingReason(study,{price,time,t}){
     detail=t('Entry had not been confirmed. Required: ','Giriş teyit edilmemişti. Eksik koşul: ')+required+
       (l.direction>0?' > ':' < ')+price(l.entry)+'.';
     detail+=' '+triggerQualityCopy(l,t);
+  }else if(p.kind==='read'){
+    detail=t('The saved result was a chart reading, not an entry assessment.',
+      'Kayıtlı sonuç bir grafik okumasıydı; giriş kararı vermedim.');
   }else if(p.kind==='managed'){
     detail=t('The chart was tracking an existing plan instead of proposing a new entry.',
       'Grafik, yeni giriş önermek yerine mevcut planı izliyordu.');

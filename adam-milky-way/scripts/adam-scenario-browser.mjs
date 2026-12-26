@@ -431,7 +431,7 @@ try{
   const closeBeforeCost=await canvas.getAttribute('data-latest-close');
   await page.evaluate(()=>window.setFixtureCost(2));
   await send('Emin misin?');
-  await wait(/Yalnız maliyet varsayımı değişti; yeni tetik veya çizim yok/);
+  await wait(/maliyet varsayımı değişti.*Yeni tetik veya çizim yok/);
   assert.equal(await canvas.getAttribute('data-latest-close'),closeBeforeCost);
   assert.doesNotMatch((await page.locator('#trace').textContent()).slice(traceBeforeCost.length),/Çizim grafikte doğrulandı/);
   assert.deepEqual(errors,[]);

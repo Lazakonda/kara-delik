@@ -1,5 +1,5 @@
 import {withinRequestBudget} from './request-budget.js?v=99188';
-import { readSnapshotQuote, requestBiquoteJson } from './quote-integrity.js?v=99188';
+import { readSnapshotQuote, requestBiquoteJson } from './quote-integrity.js?v=99896';
 
 export async function loadBiquoteMarketStatus({symbol}, signal, request=requestBiquoteJson, now=Date.now) {
   const code=symbol?.[3]||symbol?.[0]?.replace('/','');

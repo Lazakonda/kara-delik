@@ -1,5 +1,5 @@
-import {fetchBars,parseOhlcTime,parseOhlcNumber,validBar} from './market.js?v=99895';
-import {matchesMarketResponse,requestBiquoteJson} from './quote-integrity.js?v=99188';
+import {fetchBars,parseOhlcTime,parseOhlcNumber,validBar} from './market.js?v=99896';
+import {matchesMarketResponse,requestBiquoteJson} from './quote-integrity.js?v=99896';
 
 const extra=Object.freeze({'15':'15m','30':'30m','1440':'1d'});
 const derived=Object.freeze({'120':'60','480':'240','720':'240'});
