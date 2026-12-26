@@ -100,6 +100,11 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Recap the completed study, without rechecking or restoring a drawing.
   if(/^(?:(?:son|bu|onceki) (?:plani|taslagi) (?:kisaca ozetle|ozetle)|(?:bu |son )?(?:taslagin|planin) kisa ozeti ne(?:dir)?|(?:son |bu )?plani bastan sona hatirlat|summarize the (?:last |previous )?plan)$/.test(question))
     return {kind:'review',focus:'plan-recap'};
+  // These refer to different evidence: an earlier explicit request vs the current checked study.
+  if(/^(?:o (?:zaman|anda) (?:neden|niye) (?:bekledin|bekle dedin|islem onermedin)|onceki kararin gerekcesi neydi|o zamanki (?:kararin|gerekcen) neydi|why did you wait (?:then|at the time))$/.test(question))
+    return {kind:'decision-explanation',mode:'recorded'};
+  if(/^(?:(?:simdi |su an )?ne degisirse (?:karar|kararin|bu karar) degisir|(?:simdi |su an )?karar(?:in)? hangi kosulda degisir|what would change (?:your|the) decision(?: now)?)$/.test(question))
+    return {kind:'decision-explanation',mode:'current'};
   // Recall the result of the last completed review; this is not a recheck.
   if(/^(?:son kontrolde ne degisti|oncekiyle simdiki plan arasinda ne degisti|son kontrolun sonucunu (?:soyle|goster)|son karsilastirmanin sonucu ne)$/.test(question))
     return {kind:'review',focus:'review-receipt'};

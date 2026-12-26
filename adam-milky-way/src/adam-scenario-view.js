@@ -287,11 +287,8 @@ export function studyEvidenceAnswer(study,{t}){
   ].filter(Boolean).join('\n');
 }
 
-export function studyWaitingReason(study,{price,time,t}){
+export function studyDecisionReason(study,{price,t}){
   const s=study.scan,p=study.selection,l=p.levels;
-  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
-  const stamp=t('For the decision at the last analyzed close: ','Son incelediğim kapanıştaki karar: ')+
-    time(study.closeTime+Number(study.period)*60);
   let detail;
   if(p.kind==='conditional'&&study.stopTouched===true){
     detail=t(
@@ -317,7 +314,14 @@ export function studyWaitingReason(study,{price,time,t}){
     detail=t('No qualifying entry was found.','Kontrollerden geçen bir giriş yoktu.')+(why?' '+why:'')+' '+
       t('No verified entry level was recorded to follow.','Takip edilecek doğrulanmış giriş seviyesi kaydedilmedi.');
   }
-  return [head,stamp,detail,t('I only explained the saved decision; no new analysis or drawing.',
+  return detail;
+}
+
+export function studyWaitingReason(study,{price,time,t}){
+  const head=study.symbol+' · '+study.period+t('m',' dk')+' · '+study.provider;
+  const stamp=t('For the decision at the last analyzed close: ','Son incelediğim kapanıştaki karar: ')+
+    time(study.closeTime+Number(study.period)*60);
+  return [head,stamp,studyDecisionReason(study,{price,t}),t('I only explained the saved decision; no new analysis or drawing.',
     'Yalnız kayıtlı kararı açıkladım; yeni analiz veya çizim yapmadım.')].join('\n');
 }
 
