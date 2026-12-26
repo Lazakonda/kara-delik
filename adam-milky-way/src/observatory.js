@@ -1,10 +1,10 @@
 import {H4_SECONDS,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann,isAdamH4Auto,readAdamH4Command,formatH4BreakoutReading,paintH4GannBands} from './h4-breakout-gann.js?v=99888';
-import {readScenarioRequest} from './adam-scenario-request.js?v=99894';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99895';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99823';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99723';
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99890';
 import {depthCopy} from './adam-chart-depth.js?v=99720';
-import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99894';
+import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99895';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99758';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99649';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -14,7 +14,7 @@ import {downloadAdamCsv} from './adam-report-csv.js?v=99644';
 import {readAdamAnchorDrawing,isAdamAnchorFailureQuestion,isAdamAnchorVisibilityQuestion,isAdamAnchorDetailQuestion,isAdamDrawingKeepAmbiguous,readAdamOwnAnchorVisibilityEdit,proveAdamAnchorDrawing,anchorDrawingItem} from './adam-anchor-drawing.js?v=99663';
 import {readAdamSavedDrawingIntent,readAdamDrawingOwnership,adamDrawingOwnershipRows} from './adam-saved-drawing-intent.js?v=99663';
 import {evaluateConditionalBreak} from './adam-conditional-break.js?v=99644';
-import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,hasSplitAdamNegation,readAdamCommandExplanation,readAdamRemovalQualifier,wantsTradePlan,isChartSummary,verifiedBlock,averageSeries,crosses,shortSetup} from './adam-conversation.js?v=99894';
+import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,hasSplitAdamNegation,readAdamCommandExplanation,readAdamRemovalQualifier,wantsTradePlan,isChartSummary,verifiedBlock,averageSeries,crosses,shortSetup} from './adam-conversation.js?v=99895';
 import {createAppearancePrefs,axisCandleLabel,normalizeAppearance} from './chart-appearance-prefs.js?v=99891';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99575';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
@@ -30,10 +30,10 @@ import {asksAdamScanCoverage,formatAdamScanCoverage} from './adam-scan-coverage.
 import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=99565';
 import {fxSelection,fxReport} from './adam-fx-reading.js?v=99723';
 import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99723';
-import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from './sloped-channel.js?v=99894';
+import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from './sloped-channel.js?v=99895';
 import {readAdamExplicitChartPeriod} from './adam-explicit-chart-period.js?v=99663';
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from './adam-symbol-intent.js?v=99663';
-import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval,isAdamClearChart,isAdamAmbiguousClearChart} from './adam-guided-plot.js?v=99894';
+import {createGuidedPlayback,paintGuidedPlot,plotSpace,sameSetup,isAdamStructureRequest,structureExamples,readAdamOverlayRemoval,isAdamClearChart,isAdamAmbiguousClearChart} from './adam-guided-plot.js?v=99895';
 import {readWorkspaceAction,tools as adamTools,queries as adamQueries} from './adam-local.js?v=99858';
 import {readAdamImageQuestion,readAdamImageReading,formatAdamImageReading} from './adam-image-reading.js?v=99539';
 import {isAdamResearchPreflight,readAdamResearchPreflight,formatAdamResearchPreflight} from './adam-research-preflight.js?v=99531';
@@ -145,13 +145,13 @@ import { pinnedTradeView, freezeTradePlan, matchingTradePlan, mountTradeFollow }
 import { afterTerminalVisible, focusChartEntry, followWorkspaceRoute, terminalEntryRoute, tradeDeskHash } from './entry-route.js?v=99209';
 import { mountTradeDesk, scanFailureReason, scanIssueMessage } from './trade-desk.js?v=99864';
 import {fetchScanMarketCandles,requestBiquoteScanJson} from './scan-market-candles.js?v=99873';
-import { mountStructureContext } from './structure-context-view.js?v=99894';
+import { mountStructureContext } from './structure-context-view.js?v=99895';
 import { scenarioPreview } from './scenario-preview.js?v=99372';
 import { mountGalaxyScene } from './galaxy-scene.js?v=99186';
 import { installMissionShell } from './mission-shell.js?v=99580';
 import { mountSpiderIndicatorView, scenarioIndicatorStatus } from './spider-indicator-view.js?v=75';
 import { subscribeBiquoteQuotes } from './biquote-live-quotes.js?v=99434';
-import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99341';
+import { subscribeKrakenCandles } from './kraken-live-candles.js?v=99895';
 import { createLiveMarketView, visibleLiveQuote, visibleLiveQuoteAge, visibleOpenCandle } from './live-market-view.js?v=99871';
 import {confirmedEntryExpiresAt} from './confirmed-chart-levels.js?v=99341';
 import {appendJournalDecisionSnapshot,describeChartDecision,mountChartDecision} from './chart-decision-summary.js?v=99343';
@@ -165,7 +165,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99894";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99895";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -178,7 +178,7 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screen
 import { readImageEvidence } from './screenshot-match.js?v=99345';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=99354';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, validBar as validMarketBar, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99341';
+import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, supportsOpenMarketDisplay, validBar as validMarketBar, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99895';
 import { aggregateClosed } from './history.js?v=99341';
 import {readAdamArchiveCsv,checkAdamArchivePlan} from './adam-archive-csv.js?v=99878';
 import { parseCsvFile } from './csv-import.js?v=99876';
@@ -186,10 +186,10 @@ import { educationFor, nyWindow } from './education.js?v=99341';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
-import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99894';
-import {readFive} from './adam-five.js?v=99894';
-import {technicalReport,bandSeries} from './adam-technical.js?v=99894';
-import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99894';
+import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99895';
+import {readFive} from './adam-five.js?v=99895';
+import {technicalReport,bandSeries} from './adam-technical.js?v=99895';
+import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99895';
 import {mountImageRoute} from './adam-image-route.js?v=99861';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99840';
 import { loadArchive, mergeCandles, replaceArchiveIfUnchanged, listArchiveEntries, previewArchiveRestore, restoreArchiveEntries } from './archive-store.js?v=99864';
@@ -7789,9 +7789,9 @@ const liveViewActive=()=>liveViewScope()&&liveScopeReady();
 // Chart scrolling may pause history refresh, but must not disconnect the
 // scoped live candle. Alert and scenario gates still use liveViewScope.
 const liveCandleScope=()=>autoFollow&&view==='bars'&&state==='ready'&&bars.length&&
-  ['biquote','Kraken'].includes(source)&&replayEnd===null&&isLiveInterval(loadedInterval);
+  ['biquote','Kraken'].includes(source)&&replayEnd===null&&supportsOpenMarketDisplay(loadedInterval);
 function currentOpenCandle({panned=false}={}) {
-  const eligible=panned?liveCandleScope()&&liveScopeReady():liveViewActive();
+  const eligible=liveCandleScope()&&liveScopeReady()&&(panned||canFollow());
   if(!eligible||source==='biquote'&&visibleBiquoteMarketStatus(liveState)?.kind==='closed'&&!visibleLiveQuote(liveState))return null;
   return visibleOpenCandle(liveState,bars.at(-1),loadedInterval);
 }
@@ -17328,6 +17328,7 @@ liveMarketView=createLiveMarketView(({symbol,interval},signal)=>fetchOpenMarketC
     kind:'quote',price:sample.price,at:sample.timestamp,verified:true},streamToken);
 },connect:(scope,onBar,onDisconnect,onQuote,onSample)=>{
   if(scope.symbol[1])return subscribeKrakenCandles(scope,onBar,onDisconnect);
+  if(!isLiveInterval(scope.interval))return null; // extra periods are candle display only
   const host=biquoteAlternate?'wss://api.biquote.io/hubs/tick':'wss://biquote.io/hubs/tick';
   return subscribeBiquoteQuotes(scope,onQuote,()=>{biquoteAlternate=!biquoteAlternate;onDisconnect();},{host,onSample});
 }});

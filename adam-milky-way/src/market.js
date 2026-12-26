@@ -3,6 +3,8 @@ import { scenarioTrend, structuralExits, wilderAtr } from './scenario-levels.js?
 import { matchesMarketResponse, requestBiquoteJson } from './quote-integrity.js?v=99188';
 
 const intervals = { '5': '5m', '60': '1h', '240': '4h' };
+const openDisplayIntervals=Object.freeze({...intervals,'15':'15m','30':'30m','1440':'1d'});
+export const supportsOpenMarketDisplay=minutes=>Object.hasOwn(openDisplayIntervals,String(minutes));
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const maxEpoch = 253402300799;
 
@@ -473,7 +475,7 @@ export function validateScenarios(data, direction, mode, costBps, cadence, optio
 // This series is display-only. Public OHLC history above deliberately excludes it.
 export function parseOpenMarketCandle(data,interval,kraken,now=Date.now()/1000) {
   const numeric=Number(interval);
-  if(!Object.hasOwn(intervals,interval))throw new Error('Unsupported market interval');
+  if(!supportsOpenMarketDisplay(interval))throw new Error('Unsupported market interval');
   if(data?.error?.length)return null;
   const isCurrent=bar=>validBar(bar)&&bar[0]<=now&&now<bar[0]+numeric*60;
   if(kraken){
@@ -496,7 +498,7 @@ export function parseOpenMarketCandle(data,interval,kraken,now=Date.now()/1000) 
 }
 
 export async function fetchOpenMarketCandle([name,kraken,,marketSymbol],interval,signal) {
-  if(!Object.hasOwn(intervals,interval))throw new Error('Unsupported market interval');
+  if(!supportsOpenMarketDisplay(interval))throw new Error('Unsupported market interval');
   const symbol=marketSymbol||name.replace('/','');
   let payload;
   if(kraken){
@@ -505,9 +507,9 @@ export async function fetchOpenMarketCandle([name,kraken,,marketSymbol],interval
     if(!response.ok)throw new Error('HTTP '+response.status);
     payload=await response.json();
   }else{
-    const query=new URLSearchParams({interval:intervals[interval],limit:2});
+    const query=new URLSearchParams({interval:openDisplayIntervals[interval],limit:2});
     payload=await requestBiquoteJson('/api/'+encodeURIComponent(symbol)+'/ohlc?'+query,signal);
   }
-  if(!matchesMarketResponse(payload,{symbol,interval:intervals[interval],kraken}))throw new Error('Market response identity mismatch');
+  if(!matchesMarketResponse(payload,{symbol,interval:openDisplayIntervals[interval],kraken}))throw new Error('Market response identity mismatch');
   return parseOpenMarketCandle(payload,interval,Boolean(kraken));
 }

@@ -29,6 +29,7 @@ try{
   }
   const evidence=await page.evaluate(async()=>{
     const {fetchExtraChartBars}=await import('/src/chart-periods.js');
+    const {fetchOpenMarketCandle}=await import('/src/market.js');
     const nativeFetch=window.fetch, ticker=['BTC/USD','XBTUSD'];
     const now=Math.floor(Date.now()/900000)*900;
     let cancelled=false,requestInterval=null;
@@ -38,17 +39,18 @@ try{
         return Response.json({error:[],result:{XXBTZUSD:[[now-900,'100','102','99','101'],[now,'101','102','99','101']],last:now}});
       };
       const data=await fetchExtraChartBars(ticker,'15');
+      const forming=await fetchOpenMarketCandle(ticker,'15');
       window.fetch=async()=>new Response(new ReadableStream({
         start(controller){controller.enqueue(new Uint8Array(512*1024+1));},
         cancel(){cancelled=true;},
       }));
       let refused=false;
       try{await fetchExtraChartBars(ticker,'30');}catch(e){refused=e.message==='Market response too large';}
-      return {requestInterval,source:data.source,history:data.series.length,refused,cancelled};
+      return {requestInterval,source:data.source,history:data.series.length,forming:forming?.[0]===now,refused,cancelled};
     }finally{window.fetch=nativeFetch;}
   });
-  assert.deepEqual(evidence,{requestInterval:'15',source:'Kraken',history:1,refused:true,cancelled:true});
-  console.log('Kraken custom periods keep the normal closed candle and stop the bounded stream at '+width+'px.');
+  assert.deepEqual(evidence,{requestInterval:'15',source:'Kraken',history:1,forming:true,refused:true,cancelled:true});
+  console.log('Kraken 15m keeps forming and confirmed candles separate and stop the bounded stream at '+width+'px.');
   console.log(width+'px: visible menu, readable options, and timeframe changes passed.');
   await page.close();
  }

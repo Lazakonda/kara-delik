@@ -1,7 +1,7 @@
-import {parseOhlcNumber, parseOhlcTime, validBar} from './market.js?v=99341';
+import {parseOhlcNumber, parseOhlcTime, validBar} from './market.js?v=99895';
 
 const supported = new Set(['BTC/USD','ETH/USD','SOL/USD']);
-const intervals = [5,60,240];
+const intervals = [5,15,30,60,240,1440];
 
 export function parseKrakenLiveFrame(packet,symbol,interval,now=Date.now()/1000){
   const minutes=Number(interval);
@@ -10,7 +10,7 @@ export function parseKrakenLiveFrame(packet,symbol,interval,now=Date.now()/1000)
   const candidates=packet.data.flatMap(row=>{
     if(row?.symbol!==symbol||row.interval!==minutes)return [];
     const bar=[parseOhlcTime(row.interval_begin),...[row.open,row.high,row.low,row.close].map(value=>parseOhlcNumber(value))];
-    if(!validBar(bar)||bar[0]>now||now>=bar[0]+minutes*60)return [];
+    if(!validBar(bar)||bar[0]%(minutes*60)!==0||bar[0]>now||now>=bar[0]+minutes*60)return [];
     return [{bar,trades:Number.isSafeInteger(row.trades)&&row.trades>=0?row.trades:null}];
   });
   return candidates.sort((a,b)=>b.bar[0]-a.bar[0]||(b.trades??-1)-(a.trades??-1))[0]??null;
