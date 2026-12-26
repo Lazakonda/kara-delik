@@ -1,5 +1,5 @@
 import {measuredCloseRequirement} from './scenario-plan-view.js?v=99342';
-import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99895';
+import {confirmedChartDecision} from './confirmed-chart-levels.js?v=99896';
 
 const completed=new Set(['target','stop','unresolved','cancelled','expired']);
 export function chartEntryStatus(input){

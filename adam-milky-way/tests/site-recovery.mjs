@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {requestBiquoteJson,retryDelay} from '../src/quote-integrity.js';
+import {createBiquotePublicClient,retryDelay} from '../src/quote-integrity.js';
 import {collectBackupArchives} from '../src/workspace-backup.js';
 import {readPaperDecisions,paperOutcome,matchesPaperAnchor,makePaperDecision} from '../src/paper-replay.js';
 import {followScenario,scenarioRuleVersion} from '../src/market.js';
+const requestBiquoteJson=createBiquotePublicClient();
 const path='/api/COPPERUSDT/ohlc?interval=5m';
 const tries=[];
 const json=await requestBiquoteJson(path,undefined,async (url,{signal})=>{
@@ -16,6 +17,7 @@ assert.deepEqual(tries,['https://biquote.io'+path,'https://api.biquote.io'+path]
 assert.equal(json.symbol,'COPPERUSDT');
 for(const status of [404,429]){
  let count=0;
+ const requestBiquoteJson=createBiquotePublicClient();
  await assert.rejects(requestBiquoteJson(path,undefined,async()=>{count++;return {ok:false,status};}),new RegExp('HTTP '+status));
  assert.equal(count,1);
 }

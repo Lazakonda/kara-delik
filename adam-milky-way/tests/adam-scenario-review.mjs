@@ -28,7 +28,7 @@ const settings={...recorded,scan:{...recorded.scan,cost:25}};
 const costOnly=review(recorded,settings,ctx);
 assert.equal(costOnly.costOnly,true);
 assert.match(costOnly.text,/Mum verisi aynı|mum verisi aynı/);
-assert.match(costOnly.text,/maliyet varsayımı değişti; yeni tetik veya çizim yok/);
+assert.match(costOnly.text,/maliyet varsayımı değişti.*Yeni tetik veya çizim yok/);
 assert.match(costOnly.details,/Maliyet 2,00 → 25,00/);
 const rejectedOnCost=review(recorded,{...settings,selection:{kind:'hold',levels:null}},ctx);
 assert.equal(rejectedOnCost.costOnly,true);
@@ -68,6 +68,7 @@ assert.match(waitReason({...scoped,scan:{trace:[],rows:[{reason:'cost',score:nul
   selection:{kind:'hold'}},ctx),/maliyet veya risk/);
 
 assert.match(waitReason({...scoped,selection:{kind:'managed'}},ctx),/mevcut planı izliyordu/);
+assert.match(waitReason({...scoped,selection:{kind:'read'}},ctx),/grafik okumasıydı; giriş kararı vermedim/);
 assert.match(waitReason({...scoped,selection:{kind:'confirmed'}},ctx),/bekleme kararı yoktu/);
 assert.match(studyInvalidation(scoped,ctx),/geri test[\s\S]*> 100.00[\s\S]*Teyitten önce[\s\S]*≤ 97.00/i);
 assert.doesNotMatch(studyInvalidation(scoped,ctx),/temas kaydedildi/);

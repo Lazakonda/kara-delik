@@ -1,4 +1,4 @@
-import { validBar } from './market.js?v=99895';
+import { validBar } from './market.js?v=99896';
 
 const radius=2, maxCandles=120;
 const phases=new Set(['awaiting-retest','retested']);
