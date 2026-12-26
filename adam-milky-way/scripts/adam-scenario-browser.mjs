@@ -11,6 +11,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <button id=pan-history>Pan into history</button><button id=clear-history-pan>Back to live</button><button id=revise-history>Revise a visible candle</button><button id=short-fixture>Modify short test sample</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>60</option></select>
 <script type=module>
+import {isAdamH4Auto as readH4Auto,formatH4BreakoutReading,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann} from '/src/h4-breakout-gann.js';
 import {heikinAshiBars} from '/src/chart-presentation.js';
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
@@ -55,6 +56,13 @@ const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const priceText=n=>n.toFixed(3),timeLabel=String,canvas=chart.getContext('2d');
 const historicalSettings=()=>({total:0,horizon:12});
 const currentChartLevelMode=()=>'standard',canUseChartTabs=()=>!feedWarning;
+const isAdamH4Auto=input=>new URLSearchParams(location.search).has('h4')&&readH4Auto(input);
+const marketConnectionEpoch=0,withinRequestBudget=async(signals,timeout,callback)=>callback(signals[0]);
+const fetchBars=async([name],period)=>{
+ if(name!==tab||period!=='240')throw Error('Wrong H4 request');
+ const edge=Math.floor(Date.now()/14400000)*14400;
+ return {source,series:Array.from({length:120},(_,i)=>[edge-(120-i)*14400,100,102,98,101])};
+};
 const adamFxActiveTab=()=>null; // This scenario fixture has no native chart-tab strip.
 const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
 ${source('function liveCandidateContext(', 'function frozenChartDecision(')}
@@ -628,6 +636,12 @@ try{
       assert.doesNotMatch(await answer.innerText(),/zaman boşluğu yok|No time gaps|→/);
     }
   }
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?lang=tr&h4=1');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await send('Analiz et');
+  await wait(/Aynı kaynaktan 4s kırılım ve Gann kontrol edildi/);
+  assert.doesNotMatch(await answer.innerText(),/Giriş koşulu|TP |SL /);
+  console.log('ADAM chart analysis adds the standalone H4 Gann check without changing a trade plan at '+width+'px.');
   for(const tr of [true,false]){
     await page.goto('http://127.0.0.1:'+server.address().port+(tr?'/?lang=tr':'/?lang=en'));
     await page.emulateMedia({reducedMotion:'reduce'});

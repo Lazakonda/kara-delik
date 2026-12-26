@@ -20,6 +20,7 @@ const canvas=el('canvas').getContext('2d'),hiddenAdamRuns=new WeakSet();
 const chartReadingDock={isOpen:()=>true,showChart(){shown++;}};
 const removeScenarioLayer=()=>false,clearGuided={hidden:false},guided=createGuidedPlayback({paint,allowed:()=>!matchMedia('(prefers-reduced-motion: reduce)').matches,
  schedule:cb=>(frameCallback=cb,cb),cancel:()=>{frameCallback=null;}});
+let adamH4Overlay=null;
 ${take('function clearAdamGuided(','function guidedIdentity()')}
 function paint(){
  canvas.clearRect(0,0,180,100);

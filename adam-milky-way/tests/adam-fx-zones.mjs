@@ -159,6 +159,7 @@ console.log('FX closed-candle evidence, separate channels, exact wick coordinate
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
+import {readAdamH4Command,isAdamH4Auto} from '../src/h4-breakout-gann.js';
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 const route=app.slice(app.indexOf('  // Route exact FX questions'),app.indexOf('  const sloped=chartReadingDock'));
 assert(route.includes('const tradeStudyRequest='));
@@ -169,9 +170,10 @@ const ask=runInNewContext(`(rawMessage,history=false)=>{
   const studyRequest=q=>readScenarioRequest(q,()=>null,true),readIndicatorDialogue=()=>null;
   const answerAdamFx=(mode,prior)=>result=prior?.key==='fx'?'rechecked':mode;
   const runScenarioRequest=q=>result='study';
+  const askAdamH4=q=>result=q.kind;
   (()=>{${route}})();
   return result;
-}`,{adamChatPhrase,readScenarioRequest});
+}`,{adamChatPhrase,readScenarioRequest,readAdamH4Command,isAdamH4Auto});
 assert.equal(ask('FX geri test var mı?'),'retest');
 assert.equal(ask('FX kırılım var mı?'),'review');
 assert.equal(ask('FX mesafe'),'distance');

@@ -162,7 +162,8 @@ for(const width of [280,1100]){
 assert.equal(scenarioFrame(0,false,r).phase,'done');
 for(const label of ['Tetik','TP','SL','Kapanışlar','FX · fiyat bölgeleri','SMA20 · dönüş noktaları'])assert(labels.some(v=>v.includes(label)));
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
-assert(app.includes('if(tradeStudyRequest){runScenarioRequest(tradeStudyRequest);return;}'));
+assert(app.includes("if(tradeStudyRequest){runScenarioRequest(isAdamH4Auto(rawMessage)&&tradeStudyRequest.focus==='read'?"));
+assert(app.includes('{...tradeStudyRequest,h4Context:true}:tradeStudyRequest);return;}'));
 assert(!app.slice(app.indexOf('function studyScope()'),app.indexOf('function liveAdamScenarioProof(')).includes('createElement('));
 console.log('ADAM study: Turkish requests, safety, mirrored cases, gaps, ranking, expiry, costs, layout and motion checked.');
 

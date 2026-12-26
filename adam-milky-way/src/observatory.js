@@ -1,3 +1,4 @@
+import {H4_SECONDS,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann,isAdamH4Auto,readAdamH4Command,formatH4BreakoutReading,paintH4GannBands} from './h4-breakout-gann.js?v=99888';
 import {readScenarioRequest} from './adam-scenario-request.js?v=99834';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99823';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99723';
@@ -92,7 +93,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99814';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99858';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99888';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -163,7 +164,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99887";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99888";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99408';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2829,7 +2830,9 @@ function runAdamClearChart(){
     replyAdam(phrase('Open a single candle chart to clear its drawings.',
       'Çizimleri temizlemek için tek bir mum grafiği aç.'));return;
   }
-  const hadDrawings=Boolean(manual.items.length||manual.mode||chartQuestion?.study||chartQuestion?.guidedPending||chartQuestion?.studyJob);
+  const h4Owned=adamH4Overlay?.scope&&adamH4Overlay.scope===adamH4Scope();
+  const hadDrawings=Boolean(h4Owned||manual.items.length||manual.mode||chartQuestion?.study||chartQuestion?.guidedPending||chartQuestion?.studyJob);
+  if(h4Owned)adamH4Overlay=null;
   chartQuestion?.dialogueJob?.abort();
   const viewport=studyProjection();
   const count=guided.clearChart(guidedIdentity(),chartTabOwner(),adamFxLayerMatchesTab);
@@ -6826,6 +6829,13 @@ function draw() {
       context.stroke();context.restore();
     }
     context.save();context.beginPath();context.rect(10,14,right-10,bottom-14);context.clip();
+    if(adamH4Overlay?.scope&&adamH4Overlay.scope===adamH4Scope()){
+      const closedAt=closedBars.at(-1)?.[0]+H4_SECONDS;
+      // Only previously verified, actually present H4 bars get painted. A
+      // future bar count is mentioned in the answer, not assigned a timestamp.
+      if(closedAt<=adamH4Overlay.latestClose)paintH4GannBands(context,{times:closedBars.map(row=>row[0]),
+        confirmed:adamH4Overlay.confirmed,position,step,box:marketClip});
+    }
     const alternatePriceView=priceViewGeometry(chartType,visibleBars,{closedCount:closedBars.length,breaks,position,priceY,step});
     if(alternatePriceView){
       paintPriceView(context,alternatePriceView);
@@ -8525,6 +8535,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       chartQuestion.actionReceipt+'\n'+text:text;
     if(answer.textContent!==output)answer.textContent=output;
     dock?.showStudies?.(kind==='ready'?chartQuestion?.studies:null);
+    const h4Report=chartQuestion?.h4Report;
+    dock?.showH4Report?.(h4Report&&h4Report.scope===adamH4Scope()?h4Report:null);
     dock?.showEvidence?.(details);
     dock?.response?.(kind,kind==='working'?text:undefined);
     if(chartQuestion?.focusWhenReady&&chartQuestion.plot&&afterDraw&&kind!=='working'&&verifyFocus===null)
@@ -10394,6 +10406,92 @@ function studyRequest(message){
     return found?.kind==='resolved'?found.instrument.name:null;
   },Boolean(chartQuestion?.comparisonStudy||sameStudyMarket(lastCompletedAdamStudy)));
 }
+let adamH4Settings=null,adamH4Overlay=null,adamH4Filter=false;
+function installAdamH4Overlay(context){
+  if(!context?.isH4||context.kind!=='ready'||context.scope!==adamH4Scope())return false;
+  adamH4Overlay={scope:context.scope,latestClose:context.evidence.latestClose,confirmed:new Set(context.evidence.windowBars)};
+  return true;
+}
+function adamH4Scope(){
+  return JSON.stringify([adamFxActiveTab(),chartTabOwner(),source,chartBroker,chartOffset,Boolean(pairWorkspace?.isOpen()),marketConnectionEpoch]);
+}
+async function readAdamH4Context(signal,settings=adamH4Settings??normalizeGannSettings()){
+  if(view!=='bars'||state!=='ready'||tracked||!source||!bars.length||uploadState==='reading'||
+     pairWorkspace?.isOpen()||byId('pair-compare')?.open||String(byId('lens')?.value)!==String(loadedInterval))return {kind:'unverified'};
+  const scope=adamH4Scope(),symbol=currentSymbol()[0],provider=source,now=Date.now()/1000,filter=adamH4Filter;
+  const isH4=String(loadedInterval)==='240',cutoff=(replayEnd??bars.length)-chartOffset;
+  if(cutoff<1)return {kind:'unverified'};
+  let rows;
+  if(isH4)rows=bars.slice(Math.max(0,cutoff-20000),cutoff);
+  else{
+    // A shorter chart never substitutes its own candles for 4h. Replay, CSV,
+    // an offline chart and a paused chart do not initiate another market read.
+    if(replayEnd!==null||chartOffset||provider==='CSV'||feedWarning||!autoFollow||navigator.onLine===false||
+       !['Kraken','biquote'].includes(provider))return {kind:'unverified'};
+    try{
+      const packet=await withinRequestBudget([signal],3800,active=>fetchBars(currentSymbol(),'240',active));
+      if(packet?.source!==provider||!Array.isArray(packet.series))return {kind:'unverified'};
+      rows=packet.series;
+    }catch{return {kind:'unverified'};}
+  }
+  if(signal?.aborted||scope!==adamH4Scope()||(!isH4&&navigator.onLine===false))return {kind:'changed'};
+  const evidence=readH4BreakoutGann(rows,{now,settings});
+  return evidence.kind==='ready'?{kind:'ready',evidence,rows,settings,scope,symbol,source:provider,now,isH4,filter,
+    candleTimes:rows.map(row=>row[0]),reference:replayEnd!==null||chartOffset>0||provider==='CSV'||feedWarning||!autoFollow||navigator.onLine===false}:evidence;
+}
+function adamH4Copy(context){
+  return formatH4BreakoutReading(context,{t:phrase,price:priceText,time:timeLabel});
+}
+function askAdamH4(command){
+  if(command.kind==='filter'){
+    adamH4Filter=command.enabled;
+    replyAdam(adamH4Filter?
+      phrase('Gann study filter enabled for this session. No orders are affected.',
+        'Gann çalışma filtresi bu oturum için açık. Emirleri etkilemez.'):
+      phrase('Gann study filter disabled. Base breakout rules are unchanged.',
+        'Gann çalışma filtresi kapalı. Temel kırılım kuralları aynı.'));
+    return;
+  }
+  if(command.kind==='settings'){
+    adamH4Settings=normalizeGannSettings({...adamH4Settings,...command.settings});
+    adamH4Overlay=null;draw();
+    replyAdam(phrase('Gann bar intervals: ','Gann mum aralıkları: ')+adamH4Settings.offsets.join(' / ')+
+      ' · ±'+adamH4Settings.radius+phrase(' 4h bars. No order or direction signal.',' 4s mum. Emir veya yön sinyali yok.'));
+    return;
+  }
+  const controller=new AbortController(),turn={dialogueJob:controller,matchingLocal:true,studyJob:true};
+  chartQuestion=turn;
+  chartReadingDock?.response('working',phrase('Checking same-source closed 4h candles…','Aynı kaynağın kapanmış 4s mumları kontrol ediliyor…'));
+  void readAdamH4Context(controller.signal).then(context=>{
+    if(controller.signal.aborted||chartQuestion!==turn)return;
+    if(context.kind==='changed'){replyAdam(studyNotice());return;}
+    if(context.kind!=='ready'||command.kind==='read'){replyAdam(adamH4Copy(context));return;}
+    if(command.kind==='draw'){
+      if(!installAdamH4Overlay(context)){
+        replyAdam(adamH4Copy(context)+'\n'+phrase('Open the 4h chart to mark its candle windows.',
+          'Mum pencerelerini işaretlemek için 4 saatlik grafiği aç.'));return;
+      }
+      draw();
+      replyAdam(adamH4Copy(context));return;
+    }
+    if(!command.rules){
+      const hint=phrase(
+        'For net comparison, supply the market’s tick size, point multiplier and quote currency. Example syntax: “H4 Gann backtest tick 0.01 multiplier 1 currency USD”. These values are examples, not verified settings for this market.',
+        'Net karşılaştırma için bu piyasanın tick boyutunu, puan çarpanını ve fiyat para birimini belirt. Örnek yazım: “4s kırılım testi tick 0,01 çarpan 1 para USD”. Örnek değerler bu piyasa için doğrulanmış ayar değildir.');
+      replyAdam(adamH4Copy(context)+'\n'+hint);return;
+    }
+    const report=compareH4BreakoutGann(context.rows,{now:context.now,settings:context.settings,rules:command.rules});
+    if(report.kind!=='ready'){
+      replyAdam(phrase('A comparable historical report could not be prepared.','Karşılaştırılabilir geçmiş test raporu hazırlanamadı.'));return;
+    }
+    chartQuestion={workspaceReply:phrase('Compared the same closed 4h candles with Gann off and on. Historical replay only.',
+      'Aynı kapanmış 4s mumlarda Gann kapalı ve açık karşılaştırıldı. Yalnız geçmiş test.'),rangeVerified:true,
+      h4Report:{scope:context.scope,symbol:context.symbol,source:context.source,report}};
+    renderChartAnswer();
+  }).catch(()=>{
+    if(chartQuestion===turn&&!controller.signal.aborted)replyAdam(phrase('Could not verify the 4h study.','4s çalışma doğrulanamadı.'));
+  });
+}
 function studyGate(){
   const input=chartDecisionInput(),shown=describeChartDecision(input,phrase),feed=liveCandidateContext();
   const extra=isExtraChartPeriod(String(loadedInterval));
@@ -11471,7 +11569,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       changed();return;
     }
     if(chartOffset&&!automatic){chartOffset=0;hovered=null;keyboardCandle=null;render();}
-    const gate=studyGate();
+    let gate=studyGate();
     if(!gate.ready){
       const reason=gate.note||phrase('Live data unavailable.','Canlı veri yok.');
       if(focus==='read'){
@@ -11498,6 +11596,12 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
             'Yalnız ekrandaki mumları kontrol etmem için “Ekrandaki mumları oku” yaz.'):''].filter(Boolean).join('\n'),'notice',animationReceipt);return;
       }
       fail(scope.symbol+' · '+reason+' '+phrase('No current plan.','Güncel plan çıkarmadım.'));return;
+    }
+    if(options.h4Context&&focus==='read'&&!automatic){
+      const h4Scope=adamH4Scope();
+      study.h4=await readAdamH4Context(controller.signal);
+      if(!active())return;
+      if(h4Scope!==adamH4Scope()||!(gate=studyGate()).ready){changed();return;}
     }
     const pausedReview=options.pausedReview;
     // Reloading the original interval changes the chart owner, not the observed stop.
@@ -11559,6 +11663,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       controller.signal.removeEventListener('abort',abort);
       if(automatic&&prior?.scope===study.scope)study.origin=prior.origin??prior;
       if(focus!=='read')lastCompletedAdamStudy=study;
+      if(options.h4Context&&study.h4?.isH4&&installAdamH4Overlay(study.h4))draw();
       chartQuestion={comparisonStudy:study};
       renderChartAnswer();
     };
@@ -11687,6 +11792,15 @@ function currentStudyAnswer(study){
       'Teyit gelmeden açık mum stop sınırına ulaştı. Taslak duraklatıldı. Kapanışta yeniden kontrol et.')};
   const answer=studyAnswer(study.scan,study.selection,{focus:study.focus,lens:study.lens,symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
   if(study.coverage)answer.text=fullReadingCoverageCopy(study.coverage)+'\n'+answer.text;
+  const h4=study.h4;
+  if(h4&&(h4.kind!=='ready'||h4.scope===adamH4Scope())){
+    const reading=adamH4Copy(h4);
+    if(reading)answer.details=[answer.details,reading].filter(Boolean).join('\n');
+    if(h4.kind==='ready')answer.text+='\n'+phrase(
+      'Same-source 4h breakout and Gann checked. See Details; for a report, ask “4s kırılım testi”.',
+      'Aynı kaynaktan 4s kırılım ve Gann kontrol edildi. Ayrıntılar’da; rapor için “4s kırılım testi” yaz.');
+    else if(reading)answer.text+='\n'+reading;
+  }
   const animation=studyAnimationNotice(study);
   if(animation)answer.text+='\n'+animation;
   if(study.recheck)answer.text=study.recheck+'\n'+answer.text;
@@ -11818,8 +11932,11 @@ byId('question-form').addEventListener('submit', (event) => {
     rawMessage.trim().toLocaleLowerCase('tr').replaceAll('ı','i'))){
     answerAdamFx('review',fxPrior);return;
   }
+  const h4Command=chartReadingDock?.isOpen()?readAdamH4Command(rawMessage):null;
+  if(h4Command){askAdamH4(h4Command);return;}
   const tradeStudyRequest=chartReadingDock?.isOpen()?studyRequest(rawMessage):null;
-  if(tradeStudyRequest){runScenarioRequest(tradeStudyRequest);return;}
+  if(tradeStudyRequest){runScenarioRequest(isAdamH4Auto(rawMessage)&&tradeStudyRequest.focus==='read'?
+    {...tradeStudyRequest,h4Context:true}:tradeStudyRequest);return;}
   const indicatorTalk=chartReadingDock?.isOpen()?readIndicatorDialogue(rawMessage,Boolean(chartQuestion?.indicatorDialogue)):null;
   if(indicatorTalk){answerIndicatorDialogue(indicatorTalk);return;}
   if(chartReadingDock?.isOpen()&&(submitted==='FX hesap yöntemi'||submitted==='FX mesafe')){

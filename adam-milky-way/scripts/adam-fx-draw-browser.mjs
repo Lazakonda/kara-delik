@@ -10,6 +10,7 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 <div id=tabs-anchor></div><p id=csv-status></p><form><label>ADAM <input id="question-input" value="FX çiz"></label><button>Gönder</button></form>
 <p><button id=short>Kısa geçmiş</button> <button id=next>Eksik veri senaryosu</button></p><p id=reply role=status>Komutu bekliyorum.</p><p id=proof></p><canvas id=chart width=710 height=360></canvas>
 <script type=module>
+import {readAdamH4Command} from '/src/h4-breakout-gann.js';
 import {heikinAshiBars} from '/src/chart-presentation.js';
 import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {fxReport,fxSelection} from '/src/adam-fx-reading.js';
@@ -88,6 +89,7 @@ window.fxTabRapid=(...ids)=>{for(const id of ids)void chartTabs.select(id);};
 window.sameFxTab=async()=>{const origin=chartTabs.list().find(tab=>tab.active).id;const next=await chartTabs.add(name);return [origin,next.id];};
 const lens=document.createElement('input');lens.id='lens';lens.value='5';document.body.append(lens);
 ${exact('function adamChannelWidthSample(){','function readAdamActiveWatch(request){')}
+let adamH4Overlay=null;
 let dockOpen=true;
 const chartReadingDock={isOpen:()=>dockOpen,response(){},showChart:()=>{if(matchMedia('(max-width:760px)').matches)dockOpen=false;return true;},
  recordVerified:label=>byId('proof').textContent=label,showResearchAction(){}};
