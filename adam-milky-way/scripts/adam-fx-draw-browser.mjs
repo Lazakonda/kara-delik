@@ -7,7 +7,7 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 <title>ADAM FX çiz • Tarayıcı testi</title>
 <style>body{font:16px system-ui;padding:16px;background:#141819;color:#f3f3f0}canvas{background:#212526;max-width:100%;border-radius:8px}input,button{padding:8px;font:inherit} label{margin-right:4px} #reply{max-width:740px}</style>
 <h1>ADAM: FX çiz</h1><p>Tarayıcı testi • temsili, kapanmış mumlar • canlı site değil</p>
-<div id=tabs-anchor></div><form><label>ADAM <input id="question-input" value="FX çiz"></label><button>Gönder</button></form>
+<div id=tabs-anchor></div><p id=csv-status></p><form><label>ADAM <input id="question-input" value="FX çiz"></label><button>Gönder</button></form>
 <p><button id=short>Kısa geçmiş</button> <button id=next>Eksik veri senaryosu</button></p><p id=reply role=status>Komutu bekliyorum.</p><p id=proof></p><canvas id=chart width=710 height=360></canvas>
 <script type=module>
 import {heikinAshiBars} from '/src/chart-presentation.js';
@@ -78,9 +78,13 @@ window.drawingState=()=>({primary:guided.get()?.group,retained:guided.getRetaine
  manual:marketDrawings.get().items.length,mode:marketDrawings.get().mode});
 const currentChannelReadiness=()=>ready;
 const motionAllowed=()=>allowMotion;
-const chartBroker='',pairWorkspace=null,chartTabOwner=()=>JSON.stringify([name,loadedInterval,'fixture']),objectTreeCurrentKey=scope=>JSON.stringify([scope,chartTabs.list().find(tab=>tab.active)?.id]);
+const chartBroker='',pairWorkspace=null,chartTabOwner=()=>JSON.stringify([name,loadedInterval,'fixture']),objectTreeCurrentKey=scope=>JSON.stringify([scope,document.querySelector('[data-chart-tab][aria-selected=true]')?.dataset.chartTab]);
+const pendingImports={chart:null},renderDataImports=()=>{};
+let csvMessage=null;
+${exact('let chartCsvRead=null;', "byId('csv').addEventListener")}
 const chartTabs=mountChartTabs({before:byId('tabs-anchor'),phrase,getScope:()=>({symbol:name,interval:loadedInterval,type:chartType}),
- allowed:()=>true,owner:chartTabOwner,read:()=>{throw Error('Identical tabs must not refetch');},install:()=>false,openSearch(){}});
+ allowed:()=>true,owner:chartTabOwner,read:()=>{throw Error('Identical tabs must not refetch');},install:()=>false,openSearch(){},onActiveChange:onChartCsvTabChange});
+window.fxTabRapid=(...ids)=>{for(const id of ids)void chartTabs.select(id);};
 window.sameFxTab=async()=>{const origin=chartTabs.list().find(tab=>tab.active).id;const next=await chartTabs.add(name);return [origin,next.id];};
 const lens=document.createElement('input');lens.id='lens';lens.value='5';document.body.append(lens);
 ${exact('function adamChannelWidthSample(){','function readAdamActiveWatch(request){')}
@@ -98,7 +102,11 @@ function paintGuidedPlot(ctx,option){
  if(painted&&option.items.some(item=>['main','sub'].includes(item.channelScope)))window.fixtureFxPainted=true;
  return painted;
 }
+let fxDrawCount=0;
+window.fxFrame=()=>({draws:fxDrawCount,tab:window.fixturePaintedTab,fx:window.fixtureFxPainted});
 function draw(){
+ fxDrawCount++;
+ window.fixturePaintedTab=document.querySelector('[data-chart-tab][aria-selected=true]')?.dataset.chartTab;
  window.fixtureFxPainted=false;
  context.clearRect(0,0,710,360);
  marketDrawings.setScope(objectTreeScope());
@@ -377,8 +385,10 @@ try{
        const originKey=await page.evaluate(()=>window.fxLayerKey());
        assert.ok(originKey);
        assert(await fxInk(),'FX is visible in its original tab');
+       const beforeSwitch=await page.evaluate(()=>window.fxFrame());
        await secondTab.click();
-       await page.locator('canvas').click();
+       assert.deepEqual(await page.evaluate(()=>window.fxFrame()),{draws:beforeSwitch.draws+1,tab:second,fx:false},
+         'Selecting an identical tab must repaint once after the native tab DOM changes; no extra chart click');
        assert.equal(await secondTab.getAttribute('aria-selected'),'true');
        assert.equal(await secondTab.textContent(),await firstTab.textContent());
        assert.equal(await page.evaluate(()=>window.fixtureFxPainted),false,'Completed FX must not paint in an identical neighboring chart tab');
@@ -387,11 +397,21 @@ try{
        assert.equal(await page.evaluate(()=>window.removeFxInCurrentTab()),'absent');
        await send('Temizle grafiği');
        assert.equal(await page.evaluate(()=>window.fxLayerKey()),originKey,'Clearing the neighboring tab must keep the original FX layer');
+       const beforeReturn=await page.evaluate(()=>window.fxFrame());
        await firstTab.click();
-       await page.locator('canvas').click();
+       assert.deepEqual(await page.evaluate(()=>window.fxFrame()),{draws:beforeReturn.draws+1,tab:first,fx:true},
+         'Returning to the original tab must restore FX without an extra chart click');
        assert(await page.evaluate(()=>window.fixtureFxPainted),'The original FX remains visible after returning to its tab');
        assert.equal(await page.evaluate(()=>window.fxLayerKey()),originKey);
      }
+     const rapid=await page.evaluate(async([first,second])=>{
+       const before=window.fxFrame();
+       window.fxTabRapid(second,first,second);
+       await Promise.resolve();
+       return {before,after:window.fxFrame()};
+     },[first,second]);
+     assert.deepEqual(rapid.after,{draws:rapid.before.draws+1,tab:second,fx:false});
+     console.log('Identical chart-tab switches repaint FX once without an extra chart click at '+width+'px '+(tr?'TR':'EN')+'.');
      console.log('Completed FX stays on its original native chart tab at '+width+'px '+(tr?'TR':'EN')+'.');
    }
    await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview');

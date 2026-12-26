@@ -43,6 +43,7 @@ const log=()=>{};
 const openArchiveCsvPicker=()=>{byId('archive').focus();return true;};
 const renderChartAnswer=()=>document.querySelector('form + output').textContent=chartQuestion.archiveCsv.text;
 const clearHistory=()=>{historyMessage=null;};
+const draw=()=>{};
 const renderDataImports=()=>{},renderHistory=()=>{},labelArchivePicker=()=>{},updateNavigation=()=>{},renderBenchmark=()=>{},revealed=()=>[];
 const brokerImportIssue=e=>e.message==='csv-identity'?['CSV identity mismatch','CSV kimliği uyuşmuyor']:null;
 const archivePreviewButton=byId('archive-preview');
