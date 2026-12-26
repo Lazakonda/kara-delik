@@ -71,6 +71,9 @@ const currentSymbol=()=>[symbol],watchKey='watchFixture',marketDrawings={
  treeItems:scope=>lockFixture?.treeItems(scope)??[]
 },pairWorkspace={isOpen:()=>paired};
 const objectTreeScope=()=>state==='ready'&&replayEnd===null&&!replayActive?JSON.stringify([source,symbol,loadedInterval,'',null]):'';
+let retryAnalysisKind='ready';
+const liveCandidateContext=()=>({kind:retryAnalysisKind});
+const studyGate=()=>({ready:state==='ready'&&!feedWarning&&online&&retryAnalysisKind==='ready'});
 let activeTab='primary',retryOptions=[],finishRetry=null,uploadState='',refreshDue=0,shiftBeforeRetry=false;
 let autoFollow=true,refreshBusy=false,hiddenFixture=false,refreshClicks=0,denyFollowStorage=false,shiftOnFollow=false;
 Object.defineProperty(document,'hidden',{get:()=>hiddenFixture});
@@ -375,7 +378,7 @@ window.fixture={
  saveWatchFixture(raw){if(raw===null)localStorage.removeItem(watchKey);else localStorage.setItem(watchKey,raw);},scaleDraw(mode){skipNextDraw=mode==='skip';tabOnNextDraw=mode==='tab';},drawingMode(value){drawingMode=value;},typeMode(redraw,tab=false){drawType=redraw;switchTabOnType=tab;},typeChanges:()=>typeChanges,clearFrame(){chartFrame=null;},capDrawings(){items=Array.from({length:24},(_,i)=>({kind:'horizontal',price:20+i}));},
  omitAnchor(){return bars.shift();},restoreAnchor(row){bars.unshift(row);},expireDrawingName(){if(chartQuestion?.savedDrawingName)chartQuestion.savedDrawingName.at-=91000;},redraw:draw,feed(next,issue=null,warning=false,connection=true){
  state=next;feedIssue=issue;feedWarning=warning;online=connection;
- },retryOptions:()=>retryOptions.slice(),retryShiftBefore(){shiftBeforeRetry=true;},retryFinish(next,feed='biquote'){finishRetry(next,feed);},
+ },retryAnalysis(value){retryAnalysisKind=value;},retryOptions:()=>retryOptions.slice(),retryShiftBefore(){shiftBeforeRetry=true;},retryFinish(next,feed='biquote'){finishRetry(next,feed);},
  retryLimit(value){refreshDue=value?Date.now()+60000:0;},retryUpload(value){uploadState=value?'reading':'';},
  retryView(value){view=value;},retryLens(value){byId('lens').value=value;},retryReplay(value){replayEnd=value?1:null;},
  retryStop(){cancelAdamChartRetryReceipt();chartQuestion=null;renderChartAnswer();},retrySource(value){source=value;},loadReadState(){return {state,feedIssue,feedWarning,online,chartShows,source,request,interval:byId('lens').value};},candleSample(open){sample={closed:[[anchor-900,9,10,8,9],[anchor-600,11.6,12,11.5,12],
@@ -908,10 +911,15 @@ try{
   await ask(retryPrompt);assert.match(await answer(),/mumları yeniden yükleniyor/);
   await ask(retryPrompt);assert.match(await answer(),/mumları yeniden yükleniyor/);
   assert.deepEqual(await retryOptions(),[{remember:false,retry:true}]);
-  await page.evaluate(()=>window.fixture.retryFinish('ready'));
+  await page.evaluate(()=>{window.fixture.retryAnalysis('gap');window.fixture.retryFinish('ready');});
   await expectLoadAnswer(/XAU\/USD · 5 dk · .*aynı grafikte mumlar yüklendi/);
+  assert.match(await answer(),/mum dizisinde hâlâ boşluk var/);
   await expectChartLoad('Grafik neden yüklenmedi?',/şu anda yüklü/);
-  await expectChartLoad(retryStatus,/XAU\/USD · 5 dk · .*son yeniden denemesinde mumlar yüklendi/);
+  await expectChartLoad(retryStatus,/XAU\/USD · 5 dk · .*son yeniden denemesinde mumlar yüklendi[\s\S]*Yeni analiz için hazır değil/);
+  await page.evaluate(()=>window.fixture.retryAnalysis('ready'));
+  await expectChartLoad(retryStatus,/Güncel mumlar yeni analize hazır. Analiz başlatmadım/);
+  assert.deepEqual(await retryOptions(),[{remember:false,retry:true}]);
+  console.log('Verified retry load and independent analysis readiness at',width);
   await page.evaluate(()=>window.fixture.shiftTab());
   await expectChartLoad(retryStatus,/sonucu yok/);
   await page.evaluate(()=>window.fixture.shiftTab());

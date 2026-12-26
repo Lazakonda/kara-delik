@@ -433,7 +433,8 @@ try{
   await wait(/Güncel doğrulanmış karar · mum kapanışı/);
   await page.evaluate(()=>window.correctLastDecisionCandle());
   await send('Şimdi ne değişirse karar değişir?');
-  await wait(/Eski eşiği kullanmadım/);
+  await wait(/Güncel mumlar doğrulandı, fakat bu mumlara ait doğrulanmış karar yok/);
+  assert.match(await answer.innerText(),/Eski eşiği kullanmadım.*\nYeni analiz veya çizim yapmadım/);
   assert.doesNotMatch(await answer.innerText(),/Eksik koşul|TP |SL /);
   await send('O zaman neden bekledin?');
   await wait(/Yüklü veride aynı mum artık farklı/);

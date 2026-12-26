@@ -166,7 +166,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99900";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99901";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3243,6 +3243,18 @@ let lastAdamChartRetry=null;
 function cancelAdamChartRetryReceipt(){
   if(lastAdamChartRetry?.phase==='pending')lastAdamChartRetry=null;
 }
+function adamRetryAnalysisStatus(){
+  const feed=liveCandidateContext();
+  if(feed.kind==='gap'&&state==='ready'&&!feedWarning&&navigator.onLine!==false)
+    return phrase('The current candle series still has gaps. It is not ready for a new analysis.',
+      'Güncel mum dizisinde hâlâ boşluk var. Yeni analiz için hazır değil.');
+  const gate=studyGate();
+  return gate.ready?phrase(
+    'The current candles are ready for a fresh analysis. No analysis was started.',
+    'Güncel mumlar yeni analize hazır. Analiz başlatmadım.'):phrase(
+    'Current candles are not verified for a new analysis. No analysis was started.',
+    'Güncel mumlar yeni analiz için doğrulanmadı. Analiz başlatmadım.');
+}
 function readAdamChartRetryReceipt(){
   const receipt=lastAdamChartRetry,current=adamChartRetryOwner();
   if(!receipt||receipt.owner!==current||pairWorkspace?.isOpen()||source==='CSV'||
@@ -3254,7 +3266,7 @@ function readAdamChartRetryReceipt(){
       'ADAM’ın yeniden denemesi hâlâ sürüyor. Yeni istek başlatmadım.');
   const label=receipt.symbol+' · '+receipt.interval+phrase(' min',' dk');
   return label+' · '+(receipt.phase==='loaded'?phrase(
-    'Candles loaded on the last ADAM retry.', 'ADAM’ın son yeniden denemesinde mumlar yüklendi.'):
+    'Candles loaded on the last ADAM retry.', 'ADAM’ın son yeniden denemesinde mumlar yüklendi.')+'\n'+adamRetryAnalysisStatus():
     phrase('On the last ADAM retry I could not verify that candles loaded.',
       'ADAM’ın son yeniden denemesinde mumların yüklendiğini doğrulayamadım.'));
 }
@@ -3306,7 +3318,7 @@ async function runAdamChartRetry(owner){
   if(!canReply)return;
   if(!loaded)return notice('I retried, but could not verify that the candles loaded.','Yeniden denedim ama mumların yüklendiğini doğrulayamadım.');
   replyAdam(symbol+' · '+interval+phrase(' min',' dk')+' · '+phrase(
-    'Candles loaded on the same chart after retrying.','Yeniden denemeden sonra aynı grafikte mumlar yüklendi.'));
+    'Candles loaded on the same chart after retrying.','Yeniden denemeden sonra aynı grafikte mumlar yüklendi.')+'\n'+adamRetryAnalysisStatus());
 }
 
 function adamAutoRefreshEditOwner(){
@@ -11347,9 +11359,9 @@ function replyAdamDecisionExplanation(mode){
       'Önceki grafik teyidinin süresi doldu. Kayıtlı plan için güncel teyit yok.'));return;
   }
   if(!matched||study.key!==studyDecisionKey(gate)){
-    replyAdam(heading+'\n'+phrase(
-      'There is no verified decision for the current data. I will not reuse an old threshold. Ask for a fresh analysis once the candles are verified.',
-      'Güncel veriye ait doğrulanmış karar yok. Eski eşiği kullanmadım. Mumlar doğrulandığında yeniden analiz iste.'));return;
+    say(phrase(
+      'Current candles are verified, but there is no verified decision for these candles. Ask for a fresh analysis. I did not reuse an old threshold.',
+      'Güncel mumlar doğrulandı, fakat bu mumlara ait doğrulanmış karar yok. Yeni analiz iste. Eski eşiği kullanmadım.'));return;
   }
   const stopped=studyStopTouched(study,false);
   const detail=stopped?phrase(
