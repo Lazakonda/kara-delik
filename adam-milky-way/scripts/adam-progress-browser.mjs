@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
-const dispatch=source.split('\n').find(line=>line.includes('chartReadingDock.prepare(execute)'));
+const dispatch=source.match(/if\(chartReadingDock\?\.isOpen\(\)&&chartReadingDock\.workspace&&chartReadingDock\.prepare\)\s*chartReadingDock\.prepare\(execute[^;]*;/)?.[0];
 assert(dispatch,'Production ADAM submit dispatch must be tested');
 const cut=(start,end)=>{
  const from=source.indexOf(start),to=source.indexOf(end,from+1);
@@ -23,6 +23,7 @@ const html=`<!doctype html><html class="mw-focus mission-shell"><meta charset=ut
 import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {createLayerHistory} from '/src/adam-conversation.js';
+import {isAdamAnalogMethod,isAdamHistoricalAnalogs} from '/src/adam-history-summary.js';
 const get=id=>document.getElementById(id),answer=get('question-answer'),form=get('question-form');
 let stops=0;
 const dock=mountChartReadingDock({chart:get('chart-panel'),launcherAnchor:get('anchor'),form,answer,phrase:(en,tr)=>tr,getContext:()=>'EUR/USD · 15 dk',onStop:()=>{stops++;}});
@@ -65,6 +66,7 @@ function addFixtureLayer(){
 form.addEventListener('submit',event=>{event.preventDefault();const text=get('question-input').value;
  if(text==='Hızlı kapatılan istek'){dock.prepare(()=>dock.response('working','Hızlı işlem hazırlanıyor'));return;}
  if(text==='XAU/USD grafiğini beş dakikalık aç ve kapanışa bak'){
+   const rawMessage=text;
    const execute=()=>dock.response('working','Seçilen grafiğin mumları kontrol ediliyor…');
    ${dispatch}
    else execute();
@@ -197,6 +199,26 @@ try{
   assert.equal(await reply.locator('.ar-target .ar-number').textContent(),'3.550,00');
   assert.equal(await reply.locator('.ar-down').textContent(),'↓ Short · Koşullu');
   assert(await reply.locator('.ar-body').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  const summaries=[
+    ['Tetik bekleniyor · XAU/USD · 5 dk · ↓ Short · Koşullu\nKısa dip kırılımı · Brüt getiri/risk 2,00R · Net oran hesaplanamadı\nGiriş koşulu · Kırmızı mum kapanışı < 3.600,00\nTaslak · TP 3.550,00   SL 3.625,00',
+      {'.ar-verdict':'Tetik bekleniyor','.ar-down':'↓ Short · Koşullu','.ar-net':'Net oran hesaplanamadı'}],
+    ['Confirmed · BTC/USD · 60m · ↑ Long · Confirmed\nConfirmed threshold Bullish close > 41,305.24\nTP 42,202.82   SL 40,202.96',
+      {'.ar-verdict':'Confirmed','.ar-up':'↑ Long · Confirmed','.ar-entry .ar-number':'> 41,305.24'}],
+    ['XAU/USD · 5 dk · biquote\nGeçmiş benzerlik · 720 kapanmış mum · 11.12.2026 00:00 UTC → 14.12.2026 15:55 UTC\n46 benzer durum · 42 tetik · 41 simüle giriş · 40 sonucu ölçülen giriş\nHedef 21 (%52,5) · Stop 14 (%35) · Süre dolumu 5 (%12,5)\nTetik yok 4 · Dolum yok 1 · Belirsiz 1',
+      {'.ar-sample':'40 sonucu ölçülen giriş','.ar-outcomes .ar-up':'Hedef 21 (%52,5)','.ar-outcomes .ar-down':'Stop 14 (%35)'}],
+    ['BTC/USD · 60m · Kraken\nHistorical matches · 210 closed candles · 01 Jan → 10 Jan\n5 similar cases · 3 triggered · 3 simulated fills · 3 measurable entries\nTarget 1 · Stop 2 · Time limit 0\nToo few measurable entries to show a rate.',
+      {'.ar-sample':'3 measurable entries','.ar-outcomes .ar-state':'Time limit 0'}]
+  ];
+  for(const [message,items] of summaries){
+    await ask('Örnek yanıt');await event('ready',message);
+    assert.equal(await reply.textContent(),message);
+    for(const [selector,expected] of Object.entries(items)){
+      assert.equal(await reply.locator(selector).count(),1,selector);
+      assert.equal(await reply.locator(selector).textContent(),expected);
+    }
+    assert(await reply.locator('.ar-body').evaluate(e=>e.clientWidth>0&&e.scrollWidth<=e.clientWidth+1));
+  }
+  console.log('ADAM plan and historical sample layout, preserved text and fit at '+width+'px.');
   await ask('Tekrar kontrol');await event('ready','Rechecked · sample\nNo new closed candle since the previous analysis.');
   assert.equal(await reply.locator('.ar-audit').count(),1);
   await ask('FX çiz');

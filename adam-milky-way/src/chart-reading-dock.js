@@ -103,12 +103,18 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     checksList.replaceChildren(...verifiedChecks.map(label=>{const item=make('li');set(item,label);return item;}));
   }
   function activity(kind,detail){
-    const tracing=kind==='drawing';
+    const tracing=kind==='drawing',short=kind==='history'||(kind==='preparing'&&Boolean(detail));
     status.dataset.phase='loading';status.dataset.activity=kind;mark.hidden=true;checks.hidden=true;
     set(activityIcon,tracing?'⌁':'✧');
     set(activityName,tracing?phrase('Chart','Grafik'):'ADAM');
     set(activityMode,tracing?'':phrase('Plan','Plan'));
-    activityMode.hidden=tracing;
+    activityMode.hidden=tracing||short;
+    if(short){
+      stopClock();activityKind=kind;activityRows=[];paintActivityRows();
+      field.hidden=true;activityClock.hidden=true;
+      set(progressTitle,detail);set(progressDetail,'');return;
+    }
+    activityClock.hidden=false;
     set(progressTitle,tracing?phrase('Drawing on the chart','Grafiğe çiziliyor'):phrase('Thinking','Düşünüyor'));
     // The faint background is the accepted prompt, never unsent text or hidden reasoning.
     if(!activityKind){
@@ -310,12 +316,12 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));
     input.focus({preventScroll:true});
   });
-  function prepare(run){
+  function prepare(run,{historyQuery=false}={}){
     if(pane.hidden||!lastMessage){run();return;}
     const turn=historyTurn,scope=JSON.stringify(getScreenshotScope?.()??null);
     const follow=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<56;
     preparing=true;
-    response('preparing','');
+    response('preparing',historyQuery?phrase('Checking the saved setup…','Kayıtlı kurulum kontrol ediliyor…'):'');
     if(follow)scroll.scrollTop=scroll.scrollHeight;
     const ready=()=>{
       if(turn!==historyTurn||cancelled||!preparing)return;
@@ -354,7 +360,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   function response(kind,detail){
     if(kind==='ready'||kind==='notice')layoutReply(answer);
     if(!lastMessage||cancelled||(preparing&&kind!=='preparing'))return;
-    if(!['working','drawing','matching','preparing'].includes(kind)){
+    if(!['working','drawing','matching','preparing','history'].includes(kind)){
       if(!pending&&['success','error','timeout','clarify'].includes(status.dataset.phase))return;
       const follow=pending&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<60;
       history.finish(historyTurn,{kind:kind==='timeout'?'error':kind==='clarify'?'notice':kind,answer:answer.textContent});
