@@ -80,24 +80,31 @@ export function formatAdamHistoricalAnalogs(reference,result,{phrase,format,time
   const denominator=t('Rate denominator: target + stop + fully observed time limit. No trigger, cancellation, ambiguous order and incomplete follow-up are excluded.',
     'Oranın paydası hedef + stop + tam izlenmiş süre dolumu. Girişsiz, iptal, sırası belirsiz ve takibi eksik örnekler hariç.');
   if(method)return [heading,
-    t('Same rule, side and trend. Each historical setup uses the preceding 24 closes and its own levels. Each distance may differ by 45% or 0.20 ATR, whichever is larger.',
-      'Aynı kural, yön ve trend. Her aday kendi 24 kapanışından hesaplanır. Tetik, risk ve hedef mesafelerinde tolerans, ATR cinsinden farkın 0,20 ATR veya referans mesafesinin %45 değerinden büyük olanıdır.'),
+    t('Same rule, side and trend. Each setup uses its own 24 closes. Tolerance per ATR-scaled distance is the larger of 0.20 and 0.45 times the reference distance.',
+      'Her adayın seviyelerini o günkü 24 kapanıştan hesapladım. Kural, yön ve eğilim aynı olmalı. Her mesafede 0,20 ATR ile referans mesafesinin 0,45 katından büyük olanı sınır aldım.'),
     t('After a confirmed close, simulate the next open only between stop and target. Non-overlapping follow-up from setup, bars: ',
       'Kapanış tetiğinden sonraki açılış yalnız stop ile hedef arasındaysa giriş sayılır. Kurulumdan itibaren çakışmayan takip süresi ')+reference.horizon+t('.',' mum.'),
     t('Denominator ','Payda ')+c.target+' + '+c.stop+' + '+c.timeLimit+' = '+finished+'. '+denominator,
     t('Minimum 20 measurable entries.','Oran için en az 20 belirli sonuç gerekir.'),analogComparisonLine(result,t,percent,format)].filter(Boolean).join('\n');
-  return [heading,t('Historical matches','Geçmiş benzerlik')+' · '+barCount+t(' loaded closed candles',' yüklü kapanmış mum')+
-      ' · '+time(firstClose)+' → '+time(lastClose),
+  const range=t('Historical matches','Geçmiş benzerlik')+' · '+barCount+t(' closed candles',' kapanmış mum')+
+    ' · '+time(firstClose)+' → '+time(lastClose);
+  const criteria=t('Same setup, side and trend. Trigger, risk and target distances are scaled by ATR.',
+    'Aynı kurulum, yön ve eğilim. Tetik, risk ve hedef mesafeleri ATR’ye göre karşılaştırıldı.');
+  if(compact&&!total)return [heading,range,t('No matching setups. No rate calculated.',
+    'Benzer kurulum bulamadım. Oran hesaplamadım.'),criteria].join('\n');
+  const excluded=[[t('No trigger','Tetik yok'),c.noTrigger],[t('Cancelled','İptal'),c.cancelled],
+    [t('No fill','Dolum yok'),c.unfilled??0],[t('Ambiguous','Belirsiz'),c.ambiguous],
+    [t('Incomplete','Takip eksik'),c.incomplete]].filter(([,n])=>!compact||n>0);
+  return [heading,range,
     total+t(' similar cases',' benzer durum')+countText+' · '+finished+t(' measurable entries',' sonucu ölçülen giriş'),
     [t('Target ','Hedef ')+show(c.target,0),t('Stop ','Stop ')+show(c.stop,1),t('Time limit ','Süre dolumu ')+show(c.timeLimit,2)].join(' · '),
-    [t('No trigger ','Tetik yok ')+c.noTrigger,t('Cancelled before entry ','Girişten önce iptal ')+c.cancelled,
-      t('No fill ','Dolum yok ')+(c.unfilled??0),t('Ambiguous ','Belirsiz ')+c.ambiguous,t('Incomplete follow-up ','Takip eksik ')+c.incomplete].join(' · '),
+    excluded.map(([label,n])=>label+' '+n).join(' · '),
     rate===null?t('Too few measurable entries to show a rate.','Oran vermek için sonucu ölçülen giriş sayısı az.'):
       compact?'':t('Historical target rate: ','Geçmişte hedefe ulaşma oranı: ')+percent(rate)+
         ' ('+format(c.target)+' / '+format(finished)+').',
     compact?'':denominator,
     compact?'':analogComparisonLine(result,t,percent,format),
-    t('Same setup, side and trend class; similar ATR-scaled trigger, stop and target distances. Historical simulation, not today’s chance or a real fill.',
-      'Aynı kurulum, yön ve trend sınıfı; ATR’ye göre benzer tetik, stop ve hedef mesafeleri. Geçmiş simülasyon, bugünkü ihtimal veya gerçek dolum değil.'),
+    criteria+' '+t('Historical simulation only. No current probability or real fill is implied.',
+      'Geçmiş simülasyon bugünkü başarı olasılığını veya gerçek dolumu göstermez.'),
   ].filter(Boolean).join('\n');
 }

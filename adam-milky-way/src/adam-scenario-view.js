@@ -547,7 +547,7 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     // are context for the same move, not additional votes for a direction.
     const levels=s.context,high=levels.highs.at(-1),low=levels.lows.at(-1);
     const pivot=high&&low?t('Last swing low/high ','Son dönüş dibi/tepesi ')+price(low[1])+' / '+price(high[1]):reading.edge;
-    const line=[reading.trend,t('Close ','Kapanış ')+price(s.last),reading.rsi,'ATR14 '+price(s.atr)].join(' · ');
+    const line=[reading.status,t('Close ','Kapanış ')+price(s.last),reading.rsi,'ATR14 '+price(s.atr)].join(' · ');
     return {text:[heading+' · '+source+' · '+time(s.at),line,
       [reading.event,pivot,s.reading.recent?reading.action:''].filter(Boolean).join(' · ')].join('\n'),
       details:[complete.text,complete.details].filter(Boolean).join('\n')};

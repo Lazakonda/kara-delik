@@ -20,6 +20,7 @@ for(const s of ['İşlem önerisi sun','burada bir kurulum var mı?','şuna bir 
   assert.equal(parse(s)?.kind,'scan',s);assert.equal(parse(s)?.plot,true,s);
 }
 assert(isAdamAnalogMethod('neden böyle hesapladın?'));
+assert.equal(parse('işlem çizimini geri al')?.kind,'remove');
 const plan={entry:100,stop:90,target:120,direction:1,mode:'breakout'};
 assert.equal(netRatio(plan,400),16/14);
 const bar=(i,o,h,l,c)=>[600+i*60,o,h,l,c],inside=i=>bar(i,101,110,100,105);

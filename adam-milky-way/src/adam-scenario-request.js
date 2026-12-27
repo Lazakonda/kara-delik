@@ -50,9 +50,13 @@ export function readScenarioRequest(raw,resolve,context=false){
      /^analy[sz]e (?:it |this )?and (?:animate the drawing|draw (?:it )?on the chart)$/.test(brief)||
      /^(?:grafige|grafikte) cizerek anali[zs] et$/.test(brief)||
      /^anali[zs] edip grafikte goster$/.test(brief)||
-     /^grafigi animasyonla anali[zs] et$/.test(brief))
+     /^grafigi animasyonla anali[zs] et$/.test(brief)||
+     /^(?:(?:bi|bir) )?anali[zs] et de grafige ciz$/.test(brief)||
+     /^grafigi incele ve ciz$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',tour:true};
   if(/^(?:cizmeden anali[zs] et|anali[zs] et ama cizme|analy[sz]e without drawing)$/.test(brief)||
+     /^cizmeden (?:(?:bi|bir) )?anali[zs] etsene$/.test(brief)||
+     /^grafigi (?:(?:bi|bir) )?yorumla ama cizme$/.test(brief)||
      /^anali[zs] et (?:(?:ama )?animasyon (?:istemiyorum|yapma)|(?:(?:ve|ama) )?sadece (?:yaziyla|metinle) (?:anlat|acikla))$/.test(brief)||
      /^analy[sz]e (?:it |this )?(?:and (?:show only text|explain in text only)|but (?:don t|do not) animate)$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};

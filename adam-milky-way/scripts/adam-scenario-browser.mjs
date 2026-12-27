@@ -28,6 +28,7 @@ import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 import {validBar as validMarketBar} from '/src/market.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
 import {describeTradeFeedContext} from '/src/trade-feed-context.js';
+import {describeChartDecision as realChartDecision} from '/src/chart-decision-summary.js';
 import {visibleBiquoteMarketStatus} from '/src/biquote-market-status.js';
 const useEnglish=new URLSearchParams(location.search).get('lang')==='en';
 const language=useEnglish?'en':'tr';
@@ -106,7 +107,15 @@ ${source('let adamPeriodRefresh=0;', "byId('symbols').addEventListener('change'"
 window.switchPeriod=p=>{byId('lens').value=p;byId('lens').dispatchEvent(new Event('change'));};
 window.otherNativeTab=()=>{nativeTab='other';};
 
-const chartDecisionInput=()=>({}),describeChartDecision=()=>({data:'ready',entry:'no-match'});
+let fixtureConfirmation=null;
+const chartDecisionInput=now=>fixtureConfirmation?{...fixtureConfirmation,now:now??Date.now()/1000}:{};
+const describeChartDecision=(input,t)=>fixtureConfirmation?realChartDecision(input,t):{data:'ready',entry:'no-match'};
+window.confirmFixtureDecision=()=>{
+ const entry=bars.at(-1)[4];
+ fixtureConfirmation={readiness:'latest',feedKind:'ready',validUntil:Date.now()/1000+2,planMode:'breakout',
+   decision:{kind:'standard',reason:'technical',levels:{entry,stop:entry-8,target:entry+20}}};
+};
+window.expireFixtureDecision=()=>{marketNow=fixtureConfirmation.validUntil*1000;};
 ${source('function liveCandidateContext(', 'function frozenChartDecision(')}
 const originalLiveCandidateContext=liveCandidateContext;
 liveCandidateContext=()=>byId('clear-history-pan').dataset.gapTour?originalLiveCandidateContext():{kind:'ready'};
@@ -426,6 +435,26 @@ try{
   assert.equal(await canvas.getAttribute('data-markup-count'),'0');
   assert(Number(await canvas.getAttribute('data-draws'))>markFrames+1);
   console.log('Compact FX analysis labels stay after animation and clear separately at',width);
+  for(const prompt of ['Çizmeden bi analiz etsene','Grafiği bi yorumla ama çizme']){
+    const draws=await canvas.getAttribute('data-draws');
+    await send(prompt);await wait(/BTC\/USD · 5 dk · Kapanmış mumlar/);
+    assert.equal(await canvas.getAttribute('data-markup-count'),'0',prompt);
+    assert.equal(await canvas.getAttribute('data-draws'),draws,prompt);
+  }
+  for(const prompt of ['Bi analiz et de grafiğe çiz','Grafigi incele ve ciz']){
+    await send(prompt);await wait(/Grafikteki işaretler/i);
+    assert.match(await answer.innerText(),/BTC\/USD · 5 dk/);
+    assert(Number(await canvas.getAttribute('data-markup-count'))>0,prompt);
+    await send('Analiz işaretlerini kaldır');await wait(/Analiz işaretlerini kaldırdım/);
+  }
+  const colloquialDraws=await canvas.getAttribute('data-draws');
+  for(const prompt of ['Bi analiz et de grafiğe çizme','Analiz etme ama çiz',
+    'Çizmeden bi analiz etsene ve emir aç','Bi analiz et de grafiğe çiz ve emir aç']){
+    await send(prompt);assert.equal(await answer.innerText(),'No match',prompt);
+  }
+  assert.equal(await canvas.getAttribute('data-draws'),colloquialDraws);
+  assert.equal(await canvas.getAttribute('data-markup-count'),'0');
+  console.log('Four colloquial Turkish analysis requests preserve text, drawing and negation boundaries at',width);
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.emulateMedia({reducedMotion:'reduce'});
   await send('XAUUSD işlem önerisi ver');
@@ -439,7 +468,8 @@ try{
   await wait(/Güncel doğrulanmış karar · mum kapanışı/);
   await page.evaluate(()=>window.correctLastDecisionCandle());
   await send('Şimdi ne değişirse karar değişir?');
-  await wait(/Eski eşiği kullanmadım/);
+  await wait(/Güncel mumlar doğrulandı, fakat bu mumlara ait doğrulanmış karar yok/);
+  assert.match(await answer.innerText(),/Eski eşiği kullanmadım.*\nYeni analiz veya çizim yapmadım/);
   assert.doesNotMatch(await answer.innerText(),/Eksik koşul|TP |SL /);
   await send('O zaman neden bekledin?');
   await wait(/Yüklü veride aynı mum artık farklı/);
@@ -450,6 +480,35 @@ try{
   await send('O zaman neden bekledin?');
   await wait(/önceki karar kaydı yok/);
   console.log('Recorded decision survives a candle correction without exposing its previous threshold as current at',width);
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await send('İşlem sun');
+  await wait(/Giriş, stop veya hedef vermedim/);
+  const separationDraws=await canvas.getAttribute('data-draws');
+  await send('Şimdi ne değişirse karar değişir?');
+  await wait(/Veri doğrulandı, ancak kurallara uyan giriş yok/);
+  await page.evaluate(()=>window.setRetainedFeed(true));
+  await send('Şimdi ne değişirse karar değişir?');
+  await wait(/Güncel mum verisi doğrulanamadı/);
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |süresi doldu/);
+  assert.equal(await canvas.getAttribute('data-draws'),separationDraws);
+  await page.evaluate(()=>{window.setRetainedFeed(false);window.confirmFixtureDecision();});
+  await send('İşlem sun');
+  await wait(/Teyitli/);
+  const confirmedDraws=await canvas.getAttribute('data-draws');
+  await send('O zamanki kararın neydi?');
+  await wait(/giriş teyitliydi/);
+  const historicalDecision=await answer.innerText();
+  await page.evaluate(()=>window.expireFixtureDecision());
+  await send('Şimdi ne değişirse karar değişir?');
+  await wait(/Önceki grafik teyidinin süresi doldu/);
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |verisi doğrulanamadı/);
+  await send('O zamanki kararın neydi?');
+  await wait(/giriş teyitliydi/);
+  assert.equal(await answer.innerText(),historicalDecision);
+  assert.equal(await canvas.getAttribute('data-draws'),confirmedDraws);
+  console.log('Verified no-entry, missing data and exactly expired confirmation remain distinct at',width);
+
   await page.emulateMedia({reducedMotion:'no-preference'});
 
   await page.goto('http://127.0.0.1:'+server.address().port+'/?period-follow');
@@ -547,11 +606,13 @@ try{
     console.log('ADAM historical analogs answer in chat without moving or repainting at',width,tr);
     assert.equal(await page.evaluate(()=>window.observeDraftStop()),true);
     await canvas.click(); // Change 5m to 60m; chart owner generation also changes.
+    const switched=await page.evaluate(()=>window.setupScene());
     const oldTrace=await trace.textContent();
     await send('Emin misin?'); // Never silently reopen the original period.
     await wait(tr?/Daha yeni doğrulanmış bir kapanış yok.*Taslak duraklatılmış durumda/is:
       /No newer verified close.*The draft remains paused/is);
-    assert.equal(await canvas.getAttribute('data-latest-close'),anchor);
+    assert.equal(await page.evaluate(()=>window.setupScene()),switched);
+    assert.match(await answer.innerText(),tr?/XAU.USD · 5 dk · biquote/:/XAU.USD · 5m · biquote/);
     assert.equal(await page.evaluate(()=>window.sourceInterval()),'60');
     assert.equal(await canvas.getAttribute('data-reference-only'),'true','only the historical reference may remain');
     assert.doesNotMatch((await trace.textContent()).slice(oldTrace.length),/kapanmış mum kontrolü|checks on closed candles|Çizim grafikte doğrulandı|Chart overlay rendered/i);
@@ -601,7 +662,7 @@ try{
     assert.equal(await canvas.getAttribute('data-visible'),'true');
     await page.emulateMedia({reducedMotion:'no-preference'});
     const prior=Number(await canvas.getAttribute('data-draws'));
-    await send('işlem çizimini geri al');await wait(/İşlem çizimini kaldırdım/);
+    await send('geri al');await wait(/İşlem çizimini kaldırdım/);
     assert(Number(await canvas.getAttribute('data-draws'))>prior+1);
     assert.equal(await canvas.getAttribute('data-visible'),'false');
     await send('Geçmişe bak');await wait(/Geçmiş benzerlik/);

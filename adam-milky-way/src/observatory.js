@@ -1,6 +1,6 @@
 import {createKrakenFxPriceSteps,fxVerifiedPriceText} from './kraken-fx-price-step.js?v=99897';
 import {H4_SECONDS,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann,isAdamH4Auto,readAdamH4Command,formatH4BreakoutReading,paintH4GannBands} from './h4-breakout-gann.js?v=99888';
-import {readScenarioRequest} from './adam-scenario-request.js?v=99899';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99902';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99897';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99897';
 import {recordSetup,scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99897';
@@ -166,7 +166,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99899";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99902";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2591,12 +2591,12 @@ function currentChartCandidates(){
 let chartLevelNote=null,chartLevelToggle=null;
 let chartDiagnosisDecision=null, chartDiagnosisMarket=null, updateChartDecision=null;
 const chartDiagnosisKey=()=>[request,marketRevision,loadedInterval,currentChartLevelMode(),replayEnd,chartOffset].join('|');
-function chartDecisionInput(){
+function chartDecisionInput(now=Date.now()/1000){
   const readiness=view!=='bars'?'hidden':chartDiagnosisMarket?.kind??'loading';
   const feedKind=view==='bars'?liveCandidateContext().kind:null;
   const current=chartDiagnosisDecision?.key===chartDiagnosisKey()&&chartDiagnosisDecision.plan===frozenTradePlan?
     chartDiagnosisDecision:null;
-  return {readiness,feedKind,decision:current?.decision,validUntil:current?.validUntil,now:Date.now()/1000,
+  return {readiness,feedKind,decision:current?.decision,validUntil:current?.validUntil,now,
     originalPlan:current?.plan,planMode:frozenTradePlan?.mode,issue:feedIssue,freshnessWarning:feedWarning};
 }
 function renderChartDecisionSummary(){
@@ -3246,6 +3246,18 @@ let lastAdamChartRetry=null;
 function cancelAdamChartRetryReceipt(){
   if(lastAdamChartRetry?.phase==='pending')lastAdamChartRetry=null;
 }
+function adamRetryAnalysisStatus(){
+  const feed=liveCandidateContext();
+  if(feed.kind==='gap'&&state==='ready'&&!feedWarning&&navigator.onLine!==false)
+    return phrase('The current candle series still has gaps. It is not ready for a new analysis.',
+      'Güncel mum dizisinde hâlâ boşluk var. Yeni analiz için hazır değil.');
+  const gate=studyGate();
+  return gate.ready?phrase(
+    'The current candles are ready for a fresh analysis. No analysis was started.',
+    'Güncel mumlar yeni analize hazır. Analiz başlatmadım.'):phrase(
+    'Current candles are not verified for a new analysis. No analysis was started.',
+    'Güncel mumlar yeni analiz için doğrulanmadı. Analiz başlatmadım.');
+}
 function readAdamChartRetryReceipt(){
   const receipt=lastAdamChartRetry,current=adamChartRetryOwner();
   if(!receipt||receipt.owner!==current||pairWorkspace?.isOpen()||source==='CSV'||
@@ -3257,7 +3269,7 @@ function readAdamChartRetryReceipt(){
       'ADAM’ın yeniden denemesi hâlâ sürüyor. Yeni istek başlatmadım.');
   const label=receipt.symbol+' · '+receipt.interval+phrase(' min',' dk');
   return label+' · '+(receipt.phase==='loaded'?phrase(
-    'Candles loaded on the last ADAM retry.', 'ADAM’ın son yeniden denemesinde mumlar yüklendi.'):
+    'Candles loaded on the last ADAM retry.', 'ADAM’ın son yeniden denemesinde mumlar yüklendi.')+'\n'+adamRetryAnalysisStatus():
     phrase('On the last ADAM retry I could not verify that candles loaded.',
       'ADAM’ın son yeniden denemesinde mumların yüklendiğini doğrulayamadım.'));
 }
@@ -3309,7 +3321,7 @@ async function runAdamChartRetry(owner){
   if(!canReply)return;
   if(!loaded)return notice('I retried, but could not verify that the candles loaded.','Yeniden denedim ama mumların yüklendiğini doğrulayamadım.');
   replyAdam(symbol+' · '+interval+phrase(' min',' dk')+' · '+phrase(
-    'Candles loaded on the same chart after retrying.','Yeniden denemeden sonra aynı grafikte mumlar yüklendi.'));
+    'Candles loaded on the same chart after retrying.','Yeniden denemeden sonra aynı grafikte mumlar yüklendi.')+'\n'+adamRetryAnalysisStatus());
 }
 
 function adamAutoRefreshEditOwner(){
@@ -10325,7 +10337,7 @@ function answerSavedAnalogs(method){
   if(analogReceipt?.ref===ref){presentResult(analogReceipt.result);return;}
   const controller=new AbortController(),turn={matchingLocal:true,dialogueJob:controller,studyJob:true};
   chartQuestion=turn;
-  chartReadingDock.response('working',phrase('Comparing historical setups…','Geçmiş kurulumlar karşılaştırılıyor…'));
+  chartReadingDock.response('history',phrase('Comparing historical setups…','Geçmiş kurulumlar karşılaştırılıyor…'));
   const raf=requestAnimationFrame(()=>{
     if(chartQuestion!==turn||controller.signal.aborted)return;
     try{
@@ -10662,14 +10674,14 @@ function askAdamH4(command){
   });
 }
 function studyGate(){
-  const input=chartDecisionInput(),shown=describeChartDecision(input,phrase),feed=liveCandidateContext();
+  const now=Date.now()/1000,input=chartDecisionInput(now),shown=describeChartDecision(input,phrase),feed=liveCandidateContext();
   const extra=isExtraChartPeriod(String(loadedInterval));
-  const now=Date.now()/1000,step=Number(loadedInterval)*60,last=bars.at(-1)?.[0];
+  const step=Number(loadedInterval)*60,last=bars.at(-1)?.[0];
   const closed=currentBiquoteSession()?.kind==='closed';
   const ready=canUseChartTabs()&&!tracked&&!chartOffset&&!feedWarning&&autoFollow&&!closed&&
     !byId('pair-compare')?.open&&navigator.onLine!==false&&last+step<=now&&now-last-step<=step+120&&
     (extra||feed.kind==='ready'&&shown?.data==='ready');
-  return {ready,now,status:extra?'comparison':shown?.entry,levels:extra?null:input.decision?.levels,
+  return {ready,now,closed,status:extra?'comparison':shown?.entry,levels:extra?null:input.decision?.levels,
     original:input.originalPlan,mode:input.planMode,until:input.validUntil,note:closed?phrase('Market closed.','Piyasa kapalı.'):
       !autoFollow?phrase('Automatic refresh is paused.','Otomatik yenileme duraklatıldı.'):
       extra?phrase('Research only on this interval.','Bu periyotta yalnızca koşullu analiz yapılır.'):
@@ -10758,7 +10770,7 @@ function undoStudyReply(target){
   const result=unwindStudy(target,ok=>{
     if(chartQuestion===owner)replyAdam(ok?copy(true):studyNotice());
   });
-  if(result==='reversing'){chartQuestion=owner;renderChartAnswer();return;}
+  if(result==='reversing'){chartQuestion=owner;chartReadingDock.response('working',owner.workspaceReply);return;}
   if(result==='removed')draw();
   replyAdam(copy(result==='removed'));
 }
@@ -11417,17 +11429,35 @@ function replyAdamDecisionExplanation(mode){
       phrase('Historical explanation only. No new analysis or drawing.',
         'Bu, geçmiş kararın açıklaması. Yeni analiz veya çizim yapmadım.')].filter(Boolean).join('\n'));return;
   }
-  const study=lastCompletedAdamStudy,gate=studyGate(),row=study?adamDecisionCandle(study):null;
-  if(!row||!study.decisionCandle?.every((value,i)=>value===row[i])||!gate.ready||!sameStudyMarket(study)||study.scope!==studyScope()||
-    study.revision!==studyRevision()||study.key!==studyDecisionKey(gate)){
-    replyAdam(heading+'\n'+phrase(
-      'There is no verified decision for the current data. I will not reuse an old threshold. Ask for a fresh analysis once the candles are verified.',
-      'Güncel veriye ait doğrulanmış karar yok. Eski eşiği kullanmadım. Mumlar doğrulandığında yeniden analiz iste.'));return;
+  const study=lastCompletedAdamStudy,gate=studyGate();
+  const say=text=>replyAdam(heading+'\n'+text+'\n'+phrase(
+    'I did not run a new analysis or add a drawing.','Yeni analiz veya çizim yapmadım.'));
+  if(!gate.ready){
+    say(gate.closed?phrase('The provider shows this market is closed. I did not verify a live decision.',
+      'Sağlayıcı piyasayı kapalı gösteriyor. Canlı bir karar doğrulamadım.'):
+      !autoFollow||chartOffset?phrase('The chart is not following the latest candle. I did not reuse a past threshold.',
+        'Grafik son mumu takip etmiyor. Eski eşiği kullanmadım.'):
+      phrase('Current candle data could not be verified. This is not a no-entry decision.',
+        'Güncel mum verisi doğrulanamadı. Bu, uygun giriş yok anlamına gelmez.'));return;
+  }
+  const row=study?adamDecisionCandle(study):null;
+  const matched=Boolean(row&&study.decisionCandle?.every((value,i)=>value===row[i])&&
+    sameStudyMarket(study)&&study.scope===studyScope()&&study.revision===studyRevision());
+  if(matched&&study.selection?.kind==='confirmed'&&Number.isFinite(study.decisionUntil)&&gate.now>=study.decisionUntil){
+    say(phrase('The previous chart confirmation expired. There is no current confirmation for that recorded plan.',
+      'Önceki grafik teyidinin süresi doldu. Kayıtlı plan için güncel teyit yok.'));return;
+  }
+  if(!matched||study.key!==studyDecisionKey(gate)){
+    say(phrase(
+      'Current candles are verified, but there is no verified decision for these candles. Ask for a fresh analysis. I did not reuse an old threshold.',
+      'Güncel mumlar doğrulandı, fakat bu mumlara ait doğrulanmış karar yok. Yeni analiz iste. Eski eşiği kullanmadım.'));return;
   }
   const stopped=studyStopTouched(study,false);
   const detail=stopped?phrase(
     'The draft is paused after a stop touch. A price crossing alone cannot restore it; a fresh setup is required.',
     'Stop teması sonrası taslak duraklatıldı. Fiyatın eşiği geçmesi taslağı geri getirmez; yeni kurulum gerekir.'):
+    study.selection?.kind==='hold'?phrase('The data was verified, but no entry met the rules. ','Veri doğrulandı, ancak kurallara uyan giriş yok. ')+
+      studyDecisionReason(study,{price:priceText,t:phrase}):
     studyDecisionReason(study,{price:priceText,t:phrase});
   replyAdam([heading,phrase('Current checked decision · candle close: ','Güncel doğrulanmış karar · mum kapanışı: ')+
     timeLabel(study.scan.at),detail,phrase('I did not run a new analysis or add a drawing.',
@@ -11565,7 +11595,7 @@ function runScenarioRequest(intent){
       const note=saved.stopTouched?pausedStudyReviewNotice():phrase(
         'I cannot verify a newer source close in this view. The chart has not moved.',
         'Bu görünümde kaynak grafiğin yeni kapanışını doğrulayamıyorum. Açık grafiği değiştirmedim.');
-      replyAdam(title+'\n'+note);return;
+      replyAdam(title+'\n'+note+(saved.stopTouched?phrase(' The chart has not moved.',' Açık grafiği değiştirmedim.') : ''));return;
     }
     if(intent.focus==='review-receipt'){
       const completed=lastCompletedAdamStudy;
@@ -11678,7 +11708,8 @@ function runScenarioRequest(intent){
     }
     if(intent.focus==='plot-status'){replyAdam(scenarioPlotStatus(previous));return;}
     if(!sameStudyMarket(previous)){
-      replyAdam(phrase('Ask for a plan on this chart first.','Bu grafikte kontrol edilecek bir plan yok. Önce işlem önerisi iste.'));return;
+      replyAdam(intent.focus?phrase('Ask for a plan on this chart first.','Bu grafikte kontrol edilecek bir plan yok. Önce işlem önerisi iste.'):
+        phrase('Which plan should I recheck?','Hangi planı yeniden kontrol edeyim?'));return;
     }
     if(intent.focus==='plan-freshness'){
       if(!canUseChartTabs()||pairWorkspace?.isOpen()||byId('pair-compare')?.open||state!=='ready'){
@@ -12067,6 +12098,8 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       if(focus!=='read'){
         const decisionBar=adamDecisionCandle(study);
         if(decisionBar)study.decisionCandle=Object.freeze(decisionBar.slice(0,5));
+        if(study.selection?.kind==='confirmed'&&Number.isFinite(current.until)&&current.until>current.now)
+          study.decisionUntil=current.until;
         lastCompletedAdamStudy=study;
         if(!automatic&&!review){
           rememberAdamDecision(study);
@@ -12333,6 +12366,11 @@ byId('question-form').addEventListener('submit', (event) => {
     /^(?:(?:adam|lutfen) )*(?:analiz (?:isaretlerini|cizimlerini) (?:kaldir|sil|geri al)|clear analysis marks)$/.test(normalizeAdam(rawMessage))){
     undoStudyReply('marks');return;
   }
+  if(chartReadingDock?.isOpen()&&/^(?:(?:adam|peki) )?buna[.!?]?$/i.test(rawMessage.trim())){
+    replyAdam(savedSetup?phrase('Recheck the plan or compare it with earlier setups?',
+      'Planı tekrar kontrol mü edeyim, geçmiş örnekleri mi karşılaştırayım?'):
+      phrase('Which setup do you mean?','Hangi kurulumu kastediyorsun?'));return;
+  }
   if(chartReadingDock?.isOpen()&&(isAdamHistoricalAnalogs(rawMessage)||isAdamAnalogMethod(rawMessage))){
     answerSavedAnalogs(isAdamAnalogMethod(rawMessage));return;
   }
@@ -12356,6 +12394,11 @@ byId('question-form').addEventListener('submit', (event) => {
   if(chartReadingDock?.isOpen()&&isAdamAmbiguousDirectIct(rawMessage)){
     replyAdam(phrase('To draw ICT marks, send “Draw ICT”. Nothing was drawn.',
       'ICT işaretlerini çizmek için “ICT çiz” yaz. Yeni çizim yapmadım.'));return;
+  }
+  if(chartReadingDock?.isOpen()&&choiceTurn?.comparisonStudy&&/^(?:geri al|undo)[.!]?$/i.test(rawMessage.trim())){
+    const prior=choiceTurn.comparisonStudy;
+    if(prior.markupSaved&&retainedAnalysisMarkup()===prior.markup){undoStudyReply('marks');return;}
+    if(prior===adamScenarioLayer&&studyProjection()===prior){undoStudyReply('plan');return;}
   }
   if(chartReadingDock?.isOpen()&&isAdamBareDraw(rawMessage)){
     const selected=choiceTurn?.comparisonStudy;
@@ -12719,7 +12762,8 @@ byId('question-form').addEventListener('submit', (event) => {
     }
     const editIntent=chartReadingDock.workspace?.request?.(input);
     const preferOverlay=readAdamOverlayRemoval(input);
-    const bulkUndo=editIntent?.kind==='undo'&&(editIntent.explicit||layerMostRecent&&indicatorEditState().undo||!guided.get());
+    const bulkUndo=editIntent?.kind==='undo'&&(editIntent.explicit||layerMostRecent&&indicatorEditState().undo||
+      (!guided.get()&&!studyProjection()&&!retainedAnalysisMarkup()));
     if(editIntent&&(!preferOverlay||bulkUndo)&&!(editIntent.kind==='toggle'&&readAdamLayerCommand(input))){
       const target=resolveChartQuestion(input.replace(/\b(?:SL\s*\/\s*TP|BOS\s*\/\s*CHoCH)\b/gi,' '),instruments);
       const period=adamExplicitInterval(input);
@@ -13200,7 +13244,8 @@ byId('question-form').addEventListener('submit', (event) => {
   if (instrument) selectInstrument(instrument);
   else loadMarket();
   };
-  if(chartReadingDock?.isOpen()&&chartReadingDock.workspace&&chartReadingDock.prepare)chartReadingDock.prepare(execute);
+  if(chartReadingDock?.isOpen()&&chartReadingDock.workspace&&chartReadingDock.prepare)
+    chartReadingDock.prepare(execute,{historyQuery:isAdamHistoricalAnalogs(rawMessage)||isAdamAnalogMethod(rawMessage)});
   else execute();
 });
 

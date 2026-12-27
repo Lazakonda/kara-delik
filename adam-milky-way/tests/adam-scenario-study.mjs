@@ -5,6 +5,15 @@ import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from '../src/
 import {readFileSync} from 'node:fs';
 const resolve=q=>({'xauusd':'XAU/USD','xau/usd':'XAU/USD',altin:'XAU/USD',btc:'BTC/USD'}[q]);
 const parse=(s,context=false)=>readScenarioRequest(s,resolve,context);
+for (const text of ['Çizmeden bi analiz etsene','Grafiği bi yorumla ama çizme','Çizmeden bir analiz etsene','Grafigi incele ve cizme'])
+  assert.deepEqual(parse(text),{kind:'scan',symbol:null,interval:null,plot:false,focus:'read'},text);
+for (const text of ['Bi analiz et de grafiğe çiz','Grafigi incele ve ciz','Bir analiz et de grafiğe çiz'])
+  assert.deepEqual(parse(text),{kind:'scan',symbol:null,interval:null,plot:false,focus:'read',tour:true},text);
+for (const text of ['Bi analiz et de grafiğe çizme','Analiz etme ama çiz',
+  'Çizmeden bi analiz etsene ve emir aç','Grafiği bi yorumla ama çizme ve alarm kur','Bi analiz et de grafiğe çiz ve emir aç',
+  'Bi analiz et de grafiğe çiz ya da sil','"Bi analiz et de grafiğe çiz"'])
+  assert.equal(parse(text),null,text);
+
 for(const line of ['işlem sun','bana işlem sunsana','adam işlem sunabilir misin?','işlem önerisi sun'])
   assert.deepEqual(parse(line),{kind:'scan',symbol:null,interval:null,plot:true},line);
 

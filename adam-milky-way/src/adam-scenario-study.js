@@ -349,7 +349,9 @@ export function scenarioHistoricalAnalogs(input,ref){
   // Only provide rates when this is the rule that produced the displayed
   // plan. Do not attribute a separately confirmed plan to another recipe.
   const actual=candidates(current,cadence,cost,mode).find(r=>r.mode===mode&&r.direction===levels.direction);
-  if(!actual?.plan||!['entry','stop','target'].every(k=>actual.plan[k]===levels[k]))return null;
+  if(!actual?.plan||!['entry','stop','target'].every(k=>actual.plan[k]===levels[k])||
+    (levels.pattern??null)!==(actual.plan.pattern??null)||
+    (levels.ruleVersion&&actual.plan.ruleVersion&&levels.ruleVersion!==actual.plan.ruleVersion))return null;
   const anchors=[];
   let next=23;
   for(let i=23;i<data.length-1;i++){
