@@ -420,6 +420,26 @@ try{
   await wait(/Analiz işaretlerini kaldırdım/);
   assert.equal(await canvas.getAttribute('data-markup-count'),'0');
   console.log('Compact FX analysis labels stay after animation and clear separately at',width);
+  for(const prompt of ['Çizmeden bi analiz etsene','Grafiği bi yorumla ama çizme']){
+    const draws=await canvas.getAttribute('data-draws');
+    await send(prompt);await wait(/BTC\/USD · 5 dk · Kapanmış mumlar/);
+    assert.equal(await canvas.getAttribute('data-markup-count'),'0',prompt);
+    assert.equal(await canvas.getAttribute('data-draws'),draws,prompt);
+  }
+  for(const prompt of ['Bi analiz et de grafiğe çiz','Grafigi incele ve ciz']){
+    await send(prompt);await wait(/Grafikteki işaretler/i);
+    assert.match(await answer.innerText(),/BTC\/USD · 5 dk/);
+    assert(Number(await canvas.getAttribute('data-markup-count'))>0,prompt);
+    await send('Analiz işaretlerini kaldır');await wait(/Analiz işaretlerini kaldırdım/);
+  }
+  const colloquialDraws=await canvas.getAttribute('data-draws');
+  for(const prompt of ['Bi analiz et de grafiğe çizme','Analiz etme ama çiz',
+    'Çizmeden bi analiz etsene ve emir aç','Bi analiz et de grafiğe çiz ve emir aç']){
+    await send(prompt);assert.equal(await answer.innerText(),'No match',prompt);
+  }
+  assert.equal(await canvas.getAttribute('data-draws'),colloquialDraws);
+  assert.equal(await canvas.getAttribute('data-markup-count'),'0');
+  console.log('Four colloquial Turkish analysis requests preserve text, drawing and negation boundaries at',width);
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.emulateMedia({reducedMotion:'reduce'});
   await send('XAUUSD işlem önerisi ver');
