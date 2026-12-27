@@ -49,6 +49,18 @@ export function readScenarioRequest(raw,resolve,context=false){
      /^anali[zs] et (?:(?:ama )?animasyon (?:istemiyorum|yapma)|(?:(?:ve|ama) )?sadece (?:yaziyla|metinle) (?:anlat|acikla))$/.test(brief)||
      /^analy[sz]e (?:it |this )?(?:and (?:show only text|explain in text only)|but (?:don t|do not) animate)$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
+  // Lift exact scoped phrases into the existing chart-reading grammar.
+  // Keep the regular symbol resolver, period checks and chart readiness path.
+  const scopedBrief=brief.match(/^([a-z][a-z0-9]{1,11}(?:\/[a-z0-9]{2,8})?) (\d{1,4} *(?:dakikalik|dakika|dk|saatlik|saat|sa|gunluk|gun|m|h|d)|[mhd]\d{1,4}) (.+)$/);
+  if(scopedBrief){
+    const [,symbol,period,command]=scopedBrief;
+    const textOnly=/^(?:cizmeden anali[zs] et|anali[zs] et ama cizme|cizmeden (?:(?:bi|bir) )?anali[zs] etsene|grafigi (?:(?:bi|bir) )?yorumla ama cizme|grafigi incele ve cizme)$/.test(command);
+    const guided=/^(?:anali[zs] et|(?:(?:bi|bir) )?anali[zs] et de grafige ciz|grafigi incele ve ciz)$/.test(command);
+    if(textOnly||guided){
+      if(/['’]/.test(raw))return null;
+      t=symbol+' '+period+(textOnly?' grafigi oku':' grafigi oku ve grafikte goster');
+    }
+  }
   // Map specific questions to a chart-only read. The remaining symbol,
   // period and restrictions still go through the same closed grammar.
   let lens=null,tour=false;

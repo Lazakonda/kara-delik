@@ -3,7 +3,7 @@ import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {createScenarioScan,rankCandidates,netRatio,draftBoundary} from '../src/adam-scenario-study.js';
 import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from '../src/adam-scenario-view.js';
 import {readFileSync} from 'node:fs';
-const resolve=q=>({'xauusd':'XAU/USD','xau/usd':'XAU/USD',altin:'XAU/USD',btc:'BTC/USD'}[q]);
+const resolve=q=>({'xauusd':'XAU/USD','xau/usd':'XAU/USD',altin:'XAU/USD',btc:'BTC/USD','btc/usd':'BTC/USD',eurusd:'EUR/USD'}[q]);
 const parse=(s,context=false)=>readScenarioRequest(s,resolve,context);
 for (const text of ['Çizmeden bi analiz etsene','Grafiği bi yorumla ama çizme','Çizmeden bir analiz etsene','Grafigi incele ve cizme'])
   assert.deepEqual(parse(text),{kind:'scan',symbol:null,interval:null,plot:false,focus:'read'},text);
@@ -13,6 +13,22 @@ for (const text of ['Bi analiz et de grafiğe çizme','Analiz etme ama çiz',
   'Çizmeden bi analiz etsene ve emir aç','Grafiği bi yorumla ama çizme ve alarm kur','Bi analiz et de grafiğe çiz ve emir aç',
   'Bi analiz et de grafiğe çiz ya da sil','"Bi analiz et de grafiğe çiz"'])
   assert.equal(parse(text),null,text);
+
+for(const [prefix,symbol,interval] of [
+  ['BTC/USD 15 dk','BTC/USD','15'],['XAUUSD 1 sa','XAU/USD','60'],['EURUSD H4','EUR/USD','240'],
+]){
+  for(const command of ['Çizmeden bi analiz etsene','Grafiği bi yorumla ama çizme','Grafiği incele ve çizme'])
+    assert.deepEqual(parse(prefix+' '+command),{kind:'scan',symbol,interval,plot:false,focus:'read'});
+  for(const command of ['Analiz et','Bi analiz et de grafiğe çiz','Grafigi incele ve ciz'])
+    assert.deepEqual(parse(prefix+' '+command),{kind:'scan',symbol,interval,plot:false,focus:'read',tour:true});
+}
+for(const text of [
+  'BTC/USD 15 dk Çizmeden bi analiz etsene ve emir aç','BTC/USD 15 dk Bi analiz et de grafiğe çiz ve alarm kur',
+  'BTC/USD 15 dk Analiz etme ama çiz',"BTC/USD 15 dk 'Bi analiz et de grafiğe çiz'",
+  'BTC/USD XAUUSD 15 dk Bi analiz et de grafiğe çiz','BTC/USD 15 dk 1 sa Bi analiz et de grafiğe çiz',
+])assert.notEqual(parse(text)?.kind,'scan',text);
+assert.equal(parse('BTC/USD 2 dk Bi analiz et de grafiğe çiz')?.kind,'period');
+assert.equal(parse('XYZZY 15 dk Bi analiz et de grafiğe çiz')?.kind,'clarify');
 
 for(const line of ['işlem sun','bana işlem sunsana','adam işlem sunabilir misin?','işlem önerisi sun'])
   assert.deepEqual(parse(line),{kind:'scan',symbol:null,interval:null,plot:true},line);

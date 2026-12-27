@@ -129,7 +129,12 @@ window.observeDraftStop=()=>{
  testOpen=null;
  return plan.stopTouched===true;
 };
+const scopedColloquial=new URLSearchParams(location.search).has('scoped-colloquial');
+let holdScopedRead=null,releaseScopedRead=null;
+window.holdNextScopedRead=()=>{holdScopedRead=new Promise(resolve=>{releaseScopedRead=resolve;});};
+window.releaseNextScopedRead=()=>{releaseScopedRead?.();releaseScopedRead=null;};
 const readChartTab=async s=>{
+ if(scopedColloquial&&holdScopedRead){const wait=holdScopedRead;holdScopedRead=null;await wait;}
  const rows=makeBars(280,s.interval);
  // The unmodified 280-bar fixture closes outside both range stops.
  // Keep it for the hold test and use an eligible close for the overlay checks.
@@ -138,7 +143,7 @@ const readChartTab=async s=>{
  }
  return {kind:'ready',bars:rows};
 };
-const installChartTab=(p,s)=>{fixtureRequest++;tab=s.symbol;loadedInterval=s.interval;source='biquote';bars=p.bars;marketRevision++;if(revisionFixture)draw();return true;};
+const installChartTab=(p,s)=>{fixtureRequest++;tab=s.symbol;loadedInterval=s.interval;source='biquote';if(scopedColloquial){byId('lens').value=s.interval;source=s.symbol==='BTC/USD'?'Kraken':'biquote';}bars=p.bars;marketRevision++;if(revisionFixture)draw();return true;};
 const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
 const replyAdam=(s,details='',historyReading=null,fullReading=null)=>{chartQuestion={workspaceReply:s,workspaceDetails:details,historyReading,fullReading};output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
@@ -440,6 +445,35 @@ try{
   assert.equal(await canvas.getAttribute('data-draws'),colloquialDraws);
   assert.equal(await canvas.getAttribute('data-markup-count'),'0');
   console.log('Four colloquial Turkish analysis requests preserve text, drawing and negation boundaries at',width);
+  const scopedUrl='http://127.0.0.1:'+server.address().port+'/?scoped-colloquial';
+  const scopeChart=async symbol=>page.locator('#other').evaluate((el,name)=>{
+    el.dataset.symbol=name;el.dataset.provider=name==='XAU/USD'?'biquote':'Kraken';el.click();
+  },symbol);
+  for(const [prompt,kind] of [
+    ['BTC/USD 15 dk Çizmeden bi analiz etsene','text'],
+    ['BTC/USD 15 dk Bi analiz et de grafiğe çiz','tour'],
+    ['BTC/USD 15 dk Bi analiz et de grafiğe çiz ve emir aç','reject'],
+    ['BTC/USD 15 dk Çizmeden bi analiz etsene ve alarm kur','reject'],
+  ]){
+    await page.goto(scopedUrl);await scopeChart('XAU/USD');
+    await send(prompt);
+    if(kind==='reject')await wait(/^No match$/);
+    else {
+      await wait(kind==='tour'?/Grafikteki işaretler/:/BTC\/USD · 15 dk · Kapanmış mumlar/);
+      assert.match(await answer.innerText(),/BTC\/USD · 15 dk/,prompt);
+    }
+    assert.equal(Number(await canvas.getAttribute('data-markup-count'))>0,kind==='tour',prompt);
+  }
+  await page.goto(scopedUrl);await scopeChart('XAU/USD');
+  await page.evaluate(()=>window.holdNextScopedRead());
+  await send('BTC/USD 15 dk Bi analiz et de grafiğe çiz');
+  await page.locator('#trace').filter({hasText:/BTC\/USD · Kapanmış mumlar kontrol ediliyor/}).waitFor();
+  await scopeChart('ETH/USD');
+  await page.evaluate(()=>window.releaseNextScopedRead());
+  await wait(/değişti|değiştirildi/i);
+  assert.equal(await canvas.getAttribute('data-markup-count'),'0');
+  console.log('Scoped Turkish analysis preserves requested chart and delayed-drawing boundaries at',width);
+
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.emulateMedia({reducedMotion:'reduce'});
   await send('XAUUSD işlem önerisi ver');
