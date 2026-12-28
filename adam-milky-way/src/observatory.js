@@ -167,7 +167,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99904";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99905";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2843,10 +2843,28 @@ function volumeProfileKey(){
   const scope=objectTreeScope();
   return scope?JSON.stringify([scope,adamFxActiveTab()??'primary']):null;
 }
+// Resolve the selected candle window from data, not from a canvas frame
+// that can still belong to the preceding mobile layout or price scale.
+function volumeProfileWindow(){
+  if(view!=='bars')return {kind:'not-chart'};
+  if(pairWorkspace?.isOpen()||byId('pair-compare')?.open)return {kind:'paired'};
+  if(source&&source!=='Kraken')return {kind:'source'};
+  if(replayEnd!==null)return {kind:'replay'};
+  if(state!=='ready'||source!=='Kraken'||!objectTreeScope())return {kind:'loading'};
+  const capacity=chartWindow(),last=bars.length-chartOffset;
+  if(!Number.isSafeInteger(capacity)||capacity<1||!Number.isSafeInteger(chartOffset)||chartOffset<0||
+      last<1||!Number.isSafeInteger(chartRightSlots)||chartRightSlots<0)return {kind:'window'};
+  const count=Math.min(last,capacity);
+  const slots=chartOffset?0:Math.min(chartRightSlots,Math.floor(count*.35));
+  return {kind:'ready',first:last-count+slots,last};
+}
 function currentVolumeProfile(frame){
-  const window=adamVerifiedClosedChartWindow(frame);
-  if(!window||source!=='Kraken'||!['candles','hollow','heikin'].includes(chartType))return {kind:'source'};
-  const key=volumeProfileKey(), prior=volumeProfiles.get(key);
+  const window=volumeProfileWindow();
+  if(window.kind!=='ready')return window;
+  // Painting must match exactly the data that this freshly drawn frame used.
+  if(frame&&(frame.first!==window.first||frame.closedCount!==window.last-window.first||
+      frame.scaleScope!==adamPriceScaleScope()))return {kind:'window'};
+  const key=volumeProfileKey(),prior=volumeProfiles.get(key);
   if(prior?.data===bars&&prior.epoch===volumeDataEpoch&&prior.first===window.first&&prior.last===window.last)return prior.profile;
   const profile=buildCandleVolumeProfile(bars.slice(window.first,window.last),{
     cadence:Number(loadedInterval)*60,now:Date.now()/1000
@@ -2863,11 +2881,20 @@ function runAdamVolumeProfile(command){
       phrase('There is no Volume Profile to hide on this chart.','Bu grafikte kaldırılacak hacim profili yok.'));
     return;
   }
-  const profile=currentVolumeProfile(chartFrame);
+  const profile=currentVolumeProfile();
   if(!key||profile.kind!=='ready'){
     const reasons={
-      source:phrase('Open a single Kraken candle chart to use VP. This version does not estimate missing volume.',
-        'VP için tek bir Kraken mum grafiği aç. Bu sürüm hacim olmayan veriye tahmin uydurmaz.'),
+      'not-chart':phrase('The current view is not a market chart. Open a chart and retry.',
+        'Şu an piyasa grafiği açık değil. Bir grafik açıp tekrar dene.'),
+      paired:phrase('Close the comparison chart, then retry on the main chart.',
+        'Karşılaştırma grafiğini kapat, ardından ana grafikte tekrar dene.'),
+      source:phrase('This chart uses '+source+'. VP currently requires Kraken volume. Try Kraken BTC/USD.',
+        'Bu grafiğin kaynağı '+source+'. VP şimdilik Kraken hacmiyle çalışıyor. Kraken BTC/USD’de tekrar dene.'),
+      replay:phrase('Exit candle replay before drawing VP.','VP çizmek için mum tekrarından çık.'),
+      loading:phrase('The selected chart does not have ready candle data yet. Wait for the candles to load and retry.',
+        'Seçili grafiğin mum verisi henüz hazır değil. Mumlar yüklendikten sonra tekrar dene.'),
+      window:phrase('I could not verify the selected candle range. Adjust the time window and retry.',
+        'Seçili mum aralığını doğrulayamadım. Zaman penceresini ayarlayıp tekrar dene.'),
       gap:phrase('The visible closed candles have a time gap.','Görünen kapanmış mumlarda zaman boşluğu var.'),
       'missing-volume':phrase('Some visible closed candles have no verified volume or VWAP.',
         'Görünen kapanmış mumların bazılarında doğrulanmış hacim veya VWAP yok.'),
@@ -2878,10 +2905,13 @@ function runAdamVolumeProfile(command){
       ' '+phrase('No profile drawn.','Profil çizmedim.'));
     return;
   }
+  if(!chartReadingDock.showChart({protectDraft:true})||key!==volumeProfileKey()){
+    replyAdam(phrase('The chart changed or a newer draft is open. No profile drawn.',
+      'Grafik değişti veya daha yeni bir mesaj taslağı açık. Profil çizmedim.'));
+    return;
+  }
   const old=volumeProfiles.get(key);
-  volumeProfiles.delete(key);volumeProfiles.set(key,{});
-  if(volumeProfiles.size>12)volumeProfiles.delete(volumeProfiles.keys().next().value);
-  chartReadingDock.showChart({protectDraft:true});
+  volumeProfiles.set(key,{});
   draw();
   if(volumeProfilePainted!==key){
     if(old)volumeProfiles.set(key,old);else volumeProfiles.delete(key);
@@ -2889,6 +2919,7 @@ function runAdamVolumeProfile(command){
     return;
   }
   const applied=volumeProfiles.get(key).profile;
+  if(volumeProfiles.size>12)volumeProfiles.delete(volumeProfiles.keys().next().value);
   replyAdam(phrase('Approximate Volume Profile drawn · ','Yaklaşık Hacim Profili çizildi · ')+
     applied.count+phrase(' closed candles · ',' kapanmış mum · ')+currentSymbol()[0]+' · Kraken\n'+
     'POC '+priceText(applied.pocPrice)+' · VAH '+priceText(applied.vah)+' · VAL '+priceText(applied.val),

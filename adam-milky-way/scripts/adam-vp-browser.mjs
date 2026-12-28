@@ -12,22 +12,25 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {parseMarketCandles} from '/src/market.js';
 import {readAdamVolumeProfile,buildCandleVolumeProfile,paintCandleVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
-const phrase=(_,tr)=>tr,priceText=n=>Number(n).toFixed(2),timeLabel=String,chartReadingDock={showChart:()=>true};
+const phrase=(_,tr)=>tr,priceText=n=>Number(n).toFixed(2),timeLabel=String;
+let draftProtected=false;
+const chartReadingDock={showChart:()=>!draftProtected};
 const answer=document.querySelector('#answer');
 const replyAdam=(text,details='')=>answer.textContent=text+' '+details;
 const canvas=document.querySelector('canvas'),context=canvas.getContext('2d');
 const volumeProfiles=new Map();
 let tab='one',source='Kraken',symbol='BTC/USD',view='bars',chartType='candles',loadedInterval='5',volumeDataEpoch=0,volumeProfilePainted=null,chartFrame,paired=false;
-let bars;
+let bars,state='ready',replayEnd=null,chartOffset=0,chartRightSlots=0;
+const byId=()=>null,pairWorkspace={isOpen:()=>paired},chartWindow=()=>60,adamPriceScaleScope=()=>tab;
 const objectTreeScope=()=>view==='bars'?[source,symbol,loadedInterval].join('|'):null;
 const currentSymbol=()=>[symbol];
 const adamFxActiveTab=()=>tab;
-const adamVerifiedClosedChartWindow=frame=>frame&&!paired?{first:0,last:bars.length}:null;
+
 ${app.slice(start,end)}
 function draw(){
  canvas.width=innerWidth-20;canvas.height=300;
  const right=canvas.width-50,bottom=270,priceY=p=>220-(p-100)*45;
- chartFrame={};volumeProfilePainted=null;
+ chartFrame={first:0,closedCount:bars.length,scaleScope:tab};volumeProfilePainted=null;
  ${paint}
 }
 const fixture=(kind)=>{
@@ -40,6 +43,8 @@ const fixture=(kind)=>{
 window.change=(s)=>{tab=s;draw();};
 window.feed=(s,kind)=>{source=s;bars=fixture(kind);draw();};
 window.resetVp=()=>{volumeProfiles.delete(volumeProfileKey());draw();};
+window.clearPrePaintFrame=()=>{chartFrame=null;chartType='line';};
+window.setReadiness=(mode)=>{state=mode==='loading'?'loading':'ready';replayEnd=mode==='replay'?8:null;paired=mode==='paired';draftProtected=mode==='draft';};
 window.hasVp=()=>Boolean(volumeProfilePainted);
 bars=fixture();draw();
 document.querySelector('form').onsubmit=e=>{
@@ -70,16 +75,21 @@ try{
    assert.match(await page.locator('#answer').textContent(),pattern);
    assert.equal(await page.evaluate(()=>window.hasVp()),visible);
   };
+  await page.evaluate(()=>window.clearPrePaintFrame());
   await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
   await page.evaluate(()=>window.change('two'));
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
   await page.evaluate(()=>window.change('one'));
   await ask('VP gizle',/hacim profilini bu grafikten kaldırdım/i,false);
   await ask('VP çizme',/uygulanmadı/,false);
-  for(const [source,kind,pattern] of [['biquote','valid',/tek bir Kraken/],['Kraken','missing',/hacim veya VWAP/],['Kraken','gap',/zaman boşluğu/],['Kraken','none',/pozitif hacim/]]){
+  for(const [source,kind,pattern] of [['biquote','valid',/kaynağı biquote/],['Kraken','missing',/hacim veya VWAP/],['Kraken','gap',/zaman boşluğu/],['Kraken','none',/pozitif hacim/]]){
     await page.evaluate(([s,k])=>window.feed(s,k),[source,kind]);await ask('VP çiz',pattern,false);
   }
   await page.evaluate(()=>window.feed('Kraken','valid'));
+  for(const [mode,pattern] of [['loading',/henüz hazır değil/],['replay',/mum tekrarından çık/],['paired',/Karşılaştırma grafiğini kapat/],['draft',/mesaj taslağı/]]){
+    await page.evaluate(m=>window.setReadiness(m),mode);await ask('VP çiz',pattern,false);
+  }
+  await page.evaluate(()=>window.setReadiness('ready'));
   await ask('Hacim profilini göster',/Yaklaşık Hacim Profili/,true);
   await page.evaluate(()=>window.resetVp());
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
