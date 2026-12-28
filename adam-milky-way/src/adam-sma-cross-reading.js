@@ -29,7 +29,8 @@ export function compareSmaSeriesForCross({fast,slow,opens,cadence,limit=120}={})
       comparable++;
       if(idx===fast.length-1)latestComparable=true;
       if(sign&&sign!==previous.sign){
-        const crossed={side:sign>0?'above':'below',closedAt:at+cadence,from:previous.closedAt,fast:f,slow:s,previousFast:previous.fast,previousSlow:previous.slow};
+        const between=(at+cadence-previous.closedAt)/cadence-1;
+        const crossed={equalClosesBetween:between,side:sign>0?'above':'below',closedAt:at+cadence,from:previous.closedAt,fast:f,slow:s,previousFast:previous.fast,previousSlow:previous.slow};
         last=crossed;
         if(idx===fast.length-1)latest=crossed;
       }
@@ -75,8 +76,14 @@ export function formatAdamSmaCross(evidence,{phrase=en=>en,price=String,time=Str
   else lines.push(phrase('Crossing close: ','Kesişim kapanışı: ')+time(event.closedAt)+' · '+
     (event.side==='above'?phrase('SMA20 crossed above SMA50.','SMA20, SMA50’nin üzerine geçti.'):
       phrase('SMA20 crossed below SMA50.','SMA20, SMA50’nin altına geçti.')),
-    phrase('Before: ','Önce: ')+'SMA20 '+price(event.previousFast)+' · SMA50 '+price(event.previousSlow)+' · '+time(event.from),
+    (event.equalClosesBetween>0?phrase('Last close with unequal SMAs: ','SMA’ların eşit olmadığı son kapanış: '):phrase('Previous close: ','Bir önceki kapanış: '))+'SMA20 '+price(event.previousFast)+' · SMA50 '+price(event.previousSlow)+' · '+time(event.from),
     phrase('At crossing: ','Kesişimde: ')+'SMA20 '+price(event.fast)+' · SMA50 '+price(event.slow));
+  if(event?.equalClosesBetween>0){
+    const count=event.equalClosesBetween;
+    lines.push(phrase(
+      count===1?'Between these closes, the averages were equal within tolerance at 1 close.':`Between these closes, the averages were equal within tolerance at ${count} closes.`,
+      `Aradaki ${count} kapanışta ortalamalar tolerans içinde eşitti.`));
+  }
   lines.push(phrase('Closed candles only. This is not a trade signal.','Yalnız kapanmış mumlar. Bu bir işlem sinyali değil.'));
   return lines;
 }
