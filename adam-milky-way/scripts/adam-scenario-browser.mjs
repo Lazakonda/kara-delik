@@ -2062,6 +2062,9 @@ try{
   const [rawClose,displayedClose]=await page.evaluate(()=>window.setTestPresentation('heikin'));
   assert.notEqual(rawClose,displayedClose);
   await send('Çizmeden analiz et');await wait(heikinBasis);
+  const closeUsed=await canvas.getAttribute('data-last-close');
+  assert.ok((await answer.innerText()).includes('Son esas alınan kapanış: '+closeUsed+' · '+rawClose));
+  assert.match(await answer.innerText(),/Analiz verisi: \d+ kapanmış mum · biquote/);
   assert.match(await answer.innerText(),/RSI14/);
   await page.evaluate(()=>window.setTestPresentation('candles'));
   await send('Çizmeden analiz et');await wait(/RSI14/);
