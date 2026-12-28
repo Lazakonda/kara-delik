@@ -1,5 +1,5 @@
 import {closedWindow} from './closed-window.js?v=99113';
-import {scenarioFor} from './market.js?v=99896';
+import {scenarioFor} from './market.js?v=99904';
 import {inspectLiveAdaptiveRegime} from './adaptive-regime-live.js?v=99584';
 import {adaptResearchLevels} from './adaptive-research-levels.js?v=99186';
 import {pinnedTradeView,freezeTradePlan,matchingTradePlan} from './trade-follow.js?v=99896';

@@ -1,6 +1,6 @@
 import {measuredPatterns} from './scenario-structures.js?v=99184';
 import {scenarioExecutionMath} from './scenario-execution-math.js?v=99126';
-import { resolveReviewHorizon, scenarioRuleVersion, closedScenarioRules, validBar, scenarioOutcomeR } from './market.js?v=99896';
+import { resolveReviewHorizon, scenarioRuleVersion, closedScenarioRules, validBar, scenarioOutcomeR } from './market.js?v=99904';
 import { collectResearchCases, lookbackCandles } from './research-review.js?v=99896';
 
 export const maxEvidenceCandles=12000;

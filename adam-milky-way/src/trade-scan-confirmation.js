@@ -1,5 +1,5 @@
 import { confirmedChartDecision } from './confirmed-chart-levels.js?v=99896';
-import { scenarioFor } from './market.js?v=99896';
+import { scenarioFor } from './market.js?v=99904';
 import { freezeTradePlan, pinnedTradeView } from './trade-follow.js?v=99896';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99896';
 

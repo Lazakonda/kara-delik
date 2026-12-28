@@ -13,7 +13,7 @@ import {scenarioBranch,tradingWindowText,pendingScenarioStep} from './scenario-p
 import { freezeTradePlan } from './trade-follow.js?v=99896';
 import { mountTradeWatch } from './trade-watch.js?v=99896';
 import { describeTradeFeedContext } from './trade-feed-context.js?v=99896';
-import {scenarioFor} from './market.js?v=99896';
+import {scenarioFor} from './market.js?v=99904';
 
 export const tradeProfiles=Object.freeze({
   fast:Object.freeze({interval:'5',modes:Object.freeze(['range-up','range-down','breakout','pullback']),

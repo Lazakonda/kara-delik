@@ -1,4 +1,4 @@
-import {fetchBars,parseMarketCandles} from './market.js?v=99896';
+import {fetchBars,parseMarketCandles} from './market.js?v=99904';
 import {matchesMarketResponse,requestBiquoteJson} from './quote-integrity.js?v=99896';
 
 const cadence={'5':'5m','60':'1h','240':'4h'};
