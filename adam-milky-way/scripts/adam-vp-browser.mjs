@@ -44,7 +44,7 @@ window.change=(s)=>{tab=s;draw();};
 window.feed=(s,kind)=>{source=s;bars=fixture(kind);draw();};
 window.resetVp=()=>{volumeProfiles.delete(volumeProfileKey());draw();};
 window.clearPrePaintFrame=()=>{chartFrame=null;chartType='line';};
-window.setReadiness=(mode)=>{state=mode==='loading'?'loading':'ready';replayEnd=mode==='replay'?8:null;paired=mode==='paired';draftProtected=mode==='draft';};
+window.setReadiness=(mode)=>{state=['loading','error','archive-only'].includes(mode)?mode:'ready';replayEnd=mode==='replay'?8:null;paired=mode==='paired';draftProtected=mode==='draft';};
 window.hasVp=()=>Boolean(volumeProfilePainted);
 bars=fixture();draw();
 document.querySelector('form').onsubmit=e=>{
@@ -85,6 +85,16 @@ try{
   for(const [source,kind,pattern] of [['biquote','valid',/kaynağı biquote/],['Kraken','missing',/hacim veya VWAP/],['Kraken','gap',/zaman boşluğu/],['Kraken','none',/pozitif hacim/]]){
     await page.evaluate(([s,k])=>window.feed(s,k),[source,kind]);await ask('VP çiz',pattern,false);
   }
+  // A newly selected market retains the old provider label until fetch resolves.
+  await page.evaluate(()=>{window.feed('biquote','valid');window.setReadiness('loading');});
+  await ask('VP çiz',/henüz hazır değil/,false);
+  assert.doesNotMatch(await page.locator('#answer').textContent(),/kaynağı biquote/);
+  await page.evaluate(()=>window.setReadiness('error'));
+  await ask('VP çiz',/mum verisi yüklenemedi/i,false);
+  await page.evaluate(()=>window.setReadiness('archive-only'));
+  await ask('VP çiz',/zaman diliminde canlı mum/i,false);
+  await page.evaluate(()=>{window.setReadiness('ready');window.feed('biquote','valid');});
+  await ask('VP çiz',/kaynağı biquote/,false);
   await page.evaluate(()=>window.feed('Kraken','valid'));
   for(const [mode,pattern] of [['loading',/henüz hazır değil/],['replay',/mum tekrarından çık/],['paired',/Karşılaştırma grafiğini kapat/],['draft',/mesaj taslağı/]]){
     await page.evaluate(m=>window.setReadiness(m),mode);await ask('VP çiz',pattern,false);

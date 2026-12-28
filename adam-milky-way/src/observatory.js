@@ -167,7 +167,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99909";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99910";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2848,9 +2848,12 @@ function volumeProfileKey(){
 function volumeProfileWindow(){
   if(view!=='bars')return {kind:'not-chart'};
   if(pairWorkspace?.isOpen()||byId('pair-compare')?.open)return {kind:'paired'};
-  if(source&&source!=='Kraken')return {kind:'source'};
   if(replayEnd!==null)return {kind:'replay'};
-  if(state!=='ready'||source!=='Kraken'||!objectTreeScope())return {kind:'loading'};
+  // During a switch, source still describes the previous fetch, not this chart.
+  if(state==='archive-only')return {kind:'archive-only'};
+  if(state==='error')return {kind:'feed-error'};
+  if(state!=='ready'||!source||!objectTreeScope())return {kind:'loading'};
+  if(source!=='Kraken')return {kind:'source'};
   const capacity=chartWindow(),last=bars.length-chartOffset;
   if(!Number.isSafeInteger(capacity)||capacity<1||!Number.isSafeInteger(chartOffset)||chartOffset<0||
       last<1||!Number.isSafeInteger(chartRightSlots)||chartRightSlots<0)return {kind:'window'};
@@ -2893,6 +2896,10 @@ function runAdamVolumeProfile(command){
       replay:phrase('Exit candle replay before drawing VP.','VP çizmek için mum tekrarından çık.'),
       loading:phrase('The selected chart does not have ready candle data yet. Wait for the candles to load and retry.',
         'Seçili grafiğin mum verisi henüz hazır değil. Mumlar yüklendikten sonra tekrar dene.'),
+      'archive-only':phrase('There are no live candles for this timeframe. Select a supported Kraken timeframe.',
+        'Bu zaman diliminde canlı mum yok. Kraken’in desteklediği bir zaman dilimi seç.'),
+      'feed-error':phrase('The selected chart’s candle data could not be loaded. Refresh this chart and retry.',
+        'Seçili grafiğin mum verisi yüklenemedi. Bu grafiği yenileyip tekrar dene.'),
       window:phrase('I could not verify the selected candle range. Adjust the time window and retry.',
         'Seçili mum aralığını doğrulayamadım. Zaman penceresini ayarlayıp tekrar dene.'),
       gap:phrase('The visible closed candles have a time gap.','Görünen kapanmış mumlarda zaman boşluğu var.'),
