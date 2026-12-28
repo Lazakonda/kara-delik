@@ -1,4 +1,5 @@
 import {readAdamVolumeProfile,buildCandleVolumeProfile,paintCandleVolumeProfile,refreshCandleVolumes} from './adam-volume-profile.js?v=99904';
+import {loadMinuteVolumeProfile} from './adam-volume-profile-minute.js?v=99912';
 import {createKrakenFxPriceSteps,fxVerifiedPriceText} from './kraken-fx-price-step.js?v=99897';
 import {H4_SECONDS,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann,isAdamH4Auto,readAdamH4Command,formatH4BreakoutReading,paintH4GannBands} from './h4-breakout-gann.js?v=99888';
 import {readScenarioRequest} from './adam-scenario-request.js?v=99903';
@@ -167,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99911";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99912";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2884,7 +2885,7 @@ function currentVolumeProfile(frame){
   if(prior)Object.assign(prior,{data:bars,epoch:volumeDataEpoch,first:window.first,last:window.last,profile});
   return profile;
 }
-function runAdamVolumeProfile(command){
+async function runAdamVolumeProfile(command){
   const key=volumeProfileKey();
   if(command==='hide'){
     const hidden=key&&volumeProfiles.delete(key);
@@ -2934,14 +2935,31 @@ function runAdamVolumeProfile(command){
     replyAdam(phrase('The profile could not be shown in this chart view.','Bu grafik görünümünde profili gösteremedim.'));
     return;
   }
-  const applied=volumeProfiles.get(key).profile;
+  const record=volumeProfiles.get(key);
+  let applied=record.profile;
   if(volumeProfiles.size>12)volumeProfiles.delete(volumeProfiles.keys().next().value);
+  if(Number(loadedInterval)===5&&applied.count>=12&&applied.count<=143){
+    const snapshot={data:bars,epoch:volumeDataEpoch,first:record.first,last:record.last};
+    const minute=await loadMinuteVolumeProfile(bars.slice(snapshot.first,snapshot.last),currentSymbol()[1]);
+    const visible=volumeProfileWindow();
+    if(key!==volumeProfileKey()||volumeProfiles.get(key)!==record||bars!==snapshot.data||
+      volumeDataEpoch!==snapshot.epoch||visible.kind!=='ready'||visible.first!==snapshot.first||
+      visible.last!==snapshot.last)return;
+    if(minute){
+      record.profile=minute;
+      draw();
+      if(volumeProfilePainted===key)applied=minute;
+      else {record.profile=applied;draw();}
+    }
+  }
   replyAdam(phrase('Approximate Volume Profile drawn · ','Yaklaşık Hacim Profili çizildi · ')+
     applied.count+phrase(' closed candles · ',' kapanmış mum · ')+currentSymbol()[0]+' · Kraken\n'+
     'POC '+priceText(applied.pocPrice)+' · VAH '+priceText(applied.vah)+' · VAL '+priceText(applied.val),
     timeLabel(applied.first)+' → '+timeLabel(applied.last)+'\n'+
-    phrase('Each closed candle’s total volume is placed at its VWAP price band. The value area covers at least 70%. Not a trade-by-trade profile.',
-      'Her kapanmış mumun hacmi, kendi VWAP fiyat bandına yazıldı. Değer alanı hacmin en az %70’ini kapsar. Tek tek işlemlerden hesaplanmadı.'));
+    (applied.resolution===1?phrase('Estimated from '+applied.sampleCount+' verified 1-minute candles, not individual trades. The value area covers at least 70%.',
+      applied.sampleCount+' doğrulanmış 1 dakikalık mumdan yaklaşık hesaplandı, tek tek işlemlerden değil. Değer alanı hacmin en az %70’ini kapsar.'):
+      phrase('Chart-candle approximation: each closed candle’s volume is placed at its VWAP price band. The value area covers at least 70%.',
+      'Grafik mumlarından yaklaşık hesap: her kapanmış mumun hacmi kendi VWAP fiyat bandına yazıldı. Değer alanı hacmin en az %70’ini kapsar.')));
 }
 function runAdamClearChart(profileCleared=false){
   const scope=objectTreeScope(),manual=marketDrawings.get();
@@ -7161,8 +7179,14 @@ function draw() {
     }
     if(!paired&&volumeProfiles.size){
       const key=volumeProfileKey();
-      if(key&&volumeProfiles.has(key)&&paintCandleVolumeProfile(context,currentVolumeProfile(chartFrame),{left:10,right,top:14,bottom,priceY}))
+      const profile=key&&volumeProfiles.has(key)?currentVolumeProfile(chartFrame):null;
+      if(profile&&paintCandleVolumeProfile(context,profile,{left:10,right,top:14,bottom,priceY})){
         volumeProfilePainted=key;
+        context.save();
+        context.font='10px ui-monospace, monospace';context.textAlign='right';
+        context.fillStyle='#a4b0bc';context.fillText(profile.resolution===1?'VP ≈ 1m':'VP ≈',right-4,24);
+        context.restore();
+      }
     }
     paintManualMarketDrawings(context,{frame:chartFrame,first:firstVisible,priceY,position,getBarIndex:time=>{
       if(openBar?.[0]===time)return firstVisible+closedBars.length;

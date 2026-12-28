@@ -12,6 +12,8 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {parseMarketCandles} from '/src/market.js';
 import {readAdamVolumeProfile,buildCandleVolumeProfile,paintCandleVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
+import {loadMinuteVolumeProfile as loadMinute} from '/src/adam-volume-profile-minute.js?v=99912';
+const loadMinuteVolumeProfile=(rows,pair)=>loadMinute(rows,pair,1700005000);
 const phrase=(_,tr)=>tr,priceText=n=>Number(n).toFixed(2),timeLabel=String;
 let draftProtected=false;
 const chartReadingDock={showChart:()=>!draftProtected};
@@ -23,7 +25,7 @@ let tab='one',source='Kraken',symbol='BTC/USD',view='bars',chartType='candles',l
 let bars,state='ready',replayEnd=null,chartOffset=0,chartRightSlots=0;
 const byId=()=>null,pairWorkspace={isOpen:()=>paired},chartWindow=()=>60,adamPriceScaleScope=()=>tab;
 const objectTreeScope=()=>view==='bars'?[source,symbol,loadedInterval].join('|'):null;
-const currentSymbol=()=>[symbol];
+const currentSymbol=()=>[symbol,'XBTUSD'];
 const adamFxActiveTab=()=>tab;
 
 ${app.slice(start,end)}
@@ -67,16 +69,33 @@ try{
  for(const width of [390,1440]){
   const page=await browser.newPage({viewport:{width,height:720},isMobile:width<500,hasTouch:width<500});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  let calls=0,mode='fine';
+  await page.route('https://api.kraken.com/0/public/OHLC?*',async route=>{
+    calls++;
+    if(mode==='delay')await new Promise(r=>setTimeout(r,330));
+    if(mode==='bad')return route.fulfill({json:{error:['test']}});
+    assert.match(route.request().url(),/pair=XBTUSD&interval=1/);
+    const bars=Array.from({length:80},(_,i)=>[1700000100+i*60,i%5?'102':'101','104','100','102',i%2?'101':'103','0.4',1]);
+    bars.push([1700004900,'101','104','100','102','102','0.4',9]);
+    await route.fulfill({json:{error:[],result:{XXBTZUSD:bars,last:'1700004900'}},headers:{'access-control-allow-origin':'*'}});
+  });
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.locator('body[data-ready=yes]').waitFor();
   const ask=async(query,pattern,visible)=>{
+   await page.locator('#answer').evaluate(el=>el.textContent='');
    await page.getByLabel('ADAM').fill(query);
    await page.getByRole('button',{name:'Gönder'}).click();
+   await page.locator('#answer').filter({hasText:pattern}).waitFor();
    assert.match(await page.locator('#answer').textContent(),pattern);
    assert.equal(await page.evaluate(()=>window.hasVp()),visible);
   };
   await page.evaluate(()=>window.clearPrePaintFrame());
   await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
+  assert.match(await page.locator('#answer').textContent(),/80 doğrulanmış 1 dakikalık/);
+  assert.equal(calls,1);
+  mode='bad';
+  await ask('VP çiz',/Grafik mumlarından yaklaşık/,true);
+  mode='fine';
   await page.evaluate(()=>window.change('two'));
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
   await page.evaluate(()=>window.change('one'));
@@ -105,7 +124,14 @@ try{
     await page.evaluate(()=>window.resetVp());
     await ask(form,/Yaklaşık Hacim Profili çizildi/,true);
   }
+  mode='delay';
+  await page.getByLabel('ADAM').fill('VP çiz');
+  await page.getByRole('button',{name:'Gönder'}).click();
   await ask('ADAM, VP’yi gizle',/kaldırdım/i,false);
+  await new Promise(r=>setTimeout(r,490));
+  assert.equal(await page.evaluate(()=>window.hasVp()),false);
+  assert.match(await page.locator('#answer').textContent(),/kaldırdım/i);
+  mode='fine';
   for(const form of ['“VP çiz”','VP çiz?','VP’yi çizme','BTC VP’yi çiz','FX çiz ve VPyi göster','ADAM, VP çiz ve FX çiz','VP çiz; işlemi aç'])
     await ask(form,/uygulanmadı/,false);
   await page.evaluate(()=>window.resetVp());
