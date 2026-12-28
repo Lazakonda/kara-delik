@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {attachCandleVolume,buildCandleVolumeProfile} from '../src/adam-volume-profile.js?v=99904';
-import {buildMinuteVolumeProfile} from '../src/adam-volume-profile-minute.js';
+import {buildMinuteVolumeProfile,readMinuteVolumeSubview} from '../src/adam-volume-profile-minute.js';
 const first=1_700_000_100, end=first+3600, now=end+120;
 const base=[],minutes=[];
 for(let i=0;i<12;i++){
@@ -17,6 +17,10 @@ assert.equal(vp?.kind,'ready');
 assert.equal(vp.total,baseline.total);
 assert.equal(vp.sampleCount,60);
 assert.equal(vp.count,12);
+assert.equal(readMinuteVolumeSubview(vp,base.slice(),now),vp);
+assert.equal(readMinuteVolumeSubview(vp,base.slice(1),now),null);
+assert.equal(readMinuteVolumeSubview(vp,base.map(x=>[...x]),now),null);
+assert.equal(readMinuteVolumeSubview(vp,base,NaN),null);
 for(const key of ['lo','hi','first','last','size'])assert.equal(vp[key],baseline[key]);
 assert.notDeepEqual(vp.bins,baseline.bins);
 assert.equal(run(data,{now:end-1}),null);
@@ -29,4 +33,11 @@ for(const damage of [
 ]){
   const bad=structuredClone(data);damage(bad.result.XXBTZUSD);assert.equal(run(bad),null);
 }
+const oldHigh=base[5][2];
+base[5][2]=oldHigh+.1;
+assert.equal(readMinuteVolumeSubview(vp,base,now),null);
+base[5][2]=oldHigh;
+assert.equal(readMinuteVolumeSubview(vp,base,now),vp);
+attachCandleVolume(base[7],101.8,5);
+assert.equal(readMinuteVolumeSubview(vp,base,now),null);
 console.log('VP minute reconciliation passed (complete window, identity, OHLC/volume, committed boundary, malformed/duplicate/missing)');

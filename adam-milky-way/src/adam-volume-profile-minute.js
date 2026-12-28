@@ -3,6 +3,28 @@
 import {attachCandleVolume,buildCandleVolumeProfile,candleVolume} from './adam-volume-profile.js?v=99904';
 import {matchesMarketResponse} from './quote-integrity.js?v=99896';
 
+// Retain only fully reconciled minute rows for the lifetime of the chart's
+// precision anchor. It is never serialized or shared with another chart.
+const verifiedMinutes=new WeakMap();
+function profileFromMinutes(rows,now,binCount){
+  const profile=buildCandleVolumeProfile(rows,{cadence:60,now,binCount});
+  return profile.kind==='ready'?{...profile,count:rows.length/5,sampleCount:rows.length,resolution:1}:null;
+}
+export function readMinuteVolumeSubview(anchor,parent,now){
+  const receipt=verifiedMinutes.get(anchor);
+  if(!receipt||!Array.isArray(parent)||parent.length<12||parent.length>receipt.parent.length)return null;
+  const offset=(parent[0]?.[0]-anchor.first)/300;
+  if(!Number.isSafeInteger(offset)||offset<0||offset+parent.length>receipt.parent.length)return null;
+  for(let i=0;i<parent.length;i++) {
+    const row=parent[i];
+    const k=offset+i,original=receipt.prices[k];
+    if(row!==receipt.parent[k]||candleVolume(row)!==receipt.volume[k]||
+      original.some((value,field)=>row[field]!==value))return null;
+  }
+  if(!Number.isFinite(now)||anchor.last>now)return null;
+  if(offset===0&&parent.length===receipt.parent.length)return anchor;
+  return profileFromMinutes(receipt.rows.slice(offset*5,(offset+parent.length)*5),now,receipt.binCount);
+}
 const digit=/^(?:\d{1,16})(?:\.\d{1,12})?$/;
 function positiveNumber(x,zero=false){
   if(typeof x!=='string'||!digit.test(x))return NaN;
@@ -49,8 +71,9 @@ export function buildMinuteVolumeProfile(parent,payload,{pair,now,binCount=24}={
       !Number.isFinite(volume)||Math.abs(volume-meta.volume)>Math.max(1e-12,Number.EPSILON*8*Math.max(volume,meta.volume)))return null;
     rows.push(...small);
   }
-  const profile=buildCandleVolumeProfile(rows,{cadence:60,now,binCount});
-  return profile.kind==='ready'?{...profile,count:parent.length,sampleCount:rows.length,resolution:1}:null;
+  const profile=profileFromMinutes(rows,now,binCount);
+  if(profile)verifiedMinutes.set(profile,{parent:parent.slice(),prices:parent.map(row=>row.slice(0,5)),volume:parent.map(candleVolume),rows,binCount});
+  return profile;
 }
 
 // One short, size-bounded public request. Existing chart data is always usable

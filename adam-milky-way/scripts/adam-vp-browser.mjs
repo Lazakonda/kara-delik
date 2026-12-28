@@ -12,7 +12,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {parseMarketCandles} from '/src/market.js';
 import {readAdamVolumeProfile,buildCandleVolumeProfile,paintCandleVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
-import {loadMinuteVolumeProfile as loadMinute} from '/src/adam-volume-profile-minute.js?v=99912';
+import {loadMinuteVolumeProfile as loadMinute,readMinuteVolumeSubview} from '/src/adam-volume-profile-minute.js?v=99913';
 const loadMinuteVolumeProfile=(rows,pair)=>loadMinute(rows,pair,1700005000);
 const phrase=(_,tr)=>tr,priceText=n=>Number(n).toFixed(2),timeLabel=String;
 let draftProtected=false;
@@ -22,8 +22,8 @@ const replyAdam=(text,details='')=>answer.textContent=text+' '+details;
 const canvas=document.querySelector('canvas'),context=canvas.getContext('2d');
 const volumeProfiles=new Map();
 let tab='one',source='Kraken',symbol='BTC/USD',view='bars',chartType='candles',loadedInterval='5',volumeDataEpoch=0,volumeProfilePainted=null,chartFrame,paired=false;
-let bars,state='ready',replayEnd=null,chartOffset=0,chartRightSlots=0;
-const byId=()=>null,pairWorkspace={isOpen:()=>paired},chartWindow=()=>60,adamPriceScaleScope=()=>tab;
+let bars,state='ready',replayEnd=null,chartOffset=0,chartRightSlots=0,span=60;
+const byId=()=>null,pairWorkspace={isOpen:()=>paired},chartWindow=()=>span,adamPriceScaleScope=()=>tab;
 const objectTreeScope=()=>view==='bars'?[source,symbol,loadedInterval].join('|'):null;
 const currentSymbol=()=>[symbol,'XBTUSD'];
 const adamFxActiveTab=()=>tab;
@@ -32,7 +32,8 @@ ${app.slice(start,end)}
 function draw(){
  canvas.width=innerWidth-20;canvas.height=300;
  const right=canvas.width-50,bottom=270,priceY=p=>220-(p-100)*45;
- chartFrame={first:0,closedCount:bars.length,scaleScope:tab};volumeProfilePainted=null;
+ const {first,last}=volumeProfileWindow();
+ chartFrame={first,closedCount:last-first,scaleScope:tab};volumeProfilePainted=null;
  ${paint}
 }
 const fixture=(kind)=>{
@@ -48,6 +49,9 @@ window.resetVp=()=>{volumeProfiles.delete(volumeProfileKey());draw();};
 window.clearPrePaintFrame=()=>{chartFrame=null;chartType='line';};
 window.setReadiness=(mode)=>{state=['loading','error','archive-only'].includes(mode)?mode:'ready';replayEnd=mode==='replay'?8:null;paired=mode==='paired';draftProtected=mode==='draft';};
 window.hasVp=()=>Boolean(volumeProfilePainted);
+window.zoom=(n)=>{span=n;draw();};
+window.bumpVolumeEpoch=()=>{volumeDataEpoch++;draw();};
+window.vpReading=()=>{const p=volumeProfiles.get(volumeProfileKey())?.profile;return {kind:p?.kind,res:p?.resolution,count:p?.sampleCount};};
 bars=fixture();draw();
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();
@@ -93,6 +97,16 @@ try{
   await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
   assert.match(await page.locator('#answer').textContent(),/80 doğrulanmış 1 dakikalık/);
   assert.equal(calls,1);
+  await page.evaluate(()=>window.zoom(13));
+  assert.deepEqual(await page.evaluate(()=>window.vpReading()),{kind:'ready',res:1,count:65});
+  await page.evaluate(()=>window.zoom(10));
+  assert.equal(await page.evaluate(()=>window.hasVp()),false);
+  await page.evaluate(()=>window.zoom(60));
+  assert.deepEqual(await page.evaluate(()=>window.vpReading()),{kind:'ready',res:1,count:80});
+  await ask('VP çiz',/80 doğrulanmış 1 dakikalık/,true);
+  assert.equal(calls,1);
+  await page.evaluate(()=>window.bumpVolumeEpoch());
+  assert.equal(await page.evaluate(()=>window.vpReading().res),undefined);
   mode='bad';
   await ask('VP çiz',/Grafik mumlarından yaklaşık/,true);
   mode='fine';

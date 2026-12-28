@@ -1,5 +1,5 @@
 import {readAdamVolumeProfile,buildCandleVolumeProfile,paintCandleVolumeProfile,refreshCandleVolumes} from './adam-volume-profile.js?v=99904';
-import {loadMinuteVolumeProfile} from './adam-volume-profile-minute.js?v=99912';
+import {loadMinuteVolumeProfile,readMinuteVolumeSubview} from './adam-volume-profile-minute.js?v=99913';
 import {createKrakenFxPriceSteps,fxVerifiedPriceText} from './kraken-fx-price-step.js?v=99897';
 import {H4_SECONDS,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann,isAdamH4Auto,readAdamH4Command,formatH4BreakoutReading,paintH4GannBands} from './h4-breakout-gann.js?v=99888';
 import {readScenarioRequest} from './adam-scenario-request.js?v=99903';
@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99912";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99913";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2879,9 +2879,10 @@ function currentVolumeProfile(frame){
       frame.scaleScope!==adamPriceScaleScope()))return {kind:'window'};
   const key=volumeProfileKey(),prior=volumeProfiles.get(key);
   if(prior?.data===bars&&prior.epoch===volumeDataEpoch&&prior.first===window.first&&prior.last===window.last)return prior.profile;
-  const profile=buildCandleVolumeProfile(bars.slice(window.first,window.last),{
-    cadence:Number(loadedInterval)*60,now:Date.now()/1000
-  });
+  const rows=bars.slice(window.first,window.last),now=Date.now()/1000;
+  if(prior?.minute&& (prior.minute.data!==bars||prior.minute.epoch!==volumeDataEpoch))delete prior.minute;
+  const fine=Number(loadedInterval)===5&&prior?.minute?readMinuteVolumeSubview(prior.minute.profile,rows,now):null;
+  const profile=fine??buildCandleVolumeProfile(rows,{cadence:Number(loadedInterval)*60,now});
   if(prior)Object.assign(prior,{data:bars,epoch:volumeDataEpoch,first:window.first,last:window.last,profile});
   return profile;
 }
@@ -2928,7 +2929,7 @@ async function runAdamVolumeProfile(command){
     return;
   }
   const old=volumeProfiles.get(key);
-  volumeProfiles.set(key,{});
+  volumeProfiles.set(key,old?.minute?{minute:old.minute}:{});
   draw();
   if(volumeProfilePainted!==key){
     if(old)volumeProfiles.set(key,old);else volumeProfiles.delete(key);
@@ -2938,7 +2939,7 @@ async function runAdamVolumeProfile(command){
   const record=volumeProfiles.get(key);
   let applied=record.profile;
   if(volumeProfiles.size>12)volumeProfiles.delete(volumeProfiles.keys().next().value);
-  if(Number(loadedInterval)===5&&applied.count>=12&&applied.count<=143){
+  if(applied.resolution!==1&&Number(loadedInterval)===5&&applied.count>=12&&applied.count<=143){
     const snapshot={data:bars,epoch:volumeDataEpoch,first:record.first,last:record.last};
     const minute=await loadMinuteVolumeProfile(bars.slice(snapshot.first,snapshot.last),currentSymbol()[1]);
     const visible=volumeProfileWindow();
@@ -2946,10 +2947,11 @@ async function runAdamVolumeProfile(command){
       volumeDataEpoch!==snapshot.epoch||visible.kind!=='ready'||visible.first!==snapshot.first||
       visible.last!==snapshot.last)return;
     if(minute){
+      record.minute={data:snapshot.data,epoch:snapshot.epoch,profile:minute};
       record.profile=minute;
       draw();
       if(volumeProfilePainted===key)applied=minute;
-      else {record.profile=applied;draw();}
+      else {delete record.minute;record.profile=applied;draw();}
     }
   }
   replyAdam(phrase('Approximate Volume Profile drawn · ','Yaklaşık Hacim Profili çizildi · ')+
