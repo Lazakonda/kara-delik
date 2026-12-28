@@ -54,9 +54,9 @@ import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503
 import {readAdamLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99663';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99497';
-import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99495';
-import {readScopedAdamStatistic} from './adam-scoped-statistics.js?v=99631';
-import {studyClosedStreak,formatClosedStreak} from './adam-streak-study.js?v=99493';
+import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99906';
+import {readScopedAdamStatistic} from './adam-scoped-statistics.js?v=99906';
+import {studyClosedStreak,formatClosedStreak} from './adam-streak-study.js?v=99906';
 import {candleDirectionStats,formatCandleDirectionStats} from './adam-candle-statistics.js?v=99492';
 import {isAdamClosedCandleReading,readAdamClosedCandleIntent,readAdamCloseCorrection,isAdamScopedCandleField,readAdamClosedCandle,formatAdamClosedCandle,isAdamCandleComparisonQuery,readAdamCandleComparisonChoice,compareAdamClosedCandles,formatAdamClosedCandleComparison,isAdamCandleStateQuestion,formatAdamCandleState} from './adam-closed-candle-reading.js?v=99762';
 import {isAdamEntryDiagnosis,explainAdamEntryStatus} from './adam-entry-diagnosis.js?v=99488';
@@ -167,7 +167,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99905";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99906";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -12899,8 +12899,12 @@ byId('question-form').addEventListener('submit', (event) => {
     const dailyNeeded=streakRequest.unit==='days'&&Number(interval)!==1440;
     const display=chartReadinessEvidence({last:bars[end-1]?.[0],minutes:Number(interval),showSource:true});
     const feedName=source==='CSV'?phrase('Local CSV','Yerel CSV'):source;
+    // The provider's open candle is separate from closed history. Read it
+    // only at the active live edge and never include it in the hit rate.
+    const forming=!dailyNeeded&&display.kind==='latest'&&replayEnd===null&&!chartOffset&&source!=='CSV'?
+      currentOpenCandle():null;
     const stats=!dailyNeeded&&feedName&&display.lastClosed!==null?studyClosedStreak(
-      bars.slice(Math.max(0,end-500),Math.max(0,end)),{cadence:Number(interval)*60,length:streakRequest.length,now:Date.now()/1000}):null;
+      bars.slice(Math.max(0,end-500),Math.max(0,end)),{cadence:Number(interval)*60,length:streakRequest.length,now:Date.now()/1000,forming}):null;
     chartQuestion={streakStudy:{symbol,interval,feed:source,view,replay:replayEnd,offset:chartOffset,data:bars,dailyNeeded,kind:display.kind,length:streakRequest.length,measure:stats,measureKind:'streak',original:input.trim(),
       headline:[feedName,display.headline].filter(Boolean).join(' · '),rows:formatClosedStreak(stats,streakRequest,{phrase,time:timeLabel})}};
     renderChartAnswer();return;

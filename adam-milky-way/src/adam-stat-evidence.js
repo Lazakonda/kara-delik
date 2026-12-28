@@ -23,12 +23,15 @@ export function formatAdamStatEvidence(prior,{phrase=en=>en,time=String}={}){
       phrase('Time gaps / invalid / open: ','Zaman boşluğu / geçersiz / açık: ')+[gaps,invalid,open].join(' / '));
   }else{
     const streak=count(prior.length),resolved=count(stats.resolved),unresolved=count(stats.unresolved),breaks=count(stats.breaks);
-    if(!streak||[resolved,unresolved,breaks].includes(null)||resolved+unresolved>observed)return null;
+    const awaiting=count(stats.awaiting??0);
+    if(!streak||[resolved,unresolved,breaks,awaiting].includes(null)||resolved+unresolved>observed||awaiting>unresolved)return null;
     lines.push(phrase('Only the first threshold in a continuous red streak was counted.',
       'Kesintisiz kırmızı dizinin yalnızca ilk eşik noktası sayıldı.'),
       phrase('Streak threshold: ','Dizi eşiği: ')+streak,
       phrase('Next close observed / unverified: ','Sonraki kapanış gözlendi / doğrulanamadı: ')+resolved+' / '+unresolved,
       phrase('Gaps or unusable rows broke sequences: ','Diziyi kesen boşluk/geçersiz satır: ')+breaks);
+    if(awaiting)lines.push(phrase('Of the unverified closes, still forming (not counted): ',
+      'Doğrulanmayan kapanışlardan hâlâ oluşan (orana katılmadı): ')+awaiting);
   }
   return lines;
 }

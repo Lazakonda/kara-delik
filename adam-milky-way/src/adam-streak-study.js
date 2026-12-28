@@ -14,19 +14,30 @@ export function wilsonCountRange(hits,total){
   const centre=(p+z2/(2*total))/den,level=z*Math.sqrt((p*(1-p)+z2/(4*total))/total)/den;
   return [Math.max(0,centre-level),Math.min(1,centre+level)];
 }
-export function studyClosedStreak(bars,{cadence,length,now}={}){
+function saneOhlc(bar){
+  const [at,o,h,l,c]=Array.isArray(bar)?bar:[];
+  return Number.isSafeInteger(at)&&at>0&&[o,h,l,c].every(Number.isFinite)&&
+    l<=Math.min(o,c)&&h>=Math.max(o,c);
+}
+function adjacentFormingCandle(forming,prior,cadence,now){
+  return saneOhlc(forming)&&saneOhlc(prior)&&forming[0]-prior[0]===cadence&&
+    forming[0]<=now&&now<forming[0]+cadence;
+}
+export function studyClosedStreak(bars,{cadence,length,now,forming}={}){
   if(!Array.isArray(bars)||!Number.isSafeInteger(cadence)||cadence<=0||!Number.isInteger(length)||length<2||length>10||
     !Number.isFinite(now))return null;
+  const terminalOpen=adjacentFormingCandle(bars.at(-1),bars.at(-2),cadence,now);
+  const sample=terminalOpen?bars.slice(-501,-1):bars.slice(-500);
+  const waitingOnOpen=terminalOpen||adjacentFormingCandle(forming,sample.at(-1),cadence,now);
   let previous=null,lastValid=null,anchored=false,streak=0,pending=false,valid=0,firstOpen=null,lastClose=null;
   let resolved=0,green=0,unresolved=0,breaks=0;
-  for(const bar of bars.slice(-500)){
-    const [at,o,h,l,c]=Array.isArray(bar)?bar:[];
+  for(const bar of sample){
+    const [at,o,,,c]=Array.isArray(bar)?bar:[];
     if(Number.isSafeInteger(at)&&at>0){
       if(previous!==null&&at<=previous)return null;
       previous=at;
     }
-    const sane=Number.isSafeInteger(at)&&at>0&&at+cadence<=now&&[o,h,l,c].every(Number.isFinite)&&
-      l<=Math.min(o,c)&&h>=Math.max(o,c);
+    const sane=saneOhlc(bar)&&at+cadence<=now;
     if(!sane||lastValid!==null&&at-lastValid!==cadence){
       if(pending)unresolved++;
       if(!sane||lastValid!==null)breaks++;
@@ -38,8 +49,9 @@ export function studyClosedStreak(bars,{cadence,length,now}={}){
     if(c>=o){streak=0;anchored=true;}
     else if(anchored&&++streak===length)pending=true;
   }
+  const awaiting=Number(pending&&waitingOnOpen);
   if(pending)unresolved++;
-  return {valid,firstOpen,lastClose,resolved,green,unresolved,breaks,rate:resolved?green/resolved:null,
+  return {valid,firstOpen,lastClose,resolved,green,unresolved,awaiting,breaks,rate:resolved?green/resolved:null,
     interval:resolved>=10?wilsonCountRange(green,resolved):null};
 }
 export function formatClosedStreak(stats,request,{phrase=en=>en,time=String}={}){
@@ -50,7 +62,9 @@ export function formatClosedStreak(stats,request,{phrase=en=>en,time=String}={})
     phrase('Closed candles inspected: ','İncelenen kapanmış mum: ')+stats.valid+' · '+time(stats.firstOpen)+' – '+time(stats.lastClose),
     stats.resolved?phrase('Next close green: ','Sonraki kapanış yeşil: ')+stats.green+' / '+stats.resolved+' ('+percent(stats.rate)+')':
       phrase('No qualifying streak with an observed next close.','Sonraki kapanışı görülebilen uygun dizi yok.'),
-    stats.unresolved?phrase('Next close not verifiable: ','Sonraki kapanışı doğrulanamayan dizi: ')+stats.unresolved:'',
+    stats.awaiting?phrase('Next candle still forming (not counted): ','Sonraki mum henüz açık (orana katılmadı): ')+stats.awaiting:'',
+    stats.unresolved>(stats.awaiting??0)?phrase('Next close not verifiable: ','Sonraki kapanışı doğrulanamayan dizi: ')+
+      (stats.unresolved-(stats.awaiting??0)):'',
     stats.breaks?phrase('Gaps or unusable rows broke sequences: ','Diziyi kesen boşluk/geçersiz satır: ')+stats.breaks:'',
     stats.interval?phrase('Approximate 95% count interval: ','Yaklaşık %95 örneklem aralığı: ')+
       stats.interval.map(percent).join(' – ')+phrase(' (does not account for time dependence).',' (zamansal bağımlılığı hesaba katmaz).'):
