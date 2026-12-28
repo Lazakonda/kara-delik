@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const app=await readFile('src/observatory.js','utf8');
+const start=app.indexOf('function volumeProfileKey(){'),end=app.indexOf('function runAdamClearChart(',start);
+assert(start>=0&&end>start);
+const paint=app.slice(app.indexOf('    if(!paired&&volumeProfiles.size){'),app.indexOf('    paintManualMarketDrawings(context,'));
+assert(paint.includes('volumeProfilePainted=key;'));
+const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<form><label>ADAM <input id=q></label><button>Gönder</button></form><p id=answer role=status></p><canvas id=plot></canvas>
+<script type=module>
+import {parseMarketCandles} from '/src/market.js';
+import {readAdamVolumeProfile,buildCandleVolumeProfile,paintCandleVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
+const phrase=(_,tr)=>tr,priceText=n=>Number(n).toFixed(2),timeLabel=String,chartReadingDock={showChart:()=>true};
+const answer=document.querySelector('#answer');
+const replyAdam=(text,details='')=>answer.textContent=text+' '+details;
+const canvas=document.querySelector('canvas'),context=canvas.getContext('2d');
+const volumeProfiles=new Map();
+let tab='one',source='Kraken',symbol='BTC/USD',view='bars',chartType='candles',loadedInterval='5',volumeDataEpoch=0,volumeProfilePainted=null,chartFrame,paired=false;
+let bars;
+const objectTreeScope=()=>view==='bars'?[source,symbol,loadedInterval].join('|'):null;
+const currentSymbol=()=>[symbol];
+const adamFxActiveTab=()=>tab;
+const adamVerifiedClosedChartWindow=frame=>frame&&!paired?{first:0,last:bars.length}:null;
+${app.slice(start,end)}
+function draw(){
+ canvas.width=innerWidth-20;canvas.height=300;
+ const right=canvas.width-50,bottom=270,priceY=p=>220-(p-100)*45;
+ chartFrame={};volumeProfilePainted=null;
+ ${paint}
+}
+const fixture=(kind)=>{
+ const rows=Array.from({length:17},(_,i)=>[1700000100+i*300,'101','104','100','102','101.42',i===16?'99999':'2',3]);
+ if(kind==='gap')rows.splice(4,1);
+ if(kind==='missing')rows[3][6]='';
+ if(kind==='none')for(const row of rows)row[6]='0';
+ return parseMarketCandles({result:{XXBTZUSD:rows}},'5',true).series;
+};
+window.change=(s)=>{tab=s;draw();};
+window.feed=(s,kind)=>{source=s;bars=fixture(kind);draw();};
+window.resetVp=()=>{volumeProfiles.delete(volumeProfileKey());draw();};
+window.hasVp=()=>Boolean(volumeProfilePainted);
+bars=fixture();draw();
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault();
+ const volumeCommand=readAdamVolumeProfile(document.querySelector('input').value);
+ if(volumeCommand){runAdamVolumeProfile(volumeCommand);return;}
+ replyAdam('Komut uygulanmadı.');
+};
+document.body.dataset.ready='yes';
+</script>`;
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://fixture').pathname;
+ if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
+ if(!/^\/src\/[a-z0-9.-]+\.js$/.test(path))return res.writeHead(404).end();
+ try{res.setHeader('content-type','text/javascript').end(await readFile('.'+path));}catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+ for(const width of [390,1440]){
+  const page=await browser.newPage({viewport:{width,height:720},isMobile:width<500,hasTouch:width<500});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.locator('body[data-ready=yes]').waitFor();
+  const ask=async(query,pattern,visible)=>{
+   await page.getByLabel('ADAM').fill(query);
+   await page.getByRole('button',{name:'Gönder'}).click();
+   assert.match(await page.locator('#answer').textContent(),pattern);
+   assert.equal(await page.evaluate(()=>window.hasVp()),visible);
+  };
+  await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
+  await page.evaluate(()=>window.change('two'));
+  assert.equal(await page.evaluate(()=>window.hasVp()),false);
+  await page.evaluate(()=>window.change('one'));
+  await ask('VP gizle',/hacim profilini bu grafikten kaldırdım/i,false);
+  await ask('VP çizme',/uygulanmadı/,false);
+  for(const [source,kind,pattern] of [['biquote','valid',/tek bir Kraken/],['Kraken','missing',/hacim veya VWAP/],['Kraken','gap',/zaman boşluğu/],['Kraken','none',/pozitif hacim/]]){
+    await page.evaluate(([s,k])=>window.feed(s,k),[source,kind]);await ask('VP çiz',pattern,false);
+  }
+  await page.evaluate(()=>window.feed('Kraken','valid'));
+  await ask('Hacim profilini göster',/Yaklaşık Hacim Profili/,true);
+  await page.evaluate(()=>window.resetVp());
+  assert.equal(await page.evaluate(()=>window.hasVp()),false);
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('ADAM VP Chromium 390/1440: submit, real canvas, closed Kraken rows, invalid volume/gap, tab isolation, show/hide.');
+}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

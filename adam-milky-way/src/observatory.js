@@ -1,3 +1,4 @@
+import {readAdamVolumeProfile,buildCandleVolumeProfile,paintCandleVolumeProfile,refreshCandleVolumes} from './adam-volume-profile.js?v=99904';
 import {createKrakenFxPriceSteps,fxVerifiedPriceText} from './kraken-fx-price-step.js?v=99897';
 import {H4_SECONDS,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann,isAdamH4Auto,readAdamH4Command,formatH4BreakoutReading,paintH4GannBands} from './h4-breakout-gann.js?v=99888';
 import {readScenarioRequest} from './adam-scenario-request.js?v=99903';
@@ -179,7 +180,7 @@ import { checkScreenshotFile, checkScreenshotDimensions, moveImageCursor, screen
 import { readImageEvidence } from './screenshot-match.js?v=99345';
 import { makeImageEvidenceReport } from './image-evidence-report.js?v=99354';
 import { readTradingStyle } from './style-study.js?v=50';
-import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, supportsOpenMarketDisplay, validBar as validMarketBar, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99896';
+import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, supportsOpenMarketDisplay, validBar as validMarketBar, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99904';
 import { aggregateClosed } from './history.js?v=99896';
 import {readAdamArchiveCsv,checkAdamArchivePlan} from './adam-archive-csv.js?v=99878';
 import { parseCsvFile } from './csv-import.js?v=99896';
@@ -2766,6 +2767,8 @@ const guided=createGuidedPlayback({
   paint:()=>draw(),allowed:()=>motionAllowed()&&!document.hidden&&!document.querySelector('dialog[open]'),
   schedule:cb=>requestAnimationFrame(cb),cancel:id=>cancelAnimationFrame(id)
 });
+const volumeProfiles=new Map();
+let volumeDataEpoch=0,volumeProfilePainted=null;
 let objectTreePanel=null,objectTreeAdamRun=null,objectTreeAdamPeer=null,objectTreeAdamSerial=0;
 const adamRunKeys=new WeakMap(),hiddenAdamRuns=new WeakSet(),objectTreeLayers=createScopedLayerMask();
 function objectTreeScope(){
@@ -2836,14 +2839,71 @@ function clearAdamGuided(target,finish){
   const active=guided.get();
   return guided.clear(target,guidedIdentity(),{animate:active&&!hiddenAdamRuns.has(active),finish,eligible:adamFxLayerMatchesTab});
 }
-function runAdamClearChart(){
+function volumeProfileKey(){
+  const scope=objectTreeScope();
+  return scope?JSON.stringify([scope,adamFxActiveTab()??'primary']):null;
+}
+function currentVolumeProfile(frame){
+  const window=adamVerifiedClosedChartWindow(frame);
+  if(!window||source!=='Kraken'||!['candles','hollow','heikin'].includes(chartType))return {kind:'source'};
+  const key=volumeProfileKey(), prior=volumeProfiles.get(key);
+  if(prior?.data===bars&&prior.epoch===volumeDataEpoch&&prior.first===window.first&&prior.last===window.last)return prior.profile;
+  const profile=buildCandleVolumeProfile(bars.slice(window.first,window.last),{
+    cadence:Number(loadedInterval)*60,now:Date.now()/1000
+  });
+  if(prior)Object.assign(prior,{data:bars,epoch:volumeDataEpoch,first:window.first,last:window.last,profile});
+  return profile;
+}
+function runAdamVolumeProfile(command){
+  const key=volumeProfileKey();
+  if(command==='hide'){
+    const hidden=key&&volumeProfiles.delete(key);
+    draw();
+    replyAdam(hidden?phrase('Volume Profile hidden on this chart.','Hacim profilini bu grafikten kaldırdım.'):
+      phrase('There is no Volume Profile to hide on this chart.','Bu grafikte kaldırılacak hacim profili yok.'));
+    return;
+  }
+  const profile=currentVolumeProfile(chartFrame);
+  if(!key||profile.kind!=='ready'){
+    const reasons={
+      source:phrase('Open a single Kraken candle chart to use VP. This version does not estimate missing volume.',
+        'VP için tek bir Kraken mum grafiği aç. Bu sürüm hacim olmayan veriye tahmin uydurmaz.'),
+      gap:phrase('The visible closed candles have a time gap.','Görünen kapanmış mumlarda zaman boşluğu var.'),
+      'missing-volume':phrase('Some visible closed candles have no verified volume or VWAP.',
+        'Görünen kapanmış mumların bazılarında doğrulanmış hacim veya VWAP yok.'),
+      'empty-volume':phrase('There is no positive volume or usable price range in this window.',
+        'Bu aralıkta pozitif hacim ya da kullanılabilir fiyat aralığı yok.')
+    };
+    replyAdam((reasons[profile.kind]??phrase('At least 12 valid closed candles are required.','En az 12 geçerli kapanmış mum gerekiyor.'))+
+      ' '+phrase('No profile drawn.','Profil çizmedim.'));
+    return;
+  }
+  const old=volumeProfiles.get(key);
+  volumeProfiles.delete(key);volumeProfiles.set(key,{});
+  if(volumeProfiles.size>12)volumeProfiles.delete(volumeProfiles.keys().next().value);
+  chartReadingDock.showChart({protectDraft:true});
+  draw();
+  if(volumeProfilePainted!==key){
+    if(old)volumeProfiles.set(key,old);else volumeProfiles.delete(key);
+    replyAdam(phrase('The profile could not be shown in this chart view.','Bu grafik görünümünde profili gösteremedim.'));
+    return;
+  }
+  const applied=volumeProfiles.get(key).profile;
+  replyAdam(phrase('Approximate Volume Profile drawn · ','Yaklaşık Hacim Profili çizildi · ')+
+    applied.count+phrase(' closed candles · ',' kapanmış mum · ')+currentSymbol()[0]+' · Kraken\n'+
+    'POC '+priceText(applied.pocPrice)+' · VAH '+priceText(applied.vah)+' · VAL '+priceText(applied.val),
+    timeLabel(applied.first)+' → '+timeLabel(applied.last)+'\n'+
+    phrase('Each closed candle’s total volume is placed at its VWAP price band. The value area covers at least 70%. Not a trade-by-trade profile.',
+      'Her kapanmış mumun hacmi, kendi VWAP fiyat bandına yazıldı. Değer alanı hacmin en az %70’ini kapsar. Tek tek işlemlerden hesaplanmadı.'));
+}
+function runAdamClearChart(profileCleared=false){
   const scope=objectTreeScope(),manual=marketDrawings.get();
   if(!scope||manual.scope!==scope||pairWorkspace?.isOpen()||byId('pair-compare')?.open){
     replyAdam(phrase('Open a single candle chart to clear its drawings.',
       'Çizimleri temizlemek için tek bir mum grafiği aç.'));return;
   }
   const h4Owned=adamH4Overlay?.scope&&adamH4Overlay.scope===adamH4Scope();
-  const hadDrawings=Boolean(clearAnalysisMarkup()||h4Owned||manual.items.length||manual.mode||chartQuestion?.study||chartQuestion?.guidedPending||chartQuestion?.studyJob);
+  const hadDrawings=Boolean(clearAnalysisMarkup()||h4Owned||manual.items.length||manual.mode||chartQuestion?.study||chartQuestion?.guidedPending||chartQuestion?.studyJob||profileCleared);
   if(h4Owned)adamH4Overlay=null;
   chartQuestion?.dialogueJob?.abort();
   const viewport=studyProjection();
@@ -6451,7 +6511,7 @@ function draw() {
     warning:feedWarning,offline:navigator.onLine===false,last:bars.at(-1),cadence:Number(loadedInterval)*60,
     now:Date.now()/1000,quote:quoteAtLiveEdge,price:n=>priceText(n,symbol,n)});
   if(document.title!==title)document.title=title;
-  scenarioPaintReceipt=null;
+  scenarioPaintReceipt=null;volumeProfilePainted=null;
   const { context, width, height } = surface(chart);
   tracePoints = [];
   let screenshotClip = null, marketClip=null, guidedPaint=null, comparisonPaint=null, markupPaint=null;
@@ -7051,6 +7111,11 @@ function draw() {
       context.fillStyle = '#fff';
       context.fillText(hoverTime, tagLeft + 6, bottom + 18);
       byId('quote').textContent = (bar===openBar?phrase('Open candle · ','Açık mum · '):'')+timeLabel(bar[0]);
+    }
+    if(!paired&&volumeProfiles.size){
+      const key=volumeProfileKey();
+      if(key&&volumeProfiles.has(key)&&paintCandleVolumeProfile(context,currentVolumeProfile(chartFrame),{left:10,right,top:14,bottom,priceY}))
+        volumeProfilePainted=key;
     }
     paintManualMarketDrawings(context,{frame:chartFrame,first:firstVisible,priceY,position,getBarIndex:time=>{
       if(openBar?.[0]===time)return firstVisible+closedBars.length;
@@ -7789,6 +7854,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false,
       marketRevision++;
       log('Closed candles received from ' + result.source, result.source + ' kapanmış mumları alındı');
     }
+    if(revision==='unchanged'&&refreshCandleVolumes(bars,result.series))volumeDataEpoch++;
     source = result.source;
     marketFetchedAt=Date.now()/1000;
     void rememberPositionHistory(name,source,interval,result.series,{requestStartedAt});
@@ -7917,6 +7983,7 @@ async function followCandles() {
     refreshDue = Date.now() + 60000;
     marketFetchedAt=Date.now()/1000;
     if(revision==='unchanged'){
+      if(refreshCandleVolumes(bars,result.series)){volumeDataEpoch++;if(volumeProfiles.size)draw();}
       repaintClosedFeedState(wasWarning,previousIssue);
       // The peer can catch up independently of an unchanged main feed.
       const peerTime=comparisonBars.at(-1)?.[0];
@@ -12228,7 +12295,14 @@ byId('question-form').addEventListener('submit', (event) => {
     replyAdam(formatAdamHistoricalAnalogs(ref,result,{phrase,format,time:timeLabel,percent:value=>percent.format(value)}));
     return;
   }
-  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage)){runAdamClearChart();return;}
+  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage)){
+    if(!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&volumeProfiles.delete(volumeProfileKey())){
+      runAdamClearChart(true);return;
+    }
+    runAdamClearChart();return;
+  }
+  const volumeCommand=chartReadingDock?.isOpen()?readAdamVolumeProfile(rawMessage):null;
+  if(volumeCommand){runAdamVolumeProfile(volumeCommand);return;}
   if(chartReadingDock?.isOpen()&&isAdamAmbiguousClearChart(rawMessage)){
     replyAdam(phrase('To clear the drawings, send “Clear the chart”. Nothing was removed from the chart.',
       'Çizimleri temizlemek için “Temizle grafiği” yaz. Grafikte hiçbir şeyi silmedim.'));return;

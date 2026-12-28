@@ -1,3 +1,4 @@
+import {attachCandleVolume,sameCandleVolume,clearCandleVolume} from './adam-volume-profile.js?v=99904';
 import {measuredScenarios,measuredPatterns} from './scenario-structures.js?v=99184';
 import { scenarioTrend, structuralExits, wilderAtr } from './scenario-levels.js?v=99125';
 import { matchesMarketResponse, requestBiquoteJson } from './quote-integrity.js?v=99896';
@@ -65,9 +66,11 @@ export function parseMarketCandles(data, interval, kraken, now = Date.now() / 10
       bar = [parseOhlcTime(row.openTime), ...[row.open,row.high,row.low,row.close].map(value => parseOhlcNumber(value))];
     }
     if (!validBar(bar) || bar[0] > latestOpen) continue;
+    if(kraken&&row.length===8)attachCandleVolume(bar,parseOhlcNumber(row[5]),parseOhlcNumber(row[6]));
     const prior=closed.get(bar[0]);
     // Never let response ordering choose between two conflicting closed prices.
     if (prior && prior.some((value,index)=>value!==bar[index])) throw new Error('Conflicting closed candles');
+    if(prior&&!sameCandleVolume(prior,bar)&&kraken)clearCandleVolume(prior);
     if (!prior) closed.set(bar[0],bar);
   }
   const series = [...closed.values()].sort((first,second)=>first[0]-second[0]).slice(-720);

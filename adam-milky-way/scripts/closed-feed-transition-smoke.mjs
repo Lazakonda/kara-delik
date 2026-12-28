@@ -24,6 +24,7 @@ const initial=[[1700000000,100,115,99,110]];let bars=initial;
 let behavior='healthy', paints=0, view='bars', state='ready', online=true, calls=0, release=null, refreshConnectionRequest=null;
 Object.defineProperty(navigator,'onLine',{get:()=>online});
 
+const refreshCandleVolumes=()=>false; // This fixture transports only a feed-state sentinel, not candle tuples.
 const canRetryMarket=()=>false,canFollow=()=>canFollowView,compareFeedRevision=(_a,v)=>v==='older'?'older':'unchanged';
 let canFollowView=true;
 const currentSymbol=()=>['BTC/USD'];

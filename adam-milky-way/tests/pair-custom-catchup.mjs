@@ -5,6 +5,7 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 const root=process.argv[2]??fileURLToPath(new URL('..',import.meta.url));
 const {pairFetchPolicy}=await import(pathToFileURL(resolve(root,'src/pair-refresh.js')));
+const {refreshCandleVolumes}=await import(pathToFileURL(resolve(root,'src/adam-volume-profile.js')));
 const {compareFeedRevision}=await import(pathToFileURL(resolve(root,'src/quote-integrity.js')));
 const app=await readFile(resolve(root,'src/observatory.js'),'utf8');
 const pairBody=app.slice(app.indexOf('function getCustomPair('),app.indexOf("byId('pair-compare').addEventListener('toggle'"));
@@ -19,7 +20,7 @@ const env={chartQuestion:null,renderChartAnswer(){summaryRepaints++;},AbortContr
   feedWarning:false,feedIssue:null,refreshFailures:0,marketFetchedAt:null,refreshConnectionRequest:null,marketRequest:new AbortController(),
   canRetryMarket:()=>false,canFollow:()=>true,probeLiveClosedBoundary(){},repaintClosedFeedState(){},
   currentSymbol:()=>currentTuple,byId:()=>({open:opened}),markets:[{symbols:[currentTuple,peerTuple,['SOL/USD','SOLUSD']]}],
-  pairFetchPolicy,compareFeedRevision,withinRequestBudget:(parents,_timeout,run)=>run(parents.at(-1)),
+  pairFetchPolicy,compareFeedRevision,refreshCandleVolumes,withinRequestBudget:(parents,_timeout,run)=>run(parents.at(-1)),
   fetchBars(tuple,_interval,signal){
    if(tuple===currentTuple)return Promise.resolve({source:'Kraken',series:newer});
    return new Promise(done=>fetches.push({tuple,signal,done}));

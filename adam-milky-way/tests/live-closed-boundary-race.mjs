@@ -5,6 +5,7 @@ import {resolve} from 'node:path';
 import vm from 'node:vm';
 const root=process.argv[2]??fileURLToPath(new URL('..',import.meta.url));
 const src=await readFile(resolve(root,'src/observatory.js'),'utf8');
+const {refreshCandleVolumes}=await import(pathToFileURL(resolve(root,'src/adam-volume-profile.js')));
 const {compareFeedRevision,mergeFeedCandles}=await import(pathToFileURL(resolve(root,'src/quote-integrity.js')));
 const {visibleOpenCandle}=await import(pathToFileURL(resolve(root,'src/live-market-view.js')));
 const from=src.indexOf('async function followCandles()'), to=src.indexOf("byId('auto-follow').addEventListener('click'",from);
@@ -28,7 +29,7 @@ const build=()=> {
   updateDefaultComparison(){},scanFailureReason:()=> 'transport',
   withinRequestBudget:(_signals,_budget,fn)=>fn(),
   fetchBars:()=>new Promise((res,rej)=>reads.push({res,rej})),
-  compareFeedRevision,mergeFeedCandles,
+  compareFeedRevision,mergeFeedCandles,refreshCandleVolumes,
   requestAnimationFrame(){return ++paint;},
   createLiveMarketView(_load,apply){e.publish=apply;return {};},
   loadBiquoteMarketStatus(){}};
