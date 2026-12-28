@@ -2058,6 +2058,14 @@ try{
   assert.equal(await canvas.getAttribute('data-offset'),'33');
   await page.locator('#pan-history').evaluate(el=>delete el.dataset.capacity);
   await page.locator('#clear-history-pan').click();
+  const heikinBasis=/Heikin Ashi görünümü; hesap kaynak OHLC mumlarından/;
+  const [rawClose,displayedClose]=await page.evaluate(()=>window.setTestPresentation('heikin'));
+  assert.notEqual(rawClose,displayedClose);
+  await send('Çizmeden analiz et');await wait(heikinBasis);
+  assert.match(await answer.innerText(),/RSI14/);
+  await page.evaluate(()=>window.setTestPresentation('candles'));
+  await send('Çizmeden analiz et');await wait(/RSI14/);
+  assert.doesNotMatch(await answer.innerText(),heikinBasis);
   if(width===1440){
     await send('Analiz et');await page.locator('canvas[data-visible="true"]').waitFor({timeout:4000});
     await page.locator('#stop').click();assert.equal(await canvas.getAttribute('data-visible'),'false');

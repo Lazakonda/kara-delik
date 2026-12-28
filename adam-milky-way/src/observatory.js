@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99914";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99915";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -12277,6 +12277,8 @@ function currentStudyAnswer(study){
     phrase('The live candle reached the draft stop before confirmation. The plan is paused until a closed-candle review.',
       'Teyit gelmeden açık mum stop sınırına ulaştı. Taslak duraklatıldı. Kapanışta yeniden kontrol et.')};
   const answer=studyAnswer(study.scan,study.selection,{focus:study.focus,lens:study.lens,symbol:currentSymbol()[0],interval:loadedInterval,source,gate,price:priceText,time:timeLabel,t:phrase});
+  const basis=adamHeikinSourceBasis();
+  if(basis)answer.text+='\n'+basis;
   if(study.periodRefresh)answer.text=phrase('Analysis updated with the new timeframe’s closed candles.',
     'Analiz, yeni zaman diliminin kapanmış mumlarıyla güncellendi.')+'\n'+answer.text;
   if(study.sameDecision)answer.text+='\n'+phrase(
