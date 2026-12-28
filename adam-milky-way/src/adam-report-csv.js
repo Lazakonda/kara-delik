@@ -5,6 +5,8 @@ const csvCell=value=>{
   return '"'+safe.replaceAll('"','""')+'"';
 };
 const utc=seconds=>new Date(seconds*1000).toISOString();
+const filenameToken=value=>value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+const filenameUtc=seconds=>utc(seconds).replace(/[-:]/g,'').replace('.000Z','Z');
 export function adamReportCsv(input){
   const row=checkedAdamStoredReport(input);
   if(!row)return null;
@@ -14,8 +16,9 @@ export function adamReportCsv(input){
     up:row.up,down:row.down,flat:row.flat,method:'close vs open'}:
     {streak_length:row.length,closed_candles_inspected:row.valid,next_green:row.green,
       next_close_observed:row.resolved,next_close_unverified:row.unresolved,method:'first threshold of a continuous red streak'};
-  const data={...common,...metrics},asset=symbol.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
-  const filename='samanyolu-'+(asset||'piyasa')+'-'+kind+'-'+utc(lastClose).slice(0,10)+'.csv';
+  const data={...common,...metrics};
+  const filename=['samanyolu',filenameToken(symbol)||'piyasa',filenameToken(source)||'source',
+    interval+'m',kind,kind==='counts'?'n'+row.limit:'red'+row.length,filenameUtc(firstOpen),filenameUtc(lastClose)].join('-')+'.csv';
   return {filename,csv:'\uFEFF'+Object.keys(data).map(csvCell).join(',')+'\r\n'+Object.values(data).map(csvCell).join(',')+'\r\n'};
 }
 export function downloadAdamStatReport(doc,row){

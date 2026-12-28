@@ -3,7 +3,14 @@ import {adamReportCsv,downloadAdamStatReport} from '../src/adam-report-csv.js';
 const row={kind:'counts',symbol:' -BTC/USD',source:'Kraken',interval:5,firstOpen:300,lastClose:1800,savedAt:2000,limit:20,checked:5,
   up:2,down:1,flat:2,rawCandles:'do not include',privateChat:'do not include'};
 const result=adamReportCsv(row);
-assert.match(result.filename,/^samanyolu-btc-usd-counts-1970-01-01\.csv$/);
+assert.equal(result.filename,'samanyolu-btc-usd-kraken-5m-counts-n20-19700101T000500Z-19700101T003000Z.csv');
+const candidates=[row,{...row,source:'Biquote'}, {...row,interval:15}, {...row,firstOpen:600},
+  {...row,lastClose:1900}, {...row,limit:25}, {...row,kind:'streak',length:3,valid:20,green:4,resolved:7,unresolved:1}];
+const names=candidates.map(x=>adamReportCsv(x).filename);
+assert.equal(new Set(names).size,candidates.length);
+assert(names.every(name=>/^[A-Za-z0-9-]+[.]csv$/.test(name)&&name.length<160));
+assert.equal(adamReportCsv({...row,savedAt:2001}).filename,result.filename);
+assert.equal(adamReportCsv({...row,source:' - . '}).filename.includes('-source-'),true);
 assert.match(result.csv,/"last_close_utc"/);
 assert.match(result.csv,/"' -BTC\/USD"/);
 assert.match(result.csv,/1970-01-01T00:30:00\.000Z/);
