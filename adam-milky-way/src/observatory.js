@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99916";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99917";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2940,8 +2940,12 @@ async function runAdamVolumeProfile(command){
   let applied=record.profile;
   if(volumeProfiles.size>12)volumeProfiles.delete(volumeProfiles.keys().next().value);
   if(applied.resolution!==1&&Number(loadedInterval)===5&&applied.count>=12&&applied.count<=143){
+    const turn={matchingLocal:true};
+    chartQuestion=turn;
     const snapshot={data:bars,epoch:volumeDataEpoch,first:record.first,last:record.last};
     const minute=await loadMinuteVolumeProfile(bars.slice(snapshot.first,snapshot.last),currentSymbol()[1]);
+    // A later chat command owns its response even if the chart has not changed.
+    if(chartQuestion!==turn||chartReadingDock.isPreparing?.())return;
     const visible=volumeProfileWindow();
     if(key!==volumeProfileKey()||volumeProfiles.get(key)!==record||bars!==snapshot.data||
       volumeDataEpoch!==snapshot.epoch||visible.kind!=='ready'||visible.first!==snapshot.first||

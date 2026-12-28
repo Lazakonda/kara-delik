@@ -15,10 +15,10 @@ import {readAdamVolumeProfile,buildCandleVolumeProfile,paintCandleVolumeProfile}
 import {loadMinuteVolumeProfile as loadMinute,readMinuteVolumeSubview} from '/src/adam-volume-profile-minute.js?v=99913';
 const loadMinuteVolumeProfile=(rows,pair)=>loadMinute(rows,pair,1700005000);
 const phrase=(_,tr)=>tr,priceText=n=>Number(n).toFixed(2),timeLabel=String;
-let draftProtected=false;
+let draftProtected=false,chartQuestion=null;
 const chartReadingDock={showChart:()=>!draftProtected};
 const answer=document.querySelector('#answer');
-const replyAdam=(text,details='')=>answer.textContent=text+' '+details;
+const replyAdam=(text,details='')=>{chartQuestion={text};answer.textContent=text+' '+details;};
 const canvas=document.querySelector('canvas'),context=canvas.getContext('2d');
 const volumeProfiles=new Map();
 let tab='one',source='Kraken',symbol='BTC/USD',view='bars',chartType='candles',loadedInterval='5',volumeDataEpoch=0,volumeProfilePainted=null,chartFrame,paired=false;
@@ -56,7 +56,7 @@ bars=fixture();draw();
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();
  const volumeCommand=readAdamChartVolumeProfile(document.querySelector('input').value);
- if(volumeCommand){runAdamVolumeProfile(volumeCommand);return;}
+ if(volumeCommand){window.lastVpTask=runAdamVolumeProfile(volumeCommand);return;}
  replyAdam('Komut uygulanmadı.');
 };
 document.body.dataset.ready='yes';
@@ -73,10 +73,11 @@ try{
  for(const width of [390,1440]){
   const page=await browser.newPage({viewport:{width,height:720},isMobile:width<500,hasTouch:width<500});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  let calls=0,mode='fine';
+  let calls=0,mode='fine',paused=null;
   await page.route('https://api.kraken.com/0/public/OHLC?*',async route=>{
     calls++;
     if(mode==='delay')await new Promise(r=>setTimeout(r,330));
+    if(paused){paused.started();await paused.release;}
     if(mode==='bad')return route.fulfill({json:{error:['test']}});
     assert.match(route.request().url(),/pair=XBTUSD&interval=1/);
     const bars=Array.from({length:80},(_,i)=>[1700000100+i*60,i%5?'102':'101','104','100','102',i%2?'101':'103','0.4',1]);
@@ -145,6 +146,25 @@ try{
   await new Promise(r=>setTimeout(r,490));
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
   assert.match(await page.locator('#answer').textContent(),/kaldırdım/i);
+  for(const delayed of ['fine','bad']){
+    mode=delayed;
+    const before=calls;
+    const started=Promise.withResolvers(),gate=Promise.withResolvers();
+    paused={started:started.resolve,release:gate.promise};
+    await page.getByLabel('ADAM').fill('VP çiz');
+    await page.getByRole('button',{name:'Gönder'}).click();
+    await started.promise;
+    assert.equal(calls,before+1);
+    assert.equal(await page.evaluate(()=>window.hasVp()),true);
+    const painted=await page.locator('canvas').evaluate(el=>el.toDataURL());
+    await ask('Yeni sohbet komutu',/Komut uygulanmadı/,true);
+    gate.resolve();paused=null;
+    await page.evaluate(()=>window.lastVpTask);
+    assert.match(await page.locator('#answer').textContent(),/Komut uygulanmadı/);
+    assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),painted);
+    assert.equal(await page.evaluate(()=>window.vpReading().res),undefined);
+    await page.evaluate(()=>window.resetVp());
+  }
   mode='fine';
   for(const form of ['“VP çiz”','VP çiz?','VP’yi çizme','BTC VP’yi çiz','FX çiz ve VPyi göster','ADAM, VP çiz ve FX çiz','VP çiz; işlemi aç'])
     await ask(form,/uygulanmadı/,false);
@@ -152,5 +172,5 @@ try{
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('ADAM VP Chromium 390/1440: submit, real canvas, closed Kraken rows, invalid volume/gap, tab isolation, show/hide.');
+ console.log('ADAM VP Chromium 390/1440: submit, real canvas, closed Kraken rows, invalid volume/gap, tab isolation, show/hide, and delayed replies cannot overwrite newer chat.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

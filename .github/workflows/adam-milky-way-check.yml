@@ -82,6 +82,7 @@ jobs:
           node scripts/adam-scenario-browser.mjs
           node scripts/adam-h4-breakout-browser.mjs
           node scripts/adam-fx-draw-browser.mjs
+          node scripts/adam-vp-browser.mjs
           node scripts/adam-image-entrypoints-browser.mjs
           node scripts/adaptive-experience-smoke.mjs
           node scripts/entry-motion-browser-smoke.mjs
