@@ -49,7 +49,7 @@ window.hasVp=()=>Boolean(volumeProfilePainted);
 bars=fixture();draw();
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault();
- const volumeCommand=readAdamVolumeProfile(document.querySelector('input').value);
+ const volumeCommand=readAdamChartVolumeProfile(document.querySelector('input').value);
  if(volumeCommand){runAdamVolumeProfile(volumeCommand);return;}
  replyAdam('Komut uygulanmadı.');
 };
@@ -101,6 +101,13 @@ try{
   }
   await page.evaluate(()=>window.setReadiness('ready'));
   await ask('Hacim profilini göster',/Yaklaşık Hacim Profili/,true);
+  for(const form of ['ADAM, VP çiz','VP’yi çiz','VPyi göster','Hacim profilini grafiğe çiz','Hacim profilini grafikte göster']){
+    await page.evaluate(()=>window.resetVp());
+    await ask(form,/Yaklaşık Hacim Profili çizildi/,true);
+  }
+  await ask('ADAM, VP’yi gizle',/kaldırdım/i,false);
+  for(const form of ['“VP çiz”','VP çiz?','VP’yi çizme','BTC VP’yi çiz','FX çiz ve VPyi göster','ADAM, VP çiz ve FX çiz','VP çiz; işlemi aç'])
+    await ask(form,/uygulanmadı/,false);
   await page.evaluate(()=>window.resetVp());
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
   assert.deepEqual(errors,[]);await page.close();

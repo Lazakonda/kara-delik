@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {parseMarketCandles,validBar} from '../src/market.js';
 import {readAdamVolumeProfile,buildCandleVolumeProfile,paintCandleVolumeProfile,candleVolume,refreshCandleVolumes} from '../src/adam-volume-profile.js?v=99904';
@@ -34,4 +35,12 @@ assert(!paintCandleVolumeProfile(ctx,profile,{left:10,right:330,top:14,bottom:28
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 assert(app.includes("if(volumeCommand){runAdamVolumeProfile(volumeCommand);return;}"));
 assert(app.includes("!paired&&volumeProfiles.size"));
+assert(app.includes("chartReadingDock?.isOpen()?readAdamChartVolumeProfile(rawMessage):null"));
+const parse=vm.runInNewContext(app.slice(app.indexOf('function readAdamChartVolumeProfile('),
+  app.indexOf('// Resolve the selected candle window'))+'readAdamChartVolumeProfile',{readAdamVolumeProfile});
+for(const term of ['ADAM, VP çiz','VP’yi çiz','VPyi göster','Hacim profilini grafiğe çiz','Hacim profilini grafikte göster'])
+  assert.equal(parse(term),'show',term);
+assert.equal(parse("ADAM, VP'yi gizle"),'hide');
+for(const term of ['“VP çiz”','VP çiz?','VP’yi çizme','BTC VP’yi çiz','FX çiz ve VPyi göster','ADAM, VP çiz ve FX çiz','VP çiz; işlemi aç','VP çiz\nFX çiz'])
+  assert.equal(parse(term),null,term);
 console.log('ADAM VP: verified Kraken volume, range bins, no speculation, scope hooks and clipped canvas.');

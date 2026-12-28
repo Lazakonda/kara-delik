@@ -167,7 +167,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99910";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99911";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2842,6 +2842,15 @@ function clearAdamGuided(target,finish){
 function volumeProfileKey(){
   const scope=objectTreeScope();
   return scope?JSON.stringify([scope,adamFxActiveTab()??'primary']):null;
+}
+// Only expand explicit VP wording; the strict parser still rejects quotes and chained actions.
+function readAdamChartVolumeProfile(value){
+  if(typeof value!=='string'||value.length>100)return null;
+  const text=value
+    .replace(/^ *adam *, */iu,'')
+    .replace(/\bvp['’]?yi(?= )/iu,'VP')
+    .replace(/(hacim profili(?:ni)?|\bvp) +grafi(?:kte|[ğg]e) +/iu,'grafikte $1 ');
+  return readAdamVolumeProfile(text);
 }
 // Resolve the selected candle window from data, not from a canvas frame
 // that can still belong to the preceding mobile layout or price scale.
@@ -12339,7 +12348,7 @@ byId('question-form').addEventListener('submit', (event) => {
     }
     runAdamClearChart();return;
   }
-  const volumeCommand=chartReadingDock?.isOpen()?readAdamVolumeProfile(rawMessage):null;
+  const volumeCommand=chartReadingDock?.isOpen()?readAdamChartVolumeProfile(rawMessage):null;
   if(volumeCommand){runAdamVolumeProfile(volumeCommand);return;}
   if(chartReadingDock?.isOpen()&&isAdamAmbiguousClearChart(rawMessage)){
     replyAdam(phrase('To clear the drawings, send “Clear the chart”. Nothing was removed from the chart.',
