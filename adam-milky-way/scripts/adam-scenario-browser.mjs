@@ -935,7 +935,12 @@ try{
       await send(analyze);
       const attempt=await answer.textContent();
       assert.match(attempt,expected);
-      if(expected!==closed)assert.doesNotMatch(attempt,closed);
+      if(expected!==closed){
+        assert.doesNotMatch(attempt,closed);
+        assert.match(attempt,tr?/\d+ \/ 24 ardışık kapanış/:/\d+ \/ 24 consecutive closed candles/);
+        assert.match(attempt,tr?/Son doğrulanmış kapanış güncel:/ : /Latest verified close is recent:/);
+        assert.match(attempt,tr?/Piyasa durumu doğrulanmadı/:/Market status not verified/);
+      }
       await checkFacts(attempt,true);
       const before=await trace.textContent();
       await send(gap);
@@ -944,6 +949,11 @@ try{
       assert.equal(await trace.textContent(),before);
       assert.equal(await canvas.evaluate(el=>el.toDataURL()),pixels);
     }
+    await page.evaluate(()=>window.setTestMarketSession('open'));
+    await send(analyze);
+    assert.match(await answer.textContent(),tr?/Sağlayıcı piyasayı açık bildiriyor/:/Provider reports the market open/);
+    await checkFacts(await answer.textContent(),true);
+    await page.evaluate(()=>window.setTestMarketSession('closed'));
     await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,value:false}));
     await send(analyze);
     assert.match(await answer.textContent(),offline);

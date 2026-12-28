@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99913";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99914";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10515,7 +10515,8 @@ function runAdamGapTour(scope,onShortfall){
     String(byId('lens')?.value)===String(loadedInterval);
   const firstClose=rows[0][0]+cadence,lastClose=rows.at(-1)[0]+cadence;
   const bounds=timeLabel(firstClose)+' – '+timeLabel(lastClose);
-  const head=scope.symbol+' · '+phrase('Recent candle sequence is interrupted.','Son mum dizisi kesintili.');
+  const shortfallNote=studyMissingCandleNote(liveCandidateContext(),now,cadence,currentBiquoteSession());
+  const head=scope.symbol+' · '+(shortfallNote||phrase('Recent candle sequence is interrupted.','Son mum dizisi kesintili.'));
   const report=phrase('Not a live analysis: I showed only ','Canlı analiz değil: yalnız görünür, kesintisiz ')+
     rows.length+phrase(' consecutive visible closed candles.',' kapanışı gösterdim.')+' '+bounds;
   let raf=null,began;
@@ -10769,11 +10770,28 @@ function askAdamH4(command){
     if(chartQuestion===turn&&!controller.signal.aborted)replyAdam(phrase('Could not verify the 4h study.','4s çalışma doğrulanamadı.'));
   });
 }
+// This is a receipt for the latest live window, not the count of all visible
+// bars. Freshness, continuity and the provider's session are separate facts.
+function studyMissingCandleNote(feed,now,step,session){
+  if(!['gap','short'].includes(feed.kind)||!['biquote','Kraken'].includes(source)||
+    state!=='ready'||tracked||chartOffset||feedWarning||!autoFollow||replayEnd!==null||
+    !canUseChartTabs()||byId('pair-compare')?.open||navigator.onLine===false)return '';
+  const count=feed.contiguous+' / 24';
+  const latest=feed.latestClose;
+  const timing=Number.isFinite(latest)&&latest<=now?(now-latest<=step+120?
+    phrase('Latest verified close is recent: ','Son doğrulanmış kapanış güncel: '):
+    phrase('Latest verified close is stale: ','Son doğrulanmış kapanış güncel değil: '))+timeLabel(latest)+'.':'';
+  const sessionText=source==='biquote'?(session?.kind==='open'?
+    phrase('Provider reports the market open.','Sağlayıcı piyasayı açık bildiriyor.'):
+    phrase('Market status not verified.','Piyasa durumu doğrulanmadı.')):'';
+  return [feed.headline+'.',phrase(count+' consecutive closed candles in the latest run.',
+    'Son seride '+count+' ardışık kapanış var.'),timing,sessionText].filter(Boolean).join(' ');
+}
 function studyGate(){
   const now=Date.now()/1000,input=chartDecisionInput(now),shown=describeChartDecision(input,phrase),feed=liveCandidateContext();
   const extra=isExtraChartPeriod(String(loadedInterval));
   const step=Number(loadedInterval)*60,last=bars.at(-1)?.[0];
-  const closed=currentBiquoteSession()?.kind==='closed';
+  const session=currentBiquoteSession(),closed=session?.kind==='closed';
   const ready=canUseChartTabs()&&!tracked&&!chartOffset&&!feedWarning&&autoFollow&&!closed&&
     !byId('pair-compare')?.open&&navigator.onLine!==false&&last+step<=now&&now-last-step<=step+120&&
     (extra||feed.kind==='ready'&&shown?.data==='ready');
@@ -10781,7 +10799,7 @@ function studyGate(){
     mode:input.planMode,until:input.validUntil,note:closed?phrase('Market closed.','Piyasa kapalı.'):
       !autoFollow?phrase('Automatic refresh is paused.','Otomatik yenileme duraklatıldı.'):
       extra?phrase('Research only on this interval.','Bu periyotta yalnızca koşullu analiz yapılır.'):
-      feed.kind==='ready'?shown?.text:feed.headline};
+      feed.kind==='ready'?shown?.text:studyMissingCandleNote(feed,now,step,session)||feed.headline};
 }
 function studyLevels(selection){
   const p=selection?.levels;
