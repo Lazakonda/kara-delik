@@ -10,6 +10,9 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 <div id=tabs-anchor></div><p id=csv-status></p><form><label>ADAM <input id="question-input" value="FX çiz"></label><button>Gönder</button></form>
 <p><button id=short>Kısa geçmiş</button> <button id=next>Eksik veri senaryosu</button></p><p id=reply role=status>Komutu bekliyorum.</p><p id=proof></p><canvas id=chart width=710 height=360></canvas>
 <script type=module>
+import {readAdamVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
+const volumeProfiles=new Map(); // VP renderer has its own browser fixture.
+
 import {readAdamH4Command} from '/src/h4-breakout-gann.js';
 import {heikinAshiBars} from '/src/chart-presentation.js';
 import {mountChartTabs} from '/src/chart-tabs-view.js';

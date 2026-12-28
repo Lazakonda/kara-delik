@@ -11,6 +11,9 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <button id=pan-history>Pan into history</button><button id=clear-history-pan>Back to live</button><button id=revise-history>Revise a visible candle</button><button id=short-fixture>Modify short test sample</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>15</option><option>30</option><option>60</option></select>
 <script type=module>
+import {readAdamVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
+const volumeProfiles=new Map(); // VP renderer has its own browser fixture.
+
 import {isAdamH4Auto as readH4Auto,formatH4BreakoutReading,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann} from '/src/h4-breakout-gann.js';
 import {heikinAshiBars} from '/src/chart-presentation.js';
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
@@ -218,7 +221,7 @@ ${source('async function preflightAdamChart(', 'function readAdamDialogue(')}
 ${source('function adamVerifiedClosedChartWindow(', 'function adamRelativePanScope(')}
 ${source('let adamScenarioLayer=null;', 'function liveAdamScenarioProof(')}
 const objectTreeCurrentKey=owner=>owner;
-${source('function runAdamClearChart(){','function startGuided(')}
+${source('function volumeProfileKey(){','function startGuided(')}
 const marketDrawings=createMarketDrawingState();
 const objectTreeScope=()=>chartTabOwner()+'|'+source;
 const guided=createGuidedPlayback({paint:()=>{if(guided.get())guided.get().visible=true;draw();},
