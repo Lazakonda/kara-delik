@@ -37,14 +37,21 @@ export function createAdamLocalStatReports(storage,{now=()=>Math.floor(Date.now(
       if(typeof raw!=='string'||raw.length>maxBytes)return null;
       const rows=JSON.parse(raw);if(!Array.isArray(rows)||rows.length>maxReports)return null;
       const decoded=rows.map(checkedAdamStoredReport);
-      return decoded.every(row=>row&&row.savedAt<=now())&&new Set(decoded.map(identity)).size===decoded.length?decoded:null;
+      return decoded.every(Boolean)&&new Set(decoded.map(identity)).size===decoded.length?decoded:null;
     }catch{return null;}
   }
   function write(rows){
     try{const text=JSON.stringify(rows);if(text.length>maxBytes)return false;storage.setItem(reportsKey,text);return true;}catch{return false;}
   }
   return {
-    list(){const rows=load();return rows?{kind:'ready',rows:rows.map(row=>({...row,id:identity(row)}))}:{kind:'unavailable',rows:[]};},
+    list(){
+      const rows=load();
+      if(!rows)return {kind:'unavailable',rows:[]};
+      const current=now();
+      // The device clock can move backwards; it cannot invalidate a local historical record.
+      const clockMismatch=whole(current,253402300799)!==null&&rows.some(row=>row.savedAt>current);
+      return {kind:'ready',rows:rows.map(row=>({...row,id:identity(row)})),...(clockMismatch?{clockMismatch:true}:{})};
+    },
     save(input){
       const item=normalizeReport(input),rows=load(),stamp=now();
       if(!item||!whole(stamp,253402300799)||stamp<item.lastClose)return {kind:'invalid'};

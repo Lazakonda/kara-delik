@@ -1,5 +1,5 @@
 import {filterAdamLocalReports} from './adam-report-filter.js?v=99498';
-import {downloadAdamStatReport} from './adam-report-csv.js?v=99644';
+import {downloadAdamStatReport} from './adam-report-csv.js?v=99908';
 // Local UI only. All storage writes are initiated by clicked controls.
 export function mountAdamLocalReportPanel({document:doc,store,phrase,formatTime}){
   const el=tag=>doc.createElement(tag);
@@ -38,11 +38,14 @@ export function mountAdamLocalReportPanel({document:doc,store,phrase,formatTime}
     reset.disabled=!filtering;
     const shown=filterAdamLocalReports(result.rows,{search:search.value,kind:type.value});
     if(!shown.some(row=>row.id===pending))pending=null;
-    set(hint,result.kind!=='ready'?phrase('Local storage unavailable','Yerel depolama kullanılamıyor'):
+    const reportHint=result.kind!=='ready'?phrase('Local storage unavailable','Yerel depolama kullanılamıyor'):
       !result.rows.length?phrase('No statistic report saved yet','Henüz istatistik raporu kaydedilmedi'):
       !shown.length?phrase('No reports match these filters.','Bu filtrelere uyan rapor yok.'):
         shown.length+' / '+result.rows.length+phrase(' reports · historical samples, not live data.',
-          ' rapor · geçmiş ölçümler, canlı veri değil.'));
+          ' rapor · geçmiş ölçümler, canlı veri değil.');
+    set(hint,reportHint+(result.clockMismatch?phrase(
+      ' Some saved timestamps are ahead of this device’s clock.',
+      ' Bazı kayıt saatleri cihazın şu anki saatinden ileride.'):''));
     const key=JSON.stringify([shown,labels,pending]);
     if(key===drawn)return;
     drawn=key;
