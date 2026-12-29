@@ -320,12 +320,23 @@ assert.equal(scenarioHistoricalAnalogs(data,{...ref,levels:{...ref.levels,stop:5
 assert.equal(scenarioHistoricalAnalogs(gap,ref),null);
 const word=(en,tr)=>tr,textFormat={phrase:word,format:String,time:String,percent:v=>(v*100).toFixed(1).replace('.',',')+'%'};
 const expected={...matches,finished:40,total:42,rate:21/40,counts:{target:21,stop:14,timeLimit:5,noTrigger:1,cancelled:0,ambiguous:1,incomplete:0}};
-const chartRef={symbol:'BTC/USD',provider:'Kraken',period:'5'};
+const chartRef={symbol:'BTC/USD',provider:'Kraken',period:'5',closeTime:ref.closeTime,cadence:300,horizon:12};
 assert.match(formatAdamHistoricalAnalogs(chartRef,expected,textFormat),/52,5% \(21 \/ 40\)/);
 assert.match(formatAdamHistoricalAnalogs(chartRef,{...expected,rate:null},textFormat),/Oran vermek için/);
 const summary=formatAdamHistoricalAnalogs(chartRef,expected,textFormat);
 assert.match(summary,/hedef \+ stop \+ tam izlenmiş süre dolumu/);
 assert.match(summary,/sırası belirsiz ve takibi eksik örnekler hariç/);
+assert.match(summary,/Referans kapanış: /);
+assert.match(summary,/12 mumluk takip/);
+assert.match(summary,/Wilson.*37,5% – 67,1%/);
+assert.match(summary,/bağımsız örnek varsayımı/);
+const allWins={...expected,finished:20,total:20,rate:1,counts:{target:20,stop:0,timeLimit:0,noTrigger:0,cancelled:0,ambiguous:0,incomplete:0}};
+assert.match(formatAdamHistoricalAnalogs(chartRef,allWins,textFormat),/Wilson.*83,9% – 100,0%/);
+assert.doesNotMatch(formatAdamHistoricalAnalogs(chartRef,{...allWins,rate:null},textFormat),/Wilson/);
+assert.doesNotMatch(formatAdamHistoricalAnalogs(chartRef,null,textFormat),/Wilson/);
+const engFormat={...textFormat,phrase:en=>en};
+assert.match(formatAdamHistoricalAnalogs(chartRef,expected,engFormat),/Wilson.*independent examples/);
+
 const compare={rate:.545,finished:200,counts:{target:109},difference:.525-.545,sensitivity:'stable'};
 const withComparison={...expected,comparison:compare};
 assert.match(formatAdamHistoricalAnalogs(chartRef,withComparison,textFormat),

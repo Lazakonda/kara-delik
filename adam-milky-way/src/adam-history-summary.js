@@ -1,3 +1,5 @@
+import {evidenceWilson95} from './scenario-evidence.js?v=99896';
+
 // Existing historical card data only. This module never runs a test.
 const normalize=value=>String(value??'').toLocaleLowerCase('tr').replaceAll('ı','i')
   .normalize('NFD').replace(/\p{M}/gu,'').split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ');
@@ -63,7 +65,14 @@ export function formatAdamHistoricalAnalogs(reference,result,{phrase,format,time
   if(!result)return [heading,t('I could not verify the candles or rules for that plan. No rate calculated.',
     'Bu planın mumlarını veya kurallarını doğrulayamadım. Oran hesaplamadım.')].join('\n');
   const {counts:c,total,finished,rate,firstClose,lastClose,barCount}=result;
-  return [heading,t('Historical matches','Geçmiş benzerlik')+' · '+barCount+t(' loaded closed candles',' yüklü kapanmış mum')+
+  // A descriptive interval reveals how imprecise the observed proportion is.
+  // The sample's serial dependence is not estimated; this is not a forecast.
+  const bounds=Number.isFinite(rate)&&finished>=20?evidenceWilson95(c.target,finished):null;
+  const referenceClose=reference.closeTime+reference.cadence;
+  const context=Number.isSafeInteger(referenceClose)&&Number.isSafeInteger(reference.horizon)&&reference.horizon>0?
+    t('Reference close: ','Referans kapanış: ')+time(referenceClose)+' · '+reference.horizon+
+      t(' candle follow-up',' mumluk takip'):'';
+  return [heading,context,t('Historical matches','Geçmiş benzerlik')+' · '+barCount+t(' loaded closed candles',' yüklü kapanmış mum')+
       ' · '+time(firstClose)+' → '+time(lastClose),
     total+t(' similar cases',' benzer durum')+' · '+finished+t(' measurable entries',' sonucu ölçülen giriş'),
     [t('Target ','Hedef ')+c.target,t('Stop ','Stop ')+c.stop,t('Time limit ','Süre dolumu ')+c.timeLimit].join(' · '),
@@ -72,6 +81,9 @@ export function formatAdamHistoricalAnalogs(reference,result,{phrase,format,time
     rate===null?t('Too few measurable entries to show a rate.','Oran vermek için sonucu ölçülen giriş sayısı az.'):
       t('Historical target rate: ','Geçmişte hedefe ulaşma oranı: ')+percent(rate)+
         ' ('+format(c.target)+' / '+format(finished)+').',
+    bounds?t('Approximate 95% Wilson sample interval: ','Yaklaşık %95 Wilson örneklem aralığı: ')+
+      percent(bounds[0])+' – '+percent(bounds[1])+t(' (assumes independent examples; market dependence is not modeled).',
+        ' (bağımsız örnek varsayımı; piyasa bağımlılığı ölçülmedi).'):'',
     t('Rate denominator: target + stop + fully observed time limit. No trigger, cancellation, ambiguous order and incomplete follow-up are excluded.',
       'Oranın paydası: hedef + stop + tam izlenmiş süre dolumu. Tetiklenmeyen, iptal, sırası belirsiz ve takibi eksik örnekler hariç.'),
     analogComparisonLine(result,t,percent,format),
