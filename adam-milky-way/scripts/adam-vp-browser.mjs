@@ -11,6 +11,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form><label>ADAM <input id=q></label><button>Gönder</button></form><p id=answer role=status></p><canvas id=plot></canvas>
 <script type=module>
 import {parseMarketCandles} from '/src/market.js';
+import {readExtraChartBars} from '/src/chart-periods.js?v=99934';
 import {readAdamVolumeProfile,buildCandleVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
 import {paintCandleVolumeProfile} from '/src/adam-volume-profile-paint.js?v=99931';
 import {loadMinuteVolumeProfile as loadMinute,readMinuteVolumeSubview} from '/src/adam-volume-profile-minute.js?v=99913';
@@ -46,6 +47,13 @@ const fixture=(kind)=>{
 };
 window.change=(s)=>{tab=s;draw();};
 window.feed=(s,kind)=>{source=s;bars=fixture(kind);draw();};
+window.feedExtra=(minutes)=>{
+ const step=Number(minutes)*60,end=Math.floor(Date.now()/1000/step)*step;
+ const rows=Array.from({length:17},(_,i)=>[end-(16-i)*step,'101','104','100','102','101.42',i===16?'99999':'2',3]);
+ source='Kraken';loadedInterval=minutes;
+ bars=readExtraChartBars({error:[],result:{XXBTZUSD:rows}},{symbol:'XBTUSD',kraken:'XBTUSD',minutes}).series;
+ draw();
+};
 window.resetVp=()=>{volumeProfiles.delete(volumeProfileKey());draw();};
 window.clearPrePaintFrame=()=>{chartFrame=null;chartType='line';};
 window.setReadiness=(mode)=>{state=['loading','error','archive-only'].includes(mode)?mode:'ready';replayEnd=mode==='replay'?8:null;paired=mode==='paired';draftProtected=mode==='draft';};
@@ -194,6 +202,14 @@ try{
     await ask(form,/uygulanmadı/,false);
   await page.evaluate(()=>window.resetVp());
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
+  const minuteCalls=calls;
+  for(const minutes of ['15','30','1440']){
+    await page.evaluate(m=>window.feedExtra(m),minutes);
+    await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
+    assert.match(await page.locator('#answer').textContent(),/Grafik mumlarından yaklaşık/);
+    await ask('VP gizle',/kaldırdım/i,false);
+  }
+  assert.equal(calls,minuteCalls,'extra intervals do not fetch 1-minute data');
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM VP Chromium 390/1440: submit, real canvas, closed Kraken rows, invalid volume/gap, tab isolation, show/hide, and delayed replies cannot overwrite newer chat.');

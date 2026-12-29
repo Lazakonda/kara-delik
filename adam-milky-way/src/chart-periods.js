@@ -1,4 +1,5 @@
 import {fetchBars,parseOhlcTime,parseOhlcNumber,validBar} from './market.js?v=99904';
+import {attachCandleVolume,clearCandleVolume,sameCandleVolume} from './adam-volume-profile.js?v=99904';
 import {matchesMarketResponse,requestBiquoteJson} from './quote-integrity.js?v=99896';
 
 const extra=Object.freeze({'15':'15m','30':'30m','1440':'1d'});
@@ -37,9 +38,11 @@ export function readExtraChartBars(payload,{symbol,kraken,minutes,now=Date.now()
     if(fields.length!==5)continue;
     const bar=[parseOhlcTime(fields[0]),...fields.slice(1).map(value=>parseOhlcNumber(value))];
     if(!validBar(bar)||bar[0]%step!==0||bar[0]+step>now)continue;
+    if(kraken&&row.length===8)attachCandleVolume(bar,parseOhlcNumber(row[5]),parseOhlcNumber(row[6]));
     const prior=closed.get(bar[0]);
     if(prior?.some((value,index)=>value!==bar[index]))throw new Error('Conflicting closed candles');
-    closed.set(bar[0],bar);
+    if(prior&&kraken&&!sameCandleVolume(prior,bar))clearCandleVolume(prior);
+    if(!prior)closed.set(bar[0],bar);
   }
   const series=[...closed.values()].sort((a,b)=>a[0]-b[0]).slice(-720);
   if(!series.length)throw new Error('No closed candles');

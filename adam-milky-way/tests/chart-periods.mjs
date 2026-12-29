@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {combineChartBars,fetchExtraChartBars,isExtraChartPeriod,mountChartPeriods,readExtraChartBars} from '../src/chart-periods.js';
+import {buildCandleVolumeProfile,candleVolume} from '../src/adam-volume-profile.js?v=99904';
 const select={value:'5',ownerDocument:{createElement:()=>({dataset:{}})},replaceChildren(...options){this.options=options;}};
 mountChartPeriods(select);
 assert.equal(select.value,'5');
@@ -10,6 +11,7 @@ const stamp=1800000000, row=(openTime,more={})=>({openTime,open:1,high:3,low:1,c
 const feed={symbol:'EURUSD',interval:'15m',bars:[row(stamp-2700),row(stamp-1800,{isOpen:true}),row(stamp-900),row(stamp-850),row(stamp)]};
 const scope={symbol:'EURUSD',minutes:'15',now:stamp+200};
 assert.deepEqual(readExtraChartBars(feed,scope).series.map(x=>x[0]),[stamp-2700,stamp-900]);
+assert(readExtraChartBars(feed,scope).series.every(bar=>candleVolume(bar)===undefined));
 assert.throws(()=>readExtraChartBars({...feed,interval:'5m'},scope),/identity/);
 assert.throws(()=>readExtraChartBars({...feed,bars:[...feed.bars,row(stamp-900,{close:3})]},scope),/Conflicting/);
 const data={error:[],result:{XXBTZUSD:[[stamp-1800,1,3,1,2],[stamp-900,1,3,1,2]]}};
@@ -49,6 +51,13 @@ try{
     assert.equal(closed.source,'Kraken');
     assert.equal(closed.series.length,720);
     assert.equal(closed.series.at(-1)[0],reply.result.last-Number(minutes)*60);
+    assert(closed.series.every(bar=>bar.length===5&&candleVolume(bar)?.volume>0),'closed Kraken volume must reach VP');
+    assert.equal(buildCandleVolumeProfile(closed.series.slice(-60),{cadence:Number(minutes)*60,now:utcNow}).kind,'ready');
+    const rows=reply.result.XXBTZUSD;
+    const samePriceConflict=[...rows.at(-2)];samePriceConflict[6]='2';
+    const ambiguous=readExtraChartBars({error:[],result:{XXBTZUSD:[...rows.slice(0,-1),samePriceConflict,rows.at(-1)]}},
+      {symbol:'XBTUSD',kraken:'XBTUSD',minutes,now:utcNow});
+    assert.equal(candleVolume(ambiguous.series.at(-1)),undefined,'conflicting volume invalidates the bar metadata');
   }
   let cancelled=false;
   const stream=new ReadableStream({
