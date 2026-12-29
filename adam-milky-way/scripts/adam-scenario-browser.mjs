@@ -2145,7 +2145,7 @@ try{
   const textAnalysisPrefs=await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
   for(const prompt of ['Analiz et ama animasyon istemiyorum','Analiz et, sadece yazıyla anlat',
     'Bi analiz etsene ama çizme','Analyze and show only text','Analyze it but don’t animate',
-    'Analiz et sadece yaz','İşlem önerme, sadece analiz et','Don’t suggest a trade, just analyze']){
+    'Analiz et sadece yaz','İşlem önerme, sadece analiz et','Analiz et, işlem önerme','Sadece analiz et, sakın çizme','Don’t suggest a trade, just analyze']){
     await send(prompt);await wait(/Kapanmış mumlar/);
     assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
     assert.equal(Number(await canvas.getAttribute('data-draws')),afterShortAnalysis,prompt);
