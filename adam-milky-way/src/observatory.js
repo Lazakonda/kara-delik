@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99917";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99918";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2947,9 +2947,14 @@ async function runAdamVolumeProfile(command){
     // A later chat command owns its response even if the chart has not changed.
     if(chartQuestion!==turn||chartReadingDock.isPreparing?.())return;
     const visible=volumeProfileWindow();
-    if(key!==volumeProfileKey()||volumeProfiles.get(key)!==record||bars!==snapshot.data||
-      volumeDataEpoch!==snapshot.epoch||visible.kind!=='ready'||visible.first!==snapshot.first||
-      visible.last!==snapshot.last)return;
+    if(key!==volumeProfileKey()||volumeProfiles.get(key)!==record)return;
+    if(bars!==snapshot.data||volumeDataEpoch!==snapshot.epoch||visible.kind!=='ready'||
+      visible.first!==snapshot.first||visible.last!==snapshot.last){
+      replyAdam(phrase(
+        'The visible range or candle data changed. I did not apply the 1-minute result. Ask “Draw VP” again for this range.',
+        'Görünen aralık veya mum verisi değişti. 1 dakikalık sonucu uygulamadım. Bu aralık için yeniden “VP çiz” yaz.'));
+      return;
+    }
     if(minute){
       record.minute={data:snapshot.data,epoch:snapshot.epoch,profile:minute};
       record.profile=minute;

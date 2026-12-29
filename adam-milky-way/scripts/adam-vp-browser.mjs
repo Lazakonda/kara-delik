@@ -166,6 +166,25 @@ try{
     await page.evaluate(()=>window.resetVp());
   }
   mode='fine';
+  for(const change of ['zoom','epoch']){
+    await page.locator('#answer').evaluate(el=>el.textContent='');
+    const started=Promise.withResolvers(),gate=Promise.withResolvers();
+    paused={started:started.resolve,release:gate.promise};
+    await page.getByLabel('ADAM').fill('VP çiz');
+    await page.getByRole('button',{name:'Gönder'}).click();
+    await started.promise;
+    if(change==='zoom')await page.evaluate(()=>window.zoom(13));
+    else await page.evaluate(()=>window.bumpVolumeEpoch());
+    const painted=await page.locator('canvas').evaluate(el=>el.toDataURL());
+    gate.resolve();paused=null;
+    await page.evaluate(()=>window.lastVpTask);
+    assert.match(await page.locator('#answer').textContent(),/1 dakikalık sonucu uygulamadım/);
+    assert.doesNotMatch(await page.locator('#answer').textContent(),/POC|VAH|VAL/);
+    assert.equal(await page.locator('canvas').evaluate(el=>el.toDataURL()),painted);
+    assert.deepEqual(await page.evaluate(()=>window.vpReading()),{kind:'ready',res:undefined,count:undefined});
+    await page.evaluate(()=>{window.resetVp();window.zoom(60);});
+  }
+  mode='fine';
   for(const form of ['“VP çiz”','VP çiz?','VP’yi çizme','BTC VP’yi çiz','FX çiz ve VPyi göster','ADAM, VP çiz ve FX çiz','VP çiz; işlemi aç'])
     await ask(form,/uygulanmadı/,false);
   await page.evaluate(()=>window.resetVp());
