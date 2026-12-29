@@ -37,7 +37,12 @@ export function readScenarioRequest(raw,resolve,context=false){
     return {kind:'scan',symbol:null,interval:null,plot:true};
   if(/^grafigi bastan sona oku ve (?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',lens:'full',tour:true};
-  if(/^(?:anali[zs] et(?: (?:ve )?grafikte goster)?|analy[sz]e(?: (?:it|this))?)$/.test(brief)||
+  const conversational='(?:(?:su |bu )?grafigi )?(?:bi |bir )?anali[zs] etsene';
+  if(new RegExp('^(?:cizmeden '+conversational+'|'+conversational+' ama cizme)$').test(brief))
+    return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
+  if(new RegExp('^'+conversational+'$').test(brief)||
+     /^grafi(?:ge|kte) (?:bi |bir )?bakip anali[zs] et$/.test(brief)||
+     /^(?:anali[zs] et(?: (?:ve )?grafikte goster)?|analy[sz]e(?: (?:it|this))?)$/.test(brief)||
      /^anali[zs] et (?:ve )?(?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief)||
      /^analy[sz]e (?:it |this )?and (?:animate the drawing|draw (?:it )?on the chart)$/.test(brief)||
      /^(?:grafige|grafikte) cizerek anali[zs] et$/.test(brief)||

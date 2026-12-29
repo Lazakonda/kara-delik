@@ -2142,7 +2142,7 @@ try{
   const textAnalysisTrace=(await page.locator('#trace').textContent()).length;
   const textAnalysisPrefs=await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
   for(const prompt of ['Analiz et ama animasyon istemiyorum','Analiz et, sadece yazıyla anlat',
-    'Analyze and show only text','Analyze it but don’t animate']){
+    'Bi analiz etsene ama çizme','Analyze and show only text','Analyze it but don’t animate']){
     await send(prompt);await wait(/Kapanmış mumlar/);
     assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
     assert.equal(Number(await canvas.getAttribute('data-draws')),afterShortAnalysis,prompt);
@@ -2151,7 +2151,7 @@ try{
     assert.doesNotMatch((await page.locator('#trace').textContent()).slice(textAnalysisTrace),/çiziliyor|Grafiğe işleniyor/);
     assert.equal(await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage)))),textAnalysisPrefs);
   }
-  const directDrawRequests=['Analiz et ve animasyonlu çiz','Analiz et, grafiğe animasyonlu çiz','Analyze and draw on the chart',animateAnalysis];
+  const directDrawRequests=['Bi analiz etsene','Analiz et ve animasyonlu çiz','Analiz et, grafiğe animasyonlu çiz','Analyze and draw on the chart',animateAnalysis];
   for(const prompt of directDrawRequests){
     const draws=Number(await canvas.getAttribute('data-draws'));
     const traceLength=(await page.locator('#trace').textContent()).length;
@@ -2177,7 +2177,7 @@ try{
   await page.locator('#pan-history').click();
   const pannedShortAnalysisDraws=await canvas.getAttribute('data-draws');
   await send('Analiz et');await wait(/Geçmiş pencere.*mum kapanışları/);
-  await send(directDrawRequests[1]);await wait(/Geçmiş pencere.*mum kapanışları/);
+  await send('Grafiğe bi bakıp analiz et');await wait(/Geçmiş pencere.*mum kapanışları/);
   assert.match(await answer.innerText(),/Geçmiş grafiği yerinde tuttum/);
   assert.doesNotMatch(await answer.innerText(),motionNotice);
   assert.equal(await canvas.getAttribute('data-offset'),'33');
