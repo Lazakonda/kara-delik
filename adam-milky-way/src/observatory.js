@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99921";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99922";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -12403,7 +12403,14 @@ byId('question-form').addEventListener('submit', (event) => {
     return;
   }
   if(chartReadingDock?.isOpen()&&isAdamHistoricalAnalogs(rawMessage)){
-    const ref=view==='bars'?adamAnalogReferences.get(adamAnalogScope(adamFxActiveTab(),currentSymbol()[0],source,loadedInterval)):null;
+    // This snapshot can contain bars beyond the point shown in replay or a
+    // panned chart. Never compute or show its outcome in those views.
+    if(view!=='bars'||replayEnd!==null||chartOffset||tracked||pairWorkspace?.isOpen()||byId('pair-compare')?.open){
+      replyAdam(phrase('Return to the latest candle on the original single chart to compare the saved plan. I did not use later candles here.',
+        'Kayıtlı planı karşılaştırmak için kaynağındaki tekli grafiğin son mumuna dön. Bu görünümde sonraki mumları kullanmadım.'));
+      return;
+    }
+    const ref=adamAnalogReferences.get(adamAnalogScope(adamFxActiveTab(),currentSymbol()[0],source,loadedInterval));
     if(!ref){
       replyAdam(phrase('No saved ADAM plan on this chart and timeframe. Ask for a plan here, then say “Look at similar past setups”.',
         'Bu grafik ve sürede kayıtlı ADAM planı yok. Burada önce bir plan iste, ardından “Geçmişe bak” de.'));
