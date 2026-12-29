@@ -2847,6 +2847,16 @@ function volumeProfileKey(){
 // Only expand explicit VP wording; the strict parser still rejects quotes and chained actions.
 function readAdamChartVolumeProfile(value){
   if(typeof value!=='string'||value.length>100)return null;
+  // Expand only explicit current-chart commands, not questions, quoted
+  // phrases, other symbols or sequences of actions.
+  const local=value.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
+  if(/^[a-z .!’,']+$/.test(local)){
+    const command=local.replace(/^ +|[.! ]+$/g,'').replace(/^adam *, */,'')
+      .replace(/ +/g,' ').replace(/^(?:(?:adam|lutfen|bana) )+/,'')
+      .replace(/\bvp['’]?yi\b/g,'vp');
+    if(/^(?:(?:bu )?grafi(?:ge|kte) (?:vp|hacim profili(?:ni)?)|(?:vp|hacim profili(?:ni)?) (?:bu )?grafi(?:ge|kte)) (?:ciz|goster|ac|ekle|yansit)$/.test(command))
+      return readAdamVolumeProfile('VP çiz');
+  }
   const text=value
     .replace(/^ *adam *, */iu,'')
     .replace(/\bvp['’]?yi(?= )/iu,'VP')
