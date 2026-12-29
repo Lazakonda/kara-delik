@@ -6,8 +6,11 @@ import {resolve} from 'node:path';
 const root=process.argv[2]??fileURLToPath(new URL('..',import.meta.url));
 const {pairFetchPolicy}=await import(pathToFileURL(resolve(root,'src/pair-refresh.js')));
 const {refreshCandleVolumes}=await import(pathToFileURL(resolve(root,'src/adam-volume-profile.js')));
+const {refreshDerivedVolume}=await import(pathToFileURL(resolve(root,'src/adam-volume-profile-derived.js')));
+const {chartPeriodBaseMinutes}=await import(pathToFileURL(resolve(root,'src/chart-periods.js')));
 const {compareFeedRevision}=await import(pathToFileURL(resolve(root,'src/quote-integrity.js')));
 const app=await readFile(resolve(root,'src/observatory.js'),'utf8');
+const volumeRefresh=app.slice(app.indexOf('function refreshVolumeMetadata('),app.indexOf('function currentVolumeProfile('));
 const pairBody=app.slice(app.indexOf('function getCustomPair('),app.indexOf("byId('pair-compare').addEventListener('toggle'"));
 const followBody=app.slice(app.indexOf('async function followCandles()'),app.indexOf("byId('auto-follow').addEventListener('click'"));
 const symbol={name:'ETH/USD',group:0,symbol:1},other={name:'SOL/USD',group:0,symbol:2};
@@ -20,7 +23,7 @@ const env={chartQuestion:null,renderChartAnswer(){summaryRepaints++;},AbortContr
   feedWarning:false,feedIssue:null,refreshFailures:0,marketFetchedAt:null,refreshConnectionRequest:null,marketRequest:new AbortController(),
   canRetryMarket:()=>false,canFollow:()=>true,probeLiveClosedBoundary(){},repaintClosedFeedState(){},
   currentSymbol:()=>currentTuple,byId:()=>({open:opened}),markets:[{symbols:[currentTuple,peerTuple,['SOL/USD','SOLUSD']]}],
-  pairFetchPolicy,compareFeedRevision,refreshCandleVolumes,withinRequestBudget:(parents,_timeout,run)=>run(parents.at(-1)),
+  pairFetchPolicy,compareFeedRevision,refreshCandleVolumes,refreshDerivedVolume,chartPeriodBaseMinutes,withinRequestBudget:(parents,_timeout,run)=>run(parents.at(-1)),
   fetchBars(tuple,_interval,signal){
    if(tuple===currentTuple)return Promise.resolve({source:'Kraken',series:newer});
    return new Promise(done=>fetches.push({tuple,signal,done}));
@@ -28,7 +31,7 @@ const env={chartQuestion:null,renderChartAnswer(){summaryRepaints++;},AbortContr
   renderPairView(options){if(opened)env.getCustomPair(env.pairChoice===other.name?other:symbol,options);},
   updateDefaultComparison(){throw Error('custom comparison must not select the default');}
 };
-vm.createContext(env);vm.runInContext(pairBody+'\n'+followBody,env);
+vm.createContext(env);vm.runInContext(volumeRefresh+'\n'+pairBody+'\n'+followBody,env);
 await env.followCandles();
 assert.equal(fetches.length,0,'keep cooldown');
 clock=61000;env.refreshDue=0;

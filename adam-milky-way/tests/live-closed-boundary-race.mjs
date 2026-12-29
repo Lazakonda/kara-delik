@@ -5,7 +5,10 @@ import {resolve} from 'node:path';
 import vm from 'node:vm';
 const root=process.argv[2]??fileURLToPath(new URL('..',import.meta.url));
 const src=await readFile(resolve(root,'src/observatory.js'),'utf8');
+const volumeRefresh=src.slice(src.indexOf('function refreshVolumeMetadata('),src.indexOf('function currentVolumeProfile('));
 const {refreshCandleVolumes}=await import(pathToFileURL(resolve(root,'src/adam-volume-profile.js')));
+const {refreshDerivedVolume}=await import(pathToFileURL(resolve(root,'src/adam-volume-profile-derived.js')));
+const {chartPeriodBaseMinutes}=await import(pathToFileURL(resolve(root,'src/chart-periods.js')));
 const {compareFeedRevision,mergeFeedCandles}=await import(pathToFileURL(resolve(root,'src/quote-integrity.js')));
 const {visibleOpenCandle}=await import(pathToFileURL(resolve(root,'src/live-market-view.js')));
 const from=src.indexOf('async function followCandles()'), to=src.indexOf("byId('auto-follow').addEventListener('click'",from);
@@ -29,13 +32,13 @@ const build=()=> {
   updateDefaultComparison(){},scanFailureReason:()=> 'transport',
   withinRequestBudget:(_signals,_budget,fn)=>fn(),
   fetchBars:()=>new Promise((res,rej)=>reads.push({res,rej})),
-  compareFeedRevision,mergeFeedCandles,refreshCandleVolumes,
+  compareFeedRevision,mergeFeedCandles,refreshCandleVolumes,refreshDerivedVolume,chartPeriodBaseMinutes,
   requestAnimationFrame(){return ++paint;},
   createLiveMarketView(_load,apply){e.publish=apply;return {};},
   loadBiquoteMarketStatus(){}};
  vm.createContext(e);
  // Run the actual boundary hook and closed-feed refresh bodies.
- vm.runInContext(helper+'\n'+src.slice(from,to)+'\n'+src.slice(at,last)+'},{loadStatus:loadBiquoteMarketStatus});',e);
+ vm.runInContext(volumeRefresh+'\n'+helper+'\n'+src.slice(from,to)+'\n'+src.slice(at,last)+'},{loadStatus:loadBiquoteMarketStatus});',e);
  return {e,reads,clock,closed,missing,forming,publish:(key='market-1')=>e.publish({key,kind:'ready',bar:forming,receivedAt:clock.value/1000})};
 };
 const flush=()=>new Promise(setImmediate);
