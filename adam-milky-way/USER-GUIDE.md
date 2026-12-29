@@ -1,5 +1,14 @@
 # ADAM — Milky Way kullanım kılavuzu
 
+## İlk kullanım: grafik okuma ve hacim profili
+
+- [Parolasız örnek analizi aç](preview.html). Örnek temsili ve salt okunurdur; canlı grafik ve sohbet için çalışma alanına giriş gerekir.
+- Çalışma alanında grafiği seçip **Analiz et sadece yaz** de. ADAM kapanmış mumları yazıyla inceler; grafik çizimi veya işlem önerisi oluşturmaz.
+- **VP çiz** için Kraken BTC/USD, ETH/USD veya SOL/USD grafiğini dene. En az 12 görünen kapanmış mum ve doğrulanmış hacim gerekir. Çok yakınlaştırdıysan uzaklaştır; hacim eksikse başka bir kaynaktan tahmin alınmaz.
+- POC en yoğun hacim bandı, VAH ve VAL değer alanının üst ve alt sınırlarıdır. Her seviye yaklaşıktır. **VP ≈ 1m** işareti, 5 dakikalık grafiğin görünen verisinin doğrulanmış 1 dakikalık mumlarla hesaplandığını belirtir; işlem işlem ölçüm değildir. Diğer durumda grafik mumları kullanılır.
+- **VP’yi gizle** yalnızca seçili grafiğin hacim profilini kaldırır.
+
+
 ## Hızlı başlangıç · v1.4.29
 
 - Kapalı seans, zaman aşımı ve eski mum ayrı gösterilir. Sağlayıcı doğrulaması, aracı kurum fiyatının teyidi değildir.

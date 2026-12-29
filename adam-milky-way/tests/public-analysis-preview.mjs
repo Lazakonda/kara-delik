@@ -11,6 +11,15 @@ assert.match(page,/Illustrative data/);
 assert.match(page,/Not live market data/);
 assert.match(page,/No password, account or payment needed/);
 assert.match(page,/<a href="\.\/">Back to sign-in<\/a>/);
+assert.match(page,/read-only example/);
+assert.match(page,/After signing in, open a Kraken BTC\/USD chart/);
+assert.match(page,/fewer than 12 closed candles are visible, zoom out/);
+assert.match(page,/12’den az kapanmış mum görünüyorsa grafiği uzaklaştır/);
+assert.match(page,/<code>Analyze, just write it<\/code>/);
+assert.match(page,/<code>Analiz et sadece yaz<\/code>/);
+const guide=read('USER-GUIDE.md');
+assert.match(guide,/\[Parolasız örnek analizi aç\]\(preview\.html\)/);
+assert.match(guide,/En az 12 görünen kapanmış mum ve doğrulanmış hacim gerekir/);
 for(const forbidden of [/<script\b/i,/<form\b/i,/<iframe\b/i,/\bon\w+=/i,/(?:href|src)="(?:https?:)?\/\//i,/sealed-terminal|access-password|localStorage|sessionStorage/]){
   assert.doesNotMatch(page,forbidden);
 }
