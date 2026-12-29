@@ -9,6 +9,16 @@ const fixture=`<!doctype html><input id=outside><form id=access-form><input type
 const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://local').pathname;
   if(path==='/')return res.setHeader('content-type','text/html').end(fixture);
+  const publicFiles={
+    '/public/':['index.html','text/html'],
+    '/public/preview.html':['preview.html','text/html'],
+    '/public/src/access.css':['src/access.css','text/css'],
+    '/public/media/adam-tab.svg':['media/adam-tab.svg','image/svg+xml']
+  };
+  if(Object.hasOwn(publicFiles,path)){
+    const [file,type]=publicFiles[path];
+    return res.setHeader('content-type',type+'; charset=utf-8').end(await readFile(file));
+  }
   if(path==='/src/galaxy-scene.js')return res.setHeader('content-type','text/javascript').end(
     'export function mountGalaxyScene(){return {pause(){document.body.dataset.motion="paused";},resume(){document.body.dataset.motion="running";},destroy(){}};}');
   if(!/^\/src\/(access|release|motion-preference)\.js$/.test(path))return res.writeHead(404).end();
@@ -35,5 +45,24 @@ try{
     await second.evaluate(()=>localStorage.clear());
     await first.locator('body[data-motion=running]').waitFor();
     await context.close();console.log(width+' px: two-tab motion preference sync; focused password stays still.');
+    const visitor=await browser.newContext({javaScriptEnabled:false,viewport:{width,height:760}});
+    await visitor.route('https://www.product-tower.com/**',route=>route.abort());
+    const page=await visitor.newPage();
+    const gate=url+'/public/';
+    await page.goto(gate);
+    assert(await page.locator('#access-password').isVisible());
+    await page.getByRole('link',{name:'See an example analysis'}).click();
+    assert.equal(page.url(),gate+'preview.html');
+    assert(await page.getByRole('heading',{name:'See what ADAM marks on a chart.'}).isVisible());
+    assert(await page.getByText('Illustrative data · Not live market data',{exact:true}).isVisible());
+    assert(await page.getByRole('img',{name:'Illustrative candlesticks and Volume Profile'}).isVisible());
+    assert.equal(await page.locator('form, script, #access-password').count(),0);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.getByRole('link',{name:'Türkçe açıklama'}).click();
+    assert.equal(page.url(),gate+'preview.html#turkce');
+    await page.getByRole('link',{name:'Back to sign-in'}).click();
+    assert.equal(page.url(),gate);
+    assert(await page.locator('#access-password').isVisible());
+    await visitor.close();console.log(width+' px: password-free sample, accessible chart, Turkish note and return to sign-in.');
   }
 }finally{await browser.close();server.close();}
