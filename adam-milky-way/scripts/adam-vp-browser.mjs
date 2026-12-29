@@ -103,6 +103,8 @@ try{
   assert.deepEqual(await page.evaluate(()=>window.vpReading()),{kind:'ready',res:1,count:65});
   await page.evaluate(()=>window.zoom(10));
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
+  await ask('VP çiz',/Görünen 10 kapanmış mum var; profil için en az 12 gerekiyor.*Grafiği biraz uzaklaştır.*Profil çizmedim/s,false);
+  assert.equal(calls,1);
   await page.evaluate(()=>window.zoom(60));
   assert.deepEqual(await page.evaluate(()=>window.vpReading()),{kind:'ready',res:1,count:80});
   await ask('VP çiz',/80 doğrulanmış 1 dakikalık/,true);

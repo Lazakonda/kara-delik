@@ -43,4 +43,30 @@ for(const term of ['ADAM, VP çiz','VP’yi çiz','VPyi göster','Hacim profilin
 assert.equal(parse("ADAM, VP'yi gizle"),'hide');
 for(const term of ['“VP çiz”','VP çiz?','VP’yi çizme','BTC VP’yi çiz','FX çiz ve VPyi göster','ADAM, VP çiz ve FX çiz','VP çiz; işlemi aç','VP çiz\nFX çiz'])
   assert.equal(parse(term),null,term);
+// Execute the same window, calculation and response path that the chart uses.
+const vpStart=app.indexOf('function volumeProfileKey(){');
+const vpEnd=app.indexOf('function runAdamClearChart(',vpStart);
+assert(vpStart>=0&&vpEnd>vpStart);
+const replies=[];
+let span=10;
+const runVP=vm.runInNewContext(app.slice(vpStart,vpEnd)+'runAdamVolumeProfile',{
+  view:'bars',state:'ready',source:'Kraken',bars:data,loadedInterval:'5',
+  chartOffset:0,chartRightSlots:0,chartWindow:()=>span,byId:()=>null,
+  objectTreeScope:()=>'BTC/USD/5',adamFxActiveTab:()=>'test',replayEnd:null,
+  pairWorkspace:{isOpen:()=>false},volumeProfiles:new Map(),buildCandleVolumeProfile,
+  phrase:(_,tr)=>tr,replyAdam:message=>replies.push(message),
+  draw:()=>assert.fail('Short VP window must not draw'),
+  loadMinuteVolumeProfile:()=>assert.fail('Short VP window must not fetch')
+});
+await runVP('show');
+assert.match(replies[0],/Görünen 10 kapanmış mum var; profil için en az 12 gerekiyor.*Grafiği biraz uzaklaştır.*Profil çizmedim/s);
+
+span=12;
+const oldOpen=data[2][1];
+data[2][1]=200; // keep its volume metadata but invalidate the candle geometry
+try{
+  await runVP('show');
+  assert.match(replies[1],/mum verisi veya grafik ayarları doğrulanamadı.*Profil çizmedim/s);
+  assert.doesNotMatch(replies[1],/en az 12/);
+}finally{data[2][1]=oldOpen;}
 console.log('ADAM VP: verified Kraken volume, range bins, no speculation, scope hooks and clipped canvas.');

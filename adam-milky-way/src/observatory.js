@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99925";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99926";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2887,6 +2887,8 @@ function currentVolumeProfile(frame){
   // Painting must match exactly the data that this freshly drawn frame used.
   if(frame&&(frame.first!==window.first||frame.closedCount!==window.last-window.first||
       frame.scaleScope!==adamPriceScaleScope()))return {kind:'window'};
+  const count=window.last-window.first;
+  if(count<12)return {kind:'short',count};
   const key=volumeProfileKey(),prior=volumeProfiles.get(key);
   if(prior?.data===bars&&prior.epoch===volumeDataEpoch&&prior.first===window.first&&prior.last===window.last)return prior.profile;
   const rows=bars.slice(window.first,window.last),now=Date.now()/1000;
@@ -2928,13 +2930,18 @@ async function runAdamVolumeProfile(command){
         'Seçili grafiğin mum verisi yüklenemedi. Bu grafiği yenileyip tekrar dene.'),
       window:phrase('I could not verify the selected candle range. Adjust the time window and retry.',
         'Seçili mum aralığını doğrulayamadım. Zaman penceresini ayarlayıp tekrar dene.'),
+      short:phrase(
+        'There are '+profile.count+' visible closed candles; the profile needs at least 12. Zoom out a little and try again.',
+        'Görünen '+profile.count+' kapanmış mum var; profil için en az 12 gerekiyor. Grafiği biraz uzaklaştırıp tekrar dene.'),
+      unavailable:phrase('The selected window has invalid candle data or settings. Refresh the chart and try again.',
+        'Seçili aralıktaki mum verisi veya grafik ayarları doğrulanamadı. Grafiği yenileyip tekrar dene.'),
       gap:phrase('The visible closed candles have a time gap.','Görünen kapanmış mumlarda zaman boşluğu var.'),
       'missing-volume':phrase('Some visible closed candles have no verified volume or VWAP.',
         'Görünen kapanmış mumların bazılarında doğrulanmış hacim veya VWAP yok.'),
       'empty-volume':phrase('There is no positive volume or usable price range in this window.',
         'Bu aralıkta pozitif hacim ya da kullanılabilir fiyat aralığı yok.')
     };
-    replyAdam((reasons[profile.kind]??phrase('At least 12 valid closed candles are required.','En az 12 geçerli kapanmış mum gerekiyor.'))+
+    replyAdam((reasons[profile.kind]??phrase('I could not verify the selected profile window.','Seçili profil aralığını doğrulayamadım.'))+
       ' '+phrase('No profile drawn.','Profil çizmedim.'));
     return;
   }
