@@ -58,6 +58,10 @@ try{
     assert(await page.getByRole('img',{name:'Illustrative candlesticks and Volume Profile'}).isVisible());
     assert.equal(await page.locator('form, script, #access-password').count(),0);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const fontSizes=await page.locator('svg text').evaluateAll(nodes=>nodes.map(node=>
+      Number.parseFloat(getComputedStyle(node).fontSize)*node.getScreenCTM().a));
+    assert(fontSizes.length>0&&fontSizes.every(size=>size>=12),width+'px: preview labels must render at 12 px or larger');
+    assert(await page.getByText('Look at similar past setups',{exact:true}).isVisible());
     await page.getByRole('link',{name:'Türkçe açıklama'}).click();
     assert.equal(page.url(),gate+'preview.html#turkce');
     await page.getByRole('link',{name:'Back to sign-in'}).click();

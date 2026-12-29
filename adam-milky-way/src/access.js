@@ -1,5 +1,5 @@
 import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99937';
+import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99938';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -51,6 +51,7 @@ function updateLabels() {
   });
   languageButton.textContent = phrase('TR', 'EN');
   languageButton.setAttribute('aria-label', phrase('Türkçe', 'English'));
+  document.getElementById('access-preview')?.setAttribute('href',phrase('preview.html','preview.html#turkce'));
   const shown = passwordInput.type === 'text';
   reveal.textContent = shown ? phrase('Hide', 'Gizle') : phrase('Show', 'Göster');
   reveal.setAttribute('aria-label', shown ? phrase('Hide password', 'Parolayı gizle') : phrase('Show password', 'Parolayı göster'));

@@ -7,6 +7,7 @@
 - **VP çiz** için Kraken BTC/USD, ETH/USD veya SOL/USD grafiğini dene. En az 12 görünen kapanmış mum ve doğrulanmış hacim gerekir. Çok yakınlaştırdıysan uzaklaştır; hacim eksikse başka bir kaynaktan tahmin alınmaz.
 - POC en yoğun hacim bandı, VAH ve VAL değer alanının üst ve alt sınırlarıdır. Her seviye yaklaşıktır. **VP ≈ 1m** işareti, 5 dakikalık grafiğin görünen verisinin doğrulanmış 1 dakikalık mumlarla hesaplandığını belirtir; işlem işlem ölçüm değildir. 2 saatlik grafikte 1 saatlik, 8 ve 12 saatlik grafiklerde 4 saatlik kapanmış alt mumlar kullanılır. Diğer sürelerde grafik mumları kullanılır.
 - **VP’yi gizle** yalnızca seçili grafiğin hacim profilini kaldırır.
+- **Geçmişe bak** aynı grafik ve süre için kayıtlı bir plan gerektirir. ADAM önceki kapanmış mumlarda benzer durumları sayar; yeterli örnek varsa gözlenen oranı ve yaklaşık örneklem aralığını gösterir. Bu bugünkü olasılık veya bir emir değildir.
 
 
 ## Hızlı başlangıç · v1.4.29

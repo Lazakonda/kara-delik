@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Example analysis | ADAM Milky Way</title>
-<link rel="icon" href="media/adam-tab.svg?v=99937" type="image/svg+xml">
+<link rel="icon" href="media/adam-tab.svg?v=99938" type="image/svg+xml">
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#141517;color:#edf0f2;--line:#353a40;--muted:#bec6cd;--accent:#a0dfd3}
 *{box-sizing:border-box}
@@ -25,11 +25,13 @@ h1{max-width:19ch;margin:.45rem 0 .65rem;font-size:clamp(2rem,6vw,3.65rem);line-
 h2{margin:.2rem 0 .5rem;font-size:1.3rem;line-height:1.25}
 .intro{max-width:59ch;color:var(--muted);margin:0 0 1.6rem}
 .text-link{margin:0 0 1rem}
-figure{margin:0;background:#191c20;border:1px solid var(--line);border-radius:.95rem;overflow:hidden;min-width:0}
+figure{margin:0;background:#191c20;border:1px solid var(--line);border-radius:.95rem;overflow:hidden;min-width:0;container-type:inline-size}
 figcaption{padding:.85rem 1rem;display:flex;justify-content:space-between;gap:.35rem .75rem;flex-wrap:wrap;border-bottom:1px solid var(--line)}
 figcaption span{font-size:.8rem;color:var(--muted)}
 .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:1rem}
 svg{width:100%;height:auto;display:block}
+svg text{font-size:17px}
+@container (max-width:430px){svg text{font-size:24px}}
 .chart-foot{margin:0;padding:.85rem 1rem;color:var(--muted);font-size:.84rem}
 .note{padding:1rem 1.15rem;border:1px solid var(--line);border-radius:.95rem;background:#191c20}
 .note p{margin:.55rem 0;color:var(--muted)}
@@ -46,7 +48,7 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 </head>
 <body>
 <header>
-<span><img src="media/adam-tab.svg?v=99937" alt="">ADAM / Milky Way</span>
+<span><img src="media/adam-tab.svg?v=99938" alt="">ADAM / Milky Way</span>
 <nav aria-label="Preview navigation"><a href="./">Back to sign-in</a></nav>
 </header>
 <main>
@@ -78,7 +80,7 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 <g fill="#68827e"><path d="M512 82h17v10h-17zM499 95h30v10h-30zM482 200h47v10h-47zM510 213h19v10h-19z"/></g>
 <g fill="#609a91"><path d="M482 108h47v10h-47zM460 121h69v10h-69zM452 134h77v10h-77zM468 160h61v10h-61zM480 173h49v10h-49z"/></g>
 <path fill="#e5b977" d="M421 147h108v10H421z"/>
-<g fill="#ecf0f3" font-family="system-ui" font-size="13"><text x="421" y="118">VAH</text><text x="379" y="157">POC</text><text x="421" y="193">VAL</text></g>
+<g fill="#ecf0f3" font-family="system-ui" font-size="13"><text x="421" y="118">VAH</text><text x="418" y="157" text-anchor="end">POC</text><text x="421" y="193">VAL</text></g>
 <path d="M24 253h511" stroke="#465158"/>
 <text x="24" y="276" fill="#c1c9cf" font-family="system-ui" font-size="14">Closed candles only</text>
 <text x="535" y="276" fill="#c1c9cf" text-anchor="end" font-family="system-ui" font-size="14">Volume by price</text>
@@ -96,12 +98,14 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 </dl>
 <p>POC is the highest-volume band. VAH and VAL mark the upper and lower boundaries of the value area.</p>
 <p>After signing in, open a Kraken BTC/USD chart and type <code>Draw Volume Profile</code>. If fewer than 12 closed candles are visible, zoom out. For a written chart reading, type <code>Analyze, just write it</code>.</p>
+<p>For a saved plan on the same chart, <code>Look at similar past setups</code> compares earlier completed candles and shows the sample size. When enough examples exist, it also shows the observed rate and a sample uncertainty interval. This is a historical comparison, not a forecast.</p>
 </section>
 </div>
 <section id="turkce" lang="tr" aria-labelledby="tr-title">
 <h2 id="tr-title">Parolasız örnek analiz</h2>
 <p>Bu grafik temsili veridir, canlı fiyat değildir. Örnekte kapanmış mumlar direnç bölgesini aşmadığı için kırılım teyit edilmemiştir. Sağda yaklaşık hacim dağılımı; POC en yoğun fiyat bandı, VAH ve VAL değer alanının sınırlarıdır.</p>
 <p>Giriş yaptıktan sonra Kraken BTC/USD grafiğini açıp <code>VP çiz</code> yaz. 12’den az kapanmış mum görünüyorsa grafiği uzaklaştır. Çizimsiz okuma için <code>Analiz et sadece yaz</code> yazabilirsin. <a href="./">Girişe dön</a>.</p>
+<p>Aynı grafikte kaydedilmiş bir plan varsa <code>Geçmişe bak</code> ile önceki kapanmış mumlardaki benzer örnekleri karşılaştır. Yeterli örnek varsa gözlenen oranı, örnek sayısını ve örneklem belirsizliğini görürsün. Bu geçmiş karşılaştırması geleceğin tahmini değildir.</p>
 </section>
 </main>
 <footer>Sample only. This page does not open the workspace or place orders.</footer>

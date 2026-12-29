@@ -32,7 +32,7 @@ class Node {
   addEventListener(name,fn){this.listeners.set(name,fn);}
   focus(){this.focused=true;}
 }
-const elements = new Map(['access-form','access-password','access-submit','access-reveal','access-language','access-status'].map(id=>[id,new Node()]));
+const elements = new Map(['access-form','access-password','access-submit','access-reveal','access-language','access-status','access-preview'].map(id=>[id,new Node()]));
 const input = elements.get('access-password');
 input.type = 'password';
 let written;
@@ -61,6 +61,11 @@ await assert.rejects(readTerminalJson(smallInvalid,4),/too large/);
 assert.equal(cancelled,true,'crossing a small test budget cancels the unfinished stream');
 await assert.rejects(readTerminalJson(new Response('{not JSON')),SyntaxError);
 const submit = elements.get('access-form').listeners.get('submit');
+elements.get('access-language').listeners.get('click')();
+assert.equal(elements.get('access-preview').attrs.get('href'),'preview.html#turkce',
+  'Turkish entry must take the visitor directly to the Turkish help');
+elements.get('access-language').listeners.get('click')();
+assert.equal(elements.get('access-preview').attrs.get('href'),'preview.html');
 elements.get('access-language').listeners.get('click')();
 input.value=password;
 await submit({preventDefault(){}});

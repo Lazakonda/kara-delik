@@ -12,6 +12,11 @@ assert.match(page,/Not live market data/);
 assert.match(page,/No password, account or payment needed/);
 assert.match(page,/<a href="\.\/">Back to sign-in<\/a>/);
 assert.match(page,/read-only example/);
+assert.match(page,/@container \(max-width:430px\)\s*\{\s*svg text\s*\{font-size:24px/);
+assert.match(page,/<code>Look at similar past setups<\/code>/);
+assert.match(page,/<code>Geçmişe bak<\/code>/);
+assert.match(page,/not a forecast/i);
+
 assert.match(page,/After signing in, open a Kraken BTC\/USD chart/);
 assert.match(page,/fewer than 12 closed candles are visible, zoom out/);
 assert.match(page,/12’den az kapanmış mum görünüyorsa grafiği uzaklaştır/);
