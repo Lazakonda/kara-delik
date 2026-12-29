@@ -1,3 +1,4 @@
+import {attachDerivedVolume} from './adam-volume-profile-derived.js?v=99935';
 import {fetchBars,parseOhlcTime,parseOhlcNumber,validBar} from './market.js?v=99904';
 import {attachCandleVolume,clearCandleVolume,sameCandleVolume} from './adam-volume-profile.js?v=99904';
 import {matchesMarketResponse,requestBiquoteJson} from './quote-integrity.js?v=99896';
@@ -49,15 +50,18 @@ export function readExtraChartBars(payload,{symbol,kraken,minutes,now=Date.now()
   return {series,source:kraken?'Kraken':'biquote'};
 }
 
-export function combineChartBars(series,inputMinutes,outputMinutes){
+export function combineChartBars(series,inputMinutes,outputMinutes,{keepKrakenVolume=false}={}){
   const step=Number(inputMinutes)*60, span=Number(outputMinutes)*60, count=span/step;
   if(!Number.isSafeInteger(count)||count<2||!Number.isSafeInteger(span)||!Number.isSafeInteger(step)||step<=0)return [];
   const slots=new Map(series.filter(validBar).map(bar=>[bar[0],bar]));
   const starts=[...slots.keys()].filter(time=>time%span===0).sort((a,b)=>a-b);
   return starts.flatMap(time=>{
     const complete=Array.from({length:count},(_,i)=>slots.get(time+i*step));
-    return complete.every(Boolean)?[[time,complete[0][1],Math.max(...complete.map(bar=>bar[2])),
-      Math.min(...complete.map(bar=>bar[3])),complete.at(-1)[4]]]:[];
+    if(!complete.every(Boolean))return [];
+    const bar=[time,complete[0][1],Math.max(...complete.map(row=>row[2])),
+      Math.min(...complete.map(row=>row[3])),complete.at(-1)[4]];
+    if(keepKrakenVolume)attachDerivedVolume(bar,complete,step);
+    return [bar];
   });
 }
 
@@ -97,7 +101,7 @@ export async function fetchExtraChartBars(instrument,minutes,signal){
   if(!isExtraChartPeriod(minutes))throw new Error('Unsupported market interval');
   if(Object.hasOwn(derived,minutes)){
     const input=derived[minutes], data=await fetchBars(instrument,input,signal);
-    const series=combineChartBars(data.series,input,minutes);
+    const series=combineChartBars(data.series,input,minutes,{keepKrakenVolume:Boolean(kraken)&&data.source==='Kraken'});
     if(!series.length)throw new Error('No closed candles');
     return {...data,series};
   }

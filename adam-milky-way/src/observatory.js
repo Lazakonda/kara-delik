@@ -1,3 +1,4 @@
+import {buildDerivedVolumeProfile,refreshDerivedVolume} from './adam-volume-profile-derived.js?v=99935';
 import {readAdamVolumeProfile,buildCandleVolumeProfile,refreshCandleVolumes} from './adam-volume-profile.js?v=99904';
 import {paintCandleVolumeProfile} from './adam-volume-profile-paint.js?v=99931';
 import {loadMinuteVolumeProfile,readMinuteVolumeSubview} from './adam-volume-profile-minute.js?v=99913';
@@ -82,9 +83,9 @@ import {paintPriceView,priceViewGeometry} from './chart-price-views.js?v=99568';
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from './chart-gestures.js?v=99735';
 import {chartBrandTitle,chartMarketTabTitle,chartCandleBodyWidth,marketCandleStyle,paintLiveCandlePreview,chartPriceAt,chartAxisText,paddedZoom,mountChartRuler} from './chart-inspection.js?v=99892';
-import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99934';
+import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99935';
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
-import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99934';
+import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99935';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99657';
 import {adamLayerTransaction} from './adam-layer-transaction.js?v=99644';
 import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.js?v=99644';
@@ -169,7 +170,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99934";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99935";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2884,6 +2885,10 @@ function volumeProfileWindow(){
   const slots=chartOffset?0:Math.min(chartRightSlots,Math.floor(count*.35));
   return {kind:'ready',first:last-count+slots,last};
 }
+function refreshVolumeMetadata(incoming){
+  const derived=chartPeriodBaseMinutes(loadedInterval)!==null&&refreshDerivedVolume(bars,incoming);
+  return refreshCandleVolumes(bars,incoming)||derived;
+}
 function currentVolumeProfile(frame){
   const window=volumeProfileWindow();
   if(window.kind!=='ready')return window;
@@ -2897,7 +2902,9 @@ function currentVolumeProfile(frame){
   const rows=bars.slice(window.first,window.last),now=Date.now()/1000;
   if(prior?.minute&& (prior.minute.data!==bars||prior.minute.epoch!==volumeDataEpoch))delete prior.minute;
   const fine=Number(loadedInterval)===5&&prior?.minute?readMinuteVolumeSubview(prior.minute.profile,rows,now):null;
-  const profile=fine??buildCandleVolumeProfile(rows,{cadence:Number(loadedInterval)*60,now});
+  const scope={cadence:Number(loadedInterval)*60,now};
+  const profile=fine??(chartPeriodBaseMinutes(loadedInterval)===null?
+    buildCandleVolumeProfile(rows,scope):buildDerivedVolumeProfile(rows,scope));
   if(prior)Object.assign(prior,{data:bars,epoch:volumeDataEpoch,first:window.first,last:window.last,profile});
   return profile;
 }
@@ -2994,6 +3001,8 @@ async function runAdamVolumeProfile(command){
     timeLabel(applied.first)+' → '+timeLabel(applied.last)+'\n'+
     (applied.resolution===1?phrase('Estimated from '+applied.sampleCount+' verified 1-minute candles, not individual trades. The value area covers at least 70%.',
       applied.sampleCount+' doğrulanmış 1 dakikalık mumdan yaklaşık hesaplandı, tek tek işlemlerden değil. Değer alanı hacmin en az %70’ini kapsar.'):
+      applied.resolution?phrase('Estimated from '+applied.sampleCount+' verified '+(applied.resolution/60)+'h component candles, not individual trades. The value area covers at least 70%.',
+        applied.sampleCount+' doğrulanmış '+(applied.resolution/60)+' saatlik alt mumdan yaklaşık hesaplandı, tek tek işlemlerden değil. Değer alanı hacmin en az %70’ini kapsar.'):
       phrase('Chart-candle approximation: each closed candle’s volume is placed at its VWAP price band. The value area covers at least 70%.',
       'Grafik mumlarından yaklaşık hesap: her kapanmış mumun hacmi kendi VWAP fiyat bandına yazıldı. Değer alanı hacmin en az %70’ini kapsar.')));
 }
@@ -7962,7 +7971,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false,
       marketRevision++;
       log('Closed candles received from ' + result.source, result.source + ' kapanmış mumları alındı');
     }
-    if(revision==='unchanged'&&refreshCandleVolumes(bars,result.series))volumeDataEpoch++;
+    if(revision==='unchanged'&&refreshVolumeMetadata(result.series))volumeDataEpoch++;
     source = result.source;
     marketFetchedAt=Date.now()/1000;
     void rememberPositionHistory(name,source,interval,result.series,{requestStartedAt});
@@ -8091,7 +8100,7 @@ async function followCandles() {
     refreshDue = Date.now() + 60000;
     marketFetchedAt=Date.now()/1000;
     if(revision==='unchanged'){
-      if(refreshCandleVolumes(bars,result.series)){volumeDataEpoch++;if(volumeProfiles.size)draw();}
+      if(refreshVolumeMetadata(result.series)){volumeDataEpoch++;if(volumeProfiles.size)draw();}
       repaintClosedFeedState(wasWarning,previousIssue);
       // The peer can catch up independently of an unchanged main feed.
       const peerTime=comparisonBars.at(-1)?.[0];

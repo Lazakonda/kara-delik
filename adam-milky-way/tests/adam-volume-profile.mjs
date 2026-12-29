@@ -1,3 +1,5 @@
+import {chartPeriodBaseMinutes} from '../src/chart-periods.js?v=99935';
+import {buildDerivedVolumeProfile} from '../src/adam-volume-profile-derived.js?v=99935';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
@@ -69,7 +71,7 @@ const runVP=vm.runInNewContext(app.slice(vpStart,vpEnd)+'runAdamVolumeProfile',{
   view:'bars',state:'ready',source:'Kraken',bars:data,loadedInterval:'5',
   chartOffset:0,chartRightSlots:0,chartWindow:()=>span,byId:()=>null,
   objectTreeScope:()=>'BTC/USD/5',adamFxActiveTab:()=>'test',replayEnd:null,
-  pairWorkspace:{isOpen:()=>false},volumeProfiles:new Map(),buildCandleVolumeProfile,
+  pairWorkspace:{isOpen:()=>false},volumeProfiles:new Map(),buildCandleVolumeProfile,chartPeriodBaseMinutes,buildDerivedVolumeProfile,
   phrase:(_,tr)=>tr,replyAdam:message=>replies.push(message),
   draw:()=>assert.fail('Short VP window must not draw'),
   loadMinuteVolumeProfile:()=>assert.fail('Short VP window must not fetch')
