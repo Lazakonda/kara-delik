@@ -27,7 +27,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   arm.type='submit';remove.type='button';
   const output=make('output',panel);output.setAttribute('aria-live','polite');
   let formDraftRevision=0,undoCopy=null,ownedCopy=null,manualOrigin=null;
-  let confirmation=null,removal=null,lastQuote=null;
+  let confirmation=null,removal=null,lastQuote=null,lastQuoteStream=null;
   let chart=null,current=null, fired=null, unavailableTone=false, stream=null, locale=null,armVersion=0,band=null;
   const set=(node,msg)=>{if(node.textContent!==msg)node.textContent=msg;};
   const alarmEvents=createTabAlarmEvents();
@@ -91,7 +91,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     set(output,message);
     dashboard.update({ready:permitted,current:priceAlarmCard(current,chart,fired,{visualOnly:unavailableTone}),records:alarmEvents.read()});
   }
-  async function activate(raw,selected,side,wantsSound,baseline=selected==='close'?chart?.baseline:null){
+  async function activate(raw,selected,side,wantsSound,baseline=selected==='close'?chart?.baseline:freshAlarmBaseline({mode:'touch'},Date.now())){
     if(!chart?.ready)return null;
     if(!/^\d+(?:[.,]\d+)?$/.test(raw)||!Number.isFinite(Number(raw.replace(',','.')))||Number(raw.replace(',','.'))<=0){
       set(output,phrase('Enter one positive price without a thousands separator.','Binlik ayırıcı kullanmadan pozitif bir fiyat gir.'));
@@ -104,6 +104,9 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     if(!candidate)return;
     confirmation=null;ownedCopy=null;clearDraftUndo();
     const version=++armVersion;current=candidate;fired=null;unavailableTone=!wantsSound;
+    // The first quote after arming may cross the last verified price. Only
+    // use that prior sample on its own live stream; reconnects start afresh.
+    stream=selected==='touch'&&baseline===lastQuote?lastQuoteStream:null;
     tone.mute();
     const permission=wantsSound?tone.enable():false;
     redraw();
@@ -131,7 +134,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   });
   function update(next,{language}={}){
     const before=chart;chart=next;
-    if(!next?.ready||before?.key!==next.key){band=null;confirmation=null;removal=null;lastQuote=null;clearDraftUndo();}
+    if(!next?.ready||before?.key!==next.key){band=null;confirmation=null;removal=null;lastQuote=null;lastQuoteStream=null;clearDraftUndo();}
     if(locale!==language){locale=language;labels();}
     if(!current&&staleUntouchedAlarmCopy(ownedCopy,next,{revision:formDraftRevision,price:level.value,
       mode:mode.value,direction:direction.value})){
@@ -148,21 +151,22 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   }
   function forgetQuoteReference(key){
     if(chart?.key!==key||chart.source!=='biquote')return;
-    lastQuote=null;
+    lastQuote=null;lastQuoteStream=null;
     // Once the quote stream ends, only a new touch preview can be confirmed.
     // Closed candles and already-armed alerts are independent.
     if(confirmation?.mode==='touch')confirmation=null;
   }
   function feed(sample,streamToken){
-    if(chart?.ready&&sample?.key===chart.key&&sample?.kind==='quote'&&sample?.verified===true&&
+    if(streamToken&&chart?.ready&&sample?.key===chart.key&&sample?.kind==='quote'&&sample?.verified===true&&
        sample.online!==false&&!sample.replay&&sample.basis==='mid'&&sample.symbol===chart.symbol&&
        sample.source===chart.source&&sample.interval===chart.interval&&Number.isSafeInteger(sample.at)&&
        Number.isFinite(sample.price)&&sample.price>0){
-      if(!lastQuote||sample.at>=lastQuote.at)lastQuote=sample;
+      if(!lastQuote||sample.at>lastQuote.at){lastQuote=sample;lastQuoteStream=streamToken;}
       if(confirmation?.mode==='touch'&&sample.at>=confirmation.baselineAt&&!eligibleSide(sample,confirmation))confirmation=null;
     }
     if(!chart?.ready||current?.state!=='armed'||!matching()||sample.key!==chart.key||sample.kind!==(current.mode==='touch'?'quote':'closed'))return;
     if(sample.kind==='quote'){
+      if(!streamToken)return;
       if(stream&&stream!==streamToken)current=resumePriceAlert(current,sample.at-1);
       stream=streamToken;
     }
@@ -191,7 +195,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   }
   sound.addEventListener('change',()=>{confirmation=null;formDraftRevision++;});
   function freshAlarmBaseline(preview,now){
-    const sample=preview.mode==='close'?chart?.baseline:lastQuote;
+    const sample=preview.mode==='close'?chart?.baseline:lastQuoteStream?lastQuote:null;
     const span=Number(chart?.interval)*60000;
     if(!sample||!Number.isSafeInteger(sample.at)||sample.at<=0||sample.at>now||
        !Number.isFinite(sample.price)||sample.price<=0||

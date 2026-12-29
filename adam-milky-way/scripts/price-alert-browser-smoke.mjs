@@ -79,10 +79,11 @@ try{
   await alarm.getByRole('button',{name:/Çatıyı seç/}).click();
   assert.equal(await alarm.getByLabel('Fiyat',{exact:true}).inputValue(),'101');
   await alarm.getByLabel('Koşul').selectOption('touch');
+  await page.evaluate(()=>window.tick(100)); // verified same-stream reference before the manual arm
   await alarm.getByRole('button',{name:'Alarmı kur',exact:true}).click();
   assert.match(await alarm.locator('output').textContent(),/Alarm kurulu:.*101/);
   await active(1).click();assert.match(await rows.first().innerText(),/XAU\/USD.*101/);
-  await page.evaluate(()=>{window.moved();window.tick(100);window.tick(101);window.tick(103);});
+  await page.evaluate(()=>{window.moved();window.tick(101);window.tick(103);});
   assert.equal(await page.evaluate(()=>window.count()),1);
   assert.match(await alarm.locator('output').textContent(),/Alarm çaldı:.*101/);
   await fired(1).click();assert.match(await rows.first().innerText(),/biquote · Temas · Yukarı/);
