@@ -11,8 +11,9 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form><label>ADAM <input id=q></label><button>Gönder</button></form><p id=answer role=status></p><canvas id=plot></canvas>
 <script type=module>
 import {parseMarketCandles} from '/src/market.js';
-import {readExtraChartBars} from '/src/chart-periods.js?v=99934';
-import {readAdamVolumeProfile,buildCandleVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
+import {readExtraChartBars,combineChartBars,chartPeriodBaseMinutes} from '/src/chart-periods.js?v=99935';
+import {buildDerivedVolumeProfile,refreshDerivedVolume} from '/src/adam-volume-profile-derived.js?v=99935';
+import {readAdamVolumeProfile,buildCandleVolumeProfile,refreshCandleVolumes} from '/src/adam-volume-profile.js?v=99904';
 import {paintCandleVolumeProfile} from '/src/adam-volume-profile-paint.js?v=99931';
 import {loadMinuteVolumeProfile as loadMinute,readMinuteVolumeSubview} from '/src/adam-volume-profile-minute.js?v=99913';
 const loadMinuteVolumeProfile=(rows,pair)=>loadMinute(rows,pair,1700005000);
@@ -52,6 +53,17 @@ window.feedExtra=(minutes)=>{
  const rows=Array.from({length:17},(_,i)=>[end-(16-i)*step,'101','104','100','102','101.42',i===16?'99999':'2',3]);
  source='Kraken';loadedInterval=minutes;
  bars=readExtraChartBars({error:[],result:{XXBTZUSD:rows}},{symbol:'XBTUSD',kraken:'XBTUSD',minutes}).series;
+ draw();
+};
+window.feedDerived=(minutes,kind,refresh=false)=>{
+ const base=chartPeriodBaseMinutes(minutes),step=base*60,span=Number(minutes)*60,len=16*span/step;
+ const end=Math.floor(Date.now()/1000/span)*span;
+ const raw=Array.from({length:len+1},(_,i)=>[end-(len-i)*step,'101','104','100','102',i%2?'101':'103',
+   i===len?'99999':kind==='none'?'0':kind==='missing'&&i===5?'':'2',3]);
+ const baseBars=parseMarketCandles({result:{XXBTZUSD:raw}},String(base),true).series;
+ const next=combineChartBars(baseBars,base,Number(minutes),{keepKrakenVolume:true});
+ source='Kraken';loadedInterval=minutes;
+ if(refresh){if(refreshVolumeMetadata(next))volumeDataEpoch++;}else bars=next;
  draw();
 };
 window.resetVp=()=>{volumeProfiles.delete(volumeProfileKey());draw();};
@@ -207,6 +219,16 @@ try{
     await page.evaluate(m=>window.feedExtra(m),minutes);
     await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
     assert.match(await page.locator('#answer').textContent(),/Grafik mumlarından yaklaşık/);
+    await ask('VP gizle',/kaldırdım/i,false);
+  }
+  for(const [minutes,base,len] of [['120',1,32],['480',4,32],['720',4,48]]){
+    await page.evaluate(m=>window.feedDerived(m),minutes);
+    await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
+    assert.match(await page.locator('#answer').textContent(),new RegExp(len+' doğrulanmış '+base+' saatlik alt mum'));
+    await page.evaluate(m=>window.feedDerived(m,'missing',true),minutes);
+    await ask('VP çiz',/doğrulanmış hacim veya VWAP yok/,false);
+    await page.evaluate(m=>window.feedDerived(m,'none',true),minutes);
+    await ask('VP çiz',/pozitif hacim/,false);
     await ask('VP gizle',/kaldırdım/i,false);
   }
   assert.equal(calls,minuteCalls,'extra intervals do not fetch 1-minute data');
