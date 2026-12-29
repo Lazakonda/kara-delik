@@ -2144,7 +2144,8 @@ try{
   const textAnalysisTrace=(await page.locator('#trace').textContent()).length;
   const textAnalysisPrefs=await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
   for(const prompt of ['Analiz et ama animasyon istemiyorum','Analiz et, sadece yazıyla anlat',
-    'Bi analiz etsene ama çizme','Analyze and show only text','Analyze it but don’t animate']){
+    'Bi analiz etsene ama çizme','Analyze and show only text','Analyze it but don’t animate',
+    'Analiz et sadece yaz','İşlem önerme, sadece analiz et','Don’t suggest a trade, just analyze']){
     await send(prompt);await wait(/Kapanmış mumlar/);
     assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
     assert.equal(Number(await canvas.getAttribute('data-draws')),afterShortAnalysis,prompt);
@@ -2180,6 +2181,7 @@ try{
   const pannedShortAnalysisDraws=await canvas.getAttribute('data-draws');
   await send('Analiz et');await wait(/Geçmiş pencere.*mum kapanışları/);
   await send('Grafiğe bi bakıp analiz et');await wait(/Geçmiş pencere.*mum kapanışları/);
+  await send('Analiz et, grafiğe dokunma');await wait(/Geçmiş pencere.*mum kapanışları/);
   assert.match(await answer.innerText(),/Geçmiş grafiği yerinde tuttum/);
   assert.doesNotMatch(await answer.innerText(),motionNotice);
   assert.equal(await canvas.getAttribute('data-offset'),'33');
