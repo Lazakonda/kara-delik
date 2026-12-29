@@ -72,6 +72,7 @@ const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PA
 try{
  for(const width of [390,1440]){
   const page=await browser.newPage({viewport:{width,height:720},isMobile:width<500,hasTouch:width<500});
+  page.setDefaultTimeout(3500);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   let calls=0,mode='fine',paused=null;
   await page.route('https://api.kraken.com/0/public/OHLC?*',async route=>{
@@ -135,7 +136,7 @@ try{
   }
   await page.evaluate(()=>window.setReadiness('ready'));
   await ask('Hacim profilini göster',/Yaklaşık Hacim Profili/,true);
-  for(const form of ['ADAM, VP çiz','VP’yi çiz','VPyi göster','Hacim profilini grafiğe çiz','Hacim profilini grafikte göster']){
+  for(const form of ['ADAM, VP çiz','VP’yi çiz','VPyi göster','Hacim profilini grafiğe çiz','Hacim profilini grafikte göster','Grafiğe VP çiz','Bana bu grafikte hacim profilini göster','Bu grafiğe VP’yi ekle','VP’yi grafiğe ekle','Hacim profilini grafiğe yansıt']){
     await page.evaluate(()=>window.resetVp());
     await ask(form,/Yaklaşık Hacim Profili çizildi/,true);
   }
@@ -185,7 +186,7 @@ try{
     await page.evaluate(()=>{window.resetVp();window.zoom(60);});
   }
   mode='fine';
-  for(const form of ['“VP çiz”','VP çiz?','VP’yi çizme','BTC VP’yi çiz','FX çiz ve VPyi göster','ADAM, VP çiz ve FX çiz','VP çiz; işlemi aç'])
+  for(const form of ['“VP çiz”','VP çiz?','VP’yi çizme','BTC VP’yi çiz','FX çiz ve VPyi göster','ADAM, VP çiz ve FX çiz','VP çiz; işlemi aç','Bu grafiğe VP ekleme','VP’yi grafiğe ekle?','BTC grafiğine VP ekle','Grafiğe VP ve FX ekle','“VP’yi grafiğe yansıt”'])
     await ask(form,/uygulanmadı/,false);
   await page.evaluate(()=>window.resetVp());
   assert.equal(await page.evaluate(()=>window.hasVp()),false);

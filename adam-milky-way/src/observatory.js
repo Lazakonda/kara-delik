@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99918";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99919";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2847,6 +2847,16 @@ function volumeProfileKey(){
 // Only expand explicit VP wording; the strict parser still rejects quotes and chained actions.
 function readAdamChartVolumeProfile(value){
   if(typeof value!=='string'||value.length>100)return null;
+  // Expand only explicit current-chart commands, not questions, quoted
+  // phrases, other symbols or sequences of actions.
+  const local=value.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
+  if(/^[a-z .!’,']+$/.test(local)){
+    const command=local.replace(/^ +|[.! ]+$/g,'').replace(/^adam *, */,'')
+      .replace(/ +/g,' ').replace(/^(?:(?:adam|lutfen|bana) )+/,'')
+      .replace(/\bvp['’]?yi\b/g,'vp');
+    if(/^(?:(?:bu )?grafi(?:ge|kte) (?:vp|hacim profili(?:ni)?)|(?:vp|hacim profili(?:ni)?) (?:bu )?grafi(?:ge|kte)) (?:ciz|goster|ac|ekle|yansit)$/.test(command))
+      return readAdamVolumeProfile('VP çiz');
+  }
   const text=value
     .replace(/^ *adam *, */iu,'')
     .replace(/\bvp['’]?yi(?= )/iu,'VP')
