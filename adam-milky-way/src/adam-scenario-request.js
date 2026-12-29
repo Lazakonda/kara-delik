@@ -43,9 +43,12 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(briefTextOnly.test(brief)||/^(?:analy[sz]e (?:it |this )?just write(?: it)?|(?:don t|do not) suggest a trade just analy[sz]e)$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
   const conversational='(?:(?:su |bu )?grafigi )?(?:bi |bir )?anali[zs] etsene';
+  // Complete positive analysis requests share the same guided chart-only path.
+  // Explicit text/no-drawing limits still take precedence.
+  const directAnalysis=/^(?:(?:(?:bu |su )?grafigi )?(?:bi |bir )?anali[zs] (?:et|eder misin)|(?:teknik |grafik )?anali[zs](?:i)? yap)$/;
   if(new RegExp('^(?:cizmeden '+conversational+'|'+conversational+' ama cizme)$').test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
-  if(new RegExp('^'+conversational+'$').test(brief)||
+  if(directAnalysis.test(brief)||new RegExp('^'+conversational+'$').test(brief)||
      /^grafi(?:ge|kte) (?:bi |bir )?bakip anali[zs] et$/.test(brief)||
      /^(?:anali[zs] et(?: (?:ve )?grafikte goster)?|analy[sz]e(?: (?:it|this))?)$/.test(brief)||
      /^anali[zs] et (?:ve )?(?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief)||
@@ -68,7 +71,7 @@ export function readScenarioRequest(raw,resolve,context=false){
   if(scopedBrief){
     const [,symbol,period,command]=scopedBrief;
     const textOnly=briefTextOnly.test(command)||/^(?:cizmeden anali[zs] et|anali[zs] et ama cizme|cizmeden (?:(?:bi|bir) )?anali[zs] etsene|grafigi (?:(?:bi|bir) )?yorumla ama cizme|grafigi incele ve cizme)$/.test(command);
-    const guided=/^(?:anali[zs] et|(?:(?:bi|bir) )?anali[zs] et de grafige ciz|grafigi incele ve ciz)$/.test(command);
+    const guided=directAnalysis.test(command)||/^(?:anali[zs] et|(?:(?:bi|bir) )?anali[zs] et de grafige ciz|grafigi incele ve ciz)$/.test(command);
     if(textOnly||guided){
       if(/['’]/.test(raw))return null;
       t=symbol+' '+period+(textOnly?' grafigi oku':' grafigi oku ve grafikte goster');

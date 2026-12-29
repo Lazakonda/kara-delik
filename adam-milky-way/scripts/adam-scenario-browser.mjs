@@ -2144,7 +2144,7 @@ try{
   const textAnalysisTrace=(await page.locator('#trace').textContent()).length;
   const textAnalysisPrefs=await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
   for(const prompt of ['Analiz et ama animasyon istemiyorum','Analiz et, sadece yazıyla anlat',
-    'Bi analiz etsene ama çizme','Analyze and show only text','Analyze it but don’t animate',
+    'Bi analiz etsene ama çizme','Grafiği analiz et ama çizme','Analyze and show only text','Analyze it but don’t animate',
     'Analiz et sadece yaz','İşlem önerme, sadece analiz et','Analiz et, işlem önerme','Sadece analiz et, sakın çizme','Don’t suggest a trade, just analyze']){
     await send(prompt);await wait(/Kapanmış mumlar/);
     assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
@@ -2154,7 +2154,7 @@ try{
     assert.doesNotMatch((await page.locator('#trace').textContent()).slice(textAnalysisTrace),/çiziliyor|Grafiğe işleniyor/);
     assert.equal(await page.evaluate(()=>JSON.stringify(Object.fromEntries(Object.entries(localStorage)))),textAnalysisPrefs);
   }
-  const directDrawRequests=['Bi analiz etsene','Analiz et ve animasyonlu çiz','Analiz et, grafiğe animasyonlu çiz','Analyze and draw on the chart',animateAnalysis];
+  const directDrawRequests=['Bi analiz etsene','Grafiği analiz et','Teknik analiz yap','Analiz et ve animasyonlu çiz','Analiz et, grafiğe animasyonlu çiz','Analyze and draw on the chart',animateAnalysis];
   for(const prompt of directDrawRequests){
     const draws=Number(await canvas.getAttribute('data-draws'));
     const traceLength=(await page.locator('#trace').textContent()).length;
@@ -2171,7 +2171,7 @@ try{
   }
   const afterDirectDrawRequests=await canvas.getAttribute('data-draws');
   for(const unsafe of ["'Analiz et'","Adam, 'Analiz et'",'’İşlem sun’',"BTC/USD 5 dk 'Grafiği oku'",
-    'Analiz etme','Analiz et ve emir aç','Analyze and place an order',
+    'Analiz etme','Analiz et ve emir aç','Grafiği analiz et ve emir aç','Analyze and place an order',
     'Analiz et ve animasyonlu çizme','Analiz et, grafiğe animasyonlu çiz ve emir aç','Analyze and draw on the chart and place an order',
     'Analiz etme ama sadece yazıyla anlat','Analiz et ama animasyon istemiyorum ve emir aç','Analyze and show only text and place an order']){
     await send(unsafe);assert.equal(await answer.innerText(),'No match',unsafe);
