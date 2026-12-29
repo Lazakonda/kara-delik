@@ -2167,7 +2167,8 @@ try{
     }else assert.equal(nextDraws,draws,prompt);
   }
   const afterDirectDrawRequests=await canvas.getAttribute('data-draws');
-  for(const unsafe of ['Analiz etme','Analiz et ve emir aç','Analyze and place an order',
+  for(const unsafe of ["'Analiz et'","Adam, 'Analiz et'",'’İşlem sun’',"BTC/USD 5 dk 'Grafiği oku'",
+    'Analiz etme','Analiz et ve emir aç','Analyze and place an order',
     'Analiz et ve animasyonlu çizme','Analiz et, grafiğe animasyonlu çiz ve emir aç','Analyze and draw on the chart and place an order',
     'Analiz etme ama sadece yazıyla anlat','Analiz et ama animasyon istemiyorum ve emir aç','Analyze and show only text and place an order']){
     await send(unsafe);assert.equal(await answer.innerText(),'No match',unsafe);

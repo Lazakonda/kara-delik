@@ -16,6 +16,9 @@ const filler=/^(?:hey|adam|peki|lutfen|rica|etsem|simdi|bana|benim|icin|bir|bi|d
 const taskWords=/^(?:islem|islemi|islemin|isleme|islemini|islemlerden|oner|oneri|onerisi|onerisini|onerini|onerir|onerebilir|onerecegin|onerin|fikri|fikir|fikrini|sinyal|sinyali|kurulum|setup|senaryo|senaryosu|senaryolari|senaryoyu|senaryosunu|senaryolarini|plan|plani|planini|trade|idea|signal|long|short|mi|ne|var|mu|hangi|yon|yonu|yonunu|yonunde|yonde|tarafa|nereden|nerde|nerede|gireyim|girilir|giris|girisi|girisini|girelim|seviyeleri|seviyelerini|noktasi|noktasini|entry|tp|sl|stop|stopu|hedef|hedefi|al|sat|take|profit|loss|ver|verir|verebilir|verebilirsen|versene|versin|vermeni|istiyorum|goster|gostersene|gosterir|gosterebilir|yansit|yansitir|yansitsana|ciz|cizsene|cizer|cizebilir|cizsin|cizmeni|isaretle|isaretler|cikar|cikart|sun|sunar|sunabilir|bul|bulabilir|bulur|bulup|hazirla|soyle|sence|misin|musun|yaz|yap|olustur|show|plot|draw|levels|only|sadece|metin|yazili|cizmeden|cizme)$/;
 export function readScenarioRequest(raw,resolve,context=false){
   if(typeof raw!=='string'||raw.length>250||!raw.trim()||/[^\p{L}\p{M}\d \t.!?,/'’]/u.test(raw))return null;
+  // Keep intra-word apostrophes (e.g. don't) but do not turn single quotes
+  // around a command into separators that make it executable.
+  if(/(?<![\p{L}\p{N}\p{M}])['’]|['’](?![\p{L}\p{N}\p{M}])/u.test(raw))return null;
   let t=fold(raw).replace(/['’]/g,' ').replace(/[.!?,]/g,' ').replace(/\s*\/\s*/g,'/').trim().replace(/\s+/g,' ')
     .replace(/\b(xau|xag|eur|gbp|btc|eth) (usd|eur|gbp|jpy)\b/g,'$1$2')
     .replace(/\b(tp|sl|entry)\/(sl|tp|entry)\b/g,'$1 $2').replace(/\b(tp|sl)\/(sl|tp)\b/g,'$1 $2')
