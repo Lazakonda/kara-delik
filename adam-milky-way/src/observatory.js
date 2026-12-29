@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99920";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99921";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -10491,7 +10491,7 @@ function retainedAnalysisMarkup(){
   return saved.markup;
 }
 function studyScope(){
-  return JSON.stringify([chartTabOwner(),source,chartBroker,loadedInterval]);
+  return JSON.stringify([chartTabOwner(),source,chartBroker,loadedInterval,adamFxActiveTab()]);
 }
 function studyRevision(){
   const {total,horizon}=historicalSettings();
@@ -10602,7 +10602,7 @@ function paintAdamGapTour(context,{first,closedBars,position,priceY,box}){
   tour.painted=true;
 }
 function sameStudyMarket(plan){
-  return plan&&!plan.removed&&!plan.running&&plan.symbol===currentSymbol()[0]&&
+  return plan&&!plan.removed&&!plan.running&&(plan.tab??null)===adamFxActiveTab()&&plan.symbol===currentSymbol()[0]&&
     plan.provider===source&&plan.broker===chartBroker&&view==='bars'&&replayEnd===null&&!tracked;
 }
 function isAdamAnimationRangeQuestion(input){
@@ -12083,7 +12083,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
     }
     const closeTime=bars.at(-1)[0];
     if(review&&(!sameStudyMarket(review)||closeTime<review.closeTime)){changed();return;}
-    Object.assign(study,{symbol:scope.symbol,provider:source,broker:chartBroker,period:scope.interval,closeTime});
+    Object.assign(study,{symbol:scope.symbol,provider:source,broker:chartBroker,period:scope.interval,closeTime,tab:adamFxActiveTab()});
     if(review)tell('working',phrase('Rechecking the previous plan','Önceki planı baştan kontrol ediyorum'));
     study.scope=studyScope();study.revision=studyRevision();study.dataRevision=marketRevision;
     study.levelMode=currentChartLevelMode();
