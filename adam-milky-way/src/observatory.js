@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99926";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99927";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -7817,6 +7817,7 @@ byId('pair-compare').addEventListener('toggle', () => {
       void updateDefaultComparison(loadedInterval,request,marketRequest.signal);
     renderPairView();
   }
+  if(chartQuestion?.candleStateAnswer||chartQuestion?.dataTimingAnswer)renderChartAnswer();
 });
 byId('pair-choice').addEventListener('change', (event) => {
   pairChoice = event.target.value === currentSymbol()[0] ? '' : event.target.value;
@@ -10231,11 +10232,11 @@ function readAdamDialogue(raw){
     scope:{symbol:currentSymbol()[0],interval:loadedInterval}})??dialog;
 }
 function adamDataTimingScope(){
-  return JSON.stringify([chartTabOwner(),source,chartBroker,chartOffset,Boolean(pairWorkspace?.isOpen()),String(byId('lens')?.value)]);
+  return JSON.stringify([chartTabOwner(),source,chartBroker,chartOffset,Boolean(pairWorkspace?.isOpen()||byId('pair-compare')?.open),String(byId('lens')?.value)]);
 }
 function answerAdamCandleState(){
   const interval=String(loadedInterval),scope=adamDataTimingScope(),now=Date.now()/1000;
-  const readable=view==='bars'&&source&&!pairWorkspace?.isOpen()&&interval&&interval===String(byId('lens')?.value);
+  const readable=view==='bars'&&source&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&interval&&interval===String(byId('lens')?.value);
   const readiness=readable?chartReadinessEvidence({last:bars[visibleCandleEnd()-1]?.[0],minutes:Number(interval),showSource:true}):null;
   const forming=readiness?.kind==='latest'?currentOpenCandle():null;
   const openAt=forming?.[0],expectedClose=Number.isFinite(openAt)?openAt+Number(interval)*60:null;
@@ -10248,7 +10249,7 @@ function answerAdamCandleState(){
 }
 function answerAdamDataTiming(){
   const symbol=currentSymbol()[0],interval=String(loadedInterval),scope=adamDataTimingScope();
-  const singleChart=view==='bars'&&!pairWorkspace?.isOpen()&&interval===String(byId('lens')?.value);
+  const singleChart=view==='bars'&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&interval===String(byId('lens')?.value);
   const checkedTime=Date.now()/1000,minutes=Number(interval);
   const quote=singleChart?currentLiveQuote():null;
   const readiness=singleChart?chartReadinessEvidence({last:bars[visibleCandleEnd()-1]?.[0],minutes,showSource:true,tick:quote}):null;
