@@ -37,6 +37,10 @@ export function readScenarioRequest(raw,resolve,context=false){
     return {kind:'scan',symbol:null,interval:null,plot:true};
   if(/^grafigi bastan sona oku ve (?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',lens:'full',tour:true};
+  if(/^(?:anali[zs] et (?:ama )?grafige dokunma|grafige dokunmadan anali[zs] et)$/.test(brief))
+    return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',lens:'visible'};
+  if(/^(?:(?:islem onerme )?sadece anali[zs] et|anali[zs] et (?:(?:ve|ama) )?sadece yaz|analy[sz]e (?:it |this )?just write(?: it)?|(?:don t|do not) suggest a trade just analy[sz]e)$/.test(brief))
+    return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
   const conversational='(?:(?:su |bu )?grafigi )?(?:bi |bir )?anali[zs] etsene';
   if(new RegExp('^(?:cizmeden '+conversational+'|'+conversational+' ama cizme)$').test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
