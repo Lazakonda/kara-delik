@@ -11,7 +11,8 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <form><label>ADAM <input id=q></label><button>Gönder</button></form><p id=answer role=status></p><canvas id=plot></canvas>
 <script type=module>
 import {parseMarketCandles} from '/src/market.js';
-import {readAdamVolumeProfile,buildCandleVolumeProfile,paintCandleVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
+import {readAdamVolumeProfile,buildCandleVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
+import {paintCandleVolumeProfile} from '/src/adam-volume-profile-paint.js?v=99931';
 import {loadMinuteVolumeProfile as loadMinute,readMinuteVolumeSubview} from '/src/adam-volume-profile-minute.js?v=99913';
 const loadMinuteVolumeProfile=(rows,pair)=>loadMinute(rows,pair,1700005000);
 const phrase=(_,tr)=>tr,priceText=n=>Number(n).toFixed(2),timeLabel=String;
