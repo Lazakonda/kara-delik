@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99924";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99925";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -12066,22 +12066,24 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
     const cadence=Number(scope.interval)*60;
     const scan=createScenarioScan(bars,{cadence,now:gate.now,cost,horizon});
     if(!scan){
-      const block=coverage?scenarioReadDataBlock(bars,{cadence,now:gate.now}):null;
-      const reason=scope.symbol+' · '+(!coverage?phrase(
-        'Need 24 consecutive valid closes.','24 kesintisiz, geçerli mum kapanışı gerekiyor.'):
-        block?.kind==='short'?phrase(
-          'There are '+block.count+' valid closed candles; the technical reading needs 24 consecutive closes.',
-          block.count+' geçerli kapanmış mum var; teknik okuma için 24 kesintisiz kapanış gerekiyor.'):
-        block?.kind==='gap'?phrase('There is a time gap in the latest candles. I did not complete the technical reading.',
-          'Son mumlar arasında zaman boşluğu var. Tam teknik okuma yapmadım.'):
-        block?.kind==='unverified'?phrase('I could not verify part of the candle data. I did not complete the technical reading.',
-          'Mum verilerinden bazılarını doğrulayamadım. Tam teknik okuma yapmadım.'):
-        block?.kind==='stale'?phrase('The latest candle close is not current enough for the technical reading.',
-          'Son mum kapanışı teknik okuma için yeterince güncel değil.'):
-        phrase('I could not verify the full technical reading.','Tam teknik okumayı doğrulayamadım.'));
-      const window=coverage&&!tracked?adamVerifiedClosedChartWindow(chartFrame):null;
+      const block=scenarioReadDataBlock(bars,{cadence,now:gate.now});
+      const reading=focus==='read';
+      const reason=scope.symbol+' · '+(block?.kind==='short'?phrase(
+        'There are '+block.count+' valid closed candles; at least 24 consecutive closes are required.',
+        block.count+' geçerli kapanmış mum var; en az 24 kesintisiz kapanış gerekiyor.'):
+        block?.kind==='gap'?phrase('There is a time gap in the latest candles.',
+          'Son mumlar arasında zaman boşluğu var.'):
+        block?.kind==='unverified'?phrase('I could not verify part of the candle data.',
+          'Mum verilerinden bazılarını doğrulayamadım.'):
+        block?.kind==='stale'?phrase('The latest candle close is not recent enough.',
+          'Son mum kapanışı yeterince güncel değil.'):
+        phrase('I could not verify the technical reading.','Teknik okumayı doğrulayamadım.'))+
+        (coverage&&['gap','unverified'].includes(block?.kind)?
+          phrase(' I did not complete the technical reading.',' Tam teknik okuma yapmadım.'):'');
+      const window=reading&&!tracked?adamVerifiedClosedChartWindow(chartFrame):null;
       const visible=window&&validVisibleReadingSample(bars.slice(window.first,window.last),{cadence,now:gate.now});
-      fail([reason,coverage&&tourRequested?phrase('I did not add a new drawing.','Yeni çizim yapmadım.'):'',
+      fail([reason,!reading?phrase('No current plan.','Güncel plan çıkarmadım.'):
+        tourRequested?phrase('I did not add a new drawing.','Yeni çizim yapmadım.'):'',
         visible?phrase('For a reading limited to the closed candles already on screen, ask “Read the visible candles”.',
           'Yalnız ekrandaki kapanmış mumları incelemem için “Ekrandaki mumları oku” yaz.'):''].filter(Boolean).join('\n'));
       return;

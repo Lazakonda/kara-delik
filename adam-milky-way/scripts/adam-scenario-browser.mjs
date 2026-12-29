@@ -1476,6 +1476,8 @@ try{
   await send('Grafiği baştan sona oku');await wait(/Mum verilerinden bazılarını doğrulayamadım.*Tam teknik okuma yapmadım/);
   assert.doesNotMatch(await answer.innerText(),/24 kesintisiz|zaman boşluğu/);
   assert.doesNotMatch(await answer.innerText(),/Ekrandaki mumları oku|RSI14|TP |SL /);
+  await send('Çizmeden analiz et');await wait(/Mum verilerinden bazılarını doğrulayamadım/);
+  assert.doesNotMatch(await answer.innerText(),/24 kesintisiz|Ekrandaki mumları oku|TP |SL /);
   await send('Ekrandaki mumları oku');await wait(/Görünen kapanmış mumları doğrulayamadım/);
   await shortFixture.click();
   await shortFixture.evaluate(el=>delete el.dataset.variant);
