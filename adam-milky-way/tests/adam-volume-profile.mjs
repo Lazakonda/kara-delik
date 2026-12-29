@@ -41,6 +41,12 @@ const parse=vm.runInNewContext(app.slice(app.indexOf('function readAdamChartVolu
 for(const term of ['ADAM, VP çiz','VP’yi çiz','VPyi göster','Hacim profilini grafiğe çiz','Hacim profilini grafikte göster'])
   assert.equal(parse(term),'show',term);
 assert.equal(parse("ADAM, VP'yi gizle"),'hide');
+for(const term of ['VP ekle','Hacim profilini ekle','Bu grafikte VP’yi göster'])
+  assert.equal(parse(term),'show',term);
+for(const term of ['Grafikte VP’yi gizle','Bu grafikten VP’yi kaldır','Hacim profilini bu grafikten kaldır'])
+  assert.equal(parse(term),'hide',term);
+for(const term of ['VP ekle?','VP ekleme','“VP ekle”','BTC grafiğine VP ekle','Bu grafikten VP’yi kaldır ve FX çiz','Diğer grafikten VP’yi kaldır'])
+  assert.equal(parse(term),null,term);
 for(const term of ['“VP çiz”','VP çiz?','VP’yi çizme','BTC VP’yi çiz','FX çiz ve VPyi göster','ADAM, VP çiz ve FX çiz','VP çiz; işlemi aç','VP çiz\nFX çiz'])
   assert.equal(parse(term),null,term);
 // Execute the same window, calculation and response path that the chart uses.

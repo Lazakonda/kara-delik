@@ -138,14 +138,15 @@ try{
   }
   await page.evaluate(()=>window.setReadiness('ready'));
   await ask('Hacim profilini göster',/Yaklaşık Hacim Profili/,true);
-  for(const form of ['ADAM, VP çiz','VP’yi çiz','VPyi göster','Hacim profilini grafiğe çiz','Hacim profilini grafikte göster','Grafiğe VP çiz','Bana bu grafikte hacim profilini göster','Bu grafiğe VP’yi ekle','VP’yi grafiğe ekle','Hacim profilini grafiğe yansıt']){
+  for(const form of ['ADAM, VP çiz','VP’yi çiz','VPyi göster','Hacim profilini grafiğe çiz','Hacim profilini grafikte göster','Grafiğe VP çiz','Bana bu grafikte hacim profilini göster','Bu grafiğe VP’yi ekle','VP’yi grafiğe ekle','Hacim profilini grafiğe yansıt','VP ekle','Bu grafikte VP’yi göster']){
     await page.evaluate(()=>window.resetVp());
     await ask(form,/Yaklaşık Hacim Profili çizildi/,true);
   }
+  await ask('Bu grafikten VP’yi kaldır',/kaldırdım/i,false);
   mode='delay';
   await page.getByLabel('ADAM').fill('VP çiz');
   await page.getByRole('button',{name:'Gönder'}).click();
-  await ask('ADAM, VP’yi gizle',/kaldırdım/i,false);
+  await ask('ADAM, grafikte VP’yi gizle',/kaldırdım/i,false);
   await new Promise(r=>setTimeout(r,490));
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
   assert.match(await page.locator('#answer').textContent(),/kaldırdım/i);

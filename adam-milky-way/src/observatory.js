@@ -168,7 +168,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99929";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99930";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2854,8 +2854,10 @@ function readAdamChartVolumeProfile(value){
     const command=local.replace(/^ +|[.! ]+$/g,'').replace(/^adam *, */,'')
       .replace(/ +/g,' ').replace(/^(?:(?:adam|lutfen|bana) )+/,'')
       .replace(/\bvp['’]?yi\b/g,'vp');
-    if(/^(?:(?:bu )?grafi(?:ge|kte) (?:vp|hacim profili(?:ni)?)|(?:vp|hacim profili(?:ni)?) (?:bu )?grafi(?:ge|kte)) (?:ciz|goster|ac|ekle|yansit)$/.test(command))
-      return readAdamVolumeProfile('VP çiz');
+    if(/^(?:(?:(?:bu )?grafi(?:ge|kte) )?(?:vp|hacim profili(?:ni)?)|(?:vp|hacim profili(?:ni)?) (?:bu )?grafi(?:ge|kte)) (?:ciz|goster|ac|ekle|yansit)$/.test(command))
+      return 'show';
+    if(/^(?:(?:(?:bu )?grafik(?:te|ten) )?(?:vp|hacim profili(?:ni)?)|(?:vp|hacim profili(?:ni)?) (?:bu )?grafik(?:te|ten)) (?:kapat|gizle|sil|kaldir)$/.test(command))
+      return 'hide';
   }
   const text=value
     .replace(/^ *adam *, */iu,'')
