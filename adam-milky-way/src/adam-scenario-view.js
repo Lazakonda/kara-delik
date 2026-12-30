@@ -1,3 +1,4 @@
+import {liquidityZones} from './liquidity-zones.js?v=99963';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99958';
@@ -1074,8 +1075,35 @@ export function buildAnalysisMarkup(scan,rows,marks=[]){
       if(!out.some(m=>m.at===time&&m.price===p))pin(rows[index.get(time)]?.[2]===p?'swing-high':'swing-low',time,p);
     }
   }
-  const lines=[nearest.floor?'fx-floor':'range-low',nearest.roof?'fx-roof':'range-high']
-    .flatMap(id=>out.filter(m=>m.id===id).slice(0,1));
+  // Recalculate the price-based zones from this exact closed-candle proof,
+  // not from arbitrary incoming marks. Keep the same formation and terminal
+  // timestamps as the native layer, without replacing established FX zones.
+  const zones=liquidityZones(verified,step).filter(z=>
+    (z.end===null||z.end>=verified.length-24)&&
+    !Object.values(nearest).some(({z:fx})=>
+      z.bottom<=Math.max(fx.inner,fx.price)&&z.top>=Math.min(fx.inner,fx.price)));
+  const distance=z=>Math.max(0,z.bottom-close,close-z.top);
+  const chosen={};
+  for(const [role,side] of [['floor','low'],['roof','high']]){
+    const z=zones.filter(z=>z.side===side).sort((a,b)=>
+      Number(a.end!==null)-Number(b.end!==null)||distance(a)-distance(b)||b.formed-a.formed)[0];
+    if(!z)continue;
+    const end=z.end??verified.length-1;
+    const tag=z.end??z.visits.at(-1)??z.formed;
+    chosen[role]={id:side==='high'?'eqh':'eql',kind:'zone',state:z.state,
+      at:verified[z.formed][0],end:verified[end][0],tagAt:verified[tag][0],
+      price:z.top,low:z.bottom};
+  }
+  const lines=['floor','roof'].flatMap(role=>{
+    const id=nearest[role]?'fx-'+role:'range-'+(role==='floor'?'low':'high');
+    return !nearest[role]&&chosen[role]?[chosen[role]]:out.filter(m=>m.id===id).slice(0,1);
+  });
+  // If an FX boundary already occupies that side, expose at most one recent
+  // lifecycle zone that does not overlap it. A quiet formed zone can wait.
+  const lifecycle=Object.values(chosen).filter(item=>!lines.includes(item)&&
+    item.state!=='formed'&&item.tagAt>=verified[Math.max(0,verified.length-24)][0])
+    .sort((a,b)=>b.tagAt-a.tagAt)[0];
+
   const highlighted=new Set(['high-100','target-touched','ambiguous-exit']);
   const pins=out.filter(m=>m.kind==='pin').sort((a,b)=>{
     const score=m=>highlighted.has(m.id)?3:m.id.endsWith('fail')||m.id==='failed-break'?2:m.id.startsWith('fx-')?1:0;
@@ -1087,8 +1115,12 @@ export function buildAnalysisMarkup(scan,rows,marks=[]){
     const b=rows[index.get(item.tagAt)];
     if(b&&!pins.some(p=>p.at===b[0]))pins.push({...item,kind:'pin',at:b[0],end:b[0],price:b[4],level:item.price});
   }
-  const items=[...lines,...pins.filter((p,i,a)=>a.findIndex(q=>q.at===p.at)===i).slice(0,2)];
-  return items.length?{items,details:out.slice(0,10),proof:verified.map(b=>b.slice(0,5)),evidence,asOf:current+step}:null;
+  const distinctPins=pins.filter((p,i,a)=>a.findIndex(q=>q.at===p.at)===i);
+  const protectedPins=distinctPins.slice(0,2).filter(p=>highlighted.has(p.id)||p.id==='failed-break'||p.id==='fx-fail');
+  const extra=lifecycle&&protectedPins.length<2?[lifecycle]:[];
+  const items=[...lines,...extra,...distinctPins.slice(0,Math.min(2,4-lines.length-extra.length))];
+  const details=[...out.slice(0,10),...Object.values(chosen)];
+  return items.length?{items,details,proof:verified.map(b=>b.slice(0,5)),evidence,asOf:current+step}:null;
 }
 
 export function analysisMarkupCopy(item,_t,price){
@@ -1110,7 +1142,9 @@ export function analysisMarkupCopy(item,_t,price){
     'fx-floor':'Yakın destek','measured-target':'Ölçülen hedef','break-up':'Yukarı kırılım','break-down':'Aşağı kırılım',
     'fvg-up':'Yükseliş FVG','fvg-down':'Düşüş FVG','BOS-up':'BOS ↑','BOS-down':'BOS ↓',
     'CHoCH-up':'CHoCH ↑','CHoCH-down':'CHoCH ↓'})[item.id]??'Grafik seviyesi';
-  const label=item.kind==='pin'?eventLabel:levelLabel;
+  const zoneLabel=item.id==='eqh'||item.id==='eql'?
+    item.id.toUpperCase()+({formed:'',retested:' · Retest',swept:' · Sweep',broken:' · Breakout'}[item.state]??''):null;
+  const label=zoneLabel??(item.kind==='pin'?eventLabel:levelLabel);
   const start=item.kind==='zone'?item.low:Number.isFinite(item.inner)?Math.min(item.inner,item.price):null;
   const end=Number.isFinite(item.inner)?Math.max(item.inner,item.price):item.level??item.price;
   return label+' · '+(start!==null?price(start)+'–':'')+price(end);
@@ -1127,7 +1161,7 @@ export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=1}){
     const source=lookup.get(item.at),target=lookup.get(item.end),labelAt=lookup.get(item.tagAt);
     const x0=source===undefined?L:x(source),x1=target===undefined?R-5:x(target),v=y(item.price);
     if(!Number.isFinite(v)||v<T||v>B)continue;
-    const color=/(?:down|high)$/.test(item.id)?rose:/(?:up|low)$/.test(item.id)?mint:gold;
+    const color=item.id==='eqh'||item.id==='eql'?'#a8afb9':/(?:down|high)$/.test(item.id)?rose:/(?:up|low)$/.test(item.id)?mint:gold;
     const u=clamp(p/.79),ease=u*u*(3-2*u),head=x0+(Math.max(x0,x1)-x0)*ease;
     if(item.kind==='zone'){
       const lower=clamp(y(item.low),T,B);

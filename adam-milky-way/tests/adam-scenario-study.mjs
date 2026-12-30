@@ -392,3 +392,40 @@ const closer=buildAnalysisMarkup(nearFrame,tNear);
 assert.equal(closer.items.find(x=>x.id==='fx-roof').price,121,'closest verified resistance wins over higher-touch but distant zone');
 assert.equal(closer.evidence.find(x=>x.role==='roof').distance,6);
 assert(analysisMarkupCopy(closer.items[1],word,String).includes('119–121'));
+
+// Guided analysis must use the same causal EQH/EQL geometry as the native
+// layer, never a fabricated mark supplied by the caller.
+const eqPrices=[95,96,100,96,95,94,96,100.1,96,95,100,102];
+const eqRows=Array.from({length:80},(_,i)=>[1801000000+i*300,94,95,93,94]);
+eqPrices.forEach((h,i)=>{
+ const j=eqRows.length-eqPrices.length+i;
+ eqRows[j]=[eqRows[j][0],h-1,h,h-3,h-1];
+});
+eqRows.at(-1).splice(1,4,99,102,97,98);
+const eqFrame=rows=>({at:rows.at(-1)[0]+300,window:rows.slice(-24),context:{run:rows.length},
+ reading:{band:{high:102,highAt:eqRows.at(-1)[0],low:93,lowAt:eqRows[0][0]},recent:null}});
+const eq=buildAnalysisMarkup(eqFrame(eqRows),eqRows,[['liquidity',99999,'EQH',0,99998]]);
+const eqh=eq.items.find(x=>x.id==='eqh');
+assert(eqh,'guided analysis must display verified equal highs');
+assert.equal(eqh.state,'swept');assert.equal(eqh.kind,'zone');
+assert.equal(eqh.at,eqRows.at(-3)[0]);assert.equal(eqh.end,eqRows.at(-1)[0]);
+assert.equal(eqh.tagAt,eqh.end);assert(eqh.price<101&&eqh.low>99);
+assert(eq.items.length<=4);
+assert.match(analysisMarkupCopy(eqh,word,String),/^EQH · Sweep · /);
+const beforeEq=eqRows.slice(0,-3);
+assert(!buildAnalysisMarkup(eqFrame(beforeEq),beforeEq)?.items.some(x=>x.id==='eqh'));
+const noFuture=eqRows.slice(0,-1);
+const earlier=buildAnalysisMarkup(eqFrame(noFuture),noFuture).items.find(x=>x.id==='eqh');
+assert(earlier&&earlier.state!=='swept');assert.equal(earlier.price,eqh.price);assert.equal(earlier.low,eqh.low);
+assert.equal(buildAnalysisMarkup(eqFrame(eqRows),eqRows.filter((_,i)=>i!==eqRows.length-10)),null);
+const eqFX={...eqFrame(eqRows),context:{run:eqRows.length,fx:{levels:[
+ {scope:'main',role:'roof',confirmed:true,wicks:[eqRows.at(-1)[0]],price:102,inner:101.5},
+ {scope:'main',role:'floor',confirmed:true,wicks:[eqRows[0][0]],price:93,inner:93.2}
+]}}};
+const withFX=buildAnalysisMarkup(eqFX,eqRows);
+assert(withFX.items.some(x=>x.id==='fx-floor')&&withFX.items.some(x=>x.id==='fx-roof'));
+assert(withFX.items.some(x=>x.id==='eqh')&&withFX.items.length<=4);
+const overlap=structuredClone(eqFX);
+overlap.context.fx.levels[0].inner=99;
+assert(!buildAnalysisMarkup(overlap,eqRows).items.some(x=>x.id==='eqh'),'do not duplicate existing FX band');
+console.log('Guided EQH: verified closure, immutable geometry, sweep timing, no forged marks, respects FX and four-item cap.');

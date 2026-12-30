@@ -128,6 +128,15 @@ function makeBars(n,period=loadedInterval){
 }
 let bars=makeBars(280);
 let testOpen=null;
+window.loadLiquidityFixture=()=>{
+ const ps=[95,96,100,96,95,94,96,100.1,96,95,100,102,105];
+ const now=Math.floor(Date.now()/300000)*300;
+ bars=Array.from({length:80},(_,i)=>[now-(80-i)*300,94,95,93,94]);
+ ps.forEach((h,i)=>{const j=bars.length-ps.length+i;bars[j]=[bars[j][0],h-1,h,h-3,h-1];});
+ bars.at(-2).splice(1,4,99,102,97,98);
+ marketRevision++;draw();
+};
+
 const currentOpenCandle=()=>testOpen,currentLiveQuote=()=>null;
 window.observeDraftStop=()=>{
  const plan=lastCompletedAdamStudy,stop=plan.selection.levels.stop;
@@ -219,7 +228,17 @@ function draw(){
  }
  comparisonPaint?.();chart.dataset.visible=String(!!projection?.visible);
  const retained=retainedAnalysisMarkup();
- const painted=retained?paintAnalysisMarkup(context,retained,{box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText}):0;
+ const fills=[],originalFill=context.fillRect;
+ if(retained)context.fillRect=function(x,y,w,h){
+   if(this.fillStyle.startsWith('rgba(168, 175, 185,'))fills.push({x,y,w,h});
+   return originalFill.call(this,x,y,w,h);
+ };
+ let painted=0;
+ try{if(retained)painted=paintAnalysisMarkup(context,retained,{box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText});}
+ finally{if(retained)context.fillRect=originalFill;}
+ chart.dataset.markupIds=JSON.stringify(retained?.items.map(i=>i.id)??[]);
+ chart.dataset.zoneFills=JSON.stringify(fills);
+
  chart.dataset.markup=String(painted);
  chart.dataset.markupCount=String(retained?.items.length??0);
  chart.dataset.referenceOnly=String(projection?.reference===true);
@@ -442,6 +461,30 @@ try{
   await wait(/Analiz işaretlerini kaldırdım/);
   assert.equal(await canvas.getAttribute('data-markup-count'),'0');
   console.log('Compact FX analysis labels stay after animation and clear separately at',width);
+  // Keep the special liquidity fixture in its own page: reloading the
+  // original page would silently remove its established draw receipts.
+  const liquidityPage=await browser.newPage({viewport:{width,height:800},isMobile:width===390,hasTouch:width===390,
+    reducedMotion:'no-preference'});
+  try{
+    liquidityPage.on('pageerror',e=>errors.push(e.message));
+    await liquidityPage.goto('http://127.0.0.1:'+server.address().port);
+    await liquidityPage.waitForFunction(()=>typeof window.loadLiquidityFixture==='function');
+    await liquidityPage.evaluate(()=>window.loadLiquidityFixture());
+    const liquidityCanvas=liquidityPage.locator('canvas'),liquidityAnswer=liquidityPage.locator('output');
+    const liquiditySend=async text=>{await liquidityPage.getByLabel('ADAM').fill(text);await liquidityPage.getByLabel('ADAM').press('Enter');};
+    const liquidityWait=async pattern=>liquidityAnswer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+    await liquiditySend('Analiz et');await liquidityWait(/Grafikteki işaretler.*EQH · Sweep/s);
+    assert.match(await liquidityAnswer.innerText(),/fiyat tabanlı bölgeler/);
+    const ids=JSON.parse(await liquidityCanvas.getAttribute('data-markup-ids'));
+    assert(ids.includes('eqh')&&ids.includes('eql')&&ids.length<=4,JSON.stringify(ids));
+    const fills=JSON.parse(await liquidityCanvas.getAttribute('data-zone-fills'));
+    assert(fills.some(r=>r.w>3&&r.h>0&&r.x>=8&&r.x+r.w<=Number(width)),JSON.stringify(fills));
+    await liquiditySend('Analiz işaretlerini kaldır');await liquidityWait(/Analiz işaretlerini kaldırdım/);
+    assert.equal(await liquidityCanvas.getAttribute('data-markup-count'),'0');
+  }finally{await liquidityPage.close();}
+  assert.equal(await canvas.getAttribute('data-markup-count'),'0','original fixture must retain its clear receipt');
+  console.log('Guided EQH/EQL grey zone and price-only copy verified at',width);
+
   for(const prompt of ['Çizmeden bi analiz etsene','Grafiği bi yorumla ama çizme','Grafiğe bir bak','Grafiğin analizini yap ama çizme']){
     const draws=await canvas.getAttribute('data-draws');
     await send(prompt);await wait(/BTC\/USD · 5 dk · Kapanmış mumlar/);
