@@ -6,10 +6,10 @@ import {adamSmaCrossEvidence,formatAdamSmaCross} from '../src/adam-sma-cross-rea
 import {adamRsiAtrEvidence,formatAdamRsiAtrReading} from '../src/adam-rsi-atr-reading.js';
 const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 const code=app.slice(app.indexOf('function currentAdamIndicatorReading('),app.indexOf('function adamPriceAlarmScope('));
-let paired=false,compare=false,lens='5',owner='first';
+let paired=false,compare=false,lens='5',owner='first',nativeTab='one';
 const bars=Array.from({length:80},(_,i)=>[300*(i+1),i+2,i+4,i+1,i+3]);
 const env={bars,visibleCandleEnd:()=>bars.length,loadedInterval:'5',source:'Kraken',chartBroker:'',view:'bars',state:'ready',
- replayEnd:null,chartOffset:0,currentSymbol:()=>['BTC/USD'],chartTabOwner:()=>owner,
+ replayEnd:null,chartOffset:0,currentSymbol:()=>['BTC/USD'],chartTabOwner:()=>owner,adamFxActiveTab:()=>nativeTab,
  pairWorkspace:{isOpen:()=>paired},byId:id=>id==='lens'?{value:lens}:{open:compare},
  chartReadinessEvidence:({last,minutes})=>({kind:'latest',lastClosed:last+minutes*60}),
  Date:{now:()=>1e9},phrase:en=>en,priceText:String,timeLabel:String,format:String,
@@ -23,6 +23,7 @@ for(const [kind,req] of [['sma',[20]],['rsiAtr',['rsi','atr']],['cross','recent'
  lens='60';assert.equal(read(kind,req).rows,null);lens='5';
  env.state='loading';assert.equal(read(kind,req).rows,null);env.state='ready';
  owner='second';assert.notEqual(read(kind,req).scope,first.scope,'same-symbol tab changes must invalidate receipt');owner='first';
+ nativeTab='two';assert.notEqual(read(kind,req).scope,first.scope,'native tab sharing the same series must invalidate the receipt');nativeTab='one';
  assert.deepEqual(read(kind,req).rows,first.rows);
 }
 console.log('SMA, RSI/ATR and SMA crossing are confined to one ready loaded chart; same-symbol ownership changes invalidate the read.');

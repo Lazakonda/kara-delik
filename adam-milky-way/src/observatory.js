@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99971";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99972";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -194,7 +194,7 @@ import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
 import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99898';
 import {readFive} from './adam-five.js?v=99895';
-import {technicalReport,bandSeries} from './adam-technical.js?v=99895';
+import {technicalReport,bandSeries,closedTail} from './adam-technical.js?v=99895';
 import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99895';
 import {mountImageRoute} from './adam-image-route.js?v=99861';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99840';
@@ -6146,6 +6146,34 @@ function adamAverageKey(){
   return view==='bars'&&state==='ready'&&replayEnd===null&&source!=='CSV'?
     JSON.stringify([currentSymbol()[0],loadedInterval,source,chartBroker]):null;
 }
+// Unlike the reusable average overlay, a study answer belongs to a
+// specific native tab and to the exact closed prices used for that reply.
+function adamSnapshotOwner(){
+  const key=adamAverageKey();
+  if(!key||feedWarning||String(byId('lens')?.value)!==String(loadedInterval)||
+     pairWorkspace?.isOpen()||byId('pair-compare')?.open)return null;
+  return JSON.stringify([key,adamLayerOwner(),chartOffset]);
+}
+function adamSnapshotTail(now){
+  return closedTail(bars.slice(0,visibleCandleEnd()),Number(loadedInterval)*60,now);
+}
+function currentAdamSnapshot(q){
+  if(!q?.studyOwner||q.studyOwner!==adamSnapshotOwner())return false;
+  const rows=adamSnapshotTail(Date.now()/1000),proof=q.studyProof;
+  if(!proof||proof.length!==rows.length)return false;
+  for(let i=0;i<rows.length;i++){
+    for(let j=0;j<5;j++)if(proof[i][j]!==rows[i][j])return false;
+  }
+  return true;
+}
+function previousAdamSnapshot(q,raw){
+  if(!q?.studyRequest||!q.studyOwner||q.studyOwner!==adamSnapshotOwner())return null;
+  // Only an explicit reread may use the request (never its old values)
+  // after the underlying candle sample changes. Never reuse an old edit.
+  if(/^(?:bunu|onu|bunlari|aynisini|tekrar|yeniden) (?:tekrar |yeniden )?(?:hesapla|incele|guncelle|yenile|sorgula)$/.test(normalizeAdam(raw)))
+    return q.studyRequest;
+  return currentAdamSnapshot(q)?q.studyRequest:null;
+}
 function drawAdamAverage(ctx,{data,firstVisible,ending,position,priceY,right,bottom}){
   if(!adamAverage||adamAverage.key!==adamAverageKey()||spotlight)return;
   const spec=adamAverage,items=data.slice(0,ending),now=Date.now()/1000;
@@ -7420,6 +7448,10 @@ function draw() {
     if(latest)paintLiveCandlePreview(context,latest,marketClip,{label:phrase('Open candle','Açık mum'),price:priceText});
   }
   objectTreePanel?.refresh();
+  // A draw may switch native tabs without replacing the price array.
+  // Only re-render the response on a validity transition (not every frame).
+  if(chartQuestion?.studyRequest&&chartQuestion.studyFresh!==currentAdamSnapshot(chartQuestion))
+    renderChartAnswer(undefined,{afterDraw:true});
 }
 
 function trace({scenarioReplay=false}={}) {
@@ -7845,7 +7877,8 @@ byId('pair-compare').addEventListener('toggle', () => {
       void updateDefaultComparison(loadedInterval,request,marketRequest.signal);
     renderPairView();
   }
-  if(chartQuestion?.candleStateAnswer||chartQuestion?.dataTimingAnswer)renderChartAnswer();
+  if(chartQuestion?.candleStateAnswer||chartQuestion?.dataTimingAnswer||chartQuestion?.studyRequest||
+    chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading)renderChartAnswer();
 });
 byId('pair-choice').addEventListener('change', (event) => {
   pairChoice = event.target.value === currentSymbol()[0] ? '' : event.target.value;
@@ -8766,7 +8799,7 @@ function currentAdamIndicatorReading(request,kind) {
   const paired=Boolean(pairWorkspace?.isOpen()||byId('pair-compare')?.open),selected=String(byId('lens')?.value);
   const ready=Boolean(source&&view==='bars'&&state==='ready'&&!paired&&selected===interval);
   const display=ready?chartReadinessEvidence({last:bars[end-1]?.[0],minutes:Number(interval),showSource:true}):null;
-  const scope=JSON.stringify([chartTabOwner(),symbol,interval,selected,source,chartBroker,view,state,paired,replayEnd,chartOffset,display?.kind]);
+  const scope=JSON.stringify([adamFxActiveTab(),chartTabOwner(),symbol,interval,selected,source,chartBroker,view,state,paired,replayEnd,chartOffset,display?.kind]);
   const build=kind==='sma'?adamSmaEvidence:kind==='cross'?adamSmaCrossEvidence:adamRsiAtrEvidence;
   const report=kind==='sma'?formatAdamSmaReading:kind==='cross'?formatAdamSmaCross:formatAdamRsiAtrReading;
   const result=ready?build(bars,request,
@@ -8944,8 +8977,11 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     }
     return;
   }
-  if(chartQuestion.studyRequest&&(chartQuestion.averageScope!==adamAverageKey()||chartQuestion.studyOffset!==chartOffset)){
-    present(phrase('The chart changed. Refresh this snapshot.','Grafik değişti. Özeti yeniden iste.'));return;
+  if(chartQuestion.studyRequest){
+    chartQuestion.studyFresh=currentAdamSnapshot(chartQuestion);
+    if(!chartQuestion.studyFresh){
+      present(phrase('The chart changed. Refresh this snapshot.','Grafik değişti. Özeti yeniden iste.'));return;
+    }
   }
   if(chartQuestion.averageScope&&chartQuestion.averageScope!==adamAverageKey()){
     present(phrase('The chart changed. Repeat the test on this symbol.','Grafik değişti. Bu sembol için testi yeniden çalıştır.'));return;
@@ -10257,7 +10293,9 @@ function readAdamDialogue(raw){
     String(chartQuestion.interval)===String(loadedInterval)&&chartQuestion.pinnedSource===source);
   const lastEdit=snap.key&&layerMostRecent&&lastAdamEdit?.snapshot===JSON.stringify(snap)?lastAdamEdit.action:null;
   const comparison=snap.key&&chartQuestion?.averageScope===snap.key?chartQuestion?.comparison:null;
-  const previous=chartQuestion?.averageScope===snap.key?chartQuestion?.studyRequest:null;
+  const previous=chartQuestion?.studyRequest?previousAdamSnapshot(chartQuestion,raw):null;
+  if(chartQuestion?.studyRequest&&!previous&&/^(?:bunu|onu|bunlari)(?: grafikte| grafige)? (?:kaldir|sil|ciz|ekle|kur|test et)$/.test(normalizeAdam(raw)))
+    return {issue:'context'};
   const custom=snap.custom?.type==='BB'?null:snap.custom;
   const resolveMarket=part=>readAdamPeriodSwitch(part)??readAdamMarketSwitch(part);
   const dialog=interpretDialogue(raw,{custom,overlay,lastEdit,plan,comparison},resolveMarket);
@@ -10421,6 +10459,9 @@ function runAdamDialogue(dialogue){
     let receipt=scope?currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source:'';
     const withReceipt=text=>[receipt,text].filter(Boolean).join('\n');
     const final=steps.at(-1);
+    if(['technical','streak'].includes(final.kind)&&!adamSnapshotOwner()){
+      replyAdam(stopped());return;
+    }
     if(steps.length===2){
       const first=steps[0];
       let result;
@@ -10467,12 +10508,18 @@ function runAdamDialogue(dialogue){
         phrase('No visible layers.','Açık katman yok.')));return;
     }
     if(['technical','streak'].includes(final.kind)){
+      const studyOwner=adamSnapshotOwner(),now=Date.now()/1000;
+      if(!studyOwner){
+        replyAdam(phrase('Open one matching candle chart to refresh this snapshot.',
+          'Özeti yenilemek için tek bir mum grafiği aç.'));return;
+      }
       const scope=currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source;
-      const result=technicalReport(bars.slice(0,visibleCandleEnd()),final,
-        {scope,now:Date.now()/1000,cadence:Number(loadedInterval)*60,phrase,priceText,timeLabel});
+      const sample=adamSnapshotTail(now),studyProof=sample.map(bar=>bar.slice(0,5));
+      const result=technicalReport(sample,final,
+        {scope,now,cadence:Number(loadedInterval)*60,phrase,priceText,timeLabel});
       if(result.verified)chartReadingDock.recordVerified?.(phrase('Closed candles checked.','Kapanmış mumlar kontrol edildi.'));
       chartQuestion={actionReceipt:receipt,workspaceReply:result.text,workspaceDetails:result.details,
-        studies:result.studies,rangeVerified:result.verified,averageScope:adamAverageKey(),studyRequest:final,studyOffset:chartOffset};
+        studies:result.studies,rangeVerified:result.verified,averageScope:adamAverageKey(),studyRequest:final,studyOwner,studyProof};
       renderChartAnswer();
       return;
     }
@@ -13864,6 +13911,7 @@ function onChartCsvTabChange(){
   queueMicrotask(()=>{
     chartTabRedrawPending=false;
     if(view==='bars'&&state==='ready')draw();
+    if(chartQuestion?.smaReading||chartQuestion?.rsiAtrReading||chartQuestion?.smaCrossReading)renderChartAnswer();
   });
 }
 byId('csv').addEventListener('change', async (event) => {

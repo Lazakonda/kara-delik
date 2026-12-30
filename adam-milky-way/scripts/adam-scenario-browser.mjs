@@ -85,7 +85,9 @@ const fetchBars=async([name],period)=>{
 };
 const periodFixture=new URLSearchParams(location.search).has('period-follow');
 let nativeTab='main',request=0;
-const adamFxActiveTab=()=>periodFixture?nativeTab:null;
+let indicatorTab=null;
+window.setIndicatorTab=id=>{indicatorTab=id;renderChartAnswer();};
+const adamFxActiveTab=()=>periodFixture?nativeTab:indicatorTab;
 const isChartMarketPeriod=p=>['5','15','30','60'].includes(String(p));
 const requestedFixturePeriods=[],fixturePeriodResults=new Map();
 window.setFixturePeriodResult=(period,ms,failed=false)=>fixturePeriodResults.set(period,{ms,failed});
@@ -1255,6 +1257,11 @@ try{
       await reset.click();
       const unchanged=await canvas.evaluate(el=>el.toDataURL());
       await send('RSI kaç?');
+      await wait(/RSI14: 50[.]400 · Wilder RSI/);
+      await page.evaluate(()=>window.setIndicatorTab('second'));
+      await wait(/RSI\/ATR örneği değişti/);
+      assert.doesNotMatch(await answer.innerText(),/RSI14:/);
+      await page.evaluate(()=>window.setIndicatorTab(null));
       await wait(/RSI14: 50[.]400 · Wilder RSI/);
       assert.doesNotMatch(await answer.innerText(),/ATR14:|Wilder yumuşatması kullanılmaz/);
       assert.equal(await canvas.evaluate(el=>el.toDataURL()),unchanged);
