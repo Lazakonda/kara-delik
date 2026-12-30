@@ -13,7 +13,7 @@ import {readAdamExplicitChartPeriod} from '/src/adam-explicit-chart-period.js';
 import {isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from '/src/adam-chart-data-question.js';
 import {describeMarketReadiness} from '/src/market-readiness.js';
 import {scenarioReadDataBlock} from '/src/adam-scenario-study.js';
-import {visibleLiveQuote,visibleOpenCandle} from '/src/live-market-view.js';
+import {createLiveMarketView,visibleLiveQuote,visibleOpenCandle} from '/src/live-market-view.js';
 const phrase=(_,tr)=>tr,priceText=String,timeLabel=String;
 const chartOffset=0,currentSymbol=()=>[symbol];
 let view='bars',loadedInterval=5,lensInterval=5,state='ready',chartUpload=0;
@@ -89,6 +89,29 @@ window.fixture={
  },
  finish(q){nextPacket(q);},
  redraw(){renderChartAnswer();}
+};
+window.runKrakenBoundary=async()=>{
+ const t=1800000000,old=[t,100,104,98,103],next=[t+300,103,106,101,105];
+ let time=(t+299)*1000,seq=0,onBar;
+ const loads=[],timers=new Map();
+ const tick=()=>{const [id,timer]=[...timers.entries()][0];timers.delete(id);timer();};
+ const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
+ const view=createLiveMarketView(()=>new Promise(resolve=>loads.push(resolve)),()=>{},{
+  delay:6000,now:()=>time,connect:(_scope,push)=>{onBar=push;return ()=>{};},
+  setTimer:fn=>{const id=++seq;timers.set(id,fn);return id;},cancelTimer:id=>timers.delete(id)
+ });
+ view.set({key:'btc',symbol:['BTC/USD','XBTUSD'],interval:'5'});
+ onBar(old);loads[0](old);await flush();
+ time=(t+301)*1000;onBar(old);
+ const rejected=view.state().receivedAt===t+299;
+ tick();if(loads.length!==2){view.set(null);return {rejected,loads:loads.length};}
+ loads[1](next);await flush();
+ const visible=visibleOpenCandle(view.state(),old,5,time/1000)?.[4]===105;
+ time=(t+307)*1000;tick();
+ const polled=loads.length===3;
+ onBar(next);if(polled){loads[2](old);await flush();}
+ const current=view.state().mode==='stream'&&view.state().bar[0]===next[0];
+ view.set(null);return {rejected,visible,polled,current,clean:timers.size===0};
 };
 window.fixture.set(4,5);document.body.dataset.ready='yes';
 </script>`;
@@ -395,6 +418,7 @@ try{
       assert.doesNotMatch(await answer.textContent(),/Açılış:|Kapanış: 2005/);
     }
   }
+  assert.deepEqual(await page.evaluate(()=>window.runKrakenBoundary()),{rejected:true,visible:true,polled:true,current:true,clean:true});
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Last closed candle direction in real ADAM routing: green/red/flat OHLC, rejects open/unverified data, stale redraw and future questions; live quotes require an active scoped and fresh quote, never closed-candle fallback; chart identity refuses stale, unloaded, image and paired views; comparisons distinguish body/range and require consecutive closes, and short follow-ups require the same verified pair; timing keeps candle close, receipt and quote separate without claiming provider latency; forming, missing, historic and closed-session samples do not become a confirmed close.');

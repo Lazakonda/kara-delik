@@ -26,7 +26,7 @@ export function createLiveMarketView(load,onChange,{
   delay=12000,timeout=9500,setTimer=setTimeout,cancelTimer=clearTimeout,now=Date.now,connect,loadStatus,onQuoteSample,onQuoteStreamEnd,
 }={}){
   let target=null,timer=null,job=null,failures=0,empties=0,lastState={kind:'idle'};
-  let endStream=null,reconnect=null,streamAt=null,streamFailures=0,quote=null,lastQuoteAt=null,suspended=false;
+  let endStream=null,reconnect=null,streamAt=null,streamBar=null,streamFailures=0,quote=null,lastQuoteAt=null,suspended=false;
   let marketStatus=null,statusDue=0,statusJob=null,activeStream=null,lastAlarmQuoteAt=0;
   const publish=state=>{
     lastState={...state};
@@ -36,7 +36,14 @@ export function createLiveMarketView(load,onChange,{
     onChange(lastState);
   };
   const same=(a,b)=>a?.key===b?.key;
-  const streamFresh=()=>streamAt!==null&&now()-streamAt<22000;
+  // A recently received Kraken update is not fresh once its candle has
+  // closed. Keep the existing REST polling cadence across that boundary.
+  const currentStreamBar=(scope,bar,at)=>{
+    if(!scope?.symbol?.[1])return true;
+    const span=Number(scope.interval)*60,opened=bar?.[0],seconds=at/1000;
+    return Number.isFinite(span)&&span>0&&Number.isFinite(opened)&&opened<=seconds&&seconds<opened+span;
+  };
+  const streamFresh=()=>streamAt!==null&&now()-streamAt<22000&&currentStreamBar(target,streamBar,now());
   function notifyQuoteStreamEnd(scope){
     if(scope?.symbol&&!scope.symbol[1])onQuoteStreamEnd?.(scope);
   }
@@ -48,7 +55,7 @@ export function createLiveMarketView(load,onChange,{
     if(ended)notifyQuoteStreamEnd(target);
     job?.abort();statusJob?.abort();endStream?.();
     statusJob=null;marketStatus=null;statusDue=0;
-    timer=null;job=null;reconnect=null;endStream=null;streamAt=null;failures=0;empties=0;streamFailures=0;quote=null;
+    timer=null;job=null;reconnect=null;endStream=null;streamAt=null;streamBar=null;failures=0;empties=0;streamFailures=0;quote=null;
   }
   function schedule(ms){
     if(timer!==null)cancelTimer(timer);
@@ -61,11 +68,13 @@ export function createLiveMarketView(load,onChange,{
     activeStream=token;
     endStream=connect(captured,bar=>{
       if(target!==captured||activeStream!==token)return;
-      streamAt=now();failures=0;empties=0;streamFailures=0;
+      const at=now();
+      if(!currentStreamBar(captured,bar,at))return;
+      streamAt=at;streamBar=bar;failures=0;empties=0;streamFailures=0;
       publish({kind:'ready',bar,receivedAt:streamAt/1000,key:captured.key,mode:'stream'});
     },()=>{
       if(target!==captured||activeStream!==token)return;
-      activeStream=null;endStream=null;streamAt=null;
+      activeStream=null;endStream=null;streamAt=null;streamBar=null;
       notifyQuoteStreamEnd(captured);
       const hadQuote=quote!==null;quote=null;
       if(lastState.mode==='stream')publish({kind:'loading',key:captured.key});

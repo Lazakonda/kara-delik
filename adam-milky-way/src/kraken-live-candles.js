@@ -55,7 +55,11 @@ export function subscribeKrakenCandles({symbol,interval},onBar,onDisconnect,{
     const push=()=>{
       trailing=null;
       if(closed||!seen)return;
-      pushedAt=now();onBar(seen.bar);
+      const at=now();
+      // A throttled callback may run after the next interval begins.
+      // Never advertise the last interval as a fresh forming candle.
+      if(seen.bar[0]>at/1000||seen.bar[0]+minutes*60<=at/1000)return;
+      pushedAt=at;onBar(seen.bar);
     };
     if(pushedAt!==0&&current-pushedAt<220){
       if(trailing===null)trailing=setTimer(push,220-(current-pushedAt));

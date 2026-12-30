@@ -101,3 +101,30 @@ for(const mins of [15,30,1440]){
 }
 for(const mins of [1,120,480,720])assert.equal(supportsOpenMarketDisplay(mins),false);
 console.log('15m, 30m and daily open candles are display-only; stale scope and duplicates never paint.');
+
+
+// The current stream may have ticked just before a 5-minute boundary.
+// Poll fallback must not wait 22 seconds for a fresh forming candle.
+{
+ const events=[],loads=[],timers=new Map();let seq=0,clock=(t+299)*1000,push;
+ const live=createLiveMarketView(()=>new Promise(resolve=>loads.push(resolve)),state=>events.push(state),{
+   now:()=>clock,delay:6000,setTimer:(fn,ms)=>{const id=++seq;timers.set(id,{fn,ms});return id;},
+   cancelTimer:id=>timers.delete(id),connect:(_scope,onBar)=>{push=onBar;return ()=>{};}
+ });
+ live.set({key:'btc-boundary',symbol:['BTC/USD','XBTUSD'],interval:'5'});
+ const old=[t,100,104,98,103],next=[t+300,103,106,101,105];
+ push(old);loads[0](old);await new Promise(setImmediate);
+ assert.equal(live.state().mode,'stream');
+ clock=(t+301)*1000;
+ push(old);assert.equal(live.state().receivedAt,t+299,'late expired stream callback cannot reset freshness');
+ const [id,timer]=[...timers.entries()][0];timers.delete(id);timer.fn();
+ assert.equal(loads.length,2,'expired stream candle must allow normal REST poll at the boundary');
+ loads[1](next);await new Promise(setImmediate);
+ assert.equal(live.state().mode,'poll');assert.deepEqual(live.state().bar,next);
+ clock=(t+307)*1000;
+ const [secondId,secondTimer]=[...timers.entries()][0];timers.delete(secondId);secondTimer.fn();
+ assert.equal(loads.length,3,'REST result must not make the previous stream interval fresh');
+ push(next);loads[2](old);await new Promise(setImmediate);assert.equal(live.state().mode,'stream');
+ assert.deepEqual(live.state().bar,next);
+ live.set(null);assert.equal(timers.size,0);
+}
